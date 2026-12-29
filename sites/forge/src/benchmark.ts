@@ -8,7 +8,7 @@ import { carry } from "./carried-test.js";
 import { costLines, costPages, costS, costsChanged, costSent, costVerdict, type CostPart } from "./costs.js";
 import { CostSwitches } from "./cost-switches.js";
 import { lateness, shadeSteps, shadowLines, shadowPages, shadowS, shadowsChanged, shadowsSent, shadowVerdict, type ShadowPart } from "./shadow-test.js";
-import { chipLine, DrawnRun, drawnLine, drawnNow, graphicsFigures, graphicsTime, knownRate, SpeedShare, visitLine, watchVR } from "./speed-report.js";
+import { askS, chipLine, DrawnRun, drawnLine, drawnNow, graphicsFigures, graphicsTime, knownRate, SpeedShare, timesGraphics, visitLine, watchVR } from "./speed-report.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -31,6 +31,13 @@ type Row = ReturnType<typeof sampleView>;
 // Discarded before each view: 450 ms after landing, then 250 ms once
 // loading is idle and the head is in place (that wait itself varies).
 const warmupS = 0.7;
+const cannotTime = "This browser can't time graphics. Use BitBrowser", nothingCame = "No graphics times came. Close other panels, then start again";
+/** Before a test that is about graphics time: does it come at all? A reading can go missing once, so it is asked for twice. */
+async function graphicsCome() {
+  if (emulatedXR()) return;
+  if (!timesGraphics()) throw Error(cannotTime);
+  if (await graphicsTime(askS) === null && await graphicsTime(askS) === null) throw Error(nothingCame);
+}
 /** One view's frames ([interval, calls, triangles, app work]) as the shared readout's row. */
 export function viewRow(name: string, frames: number[][], split: number, gpuMs: number | null): ReadoutRow {
   const steady = frames.slice(split);
@@ -244,7 +251,7 @@ export function installBenchmark(
         }
       };
       if (priced) {
-        if (!emulatedXR() && await graphicsTime(2) === null) throw Error("This browser can't time graphics. Use BitBrowser");
+        await graphicsCome();
         const page = costPages[priced.length]!, list: CostPart["steps"] = [], ranIn = sessionOf(true),
           // Two calls apart lies a whole picture, whoever is called first. A headset taken off draws none: then the guard ends it.
           frame = () => Promise.race([wait(2000).then(guard), new Promise<void>((r) => { session.requestAnimationFrame(() => session.requestAnimationFrame(() => r())); })]);
@@ -265,7 +272,7 @@ export function installBenchmark(
                 switches!.heavy(n);
                 await spot.pass(settleS);
                 forge.testClock.gpu.take();
-                const [told] = await Promise.all([graphicsTime(2), spot.pass(2)]), own = forge.testClock.gpu.take();
+                const [told] = await Promise.all([graphicsTime(askS), spot.pass(askS)]), own = forge.testClock.gpu.take();
                 guard();
                 return told ?? own;
               };
@@ -306,7 +313,7 @@ export function installBenchmark(
         return;
       }
       if (shaded) {
-        if (!emulatedXR() && await graphicsTime(2) === null) throw Error("This browser can't time graphics. Use BitBrowser");
+        await graphicsCome();
         const air = forge.blockout.atmosphere, page = shadowPages[shaded.length]!, list: ShadowPart["steps"] = [], ranIn = sessionOf(true);
         for (const place of page.places) {
           const [, x, z, yaw] = route.find(([n]) => n === place)!;
@@ -361,7 +368,7 @@ export function installBenchmark(
         return;
       }
       if (earlier) {
-        if (!emulatedXR() && await graphicsTime(2) === null) throw Error("This browser can't time graphics. Use BitBrowser");
+        await graphicsCome();
         const steps: SizePart["steps"] = [], session = sessionOf(true);
         for (const place of sizeViews) {
           const [, x, z, yaw] = route.find(([n]) => n === place)!;
@@ -395,7 +402,7 @@ export function installBenchmark(
         return;
       }
       if (ordered) {
-        if (!emulatedXR() && await graphicsTime(2) === null) throw Error("This browser can't time graphics. Use BitBrowser");
+        await graphicsCome();
         const list = await compareOrders(threeWays, waysS, drawn), session = sessionOf(true);
         await drawn!.end();
         guard();
@@ -420,13 +427,13 @@ export function installBenchmark(
           extra!.graphics(loops);
           await pass(settleS);
           forge.testClock.gpu.take();
-          const [told] = await Promise.all([graphicsTime(2), pass(2)]), own = forge.testClock.gpu.take();
+          const [told] = await Promise.all([graphicsTime(askS), pass(askS)]), own = forge.testClock.gpu.take();
           guard();
           return told ?? own;
         };
         if (extra && !amount) {
           const timed = !again && await measure(0) !== null;
-          if (!again && !timed && fixedLoops === null) throw Error("This browser can't time graphics. Use BitBrowser");
+          if (!again && !timed && fixedLoops === null) throw Error(timesGraphics() ? nothingCame : cannotTime);
           amount = { loops: [], loopsFrom: timed ? "measured" : "fixed" };
           drawn = new DrawnRun(xr, forge.tileSmoothing, undefined, amount);
         }
