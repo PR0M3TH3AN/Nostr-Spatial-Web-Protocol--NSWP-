@@ -58,6 +58,11 @@ it("draws each of them within the budget, as high as asked and standing on the g
     expect(top, name).toBeCloseTo((low ? 1 : 10) * (form.height ?? 100) / 100, 0);
     expect(bottom, name).toBeGreaterThan(-.6);
     if (plant.middle) expect(plant.middle.index.length / 3, name).toBeLessThanOrEqual(1750);
+    // Nothing shrinks by a tenth as one steps back.
+    const mid = plant.middle!.position;
+    let far = 0;
+    for (let i = 1; i < mid.length; i += 3) far = Math.max(far, mid[i]);
+    if (!low) expect(far / top, name).toBeGreaterThan(.88);
     expect(!!plant.bare, name).toBe(name !== "leafy with vines");
     // The same tree every time.
     expect(buildPlant({ key: "x", kind, form }).shape.position, name).toEqual(p);

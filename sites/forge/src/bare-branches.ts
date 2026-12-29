@@ -136,9 +136,9 @@ export function winterShape(wood:Wood,f:Growth,h:number,limit:number,low:boolean
       const root=parent<0;
       if(stub&&snapped>=.44&&++stubs>2)continue;
       if(tiny&&root)continue;
-      const rows=!id?(mid?5:small?10:24):root||stub?(mid?1:small?2:4):
-        l===1?(tiny?1:mid?3:small?4:8):l===2?(mid||budget<=1200?1:small?2:4):!small&&l<=4?2:1;
-      const sides=!id?(mid?5:small?8:snapped?22:14):root||stub?(small?3:5):
+      const rows=!id?(mid?(tiny?5:7):small?10:24):root||stub?(mid?1:small?2:4):
+        l===1?(tiny?1:mid?3:small?4:8):l===2?(tiny||budget<=1200?1:small?2:4):!small&&l<=4?2:1;
+      const sides=!id?(mid?(tiny?5:7):small?8:snapped?22:14):root||stub?(small?3:5):
         l===1?(mid?3:small?4:7):l===2?(small?3:4):3;
       const path=Array.from({length:rows+1},(_,i)=>along(line,i/rows));
       if(host)path[0]=along(host,parent===0?a.t/(1-snapped):a.t);
@@ -209,7 +209,7 @@ export function winterShape(wood:Wood,f:Growth,h:number,limit:number,low:boolean
       }
       drapes.push(...hosts);
     }
-    const woodIndices=index.length;
+    const woodIndices=index.length,first=position.length/3;
     const cross=crosses({position,normal,color,uv,index});
     const available=Math.min(tangles,Math.floor((budget-index.length/3)/4));
     const fork=sleeve&&groups[1].find(a=>a.parent===0&&!a.stub&&paths.has(a.id));
@@ -229,12 +229,15 @@ export function winterShape(wood:Wood,f:Growth,h:number,limit:number,low:boolean
       v.normalize().y+=.16;v.setLength(length);
       cross(p,v,length*(.58+.29*rand()),rand()*6.28,rand()<dry?2:sleeve?0:id%2,1.04+rand()*.25);
     }
+    // Further off, a spray stands for twigs that are bark near by. It takes their tone, or the crown would turn pink.
+    if(mid)for(let i=first*3;i<color.length;i+=3){color[i]*=.88;color[i+1]*=.92;color[i+2]*=.78;}
     return {position,normal,color,uv,index,woodIndices};
   }
   // Compact residents are compared with the generator's reduced meshes,
   // which can cost substantially less than their nominal triangle cap.
   const near=mesh(pole?600:low?(limit<=1100?760:2550):(limit<=4200?1200:8100),false);
-  const middle=mesh(Math.min(low?480:400,Math.floor(near.index.length/9)),true);
+  // As much as every other tree's middle shape may have (tree-middle.ts): with less, its thin tops are missing and it shrinks as one steps back.
+  const middle=mesh(Math.min(low?480:1750,Math.floor(near.index.length/(low?9:5))),true);
   let top=0;
   for(let i=1;i<near.position.length;i+=3)top=Math.max(top,near.position[i]);
   const wide=down?(f.spread??100)*.032/h:(low?1:10)*(f.spread??100)/100/top;
