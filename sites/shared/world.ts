@@ -9,8 +9,9 @@
  * `window.__nswpTest` is for automation.
  */
 import * as THREE from "three";
+import { arrivalWait } from "./arrival-wait.js";
 import { paletteRay } from "./palette-ray.js";
-import { createPerformanceMonitor, type CommentToolWorld, type PerformanceMonitor } from "nswp-sdk/three";
+import { createPerformanceMonitor, noteWorld, type CommentToolWorld, type PerformanceMonitor } from "nswp-sdk/three";
 import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, SAID_MORE, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
@@ -308,7 +309,7 @@ export interface WorldHandle {
   /** Authored door panels use the same approach, with travel controlled by the world. */
   doorPanels?(): readonly DoorSurface[] | undefined;
   /** Optional first frame behind the arrival doors. The frame is fixed when the chamber is placed.
-   * Return false while loading. A failed scene must never trap the visitor in the chamber. */
+   * Return false while loading, and throw where the scene failed: the doors open once it is true, however late. */
   prepareArrival?(frame: { origin: THREE.Vector3; forward: THREE.Vector3 }, xr: boolean): boolean;
   update?(t: number, dt: number): void;
   /** Temporarily leave the cursor with a desktop editor, without changing the visitor's settings. */
@@ -1858,12 +1859,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // ------------------------------------------------------------- moving
   const [midX, midZ] = cfg.middle ?? [0, 0];
   const reach = cfg.reach ?? 14;
+  /** How the doors of this arrival wait for the world. */
+  let entrance: ReturnType<typeof arrivalWait> | undefined;
   // Leaving and arriving happen in the kit's chamber: the same small room at both ends of every trip.
   // The room is drawn over everything where it stands; the visitor's own hands and console are drawn over it.
   // Its card (`crossing.ask`) is a client's Airlock's, never a world's: this page never asks with it. Its presses are
   // routed here all the same, for a client's page made from this one, and for the trial that stands in for one.
   const crossing = createCrossing({
-    ...(wormhole ? { style: "wormhole" as const, showControls: () => offered, animated: new URLSearchParams(location.search).get("crossing") === "static" ? false : undefined } : {}),
+    ...(wormhole ? { style: "wormhole" as const, showControls: () => offered || !!entrance?.late, animated: new URLSearchParams(location.search).get("crossing") === "static" ? false : undefined } : {}),
     scene, camera, accent, textColor: cfg.palette.text, motion: () => controls.theme.motion, keep: [rig, xrConsole.group], look: () => controls.theme, session: () => renderer.xr.getSession() });
   hooks.crossing = () => crossing.state;
   // Only where a trial stands in for a client (a local host, as `trialClients`): a live page carries no hook that draws
@@ -3429,16 +3432,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       origin: camera.getWorldPosition(new THREE.Vector3()),
       forward: camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(),
     };
-    let started: number | undefined;
+    const wait = arrivalWait(() => !frame || !prepare || prepare(frame, renderer.xr.isPresenting), (words) => {
+      if (words === "waiting") return crossing.say([cfg.title, location.host, "Still getting ready…"]);
+      crossing.say(["Unable to open this place", "", "Use Back to return"]);
+      noteWorld("open", { step: "entrance", result: "failed", ms: performance.now() });
+    });
+    entrance = wait;
     crossing.arrive({ title: cfg.title, address: location.host, ready: opened, probeWhileHeld: !!prepare, hold: () => {
-      if (offered) return true;
-      if (!frame || !prepare) return false;
-      started ??= performance.now();
-      if (prepare(frame, renderer.xr.isPresenting)) return false;
-      if (performance.now() - started >= 5000) {
-        if (wormhole) throw new Error("The destination did not prepare its entrance");
-        return false;
-      }
+      if (!offered) return wait.hold();
+      wait.rest();
       return true;
     } });
   }

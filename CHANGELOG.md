@@ -14,6 +14,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
 - **Forge: putting something down leaves the view where it was.**
+- **Our worlds: the doors of an arrival open late instead of never** (`sites/shared/arrival-wait.ts`, `packages/sdk/src/chamber.ts` `crossing.say`). A world that took
+  longer than 5 seconds to prepare its entrance, as on a slow headset, stayed shut for good. Now the sign says "Still getting ready…" and the doors open the moment it is ready.
+  "Unable to open this place" comes only when the world fails or after a minute, and even then a later readiness opens it. Back is in reach from the first of these lines on.
 
 ## 0.187.0
 
