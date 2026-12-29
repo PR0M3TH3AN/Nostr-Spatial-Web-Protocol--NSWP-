@@ -68,6 +68,23 @@ async function visit(url, { trial, headset = false, phone = false, quiet = false
     if (location.hostname.endsWith(".localhost")) window.__nswpTrial = t;
     if (!matchMedia("(pointer: coarse)").matches) { const media = window.matchMedia.bind(window); window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q)); }
   }, trial);
+  // What goes out to the ears, as it leaves the page: its highest moment since it was last asked.
+  await ctx.addInitScript(() => {
+    const connect = AudioNode.prototype.connect, data = new Float32Array(32768);
+    let ear = null, most = 0;
+    AudioNode.prototype.connect = function (to, ...rest) {
+      if (to instanceof AudioDestinationNode && this.context instanceof AudioContext) {
+        if (!ear) {
+          ear = this.context.createAnalyser();
+          ear.fftSize = 32768;
+          setInterval(() => { ear.getFloatTimeDomainData(data); for (const x of data) most = Math.max(most, Math.abs(x)); }, 250);
+        }
+        if (ear.context === this.context) connect.call(this, ear);
+      }
+      return connect.call(this, to, ...rest);
+    };
+    window.__peak = () => { const was = most; most = 0; return { peak: Math.round(was * 1000) / 1000, db: Math.round(200 * Math.log10(was || 1e-6)) / 10, state: ear?.context.state ?? null }; };
+  });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
     try { m = JSON.parse(String(raw)); } catch { return; }
@@ -190,8 +207,13 @@ await part("desk", async () => {
     said("desk: where it is in the view (px of 1100 x 700)", await v.ev(() => window.__nswpTest.heldOnView()));
     check("desk: thirty rounds", (await v.words()) === FULL, await v.words());
     const seen = [];
+    await v.ev(() => window.__peak());
     for (let i = 0; i < 3; i++) { await click(); if (!i) await v.shot("desk-4-firing"); await v.page.waitForTimeout(220); seen.push(await v.words()); }
     const shown = await v.play();
+    await v.page.waitForTimeout(500);
+    const loud = await v.ev(() => window.__peak());
+    said("desk: the loudest moment of three shots, as it leaves the page", loud);
+    check("desk: at least 1 dB below full scale", loud.state !== "running" || loud.db <= -1, loud);
     said("desk: what the shots struck, and what was heard", { strikes: shown.strikes, heard: shown.heard });
     check("desk: heard: the shot, what it struck, its case", ["shot", "case"].every((x) => shown.heard.some((h) => h.startsWith(x))) && shown.heard.includes(shown.strikes?.last), shown.heard);
     check("desk: each press fires one, counted", JSON.stringify(seen) === JSON.stringify([1, 2, 3].map((n) => `${SHOOTS.count - n} / ${SHOOTS.count}`)), seen);
@@ -222,6 +244,7 @@ await part("desk", async () => {
     const before = await v.play(), t0 = Date.now();
     while (Date.now() - t0 < 5000) { await v.ev(() => window.__nswpTest.itemUse()); await v.page.waitForTimeout(25); }
     const after = await v.play(), sent = after.sent - before.sent, left = parseInt(after.words);
+    said("desk: the loudest moment of those", await v.ev(() => window.__peak()));
     said("desk: shots in 5 s of pressing as fast as this script can", { sent, words: after.words });
     check("desk: a press past the limit takes no round", /Reload/.test(after.words) || left === SHOOTS.count - sent, { sent, words: after.words });
     await v.until(async () => { if (/Reload/.test((await v.words()) ?? "")) return true; await v.ev(() => window.__nswpTest.itemUse()); return false; }, 30000, 60);
