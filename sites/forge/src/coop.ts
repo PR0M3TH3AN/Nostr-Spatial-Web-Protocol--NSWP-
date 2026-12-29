@@ -2,8 +2,9 @@ import { room as channels, type RoomSession } from "nswp-sdk";
 import { valueJson, valueWord, VALUE_EVERY_MS } from "../../../packages/sdk/src/room-values.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { applyEdit, compatible, undoStroke, type Edit, type RecordOfEdit } from "./collaboration.js";
-import { stateRoot } from "./voxel/recipe.js";
+import { applyEdit, compatible, rebase, undoStroke, type Edit, type RecordOfEdit } from "./collaboration.js";
+import { READS, stateRoot } from "./voxel/recipe.js";
+import type { Studio } from "./voxel/studio.js";
 
 const offer = "forge:host",
   request = "forge:join",
@@ -12,10 +13,10 @@ const hex = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{64}
 const epoch = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{24}$/.test(s);
 const count = (x: unknown): x is number => Number.isSafeInteger(x) && Number(x) >= 0;
 const nonce = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);
-type Ask = { host: string; session: string; token: string; start: string; seen: number };
+type Ask = { host: string; session: string; token: string; start: string; seen: number; reads?: number[] };
 type Proposal = { session: string; token: string; base: number; root: string; request: number; edit: Edit };
 type Seat = { key: string; token: string; from: number; ack: number; rejected: number };
-type Board = { session: string; start: string; head: string; revision: number; seats: Seat[] };
+type Board = { session: string; start: string; head: string; revision: number; seats: Seat[]; reads?: number[] };
 type Invitation = { session: string; host: string };
 export function editInvite(text: string, origin: string): Invitation | undefined {
   // Fragments stay off the server. A link is never consent to start WebRTC.
@@ -61,6 +62,11 @@ const validBoard = (b: Board) =>
       p.ack <= b.revision &&
       count(p.rejected),
   );
+/** The new formats a page says it reads. One that says nothing is from before pages said so. */
+const reading = (x: unknown) => Array.isArray(x) && x.length <= 64 ? x.filter(count) : [];
+const reloadFirst = "Everyone here needs to reload first. What you drew is kept, and goes in after that.";
+/** What an edit puts something else in place of, or undefined where it only adds. */
+const touches = (e: Edit) => "patch" in e && e.patch.every((p) => p.length === 2 || p[2]) ? JSON.stringify(e.patch.map((p) => p.length === 2 ? p[0] : p.slice(0, 3))) : undefined;
 const offerKey = (i: number) => "forge:op-" + i;
 
 // Latest-value transport, no assumption of reliable or ordered delivery. The host keeps the
@@ -76,6 +82,12 @@ export class Coop {
   private inbox = new Map<string, RecordOfEdit>();
   private working = false;
   private pulse = 0;
+  /** What each builder's page reads, by key. */
+  private reads = new Map<string, number[]>();
+  /** What was drawn here and waits until every page can read it, with the world's things as they were then. */
+  private kept: { edit: Edit; was?: Studio }[] = [];
+  /** The world as it was when co-op ended: what still waits goes into that one only. */
+  private left: string | null = null;
   private status = "Open the same revision and enter Overview.";
 
   constructor(
@@ -104,8 +116,10 @@ export class Coop {
         this.send();
       }
       if (s.pending && seat.rejected === s.pending.request) {
+        const { edit } = s.pending;
         s.pending = undefined;
-        this.show("Edit refused or overlapped another edit. Try again.");
+        if (this.tooNew(edit)) this.keep(edit);
+        else this.show("Edit refused or overlapped another edit. Try again.");
       }
       if (current(s) === b.revision && b.head !== f.root && !this.working)
         return this.stop("Revision mismatch. Reopen the host’s save.");
@@ -123,6 +137,7 @@ export class Coop {
         return;
       }
       if (p && p.token !== a.token) this.drop(who);
+      this.reads.set(who, reading(a.reads));
       if (p && p.token === a.token) {
         if (a.seen >= p.from && a.seen <= current(s) && a.seen > p.ack) {
           p.ack = a.seen;
@@ -315,6 +330,7 @@ export class Coop {
     const root = this.f.root;
     if (this.live || this.connecting || this.f.stream || !root || !this.f.ready || !this.f.view.active)
       return this.show("Enter Overview and finish your current edit.");
+    if (root !== this.left) this.kept.length = 0;
     const session = invite?.session ?? nonce();
     this.connecting = true;
     this.show("Connecting…");
@@ -365,6 +381,9 @@ export class Coop {
     if (!s || !this.hosting || !a || !this.member(who) || s.seats.length >= 3) return;
     const from = a.start === s.start ? 0 : s.records.find((r) => r.root === a.start)?.seq;
     if (from === undefined) return this.show("Different world revision. Reopen the same save.");
+    const format = a.start === this.f.root ? 0 : this.f.recipe().format ?? 0;
+    if (format > 46 && !this.reads.get(who)?.includes(format))
+      return this.show(this.name(who) + " needs to reload first.");
     this.asks.delete(who);
     s.seats.push({ key: who, token: a.token, from, ack: from, rejected: 0 });
     this.send();
@@ -394,6 +413,63 @@ export class Coop {
     this.inbox.clear();
     this.f.cancel();
     this.show(message);
+    this.left = this.f.root;
+    void this.land();
+  }
+  /** The new formats that every page here reads. */
+  private everyone() {
+    return this.hosting ? READS.filter((n) => this.live!.seats.every((p) => this.reads.get(p.key)?.includes(n))) : reading(this.board?.reads);
+  }
+  /** Whether this change would make the world one that somebody's page here can't read. */
+  private tooNew(edit: Edit) {
+    const all = this.everyone(), now = this.f.recipe();
+    if (READS.every((n) => all.includes(n))) return false;
+    try {
+      const format = applyEdit(now, edit).format ?? 0;
+      return format > 46 && format !== now.format && !all.includes(format);
+    } catch { return false; } // Refused where it is applied, in its own words.
+  }
+  private keep(edit: Edit) {
+    // A slider moved again changes the same thing: the last one counts.
+    const what = touches(edit);
+    if (what) this.kept = this.kept.filter((k) => touches(k.edit) !== what);
+    this.kept.push({ edit, was: this.f.recipe().studio });
+    this.show(reloadFirst);
+  }
+  /** Undo, while something of theirs still waits. */
+  takeBack() {
+    if (!this.kept.pop()) return false;
+    this.show("Taken back.");
+    return true;
+  }
+  get waits() { return this.kept.length > 0; }
+  /** What waits goes in once every page here reads it. */
+  private release() {
+    const next = this.kept[0];
+    if (!next || this.blocked || !this.f.ready) return;
+    const edit = rebase(next.edit, next.was, this.f.recipe().studio);
+    if (edit && this.tooNew(edit)) return;
+    this.kept.shift();
+    if (edit) this.propose(edit);
+    else this.show("Somebody changed what you had changed. Draw it again.");
+  }
+  /** Co-op is over: what still waits goes into their own copy. */
+  private async land() {
+    const next = this.kept[0];
+    if (!next || this.live || this.working || !this.f.ready || !this.f.view.active) return;
+    this.working = true;
+    try {
+      const now = this.f.recipe(), edit = this.f.root === this.left ? rebase(next.edit, next.was, now.studio) : undefined;
+      if (!edit) throw Error("What you drew last couldn't go in. Draw it again.");
+      const result = applyEdit(now, edit);
+      if ("patch" in edit) await this.f.change(result.studio!);
+      else if (!(await this.f.accept(result, () => !this.live))) return;
+      this.kept.shift();
+      this.left = this.f.root;
+    } catch (e) {
+      this.kept.shift();
+      this.show((e as Error).message);
+    } finally { this.working = false; }
   }
   private send() {
     const s = this.live;
@@ -411,7 +487,7 @@ export class Coop {
     };
     if (this.hosting) {
       s.seats.forEach((seat, i) => {
-        say(offer, { session: s.session, start: s.start, head: this.f.root, revision: current(s), seats:[seat] },seat.key);
+        say(offer, { session: s.session, start: s.start, head: this.f.root, revision: current(s), seats:[seat], reads: this.everyone() },seat.key);
         const op = s.records[seat.ack];
         if (op) say(offerKey(i), { session: s.session, token: seat.token, op },seat.key);
       });
@@ -422,13 +498,14 @@ export class Coop {
         token: s.token,
         start: s.entry,
         seen: current(s),
+        reads: READS,
       }, s.host);
       if (s.pending) say(proposal, s.pending, s.host);
     }
   }
   private tick() {
     const s = this.live;
-    if (!s) return;
+    if (!s) return void this.land();
     // The SDK expires channels after eight seconds without a pose packet.
     // Send a constant heartbeat, never the user's actual head or hands.
     s.room.sendPose({ head: {position:[0,0,0], quaternion:[0,0,0,1]} });
@@ -436,6 +513,7 @@ export class Coop {
       return this.stop("Host unavailable. Kept your verified copy.");
     if (this.hosting) for (const p of [...s.seats]) if (!this.member(p.key)) this.drop(p.key);
     this.send();
+    this.release();
     void this.drain();
   }
   propose(edit: Edit) {
@@ -443,6 +521,7 @@ export class Coop {
     if (!s || this.blocked) return this.show("Wait for the host to confirm the current edit.");
     if (current(s) >= 128) return this.show("Save and start another session after 128 edits.");
     if (new TextEncoder().encode(JSON.stringify(edit)).length > 3200) return this.show("Try a shorter edit in co-op.");
+    if (this.tooNew(edit)) return this.keep(edit);
     const req = Math.max(s.sent, current(s)) + 1;
     const p = { session: s.session, token: s.token, base: current(s), root: this.f.root!, request: req, edit };
     s.sent = req;
@@ -484,6 +563,7 @@ export class Coop {
         throw Error("Only your independent strokes can be undone.");
       if (JSON.stringify(edit).length > 3200) throw Error("Edit too large.");
       const result = applyEdit(this.f.recipe(), edit);
+      if (p && this.tooNew(edit)) throw Error("Everyone here needs to reload first.");
       if (p && !compatible(edit, s.records.slice(p.base))) throw Error("Overlapping edits. Try again.");
       const root = await stateRoot(result);
       if (!host && received!.root !== root) throw Error("Different result.");

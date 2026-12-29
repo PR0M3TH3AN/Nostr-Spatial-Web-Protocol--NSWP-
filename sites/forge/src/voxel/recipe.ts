@@ -77,6 +77,8 @@ export { SCHEMA } from "./strokes.js";
 // of them holds something this editor doesn't know. New features go on from 50, so that saying 46 never hides one of them.
 export const FORMAT = 49;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format === 48 || format > FORMAT;
+/** The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take. */
+export const READS = Array.from({ length: FORMAT - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format));
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   if(studio?.marks?.some(m=>m.joins===2 || tallWater(m)) || studio?.sea!==undefined && (studio.sea>24000 || studio.sea< -8000))return 49;
