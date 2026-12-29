@@ -222,10 +222,11 @@ export function houseTest(kit: WorldKit, f: Forge) {
     const mine = test = new WatchHouse(place, () => c.add()), xr = f.inXR;
     load = new HeadsetLoad();
     await mine.run();
-    const settings = lent?.word;
-    const worked = await load.end(), session = sessionOf(true) as "xr" | "xr-emulated", hz = place.hz();
+    // Read while they still hold, and theirs again before anything else can go wrong.
+    const settings = lent?.word, hz = place.hz();
     void lent?.release();
     lent = undefined;
+    const worked = await load.end(), session = sessionOf(true) as "xr" | "xr-emulated";
     // Half in a headset and half on a screen says nothing of either.
     const body = mine.whole && xr && f.inXR ? houseReport({ ran: ranAs(session), load: worked, session, hz, without: mine.without, with: mine.with, figures: mine.figures, settings }) : undefined;
     if (body && test === mine) {

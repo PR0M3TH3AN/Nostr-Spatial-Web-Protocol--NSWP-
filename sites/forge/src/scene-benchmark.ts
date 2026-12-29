@@ -129,7 +129,8 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     }
     // The test's own settings and full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
     const middle=tier??true, settings=testSettings(kit,f,{middle,walks:xr && play});
-    const trial=grass ? plants.measureGrass(compare && !plants.hasGrass ? fernGrass(f.blockout) : undefined) : undefined;
+    let trial:ReturnType<typeof plants.measureGrass>|undefined;
+    try{ if(grass)trial=plants.measureGrass(compare && !plants.hasGrass ? fernGrass(f.blockout) : undefined); }catch(e){ void settings.release(); throw e; }
     if(grass && !trial){
       void settings.release();
       c.say("Choose a map with grass or open Fern Falls.");
