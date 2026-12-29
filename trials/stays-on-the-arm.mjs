@@ -9,9 +9,12 @@
 //   D. Put away with the arm still up and opened again: on that arm at once, and no line is said.
 //   E. The controller that wears it gone, the other still there: it is put away, and doesn't go up into the air.
 //   F. Neither hand nor controller there for a while: it opens in front of the eyes, as before.
+//   G. A second visit, with bare hands: the left palm turned up brings the arch to that wrist, and a press on it the menu
+//      to the forearm. Both hands out of the headset's sight for five seconds: nothing floats, and what a page opens waits
+//      at the wrist. (In older kits a bare hand counted as none, and the arch and the menu floated.)
 // What is real: this checkout's build of the Gallery under its own content rules, its kit, a real Chrome. Made up: the
 // headset and its controllers (iwer). Sealed: nothing but this machine's own address resolves.
-// Pictures go to SHOTS (stays-on-the-arm-*.png). LABEL=before names those of an older build, whose checks A, C and E fail.
+// Pictures go to SHOTS (stays-on-the-arm-*.png). LABEL=before names those of an older build, whose checks A, C, E and G fail.
 //
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/stays-on-the-arm.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -237,8 +240,94 @@ try {
   const f = await v.menu();
   await v.shot("f-no-hands");
   check("F. no hand and no controller: in front of the eyes, as before", f.open && f.mount === "floating" && f.section === "travel", f);
-  check("no page errors", errors.length === 0, errors);
   await v.ctx.close();
+
+  // ---- G
+  const h = await visit();
+  check("G. a second session, for bare hands", h.presenting, null);
+  await h.ev(() => {
+    window.__xr.quaternion.set(-Math.sin(Math.PI / 12), 0, 0, Math.cos(Math.PI / 12));
+    window.__xr.primaryInputMode = "hand";
+  });
+  /** A bare hand whose WRIST JOINT is here from the eyes (right, up, ahead) and turned so. iwer places a hand by its ray. */
+  const wrist = (side, from, turn) =>
+    h.ev(
+      ({ side, from, turn }) => {
+        const c = window.__nswpTest.console;
+        let top = c.group;
+        while (top.parent) top = top.parent;
+        let cam = null;
+        top.traverse((o) => {
+          if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+        });
+        const rig = cam.parent;
+        rig.updateMatrixWorld(true);
+        const eyes = cam.getWorldPosition(cam.position.clone());
+        const at = rig.worldToLocal(eyes.clone().set(eyes.x + from[0], eyes.y + from[1], eyes.z - from[2]));
+        // iwer's left hand at rest: its wrist joint from its ray (configs/hand/relaxed.js). The right one is its mirror.
+        const m = side === "left" ? 1 : -1;
+        const Q = rig.quaternion.constructor;
+        const off = new Q(0.2574016, -0.1335621 * m, -0.0362281 * m, 0.9563436);
+        const q = new Q(...turn).multiply(off.invert());
+        const p = eyes.clone().set(-0.0491359 * m, 0.0021464, 0.11702).applyQuaternion(q);
+        const hand = window.__xr.hands[side];
+        hand.position.set(at.x - p.x, at.y - p.y, at.z - p.z);
+        hand.quaternion.set(q.x, q.y, q.z, q.w);
+      },
+      { side, from, turn },
+    );
+  const armNow = () =>
+    h.ev(() => {
+      const c = window.__nswpTest.console;
+      const d = c.describe();
+      c.group.updateWorldMatrix(true, true);
+      const e = c.group.getObjectByName("nswp-on-arm").matrixWorld.elements;
+      let top = c.group;
+      while (top.parent) top = top.parent;
+      const bare = [];
+      top.traverse((o) => {
+        if (o.jointName === "wrist" && o.parent.visible) bare.push(o.getWorldPosition(o.position.clone()).toArray());
+      });
+      const near = Math.min(...bare.map((w) => Math.hypot(w[0] - e[12], w[1] - e[13], w[2] - e[14])));
+      return { open: d.open, mount: d.mount, shows: d.open ? [] : d.buttons, says: c.saying, hands: bare.length, fromWrist: bare.length ? near : null };
+    });
+  const OUT = [0.3, -0.7, 0.1];
+  await wrist("left", [-0.3, -0.7, 0.1], DOWN);
+  await wrist("right", OUT, DOWN);
+  await h.page.waitForTimeout(1200);
+  await h.ev(() => window.__nswpTest.console.setOpen(false));
+  await h.page.waitForTimeout(500);
+  const rest = await armNow();
+  check("G. bare hands, palms down: no arch, on the arm or in the air", rest.hands === 2 && !rest.open && !rest.shows.includes("Menu"), rest);
+  await wrist("left", [-0.06, -0.3, 0.32], [0, 0, 1, 0]);
+  await h.until(async () => (await armNow()).shows.includes("Menu"), 4000);
+  await h.page.waitForTimeout(500);
+  const bareArch = await armNow();
+  await h.shot("g-bare-hand-arch");
+  check("G. the left palm turned up: the arch is on that wrist", bareArch.shows.includes("Menu") && bareArch.fromWrist < 0.12, bareArch);
+  await h.ev(() => window.__nswpTest.console.press("open"));
+  await h.page.waitForTimeout(1500);
+  const bareMenu = await armNow();
+  await h.shot("g-bare-hand-menu");
+  check("G. the arch pressed: the menu is on that forearm", bareMenu.open && bareMenu.mount === "wrist", bareMenu);
+  await h.ev(() => {
+    window.__xr.hands.left.connected = false;
+    window.__xr.hands.right.connected = false;
+  });
+  await h.page.waitForTimeout(5000);
+  const unseen = await armNow();
+  check("G. both hands out of sight for five seconds: nothing in the air", !unseen.open && !unseen.shows.includes("Menu"), unseen);
+  await h.ev(() => window.__nswpTest.controls.signal("show:travel"));
+  await h.until(async () => (await h.menu()).says.includes("on your wrist"), 3000);
+  const waits = await h.menu();
+  await h.shot("g-hands-out-of-sight");
+  check("G. what a page opens meanwhile waits at the wrist", !waits.open && waits.says === "It's on your wrist.", waits);
+  await h.ev(() => void (window.__xr.hands.left.connected = true));
+  await h.until(async () => (await h.menu()).open, 6000);
+  const came = await h.menu();
+  check("G. the hand seen again, still turned up: the menu is there on its tab", came.open && came.mount === "wrist" && came.section === "travel", came);
+  check("no page errors", errors.length === 0, errors);
+  await h.ctx.close();
 } catch (e) {
   check("the trial ran to its end", false, String(e?.stack ?? e).slice(0, 600));
 }

@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **With bare hands, too, the headset's menu is on the arm** (`packages/sdk/src/console.ts`, `arm-up.ts` `armGripFromWrist`). Until now only a controller counted: with bare hands the arch and the menu floated in front. The forearm now comes from the hand's wrist joint. Hands at rest, which the headset doesn't see, count as there: nothing floats meanwhile, and a menu a page opens waits at the wrist. The place from the joint is worked out from the kit's own hands, and not yet set on a headset. `trials/stays-on-the-arm.mjs`, part G. Nothing to do for a world.
 - **The headset's menu has its words from its first frame** (`packages/sdk/src/console.ts`). Opened as a visitor goes into VR, as the Forge's is, it stood before them as a blank white card for up to 0.3 seconds.
 - **Forge: inside a room, only what its openings show of the world outside is drawn** (`sites/forge/src/room-view.ts`). In every room with a roof and straight walls, the land, the plants, the water and the
   sky are left out of the picture where no door, window, passage or cut shows them from where the visitor stands, and looks through several rooms in a row are followed. The picture stays the same for both

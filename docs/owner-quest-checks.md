@@ -3212,5 +3212,8 @@ that BitBrowser opens over a world comes later and still stands in the air.
 3. Open the menu, press a few rows and tabs, and move the arm with the menu a little while you press. The button should stay under your pointer until you
    let go.
 4. Go to the Grove and to Cyberspace and open the menu there too.
+5. (Once the kit after 0.187.0 is live.) Put both controllers down, so that the headset sees your bare hands. Turn your left palm up. The arch should be on
+   your wrist, and a pinch of the other hand on it opens the menu on your forearm. Its place there is worked out, not measured yet.
 
-**Say:** whether it was on your arm in all three, whether the line came when you didn't need it, and whether the menu jumped as you let go.
+**Say:** with bare hands, whether the menu lies on your forearm or beside where it should be, and whether it went away while you pressed on it. And whether
+it was on your arm in all three worlds, whether the line came when you didn't need it, and whether the menu jumped as you let go.
