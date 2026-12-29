@@ -172,8 +172,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .actions button,.inspector button{background:#343434;color:#eee}
       .actions .primary{background:#eee;color:#202020}
       .inspector small{color:#ccc}
-      output{position:fixed;bottom:13px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;
+      /* As wide as its words. Where they don't fit side by side, what to do gets a line of its own, never a narrow column. */
+      output{position:fixed;bottom:13px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:2px 12px;align-items:center;box-sizing:border-box;width:max-content;
         color:#ddd;padding:8px 13px;min-height:0;max-width:calc(100vw - 330px);border-radius:7px;background:#202020f7;line-height:1.4}
+      output span{text-wrap:balance}
       strong{margin:0;color:white;white-space:nowrap;font-size:12px;padding-right:12px;border-right:1px solid #555}
       .resume{left:50%;transform:translateX(-50%);top:69px;margin:0;z-index:2;padding:5px}
       .resume:not([hidden])~nav .options{top:146px}
