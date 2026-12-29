@@ -1152,10 +1152,17 @@ export class Forge {
   }
   private installPieces(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     const before=this.recipe();
-    const redo=this.displayed.history.slice(this.strokes);
+    const redo=this.displayed.history.slice(this.strokes),waits=this.aside?.waits&&{after:this.drainHistory.slice(this.strokes),more:this.requested-this.strokes};
     this.displayed={...this.displayed,recipe,text:undefined,saveBytes:undefined,frame:undefined,work:undefined,history:recipe.edits.concat(redo)};
     this.requested=this.strokes;
     this.historyLength=this.displayed.history.length;
+    // What waits goes on waiting, on the ground that has come in.
+    if(waits){
+      this.drainHistory=recipe.edits.concat(waits.after);
+      this.requested+=waits.more;
+      this.historyLength=this.drainHistory.length;
+      this.aside!.moved=true;
+    }
     this.blockout.maxHeightM=recipe.boundsMm[4]/1000;
     if(!this.stream?.spatial)return;
     this.blockout.apply(recipe.studio??studio(),true,cover,maps?.structures);
@@ -2454,9 +2461,10 @@ export class Forge {
     const stream=this.stream;
     // Loading neighbours and moving sediment both change the ground under a
     // running commit, so they wait for it. New presses are held meanwhile.
-    if(this.pending && ((stream && !stream.covers(st.s)) || physical(st.s.pattern))){
+    // One that waits until somebody steps aside changes nothing meanwhile: it holds still for them instead (stepsAside).
+    if(this.pending && !this.aside?.waits && ((stream && !stream.covers(st.s)) || physical(st.s.pattern))){
       this.switching=true;
-      try{await this.pending.catch(()=>undefined);}
+      try{while(!!this.pending && !this.aside?.waits)await Promise.race([this.pending.catch(()=>undefined),new Promise(go=>setTimeout(go,50))]);}
       finally{this.switching=false;}
     }
     if(stream && !stream.covers(st.s)){
@@ -3071,7 +3079,7 @@ export class Forge {
     if(!built && this.covers?.selected){this.covers.undo();this.kit.controls.add();return;}
     this.ending = null;
     if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.stepHistory(false);
-    if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
+    if(this.stream && (!this.stream.editing || this.hydrating || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled && !built) return this.pen.undo();
     if (this.team?.active) {
@@ -3080,6 +3088,7 @@ export class Forge {
     }
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
+      if (this.letting) await this.pending;
       if("rocks" in edit){if(this.ready){this.cursor--;edit.rocks(false);this.note();}return;}
       if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepLayout(edit.before)))) this.cursor--;
       return;
@@ -3103,6 +3112,7 @@ export class Forge {
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.",{tool:"history",operation:"redo",reason:"unsupported"});
     const edit = this.changes[this.cursor];
     if (edit && this.requested === ("whole" in edit ? edit.from : edit.at)) {
+      if (this.letting) await this.pending;
       if("rocks" in edit){if(this.ready){this.cursor++;edit.rocks(true);this.note();}return;}
       if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepLayout(edit.after)))) this.cursor++;
       return;
@@ -3129,16 +3139,31 @@ export class Forge {
     this.historyLength = history.length;
     this.drainHistory = history;
     this.commitQueued = commit;
-    this.pending = this.drain().finally(() => this.noneWaits()).finally(() => {
-      this.pending = null;
-      this.commitQueued = false;
-      this.baseCache = undefined;
-      this.historyLength = this.displayed.history.length;
-      this.requested = this.strokes;
-      this.note();
-    });
+    this.pending = this.drainAll();
     this.note();
     return this.pending;
+  }
+  /** The device is written to, as nothing waits any more. */
+  private letting?: Promise<void>;
+  /** Until nothing is left: also what is drawn or undone while the device writes that nothing waits any more. */
+  private async drainAll(): Promise<void> {
+    const rest = () => {
+      this.commitQueued = false;
+      this.baseCache = undefined;
+      this.drainHistory = this.displayed.history;
+      this.historyLength = this.drainHistory.length;
+      this.requested = this.strokes;
+    };
+    try {
+      do {
+        try { await this.drain(); }
+        finally { rest(); await (this.letting = this.noneWaits()); this.letting = undefined; }
+      } while (this.commitQueued || this.requested !== this.strokes);
+    } finally {
+      rest();
+      this.pending = null;
+      this.note();
+    }
   }
 
   /** Nobody waits for the end of this change: no further stroke, Undo or Redo stands behind it. */
@@ -3186,11 +3211,13 @@ export class Forge {
   get canUndo(): boolean {
     if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.canUndo;
     if(this.covers?.selected)return this.covers.canUndo;
-    if(this.stream)return this.stream.editing&&!!this.stream.overlay.length;
+    // What waits until they step aside can be let go, also where nothing else was built yet.
+    const waits=!!this.aside?.waits&&this.requested>this.strokes;
+    if(this.stream)return this.stream.editing&&(waits||!!this.stream.overlay.length);
     if (this.bench?.active) return !!this.bench.draft.past.length;
     if(this.pen.enabled) return !!this.pen.book?.draft;
     if (this.team?.active) return !!this.team.removable;
-    return this.cursor > 0 || this.strokes > 0;
+    return waits || this.cursor > 0 || this.strokes > 0;
   }
   get canRedo(): boolean {
     if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.canRedo;
@@ -3824,10 +3851,14 @@ export class Forge {
   /** `replace` let go of a stroke, an Undo or a Redo that is to be tried again: they stood in its way. */
   private heldBack = false;
   /** What waits until they step aside: whether it does just now, what was said of it and when, and the drawing with it that the device has. */
-  private aside?: { waits: boolean; said: string; at: number; of?: Recipe; root?: string; for?: string };
+  private aside?: { waits: boolean; said: string; at: number; of?: Recipe; root?: string; for?: string;
+    /** Whose place on this device it is kept in: who was here when it began to wait. Signing in changes nothing there. */
+    prefix: string; from?: Parameters<typeof writeDrawing>[5];
+    /** Neighbouring ground came in under it. */
+    moved?: boolean };
   /** Until there is room for them, or they want something else. Meanwhile the device has the drawing with it, so that a closed tab brings it back. */
   private async stepsAside(r: Recipe, previous: Recipe, kind: Change): Promise<void> {
-    const wanted = this.requested, history = this.drainHistory, aside = this.aside ??= { waits: true, said: "", at: 0 };
+    const wanted = this.requested, history = this.drainHistory, aside = this.aside ??= { waits: true, said: "", at: 0, prefix: this.prefix };
     aside.waits = true;
     this.note();
     this.kit.controls.add();
@@ -3839,8 +3870,10 @@ export class Forge {
         if (!aside.said || now - aside.at > (aside.said.startsWith(NO_ROOM) ? 4000 : 20_000) || (more && !aside.said.startsWith(NO_ROOM) && aside.said !== line)) aside.said = line, aside.at = now, this.kit.controls.say(line);
         await this.keepAlso(r, aside);
         await new Promise((go) => setTimeout(go, 100));
-      } while (this.recipe() === previous && this.requested === wanted && this.drainHistory === history && !this.roomOn(r, previous));
-      this.heldBack = this.recipe() === previous;
+        // A stroke behind it is being worked out on this ground: nothing moves until it is done.
+      } while (this.switching || (this.recipe() === previous && this.requested === wanted && this.drainHistory === history && !this.roomOn(r, previous)));
+      this.heldBack = this.recipe() === previous || !!aside.moved;
+      aside.moved = false;
     } finally { aside.waits = false; }
   }
   /** Written down as the open drawing before it lands. A save of what is there writes its own over it: then once more. */
@@ -3848,17 +3881,17 @@ export class Forge {
     try {
       if (this.stream) {
         if (!this.stream.editing) return;
-        const key = this.stream.draftKey(this.prefix), overlay = JSON.stringify(r.edits.filter((s) => s.id >= this.stream!.nextId));
+        const key = this.stream.draftKey(this.stream.home ?? aside.prefix), overlay = JSON.stringify(r.edits.filter((s) => s.id >= this.stream!.nextId));
         if (aside.root !== overlay) await device.write(key, [[key + "last", overlay]]), aside.root = overlay;
         return;
       }
-      const from = this.goesOnFrom?.(), goes = (from?.world ?? "") + (from?.root ?? "");
-      if (aside.of === r && aside.for === goes && device.getItem(this.prefix + "last") === aside.root) return;
+      const { prefix } = aside, from = this.prefix === prefix ? this.goesOnFrom?.() : aside.from, goes = (from?.world ?? "") + (from?.root ?? "");
+      if (aside.of === r && aside.for === goes && device.getItem(prefix + "last") === aside.root) return;
       // As it will be once it is there: a stroke can widen the world, or need a newer form.
       const boundsMm = landscapeBounds(r.boundsMm, r.edits, !!r.terrain.map), format = formatNeeded(r.studio, r.edits, r.terrain, boundsMm[3]), { format: _, ...rest } = r;
       const text = recipeText({ ...rest, boundsMm, ...(format ? { format } : {}) }), root = await sha256Hex(text);
-      await writeDrawing(device, this.prefix, root, text, this.begun, from);
-      Object.assign(aside, { of: r, root, for: goes });
+      await writeDrawing(device, prefix, root, text, this.begun, from);
+      Object.assign(aside, { of: r, root, for: goes, from });
     } catch {
       if (!this.unwritten) this.notWritten();
       this.unwritten = true;
@@ -3871,10 +3904,10 @@ export class Forge {
     if (!aside?.root) return;
     try {
       if (stream) {
-        const key = stream.draftKey(this.prefix), overlay = JSON.stringify(stream.overlay);
+        const key = stream.draftKey(stream.home ?? aside.prefix), overlay = JSON.stringify(stream.overlay);
         if (stream.editing && overlay !== aside.root) await device.write(key, [[key + "last", overlay]]);
-      } else if (this.root && this.root !== aside.root && device.getItem(this.prefix + "last") === aside.root)
-        await writeDrawing(device, this.prefix, this.root, recipeText(this.recipe()), this.begun, this.goesOnFrom?.());
+      } else if (this.root && this.root !== aside.root && device.getItem(aside.prefix + "last") === aside.root)
+        await writeDrawing(device, aside.prefix, this.root, recipeText(this.recipe()), this.begun, this.prefix === aside.prefix ? this.goesOnFrom?.() : aside.from);
     } catch { this.notWritten(); }
   }
 
@@ -5301,7 +5334,7 @@ export class Forge {
     return this.handButtons.table({
       blocked: this.switching || !!this.kit.crossingActive?.() || !!this.kit.editingBlocked?.(palette),
       playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, send: this.pen.enabled && this.pen.sendable, tool: toolWord(this),
-      brush: this.ready && this.resizable(), undo: !!this.landforms?.live || (this.ready && this.editing && this.canUndo), vertical: this.playing && this.customMotion,
+      brush: this.ready && this.resizable(), undo: !!this.landforms?.live || ((this.ready || this.waitsAside) && this.editing && this.canUndo), vertical: this.playing && this.customMotion,
       use: offer ? shortWord(offer.word) : "", useOn: offer?.on ?? "", keepsA: this.displays.inputs.vr === "A",
     });
   }
