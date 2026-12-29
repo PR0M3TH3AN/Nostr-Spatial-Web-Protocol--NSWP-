@@ -23,7 +23,11 @@ const coast = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, op: "dig", radiu
 const T = 160000, high = (base, slope, marks) => recipes.normalize({ seed: 4, boundsMm: [-T, -128000, -T, T, 384000, T], terrain: { baseMm: base, heightMm: 0 }, studio: { ...studio(), ...look, ...(marks ? { marks } : {}) },
   edits: [{ id: 1, op: "add", radiusMm: 64000, pointsMm: [[48000, base, 0]], profile: { curve: "linear", core: 0, height: Math.round(64000 * slope), noise: 0, scale: 8000, pitchMm: 1000 } }] });
 const lake = [{ kind: "pond", natural: true, after: 1, radius: 9000, depth: 2600, points: [[-20000, 0, 59935]] }];
+// A tall map whose seabed goes down to -12 m within seven metres of the shore.
+const deep = recipes.normalize({ seed: 4, boundsMm: [-T, -128000, -T, T, 384000, T], terrain: { baseMm: 3000, heightMm: 0 }, studio: { ...studio(), ...look, sea: 0 },
+  edits: [{ id: 1, op: "dig", radiusMm: 48000, pointsMm: [[-48000, 3000, -60000], [-48000, 3000, 60000]], profile: { curve: "linear", core: 85, height: 15000, noise: 0, scale: 8000, pitchMm: 1000 } }] });
 const worlds = {
+  "/deep-sea.json": recipes.recipeText(deep),
   "/coast.json": recipes.recipeText(recipes.normalize({ seed: 4, terrain: { baseMm: 6000, heightMm: 0 }, edits: coast, studio: { ...studio(), ...look, sea: SEA } })),
   "/slope.json": recipes.recipeText(high(4000, .5)), "/mountain.json": recipes.recipeText(high(60000, .5)),
   ...(BEFORE ? {} : { "/high-lake.json": recipes.recipeText(high(60000, .15, lake)) }),
@@ -97,6 +101,13 @@ try {
   m = (await d.marks()).at(-1);
   check("a river that stops just short of the sea runs on into it", m?.kind === "river" && m.points.at(-1)[2] < SEA && m.points.at(-1)[0] < -500, m?.points.at(-1));
   await pictures(d, "2-river-to-sea", [0, 0], 26, [6, 12, 2, 40, -14]);
+
+  await d.load("/deep-sea.json"); await tool("river"); await d.stand(4, 14, 10, 0, -38);
+  await draw(line([14, 0], [1, 0]));
+  m = (await d.marks()).at(-1);
+  check("a river reaches a sea that is twelve metres deep, and isn't refused", m?.kind === "river" && m.points.at(-1)[2] < -5000 && await d.water(-3, 0) === 0 && await d.ground(-3, 0) < 0, [m?.points.at(-1), await d.refused()]);
+  check("its bed is written no lower than this build may", !!m && Math.min(...m.points.map((p) => p[2])) >= (OPEN ? -12100 : -8000));
+  await pictures(d, "9-river-to-deep-sea", [0, 0], 26, [6, 12, 2, 40, -14]);
 
   await d.load("/slope.json"); await tool("pond", "outline"); await d.stand(0, 17, 10, 0, -34);
   await draw(ring(0, 0, 6));
