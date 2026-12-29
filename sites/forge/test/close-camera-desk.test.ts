@@ -51,6 +51,25 @@ it.each([64,640] as const)("T after a close look at level ground on a %i m map",
   send("keydown",{code:"KeyT"});
   expect(eye().y).toBeGreaterThan(0);
 });
+it("the way back from close over a slope ends where it began",()=>{
+  // One meter up for every meter toward the viewer. The eye stands square to it, so lower over the ground than it is far from it.
+  const {send,view,camera,eye,f}=desk([],640);
+  const slope=(z:number)=>Math.max(0,z);
+  f.blockout.soil=(_x:number,z:number)=>slope(z/1000)*1000;
+  f.buried=(p:T.Vector3,room=.03)=>p.y-room<slope(p.z);
+  f.sight=(from:T.Vector3,dir:T.Vector3)=>{
+    const o=f.group.worldToLocal(from.clone()),d=dir.clone().applyQuaternion(f.group.quaternion.clone().invert()).normalize();
+    for(let t=0;t<200;t+=.002)if(o.y+d.y*t<=slope(o.z+d.z*t))return o.clone().addScaledVector(d,t);
+    return null;
+  };
+  view.frame(camera,new V(0,5,5),2,.8);
+  const away=()=>eye().distanceTo(new V(0,5,5)),first=away();
+  let steps=0;
+  for(;steps<40&&away()>.2;steps++)send("wheel",{deltaY:-100});
+  expect(eye().y-slope(eye().z)).toBeLessThan(.3);
+  for(let i=0;i<steps;i++)send("wheel",{deltaY:100});
+  expect(away()/first).toBeGreaterThan(.95);expect(away()/first).toBeLessThan(1.05);
+});
 it("two fingers on a touchpad zoom the map and never the page: as far as they spread, and Ctrl with a wheel as a wheel",()=>{
   // A browser hands on a pinch as a wheel with Ctrl, a hundred for the whole of e: so the map stays under the fingers.
   for(const [deltaY,grows] of [[-5,.05],[-100,.15],[-3.3,.033]]){

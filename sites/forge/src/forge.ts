@@ -4076,14 +4076,16 @@ export class Forge {
     // On a small map nothing is near enough to run into, and its hills are smaller than a step.
     const near = Math.min(CLOSEST, this.nearest) * this.group.scale.x;
     if (away) {
-      const inside = this.buried(from, 0);
+      const inside = this.buried(from, 0), soil = (p: THREE.Vector3) => (this.blockout.soil?.(Math.round(p.x * 1000), Math.round(p.z * 1000)) ?? -Infinity) / 1000;
+      // Over a slope one can have stood lower than 15 cm above it. Then so much is enough on the way back, or it would end further off.
+      const free = THREE.MathUtils.clamp(from.y - soil(from), .03, CLOSEST);
       for (const part of [1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3, 4, 6, .5, .25, .1]) {
         back();
         step(part);
         const to = this.group.worldToLocal(eye.clone()), long = to.distanceTo(from);
-        const top = (this.blockout.soil?.(Math.round(to.x * 1000), Math.round(to.z * 1000)) ?? -Infinity) / 1000 + CLOSEST, low = top - to.y;
+        const top = soil(to) + free, low = top - to.y;
         // Hills behind one lift the camera over themselves.
-        if (low > 0 && low < long * 2 && from.y > top - CLOSEST - long) {
+        if (low > 0 && low < long * 2 && from.y > top - free - long) {
           this.group.position.add(new THREE.Vector3(0, -low, 0).multiplyScalar(this.group.scale.x).applyQuaternion(this.group.quaternion));
           this.group.updateMatrixWorld();
           to.y = top;

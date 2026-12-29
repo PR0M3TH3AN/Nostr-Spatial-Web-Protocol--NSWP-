@@ -85,7 +85,7 @@ try {
     }
     // Close to a wall, turning the view and dragging it never lets the camera in.
     await d.from([-1, 5.5, .2], 0, 1.35, .6); const [cx, cy] = await d.spot([-1, 5.5, .2]); let least = Infinity;
-    for (const [dx, dy] of [[300, 0], [-600, 0], [0, 300], [0, -500], [400, -300]]) { await page.mouse.move(cx, cy); await page.mouse.down({ button: "right" }); for (let i = 1; i <= 10; i++) { await page.mouse.move(cx + dx * i / 10, cy + dy * i / 10); const n = await d.look(cx, cy); least = Math.min(least, n.eye[1] - n.ground); const [x, , z] = n.eye; if (x > -4 && x < 2 && z > 0 && z < .2 && n.eye[1] < 7) least = -9; } await page.mouse.up({ button: "right" }); }
+    for (const [dx, dy] of [[300, 0], [-600, 0], [0, 300], [0, -500], [400, -300]]) { await page.mouse.move(cx, cy); await page.mouse.down({ button: "right" }); for (let i = 1; i <= 10; i++) { await page.mouse.move(cx + dx * i / 10, cy + dy * i / 10); const n = await d.look(cx, cy); least = Math.min(least, n.eye[1] - n.ground); const [x, , z] = n.eye; if (x > -4 && x < 2 && z > -.1 && z < .1 && n.eye[1] < 7) least = -9; } await page.mouse.up({ button: "right" }); }
     check("turned about close by, the camera stays out of the ground and the wall", least > 0, least); await d.pic("turned-low");
     // What is chosen, with F; and again for the whole map.
     await d.ev(() => { const f = window.__forge.it(); f.blockout.tool = "select"; f.blockout.pick = { light: false, index: 3 }; f.blockout.highlight(); f.kit.controls.add(); }); await d.settled();
