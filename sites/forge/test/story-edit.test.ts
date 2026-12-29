@@ -21,7 +21,7 @@ it("the lab's four lines are one job and one Undo, and come out as they were wri
     { do: "write", scene, character: SEVEN, to: MARLOW, text: "Doctor, I would advise against…" }, { do: "name", character: MARLOW, name: "Marlow" }, { do: "voice", character: MARLOW, voice: "deep" });
   expect(rest.ok).toBe(true);
   expect(p.scenes()[0]!.lines.map(({ id: _, ...l }) => l)).toEqual(lab.lines.map(({ id: _, ...l }) => l));
-  expect(rest.characters).toMatchObject([{ character: SEVEN, voice: "warm" }, { character: MARLOW, voice: "deep", nameFromWorld: "Marlow" }]);
+  expect(rest.characters).toMatchObject([{ character: SEVEN, voice: "machine" }, { character: MARLOW, voice: "deep", nameFromWorld: "Marlow" }]);
   expect(p.scenes().every((s) => sceneOf(s))).toBe(true); expect(p.page.recipe().studio!.speakers!.every((s) => speakerOf(s))).toBe(true);
   p.undo(); expect(p.scenes()[0]!.lines).toHaveLength(1);
   p.undo(); expect(p.text()).toBe(p.before);

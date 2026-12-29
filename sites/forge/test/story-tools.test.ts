@@ -28,7 +28,7 @@ it("writes the four lines by pressing, tries them, and Undo takes each back", as
   await m.press("Say something"); expect(m.labels()).toEqual(["What does Robot say?", "Up to 120 letters", "Save", "Cancel"]);
   await m.press("Save", lab.lines[0]!.text);
   expect(m.labels()).toEqual(expect.arrayContaining(["“The reading is too high.”", "Try it", "More lines", "Somebody comes near", "Something happened", "Name", "Warm", "Deep", "Bright", "Machine"]));
-  expect(m.row("Somebody comes near").on()).toBe(true); expect(m.row("Warm").on()).toBe(true);
+  expect(m.row("Somebody comes near").on()).toBe(true); expect(m.row("Machine").on()).toBe(true);
   await m.press("Name", "Seven"); expect(m.holds("Name")).toBe("Seven");
   await m.press("More lines"); expect(m.labels()).toEqual(["‹ Seven", "1 of 12 lines", "Seven “The reading is too high.”", "Add a line", "Try it"]);
   for (const [n, l] of lab.lines.entries()) {

@@ -1,7 +1,7 @@
 // Writing what characters say. The rows of the Forge and an agent call the same function, and one job is one Undo.
 import type { SpeechVoice } from "nswp-sdk/three";
 import { chrPick, chrSession } from "./character-level-edit.js";
-import { chrWrites } from "./character-level-data.js";
+import { chrLevelCards, chrWrites } from "./character-level-data.js";
 import { rangerPresets } from "./ranger.js";
 import { button } from "./signs.js";
 import { fitsScene, lineLimit, nameLimit, playable, sceneFull, sceneLimit, sceneOf, speakerLimit, speakerOf, starts, wrongWords, type Kept, type Line, type Scene, type Speaker, type Start } from "./story-data.js";
@@ -75,7 +75,7 @@ function plan(page: Page, steps: readonly StoryEdit[]) {
     if (old) return old;
     if (i >= 0) speakers.splice(i, 1);
     if (speakers.length >= speakerLimit) oops("This world has " + speakerLimit + " voices.");
-    const fresh: Speaker = { id, voice: { ...voices.warm.voice } };
+    const card = chrLevelCards.find((c) => c.who === cast.find((a) => a.id === id)!.who)!, fresh: Speaker = { id, voice: { ...voices[card.who === "robot" ? "machine" : "warm"].voice } };
     speakers.push(fresh);
     return fresh;
   };
