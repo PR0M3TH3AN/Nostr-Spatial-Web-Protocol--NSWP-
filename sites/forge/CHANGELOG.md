@@ -2,6 +2,7 @@
 
 ## Next
 
+- **A finished stroke holds up the picture less in a large world.** The shade of the woods, the rivers' beds and the spray of the falls were all worked out in the picture in which the new ground came. Now the shade follows within a moment, the beds are cut beside the page, and the spray is made anew only where the ground under it moved.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
 - **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
