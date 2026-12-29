@@ -309,6 +309,17 @@ describe("the laser", () => {
     expect(s.play.laserDotSeen).toBe(true);
     void s.play.held(null, null);
     expect(s.play.laserDotSeen).toBe(false);
+    // By the ring: there while the laser's dot isn't, and gone from round it.
+    const hip = withLaser();
+    const r = await shooter({ wall: 20, sighting: false, extra: { lamps: hip.lamps } });
+    hip.thing(r.model);
+    const ring = () => (r.run(0.2), r.play.snapshot().own.cross);
+    expect(ring()).toBe(true);
+    hip.lamps.set("", { laser: true });
+    expect(ring()).toBe(false);
+    r.camera.rotation.x = 1.2;
+    r.scene.updateMatrixWorld(true);
+    expect(ring()).toBe(true);
     const up = withLaser();
     const sky = await shooter({ extra: { lamps: up.lamps } });
     up.thing(sky.model);

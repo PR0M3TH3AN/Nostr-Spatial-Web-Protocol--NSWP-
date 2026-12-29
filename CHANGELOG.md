@@ -17,7 +17,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   with the mouse taken, that is a click or F with the middle dot on it, from within 2 m. Only
   what `items_offered` lists; for anything else it returns `null` and your scene stays as it was. Nothing to do for a world that doesn't use it.
 - **The white dot stands aside for a sight and for a laser** (`createFps`'s `middleDot`, `packages/sdk/src/middle-dot.ts`). At a desk it covered the laser's
-  red dot and sat in the middle of the sight. It goes while either of them shows where you aim, and stays while a press would use what is under it, or while
+  red dot and sat in the middle of the sight. The dot, and the ring round it, go while either of them shows where you aim. The dot stays while a press would use what is under it, or while
   the laser's dot can't be seen. Nothing to do for a world on the kit's own page.
 - **An item may send out a bullet** (NSWP-17, "A bullet"; core `bulletAt`, `shotAt`, `flownAs`; `packages/sdk/src/bullets.ts`). One word in its `sends`,
   `bullet=<speed>,<slows>,<lift>,<spread>`: up to 1,000 m/s, slowed by the air, and falling as a real one does. Nothing is flown through, however slowly a page

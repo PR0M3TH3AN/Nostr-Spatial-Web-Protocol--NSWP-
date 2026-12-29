@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { firstShape } from "../src/first-shape.js";
 
+const real = THREE.Ray.prototype.intersectTriangle;
 let seed = 7;
 const chance = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const shapes = Array.from({ length: 60 }, (_, i) => {
@@ -35,6 +36,68 @@ it("is the one three's own caster says, whatever is asked first, and the ray is 
     met += Number(!!ours);
   }
   expect(met).toBeGreaterThan(100);
+});
+
+/** A land of `n` by `n` squares, uneven, as one shape: far more triangles than a ray should be asked about. */
+const land = (n: number) => {
+  const g = new THREE.PlaneGeometry(200, 200, n, n).rotateX(-Math.PI / 2);
+  const p = g.attributes.position!;
+  for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 0.21) * 3 + Math.cos(p.getZ(i) * 0.17) * 4);
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
+  mesh.scale.set(1, 1.4, 0.8);
+  mesh.updateMatrixWorld();
+  return mesh;
+};
+/** Many copies of a round thing on it, turned and stretched, one kind of it in two materials. */
+const copies = (n: number, two = false) => {
+  const g = new THREE.SphereGeometry(1, 24, 18);
+  if (two) for (const k of [0, 1]) g.addGroup((k * g.index!.count) / 2, g.index!.count / 2, k);
+  const paint = () => new THREE.MeshBasicMaterial();
+  const mesh = new THREE.InstancedMesh(g, two ? [paint(), paint()] : paint(), n);
+  for (let i = 0; i < n; i++)
+    mesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(chance() * 160 - 80, chance() * 12 - 4, chance() * 140 - 70), new THREE.Quaternion().setFromEuler(new THREE.Euler(chance() * 6, chance() * 6, 0)), new THREE.Vector3(0.4 + chance(), 0.4 + chance() * 3, 0.4 + chance())));
+  mesh.updateMatrixWorld();
+  return mesh;
+};
+
+it("is the same on a big land with hundreds of copies, to the triangle and the copy; and what may be drawn of a shape is as it was", () => {
+  const world = [land(120), copies(200), copies(80, true)];
+  world[0]!.geometry.setDrawRange(300, 60000);
+  let [met, copied] = [0, 0];
+  for (let i = 0; i < 250; i++) {
+    ray.set(new THREE.Vector3(chance() * 120 - 60, 4 + chance() * 6, chance() * 100 - 50), new THREE.Vector3(chance() - 0.5, chance() * 0.2 - 0.15, chance() - 0.5).normalize());
+    ray.far = i % 3 ? 300 : 20;
+    const theirs = ray.intersectObjects(world, false)[0];
+    const ours = firstShape(world, ray, i % 2 ? world[0] : null);
+    expect([ours?.object.uuid, ours?.faceIndex, ours?.instanceId]).toEqual([theirs?.object.uuid, theirs?.faceIndex, theirs?.instanceId]);
+    expect(ours?.distance).toEqual(theirs?.distance);
+    met += Number(!!ours);
+    copied += Number(ours?.instanceId !== undefined);
+  }
+  expect(met).toBeGreaterThan(80);
+  expect(copied).toBeGreaterThan(20);
+  expect(world[0]!.geometry.drawRange).toEqual({ start: 300, count: 60000 });
+});
+
+it("asks three about a few of a big land's triangles, not all of them, and meets a copy where it has moved to", () => {
+  const ground = land(200);
+  let asked = 0;
+  const each = vi.spyOn(THREE.Ray.prototype, "intersectTriangle").mockImplementation(function (this: THREE.Ray, ...a) {
+    asked++;
+    return real.apply(this, a);
+  });
+  ray.set(new THREE.Vector3(0, 9, 0), new THREE.Vector3(0.3, -0.12, -1).normalize());
+  ray.far = 300;
+  expect(firstShape([ground], ray)).toBeDefined();
+  each.mockRestore();
+  expect(asked).toBeGreaterThan(0);
+  expect(asked).toBeLessThan(4000);
+  const balls = copies(3);
+  ray.set(new THREE.Vector3(0, 500, 0), new THREE.Vector3(0, 0, -1));
+  expect(firstShape([balls], ray)).toBeUndefined();
+  balls.setMatrixAt(2, new THREE.Matrix4().setPosition(0, 500, -40));
+  balls.instanceMatrix.needsUpdate = true;
+  expect(firstShape([balls], ray)).toMatchObject({ instanceId: 2, object: balls });
 });
 
 it("leaves out what is behind the likely one, and sees a shape whose points have moved", () => {

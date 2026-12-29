@@ -69,6 +69,12 @@ async function visit(url, { trial, headset = false, phone = false, quiet = false
     if (!matchMedia("(pointer: coarse)").matches) { const media = window.matchMedia.bind(window); window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q)); }
   }, trial);
   // What goes out to the ears, as it leaves the page: its highest moment since it was last asked.
+  // The page's own scenes, as three tells its developers' tools of them.
+  await ctx.addInitScript(() => {
+    window.__scenes = new Set();
+    window.__THREE_DEVTOOLS__ = Object.assign(new EventTarget(), {});
+    window.__THREE_DEVTOOLS__.addEventListener("observe", (e) => { if (e.detail?.isScene) window.__scenes.add(e.detail); });
+  });
   await ctx.addInitScript(() => {
     const connect = AudioNode.prototype.connect, data = new Float32Array(32768);
     let ear = null, most = 0;
@@ -145,6 +151,36 @@ async function visit(url, { trial, headset = false, phone = false, quiet = false
 const part = async (name, walk) => { if (asked.includes(name)) try { await walk(); } catch (e) { check(`${name}: walked to its end`, false, String(e.message).split("\n")[0]); } };
 const GUARD = "https://forge.localhost/?tour=guard";
 const trying = { gate: true, trying: [item], itemsOffered: [TRIED] };
+/** Whether the white dot in the middle of the view is shown: null where there is none, the mouse not looking round. */
+const whiteDot = (v) => v.ev(() => { const d = [...document.querySelectorAll("div[aria-hidden]")].find((d) => /width: 6px; height: 6px/.test(d.style.cssText)); return d ? d.style.display !== "none" : null; });
+/** What a look for the laser's dot goes through here: the world's shapes, and what three is asked of them in a second. */
+const lookCosts = (v) => v.ev(async () => {
+  const at = { shapes: 0, copies: 0, triangles: 0, own: 0 }, names = new Map(), protos = new Set();
+  for (const s of window.__scenes ?? []) s.traverseVisible((o) => {
+    if (!o.isMesh || !o.geometry?.attributes.position) return;
+    at.shapes++;
+    at.copies += o.isInstancedMesh ? o.count : 0;
+    at.triangles += ((o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3) * (o.isInstancedMesh ? o.count : 1);
+    if (Object.hasOwn(o, "raycast")) at.own++;
+    for (let p = o; (p = Object.getPrototypeOf(p)); ) if (Object.hasOwn(p, "raycast")) { protos.add(p); break; }
+  });
+  const kept = [...protos].map((p) => [p, p.raycast]);
+  let within = false;
+  for (const [p, was] of kept) p.raycast = function (...a) {
+    if (within) return was.apply(this, a);
+    within = true;
+    const t = performance.now();
+    try { return was.apply(this, a); } finally {
+      within = false;
+      const name = `${this.name || this.parent?.name || "?"}`.replace(/[0-9a-f]{40,}/, "#"), one = names.get(name) ?? [0, 0];
+      names.set(name, [one[0] + performance.now() - t, one[1] + 1]);
+    }
+  };
+  // The kit knows three's own way by its being the same function: patched after it has looked, both sides change together.
+  await new Promise((r) => setTimeout(r, 1000));
+  for (const [p, was] of kept) p.raycast = was;
+  return { ...at, asked: [...names].sort((a, b) => b[1][0] - a[1][0]).slice(0, 12).map(([n, [ms, k]]) => `${n}: ${ms.toFixed(1)} ms, ${k}`), look: window.__nswpTest.play().lasersTake };
+});
 const running = (v) => v.until(async () => (await v.play())?.script === "running", 20000);
 const lies = (v) => v.ev(() => window.__nswpTest.thing("nswp-laid-rifle"));
 /** In the guard quarters, a step from the desk, looking down at the rifle. */
@@ -264,9 +300,6 @@ await part("desk", async () => {
   await v.done("desk");
 });
 
-/** Whether the white dot in the middle of the view is shown: null where there is none, the mouse not looking round. */
-const whiteDot = (v) => v.ev(() => { const d = [...document.querySelectorAll("div[aria-hidden]")].find((d) => /width: 6px; height: 6px/.test(d.style.cssText)); return d ? d.style.display !== "none" : null; });
-
 /** The clock the kit flies things by, a hundred times slower from now on, or as it was: a bullet is gone from a picture otherwise. */
 const slowly = (v, on) => v.ev((on) => {
   window.__now ??= performance.now.bind(performance);
@@ -323,11 +356,15 @@ await part("looks", async () => {
       await fireAt(v, () => v.ev(() => window.__nswpTest.itemUse()));
       await v.shot(`looks-2-${kind}-just-struck`);
       await v.page.waitForTimeout(900);
+      // Looking a little aside, so that the dot in the middle doesn't cover it.
+      await v.ev(([y, p]) => window.__nswpTest.face(y + 5, p + 3), [(Math.atan2(-dx, -dz) * 180) / Math.PI, (Math.atan2(one.at[1] - 1.6, far - near) * 180) / Math.PI]);
+      await v.page.waitForTimeout(300);
       await v.shot(`looks-2-${kind}-mark`);
     }
     await v.ev(() => window.__nswpTest.lit("", { laser: true }));
     await v.page.waitForTimeout(500);
     said("looks: the dot near", (await v.play()).lasers);
+    said("looks: what a look goes through in the guard quarters", await lookCosts(v));
     await v.shot("looks-3-dot-near");
   }
   await v.done("looks: the guard quarters");
@@ -341,6 +378,7 @@ await part("looks", async () => {
     await inFlight(w, `looks-4-tracer-${name}`);
     await w.ev(([y]) => { window.__nswpTest.face(y, -1.5); window.__nswpTest.lit("", { laser: true }); }, face);
     await w.page.waitForTimeout(900);
+    said(`looks: what a look goes through, by ${name}`, await lookCosts(w));
     said(`looks: the dot far, by ${name}`, { lasers: (await w.play()).lasers, ms: (await w.play()).lasersTake });
     await w.shot(`looks-5-dot-far-${name}`);
     await w.ev(([y]) => window.__nswpTest.face(y, 70), face);
@@ -373,7 +411,7 @@ await part("phone", async () => {
     await fire.tap();
     await v.page.waitForTimeout(300);
     check("phone: a tap fires one", (await v.words()) === `${SHOOTS.count - 1} / ${SHOOTS.count}`, await v.words());
-    const lamps = v.page.getByRole("button", { name: /^(Off|Light)$/ }).first();
+    const lamps = v.page.getByRole("button", { name: /^Light and laser/ }).first();
     check("phone: one button for its lamp and laser", !!(await v.until(() => lamps.isVisible(), 3000)), null);
     await lamps.tap();
     await v.page.waitForTimeout(400);

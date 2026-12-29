@@ -1564,9 +1564,19 @@ export function createPlay(o: PlayOptions): Play {
     });
   };
 
+  /** Whether this visitor sees the dot of their own laser on a flat screen now. */
+  const ownDotSeen = (): boolean => {
+    const one = item && !isPresenting() ? lasersSeen.get("") : null;
+    if (!one?.lands || !one.clear || !one.seen.dot.visible) return false;
+    // Nearly gone in the fog is not seen.
+    if ((one.seen.dot.material as THREE.MeshBasicMaterial).opacity < 0.2) return false;
+    const { x, y, z } = one.seen.dot.position.clone().project(o.camera);
+    return Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1;
+  };
   const refreshOwn = (): void => {
-    // The ring that says where a thing will go: only while something that sends things out is in hand.
-    cross.visible = !!item && !!box && !!item.does.use && active() && !isPresenting() && !o.sighting?.();
+    // The ring that says where a thing will go: only while something that sends things out is in hand, and not round the
+    // laser's own dot, which says it better.
+    cross.visible = !!item && !!box && !!item.does.use && active() && !isPresenting() && !o.sighting?.() && !ownDotSeen();
   };
   const isPresenting = (): boolean => !!o.presenting?.();
 
@@ -2017,12 +2027,7 @@ export function createPlay(o: PlayOptions): Play {
       paintWords();
     },
     get laserDotSeen() {
-      const one = item && !isPresenting() ? lasersSeen.get("") : null;
-      if (!one?.lands || !one.clear || !one.seen.dot.visible) return false;
-      // Nearly gone in the fog is not seen.
-      if ((one.seen.dot.material as THREE.MeshBasicMaterial).opacity < 0.2) return false;
-      const { x, y, z } = one.seen.dot.position.clone().project(o.camera);
-      return Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1;
+      return ownDotSeen();
     },
     clicked(what) {
       if (active()) bulletEars()?.clicks(what);
