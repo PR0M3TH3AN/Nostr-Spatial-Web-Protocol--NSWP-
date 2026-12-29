@@ -18,6 +18,7 @@ import { whole } from "./day-names.js";
 import { dots, PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { highWater,newKinds,roomFittings } from "./new-kinds.js";
+import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
@@ -935,10 +936,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-water-ocean",label:()=>"Infinite ocean · "+(b.state.ocean?"On":"Off"),
     on:()=>!!b.state.ocean,
     act:()=>change(s=>{if(s.ocean)oceanEnds(s);else {s.sea??=4100;s.ocean=true;oceanStarts(s);}})});
+  // As high and as low as the map goes, once such water is open, and for a lake that lies there already.
+  const wide=(m?:{points:number[][]})=>b.maxHeightM>24 && (highWater.open || !!m && (m.points[0][2]>24000||m.points[0][2]< -8000));
+  const highest=(m?:{points:number[][]})=>wide(m) ? b.maxHeightM*100 : 2400, lowest=(m?:{points:number[][]})=>wide(m) ? -12800 : -800;
   // Centimetre slider resolution preserves the initial 4.10 m level.
   sliderStep.set("fg-water-level",25);
   environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/10),
-    async n=>change(s=>{s.sea=n*10;}),2400,-800,n=>metres(n*10));
+    async n=>change(s=>{s.sea=n*10;}),()=>highest(),()=>lowest(),n=>metres(n*10));
   add({id:"fg-water-style",label:()=>"Look · "+water(),act:()=>change(s=>{
     s.paint={...s.paint??original,water:cycle(waterChoices(),water())};
   })});
@@ -952,13 +956,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     const marks=s.marks;
     if(marks)for(let i=marks.length-1;i>=0;i--)if(marks[i].enclosed)return marks[i];
   };
-  // As high and as low as the map goes, once such water is open, and for a lake that lies there already.
-  const wide=(m?:{points:number[][]})=>b.maxHeightM>24 && (highWater.open || !!m && (m.points[0][2]>24000||m.points[0][2]< -8000));
-  const highest=(m?:{points:number[][]})=>wide(m) ? b.maxHeightM*100 : 2400, lowest=(m?:{points:number[][]})=>wide(m) ? -12800 : -800;
   sliderStep.set("fg-water-pond-level",10);
   environment.slider("fg-water-pond-level","Last lake level",()=>!pond()||!lastPond(),
     ()=>Math.round((lastPond()?.points[0][2]??0)/10),
-    async n=>change(s=>{const m=lastPond(s);if(m)for(const p of m.points)p[2]=n*10;}),
+    async n=>change(s=>{const m=lastPond(s);if(m)s.marks![s.marks!.indexOf(m)]=releveled(f.recipe(),s.marks!.indexOf(m),n*10);}),
     ()=>highest(lastPond()),()=>lowest(lastPond()),n=>metres(n*10));
   const river = () => b.tool === "land" && b.layer === "river";
   const drawingRiver = () => river() && b.riverMode !== "rock";

@@ -1,4 +1,4 @@
-import { middleLevel, riverLevel, riverNetwork } from "./landscape-rivers.js";
+import { highestRiver, middleLevel, riverLevel, riverNetwork } from "./landscape-rivers.js";
 import { hillsHeight } from "./voxel/field.js";
 import { normalize, type Recipe } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
@@ -56,11 +56,11 @@ export function followLandscape(before:Recipe,after:Recipe):Recipe {
     if(bank===undefined)return m;
     if((m.points.length-1)%stride)throw Error("Incomplete generated reach.");
     const points:Mark["points"]=[];
-    let previous=24000;
+    let previous=highestRiver();
     for(let j=0;j<m.points.length;j+=stride) {
       const [x,z]=m.points[j];
       const k=key(x,z);
-      const level=Math.min(previous,shared.get(k)??24000,riverLevel(at(x,z),bank,sea));
+      const level=Math.min(previous,shared.get(k)??highestRiver(),riverLevel(at(x,z),bank,sea));
       shared.set(k,level);
       if(j && stride===2) {
         const [u,v]=m.points[j-1];

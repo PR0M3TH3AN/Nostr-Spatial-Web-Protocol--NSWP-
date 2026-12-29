@@ -1,11 +1,12 @@
+import { highWater } from "./new-kinds.js";
 import { hillsHeight } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
 
-// The water tool stores levels in the -8 to +24 m band. Keep regraded
-// samples in that range even when a curve lifts a reach above the old peaks.
+/** How high a generated river's water may lie: a reach that a curve lifts goes up with its ground. */
+export const highestRiver=()=>highWater.open ? 384000 : 24000;
 export function riverLevel(ground:number,bank:number,sea?:number) {
-  return Math.min(24000,Math.max(sea??-7000,ground-bank));
+  return Math.min(highestRiver(),Math.max(sea??(highWater.open ? -127000 : -7000),ground-bank));
 }
 export function middleLevel(previous:number,next:number,ground:number,bank:number) {
   return Math.min(previous,Math.max(next,ground-bank));
@@ -44,13 +45,14 @@ export function riverNetwork(r:Recipe):Mark[] {
     if(best)flow[downstream[i]]+=flow[i];
   }
 
-  // The native water raster still spans -8 to +24 m. Peaks contribute
-  // runoff but only the part below the snowfields can become a stream.
+  // Peaks contribute runoff but only the part below the snowfields can
+  // become a stream: 24 m up, or as far over the lowest land of a high map.
+  const snow=highWater.open ? Math.max(24000,height[order[count-1]]+32000) : 24000, dry=highWater.open ? Math.min(-6000,height[order[count-1]]) : -6000;
   const outlets=new Int32Array(count).fill(-1);
   const length=new Int32Array(count);
   const score=new Float64Array(count);
   const eligible=(i:number)=>x(i)**2+z(i)**2>clearance**2 &&
-    height[i]<=24000 && (wet(i)||height[i]>=-6000);
+    height[i]<=snow && (wet(i)||height[i]>=dry);
   const paths:number[][]=[];
   const joined=new Uint8Array(count);
   // Pick the trunk first, then trim branches exactly at their first

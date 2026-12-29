@@ -1,4 +1,4 @@
-import { expect,it } from "vitest";
+import { afterEach,expect,it } from "vitest";
 import { followLandscape } from "../src/landscape-follow.js";
 import { generateLandscape } from "../src/landscape-generation.js";
 import { prepareCover } from "../src/region-cover.js";
@@ -6,6 +6,9 @@ import { identityCurve,type ElevationCurve,type ElevationRegion } from "../src/v
 import { adjustedStudio,fieldReader,sculptedBasin } from "../src/voxel/field.js";
 import { normalize,recipeText,type Recipe } from "../src/voxel/recipe.js";
 import type { Mark } from "../src/voxel/studio.js";
+import { highWater } from "../src/new-kinds.js";
+
+afterEach(()=>{highWater.open=true;});
 
 const steep={...identityCurve(),scale:200,terraces:8};
 const flat={...identityCurve(),scale:25};
@@ -25,7 +28,7 @@ it("changes generated river levels without redrawing paths, reversing falls or d
     expect(marks.some(m=>m.followBank!==undefined)).toBe(true);
     for(const [i,m] of marks.entries()){
       expect(m.points.map(([x,z])=>[x,z])).toEqual(original.studio!.marks![i].points.map(([x,z])=>[x,z]));
-      expect(m.points.every(([,,h],j)=>h>=-8000 && h<=24000 && (!j || h<=m.points[j-1][2]))).toBe(true);
+      expect(m.points.every(([,,h],j)=>h>=-8000 && h<=384000 && (!j || h<=m.points[j-1][2]))).toBe(true);
       if(m.kind==="river" && i<marks.length-1)expect(marks.slice(i+1).flatMap(other=>other.points)).toContainEqual(m.points.at(-1));
       if(m.kind==="pond")expect(m.points[0]).toEqual(marks.at(-1)!.points.at(-1));
     }
@@ -78,7 +81,19 @@ it("only accepts bounded freeboard on generated channel shapes",()=>{
   }
 });
 
-it("suspends unsupported generated reaches without recutting the peak or losing mark indices",()=>{
+it("keeps generated rivers on ground that a curve lifts high, and gives them back as they were",()=>{
+  const original=generateLandscape(73,640,"fold",100,60,options);
+  const high=grade(original,{points:[[-250,1000],[1000,1000]],scale:100,terraces:0}),{top}=fieldReader(high);
+  expect(high.format).toBe(49);
+  for(const m of adjustedStudio(high)!.marks!){
+    expect(m.points.length).toBeGreaterThan(0);
+    for(const [x,z,y] of m.points)expect(Math.abs(top(x,z)-y)).toBeLessThan(3000);
+  }
+  expect(recipeText(grade(high))).toBe(recipeText(original));
+});
+
+it("suspends unsupported reaches of a world from before without recutting the peak or losing mark indices",()=>{
+  highWater.open=false;
   const original=generateLandscape(73,640,"fold",100,60,options);
   const raw=recipeText(original);
   const high=grade(original,{points:[[-250,1000],[1000,1000]],scale:100,terraces:0});

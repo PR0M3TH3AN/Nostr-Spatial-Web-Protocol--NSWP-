@@ -8,7 +8,7 @@ import { FORMAT, formatNeeded, normalize, recipeText, type Recipe, type Stroke }
 import { studio, type Mark } from "../src/voxel/studio.js";
 import { settleWater } from "../src/water-lay.js";
 import { paintedLevel } from "../src/water-level.js";
-import { mended } from "../src/water-mend.js";
+import { canMend, mended, releveled } from "../src/water-mend.js";
 
 // Every kind of water, drawn by hand into every other, at every height and on every size of map. What must hold is written
 // once, as rules, and each case is measured on the ground and the water the Forge itself draws. All lengths in metres.
@@ -126,7 +126,7 @@ const rules = {
 };
 
 beforeEach(() => { highWater.open = openBanks.open = true; });
-afterEach(() => { highWater.open = openBanks.open = false; });
+afterEach(() => { highWater.open = openBanks.open = true; });
 
 const partner = (into: Into, y: number): Mark[] => into === "pond" ? [{ kind: "pond", natural: true, after: 1, radius: 4000, depth: 900, points: [[-6000, 0, y]] }]
   : into === "lake" ? [{ kind: "pond", natural: true, after: 1, radius: 9000, depth: 1200, points: [[-11000, -6000, y], [-11000, 6000, y]] }]
@@ -318,4 +318,25 @@ it("writes format 49 with no tool while the switches are closed: not one stroke,
     if (now) { mends++; expect(normalize({ ...now, format: undefined }).format ?? 0, `${name}, ${kind} to ${end}, mended`).toBeLessThan(49); }
   }
   expect([drawn > 35, mends > 5]).toEqual([true, true]);
+});
+
+it("moves a lake by its slider up and down a hillside, with the bank it needs at each height and no other", () => {
+  const w = new World(160, 40, { edits: hill(.5) }).draw("pond by outline", ring(0, 0, 6), 1.5), low = w.last.points[0]![2];
+  const at = (level: number) => { const m = releveled(w.r, 0, level), r = normalize({ ...w.r, format: undefined, studio: { ...w.r.studio!, marks: [m] } }), next = new World(160, 40); next.r = r; next.look(); return next; };
+  const down = at(low - 4000), up = at(low + 9000);
+  expect(down.last.bank!).toBeGreaterThan(w.last.bank!);
+  expect(up.last.bank).toBeUndefined();
+  for (const x of [down, up]) expect(rules.bank(look(x), x)).toEqual([]);
+  // Back where it was, it is what it was.
+  expect(releveled(at(low - 4000).r, 0, low)).toEqual(w.last);
+});
+
+it("opens a pond that the release before laid in the sea, in one press, and then has nothing more to mend", () => {
+  openBanks.open = false;
+  const w = new World(32, 6, { sea: SEA, edits: coast(6, -2) }).draw("pond by brush", along(6, -13), 3);
+  expect(canMend(structuredClone(w.r))).toBe(false);
+  openBanks.open = true;
+  const now = mended(structuredClone(w.r))!;
+  expect(now.studio!.marks![0]!).toMatchObject({ joins: 2, points: w.last.points.map(([x, z]) => [x, z, SEA * 1000]) });
+  expect(mended(normalize({ ...now, format: undefined }))).toBeUndefined();
 });
