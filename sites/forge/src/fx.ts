@@ -117,7 +117,7 @@ export class Workshop {
     const wallAngle = wall ? (Math.round(Math.atan2(face.x, face.z) * 1800 / Math.PI) + 3600) % 3600 : undefined;
     const n = wallAngle === undefined ? up : wallNormal(wallAngle);
     this.stroke = {
-      ...this.current,
+      ...this.toPlace,
       wallAngle,
       support,
       studioFace,
@@ -179,6 +179,31 @@ export class Workshop {
   }[] = [];
   private solids: T.Mesh[] = [];
   propSelection?:()=>number;
+  /** Takes a placed effect in hand with its own few settings, or none (-1) for a new one (fx-tools.ts). */
+  choose?: (index: number) => void;
+  /** Which placed effect a ray in the model's own meters meets: where it stands, or what rises from there. `end`: where the ray meets the world. */
+  pick(ray: T.Ray, end?: T.Vector3 | null) {
+    const far = end ? ray.origin.distanceTo(end) + 0.6 : Infinity, met = new T.Vector3();
+    let found = -1, first = Infinity;
+    for (const [i, s] of this.nodes.entries()) {
+      if (s.kind !== "Emitter" && s.kind !== "Paint") continue;
+      const from = this.paintOrigin(i) ?? pos(s), line = [from];
+      if (s.kind === "Emitter") {
+        const l = styleOf(this.kit, s).layers[0];
+        line.push(from.clone().setY(from.y + Math.min(1, l.lift / 1000 + (l.aim < 90 ? (l.speed * l.life) / 2e6 : 0))));
+      } else if (!s.support && !s.studioFace) for (const [a, b, c] of s.path ?? []) {
+        const n = s.wallAngle === undefined ? undefined : wallNormal(s.wallAngle);
+        line.push(from.clone().add(n ? new T.Vector3(a * n.z, b, -a * n.x).multiplyScalar(0.001) : new T.Vector3(a, b, c).multiplyScalar(0.001)));
+      }
+      const wide = s.kind === "Paint" ? T.MathUtils.clamp(s.w / 2000, 0.25, 0.6) : 0.25;
+      for (let k = 0; k < Math.max(1, line.length - 1); k++) {
+        const off = ray.distanceSqToSegment(line[k], line[Math.min(k + 1, line.length - 1)], met), away = met.distanceTo(ray.origin);
+        // From far off it is still some pixels wide.
+        if (away < first && away <= far && off <= Math.max(wide, away * 0.012) ** 2) { first = away; found = i; }
+      }
+    }
+    return found;
+  }
   paintOrigin(index:number){
     return this.emitters.find(e=>e.id===index)?.point.clone();
   }
@@ -219,6 +244,11 @@ export class Workshop {
   }
   get current() {
     return this.nodes[this.selected] ?? this.draft;
+  }
+  /** What a tap or a stroke puts down. An effect of the maker's own that Undo or somebody else took away meanwhile leaves the built-in one nearest to it. */
+  private get toPlace() {
+    const { own, ...rest } = this.current;
+    return this.selected >= 0 || own === undefined || this.kit.own?.some((e) => e.id === own) ? this.current : rest;
   }
   get list() {
     return this.nodes;
@@ -305,7 +335,7 @@ export class Workshop {
       this.root.visible = true;
       return;
     }
-    const p = this.current;
+    const p = this.toPlace;
     if (p.studioBody) throw Error("Move the Studio copy under Timeline.");
     if (this.anchor && p.kind === "Cable" && this.selected >= 0) {
       this.anchor = false;
@@ -403,7 +433,7 @@ export class Workshop {
     this.solids = [];
     this.emitters = [];
     this.root.add(this.batch.mesh, this.marker);
-    for (const s of this.nodes) if (s.kind === "Emitter") this.batch.expect(styleOf(this.kit, s).layers);
+    for (const s of this.nodes) if (s.kind === "Emitter" || s.kind === "Paint") this.batch.expect(styleOf(this.kit, s).layers);
     const light = this.kit.light ?? lighting;
     const timber: T.Mesh<T.BufferGeometry, T.Material>[] = [],
       valves: T.Mesh<T.BufferGeometry, T.Material>[] = [];

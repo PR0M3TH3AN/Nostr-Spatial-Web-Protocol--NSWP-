@@ -197,18 +197,58 @@ export function difference(before: Studio, after: Studio): Edit {
   if (patch.some(p => p.length === 3) && !fits({patch})) throw Error(soloEffect);
   return { patch };
 }
+/** Whether an edit is said in words that a page from before world format 48 doesn't know, whatever world comes of it. */
+export const newWords = (edit: Edit) => "patch" in edit && edit.patch.some((p) => p.length === 3);
+/** The same change to the effects, said as every page knows it: the whole paint, and the whole list of what is placed. */
+export function plainWords(edit: Edit, now: Studio = studio()): Edit {
+  if (!("patch" in edit) || !newWords(edit)) return edit;
+  const next = { ...now }, patch: Patch[] = [];
+  for (const p of edit.patch) if (p.length === 3) applyEffect(next, p); else patch.push(p);
+  patch.push(["paint", next.paint]);
+  if (!equal(now.effects, next.effects)) patch.push(["effects", 0, now.effects?.length ?? 0, next.effects ?? []]);
+  return { patch };
+}
+const ownOf = (s: Studio) => s.paint?.effects?.own ?? [];
 /** An edit that waited while others went on: the same change in the lists as they are now. Undefined where what it changed has gone. */
 export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio()): Edit | undefined {
   if (!("patch" in edit)) return edit;
-  const patch: Patch[] = [];
+  const patch: Patch[] = [], numbers = new Map<number, number>();
   for (const p of edit.patch) {
-    if (p.length !== 4) { patch.push(p); continue; }
+    if (p.length === 3) {
+      if (p[1] === "recipe") { patch.push(p); continue; }
+      const [at, gone, added] = p[2], a = ownOf(was), b = ownOf(now), old = a.slice(at, at + gone);
+      const to = equal(a, b) ? at : gone ? b.findIndex((_, i) => equal(b.slice(i, i + gone), old)) : b.length;
+      if (to < 0) return;
+      // Somebody's new effect, or an earlier one that waited as well, may have its number by now.
+      const used = new Set([...b.filter((_, i) => i < to || i >= to + gone).map((e) => e.id), ...added.map((e) => e.id)]);
+      const theirs = new Set(b.filter((_, i) => i < to || i >= to + gone).map((e) => e.id));
+      const mine = added.map((e) => {
+        if (!theirs.has(e.id)) return e;
+        let id = 1;
+        while (used.has(id)) id++;
+        used.add(id);
+        numbers.set(e.id, id);
+        return { ...e, id };
+      });
+      patch.push(["paint", p[1], [to, gone, mine]]);
+      continue;
+    }
+    if (p.length === 2) {
+      // All the paint at once: the effects that others made meanwhile stay.
+      const paint = p[0] === "paint" ? p[1] as Studio["paint"] : undefined, had = new Set([...ownOf(was), ...paint?.effects?.own ?? []].map((e) => e.id));
+      const theirs = paint ? ownOf(now).filter((e) => !had.has(e.id)) : [];
+      patch.push(theirs.length ? ["paint", { ...paint, effects: { ...paint!.effects, own: [...paint!.effects?.own ?? [], ...theirs] } }] : p);
+      continue;
+    }
     const [field, at, gone, added] = p, a = (was[field] ?? []) as unknown[], b = (now[field] ?? []) as unknown[];
     const old = a.slice(at, at + gone);
     const to = equal(a, b) ? at : gone ? b.findIndex((_, i) => equal(b.slice(i, i + gone), old)) : b.length;
     if (to < 0) return;
     patch.push([field, to, gone, added]);
   }
+  // What it places plays the effect under its new number.
+  if (numbers.size) for (const [i, p] of patch.entries()) if (p.length === 4 && p[0] === "effects")
+    patch[i] = ["effects", p[1], p[2], (p[3] as Site[]).map((e) => (e.own && numbers.has(e.own) ? { ...e, own: numbers.get(e.own)! } : e))];
   return { patch };
 }
 export function applyEdit(base: Recipe, edit: Edit): Recipe {

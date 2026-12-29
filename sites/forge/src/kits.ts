@@ -101,7 +101,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       c.say("The kit’s custom effects were left out so this world still opens in older versions of Forge.");
       if (!Object.keys(kit).length) return s.paint?.effects;
     }
-    return withOwn(kit, s.paint?.effects, s.effects, words => c.say(words));
+    return withOwn(kit, s.paint?.effects, s.effects, words => c.say(words), f.fx.draft.own);
   }
   add({
     id: "fg-kit-apply", label: () => "Paint world · " + chosen.name, icon: "panel", tone: "primary",

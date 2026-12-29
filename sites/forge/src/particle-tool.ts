@@ -46,7 +46,10 @@ export class ParticleTool {
   hole: Hole = { x: 0, y: 0, w: 1, h: 1 };
   constructor(private f: Forge, kit: WorldKit, change: (apply: (s: Studio) => void) => Promise<void>) {
     this.kit = kit;
-    this.editor = new EffectEditor({ world: () => f.blockout.state, change, seen: () => this.seen() });
+    this.editor = new EffectEditor({ world: () => f.blockout.state, seen: () => this.seen(), inHand: () => f.fx.draft.own,
+      // In co-op a change is in the world only once it came back from the host, and the next one starts from there.
+      async change(apply) { await f.team?.settled(); await change(apply); await f.team?.settled(); },
+      joined: (from, name) => { if (this.shown) kit.controls.say(`Your change is kept in “${name}”. The ready-made ${from} stays as it was.`); } });
   }
   watch(it: () => void) { this.watchers.push(it); }
   /** Shows what the settings say now, and tells the panel. */
@@ -125,7 +128,10 @@ export class ParticleTool {
   /** Goes back to the world with the effect in hand: one tap for each, or a stroke for a patch. */
   async place(kind: "Emitter" | "Paint") {
     const { f, editor } = this, { fx } = f;
+    const from = editor.sample?.name;
     await editor.settle();
+    // Closed meanwhile, or the world didn't take it: whoever refused it has said why.
+    if (!this.shown || editor.sample) return;
     const named = editor.site();
     this.close();
     f.panel = "entities";
@@ -134,10 +140,11 @@ export class ParticleTool {
     fx.anchor = fx.testing = false;
     fx.preview = undefined;
     fx.draft = { ...site(kind), ...named };
+    fx.choose?.(-1);
     this.kit.controls.add();
     // What is placed is chosen, turned, copied and edited in the properties beside the world. On a phone they would lie over it.
     if (!f.inXR && f.openInspector && matchMedia(desktop).matches) f.openInspector(undefined, true);
-    this.kit.controls.say(kind === "Paint" ? "Drag over the ground or a wall to paint " + editor.name + "." : "Tap where " + editor.name + " should be.");
+    this.kit.controls.say(kind === "Paint" ? "Drag over the ground or a wall to paint " + editor.name + "." : "Tap where " + editor.name + " should be." + (from ? " It’s your own copy of " + from + "." : ""));
   }
   /** True while the preview is what one sees, and the world rests. */
   frame(dt: number) {
@@ -183,10 +190,11 @@ export function particleTools(f: Forge, kit: WorldKit, add: (a: UiAction) => voi
   row("paint", { label: "Paint a patch", act: () => tool.place("Paint") });
   row("pause", { label: () => (tool.view.paused ? "Play" : "Pause"), act() { tool.view.paused = !tool.view.paused; again(); } });
   row("wind", { label: "Wind", on: () => tool.view.wind, act() { tool.view.wind = !tool.view.wind; again(); } });
-  row("done", { label: "Done", act: () => { tool.close(); f.wrist.home(); again(); } });
+  // "Done" at the top of every sheet only puts the sheet away.
+  row("done", { label: "Back to the world", act: () => { tool.close(); f.wrist.home(); again(); } });
 
   // Which effect.
-  row("pick-new", { label: "New, empty effect", act: () => say(editor.make("New effect")) });
+  row("pick-new", { label: "New effect", act: () => say(editor.make("New effect")) });
   row("pick-copy", { label: () => "Copy " + editor.name, act: () => say(editor.copy()) });
   for (let i = 0; i < 48; i++) {
     const it = () => tool.choices[i];

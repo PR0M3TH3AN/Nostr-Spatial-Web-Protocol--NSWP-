@@ -126,7 +126,7 @@ it("loses none of several changes that come faster than the world can save them"
   // Also the first ones to a ready-made effect, which make it the world's own: one of it, not one for each.
   editor.open(starters[0]);
   await Promise.all([editor.set("tint", 0x40ff70), editor.set("rate", 12)]);
-  expect(editor.mine.map((e) => e.name)).toEqual(["Quick", "Candle"]);
+  expect(editor.mine.map((e) => e.name)).toEqual(["Quick", "Candle 2"]);
   expect(editor.mine[1]).toMatchObject({ rate: 12, tint: 0x40ff70 });
   expect(editor.key).toBe(editor.mine[1].id);
 });

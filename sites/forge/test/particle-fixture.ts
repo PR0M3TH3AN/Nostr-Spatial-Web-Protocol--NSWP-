@@ -31,7 +31,7 @@ export async function forge(drawing:unknown={ seed: 7, terrain: { heightMm: 0 } 
   const pen: object = new Proxy({}, { get: (_, k) => k === "measureText" ? () => ({ width: 10 }) : () => pen, set: () => true });
   vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
   vi.stubGlobal("localStorage", store);
-  const f = new Forge({ audio: { context: { state: "suspended" } }, scene: new THREE.Scene(), head: new THREE.Vector3(), editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} } as unknown as WorldKit,
+  const f = new Forge({ audio: { context: { state: "suspended" } }, scene: new THREE.Scene(), head: new THREE.Vector3(), editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {}, means: () => ({ done() {} }) }, sound() {}, note() {} } as unknown as WorldKit,
     mode === "normal" ? normalize(drawing) : drawing as ReturnType<typeof normalize>);
   await f.build(mode !== "tour");
   const w = new AgentWorkshop(f.workshopPage()), tag = w.author({ name: "Claude", kind: "agent" });

@@ -47,6 +47,8 @@ export interface Page {
   sayBudget?(line:string): void;
   /** The effect in the person's hand, by its place in the list. `at`: where that one is now. */
   selectedEffect?(at?: number): number;
+  /** The number of the maker's own effect that waits to be placed. */
+  effectInHand?(): number | undefined;
   standing?(): { x: number; z: number } | undefined;
   recipe(): Recipe;
   /** The top of the bare ground, in metres. Not a number where there is none. */
@@ -945,7 +947,7 @@ export class AgentWorkshop {
       return designs.get(id)!;
     };
     let made: Awaited<ReturnType<typeof apply>>;
-    try { made = await apply(from, i.steps as EffectStep[], (x,z) => { this.checkWorld(); return this.page.ground(x,z); }, this.spotOf, own, id => designs.delete(id), held && this.spotOf(held)); }
+    try { made = await apply(from, i.steps as EffectStep[], (x,z) => { this.checkWorld(); return this.page.ground(x,z); }, this.spotOf, own, id => designs.delete(id), held && this.spotOf(held), this.page.effectInHand?.()); }
     catch (e) { return { ok: false, error: words(e), ...(e instanceof StepError ? { step: e.step } : {}), nothingChanged: true }; }
     this.checkWorld();
     const why = await this.stands(made.studio);

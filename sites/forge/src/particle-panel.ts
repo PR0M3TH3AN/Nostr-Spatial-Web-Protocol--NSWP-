@@ -339,9 +339,9 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
     const all = tool.choices, sig = JSON.stringify(all.map((c) => [c.name, typeof c.key === "object" ? 0 : likeness(styleFor(c))])) + all.findIndex((c) => tool.chosen(c));
     if (sig === shelved) return;
     shelved = sig;
-    const at = shelf.scrollLeft, fresh = button("New, empty effect", () => { try { say(editor.make("New effect")); } catch (e) { f.refuse((e as Error).message); } });
+    const at = shelf.scrollLeft, fresh = button("New effect", () => { try { say(editor.make("New effect")); } catch (e) { f.refuse((e as Error).message); } });
     fresh.replaceChildren(make("i", "", drawing(icons.plus)), make("span", "", "New"));
-    fresh.title = "New, empty effect";
+    fresh.title = "New effect";
     fresh.setAttribute("aria-label", fresh.title);
     shelf.replaceChildren(fresh);
     let own = true;

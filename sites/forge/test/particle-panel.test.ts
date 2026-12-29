@@ -82,7 +82,7 @@ it("builds an effect of one's own, names it and takes it to the world", async ()
   const { f, kit, tool, root, settle } = setUp();
   tool.open();
   await settle();
-  root.find("New, empty effect").press();
+  root.find("New effect").press();
   await settle();
   const name = root.find("Name of the effect");
   expect(name.disabled).toBe(false);
@@ -195,7 +195,7 @@ it("starts a new effect without the last one's smoke, and flies on when only a s
   await tool.editor.set("rate", 40);
   await settle();
   expect(tool.view.batch.live).toBe(before);
-  root.find("New, empty effect").press();
+  root.find("New effect").press();
   await settle();
   expect(tool.view.batch.live).toBe(0);
   tool.choose(tool.choices.find((c) => c.name === "Candle")!.key);

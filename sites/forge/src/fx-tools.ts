@@ -122,6 +122,11 @@ export function effectTools(
     });
   const motion = (patch: Partial<Track>) => (fx.pose ? poseEdit : edit)({ track: { ...track(), ...patch } });
   const pack = (): Pack => fx.palette.pack ?? { slot: "gray", repeat: 1000, mix: 100, maps: {} };
+  // An effect of the particle editor shows its own few settings. All the other tools for effects are folded behind one row.
+  let few = false;
+  const ofItsOwn = new Set(["copy", "remove", "width", "yaw", "burst", "mode", "follow", "damage", "growth"]);
+  const short = () => few && particleEditor.open && emitter();
+  const shown = (id: string, at: string) => open() && (short() ? ofItsOwn.has(id) : tab === at);
   const page = (name: string) => {
     if (name !== "Timeline") fx.poseIndex = -1;
     tab = name;
@@ -135,13 +140,14 @@ export function effectTools(
     label: "Effects & timeline",
     on: open,
     act() {
+      few = false;
       page("Place");
     },
   });
   for (const name of tabs)
     add({
       id: "fg-fx-tab-" + name,
-      hidden: () => !open(),
+      hidden: () => !open() || short(),
       label: name,
       on: () => tab === name,
       act() {
@@ -151,7 +157,7 @@ export function effectTools(
   let group = "Place";
   const row = (id: string, label: UiAction["label"], act: UiAction["act"], show = () => true, on?: () => boolean) => {
     const key = group;
-    add({ id: "fg-fx-" + id, label, act, on, hidden: () => !open() || tab !== key || !show() });
+    add({ id: "fg-fx-" + id, label, act, on, hidden: () => !shown(id, key) || !show() });
   };
   const edge = () => b.halfExtent;
   const reach = () => 2 * edge();
@@ -172,7 +178,7 @@ export function effectTools(
       id: "fg-fx-" + id,
       label,
       kind: "slider",
-      hidden: () => !open() || tab !== key || !when(),
+      hidden: () => !shown(id, key) || !when(),
       slider: { value: () => get() - lo(), max: () => hi() - lo(), text: () => get() + unit },
       act(value) {
         const v = Number(value) + lo();
@@ -193,7 +199,7 @@ export function effectTools(
       kind: "field",
       holds: () => "#" + get().toString(16).padStart(6, "0"),
       fits: "color",
-      hidden: () => !open() || tab !== key || !when(),
+      hidden: () => !shown(id, key) || !when(),
       label: () => label + " #" + get().toString(16).padStart(6, "0"),
       act(v) {
         if (v && /^#?[a-f0-9]{6}$/i.test(v)) return set(parseInt(v.replace("#", ""), 16));
@@ -216,11 +222,21 @@ export function effectTools(
   // With the particle editor what an effect is made of is changed there. Beside the chosen one, whichever page is open.
   if (particleEditor.open) add({
     id: "fg-fx-edit-effect", tone: "primary",
-    hidden: () => !open() || !emitter() || (fx.selected < 0 && tab !== "Particles"),
+    hidden: () => !open() || !emitter() || (fx.selected < 0 && tab !== "Particles" && !short()),
     label: () => "Edit " + named() + " ›",
     act: () => f.openParticles?.(own()?.id ?? cur().burst),
   });
   let propIndex = -1;
+  fx.choose = (index) => {
+    propIndex = fx.poseIndex = -1;
+    fx.anchor = false;
+    fx.selected = index;
+    b.pick = null;
+    f.panel = "entities";
+    few = true;
+    page("Place");
+    b.highlight();
+  };
   fx.propSelection=()=>tab==="Rigging"?propIndex:fx.poseIndex;
   row(
     "save-stamp",
@@ -820,6 +836,11 @@ export function effectTools(
     " mm/s",
     () => cur().kind === "Paint",
   );
+  if (particleEditor.open) add({
+    id: "fg-fx-more", label: () => few ? "All effect tools ›" : "Only this effect’s settings",
+    hidden: () => !open() || !emitter(),
+    act() { few = !few; tab = "Place"; c.add(); },
+  });
   if (!particleEditor.open) {
     row(
       "shape",
@@ -855,12 +876,14 @@ export function effectTools(
       "Start",
       () => recipe().tint,
       (v) => update({ tint: v }),
+      plain,
     );
     color(
       "end",
       "End",
       () => recipe().fade,
       (v) => update({ fade: v }),
+      plain,
     );
   }
   group = "Timeline";

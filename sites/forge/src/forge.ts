@@ -1,3 +1,4 @@
+import { desktop } from "./panel-layout.js";
 import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
 import { ViewSteer, type Steer } from "./view-steer.js";
 import { GrassCovers } from "./grass-covers.js";
@@ -1907,6 +1908,20 @@ export class Forge {
     this.note();
   }
 
+  /** The ray of the last `hit`. */
+  private readonly pointed = new THREE.Ray();
+  /** A press on a placed fire takes that one in hand, with Select and while another effect is out. `at`: what the press met behind it. */
+  private takeEffect(at: THREE.Vector3 | null): boolean {
+    const { fx, blockout: b } = this, ground = fx.current.kind === "Paint" && fx.selected < 0;
+    if (b.tool === "effect" ? fx.testing || fx.anchor || ground : b.tool !== "select" || b.penFace.mode || b.fitOpening) return false;
+    if (!fx.choose || !this.ready || this.stream || this.team?.blocked || this.placing || this.pen.enabled || this.elevation.open || this.view.landing || this.treePen?.enabled()) return false;
+    const o = this.group.worldToLocal(this.pointed.origin.clone()), d = this.pointed.direction.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
+    const found = fx.pick(new THREE.Ray(o, d), at);
+    if (found < 0) return false;
+    fx.choose(found);
+    if (!this.inXR && matchMedia(desktop).matches) this.openInspector?.(undefined, true);
+    return true;
+  }
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
     if(this.elevation.open)return this.elevation.begin(at,hand);
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
@@ -3062,6 +3077,7 @@ export class Forge {
       },
       standing:()=>this.standing,
       sayBudget:line=>this.kit.controls.say(line),
+      effectInHand:()=>this.fx.draft.own,
       selectedEffect:at=>at===undefined?this.fx.selected:(this.fx.selected=at),
       ground:(x,z)=>b.terrain!(Math.round(x*1000),Math.round(z*1000))/1000,
       water:(x,z)=>b.water.waterLevel(x*1000,z*1000)/1000,
@@ -4311,6 +4327,8 @@ export class Forge {
    * mound towards the eye, point after point, until it buried the visitor (the Forge's trial, 2026-12-11).
    */
   hit(origin: THREE.Vector3, dir: THREE.Vector3): THREE.Vector3 | null {
+    this.pointed.origin.copy(origin);
+    this.pointed.direction.copy(dir);
     if(this.elevation.active){
       const p=this.elevation.hit(origin,dir);
       if(p!==undefined)return p;
@@ -5217,6 +5235,7 @@ export class Forge {
         const at = aim(e);
         // A brush is chosen: a press on the view is a stroke, or is told why it isn't (never a walk, never nothing).
         e.stopPropagation();
+        if (this.takeEffect(at)) return;
         if (!at) return this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
         this.begin(at, "mouse");
       },
@@ -5721,6 +5740,7 @@ export class Forge {
         return;
       } else if (pressed && this.editing) {
         this.view.stopArrival();
+        if (this.takeEffect(at)) continue;
         if (!at && this.drawsOnMap && this.hand === undefined) this.late.miss(i, performance.now());
         else if (!at) this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
         else this.begin(at, i);
