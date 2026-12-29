@@ -1089,8 +1089,13 @@ it("somebody in a headset on a hill of theirs takes it back: down in the dark, a
   expect(jumps.map((j) => [j.by < 0, j.dark])).toEqual([[true, 1]]);
   // And up again by their Undo, on top of it.
   jumps.length = 0;
+  // The ground is in the scene from here on, and pictures are drawn while the device writes it down.
+  const feet: number[] = [], becomes = f.pen.becomes.bind(f.pen);
+  f.pen.becomes = (...a: Parameters<typeof becomes>) => { feet.push(f.groundOffset); return becomes(...a); };
   await f.undo();
   await new Promise((r) => setTimeout(r, 200));
+  expect(feet).toHaveLength(1);
+  expect(feet[0]).toBeCloseTo(shown(FEET), 1);
   expect([jumps.map((j) => [j.by > 0, j.dark]), shown(FEET) > flat + 0.5]).toEqual([[[true, 1]], true]);
   expect(f.groundOffset).toBeCloseTo(shown(FEET), 1);
   await same(); all();
