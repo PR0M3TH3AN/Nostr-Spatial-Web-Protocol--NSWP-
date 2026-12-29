@@ -536,10 +536,11 @@ export class Forge {
   private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio; theirs?: RecordStep[] } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
-  private turning = false;
+  /** An edit being put in, or its undoing; or another place, or the way up to the map and down again. */
+  private turning: false | "edit" | "place" = false;
   /** Something else has the world at the moment: no tool, no save and no key does anything. */
-  private get switching() { return this.turning || this.away; }
-  private set switching(on: boolean) { this.turning = on; }
+  private get switching() { return !!this.turning || this.away; }
+  private set switching(on: boolean) { this.turning = on && "edit"; }
   /** Its account has gone, and this page has the only copy (alone.ts): nobody sees the world or reaches it. */
   away = false;
   private readonly shroud = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 8), new THREE.MeshBasicMaterial({ color: 0x383838, side: THREE.BackSide, fog: false }));
@@ -594,6 +595,10 @@ export class Forge {
   /** Drawing, or the ground of what was drawn is still being made. */
   get unfinished() { return this.busyDrawing || !!this.pending; }
   get transitioning() { return this.switching; }
+  /** The page has the view: over the map, and on the way to it or to another place. */
+  get hasView() { return this.view.active || this.away || this.turning === "place"; }
+  /** An edit is being put in while they stand in it: no step is taken for as long, and where they look stays theirs. */
+  get holdsStep() { return this.turning === "edit" && !this.hasView; }
   // A world-local choice. Never overwrite the visitor's movement preference in other worlds.
   startOffer?: { visible(): boolean; name(): string; picture(): CanvasImageSource | null; now(): OfferWords;
     /** The bright button, and the one beside it. */
@@ -692,7 +697,7 @@ export class Forge {
     const r=stream.withOverlay(this.recipe(),strokes);
     stream.editing=true;
     if(strokes.length){
-      this.switching=true;
+      this.turning="place";
       try{
         if(!await this.replace(r,r.edits,[],"load",false,valid)){
           stream.editing=false;
@@ -714,7 +719,7 @@ export class Forge {
     this.pen.leaving();
     this.guest?.leaving();
     const keys = r.boundsMm[3]>=160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
-    this.switching = true;
+    this.turning = "place";
     const before = this.prefix;
     const old=this.stream;
     old?.cancel();
@@ -1003,7 +1008,7 @@ export class Forge {
 
   async crossDistrict(stage:Crossing,valid:()=>boolean){
     if(!this.kit.shiftDistrict||!this.ready||this.refining||!valid())return false;
-    this.switching=true;
+    this.turning="place";
     try{
       if(!await this.replace(stage.r,stage.r.edits,[],"load",false,valid,false,undefined,stage))return false;
       this.gameSession++;
@@ -4853,7 +4858,7 @@ export class Forge {
         return this.refuse(point ? "Choose open, level ground inside the walking area." : "There is no ground to stand on here.");
       level = y;
     }
-    this.switching = true;
+    this.turning = "place";
     if (!this.view.active) this.leftTall = this.lively?.tall ?? Infinity;
     this.note();
     this.settle = null;
@@ -5006,7 +5011,7 @@ export class Forge {
   private land(spawn: Spawn, check: ArrivalCheck, recover = false) {
     const {x,y,z}=check.spots[0];
     this.setMode("off");
-    this.switching=true;
+    this.turning="place";
     const enter=()=>{
       this.kit.plantBody?.();
       this.view.exit(y/1000);

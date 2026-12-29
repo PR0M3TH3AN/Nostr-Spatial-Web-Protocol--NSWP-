@@ -556,7 +556,8 @@ void startWorld({
       leftFree: () => !forge?.pressMeant,
       xrEditor: () => stop?.id==="landforms" ? "tool" : visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
-      editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge&&(forge.view.active||forge.transitioning)),
+      editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge?.hasView),
+      holdsStep:()=>!!forge?.holdsStep,
       freeCursor: stop?.id==="landforms" ? () => true : visiting ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
         return forge?.previewExclusions() ?? [];
