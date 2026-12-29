@@ -1,3 +1,6 @@
+import {Ripples} from "./ripples.js";
+import {rippleBuild,ripplePars} from "./ripple-shader.js";
+import {rainRingsGLSL} from "./rain-film.js";
 import { Crags } from "./crags.js";
 import { Ribbons } from "./ribbons.js";
 import { Spray } from "./spray.js";
@@ -23,6 +26,7 @@ import { waterMirrorLight, waterMirrorPars } from "./mirror-light.js";
 import { weatherTile } from "./weathering.js";
 
 export class Water {
+  readonly ripples=rippleBuild?new Ripples(this):undefined;
   readonly coast:Coast;
   readonly spray:Spray;
   readonly crags:Crags;
@@ -139,6 +143,7 @@ export class Water {
         waterColor: { value: this.world.tint },
         depthColor: { value: this.world.deep },
         grain: { value: weatherTile() },
+        ...this.ripples?.uniforms,
       },
       vertexShader: `
       attribute vec4 current;
@@ -239,7 +244,7 @@ export class Water {
       uniform vec3 waterColor,depthColor,optics;
       #endif
       uniform vec4 basin,stream,surface,sunlight;
-      uniform vec2 froth;${waterMirrorPars}
+      uniform vec2 froth;${waterMirrorPars}${rippleBuild?rainRingsGLSL+ripplePars:""}
       #ifdef SEA
       ${reachGLSL}
       #endif
@@ -298,7 +303,9 @@ export class Water {
         float outside=max(abs(p.x),abs(p.z))-waterSpan*.5;
         if(ocean&&outside>0.)coast=vec2(mix(max(coast.x,.09),1.,smoothstep(0.,30.,outside)),min(1.,coast.y+outside/7.97));
         vec3 v=normalize(eye);
-        vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));
+        ${rippleBuild?`vec3 rings=rippleNormal(p.xz,length(fwidth(p.xz)))*(1.-cascade);
+        vec3 facet=normalize(vec3((a.r-b.g)*surface.x+rings.x,1.,(b.r-a.g)*surface.x+rings.y));`:
+        "vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));"}
         vec3 r=reflect(-v,facet);
         float rim=1.-clamp(abs(dot(v,facet)),0.,1.);
         rim*=rim;
@@ -377,7 +384,7 @@ export class Water {
           float bubbles=texture2D(grain,p.xz*.72+vec2(.12,.09)*riverTime).r;
           foam=max(foam,smoothstep(.12,.91,landing+.56*(bubbles-.5))*(.52+.48*streak));
         }
-        foam=clamp(foam,0.,1.);
+        ${rippleBuild?"foam=max(foam,rings.z);":""}foam=clamp(foam,0.,1.);
         c=mix(c,vec3(.91,.99,1.)*light,foam);
         if(submerged)c=mix(c,depthColor*light,1.-exp(-.11*length(eye)));
         // Blend over the actual opaque scene once, in each eye.
@@ -524,6 +531,7 @@ export class Water {
     }
     this.horizon.position.y = (oceanMm ?? 0) / 1000;
     this.plan = plan;
+    this.ripples?.invalidate();
     this.base.uniforms.waterSpan.value=(plan?.half??32000)/500;
     this.mesh.visible = !!plan?.wet;
     // The lakes at the sea's level are where they were until the ground was looked at again (settle).

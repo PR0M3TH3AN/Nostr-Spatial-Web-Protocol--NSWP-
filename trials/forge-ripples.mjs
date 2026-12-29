@@ -1,0 +1,271 @@
+// Local --water-ripples --water-mirror build. Mirror supplies the test world.
+// node trials/forge-ripples.mjs <dist> <out> desk|headset
+import assert from "node:assert/strict";
+import {mkdir,writeFile} from "node:fs/promises";
+import {join,resolve} from "node:path";
+import {chromium} from "playwright-core";
+import {SEALED,GRAPHICS} from "./lib.mjs";
+import {headset,origin,serveForge} from "./forge-seat-page.mjs";
+
+const [site,out,device]=process.argv.slice(2),xr=device==="headset";
+assert(site&&out&&(xr||device==="desk"),"Expected <dist> <out> desk|headset");
+await mkdir(out,{recursive:true});
+const start=Date.now(),results={device,shots:[],cost:[],checks:[],errors:[]};
+
+function install(){
+  const f=window.__forge.theForge(),t=window.__nswpTest,r=f.renderer,b=f.blockout;
+  const w=b.water.ripples,scene=f.kit.scene;
+  if(!w||!f.surroundings?.plane||b.state.blocks[0]?.tint!==0xff160b)throw Error("Build with --water-ripples --water-mirror");
+  const after=scene.onAfterRender,waiters=[];
+  scene.onAfterRender=function(renderer,s,c,...rest){
+    after.call(this,renderer,s,c,...rest);
+    if(r.xr.isPresenting?c===r.xr.getCamera():!r.getRenderTarget())
+      for(const done of waiters.splice(0))done();
+  };
+  const frame=()=>new Promise((resolve,reject)=>{
+    const alarm=setTimeout(()=>reject(Error("No main view")),5000);
+    waiters.push(()=>{clearTimeout(alarm);resolve();});
+  });
+  const settle=async()=>{
+    for(let i=0;i<180;i++){
+      await frame();
+      if(w.status.failed||f.surroundings.status.error)throw Error("Water unavailable");
+      if(i>=5&&f.ready&&!f.pending&&!f.transitioning&&!f.settling&&!f.switching&&!f.kit.crossingActive?.()&&
+         f.surroundings.status.settled&&!f.surroundings.busy)return;
+    }
+    throw Error("Water failed to settle");
+  };
+  // Set a walking depth in the three basins. Keep the real Forge follow,
+  // hand poses, contact sampling, render targets and both XR eye draws.
+  const follow=f.follow.bind(f);
+  let foot=3.39;
+  f.follow=(head,dt)=>{
+    follow(head,dt);
+    f.groundOffset=foot;
+    f.group.position.y=-foot;
+  };
+  const step=w.frame.bind(w);
+  let ticks=null,quiet=false;
+  w.frame=(forge,renderer,elapsed,motion,hands)=>{
+    step(forge,renderer,ticks===null?elapsed:ticks/60,motion&&!quiet,hands);
+    if(ticks!==null)ticks=0;
+  };
+  const advance=async n=>{
+    while(n>0){ticks=Math.min(n,4);n-=ticks;await frame();}
+    return w.status;
+  };
+  const weather=async amount=>{
+    const s=structuredClone(b.state);
+    s.paint.waterFX.still={height:0,size:5,speed:30,noise:30,foam:0};
+    delete s.wind;
+    if(amount)s.climate={kind:"Rain",amount,sound:0,channel:0};
+    else delete s.climate;
+    await f.change(s);
+    if(!amount)b.atmosphere.rain.reset();
+    await settle();
+  };
+  const stand=async(x,z,y=3.39,pitch=-23)=>{
+    ticks=null;foot=y;
+    t.teleport(x,z);
+    t.face(0,pitch);
+    if(f.inXR){
+      const angle=pitch*Math.PI/360;
+      window.__xr.quaternion.set(Math.sin(angle),0,0,Math.cos(angle));
+    }
+    await settle();
+    ticks=0;
+    return w.status;
+  };
+  const wade=async()=>{
+    const initial=w.status.pulses;
+    for(let i=1;i<=16;i++){
+      t.teleport(-14,17-i*.08);
+      await advance(3);
+    }
+    return w.status.pulses-initial;
+  };
+  const dip=async()=>{
+    const initial=w.status.pulses;
+    if(f.inXR){
+      const hand=window.__xr.controllers.right;
+      for(let i=0;i<=8;i++){
+        hand.position.set(.28,.91-.052*i,-.72);
+        await advance(2);
+      }
+    }else{
+      for(let i=0;i<=8;i++){
+        w.body("dip",-13.72,4.24-.052*i,15.0,.11,.15,1);
+        await advance(2);
+      }
+    }
+    return w.status.pulses-initial;
+  };
+  const untilStill=async()=>{
+    ticks=null;
+    const at=performance.now();
+    do{
+      await frame();
+      if(performance.now()-at>15000)throw Error("Still feet kept stirring the water");
+    }while(w.status.active);
+    const draws=w.status.draws;
+    await frame();await frame();
+    ticks=0;
+    return w.status.draws===draws;
+  };
+  // Time only the existing water draws and one shared integration. Off
+  // means a sleeping receiver, with the same plane and camera in both.
+  const compare=async()=>{
+    const gl=r.getContext(),ext=gl.getExtension("EXT_disjoint_timer_query_webgl2");
+    const direct=r.renderBufferDirect,rows=[],pending=[];
+    let row,disjoint=false;
+    const read=()=>{
+      if(!ext)return;
+      if(gl.getParameter(ext.GPU_DISJOINT_EXT))disjoint=true;
+      while(pending.length&&gl.getQueryParameter(pending[0].q,gl.QUERY_RESULT_AVAILABLE)){
+        const {q,part}=pending.shift();
+        part.gpu=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;
+        gl.deleteQuery(q);
+      }
+    };
+    r.renderBufferDirect=function(camera,world,geometry,material,object){
+      const sim=world===w.scene;
+      const eye=f.inXR?r.xr.getCamera().cameras.indexOf(camera):camera===f.camera?0:-1;
+      if(!row||(!sim&&(world!==scene||eye<0||object.name!=="forge-water")))return direct.apply(this,arguments);
+      const part={eye:sim?-1:eye};
+      row.parts.push(part);
+      const q=ext&&!gl.getQuery(ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)?gl.createQuery():null;
+      if(q)gl.beginQuery(ext.TIME_ELAPSED_EXT,q);
+      const at=performance.now();
+      try{return direct.apply(this,arguments);}
+      finally{
+        part.cpu=performance.now()-at;
+        if(q){gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push({q,part});}
+      }
+    };
+    try{
+      for(let i=-4;i<32;i++){
+        const on=[false,true,true,false][(i+4)%4];
+        quiet=!on;
+        if(on){
+          // Wake before a new sequence. The preceding quiet frame has
+          // discarded the contact cache, just as reduced motion does.
+          if(!w.enabled)await advance(1);
+          w.stir(-14,14.5,.24,.009);
+        }
+        row={on,parts:[]};
+        await advance(1);
+        if(i>=0)rows.push(row);
+        row=null;read();
+      }
+      for(let i=0;i<12&&pending.length;i++){await frame();read();}
+    }finally{
+      quiet=false;r.renderBufferDirect=direct;
+      for(const {q} of pending)gl.deleteQuery(q);
+    }
+    return {rows,disjoint,extension:!!ext};
+  };
+  window.pond={w,stand,advance,wade,dip,untilStill,weather,compare,frame,
+    still:async()=>{quiet=true;await advance(1);quiet=false;await advance(1);},
+    status:()=>({...w.status,eye:f.localEye.toArray(),plane:f.surroundings.plane.status})};
+}
+
+function stats({rows,disjoint,extension}){
+  const complete=rows.every(({on,parts})=>parts.filter(p=>p.eye<0).length===+on&&
+    new Set(parts.filter(p=>p.eye>=0).map(p=>p.eye)).size===(xr?2:1));
+  const gpu=complete&&extension&&!disjoint&&rows.every(row=>row.parts.every(p=>Number.isFinite(p.gpu)));
+  const delta=key=>{
+    const list=rows.map(row=>row.parts.reduce((s,p)=>s+p[key],0)*(row.on?1:-1));
+    const blocks=[];
+    for(let i=0;i<list.length;i+=4)blocks.push(list.slice(i,i+4).reduce((a,b)=>a+b,0)/2);
+    const sorted=blocks.slice().sort((a,b)=>a-b);
+    return {blocks,medianMs:(sorted[3]+sorted[4])/2};
+  };
+  return {complete,disjoint,extension,cpuSubmission:complete?delta("cpu"):null,gpu:gpu?delta("gpu"):null,rows};
+}
+const browser=await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
+const watchdog=setTimeout(()=>void browser.close(),195000);
+try{
+  for(const width of xr?[8,16]:[16]){
+    const ctx=await browser.newContext({serviceWorkers:"block",viewport:{width:xr?1600:1280,height:900}});
+    await ctx.routeWebSocket(/^wss?:\/\//,ws=>ws.close());
+    if(xr)await headset(ctx);
+    await serveForge(ctx,resolve(site));
+    await ctx.addInitScript(()=>{if(window===top)localStorage.setItem("kit:seen","1");});
+    const page=await ctx.newPage();
+    page.setDefaultTimeout(20000);
+    page.on("pageerror",e=>results.errors.push(e.message));
+    page.on("console",m=>{if(m.type()==="error"||/WebGLProgram|shader error|GL_INVALID|Water .* unavailable/i.test(m.text()))results.errors.push(m.text().slice(0,1600));});
+    const ev=(fn,arg)=>page.evaluate(fn,arg);
+    const check=(name,pass)=>results.checks.push({width,name,pass:!!pass});
+    const shot=async label=>{
+      const file=device+"-"+width+"m-"+label+".png";
+      results.shots.push({file,...await ev(()=>window.pond.status())});
+      await page.screenshot({path:join(out,file)});
+    };
+    await page.goto(origin+"/?mirror=plane&ripples="+width);
+    await page.waitForFunction(()=>window.__nswpTest?.state?.["forge-ready"]&&window.__forge?.theForge()?.ready);
+    if(xr){
+      await ev(()=>{
+        window.__xr.position.set(0,1.6,0);
+        for(const h of Object.values(window.__xr.controllers))h.position.set(.28,1.15,-.72);
+      });
+      if(!await ev(()=>window.__nswpTest.state.xr==="presenting"))
+        await page.getByLabel("Forge workspace",{exact:true}).locator('[data-tool="VR"]').click();
+      await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
+    }
+    await ev(()=>{
+      const f=window.__forge.theForge();
+      window.__nswpTest.console?.setOpen(false);f.kit.closeEditor?.();
+      if(f.view.active)f.toggleView();
+    });
+    await page.waitForFunction(()=>{const f=window.__forge.theForge();return !f.view.active&&!f.settling&&!f.transitioning;});
+    await ev(install);
+    await ev(()=>window.pond.weather(0));
+    const first=await ev(()=>window.pond.stand(-14,17));
+    check("requested grid",first.grid?.span===width&&first.grid?.side===(xr?128:256));
+    await ev(()=>window.pond.still());
+    await shot("pond");
+    check("walk",await ev(()=>window.pond.wade())>0);
+    await shot("wading");
+    check("hand",await ev(()=>window.pond.dip())>0);
+    await shot("hand");
+    check("asleep",await ev(()=>window.pond.untilStill()));
+    await shot("mended");
+    const cross=await ev(async()=>{
+      const {w,advance}=window.pond;
+      const prior=w.status.pulses;
+      w.stir(-14.55,14,.18,.026);w.stir(-13.45,14,.18,.026);
+      await advance(26);
+      return w.status.pulses-prior;
+    });
+    check("two impacts",cross===2);
+    await shot("crossing");
+    await ev(()=>window.pond.stand(-14,15.6,3.39,-5));
+    const time=stats(await ev(()=>window.pond.compare()));
+    results.cost.push({width,...time});
+    check("one step for both eyes",time.complete);
+    await ev(async()=>{const p=window.pond;await p.stand(-14,10);p.w.stir(-14,7.3,.22,.03);await p.advance(30);});
+    await shot("bank");
+    await ev(async()=>{const p=window.pond;await p.stand(14.5,19);p.w.stir(14.3,16.65,.22,.032);await p.advance(4);});
+    await shot("river-entry");
+    await ev(()=>window.pond.advance(30));
+    await shot("river-drift");
+    await ev(()=>window.pond.stand(-15.3,-10));
+    for(const rate of [36,100]){
+      const wet=await ev(async rate=>{
+        const p=window.pond;
+        await p.weather(rate);
+        return p.advance(35);
+      },rate);
+      check("rain "+rate,wet.active&&Math.abs(wet.rain-rate/100)<.01);
+      await shot("lake-rain-"+rate);
+    }
+    await ctx.close();
+  }
+  assert.deepEqual(results.errors,[]);
+  assert.deepEqual(results.checks.filter(c=>!c.pass),[]);
+}finally{
+  clearTimeout(watchdog);
+  await browser.close();
+  await writeFile(join(out,device+"-ripples.json"),JSON.stringify({...results,ms:Date.now()-start},null,2)+"\n");
+}

@@ -320,6 +320,7 @@ export class Forge {
     if (!this.playing || this.switching || this.view.active || this.blockout.state.visitors?.items === "none") return;
     this.group.worldToLocal(at);
     const direction = at.clone().sub(this.localEye);
+    this.blockout.water.ripples?.shot(this.localEye,direction);
     const hit = this.fx.strike(object, at, direction);
     if (!hit) return;
     if (hit.site.kind === "Crate") this.mechanics.impact(hit.id, direction);
@@ -392,6 +393,7 @@ export class Forge {
       this.inXR && !!this.pressing(this.hands[this.rightHand])?.[1]?.pressed);
     if(!this.playing)this.playedOn=undefined;
     this.mechanics.tick(dt,this.localEye,this.playing?this.playedOn??this.root:null,this.fxSignal,this.published,this.displays.signals);
+    if(this.renderer)this.blockout.water.ripples?.frame(this,this.renderer,dt,this.kit.controls.theme.motion&&!handsOff(this.headset),this.hands);
     this.fx.lines();
     if (ray) {
       const right = this.pressing(this.hands[this.rightHand]);

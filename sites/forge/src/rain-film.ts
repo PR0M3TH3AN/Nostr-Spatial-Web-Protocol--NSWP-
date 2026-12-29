@@ -287,16 +287,7 @@ export class RainFilm {
   }
 }
 
-// View ray and surface point are in recipe metres. Compute the geometric
-// normal before any divergent branch so even displaced or instanced meshes
-// shed water downhill, independently of UV seams and painted bump maps.
-export const wetGLSL = heights + rainMirrorPars + `
-uniform mat4 airFromWorld;
-uniform sampler2D rainMap;
-uniform vec4 rainPatch; // centre x,z, motion clock, enabled + rain rate
-uniform vec3 rainSky,rainSun;
-vec3 wetLamps(vec3 ray,vec3 reflected,float still);
-float rainHash(vec2 p){
+export const rainRingsGLSL = `float rainHash(vec2 p){
   vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   q+=dot(q,q.yzx+33.33);
   return fract((q.x+q.y)*q.z);
@@ -322,7 +313,18 @@ vec3 rainRings(vec2 at,float time,float rate,float salt){
   float ring=lands*(1.-age)*(1.-age)*(1.-smoothstep(.3,1.5,abs(band)));
   return vec3(q/max(.01,r)*band,1.)*ring;
 }
-vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
+`;
+
+// View ray and surface point are in recipe metres. Compute the geometric
+// normal before any divergent branch so even displaced or instanced meshes
+// shed water downhill, independently of UV seams and painted bump maps.
+export const wetGLSL = heights + rainMirrorPars + `
+uniform mat4 airFromWorld;
+uniform sampler2D rainMap;
+uniform vec4 rainPatch; // centre x,z, motion clock, enabled + rain rate
+uniform vec3 rainSky,rainSun;
+vec3 wetLamps(vec3 ray,vec3 reflected,float still);
+${rainRingsGLSL}vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
   if(rainPatch.w<.5)return base;
   vec3 dx=dFdx(ray),dy=dFdy(ray);
   vec3 n=normalize(cross(dx,dy));

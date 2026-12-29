@@ -1,0 +1,47 @@
+// Positions in recipe metres. Times are fractional 60 Hz ticks. Keep the
+// last integrated sample separate from the two endpoints of a render frame.
+export type Stir=(x:number,z:number,radius:number,strength:number)=>void;
+type Point={x:number;y:number;z:number;time:number};
+// Match the six steps allowed after a slow frame.
+export const maxTicks=6;
+type Track={
+  from:Point;to:Point;last:Point;width:number;height:number;mass:number;
+  level:(x:number,z:number)=>number;
+};
+export class RippleContacts {
+  private tracks=new Map<unknown,Track>();
+  clear(){this.tracks.clear();}
+  sample(id:unknown,time:number,x:number,y:number,z:number,width:number,height:number,mass:number,level:Track["level"]){
+    const track=this.tracks.get(id);
+    const at={x,y,z,time};
+    if(!track || time-track.to.time>maxTicks+1e-6 || Math.hypot(x-track.to.x,z-track.to.z)>1.5){
+      this.tracks.set(id,{from:at,to:at,last:at,width,height,mass,level});
+    }else{
+      if(time>track.to.time)track.from=track.to;
+      Object.assign(track,{to:at,width,height,mass});
+    }
+  }
+  tick(t:number,emit:Stir,splash?:(id:unknown,x:number,z:number,y:number)=>void){
+    for(const [id,track] of this.tracks){
+      const {last,from,to,width,height,mass,level}=track;
+      if(t-to.time>maxTicks+1e-6){this.tracks.delete(id);continue;}
+      if(t<=last.time || t>to.time+1e-7)continue;
+      const a=Math.min(1,Math.max(0,(t-from.time)/(to.time-from.time||1)));
+      const x=from.x+(to.x-from.x)*a,y=from.y+(to.y-from.y)*a,z=from.z+(to.z-from.z)*a;
+      const speed=Math.hypot(x-last.x,y-last.y,z-last.z)*60/(t-last.time);
+      const before=last.y,down=(before-y)*60/(t-last.time);
+      track.last={x,y,z,time:t};
+      if(speed<.055)continue;
+      const h=level(x,z);
+      if(Math.min(before,y)>h || Math.max(before,y)+height<h || !Number.isFinite(h))continue;
+      // Plunges make a single pressure pulse even if the entire object
+      // passed the surface in one tick. Only lateral motion trails a wake.
+      const enters=(before>h && y<=h)||(before+height<h && y+height>=h);
+      const lateral=Math.hypot(to.x-from.x,to.z-from.z)*60/(to.time-from.time||1);
+      if(!enters && (lateral<.055 || t%3!==0))continue;
+      if(enters && down>1.1)splash?.(id,x,z,h);
+      const scale=Math.min(1.6,.45+Math.sqrt(Math.max(0,mass))*.12);
+      emit(x,z,Math.min(.64,Math.max(.125,width*.78)),Math.min(.035,scale*(enters?.006*speed:.0022*lateral)));
+    }
+  }
+}

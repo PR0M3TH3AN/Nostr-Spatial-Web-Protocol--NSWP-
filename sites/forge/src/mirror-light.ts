@@ -1,3 +1,4 @@
+import {rippleBuild} from "./ripple-shader.js";
 import * as T from "three";
 
 declare const __waterMirror:boolean;
@@ -300,9 +301,9 @@ export const waterMirrorLight=mirrored(`
       // Downweight capillary ripples during rain. Limit each drop's
       // displacement to a fraction of a reflected texel at 450 px.
       slope*=1.-rain*.42*(1.-wind)*(1.-channelMix);
-      if(detailWeight>0.)
-        slope+=bankDrops(p.xz*3.1)*(.0038*rain*detailWeight*(1.-smoothstep(.008,.026,pixel)));
-    }
+      ${rippleBuild?"":`if(detailWeight>0.)
+        slope+=bankDrops(p.xz*3.1)*(.0038*rain*detailWeight*(1.-smoothstep(.008,.026,pixel)));`}
+    }${rippleBuild?"slope+=rings.xy;":""}
     // Support faces pin the foot of a post. Do not switch between
     // different cylindrical probes while looking along a river.
     float travel=plane>0.?bankTravel(bankPlaneArea,p,flatRay,bankSupports):4.;
