@@ -50,7 +50,7 @@ for (let i = 0; i < 60; i++) {
   box(0.09, 0.09, 0.09, -2.9 + (i % 20) * 0.3, 0.05 + 0.12 * Math.floor(i / 20), -4.6, m);
 }
 
-const lamps = createHeldLamps(), light = createHeldLight({ scene, lamps, fine: !navigator.userAgent.includes("Quest") });
+const lamps = createHeldLamps({ lights: true }), light = createHeldLight({ scene, lamps, fine: !navigator.userAgent.includes("Quest") });
 const lampOn = (who: string) => {
   const model = new THREE.Group(), part = new THREE.Group();
   part.name = "flashlight";
