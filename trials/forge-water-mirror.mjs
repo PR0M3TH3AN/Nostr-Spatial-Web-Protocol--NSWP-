@@ -1,5 +1,5 @@
 // node trials/forge-water-mirror.mjs <dist> <out> desk|headset [lakes|sea]
-// Local files only, at the Forge's own origin. Use a --water-mirror build.
+// Local files only, at the Forge's own origin. Not for a build with --water-mirror=off.
 import assert from "node:assert/strict";
 import {mkdir,writeFile} from "node:fs/promises";
 import {join,resolve} from "node:path";
@@ -693,7 +693,56 @@ function install(){
     copy.width=copy.height=0;
     return png;
   };
-  window.bankTest={cameraState,waitCamera,sequence,take,skyOnly:async value=>{skyOnly=value;await frame();},pose,compare,weather,size,frame,settle,removeTree,slots,halfView,halfSheet,summary:async()=>{
+  // The post and a fir across the pond, themselves and in the water: linear colors with them, and of what is behind them,
+  // for each eye. Eight pictures each, because rain moves the water.
+  const haze=async()=>{
+    const cameras=()=>f.inXR?r.xr.getCamera().cameras:[f.camera],level=mirror.u.bankPlaneArea.value.y,things=[];
+    for(const [name,x0,x1,y0,y1,z] of [["post",-14.18,-13.82,4.5,6.7,7.43],["fir",-7.75,-6.95,5.6,7.6,6.6]]){
+      const points=[];
+      for(let i=0;i<7;i++)for(let j=0;j<24;j++)points.push([x0+(x1-x0)*i/6,y0+(y1-y0)*j/23,z]);
+      things.push({name,points});
+    }
+    const lin=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;};
+    const shown=async()=>{
+      const sum=cameras().map(()=>things.map(()=>[[0,0,0,0],[0,0,0,0]]));
+      for(let n=0;n<8;n++){
+        for(let k=0;k<4;k++)await frame();
+        await new Promise(done=>{snapshot=()=>{
+          snapshot=undefined;
+          const canvas=r.domElement,copy=new OffscreenCanvas(canvas.width,canvas.height).getContext("2d",{willReadFrequently:true});
+          copy.drawImage(canvas,0,0);
+          const {data,width,height}=copy.getImageData(0,0,canvas.width,canvas.height);
+          for(const [e,cam] of cameras().entries()){
+            const vp=cam.viewport??{x:0,y:0,z:width,w:height};
+            for(const [t,{points}] of things.entries())for(const [w,row] of sum[e][t].entries())for(const [x,y,z] of points){
+              const p=f.group.localToWorld(f.localEye.clone().set(x,w?2*level-y:y,z)).project(cam);
+              if(Math.abs(p.x)>1||Math.abs(p.y)>1||p.z>1)continue;
+              const at=4*(Math.floor(height-vp.y-(.5+.5*p.y)*vp.w)*width+Math.floor(vp.x+(.5+.5*p.x)*vp.z));
+              for(let c=0;c<3;c++)row[c]+=lin(data[at+c]);
+              row[3]++;
+            }
+          }
+          done();
+        };});
+      }
+      return sum.map(eye=>eye.map(thing=>thing.map(([a,b,c,n])=>[a/n,b/n,c/n])));
+    };
+    const full=await shown(),before=scene.onBeforeRender,b=f.blockout,was=new Map();
+    scene.onBeforeRender=function(...a){
+      for(const m of [...b.planting.batches.values(),...b.captureObjects()]){if(!was.has(m))was.set(m,m.visible);m.visible=false;}
+      before.apply(this,a);
+    };
+    let empty;
+    try{for(let k=0;k<4;k++)await frame();empty=await shown();}
+    finally{
+      scene.onBeforeRender=before;
+      for(const [m,seen] of was)m.visible=seen;
+    }
+    const light=([r,g,b])=>.2126*r+.7152*g+.0722*b,color=a=>(Math.max(...a)-Math.min(...a))/Math.max(...a);
+    return full.flatMap((eye,e)=>eye.map((pair,t)=>({eye:e,thing:things[t].name,...Object.fromEntries(["real","water"].map((key,w)=>
+      [key,{full:pair[w],empty:empty[e][t][w],contrast:Math.abs(1-light(pair[w])/light(empty[e][t][w])),color:color(pair[w])}]))})));
+  };
+  window.bankTest={haze,cameraState,waitCamera,sequence,take,skyOnly:async value=>{skyOnly=value;await frame();},pose,compare,weather,size,frame,settle,removeTree,slots,halfView,halfSheet,summary:async()=>{
     for(let i=0;i<14&&pending.length;i++)await frame();
     const gpu=faces.map(f=>f.gpuMs).filter(Number.isFinite);
     const planeGPU=planes.map(p=>p.measurement.gpuMs).filter(Number.isFinite);
@@ -903,7 +952,7 @@ try{
   await ctx.routeWebSocket(/^wss?:\/\//,ws=>ws.close());
   if(xr)await headset(ctx);
   await serveForge(ctx,resolve(site));
-  await ctx.addInitScript(()=>{if(window===top)localStorage.setItem("kit:seen","1");});
+  await ctx.addInitScript(()=>{if(window===top){localStorage.setItem("kit:seen","1");localStorage.setItem("forge.waterReflections","1");localStorage.setItem("forge.waterReflectionsVR","1");}});
   const page=await ctx.newPage();
   page.setDefaultTimeout(15000);
   page.on("pageerror",error=>results.errors.push(error.message));
@@ -998,7 +1047,7 @@ try{
     await page.waitForFunction(()=>window.__forge.theForge().view.active);
     if(mode!=="today")await page.waitForFunction(()=>!!window.__forge.theForge().surroundings);
     const actual=await ev(()=>{const f=window.__forge.theForge();return [!!f.surroundings,f.recipe().studio.blocks[0]?.tint];});
-    assert.deepEqual(actual,[mode!=="today",0xff160b],"Use a --water-mirror build");
+    assert.deepEqual(actual,[mode!=="today",0xff160b],"A build with --water-mirror=off has no mirror");
     await ev(install);
     await ev(instruments);
     await ev(()=>window.bankTest.frame());
@@ -1041,6 +1090,7 @@ try{
             eye.crop=file;
           }
           results.contacts.push({id:name,eyes});
+          if(!eyes.every(e=>e.missPx!==null&&e.missPx<=2))console.log(name,"foot",eyes.map(({crop,...e})=>e));
           check(name+" foot",eyes.length===(xr?2:1)&&eyes.every(e=>e.missPx!==null&&e.missPx<=2));
         }
         if(audit&&pose.name==="standing"){
@@ -1059,6 +1109,15 @@ try{
           await motion(label,"pond-calm");
           await weather("wind");await motion(label,"pond-wind");
           await weather("rain");await motion(label,"pond-rain");
+          if(mode==="plane"){
+            // What stands in the haze stands in it in the water, too: never clearer, and the post never redder.
+            results.haze=await ev(()=>window.bankTest.haze());
+            console.table(results.haze.map(({eye,thing,real,water})=>({eye,thing,real:real.contrast,water:water.contrast,realColor:real.color,waterColor:water.color})));
+            for(const {eye,thing,real,water} of results.haze){
+              check("pond-rain "+thing+" as hazy in the water, eye "+eye,real.contrast>.1&&water.contrast>.1&&water.contrast<=real.contrast*1.05);
+              if(thing==="post")check("pond-rain post no redder in the water, eye "+eye,water.color<=real.color*1.05);
+            }
+          }
           await weather("calm");
           if(mode==="plane")await motion(label,"pond-walk");
         }
