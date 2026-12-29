@@ -1242,3 +1242,60 @@ it.each([true, false])("something else arrives before what an agent built is wri
   expect(await makers(it)).toMatchObject({ 3000: "Claude", [-9000]: "You" });
   await same(); it.all();
 }, 30_000);
+
+// What is chosen by hand is kept as a place in a list. Delete takes what stands there.
+it.each([["with nothing else", {}], ["with other light", { sky: 0x223344 }]] as const)("another device deletes an earlier piece, %s: what the person has chosen stays chosen", async (_, more) => {
+  const it = await pair(), { f, elsewhere, hears, takes, same, all } = it, b = f.blockout, spark = (x: number) => ({ ...site("Emitter"), burst: "Smoke", x, y: 4000, z: 0 });
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), lamp(3000), lamp(5000)], effects: [spark(1000), spark(3000), spark(5000)], marks: [river(-20, -20), river(20, -10), river(-20, 20)] as unknown as Marks });
+  await hears();
+  b.pick = { light: true, index: 1 };
+  f.fx.selected = 1;
+  b.pickedRock = { mark: 1, id: 3, x: 0, z: 0, scale: 100 };
+  const now = f.world().studio!;
+  elsewhere({ studio: { ...now, ...more, lights: now.lights.slice(1), effects: now.effects!.slice(1), marks: now.marks!.slice(1) } });
+  expect(await takes()).toBeUndefined();
+  expect([b.pick?.index, b.selectedLight?.x, f.fx.selected, f.fx.list[f.fx.selected]?.x, b.pickedRock?.mark]).toEqual([0, 3000, 0, 3000, 0]);
+  await same(); all();
+  // The chosen effect goes, and with it the river of that rock: nothing is chosen, and not the next one.
+  await hears();
+  const then = f.world().studio!;
+  elsewhere({ studio: { ...then, effects: then.effects!.slice(1), marks: then.marks!.slice(1) } });
+  expect(await takes()).toBeUndefined();
+  expect([b.selectedLight?.x, f.fx.selected, b.pickedRock]).toEqual([3000, -1, undefined]);
+  await same(); all();
+}, 30_000);
+it("an agent deletes an earlier piece: the effect and the rock the person has chosen stay chosen", async () => {
+  const it = await pair(), { f, same } = it, b = f.blockout, spark = (x: number) => ({ ...site("Emitter"), burst: "Smoke", x, y: 4000, z: 0 });
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), lamp(3000)], effects: [spark(1000), spark(3000), spark(5000)], marks: [river(-20, -20), river(20, -10)] as unknown as Marks });
+  b.pick = { light: true, index: 1 };
+  f.fx.selected = 1;
+  b.pickedRock = { mark: 1, id: 3, x: 0, z: 0, scale: 100 };
+  const now = f.recipe().studio!;
+  expect(await f.workshopPage().take({ ...now, lights: now.lights.slice(1), effects: now.effects!.slice(1), marks: now.marks!.slice(1) }, CLAUDE)).toBeUndefined();
+  expect([b.selectedLight?.x, f.fx.list[f.fx.selected]?.x, b.pickedRock?.mark]).toEqual([3000, 3000, 0]);
+  await same();
+}, 30_000);
+it.each([["another device", false], ["an agent", false], ["an agent", true]] as const)("%s deletes a lamp and a thing before the chosen ones (a builder is there: %s): those stay chosen, and none is once they go", async (who, little) => {
+  const { Draft } = await import("../src/studio-model.js"), { putModel } = await import("../src/studio-assets.js"), d = new Draft();
+  d.add("Box");
+  const it = await pair(), { f, elsewhere, hears, takes, same } = it, b = f.blockout, things = (...xs: number[]) => xs.reduce<Studio["models"]>((m, x) => putModel(m, d.model, { x, y: 4000, z: 9000, yaw: 0, scale: 100 }), undefined);
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), lamp(3000), lamp(5000)], models: things(1000, 3000, 5000) });
+  await hears();
+  b.pick = { light: true, index: 1 };
+  f.fx.poseIndex = 1;
+  const claude = guest(it, little), next = async (s: Partial<Studio>) => {
+    const studio = { ...f.recipe().studio!, ...s };
+    if (who === "an agent") return f.workshopPage().take(studio, CLAUDE);
+    elsewhere({ studio });
+    return takes();
+  };
+  expect(await next({ lights: [lamp(3000), lamp(5000)], models: things(3000, 5000) })).toBeUndefined();
+  expect([b.selectedLight?.x, f.fx.pose?.x]).toEqual([3000, 3000]);
+  await same();
+  if (who === "an agent" && !little) {
+    expect(await next({ lights: [lamp(5000)], models: things(5000) })).toBeUndefined();
+    expect([b.pick, f.fx.poseIndex]).toEqual([null, -1]);
+    await same();
+  }
+  claude.leaves();
+}, 30_000);
