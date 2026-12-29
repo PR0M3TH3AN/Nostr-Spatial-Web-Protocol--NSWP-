@@ -126,7 +126,7 @@ async function profile(mode) {
         const panel = page.getByLabel("Forge inspector");
         await panel.getByLabel("Door side").waitFor();
         assert.ok((await panel.boundingBox()).x > 850);
-        assert.ok((await tools.getByRole("button",{name:"Wall",exact:true}).boundingBox()).x < 160);
+        assert.ok((await tools.getByRole("button",{name:"Path",exact:true}).boundingBox()).x < 160);
         await page.waitForTimeout(4300);
         await page.screenshot({path:"/tmp/forge-properties.png"});
         for (const [width, height] of [[1440,900], [950,640], [1128,617], [1128,600], [1024,576], [900,600], [1180,740]]) {

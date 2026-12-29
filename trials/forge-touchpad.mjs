@@ -2,7 +2,7 @@
 // The buttons may cover nothing and be covered by nothing, a held one follows the pointer off the button, and a wheel zooms as ever.
 // node --import tsx trials/forge-touchpad.mjs [small] [large]     (after building Forge; without a word both sizes)
 // DIST=<folder> another build, SHOTS=<folder> pictures. About a minute and a half. Sealed.
-import { goTo } from "./forge-tools.mjs";
+import { goTo, pressTool } from "./forge-tools.mjs";
 import { bad, browser, check, errors, open, pose, shaders, turned, off, until } from "./forge-touchpad-page.mjs";
 
 const parts = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -55,9 +55,10 @@ try {
     await page.locator("[data-tool=Fit]").first().click(); await d.settled();
     await d.ev(() => { const f = window.__forge.it(); f.blockout.tool = "select"; f.blockout.pick = { light: false, index: 3 }; f.blockout.highlight(); f.kit.controls.add(); }); await d.settled();
     await free("a room chosen"); await d.pic(size + "-build-chosen");
-    await page.locator("[data-tool=Wall]").first().click(); await d.settled();
+    const dock = page.getByLabel("Forge workspace", { exact: true });
+    await pressTool(dock, "Wall"); await d.settled();
     await free("Wall in hand"); await d.pic(size + "-build-wall");
-    await page.locator("[data-tool=Raise]").first().click(); await d.settled();
+    await pressTool(dock, "Raise"); await d.settled();
     await free("Raise in hand"); await d.pic(size + "-raise");
     // Every tool of the menu, each with its panel.
     for (const name of ["Room", "Floor", "Path", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap", "Surfaces", "Materials", "Sky", "Settings"]) {

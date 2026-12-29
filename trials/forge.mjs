@@ -5039,7 +5039,7 @@ async function worldTrials() {
     const auto = await consoleState();
     check("Forge palette opens automatically on the wrist",auto.open && auto.section==="forge" && auto.mount==="wrist",auto);
     await frames(8);
-    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Particles",...(await ev(()=>!!window.__nswpTest.console.sheet.whereIs("World ▾"))?[]:["World","Studio"]),"Settings","Done"]);
+    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Room","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Particles",...(await ev(()=>!!window.__nswpTest.console.sheet.whereIs("World ▾"))?[]:["World","Studio","Wall","Floor"]),"Settings","Done"]);
     check("wrist workspace: all fixed targets visible", !missing.length, missing);
     async function ray(label,drag=0) {
       const ok = await ev(label => {
