@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
+// A build with the particle editor: its commands are there too.
+vi.hoisted(() => { (globalThis as Record<string, unknown>).__particles = true; });
 import { Forge } from "../src/forge.js";
 import { opening } from "../src/opening.js";
 import { defaultEntrance } from "../src/entities.js";
@@ -534,4 +536,28 @@ it.each([false,true])("closes after the camp lands but before the command return
   }finally{await finish();}
   expect(undo).toHaveBeenCalledTimes(edit ? 0 : 1);
   expect(f.root).toBe(expected);
+});
+
+it("lands an agent's effects in the open world, one Undo for each command, and keeps the draft", async () => {
+  const { f, raw, w, tag, build } = await forge();
+  const effect = (id: string, ...steps: object[]) => w.run(tag, "effect", { id, steps }) as Promise<Answer & { placed: { placed: string }[] }>;
+  await build(wall(0));
+  const first = await effect("e1", { do: "make", name: "Marsh light" }, { do: "set", effect: "Marsh light", set: { tint: "#7dff9a" } }, { do: "place", effect: "Marsh light", x: 2, z: 3 });
+  expect(first).toMatchObject({ ok: true, kept: true });
+  expect(f.recipe().format).toBe(48);
+  expect(f.recipe().studio!.effects).toMatchObject([{ own: 1, x: 2000, z: 3000 }]);
+  expect(raw.get("forge:last")).toBe(f.root);
+  // The one in the person's hand stays theirs, also when one before it goes.
+  const second = await effect("e2", { do: "place", effect: "Fire", x: 5, z: 3 });
+  f.fx.selected = 1;
+  expect(await effect("e3", { do: "delete_placed", placed: second.placed[0].placed })).toMatchObject({ ok: false, error: expect.stringContaining("in hand") });
+  expect(await effect("e4", { do: "delete_placed", placed: first.placed[0].placed })).toMatchObject({ ok: true });
+  expect(f.fx.selected).toBe(0);
+  await f.undo();
+  expect(f.recipe().studio!.effects).toHaveLength(2);
+  await f.undo();
+  await f.undo();
+  expect(f.recipe().studio!.effects).toBeUndefined();
+  expect(f.recipe().studio!.blocks).toHaveLength(1);
+  expect(f.recipe().format ?? 1).toBeLessThan(48);
 });

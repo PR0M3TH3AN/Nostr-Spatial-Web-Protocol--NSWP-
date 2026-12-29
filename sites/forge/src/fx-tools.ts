@@ -5,6 +5,9 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
 import { original } from "./catalog.js";
+import { nearest, styleOf } from "./effect-style.js";
+import { oldShapes } from "./effect-fields.js";
+import { particleEditor } from "./particle-switch.js";
 import { offered, type Decal } from "./decal-data.js";
 import { readStamp } from "./appearance-tools.js";
 import { encodeMap } from "./packed-maps.js";
@@ -24,7 +27,6 @@ import {
   behaviors,
   maxRate,
   preset,
-  shapes,
   panes,
   glazing,
   lighting,
@@ -120,6 +122,11 @@ export function effectTools(
     });
   const motion = (patch: Partial<Track>) => (fx.pose ? poseEdit : edit)({ track: { ...track(), ...patch } });
   const pack = (): Pack => fx.palette.pack ?? { slot: "gray", repeat: 1000, mix: 100, maps: {} };
+  // An effect of the particle editor shows its own few settings. All the other tools for effects are folded behind one row.
+  let few = false;
+  const ofItsOwn = new Set(["copy", "remove", "width", "yaw", "burst", "mode", "follow", "damage", "growth"]);
+  const short = () => few && particleEditor.open && emitter();
+  const shown = (id: string, at: string) => open() && (short() ? ofItsOwn.has(id) : tab === at);
   const page = (name: string) => {
     if (name !== "Timeline") fx.poseIndex = -1;
     tab = name;
@@ -133,13 +140,14 @@ export function effectTools(
     label: "Effects & timeline",
     on: open,
     act() {
+      few = false;
       page("Place");
     },
   });
   for (const name of tabs)
     add({
       id: "fg-fx-tab-" + name,
-      hidden: () => !open(),
+      hidden: () => !open() || short(),
       label: name,
       on: () => tab === name,
       act() {
@@ -149,7 +157,7 @@ export function effectTools(
   let group = "Place";
   const row = (id: string, label: UiAction["label"], act: UiAction["act"], show = () => true, on?: () => boolean) => {
     const key = group;
-    add({ id: "fg-fx-" + id, label, act, on, hidden: () => !open() || tab !== key || !show() });
+    add({ id: "fg-fx-" + id, label, act, on, hidden: () => !shown(id, key) || !show() });
   };
   const edge = () => b.halfExtent;
   const reach = () => 2 * edge();
@@ -170,7 +178,7 @@ export function effectTools(
       id: "fg-fx-" + id,
       label,
       kind: "slider",
-      hidden: () => !open() || tab !== key || !when(),
+      hidden: () => !shown(id, key) || !when(),
       slider: { value: () => get() - lo(), max: () => hi() - lo(), text: () => get() + unit },
       act(value) {
         const v = Number(value) + lo();
@@ -191,7 +199,7 @@ export function effectTools(
       kind: "field",
       holds: () => "#" + get().toString(16).padStart(6, "0"),
       fits: "color",
-      hidden: () => !open() || tab !== key || !when(),
+      hidden: () => !shown(id, key) || !when(),
       label: () => label + " #" + get().toString(16).padStart(6, "0"),
       act(v) {
         if (v && /^#?[a-f0-9]{6}$/i.test(v)) return set(parseInt(v.replace("#", ""), 16));
@@ -202,7 +210,7 @@ export function effectTools(
     id: "fg-fx-item",
     hidden: () => !open() || !fx.list.length,
     label: () =>
-      fx.selected < 0 ? "Select placed effect" : fx.selected + 1 + " / " + fx.list.length + " · " + (cur().studioBody ? "Studio prop" : cur().kind) + " ›",
+      fx.selected < 0 ? "Select placed effect" : fx.selected + 1 + " / " + fx.list.length + " · " + (cur().studioBody ? "Studio prop" : particleEditor.open && emitter() ? named() + (cur().kind === "Paint" ? ", painted" : "") : cur().kind) + " ›",
     act() {
       fx.poseIndex = -1;
       fx.selected = (fx.selected + 1) % fx.list.length;
@@ -211,7 +219,24 @@ export function effectTools(
       c.add();
     },
   });
+  // With the particle editor what an effect is made of is changed there. Beside the chosen one, whichever page is open.
+  if (particleEditor.open) add({
+    id: "fg-fx-edit-effect", tone: "primary",
+    hidden: () => !open() || !emitter() || (fx.selected < 0 && tab !== "Particles" && !short()),
+    label: () => "Edit " + named() + " ›",
+    act: () => f.openParticles?.(own()?.id ?? cur().burst),
+  });
   let propIndex = -1;
+  fx.choose = (index) => {
+    propIndex = fx.poseIndex = -1;
+    fx.anchor = false;
+    fx.selected = index;
+    b.pick = null;
+    f.panel = "entities";
+    few = true;
+    page("Place");
+    b.highlight();
+  };
   fx.propSelection=()=>tab==="Rigging"?propIndex:fx.poseIndex;
   row(
     "save-stamp",
@@ -267,7 +292,7 @@ export function effectTools(
   );
   row(
     "remove",
-    () => cur().studioBody ? "Remove physics only" : "Remove selected",
+    () => cur().studioBody ? "Remove physics only" : particleEditor.open && emitter() ? "Delete " + (own()?.name ?? cur().burst) : "Remove selected",
     () =>
       change((s) => {
         removeFixture(s.effects!, fx.selected);
@@ -355,7 +380,7 @@ export function effectTools(
     0,
     359,
     "°",
-    () => !cur().studioBody && !["Lamp", "Probe", "Emitter", "Paint"].includes(cur().kind),
+    () => !cur().studioBody && (!["Lamp", "Probe", "Emitter", "Paint"].includes(cur().kind) || (cur().kind === "Emitter" && !!own())),
   );
   for (const axis of ["x", "y", "z"] as const)
     slider(
@@ -696,28 +721,34 @@ export function effectTools(
     () => cur().kind === "Sound",
   );
   group = "Particles";
-  row(
-    "sound",
-    () => "Recipe audio · " + recipe().sound,
-    () => update({ sound: cycle(sounds, recipe().sound) }),
-    emitter,
-  );
-  slider(
-    "volume",
-    "Recipe volume",
-    () => recipe().volume,
-    (v) => update({ volume: v }),
-    0,
-    100,
-    "%",
-    emitter,
-  );
-  row(
-    "residue",
-    () => "Leave · " + recipe().stain,
-    () => update({ stain: cycle(["None", ...offered] as const, recipe().stain) }),
-    emitter,
-  );
+  const own = () => (cur().own === undefined ? undefined : fx.palette.own?.find((e) => e.id === cur().own));
+  const named = () => own()?.name ?? cur().burst;
+  const plain = () => emitter() && !own();
+  // Without the particle editor an effect is changed by the rows here and below.
+  if (!particleEditor.open) {
+    row(
+      "sound",
+      () => "Recipe audio · " + recipe().sound,
+      () => update({ sound: cycle(sounds, recipe().sound) }),
+      plain,
+    );
+    slider(
+      "volume",
+      "Recipe volume",
+      () => recipe().volume,
+      (v) => update({ volume: v }),
+      0,
+      100,
+      "%",
+      plain,
+    );
+    row(
+      "residue",
+      () => "Leave · " + recipe().stain,
+      () => update({ stain: cycle(["None", ...offered] as const, recipe().stain) }),
+      plain,
+    );
+  }
   row(
     "pick-emitter",
     "New emitter",
@@ -732,8 +763,12 @@ export function effectTools(
   );
   row(
     "burst",
-    () => "Recipe · " + cur().burst,
-    () => edit({ burst: cycle(bursts, cur().burst) }),
+    () => (particleEditor.open ? "Effect · " : "Recipe · ") + named(),
+    () => {
+      const all: Pick<Site, "burst" | "own">[] = [...bursts.map((burst) => ({ burst, own: undefined })), ...(fx.palette.own ?? []).map((e) => ({ burst: nearest(e), own: e.id }))];
+      const at = all.findIndex((e) => (own() ? e.own === cur().own : e.own === undefined && e.burst === cur().burst));
+      return edit(all[(at + 1) % all.length]);
+    },
     emitter,
   );
   row(
@@ -773,7 +808,7 @@ export function effectTools(
     () => page("Place"),
     () => cur().kind === "Paint" && !!(cur().support || cur().studioFace),
   );
-  const attached = () => !!(cur().follow ?? cur().burst === "Fire");
+  const attached = () => !!(cur().follow ?? styleOf(fx.palette, cur()).burns);
   row(
     "follow",
     () => (attached() ? "Follow surfaces" : "Free space"),
@@ -789,7 +824,7 @@ export function effectTools(
     0,
     100,
     " HP/s",
-    () => emitter() && cur().burst === "Fire" && (cur().kind === "Paint" || cur().mode === "Loop"),
+    () => emitter() && styleOf(fx.palette, cur()).burns && (cur().kind === "Paint" || cur().mode === "Loop"),
   );
   slider(
     "growth",
@@ -801,47 +836,56 @@ export function effectTools(
     " mm/s",
     () => cur().kind === "Paint",
   );
-  row(
-    "shape",
-    () => "Source · " + recipe().shape,
-    () => update({ shape: cycle(shapes, recipe().shape) }),
-    emitter,
-  );
-  for (const [k, label, min, max] of [
-    ["rate", "Rate / burst", 1, maxRate],
-    ["life", "Lifetime (ms)", 100, 5000],
-    ["speed", "Speed (mm/s)", 0, 8000],
-    ["spread", "Spread", 0, 100],
-    ["gravity", "Gravity", -16, 16],
-    ["drag", "Drag", 0, 100],
-    ["wind", "Wind response", 0, 100],
-    ["start", "Initial size (mm)", 5, 1200],
-    ["end", "Final size (mm)", 0, 1200],
-    ["opacity", "Opacity", 0, 100],
-    ["seed", "Seed", 0, 255],
-  ] as const)
-    slider(
-      k,
-      label,
-      () => recipe()[k],
-      (v) => update({ [k]: v }),
-      min,
-      max,
-      "",
-      emitter,
+  if (particleEditor.open) add({
+    id: "fg-fx-more", label: () => few ? "All effect tools ›" : "Only this effect’s settings",
+    hidden: () => !open() || !emitter(),
+    act() { few = !few; tab = "Place"; c.add(); },
+  });
+  if (!particleEditor.open) {
+    row(
+      "shape",
+      () => "Source · " + recipe().shape,
+      () => update({ shape: cycle(oldShapes, recipe().shape) }),
+      plain,
     );
-  color(
-    "start",
-    "Start",
-    () => recipe().tint,
-    (v) => update({ tint: v }),
-  );
-  color(
-    "end",
-    "End",
-    () => recipe().fade,
-    (v) => update({ fade: v }),
-  );
+    for (const [k, label, min, max] of [
+      ["rate", "Rate / burst", 1, maxRate],
+      ["life", "Lifetime (ms)", 100, 5000],
+      ["speed", "Speed (mm/s)", 0, 8000],
+      ["spread", "Spread", 0, 100],
+      ["gravity", "Gravity", -16, 16],
+      ["drag", "Drag", 0, 100],
+      ["wind", "Wind response", 0, 100],
+      ["start", "Initial size (mm)", 5, 1200],
+      ["end", "Final size (mm)", 0, 1200],
+      ["opacity", "Opacity", 0, 100],
+      ["seed", "Seed", 0, 255],
+    ] as const)
+      slider(
+        k,
+        label,
+        () => recipe()[k],
+        (v) => update({ [k]: v }),
+        min,
+        max,
+        "",
+        plain,
+      );
+    color(
+      "start",
+      "Start",
+      () => recipe().tint,
+      (v) => update({ tint: v }),
+      plain,
+    );
+    color(
+      "end",
+      "End",
+      () => recipe().fade,
+      (v) => update({ fade: v }),
+      plain,
+    );
+  }
   group = "Timeline";
   let tracing = false;
   row(

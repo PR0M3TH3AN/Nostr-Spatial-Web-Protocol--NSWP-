@@ -68,9 +68,14 @@ try {
   await trigger(1); await wait(200); await rest(); got = await now();
   check("let go beside the map: no line, and the hint once", got.strokes === 0 && got.said === 1, got);
 
-  // A menu comes up while the trigger is held, and goes again.
+  // A page of the menu that isn't the tools comes up while the trigger is held, and goes again. (The tools go straight to the
+  // other arm, and somebody may draw beside them.)
   await trigger(1); await wait(100);
-  const lifted = await ev(async () => { const c = window.__nswpTest.console, was = !!c.open; c.setOpen(true, "here"); await new Promise((r) => setTimeout(r, 200)); const up = !!c.open; c.setOpen(false); return [was, up]; });
+  const lifted = await ev(async () => {
+    const { console: c, controls } = window.__nswpTest, was = !!c.open, other = controls.view().sections.find((s) => !s.world)?.id;
+    c.setOpen(true, "here"); controls.signal("show:" + other); await new Promise((r) => setTimeout(r, 200));
+    const up = !!c.open && !!other && c.section === other; c.setOpen(false); return [was, up, other];
+  });
   check("the menu did come up in between", lifted[1] && !lifted[0], lifted);
   await down(); await along(); await rest(); got = await now();
   check("a press with a menu in between is no line", got.strokes === 0, got);
