@@ -114,7 +114,7 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
       size:step.size??old?.size??100, mode:step.mode??old?.mode??"stay",
       ring:step.ring===undefined?old?.ring??3000:mm(step.ring),
     };
-    chrRead([a],limits[3],limits[1],limits[4]);
+    chrRead([a],limits[3]);
     const radius=chrRadius(a);
     if(Math.hypot(a.x-home.x,a.z-home.z)<(radius+1.25)*1000)
       throw Error("Leave room around the entrance.");
@@ -130,7 +130,7 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
     ids.push(a.id);
   }
   const value={...source};
-  if(list.length)value.cast=chrRead(list,limits[3],limits[1],limits[4]);
+  if(list.length)value.cast=chrRead(list,limits[3]);
   else delete value.cast;
   // A job can remove its own placement. Only return numbers for residents
   // still present when the job finishes.
@@ -138,7 +138,7 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
 }
 
 // Normalization can change field order when a file is reopened.
-function chrSame(left?:ChrAnchor[],right?:ChrAnchor[]){
+export function chrSame(left?:ChrAnchor[],right?:ChrAnchor[]){
   if(!left||!right)return left===right;
   return left.length===right.length&&left.every((a,i)=>
     (Object.keys(a) as (keyof ChrAnchor)[]).every(k=>a[k]===right[i][k]));

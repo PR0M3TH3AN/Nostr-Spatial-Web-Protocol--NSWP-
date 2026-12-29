@@ -25,7 +25,8 @@ export class ChrLevel {
   active=false;
   dragging=false;
   private loading=false;
-  private loadFailed=false;
+  /** Seconds until the drawing part is asked for again when it didn't come. */
+  private pause=0;
   private view?:ChrLevelRender;
   private eye=new T.Vector3();
   private session=-1;
@@ -63,7 +64,7 @@ export class ChrLevel {
     if(!this.local||this.session!==this.f.gameSession){
       this.session=this.f.gameSession;
       this.local=new ChrVisit(this.refresh);
-      this.loadFailed=false;
+      this.pause=0;
     }
     return this.local;
   }
@@ -81,13 +82,13 @@ export class ChrLevel {
   }
   private behavior(a:ChrAnchor){return a.mode==="follow"&&!this.followed(a.id)?"stay":a.mode;}
   private load(){
-    if(this.loading||this.view||this.loadFailed)return;
+    if(this.loading||this.view)return;
     this.loading=true;
     import("./character-level-render.js").then(({ChrLevelRender})=>{
-      this.view=new ChrLevelRender(this.f,this.refresh,this.say);
+      this.view=new ChrLevelRender(this.f,this.refresh,s=>{if(this.writable)this.say(s);});
       if(this.browsing)this.view.browse();
       if(this.choice)this.view.request(this.choice.who,true);
-    }).catch(()=>{this.loadFailed=true;this.say("Characters couldn’t open. Try again.");}).finally(()=>{this.loading=false;});
+    }).catch(()=>{this.pause=10;if(this.active)this.say("Characters couldn’t open. Try again.");}).finally(()=>{this.loading=false;});
   }
   open(){
     if(!this.writable)return;
@@ -98,7 +99,6 @@ export class ChrLevel {
     this.f.exploring=false;
     this.f.panel="entities";
     this.active=true;
-    this.loadFailed=false;
     this.f.setMode("off",null,false,false,true);
     this.load();
     this.view?.browse();
@@ -348,7 +348,7 @@ export class ChrLevel {
     if(!this.active&&!list.length){
       if(this.view?.occupied)this.view.clear();return;
     }
-    if(!this.view){this.load();return;}
+    if(!this.view){if((this.pause-=dt)<=0)this.load();return;}
     this.f.group.worldToLocal(this.eye.copy(this.kit.head));
     this.showRing();
     this.view.update(dt,this.eye,following,this.preview??this.settling,this.browsing,this.kit.drawnWith?.renderer);

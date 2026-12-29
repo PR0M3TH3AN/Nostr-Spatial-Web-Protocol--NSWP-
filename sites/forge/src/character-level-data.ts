@@ -16,7 +16,13 @@ export type ChrAnchor = {
   mode: ChrBehavior;
   ring: number; // mm from the saved anchor
 };
-export function chrRead(value:unknown, half:number, bottom:number, top:number): ChrAnchor[] {
+/**
+ * The lowest and highest place for feet on a map of this size, mm. A large map always gives its whole range: opened piece by piece,
+ * the hill that somebody stands on comes later than they do. Placing them asks the ground itself (character-level-edit.ts).
+ */
+const chrHeights=(half:number)=>half>=160000?[-128000,384000]:[-8000,24000];
+export function chrRead(value:unknown, half:number): ChrAnchor[] {
+  const [bottom,top]=chrHeights(half);
   if (!Array.isArray(value) || !value.length || value.length>chrLimit) throw Error("Use 1 to 12 characters.");
   const ids=new Set<number>();
   const int=(v:number,a:number,b:number)=>Number.isSafeInteger(v)&&v>=a&&v<=b;

@@ -125,3 +125,25 @@ it("keeps a queued resident on close, then loads the missing pictures when reope
   expect(new Set(calls)).toEqual(new Set(chrPeople));
   cast.close();
 },15000);
+
+it("a figure that didn't come is asked for again by itself, and a visitor is told nothing",async()=>{
+  const said:string[]=[];
+  let offline=true;
+  const calls=loader(()=>offline);
+  const {cast}=level([dormant],s=>said.push(s));
+  Object.assign(cast,{writable:false});
+  const tick=async(s:number)=>{for(let i=0;i<10*s;i++){cast.update(.1);if(i%20===0)await new Promise(done=>setTimeout(done,0));}};
+  await vi.waitFor(()=>{cast.update(.02);expect(calls).toHaveLength(1);});
+  await tick(5);
+  expect(calls).toHaveLength(1);
+  await tick(8);
+  expect(calls).toHaveLength(2);
+  offline=false;
+  // Longer each time.
+  await tick(12);
+  expect(calls).toHaveLength(2);
+  await tick(12);
+  expect(calls).toHaveLength(3);
+  expect(cast.stats().members).toMatchObject([{id:1,hidden:false}]);
+  expect(said).toEqual([]);
+},15000);

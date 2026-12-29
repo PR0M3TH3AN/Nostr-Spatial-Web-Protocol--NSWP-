@@ -2,6 +2,9 @@ import { chrHeight, chrRadius, type ChrAnchor } from "./character-level-data.js"
 import { stairPlan } from "./voxel/storeys.js";
 import { toPlan } from "./voxel/frame.js";
 import { entrance } from "./entities.js";
+import { strokeBox } from "./voxel/field.js";
+import type { Recipe, Stroke } from "./voxel/recipe.js";
+import type { Studio } from "./voxel/studio.js";
 import type { Forge } from "./forge.js";
 import type { ChrPoint, ChrRoot, ChrGround } from "../../../packages/sdk/src/characters/index.js";
 
@@ -41,9 +44,13 @@ export function chrLand(f:Forge, a:ChrAnchor) {
     .flatMap(dir=>block.floors?.[dir]?[{frame:block.frame,flight:stairPlan(block,dir)}]:[]));
   // Follow the same ramp as the visitor for clearance. A planted sole
   // lands on the actual tread made by storeys.ts, including rotated rooms.
-  const ramp:ChrFloor=(x,z,y)=>f.footing(r,x,z,y+.3,y+.29);
+  const ramp=(x:number,z:number,y:number,down:number)=>{
+    const at=f.footing(r,x,z,y+.3,y+.29,y-down);
+    return at===null||at<y-down?null:at;
+  };
   const solid:ChrFloor=(x,z,hint)=>{
-    const y=ramp(x,z,hint);
+    // No foot reaches deeper than this. Over an edge it stays level with the other one.
+    const y=ramp(x,z,hint,.65);
     if(y===null)return null;
     for(const {frame,flight} of flights){
       const {base,rise,hole,across,pitch,count,width,run}=flight;
@@ -58,7 +65,7 @@ export function chrLand(f:Forge, a:ChrAnchor) {
   };
   const clear:ChrFloor=(x,z,hint)=>{
     if(x<lo||z<lo||x>hi||z>hi||Math.hypot(x-spawn.x/1000,z-spawn.z/1000)<1.25+radius)return null;
-    const y=ramp(x,z,hint);
+    const y=ramp(x,z,hint,.32);
     if(y===null||Math.abs(y-hint)>.31||!dry(x,y,z)||!b.bodyClear(x,y,z,height)
       ||!b.planting.clear(x,y,z,height)||!f.displays.clear(x,y,z,height)
       ||!f.volumes.clear(x,y,z,height))return null;
@@ -129,18 +136,20 @@ export function chrContacts(solid:ChrFloor,scale:number,root:ChrRoot):ChrGround 
 
 type ChrNode=ChrPoint & {i:number;j:number;cost:number;score:number;from?:ChrNode};
 const chrDirs=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-const chrWalkable=(p:ChrPoint,x:number,z:number,floor:ChrFloor)=>{
+/** Rests before every question about the ground: whoever plans looks at the time there. */
+function* chrWalkable(p:ChrPoint,x:number,z:number,floor:ChrFloor) {
   let y=p.y;
   const n=Math.ceil(Math.hypot(p.x-x,p.z-z)/.14);
   for(let k=1;k<=n;k++){
+    yield;
     const v=k===n?floor(x,z,y):floor(p.x+(x-p.x)*k/n,p.z+(z-p.z)*k/n,y);
     if(v===null||Math.abs(y-v)>.245)return null;
     y=v;
   }
   return y;
-};
+}
 
-// Bounded A*. Yield by node, never choose a route by a time budget.
+// Bounded A*. Never choose a route by a time budget.
 // A blocked goal uses the nearest reachable point instead.
 export function* chrPath(start:ChrPoint,target:ChrPoint,floor:ChrFloor,center:ChrPoint,radius:number) {
   const cell=.36;
@@ -151,11 +160,10 @@ export function* chrPath(start:ChrPoint,target:ChrPoint,floor:ChrFloor,center:Ch
     const count=Math.ceil(distance/cell),straight:ChrPoint[]=[];
     let p=start;
     for(let i=1;i<=count;i++){
-      yield;
       // Close the circuit on the exact saved point, even at a tread edge.
       const x=i===count?target.x:start.x+(target.x-start.x)*i/count;
       const z=i===count?target.z:start.z+(target.z-start.z)*i/count;
-      const y=chrWalkable(p,x,z,floor);
+      const y=yield* chrWalkable(p,x,z,floor);
       if(y===null)break;
       straight.push(p={x,y,z});
     }
@@ -178,7 +186,7 @@ export function* chrPath(start:ChrPoint,target:ChrPoint,floor:ChrFloor,center:Ch
       if(cost>=(seen.get(key)??Infinity)-1e-6)continue;
       const x=start.x+i*cell,z=start.z+j*cell;
       if(Math.hypot(x-center.x,z-center.z)>radius)continue;
-      const y=chrWalkable(here,x,z,floor);
+      const y=yield* chrWalkable(here,x,z,floor);
       if(y===null)continue;
       seen.set(key,cost);
       open.push({i,j,x,y,z,cost,score:cost+Math.hypot(x-target.x,z-target.z),from:here});
@@ -188,7 +196,7 @@ export function* chrPath(start:ChrPoint,target:ChrPoint,floor:ChrFloor,center:Ch
   for(let p:ChrNode|undefined=best;p?.from;p=p.from)result.push({x:p.x,y:p.y,z:p.z});
   result.reverse();
   if(chrGap(best,target)<cell && chrGap(target,center)<=radius){
-    const y=chrWalkable(best,target.x,target.z,floor);
+    const y=yield* chrWalkable(best,target.x,target.z,floor);
     if(y!==null&&chrGap(best,target)>.001)result.push({...target,y});
   }
   return result;
@@ -233,3 +241,30 @@ export function chrRoam(route:ChrRoute,a:ChrAnchor,seconds:number,speed:number,o
   const d=route.length?(seconds*speed+route.length*((a.id*.618034)%1))%route.length:0;
   return chrTravel(route,d,out);
 }
+
+// What nobody walks on or into.
+const chrLooks=new Set(["cast","lights","decals","paint","backdrop","sounds","wind","atmosphere","sky"]);
+const chrAlike=(p:unknown,q:unknown)=>p===q||p!==undefined&&q!==undefined&&
+  !(Array.isArray(p)&&(p.length>400||p.length!==(q as unknown[]).length))&&JSON.stringify(p)===JSON.stringify(q);
+/** Where the ground, or what stands on it, isn't what it was: asked with a place and how far around it (m). Nothing: nowhere. */
+export function chrChanges(was:Recipe,now:Recipe):((x:number,z:number,reach:number)=>boolean)|undefined {
+  // A model is known by its hash.
+  const parts=(s?:Studio):Record<string,unknown>=>({...s,models:s?.models?.map(m=>[m.hash,m.poses])});
+  const a=parts(was.studio),b=parts(now.studio);
+  if(!chrAlike([was.seed,was.terrain,was.boundsMm],[now.seed,now.terrain,now.boundsMm])||
+     Object.keys({...a,...b}).some(k=>!chrLooks.has(k)&&!chrAlike(a[k],b[k])))return ()=>true;
+  const before=new Map(was.edits.map(s=>[s.id,s])),changed:Stroke[]=[];
+  for(const s of now.edits){
+    const o=before.get(s.id);
+    before.delete(s.id);
+    if(o===s||o&&o.op===s.op&&o.radiusMm===s.radiusMm&&o.pointsMm.length===s.pointsMm.length&&
+       String(o.pointsMm[0])===String(s.pointsMm[0])&&String(o.pointsMm.at(-1))===String(s.pointsMm.at(-1))&&
+       JSON.stringify(o.profile)===JSON.stringify(s.profile))continue;
+    changed.push(s);if(o)changed.push(o);
+  }
+  const boxes=[...changed,...before.values()].map(strokeBox);
+  if(!boxes.length)return;
+  return (x,z,reach)=>boxes.some(q=>1000*(x+reach)>q[0]&&1000*(x-reach)<q[3]&&1000*(z+reach)>q[2]&&1000*(z-reach)<q[5]);
+}
+export const chrSameWay=(p:ChrRoute,q:ChrRoute)=>p.points.length===q.points.length&&
+  p.points.every((a,i)=>{const b=q.points[i];return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)+Math.abs(a.z-b.z)<.001;});

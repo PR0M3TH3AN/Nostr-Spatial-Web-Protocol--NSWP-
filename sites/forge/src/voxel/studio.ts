@@ -478,7 +478,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(inputs ? {inputs} : {}),
     ...(rules ? {rules} : {}),
     ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
-    ...(s.cast !== undefined ? {cast:chrRead(s.cast,half,bottom,top)} : {}),
+    ...(s.cast !== undefined ? {cast:chrRead(s.cast,half)} : {}),
     ...(s.ranger !== undefined ? {ranger:readRanger(s.ranger)} : {}),
     ...(s.dive !== undefined ? {dive:n(s.dive,1,16)} : {}),
     ...(s.motion !== undefined ? {motion:readMotion(s.motion)} : {}),

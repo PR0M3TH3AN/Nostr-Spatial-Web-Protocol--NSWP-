@@ -71,7 +71,7 @@ it("refuses invalid, unsafe and overfull edits atomically, without leaking a vis
   visit.following=new Set();
   expect((await t.run("characters")).characters).toEqual(expect.arrayContaining([expect.objectContaining({character:3,mode:"stay"})]));
   for(const input of [[],[dog,dog],[{...dog,pose:1}],[{...dog,size:NaN}],[{...dog,mode:"constructor"}]])
-    expect(()=>chrRead(input,32000,-8000,24000)).toThrow();
+    expect(()=>chrRead(input,32000)).toThrow();
   for(const format of [26,37,45,51,8999])expect(()=>checked({...ground(),format})).toThrow(/newer Forge/);
 });
 

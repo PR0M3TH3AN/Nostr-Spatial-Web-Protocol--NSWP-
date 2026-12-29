@@ -1,6 +1,7 @@
 import { touchpadRow } from "./touchpad.js";
 import { desktop } from "./panel-layout.js";
 import {buildEnabled,buildMode} from "./build-mode.js";
+import {chrDoor} from "./character-door.js";
 import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
@@ -293,13 +294,16 @@ void startWorld({
     let openExample = tidekeeper, waitForStudio = false;
     let showDirectory = route === "worlds";
     let stage = "world data";
+    let characters: ReturnType<typeof chrDoor> | undefined;
     // It loads at once, and goes on when the main door, the menu and the hands stand: a start behind the stars pauses.
     void load.finally(() => kit.stands)
       .then(async (o) => {
         stage = "scene";
         shutRows(kit.controls, () => !!forge?.away);
         forge = new Forge(kit, o.recipe, hands);
-        forge.cast=new (await import("./character-level.js")).ChrLevel(kit,forge);
+        const made=forge;
+        characters=chrDoor(made,async()=>new (await import("./character-level.js")).ChrLevel(kit,made));
+        await characters.ready();
         if (!visiting && new URLSearchParams(location.search).get("landforms") === "1") {
           const { Landforms } = await import("./voxel/mountain-tool.js");
           forge.landforms = new Landforms(forge,()=>kit.controls.add());
@@ -618,7 +622,7 @@ void startWorld({
         if (!visiting) forge.headsetFrame(dt);
         forge.buttonNames(dt);
         forge.follow(kit.head, dt);
-        forge.cast?.update(dt);
+        characters?.update(dt);
         forge.updateDetail(kit.head,dt);
         forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky,forge.busyDrawing);

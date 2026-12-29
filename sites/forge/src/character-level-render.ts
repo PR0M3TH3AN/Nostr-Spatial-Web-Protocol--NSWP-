@@ -5,7 +5,8 @@ import { ChrCards } from "./character-cards.js";
 import { chrExample } from "./character-examples.js";
 import { chrRequest } from "./character-quest.js";
 import { chrPeople,chrRadius,type ChrAnchor,type ChrPerson } from "./character-level-data.js";
-import { chrCircuit,chrContacts,chrGap,chrHome,chrLand,chrPath,chrRoam,chrTrack,chrTravel,type ChrRoute } from "./character-level-route.js";
+import { chrChanges,chrCircuit,chrContacts,chrGap,chrHome,chrLand,chrPath,chrRoam,chrSameWay,chrTrack,chrTravel,type ChrFloor,type ChrRoute } from "./character-level-route.js";
+import { chrSame } from "./character-level-edit.js";
 import type { ChrPoint } from "../../../packages/sdk/src/characters/index.js";
 import type { ChrDraft } from "./character-commands.js";
 import type { Forge } from "./forge.js";
@@ -15,10 +16,10 @@ class ChrTraveler {
   readonly actor;
   readonly pos;
   readonly start;
-  readonly land;
   readonly scale;
   readonly speed;
   readonly look = new T.Vector3();
+  land;
   route?: ChrRoute;
   journey?: ReturnType<typeof chrCircuit>;
   pursuit?: ReturnType<typeof chrPath>;
@@ -29,27 +30,56 @@ class ChrTraveler {
   tier=2;
   hidden=false;
   dirty=true;
-  constructor(f:Forge,readonly a:ChrAnchor,draft:ChrDraft,ghost=false){
+  private readonly clear:ChrFloor=(x,z,y)=>this.land.clear(x,z,y);
+  constructor(private f:Forge,public a:ChrAnchor,draft:ChrDraft,ghost=false){
     this.actor=new ChrActor(draft);
     this.scale=a.size/100;
     this.speed=this.actor.speed*this.scale;
     this.land=chrLand(f,a);
     this.start=chrHome(a);
-    let home=this.land.clear(this.start.x,this.start.z,this.start.y);
-    if(home===null&&!ghost&&f.blockout.terrain){
-      const ground=f.blockout.terrain(a.x,a.z)/1000;
-      if(Math.abs(ground-this.start.y)>.31)home=this.land.clear(this.start.x,this.start.z,ground);
-    }
-    if(home===null && !ghost)this.hidden=true;
-    else this.start.y=home??this.start.y;
     this.pos={...this.start};
-    this.actor.ground=chrContacts(this.land.solid,this.scale,this.actor.root);
-    if(!this.hidden&&!ghost&&a.mode==="roam")this.journey=chrCircuit(a,this.start,this.land.clear);
+    this.actor.ground=chrContacts((x,z,y)=>this.land.solid(x,z,y),this.scale,this.actor.root);
+    if(!ghost){this.settle();Object.assign(this.pos,this.start);}
+  }
+  /** Not there yet, or no room for it. */
+  get absent(){return this.hidden||!!this.journey&&!this.route;}
+  private stand(x:number,z:number,y:number){
+    const at=this.clear(x,z,y),{terrain}=this.f.blockout;
+    if(at!==null||!terrain)return at;
+    const ground=terrain(Math.round(1000*x),Math.round(1000*z))/1000;
+    return Math.abs(ground-y)>.31?this.clear(x,z,ground):null;
+  }
+  /** Finds its place, and its way around it. One that walks already goes on until the new way is there. */
+  private settle(){
+    const {x,z,y}=chrHome(this.a),at=this.stand(x,z,y);
+    this.journey=undefined;this.dirty=true;
+    this.hidden=at===null;
+    if(at===null){this.route=this.pursuit=undefined;return;}
+    this.start.y=at;
+    if(this.a.mode==="roam")this.journey=chrCircuit(this.a,{...this.start},this.clear);
+    else if(this.a.mode==="stay")Object.assign(this.pos,this.start);
+  }
+  /** The level is another one now. `changed`: where its ground is. */
+  renew(changed?:ReturnType<typeof chrChanges>){
+    this.land=chrLand(this.f,this.a);
+    if(!changed)return;
+    const p=this.pos,s=this.start;
+    if(changed(s.x,s.z,2+(this.a.mode==="roam"?this.a.ring/1000:0)))this.settle();
+    if(this.a.mode!=="follow"||this.hidden||!changed(p.x,p.z,2))return;
+    // Where it has come to by now it stays, if it can.
+    const y=this.stand(p.x,p.z,p.y);
+    this.route=this.pursuit=undefined;this.after=0;
+    if(y===null){Object.assign(p,s);this.actor.pose.reset();}else p.y=y;
+    this.dirty=true;
   }
   plan(){
     if(this.journey){
       const part=this.journey.next();
-      if(part.done){this.route=part.value;this.journey=undefined;this.actor.pose.reset();this.dirty=true;}
+      if(part.done){
+        this.journey=undefined;
+        if(this.route&&chrSameWay(this.route,part.value))return;
+        this.route=part.value;this.actor.pose.reset();this.dirty=true;
+      }
     }else if(this.pursuit){
       const part=this.pursuit.next();
       if(part.done){
@@ -70,7 +100,7 @@ class ChrTraveler {
     if(!this.pursuit && this.after<=0){
       const fraction=Math.min(d-stop,12)/d;
       const goal={x:p.x+(eye.x-p.x)*fraction,y:p.y,z:p.z+(eye.z-p.z)*fraction};
-      this.pursuit=chrPath({...p},goal,this.land.clear,{...p},14);
+      this.pursuit=chrPath({...p},goal,this.clear,{...p},14);
     }
     if(this.route&&!this.pursuit){
       this.walking+=Math.min(d-stop,dt*this.speed*(d>3?1.65:1));
@@ -104,6 +134,10 @@ export class ChrLevelRender {
   private pictureCount=0;
   private slots:number[]=[];
   private failed=new Set<ChrPerson>();
+  private told=new Set<ChrPerson>();
+  /** Seconds until those that didn't come are asked for again, and how long it is the next time. */
+  private pause=0;
+  private patience=10;
   private deck?:ChrCards;
   private still: (HTMLCanvasElement|null)[]=[];
   private moving: HTMLCanvasElement[]=[];
@@ -146,7 +180,9 @@ export class ChrLevelRender {
         }catch{
           if(job.signal.aborted)return;
           worker?.terminate();worker=undefined;
-          this.failed.add(who);this.warn("Couldn’t load "+who+". Open Characters again to retry.");
+          this.failed.add(who);
+          this.pause=this.patience;this.patience=Math.min(300,2*this.patience);
+          if(!this.told.has(who)){this.told.add(who);this.warn("Couldn’t load "+who+". Open Characters again to retry.");}
         }
       }
     }finally{
@@ -165,7 +201,7 @@ export class ChrLevelRender {
   }
   browse(){
     this.sync();
-    this.failed.clear();
+    this.failed.clear();this.told.clear();
     for(const who of chrPeople)this.request(who);
   }
   // Let the current request finish and cache it. A shelf request may
@@ -225,21 +261,22 @@ export class ChrLevelRender {
   private rebuild(){
     const r=this.f.recipe(), list=r.studio?.cast??[];
     const actors:ChrTraveler[]=[];
+    // Whoever is still the same goes on with what they do. Only where the ground changed do they look for their way again.
+    const changed=this.recipe&&this.recipe!==r?chrChanges(this.recipe,r):undefined;
     for(const a of list){
       const draft=this.drafts.get(a.who);
       if(draft){
-        // A worker finishing the next figure must not restart a walk
-        // already in progress on this very same level.
-        const existing=this.recipe===r&&this.members.find(v=>v.a===a);
-        const traveler=existing||new ChrTraveler(this.f,a,draft);
-        traveler.dirty=true;
-        actors.push(traveler);
+        const existing=this.members.find(v=>v.a===a||chrSame([v.a],[a]));
+        if(existing){existing.a=a;if(this.recipe!==r)existing.renew(changed);}
+        actors.push(existing??new ChrTraveler(this.f,a,draft));
       }
       else this.request(a.who,true);
     }
     this.preview?.dispose();this.preview=undefined;this.ghost=undefined;
     this.recipe=r;
     this.stale=false;
+    if(this.batch&&actors.length===this.members.length&&actors.every((v,i)=>v===this.members[i]))return;
+    for(const v of actors)v.dirty=true;
     this.batch?.dispose();
     this.batch=undefined;
     this.members=actors;
@@ -252,7 +289,7 @@ export class ChrLevelRender {
     }
   }
   blocked(id:number){return this.members.some(v=>v.a.id===id&&v.hidden);}
-  at(id:number){return this.members.find(v=>v.a.id===id&&!v.hidden&&!v.journey)?.pos;}
+  at(id:number){return this.members.find(v=>v.a.id===id&&!v.absent)?.pos;}
   private pose(v:ChrTraveler, batch:ChrBatch, i:number, dt:number,eye:ChrPoint){
     const a=v.actor,p=v.pos,s=v.scale;
     a.root.x=p.x/s;a.root.y=p.y/s;a.root.z=p.z/s;a.root.yaw=p.yaw;
@@ -291,6 +328,7 @@ export class ChrLevelRender {
     this.sync();
     if(browsing && g)this.cards(g,dt);
     const recipe=this.f.recipe();
+    if(this.failed.size&&!this.loading&&(this.pause-=dt)<=0){this.failed.clear();this.stale=true;}
     if(this.recipe!==recipe||this.stale)this.rebuild();
     this.showGhost(preview,dt,eye);
     if(!this.batch)return;
@@ -309,14 +347,14 @@ export class ChrLevelRender {
     let rank=0;
     for(const i of this.order){
       const v=members[i];
-      if(v.hidden || v.journey || v.a.id===preview?.id)continue;
+      if(v.absent || v.a.id===preview?.id)continue;
       v.tier=chrDetail(v.distance,rank++);
       this.pose(v,this.batch,i,dt,eye);
     }
     this.batch.finish();
   }
   stats(){return {pictures:!!this.moving.length,count:this.members.length,draws:this.batch?.draws??0,triangles:this.batch?.triangles??0,
-    members:this.members.map(m=>({id:m.a.id,...m.pos,tier:m.tier,hidden:m.hidden,planning:!!m.journey}))};}
+    members:this.members.map(m=>({id:m.a.id,...m.pos,tier:m.tier,hidden:m.hidden,planning:!!m.journey&&!m.route}))};}
   get occupied(){return !!this.batch||!!this.preview||!!this.loading||!!this.failed.size;}
   clear(){
     this.loading?.abort();this.loading=undefined;this.current=undefined;

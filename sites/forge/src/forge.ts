@@ -3376,9 +3376,9 @@ export class Forge {
   private restoredLayout?: Studio;
   /** What the workshop (workshop.ts) may use of this page. Nothing opens a way to it yet. */
   workshopPage(): Page & CloudPreview {
-    const b=this.blockout;
+    const b=this.blockout,forge=this;
     return {
-      cast:this.cast,
+      get cast(){return forge.cast;},
       recipe:()=>this.recipe(),
       skyEffect: async (key,on) => { const answer = await previewSkyEffect(this,key,on); this.refreshActions(); return answer; },
       cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },
@@ -4569,13 +4569,16 @@ export class Forge {
   // ---- The ground under the visitor.
 
   /** Where feet come to rest: the ground, or a river's stone lying on it that isn't too high to step onto. */
-  footing(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY): number | null {
-    const y = this.groundBelow(r, x, z, fromY, slabLimit);
+  footing(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY, lowest?: number): number | null {
+    const y = this.groundBelow(r, x, z, fromY, slabLimit, lowest);
     return y === null ? null : Math.max(y, this.blockout.water.crags.floor(x, z, slabLimit));
   }
 
-  /** The top of the ground below `fromY` (m, the recipe's frame) at (x, z), or null if (x, fromY, z) is in rock. */
-  groundBelow(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY): number | null {
+  /**
+   * The top of the ground below `fromY` (m, the recipe's frame) at (x, z), or null if (x, fromY, z) is in rock. `lowest`: nobody
+   * needs to know what lies deeper, and that is null, too. A shaft down to the bottom of the map takes no longer than a step then.
+   */
+  groundBelow(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY, lowest?: number): number | null {
     const floor=(base:number)=>this.fx.platform(x,z,slabLimit,this.blockout.floor(x,z,slabLimit,base));
     if (r.studio?.motion?.ground === false) {
       const y = floor(-Infinity);
@@ -4588,6 +4591,7 @@ export class Forge {
     const xm = Math.round(x * 1000),
       zm = Math.round(z * 1000);
     let y = Math.round(fromY * 1000);
+    if (lowest !== undefined) return this.groundWithin(r, xm, zm, y, Math.round(lowest * 1000), floor);
     if(r.boundsMm[4]>24000){
       const top=this.tops.get(r)?.get(xm*1048576+zm) ?? this.reader(r).top(xm,zm);
       if(Number.isFinite(top) && y>=top)return floor(top/1000);
@@ -4608,6 +4612,22 @@ export class Forge {
       y = below;
     }
     return floor(r.boundsMm[1]/1000);
+  }
+
+  private groundWithin(r: Recipe, x: number, z: number, y: number, lowest: number, floor: (base: number) => number | null): number | null {
+    // All the strokes over one place are worked out once for all its heights.
+    const at = this.playing ? (h: number) => this.sample(r, x, h, z) : this.reader(r).column(x, z);
+    if (at(y) < 0) return null;
+    while (y > lowest) {
+      let lo = Math.max(lowest, y - 125), hi = y;
+      if (at(lo) < 0) {
+        for (let k = 0; k < 5; k++) { const mid = Math.round((lo + hi) / 2); if (at(mid) < 0) lo = mid; else hi = mid; }
+        return floor(hi / 1000);
+      }
+      y = lo;
+    }
+    const deck = floor(lowest / 1000);
+    return deck !== null && deck > lowest / 1000 ? deck : null;
   }
 
   /** The first place above `fromY` with room to stand (2 m of air): where someone buried comes up. */
