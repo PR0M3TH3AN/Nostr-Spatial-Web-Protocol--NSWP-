@@ -1682,9 +1682,14 @@ export class Blockout {
       }
     }
   }
+  // Support and clearance use the same FOOT-expanded cells and exact tests.
+  private blocksAt(x: number, z: number) {
+    return this.nearbyBlocks ? this.nearbyBlocks.get(Math.floor(x/16)*1024+Math.floor(z/16)) : this.ranges;
+  }
   floor(x: number, z: number, from: number, base: number | null) {
     if (base === null) return null;
-    for (const group of this.ranges) {
+    const groups = this.blocksAt(x, z);
+    if (groups) for (const group of groups) {
       if (!overlaps(group.bounds,x,z)) continue;
       const local = this.tmp.set(x,0,z).applyMatrix4(group.inverse);
       for (let i=group.start; i<group.end; i++) {
@@ -1772,7 +1777,7 @@ export class Blockout {
     return false;
   }
   clear(x: number, y: number, z: number, head: number) {
-    const groups=this.nearbyBlocks?this.nearbyBlocks.get(Math.floor(x/16)*1024+Math.floor(z/16)):this.ranges;
+    const groups = this.blocksAt(x, z);
     if(groups)for (const group of groups) {
       if (!overlaps(group.bounds,x,z)) continue;
       const local = this.tmp.set(x,0,z).applyMatrix4(group.inverse);

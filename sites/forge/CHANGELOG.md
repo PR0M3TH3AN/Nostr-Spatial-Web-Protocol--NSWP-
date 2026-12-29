@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
 - **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
