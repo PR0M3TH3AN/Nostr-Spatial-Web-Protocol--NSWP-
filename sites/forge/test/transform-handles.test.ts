@@ -158,13 +158,18 @@ it("keeps room seams joined during world-axis motion and yaw",()=>{
   expect(a.frame?.angle).toBe(33000);expect(a.frame).toEqual(b.frame);
 });
 it("scales the actual path points, grades and width",async()=>{
-  const {trace}=await import("../src/voxel/sketch.js");
+  const {rail,trace}=await import("../src/voxel/sketch.js");
   const s=studio();
   s.blocks=[trace("path",[[0,0],[3000,0],[6000,2000]],1000,3000,200,"gray",1200)];
-  s.blocks[0].sketch!.grades=[0,100,200];
+  const line=rail(s.blocks[0]).length;
+  s.blocks[0].sketch!.grades=Array.from({length:line},(_,i)=>i*10);
   transformBlock(s,0,"size",1.5);
   const {points,width,grades}=s.blocks[0].sketch!;
-  expect([points[1][0]-points[0][0],width,grades]).toEqual([4500,1800,[0,150,300]]);
+  expect([points[1][0]-points[0][0],width]).toEqual([4500,1800]);
+  // A longer path has more cross sections. The heights go along with the size, at the same share of the way.
+  expect(grades).toHaveLength(rail(s.blocks[0]).length);
+  expect([grades![0],grades!.at(-1)]).toEqual([0,(line-1)*15]);
+  expect(layout(s).blocks[0].sketch!.grades).toEqual(grades);
 });
 it("routes constrained edits to the selected record without altering unrelated copies",()=>{
   const move=(tool:string,state:Partial<Studio>,b:object,f:object,op:Operation,value:number)=>{

@@ -564,7 +564,7 @@ export function installBenchmark(
         return;
       }
       if (earlier || priced) drawFull();
-      controls.say(status + (!result ? "" : share.asking ? " Open the Forge menu and say which Quest this is, so it can be sent." : " Every view is in the Forge menu."));
+      controls.say(status + (!result ? "" : " Every view is in the Forge menu."));
     }
   }
   const compare = "forge-compare";
