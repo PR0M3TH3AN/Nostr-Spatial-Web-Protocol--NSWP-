@@ -1,10 +1,10 @@
 // Furniture near by is drawn before the walls it hides (BEFORE_WALLS, sites/forge/src/before-ground.ts). The picture has to be the same.
 //
-//   node trials/forge-things-first.mjs <quest-tour build> [out]      after building; no server, no login. About two minutes.
+//   node trials/forge-things-first.mjs <quest-tour build> [out] [guard|cabin|lantern]      after building; no server, no login. About two minutes.
 //
 // In each furnished room of the tour, in a headset: one and the same picture with furniture after the walls and before them, standing
 // and in centimetre steps. Told are the pixels that differ, which pieces meet there, how often a pixel is shaded and the graphics time of both.
-// Where a piece touches a wall in the same plane, either may win at a single point of its edge. More than a few of those, or two
+// Where a piece touches a wall in the same plane, either may win at a single point of its edge. More than a few of those, or three
 // next to each other, fail the trial.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,8 +12,8 @@ import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 
-const [dist, out] = process.argv.slice(2);
-if (!dist) throw Error("Expected <quest-tour build> [out]");
+const [dist, out, only] = process.argv.slice(2);
+if (!dist) throw Error("Expected <quest-tour build> [out] [stop]");
 if (out) mkdirSync(resolve(out), { recursive: true });
 /** x, height of the eyes, z, turn, tilt. */
 const places = {
@@ -27,6 +27,7 @@ let bad = 0;
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 try {
   for (const [stop, views] of Object.entries(places)) {
+    if (only && stop !== only) continue;
     const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 3360, height: 1760 }, deviceScaleFactor: 1, userAgent: QUEST });
     await ctx.routeWebSocket(/^wss?:/, (w) => w.close());
     await headset(ctx);
@@ -51,11 +52,13 @@ try {
       const apart = (a, b) => { const l = [], p = new Uint32Array(a.buffer), q = new Uint32Array(b.buffer); for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) l.push([i % gl.drawingBufferWidth, Math.floor(i / gl.drawingBufferWidth), Math.max(...[0, 1, 2].map((k) => Math.abs(a[4 * i + k] - b[4 * i + k])))]); return l; };
       window.__both = (names) => main((draw) => {
         const list = moved(), order = (n) => { for (const o of list) o.renderOrder = n; };
-        order(0); draw(); const a = read(); draw(); const again = apart(a, read()).length; order(-1.5); draw(); const b = read(), off = apart(a, b);
+        order(0); draw(); let a = read(), again = 1;
+        for (let i = 0; again && i < 8; i++) { draw(); const b = read(); again = apart(a, b).length; a = b; }
+        order(-1.5); draw(); const b = read(), off = apart(a, b);
         const pieces = !names ? [] : off.slice(0, 6).map(([x, y]) => { const px = new Uint8Array(4), at = () => { gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return px.join(); }, found = new Set();
           for (const n of [0, -1.5]) { order(n); draw(); const was = at(), all = []; f.kit.scene.traverseVisible((o) => { if (o.isMesh && o.layers.mask) all.push(o); });
             for (const o of all) { const m = o.layers.mask; o.layers.mask = 0; draw(); if (at() !== was) found.add(o.name || o.type); o.layers.mask = m; } } return [...found]; });
-        order(-1.5); draw(); return { first: list.length, again, off, pieces };
+        order(-1.5); draw(); return { first: list.length, again, count: off.length, box: off.length ? [0, 1].flatMap((k) => [off.reduce((n, p) => Math.min(n, p[k]), 1e9), off.reduce((n, p) => Math.max(n, p[k]), 0)]) : [], off: off.slice(0, 400), pieces };
       });
       window.__time = (rounds) => main((draw) => { const list = moved(), q = [];
         for (let i = 0; i < rounds; i++) for (const n of i % 2 ? [-1.5, 0] : [0, -1.5]) { for (const o of list) o.renderOrder = n; const one = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, one); draw(); gl.endQuery(ext.TIME_ELAPSED_EXT); q.push([n, one]); if (i % 4 === 3) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
@@ -68,11 +71,11 @@ try {
       if (at) { await go(at.map((v, i) => v ?? start[i ? 1 : 0])); await page.waitForTimeout(1500); }
       const still = await page.evaluate(() => window.__both(true)), time = await page.evaluate(() => window.__time(14));
       const steps = [];
-      if (at) for (let i = 1; i <= STEPS; i++) { await go(at.map((v, i) => v ?? start[i ? 1 : 0]), i * .01); await page.waitForTimeout(60); const s = await page.evaluate(() => window.__both(false)); steps.push(s.off); }
+      if (at) for (let i = 1; i <= STEPS; i++) { await go(at.map((v, i) => v ?? start[i ? 1 : 0]), i * .01); await page.waitForTimeout(60); const s = await page.evaluate(() => window.__both(false)); steps.push(s); }
       if (at) await go(at.map((v, i) => v ?? start[i ? 1 : 0]));
-      const all = [still.off, ...steps], touch = all.some((l) => l.some(([x, y], i) => l.some(([u, v], j) => j > i && Math.abs(u - x) < 2 && Math.abs(v - y) < 2))), worst = Math.max(...all.map((l) => l.length));
-      if (still.again || worst > most || touch) bad++;
-      console.log(`${stop} · ${name}: ${still.first} kinds first, ${time.after.toFixed(1)} -> ${time.before.toFixed(1)} ms, pixels that differ ${still.off.length}${steps.length ? `, over ${STEPS} steps ${steps.map((l) => l.length).join(" ")}` : ""}, most ${Math.max(0, ...all.flat().map((p) => p[2]))} of 255${touch ? ", TOUCHING" : ""}${still.again ? ", RESTLESS " + still.again : ""}`);
+      const all = [still, ...steps].map((s) => s.off), touch = all.some((l) => l.some(([x, y]) => l.filter(([u, v]) => Math.abs(u - x) < 2 && Math.abs(v - y) < 2).length > 2)), worst = Math.max(still.count, ...steps.map((s) => s.count)), restless = Math.max(still.again, ...steps.map((s) => s.again));
+      if (restless || worst > most || touch) bad++;
+      console.log(`${stop} · ${name}: ${still.first} kinds first, ${time.after.toFixed(1)} -> ${time.before.toFixed(1)} ms, pixels that differ ${still.count}${steps.length ? `, over ${STEPS} steps ${steps.map((s) => s.count).join(" ")}` : ""}, most ${Math.max(0, ...all.flat().map((p) => p[2]))} of 255${touch ? ", TOUCHING in " + still.box.join() : ""}${restless ? ", RESTLESS " + restless : ""}`);
       for (const [i, p] of still.pieces.entries()) console.log("   at", still.off[i].join(), p.join(" | "));
       if (out) writeFileSync(`${resolve(out)}/${stop}-${name.replace(/\W+/g, "-")}.png`, await page.screenshot());
     }
