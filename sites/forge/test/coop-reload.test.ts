@@ -50,8 +50,8 @@ async function hosting(...builders: [string, number[] | undefined][]) {
   return { ...e, ask, start };
 }
 
-it("says which new formats this page reads, 49 among them and not the one it doesn't know", () => {
-  expect(READS).toContain(49); expect(READS).not.toContain(48);
+it("says which new formats this page reads", () => {
+  expect(READS).toEqual([47, 48, 49]);
 });
 
 it("says that everyone needs to reload before the first pond high up, and puts nothing into a world somebody can't read", async () => {

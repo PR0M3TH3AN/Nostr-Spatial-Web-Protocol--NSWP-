@@ -7,6 +7,8 @@
 // headset   the same from a made-up Quest 3S, both eyes
 // walk      slow steps towards the door and past it: how much of the picture changes from one step to the next
 // parts     what each part of the shader takes: it is drawn without one of them at a time
+// savings   each way to make it cheaper, by itself: graphics time as below, one view and one group of them at a time (VIEWS, GROUPS, SECONDS)
+// kinds     a picture of each of those
 // time      graphics time by A, B, B, A in one page, 1680 x 1760 for each of two eyes, with the layer and without it
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -110,7 +112,109 @@ async function bench(page) {
     return { chip: window.__bench.chip, can: window.__bench.can, range };
   });
 }
+/** Each saving by itself, on the full kind, and the headset's own kind (`lean`) with and without what is left of it. */
+const groups = {
+  order: ["off", "off, inner parts first", "full", "full, inner parts first"],
+  reads: ["off", "full", "one sheet", "gloss from numbers", "no tilt", "gone below a pixel", "all four, edge kept"],
+  best: ["off", "lean", "all four, edge kept"],
+  lean: ["off", "off, tile read once", "full", "lean", "lean, no edge", "lean, no tilt"],
+};
+/** In the page: sets one of them for every thing in the room. */
+async function kinds(page) {
+  await page.evaluate(() => {
+    const { fine } = window.__forge.theForge().blockout.coatings;
+    window.__things(true);
+    const materials = new Set(), shapes = new Map();
+    window.__scene.traverse((o) => {
+      for (const m of [o.material].flat()) if (m?.defines?.FG_THING_PAINT || m?.defines?.FG_THING_METAL) materials.add(m);
+      if (o.isMesh && o.parent?.name.startsWith("forge-object-") && o.geometry.index) shapes.set(o.geometry, null);
+    });
+    // Put on last is drawn first in this build. Backwards it is the order from before.
+    for (const g of shapes.keys()) {
+      const out = g.index, inner = out.clone(), n = out.count;
+      for (let i = 0; i < n; i += 3) for (let k = 0; k < 3; k++) inner.array[i + k] = out.array[n - 3 - i + k];
+      shapes.set(g, { out, inner });
+    }
+    const cut = (name) => (s) => s.replace(new RegExp(name + "=thingSheet\\([^;]*\\);", "g"), name + "=vec4(0.);"), must = (a, b) => (s) => { if (!s.includes(a)) return s; return s.replace(a, b); }, all = (...f) => (s) => f.reduce((t, g) => g(t), s);
+    const small = "(1.-smoothstep(.0007,.001,thingPixel))", once = all(must("#include <metalnessmap_fragment>", "float metalnessFactor=metalness;\n#ifdef USE_METALNESSMAP\nmetalnessFactor*=texelRoughness.b;\n#endif\n"),
+      must("#include <normal_fragment_maps>", "#ifdef USE_BUMPMAP\nnormal=perturbNormalArb(-vViewPosition,normal,bumpScale*vec2(dFdx(texelRoughness.r),dFdy(texelRoughness.r)),faceDirection);\n#endif\n"));
+    // Paint keeps the sheet its ragged edge comes from, bare metal its grain.
+    const oneSheet = (s) => (s.includes("vec4 worn") ? cut("worn")(/vec2 gate=/.test(s) ? cut("grain")(s) : s) : s), numbers = must("if(thingGlow>0.)", "if(false)");
+    const flat = (s) => s.replace("normal=normalize(normal-thingNear*sign(det)*grad/max(abs(det),1.e-10));", ""), gone = (s) => s.replace(/thingNear=\(1\.-smoothstep\([^;]*?thingFar\)\)/, "thingNear=" + small);
+    const readsGone = (s) => s.replace(/float mid=[^;]*?,level=/, "float mid=" + small + ",close=mid,level=");
+    const make = {
+      "off": [false], "off, inner parts first": [false, , , true], "off, tile read once": [false, false, once], "full": [true], "full, inner parts first": [true, , , true],
+      "one sheet": [true, false, oneSheet], "gloss from numbers": [true, false, numbers], "no tilt": [true, false, flat], "gone below a pixel": [true, false, gone], "all four, edge kept": [true, false, all(oneSheet, numbers, flat, readsGone)],
+      "lean": [true, true], "lean, no edge": [true, true, (s) => s.replace("if(worn){", "if(false){")], "lean, no tilt": [true, true, (s) => s.replace(/normal=normalize\(abs\(det\)\*normal[^;]*;/, "")],
+    };
+    let now = "off", backwards = false; const missed = new Set(Object.keys(make).filter((k) => make[k][2]));
+    for (const m of materials) {
+      const compile = m.onBeforeCompile, key = m.customProgramCacheKey;
+      m.onBeforeCompile = function (shader, r) { compile.call(this, shader, r); const change = make[now][2]; if (change) { const was = shader.fragmentShader; shader.fragmentShader = change(was); if (was !== shader.fragmentShader) missed.delete(now); } };
+      m.customProgramCacheKey = function () { return key.call(this) + "|" + (make[now][2] ? now : make[now][0] ? make[now][1] ? "lean" : "full" : "off"); };
+    }
+    window.__kinds = {
+      names: Object.keys(make), missed, count: materials.size,
+      set(name) {
+        const [on, lean = false, , inner = false] = make[(now = name)];
+        fine.thingsLean = lean; window.__things(on);
+        for (const m of materials) m.needsUpdate = true;
+        if (inner !== backwards) { backwards = inner; for (const [g, o] of shapes) g.setIndex(inner ? o.inner : o.out); }
+      },
+    };
+  });
+}
+/** The eye for a headset's picture. */
+const headsetViews = { "50 cm": [eyeOf(spots["locker-door"], .5), spots["locker-door"].at], "20 cm": [eyeOf(spots["locker-door"], .2), spots["locker-door"].at], "middle of the room": [[5, 1.6, 6], [6.6, 1.0, 5.6]] };
+const chosen = (list, env) => (process.env[env] ? process.env[env].split(";") : list);
 const jobsOf = {
+  async savings() {
+    const { page, errors, close } = await room(), told = await bench(page), seconds = +(process.env.SECONDS ?? 55), result = {};
+    check(!/swiftshader|llvmpipe|software/i.test(told.chip), "drawn by the graphics chip: " + told.chip);
+    await kinds(page);
+    for (const view of chosen(Object.keys(headsetViews), "VIEWS")) for (const group of chosen(Object.keys(groups), "GROUPS")) {
+      const [eye, to] = headsetViews[view];
+      const rows = await page.evaluate(async ({ eye, to, names, seconds }) => {
+        const b = window.__bench, k = window.__kinds, gl = b.gl, ext = gl.getExtension("EXT_disjoint_timer_query_webgl2"), rows = Object.fromEntries(names.map((n) => [n, []])), base = [];
+        const two = () => { for (const side of [-.032, .032]) { b.look(eye, to, 90, side); b.draw(); } };
+        const once = async (name) => {
+          k.set(name); two();
+          const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); two(); two(); gl.endQuery(ext.TIME_ELAPSED_EXT); gl.flush();
+          for (let i = 0; i < 500 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); i++) await new Promise((next) => setTimeout(next, 0));
+          const ms = gl.getParameter(ext.GPU_DISJOINT_EXT) ? NaN : gl.getQueryParameter(q, gl.QUERY_RESULT) / 2e6; gl.deleteQuery(q); return ms;
+        };
+        b.size(1680, 1760);
+        try {
+          for (const name of names) { k.set(name); two(); two(); gl.finish(); }
+          const until = performance.now() + seconds * 1000;
+          while (performance.now() < until) for (const name of names) { const a = await once("off"), x = await once(name), y = await once(name), z = await once("off"); rows[name].push((x + y - a - z) / 2); base.push(a, z); }
+        } finally { k.set("full"); b.back(); }
+        const sorted = (x) => x.filter(Number.isFinite).sort((p, q) => p - q), at = (x, q) => +x[Math.floor(q * (x.length - 1))].toFixed(2);
+        return { base: at(sorted(base), .5), ...Object.fromEntries(Object.entries(rows).map(([n, x]) => { const s = sorted(x); return [n, { more: at(s, .5), from: at(s, .25), to: at(s, .75), n: s.length }]; })) };
+      }, { eye, to, names: groups[group], seconds });
+      (result[view] ??= {})[group] = rows;
+      console.log(`     ${view}, ${group}: ${rows.base.toFixed(2)} ms without it; more than that:`);
+      for (const name of groups[group]) console.log(`       ${name.padEnd(26)}${rows[name].more.toFixed(2).padStart(6)}   (half between ${rows[name].from.toFixed(2)} and ${rows[name].to.toFixed(2)}, ${rows[name].n} rounds)`);
+    }
+    const missed = await page.evaluate(() => [...window.__kinds.missed]), asked = chosen(Object.keys(groups), "GROUPS").flatMap((g) => groups[g]);
+    check(!missed.some((n) => asked.includes(n)), "savings: each change found its place" + (missed.length ? "; not used or not found: " + missed.join(", ") : ""));
+    writeFileSync(join(out, `savings-${Date.now()}.json`), JSON.stringify({ chip: told.chip, result }, null, 1));
+    check(!errors.length, "savings: no shader was turned down" + (errors.length ? ": " + errors[0] : ""));
+    await close();
+  },
+  async kinds() {
+    const { page, errors, close } = await room();
+    await shoot(page, [5.6, 1.3, 5.6], [6.6, 1.1, 5.2]);
+    await kinds(page);
+    const views = { ...headsetViews, "80 cm": [eyeOf(spots["locker-door"], .8), spots["locker-door"].at], "slant": [eyeOf(spots["locker-slant"], .5), spots["locker-slant"].at], "desk": [eyeOf(spots["desk-low"], .5), spots["desk-low"].at], "latch": looks["iron-and-steel-latch"], "foot": looks["rust-foot"], "bunk": looks["bunk-steel"] };
+    for (const name of await page.evaluate(() => window.__kinds.names)) {
+      await page.evaluate((name) => window.__kinds.set(name), name);
+      for (const [view, [eye, to]] of Object.entries(views)) await shoot(page, eye, to, `kind-${name}-${view}`.replace(/[ ,]+/g, "-"), 60);
+    }
+    check(!(await page.evaluate(() => window.__kinds.missed.size)), "kinds: each change found its place");
+    check(!errors.length, "kinds: no shader was turned down" + (errors.length ? ": " + errors[0] : ""));
+    await close();
+  },
   async pictures() {
     const { page, errors, close } = await room();
     // The same page without the layer, where the build has one: what is compared differs in nothing else.
