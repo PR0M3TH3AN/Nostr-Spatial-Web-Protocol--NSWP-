@@ -25,10 +25,12 @@ it("is held while Ctrl or Cmd is down, whatever else is pressed with it, and no 
   p.key("keyup", "MetaLeft"); expect(p.held()).toBe(false);
 });
 
-it("doesn't stick: forgotten with the window's keys, with the page out of sight, and at the next key or press without it", () => {
+it("doesn't stick: forgotten with the window's keys, with the page out of sight, and at the next key, press or move without it", () => {
   const p = page(), down = () => { p.key("keydown", "ControlRight", true); expect(p.held()).toBe(true); };
   down(); p.tell("blur"); expect(p.held()).toBe(false);
   down(); p.tell("document visibilitychange"); expect(p.held()).toBe(false);
   down(); p.key("keydown", "KeyW"); expect(p.held()).toBe(false);
   down(); p.tell("pointerdown", { ctrlKey: false, metaKey: false }); expect(p.held()).toBe(false);
+  down(); p.tell("pointermove", { ctrlKey: true, metaKey: false }); expect(p.held()).toBe(true);
+  p.tell("pointermove", { ctrlKey: false, metaKey: false }); expect(p.held()).toBe(false);
 });
