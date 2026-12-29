@@ -11,7 +11,9 @@ import { floors, layerNumbers, looks, shapes } from "../src/effect-fields.js";
 import { effectTools } from "../src/fx-tools.js";
 import { preset, site, type OwnEffect, type Site } from "../src/fx-data.js";
 import { particleEditor } from "../src/particle-switch.js";
+import { ParticleStage } from "../src/particle-stage.js";
 import { particleTools } from "../src/particle-tool.js";
+import { LocalReflection } from "../src/local-reflection.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
 import { toolRail } from "../src/tool-rail.js";
 import { forge } from "./particle-fixture.js";
@@ -208,4 +210,11 @@ it("plays a stranger's effects at the ends of every range, in numbers that can b
     }
   }
   expect(most).toBeGreaterThan(500);
+});
+it("steps back from an effect that grows out of the preview, and stays where it is for one that shrinks", () => {
+  const stage = new ParticleStage(new LocalReflection()), eye = new THREE.PerspectiveCamera(60, 1.5, 0.05, 100);
+  const play = (speed: number) => { stage.play(styleOf({ own: [{ ...mist, speed }] }, { burst: "Smoke", own: 1 })); for (let i = 0; i < 120; i++) stage.tick(1 / 60, eye); stage.place(eye, new THREE.Vector3(), false, { x: 0, y: 0, w: 1, h: 1 }); return stage.root.scale.x; };
+  const usual = play(220), fast = play(4000);
+  expect(fast).toBeLessThan(usual * 0.6);
+  expect(play(220)).toBeCloseTo(fast, 5);
 });

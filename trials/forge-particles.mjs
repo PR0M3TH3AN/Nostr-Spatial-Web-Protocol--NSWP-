@@ -97,6 +97,8 @@ try {
     // An effect from nothing.
     await panel.getByRole("button", { name: "New effect" }).click();
     await until(() => effects(page), (e) => e.kit?.own?.length === 1);
+    await page.waitForTimeout(2500);
+    await shot("desk-3-new-effect");
     const name = panel.getByRole("textbox", { name: "Name of the effect" });
     await name.fill("Marsh light");
     await name.press("Enter");

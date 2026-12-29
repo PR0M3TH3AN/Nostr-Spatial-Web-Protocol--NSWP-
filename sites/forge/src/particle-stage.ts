@@ -63,13 +63,12 @@ export class ParticleStage {
   play(style: FullEffect, again = false, warm = false) {
     if (this.births?.style === style && !again) return;
     const next = new Births(style);
-    if (again || !this.births) { this.batch.reset(); this.started = false; this.tall = heightOf(style); }
-    else next.follow(this.births);
-    this.births = next;
     // Wide enough for what falls on it.
-    const wide = this.wide = Math.max(0.42 * heightOf(style), ...style.layers.map((l) => (l.area / 1000) * (l.shape === "Box" ? 0.6 : 1.05)));
-    this.floor.scale.set(wide, 1, wide);
-    this.grid.scale.set(wide, 1, wide);
+    const tall = heightOf(style), wide = Math.max(0.42 * tall, ...style.layers.map((l) => (l.area / 1000) * (l.shape === "Box" ? 0.6 : 1.05)));
+    if (again || !this.births) { this.batch.reset(); this.started = false; this.need = { tall, wide }; this.frame(1); }
+    // A change shows at the size it was looked at. Only what would leave the picture takes the view back a little.
+    else { next.follow(this.births); this.need = { tall: Math.max(this.tall, tall / 1.1), wide: Math.max(this.wide, wide / 1.1) }; }
+    this.births = next;
     if (warm) this.warm(style);
   }
   /** Snow takes a while to reach the ground. One who opens it sees it falling, not the first flakes. What comes in puffs starts with one. */
@@ -83,6 +82,13 @@ export class ParticleStage {
     this.started = true;
   }
   private foot = new T.Vector3();
+  private need = { tall: 2, wide: 1 };
+  private frame(share: number) {
+    this.tall += (this.need.tall - this.tall) * share;
+    const wide = this.wide += (this.need.wide - this.wide) * share;
+    this.floor.scale.set(wide, 1, wide);
+    this.grid.scale.set(wide, 1, wide);
+  }
   turn(dx: number, dy: number) {
     this.yaw += dx * 0.008;
     this.pitch = T.MathUtils.clamp(this.pitch + dy * 0.006, -0.05, 1.5);
@@ -144,6 +150,7 @@ export class ParticleStage {
     const { births, batch } = this;
     if (!births) return;
     const { style } = births, step = this.paused ? 0 : Math.min(dt, 0.1);
+    this.frame(1 - Math.exp(-5 * Math.min(dt, 0.1)));
     this.clock.value += step;
     batch.configureView(camera);
     if (step) this.bear(step);

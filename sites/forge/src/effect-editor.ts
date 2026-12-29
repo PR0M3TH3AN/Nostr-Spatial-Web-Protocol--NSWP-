@@ -118,8 +118,8 @@ export function typed(c: Range, words: string) {
 }
 
 /** The start of every new effect and layer: a small, soft, glowing cloud of dots, which shows whatever is changed first. */
-export const empty: Recipe = { ...layerOf(emitter as Recipe), shape: "Ball", area: 500, lift: 450, rate: 30, life: 2200, speed: 220, spread: 60, drag: 0, wind: 0,
-  start: 80, end: 20, varySize: 60, tint: 0xffd9a0, fade: 0x7ab8ff, opacity: 90, glow: 60, fadeIn: 15, fadeOut: 50, wander: 25 };
+export const empty: Recipe = { ...layerOf(emitter as Recipe), shape: "Ball", area: 350, lift: 550, rate: 36, life: 2200, speed: 160, spread: 60, drag: 0, wind: 0,
+  start: 140, end: 30, varySize: 60, tint: 0xffb060, fade: 0x6a7dff, opacity: 85, glow: 45, fadeIn: 15, fadeOut: 50, wander: 20 };
 export type Host = {
   world(): Studio;
   /** Makes one step that Undo takes back. Resolved, it is in the world, or was refused there in words of its own. */
