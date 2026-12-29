@@ -8,7 +8,7 @@ import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { EXACT_ROW, isExactRow } from "./slider-steps.js";
-import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
+import { railGroups, releaseWord, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
 import { toolIcons, toolNames } from "./transform-toolbar.js";
 import { transformTools } from "./transform-handles.js";
 import { particlePages } from "./particle-tool.js";
@@ -56,7 +56,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             : tool === "off"
               ? upper(f.panel)
               : (tools[tool] ?? upper(tool))));
-  const pan = f.view.active ? "Pan" : "Clear";
+  const pan = releaseWord(f);
   const active = title === "Editor" && !f.editing ? pan : title, deleting = b.penFace?.selected ? b.penFace.size + " · Delete shape" : deleteWords(f);
   return {
     width,

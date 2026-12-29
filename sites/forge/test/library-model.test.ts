@@ -18,6 +18,41 @@ class FlatGround {
 }
 afterEach(()=>vi.unstubAllGlobals());
 
+async function hand(){
+  vi.stubGlobal("Worker",FlatGround);
+  vi.stubGlobal("document",{baseURI:"https://forge.test/",createElement:()=>({dataset:{},getContext:()=>new Proxy({},{get:()=>()=>({addColorStop(){}}),set:()=>true})})});
+  vi.stubGlobal("Image",class {});
+  vi.stubGlobal("matchMedia",()=>({matches:false}));
+  vi.stubGlobal("localStorage",memory().store);
+  const say=vi.fn(),comfort={moveHand:"left"};
+  const kit={scene:new T.Scene(),head:new T.Vector3(),comfort,editView:(fn:()=>void)=>fn(),sign:()=>new T.Sprite(),
+    controls:{say,add:vi.fn(),signal:vi.fn(),means:()=>({done(){}})},sound(){},note(){}} as unknown as WorldKit;
+  const f=new Forge(kit,normalize({seed:7,terrain:{heightMm:0}}));
+  await f.build();
+  Object.defineProperty(f,"inXR",{configurable:true,get:()=>true});
+  const view=(active:boolean)=>Object.defineProperty(f.view,"active",{value:active,configurable:true,writable:true});
+  // The panel here is the headset's: only the press on the card is made at a phone.
+  const take=async(xr=true)=>{
+    f.setMode("off");
+    const l=f.library=new Library(f,kit,[],()=>false);
+    l.open();l.filter("Models");
+    Object.defineProperty(f,"inXR",{configurable:true,get:()=>xr});
+    await l.choose(l.page.items.find(c=>c.title==="Trestle table")!);
+    Object.defineProperty(f,"inXR",{configurable:true,get:()=>true});
+    return String(say.mock.lastCall![0]);
+  };
+  return {f,view,take,comfort};
+}
+
+it("names the button that puts a model away as that button is called where one stands",async()=>{
+  const {f,view,take}=await hand();
+  expect(await take()).toMatch(/Clear puts it away\.$/);
+  view(true);
+  expect(await take()).toMatch(/Pan puts it away\.$/);
+  vi.stubGlobal("matchMedia",(q:string)=>({matches:q==="(pointer:coarse)"}));
+  expect(await take(false)).toBe("Trestle table · Tap to put it down. Done puts it away.");
+});
+
 it("takes a table in hand with one press, puts it down with a second and away with one Undo, on foot",async()=>{
   vi.stubGlobal("Worker",FlatGround);
   vi.stubGlobal("document",{baseURI:"https://forge.test/",createElement:()=>({dataset:{},getContext:()=>new Proxy({},{get:()=>()=>({addColorStop(){}}),set:()=>true})})});

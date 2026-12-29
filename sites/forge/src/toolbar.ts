@@ -6,7 +6,7 @@ import type { forgeWelcome } from "./welcome.js";
 import { currentForm, fullscreenState } from "nswp-sdk/three";
 import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
-import { topGroups } from "./workspace.js";
+import { releaseWord, topGroups } from "./workspace.js";
 import { railStyle, toolRail } from "./tool-rail.js";
 import { foldStyle, keepFolded } from "./top-fold.js";
 import { chosen } from "./delete-chosen.js";
@@ -875,7 +875,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(explore, f.exploring ? "Edit" : "Explore");
     label(view, f.view.active ? "Ground" : "Overview");
     const inHand = !wide.matches && !f.exploring && (f.editing || f.view.landing);
-    label(release, inHand ? "Done" : f.view.active ? "Pan" : "Clear");
+    label(release, inHand ? "Done" : releaseWord(f));
     if (host.hasAttribute("data-in-hand") !== inHand) {
       host.toggleAttribute("data-in-hand", inHand);
       if (inHand) nav.scrollLeft = 0;

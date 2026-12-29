@@ -13,6 +13,8 @@ export const railGroups = [
   ["Finish", ["Surfaces", "Materials"]],
   ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Kits", "Particles", "Settings"]],
 ] as const;
+/** What the button that puts a tool away says. In the overview it leaves one moving the map. */
+export const releaseWord = (f: { view: { active: boolean } }) => f.view.active ? "Pan" : "Clear";
 export type Focus = "Heightmap" | "Water" | "Nature" | "Paint" | "Materials" | "Surfaces" | "Sky" | "Settings";
 // Place active stream controls ahead of global sea and wave settings.
 // Both surfaces receive the same actions and use the same ordering.
