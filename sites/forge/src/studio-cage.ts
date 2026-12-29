@@ -1,6 +1,7 @@
 // Part-local coordinates. One thousand units span the original part on each axis.
 // Only the short, checked edit sequence is stored. No buffers, code or external URLs.
-import { furniture, maxFaces, maxPoints, maxSide } from "./studio-limits.js";
+import { readFurniture as furniture, playback } from "./studio-limits.js";
+const { maxFaces, maxPoints, maxSide } = playback;
 export type Point = [number, number, number];
 export type Mode = "Face" | "Edge" | "Vertex";
 export type Op =

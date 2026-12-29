@@ -41,6 +41,7 @@ import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, type Host } from "./voxel/openings.js";
+import { libraryEnabled } from "./library-switch.js";
 import { storeEnabled } from "./store-switch.js";
 import { studioKeys } from "./studio-keys.js";
 import { library, restyle } from "./kits.js";
@@ -436,7 +437,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       if(room())focusWall(w);
     }});
   const skinAdd=b.coatings.fine?.coats.controls(b,add,environment.slider,wallHidden,()=>c.add(),s=>f.refuse(s));
-  skinTools(f,{add:skinAdd??add,change,environment,wall,hidden:wallHidden,refresh:()=>c.add()});
+  const hasSurface=skinTools(f,{add:skinAdd??add,change,environment,wall,hidden:wallHidden,refresh:()=>c.add()});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
   const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
   environment.slider("fg-room-wall-depth","New room depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
@@ -1353,6 +1354,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     const hidden=action.hidden;
     action.hidden=()=>!plantMenu.visible(action.id)||!!hidden?.();
   }
+  if(libraryEnabled) actions.push({id:"fg-tab-library",section:"forge",label:"Library",icon:"bag",async act(){
+    try {
+      const {Library}=await import("./library-panel.js");
+      if(!f.library){ f.library=new Library(f,kit,actions,hasSurface,plantMenu,f.visitLibraryExamples); c.add(...f.library.actions()); }
+      f.library.open();
+    } catch { f.warning("Couldn’t open the Library. Try again."); }
+  }});
   const rows = [...actions, ...basics];
   rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.

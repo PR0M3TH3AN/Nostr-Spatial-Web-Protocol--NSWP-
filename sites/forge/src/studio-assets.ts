@@ -1,3 +1,4 @@
+import { furniture, readVersions, writeVersions } from "./studio-limits.js";
 import { bodyBounds } from "./studio-bounds.js";
 export { bodyBounds } from "./studio-bounds.js";
 import {checkRegions,largeLimits} from "./regional-budget.js";
@@ -31,13 +32,13 @@ export function modelTriangles(model: Model, checked?: ReadonlyMap<Part, Cage>) 
 // or its hash. A structured clone loses this hint and can derive it again.
 const levels = new WeakMap<Asset, boolean>();
 export function needsStudio35(asset: Asset) {
-  return levels.get(asset) ?? readDraft(JSON.stringify(asset.model)).needs35;
+  return levels.get(asset) ?? readDraft(JSON.stringify(asset.model), true).needs35;
 }
 
 // A manifest preflight uses placeholder coordinates. The real poses are
 // validated by layout() on each regional composition and the full revision.
 export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
-  if (!Array.isArray(input) || !input.length || input.length > 8) throw Error("Use up to eight Studio versions per world.");
+  if (!Array.isArray(input) || !input.length || input.length > readVersions) throw Error("This world has more than " + readVersions + " different Studio models. Try a newer Forge.");
   let instances = 0,
     triangles = 0;
   const seen = new Set<string>();
@@ -46,7 +47,7 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
       throw Error("Use up to 64 Studio objects per version.");
     const limit=half===320000?largeLimits.objects:64;
     if((instances+=a.poses.length)>limit)throw Error("Use up to "+limit+" Studio objects.");
-    const { model, meshes, needs35 } = readDraft(JSON.stringify(a.model));
+    const { model, meshes, needs35 } = readDraft(JSON.stringify(a.model), true);
     const hash = assetId(model);
     if (hash !== a.hash || seen.has(hash)) throw Error("Studio version mismatch.");
     seen.add(hash);
@@ -73,12 +74,26 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
   }
   return assets;
 }
+// A wide layout may keep its versions. Swapping one hash for a new one
+// still writes a new version even when the total goes down.
+export function checkVersions(before: readonly string[], next: readonly Asset[]) {
+  if (next.length > writeVersions && next.some(a => !before.includes(a.hash)))
+    throw Error("Use up to eight Studio versions per world.");
+}
+
+// Apply the editor's limits to another copy too, even on a hash hit.
+export function checkPlacement(model: Model) {
+  if (!furniture) readDraft(JSON.stringify(model));
+}
+
 export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose) {
   const hash = assetId(model);
   const versions = existing ? [...existing] : [];
   const index = versions.findIndex((v) => v.hash === hash);
   if (index < 0) versions.push({ hash, model, poses: [pose] });
   else versions[index] = { hash, model, poses: [...versions[index].poses, pose] };
+  checkVersions(existing?.map(a => a.hash) ?? [], versions);
+  checkPlacement(model);
   return readAssets(versions,320000);
 }
 

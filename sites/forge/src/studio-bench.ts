@@ -4,6 +4,7 @@ import { StudioWrist } from "./studio-wrist.js";
 import { repeatEnabled, RepeatTool } from "./studio-repeat.js";
 import { sliderStep } from "./slider-steps.js";
 import { assetId } from "./studio-assets.js";
+import { readVersions } from "./studio-limits.js";
 import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
 import { MODEL_BUDGET } from "@nswp/core";
 import { PartTransform } from "./studio-transform.js";
@@ -748,7 +749,8 @@ export class Workbench {
       () => !asset(),
     );
     add(studioNumber({id:"fg-studio-pick-version",label:"Model",hidden:()=>wrist() || !stored().length},
-      0, 7, "", () => version % Math.max(1, stored().length), i => { version = i; c.add(); },
+      0, readVersions - 1, "", () => version % Math.max(1, stored().length),
+      i => { if (i < stored().length) { version = i; c.add(); } },
       {choices:()=>stored().map((a,i)=>(nameOf(a.model)||"Model "+(i+1))+" · "+a.poses.length+(a.poses.length===1?" copy":" copies"))}));
     // A model file of its own. The same saved form as the private draft on the account.
     add({id:"fg-studio-file-save",label:"Download model file",hidden:wrist,act:()=>{

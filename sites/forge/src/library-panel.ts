@@ -1,0 +1,190 @@
+import type { UiAction, WorldSheet } from "nswp-sdk/ui";
+import type { WorldKit } from "../../shared/world.js";
+import type { Forge } from "./forge.js";
+import type { treeTools } from "./tree-tools.js";
+import { desktop } from "./panel-layout.js";
+import { portraits } from "./plant-pictures.js";
+import { bursts } from "./fx-data.js";
+import { samples } from "./library-art.js";
+import { Browse, catalog, sections, type Card } from "./library-list.js";
+import { showDestination } from "./library-switch.js";
+import { desktopLibrary, wristLibrary } from "./library-views.js";
+
+const key = "forge.library.1";
+const load = () => { try { return localStorage.getItem(key); } catch { return null; } };
+
+export class Library {
+  readonly browse = new Browse(load());
+  private cards: Card[] = [];
+  private byId: Map<string,UiAction>;
+  private desktop?: ReturnType<typeof desktopLibrary>;
+  private plants = portraits(()=>{if(this.active && this.f.inXR)this.refresh();});
+  private sample?: ReturnType<typeof samples>;
+  private finish?: Card;
+  get painting(){return !!this.finish;}
+  private choosing = false;
+  active = false;
+  onWrist = false;
+  revision = 0;
+  page: ReturnType<Browse["page"]> = {recent:[],items:[],total:0};
+  get size(){return this.f.inXR?8:20;}
+  get visible(){return [...this.page.recent,...this.page.items];}
+  get destination(){return showDestination && !!this.visit;}
+  constructor(private f:Forge, private kit:WorldKit, rows:UiAction[], private hasSurface:()=>boolean, private picker?:ReturnType<typeof treeTools>,
+    private visit?:()=>void) {
+    this.byId=new Map(rows.map(r=>[r.id,r]));
+  }
+  private save(){try{localStorage.setItem(key,JSON.stringify(this.browse));}catch{/* Still remember within this visit. */}}
+  private refresh(){this.revision++;this.kit.controls.add();}
+  private list(){
+    this.plants.reset();
+    this.page=this.browse.page(this.cards,this.size);
+    this.desktop?.paint();
+    this.refresh();
+  }
+  filter(section:string,query=""){
+    this.browse.select(section,query);
+    this.list();
+  }
+  move(step:number){
+    const start=this.browse.offset+step*this.size;
+    if(start<0||start>=this.page.total)return;
+    this.browse.offset=start;
+    this.browse.scroll=0;
+    this.list();
+  }
+  picture(c:Card,slot:number){
+    if(c.plant)return this.plants.picture([[c.plant,1]],false,0,String(slot));
+    if(c.section==="Materials")return this.byId.get(c.action)?.picture?.()??null;
+    return this.sample?.(c)??null;
+  }
+  open(){
+    const f=this.f;
+    if(this.active||this.choosing)return;
+    if(!f.ready||f.transitioning||f.playing||f.busyDrawing||f.guest?.building)return f.refuse("Finish the current edit first.");
+    if(f.stream){ f.refuse("Open a full copy in Worlds to use the Library.");return; }
+    this.finish=undefined;
+    this.cards=catalog(f.blockout.state,!!this.picker);
+    this.sample=samples(f);
+    this.onWrist=f.inXR;
+    this.active=true;
+    if(!f.inXR)this.desktop=desktopLibrary(this);
+    this.list();
+  }
+  close(){
+    if(!this.active)return;
+    this.active=false;
+    this.cards=[];
+    this.page={recent:[],items:[],total:0};
+    this.desktop?.close();
+    this.desktop=undefined;
+    this.plants.reset();
+    this.sample=undefined;
+    this.save();
+    this.refresh();
+  }
+  reset(){this.finish=undefined;this.close();}
+  frame(covered:boolean){
+    const f=this.f;
+    // Saving a card can span frames. Keep the picker alive only for its
+    // same-world edit, so a refusal leaves the same search available.
+    const leaving=f.transitioning && !(this.choosing && f.applyingLayout);
+    if(this.onWrist!==f.inXR || f.playing || leaving || f.guest?.building || (!f.inXR && covered))this.close();
+  }
+  back(){this.close();if(this.f.inXR){this.f.wrist.home();this.refresh();}}
+  destinationPress(){if(this.destination){this.close();this.visit?.();}}
+  private async run(id:string){
+    const action=this.byId.get(id);
+    if(!action)throw Error("This tool is unavailable.");
+    // Some editor actions report failure through Forge.refuse and resolve.
+    const before=this.f.refusalCount;
+    await action.act();
+    return before===this.f.refusalCount;
+  }
+  async applyToRoom(){
+    const c=this.finish;
+    if(!c)return false;
+    const f=this.f;
+    if(!this.hasSurface())return false;
+    f.panel="build";
+    if(this.byId.get(c.action)?.hidden?.())return false;
+    this.finish=undefined;
+    if(!await this.run(c.action))return false;
+    this.browse.used(c);
+    this.save();
+    return true;
+  }
+  async choose(c:Card){
+    const f=this.f,b=f.blockout;
+    if(!this.active||this.choosing||!this.visible.includes(c))return;
+    if(!f.ready||f.transitioning||f.busyDrawing||f.playing||f.stream||f.guest?.building)return f.refuse("Finish the current edit first.");
+    const sky=c.section==="Sky and weather";
+    const previous=f.panel;
+    this.choosing=true;
+    try {
+      if(c.section==="Materials"){
+        f.panel="build";
+        if(this.hasSurface() && !this.byId.get(c.action)?.hidden?.()){
+          if(!await this.run(c.action) || !this.active)return;
+        } else {
+          f.setMode("off","select");
+          this.finish=c;
+          this.kit.controls.say("Choose a room wall, floor or ceiling for "+c.title+".");
+        }
+      } else if(c.plant){
+        f.panel="terrain";
+        if(this.picker){
+          if(!await this.picker.fromLibrary(c.plant))return;
+        }else if(b.tool!=="plant"||b.seed!==c.plant.kind||b.pickPlant||b.selectedPlant){
+          if(!await this.run(c.action))return;
+        }
+      } else if(c.action.startsWith("fg-fx-")){
+        f.panel="entities";
+        if(!await this.run(c.action))return;
+        // Only cycle the new brush. The same button on a selection edits the world.
+        if(c.burst)for(let i=0;i<bursts.length && f.fx.draft.burst!==c.burst;i++){
+          if(f.fx.selected>=0)throw Error("Select a new effect first.");
+          if(!await this.run("fg-fx-burst"))return;
+        }
+      } else {
+        f.panel="lighting";
+        if((c.id!=="light"||b.tool!=="light")&&!await this.run(c.action))return;
+        if(sky){
+          if(!this.active)return;
+          f.setMode("off");
+        }
+      }
+      this.close();
+      if(!this.finish)this.browse.used(c);
+      this.save();
+      if(f.inXR){
+        f.wrist.open(sky?"sky":c.plant?"plants":undefined);
+        if(!sky)this.kit.controls.signal("hide:forge");
+      }else if(!this.finish && (sky || matchMedia(desktop).matches))f.openInspector?.(sky?"Sky":undefined,!sky);
+    }catch(e){f.refuse((e as Error).message);}
+    finally{
+      if(this.active)f.panel=previous;
+      this.choosing=false;
+      this.refresh();
+    }
+  }
+  actions():UiAction[]{
+    const row=(id:string,label:UiAction["label"],act:UiAction["act"],hidden=()=>false):UiAction=>({
+      id:"fg-library-"+id,label,section:"forge",act,
+      hidden:()=>!this.active||!this.f.inXR||this.f.wrist.focused||!!this.f.guest?.building||hidden(),
+    });
+    return [
+      row("close","All tools",()=>this.back()),
+      row("destination","See our models, characters and rooms",()=>this.destinationPress(),()=>!this.destination),
+      {...row("search","Search the Library",v=>this.filter(this.browse.section,v??"")),kind:"field",holds:()=>this.browse.query,does:"Search"},
+      row("clear","Clear search",()=>this.filter(this.browse.section),()=>!this.browse.query),
+      ...["All",...sections].map((s,i)=>row("section-"+i,s,()=>this.filter(s))),
+      row("previous","Previous",()=>this.move(-1),()=>!this.browse.offset),
+      row("next","Next",()=>this.move(1),()=>this.browse.offset+this.size>=this.page.total),
+      ...Array.from({length:12},(_,i)=>row("card-"+i,()=>this.visible[i]?.title??"",()=>{
+        const c=this.visible[i];if(c)return this.choose(c);
+      },()=>!this.visible[i])),
+    ];
+  }
+  sheet():WorldSheet{return wristLibrary(this);}
+}

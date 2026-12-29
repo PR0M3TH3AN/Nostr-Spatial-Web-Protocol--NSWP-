@@ -1,0 +1,168 @@
+import type { WorldButton, WorldSheet } from "nswp-sdk/ui";
+import type { Library } from "./library-panel.js";
+import { sections } from "./library-list.js";
+
+const tabs=["All",...sections];
+const style=`
+:host{position:fixed;inset:0;display:grid;place-items:center;z-index:12;background:#080c10a8;color:#f6f7f7;font:500 15px/1.35 system-ui,sans-serif}
+*{box-sizing:border-box}
+article{display:flex;flex-direction:column;width:min(970px,95vw);height:min(785px,94dvh);background:#1c2021;border:1px solid #555b5d;border-radius:18px;overflow:hidden;box-shadow:0 20px 80px #0008}
+header,nav,footer{display:flex;align-items:center;gap:9px;padding:16px 20px;flex:none}
+h1{font-size:26px;letter-spacing:-.6px;margin:0 auto 0 0}
+button,input{font:inherit;color:inherit;border:0;background:#33393b;padding:8px 14px;min-height:44px;border-radius:10px;cursor:pointer}
+button:hover{background:#464d50}
+button:focus-visible,input:focus-visible{outline:3px solid #a5eed9;outline-offset:2px}
+[aria-pressed=true]{background:#b7eed8;color:#123028}
+input{background:#111516;border:1px solid #576265;cursor:text;min-width:0;width:min(55%,435px);color-scheme:dark}
+header button{font-size:24px;padding:0;width:44px}
+nav{padding-top:0;flex-wrap:wrap;border-bottom:1px solid #414849}
+main{overflow:auto;overscroll-behavior:contain;flex:1 1 0;min-height:0;padding:0 20px 18px;scrollbar-color:#67716f transparent}
+section{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+section button{padding:0;display:flex;flex-direction:column;overflow:hidden;text-align:left;box-shadow:0 0 0 1px #475051}
+section button:hover{box-shadow:0 0 0 2px #b7eed8}
+figure{margin:0;width:100%;aspect-ratio:4/3;background:#d7dedb;display:grid;place-items:center;overflow:hidden;flex:none}
+canvas{width:100%;height:100%;object-fit:contain;min-height:0;min-width:0}
+strong{font-weight:600;padding:10px 12px;overflow-wrap:anywhere}
+h2{font-size:16px;font-weight:550;margin:17px 0 11px;color:#b7eed8}
+footer{border-top:1px solid #414849;font-size:14px;color:#ccd2d3;padding-block:11px}
+output{margin-right:auto}
+aside button{width:100%;text-align:left;color:#b7eed8;margin-top:12px}
+@media(max-width:775px){
+ header,nav,footer,main{padding-inline:12px;gap:7px}nav button{flex:auto;padding:6px 9px;font-size:14px}section{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+}
+@media(max-width:555px){
+ h1{font-size:20px}section{grid-template-columns:repeat(2,minmax(0,1fr))}
+ header{padding-block:12px}nav{padding-bottom:10px}button,footer{font-size:13px}input{font-size:16px;padding:8px}
+ footer button{padding:5px 9px}strong{padding:8px}
+}
+@media(max-height:480px){article{height:100dvh;width:100vw;border-radius:0}header,nav,footer{padding-block:4px}nav{flex-wrap:nowrap;overflow:auto}nav button{white-space:nowrap}}
+`;
+
+export function desktopLibrary(l:Library){
+  const host=document.createElement("aside"),root=host.attachShadow({mode:"open"});
+  host.setAttribute("aria-label","Forge Library");
+  root.innerHTML=`<style>${style}</style><article role="dialog" aria-modal="true" aria-label="Library">
+    <header><h1>Library</h1><input type="search" placeholder="Search all" aria-label="Search the Library" maxlength="80">
+    <button aria-label="Close Library">×</button></header>
+    <nav aria-label="Sections"></nav><main></main>
+    <footer><output aria-live="polite"></output><button>Previous</button><button>Next</button></footer></article>`;
+  const nav=root.querySelector("nav")!,main=root.querySelector("main")!;
+  const search=root.querySelector("input")!,output=root.querySelector("output")!;
+  const [prev,next]=root.querySelectorAll<HTMLButtonElement>("footer button");
+  const opener=document.activeElement as HTMLElement;
+  const state=l.browse;
+  const button=(parent:HTMLElement,text:string,act:()=>void)=>{
+    const b=document.createElement("button");b.textContent=text;b.onclick=act;parent.append(b);return b;
+  };
+  const choices=tabs.map(name=>button(nav,name,()=>l.filter(name)));
+  search.oninput=()=>l.filter(state.section,search.value);
+  root.querySelector("header button")!.addEventListener("click",()=>l.close());
+  prev.onclick=()=>l.move(-1);next.onclick=()=>l.move(1);
+  host.addEventListener("click",e=>{if(e.composedPath()[0]===host)l.close();});
+  host.onkeydown=e=>{
+    if(e.code!=="Backquote"&&e.code!=="F11")e.stopPropagation();
+    if(e.key==="Escape"){e.preventDefault();l.close();}
+    if(e.key==="Tab"){
+      const list=root.querySelectorAll<HTMLElement>("button:not([hidden]),input");
+      const first=list[0],last=list[list.length-1];
+      if(root.activeElement===(e.shiftKey?first:last)){e.preventDefault();(e.shiftKey?last:first).focus();}
+    }
+  };
+  document.body.append(host);
+  choices[0].focus();
+  function paint(){
+    const {items,total,recent}=l.page;
+    if(search.value!==state.query)search.value=state.query;
+    choices.forEach((b,i)=>b.setAttribute("aria-pressed",String(tabs[i]===(state.query.trim()?"All":state.section))));
+    main.replaceChildren();
+    if(l.destination){
+      const row=document.createElement("aside");main.append(row);
+      button(row,"See our models, characters and rooms · Look around only",()=>l.destinationPress());
+    }
+    function group(label:string,rows:typeof items,start:number){
+      if(!rows.length)return;
+      const title=document.createElement("h2"),grid=document.createElement("section");
+      title.textContent=label;main.append(title,grid);
+      rows.forEach((c,i)=>{
+        const b=button(grid,"",()=>void l.choose(c));
+        b.dataset.card=c.id;
+        const picture=document.createElement("figure"),name=document.createElement("strong");
+        const image=l.picture(c,start+i);
+        if(image instanceof HTMLCanvasElement){
+          if(!image.isConnected)picture.append(image);
+          else{
+            const copy=document.createElement("canvas");
+            copy.width=image.width;copy.height=image.height;copy.getContext("2d")!.drawImage(image,0,0);picture.append(copy);
+          }
+        }
+        name.textContent=c.title;b.append(picture,name);
+      });
+    }
+    group("Last used",recent,0);
+    group(state.query.trim()?"Search results":state.section==="All"?"All sections":state.section,items,recent.length);
+    if(!total)main.append("No matches. Try another word or choose All.");
+    output.textContent=total>l.size?(state.offset+1)+"–"+(state.offset+items.length)+" of "+total:
+      total+(total===1?" choice":" choices");
+    prev.hidden=!state.offset;next.hidden=state.offset+l.size>=total;
+    main.scrollTop=state.scroll;
+  }
+  return {paint,close(){
+    state.scroll=main.scrollTop;host.remove();opener?.focus({preventScroll:true});
+  }};
+}
+
+export function wristLibrary(l:Library):WorldSheet{
+  return {width:1190,height:760,key:"library-"+l.revision,draw:(g,section,hot)=>{
+    const fixed:WorldButton[]=[];
+    const button=(key:string,title:string,x:number,y:number,w:number,h:number,on=false,index?:number)=>{
+      const id="fg-library-"+key;
+      if(!section.items.some(r=>r.id===id))return;
+      fixed.push({id:"act:"+id,label:title,x,y,w,h});
+      g.fillStyle=on?"#b7eed8":hot==="act:"+id?"#477366":"#343a3c";
+      g.beginPath();g.roundRect(x,y,w,h,11);g.fill();
+      if(index!==undefined){
+        const image=l.picture(l.visible[index],index);
+        const height=h-50;
+        g.fillStyle="#d7dedb";g.fillRect(x+6,y+6,w-12,height);
+        if(image instanceof HTMLCanvasElement){
+          const k=Math.min((w-12)/image.width,height/image.height);
+          g.drawImage(image,x+(w-image.width*k)/2,y+6+(height-image.height*k)/2,image.width*k,image.height*k);
+        }
+      }
+      g.textAlign="center";g.fillStyle=on?"#123028":"#fff";g.font="600 23px system-ui";
+      g.fillText(title,x+w/2,y+(index===undefined?h/2:h-22),w-14);
+    };
+    const text=(s:string,x:number,y:number,size=24)=>{
+      g.textAlign="left";g.fillStyle="#b7eed8";g.font="600 "+size+"px system-ui";g.fillText(s,x,y);
+    };
+    g.textBaseline="middle";g.fillStyle="#1c2021";g.fillRect(0,0,1190,760);
+    const b=l.browse,p=l.page;
+    text("Library",40,48,36);
+    button("search",b.query||"Search all",237,18,522,60);
+    button("clear","Clear",770,18,145,60);
+    button("close","All tools",948,18,200,60);
+    let x=40;
+    tabs.forEach((name,i)=>{
+      const w=i===0?106:Math.floor((1108-106-10*sections.length)/(sections.length+.5)*(name==="Sky and weather"?1.5:1));
+      button("section-"+i,name,x,94,w,57,(b.query.trim()?"All":b.section)===name);x+=w+10;
+    });
+    let y=165;
+    if(l.destination){
+      button("destination","See our models, characters and rooms · Look around only",40,y,1106,54);y+=62;
+    }
+    const lane=(start:number,count:number,h:number)=>{
+      for(let i=0;i<count;i++){
+        const at=start+i;
+        button("card-"+at,l.visible[at].title,40+(i%4)*280,y+Math.floor(i/4)*h,267,h-10,false,at);
+      }
+    };
+    if(p.recent.length){
+      text("Last used",40,y+10);y+=30;lane(0,p.recent.length,141);y+=141;
+    }
+    if(!p.total)text("No matches. Try another word or choose All.",40,y+60);
+    lane(p.recent.length,p.items.length,(677-y)/2);
+    if(p.total)text((b.offset+1)+"–"+(b.offset+p.items.length)+" of "+p.total,40,710);
+    button("previous","Previous",785,681,174,62);button("next","Next",973,681,174,62);
+    return {fixed,rows:[],viewport:{y:0,h:760},content:760};
+  }};
+}

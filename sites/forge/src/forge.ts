@@ -282,6 +282,8 @@ export class Forge {
       !!this.team?.blocked||!!this.stream||!!this.placing||this.view.landing||this.pen.enabled||this.elevation.open||
       (!this.inXR&&!!this.kit.editorCovered?.()));
   }
+  library?: import("./library-panel.js").Library;
+  visitLibraryExamples?: () => void;
   store?: import("./store-panel.js").Store;
   declare chrUpdate?: (dt: number) => void;
   /** The Studio branch says that its own tools are on the screen: the world's sheet then stays shut in Studio. */
@@ -536,10 +538,12 @@ export class Forge {
   private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio; theirs?: RecordStep[] } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
-  private turning = false;
+  private turning: false | "layout" | "other" = false;
   /** Something else has the world at the moment: no tool, no save and no key does anything. */
-  private get switching() { return this.turning || this.away; }
-  private set switching(on: boolean) { this.turning = on; }
+  private get switching() { return !!this.turning || this.away; }
+  private set switching(on: boolean) { this.turning = on ? "other" : false; }
+  /** A same-world edit still blocks input while its replacement is pending. */
+  get applyingLayout() { return this.turning === "layout" && !this.away; }
   /** Its account has gone, and this page has the only copy (alone.ts): nobody sees the world or reaches it. */
   away = false;
   private readonly shroud = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 8), new THREE.MeshBasicMaterial({ color: 0x383838, side: THREE.BackSide, fog: false }));
@@ -1651,6 +1655,7 @@ export class Forge {
   private readonly late = new LatePress();
   /** The last press the Forge would not make a stroke of, and why (said to the visitor), and how many. */
   private refused: { why: string; n: number } = { why: "", n: 0 };
+  get refusalCount() { return this.refused.n; }
   readonly stats = {
     chunkMs: new Timings(),
     fieldMs: new Timings(),
@@ -2077,6 +2082,7 @@ export class Forge {
     return true;
   }
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
+    if(this.library?.active)return false;
     if(this.elevation.open)return this.elevation.begin(at,hand);
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
@@ -2154,7 +2160,8 @@ export class Forge {
       }
       else {
         if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
-        if(this.blockout.selectedBlock?.type!=="room")this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
+        if(this.blockout.selectedBlock?.type==="room")void this.library?.applyToRoom();
+        else this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
         this.kit.controls.add();
       }
       this.note();
@@ -2655,6 +2662,7 @@ export class Forge {
         else if(this.blockout.pickedRock)this.kit.controls.add();
         // Pressed, not pulled: one wall of the room, or the room again.
         else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
+          if(this.library?.painting && await this.library.applyToRoom())return;
           if(this.inXR && this.blockout.penFace.hint)this.kit.controls.say(this.blockout.dimensions+" · "+this.blockout.penFace.hint.replace(" · Esc cancels",""));
           this.kit.controls.add();
         }
@@ -2770,7 +2778,7 @@ export class Forge {
 
   // Watercourses and graded room footprints can also recut the terrain.
   private async setLayout(value: Studio | undefined, branch: boolean, valid = () => true) {
-    this.switching = true;
+    this.turning = branch ? "layout" : "other";
     try {
       const r = { ...this.recipe() };
       if (value) r.studio = layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24);
@@ -5066,6 +5074,7 @@ export class Forge {
     if(this.covers)this.covers.selected=undefined;
     this.blockout.clearRoad();
     this.elevation.close();
+    this.library?.reset();
     this.store?.reset();
     this.placing=undefined;
     this.closeStudio();
