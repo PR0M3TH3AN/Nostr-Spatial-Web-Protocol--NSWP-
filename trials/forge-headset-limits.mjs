@@ -12,7 +12,13 @@ const LIMITS = { f: 224, v: 256, t: 16 };
 const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode = "desk", ...only] = process.argv.slice(2);
 const dist = resolve(distArg), headset = mode === "headset", origin = "https://forge.bitblocks.network", headers = siteRules(dist);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
+const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
 mkdirSync(out, { recursive: true });
+/** The guard room as it opens, and with neither its evening nor its close-up walls. From each, everything is switched on that a visitor can. */
+const guard = ["?tour=guard", "?tour=guard&extras=off"];
+/** Its rows in Travel, and what each says when there is no more to be had from it. A headset opens with cheaper kinds of some. */
+const most = { "fg-close-grain": "On", "fg-close-depth": "On", "fg-close-relief": "On", "fg-close-damage": "Real shapes", "fg-close-mirror": "Room and lamps", "fg-close-quality": "Full",
+  "fg-evening-tube": "Full", "fg-evening-spot": "Full", "fg-evening-window": "Full", "fg-evening-dust": "Full", "fg-evening-dim": "Turned down" };
 
 /** Runs in the page, before anything of its own. */
 function watch({ limits, refuse }) {
@@ -55,7 +61,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: true, args:
 const seen = [];
 let failed = 0;
 async function context() {
-  const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: "block" });
+  // Named as a Quest's own browser is: a place may open with less there.
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: "block", ...(headset && { userAgent: QUEST }) });
   if (headset) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
   await ctx.addInitScript(watch, { limits: LIMITS, refuse: !!process.env.REFUSE });
   await ctx.route("**/*", route => {
@@ -89,25 +96,36 @@ async function open(place) {
     const page = await ctx.newPage(), name = place.replace(/\W+/g, "-") || "front";
     await page.goto(origin + "/" + place, { waitUntil: "load" });
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 90000 });
-    if (headset) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 60000 }).catch(() => console.log(name, "did not go into the headset")); }
+    if (headset) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 60000 }).catch(() => { throw Error("It did not go into the headset."); }); }
     await settled(page);
-    if (place === "?tour=guard") {
-      if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + "-as-it-opens.png") });
-      // Everything a visitor can add to its walls, at once: that is where the programs are largest.
-      // By the menu's own rows, as a visitor does it. The mirror goes from off to the whole room.
-      for (const id of ["fg-close", "fg-close-mirror", "fg-evening"]) if (!await page.evaluate(id => window.__nswpTest.controls.run(id), id)) throw Error("The room's menu has no " + id + ".");
-      await settled(page);
-    }
-    const list = await page.evaluate(() => window.__limits()), over = list.filter(r => r.over.length), most = k => Math.max(0, ...list.map(r => r[k]));
-    if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + ".png") });
-    seen.push({ place, list });
-    console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(26), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures");
-    for (const r of over) { failed++; console.log("       ", r.over.join(" "), r.f, r.v, r.t, r.used ? "drawn" : "not drawn", r.name, r.most.slice(0, 6).map(x => x.join(" ")).join(", ")); }
+    if (!guard.includes(place)) return await judge(page, place, name);
+    const row = id => page.evaluate(id => { const i = window.__nswpTest.controls.view().sections.flatMap(s => s.items).find(i => i.id === id); return i && { on: typeof i.on === "function" ? i.on() : !!i.on, label: typeof i.label === "function" ? i.label() : i.label }; }, id);
+    const press = async id => { if (!await page.evaluate(id => window.__nswpTest.controls.run(id), id)) throw Error("The room's menu has no " + id + "."); };
+    const opens = place === guard[0];
+    for (const id of ["fg-close", "fg-evening"]) if ((await row(id))?.on !== opens) throw Error(id + " is " + (opens ? "off" : "on") + " as the room opens.");
+    const kinds = opens ? (await Promise.all(["fg-close-quality", "fg-close-distance", "fg-close-mirror", "fg-evening-tube", "fg-evening-spot", "fg-evening-window", "fg-evening-dust"].map(row))).map(r => r.label) : [];
+    if (opens) console.log("      opens with", kinds.join(", "));
+    if (opens && !kinds.includes("Wall shading · " + (headset ? "Cheaper" : "Full"))) throw Error("The room doesn't open with the kind meant for this device.");
+    if (opens && !kinds.includes("Wet floor and glaze · Off")) throw Error("The wet floor is on as the room opens.");
+    // Judged here as well: a program can be gone again once more is switched on.
+    await judge(page, place, name + "-as-it-opens");
+    // Everything a visitor can add to its walls, at once: that is where the programs are largest. By the menu's own rows, as a visitor does it.
+    if (!opens) for (const id of ["fg-close", "fg-evening"]) await press(id);
+    for (const [id, full] of Object.entries(most)) for (let i = 0; !(await row(id))?.label.endsWith(" · " + full); i++) { if (i > 4) throw Error(id + " never says " + full + "."); await press(id); }
+    await settled(page);
+    await judge(page, place + ", everything on", name);
   } catch (e) { failed++; console.log("FAIL " + place, String(e.message).split("\n")[0]); } finally { await ctx.close(); }
+}
+async function judge(page, place, name) {
+  const list = await page.evaluate(() => window.__limits()), over = list.filter(r => r.over.length), most = k => Math.max(0, ...list.map(r => r[k]));
+  if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + ".png") });
+  seen.push({ place, list });
+  console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures");
+  for (const r of over) { failed++; console.log("       ", r.over.join(" "), r.f, r.v, r.t, r.used ? "drawn" : "not drawn", r.name, r.most.slice(0, 6).map(x => x.join(" ")).join(", ")); }
 }
 try {
   const stops = only.length ? [] : await tour();
-  const places = only.length ? only.map(p => p === "front" ? "" : p) : ["", ...stops.map(id => "?tour=" + id)], todo = [...places];
+  const places = only.length ? only.map(p => p === "front" ? "" : p) : ["", ...stops.map(id => "?tour=" + id), guard[1]], todo = [...places];
   await Promise.all(Array.from({ length: Math.min(3, places.length) }, async () => { while (todo.length) await open(todo.shift()); }));
 } finally { await browser.close(); }
 writeFileSync(join(out, "programs.json"), JSON.stringify(seen, null, 1));

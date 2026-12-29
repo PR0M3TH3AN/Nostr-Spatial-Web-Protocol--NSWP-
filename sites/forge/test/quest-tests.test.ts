@@ -13,6 +13,10 @@ beforeEach(() => {
   vi.stubGlobal("sessionStorage", store());
   vi.stubGlobal("localStorage", store());
   vi.spyOn(performance, "now").mockReturnValue(0);
+  // The Forge by itself, at its own address: a result may go.
+  vi.stubGlobal("window", globalThis);
+  vi.stubGlobal("top", globalThis);
+  vi.stubGlobal("location", new URL("https://forge.bitblocks.network/"));
   // They have seen what a test sends, in this browser.
   localStorage.setItem("forge:share-told", "1");
 });
@@ -114,9 +118,10 @@ it("shows it after a menu of their own that stood open on something else", () =>
   pass(w, 6001, 20_001);
   expect([w.signals, w.forge.startTest.mock.calls.length]).toEqual([["show:forge-compare"], 0]);
 });
-it("starts at once where nothing would be sent", () => {
+it.each(["the switch is off", "the Forge is inside another site"])("starts at once where nothing would be sent: %s", (why) => {
   localStorage.removeItem("forge:share-told");
-  sharing.on = false;
+  if (why.startsWith("the switch")) sharing.on = false;
+  else vi.stubGlobal("window", { top: {} });
   carry("speed");
   const w = world("bellwater640");
   pass(w, 1, 5001);

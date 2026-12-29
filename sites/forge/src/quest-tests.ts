@@ -2,13 +2,13 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { arrive, carriedForMs, type Walk } from "./carried-test.js";
 import { HeadsetLoad } from "./headset-load.js";
-import { canSend, keep, ranAs, send, status, type Result } from "./outbox.js";
+import { canSend, goesByItself, keep, ranAs, send, status, type Result } from "./outbox.js";
 import { besideTarn, brushes, crowd, SculptGuide, StrokeFigures, tarn, told as toldOf, type Group } from "./sculpt-guide.js";
 import { crowdedReport, feels, sculptReport, type CrowdedReport, type Felt, type SculptReport } from "./sculpt-report.js";
 import { costPages, costsBefore, goneS } from "./costs.js";
 import { shadowPages, shadowsBefore } from "./shadow-test.js";
 import { drawFull, partsBefore, sizes } from "./size-test.js";
-import { asksNotToBeTracked, goesByItself, goesWhere, shareSwitch, sharing, told as shareTold } from "./share-tests.js";
+import { asksNotToBeTracked, goesWhere, shareSwitch, sharing, told as shareTold } from "./share-tests.js";
 import { sessionOf } from "./test-readout.js";
 import { testMaps, type TestMap } from "./test-maps.js";
 

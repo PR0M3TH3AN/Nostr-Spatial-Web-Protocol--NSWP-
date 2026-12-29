@@ -5,6 +5,7 @@ import type { Load } from "./headset-load.js";
 import { assumed, inBitBrowser, namedQuest, quests, whatRan, type Quest } from "./ran.js";
 import { asksNotToBeTracked, sharing } from "./share-tests.js";
 import type { HouseReport } from "./house-report.js";
+import type { RoomCostsReport } from "./room-costs-body.js";
 import type { RoomReport } from "./room-timings.js";
 import type { CrowdedReport, SculptReport } from "./sculpt-report.js";
 import type { CostReport, OrderReport, ShadowReport, SizeReport, SpeedReport, StepsReport } from "./speed-report.js";
@@ -17,7 +18,7 @@ import { post, speedMaps } from "./stress-share.js";
 export type State = "asks" | "off" | "sending" | "sent" | "unconfirmed" | "limit" | "closed" | "refused";
 export type Result = {
   /** The added-load test's (v 5) is never kept here. */
-  body: SpeedReport | StepsReport | SculptReport | CrowdedReport | OrderReport | SizeReport | CostReport | HouseReport | ShadowReport | RoomReport;
+  body: SpeedReport | StepsReport | SculptReport | CrowdedReport | OrderReport | SizeReport | CostReport | HouseReport | ShadowReport | RoomReport | RoomCostsReport;
   /** It goes to the address for the tests' own results. Missing on one that an older Forge kept: that may have reached the other address already. */
   own?: true;
   /** How hard the headset worked, kept beside the body by an older Forge that waited for the headset's name. */
@@ -43,6 +44,9 @@ const why: Record<State, string> = {
 /** What BitPulse answers. A page can't read its other refusals: those count as not reached. */
 const answers: Record<number, State> = { 204: "sent", 400: "refused", 413: "refused", 415: "refused", 429: "limit", 503: "closed", 507: "closed" };
 const KEPT = "forge:unsent-tests", QUEST = "forge:speed-quest", SENT = "forge:speed-sent", most = 5, largest = 3072;
+/** "What this room costs" goes in up to ten pieces. They have room of their own: neither they nor the others push each other out. */
+const pieces = 10, isPiece = (r: Result) => r.body.v === 16;
+const newest = (all: Result[]) => { let piece = 0, other = 0; return all.filter((r) => (isPiece(r) ? ++piece <= pieces : ++other <= most)); };
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); return true; } catch { return false; } };
@@ -59,7 +63,7 @@ const fits = (r: Result) => {
     b?.v === 11 && r.own === true && !!b.without && !!b.with && Array.isArray(b.pieces) ||
     b?.v === 12 && r.own === true && Array.isArray(b.shadowPages) && Array.isArray(b.shadowSteps) ||
     b?.v === 13 && r.own === true && !!b.heapSmall && !!b.heapLarge && !!b.riverLarge ||
-    b?.v === 15 && r.own === true && Array.isArray(b.turns)) &&
+    (b?.v === 15 || b?.v === 16) && r.own === true && Array.isArray(b.turns)) &&
     b.project === "forge" && /^[0-9a-f]{32}$/.test(b.nonce) && /^[0-9a-f]{32}$/.test(b.build) && !!b.ran && Object.hasOwn(why, r.state) && JSON.stringify(b).length <= largest;
 };
 /** What this browser keeps, the newest first. */
@@ -69,7 +73,7 @@ export function kept() {
   raw = now;
   try {
     const all: unknown = JSON.parse(now ?? "[]");
-    list = Array.isArray(all) ? (all as Result[]).filter(fits).slice(0, most) : [];
+    list = Array.isArray(all) ? newest((all as Result[]).filter(fits)) : [];
   } catch {
     list = [];
   }
@@ -78,7 +82,7 @@ export function kept() {
 /** False where the browser keeps nothing: then the result is on this page only. */
 export function keep(r: Result) {
   r.goes ??= !asksNotToBeTracked() && !unseen();
-  return fits(r) && write(KEPT, JSON.stringify([r, ...kept().filter((o) => o.body.nonce !== r.body.nonce)].slice(0, most)));
+  return fits(r) && write(KEPT, JSON.stringify(newest([r, ...kept().filter((o) => o.body.nonce !== r.body.nonce)])));
 }
 const isKept = (r: Result) => kept().some((o) => o.body.nonce === r.body.nonce);
 export const forget = (gone: (r: Result) => boolean) => void write(KEPT, JSON.stringify(kept().filter((r) => !gone(r))));
@@ -122,7 +126,7 @@ export function atHome() {
   return above?.length === 1 && above[0] === PORTAL;
 }
 /** Why nothing goes from this page, whatever the switch says: "" where it may. The collector itself takes a report whatever the browser asks, so this page decides, for a press as well. */
-function heldBack() {
+export function heldBack() {
   if (asksNotToBeTracked()) return "Your browser asks not to be tracked, so nothing is sent.";
   if (unseen()) return "This visit isn't counted, so nothing is sent from it.";
   if (!atHome()) return "Nothing is sent from inside another site. Open the Forge by itself or through BitPortal.";
@@ -167,7 +171,9 @@ export async function send(r: Result, changed: () => void) {
   return state;
 }
 /** Whether BitPulse has said that it has it. */
-const has = (r: Result) => r.state === "sent" || arrived.has(r.body.nonce);
+export const has = (r: Result) => r.state === "sent" || arrived.has(r.body.nonce);
+/** Whether a result of this page would go by itself. */
+export const goesByItself = () => sharing.on && !heldBack();
 /** What came of a result, as the person reads it. */
 export function status(r: Result) {
   if (has(r)) return "Done and sent. BitPulse has it · " + r.body.nonce.slice(0, 10);
@@ -186,10 +192,10 @@ export const canSend = (r: Result) => !has(r) && !going.has(r.body.nonce) && may
  * One after another, the oldest first, and no further when BitPulse isn't answering. Each is looked up again when its turn comes: one that was
  * removed or that mustn't go any more is left out. The last one tried.
  */
-async function sendAll(results: Result[], changed: () => void, may: (r: Result) => boolean, trying?: (r: Result) => void) {
+async function sendAll(results: Result[], changed: () => void, may: (r: Result) => boolean, trying?: (r: Result) => void, unstored: readonly Result[] = []) {
   let last: Result | undefined;
   for (const { body: { nonce } } of [...results].reverse()) {
-    const r = kept().find((o) => o.body.nonce === nonce);
+    const r = [...kept(), ...unstored].find((o) => o.body.nonce === nonce);
     if (!r || !may(r)) continue;
     last = r;
     trying?.(r);
@@ -199,6 +205,8 @@ async function sendAll(results: Result[], changed: () => void, may: (r: Result) 
 }
 /** Whether it may go without a press, now. One that somebody kept with sharing off waits for theirs, and one BitPulse refused isn't sent again. */
 const goesAlone = (r: Result) => sharing.on && !!r.goes && !r.again && ["unconfirmed", "sending"].includes(r.state) && canSend(r);
+/** One more try, without a press, for those of these, the newest first, that may still go by themselves. `unstored`: this browser couldn't keep them, so they aren't looked up there. */
+export const sendAlone = async (results: Result[], changed: () => void, unstored: readonly Result[]) => void (await sendAll(results.filter(goesAlone), changed, goesAlone, undefined, unstored));
 /**
  * On arriving at the Forge: what couldn't go from the page it was measured on goes by itself, once.
  * One not reached because BitPulse didn't answer has its try the next time.
@@ -214,9 +222,9 @@ export function outboxRows(kit: WorldKit, id: string, section: string, hidden: (
     ({ id: id + n, section, kind: "line", label, hidden: () => hidden() || off(), act() {} });
   return [
     { id: id + "-headset", section, label: () => "Headset · " + quests[personsQuest() ?? assumed], hidden: () => hidden() || !unnamed(), act() { nextQuest(personsQuest() ?? assumed); changed(); } },
-    ...Array.from({ length: most }, (_, i) => line("-kept-" + i, () => {
+    ...Array.from({ length: most + pieces }, (_, i) => line("-kept-" + i, () => {
       const r = kept()[i];
-      return (r.body.v === 7 ? "Sculpting" : r.body.v === 8 ? "Drawing order" : r.body.v === 9 ? "Smaller picture" : r.body.v === 10 ? "What costs what" : r.body.v === 11 ? "A house going up" : r.body.v === 12 ? "Sun shadows" : r.body.v === 13 ? "Sculpting, crowded map" : r.body.v === 15 ? (r.body.test === "room-parts" ? "Guard room, each part" : "Guard room, each effect") : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
+      return (r.body.v === 7 ? "Sculpting" : r.body.v === 8 ? "Drawing order" : r.body.v === 9 ? "Smaller picture" : r.body.v === 10 ? "What costs what" : r.body.v === 11 ? "A house going up" : r.body.v === 12 ? "Sun shadows" : r.body.v === 13 ? "Sculpting, crowded map" : r.body.v === 15 ? (r.body.test === "room-parts" ? "Guard room, each part" : "Guard room, each effect") : r.body.v === 16 ? "What this room costs, from turn " + (r.body.first + 1) : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
     }, () => !kept()[i])),
     {
       id: id + "-send", section, tone: "primary", hidden: () => none() || !sendable().length,

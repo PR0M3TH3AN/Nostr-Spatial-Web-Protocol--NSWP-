@@ -102,7 +102,7 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   const back = await open(flat, true, true, "?tour=return");
   expect(await back.until(() => back.root() === page.root(), 2000), back.line()).toBe(true);
   expect(back.f.recipe()).toEqual(drawing);
-  expect(tab.raw.has("forge:tour-back-to")).toBe(false);
+  expect(await back.until(() => !tab.raw.has("forge:tour-back-to"), 2000)).toBe(true);
   // To the halls: the same drawing is remembered, and one begins at the entrance.
   Object.assign(location, { assign });
   back.f.inXR = true;
@@ -150,4 +150,13 @@ it("arrives on the crowded map's open ground, with the test map itself unchanged
     expect({ ...recipe, studio: { ...recipe.studio, entities: undefined } }).toEqual({ ...bundled, studio: { ...bundled.studio, entities: undefined } });
     expect(bundled.studio!.entities).toBeUndefined();
   } finally { read.mockRestore(); vi.unstubAllGlobals(); }
+});
+
+it("opens the guard room without its extras by the address, and no other stop", () => {
+  const stops = [{ ...tour[0]!, id: "guard" }, { ...tour[0]!, id: "cabin" }], at = (search: string) => tourAt({ pathname: "/", search }, stops);
+  expect(at("?tour=guard&extras=off")).toBe(stops[0]);
+  for (const how of ["1", "short"]) expect(at("?tour=guard&costs=" + how)).toBe(stops[0]);
+  expect([at("?tour=guard&costs=2"), at("?tour=cabin&costs=1")]).toEqual([undefined, undefined]);
+  expect(at("?tour=guard&extras=on")).toBeUndefined();
+  expect(at("?tour=cabin&extras=off")).toBeUndefined();
 });

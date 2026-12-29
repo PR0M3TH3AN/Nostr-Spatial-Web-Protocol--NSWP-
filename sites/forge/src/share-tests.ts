@@ -4,8 +4,8 @@ import type { WorldKit } from "../../shared/world.js";
 // Whether a finished test's result goes to BitBlocks by itself. On at first: one switch, kept on this device, and a
 // browser that asks not to be tracked is always obeyed, whatever the switch says.
 const KEY = "forge:share-tests";
-/** Beside every test, before it starts. */
-export const goesWhere = "When a test ends, its result goes to BitPulse by itself: the speed figures, your browser, your headset, how wide the headset draws the picture, and the day. No name, no account. BitPulse's operator and the operator's own AI assistants can read it. Deleted after 90 days, and from backups after up to 30 more. The switch turns it off.";
+/** Beside every test, before it starts: the same words everywhere, so that one notice is enough. */
+export const goesWhere = "A test's result goes to BitPulse by itself, when it ends or in pieces while it runs: the speed figures, your browser, your headset, how wide the headset draws the picture, and the day. No name, no account. BitPulse's operator and the operator's own AI assistants can read it. Deleted after 90 days, and from backups after up to 30 more. The switch turns it off.";
 /** What they chose on this page, for a browser that keeps nothing. */
 let chosen: boolean | undefined;
 export const sharing = {
@@ -27,7 +27,7 @@ export function asksNotToBeTracked() {
 }
 const TOLD = "forge:share-told";
 let toldHere = false;
-/** Whether this browser has shown its person what a test sends, with the switch beside it, before one began by itself. */
+/** Whether this browser has shown its person what a test sends, with the switch beside it: before one began by itself, or at a start of "What this room costs". */
 export const told = {
   get before() {
     if (toldHere) return true;
@@ -38,8 +38,6 @@ export const told = {
     try { localStorage.setItem(TOLD, "1"); } catch { toldHere = true; }
   },
 };
-/** Whether a result of this page would go anywhere by itself. */
-export const goesByItself = () => sharing.on && !asksNotToBeTracked();
 /** What is sent and its switch, above the doors that start a test. */
 export const testNotes = (kit: WorldKit, section: string): UiAction[] =>
   [{ id: "dev-test-goes", section, kind: "line", label: goesWhere, act() {} }, shareSwitch(kit, "dev-test-share", section)];

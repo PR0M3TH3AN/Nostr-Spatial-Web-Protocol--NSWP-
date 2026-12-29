@@ -26,6 +26,8 @@ beforeAll(async () => {
   (fine as unknown as { enabled: boolean }).enabled = true;
   room.apply(full);
   await new Promise((r) => setTimeout(r));
+  // The wet floor comes into the room when it is first asked for, and is there from then on.
+  room.apply({ ...full, mirror: "light" });
   room.apply(full);
   room.under(new RoomAtmosphere(group, b, { root: new T.Group(), models: scene.models } as never));
   row = (await import("../src/room-light-row.js")).roomLightRow(b, "travel");

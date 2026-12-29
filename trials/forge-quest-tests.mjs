@@ -297,7 +297,7 @@ try {
     await close(); await browser.close(); process.exit();
   }
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
-  check("what goes, and where, stands beside the tests", /^One press starts a test\. When a test ends, its result goes to BitPulse by itself: .+ The switch turns it off\.$/.test(words("fg-test-goes")), words("fg-test-goes"));
+  check("what goes, and where, stands beside the tests", /^One press starts a test\. A test's result goes to BitPulse by itself, when it ends or in pieces while it runs: .+ The switch turns it off\.$/.test(words("fg-test-goes")), words("fg-test-goes"));
   const tests = rows.filter(([id]) => /^fg-test-(?!goes|why|.*-first$)/.test(id)).map(([, label]) => label);
   check("with ?tests=all every test is there", tests.length === 13 && ["Speed test · Bellwater 640 m", "Sun shadows · BitBrowser only", "Empty room · two browsers compared, sends nothing"].every((t) => tests.includes(t)), tests.join());
   await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn and a crowded map", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");

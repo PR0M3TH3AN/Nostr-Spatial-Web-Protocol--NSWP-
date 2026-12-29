@@ -3,7 +3,7 @@
 // Six parts, each well under 200 seconds; without a name all six run. `halls`: the entrance, each hall and the list.
 // `ways`: through a door to a place of the Forge's, a test and the empty room, and back beside it. `away`: to worlds
 // elsewhere. `menu`: the "Dev world" page of My Worlds, and back to the drawing. `level`: the same with a streamed level.
-// `broken`: a test's page whose map doesn't come still has both ways out.
+// `broken`: a test's page whose map doesn't come still has both ways out; and the door to what the guard room costs.
 // No server, and nothing leaves the browser: the Forge's address is answered from its build, with its own headers, and
 // every other door's by a page that only says where it was asked to go. DIST selects the build, SHOTS where pictures go.
 import assert from "node:assert/strict";
@@ -380,6 +380,10 @@ try {
   await dev();
   // The page said why it couldn't, as it should.
   errors.length = 0;
+  // The guard room's costs: the door leads to the room with its Start on the bar.
+  await run("dev-door-room-costs");
+  await forge("/?tour=guard&costs=1");
+  await wait(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).some((i) => i.id === "fg-costs-now"));
   }
   assert.deepEqual(errors, []);
   console.log(seen.join("\n"));
