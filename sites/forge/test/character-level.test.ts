@@ -257,7 +257,7 @@ it("puts one down on a line through the middle of the map, a hair to its far sid
   await vi.waitFor(()=>{tool.update(.02);expect(tool.stats().ready).toBe(true);});
   expect(tool.begin(new Vector3(-2.147,0,-2.8e-7))).toBe(true);
   tool.extend(new Vector3(.853,0,-1.2e-6));await tool.end();
-  expect(say.mock.calls).toEqual([["Dog is here · Undo takes it away"]]);
+  expect(say).not.toHaveBeenCalled();
   expect(t.state().cast).toEqual([{...dog,x:-2147,z:0,ring:3000}]);
   expect(await t.run("cast",{id:"two",steps:[{do:"place",who:"mara",x:-1e-5,z:-6}]})).toMatchObject({ok:true});
   await stateRoot(f.recipe()); // refuses what a save would refuse

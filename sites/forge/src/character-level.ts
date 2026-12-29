@@ -67,7 +67,6 @@ export class ChrLevel {
   constructor(private kit:WorldKit,private f:Forge){}
   private refresh=()=>this.kit.controls.add();
   private say=(s:string)=>this.kit.controls.say(s);
-  private told=false;
   private get list(){return this.f.recipe().studio?.cast??this.none;}
   private get current(){return this.list.find(a=>a.id===this.selected);}
   private get browsing(){return this.active&&!this.current;}
@@ -162,13 +161,12 @@ export class ChrLevel {
     if(!this.active)this.open();
     if(!this.active)return false;
     if(this.choice!==card)this.choose(card);
-    // The Library says next how to put it down.
-    return this.told=this.choice===card;
+    return this.choice===card;
   }
   private choose(card:ChrCard,like?:ChrAnchor){
     if(this.choice===card){this.select(0);return;}
     if(this.list.length>=chrLimit){this.say(chrFull);return;}
-    this.select(0,"place");this.choice=card;this.like=like;this.told=false;
+    this.select(0,"place");this.choice=card;this.like=like;
     this.view?.request(card.who,true);
     this.f.clearMap?.();
     this.refresh();
@@ -310,14 +308,11 @@ export class ChrLevel {
   }
   /** Puts it where it was let go. Its picture stays there meanwhile. */
   private async settle(a:ChrAnchor){
-    const told=this.told&&!a.id,before=this.list.length;
     this.settling=a;
     try{
       await this.apply({...(a.id?{do:"change",character:a.id}:{do:"place",who:a.who,mode:a.mode}),
         x:a.x/1000,y:a.y/1000,z:a.z/1000,turn:a.turn,size:a.size,ring:a.ring/1000});
     }finally{if(this.settling===a)this.settling=undefined;}
-    // Those words are still on the screen and no longer true.
-    if(told&&this.list.length>before){this.told=false;this.say(chrLabel(a)+" is here · Undo takes it away");}
   }
   async end(){
     const a=this.preview,h=this.held,valid=this.pressed===this.current;
