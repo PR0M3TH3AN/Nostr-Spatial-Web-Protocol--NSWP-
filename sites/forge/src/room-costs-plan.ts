@@ -50,17 +50,24 @@ export type Said = { by: Measure; costs: Cost[]; uneven: boolean; holds: "graphi
 
 /** What each part costs, the dearest first: every one against the nearest full room before it and the one after. A run that went on after a stop is another list of turns. */
 export function whatItCosts(runs: readonly (readonly CostTurn[])[], hz: number | null): Said {
-  const all = runs.flat(), { by, of } = measureOf(all), each = new Map<Part, { ms: number; base: number }[]>();
+  const all = runs.flat(), { by, of } = measureOf(all), each = new Map<Part, { ms: number; base: number; apart: number }[]>();
   for (const turns of runs) turns.forEach((turn, i) => {
     if (turn.name === "full") return;
     const beside = [turns.slice(0, i).reverse(), turns.slice(i + 1)].flatMap((side) => side.find((t) => t.name === "full") ?? []);
     if (!beside.length) return;
-    const base = mean(beside.map(of));
-    each.set(turn.name, [...(each.get(turn.name) ?? []), { ms: base - of(turn), base }]);
+    const around = beside.map(of), base = mean(around);
+    each.set(turn.name, [...(each.get(turn.name) ?? []), { ms: base - of(turn), base, apart: (100 * (Math.max(...around) - Math.min(...around))) / base }]);
   });
   const costs = [...each].map(([part, found]): Cost => ({ part, ms: mean(found.map((f) => f.ms)), percent: (100 * mean(found.map((f) => f.ms))) / mean(found.map((f) => f.base)) }));
-  const full = all.filter((t) => t.name === "full"), values = full.map(of), most = Math.max(...values);
-  return { by, costs: costs.sort((a, b) => b.ms - a.ms), uneven: values.length > 1 && (100 * (most - Math.min(...values))) / most > unevenPct, holds: whatHolds(all, full, hz) };
+  costs.sort((a, b) => b.ms - a.ms);
+  // A headset that warms up slows every turn alike, and each part is held against the full rooms beside it. What counts is
+  // whether the dearest came out the same there and back; measured once, whether the full rooms beside it did.
+  const unsure = (part: Part) => {
+    const found = each.get(part)!, shares = found.map((f) => (100 * f.ms) / f.base);
+    return (found.length > 1 ? Math.max(...shares) - Math.min(...shares) : found[0].apart) > unevenPct;
+  };
+  const uneven = costs.filter((c) => c.part !== "nothing").slice(0, 3).some((c) => unsure(c.part));
+  return { by, costs, uneven, holds: whatHolds(all, all.filter((t) => t.name === "full"), hz) };
 }
 function whatHolds(all: readonly CostTurn[], full: readonly CostTurn[], hz: number | null): Said["holds"] {
   const due = 1000 / (hz || 60);

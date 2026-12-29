@@ -433,3 +433,12 @@ it("names no dearest part after an uneven run", () => {
   expect(says(20.4)).toMatch(/^Done\. Dearest here: .+ The graphics chip is what's slow here\.$/);
   expect(says(30)).toBe("Done. This run was uneven, please try it once more.");
 });
+
+it("calls a run uneven where the dearest differ there and back, not where the headset only warms up", () => {
+  const run = (...ms: [Away, number][]) => whatItCosts([ms.map(([name, m]) => turn(name, m))], 72);
+  // Every turn a little slower than the one before, 12% in all: the same answer both ways.
+  const warm = run(["full", 20], ["damage", 16.3], ["dust", 20.8], ["full", 21.2], ["dust", 21.6], ["damage", 17.7], ["full", 22.5]);
+  expect([warm.uneven, warm.costs[0].part]).toEqual([false, "damage"]);
+  // The dearest at a quarter one way and at nothing the other.
+  expect(run(["full", 20], ["damage", 15], ["full", 20], ["damage", 20], ["full", 20]).uneven).toBe(true);
+});
