@@ -40,7 +40,7 @@ export const modelBudget = 160000;
 // A manifest preflight uses placeholder coordinates. The real poses are
 // validated by layout() on each regional composition and the full revision.
 export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
-  if (!Array.isArray(input) || !input.length || input.length > readVersions) throw Error("This world has more than " + readVersions + " different Studio models. Try a newer Forge.");
+  if (!Array.isArray(input) || !input.length || input.length > readVersions) throw Error("Use up to eight Studio versions per world.");
   let instances = 0,
     triangles = 0;
   const seen = new Set<string>();

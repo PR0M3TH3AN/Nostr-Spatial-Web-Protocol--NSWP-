@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { Browse, catalog, front, plantGroups, search, sections, type Card } from "../src/library-list.js";
 import { noRoom, pieces } from "../src/library-models.js";
-import { checkPlacement, type Asset } from "../src/studio-assets.js";
+import { assetId, checkPlacement, readAssets, type Asset } from "../src/studio-assets.js";
 import { studio } from "../src/voxel/studio.js";
 vi.hoisted(()=>{ vi.stubGlobal("__forgeLibrary",true); vi.stubGlobal("__roomFittings",false); });
 afterEach(()=>vi.restoreAllMocks());
@@ -65,4 +65,13 @@ it("has models that every Forge can read, and says when a level is full",async()
   expect(noRoom(level(7),model)).toBeUndefined();
   expect(noRoom(level(8),model)).toMatch(/eight different/);
   expect(noRoom(level(1,64),model)).toMatch(/64 models/);
+});
+
+it("still opens a level with more models than one may add, and says the same as ever past what it can read",()=>{
+  const many=(n:number)=>Array.from({length:n},(_,i)=>{
+    const model={version:1,next:2,parts:[{id:1,name:"Block",shape:"Box",finish:"Brass",x:0,y:50,z:0,width:100+10*i,height:100,depth:100,yaw:0}]} as unknown as Asset["model"];
+    return {hash:assetId(model),model,poses:[{x:1000*i,y:0,z:0,yaw:0,scale:100}]} as Asset;
+  });
+  expect(readAssets(many(32),32000)).toHaveLength(32);
+  expect(()=>readAssets(many(33),32000)).toThrow("Use up to eight Studio versions per world.");
 });
