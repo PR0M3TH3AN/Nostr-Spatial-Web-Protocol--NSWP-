@@ -3,6 +3,7 @@
 ## Next
 
 - **The sky lights the ground from above, on hills as well.** On ground more than about a meter high, the light of the sky used to come from below: meadows and paths were too dark there, and the undersides of trees and rocks too bright. Now it comes from straight above everywhere, on foot, at the table and in a headset. Rooms at ground level look as they did, and nothing in your worlds is changed.
+- Leaves and needles take the light of the sky more softly, so a tree's crown no longer breaks up into dark and bright streaks.
 - **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
 - **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.
 - **The sculpting test and "Watch a house go up" say how the picture was drawn.** As the speed tests do: how wide and high for each eye, and how its edges were smoothed. So a result is compared only with others drawn the same way.
