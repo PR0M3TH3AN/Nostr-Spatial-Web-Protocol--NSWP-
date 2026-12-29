@@ -84,6 +84,13 @@ export class Library {
     this.refresh();
   }
   reset(){this.finish=undefined;this.close();}
+  frame(covered:boolean){
+    const f=this.f;
+    // Saving a card can span frames. Keep the picker alive only for its
+    // same-world edit, so a refusal leaves the same search available.
+    const leaving=f.transitioning && !(this.choosing && f.applyingLayout);
+    if(this.onWrist!==f.inXR || f.playing || leaving || f.guest?.building || (!f.inXR && covered))this.close();
+  }
   back(){this.close();if(this.f.inXR){this.f.wrist.home();this.refresh();}}
   destinationPress(){if(this.destination){this.close();this.visit?.();}}
   private async run(id:string){
@@ -118,7 +125,7 @@ export class Library {
       if(c.section==="Materials"){
         f.panel="build";
         if(this.hasSurface() && !this.byId.get(c.action)?.hidden?.()){
-          if(!await this.run(c.action))return;
+          if(!await this.run(c.action) || !this.active)return;
         } else {
           f.setMode("off","select");
           this.finish=c;
@@ -142,7 +149,10 @@ export class Library {
       } else {
         f.panel="lighting";
         if((c.id!=="light"||b.tool!=="light")&&!await this.run(c.action))return;
-        if(sky)f.setMode("off");
+        if(sky){
+          if(!this.active)return;
+          f.setMode("off");
+        }
       }
       this.close();
       if(!this.finish)this.browse.used(c);

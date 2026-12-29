@@ -1,3 +1,18 @@
+# Library · round 2 corrections · December 28
+
+On `codex/library-1` at `44c23c3c8`, findings 7 and 8 both reproduced. See `MENDS-2.md` for the failures, controls and repairs. A builder can take back independent removals in either order after a resume. Removing two copies in different jobs and bringing back the first now restores just that copy. On the wrist, saving a new design across a frame arms the tree and leaves Light behind. Leaving during an accepted weather edit no longer reopens the tools.
+
+## Wiring
+
+- `sites/forge/src/forge.ts:487,489–492,2518` distinguishes same-world layout edits from other transitions while keeping the input and access checks in force.
+- `sites/forge/src/toolbar.ts:733` calls the Library's frame handler while open. That handler keeps the panel alive through the pending card save. Device exit, Back and other transitions still dismiss it.
+
+## Files and limits
+
+- `sites/forge/src/workshop.ts` keeps one verified wider order through cuts and reads earlier ten-then-nine snapshots on resume. Only the named job supplies pieces. Finding a missing model by hash and restoring sibling order use retained history. The device cache can hold up to 32 hashes per wider removal and up to 64 sibling names per affected version. Older history without evidence cannot authorize a wider set. No world, model, command or edit record changes.
+- `sites/forge/src/library-panel.ts` handles frame dismissal and checks for cancellation after direct finish and weather edits. The only frame work added is a state check while the Library is open. No extra draws, textures or shaders.
+- `sites/forge/test/library-writes.test.ts` passed 23, `library-target.test.ts` passed 14 and `workshop.test.ts` passed 27. The simulated headset in `library-wrist.ts` now allows an exit during a save. Strict TypeScript checking of the three changed test files passed. Further checks in progress.
+
 # Library · round 1 corrections · December 28
 
 All six findings reproduced against `939be19c6`. See `MENDS-1.md` for the individual tests, causes and fixes. The desktop selects any version a world can read. A Workshop job can restore the versions it removed. New models still have to fit the eight-version limit and the editor's ordinary size and finish checks. A refused tree, finish or weather change keeps the Library open and stays out of Last used. Choosing Brick with a whole room selected waits for a surface. An explicit inspector choice still works.
@@ -5,7 +20,7 @@ All six findings reproduced against `939be19c6`. See `MENDS-1.md` for the indivi
 ## Wiring
 
 - `sites/forge/src/tools.ts:435,1349` gives the Library the room inspector's explicit target check. The previous inspector fallback remains available to the inspector.
-- `sites/forge/src/forge.ts:1421,1821` exposes the existing refusal count to Library actions that return normally after a rejection, and stops a world tap while the Library is open. The earlier Forge line references below have been updated.
+- `sites/forge/src/forge.ts:1423,1823` exposes the existing refusal count to Library actions that return normally after a rejection, and stops a world tap while the Library is open. The earlier Forge line references below have been updated.
 
 ## Files and limits
 
@@ -56,9 +71,9 @@ Line numbers refer to this checkout with the changes applied. All paths below ar
 | src/toolbar.ts | 709, 733 | Leave transform shortcuts alone while browsing. Close on device, editor or world transitions and when covered at a desk. |
 | src/wrist.ts | 95, 149, 253 | Display the Library sheet, route its wide key to the common action and close on Home. |
 | src/forge.ts | 238–239 | Hold the optional Library and the future visit callback. |
-| src/forge.ts | 1899–1900 | Offer the first room tap to a pending finish and leave other selection feedback intact. |
-| src/forge.ts | 2401 | A tap on an already selected room can resolve on release. Apply only while pending. |
-| src/forge.ts | 4311 | Cancel the pending finish and close when changing tools. |
+| src/forge.ts | 1901–1902 | Offer the first room tap to a pending finish and leave other selection feedback intact. |
+| src/forge.ts | 2403 | A tap on an already selected room can resolve on release. Apply only while pending. |
+| src/forge.ts | 4313 | Cancel the pending finish and close when changing tools. |
 | src/voxel/recipe.ts | 78 | A ninth version alone also requires format 35, even with only original finishes. |
 
 ## Files and behavior
@@ -87,4 +102,4 @@ Use `node trials/forge-library.mjs <dist> <out> desk` and the same with `headset
 - Depth and parallax find existing masonry looks, flicker finds fire, rays find the spotlight, volumetric finds Fog. These are search words only. No extra depth, beam or flicker feature. Airless worlds omit weather. Streamed levels still require a full editable copy. No additional authoring format.
 - In an explicit design build, choosing a new plant design uses the old picker's garden save before planting. A stroke has its own Undo. No change to the older design workflow.
 
-STATUS: ready for the browser
+STATUS: working

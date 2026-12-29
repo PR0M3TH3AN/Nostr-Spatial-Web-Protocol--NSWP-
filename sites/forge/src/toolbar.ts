@@ -730,7 +730,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
     const browsing = typeof __forgePreview!=="undefined"&&__forgePreview ? !!f.worldsShown?.() : worlds.update(covered, greeting);
-    if(f.library?.active && (f.library.onWrist!==f.inXR || f.playing || f.transitioning || f.guest?.building || (!f.inXR && (covered || greeting || browsing)))) f.library.close();
+    if(f.library?.active)f.library.frame(covered || greeting || browsing);
     if(f.store?.active && !f.inXR && (covered || greeting || browsing || f.playing || f.transitioning)) f.store.close();
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     if (f.fullPanel && (covered || greeting || browsing || f.inXR || f.playing || f.exploring)) f.fullPanel.close();

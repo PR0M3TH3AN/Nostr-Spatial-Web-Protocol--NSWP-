@@ -119,3 +119,73 @@ it("does not put a refused change to a chosen wall in Last used",async()=>{
   await select("Brick");
   expect(b.selectedBlock!.skins).toMatchObject([{on:"+X",cladding:"stone"}]);
 });
+
+it.each(["no frame","frame","back","away","headset exit","refused"])("handles a pending design save across %s",async scenario=>{
+  const {f,run,select,changes}=wrist(), b=f.blockout;
+  const card=catalog(b.state,true).find(c=>c.plant?.family==="tree"&&!c.plant.kind)!;
+  await run("arm-library");await select("Lights");await select("Light without a lamp");
+  expect(b.tool).toBe("light");
+  await run("arm-library");await run("fg-library-search",card.title);
+  changes.mockRestore(); // Exercise Forge.change and setLayout. Delay just the swap.
+  let release!:()=>void;
+  const waiting=new Promise<void>(done=>{release=done;});
+  type Swap={replace:(recipe:ReturnType<typeof f.recipe>)=>Promise<boolean>};
+  const swap=vi.spyOn(f as unknown as Swap,"replace").mockImplementation(async recipe=>{
+    await waiting;
+    if(scenario==="refused")return false;
+    b.state=recipe.studio!;
+    return true;
+  });
+  await select(card.title);
+  expect(swap).toHaveBeenCalledOnce();
+  expect(f.transitioning).toBe(true);
+  expect(f.library!.browse.recent).toEqual(["light"]);
+  if(scenario==="back")f.library!.back();
+  if(scenario==="away")f.away=true;
+  if(scenario==="headset exit")Object.defineProperty(f,"inXR",{get:()=>false});
+  if(scenario!=="no frame")f.library!.frame(false);
+  release();
+  await vi.advanceTimersByTimeAsync(30);
+  expect(!!b.state.paint?.garden).toBe(scenario!=="refused");
+  expect(f.library!.active).toBe(scenario==="refused");
+  if(scenario==="frame"||scenario==="no frame"){
+    expect.soft(f.library!.browse.recent[0]).toBe(card.id);
+    expect.soft(b.tool).toBe("plant");
+    expect.soft(Object.keys(b.state.paint?.garden??{})).toContain(b.seed);
+    b.soil=()=>0;
+    const at=new T.Vector3(-2,0,-2);
+    f.begin(at,0);b.move(at);await f.end();
+    expect(b.state.lights).toHaveLength(0);
+  }else{
+    expect(f.library!.browse.recent).toEqual(["light"]);
+    expect(b.tool).not.toBe("plant");
+  }
+});
+
+it("still closes on a layout change that did not come from a card",async()=>{
+  const {f,run,changes}=wrist();
+  await run("arm-library");
+  changes.mockRestore();
+  vi.spyOn(f as unknown as {replace:()=>Promise<boolean>},"replace").mockResolvedValue(false);
+  const pending=f.change(studio());
+  expect(f.transitioning).toBe(true);
+  f.library!.frame(false);
+  expect(f.library!.active).toBe(false);
+  await pending;
+});
+
+it("leaving the Library during an accepted weather edit does not reopen tools or add to Last used",async()=>{
+  const {f,run,select,changes}=wrist();
+  let finish!:()=>void;
+  const held=new Promise<void>(done=>{finish=done;});
+  changes.mockImplementationOnce(async state=>{await held;f.blockout.state=layout(state);});
+  await run("arm-library");await run("fg-library-search","Fog");await select("Fog");
+  expect(changes).toHaveBeenCalledOnce();
+  f.library!.back();
+  const open=vi.spyOn(f.wrist,"open");
+  finish();
+  await vi.advanceTimersByTimeAsync(30);
+  expect(f.blockout.state.climate?.kind).toBe("Fog");
+  expect.soft(f.library!.browse.recent).toEqual([]);
+  expect(open).not.toHaveBeenCalled();
+});

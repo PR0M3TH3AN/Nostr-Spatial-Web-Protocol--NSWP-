@@ -141,3 +141,79 @@ it("can take back a real wider removal in the original order after the seat resu
   expect(await resumed.run(t.claude,"take_back",{id:"undo",job:"clear"})).toMatchObject({ok:true,putBack:1});
   expect(t.state().models!.map(a=>a.hash)).toEqual(before.map(a=>a.hash));
 });
+
+it.each([false,true])("reverses independent removals in either order (resume = %s)",async resume=>{
+  for(const jobs of [["B","A"],["A","B"]]){
+    const {t,before,remove}=await shelf(10);
+    expect((await t.build("A",[remove(2)])).ok).toBe(true);
+    expect((await t.build("B",[remove(6)])).ok).toBe(true);
+    let w=t.w;
+    for(const job of jobs){
+      if(resume)w=new AgentWorkshop(t.page,undefined,"Adam",JSON.parse(JSON.stringify(w.memory())));
+      const back=await w.run(t.claude,"take_back",{id:"back-"+job,job});
+      expect(back).toMatchObject({ok:true,putBack:1,stays:[]});
+    }
+    expect(t.state().models).toEqual(before);
+  }
+});
+
+it("honors the separate ten- and nine-version snapshots in a round one cache",async()=>{
+  const {t,before,remove}=await shelf(10);
+  expect((await t.build("A",[remove(2)])).ok).toBe(true);
+  const nine=t.state().models!.map(a=>a.hash);
+  expect((await t.build("B",[remove(6)])).ok).toBe(true);
+  const memory=t.w.memory();
+  memory.priorVersions![memory.log.find(r=>r.job==="B")!.n]=nine;
+  const w=new AgentWorkshop(t.page,undefined,"Adam",JSON.parse(JSON.stringify(memory)));
+  for(const job of ["A","B"])
+    expect(await w.run(t.claude,"take_back",{id:job,job})).toMatchObject({putBack:1,stays:[]});
+  expect(t.state().models).toEqual(before);
+});
+
+it("keeps the original order through removals below eight, a partial reversal and another removal",async()=>{
+  const {t,before,remove}=await shelf(10);
+  for(const i of [1,2,3,4])expect((await t.build("cut"+i,[remove(i)])).ok).toBe(true);
+  expect(await t.back("cut1")).toMatchObject({putBack:1});
+  expect((await t.build("cut6",[remove(6)])).ok).toBe(true);
+  const w=new AgentWorkshop(t.page,undefined,"Adam",JSON.parse(JSON.stringify(t.w.memory())));
+  for(const i of [3,2,6,4]){
+    const ask={id:"back"+i,job:"cut"+i};
+    expect(await w.run(t.claude,"take_back",{...ask,try:true})).toMatchObject({putBack:1,try:true});
+    expect(await w.run(t.claude,"take_back",ask)).toMatchObject({putBack:1,stays:[]});
+  }
+  expect(t.state().models).toEqual(before);
+});
+
+it("keeps other builders' jobs separate and never combines a hand placement with prior wide sets",async()=>{
+  const {t,remove,before}=await shelf(10);
+  const other=t.w.author({name:"Another",kind:"agent"});
+  expect((await t.build("A",[remove(2)])).ok).toBe(true);
+  expect((await t.run("build",{id:"cut",job:"B",steps:[remove(6),remove(7)]},other)).ok).toBe(true);
+  expect((await t.back("B")).ok).toBe(false);
+  t.adam(s=>{s.models=putModel(s.models,blank(),{x:8000,y:0,z:0,scale:100,yaw:0});});
+  const changed=t.state().models!;
+  expect(changed).toHaveLength(8);
+  expect(before.some(a=>a.hash===changed[7].hash)).toBe(false);
+  const w=new AgentWorkshop(t.page,undefined,"Adam",JSON.parse(JSON.stringify(t.w.memory())));
+  for(const [by,job] of [[t.claude,"A"],[other,"B"]]){
+    expect(await w.run(by,"take_back",{id:"back",job})).toMatchObject({ok:true,putBack:0});
+    expect(t.state().models).toEqual(changed);
+  }
+});
+
+it.each([false,true])("can restore a copy when a second job removed its last sibling (last first = %s)",async lastFirst=>{
+  const r=world(9), a=r.studio!.models![8];
+  a.poses.push({...a.poses[0],x:7000});
+  const t=made(normalize(r)), before=t.state().models!;
+  const {pieces}=await t.run("look",{x:0,z:0,within:32,kinds:["thing"]});
+  const copies=(pieces as {piece:string,model:string,x:number}[]).filter(p=>p.model===a.hash.slice(0,12)).sort((a,b)=>a.x-b.x);
+  expect(copies).toHaveLength(2);
+  if(lastFirst)copies.reverse();
+  for(const [i,p] of copies.entries())expect((await t.build("copy"+i,[{do:"remove",piece:p.piece}])).ok).toBe(true);
+  const w=new AgentWorkshop(t.page,undefined,"Adam",JSON.parse(JSON.stringify(t.w.memory())));
+  for(const job of ["copy0","copy1"]){
+    expect(await w.run(t.claude,"take_back",{id:job,job})).toMatchObject({ok:true,putBack:1,stays:[]});
+    if(job==="copy0")expect(t.state().models![8].poses.map(p=>p.x)).toEqual([copies[0].x*1000]);
+  }
+  expect(t.state().models).toEqual(before);
+});

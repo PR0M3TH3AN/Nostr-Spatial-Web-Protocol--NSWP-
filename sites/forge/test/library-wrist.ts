@@ -23,7 +23,7 @@ export function wrist(){
   const kit:any={scene:new T.Scene(),camera:new T.PerspectiveCamera(),head:new T.Vector3(0,1.6,0),controls,sign:()=>new T.Sprite(),
     editView:(cb:()=>void)=>cb(),sound(){},note(){},audio:nothing({context:nothing(),voices:[]})};
   const f=new Forge(kit,newRecipe(7));
-  Object.defineProperties(f,{inXR:{get:()=>true},ready:{get:()=>true}});
+  Object.defineProperties(f,{inXR:{configurable:true,get:()=>true},ready:{get:()=>true}});
   controls.addSection({id:"my-worlds",label:"My Worlds"});
   authoring(kit,f,[]);
   const changes=vi.spyOn(f,"change").mockImplementation(async s=>{f.blockout.state=layout(s);});

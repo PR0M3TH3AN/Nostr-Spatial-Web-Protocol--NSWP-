@@ -461,6 +461,8 @@ export interface Memory {
   worn?: string[];
   /** Device-only undo context keyed by record. Never part of a world or an edit record. */
   priorVersions?: Record<string, string[]>;
+  /** Sibling names in placement order, only for removals from a group of copies. */
+  priorCopies?: Record<string, string[][]>;
 }
 
 export class AgentWorkshop {
@@ -469,9 +471,21 @@ export class AgentWorkshop {
   /** Layouts shown since the last command, one after the other, so that each change by hand is matched on its own. */
   private waiting: { s: Studio; other: boolean }[] = [];
   private log: EditRecord[] = [];
-  // Exact pre-removal version order. A take-back may restore a wider set
-  // that stood here, never combine two different eight-version layouts.
+  // A removal can keep the order from before earlier cuts, even after
+  // crossing below eight. Never union snapshots or infer missing hashes.
   private priorVersions = new WeakMap<EditRecord, string[]>();
+  private priorCopies = new WeakMap<EditRecord, string[][]>();
+  private removalOrder?: string[];
+  private rememberRemoval(record: EditRecord, order: string[]) {
+    const prior = this.removalOrder;
+    let start = 0;
+    if (prior && order.every(hash => {
+      start = prior.indexOf(hash, start) + 1;
+      return start > 0;
+    })) order = prior;
+    this.removalOrder = order.length > writeVersions ? order : undefined;
+    if (this.removalOrder) this.priorVersions.set(record, this.removalOrder);
+  }
   /** Jobs whose first records are no longer remembered. */
   private worn = new Set<string>();
   /** How many changes builders have made here on this visit, taking back included. */
@@ -523,12 +537,16 @@ export class AgentWorkshop {
     this.settle();
     const all = items(this.shown, this.names.active);
     let priorVersions: Memory["priorVersions"];
+    let priorCopies: Memory["priorCopies"];
     if (libraryEnabled) for (const record of this.log) {
       const order = this.priorVersions.get(record);
       if (order) (priorVersions ??= {})[record.n] = [...order];
+      const groups = this.priorCopies.get(record);
+      if (groups) (priorCopies ??= {})[record.n] = structuredClone(groups);
     }
     return {
       ...(priorVersions ? { priorVersions } : {}),
+      ...(priorCopies ? { priorCopies } : {}),
       by: [...this.names.authors].map(([tag, who]) => [tag, who, this.names.last(tag)]),
       names: this.names.active.map((sort) => [sort, all.filter((i) => i.sort === sort).map((i) => this.names.of(i.piece)!)]),
       log: structuredClone(this.log),
@@ -536,19 +554,25 @@ export class AgentWorkshop {
     };
   }
   /** Taken up where it fits what stands here. Where it doesn't, every piece is one from before this visit. */
-  private goOn({ by, names, log, worn, priorVersions }: Memory) {
+  private goOn({ by, names, log, worn, priorVersions, priorCopies }: Memory) {
     const all = items(this.shown, this.names.active), lists = names.map(([sort, own]) => [all.filter((i) => i.sort === sort), own] as const);
     if (lists.some(([there, own]) => there.length !== own.length) || lists.reduce((n, [there]) => n + there.length, 0) !== all.length) return;
     for (const [tag, who, last] of by) this.names.known(tag, who, last);
     for (const [there, own] of lists) there.forEach((i, at) => this.names.call(i.piece, own[at]));
     this.log = structuredClone(log);
     // Hand edits have no job log. Never infer a past set from today's hashes.
-    if (libraryEnabled && priorVersions) for (const record of this.log) {
-      const order = priorVersions[record.n];
+    if (libraryEnabled) for (const record of this.log) {
+      const order = priorVersions?.[record.n];
       if (Array.isArray(order) && order.length > writeVersions && order.length <= readVersions &&
           order.every(h => typeof h === "string" && /^[0-9a-f]{64}$/.test(h)) &&
-          record.steps.some(([op,w,h]) => op === "cut" && w === "model" && order.includes(h)))
-        this.priorVersions.set(record, [...order]);
+          record.steps.some(([op,w,h,value]) => op === "cut" &&
+            (w === "model" && order.includes(h) || w === "thing" && order.includes(value.hash as string))))
+        this.rememberRemoval(record, [...order]);
+      const groups = priorCopies?.[record.n];
+      if (Array.isArray(groups) && groups.length <= readVersions && groups.every(group =>
+        Array.isArray(group) && group.length <= 64 && group.every(name => typeof name === "string") &&
+        record.steps.some(([op,w,name]) => op === "cut" && w === "thing" && group.includes(name))))
+        this.priorCopies.set(record, structuredClone(groups));
     }
     this.worn = new Set(worn);
   }
@@ -625,6 +649,7 @@ export class AgentWorkshop {
         this.scene = undefined;
         this.names.active = sorts;
         this.log = [];
+        this.removalOrder = undefined;
         this.worn.clear();
         this.names.start(s, this.before);
       } else this.names.follow(this.shown, s, this.person);
@@ -774,8 +799,15 @@ export class AgentWorkshop {
     const steps = stepsBetween(was.lists, this.now.lists, d.touched);
     if (!steps.length) return;
     const record = structuredClone({ v: 1, n: this.names.next(by), by, at: Math.floor(Date.now() / 1000), on: this.page.savedRoot?.() ?? "", job, steps } satisfies EditRecord);
-    if (was.lists.model.size > writeVersions && steps.some(([op,what]) => op === "cut" && what === "model"))
-      this.priorVersions.set(record, [...was.lists.model.keys()]);
+    if (libraryEnabled) {
+      const removed = new Set(steps.flatMap(([op,w,,v]) => op === "cut" && w === "thing" ? [v.hash] : []));
+      if (removed.size) {
+        this.rememberRemoval(record, [...was.lists.model.keys()]);
+        const groups = [...removed].map(hash => [...was.lists.thing].filter(([,p]) => p.hash === hash).map(([name]) => name));
+        const siblings = groups.filter(group => group.length > 1);
+        if (siblings.length) this.priorCopies.set(record, siblings);
+      }
+    }
     this.log.push(record);
     this.changes++;
     this.now = { ...this.now, done: { ...was.done, [by]: numberOf(record.n).n } };
@@ -894,6 +926,20 @@ export class AgentWorkshop {
     plan.sort((a, b) => rank(a) - rank(b));
     const prior = records.flatMap(r => { const order = this.priorVersions.get(r); return order ? [order] : []; });
     const models = new Map(records.flatMap((r) => r.steps.filter((s) => s[1] === "model").map((s) => [s[2], s[3]])));
+    // Only the job above supplies poses. The last sibling's removal may
+    // hold the immutable definition, while an earlier cut knows the order.
+    const copies = new Map<string, string[]>();
+    const restoring = new Map(plan.flatMap(p =>
+      p.what === "thing" && p.to && !p.is ? [[p.name, p.to.hash as string] as const] : []));
+    if (libraryEnabled && restoring.size) {
+      const missing = new Set([...restoring.values()].filter(hash => !models.has(hash) && !this.now.lists.model.has(hash)));
+      for (const record of this.log) {
+        for (const group of this.priorCopies.get(record) ?? [])
+          for (const name of group) if (restoring.has(name) && !copies.has(name)) copies.set(name, group);
+        if (missing.size) for (const [op,w,hash,model] of record.steps)
+          if (op === "cut" && w === "model" && missing.delete(hash)) models.set(hash, model);
+      }
+    }
     let at = "";
     const undo = (d: Draft, { name, what, to, is }: (typeof plan)[number]) => {
       at = name;
@@ -910,7 +956,12 @@ export class AgentWorkshop {
         const after = order?.slice(0,order.indexOf(hash)).reverse().find(h => d.lists.model.has(h));
         d.put("add", "model", hash, model, order ? after ?? "" : undefined);
       }
-      if (is) d.put("set", what, name, to, is); else d.put("add", what, name, to);
+      if (is) d.put("set", what, name, to, is);
+      else {
+        const group = what === "thing" ? copies.get(name) : undefined;
+        const after = group?.slice(0,group.indexOf(name)).reverse().find(n => d.lists.thing.get(n)?.hash === to.hash);
+        d.put("add", what, name, to, group ? after ?? "" : undefined);
+      }
     };
     const attempt = async (some: typeof plan) => {
       const d = this.draft();

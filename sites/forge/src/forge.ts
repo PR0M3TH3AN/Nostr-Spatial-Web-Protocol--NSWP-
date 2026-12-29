@@ -484,10 +484,12 @@ export class Forge {
   private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
-  private turning = false;
+  private turning: false | "layout" | "other" = false;
   /** Something else has the world at the moment: no tool, no save and no key does anything. */
-  private get switching() { return this.turning || this.away; }
-  private set switching(on: boolean) { this.turning = on; }
+  private get switching() { return !!this.turning || this.away; }
+  private set switching(on: boolean) { this.turning = on ? "other" : false; }
+  /** A same-world edit still blocks input while its replacement is pending. */
+  get applyingLayout() { return this.turning === "layout" && !this.away; }
   /** Its account has gone, and this page has the only copy (alone.ts): nobody sees the world or reaches it. */
   away = false;
   private readonly shroud = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 8), new THREE.MeshBasicMaterial({ color: 0x383838, side: THREE.BackSide, fog: false }));
@@ -2513,7 +2515,7 @@ export class Forge {
 
   // Watercourses and graded room footprints can also recut the terrain.
   private async setLayout(value: Studio | undefined, branch: boolean) {
-    this.switching = true;
+    this.turning = branch ? "layout" : "other";
     try {
       const r = { ...this.recipe() };
       if (value) r.studio = layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24);
