@@ -60,6 +60,7 @@ int main(int argc,char **argv){
   glUniform4f(u("bankFromA"),0,.09,0,7);
   glUniform4f(u("bankPlaneArea"),0,0,0,12);
   glUniform2f(u("bankStrength"),1,0);
+  glUniform1f(u("bankPlaneWide"),1);
   glUniform3f(u("bankEye"),0,1.2,0);
   for(int i=0;i<10;++i){
     if(i==7){

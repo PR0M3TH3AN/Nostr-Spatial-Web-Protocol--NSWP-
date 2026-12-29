@@ -24,7 +24,7 @@ const alike=(a:Tile[],b:Tile[])=>a.length===b.length&&a.every((t,i)=>t.g===b[i].
 
 // The source tiles already use metres in drawing space. Keep only the
 // two attributes the mirror reads, in one mesh for each 32 metres of the
-// shore and each 128 behind it, so that what the water can't show is left
+// shore and each 256 behind it, so that what the water can't show is left
 // out. Tiles are immutable and replaced on edit. A turn of the head never
 // rebuilds one, a step at most one in each picture.
 export class MirrorGround {
@@ -90,7 +90,7 @@ export class MirrorGround {
       // A tile on the edge of the ring keeps its cut over a few steps.
       const distance=box.distanceToPoint(center),close=distance<=nearM+(this.near.has(g)?8:0);
       if(close)this.near.add(g);else this.near.delete(g);
-      const cell=close?32:128,key=cell+" "+Math.floor((box.min.x+box.max.x)/2/cell)+" "+Math.floor((box.min.z+box.max.z)/2/cell);
+      const cell=close?32:256,key=cell+" "+Math.floor((box.min.x+box.max.x)/2/cell)+" "+Math.floor((box.min.z+box.max.z)/2/cell);
       const tiles=wanted.get(key),tile={g,cut:mirrorCut(g,close?0:distance)};
       if(tiles)tiles.push(tile);else wanted.set(key,[tile]);
     }
