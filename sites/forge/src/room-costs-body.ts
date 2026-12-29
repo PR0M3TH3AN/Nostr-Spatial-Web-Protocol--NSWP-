@@ -9,11 +9,12 @@ import type { CostTurn, Part } from "./room-costs-plan.js";
 
 /** Only in a build made with --cost-changes: until BitPulse knows `changed`, it turns away a piece that has it. */
 declare const __costChanges: boolean;
+export const tellsChanges = typeof __costChanges !== "undefined" && __costChanges;
 
 /** The same in every piece of a run: BitPulse puts the pieces together by it. */
 export type RunHead = {
   /** Fresh at every start, never kept for another run. */ run: string; planned: number;
-  map: "guard" | "cabin" | "lantern"; /** Whether the room was as it opens. */ whole: boolean; /** Which parts stood otherwise, by their fixed names. Missing where that isn't known. */ changed?: readonly Part[]; lamps: LampLight;
+  map: "guard" | "cabin" | "lantern"; /** Whether all of the room as it opens was there. */ whole: boolean; /** Which parts weren't, by their fixed names. Missing where that isn't known. */ changed?: readonly Part[]; lamps: LampLight;
   picture: Drawn; overlap: boolean | null; ran: Ran; session: "xr" | "xr-emulated"; hz: number | null; /** Whose word the rate is: the headset's, or what our own browser asks it for. */ hzSource?: "session" | "declared";
 };
 export const freshHex = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -27,7 +28,7 @@ function rowOf(t: CostTurn, tells: boolean) {
     t.cpuMs === null ? null : upTo(t.cpuMs * 100, 60000), upTo(t.draws, 1e6), upTo(t.triangles, 1e8), upTo(t.programs, 5000)] as const;
 }
 /** One piece. `first`: how many turns of this run went before it. Nothing where the build isn't known or a turn can't be right. */
-export function roomCosts(head: RunHead, first: number, turns: readonly CostTurn[], build = runningBuild(), tells = typeof __costChanges !== "undefined" && __costChanges) {
+export function roomCosts(head: RunHead, first: number, turns: readonly CostTurn[], build = runningBuild(), tells = tellsChanges) {
   if (!build || !/^[0-9a-f]{32}$/.test(build) || !turns.length || turns.length > 10 || head.planned > 48 || first + turns.length > head.planned) return;
   if (turns.some((t) => t.frames < 1 || t.frames > 5000 || t.seconds < 1 || t.seconds > 20 || t.longestMs > 5000)) return;
   const hz = head.hz !== null && Number.isFinite(head.hz) && head.hz > 0 && head.hz <= 500 ? Math.round(head.hz) : null, { picture: p } = head;

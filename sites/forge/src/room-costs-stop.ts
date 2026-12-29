@@ -11,9 +11,10 @@ import { HeadsetLoad, tellsLoad } from "./headset-load.js";
 import { has, heldBack, keep, kept, ranAs, send, sendAlone, type Result } from "./outbox.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
-import { freshHex, roomCosts, type RunHead } from "./room-costs-body.js";
+import { freshHex, roomCosts, tellsChanges, type RunHead } from "./room-costs-body.js";
 import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
+import { guardOpening } from "./room-opening.js";
 import { shareSwitch, sharing } from "./share-tests.js";
 import { drawnNow, pictureSaid, rateBefore } from "./speed-report.js";
 import { clock } from "./standing.js";
@@ -123,7 +124,7 @@ export class RoomCosts {
     const timer = setInterval(() => run.watch(), 500), done = run.start();
     void done.then((end) => { clearInterval(timer); return this.end(run, end); });
     c.add();
-    c.say("Measuring this room, " + this.takes(sequence) + ". " + HOW);
+    c.say("Measuring this room as it opens, " + this.takes(sequence) + ". " + HOW);
     return done;
   }
   stop() { this.run?.stop(); }
@@ -171,7 +172,7 @@ export class RoomCosts {
     if (!sharing.on) return "Sharing test results is off, so nothing is sent. " + only;
     if (heldBack()) return heldBack() + " " + only;
     if (!this.forge.inXR) return "On a screen the results only stand here. In a headset they go to BitPulse while it runs.";
-    return "While it runs, the results go to BitPulse in pieces: the speed figures, your browser, your headset, how wide it draws the picture, and the day. No name, no account.";
+    return "While it runs, the results go to BitPulse in pieces: the speed figures, your browser, your headset, how wide it draws the picture, " + (tellsChanges ? "the day, and any part of the room your headset couldn't make" : "and the day") + ". No name, no account.";
   }
   /** In a headset the figures go, and nobody here has seen that yet: it stands beside every start but the bar's. */
   private get untold() {
@@ -204,17 +205,13 @@ export class RoomCosts {
     const line = (id: string, label: () => string, hidden: () => boolean): UiAction => ({ id: "fg-costs-" + id, section: SECTION, kind: "line", label, hidden, act() {} });
     const none = () => going() || !this.list.length, start = () => (going() ? "Stop measuring · " + this.progress() : "What this room costs · " + this.takes());
     const goOn = (id: string, section: string): UiAction => ({ id: "fg-costs-" + id, section, label: () => "Go on where it stopped · " + this.takes(this.left), hidden: () => busy() || !this.left.length, act: () => this.press(false, true) });
-    const opens = (id: string, section: string): UiAction => ({ id: "fg-costs-" + id, section, label: "Start with the room as it opens", detail: "So that runs can be compared. Your own choices come back afterwards.",
-      on: () => !!this.room.asOpens, hidden: () => busy() || !this.room.own?.(), act: () => { this.room.asOpens = !this.room.asOpens; this.kit.controls.add(); } });
     return [
       { id: "fg-costs-how", section: "travel", kind: "line", label: HOW, hidden: busy, act() {} },
       { id: "fg-costs-goes", section: "travel", kind: "line", label: () => this.goes(), hidden: busy, act() {} },
-      opens("opens", "travel"),
       { id: "fg-costs", section: "travel", label: start, hidden: () => this.busy() && !going(), act: begin },
       goOn("go-on", "travel"),
       { id: "fg-costs-see", section: "travel", label: "See what this room costs", careful: false, hidden: none, act: () => this.kit.controls.signal("show:" + SECTION) },
       ...(arrived ? [{ id: "fg-costs-now", section: SECTION, hotbar: true, lead: true, icon: "vr", short: () => (going() ? "Stop" : "Start"), label: start, hidden: () => this.busy() && !going(), act: press(true) } satisfies UiAction] : []),
-      opens("opens-here", SECTION),
       ...(arrived ? [] : [{ id: "fg-costs-again", section: SECTION, label: () => (going() || !this.list.length ? start() : "Measure again · " + this.takes()), hidden: () => this.busy() && !going(), act: begin } satisfies UiAction]),
       line("how-here", () => HOW, busy),
       line("goes-here", () => this.goes(), busy),
@@ -233,7 +230,7 @@ const HOW = "Stand still and keep looking at the desk. Parts of the room go away
 /** Ours alone: turns of a second for a trial, never in a real headset, whose figures count. */
 const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
 export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = location.search) {
-  const quick = search === "?tour=guard&costs=short", costs = new RoomCosts(kit, forge, new GuardCosts(forge, kit.scene, mood, close), () => mood.timing || close.timing, undefined,
+  const quick = search === "?tour=guard&costs=short", costs = new RoomCosts(kit, forge, new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close)), () => mood.timing || close.timing, undefined,
     () => (quick && !(forge.inXR && sessionOf(true) === "xr") ? short : pace));
   kit.controls.addSection?.({ id: SECTION, label: "What this room costs", icon: "vr" });
   kit.controls.add(...costs.rows(/&costs=/.test(search)));
