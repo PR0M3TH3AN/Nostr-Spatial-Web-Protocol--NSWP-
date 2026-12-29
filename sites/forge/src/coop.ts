@@ -395,8 +395,10 @@ export class Coop {
       a = this.asks.get(who);
     if (!s || !this.hosting || !a || !this.member(who) || s.seats.length >= 3) return;
     const from = a.start === s.start ? 0 : s.records.find((r) => r.root === a.start)?.seq;
-    if (from === undefined) return this.show("Different world revision. Reopen the same save.");
     const format = a.start === this.f.root ? 0 : this.f.recipe().format ?? 0, reads = this.reads.get(who) ?? [];
+    // A page that can't read this world can't have it open either. Opening it again wouldn't help them, a reload does.
+    if (from === undefined)
+      return this.show(format > 46 && !reads.includes(format) ? this.name(who) + " needs to reload first." : "Different world revision. Reopen the same save.");
     // The edits since then are sent as they were said.
     const said = !reads.includes(48) && s.records.some((r) => r.seq > from && newWords(r.edit));
     if (format > 46 && !reads.includes(format) || said)

@@ -103,7 +103,7 @@ check(name + ": every character is there", alike(first.cast, want.studio?.cast ?
     console.log("      on foot among them");
     page.on("console", (m) => { if (m.text().startsWith("cost ")) console.log("      " + m.text()); });
     const got = await page.evaluate(async (crowds) => {
-      const f = window.__forge.theForge(), b = f.blockout, r = f.renderer, base = structuredClone(f.recipe().studio), gl = r.getContext(), timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+      const f = window.__forge.theForge(), r = f.renderer, whole = f.recipe(), recipe = f.recipe, gl = r.getContext(), timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
       if (!timer) return { none: "this browser has no graphics clock" };
       let scene = f.group; while (scene.parent) scene = scene.parent;
       const before = scene.onBeforeRender, after = scene.onAfterRender, rows = {}, waiting = []; let now = "", open = null;
@@ -114,19 +114,27 @@ check(name + ": every character is there", alike(first.cast, want.studio?.cast ?
         if (now && !open && !gl.getQuery(timer.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) { open = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, open); } };
       scene.onAfterRender = function (...a) { if (open) { gl.endQuery(timer.TIME_ELAPSED_EXT); waiting.push({ q: open, to: now }); open = null; calls[now] = draw.calls; tris[now] = draw.triangles; } after.apply(this, a); };
       const frames = (n) => new Promise((ok) => { const next = () => (n-- ? requestAnimationFrame(next) : ok()); next(); });
-      const show = async (n) => { const s = structuredClone(base); if (n) s.cast = crowds[n]; else delete s.cast; now = ""; b.apply(s); for (let i = 0; i < 400 && (!f.ready || (cast.stats().members?.length ?? 0) !== n); i++) await frames(1); await frames(30); };
+      // The page's own land, light and camera stay as they are. Only the list of characters is another.
+      const worlds = Object.fromEntries([0, 1, 4, 8].map((n) => { const studio = { ...whole.studio }; if (n) studio.cast = crowds[n]; else delete studio.cast; return [n, { ...whole, studio }]; }));
+      const show = async (n) => {
+        now = ""; f.recipe = () => worlds[n];
+        const there = () => { const m = cast.stats().members ?? []; return m.length === n && m.every((c) => !c.planning && !c.hidden); };
+        for (let i = 0; i < 300 && !there(); i++) await frames(1);
+        if (!there()) throw Error(n + " characters never stood there");
+        await frames(20);
+      };
       const mid = (v) => { const s = [...v].sort((p, q) => p - q); return +s[s.length >> 1].toFixed(3); }, out = {};
       for (const n of [1, 4, 8]) {
         for (const k of ["none", "with", "with", "none", "none", "with", "with", "none"]) { await show(k === "with" ? n : 0); now = k + n; await frames(40); now = ""; await frames(8); }
         console.log("cost " + n + " after " + Math.round(performance.now() / 1000) + " s");
         out[n] = { graphicsMsWithout: mid(rows["none" + n]), graphicsMsWith: mid(rows["with" + n]), callsWithout: calls["none" + n], callsWith: calls["with" + n], trianglesWithout: tris["none" + n], trianglesWith: tris["with" + n], scriptMsWithout: mid(step["none" + n]), scriptMsWith: mid(step["with" + n]), pictures: rows["with" + n].length };
       }
-      await show(8); scene.onBeforeRender = before; scene.onAfterRender = after; cast.update = was;
+      f.recipe = recipe; await frames(60); scene.onBeforeRender = before; scene.onAfterRender = after; cast.update = was;
       return out;
     }, { 1: crowd(1), 4: crowd(4), 8: crowd(8) });
     await page.screenshot({ path: join(out, "cost-eight.png") });
     console.log("cost of a picture, 1600 x 1000, on this computer:\n" + JSON.stringify(got, null, 1));
-    check("all three were timed", [1, 4, 8].every((n) => got[n]?.pictures > 40), got);
+    check("all three were timed, with and without", [1, 4, 8].every((n) => got[n]?.pictures > 40 && got[n].trianglesWith > got[n].trianglesWithout), got);
   }
 } catch (e) { check("went to the end", false, e.message); }
 finally { await browser.close(); }

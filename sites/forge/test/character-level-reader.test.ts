@@ -105,3 +105,8 @@ it("doesn't let an older page into a world that holds characters by now", async 
   await e.ask(OLD); expect(e.said.at(-1)).toMatch(/needs to reload first\.$/);
   await e.ask(READS); expect(e.said.at(-1)).toMatch(/^Approved/);
 });
+it("says the same to a page that asks from another world because it can't open this one", async () => {
+  const e = await hosting(park()), other = "ab".repeat(e.start.length / 2);
+  await e.ask(OLD, other); expect(e.said.at(-1)).toMatch(/needs to reload first\.$/);
+  await e.ask(READS, other); expect(e.said.at(-1)).toMatch(/^Different world revision/);
+});
