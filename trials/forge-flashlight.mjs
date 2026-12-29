@@ -152,7 +152,7 @@ async function run(name, browser) {
     await page.waitForTimeout(4000);
     await hand("hold"); await hand("aim", 0);
     await page.waitForFunction(() => window.__hand.ready(), undefined, { timeout: 40_000 });
-    const off = await shot("off");
+    await shot("off");
     // The longest picture depends on what else the computer does, and taking a picture of the page holds it up too. So the same time
     // without a press is measured first, and what must never happen, a program made at the press, is counted.
     const longest = async (press) => {
@@ -171,6 +171,10 @@ async function run(name, browser) {
     for (const turn of [0, 10]) {
       await hand("aim", turn); await page.waitForTimeout(250);
       const places = await hand("places"), on = await shot("on-" + turn);
+      // The room's own light goes on settling for a while, so what is compared are two pictures right after each other.
+      await hand("on", false); await page.waitForTimeout(150);
+      const off = await shot("off-" + turn);
+      await hand("on", true); await page.waitForTimeout(150);
       if (places.some((p) => !p)) { check(false, `${name}: there is no wall behind the post`); break; }
       for (let eye = 0; eye < (headset ? 2 : 1); eye++) {
         const points = (list) => list.map((p) => { const [x, y] = p.seen[eye]; return headset ? [(x + eye) / 2, y] : [x, y]; });

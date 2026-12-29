@@ -150,15 +150,30 @@ it("has the depths of each kind of thing drawn beforehand, with the lights as th
   expect([sunDrawn, seen]).toEqual([0, 0]);
 });
 
-it("uses every program once before it is ready, one in a picture: a driver finishes it only then", () => {
-  const w = world(), used: { program: unknown; picture: number }[] = [];
+it("draws with every program before it is ready, and again in a later picture: a browser ends its work on one only then", () => {
+  const w = world(), drawn = new Map<unknown, number[]>(), marks: unknown[] = [];
   let picture = 0;
-  const own = [w.floor, w.head].map((m) => (w.known.get(m.material) as { currentProgram: { program?: object } }).currentProgram);
-  for (const p of own) p.program = {};
-  (w.renderer as unknown as { state: object }).state = { useProgram: (program: unknown) => void used.push({ program, picture }) };
+  Object.assign(w.renderer, {
+    setRenderTarget: (t: unknown) => void marks.push(t),
+    render(stage: THREE.Scene) {
+      for (const o of stage.children) {
+        const m = o as THREE.Mesh;
+        // Where it covers nothing, whatever its program makes of it, and with the light as it will be.
+        if (!m.isMesh || m.matrixWorld.elements.some(Boolean)) continue;
+        expect([w.shadowMap.autoUpdate, w.shadowMap.needsUpdate, stage.background, w.spots(stage).length]).toEqual([false, false, null, 1]);
+        drawn.set(m.material, [...(drawn.get(m.material) ?? []), picture]);
+      }
+    },
+  });
   w.lamps.hold("", lampOn().model);
   for (; !w.light.ready && picture < 60; picture++) w.frame();
   expect(w.light.ready).toBe(true);
-  expect(new Set(used.map((u) => u.program))).toEqual(new Set(own.map((p) => p.program)));
-  expect(new Set(used.map((u) => u.picture)).size).toBe(used.length);
+  for (const { material } of [w.floor, w.head]) {
+    const at = drawn.get(material)!;
+    expect(at).toHaveLength(2);
+    expect(at[1]).toBeGreaterThan(at[0]!);
+  }
+  // The picture that was being drawn has its target back, and the world its things where they were.
+  expect(marks.at(-1)).toBe(null);
+  expect([w.shadowMap.autoUpdate, w.floor.matrixWorld.elements[15]]).toEqual([true, 1]);
 });

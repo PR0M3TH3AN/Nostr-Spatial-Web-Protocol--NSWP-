@@ -8,7 +8,7 @@
  */
 import * as THREE from "three";
 
-type Program = { isReady?: () => boolean; getUniforms?: () => unknown; program?: WebGLProgram };
+type Program = { isReady?: () => boolean; getUniforms?: () => unknown };
 type Drawn = THREE.Mesh & { isInstancedMesh?: boolean; instanceColor?: unknown; isSkinnedMesh?: boolean };
 
 const quiet = (): void => {};
@@ -129,6 +129,46 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       renderer.setRenderTarget(target, face, level);
     }
   };
+  const nowhere = new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  let spot: THREE.WebGLRenderTarget | null = null;
+  /**
+   * Draws things with the programs they will have, where they cover nothing and nobody looks. A browser that hasn't seen a program
+   * before ends its work on it (3 to 9 ms on a laptop) when it is used again after its first drawing, not when it is made. Left to
+   * itself that is the first lit picture, for all of them. No clock of the page sees it: it happens in the graphics process.
+   */
+  const touch = (renderer: THREE.WebGLRenderer, meshes: Drawn[]): void => {
+    const { xr, shadowMap } = renderer;
+    const kept = [xr.enabled, shadowMap.autoUpdate, shadowMap.needsUpdate] as const;
+    const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
+    if (!spot) {
+      spot = new THREE.WebGLRenderTarget(1, 1);
+      // three picks a program by where its colors go too. This makes it take the one for the screen, or for the headset.
+      (spot as THREE.WebGLRenderTarget & { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
+    }
+    spot.texture.colorSpace = target ? target.texture.colorSpace : renderer.outputColorSpace;
+    const none = { value: quiet };
+    const things = meshes.map((mesh) => Object.create(mesh, {
+      children: { value: [] }, visible: { value: true }, frustumCulled: { value: false }, matrixWorld: { value: nowhere },
+      modelViewMatrix: { value: new THREE.Matrix4() }, normalMatrix: { value: new THREE.Matrix3() }, onBeforeRender: none, onAfterRender: none,
+      ...(mesh.isInstancedMesh && { count: { value: Math.min(1, (mesh as unknown as THREE.InstancedMesh).instanceMatrix.count) } }),
+    }) as THREE.Mesh);
+    const eye = new THREE.PerspectiveCamera();
+    eye.layers.enableAll();
+    xr.enabled = shadowMap.autoUpdate = shadowMap.needsUpdate = false;
+    try {
+      renderer.setRenderTarget(spot);
+      stage.children = [...things, ...shining()];
+      const { environment, environmentIntensity, environmentRotation, fog } = scene;
+      Object.assign(stage, { environment, environmentIntensity, fog });
+      stage.environmentRotation.copy(environmentRotation);
+      renderer.render(stage, eye);
+    } finally {
+      stage.children = [];
+      stage.environment = stage.fog = null;
+      [xr.enabled, shadowMap.autoUpdate, shadowMap.needsUpdate] = kept;
+      renderer.setRenderTarget(target, face, level);
+    }
+  };
   const programOf = (renderer: THREE.WebGLRenderer, m: THREE.Material) => (renderer.properties.get(m) as { currentProgram?: Program }).currentProgram;
 
   function* making(renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind): Generator<void, void> {
@@ -164,7 +204,7 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
         yield;
       }
     }
-    const programs = new Set<Program>();
+    const programs = new Map<Program, Drawn>();
     // Many materials share a program. One that finds its own made already costs next to nothing, and doesn't wait for a picture.
     const count = (): number | undefined => (renderer.info as THREE.WebGLRenderer["info"] | undefined)?.programs?.length;
     let from = performance.now();
@@ -180,26 +220,29 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
         const program = programOf(renderer, material);
         if (!program) continue;
         made.add(program);
-        programs.add(program);
+        programs.set(program, mesh);
       }
       for (const program of own) if (program) made.add(program);
       if (had !== undefined && count() === had && performance.now() - from < SHARE_MS) continue;
       yield;
       from = performance.now();
     }
-    for (const program of programs) {
-      while (program.isReady?.() === false) {
-        yield;
-        from = performance.now();
-      }
+    const draw = (...meshes: Drawn[]): void => lit(kind, () => {
+      try { touch(renderer, meshes); } catch { /* as above */ }
+    });
+    let last: Drawn | null = null;
+    for (const [program, mesh] of programs) {
+      while (program.isReady?.() === false) yield;
       // three's first look at a finished program takes a moment too.
       try { program.getUniforms?.(); } catch { /* as above */ }
-      // And the driver ends its own work on one only when it is first used: up to 14 ms each on a laptop, all of them in the first lit
-      // picture otherwise. That happens in the graphics process, where no clock of the page sees it, so each has a picture to itself.
-      // Through three's own state, which then knows that the next thing it draws needs its program back.
-      if (program.program) (renderer.state as THREE.WebGLState | undefined)?.useProgram(program.program);
+      // The one before a second time: other programs were in use since.
+      if (last) draw(last, mesh); else draw(mesh);
+      last = mesh;
       yield;
-      from = performance.now();
+    }
+    if (last) {
+      draw(last);
+      yield;
     }
     done.add(kind);
     // What comes into the scene later gets its own soon after.
@@ -220,6 +263,7 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     dispose() {
       work = null;
       blank?.dispose();
+      spot?.dispose();
       for (const d of doubles.values()) d.shadow.dispose();
       doubles.clear();
     },
