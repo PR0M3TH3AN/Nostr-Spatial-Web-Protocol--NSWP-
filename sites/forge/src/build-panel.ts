@@ -1,3 +1,4 @@
+import { buildEnabled,buildMode } from "./build-mode.js";
 import { shapeGuide } from "./shape-guide.js";
 import type { Forge } from "./forge.js";
 import { roomFittings, faceCuts, wallMaterials } from "./new-kinds.js";
@@ -6,6 +7,8 @@ import { drawPlan, roomPlan } from "./room-plan.js";
 import { sockets } from "./voxel/joints.js";
 
 export const buildStyle = `
+ main button:is([data-id^=fg-decal-card-],[data-id^=fg-room-card-]){display:inline-flex;flex-direction:column;gap:2px;width:31%;margin:2px 1%;padding:4px;font-size:12px;align-items:center;justify-content:center}
+ main button:is([data-id^=fg-decal-card-],[data-id^=fg-room-card-]) canvas{width:46px;height:46px;margin:0}
  :host([data-build]){left:max(156px,12vw);right:16px;top:auto;bottom:50px;width:auto;max-height:42dvh;border-radius:16px}
  :host([data-build][data-storey]){left:auto;right:12px;top:100px;bottom:54px;width:min(30vw,360px);max-height:none}
  :host([data-build]) header{padding:5px 12px}
@@ -95,6 +98,12 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
       else if(!same || page!=="Openings")page = wallMaterials.open && (focus === "Surfaces" || b.materialTarget || b.wallTarget) ? "Materials" : side ? undefined : "Room";
       hit = b.materialTarget;
     }
+    if(buildEnabled&&b.building){
+      const s=buildMode(f);
+      if(!s.request && s.part==="Face" && hit && (s.page==="Draw & pull"||s.page==="Openings"))page=s.page;
+      if(s.request){page=s.request; s.request=undefined;resetScroll=true;}
+      s.page=page==="Pieces"?undefined:page;
+    }
     if (!side) { heading.textContent = "Build"; page ??= "Room"; }
     folds = [];
     const tabs = document.createElement("div");
@@ -112,7 +121,7 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
         button.setAttribute("aria-expanded", String(page === name));
         folds.push(button);
       } else button.setAttribute("aria-pressed", String(page === name));
-      button.onclick = () => { b.fitOpening=undefined; if(side&&page===name){b.penFace.cancel();page=undefined;render();f.refreshActions();return;} if(name==="Pieces")b.clearRoomFocus();else if(name!=="Draw & pull")b.penFace.cancel(); page = name; if(!side)main.scrollTop = 0; render(); f.refreshActions(); };
+      button.onclick = () => { if(buildEnabled&&b.building)buildMode(f).page=undefined; b.fitOpening=undefined; if(side&&page===name){b.penFace.cancel();page=undefined;render();f.refreshActions();return;} if(name==="Pieces")b.clearRoomFocus();else if(name!=="Draw & pull")b.penFace.cancel(); page = name; if(!side)main.scrollTop = 0; render(); f.refreshActions(); };
       tabs.append(button);
     }
     if (side) return;
@@ -233,6 +242,11 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     grid(left,flats,"build-two");grid(left,sides,"build-three");
     middle.append(...named(/^fg-skin-own$/));
     grid(middle,named(/^fg-skin-look-/));
+    const stay=named(/^fg-skin-stay-/);
+    if(stay.length){
+      const title=document.createElement("strong");title.textContent="Pattern";title.style.margin="6px 0 2px";middle.append(title);
+      grid(middle,stay,"build-two");
+    }
     grid(middle,named(/^fg-room-wall-(window|passage|pair)$/),"build-three");
     grid(middle,named(/^fg-room-wall-existing-/),"build-three");
     for(const key of ["width","height"]){

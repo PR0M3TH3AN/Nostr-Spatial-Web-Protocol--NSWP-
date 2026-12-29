@@ -2,6 +2,7 @@
 // The buttons may cover nothing and be covered by nothing, a held one follows the pointer off the button, and a wheel zooms as ever.
 // node --import tsx trials/forge-touchpad.mjs [small] [large]     (after building Forge; without a word both sizes)
 // DIST=<folder> another build, SHOTS=<folder> pictures. About a minute and a half. Sealed.
+import { goTo, pressTool, reveal } from "./forge-tools.mjs";
 import { bad, browser, check, errors, open, pose, shaders, turned, off, until } from "./forge-touchpad-page.mjs";
 
 const parts = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -54,17 +55,19 @@ try {
     await page.locator("[data-tool=Fit]").first().click(); await d.settled();
     await d.ev(() => { const f = window.__forge.it(); f.blockout.tool = "select"; f.blockout.pick = { light: false, index: 3 }; f.blockout.highlight(); f.kit.controls.add(); }); await d.settled();
     await free("a room chosen"); await d.pic(size + "-build-chosen");
-    await page.locator("[data-tool=Wall]").first().click(); await d.settled();
+    const dock = page.getByLabel("Forge workspace", { exact: true });
+    await pressTool(dock, "Wall"); await d.settled();
     await free("Wall in hand"); await d.pic(size + "-build-wall");
-    await page.locator("[data-tool=Raise]").first().click(); await d.settled();
+    await pressTool(dock, "Raise"); await d.settled();
     await free("Raise in hand"); await d.pic(size + "-raise");
     // Every tool of the menu, each with its panel.
     for (const name of ["Room", "Floor", "Path", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap", "Surfaces", "Materials", "Sky", "Settings"]) {
-      const at = page.locator(`[data-tool="${name}"]`).first();
+      const inHand = await reveal(dock, name), at = page.locator(`[data-tool="${name}"]:visible, .bm.rack [data-build="${name}"]:visible`).first();
       // Finish and Scene are folded shut on a low screen.
       if (!await at.isVisible()) for (const head of ["Finish", "Scene"]) { const h = page.getByRole("button", { name: new RegExp("^" + head) }).first(); if (!await at.isVisible() && await h.isVisible()) { await h.click(); await page.waitForTimeout(200); } }
       if (!await at.isVisible()) { console.log("     not in the menu at this size: " + name); continue; }
-      await at.click(); await d.settled();
+      if (!inHand) await at.click();
+      await d.settled();
       // The library and the material editor cover the whole view: then there is nothing to move, and no buttons either.
       if (await d.ev(() => document.elementFromPoint(innerWidth * .6, innerHeight * .5)?.tagName !== "CANVAS")) check(size + ", " + name + " covers the view: no buttons", !await b("turn").isVisible()); else await free(name);
       if (["Water", "Nature", "Heightmap", "Plant", "Materials", "Sky", "Settings"].includes(name)) await d.pic(size + "-" + name.toLowerCase());
@@ -75,7 +78,7 @@ try {
     await free("an agent at work"); await d.pic(size + "-agent");
     await d.ev(() => { window.__forge.it().guest = undefined; }); await page.waitForTimeout(300);
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Studio", exact: true }).first().click(); await page.locator('aside[aria-label="Studio"] .shelf').waitFor(); await page.waitForTimeout(700);
+    await goTo(page, "Studio"); await page.locator('aside[aria-label="Studio"] .shelf').waitFor(); await page.waitForTimeout(700);
     await free("Studio"); await d.pic(size + "-studio");
     const bench = () => d.ev(() => { const { yaw, pitch, zoom, offset } = window.__forge.it().bench; return { yaw, pitch, zoom, x: offset.x }; });
     was = await bench(); const r = await b("turn").boundingBox(); await page.mouse.move(r.x + 18, r.y + 18); await page.mouse.down(); await page.mouse.move(r.x - 82, r.y + 58, { steps: 5 }); await page.mouse.up();

@@ -121,7 +121,7 @@ async function visit(device, account, browser) {
     check(name("nothing built: a new world, and no state"), JSON.stringify([(await said())?.name, (await said())?.line]) === '["New world",""]', await said());
     if (!account) await picture("0-nothing-built");
     if (device === "desk" && !account) {
-      await dock.getByRole("button", { name: "Room", exact: true }).click(); await page.waitForTimeout(250);
+      await pressTool(dock, "Room"); await page.waitForTimeout(250);
       await page.mouse.move(560, 380); await page.mouse.down(); await page.mouse.move(660, 460, { steps: 6 }); await page.waitForTimeout(100); await page.mouse.up();
     } else await build(1);
     if (!account) {

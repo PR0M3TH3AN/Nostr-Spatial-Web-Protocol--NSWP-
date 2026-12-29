@@ -2,6 +2,7 @@
 // Nothing may be drawn, placed or moved on the way, whatever tool is in hand, and a mouse has to do exactly what it did in an older Forge.
 // node --import tsx trials/forge-touchpad-long.mjs [reach] [tools] [edges] [mouse]     (after building Forge; mouse wants OLDER=<folder of an older build>)
 // DIST=<folder> another build, SHOTS=<folder> pictures. Each part takes about a minute. Sealed.
+import { goTo, reveal } from "./forge-tools.mjs";
 import { browser, check, errors, open, pose, shaders, turned, off, until, bad } from "./forge-touchpad-page.mjs";
 
 const parts = process.argv.slice(2), wanted = (p) => !parts.length || parts.includes(p), OLDER = process.env.OLDER;
@@ -110,8 +111,9 @@ try {
     const d = await open("/near.json", { size }), { page } = d, b = (k) => page.locator(`[data-steer=${k}]`);
     for (const tool of ["Raise", "Dig", "Smooth", "Erode", "Paint", "Wall", "Room", "Floor", "Path", "Water", "Nature", "Select"]) {
       await d.from([-5, 4.04, 7], .4, .9, 30);
-      const at = page.locator(`[data-tool="${tool}"]`).first(); if (!await at.isVisible()) { console.log("     not in the menu: " + tool); continue; }
-      await at.click(); await d.settled();
+      const inHand = await reveal(page.getByLabel("Forge workspace", { exact: true }), tool), at = page.locator(`[data-tool="${tool}"]:visible, .bm.rack [data-build="${tool}"]:visible`).first(); if (!inHand && !await at.isVisible()) { console.log("     not in the menu: " + tool); continue; }
+      if (!inHand) await at.click();
+      await d.settled();
       if (tool === "Select") { await d.ev(() => { const f = window.__forge.it(); f.blockout.tool = "select"; f.blockout.pick = { light: false, index: 3 }; f.blockout.highlight(); f.kit.controls.add(); }); await d.settled(); }
       const before = await kept(d), start = await pose(d); await page.mouse.move(X, Y);
       await slide(d, 60, 30); await slide(d, 0, -20, { ctrl: true });
@@ -208,7 +210,7 @@ try {
       await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
       for (let i = 0; i < 14; i++) await wheel(100); await note("all the way out");
       await d.settled(); await page.mouse.move(X, Y + 200); shots.push(await page.screenshot({ path: `${process.env.SHOTS ?? ".shots"}/touch-mouse-${name}-2.png` }));
-      await page.getByRole("button", { name: "Studio", exact: true }).first().click(); await page.locator('aside[aria-label="Studio"] .shelf').waitFor(); await page.waitForTimeout(700);
+      await goTo(page, "Studio"); await page.locator('aside[aria-label="Studio"] .shelf').waitFor(); await page.waitForTimeout(700);
       const bench = async (step) => out.push([step, ...await d.ev(() => { const { yaw, pitch, zoom, offset } = window.__forge.it().bench; return [yaw, pitch, zoom, ...offset.toArray()]; })]);
       await page.mouse.move(X, Y); await wheel(-100); await wheel(-100); await wheel(100); await bench("Studio, wheel"); await drag(page, [X - 250, Y - 150], [X - 150, Y - 120]); await bench("Studio, drag"); await drag(page, [X, Y], [X + 60, Y + 30], { button: "right" }); await bench("Studio, right drag"); await drag(page, [X, Y], [X + 60, Y + 30], { button: "middle" }); await bench("Studio, middle drag");
       runs.push({ out, shots }); if (name === "older") {

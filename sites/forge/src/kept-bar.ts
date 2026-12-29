@@ -280,7 +280,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
       const it = keeping();
       if (!told.hidden && now - toldAt > TOLD_MS) told.hidden = true;
       // The card never opens by itself: the name in the bar says where the world is. What has to be said or asked is told once.
-      if (busy || (!flat && !spoken) || !it?.untold()) { still = 0; return; }
+      if (busy || (!flat && !spoken) || (flat && !card.hidden) || !it?.untold()) { still = 0; return; }
       still ||= now;
       if (now - still < PAUSE_MS) return;
       still = 0;
