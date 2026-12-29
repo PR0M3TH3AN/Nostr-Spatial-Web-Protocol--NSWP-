@@ -105,6 +105,8 @@ async function context(worn = headset) {
   // Named as a Quest's own browser is: a place may open with less there.
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: "block", ...(worn && { userAgent: QUEST }) });
   if (worn) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
+  // The most a headset can have: "Reflections in water" switched on.
+  await ctx.addInitScript(() => { if (window === top) localStorage.setItem("forge.waterReflectionsVR", "1"); });
   await ctx.addInitScript(watch, { limits: LIMITS, refuse: !!process.env.REFUSE });
   await ctx.route("**/*", route => {
     const url = new URL(route.request().url());
