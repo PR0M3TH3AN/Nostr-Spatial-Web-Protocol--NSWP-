@@ -3,7 +3,7 @@ import { followLandscape } from "../src/landscape-follow.js";
 import { generateLandscape } from "../src/landscape-generation.js";
 import { prepareCover } from "../src/region-cover.js";
 import { identityCurve,type ElevationCurve,type ElevationRegion } from "../src/voxel/elevation-curve.js";
-import { adjustedStudio,fieldReader,sculptedBasin } from "../src/voxel/field.js";
+import { adjustedStudio,fieldReader,hillsHeight,sculptedBasin } from "../src/voxel/field.js";
 import { normalize,recipeText,type Recipe } from "../src/voxel/recipe.js";
 import type { Mark } from "../src/voxel/studio.js";
 import { highWater } from "../src/new-kinds.js";
@@ -37,6 +37,27 @@ it("changes generated river levels without redrawing paths, reversing falls or d
     expect(recipeText(original)).toBe(saved);
   }
 },15000);
+
+// Traced again with water allowed at any height, its rivers come out longer: they weren't known as its own, and stayed where they were as the ground rose.
+it("follows the ground in a world made while no water lay above 24 m, and goes back to its bytes on reset",()=>{
+  for(const [kind,size] of [["moor",640],["fold",640],["fold",320],["fold",64]] as const){
+    highWater.open=false;
+    const original=generateLandscape(73,size,kind,100,60,options), saved=recipeText(original);
+    highWater.open=true;
+    const before=original.studio!.marks!;
+    const tall={...identityCurve(),scale:160,terraces:5}, raised=grade(original,tall);
+    const base=normalize({...raised,edits:[]});
+    let up=0;
+    for(const [i,m] of raised.studio!.marks!.entries()){
+      expect(m.followBank).toBeGreaterThan(0);
+      const [x,z,y]=m.points[0];
+      expect(y).toBe(Math.max(raised.studio!.sea??-127000,hillsHeight(base,x,z)-m.followBank!));
+      up=Math.max(up,y-before[i].points[0][2]);
+    }
+    if(size===640)expect(up).toBeGreaterThan(5000);
+    expect(recipeText(grade(normalize(JSON.parse(recipeText(raised)))))).toBe(saved);
+  }
+},30000);
 
 it("keeps a curved world's hand edits and deleted trunk through local grading and sea changes",()=>{
   const source=generateLandscape(73,640,"moor",100,60,{...options,curve:flat});
