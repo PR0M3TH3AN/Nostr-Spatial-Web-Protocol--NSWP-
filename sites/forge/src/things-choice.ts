@@ -4,7 +4,7 @@ import { HEADSET_BROWSERS } from "@nswp/core";
 import type { FineWalls } from "./surface-detail.js";
 
 const KEY = "forge:fine-things";
-type Things = Pick<FineWalls, "things" | "thingsHeld">;
+type Things = Pick<FineWalls, "things" | "thingsHeld"> & Partial<Pick<FineWalls, "thingsLean">>;
 /** Whether a fresh page has it. */
 export const thingsOpen = (agent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "") => !HEADSET_BROWSERS.test(agent);
 function chosen() {
@@ -14,6 +14,7 @@ export function openThings(fine: Things) {
   const was = chosen();
   fine.things = was ?? thingsOpen();
   fine.thingsHeld = !!was;
+  fine.thingsLean = !thingsOpen();
 }
 export function chooseThings(fine: Things, on: boolean) {
   fine.things = fine.thingsHeld = on;
