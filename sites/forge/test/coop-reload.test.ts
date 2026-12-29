@@ -51,7 +51,7 @@ async function hosting(...builders: [string, number[] | undefined][]) {
 }
 
 it("says which new formats this page reads", () => {
-  expect(READS).toEqual([47, 48, 49]);
+  expect(READS).toEqual([47, 48, 49, 50]);
 });
 
 it("says that everyone needs to reload before the first pond high up, and puts nothing into a world somebody can't read", async () => {

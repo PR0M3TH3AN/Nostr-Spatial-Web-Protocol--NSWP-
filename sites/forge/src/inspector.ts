@@ -284,6 +284,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     heading.textContent =
       f.panel === "comments" && f.pen.reviews.open ? "Private reviews" :
       f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
+    if(f.panel==="entities"&&f.cast?.active)heading.textContent="Characters";
     const compact = plants || wide.matches && contextual;
     brand.textContent = compact ? "TOOL" : "FORGE";
     const current = f.blockout.tool ?? (f.mode === "add" ? "Raise" : f.mode);
@@ -332,6 +333,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       const id = item.id;
       if (made && !(id.startsWith("fg-tab-") || build.side && (build.page !== "Room" || /^fg-(room-|join-|turn$|cutaway$)/.test(id)))) continue;
       if(id==="fg-plant-open"||plants&&!/^fg-(plant-|range-plant|size-terrain)/.test(id))continue;
+      if(f.panel==="entities"&&f.cast?.active&&!id.startsWith("fg-cast-"))continue;
       if(current==="effect"&&f.panel==="entities"&&!id.startsWith("fg-fx"))continue;
       if(!build.show(id) || (!build.active && focus && !palettes[focus].test(id)))continue;
       if(compact&&f.panel==="terrain"&&(current==="plant"||current==="land")&&!/^fg-(plant-|size-terrain|range-plant)/.test(id))continue;
@@ -354,7 +356,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
       if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
       if (compact && !focus && f.panel === "lighting" && palettes.Sky.test(id)) continue;
-      const title = id.startsWith("fg-skin-") ? "" : focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : !compact ? "" :
+      const title = id.startsWith("fg-cast-pick-") ? "In this level" : id.startsWith("fg-cast-")||id.startsWith("fg-skin-") ? "" : focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : !compact ? "" :
         /^fg-(angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-room-wall-/.test(id) ? "Walls & openings" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
@@ -523,11 +525,12 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         if (riverChoice(row.id)) b.style.cssText="display:inline-block;width:31%;padding:5px 1px;text-align:center;margin:2px 1%;font-size:12px";
         if(row.id.startsWith("fg-day-preset-"))b.style.cssText="display:inline-block;width:24%;margin:2px .5%;padding:5px 1px;text-align:center;font-size:12px";
         if(/^fg-day-(weather|orbit-body)-/.test(row.id))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%";
+        if(row.id.startsWith("fg-cast-character-"))b.style.cssText="display:inline-flex;vertical-align:top;align-items:center;justify-content:center;flex-direction:column;width:31%;margin:3px 1%;min-height:104px;padding:4px;gap:4px;font-size:12px;white-space:normal";
         if(row.id.startsWith("fg-mat-type-"))b.style.cssText="display:inline-flex;align-items:center;flex-direction:column;width:48%;margin:2px 1%;padding:4px;gap:2px;";
         if (row.kind === "tile" && row.picture) {
           const pic = row.picture();
           if (pic) {
-            if(plants&&pic instanceof HTMLCanvasElement){
+            if((plants||row.id.startsWith("fg-cast-character-"))&&pic instanceof HTMLCanvasElement){
               b.title=row.detail??"";
               b.append(pic);
             }else{

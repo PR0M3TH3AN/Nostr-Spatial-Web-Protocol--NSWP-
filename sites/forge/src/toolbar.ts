@@ -504,6 +504,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     sheet.open();
   },()=>f.blockout.tool==="zone");
   volume.title="Invisible boundaries, audio, triggers and level doors";
+  if(f.cast?.writable)button("Characters",()=>{f.cast?.open();sheet.open(true);},()=>!!f.cast?.active);
   const entities = button("Entities",
     ()=>{f.panel="entities"; c.run("fg-spawn");sheet.open(true);},()=>f.blockout.tool==="spawn");
   entities.title="Spawn, effects, decals, glass and animation";

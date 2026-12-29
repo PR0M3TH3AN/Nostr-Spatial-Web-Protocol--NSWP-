@@ -283,6 +283,7 @@ export class Forge {
       (!this.inXR&&!!this.kit.editorCovered?.()));
   }
   store?: import("./store-panel.js").Store;
+  declare cast?: import("./character-level.js").ChrLevel;
   declare chrUpdate?: (dt: number) => void;
   /** The Studio branch says that its own tools are on the screen: the world's sheet then stays shut in Studio. */
   studioShell=false;
@@ -519,7 +520,7 @@ export class Forge {
     return this.displayed.saved && (r.edits.length > 0 || !!r.studio) || !!shelf && shelf.length > 2;
   }
   get editing() {
-    return !!this.landforms?.rocks.active || this.elevation.paintingRegion || !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
+    return !!this.cast?.active || !!this.landforms?.rocks.active || this.elevation.paintingRegion || !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
   }
   /** A line is drawn on the map with what is chosen. What one press puts down or picks isn't: at the map's edge nobody meant it. */
   private get drawsOnMap() {
@@ -527,13 +528,14 @@ export class Forge {
     return this.view.active && !this.view.landing && !this.elevation.open && !this.placing && !this.pen.enabled && !this.bench?.active &&
       (b.tool ? !b.rockMode && !b.pickingRoad && ["land", "plant", "path", "wall"].includes(b.tool) : this.mode !== "off");
   }
-  rockStep(rocks:(redo:boolean)=>void) {
+  rockStep(rocks:(redo:boolean)=>void) { this.localStep(rocks); }
+  private localStep(local:(redo:boolean)=>void) {
     this.changes.splice(this.cursor);
-    this.changes.push({at:this.strokes,rocks});
+    this.changes.push({at:this.strokes,local});
     if(this.changes.length>128)this.changes.shift();
     this.cursor=this.changes.length;
   }
-  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio; theirs?: RecordStep[] } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;local:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[];visit?:(redo:boolean)=>void} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio; theirs?: RecordStep[]; visit?:(redo:boolean)=>void } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private turning = false;
@@ -2081,6 +2083,7 @@ export class Forge {
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
     if (this.team?.blocked) return (this.refuse("Waiting for co-op to sync."), false);
+    if(this.cast?.active){if(this.ready&&this.cast.begin(at))this.building=hand;return this.building===hand;}
     if(this.placing){
       if(!this.ready)return false;
       try{
@@ -2337,6 +2340,7 @@ export class Forge {
     if(this.treePen?.drawing)return this.treePen.move(at);
     if(this.covers?.painting)return this.covers.move(at);
     if (this.landforms?.rocks.drawing) return this.landforms.rocks.move(at);
+    if(this.cast?.dragging)return this.cast.extend(at);
     if (this.building !== null) return this.blockout.move(at);
     const st = this.stroke;
     if (!st) return;
@@ -2606,6 +2610,7 @@ export class Forge {
   cancel(): void {
     this.handles.cancel();
     this.covers?.cancel();
+    this.cast?.cancel();
     this.treePen?.cancel();
     this.elevation.cancel();
     this.fx.stroke=undefined;
@@ -2632,6 +2637,7 @@ export class Forge {
     if (this.building !== null) {
       this.building = null;
       try {
+        if(this.cast?.dragging){await this.cast.end();this.note();return;}
         if(this.landforms?.rocks.drawing){this.landforms.rocks.end();this.note();return;}
         if(this.treePen?.drawing){await this.treePen.end();this.note();return;}
         if(this.covers?.painting){this.covers.end();this.note();return;}
@@ -2910,7 +2916,8 @@ export class Forge {
       const r=checked(next);
       if(!await this.wholly(r,r.edits,()=>this.recipe()===source))return false;
       this.changes.splice(this.cursor);
-      this.changes.push({at:r.edits.length,from:source.edits.length,whole:true,before:source,after:r});
+      const visit=this.cast?.exchanged(source.studio?.cast,r.studio?.cast);
+      this.changes.push({at:r.edits.length,from:source.edits.length,whole:true,before:source,after:r,visit});
       if(this.changes.length>128)this.changes.shift();
       this.cursor=this.changes.length;
       return true;
@@ -2971,7 +2978,7 @@ export class Forge {
     }
   }
 
-  async change(value: Studio) {
+  async change(value: Studio, visit?:(redo:boolean)=>void) {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
     if (!this.ready) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
@@ -2996,9 +3003,10 @@ export class Forge {
     if (await this.setLayout(value, true)) {
       warn();
       this.changes.splice(this.cursor);
-      this.changes.push({ at: this.strokes, before, after: this.recipe().studio! });
+      this.changes.push({ at: this.strokes, before, after: this.recipe().studio!, visit });
       if (this.changes.length > 128) this.changes.shift();
       this.cursor = this.changes.length;
+      visit?.(true);
     }
   }
   /** Building goes on while somebody tries the world out: crates, lifts and signals stay the ones they began with. */
@@ -3217,6 +3225,7 @@ export class Forge {
   workshopPage(): Page & CloudPreview {
     const b=this.blockout;
     return {
+      cast:this.cast,
       recipe:()=>this.recipe(),
       skyEffect: async (key,on) => { const answer = await previewSkyEffect(this,key,on); this.refreshActions(); return answer; },
       cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },
@@ -3239,7 +3248,13 @@ export class Forge {
         this.published ? "This is somebody's published world." : this.playing && !this.landing ? "The world is being tried out." : !this.ready || this.busyDrawing ? "The person is in the middle of a change." : undefined,
       check:s=>this.landing?.check(s),
       breathe:()=>this.landing&&this.renderer?new Promise(done=>this.breathing.push(done)):undefined,
-      take:async (s,by,beforeSwap)=>{
+      take:async (s,by,beforeSwap,visit)=>{
+        if(visit&&s===this.recipe().studio){
+          const stop=beforeSwap?.();if(stop)return stop;
+          this.localStep(visit);
+          visit(true);
+          return;
+        }
         if(this.landing&&!excavation(this.recipe(),s)){
           this.lands=by;
           const landing=this.landing;
@@ -3253,7 +3268,7 @@ export class Forge {
         const {pick}=b, of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks, at=pick ? of(s).indexOf(of(b.state)[pick.index]) : -1;
         const n=this.refused.n, before=this.recipe();
         this.builds=by;
-        try{await this.change(s);}finally{this.builds=undefined;}
+        try{await this.change(s,visit);}finally{this.builds=undefined;}
         if(this.recipe()!==before){
           this.fx.poseIndex=-1;
           if(pick && at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
@@ -3412,8 +3427,11 @@ export class Forge {
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
       if (this.letting) await this.pending;
-      if("rocks" in edit){if(this.ready){this.cursor--;edit.rocks(false);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepWith(edit,"before")))) this.cursor--;
+      if("local" in edit){if(this.ready){this.cursor--;edit.local(false);this.note();}return;}
+      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepWith(edit,"before")))) {
+        this.cursor--;
+        if("visit" in edit)edit.visit?.(false);
+      }
       return;
     }
     if (this.building !== null) return;
@@ -3437,8 +3455,11 @@ export class Forge {
     const edit = this.changes[this.cursor];
     if (edit && this.requested === ("whole" in edit ? edit.from : edit.at)) {
       if (this.letting) await this.pending;
-      if("rocks" in edit){if(this.ready){this.cursor++;edit.rocks(true);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepWith(edit,"after")))) this.cursor++;
+      if("local" in edit){if(this.ready){this.cursor++;edit.local(true);this.note();}return;}
+      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepWith(edit,"after")))) {
+        this.cursor++;
+        if("visit" in edit)edit.visit?.(true);
+      }
       return;
     }
     if (this.building !== null) return;
@@ -3642,11 +3663,11 @@ export class Forge {
         return false;
       }
     }
-    // Inspector-only changes still hash, save and undo, but leave terrain,
+    // Inspector-only changes and characters still hash, save and undo, but leave terrain,
     // sky, lights, planting and existing Director state intact.
-    const sceneKey = (s:Studio) => JSON.stringify({...s, game:undefined, dive:undefined, ranger:undefined,rules:undefined,models:undefined});
+    const sceneKey = (s:Studio) => JSON.stringify({...s, game:undefined, dive:undefined, ranger:undefined,rules:undefined,models:undefined,cast:undefined});
     const interfaceOnly = kind==="layout" && !keys.length && !!r.studio && !!previous.studio &&
-      (r.studio.models!==previous.studio.models || r.studio.game!==undefined || previous.studio.game!==undefined || r.studio.dive!==previous.studio.dive || r.studio.ranger!==previous.studio.ranger || r.studio.rules!==previous.studio.rules) &&
+      (r.studio.models!==previous.studio.models || r.studio.game!==undefined || previous.studio.game!==undefined || r.studio.dive!==previous.studio.dive || r.studio.ranger!==previous.studio.ranger || r.studio.rules!==previous.studio.rules || r.studio.cast!==previous.studio.cast) &&
       sceneKey(previous.studio)===sceneKey(r.studio);
     // A raised source can change the reach downstream of the brush. Invalidate
     // the previous and new bed together, including on undo and peer edits.
@@ -4568,6 +4589,7 @@ export class Forge {
     }
     const aim = (p: THREE.Vector3 | null) => {
       if(this.landforms?.rocks.active)return this.landforms.rocks.aim(o,d,p);
+      if(this.cast?.active)return this.cast.aim(o,d,this.blockout.aim(o,d,p,true));
       if(this.placing)return this.blockout.aim(o,d,p,true);
       if (this.pen.enabled || this.blockout.tool === "sign") {
         return this.displays.aim(o, d, this.blockout.aim(o, d, p, false));
@@ -4580,7 +4602,7 @@ export class Forge {
     };
     const volume=this.blockout.floorVolume;
     if(volume&&new THREE.Ray(o,d).intersectsBox(volume))return aim(null);
-    if (this.building !== null && !this.landforms?.rocks.drawing && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
+    if (this.building !== null && !this.cast?.active && !this.landforms?.rocks.drawing && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
     // A grid at zero is still available to start the first floor in empty space.
     const far=this.view.active ? box.min.distanceTo(box.max) : AIM_FAR_M;
     const empty = r.studio?.motion?.ground === false;
@@ -5060,7 +5082,8 @@ export class Forge {
     (this.brush.material as THREE.MeshBasicMaterial).color.setHex(this.pen.color);
   }
 
-  setMode(mode: Mode, tool: Tool | null = null, comments = false, oneRock = false) {
+  setMode(mode: Mode, tool: Tool | null = null, comments = false, oneRock = false, characters = false) {
+    if(!characters)this.cast?.close();
     this.blockout.penFace.cancel();
     this.blockout.fitOpening=undefined;
     if(this.covers)this.covers.selected=undefined;
@@ -5111,7 +5134,7 @@ export class Forge {
         : this.kit.controls.means([
             {
               meaning: "fire",
-              says: oneRock ? "One rock" : this.pen.enabled ? "Comment" : tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : mode==="smooth" ? "Smooth" : this.volume ? "Dig" : "Lower ground",
+              says: characters ? "Characters" : oneRock ? "One rock" : this.pen.enabled ? "Comment" : tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : mode==="smooth" ? "Smooth" : this.volume ? "Dig" : "Lower ground",
               things: [this.inputSurface],
             },
           ]);
@@ -5542,10 +5565,10 @@ export class Forge {
         release(e);
         if (this.hand !== "mouse") return;
         e.stopPropagation();
-        const over=this.blockout.penFace.drawing && document.elementFromPoint(e.clientX,e.clientY);
+        const over=(this.blockout.penFace.drawing||this.cast?.dragging) && document.elementFromPoint(e.clientX,e.clientY);
         if (this.kit.editorCovered?.() || (over && over!==this.renderer?.domElement)) this.cancel();
         else {
-          if(this.blockout.penFace.drawing){const at=aim(e);if(at)this.extend(at);}
+          if(this.blockout.penFace.drawing||this.cast?.dragging){const at=aim(e);if(at)this.extend(at);}
           void this.end();
         }
       },
@@ -5685,6 +5708,7 @@ export class Forge {
     return n.lengthSq()?n.normalize():n.copy(this.brushUp);
   }
   private showBrush(at: THREE.Vector3 | null): void {
+    if(this.cast?.active){this.brush.visible=false;this.cast.hover(at);return;}
     if(this.landforms?.rocks.active){this.brush.visible=false;this.landforms.rocks.hover(at);return;}
     this.brush.visible = !!at && (this.editing || this.view.landing) && (this.inXR||!this.blockout.drawing||this.blockout.tool==="land"||this.blockout.plantBrush);
     if (at) {
@@ -5950,9 +5974,9 @@ export class Forge {
         return;
       }
       if (this.hand === i) {
-        if (!held && this.blockout.penFace.drawing && this.kit.editorRayBlocked?.(i)) this.cancel();
+        if (!held && (this.blockout.penFace.drawing||this.cast?.dragging) && this.kit.editorRayBlocked?.(i)) this.cancel();
         else if (!held) {
-          if (at && this.blockout.penFace.drawing) this.extend(at);
+          if (at && (this.blockout.penFace.drawing||this.cast?.dragging)) this.extend(at);
           void this.end();
         }
         else if (at) this.extend(at);

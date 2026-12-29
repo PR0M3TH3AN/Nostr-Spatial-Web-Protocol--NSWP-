@@ -292,6 +292,7 @@ void startWorld({
         stage = "scene";
         shutRows(kit.controls, () => !!forge?.away);
         forge = new Forge(kit, o.recipe, hands);
+        forge.cast=new (await import("./character-level.js")).ChrLevel(kit,forge);
         if (!visiting && new URLSearchParams(location.search).get("landforms") === "1") {
           const { Landforms } = await import("./voxel/mountain-tool.js");
           forge.landforms = new Landforms(forge,()=>kit.controls.add());
@@ -610,6 +611,7 @@ void startWorld({
         if (!visiting) forge.headsetFrame(dt);
         forge.buttonNames(dt);
         forge.follow(kit.head, dt);
+        forge.cast?.update(dt);
         forge.updateDetail(kit.head,dt);
         forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky,forge.busyDrawing);
