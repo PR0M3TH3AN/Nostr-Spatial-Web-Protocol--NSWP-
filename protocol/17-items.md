@@ -565,7 +565,10 @@ flown 2/slows × (1/u₀ − 1/u) metres along the way it was sent, has fallen
 **A reader that doesn't know the word leaves it out** and flies the thing by
 `speed`, `lift` and `spread` beside it, or as its script asks: so an item
 with a bullet says those too. What it hears in a room, `shot:` at 920 m/s,
-it brings down to 40. A reader that knows it takes a speed over 40 only from
+it brings down to 40. So someone on an older kit sees a slow dart where
+others see a bullet: it goes the same way at first, falls sooner and more,
+and may strike something else, or nothing. Whom it reached is still said by
+the one who was struck, by what their own kit flew. A reader that knows it takes a speed over 40 only from
 someone whose item says `bullet`, and never over that item's own.
 
 What is said in a room, on the connection poses use, each once:

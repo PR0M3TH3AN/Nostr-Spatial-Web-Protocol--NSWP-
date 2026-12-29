@@ -2520,6 +2520,8 @@ addBagControls(controls, {
   yourself with `mesh.userData.nswpMadeOf = "wood"` (or `concrete`, `metal`,
   `ground`, `water`, `glass`), on the mesh or anything it stands in, or a
   function of the hit where one mesh is made of several things.
+- A visitor whose world has an older kit sees the same item send a slow dart
+  at 40 m/s. It falls sooner and lands elsewhere than the bullet you see.
 - In a world that says nothing about items, the tab still shows the bag,
   says nothing carried works there, and offers nothing to hold.
 
