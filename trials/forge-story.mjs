@@ -58,9 +58,17 @@ try {
     }
     if (!await page.evaluate(() => window.__nswpTest.controls.run("fg-explore"))) throw Error("no Explore");
     const on = (i) => page.waitForFunction((i) => window.__said.at(-1).index === i && window.__said.at(-1).pictures > 45, i, { polling: 50 });
-    await on(0); await page.screenshot({ path: join(out, way + "-1-seven.png") });
-    await on(1); await page.screenshot({ path: join(out, way + "-2-marlow.png") });
-    await on(2); await page.screenshot({ path: join(out, way + "-3-to-the-player.png") });
+    // To compare: both, then by the head alone, then only the one that is always in view.
+    const only = (head, view) => page.evaluate(([head, view]) => {
+      const w = window.__forge.theForge().story.shown.words;
+      for (const [m, on] of [[w.head, head], [w.ahead, view]]) on ? m.layers.set(0) : m.layers.disableAll();
+      w.box.style.visibility = view ? "" : "hidden";
+      return new Promise((r) => setTimeout(r, 150));
+    }, [head, view]);
+    await on(0); await page.screenshot({ path: join(out, way + "-1-both.png") });
+    await on(1); await only(true, false); await page.screenshot({ path: join(out, way + "-2-by-the-head.png") });
+    await on(2); await only(false, true); await page.screenshot({ path: join(out, way + "-3-in-view.png") });
+    await only(true, true);
     await page.waitForFunction(() => window.__said.some((r) => r.index === 3) && window.__said.at(-1).index === -1);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: join(out, way + "-4-after.png") });
