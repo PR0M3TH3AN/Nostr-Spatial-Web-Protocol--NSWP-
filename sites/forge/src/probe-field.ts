@@ -65,13 +65,10 @@ export function carryOver(old: Field, was: Uint8Array, next: Field, data: Uint8A
   return data;
 }
 
-// Weigh the eight places around a spot by how near they are and whether they see it, and share out what is left. So a wall's far side
+// Comes after air-volume.ts's part. Weigh the eight places around a spot by how near they are and whether they see it, and share out what is left. So a wall's far side
 // says nothing, and no whole cell goes out at once.
 export const probePars = `
-uniform highp sampler3D fgProbes;
 uniform vec4 fgProbeNear,fgProbeFar,fgProbeEye;
-vec4 fgProbeAt(ivec3 p,int slab){return texelFetch(fgProbes,p+ivec3(0,0,slab*${across}),0);}
-vec4 fgProbeSmooth(vec3 uv,int slab){return textureLod(fgProbes,vec3(uv.xy,(uv.z+float(slab))/${2 * slabs}.),0.);}
 vec3 fgProbeWeight(ivec4 b,vec3 delta,vec3 offset){
   int pos=b.x+256*b.y,neg=b.z+256*b.w;
   vec3 v=delta-offset;
@@ -91,8 +88,7 @@ vec4 fgProbeField(vec3 p,vec3 n,vec4 grid,int page,out float share){
   ivec4 first=ivec4(round(fgProbeAt(cell,page*${slabs}+6)*255.));
   vec4 sum=vec4(0.);
   if(first.y>=128){
-    vec3 uv=(vec3(cell)+.5+f)/dims;
-    sum=fgProbeSmooth(uv,side.x)*axes.x+fgProbeSmooth(uv,side.y)*axes.y+fgProbeSmooth(uv,side.z)*axes.z;
+    sum=fgProbeSmooth(g,side.x)*axes.x+fgProbeSmooth(g,side.y)*axes.y+fgProbeSmooth(g,side.z)*axes.z;
     share=1.;
   }else{
     for(int i=0;i<8;i++){

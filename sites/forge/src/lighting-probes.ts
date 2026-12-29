@@ -7,7 +7,8 @@ import { viewCentre } from "./editor-eye.js";
 import { original } from "./catalog.js";
 import { carries } from "./light-programs.js";
 import { spacing, type RGB } from "./probe-grid.js";
-import { across, high, sites, slabs, bytes, byteOf, carryOver, coarse, columnOf, fieldAt, neutral, probeChunk, probePars, siteAt, stepOf, wallSize, type Field, type Light, type ProbeAnswer, type ProbeJob, type Source } from "./probe-field.js";
+import { airPars, type AirVolume } from "./air-volume.js";
+import { across, high, sites, bytes, byteOf, carryOver, coarse, columnOf, fieldAt, neutral, probeChunk, probePars, siteAt, stepOf, wallSize, type Field, type Light, type ProbeAnswer, type ProbeJob, type Source } from "./probe-field.js";
 declare const __lightVersion: string;
 
 const rgb = (t: T.Color, power = 1): RGB => [t.r * power, t.g * power, t.b * power];
@@ -33,13 +34,16 @@ export class LightingProbes {
   here?: boolean;
   /** Whether the walls carry it. They do from the start, so that no program is built twice. */
   get asked() { return this.here !== false; }
-  readonly uniforms = {
-    fgProbes: { value: null as T.Data3DTexture | null },
-    /** The middle of each grid, and its step. */
-    fgProbeNear: { value: new T.Vector4(0, 0, 0, 1) }, fgProbeFar: { value: new T.Vector4(0, 0, 0, coarse) },
-    /** Around where it thins out. w: 0 for off, 1 for on, more for the editor's own views. */
-    fgProbeEye: { value: new T.Vector4(0, 0, 0, 0) },
-  };
+  readonly uniforms: { fgAir: { value: T.Data3DTexture } } & Record<"fgProbeNear" | "fgProbeFar" | "fgProbeEye", { value: T.Vector4 }>;
+  constructor(private readonly air: AirVolume) {
+    this.uniforms = {
+      fgAir: { value: air.map },
+      // The middle of each grid, and its step.
+      fgProbeNear: { value: new T.Vector4(0, 0, 0, 1) }, fgProbeFar: { value: new T.Vector4(0, 0, 0, coarse) },
+      // Around where it thins out. w: 0 for off, 1 for on, more for the editor's own views.
+      fgProbeEye: { value: new T.Vector4(0, 0, 0, 0) },
+    };
+  }
   /** What the last picture was drawn with. The trials ask. */
   drawn = 0;
   private dots?: T.InstancedMesh;
@@ -54,9 +58,12 @@ export class LightingProbes {
   private pending?: Asked;
   private ready?: Asked;
   private goal?: Uint8Array;
+  /** What is in the picture. */
+  private data?: Uint8Array;
   /** What the goal's lobes are now, in finer steps than the picture can tell. */
   private shown = new Float32Array(0);
   private easing = false;
+  private fresh = false;
   private last = 0;
   private count = 0;
   private cursor = 0;
@@ -81,7 +88,7 @@ export class LightingProbes {
     if (!carries(shader, "probes")) return;
     shader.vertexShader = "varying vec3 roomP,fgGridN;\n" + shader.vertexShader.replace(
       "#include <begin_vertex>", "#include <begin_vertex>\nroomP=position+normal*.16;fgGridN=normal;");
-    shader.fragmentShader = probePars + "varying vec3 roomP,fgGridN;\n" + shader.fragmentShader.replace(
+    shader.fragmentShader = airPars + probePars + "varying vec3 roomP,fgGridN;\n" + shader.fragmentShader.replace(
       "#include <aomap_fragment>", "float openness=1.,daylight=1.;" + probeChunk("roomP", "normalize(fgGridN)", "") + "\n#include <aomap_fragment>");
   }
 
@@ -92,8 +99,6 @@ export class LightingProbes {
     this.off();
     this.worker?.terminate();
     this.worker = undefined;
-    this.uniforms.fgProbes.value?.dispose();
-    this.uniforms.fgProbes.value = null;
     if (this.dots) {
       this.dots.removeFromParent();
       this.dots.geometry.dispose();
@@ -101,7 +106,7 @@ export class LightingProbes {
       this.dots.dispose();
       this.dots = undefined;
     }
-    this.ready = this.collect = this.pending = this.goal = this.light = undefined;
+    this.ready = this.collect = this.pending = this.goal = this.data = this.light = undefined;
     this.shown = new Float32Array(0);
     this.sent = this.easing = this.pause = false;
     this.next = this.step = 0;
@@ -142,30 +147,25 @@ export class LightingProbes {
 
   /** The new field begins with what the last one said of the same spots, and goes over from there. */
   private take(done: Asked, goal: Uint8Array) {
-    const { probes: f } = done.job, u = this.uniforms, was = this.ready?.job.probes, texture = u.fgProbes.value;
+    const { probes: f } = done.job, u = this.uniforms, was = this.ready?.job.probes;
     // The sight belongs to where the places are, and is there at once.
     const start = goal.slice();
-    if (texture && was) carryOver(was, texture.image.data as Uint8Array, f, start);
+    if (this.data && was) carryOver(was, this.data, f, start);
     else neutral(start);
     this.shown = Float32Array.from(start);
-    if (texture) { texture.image.data = start; texture.needsUpdate = true; }
-    else {
-      const t = u.fgProbes.value = new T.Data3DTexture(start, across, high, 2 * slabs * across);
-      t.minFilter = t.magFilter = T.LinearFilter;
-      t.needsUpdate = true;
-    }
+    this.data = start;
     this.goal = goal;
-    this.easing = true;
+    this.easing = this.fresh = true;
     this.ready = done;
     u.fgProbeNear.value.set(...f.near, f.pitch);
     u.fgProbeFar.value.set(...f.far, f.pitch * coarse);
     this.guide = "";
   }
-  private ease(ms: number) {
-    const texture = this.uniforms.fgProbes.value, { goal, shown } = this;
-    if (!this.easing || !goal || !texture) return;
-    const part = 1 - Math.exp(-ms / easing), data = texture.image.data as Uint8Array;
-    let left = false, changed = false;
+  private ease(ms: number, renderer?: T.WebGLRenderer) {
+    const { goal, shown, data } = this;
+    if (!this.easing || !goal || !data) return;
+    const part = 1 - Math.exp(-ms / easing);
+    let left = false, changed = this.fresh;
     for (let level = 0; level < 2; level++) for (let k = byteOf(level, 0, 0), end = byteOf(level, 6, 0); k < end; k++) {
       const to = goal[k]!, now = shown[k]!;
       if (now === to) continue;
@@ -175,7 +175,8 @@ export class LightingProbes {
       if (b !== data[k]) { data[k] = b; changed = true; }
     }
     this.easing = left;
-    if (changed) texture.needsUpdate = true;
+    this.fresh = false;
+    if (changed) this.air.probes(data, renderer);
   }
 
   private markers(group: T.Group, mode: string) {
@@ -264,7 +265,7 @@ export class LightingProbes {
     }
   }
 
-  render(p: EditorPreview, b: Blockout, group: T.Group, camera: T.Camera, playing: boolean, studio: boolean, focus?: { x: number; z: number }, meshes = 0) {
+  render(p: EditorPreview, b: Blockout, group: T.Group, camera: T.Camera, playing: boolean, studio: boolean, focus?: { x: number; z: number }, meshes = 0, renderer?: T.WebGLRenderer) {
     if (this.here === false) { if (this.ready || this.worker) this.release(); return; }
     // Another way to look at the world, or none to look at. What was reckoned is kept for when it comes back.
     if (p.mode !== "game" || studio || !group.visible) return this.off();
@@ -299,7 +300,7 @@ export class LightingProbes {
     }
     if (this.collect && !this.pause) this.prepare(b);
     if (!this.ready) { p.lightReadout = "Sampling lighting…"; return; }
-    this.ease(passed);
+    this.ease(passed, renderer);
     this.follow(eye, passed, !this.drawn);
     const { pitch: step } = this.ready.job.probes;
     p.lightReadout = step + " / " + step * coarse + " m · " + this.live + " lit / " + 2 * sites + " · worker " + this.workerMs + " ms" + (this.pause ? " · frozen" : "");
@@ -308,7 +309,7 @@ export class LightingProbes {
   }
 }
 
-export function updateProbes(p: EditorPreview, b: Blockout, group: T.Group, camera: T.Camera, playing: boolean, studio: boolean, focus?: { x: number; z: number }, meshes = 0) {
-  b.coatings.shade.probes.render(p, b, group, camera, playing, studio, focus, meshes);
+export function updateProbes(p: EditorPreview, b: Blockout, group: T.Group, camera: T.Camera, playing: boolean, studio: boolean, focus?: { x: number; z: number }, meshes = 0, renderer?: T.WebGLRenderer) {
+  b.coatings.shade.probes.render(p, b, group, camera, playing, studio, focus, meshes, renderer);
 }
 export type { Field, Source };

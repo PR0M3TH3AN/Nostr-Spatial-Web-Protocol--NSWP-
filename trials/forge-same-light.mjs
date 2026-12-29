@@ -70,11 +70,11 @@ async function visit(name, path, headset, recipe) {
         const n = gl.getProgramParameter(program.program, gl.ACTIVE_UNIFORMS), has = new Set(); for (let i = 0; i < n; i++) has.add(gl.getActiveUniform(program.program, i).name.split(/[[.]/)[0]);
         // A wall or ground reads the shade of rooms and corners. Models and people have a light of their own.
         const fragment = gl.getShaderSource(gl.getAttachedShaders(program.program).find(s => gl.getShaderParameter(s, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER));
-        if (!/uniform highp sampler3D contactMap/.test(fragment) || /fgRoomInverse/.test(gl.getShaderSource(gl.getAttachedShaders(program.program)[0]))) continue;
-        programs++; if (!has.has("fgProbes")) without.add(o.name || m.name || m.type);
+        if (!/uniform highp sampler3D fgAir/.test(fragment) || /fgRoomInverse/.test(gl.getShaderSource(gl.getAttachedShaders(program.program)[0]))) continue;
+        programs++; if (!has.has("fgProbeEye")) without.add(o.name || m.name || m.type);
       } });
       const { light, atmosphere, climate, sun: power, fill, azimuth, elevation, sky } = b.state;
-      return { drawn: p.drawn, failed: p.failures, field: !!p.uniforms.fgProbes.value, programs, without: [...without], casts: sun.castShadow, map: !!sun.shadow.map, enabled: r.shadowMap.enabled, playing: f.playing, studio: { light, atmosphere, climate, sun: power, fill, azimuth, elevation, sky } };
+      return { drawn: p.drawn, failed: p.failures, field: !!p.goal, programs, without: [...without], casts: sun.castShadow, map: !!sun.shadow.map, enabled: r.shadowMap.enabled, playing: f.playing, studio: { light, atmosphere, climate, sun: power, fill, azimuth, elevation, sky } };
     });
     if (now.drawn !== 1 || !now.field) faults.push("no bounced light in the picture" + (now.failed ? ", its worker failed" : ""));
     if (now.without.length) faults.push("walls or ground without it: " + now.without.join(", "));

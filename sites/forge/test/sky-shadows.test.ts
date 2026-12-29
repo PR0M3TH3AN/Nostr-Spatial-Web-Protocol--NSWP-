@@ -182,7 +182,7 @@ it("adds no sampler to the real ground, walls, roofs or later trees and dims sun
   shade.rooms.enabled = true;
   shade.programs.touch();
   const before = materials.map(compile);
-  expect(before.map(s => slots(s.fragmentShader).length)).toEqual([13,12,2,12]);
+  expect(before.map(s => slots(s.fragmentShader).length)).toEqual([12, 11, 2, 11]);
   await b.atmosphere.setCloudShadows(true);
   for (const [i, material] of materials.entries()) {
     const after = compile(material);

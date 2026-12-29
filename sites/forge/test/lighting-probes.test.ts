@@ -6,6 +6,7 @@ import { across, high, sites, bytes, byteOf, carryOver, fieldAt, neutral, siteAt
 import { Wrist } from "../src/wrist.js";
 import type { Forge } from "../src/forge.js";
 import { Group, PerspectiveCamera } from "three";
+import { AirVolume, deep, tall, wide } from "../src/air-volume.js";
 import { LightingProbes } from "../src/lighting-probes.js";
 import type { Blockout } from "../src/blockout.js";
 
@@ -112,7 +113,7 @@ it("is on in play and in the editor without a word, eases every change in, and g
   }
   vi.stubGlobal("Worker", FakeWorker); vi.stubGlobal("document", { baseURI: "https://forge.test/" });
   try {
-    const p = new EditorPreview(), group = new Group(), camera = new PerspectiveCamera(), probes = new LightingProbes(), on = () => probes.uniforms.fgProbeEye.value.w;
+    const p = new EditorPreview(), group = new Group(), camera = new PerspectiveCamera(), probes = new LightingProbes(new AirVolume()), on = () => probes.uniforms.fgProbeEye.value.w;
     const b = { state: {}, terrainRevision: 1, water: { pressure: 0 }, coatings: { shade: { contacts: { sources: [] } } }, soil: vi.fn(() => 0) };
     const render = (n = 20, playing = false, meshes = 1) => { for (let i = 0; i < n; i++) { time += 20; probes.render(p, b as unknown as Blockout, group, camera, playing, false, undefined, meshes); probes.end(); } };
     expect([p.lighting, probes.asked]).toEqual(["off", true]);
@@ -130,7 +131,7 @@ it("is on in play and in the editor without a word, eases every change in, and g
     // Neutral light shows none of it, and it is there again right after.
     p.choose("neutral"); render(1); expect(on()).toBe(0); p.choose("game"); render(1); expect(on()).toBe(1);
     p.choose("game", "validity"); render(1); expect(on()).toBe(1); expect(probes.end()).toBeUndefined(); expect(group.getObjectByName("forge-light-probes")).toBeDefined(); p.choose("game");
-    probes.here = false; render(1); expect([on(), probes.asked, probes.uniforms.fgProbes.value, workers[0]!.terminate.mock.calls.length]).toEqual([0, false, null, 1]);
+    probes.here = false; render(1); expect([on(), probes.asked, workers[0]!.terminate.mock.calls.length]).toEqual([0, false, 1]);
     probes.here = true; render(); expect(workers.length).toBe(2);
   } finally { now.mockRestore(); vi.unstubAllGlobals(); }
 });
@@ -140,9 +141,27 @@ it("tries again after its worker failed", () => {
   const now = vi.spyOn(performance, "now").mockImplementation(() => time), made: { onerror?: () => void }[] = [];
   vi.stubGlobal("Worker", class { constructor() { made.push(this); } onerror?: () => void; postMessage() {} terminate() {} }); vi.stubGlobal("document", { baseURI: "https://forge.test/" });
   try {
-    const probes = new LightingProbes(), b = { state: {}, terrainRevision: 1, coatings: { shade: { contacts: { sources: [] } } }, soil: () => 0 }, group = new Group(), camera = new PerspectiveCamera(), p = new EditorPreview();
+    const probes = new LightingProbes(new AirVolume()), b = { state: {}, terrainRevision: 1, coatings: { shade: { contacts: { sources: [] } } }, soil: () => 0 }, group = new Group(), camera = new PerspectiveCamera(), p = new EditorPreview();
     const render = () => { for (let i = 0; i < 20; i++) probes.render(p, b as unknown as Blockout, group, camera, true, false); };
     render(); expect(made.length).toBe(1); made[0]!.onerror!(); render(); expect(made.length).toBe(1);
     time += 5000; render(); expect(made.length).toBe(2);
   } finally { now.mockRestore(); vi.unstubAllGlobals(); }
+});
+
+it("keeps both fields in one picture, and sends only the corner that changed", () => {
+  const air = new AirVolume(), field = Uint8Array.from({ length: wide * tall * deep }, (_, i) => (i % wide + 3 * Math.floor(i / wide) + 7 * Math.floor(i / (wide * tall))) & 255), copy = vi.fn();
+  const slabs = Uint8Array.from({ length: bytes }, (_, i) => i * 31 & 255), { data, width, height } = air.map.image as { data: Uint8Array; width: number; height: number };
+  air.contacts(field); air.probes(slabs, { copyTextureToTexture: copy });
+  const texel = (x: number, y: number, z: number) => 4 * (x + width * (y + height * z));
+  for (const [x, y, z] of [[0, 0, 0], [5, 9, 31], [127, 63, 32], [40, 20, 64], [3, 3, 127]] as const) {
+    const at = (l: number) => field[x + wide * (y + tall * l)], k = z >> 5;
+    expect(data[texel(x, y, z - 32 * k) + k]).toBe(at(z));
+    // The next layer stands right behind it in the same colour, so that the chip can blend the two.
+    if (z < 127) expect(data[texel(x, y, z - 32 * k + 1) + k]).toBe(at(z + 1));
+  }
+  for (const [level, lobe, i] of [[0, 0, 0], [0, 6, 777], [1, 3, sites - 1]] as const) {
+    const s = 7 * level + lobe, k = byteOf(level, lobe, i), t = texel(i % across + across * (s % 8), Math.floor(i / across) % high + high * (s >> 3), 33 + Math.floor(i / (across * high)));
+    expect(data.slice(t, t + 4)).toEqual(slabs.slice(k, k + 4));
+  }
+  expect(copy.mock.calls[0]![3]).toEqual({ x: 0, y: 0, z: 33 }); expect(copy.mock.calls[0]![0].image).toMatchObject({ width: 128, height: 16, depth: 16 });
 });

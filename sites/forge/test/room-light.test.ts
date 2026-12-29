@@ -273,12 +273,12 @@ it("keeps fixed sampler counts with both shadows and leaves terrain alone",()=>{
   expect(building.fragmentShader).toContain("if(fgRoomCapture)gl_FragColor.a");
   expect(building.fragmentShader).toContain("roomVisible(textureLod(roomCube");
   expect(binding(ground).fragmentShader).not.toContain("fgRoomCapture");
-  expect(names(building.fragmentShader).length+2).toBe(14);
+  expect(names(building.fragmentShader).length+2).toBe(13);
   expect(building.fragmentShader).toContain("fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN)");
   expect(building.fragmentShader).toContain("fgRoomP=2.*roomP-contactP");
   expect(roomSlots).toBe(MAX_LIGHTS);
   expect(binding(ground).fragmentShader).not.toContain("fgRoomDepth");
-  expect(names(binding(ground).fragmentShader).length+2).toBe(14);
+  expect(names(binding(ground).fragmentShader).length+2).toBe(13);
   expect(names(binding(b.roofs.cap.material).fragmentShader).length+2).toBe(4);
 });
 

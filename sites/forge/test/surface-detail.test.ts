@@ -245,11 +245,11 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     // All room textures, including both cubes during a reflection handoff.
     const names=(source:string)=>[...source.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)].flatMap(m=>m[1].split(","));
     expect(names(v).sort()).toEqual(["skinRows","woodField"]);
-    expect(names(f).sort()).toEqual(["contactMap","roomField","fgProbes","roomCube","roomPrior",
+    expect(names(f).sort()).toEqual(["fgAir","roomField","roomCube","roomPrior",
       "fgRoomDepth","fgRoomFlux","fgMaps","coatTable","coatStack","buildingTiles","fineSheet"].sort());
     expect(f).not.toMatch(/forgeTile|coatNoise/);
     const shadows=2; // one directional, one spot
-    expect(names(f).length+shadows).toBe(14);
+    expect(names(f).length+shadows).toBe(13);
     expect(names(v).length+names(f).length+shadows).toBeLessThanOrEqual(16);
     expect(f).toContain("#define FG_FINE_SKIN");
     expect(f).toContain("fineUV *= fineScale");

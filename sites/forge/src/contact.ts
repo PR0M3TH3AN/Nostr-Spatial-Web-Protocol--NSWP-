@@ -1,13 +1,11 @@
 import * as T from "three";
 import type { Site } from "./fx-data.js";
+import { deep as D, tall as H, wide as W, type AirVolume } from "./air-volume.js";
 
 // Bake distance to nearby structural brushes in recipe space. A surface
 // samples a little outside itself, so only a SECOND nearby face should
 // make a tight seam. No per-eye depth buffer, UV unwrap or runtime rays.
 type Shape = { tint: number; p: T.Vector3; half: T.Vector3; cos: number; sin: number };
-const W = 128,
-  H = 64,
-  D = 128;
 const reach = 1.25;
 export class Contacts {
   readonly origin = new T.Vector3();
@@ -18,13 +16,8 @@ export class Contacts {
   get sources(): readonly Shape[] {return this.shapes;}
   private bounds = new T.Box3();
   private field = new Uint8Array(W * H * D);
-  readonly map = new T.Data3DTexture(this.field, W, H, D);
-
-  constructor() {
-    this.map.format = T.RedFormat;
-    this.map.minFilter = this.map.magFilter = T.LinearFilter;
-    this.map.needsUpdate = true;
-  }
+  /** `air`: the picture the walls read it from. A worker has none. */
+  constructor(private readonly air?: AirVolume) {}
   set(strength: number) {
     this.strength = strength;
     this.amount.value = this.shapes.length ? strength : 0;
@@ -55,8 +48,7 @@ export class Contacts {
     this.origin.fromArray(snapshot.origin);
     this.size.fromArray(snapshot.size);
     this.field=snapshot.data;
-    this.map.image.data=this.field;
-    this.map.needsUpdate=true;
+    this.air?.contacts(this.field);
     this.set(this.strength);
   }
   bake(wheels: readonly Site[] = []) {
@@ -130,7 +122,7 @@ export class Contacts {
         this.field[index] = Math.min(255, this.field[index]+Math.round(111*falloff*falloff));
       }
     }
-    this.map.needsUpdate = true;
+    this.air?.contacts(this.field);
     this.set(this.strength);
   }
 }

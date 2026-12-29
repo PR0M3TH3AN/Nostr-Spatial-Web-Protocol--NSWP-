@@ -1,6 +1,7 @@
 import { roomRadiancePars } from "./room-radiance.js";
 import { LightingProbes } from "./lighting-probes.js";
 import { probeChunk, probePars } from "./probe-field.js";
+import { AirVolume, airPars } from "./air-volume.js";
 import {addCanopy,canopyPlaces} from "./canopy-shade.js";
 import { forgeLighting } from "./light-lod.js";
 import { RoomLight, roomLightChunk, roomLightPars, roomShares } from "./room-light.js";
@@ -22,14 +23,15 @@ const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 25
 /** What a closed room keeps of the sky's light by itself, and what it gets while the light that was to fill it is missing. */
 const dark=.041, plainly=.8;
 export class Shade {
-  readonly probes=new LightingProbes();
+  readonly air=new AirVolume();
+  readonly probes=new LightingProbes(this.air);
   readonly rooms = new RoomLight();
   readonly programs = new LightPrograms(()=>({rooms:this.rooms.needed,probes:this.probes.asked,...this.unused(),...(this.things() && {paint:true,metal:true,wood:true,cloth:true})}));
   /** Whether painted and metal things are to show their fine detail (things-choice.ts). */
   things:()=>boolean=()=>false;
   /** What the walls can go without just now. Whoever knows says so (coating-shader.ts). */
   unused:()=>Partial<Record<LightPart,boolean>>=()=>({});
-  readonly contacts = new Contacts();
+  readonly contacts = new Contacts(this.air);
   readonly wood = new WoodShade();
   private side=256;
   private data = new Uint8Array(this.side * this.side * 4);
@@ -170,7 +172,6 @@ export class Shade {
     shader.uniforms.roomField = this.field;
     shader.uniforms.roomShade = { value: this.amount };
     shader.uniforms.roomOn = this.any;
-    shader.uniforms.contactMap = { value: this.contacts.map };
     shader.uniforms.contactOrigin = { value: this.contacts.origin };
     shader.uniforms.contactSize = { value: this.contacts.size };
     shader.uniforms.contactAmount = this.contacts.amount;
@@ -246,8 +247,8 @@ export class Shade {
     if (rooms) lighting = lighting
       .replace("directLight.color *= sunHere;", "directLight.color *= mix(sunHere,1.,fgRoomBeam);")
       .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
-    shader.fragmentShader = (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars : "") +
-      "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec3 roomShade;uniform bool roomOn,roomTall;\n" +
+    shader.fragmentShader = airPars + (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars : "") +
+      "varying vec3 roomP,contactP;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec3 roomShade;uniform bool roomOn,roomTall;\n" +
       (rooms ? roomRadiancePars : "") + shader.fragmentShader
         .replace(
           "#include <lights_fragment_begin>",
@@ -256,7 +257,7 @@ export class Shade {
        if(${active}contactAmount>0.){
          vec3 uvw=(contactP-contactOrigin)/contactSize;
          if(all(greaterThanEqual(uvw,vec3(0.))) && all(lessThanEqual(uvw,vec3(1.)))){
-           float density=texture(contactMap,uvw).r;
+           float density=fgContact(uvw);
            // One wall alone gives .38. A corner keeps over half its light, and the fade is widest far from it, so no band shows.
            openness=1.-contactAmount*.52*clamp((density-.39)*1.6,0.,1.);
          }
