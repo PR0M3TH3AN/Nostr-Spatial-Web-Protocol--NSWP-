@@ -107,7 +107,7 @@ try {
   assert.ok(body.turns.every((t) => t.length === 6 && t[3] === null && t[4] === null && t[5] === 0));
   const stood = (all) => all.slice(all.findIndex((l) => l.startsWith("Timed at ")));
   assert.equal(stood(after).length, 12, "When, ten lines, and what became of them");
-  assert.match(stood(after)[0], /^Timed at .+ \u00b7 Evening atmosphere on$/);
+  assert.match(stood(after)[0], /^Timed at .+ \u00b7 Evening atmosphere on, the cheaper kind$/);
   assert.match(stood(after)[11], /^Done and sent\. BitPulse has it/);
   await enter();
   assert.deepEqual(stood(await rows()), stood(after), "The same lines after the room is entered again");
