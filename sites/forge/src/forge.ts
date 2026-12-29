@@ -156,6 +156,7 @@ const FOOT_SPACING = 0.012;
 const STEP_UP = 1.2;
 // Keep the terrain slope allowance separate from the thickest walkable construction step.
 const SLAB_STEP = 0.501;
+const NO_ROOM = "The ground would push you into what is above you.";
 /** How long a standing visitor takes to settle onto ground an edit changed under them (s): one eased move. */
 const SETTLE_S = 0.3;
 /** Where a floor goes from under them it takes longer: so much more for each metre down (s), and never more than this in all. */
@@ -3129,7 +3130,15 @@ export class Forge {
       // Count alone cannot distinguish two different tips of equal length.
       let from = Math.min(this.strokes, cursor);
       while (from && this.recipe().edits[from-1] !== r.edits[from-1]) from--;
-      if (!(await this.replace(r, history, [], kind, true, () => true, false, from))) return;
+      if (!(await this.replace(r, history, [], kind, true, () => true, false, from))) {
+        const why = this.heldBack;
+        this.heldBack = undefined;
+        if (!why) return;
+        if (why === "again") this.commitQueued ||= commit;
+        // Another press while it waited: a stroke that isn't there yet is let go, whole.
+        else if (commit) this.requested = Math.min(this.requested, this.strokes), this.historyLength = this.displayed.history.length, this.drainHistory = this.displayed.history, this.clearPreviews();
+        continue;
+      }
       // A committed swap clears every preview. Show the stroke still being
       // drawn again, now on the ground that just landed.
       const st = this.stroke;
@@ -3208,6 +3217,13 @@ export class Forge {
     const focus=crossing?crossing.focus:retainGrid?this.focus!:startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" && !remapping ? nextFocus(this.arriving?.x??(this.published?this.kit.head.x:0),this.arriving?.z??(this.published?this.kit.head.z:0))
       : this.detailFocus(this.localEye,this.focus);
     let prepared: PreparedStroke | undefined, frame = this.displayed.frame;
+    // Before any work, and before the grid is read that this work belongs to.
+    if (kind !== "load" && !this.roomOn(r, previous)) {
+      if (strokeFrom === undefined) return this.refuse(NO_ROOM + " Step aside and try again."), false;
+      if (!(await this.stepsAside(r, previous, kind))) return false;
+      this.heldBack = "again";
+      return false;
+    }
     if (strokeFrom !== undefined) {
       try {
         // Only local history traversal has the identical, already checked
@@ -3326,6 +3342,13 @@ export class Forge {
         const overlay=r.edits.filter(e=>e.id>=stream.nextId);
         stream.checkOverlay(overlay);
         if(overlay.length)root=await sha256Hex(canonical([root,overlay]));
+      }
+      // Where they stand now, after all that waiting. From here on it is one picture.
+      if (kind !== "load" && !this.roomOn(r, previous)) {
+        this.dropFinished();
+        if (strokeFrom !== undefined) this.heldBack = "again";
+        else this.refuse(NO_ROOM + " Step aside and try again.");
+        return false;
       }
       if(repaint){
         for(const {key,weights} of answers){
@@ -3719,9 +3742,11 @@ export class Forge {
     if (this.view.active) return;
     const h = this.lastHead;
     if (!h) return;
+    const to = this.footing(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
+    // On the way down to it already: one descent for one change, however long the device takes to write it down.
+    if (to !== null && to < this.groundOffset && [this.settle?.to, this.walkingTarget].some((t) => typeof t === "number" && Math.abs(t - to) < 0.005)) return;
     this.settle = null;
     this.walkingTarget = null;
-    const to = this.footing(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
     if (to === null && this.built && !this.eyeClear(r, h.x, h.y + this.groundOffset, h.z)) {
       this.comeUp(r, h, h.y + this.groundOffset);
       this.group.position.y = -this.groundOffset;
@@ -3739,11 +3764,41 @@ export class Forge {
   /** The top of the ground under the visitor's feet now (m, the recipe's frame), or null in rock: for a trial. */
   groundHere(): number | null {
     const h = this.lastHead;
-    return h ? this.footing(this.recipe(), h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP) : null;
+    return h ? this.footing(this.seenGround, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP) : null;
   }
 
   /** The ground in the scene, from the moment it is drawn until it is written down and `recipe()`. */
   private standsOn?: Recipe;
+  /** The ground that feet and steps go by: the one that is seen. */
+  private get seenGround() { return this.standsOn ?? this.recipe(); }
+
+  /**
+   * Whether they have room where this ground would lift them: no floor, roof or wall in the way from where their feet are to
+   * where their head would be. Ground that stays or goes down always may. A house that is changed itself isn't asked here.
+   */
+  private roomOn(r: Recipe, before: Recipe): boolean {
+    const h = this.lastHead, from = this.groundOffset;
+    // Nothing at all above them, as mostly: then the ground isn't asked.
+    if (!h || !this.built || this.view.active || this.blockout.bodyClear(h.x, from, h.z, r.boundsMm[4] / 1000)) return true;
+    const to = this.footing(r, h.x, h.z, from + h.y, from + SLAB_STEP) ?? (this.eyeClear(r, h.x, from + h.y, h.z) ? null : this.clearAbove(r, h.x, h.z, from + h.y, h.y));
+    if (to === null || to - from < 0.005 || this.blockout.bodyClear(h.x, from, h.z, to - from + h.y)) return true;
+    // Something is in their way already, and it isn't the ground's doing.
+    return !this.blockout.bodyClear(h.x, from, h.z, h.y) || JSON.stringify(r.studio?.blocks ?? []) !== JSON.stringify(before.studio?.blocks ?? []);
+  }
+  /** Why `replace` let go of a stroke, an Undo or a Redo that is to go on: they are in its way again, or pressed something else. */
+  private heldBack?: "again" | "pressed";
+  /** Waits until there is room for them. False: they pressed something else meanwhile, and this one is no longer wanted. */
+  private async stepsAside(r: Recipe, previous: Recipe, kind: Change): Promise<boolean> {
+    const wanted = this.requested;
+    this.kit.controls.say(NO_ROOM + (kind === "commit" ? " Step aside and your stroke lands. Undo lets it go." : " Step aside and it goes on."));
+    this.note();
+    while (!this.roomOn(r, previous)) {
+      await new Promise((go) => setTimeout(go, 100));
+      if (this.recipe() !== previous) return false;
+      if (this.requested < wanted || (kind !== "commit" && this.requested !== wanted)) { this.heldBack = "pressed"; return false; }
+    }
+    return true;
+  }
 
   /** Out of rock at their eye, onto the first place above with room to stand. */
   private comeUp(r: Recipe, head: THREE.Vector3, headY: number) {
@@ -3777,7 +3832,7 @@ export class Forge {
     if (!this.lastHead) this.lastHead = head.clone();
     else this.lastHead.copy(head);
     if (!this.built) return;
-    const r = this.standsOn ?? this.recipe();
+    const r = this.seenGround;
     const headY = head.y + this.groundOffset;
     if (this.previewField && !this.eyeClear(this.previewField, head.x, headY, head.z)) this.clearPreviews();
     // Rock at the eye, or nearer it than EYE_CLEAR (a stroke over them, a dig leaving a wall at their face): up out of it.
@@ -3852,12 +3907,11 @@ export class Forge {
   canStand(x: number, z: number): boolean {
     // Only gate artificial steps. Head tracking, Travel and Retry remain live during the first build.
     if (!this.built || this.opening || this.view.active || (this.stream && !this.stream.covered(x,z))) return false;
-    const b = this.recipe().boundsMm;
+    const r = this.seenGround, b = r.boundsMm;
     if (x * 1000 < b[0] + 500 || x * 1000 > b[3] - 500 || z * 1000 < b[2] + 500 || z * 1000 > b[5] - 500) {
       const e=this.districtExit;
       if(!e||!this.playing||x*e[0]+z*e[1]<319.5||x*e[0]+z*e[1]>320.5||Math.abs(e[0]?z:x)>319.5)return false;
     }
-    const r = this.recipe();
     const target=this.blockout.stairHeight(this.lastHead,this.groundOffset,x,z)??this.groundOffset;
     const floor = this.footing(r, x, z, target + STEP_UP, target + SLAB_STEP);
     const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
@@ -3892,7 +3946,7 @@ export class Forge {
   /** Whether the visitor's eye has air round it now: for a trial. */
   eyeClearNow(): boolean | null {
     const h = this.lastHead;
-    return h ? this.eyeClear(this.recipe(), h.x, h.y + this.groundOffset, h.z) : null;
+    return h ? this.eyeClear(this.seenGround, h.x, h.y + this.groundOffset, h.z) : null;
   }
 
   /** A sign of the world's, held SIGN_LIFT above the ground at (x, z) however it is sculpted. */
@@ -4049,7 +4103,7 @@ export class Forge {
   get worked() { return this.changes.length > 0 || this.strokes > this.openedWith; }
   /** Where Explore puts them down (arriving.ts), or nothing where there is no ground at all. */
   private arriveBy(h: THREE.Vector3, explore: boolean) {
-    const r = this.recipe(), high = r.boundsMm[4] / 1000, head = this.lastHead?.y ?? 1.6;
+    const r = this.seenGround, high = r.boundsMm[4] / 1000, head = this.lastHead?.y ?? 1.6;
     const last = explore ? lastBuilt(r, this.changes.slice(0, this.cursor), this.openedWith) : undefined;
     const built = last && last.mark !== this.lookedAt ? last : undefined;
     const look = (x: number, z: number) => {

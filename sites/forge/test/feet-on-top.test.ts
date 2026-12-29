@@ -7,11 +7,16 @@ import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
 import type { Stroke } from "../src/voxel/recipe.js";
 
 vi.stubGlobal("localStorage", memory().store);
-const { device } = await import("../src/device.js"), { Forge } = await import("../src/forge.js"), { newRecipe, normalize } = await import("../src/voxel/recipe.js");
+const { device } = await import("../src/device.js"), { Forge } = await import("../src/forge.js"), { newRecipe, normalize } = await import("../src/voxel/recipe.js"), { prepareStroke } = await import("../src/voxel/stroke-job.js");
 class Workers {
   onmessage!: (event: { data: unknown }) => void;
+  private kept?: Parameters<typeof prepareStroke>[0];
   terminate() {}
-  postMessage({ job, keys }: MeshJob) {
+  postMessage({ job, keys, prepare, recipe }: MeshJob) {
+    if (prepare) {
+      void prepareStroke((this.kept = recipe ?? this.kept)!, prepare).then((prepared) => this.onmessage({ data: { job, key: "stroke", prepared, fieldMs: 0, meshMs: 0, digest: null } satisfies MeshAnswer }));
+      return;
+    }
     const points = new Float32Array([0, 0, 0, 0, 0, 1, 1, 0, 0]);
     for (const key of keys ?? []) queueMicrotask(() => this.onmessage({ data: { job, key, fieldMs: 0, meshMs: 0, digest: null,
       mesh: { positions: points.slice(), normals: points.slice(), wear: new Uint8Array(3), paint: new Uint8Array(24), worn: false, indices: new Uint32Array([0, 1, 2]) } } satisfies MeshAnswer }));
@@ -106,4 +111,91 @@ it("from above nobody is lifted", async () => {
   const before = f.groundOffset;
   await lands([stroke("add", 1200)]);
   expect(f.groundOffset).toBe(before);
+});
+
+/** A floor 20 cm thick, this far over the ground they stand on. */
+const roof = async (over: number) => {
+  const y = Math.round((f.groundOffset + over) * 1000);
+  await f.change({ ...f.blockout.state, blocks: [{ type: "floor", finish: "gray", x: 5000, z: 5000, w: 6000, d: 6000, h: 200, y, thickness: 200 }] } as never);
+  expect(f.blockout.bodyClear(at.x, f.groundOffset, at.z, at.y)).toBe(true);
+};
+const clear = () => f.blockout.bodyClear(at.x, f.groundOffset, at.z, at.y);
+type Own = { schedule(history: Stroke[], commit?: boolean): Promise<void>; requested: number };
+const draws = (edits: Stroke[]) => { const own = f as unknown as Own; own.requested = edits.length; return own.schedule(edits, true); };
+const pause = (ms: number) => new Promise((go) => setTimeout(go, ms));
+const tick = async (times: number) => { for (let i = 0; i < times; i++) { f.follow(at, 0.02); await pause(20); } };
+
+it("a floor too low above them: the stroke waits until they step aside, and then lands", async () => {
+  await roof(2.7);
+  const said: string[] = [], before = f.groundOffset;
+  (f as unknown as { kit: { controls: { say(line: string): void } } }).kit.controls.say = (line) => said.push(line);
+  const lands = draws([stroke("add", 1200)]);
+  await tick(12);
+  expect(f.recipe().edits).toHaveLength(0);
+  expect(f.groundOffset).toBeCloseTo(before, 3);
+  expect(clear()).toBe(true);
+  expect(said).toEqual(["The ground would push you into what is above you. Step aside and your stroke lands. Undo lets it go."]);
+  at.x = 14; at.z = 14;
+  f.follow(at, 0.02);
+  await lands;
+  expect(f.recipe().edits).toHaveLength(1);
+  expect(clear()).toBe(true);
+});
+it("that much ground goes through the floor: nobody is put onto the roof", async () => {
+  await roof(2.7);
+  const before = f.groundOffset, much = [1, 2, 3].map((id) => stroke("add", 2000, id));
+  expect(await lands(much)).toBe(false);
+  expect(f.groundOffset).toBe(before);
+});
+it("Undo lets a stroke that waits go, and nothing else", async () => {
+  await draws([stroke("add", 200)]);
+  await roof(2.7);
+  const waits = draws([...f.recipe().edits, stroke("add", 1200, 2)]);
+  await tick(3);
+  await f.undo();
+  await waits;
+  expect(f.recipe().edits.map((e) => e.id)).toEqual([1]);
+  await f.undo(); await f.undo();
+  expect(f.recipe().edits).toHaveLength(0);
+});
+it("they step back under it while the ground is made: it waits again", async () => {
+  await roof(2.7);
+  const here = at.clone();
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  const jobs = (f as unknown as { jobs: { run(...a: unknown[]): Promise<unknown> } }).jobs, run = jobs.run.bind(jobs);
+  vi.spyOn(jobs, "run").mockImplementationOnce(async (...a) => { const made = await run(...a); at.copy(here); f.follow(at, 0.02); return made; });
+  const lands = draws([stroke("add", 1200)]);
+  await tick(12);
+  expect(f.recipe().edits).toHaveLength(0);
+  expect(clear()).toBe(true);
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await lands;
+  expect(f.recipe().edits).toHaveLength(1);
+  expect(clear()).toBe(true);
+});
+it("a floor high enough stays over them", async () => {
+  await roof(4);
+  const before = f.groundOffset;
+  expect(await lands([stroke("add", 1200)])).toBe(true);
+  expect(f.groundOffset).toBeGreaterThan(before + 1);
+  expect(f.groundOffset).toBeCloseTo(f.footing(f.recipe(), at.x, at.z, f.groundOffset + at.y)!, 2);
+  expect(clear()).toBe(true);
+});
+it("a step is judged by the ground that is seen, also while it is written down", async () => {
+  const high = stroke("add", 2000), hill = { ...high, profile: { ...high.profile!, core: 85 }, pointsMm: [[13000, 4000, 8000]] as Stroke["pointsMm"] }, may: boolean[] = [];
+  expect(f.canStand(8.65, 8)).toBe(true);
+  f.beside = () => { may.push(f.canStand(8.65, 8)); return undefined; };
+  expect(await lands([hill, { ...hill, id: 2 }])).toBe(true);
+  may.push(f.canStand(8.65, 8));
+  expect(may).toEqual([false, false]);
+});
+it("one cut, one way down, however long the device writes", async () => {
+  const before = f.settles, steps: number[] = [f.groundOffset];
+  vi.spyOn(device, "write").mockImplementationOnce(async () => { for (let i = 0; i < 10; i++) { f.follow(at, 0.02); steps.push(f.groundOffset); } });
+  expect(await lands([stroke("dig", 1200)])).toBe(true);
+  for (let i = 0; i < 3; i++) { f.follow(at, 0.02); steps.push(f.groundOffset); }
+  expect(f.settles - before).toBe(1);
+  // It gains speed all along this first half: a second start would show as a slower step.
+  const down = steps.slice(1).map((y, i) => steps[i]! - y);
+  expect(down.slice(1).every((d, i) => d >= down[i]! - 1e-6)).toBe(true);
 });

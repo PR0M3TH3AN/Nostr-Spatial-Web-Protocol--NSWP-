@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Ground that rises under a low floor or roof waits for you.** A stroke, Undo or Redo that would push your head into what is above you waits and says why. Step aside and it lands; Undo lets a waiting stroke go. Nobody is put inside a floor or onto the roof any more.
 - **A full copy leaves other tabs alone.** Making a full copy of a large landscape could throw away what you had just built there in a second tab. It now stays where it is.
 - **A test's result goes by itself, without a question.** No test asks which Quest you have any more. Where BitBrowser doesn't say, the result names a Quest 3S and says that this was assumed. **Headset · Quest 3S**, beside the tests, corrects it.
   - Tests send their results from the Forge inside BitPortal, too.
