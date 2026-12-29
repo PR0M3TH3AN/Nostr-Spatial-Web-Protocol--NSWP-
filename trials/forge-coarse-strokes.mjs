@@ -22,6 +22,8 @@ const byHand = [...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, op: "dig", 
 byHand.push({ id: 8, op: "add", radiusMm: 64000, pointsMm: [[-200000, 6000, 200000]], profile: { curve: "round", core: 25, height: 6000, noise: 0, scale: 2000, pitchMm: 2000 } });
 const base = recipes.newRecipe(4, 640), world = recipes.normalize({ ...base, terrain: { ...base.terrain, baseMm: 6000, heightMm: 3000 }, edits: byHand, studio: { ...studio(), surface: "natural" } });
 const FINE = !!process.env.FINE;
+const { coarseWriter } = await import(join(root, "sites/forge/src/coarse-writer.ts")), { coarseErosion } = await import(join(root, "sites/forge/src/brush-in-hand.ts"));
+const coarse = (kind) => coarseWriter.erosion && coarseErosion(kind, false);
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 // The page's own engine, for this trial only.
@@ -101,8 +103,8 @@ try {
       off.sort((m, n) => m - n);
       const row = { zoom: +(await ev(() => window.__forge.it().group.scale.x)).toFixed(4), brush: name, radius: made.radiusMm / 1000, spacing: made.pitch ?? 250, drawn: p, height: made.height, moved: Math.round(moved), off: Math.round(most), atPoints: Math.max(...points), of99: Math.round(off[Math.floor(off.length * .99)]), part: +(100 * most / made.height).toFixed(1), ms: made.ms, bytes: JSON.stringify(last).length };
       table.push(row);
-      // Scree's grain is too narrow for the picture's points, so it stays as fine as it always was.
-      if (!FINE && name === "scree") check("scree from " + (scale || "the whole map") + " keeps its fine ground", moved > 0 && row.spacing === 250, row);
+      // A kind whose pattern is too narrow for the picture's points stays as fine as it always was.
+      if (!FINE && op === "erode" && !coarse(name)) check(name + " from " + (scale || "the whole map") + " keeps its fine ground", moved > 0 && row.spacing === 250, row);
       else if (!FINE && op !== "smooth") check(name + " from " + (scale || "the whole map") + ": on foot what was drawn", moved > 0 && (op === "erode" ? row.atPoints <= .01 * made.height && row.of99 <= .1 * made.height : row.part <= 5), row);
       await ev(async () => { const f = window.__forge.it(); await f.undo(); }); await settled();
       const undone = await text(); if (undone !== before) check(name + ": Undo gives the same bytes", false, [before.length, undone.length]);
@@ -118,7 +120,7 @@ try {
   }, order);
   const worst = [];
   if (!FINE) {
-    for (const [name, op] of brushes.filter(([name, op]) => op === "erode" && name !== "scree")) {
+    for (const [name, op] of brushes.filter(([name, op]) => op === "erode" && coarse(name))) {
       await ev(() => { const f = window.__forge.it(); f.view.fit(f.camera, false, f.kit.head); }); await page.waitForTimeout(700); await settled();
       await take(name, op); await page.mouse.move(801, 500); await page.waitForTimeout(250); await settled();
       const before = await text(), shown = await look(), made = await draw(name, op); await page.waitForTimeout(150); await settled();

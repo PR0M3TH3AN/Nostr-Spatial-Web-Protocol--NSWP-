@@ -61,12 +61,20 @@ detail, and nothing else does.
 2. **Format 46:** a stroke of any brush carries the spacing it was made with, and is worked out on that spacing. Smooth keeps what is finer. It also makes
    broad strokes cheaper, since there are up to 256 times fewer points to work out.
 
-### Scree waits (28 December 2026)
+### A rounder grain for Erode (28 December 2026): right after the writer, before other small terrain rows
 
-Coarse Runoff, Strata and Gullies pass: 99 of 100 places on foot are within 6 % of the brush's height of what was drawn, and the drawn points agree exactly.
-Scree passes the figures too, but not the eye. Its grain is about a third as wide as its features, so it's two points wide at most, and on foot
-the ground becomes a maze of straight ridges along the map's axes. Today's fine Scree is round there. So from above Scree goes on making fine ground.
-To join, it needs a grain at least four points wide, and that is a new way to read it, so it needs a format number of its own.
+This is the way to what Adam wants from Erode: "Not super fine detail terrain being edited that the user would need to zoom allthe way in to player
+scale to see." Until then Erode from above goes on making fine ground, and the writer opens with Raise, Dig and landforms.
+
+All four kinds pass the figures: 99 of 100 places on foot are within 6 % of the brush's height of what was drawn, and the drawn points agree exactly. But
+figures don't say how it looks. The channels are at most six points wide and Scree's grain only about two, so the ground follows the map's
+axes. In Scree that is a maze of straight ridges, where today's fine Scree is round.
+
+- A rounder grain, each feature at least six drawn points wide.
+- Turned away from the map's axes, so that no ridge follows the grid.
+- A new way to read a stroke, so a format number of its own, read one release before it is written.
+- Judged by eye first: `trials/forge-erode-by-eye.mjs`, fine beside coarse on Bellwater's ground, from the overview and standing in the middle of it.
+- A kind that shows no straight lines may join earlier; the switch is `coarseWriter.erosion`.
 
 ## Ready when
 

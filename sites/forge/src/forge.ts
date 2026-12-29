@@ -1323,7 +1323,7 @@ export class Forge {
    * and a Smooth still move the finest ground, more in places than the picture shows, until they are kept as coarsely as drawn.
    */
   get detail(){
-    if(this.mode==="erode" && coarseWriter.open && coarseErosion(this.pattern,this.paintErosion))return this.brushPitch ?? (this.pitchUnderBrush===finest ? finest : undefined);
+    if(this.mode==="erode" && coarseWriter.open && coarseWriter.erosion && coarseErosion(this.pattern,this.paintErosion))return this.brushPitch ?? (this.pitchUnderBrush===finest ? finest : undefined);
     if((this.mode!=="add" && this.mode!=="dig") || this.spherical || this.curve==="level")return;
     return this.brushPitch ?? finest;
   }
@@ -1348,7 +1348,7 @@ export class Forge {
   /** As coarse as the ground is drawn under the brush: for every brush that lifts or lowers it. */
   private get shownPitch(){
     if(!coarseWriter.open || this.mapSide<320 || this.spherical || this.curve==="level")return;
-    if(!this.shaping && (this.mode!=="erode" || !coarseErosion(this.pattern,this.paintErosion)))return;
+    if(!this.shaping && (this.mode!=="erode" || !coarseWriter.erosion || !coarseErosion(this.pattern,this.paintErosion)))return;
     return shownPitch(this.pitchUnderBrush,Math.round(this.radiusM*1000));
   }
   /** How much of its strength the brush has at a place: all of it from above, less the further one stands from it on foot. */
