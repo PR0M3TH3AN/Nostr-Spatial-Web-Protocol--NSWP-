@@ -23,6 +23,9 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".json": "applic
   ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 const MOST = { desk: 24, phone: 16, headset: 16 }[form];
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+/** Every page this one went to, in order, and what is told of a failure anywhere in here: where the page is by then. */
+const gone = [], begun = Date.now();
+let told = async () => "no page yet";
 try {
   const ctx = await browser.newContext({ serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } }) });
   if (headset) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") +
@@ -48,6 +51,11 @@ try {
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(60000);
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) gone.push(((Date.now() - begun) / 1000).toFixed(1) + " s  " + decodeURIComponent(f.url()).slice(0, 240)); });
+  told = async () => {
+    await page.screenshot({ path: join(shots, form + "-failed.png"), timeout: 10000 }).catch(() => {});
+    return "the page is at " + page.url().slice(0, 240) + "\npages gone to:\n  " + gone.join("\n  ") + "\npages elsewhere asked for: " + (went.map((u) => u.slice(0, 120)).join(", ") || "none") + "\nerrors: " + (errors.join(" | ") || "none");
+  };
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/net::ERR_FAILED|ERR_NAME_NOT_RESOLVED/.test(m.text())) errors.push(m.text()); });
   const ev = (fn, arg) => page.evaluate(fn, arg), wait = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 60000 });
@@ -149,6 +157,7 @@ try {
     await ev(([x, z, yaw]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw); }, [x, z, (-turnOf(i) * 180) / Math.PI - side * 90]);
     await settled(i);
     await page.waitForTimeout(1200);
+    assert.ok(went.length === was && new URL(page.url()).pathname === "/dev/", "put before " + door.name + ", they are still in the dev world");
     const came = await ev(() => window.__came + performance.timeOrigin);
     const walked = await walk(async () => went.length > was || (await ev(() => window.__came + performance.timeOrigin).catch(() => "")) !== came || (await ev(() => window.__nswpTest.state.leaving).catch(() => true)));
     if (!walked) await shot("stuck-" + id);
@@ -173,6 +182,12 @@ try {
     await wait(() => window.__nswpTest.state.xr === "presenting");
   };
   if (does("ways")) {
+  // From the entrance straight before a door they stood behind: it is walked through as any other. A jump across a door's
+  // plane once left that door dead, and one through a doorway went through it (2026-12-28).
+  await through("empty-room");
+  await page.waitForURL((u) => u.pathname === "/empty-room/");
+  await anew();
+  await backAt("empty-room");
   // One of each kind. A place of the Forge's, and back by its own row.
   await through("orchard");
   await forge("/?tour=orchard");
@@ -319,6 +334,9 @@ try {
   assert.deepEqual(errors, []);
   console.log(seen.join("\n"));
   console.log("PASS · dev world, " + form + (part ? ", " + part : "") + " · " + doors.length + " doors in " + halls.length + " halls, " + doors.filter((d) => d.picture).length + " with a picture");
+} catch (error) {
+  console.error("FAILED · dev world, " + form + (part ? ", " + part : "") + " · " + (await told().catch((e) => "nothing more to tell: " + e.message)));
+  throw error;
 } finally {
   await browser.close();
 }

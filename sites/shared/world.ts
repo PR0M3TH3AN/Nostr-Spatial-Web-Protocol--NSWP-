@@ -1588,6 +1588,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   /** Which side of it they came from (`fromDoorway` as they went in): the side they are put back on. */
   let cameFrom = 1;
+  // It takes where they were and where they are now as one step. Whatever puts them somewhere else in one go calls
+  // `doorWalk.reset()` as it does: else a doorway on the way there is walked through, and a door whose front they were
+  // put before from behind it stays dead (the dev world, 2026-12-28).
   const doorWalk = createPortalWalk();
   let attempt = 0, legacyWalk = false;
   const waitOn = (door: THREE.Object3D, contact?: Contact) => {
@@ -1970,6 +1973,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (gate.state === "shut" && cfg.gate!.past(headAt.x, headAt.z)) {
         const front = cfg.entryPoints["main-entrance"]!;
         stroll.stop();
+        doorWalk.reset();
         rig.position.x += front.position[0] - headAt.x;
         rig.position.z += front.position[2] - headAt.z;
         state.putBack = ((state.putBack as number | undefined) ?? 0) + 1;
@@ -2663,6 +2667,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     }
     rig.updateMatrixWorld(true);
     camera.getWorldPosition(headAt);
+    doorWalk.reset();
     rig.position.x += x - headAt.x;
     rig.position.z += z - headAt.z;
   };
@@ -2756,7 +2761,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
   /** Things for sale, to this visitor: made below, once their Bag is. */
   let selling: Selling | null = null;
-  const presence = (presenceNow = createPresence({ paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
+  const presence = (presenceNow = createPresence({ paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => { const put = () => { doorWalk.reset(); fn(); }; if (input) input.jump(put); else put(); } }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
     for (const fn of [...landedFns]) fn(l);
     if(cfg.localImpact && l.on==="world" && l.object && l.how==="flown" && l.by===(meNow()??"") && activeRule()!=="none")
       cfg.localImpact(l.object,new THREE.Vector3(...l.at));
@@ -3173,6 +3178,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // A walk or a step under way ends: it would carry them off from where they were put.
     stroll.stop();
     landing = null;
+    doorWalk.reset();
     rig.position.x = x - camera.position.x;
     rig.position.z = z - camera.position.z;
   };
@@ -3426,7 +3432,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   await warmPrograms(renderer, scene, camera);
   hooks.state.warmed = warmedInPieces();
   crossing.warm(renderer);
-  renderer.xr.addEventListener("sessionstart", () => doorWalk.reset());
+  // A headset recentered by its wearer moves them within the place in one go, as a jump does.
+  const recentered = () => renderer.xr.getReferenceSpace()?.addEventListener("reset", () => doorWalk.reset());
+  if (renderer.xr.isPresenting) recentered();
+  renderer.xr.addEventListener("sessionstart", () => { doorWalk.reset(); recentered(); });
   renderer.xr.addEventListener("sessionend", () => doorWalk.reset());
   addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
