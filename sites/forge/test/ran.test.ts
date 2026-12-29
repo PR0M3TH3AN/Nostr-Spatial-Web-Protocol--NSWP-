@@ -7,8 +7,8 @@ const quest = "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTM
 const bit = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Mobile VR BitBrowser/1.5-2026-12-21-engine Wolvic/1.5-2026-12-21-engine";
 const linux = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36";
 const now = new Date("2026-12-22T03:40:00Z");
-const ran = (agent: string, person: Quest | null = null, more: object = {}, emulated = false) =>
-  whatRan({ emulated, person, now }, { agent, bitBrowser: false, brave: false, ...more });
+const ran = (agent: string, person: Quest | null = null, more: object = {}, emulated = false, headset = false) =>
+  whatRan({ emulated, person, headset, now }, { agent, bitBrowser: false, brave: false, ...more });
 
 it("reads the Quest's own browser and BitBrowser from what they really say, in BitPulse's order", () => {
   expect(ran(quest)).toEqual({
@@ -36,6 +36,21 @@ it("takes the person's word for the headset over a browser's, and says whose it 
   const brands = [{ brand: "Not.A/Brand", version: "8" }, { brand: "Chromium", version: "146" }, { brand: "HeadlessChrome", version: "146" }];
   expect(ran(quest, "quest_3s", { brands }, true)).toMatchObject({ browser: "chrome", browserVersion: "146", engineVersion: 146, browserBuild: null, device: "desktop", deviceFrom: "browser" });
   expect(ran(quest, null, {}, true)).toMatchObject({ browser: "other", browserVersion: null, engineVersion: null, device: "desktop" });
+});
+
+it("takes a headset in BitBrowser for a Quest 3S where nobody says, and nothing else for one", () => {
+  const inside = (agent: string, person: Quest | null = null, more = {}, emulated = false) => { const r = ran(agent, person, more, emulated, true); return [r.device, r.deviceFrom]; };
+  for (const agent of [bit, linux + " BitBrowser/1.5-2026-12-22-overlap"]) expect(inside(agent)).toEqual(["quest_3s", null]);
+  expect(ranLine(ran(bit, null, {}, false, true))).toContain(" · Quest 3S, assumed · ");
+  // What a person or the browser says counts first.
+  expect(inside(bit, "quest_2")).toEqual(["quest_2", "person"]);
+  expect(inside(bit.replace("Android 10; K", "Android 14; Quest 3"))).toEqual(["quest_3", "browser"]);
+  // Not a computer, a made-up headset, another browser or a page nobody wears a headset for.
+  expect(inside("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36")).toEqual(["unspecified", null]);
+  expect(inside(bit, null, {}, true)[0]).not.toBe("quest_3s");
+  expect(inside(linux)).toEqual(["desktop", "browser"]);
+  expect(inside("")).toEqual(["unspecified", null]);
+  expect(ran(bit).device).toBe("unspecified");
 });
 
 it("names other browsers, and guesses at none", () => {
