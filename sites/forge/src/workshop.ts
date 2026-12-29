@@ -1,3 +1,4 @@
+import {fitThrough} from "./build-openings.js";
 import {buildEnabled} from "./build-mode.js";
 import {anchorRoom} from "./build-anchor.js";
 import type { Angle } from "./agent-review.js";
@@ -125,6 +126,10 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
     reset: { type: "boolean", description: "Use alone with on and side to inherit the room finish." },
   }, ["on"]) },
   gone: { on: room, type: "array", items: { type: ["string", "integer"] }, description: "Sides without a wall: +X, -X, +Z, -Z. An empty list puts all walls back." },
+  ...(buildEnabled?{through:{on:room,...object({
+    wall:{type:["string","integer"]},offset:num("Meters from the wall center."),w:num("Width in meters."),h:num("Height in meters."),sill:num("Zero for a doorway, otherwise window sill in meters."),
+    replace:{type:"integer",minimum:1,description:"Opening number to change. Give only replace to remove it."}
+  },[],"Use alone on change to fit a doorway or window through both touching walls. Give wall, offset, w, h and sill.")}}:{}),
   openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there. The wall with the entrance (door, +Z where none is named) takes a window only beside it: the wall has to be 3.3 m longer than twice the window's width. One 0.8 wide needs 4.9 m, at offset 1.6 or -1.6. On a shorter wall put it in another one.", items: object({
     wall: { type: ["string", "integer"], description: "+X, -X, +Z or -Z before turning. On a traced room the number of the side." },
     offset: num("From the middle of the wall along +X or +Z, metres."), w: num("Width, metres."), h: num("Height, metres."), sill: num("Height of its lower edge above the floor. 0 is a passage.") }, ["wall", "offset", "w", "h", "sill"]) },
@@ -380,6 +385,20 @@ export class Draft {
     if (odd) throw Error(`A ${kind} has no ${odd}. It takes: ${takes.join(", ")}.`);
     if (missing) throw Error(`A ${kind} needs ${missing}.`);
     if (old && !given.length) throw Error("Say in set what changes.");
+    if(buildEnabled && set.through!==undefined){
+      if(!old||kind!=="room"||given.length!==1||!set.through||typeof set.through!=="object")
+        throw Error("Use through alone to change an existing room.");
+      const q=set.through as Content,names=[...this.lists.block.keys()],index=names.indexOf(step.piece!);
+      const at=q.replace===undefined?-1:Number(q.replace)-1;
+      if(q.replace!==undefined&&(!Number.isInteger(q.replace)||at<0))throw Error("Choose an opening number starting at one.");
+      const remove=at>=0&&Object.keys(q).length===1;
+      if(Object.keys(q).some(k=>!["wall","w","h","offset","sill","replace"].includes(k))||
+         !remove&&![q.w,q.h,q.offset,q.sill].every(Number.isFinite))throw Error("Give wall, offset, w, h and sill.");
+      const o=remove?undefined:{wall:q.wall,width:mm(q.w),height:mm(q.h),sill:mm(q.sill),offset:mm(q.offset)} as Opening;
+      const {blocks,changed}=fitThrough(write(this.state),index,o,at);
+      for(const i of changed)this.put("set","block",names[i],blocks[i] as unknown as Content,this.lists.block.get(names[i])!);
+      return step.piece!;
+    }
     const fixed = old && ["species", "model", "parts"].find((k) => given.includes(k));
     if (fixed) throw Error(`The ${fixed} can't be changed. Remove the piece and place another.`);
     const line = old?.what === "block" ? pathNames(this.lists.block, step.piece!) : [];

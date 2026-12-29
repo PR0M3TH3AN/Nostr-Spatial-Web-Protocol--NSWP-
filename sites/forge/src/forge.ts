@@ -4065,11 +4065,12 @@ export class Forge {
     return at && { ...at, moved: at.x !== h.x || at.z !== h.z, yaw: built && facing(at, built) };
   }
 
-  toggleView(fit = false, point?: THREE.Vector3, explore = false, afterChange?: () => void) {
+  toggleView(fit = false, point?: THREE.Vector3, explore = false, afterChange?: () => void,
+    building?:{table?:import("./overview.js").TableBounds;yaw?:number}) {
     if(this.stream&&!this.stream.editing)return this.editStream?.();
     this.closeStudio();
     if (!this.camera || !this.ready) return this.refuse("Wait for the ground to finish.");
-    const enter = fit || !this.view.active;
+    const enter = fit || (!this.view.active && building?.yaw===undefined);
     if (!enter && this.team?.active) return this.refuse("End co-op to walk the landscape.");
     const h = point ?? this.lastHead;
     let level = this.groundOffset;
@@ -4115,7 +4116,8 @@ export class Forge {
       this.resetMotion();
       const sizes=this.brushSizes(), was=this.view.active ? this.group.scale.x : undefined;
       if (enter) {
-        this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting, this.kit.head);
+        if(building?.table)this.view.frameBuilding(this.camera!,building.table,this.inXR,typeof innerWidth==="number"&&innerWidth<=940,this.kit.head);
+        else this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting, this.kit.head);
         if(was)this.zoomed(was);
         else if(sizes)this.useSizes(this.inHand.up(this.group.scale.x,sizes,this.firstBrushes(),this.brushFits));
         if (this.renderer?.xr.isPresenting) this.kit.controls.say("Grip to move the table · Spread grips to zoom · Walk to edit on foot");
@@ -4133,7 +4135,7 @@ export class Forge {
       this.kit.controls.add();
       afterChange?.();
     };
-    if (this.kit.editView) this.kit.editView(change, point ? [point.x, point.z] : by?.moved || by?.yaw !== undefined ? [by.x, by.z] : undefined, by?.yaw);
+    if (this.kit.editView) this.kit.editView(change, point ? [point.x, point.z] : by?.moved || by?.yaw !== undefined ? [by.x, by.z] : undefined, building?.yaw??by?.yaw);
     else change();
   }
   private markers?: ArrivalMarkers;

@@ -247,7 +247,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       // The open middle stays transparent. Controls live on small islands.
       const buildBar=build&&!previewOpen, offsetY=buildBar?57:0;
       if(buildBar){
-        panel(235,69,497,51);armBar(f,button,241,75);
+        panel(235,69,596,51);armBar(f,button,241,75);
         if(mode.projection){
           panel(235,460,260,182);
           g.save();g.translate(240,465);projection(f,g,250,172);g.restore();
@@ -524,7 +524,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             rows.push({id:"act:"+item.id,x:x+12+edge.mid.x-19,y:diagram.y+edge.mid.y-19,w:38,h:38});
             continue;
           }
-          const faceChoice = /^(fg-room-card-|fg-decal-card-|fg-new-card-)/.test(item.id)?"card":name.startsWith("Stairs ")?"draw":name==="Build"&&item.id.startsWith("fg-wrist-")?"build":item.id.startsWith("fg-fitting-")&&item.picture?"fitting":/^fg-skin-(face|side|draw|look|pattern|use)-/.exec(item.id)?.[1];
+          const faceChoice = build&&item.picture&&/^fg-room-wall-(window|passage|pair)$/.test(item.id)?"opening":/^(fg-room-card-|fg-decal-card-|fg-new-card-)/.test(item.id)?"card":name.startsWith("Stairs ")?"draw":name==="Build"&&item.id.startsWith("fg-wrist-")?"build":item.id.startsWith("fg-fitting-")&&item.picture?"fitting":/^fg-skin-(face|side|draw|look|pattern|use)-/.exec(item.id)?.[1];
           if (faceChoice || riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
             // Give each choice its own ray target, matching the desktop rows.
             const columns = faceChoice==="draw"?2:item.id.startsWith("fg-day-preset-") || faceChoice === "fitting" || faceChoice === "look" || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;
@@ -532,7 +532,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             const prefix = faceChoice==="look"?"fg-skin-look-":item.id.slice(0, item.id.lastIndexOf("-") + 1);
             const width = (w - 24) / columns - 4;
             let col = 0;
-            while (col < columns && sorted[index + col]?.id.startsWith(prefix)) {
+            while (col < columns && sorted[index + col]?.id.startsWith(prefix) && (faceChoice!=="opening" || !!sorted[index+col].picture)) {
               const choice = sorted[index + col];
               const box = { id:"act:" + choice.id, x:x+12+(width+4)*col, y, w:width, h:height };
               rows.push(box);
@@ -619,7 +619,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           text(i.label,bx+bw/2,by+h-16,15,color,600,bw-10,true);
           continue;
         }
-        if ((picture&&/^(fg-fitting-|fg-room-card-|fg-decal-card-)/.test(i.id))||/^fg-skin-(face|side|draw|look|pattern|use)-/.test(i.id)) {
+        if ((picture&&(build&&i.id.startsWith("fg-room-wall-")||/^(fg-fitting-|fg-room-card-|fg-decal-card-)/.test(i.id)))||/^fg-skin-(face|side|draw|look|pattern|use)-/.test(i.id)) {
           if (picture) g.drawImage(picture, bx + (bw - 56) / 2, by + 4, 56, 56);
           text(i.label, bx + bw / 2, by + (picture ? h - 12 : h / 2), 13, color, 600, bw - 6, true);
           continue;
@@ -687,9 +687,10 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         rect(x + w - 9, start + ((limit - thumb) * scroll) / (content - limit), 4, thumb, 2, "#aaa");
       }
       if(buildBar&&mode.view){
-        panel(650,124,166,146);
+        panel(650,124,166,b.hasRoof?192:146);
         button("act:arm-b-Top","Top",656,130,154,42,mode.projection==="Top");
         button("act:arm-b-Side","Side",656,176,154,42,mode.projection==="Side");
+        button("act:arm-b-"+(f.view.active?"table":"stand"),f.view.active?"On the table":"Stand inside",656,b.hasRoof?268:222,154,42);
         if(b.hasRoof)button("act:arm-b-inside","Look inside",656,222,154,42,b.roofs.cutaway);
       }
       if(mode?.menu){

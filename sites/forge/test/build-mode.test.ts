@@ -90,6 +90,9 @@ it("shares mode, picture, view and fold targets on the wrist without overlap",()
     expect(fixed.some(a=>a.id==="act:arm-b-mode")).toBe(true);
     expect(fixed.some(a=>a.id==="act:arm-b-Studio")).toBe(s.menu);
     expect(fixed.some(a=>a.id==="act:arm-b-Top")).toBe(s.view);
+    const stand=fixed.find(a=>a.id==="act:arm-b-stand")!;
+    expect(stand.x+stand.w).toBeLessThan(839);
+    expect(fixed.some(a=>a.id==="act:arm-b-table")).toBe(s.view);
     expect(rows.some(a=>a.id==="act:fg-room-card-look-timber")).toBe(true);
     for(const [i,a] of fixed.entries()){
       expect(a.x+a.w).toBeLessThanOrEqual(sheet.width);
@@ -458,4 +461,45 @@ it("opens Studio from Build on foot, once the view has faded over to the map",()
   // From the map there is nothing to wait for.
   chooseMode(f,"Studio",studio);
   await vi.waitFor(()=>expect(s.name).toBe("Studio"));
+}));
+
+import {buildView} from "../src/build-view.js";
+it("puts the live world on the table, carries it and lands inside facing the selected wall",()=>liveCabin((f,scene,camera,jobs)=>{
+  const b=f.blockout,world=f.group,pond=world.getObjectByName("forge-water"),drawing=f.recipe();
+  const load=vi.spyOn(f,"load"),apply=vi.spyOn(b,"apply"),fade=vi.spyOn(f["kit"],"editView");
+  const reject=vi.spyOn(f,"refuse").mockImplementation(()=>{});
+  b.soil=()=>0;
+  f.panel="build";f.setMode("off","select");b.pick={light:false,index:0};
+  chooseMode(f,"Build");buildMode(f).select("Face","Openings");
+  b.wallTarget={index:0,wall:"-X",cut:-1};
+  b.chooseFace({on:"-X",side:"in"});
+  const pose=camera.position.clone();
+  jobs.mockClear();
+  for(const xr of [false,true]){
+    Object.defineProperty(f,"inXR",{configurable:true,get:()=>xr});
+    buildView(f,false);
+    expect(f.view.active).toBe(true);expect(world.scale.x).toBeLessThan(1);
+    expect(b.chosenFace).toEqual({on:"-X",side:"in"});
+    if(xr){
+      expect(world.scale.x*10).toBeCloseTo(.6,2);
+      const start=world.position.clone();
+      f.view.grab(new T.Vector3(0,1,0),null);
+      f.view.grab(new T.Vector3(.2,1,0),null);f.view.grab(null,null);
+      expect(world.position.x-start.x).toBeCloseTo(.2);
+    }
+    const stamp=world.matrixWorld.clone();
+    const denied=vi.spyOn(b,"bodyClear").mockReturnValue(false);
+    fade.mockClear();buildView(f,true);
+    expect(fade).not.toHaveBeenCalled();
+    expect(world.matrixWorld.equals(stamp)).toBe(true);expect(f.view.active).toBe(true);
+    denied.mockRestore();reject.mockClear();
+    buildView(f,true);
+    expect(reject).not.toHaveBeenCalled();
+    expect(fade).toHaveBeenCalledWith(expect.any(Function),[-2,-2.5],90);
+    expect(f.view.active).toBe(false);expect(world.scale.x).toBe(1);
+    expect(b.pick?.index).toBe(0);expect(b.chosenFace).toEqual({on:"-X",side:"in"});
+    expect(camera.position.equals(pose)).toBe(true);expect(f.group).toBe(world);
+    expect(world.getObjectByName("forge-water")).toBe(pond);expect(f.recipe()).toBe(drawing);
+  }
+  expect(load).not.toHaveBeenCalled();expect(apply).not.toHaveBeenCalled();expect(jobs).not.toHaveBeenCalled();
 }));

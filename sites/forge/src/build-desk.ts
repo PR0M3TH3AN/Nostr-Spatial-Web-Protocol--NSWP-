@@ -1,3 +1,4 @@
+import { buildView } from "./build-view.js";
 import {decalPicture} from "./build-choices.js";
 import { buildMode,chooseMode,modes,parts,type Workspace } from "./build-mode.js";
 import { partTool,projection,rack,recent,reuse,symbols,tabs,toolOn,useTool } from "./build-tools.js";
@@ -167,6 +168,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   function viewMenu(el:HTMLElement){
     menu.replaceChildren();
     for(const name of ["Top","Side"] as const)menu.append(button(name,()=>{s.projection=s.projection===name?undefined:name;s.update();close();},name===s.projection));
+    menu.append(button("On the table",()=>{close();buildView(f,false);}),button("Stand inside",()=>{close();buildView(f,true);}));
     if(b.hasRoof)menu.append(button("Look inside",()=>{b.cutaway(!b.roofs.cutaway);s.update();close();},b.roofs.cutaway));
     place(el);
   }
@@ -186,6 +188,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     for(const part of parts)bar.append(button(part,()=>{setDrawer(false);partTool(f,part);},b.tool==="select"&&s.part===part));
     for(const tool of ["move","scale","rotate"] as const)bar.append(button(tool[0].toUpperCase()+tool.slice(1),()=>{setDrawer(false);f.setTransformTool(tool);},tool===f.gripTool));
     bar.append(button("Grid",()=>{b.free=!b.free;s.update();},!b.free));
+    bar.append(button(f.view.active?"Stand inside":"On the table",()=>{setDrawer(false);buildView(f,f.view.active);}));
     const view=button("View ▾",()=>viewMenu(view),!!s.projection);bar.append(view);
     if(s.projection){
       const canvas=document.createElement("canvas");canvas.width=420;canvas.height=270;
@@ -212,7 +215,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     const active=s.name==="Build"&&!f.exploring&&!f.playing&&!f.inXR;
     drawer.hidden=!active||wide.matches;
     if((!active||b.drawing)&&host.hasAttribute("data-tools-open"))setDrawer(false);
-    const stamp=[s.name,s.revision,s.page,b.pick?.index,b.tool,f.panel,f.gripTool,b.free,active,wide.matches].join("/");
+    const stamp=[s.name,s.revision,s.page,f.view.active,b.pick?.index,b.tool,f.panel,f.gripTool,b.free,active,wide.matches].join("/");
     if(stamp===last&&(!s.projection||state===b.state))return;
     last=stamp;state=b.state;
     const name=s.name;

@@ -1,3 +1,4 @@
+import { highlightPair, separated } from "./build-openings.js";
 import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
@@ -1945,9 +1946,12 @@ export class Blockout {
           }
         }
       }
+      if(this.fitOpening?.project?.(this.ray,best,this.at)){
+        hit=this.at;this.hover=this.pick;
+      }
       // The editor icons have a fixed screen size even at tabletop scale.
       const radius=Math.max(hit ? .115 : .3,Math.min(4,.012/this.model.scale.x));
-      for (let i = 0; i < this.state.lights.length; i++) {
+      if(!this.fitOpening?.preview)for (let i = 0; i < this.state.lights.length; i++) {
         if(!this.bulbs[i].visible)continue;
         const p = this.bulbs[i].position;
         const dist = o.distanceToSquared(p);
@@ -1957,6 +1961,11 @@ export class Blockout {
           hit = this.at.copy(p);
         }
       }
+    }
+    if(!landing && this.fitOpening?.preview){
+      const wall=hit && this.pick && !this.hover?.light && this.hover?.index===this.pick.index ? this.wallAt(this.pick.index,hit):undefined;
+      this.pane.visible=this.threshold.visible=false;
+      this.fitOpening.preview(wall,this.at,this.opening);
     }
     return hit;
   }
@@ -1970,7 +1979,12 @@ export class Blockout {
     this.wallTarget=undefined;
     this.highlight();
   }
-  fitOpening?: ((wall:Host|undefined,at:THREE.Vector3)=>void)&{hint?:string;id?:string};
+  private fitting?:import("./build-openings.js").OpeningTool;
+  get fitOpening(){return this.fitting;}
+  set fitOpening(value:import("./build-openings.js").OpeningTool|undefined){
+    if(this.fitting?.preview)this.opening.visible=false;
+    this.fitting=value;
+  }
   begin(at: THREE.Vector3) {
     if(this.tool==="select" && this.penFace.mode){
       if(!this.pick||!this.selectedBlock)return false;
@@ -1979,7 +1993,7 @@ export class Blockout {
       return this.penFace.begin(this.state,i,target?.side==="out"||typeof target?.on==="number"?undefined:target?.on,at,this.interval,this.screenUp,this.aimDir);
     }
     if(this.tool==="select" && this.fitOpening){
-      const fit=this.fitOpening;this.fitOpening=undefined;
+      const fit=this.fitOpening;if(!fit.preview)this.fitOpening=undefined;
       fit(this.pick && this.hover && !this.hover.light && this.hover.index===this.pick.index?this.wallAt(this.pick.index,at):undefined,at);
       return false;
     }
@@ -2666,6 +2680,7 @@ export class Blockout {
     this.opening.position.set(a[0]+dx*(.5+along),b.y+(cut?.sill??0)+height/2,a[1]+dz*(.5+along))
       .multiplyScalar(.001).applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.scale.set(cut?.width??length,height,b.thickness+20).multiplyScalar(.001);
+    if(this.building&&cut)highlightPair(this.state,target.index,cut,this.opening);
     this.pane.position.copy(this.opening.position);
     this.pane.rotation.copy(this.opening.rotation);
     this.pane.scale.copy(this.opening.scale);
@@ -2808,7 +2823,10 @@ export class Blockout {
         if (typeof pulled === "number" && line.length > 1) refit(s, line, this.follow ? this.terrain : undefined);
       } else if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
-      return layout(s,this.halfExtent,this.maxHeightM>24);
+      const next=layout(s,this.halfExtent,this.maxHeightM>24);
+      if(this.building&&p.type==="room"&&separated(this.state,next,this.pick.index))
+        this.aside="The openings no longer line up. Undo to bring them back together.";
+      return next;
     }
     if (b) {
       if (b.w < 100 || b.d < 100) throw Error("Drag out a larger footprint.");
