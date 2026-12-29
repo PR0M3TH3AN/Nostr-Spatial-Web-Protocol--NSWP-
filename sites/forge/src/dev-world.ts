@@ -5,12 +5,12 @@
  */
 import * as THREE from "three";
 import { configure } from "nswp-sdk";
-import { currentForm } from "nswp-sdk/three";
+import { currentForm, watchFov } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import { startWorld } from "../../shared/world.js";
 import { carry } from "./carried-test.js";
 import { createDevHalls } from "./dev-halls.js";
-import { atDoor, ENTRY, FLOOR, RADIUS, turnOf } from "./dev-plan.js";
+import { atDoor, ENTRY, FLOOR, RADIUS, turnOf, viewFor } from "./dev-plan.js";
 import { devDoorLeft, noteDevDoor, openOwnPage } from "./dev-way.js";
 import { devWorld, doorRows } from "./dev-list.js";
 import { testNotes } from "./share-tests.js";
@@ -163,6 +163,7 @@ void startWorld({
     const hall = (world = createDevHalls({ halls, doors, text: TEXT, motion: () => controls.theme.motion,
       device: () => (renderer?.xr.isPresenting ? "headset" : currentForm() === "touch" ? "phone" : "desk") }));
     scene.add(floor(), mouths(), names(), board, hall.group);
+    if (kit.drawnWith) addEventListener("resize", watchFov(kit.drawnWith.camera as THREE.PerspectiveCamera, { own: () => viewFor(innerWidth, innerHeight), presenting: () => !!renderer?.xr.isPresenting }));
     kit.useHall(hall, { section: false });
     const leave = (path: string) => { noteDevDoor(null); openOwnPage(path, !!renderer?.xr.isPresenting); };
     const toForge: UiAction = { id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge", hotbar: true, short: "Forge", act: () => leave("/?tour=return") };

@@ -20,7 +20,7 @@ const bundled = (query: string, root?: string): QuestStop["load"] => async () =>
   return { recipe: result.recipe };
 };
 
-/** A map without an entrance of its own gets one for this visit. The bundled map stays as it is. */
+/** A map gets an entrance for this visit, in place of its own. The bundled map stays as it is. */
 const entered = (query: string, spawn: Spawn): QuestStop["load"] => async () => {
   const { recipe } = await bundled(query)();
   return { recipe: { ...recipe, studio: { ...recipe.studio!, entities: [spawn] } } };
@@ -29,13 +29,16 @@ const entered = (query: string, spawn: Spawn): QuestStop["load"] => async () => 
 // Beside the river wood. The middle of this map is a gap between cliffs.
 const crowdedEntrance: Spawn = { ...defaultEntrance, x: 56000, z: -40000, yaw: 313 };
 
+// Indoors, before what was cut. The map's own entrance is out on the grass.
+const cabinEntrance: Spawn = { ...defaultEntrance, x: -1000, z: -1200, yaw: 40 };
+
 const builtIn: QuestStop[] = [
   { id: "ferry", name: "Ferry Inn", group: "Rooms", detail: "Timber loft and mountain shelter · 640 m",
     async load() { return { recipe: (await import("./ferry-trial.js")).ferryTrial() }; } },
   { id: "bunker", name: "Bunker", group: "Rooms", detail: "Guard room, lab and flooded vault",
     spawn: { ...defaultEntrance, z: 20000 }, load: bundled("example=bunker") },
-  { id: "cabin-cuts", name: "Cabin with cut walls", group: "Rooms", detail: "Openings and niches of any shape, cut into the walls",
-    spawn: { ...defaultEntrance, x: -2600, z: -1200, yaw: 335 }, load: bundled("example=cabin-cuts") },
+  { id: "cabin-cuts", name: "Cabin with cut walls", group: "Rooms", detail: "A niche, a window bench and shelves, drawn on the walls and pulled into shape",
+    spawn: cabinEntrance, load: entered("example=cabin-cuts", cabinEntrance) },
   { id: "pump-house", name: "Pump House", group: "Rooms", detail: "Lights, switches and machinery", load: bundled("recipe=/pump-house.json") },
   { id: "pump-dusk", name: "Pump House at dusk", group: "Rooms", detail: "Evening lighting · Solo visit", load: bundled("recipe=/pump-dusk.json") },
   { id: "orchard", name: "Orchard", group: "Rooms", detail: "Cottage, stairs and garden path", load: bundled("recipe=/orchard.json") },

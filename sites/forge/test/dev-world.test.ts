@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { decodeNaddr } from "@nswp/core";
 import { HALL_DOORS_MOST } from "nswp-sdk/three";
 import { devDoors } from "../dev-doors.mjs";
-import { atDoor, ENTRY, fromHall, HALLS, hallAt, inHall, onEntrance, onHallFloor, shares, signLevel, FULL, LOWER, SPACING } from "../src/dev-plan.js";
+import { atDoor, ENTRY, fromHall, HALLS, hallAt, inHall, onEntrance, onHallFloor, shares, signLevel, viewFor, FIRST, FULL, LOWER, SIDE, SPACING } from "../src/dev-plan.js";
 import { doorRows, found, kitDoor } from "../src/dev-list.js";
 import { devMenu } from "../src/dev-menu.js";
 import { devDoorLeft, noteDevDoor, openOwnPage } from "../src/dev-way.js";
@@ -123,6 +123,12 @@ it("has all five hall names in view from where one arrives, in either eye of a h
     expect(((Math.atan2(Math.abs(x) + 0.032, ENTRY - z) + Math.atan(1.1 / far)) * 180) / Math.PI).toBeLessThan(38);
   }
   expect(onEntrance(0, ENTRY)).toBe(true);
+});
+
+it("shows a hall's first doors on a phone held upright, from before its mouth", () => {
+  const half = (w: number, h: number) => Math.atan(Math.tan((viewFor(w, h) * Math.PI) / 360) * (w / h)), first = Math.atan(SIDE / (FIRST + 1.4));
+  expect(half(390, 844)).toBeGreaterThan(first);
+  expect(viewFor(844, 390)).toBe(70);
 });
 
 it("puts somebody who comes back beside their door, on its hall's floor", () => {

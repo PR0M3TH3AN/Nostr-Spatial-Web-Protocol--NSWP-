@@ -11,6 +11,11 @@ export const RADIUS = 8.6;
 export const FLOOR = 8.3, BACK = 9.1, DEEP = 3.2;
 /** Where one arrives: far enough back that all five names are in one eye's view in a headset, without turning. */
 export const ENTRY = 10.5;
+/**
+ * How much one sees from top to bottom, in degrees: more on an upright screen. A phone's view is so narrow that a hall's
+ * first doors stood out of it on both sides, and one with two doors looked empty.
+ */
+export const viewFor = (width: number, height: number) => (width < height ? 96 : 70);
 export const onEntrance = (x: number, z: number) => (z > 0 && z < DEEP ? Math.abs(x) : Math.hypot(x, z > 0 ? z - DEEP : z)) <= FLOOR;
 /** The kit's own measures of a hall (door-hall.ts): the first row, the next one, a door's place out from the middle. */
 export const FIRST = 3, SPACING = 2.5, SIDE = 2.2, HALF = 2.05;

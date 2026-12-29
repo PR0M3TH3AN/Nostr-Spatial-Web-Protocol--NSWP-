@@ -11,6 +11,7 @@
   - The first test that begins by itself shows what it sends, with the switch. It starts when you close the menu.
   - A test's page whose map doesn't load still has both ways out.
   - It stands where Quest tour stood. Links to the tour's places work as before.
+  - New among them, under **Rooms and models**: **Cabin with cut walls**, with a niche, a window bench and shelves drawn on the walls and pulled into shape.
 - **The tests have one place.** My Worlds has no list of performance tests any more. The ones still of use are doors in Dev Worlds, under **Games and tests**, with **Share test results** and any result that couldn't go yet at the foot. With `?tests=all` in the address every test still stands in My Worlds.
   - **View** shows no test and no test sample outside a test map's own page. **Performance monitor** is there, once: the second switch in World Settings is gone, and so is **Baked ground (test)**.
   - The sign tool no longer makes a Quest test button. Signs that are one keep working.
