@@ -1,5 +1,6 @@
 import { bursts, emitter, longestLife, maxRate, readRecipe, sounds, type Burst, type Effects, type Layer, type OwnEffect, type Recipe, type Site } from "./fx-data.js";
 import { offered } from "./decal-data.js";
+import { freeNumber } from "./effect-join.js";
 import { cleanTitle, floors, layerNumbers, lightNumbers, hazeNumbers, looks, maxLayers, maxOwn, shapes, titleLength } from "./effect-fields.js";
 import { layerOf, nearest, slim, styleOf, usualHaze, usualLayer, usualLight, writtenOut, type FullEffect, type FullLayer } from "./effect-style.js";
 import { starters, type Starter } from "./effect-starters.js";
@@ -507,10 +508,8 @@ function reserved(before?: Effects, sites?: Site[], inHand?: number) {
   if (inHand) used.add(inHand);
   return used;
 }
-function freeId(used: Set<number>) {
-  for (let id = 1; id <= 9999; id++) if (!used.has(id)) return id;
-  throw Error("No free effect number.");
-}
+// By chance: another device may be making one at this moment, and with the lowest free number both would have the same.
+const freeId = (used: Set<number>) => freeNumber(used, 1 + Math.floor(Math.random() * 9999));
 
 /** Resolve the original stamp once, after every incoming design has a local number. */
 export function withOwn(kit: Effects | undefined, before: Effects | undefined, sites?: Site[], say?: (words:string)=>void, inHand?: number): Effects | undefined {

@@ -13,6 +13,7 @@
   - An effect can have up to six layers, such as flames, embers and smoke. A meter says how heavy it is for a headset.
   - Place it with a press, or paint a patch of it. **Edit** on a placed one opens it again. In a headset the same settings are at your wrist.
   - Your effects are saved in the world you made them in, and an agent that builds with you can make them, too. Older worlds and their fires look and save as they did.
+  - When two of you change effects or colors at the same moment, both changes stay.
   - When you build with others, everybody's page has to know such effects. If one doesn't, the Forge says so, keeps yours and puts it in once they have reloaded.
 - **On a phone, notes no longer lie over buttons.** With a large panel open they stand above its buttons, one at a time. The one about a world that is only in this browser waits until you have closed the panel.
 - **Particles is always in sight.** It stands at the foot of the tools, above Settings, also when the Scene group is folded.

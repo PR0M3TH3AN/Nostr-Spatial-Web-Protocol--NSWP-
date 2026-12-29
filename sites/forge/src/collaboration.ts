@@ -1,4 +1,5 @@
 import { original } from "./catalog.js";
+import { freeNumber, joinPaint } from "./effect-join.js";
 import { nearest } from "./effect-style.js";
 import { bursts, type Burst, type OwnEffect, type Site, type Recipe as EffectRecipe } from "./fx-data.js";
 import { assetId, type Asset } from "./studio-assets.js";
@@ -224,8 +225,7 @@ export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio(
       const theirs = new Set(b.filter((_, i) => i < to || i >= to + gone).map((e) => e.id));
       const mine = added.map((e) => {
         if (!theirs.has(e.id)) return e;
-        let id = 1;
-        while (used.has(id)) id++;
+        const id = freeNumber(used);
         used.add(id);
         numbers.set(e.id, id);
         return { ...e, id };
@@ -234,10 +234,17 @@ export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio(
       continue;
     }
     if (p.length === 2) {
-      // All the paint at once: the effects that others made meanwhile stay.
-      const paint = p[0] === "paint" ? p[1] as Studio["paint"] : undefined, had = new Set([...ownOf(was), ...paint?.effects?.own ?? []].map((e) => e.id));
-      const theirs = paint ? ownOf(now).filter((e) => !had.has(e.id)) : [];
-      patch.push(theirs.length ? ["paint", { ...paint, effects: { ...paint!.effects, own: [...paint!.effects?.own ?? [], ...theirs] } }] : p);
+      if (p[0] !== "paint") { patch.push(p); continue; }
+      // All the paint at once: what others changed in it meanwhile stays.
+      const here = new Set([...ownOf(was), ...ownOf(now)].map((e) => e.id)), theirs = new Set(ownOf(now).filter((e) => !ownOf(was).some((o) => o.id === e.id)).map((e) => e.id));
+      const used = new Set([...here, ...((p[1] as Studio["paint"])?.effects?.own ?? []).map((e) => e.id)]);
+      patch.push(["paint", joinPaint(was.paint, (p[1] ?? undefined) as Studio["paint"], now.paint, (id, made) => {
+        if (!made || !theirs.has(id)) return id;
+        const to = freeNumber(used);
+        used.add(to);
+        numbers.set(id, to);
+        return to;
+      }) ?? null]);
       continue;
     }
     const [field, at, gone, added] = p, a = (was[field] ?? []) as unknown[], b = (now[field] ?? []) as unknown[];
