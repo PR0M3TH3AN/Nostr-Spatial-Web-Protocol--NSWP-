@@ -7,6 +7,7 @@ import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups } from "./workspace.js";
 import { railStyle, toolRail } from "./tool-rail.js";
+import { foldStyle, keepFolded } from "./top-fold.js";
 import { chosen } from "./delete-chosen.js";
 import { belowTools } from "./below-tools.js";
 import { fingerWords } from "./finger-words.js";
@@ -65,7 +66,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const style = document.createElement("style");
   style.textContent = `
     :host { --ink:#eeeeee; --muted:#cccccc; --panel:#202020; --line:#424242; --active:#eeeeee;
-      position:fixed;right:14px;top:76px;z-index:9;color:var(--ink);font:500 13px/1.35 system-ui,sans-serif;
+      position:fixed;right:14px;top:76px;z-index:9;color:var(--ink);scrollbar-color:#555 transparent;font:500 13px/1.35 system-ui,sans-serif;
       width:196px;max-height:calc(100dvh - 94px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
       border:1px solid var(--line);background:var(--panel);box-shadow:0 5px 16px #0003;border-radius:12px;
       user-select:none;pointer-events:auto;box-sizing:border-box }
@@ -138,7 +139,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       nav hr{display:none}
       .top,.rail,.options,.inspector,.resume{position:fixed;pointer-events:auto;
         border:1px solid var(--line);background:var(--panel);border-radius:10px;box-shadow:0 3px 10px #0002;box-sizing:border-box}
-      .top{top:var(--edge);left:var(--edge);right:74px;min-height:46px;padding:5px 8px;display:flex;align-items:center;gap:4px;overflow:auto;scrollbar-width:thin}
+      .top{top:var(--edge);left:var(--edge);right:74px;min-height:46px;padding:5px 8px;display:flex;align-items:center;gap:4px;overflow:auto hidden;scrollbar-width:thin}
       .brand{display:flex;align-items:center;gap:8px;margin:0 12px 0 5px;letter-spacing:.16em;font-size:13px;font-weight:740}
       .brand svg{width:22px;height:22px}
       .top section{display:flex;align-items:center;gap:2px}
@@ -202,6 +203,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       @media(max-width:1080px){
         .mode button svg{display:none}
       }
+      /* And where that isn't enough for what stands in it. */${foldStyle}
     }
     @media not all and ${wide.media}{
       :host{top:12px;right:84px;width:auto;max-width:calc(100vw - 96px);max-height:calc(100dvh - 115px)}
@@ -635,10 +637,12 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     // Where the panels start, for those of other files too (full-panel.ts).
     document.documentElement.style.setProperty("--top-height",height+"px");
   });
-  let column: ReturnType<typeof toolRail> | undefined;
+  let column: ReturnType<typeof toolRail> | undefined, unfold: (() => void) | undefined;
   addEventListener("resize", () => column?.draw());
   function layout() {
     topSize.disconnect();
+    unfold?.();
+    unfold = undefined;
     column = undefined;
     if (!wide.matches) {
       nav.replaceChildren(...strip);
@@ -676,6 +680,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
     nav.replaceChildren(top, rail, options);
     topSize.observe(top,{box:"border-box"});
+    unfold = keepFolded(host, top, (name) => buttons.get(name as Shortcut));
   }
   layout();
   // Use the same actions and contextual inspector as a pointer selection.

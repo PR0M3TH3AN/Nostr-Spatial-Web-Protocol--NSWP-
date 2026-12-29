@@ -2,6 +2,8 @@
 
 ## Next
 
+- **The bar at the top fits a narrow window.** Where there isn't room for every word, the least needed ones give way to their picture, one after the other, and come back as the window gets wider. The bar no longer scrolls, and the world's name and a button that saves it keep their place. Where a list does have to scroll, its scroll bar is thin and dark.
+- **After VR the picture fills the window as it is now**, also if the window changed its size while you had the headset on.
 - **Get around without a mouse.** Three buttons stand in the corner of the view: move, zoom and turn. Hold one and drag, and the view follows until you let go. Click one, and every drag in the view does it, until you click it again, press Escape or choose a tool. They are in the Studio too.
   - Two fingers sliding on a touchpad turn the view, and with Space held they move it. Spreading them still zooms, and beside the map it no longer enlarges the whole page. World Settings has a row to let them zoom instead.
   - A mouse works as it did.
