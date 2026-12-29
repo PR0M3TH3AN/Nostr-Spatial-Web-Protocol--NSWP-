@@ -7,6 +7,7 @@ import { damageShape, type Damage } from "./damage-shapes.js";
 type Ask = FinishLayer | "fine-walls" | "close-walls" | { damage: readonly Damage[] };
 self.onmessage = ({ data }: MessageEvent<Ask>) => {
   if (typeof data === "object" && "damage" in data) return self.postMessage(data.damage.map(damageShape));
+  // "fine-walls" is asked by a page that was open before the release of 28 December. Can go with the one after.
   const result = data === "fine-walls" ? fineTiles() : data === "close-walls" ? allTiles(fineTiles()) : bake(data);
   self.postMessage(result, { transfer: [result.buffer] });
 };

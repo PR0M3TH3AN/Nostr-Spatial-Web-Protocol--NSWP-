@@ -253,6 +253,21 @@ export class PlaceLight {
     fgPlaceBody: { value: Array.from({ length: bodies }, () => new T.Vector4()) }, fgPlaceHalf: { value: Array.from({ length: bodies }, () => new T.Vector4()) },
   };
   private readonly moods = new Map<string, Mood>();
+  private canvas?: EventTarget;
+  private readonly uploaded = new WeakSet<T.DataTexture>();
+  private readonly resetUploads = () => {
+    for (const {index} of this.moods.values()) {
+      this.uploaded.delete(index);
+      index.clearUpdateRanges();
+    }
+  };
+  /** A restored context needs each mood's entire book again, even mid-flicker. */
+  watch(canvas?: EventTarget) {
+    this.canvas?.removeEventListener("webglcontextrestored", this.resetUploads);
+    this.resetUploads();
+    this.canvas = canvas;
+    canvas?.addEventListener("webglcontextrestored", this.resetUploads);
+  }
   private shown?: Mood;
   /** Why the lamps are drawn as elsewhere, if they are. */
   why = "";
@@ -268,6 +283,7 @@ export class PlaceLight {
     const { base, span, rows, pages, at, hash } = placeTables(book);
     const list = new T.DataTexture(rows, 512, rows.length / 1024, T.RGIntegerFormat, T.UnsignedShortType), index = new T.DataTexture(pages, wide, pages.length / 4 / wide, T.RGBAFormat, T.FloatType);
     list.internalFormat = "RG16UI"; list.needsUpdate = index.needsUpdate = true;
+    index.onUpdate = () => this.uploaded.add(index);
     this.drop(this.moods.get(book.mood));
     this.moods.set(book.mood, { book, base, span, at, hash, rows: list, index, walls: soft(new T.DataArrayTexture(walls as Uint8Array<ArrayBuffer>, ...book.walls)), pieces: soft(new T.Data3DTexture(furniture as Uint8Array<ArrayBuffer>, ...book.furniture)), sky: soft(new T.Data3DTexture(air as Uint8Array<ArrayBuffer>, ...book.air)) });
   }
@@ -308,14 +324,30 @@ export class PlaceLight {
     const book = this.shown?.index;
     if (!book) return;
     const u = this.uniforms, data = book.image.data as unknown as Float32Array, moves = u.fgPlaceMoves.value;
-    let changed = false;
-    const put = (at: number, v: number) => { const n = Math.fround(v); if (data[at] !== n) { data[at] = n; changed = true; } };
+    let first = 4 * wide, last = -1;
+    const put = (at: number, v: number) => {
+      const n = Math.fround(v);
+      if (data[at] !== n) { data[at] = n; first = Math.min(first, at); last = Math.max(last, at); }
+    };
     [u.fgPlaceMin.value, u.fgPlaceMax.value, u.fgPlaceCells.value, u.fgPlaceFirst.value, u.fgPlaceLamp.value, undefined, u.fgPlaceBody.value, u.fgPlaceHalf.value, this.beside].forEach((list, row) => list?.forEach((v, i) => {
       const at = 4 * (row * tableWide + i);
       put(at, v.x); put(at + 1, v.y); put(at + 2, v.z); put(at + 3, v.w);
     }));
     for (let i = 0; i < placeRooms; i++) { const at = 4 * (5 * tableWide + i); put(at, moves[2 * i]!); put(at + 1, moves[2 * i + 1]!); }
-    if (changed) book.needsUpdate = true;
+    if (last < 0) return;
+    // Only the first row moves. Merge pending writes until Three consumes
+    // them, rounding out to whole RGBA texels for texSubImage2D.
+    if (this.canvas && this.uploaded.has(book)) {
+      const pending = book.updateRanges[0];
+      if (pending) {
+        first = Math.min(first, pending.start);
+        last = Math.max(last, pending.start + pending.count - 1);
+        book.clearUpdateRanges();
+      }
+      const start = first & ~3;
+      book.addUpdateRange(start, (last | 3) + 1 - start);
+    }
+    book.needsUpdate = true;
   }
 
   private readonly rowsNow: number[] = [];
@@ -345,6 +377,7 @@ export class PlaceLight {
   }
   private drop(m?: Mood) { if (m) for (const map of [m.walls, m.pieces, m.sky, m.rows, m.index]) map.dispose(); }
   dispose() {
+    this.watch(undefined);
     for (const m of this.moods.values()) this.drop(m);
     this.moods.clear(); this.shown = undefined; this.uniforms.fgPlaceOn.value = false;
   }

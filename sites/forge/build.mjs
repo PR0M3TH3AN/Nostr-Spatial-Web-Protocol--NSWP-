@@ -7,9 +7,10 @@ import { woodland } from "./woodland.mjs";
 import { grove } from "./grove.mjs";
 import { orchard } from "./orchard.mjs";
 import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampBuild, stampPage, buildWorldEvent } from "@nswp/core";
 import { build } from "esbuild";
-import { CHUNK, keepForGood, PREVIEW } from "./kept-for-good.mjs";
+import { CHUNK, SHEETS, keepForGood, PREVIEW } from "./kept-for-good.mjs";
 import { appendFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -144,6 +145,15 @@ const {tsImport}=await import("tsx/esm/api");
 const pictures=await tsImport("./tree-start.mjs",import.meta.url);
 const treeStart=pictures.starter(out);
 const plantShelf=process.argv.includes("--tree-gen")?pictures.shelf(out):"";
+// The pictures of the walls' close-up layer, made once, for the rooms of the tour. Where they aren't there, the page's device makes them (src/wall-sheets.ts).
+let wallSheets="";
+if(tour){
+  const [{fineTiles},{allTiles}]=await Promise.all(["./src/surface-tiles.ts","./src/close-tiles.ts"].map(file=>tsImport(file,import.meta.url)));
+  const packed=gzipSync(allTiles(fineTiles()),{level:9});
+  mkdirSync(join(out,"walls"),{recursive:true});
+  wallSheets="walls/sheets-"+createHash("sha256").update(packed).digest("hex").slice(0,16)+".bin";
+  writeFileSync(join(out,wallSheets),packed);
+}
 const treeVersion = createHash("sha256").update(readFileSync(join(out,"tree-worker.js"))).digest("hex").slice(0,16);
 const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);
 const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-preview-worker.js"))).digest("hex").slice(0,16);
@@ -162,7 +172,7 @@ await build({
   plugins: process.argv.includes("--characters") && readdirSync(join(dir,"src")).includes("figure-index.ts")
     ? [{name:"chrFigures", setup(b){ b.onResolve({filter:/^\.\/character-source\.js$/},()=>({path:join(dir,"src","figure-index.ts")})); }}] : [],
   }),
-  define: { ...common.define, __questTour: JSON.stringify(tour), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { ...common.define, __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __questTour: JSON.stringify(tour), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -287,7 +297,7 @@ if(preview){
   for(const name of ["bellwater640","palmbay640-2","examples","empty-room","forge-runner.json","dictate.html","dictate.js"])
     rmSync(join(out,name),{recursive:true,force:true});
   headers.splice(1);
-  headers.push(...keepForGood(out,"chunks",CHUNK));
+  headers.push(...keepForGood(out,"chunks",CHUNK),...keepForGood(out,"walls",SHEETS));
   writeFileSync(join(out,"vercel.json"),JSON.stringify({headers,rewrites:[]},null,2)+"\n");
   writeFileSync(html,stampPage(readFileSync(html,"utf8"),KIT_VERSION,headers));
   stampBuild(readdirSync(out,{recursive:true}),n=>readFileSync(join(out,n)),(n,data)=>writeFileSync(join(out,n),data));
@@ -441,7 +451,7 @@ if (!process.argv.includes("--before-pictures")) {
 }
 // Kept for good, by name: a missing file is under none of these (kept-for-good.mjs). After the rule for everything, which
 // says to ask each time: the later one of two holds.
-headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK));
+headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK), ...keepForGood(out, "walls", SHEETS));
 writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
 writeFileSync(html, stampPage(readFileSync(html, "utf8"), KIT_VERSION, headers));
