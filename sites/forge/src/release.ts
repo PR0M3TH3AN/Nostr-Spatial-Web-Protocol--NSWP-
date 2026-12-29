@@ -55,6 +55,7 @@ import { restoreBed } from "./voxel/field.js";
 import { Landscape } from "./landscape.js";
 import type { WorkerCover } from "./region-cover.js";
 import type { ShoreGround } from "./voxel/shore-ground.js";
+import { publishes } from "./saving-test.js";
 /** With `shore`, the ground of the shore that is being read, the whole shore comes with it. */
 export async function regionCover(recipe: Document["recipe"],packPlants=false,shore?:Promise<ShoreGround|undefined>):Promise<WorkerCover|undefined>{
   const s=recipe.studio;
@@ -247,6 +248,7 @@ export async function savePublicFile(
   pin: Pick<Pin,"hash"|"bytes"> & {slot:Pin["slot"]|"atlas"|"webp"|"mp4"|"webm"}, body: Uint8Array,
   signer: Pick<WorldSigner, "saveFile" | "pubkey" | "vr">, check:()=>void,
 ){
+  publishes();
   check();
   const json=pin.slot==="atlas";
   const media=pin.slot==="webp" || pin.slot==="mp4" || pin.slot==="webm";

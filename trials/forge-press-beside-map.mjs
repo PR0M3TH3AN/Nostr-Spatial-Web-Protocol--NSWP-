@@ -70,7 +70,7 @@ try {
 
   // A menu comes up while the trigger is held, and goes again.
   await trigger(1); await wait(100);
-  const lifted = await ev(async () => { const c = window.__nswpTest.console, was = !!c.open; c.setOpen(true); await new Promise((r) => setTimeout(r, 200)); const up = !!c.open; c.setOpen(false); return [was, up]; });
+  const lifted = await ev(async () => { const c = window.__nswpTest.console, was = !!c.open; c.setOpen(true, "here"); await new Promise((r) => setTimeout(r, 200)); const up = !!c.open; c.setOpen(false); return [was, up]; });
   check("the menu did come up in between", lifted[1] && !lifted[0], lifted);
   await down(); await along(); await rest(); got = await now();
   check("a press with a menu in between is no line", got.strokes === 0, got);

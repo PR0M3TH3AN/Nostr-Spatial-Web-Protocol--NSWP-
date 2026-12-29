@@ -28,6 +28,13 @@ export function screenRight(camera: THREE.Camera, model: THREE.Object3D) {
   return { x: side.x, z: side.z };
 }
 
+/** How near the camera comes to what is under the pointer, in the world's metres. */
+export const CLOSEST=.15;
+/** Where the map rests before the camera, in metres of the room. */
+const REST=2;
+/** From above, a map stops short of its own horizon. The larger it is shown, the further one may look along the ground and up from under it. */
+const flattest=(scale:number)=>Math.PI*(.42+.5*THREE.MathUtils.smoothstep(scale,.04,.5));
+
 /** Move the model around a fixed point in its own coordinates. No edits, jobs or camera transforms. */
 export class Overview {
   side=64;
@@ -41,6 +48,8 @@ export class Overview {
   private pitch=0;
   private screenRight=new THREE.Vector3();
   get inclination(){return this.pitch;}
+  /** How a chosen thing is looked at first: as the map stands, but a map seen from straight above is tipped a little. */
+  get frames(){return this.pitch<.5?.8:this.pitch;}
   // Tip the tabletop towards the viewer about its own centre. A second tap
   // levels it even after a two-hand turn. Never move the viewer's camera.
   tiltTable() {
@@ -64,7 +73,8 @@ export class Overview {
   // Orbit the model, never the visitor. Keep the point below the cursor fixed.
   orbit(anchor:THREE.Vector3,turn:number,tiltBy:number){
     if(!this.active)return;
-    const next=THREE.MathUtils.clamp(this.pitch+tiltBy,0,Math.PI*.42);
+    // What was reached close by isn't taken back by going away from it.
+    const next=THREE.MathUtils.clamp(this.pitch+tiltBy,0,Math.max(this.pitch,flattest(this.model.scale.x)));
     const m=this.model;
     m.worldToLocal(this.local.copy(anchor));
     m.rotateOnWorldAxis(this.screenRight,this.pitch-next);
@@ -73,11 +83,57 @@ export class Overview {
     this.place(this.local,anchor,m.scale.x);
     m.updateMatrixWorld();
   }
+  /**
+   * How large things look, as a scale: the map's own while it is smaller than life, and further on how much nearer the camera
+   * came. A brush keeps its size in the hand by it.
+   */
+  grain=1;
+  /** One step of the wheel or of a pinch: what is at `at` looks larger by `ratio`, wherever one began. Answers how far it is then. */
+  approach(eye:THREE.Vector3,at:THREE.Vector3,ratio:number){
+    const s=this.model.scale.x,d=eye.distanceTo(at);
+    if(!this.active||!(d>1e-6)||!(ratio>0))return d;
+    let scale=s,far=d;
+    if(ratio>1){
+      const step=Math.min(ratio,Math.max(1,d/s/CLOSEST)),larger=Math.min(step,1/s);
+      scale=s*larger;
+      far=d*larger/step;
+      // Enlarging the world round the eye changes nothing to see, but keeps what is near from being cut off.
+      if(scale<1&&far<.5){const more=Math.min(1/scale,.5/far);scale*=more;far*=more;}
+    }else{
+      const back=s<1?1:Math.min(1/ratio,Math.max(1,REST/d));
+      far=d*back;
+      scale=clampScale(s*ratio*back,this.side);
+    }
+    this.grain*=scale/far/(s/d);
+    this.model.worldToLocal(this.local.copy(at));
+    this.place(this.local,this.middle.copy(at).sub(eye).multiplyScalar(far/d).add(eye),scale);
+    this.model.updateMatrixWorld();
+    return far;
+  }
+  /** Brings a place of the map before the camera, so that `size` metres round it fit the view, seen from this high up, or from a part of the way. */
+  frame(camera:THREE.Camera,at:THREE.Vector3,size:number,pitch=this.frames,part=1){
+    if(!this.active)return;
+    this.reset();
+    const p=camera.projectionMatrix.elements,eye=new THREE.Vector3(),q=new THREE.Quaternion();
+    cameraPose(camera,eye,q);
+    const far=Math.max(CLOSEST*2,size*Math.max(p[0],p[5])*.8*part),scale=clampScale(REST/far,this.side),away=far*scale;
+    const spot=new THREE.Vector3(0,0,-away).applyQuaternion(q).add(eye);
+    if(this.pitch!==pitch){this.model.rotateOnWorldAxis(this.screenRight,this.pitch-pitch);this.pitch=pitch;}
+    this.place(this.local.copy(at),spot,scale);
+    this.grain=scale*REST/away;
+    this.model.updateMatrixWorld();
+  }
+  /** The view as it stands, to go back to when a step would end inside something. */
+  keep(){
+    const m=this.model,at=m.position.clone(),turn=m.quaternion.clone(),scale=m.scale.x,{pitch,grain}=this;
+    return()=>{m.position.copy(at);m.quaternion.copy(turn);m.scale.setScalar(scale);this.pitch=pitch;this.grain=grain;m.updateMatrixWorld();};
+  }
   /** Shows the map this large, with one point of it staying where it is before them, or standing where another one (`over`) is now. */
   zoom(x: number, y: number, z: number, scale: number, over: readonly [number, number, number] = [x, y, z]) {
     if (!this.active) return;
     this.reset();
     this.place(this.local.set(x, y, z), this.model.localToWorld(this.middle.set(...over)), scale);
+    this.grain = this.model.scale.x;
     this.model.updateMatrixWorld();
   }
   private readonly middle = new THREE.Vector3();
@@ -118,6 +174,7 @@ export class Overview {
       m.scale.setScalar(clampScale(datumScale/(1+.5*this.relief*datumScale),this.side));
     }
     m.position.add(this.tmp.set(0, -4 * m.scale.x, 0).applyQuaternion(m.quaternion));
+    this.grain = m.scale.x;
     m.updateMatrixWorld();
   }
   frameFloor(camera:THREE.Camera,b:Block,level:number,xr:boolean,narrow:boolean,head?:THREE.Vector3){
@@ -151,6 +208,7 @@ export class Overview {
       }
       this.place(anchor,pivot,scale);
     }
+    this.grain=m.scale.x;
     m.updateMatrixWorld();
   }
   /** The chamber doors are 1.86 m from the centre. Keep the entire square beyond
@@ -164,6 +222,7 @@ export class Overview {
     const direction = this.tmp.copy(forward).setY(0);
     if (direction.lengthSq() < .01) direction.set(0, 0, -1);
     m.scale.setScalar(.017*64/this.side);
+    this.grain = m.scale.x;
     this.arrival = 0;
     m.position.copy(origin).addScaledVector(direction.normalize(), 2.58);
     m.position.y = Math.max(.45, eyeHeight - .75) - 4 * m.scale.x;
@@ -231,15 +290,16 @@ export class Overview {
       this.angle = angle;
     } else {
       this.model.quaternion.setFromAxisAngle(up, angle - this.angle).multiply(this.rotation);
-      this.place(this.local, at, Math.min(.4, (this.scale * span) / this.span));
+      this.place(this.local, at, (this.scale * span) / this.span);
+      this.grain = this.model.scale.x;
     }
     return true;
   }
-  // Two screen points on a plane parallel to the display at the same depth.
-  drag(from: THREE.Vector3, to: THREE.Vector3, ratio: number, angle: number) {
+  /** Two screen points on a plane parallel to the display, as far away as what was taken. */
+  drag(from: THREE.Vector3, to: THREE.Vector3, angle: number) {
     this.model.worldToLocal(this.local.copy(from));
     this.model.rotateY(-angle);
-    this.place(this.local, to, this.model.scale.x * ratio);
+    this.place(this.local, to, this.model.scale.x);
     this.model.updateMatrixWorld();
   }
 }

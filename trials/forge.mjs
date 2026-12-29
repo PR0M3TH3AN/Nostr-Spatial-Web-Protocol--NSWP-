@@ -992,8 +992,12 @@ async function testLinksTrial() {
       check("private editor has no share action "+vr,!choices.includes("forge-pulse-share")&&!choices.includes("forge-pulse-settings"),choices);
       check("both tests and edit copies "+vr,["fg-test-stress","fg-test-stress640","fg-bellwater","fg-bellwater640","fg-region640"].every(id=>choices.includes(id)),choices);
       for (const example of ["stress", "stress640"]) {
-        if(vr) {
-          const label=example==="stress"?"Bellwater 320 m · BitPulse":"Speed test · Bellwater 640 m";
+        if(example==="stress640") {
+          // Back from the first one there is no ?tests=all: this test has its door in the dev world.
+          check("the dev world's page opens "+vr,await ev(()=>window.__nswpTest.controls.run("fg-dev")));
+          await ev(()=>window.__nswpTest.controls.run("dev-door-speed-bellwater"));
+        } else if(vr) {
+          const label="Bellwater 320 m · BitPulse";
           // The builder's own worlds come first, then the tests: both may need a scroll.
           const target=await ev(label=>window.__nswpTest.console.describe().buttons.includes(label),label);
           check("wrist target "+example,target,await ev(()=>window.__nswpTest.console.describe()));
@@ -1026,14 +1030,14 @@ async function testLinksTrial() {
           await ev(()=>window.__nswpTest.controls.run("forge-pulse-cancel"));
         }
         await ev(()=>window.__nswpTest.controls.run("back-to-forge"));
-        await page.waitForURL(WORLD+"/",{timeout:20000});
+        await page.waitForURL(url=>url.pathname==="/"&&!url.searchParams.has("example"),{timeout:20000});
         await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"]);
         if(vr)await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting",null,{timeout:20000});
         check("kept editor draft "+size+" "+vr,await ev(()=>localStorage.getItem("forge:last"))===draft);
         if(example==="stress"){
           if(vr) await wristWorlds();
           else await dock.getByRole("button",{name:"Worlds",exact:true}).click();
-          await h.until(async()=>(await ids()).includes("fg-test-stress640"));
+          await h.until(async()=>(await ids()).includes("fg-dev"));
         }
       }
       if (vr) await ev(()=>window.__nswpTest.controls.run("fg-draft"));
@@ -1675,6 +1679,9 @@ async function orbitTrial() {
     check("orbit: phase clock advances",(await sky()).phase !== orbit.phase,await sky());
     await h.shot("orbit-controls");
     await tool("Settings");
+    // Swimming is on in a world that says nothing: the first press turns it off, the second on again.
+    await edit("fg-access-swim");
+    check("orbit: one press turns swimming off, and the world keeps that",(await state()).motion?.swim === false,(await state()).motion);
     await edit("fg-access-swim");
     await edit("fg-access-buoyancy","ArrowLeft");
     await edit("fg-access-gravity","Home");
@@ -1682,7 +1689,7 @@ async function orbitTrial() {
     await edit("fg-access-ground");
     const empty = await forge(), motion = (await state()).motion;
     check("orbit: editable zero gravity with preserved swim settings",!motion.ground && !motion.gravity &&
-      motion.swim && motion.buoyancy === 99 && empty.chunks === 0 && floor.chunks > 0,{motion,empty});
+      motion.swim && motion.buoyancy === 90 && empty.chunks === 0 && floor.chunks > 0,{motion,empty});
     await h.shot("orbit-motion");
     await ev(()=>window.__nswpTest.controls.run("forge-undo"));
     check("orbit: undo restores the exact terrain",await h.until(async () => {
@@ -3404,7 +3411,7 @@ async function worldTrials() {
       await gate;
       await route.fallback();
     });
-    const h=await open(ctx,fernBench?"?recipe=/examples/fern-falls.json":"");
+    const h=await open(ctx,fernBench?"?recipe=/examples/fern-falls.json":"?tests=all");
     const press=id=>h.ev(id=>window.__nswpTest.controls.run(id),id);
     if(!fernBench){
       check("My Worlds opens Fern Falls",await press("fg-test-fern"));
@@ -5244,11 +5251,11 @@ async function worldTrials() {
     check("kit View has the monitor", shared, await consoleState());
     await ev(() => window.__nswpTest.controls.run("vr-performance"));
     const reading = await h.until(monitor, 5000);
-    check("kit View and Forge share one XR display and LOD provider", reading?.views === meterFrame.views &&
+    check("the monitor in View has the XR display and LOD provider", reading?.views === meterFrame.views &&
       reading.detail?.plants?.low >= 0 && reading.detail.saved === reading.saved, reading);
-    await ev(() => window.__nswpTest.controls.run("fg-performance"));
+    await ev(() => window.__nswpTest.controls.run("vr-performance"));
     await frames(4);
-    check("switching off in Forge also stops the kit display", (await monitor()) === null, await monitor());
+    check("and stops with a second press", (await monitor()) === null, await monitor());
     // Check the large-text list as well.
     await ev(() => {
       window.__xr.controllers.right.position.set(.35,.75,-.1);

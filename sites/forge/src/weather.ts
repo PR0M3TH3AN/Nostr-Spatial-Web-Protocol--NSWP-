@@ -1,3 +1,4 @@
+import { waterTurns } from "./landscape.js";
 import * as T from "three";
 import { dropGLSL } from "./rain-film.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -40,6 +41,7 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
     color: { value: new T.Color() },
     opacity: { value: 0 },
     landscape: { value: null as T.DataTexture | null },
+    waterTurns,
     groundOffset: { value: 0 },
     wet: { value: false },
   };
@@ -56,6 +58,7 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
    ${dropGLSL}
    uniform float groundOffset;
    uniform bool wet;
+   uniform float waterTurns;
    varying vec2 uvLocal;varying float fade;
    ${storm?.vertex??""}
    void main(){
@@ -81,7 +84,9 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
            cell=slot*130+cell-tile*128+ivec2(1,large?21:2);
          }
          float code=texelFetch(landscape,cell,0).a*255.;
-         if(code>1.5)fade*=smoothstep(0.,max(.12,size.y),p.y+groundOffset-(code*.125-8.));
+         float over=p.y+groundOffset-(code*.125-8.);
+         over-=waterTurns*31.75*floor(over/31.75+.5);
+         if(code>1.5)fade*=smoothstep(0.,max(.12,size.y),over);
        }
      }
      vec4 view=modelViewMatrix*vec4(p,1.);

@@ -1,3 +1,4 @@
+import { named } from "./voxel/skins.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {gripsFor,transformTools} from "./transform-handles.js";
 import {gripsNow,toolNames} from "./transform-toolbar.js";
@@ -16,7 +17,8 @@ import { near } from "./device.js";
 import { whole } from "./day-names.js";
 import { dots, PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
-import { newKinds,roomFittings } from "./new-kinds.js";
+import { highWater,newKinds,roomFittings } from "./new-kinds.js";
+import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
@@ -28,7 +30,7 @@ import { cloudShadowControl, skyEffectControls } from "./sky-controls.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {USER_ACTION,slots} from "./input-map.js";
-import {comparisonButton,actions as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
+import {offered as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
 import { skinTools } from "./skin-tools.js";
 import { zoneTools } from "./zone-tools.js";
@@ -640,7 +642,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       const p = b.selectedBlock;
       if (!p) return "";
       const long = isPath(p), {w, d} = long ? boxOfPath(b.state.blocks, piecesOf(b.state.blocks, b.pick!.index)) : p;
-      return (long ? "path" : p.type) + " · " + [w, d, p.h].map(metres).join(" × ") + " · " + (p.cladding??p.finish);
+      return (long ? "path" : p.type) + " · " + [w, d, p.h].map(metres).join(" × ") + " · " + (p.look?.pattern??p.cladding??p.finish);
     },
     act() {},
   });
@@ -679,9 +681,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }
   for(const finish of ["gray","orange","boards","stone","panels"] as const)add({
     id:"fg-coat-"+finish,label:finish[0].toUpperCase()+finish.slice(1),hidden:noBlock,
-    on:()=>!!b.selectedBlock&&(b.selectedBlock.cladding??b.selectedBlock.finish)===finish,
+    on:()=>!!b.selectedBlock&&!b.selectedBlock.look&&(b.selectedBlock.cladding??b.selectedBlock.finish)===finish,
     act:()=>change(s=>each(s,b.pick!.index,block=>{
       delete block.tint;
+      delete block.look;
       if(finish==="gray"||finish==="orange"){block.finish=finish;delete block.cladding}
       else {
         block.cladding=finish;
@@ -692,10 +695,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({
     id:"fg-cladding",hidden:noBlock,
-    label:()=>"Surface · "+(b.selectedBlock?.cladding ?? "Inherit"),
+    label:()=>"Surface · "+(b.selectedBlock?.look ? named(b.selectedBlock.look.pattern) : b.selectedBlock?.cladding ?? "Inherit"),
     act:()=>change(s=>{
       const next=cycle(["boards","stone","panels",undefined] as const,s.blocks[b.pick!.index].cladding);
-      each(s,b.pick!.index,p=>{if(next)p.cladding=next;else delete p.cladding;});
+      each(s,b.pick!.index,p=>{delete p.look;if(next)p.cladding=next;else delete p.cladding;});
     }),
   });
   add({
@@ -717,10 +720,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     owner: () => "selected " + (b.selectedBlock?.sketch?.width ? "path" : b.selectedBlock?.type ?? "brush"),
     words: (slot) => sharedWords(b.state, slot),
     remove: {
-      label: () => "Remove own " + [b.selectedBlock?.tint !== undefined && "color", b.selectedBlock?.cladding && b.selectedBlock.cladding].filter(Boolean).join(" and "),
-      hidden: () => b.selectedBlock?.tint === undefined && !b.selectedBlock?.cladding,
+      label: () => "Remove own " + [b.selectedBlock?.tint !== undefined && "color", b.selectedBlock?.look?.pattern ?? b.selectedBlock?.cladding].filter(Boolean).join(" and "),
+      hidden: () => b.selectedBlock?.tint === undefined && !b.selectedBlock?.cladding && !b.selectedBlock?.look,
       act: () => change(s => {
-        each(s, b.pick!.index, p => { delete p.tint; delete p.cladding; });
+        each(s, b.pick!.index, p => { delete p.tint; delete p.cladding; delete p.look; });
       }),
     },
   });
@@ -933,10 +936,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-water-ocean",label:()=>"Infinite ocean · "+(b.state.ocean?"On":"Off"),
     on:()=>!!b.state.ocean,
     act:()=>change(s=>{if(s.ocean)oceanEnds(s);else {s.sea??=4100;s.ocean=true;oceanStarts(s);}})});
+  // As high and as low as the map goes, once such water is open, and for a lake that lies there already.
+  const wide=(m?:{points:number[][]})=>b.maxHeightM>24 && (highWater.open || !!m && (m.points[0][2]>24000||m.points[0][2]< -8000));
+  const highest=(m?:{points:number[][]})=>wide(m) ? b.maxHeightM*100 : 2400, lowest=(m?:{points:number[][]})=>wide(m) ? -12800 : -800;
   // Centimetre slider resolution preserves the initial 4.10 m level.
   sliderStep.set("fg-water-level",25);
   environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/10),
-    async n=>change(s=>{s.sea=n*10;}),2400,-800,n=>metres(n*10));
+    async n=>change(s=>{s.sea=n*10;}),()=>highest(),()=>lowest(),n=>metres(n*10));
   add({id:"fg-water-style",label:()=>"Look · "+water(),act:()=>change(s=>{
     s.paint={...s.paint??original,water:cycle(waterChoices(),water())};
   })});
@@ -953,8 +959,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   sliderStep.set("fg-water-pond-level",10);
   environment.slider("fg-water-pond-level","Last lake level",()=>!pond()||!lastPond(),
     ()=>Math.round((lastPond()?.points[0][2]??0)/10),
-    async n=>change(s=>{const m=lastPond(s);if(m)for(const p of m.points)p[2]=n*10;}),
-    2400,-800,n=>metres(n*10));
+    async n=>change(s=>{const m=lastPond(s);if(m)s.marks![s.marks!.indexOf(m)]=releveled(f.recipe(),s.marks!.indexOf(m),n*10);}),
+    ()=>highest(lastPond()),()=>lowest(lastPond()),n=>metres(n*10));
   const river = () => b.tool === "land" && b.layer === "river";
   const drawingRiver = () => river() && b.riverMode !== "rock";
   const selectedRock = () => river() && b.riverMode === "rock" && !!b.pickedRock;
@@ -1206,8 +1212,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }});
   control({id:"fg-sign-text",kind:"field",holds:()=>sign().text,label:()=>"Text · "+sign().text,act:v=>update({text:v?.trim()??""})});
   const verbs={benchmark:"Quest comparison",none:"Display",toggle:"Switch",start:"Start game",stop:"Stop game",wind:"Toggle wind",level:"Travel to level",gate:"Gate · open on signal",spawn:"Prop · spawn on signal",remove:"Prop · remove on signal"};
-  control({id:"fg-sign-benchmark",icon:"vr",label:"Make a Quest test button",hidden:()=>sign().action==="benchmark",
-    act:()=>update({...comparisonButton,level:undefined,hold:undefined})});
   control({id:"fg-sign-switch",label:"Make a push button",hidden:()=>sign().action!=="none",act:()=>update({action:"toggle",switch:"Right"})});
   control({id:"fg-sign-action",icon:"play",label:()=>"Role · "+verbs[sign().action],act:()=>{
     const action=cycle(actionsForSigns,sign().action);

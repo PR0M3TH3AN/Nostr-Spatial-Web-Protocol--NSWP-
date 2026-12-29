@@ -32,6 +32,7 @@ export interface QuestStop {
 }
 
 declare const __questTour: boolean;
+declare const __guardCull: boolean;
 const displays = typeof __questTour !== "undefined" && __questTour;
 
 /** The longest that the guard room, once built, waits for its walls' detail, ms. */
@@ -57,6 +58,8 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
       ...(id === "guard" ? {
         // Live, baked or no lamp shadows, to compare in the headset too.
         async dress(kit: WorldKit, forge: Forge) {
+          if (typeof __guardCull !== "undefined" && __guardCull && forge.blockout.placeLit && kit.drawnWith)
+            (await import("./guard-ground.js")).guardGround(forge.group,forge.blockout,kit.drawnWith.renderer);
           const extras = !!shapes, headset = HEADSET_BROWSERS.test(navigator.userAgent);
           if (!forge.blockout.placeLit) shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge);
           // And the evening light: flicker, beams and dust. What walls, tiles and a wet floor show from close by. A headset's own browser gets their cheaper kinds.
@@ -73,7 +76,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
         },
         frame() { shadows?.frame(); mood?.frame(); close?.frame(); },
       } : {}),
-      async beforeBuild(_, forge) {
+      async beforeBuild(kit, forge) {
         if (id === "cabin" && forge.fx.models) {
           const { cabinDressing } = await import("./preview-levels.js");
           forge.fx.models.previewDressing = cabinDressing(() => true);
@@ -94,6 +97,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           }
           // One of its two lights. The other is fetched when somebody changes the switch.
           const light = roomExtras ? "evening" : "built";
+          rooms.place.watch(kit.drawnWith?.renderer.domElement);
           rooms.place.add(await (await import("./place-load.js")).loadPlace("guard", light));
           forge.blockout.placeLit = rooms.place.show(light);
         }
@@ -115,7 +119,7 @@ export const joinedStops: readonly QuestStop[] = displays ? [
     async load(){return (await import("./quest-models.js")).van();} },
   { id:"cast", name:"Meet the cast", detail:"Nine figures including Bracken the dog and the kiln spider", group:"Models",
     async load(){return (await import("./quest-models.js")).cast();} },
-  { id:"tidekeeper", name:"Tidekeeper", detail:"Turn the painted harbour compass", group:"Models",
+  { id:"tidekeeper", name:"Tidekeeper", detail:"Turn the painted harbor compass", group:"Models",
     async load(){return (await import("./quest-tidekeeper.js")).tidekeeperScene();} },
   ...collections,
   ...terrainStops,
