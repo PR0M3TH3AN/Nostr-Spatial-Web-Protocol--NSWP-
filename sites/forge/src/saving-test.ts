@@ -29,6 +29,26 @@ export function startTest(who: string, now = Date.now()) {
 }
 export const mayTest = async (who: string) => MAY.includes(await sha256Hex("forge:saving-test:" + who));
 
+/**
+ * What the menu knows about who may. It looks at every drawing, and an answer draws it anew: so an account is asked about once, and a no
+ * is an answer like a yes. A question that failed draws nothing, and is put again when the menu is next opened.
+ */
+export function askOnce(ask: (who: string) => Promise<boolean>, draw: () => void) {
+  let about: { who: string; may?: boolean; failed?: true } | undefined;
+  return {
+    may(who: string | null) {
+      if (!who) return false;
+      if (about?.who !== who) {
+        const mine: typeof about = about = { who };
+        // An answer about somebody who has gone meanwhile counts for nobody.
+        void ask(who).then((may) => { if (about === mine) mine.may = may, draw(); }, () => { mine.failed = true; });
+      }
+      return about.may === true;
+    },
+    opened() { if (about?.failed) about = undefined; },
+  };
+}
+
 /** What a file of the test says it needs to be read: far above every form there is. */
 const FAR = 1_000_000;
 export const needsOf = (form: number) => (savingTest.who ? FAR + form : form);

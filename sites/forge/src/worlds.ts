@@ -23,7 +23,7 @@ import { isFull as noSpace, Closed, device, moveOld, near } from "./device.js";
 import { fernRoot } from "./fern.js";
 import { isTestMap, testMaps } from "./test-maps.js";
 import { deleteTestWorlds, testWorlds, type TestWorld } from "./test-worlds.js";
-import { endsHere, mayTest, NOTHING_PUBLIC, ONLY_FOLDER, savingTest, SAYS, startTest } from "./saving-test.js";
+import { askOnce, endsHere, mayTest, NOTHING_PUBLIC, ONLY_FOLDER, savingTest, SAYS, startTest } from "./saving-test.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
@@ -2997,7 +2997,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let visit:Visit|undefined;
   /** How often the menu came up on this page. */
   let menus = 0;
-  c.onSignal((name) => { if (name === "menuOpen") menus++; });
+  // Whether the account may try the test further down.
+  const named = askOnce(mayTest, () => c.add());
+  c.onSignal((name) => { if (name === "menuOpen") menus++, named.opened(); });
+  f.worldsOpened = () => named.opened();
   /** What is open as a landscape is asked for makes room for it once it stands. One opened since stays: pressing My Worlds then isn't for nothing. */
   function menusNow() {
     const was = menus, list = !!f.worldsShown?.();
@@ -3985,7 +3988,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   f.speedTest = () => void leaveFor("/?example=stress640", "Opening performance test…", "starting a performance test", "speed");
   f.leaveTest = () => void leaveFor("/", "Opening Forge…", "going back");
   // Worlds that save by themselves, for those who may try it (saving-test.ts). It says what it does before it does anything.
-  let tester: string | undefined, explains = false;
+  let explains = false;
   /** What earlier tests left in their files. Looked for when the row is pressed. */
   let tested: TestWorld[] = [], sureTested = false;
   // Just after a sign-in or a reload nobody has said yet whether the folder may be read: it looks again while the row stands open.
@@ -4001,12 +4004,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   const mayTry = () => {
     const at = signed() ? who : null;
-    // Asked once for each account. A no counts too: the answer draws the list anew, and the list asks here again.
-    if (at && tester !== at && tester !== "asking " + at && tester !== "no " + at) {
-      tester = "asking " + at;
-      void mayTest(at).then((yes) => { if (tester === "asking " + at) tester = yes ? at : "no " + at, c.add(); }, () => {});
-    }
-    return !savingTest.who && !!at && tester === at;
+    return !savingTest.who && named.may(at);
   };
   add({ id: "fg-saving", icon: "save", label: SAYS.row + "…", hidden: () => main() || !mayTry() || explains, act() { explains = true; tested = []; sureTested = false; c.add(); void lookTested(); } });
   add({ id: "fg-saving-what", kind: "line", label: SAYS.what, hidden: () => main() || !mayTry() || !explains, act() {} });
