@@ -16,6 +16,10 @@ sun's second view: it takes along what casts, cut-out leaves, bones and instance
 drawn again: the pass is cut to the tile (scissor), and the sun keeps its cached picture. Where the sun throws no shadow
 (at night, on a headset) the flashlight has the sampler to itself.
 
+A wall at night has sixteen pictures already, without the sun's. One goes out of the lit program: the mirror picture of
+the room somebody just left, which is only read for the moment in which one room's reflection takes over from another's.
+With the light on, the new one comes up without the old one under it.
+
 - The tile's place comes from the picture's size (`textureSize`), its axes from the lamp's direction. No uniform is
   added but the seven rows of a three spotlight, no uniform array of our own.
 - 512 points on a headset (4 reads), 1024 on a computer (9 reads). One drawing for both eyes.
@@ -34,8 +38,13 @@ follows when it is ready.
 **Other people's:** the nearest two, without shadows, as two more spotlights (a set of programs of its own, made only
 when somebody else here has a lamp). Their reach ends behind the wall they point at.
 
-**Shared files touched:** `light-lod.ts` (one import), `forge.ts` (the calls once a picture), `atmosphere.ts` (the sky's
-part of the beam), `glazing.ts` (a wheel's own look at the first spotlight). All else is in `flashlight.ts` and
+**What isn't lit by three's lights** reads one set of numbers for this visitor's own lamp, with one question a pixel or
+corner while it is off: the sky (the beam before it), water (glint, foam, beam), falling rain and snow, and the puddles,
+where the round light on the wall ahead glows like any other lamp.
+
+**Shared files touched:** `light-lod.ts` (one import), `forge.ts` (the calls once a picture), `atmosphere.ts`, `water.ts`,
+`weather.ts`, `wet-floor.ts` (as above), `glazing.ts` (a wheel's own look at the first spotlight), `room-capture.ts` (the
+picture that goes out), `main.ts` and `preview-main.ts` (the kit makes no light here). All else is in `flashlight.ts` and
 `flashlight-shader.ts`.
 
 ## Kit worlds

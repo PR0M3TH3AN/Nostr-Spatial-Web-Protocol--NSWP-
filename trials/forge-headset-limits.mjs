@@ -1,6 +1,7 @@
 // What every shader program of the Forge asks of the graphics chip, against what a Quest 3S has. A laptop allows about twenty
 // times as much, so a program that is too large draws everywhere but on the headset, where it is refused and its walls are gone.
 // After building with --quest-tour: node trials/forge-headset-limits.mjs <dist> <out> [desk|headset] [place …]. No server, no login.
+// LAMP=1 holds a lit flashlight in every place, and lets two other people hold one: a lit program carries more than an unlit one.
 // REFUSE=1 makes programs over the limit fail as they do there, so the pictures show what a visitor would see.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
@@ -111,7 +112,25 @@ async function open(place) {
     await judge(page, place + ", everything on, and brick", name + "-and-brick", true);
   } catch (e) { failed++; console.log("FAIL " + place, String(e.message).split("\n")[0]); } finally { await ctx.close(); }
 }
+/** A flashlight in a hand, and two in other people's (flashlight.ts), all on, once their programs are made. */
+async function shine(page) {
+  const there = await page.evaluate(() => {
+    const f = window.__forge?.it?.();
+    if (!f) return false;
+    const { kit, group } = f, at = f.camera?.matrixWorld.elements ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.6, 0];
+    for (const [i, who] of ["", "one", "two"].entries()) {
+      if (kit.lamps.has(who).lamp) continue;
+      const model = new group.constructor(), lens = new group.constructor(); lens.name = "flashlight"; model.add(lens); model.position.set(at[12] + .2 * i, at[13] - .1, at[14]); kit.scene.add(model); model.updateMatrixWorld(true);
+      kit.lamps.hold(who, model); kit.lamps.set(who, { lamp: true });
+    }
+    return true;
+  });
+  if (!there) return;
+  await page.waitForFunction(() => { let n = 0; window.__forge.it().kit.scene.traverseVisible((o) => { if (o.name === "forge-flashlight") n++; }); return n === 3; }, undefined, { timeout: 60000 }).catch(() => { throw Error("The flashlights never shone."); });
+  await settled(page);
+}
 async function judge(page, place, name, own = false) {
+  if (process.env.LAMP) await shine(page);
   const list = await page.evaluate(() => window.__limits()), over = list.filter(r => r.over.length), most = k => Math.max(0, ...list.map(r => r[k]));
   if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + ".png") });
   seen.push({ place, list });
