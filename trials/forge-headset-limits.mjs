@@ -126,6 +126,10 @@ async function open(place) {
     await judge(page, place, name + "-as-it-opens");
     // Everything a visitor can add to its walls, at once: that is where the programs are largest. By the menu's own rows, as a visitor does it.
     if (!opens) for (const id of ["fg-close", "fg-evening"]) await press(id);
+    // The fine layer comes from a file, or is made there: while it says so, another press would only switch it off again.
+    const came = Date.now();
+    await page.waitForFunction(() => { const i = window.__nswpTest.controls.view().sections.flatMap(s => s.items).find(i => i.id === "fg-close-grain"), said = typeof i?.label === "function" ? i.label() : i?.label; return !/ · Coming$/.test(said ?? ""); }, undefined, { timeout: 60000 }).catch(() => { throw Error("The fine layer hadn't come after a minute."); });
+    if (!opens) console.log("      the fine layer was there " + ((Date.now() - came) / 1000).toFixed(1) + " s after Close-up detail was pressed");
     for (const [id, full] of Object.entries(most)) for (let i = 0; !(await row(id))?.label.endsWith(" · " + full); i++) { if (i > 4) throw Error(id + " never says " + full + "."); await press(id); }
     await settled(page);
     await judge(page, place + ", everything on", name);
