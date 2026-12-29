@@ -179,10 +179,10 @@ export class StudioSurface {
     }
     row({
       id: "paint",
-      label: () => (f.bench?.stamp ? "Stop stamping " + f.bench.stamp : "Paint particles on parts"),
+      label: () => (f.bench?.stamp ? "Stop adding " + f.bench.stamp.toLowerCase() : "Add fire or sparks"),
       act: () => {
         if (f.bench) {
-          if (f.bench.edit.editing) return f.warning("Switch to Object mode before painting particles.");
+          if (f.bench.edit.editing) return f.warning("Switch to Object mode before adding fire or sparks.");
           f.bench.stamp = f.bench.stamp ? undefined : "Fire";
           refresh();
         }
@@ -191,7 +191,7 @@ export class StudioSurface {
     row({
       id: "help",
       kind: "line",
-      label: "Tap a top or side to stamp. One per part, up to eight per model.",
+      label: "Choose one, then press a top or a side of a part. One per part, up to eight per model.",
       hidden: () => !f.bench?.stamp,
       act() {},
     });

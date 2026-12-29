@@ -162,6 +162,16 @@ it("offers Bevel all edges only in a build that has it", async () => {
   expect(tool(plain.layout(items(), bench.draft, ""), "Bevel")).toBeDefined();
 });
 
+it("doesn't call the fire on a part paint", () => {
+  const { look, run, items, bench } = fixture(), row = () => items().find(i => i.id === "fg-studio-surface-paint")!.label;
+  run("new-Box");
+  Object.assign((bench as unknown as { f: object }).f, { bench });
+  expect(row()).toBe("Add fire or sparks");
+  run("surface-paint");
+  expect([bench.stamp, row()]).toEqual(["Fire", "Stop adding fire"]);
+  for (const i of look().folds.find(f => f.key === "finish")!.items) expect(i.label, i.id).not.toMatch(/paint|stamp|particle/i);
+});
+
 it("draws each tool with an icon of its own", () => {
   const { look, run } = fixture();
   run("new-Box");
