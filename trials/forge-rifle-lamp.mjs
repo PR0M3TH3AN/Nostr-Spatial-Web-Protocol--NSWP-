@@ -115,9 +115,9 @@ try {
   const shots = async (say, before) => {
     await go(0, 0); await before();
     const was = (await now()).sent; await mouse.down(); await mouse.up();
-    const hit = await until(async () => { const p = await ev(() => window.__nswpTest.play()); return p.sent > was && p.landings.at(-1)?.point ? p.landings.at(-1) : null; }, 3000, 20);
+    const hit = await until(async () => { const p = await ev(() => window.__nswpTest.play()); return p.sent > was && p.landings.at(-1)?.at ? p.landings.at(-1) : null; }, 3000, 20);
     await wait(500);
-    return { off: hit && +(await ev((p) => window.__R.off(p), Array.isArray(hit.point) ? hit.point : Object.values(hit.point))).toFixed(1), fov: (await ev(() => window.__nswpTest.view())).fov, say };
+    return { off: hit && +(await ev((p) => window.__R.off(p), hit.at)).toFixed(1), fov: (await ev(() => window.__nswpTest.view())).fov, say };
   };
   const raise = async () => { await mouse.click(640, 400, { button: "right" }); await wait(900); }, lower = async () => { if ((await now()).sight) await mouse.click(640, 400, { button: "right" }); await wait(700); };
   const plain = await shots("sight", raise); await shot("through-the-sight"); await lower();
@@ -137,9 +137,9 @@ try {
   const against = async (x, crouch) => {
     await go(x, .8); await keyboard.down("KeyW"); await wait(500); await keyboard.up("KeyW"); if (crouch) { await keyboard.down("KeyC"); await wait(700); }
     const was = (await now()).sent, p = await place(); await mouse.down(); await mouse.up();
-    const hit = await until(async () => { const q = await ev(() => window.__nswpTest.play()); return q.sent > was && q.landings.at(-1)?.point ? q.landings.at(-1) : null; }, 3000, 20); await wait(300);
+    const hit = await until(async () => { const q = await ev(() => window.__nswpTest.play()); return q.sent > was && q.landings.at(-1)?.at ? q.landings.at(-1) : null; }, 3000, 20); await wait(300);
     await shot(`against-${x}-${crouch ? "crouched" : "standing"}`); if (crouch) { await keyboard.up("KeyC"); await wait(500); }
-    const at = hit && (Array.isArray(hit.point) ? hit.point : Object.values(hit.point));
+    const at = hit && (hit.at);
     return { eyeZ: +p.z.toFixed(2), muzzleZ: p.muzzle[2], muzzleY: +(p.muzzle[1]).toFixed(2), lands: at?.map((v) => +v.toFixed(2)) };
   };
   for (const crouch of [false, true]) { const r = await against(18, crouch); check(`${crouch ? "crouched" : "standing"} against a thin wall, its muzzle through it, the shot stops on this side`, r.muzzleZ < -.05 && r.lands?.[2] > 0, r); }

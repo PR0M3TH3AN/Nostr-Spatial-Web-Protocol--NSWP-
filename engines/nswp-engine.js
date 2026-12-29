@@ -14369,6 +14369,10 @@ postMessage({ t: "started" });
   var MEANT_THINGS_MOST = 200;
   var ctrlCrouching = /* @__PURE__ */ new Set();
   var altWalking = /* @__PURE__ */ new Set();
+  var plainAtAnyPace = (e) => plainPress(altWalking.size ? { ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: false } : e);
+  var usingOnE = /* @__PURE__ */ new Set();
+  var useOnE = (who2, on4) => void (on4 ? usingOnE.add(who2) : usingOnE.delete(who2));
+  var usesThings = (code) => code === "KeyF" || code === "KeyE" && usingOnE.size > 0;
   var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
   var crouchOnCtrl = () => ctrlCrouching.size > 0;
   var plainPress = (e) => !e.metaKey && !e.altKey && (!e.ctrlKey || crouchOnCtrl());
@@ -14403,7 +14407,7 @@ postMessage({ t: "started" });
       if (e.repeat || e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl() || e.metaKey || e.altKey && !altWalking.size || e.code === "Escape" || o.quiet(e)) return;
       const way = keyWay();
       if (!way) return;
-      const gives = meaningsOfKey(e.code, way, meant());
+      const gives = meaningsOfKey(usesThings(e.code) ? "KeyF" : e.code, way, meant());
       if (!gives.length) return;
       down.set(e.code, gives);
       if (isCtrl(e.code) && gives.includes("crouch")) ctrlCrouching.add(down);
@@ -23564,6 +23568,7 @@ ${e.o.says}`;
 
   // packages/sdk/src/replies-up.ts
   var talksWithReplies = /* @__PURE__ */ new Map();
+  var repliesShown = () => talksWithReplies.size > 0;
   var repliesUp = () => {
     for (const byClick of talksWithReplies.values()) if (byClick()) return true;
     return false;
@@ -63357,7 +63362,7 @@ ${HELD_LIT_MAIN}`);
 
   // packages/sdk/src/held-lamp.ts
   var LAMP_PARTS = { lamp: "flashlight", laser: "laser", lit: "-lit" };
-  var LAMP_KEYS = { lamp: "KeyF", laser: "KeyT", use: "KeyE" };
+  var LAMP_KEYS = { lamp: "KeyF", laser: "KeyT" };
   var litWords = (lit, has) => lit.lamp || lit.laser ? `${lit.lamp && lit.laser ? "Both" : lit.lamp ? "Light" : "Laser"}: on` : `${has.lamp ? "Light" : "Laser"}: off`;
   function nextLit(now, has) {
     const round3 = [
@@ -81137,14 +81142,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
       if (key === shown5) return;
-      const taken = !shown5.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown5;
+      const taken2 = !shown5.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown5;
       shown5 = key;
       controls2.remove("item-use");
       controls2.remove("item-second");
       if (!now) return hush(), void sight(false);
       if (now.use) controls2.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => useIt() });
       if (now.second) controls2.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
-      if (now.use && taken) {
+      if (now.use && taken2) {
         if (o.presenting?.()) return;
         if (onTouch) hint2(touchHint(now.use));
         else hint2(typeof document !== "undefined" && document.pointerLockElement ? `Click to ${now.use.toLowerCase()}${now.second ? `, R to ${now.second.toLowerCase()}` : ""}.` : `Click where you want to ${now.use.toLowerCase()}. Hold to walk.`);
@@ -81215,16 +81220,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const onLock = () => {
       if (!document.pointerLockElement) sight(false);
     };
+    const taken = (e) => !!o.keysAway?.() || e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey;
     const onKey = (e) => {
-      if (e.code === desk.second?.code && !e.repeat && plainPress(e) && !typing(e) && does()?.second) o.play()?.second();
+      if (e.code === desk.second?.code && !e.repeat && plainAtAnyPace(e) && !typing(e) && !taken(e) && does()?.second) o.play()?.second();
     };
+    const eUses = {};
     const onLampKey = (e) => {
-      if (e.repeat || !plainPress(e) || typing(e) || menuOpen || repliesUp() || o.presenting?.()) return;
       const has = hasLamps();
-      const which = e.code === LAMP_KEYS.lamp && has.lamp ? "lamp" : e.code === LAMP_KEYS.laser && has.laser ? "laser" : null;
-      if (which) o.lamps.set({ [which]: !o.lamps.lit()[which] });
-      else if (e.code === LAMP_KEYS.use && has.lamp && o.lamps.use) o.lamps.use();
-      else return;
+      const away = taken(e) || !!o.presenting?.();
+      useOnE(eUses, has.lamp && !away);
+      if (away || typing(e) || menuOpen || repliesUp()) return;
+      const which = e.code === LAMP_KEYS.lamp && has.lamp && !repliesShown() ? "lamp" : e.code === LAMP_KEYS.laser && has.laser ? "laser" : null;
+      if (!which || !plainAtAnyPace(e)) return;
+      if (!e.repeat) o.lamps.set({ [which]: !o.lamps.lit()[which] });
       e.stopImmediatePropagation();
       refresh();
     };
@@ -81253,6 +81261,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       thumbs: () => thumbs.info(),
       dispose() {
         hush();
+        useOnE(eUses, false);
         if (o.lamps && typeof removeEventListener === "function") removeEventListener("keydown", onLampKey, true);
         controls2.remove("item-lamp");
         controls2.remove("item-laser");
