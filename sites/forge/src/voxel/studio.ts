@@ -18,7 +18,7 @@ import {roadSettings,type Road} from "../road-data.js";
 import {readAssets,fitBodies,type Asset} from "../studio-assets.js";
 import {surfaces3D} from "../geology.js";
 import {chrRead,type ChrAnchor} from "../character-level-data.js";
-import { readScenes, readSpeakers, type Scene, type Speaker } from "../story-data.js";
+import { readScenes, readSpeakers, type Kept } from "../story-data.js";
 import {readRanger,type Ranger} from "../ranger.js";
 import {readRules,type PlayRule} from "../play-rules.js";
 import {readInputs,type Inputs} from "../input-map.js";
@@ -276,8 +276,8 @@ export interface Studio {
   game?: GameLayout;
   cast?: ChrAnchor[];
   /** What they say, and the voices and names they have (world format 54). */
-  scenes?: Scene[];
-  speakers?: Speaker[];
+  scenes?: Kept[];
+  speakers?: Kept[];
   ranger?: Ranger;
   dive?: number; // Channel of refill stations, independent of meter visibility.
   wind?:WindSettings;
@@ -470,6 +470,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       throw Error("Place the object inside the map.");
   }
   const inputs=s.inputs===undefined?undefined:readInputs(s.inputs);
+  const scenes=readScenes(s.scenes),speakers=readSpeakers(s.speakers);
   if(panels?.some(p=>p.input&&!inputs?.[p.input]))throw Error("Assign a world action to this button.");
   return {
     ...(models?{models}:{}),
@@ -483,8 +484,8 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(rules ? {rules} : {}),
     ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
     ...(s.cast !== undefined ? {cast:chrRead(s.cast,half)} : {}),
-    ...(s.scenes !== undefined ? {scenes:readScenes(s.scenes)} : {}),
-    ...(s.speakers !== undefined ? {speakers:readSpeakers(s.speakers)} : {}),
+    ...(scenes ? {scenes} : {}),
+    ...(speakers ? {speakers} : {}),
     ...(s.ranger !== undefined ? {ranger:readRanger(s.ranger)} : {}),
     ...(s.dive !== undefined ? {dive:n(s.dive,1,16)} : {}),
     ...(s.motion !== undefined ? {motion:readMotion(s.motion)} : {}),

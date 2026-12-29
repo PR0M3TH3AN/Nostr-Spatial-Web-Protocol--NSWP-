@@ -249,6 +249,7 @@ export class ChrLevel {
     this.changing=true;
     const result=await chrApply(this.f.workshopPage(),[step]).finally(()=>{this.changing=false;});
     if(!result.ok){this.say(result.error??"Choose another spot.");this.refresh();return;}
+    if(result.also)this.say(result.also as string);
     if(this.active)this.select(this.list.find(a=>this.visit.handle(a.id)===(result.ids as number[])[0])?.id??0);
   }
   /** Puts it where it was let go. Its picture stays there meanwhile. */

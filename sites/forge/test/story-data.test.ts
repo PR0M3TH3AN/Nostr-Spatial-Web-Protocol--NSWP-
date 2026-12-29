@@ -6,7 +6,8 @@ import { fileOf, fromFile, type Document } from "../src/library.js";
 import { releaseOf } from "../src/release.js";
 import { assemble, branches, split, treeLeaves, type Pending, type Pin } from "../src/release-codec.js";
 import { asBackdrop } from "../src/scenery.js";
-import { fitsScene, lineLimit, readScenes, readSpeakers, type Line, type Scene, type Speaker } from "../src/story-data.js";
+import { fitsScene, lettersLeft, lineLimit, playable, readScenes, sceneFull, sceneOf, speakerOf, type Line, type Scene, type Speaker } from "../src/story-data.js";
+import { inOrder } from "../src/stream-edits.js";
 import { readWorld, writeWorld } from "../src/stream-state.js";
 import { formatNeeded, needsNewer, normalize, READS, recipeText, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
@@ -31,20 +32,41 @@ it("doesn't open what is kept for others: 51 to 53", () => {
   expect([50, 51, 52, 53, 54, 55].map((format) => needsNewer({ format }))).toEqual([false, true, true, true, false, true]);
   expect(READS.filter((f) => f > 50)).toEqual([54]);
 });
-it("opens a world in which a speaker has gone, with every line", () => {
+const plays = (s: Partial<Studio>) => playable(s as Studio).map((v) => v.id);
+it("whatever comes from outside, the world opens, keeps it as it came, and only whole scenes play", () => {
+  const with1 = (line: object) => ({ ...lab, lines: [{ ...lab.lines[0], ...line }, lab.lines[1]] }), many = <T extends object>(n: number, v: T) => Array.from({ length: n }, (_, i) => ({ ...v, id: i + 1 }));
+  const wrong = [
+    ...["", " ", "a".repeat(121), "<b>Hi</b>", "See https://example.org", "One\nTwo", "\u202eolleH", 7].map((text) => with1({ text })),
+    ...[{ by: 0 }, { by: "3" }, { to: SEVEN }, { look: "angry" }, { by: 99 }, { to: 99 }].map(with1),
+    { ...lab, at: 99 }, { ...lab, when: "often" }, { ...lab, when: "signal" }, { ...lab, when: "signal", channel: 17 }, { ...lab, channel: 2 }, { ...lab, lines: [] }, { ...lab, lines: "all" }, { ...lab, lines: [null] },
+    { ...lab, lines: [lab.lines[0], lab.lines[0]] }, { ...lab, lines: many(13, lab.lines[0]!) }, { ...lab, lines: many(12, { ...lab.lines[0]!, text: "値".repeat(120) }) }, { say: "Hello" }, [1, 2], { id: 1 },
+  ];
+  const good: Scene = { ...lab, id: 2 };
+  for (const v of wrong) {
+    const r = world({ ...story, scenes: [v, good] });
+    expect([r.format, r.studio!.scenes, plays(r.studio!)], JSON.stringify(v).slice(0, 90)).toEqual([54, [v, good], [2]]);
+    expect(recipeText(normalize(JSON.parse(recipeText(r))))).toBe(recipeText(r));
+  }
+  for (const v of ["a lot", {}, [], [null, 3], [{ ...lab, id: 1.5 }]]) expect(world({ cast, scenes: v as never })).toEqual(world({ cast }));
+  expect(plays({ cast, scenes: [lab, lab, ...many(12, lab)] })).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(plays({ ...story, cast: [cast[0]!] })).toEqual([]);
   expect(said(world({ ...story, cast: [cast[0]!] }))).toEqual([[lab], speakers]);
-  expect(said(world({ scenes: [lab] }))).toEqual([[lab], undefined]);
+  for (const text of ["Das Gerät ist zu heiß.", "値が高すぎます。", "Значение слишком высокое."]) expect(sceneOf(with1({ text }))).toBeTruthy();
+  expect(sceneOf({ ...lab, when: "signal", channel: 2 })).toBeTruthy();
+  for (const p of [{ name: "" }, { name: "a".repeat(25) }, { voice: { ...speakers[0]!.voice, pitch: 900 } }, { voice: 1 }, { more: 1 }]) {
+    const v = { ...speakers[0], ...p };
+    expect([speakerOf(v), world({ ...story, speakers: [v] }).studio!.speakers]).toEqual([undefined, [v]]);
+  }
 });
-it("refuses what a stranger's file could overload or mislead with", () => {
-  const with1 = (line: object) => () => readScenes([{ ...lab, lines: [{ ...lab.lines[0], ...line }] }]);
-  for (const text of ["", " ", "a".repeat(121), "<b>Hi</b>", "See https://example.org", "One\nTwo", "\u202eolleH", 7]) expect(with1({ text }), String(text)).toThrow();
-  for (const line of [{ by: 0 }, { by: 1.5 }, { to: SEVEN }, { look: "angry" }]) expect(with1(line)).toThrow();
-  for (const text of ["Das Gerät ist zu heiß.", "値が高すぎます。", "Значение слишком высокое."]) expect(with1({ text })()[0]!.lines[0]!.text).toBe(text);
-  const many = <T extends object>(n: number, v: T) => Array.from({ length: n }, (_, i) => ({ ...v, id: i + 1 }));
-  for (const scenes of [[], {}, many(9, lab), [lab, lab], [{ ...lab, lines: [] }], [{ ...lab, lines: many(13, lab.lines[0]!) }], [{ ...lab, when: "often" }], [{ ...lab, when: "signal" }],
-    [{ ...lab, when: "signal", channel: 17 }], [{ ...lab, channel: 2 }]]) expect(() => readScenes(scenes)).toThrow();
-  expect(readScenes([{ ...lab, when: "signal", channel: 2 }])[0]!.channel).toBe(2);
-  for (const p of [{ name: "" }, { name: "a".repeat(25) }, { voice: { ...speakers[0]!.voice, pitch: 900 } }, { voice: undefined }, { more: 1 }]) expect(() => readSpeakers([{ ...speakers[0], ...p }])).toThrow();
+it("counts down before a scene is full, also in an alphabet that takes more room", () => {
+  const line = (text: string): Line => ({ id: 50, by: SEVEN, text }), fill = (n: number, text: string): Scene => ({ ...lab, lines: Array.from({ length: n }, (_, i) => ({ id: i + 1, by: MARLOW, to: SEVEN, text })) });
+  expect([lettersLeft(lab, line("")), lettersLeft(lab, line("a".repeat(100))), lettersLeft(lab, { ...lab.lines[0]!, text: "Too high." })]).toEqual([120, 20, 111]);
+  expect(lettersLeft(fill(12, "Yes."), line(""))).toBe(0);
+  const near = fill(8, "値".repeat(100)), left = lettersLeft(near, line("値"));
+  expect(left).toBeGreaterThan(0); expect(left).toBeLessThan(119);
+  // What it promises fits, and one letter more doesn't.
+  expect([left, left + 1].map((n) => fitsScene({ ...near, lines: [...near.lines, line("値".repeat(1 + n))] }))).toEqual([true, false]);
+  expect(sceneFull).toBe("This scene is full. Start a new one.");
 });
 it("opens it, keeps every line when something else is changed and undone, and opens the copy on the device", async () => {
   const r = world(), { f } = await forge(JSON.parse(recipeText(r)));
@@ -85,17 +107,29 @@ it("goes to those who build along, comes away again, and a full scene still fits
 function after(version: Partial<Studio>, ...pages: Partial<Studio>[][]) {
   let n = 0;
   const from = readWorld(world(version), () => "b" + ++n), lists = (s: Partial<Studio>) => ({ ...from.lists, rest: readWorld(world(s), () => "-").lists.rest }) as Lists;
-  const records = pages.flatMap((page, i) => page.map((s, k) => ({ v: 1, n: "pq"[i]! + (k + 1), by: "pq"[i], at: 1, on: "", steps: stepsBetween(lists(k ? page[k - 1]! : version), lists(s)) }) as unknown as EditRecord));
-  return writeWorld(replay(from, records)).recipe.studio!;
+  const records = pages.flatMap((page, i) => page.map((s, k) => ({ v: 1, n: "pq"[i]! + "-" + (k + 1), by: "pq"[i], t: k + 1, at: 1, on: "", steps: stepsBetween(lists(k ? page[k - 1]! : version), lists(s)) }) as unknown as EditRecord));
+  // Each device has its own first. Both come to the same.
+  const [here, there] = pages.map((_, i) => inOrder(...[records.slice(0, pages[0]!.length), records.slice(pages[0]!.length)].sort(() => (i ? -1 : 1))));
+  expect(there).toEqual(here);
+  return writeWorld(replay(from, here!)).recipe.studio!;
 }
 const scene = (lines: Line[], more: Partial<Scene> = {}) => ({ ...story, scenes: [{ ...lab, ...more, lines }] });
 const [a, b, c, d] = lab.lines as [Line, Line, Line, Line];
-const texts = (s: Studio) => s.scenes?.map((v) => v.lines.map((l) => l.text));
+const texts = (s: Studio) => (s.scenes as Scene[] | undefined)?.map((v) => v.lines.map((l) => l.text));
 it("two devices that write in one scene: every line of both stays, where it was put", () => {
   const mine: Line = { id: 5, by: SEVEN, text: "Mine." }, yours: Line = { id: 5, by: MARLOW, text: "Yours." };
   const both = after(story, [scene([a, mine, b, c, d])], [scene([a, b, c, d, yours])]);
   expect(texts(both)).toEqual([[a, mine, b, c, d, yours].map((l) => l.text)]);
-  expect(new Set(both.scenes![0]!.lines.map((l) => l.id)).size).toBe(6);
+  expect(new Set((both.scenes![0] as Scene).lines.map((l) => l.id)).size).toBe(6);
+  // At the same place: the earlier one's first. What each of them changes in theirs afterwards goes to their own.
+  const one = scene([...lab.lines, mine]), two = scene([...lab.lines, yours]);
+  expect(texts(after(story, [one], [two]))![0]!.slice(4)).toEqual(["Mine.", "Yours."]);
+  expect(texts(after(story, [one], [two, scene([...lab.lines, { ...yours, text: "Yours, again." }])]))![0]!.slice(4)).toEqual(["Mine.", "Yours, again."]);
+  expect(texts(after(story, [one, story], [two]))![0]!.slice(4)).toEqual(["Yours."]);
+  expect(texts(after(story, [one], [two, story]))![0]!.slice(4)).toEqual(["Mine."]);
+  // One moves a line, the other writes in it, whoever comes first.
+  const moves = scene([c, a, b, d]), writes = scene([a, b, { ...c, text: "Hold this now." }, d]), want = [["Hold this now.", a.text, b.text, d.text]];
+  expect([texts(after(story, [moves], [writes])), texts(after(story, [writes], [moves]))]).toEqual([want, want]);
   expect(texts(after(story, [scene([{ ...a, text: "Too high." }, b, c, d], { when: "press" })], [scene([a, { ...b, text: "It is fine." }, c, d])]))).toEqual([["Too high.", "It is fine.", c.text, d.text]]);
   expect(texts(after(story, [scene([a, b, d])], [scene([a, b, { ...c, text: "Changed." }, d])]))).toEqual([[a, b, d].map((l) => l.text)]);
   expect(texts(after(story, [scene([d, c, b, a])], [scene([a, b, mine, c, d])]))).toEqual([[d, c, b, mine, a].map((l) => l.text)]);
@@ -107,15 +141,17 @@ it("two devices with a scene or a voice each, Undo of one, and no more than fits
   const one = { ...story, scenes: [lab, press(2, "One.")] }, two = { ...story, scenes: [lab, press(2, "Two.")] };
   expect(texts(after(story, [one], [two]))!.slice(1)).toEqual([["One."], ["Two."]]);
   expect(texts(after(story, [one, story], [two]))!.slice(1)).toEqual([["Two."]]);
+  expect(texts(after(story, [one], [two, { ...story, scenes: [lab, press(2, "Two, again.")] }]))!.slice(1)).toEqual([["One."], ["Two, again."]]);
   expect(texts(after({ cast }, [{ cast, scenes: [press(1, "One.")] }], [{ cast, scenes: [press(1, "Two.")] }]))).toEqual([["One."], ["Two."]]);
   expect(after(story, [{ cast, speakers }], [story]).scenes).toBeUndefined();
   const named = (name: string, voice = speakers[0]!.voice): Partial<Studio> => ({ ...story, speakers: [{ ...speakers[0]!, name, voice }, speakers[1]!] });
   const deep = { ...speakers[0]!.voice, pitch: 90 };
   expect(after(story, [named("Eight")], [named("Seven", deep)]).speakers![0]).toEqual({ id: SEVEN, name: "Eight", voice: deep } satisfies Speaker);
   const long = (n: number, text: string) => scene([...lab.lines, ...Array.from({ length: n }, (_, i) => ({ id: 5 + i, by: MARLOW, text: text + i }))]);
-  expect(after(story, [long(8, "One ")], [long(3, "Two ")]).scenes![0]!.lines).toHaveLength(lineLimit);
+  expect(after(story, [long(8, "One ")], [long(3, "Two ")]).scenes![0]).toMatchObject({ lines: { length: lineLimit } });
 });
-it("a character that one device took away while the other wrote for it: the world opens, and the words are kept", () => {
+it("a character that one device took away while the other wrote for it: the world opens, the words are kept, and nobody says them", () => {
   const got = after(story, [{ ...story, cast: [cast[0]!] }], [scene([a, b, c, { ...d, text: "Doctor!" }])]);
   expect([got.cast, texts(got)]).toEqual([[cast[0]], [[a.text, b.text, c.text, "Doctor!"]]]);
+  expect(playable(got)).toEqual([]);
 });
