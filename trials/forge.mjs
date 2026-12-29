@@ -38,7 +38,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { GRAPHICS, SEALED, SOFTWARE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
-import { wristWay, goTo, reveal, pressTool, openPart, roomPage, transform } from "./forge-tools.mjs";
+import { wristWay, goTo, onGrid, reveal, pressTool, openPart, roomPage, transform } from "./forge-tools.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const LARGE=process.argv.includes("--stress640");
@@ -4661,8 +4661,7 @@ async function worldTrials() {
     const {page,frames,forge,ev} = h;
     const dock = page.getByLabel("Forge workspace");
     const click = async name => {
-      await reveal(dock,name);
-      await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
+      if(!await reveal(dock,name))await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await frames(5);
     };
     const row = async name => {
@@ -4695,8 +4694,8 @@ async function worldTrials() {
     await click("Properties");
     const sheet=page.getByLabel("Forge inspector",{exact:true});
     await roomPage(sheet,"Room");
-    await row(/^Support room/);
-    await row(/^Reach entrance/);
+    await row(/^(Support room|Base$)/);
+    await row(/^(Reach entrance|Steps$)/);
     const raised = (await scene()).blocks[0];
     check("architecture: foundation and stair reach the ground",raised.base === 550 && raised.steps === 550,raised);
     await row(/^Close$/);
@@ -4739,7 +4738,7 @@ async function worldTrials() {
     await page.bringToFront();
     await page.keyboard.press("g");
     await frames(3);
-    check("free: G restores grid snapping", await dock.getByRole("button",{name:"Snap",exact:true}).isVisible());
+    check("free: G restores grid snapping", await onGrid(dock));
     for (let i=0; i<3; i++) await click("Undo");
     check("free: mode changes cost no undo steps", (await forge()).root === before.root,await forge());
     await click("Kits");
@@ -4785,8 +4784,7 @@ async function worldTrials() {
     const {page,ev,forge,frames}=h;
     const dock=page.getByLabel("Forge workspace");
     const click=async name=>{
-      await reveal(dock,name);
-      await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
+      if(!await reveal(dock,name))await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await frames(4);
     };
     const scene=()=>ev(()=>window.__forge.recipe().studio?.blocks ?? []);
@@ -4813,7 +4811,16 @@ async function worldTrials() {
     await draw([[332,375],[426,375],[426,429],[500,429],[500,511],[332,511]]);
     const room=(await scene())[2];
     check("trace: concave room with an entrance",room?.type==="room" && room.sketch?.entrance===4,room);
-    await click("Turn door");
+    if(await dock.getByRole("button",{name:"Turn door",exact:true}).count())await click("Turn door");
+    else{
+      // Build's panel: press a wall of the plan, then move the entrance there.
+      const sheet=page.getByLabel("Forge inspector",{exact:true});
+      await click("Select");
+      await roomPage(sheet,"Openings");
+      await sheet.locator('[data-id="fg-room-wall-plan-0"]').click({timeout:4000});
+      await sheet.locator('[data-id="fg-room-wall-entrance"]').click({timeout:4000});
+      await frames(5);
+    }
     check("trace: move entrance to another side",(await scene())[2]?.sketch?.entrance!==room?.sketch?.entrance,await scene());
     await click("Undo");
     await click("Path");
@@ -4921,11 +4928,12 @@ async function worldTrials() {
     await cottage.ev(()=>{window.__nswpTest.teleport(-2.05,-5);window.__nswpTest.face(0,0);});
     await cottage.frames(5);
     await cottage.page.keyboard.down("KeyW");
-    const inside=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]<-8.2),3200);
+    // A busy machine draws a frame a second, and a frame moves a person 36 cm at the most. Who is stuck stays stuck for 20 s, too.
+    const inside=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]<-8.2),20000);
     await cottage.page.keyboard.up("KeyW");
     check("sample: walk up stairs through traced door",!!inside,await cottage.forge());
     await cottage.page.keyboard.down("KeyS");
-    const left=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]>-5.4),3200);
+    const left=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]>-5.4),20000);
     await cottage.page.keyboard.up("KeyS");
     check("sample: walk back down to path",!!left,await cottage.forge());
     await ctx.close();
@@ -4936,8 +4944,7 @@ async function worldTrials() {
     const {page,ev,forge,frames}=h;
     const dock=page.getByLabel("Forge workspace");
     const click=async name=>{
-      await reveal(dock,name);
-      await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
+      if(!await reveal(dock,name))await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await frames(4);
     };
     const blank = await h.opened(), before = blank.forge;

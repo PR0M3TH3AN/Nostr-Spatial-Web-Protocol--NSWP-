@@ -1,6 +1,7 @@
 // What every shader program of the Forge asks of the graphics chip, against what a Quest 3S has. A laptop allows about twenty
 // times as much, so a program that is too large draws everywhere but on the headset, where it is refused and its walls are gone.
 // After building with --quest-tour: node trials/forge-headset-limits.mjs <dist> <out> [desk|headset] [place …]. No server, no login.
+// WATER=sky: with "Reflections in water" at "Sky only".
 // REFUSE=1 makes programs over the limit fail as they do there, so the pictures show what a visitor would see.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
@@ -105,6 +106,8 @@ async function context(worn = headset) {
   // Named as a Quest's own browser is: a place may open with less there.
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: "block", ...(worn && { userAgent: QUEST }) });
   if (worn) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
+  // The most a headset can have: "Reflections in water" switched on.
+  await ctx.addInitScript(on => { if (window === top) for (const key of ["forge.waterReflections", "forge.waterReflectionsVR"]) localStorage.setItem(key, on); }, process.env.WATER === "sky" ? "0" : "1");
   await ctx.addInitScript(watch, { limits: LIMITS, refuse: !!process.env.REFUSE });
   await ctx.route("**/*", route => {
     const url = new URL(route.request().url());

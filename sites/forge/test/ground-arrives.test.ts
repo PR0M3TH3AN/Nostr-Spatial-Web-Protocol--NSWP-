@@ -1,6 +1,7 @@
 // Ground another device shaped comes into the world that is open. The person's own Undo takes back their own strokes and nobody
 // else's, and in a headset nothing changes under somebody's feet or within their reach: that spot alone waits, and it counts as
 // part of the world already for whatever is saved or drawn meanwhile (forge.ts `takeIn`, `bring`).
+import { takeOut } from "../src/take-back.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { memory } from "./device-memory.js";
@@ -88,13 +89,13 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
   const elsewhere = (r: object) => { far = normalize({ ...far, ...r }); edits.push(theirs.change(far, theirs.on)!); };
   const tops = (r: Recipe, [x, z]: readonly [number, number]) => f.footing(r, x, z, 20)!;
   stood = f.groundOffset; jumps.length = 0;
-  return { f, kit, jumps, inside, own, said, head, merged, elsewhere, made, on: names.on,
+  return { f, kit, jumps, inside, own, said, head, merged, elsewhere, made, names, writer, ours, on: names.on,
     /** The last edit written down as this person's own. */
     mine: async () => (await ours()).filter((e) => !edits.some((x) => x.n === e.n)).at(-1)!,
     /** The other device draws, or takes its last stroke back. */
     draws: (...s: Omit<Stroke, "id">[]) => elsewhere({ edits: [...far.edits, ...s.map((s, i) => ({ ...s, id: (far.edits.at(-1)?.id ?? 0) + 1 + i }))] }),
     /** The other device opens what this one did. */
-    async hears() { const got = await merged(); theirs.take(far, got.recipe, got.made, got.edits); far = got.recipe; },
+    async hears() { const got = await merged(); theirs.take(far, got.recipe, got.made, got.edits, got.told); far = got.recipe; },
     undoes: () => elsewhere({ edits: far.edits.slice(0, -1) }),
     /** This person draws, by the way a finished stroke goes. */
     async draw(s: Omit<Stroke, "id">) {
@@ -107,7 +108,7 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
       if (!landsOn(f.world(), got.recipe)) return "nothing to land";
       const here = new Set((await ours()).map((e) => e.n));
       return f.takeIn(got.recipe, () => {
-        const shown = f.world(), steps = names.take(shown, got.recipe, got.made, got.edits);
+        const shown = f.world(), steps = names.take(shown, got.recipe, got.made, got.edits, got.told);
         if (!steps) return;
         writer.arrived(got.edits, here);
         return names.toPage(shown, steps);
@@ -687,6 +688,39 @@ it("under a roof, their own stroke waits until they step aside; a second one the
   expect(f.recipe().edits).toHaveLength(2);
   await same();
 }, 30_000);
+it("with a builder there one's own Undo and Redo keep what is chosen: what stood still, what they move, and nothing in place of what goes", async () => {
+  const { Draft } = await import("../src/studio-model.js"), { putModel } = await import("../src/studio-assets.js"), d = new Draft();
+  d.add("Box");
+  const { f, same } = await pair(), b = f.blockout, install = vi.spyOn(f as never as { installLanding(): Generator }, "installLanding");
+  const things = (...xs: number[]) => xs.reduce<Studio["models"]>((m, x) => putModel(m, d.model, { x, y: 4000, z: 9000, yaw: 0, scale: 100 }), undefined);
+  const landing = (f.landing = new Landing(f.landingSite()));
+  const page = f.workshopPage(), at = () => [b.selectedLight?.x, f.fx.pose?.x], choose = (index: number) => { b.pick = { light: true, index }; f.fx.poseIndex = index; };
+  const has = (...xs: number[]) => page.take({ ...f.recipe().studio!, lights: xs.map(lamp), models: things(...xs) }, { name: "Claude", kind: "agent" });
+  expect(await has(1000, 3000, 5000)).toBeUndefined();
+  expect(await has(3000, 5000)).toBeUndefined();
+  choose(1);
+  await f.undo();
+  expect(at()).toEqual([5000, 5000]);
+  await f.redo();
+  expect(at()).toEqual([5000, 5000]);
+  // An agent leaves alone what is chosen.
+  b.pick = null;
+  f.fx.poseIndex = -1;
+  expect(await has(3000, 6000)).toBeUndefined();
+  choose(1);
+  await f.undo();
+  expect(at()).toEqual([5000, 5000]);
+  await f.redo();
+  expect(at()).toEqual([6000, 6000]);
+  await f.undo();
+  await f.undo();
+  choose(0);
+  await f.redo();
+  expect([b.pick, f.fx.poseIndex]).toEqual([null, -1]);
+  expect(install).toHaveBeenCalledTimes(10);
+  await same();
+  landing.end();
+}, 30_000);
 
 it("own work that was begun without them never takes others' strokes away, however it comes to overlap", async () => {
   const { f, inside, draws, takes, merged, same, said } = await pair({ headset: true });
@@ -971,4 +1005,352 @@ it("an effect of the world's own, made and placed where a hill waits in a headse
   await f.redo();
   expect(has(f.world())).toEqual([1, 1, 1]);
   await same(); all();
+}, 30_000);
+it.each([[false, 1], [false, 2], [false, 3], [true, 1], [true, 2], [true, 3]])("two effects with one number, made at once: both there, each placed one with its own look, one Undo each (headset %s, %s)", async (headset) => {
+  const { f, elsewhere, draws, hears, takes, same, all } = await pair({ headset });
+  if (headset) draws(hill(...FEET));
+  await f.change({ ...f.recipe().studio!, ...ownEffect("Mine", 5000) });
+  await f.change({ ...f.recipe().studio!, effects: [...f.recipe().studio!.effects!, { ...site("Emitter"), burst: "Smoke", own: 1, x: 6000, y: 4000, z: 0 }] });
+  elsewhere({ studio: { ...studio(), lights: [lamp(1000)], ...ownEffect("Theirs", 9000) } });
+  const plays = (r: Recipe) => { const own = r.studio!.paint?.effects?.own ?? []; return [own.map((e) => e.name).sort(), Object.fromEntries((r.studio!.effects ?? []).map((e) => [e.x, own.find((o) => o.id === e.own)?.name]))]; };
+  expect(await takes()).toBeUndefined();
+  const both = [["Mine", "Theirs"], { 5000: "Mine", 6000: "Mine", 9000: "Theirs" }];
+  expect([f.holds, plays(f.recipe()), plays(f.world())]).toEqual([headset, both, both]);
+  await same();
+  await f.undo();
+  expect(plays(f.world())).toEqual([["Mine", "Theirs"], { 5000: "Mine", 9000: "Theirs" }]);
+  await same();
+  await f.undo();
+  expect(plays(f.world())).toEqual([["Theirs"], { 9000: "Theirs" }]);
+  await same();
+  await f.redo(); await f.redo();
+  expect(plays(f.world())).toEqual(both);
+  await same(); if (!headset) all();
+  await hears();
+  elsewhere({ studio: { ...f.world().studio, lights: [lamp(1000), lamp(3000)] } });
+  expect(await takes()).toBeUndefined();
+  expect(plays(f.world())).toEqual(both);
+  await same(); if (!headset) all();
+}, 30_000);
+
+/** "Take back what your other device did", as My Worlds does it. */
+async function takesOut({ f, names }: Awaited<ReturnType<typeof pair>>) {
+  const back = names.back(f.world());
+  if (back?.is !== "goes") return back?.is;
+  expect(await takeOut(f, names.without(back), back)).toBe(true);
+  return [back.count, back.stay];
+}
+it("ground they drew goes back with the rest, in one step, and Undo brings all of it back", async () => {
+  const it = await pair(), { f, draws, elsewhere, draw, takes, same, shown, all, names } = it, flat = shown([20, 20]);
+  await draw(hill(-20, 20));
+  draws(hill(20, 20), hill(20, -20));
+  elsewhere({ studio: { ...studio(), lights: [lamp(1000), lamp(3000)] } });
+  expect(await takes()).toBeUndefined();
+  const high = shown([20, 20]);
+  expect(high).toBeGreaterThan(flat + 0.5);
+  expect(await takesOut(it)).toEqual([3, 0]);
+  expect([shown([20, 20]), f.world().edits.length, f.world().studio!.lights.length]).toEqual([flat, 2, 1]);
+  await same(); all();
+  expect(names.back(f.world())).toBeUndefined();
+  await f.undo();
+  expect([shown([20, 20]), f.world().edits.length, f.world().studio!.lights.length]).toEqual([high, 4, 2]);
+  await same(); all();
+  await f.redo();
+  expect([shown([20, 20]), f.world().edits.length]).toEqual([flat, 2]);
+  await same(); all();
+  // And their own hill is still a step of Undo.
+  await f.undo(); await f.undo();
+  expect(f.world().edits).toHaveLength(3);
+  await same(); all();
+}, 30_000);
+it("ground that the person drew over since stays, and so does what something was put on", async () => {
+  const it = await pair(), { f, draws, draw, takes, same, all } = it;
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), { ...lamp(20_000), z: -20_000 }] });
+  draws(hill(20, 20), hill(20, -20), hill(-20, 20));
+  expect(await takes()).toBeUndefined();
+  await draw(hill(21, 21));
+  await f.change({ ...f.recipe().studio!, lights: [...f.recipe().studio!.lights, { ...lamp(-20_000), z: 20_000 }] });
+  // The lamp that stood at the third one before it came doesn't hold it.
+  expect(await takesOut(it)).toEqual([1, 2]);
+  await same(); all();
+}, 30_000);
+it("a stroke of the person's that they took away comes back", async () => {
+  const it = await pair(), { f, undoes, takes, same, shown, all } = it, high = shown([0, -20]);
+  undoes();
+  expect(await takes()).toBeUndefined();
+  expect(shown([0, -20])).toBeLessThan(high - 0.5);
+  expect(await takesOut(it)).toEqual([1, 0]);
+  expect(shown([0, -20])).toBe(high);
+  await same(); all();
+  await f.undo();
+  expect(f.world().edits).toHaveLength(0);
+  await same(); all();
+}, 30_000);
+// Whose keeps the number is a matter of chance.
+it.each([1, 2, 3, 4, 5, 6])("their effect goes, the person's with the same number stays; one of theirs that the person placed stays (%s)", async () => {
+  const it = await pair(), { f, elsewhere, takes, same, all } = it;
+  await f.change({ ...f.recipe().studio!, ...ownEffect("Mine", 5000) });
+  elsewhere({ studio: { ...studio(), lights: [lamp(1000)], ...ownEffect("Theirs", 9000) } });
+  const names = () => (f.world().studio!.paint?.effects?.own ?? []).map((e) => e.name).sort(), placed = () => (f.world().studio!.effects ?? []).map((e) => e.x).sort();
+  expect(await takes()).toBeUndefined();
+  expect(names()).toEqual(["Mine", "Theirs"]);
+  expect(await takesOut(it)).toEqual([2, 0]);
+  expect([names(), placed()]).toEqual([["Mine"], [5000]]);
+  await same(); all();
+  await f.undo();
+  expect([names(), placed()]).toEqual([["Mine", "Theirs"], [5000, 9000]]);
+  await same(); all();
+  const id = f.world().studio!.paint!.effects!.own!.find((e) => e.name === "Theirs")!.id;
+  await f.change({ ...f.recipe().studio!, effects: [...f.recipe().studio!.effects!, { ...site("Emitter"), burst: "Smoke", own: id, x: 7000, y: 4000, z: 0 }] });
+  expect(await takesOut(it)).toEqual([1, 1]);
+  expect([names(), placed()]).toEqual([["Mine", "Theirs"], [5000, 7000]]);
+  await same(); all();
+}, 30_000);
+
+it("somebody in a headset on a hill of theirs takes it back: down in the dark, and never inside the ground", async () => {
+  const it = await pair({ headset: true }), { f, draws, takes, same, shown, all, jumps } = it, flat = shown(FEET);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(await f.show()).not.toBe(false);
+  expect(shown(FEET)).toBeGreaterThan(flat + 0.5);
+  await soon(() => jumps.length > 0 && f.dark.alpha === 0);
+  jumps.length = 0;
+  expect(await takesOut(it)).toEqual([1, 0]);
+  for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5));
+  expect(shown(FEET)).toBe(flat);
+  expect(f.groundOffset).toBeCloseTo(flat, 1);
+  expect(jumps.map((j) => [j.by < 0, j.dark])).toEqual([[true, 1]]);
+  // And up again by their Undo, on top of it.
+  jumps.length = 0;
+  // The ground is in the scene from here on, and pictures are drawn while the device writes it down.
+  const feet: number[] = [], becomes = f.pen.becomes.bind(f.pen);
+  f.pen.becomes = (...a: Parameters<typeof becomes>) => { feet.push(f.groundOffset); return becomes(...a); };
+  await f.undo();
+  await new Promise((r) => setTimeout(r, 200));
+  expect(feet).toHaveLength(1);
+  expect(feet[0]).toBeCloseTo(shown(FEET), 1);
+  expect([jumps.map((j) => [j.by > 0, j.dark]), shown(FEET) > flat + 0.5]).toEqual([[[true, 1]], true]);
+  expect(f.groundOffset).toBeCloseTo(shown(FEET), 1);
+  await same(); all();
+}, 30_000);
+it.each([true, false])("somebody in a cave stays in it when they take ground back somewhere else (headset: %s)", async (headset) => {
+  const ball = (op: "add" | "dig", radiusMm: number) => ({ op, radiusMm, pointsMm: [[20_000, 1500, 20_000]] }) as unknown as ReturnType<typeof hill>;
+  const it = await pair({ headset, before: [hill(0, -20), ball("add", 6000), ball("dig", 2000)] }), { f, draws, takes, same, all, jumps } = it;
+  const floor = f.footing(f.recipe(), ...FEET, 1.5)!;
+  expect(f.footing(f.recipe(), ...FEET, 20)! - floor).toBeGreaterThan(4);
+  f.groundOffset = floor;
+  f.follow(new THREE.Vector3(FEET[0], 1.6, FEET[1]), 0);
+  await new Promise((r) => setTimeout(r, 20));
+  draws(hill(...AWAY));
+  expect(await takes()).toBeUndefined();
+  expect(f.groundOffset).toBeCloseTo(floor, 2);
+  jumps.length = 0;
+  expect(await takesOut(it)).toEqual([1, 0]);
+  await new Promise((r) => setTimeout(r, 100));
+  expect(f.groundOffset).toBeCloseTo(floor, 2);
+  await f.undo();
+  await new Promise((r) => setTimeout(r, 100));
+  expect(f.groundOffset).toBeCloseTo(floor, 2);
+  expect(jumps).toEqual([]);
+  await same(); all();
+
+}, 30_000);
+
+// An agent builds here while something of others' waits near the person's feet, or while the person goes on themself.
+const CLAUDE = { name: "Claude", kind: "agent" } as const;
+type Pair = Awaited<ReturnType<typeof pair>>;
+/** Who made each lamp, and each stroke by where it is, as any device reads it. The world has to open for that. */
+async function makers({ merged }: Pair) {
+  const { recipe, made } = await merged(), names = (await Lasting.open(recipe, made, YOU)).names, by = (p: object) => names.authors.get(names.of(p)!.split("-")[0]!)?.name;
+  return Object.fromEntries([...recipe.studio!.lights.map((l) => [l.x, by(l)]), ...recipe.edits.map((s) => [s.pointsMm[0]!.join(), by(s)])]) as Record<string, string | undefined>;
+}
+/** As `workshop.ts` puts in what an agent built. `little`: a little in each picture, with a builder there. */
+function guest({ f }: Pair, little: boolean) {
+  const landing = little ? (f.landing = new Landing(f.landingSite()) as never as InstanceType<typeof Landing>) : undefined, page = f.workshopPage();
+  return { landing, builds: (x: number) => page.take({ ...f.recipe().studio!, lights: [...f.recipe().studio!.lights, lamp(x)] }, CLAUDE), leaves() { landing?.end(); f.landing = undefined; } };
+}
+const ways = [[false, false], [false, true], [true, false], [true, true]] as const;
+it.each(ways)("what an agent builds while another device's river waits is the agent's, and the world opens (a little at a time: %s, the person built before: %s)", async (little, before) => {
+  const it = await pair({ headset: true }), { f, elsewhere, takes, same } = it, start = f.recipe().studio!;
+  if (before) await f.change({ ...start, lights: [lamp(1000), lamp(-7000)] });
+  elsewhere({ studio: { ...start, marks: [river(...FEET)] as unknown as Marks } });
+  expect(await takes()).toBeUndefined();
+  expect([f.recipe().studio!.marks?.length ?? 0, f.world().studio!.marks!.length]).toEqual([0, 1]);
+  const claude = guest(it, little);
+  expect(await claude.builds(3000)).toBeUndefined();
+  expect(await makers(it)).toMatchObject({ 3000: "Claude", ...(before ? { [-7000]: "You" } : {}) });
+  await same();
+  // Another one of its own, one of the person's, and a stroke: each is its maker's.
+  expect(await claude.builds(5000)).toBeUndefined();
+  claude.leaves();
+  await f.change({ ...f.recipe().studio!, lights: [...f.recipe().studio!.lights, lamp(7000)] });
+  await it.draw(hill(-20, 20));
+  expect(await makers(it)).toMatchObject({ 3000: "Claude", 5000: "Claude", 7000: "You", "-20000,4000,20000": "You" });
+  await same();
+  // The person's Undo takes back what they and the agent built, step by step, and it stays the maker's when it comes again.
+  for (let i = 0; i < 3; i++) await f.undo();
+  expect(f.world().studio!.lights.map((l) => l.x)).not.toContain(5000);
+  await same();
+  await f.redo();
+  expect(await makers(it)).toMatchObject({ 3000: "Claude", 5000: "Claude" });
+  await same();
+}, 30_000);
+it.each([["draws", true], ["draws", false], ["builds", true], ["builds", false]] as const)("the person %s before what an agent built is written down (something waits: %s): each has their own", async (what, waits) => {
+  const it = await pair({ headset: true }), { f, elsewhere, takes, same } = it, start = f.recipe().studio!;
+  if (waits) { elsewhere({ studio: { ...start, marks: [river(...FEET)] as unknown as Marks } }); expect(await takes()).toBeUndefined(); }
+  const claude = guest(it, true), site = (claude.landing as unknown as { site: { write(root: string, text: string): Promise<void> } }).site, write = site.write.bind(site);
+  let own: Promise<unknown> | undefined;
+  // It stands, and the device has nothing of it yet.
+  site.write = async (root, text) => {
+    own = what === "draws" ? it.draw(hill(-20, 20)) : f.change({ ...f.recipe().studio!, lights: [...f.recipe().studio!.lights, lamp(7000)] });
+    await new Promise((go) => setTimeout(go, 30));
+    await write(root, text);
+  };
+  expect(await claude.builds(3000)).toBeUndefined();
+  await own;
+  claude.leaves();
+  await soon(() => f.ready);
+  const all = await makers(it);
+  expect(all).toMatchObject({ 3000: "Claude" });
+  if (what === "draws") expect(all["-20000,4000,20000"]).toBe("You");
+  else if (f.world().studio!.lights.some((l) => l.x === 7000)) expect(all[7000]).toBe("You");
+  else expect(waits).toBe(true);
+  await same();
+}, 30_000);
+it.each(["the hash", "the device", "a picture"])("%s fails while an agent's change is put in and something waits: the page goes on, and nothing is saved under another world's hash", async (what) => {
+  const it = await pair({ headset: true }), { f, elsewhere, takes, same, said } = it, start = f.recipe().studio!;
+  elsewhere({ studio: { ...start, marks: [river(...FEET)] as unknown as Marks } });
+  expect(await takes()).toBeUndefined();
+  const claude = guest(it, true), before = f.root, words = recipeText(f.world());
+  if (what === "the hash") {
+    const real = crypto.subtle.digest.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, "digest").mockImplementation((a, data) => (f.world() !== null && recipeText(f.world()) !== words ? Promise.reject(Error("no hash")) : real(a, data)));
+  } else if (what === "the device") large.refuse = () => true;
+  else (f as unknown as { note(): void }).note = () => { if (recipeText(f.world()) !== words) throw Error("no picture"); };
+  await claude.builds(3000).catch(() => {});
+  claude.leaves();
+  expect(f.world().studio!.lights).toHaveLength(2);
+  expect(f.ready).toBe(true);
+  if (what === "the device") expect(await sha256Hex(recipeText(f.world()))).toBe(f.root);
+  else { expect(f.root).not.toBe(before); expect(() => f.snapshot()).toThrow(); }
+  vi.restoreAllMocks(); large.refuse = () => false; delete (f as unknown as { note?: unknown }).note;
+  // The next change has all of it, and what waits still comes.
+  await it.draw(hill(-20, 20));
+  await same();
+  expect(await makers(it)).toMatchObject({ 3000: "Claude", "-20000,4000,20000": "You" });
+  await f.show();
+  expect([f.recipe().studio!.marks?.length, said.filter((t) => /isn't ready|current edit/.test(t))]).toEqual([1, []]);
+  await same(); it.all();
+}, 30_000);
+it.each([[true, true], [false, true], [true, false], [false, false]])("the person's Undo is the person's while an agent builds (something waits: %s, pressed first: %s)", async (waits, first) => {
+  const it = await pair({ headset: true }), { f, elsewhere, takes, same, ours } = it, start = f.recipe().studio!;
+  await f.change({ ...start, lights: [lamp(1000), lamp(-7000)] });
+  if (waits) { elsewhere({ studio: { ...start, marks: [river(...FEET)] as unknown as Marks } }); expect(await takes()).toBeUndefined(); }
+  const claude = guest(it, true);
+  await Promise.all(first ? [f.undo(), claude.builds(3000)] : [claude.builds(3000), f.undo()]);
+  expect(f.world().studio!.lights.map((l) => l.x)).not.toContain(-7000);
+  const took = (await ours()).filter((e) => e.steps.some(([op, what, , c]) => op === "cut" && what === "light" && (c as { x: number }).x === -7000));
+  expect(took.map((e) => e.who!.kind)).toEqual(["person"]);
+  claude.leaves();
+  await same();
+}, 30_000);
+it.each([true, false])("something else arrives before what an agent built is written down: it stays the agent's (a version was made, too: %s)", async (saves) => {
+  const it = await pair(), { f, elsewhere, takes, same, writer, names } = it, start = f.recipe().studio!, claude = guest(it, true);
+  const site = (claude.landing as unknown as { site: { write(root: string, text: string): Promise<void> } }).site, write = site.write.bind(site), got: string[] = [];
+  site.write = async (root, text) => {
+    if (saves) {
+      // As `snapshot` in worlds.ts.
+      f.tellBuilt();
+      const { recipe } = f.snapshot(), made = writer.table(names, recipe, world)!;
+      got.push(...(await Lasting.open(recipe, made, YOU).then((l) => recipe.studio!.lights.map((p) => l.names.authors.get(l.names.of(p)!.split("-")[0]!)!.name))));
+    }
+    claude.leaves();
+    elsewhere({ studio: { ...start, lights: [lamp(1000), lamp(-9000)] } });
+    expect(await takes()).toBeDefined();
+    await write(root, text);
+  };
+  expect(await claude.builds(3000)).toBeUndefined();
+  expect(got).toEqual(saves ? ["Here before", "Claude"] : []);
+  expect(await takes()).toBeUndefined();
+  expect(await makers(it)).toMatchObject({ 3000: "Claude", [-9000]: "You" });
+  await same(); it.all();
+}, 30_000);
+
+// What is chosen by hand is kept as a place in a list. Delete takes what stands there.
+it.each([["with nothing else", {}], ["with other light", { sky: 0x223344 }]] as const)("another device deletes an earlier piece, %s: what the person has chosen stays chosen", async (_, more) => {
+  const it = await pair(), { f, elsewhere, hears, takes, same, all } = it, b = f.blockout, spark = (x: number) => ({ ...site("Emitter"), burst: "Smoke", x, y: 4000, z: 0 });
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), lamp(3000), lamp(5000)], effects: [spark(1000), spark(3000), spark(5000)], marks: [river(-20, -20), river(20, -10), river(-20, 20)] as unknown as Marks });
+  await hears();
+  b.pick = { light: true, index: 1 };
+  f.fx.selected = 1;
+  b.pickedRock = { mark: 1, id: 3, x: 0, z: 0, scale: 100 };
+  const now = f.world().studio!;
+  elsewhere({ studio: { ...now, ...more, lights: now.lights.slice(1), effects: now.effects!.slice(1), marks: now.marks!.slice(1) } });
+  expect(await takes()).toBeUndefined();
+  expect([b.pick?.index, b.selectedLight?.x, f.fx.selected, f.fx.list[f.fx.selected]?.x, b.pickedRock?.mark]).toEqual([0, 3000, 0, 3000, 0]);
+  await same(); all();
+  // The chosen effect goes, and with it the river of that rock: nothing is chosen, and not the next one.
+  await hears();
+  const then = f.world().studio!;
+  elsewhere({ studio: { ...then, effects: then.effects!.slice(1), marks: then.marks!.slice(1) } });
+  expect(await takes()).toBeUndefined();
+  expect([b.selectedLight?.x, f.fx.selected, b.pickedRock]).toEqual([3000, -1, undefined]);
+  await same(); all();
+}, 30_000);
+it("an agent deletes an earlier piece: the effect and the rock the person has chosen stay chosen", async () => {
+  const it = await pair(), { f, same } = it, b = f.blockout, spark = (x: number) => ({ ...site("Emitter"), burst: "Smoke", x, y: 4000, z: 0 });
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), lamp(3000)], effects: [spark(1000), spark(3000), spark(5000)], marks: [river(-20, -20), river(20, -10)] as unknown as Marks });
+  b.pick = { light: true, index: 1 };
+  f.fx.selected = 1;
+  b.pickedRock = { mark: 1, id: 3, x: 0, z: 0, scale: 100 };
+  const now = f.recipe().studio!;
+  expect(await f.workshopPage().take({ ...now, lights: now.lights.slice(1), effects: now.effects!.slice(1), marks: now.marks!.slice(1) }, CLAUDE)).toBeUndefined();
+  expect([b.selectedLight?.x, f.fx.list[f.fx.selected]?.x, b.pickedRock?.mark]).toEqual([3000, 3000, 0]);
+  await same();
+}, 30_000);
+it.each([["another device", false], ["an agent", false], ["an agent", true]] as const)("%s deletes a lamp and a thing before the chosen ones (a builder is there: %s): those stay chosen, and none is once they go", async (who, little) => {
+  const { Draft } = await import("../src/studio-model.js"), { putModel } = await import("../src/studio-assets.js"), d = new Draft();
+  d.add("Box");
+  const it = await pair(), { f, elsewhere, hears, takes, same } = it, b = f.blockout, things = (...xs: number[]) => xs.reduce<Studio["models"]>((m, x) => putModel(m, d.model, { x, y: 4000, z: 9000, yaw: 0, scale: 100 }), undefined);
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), lamp(3000), lamp(5000)], models: things(1000, 3000, 5000) });
+  await hears();
+  b.pick = { light: true, index: 1 };
+  f.fx.poseIndex = 1;
+  const claude = guest(it, little), next = async (s: Partial<Studio>) => {
+    const studio = { ...f.recipe().studio!, ...s };
+    if (who === "an agent") return f.workshopPage().take(studio, CLAUDE);
+    elsewhere({ studio });
+    return takes();
+  };
+  expect(await next({ lights: [lamp(3000), lamp(5000)], models: things(3000, 5000) })).toBeUndefined();
+  expect([b.selectedLight?.x, f.fx.pose?.x]).toEqual([3000, 3000]);
+  await same();
+  if (who === "an agent" && !little) {
+    expect(await next({ lights: [lamp(5000)], models: things(5000) })).toBeUndefined();
+    expect([b.pick, f.fx.poseIndex]).toEqual([null, -1]);
+    await same();
+  }
+  claude.leaves();
+}, 30_000);
+it("taking back what another device put in leaves chosen what the person has chosen", async () => {
+  const it = await pair(), { f, elsewhere, takes, same, all } = it, b = f.blockout;
+  elsewhere({ studio: { ...f.world().studio!, lights: [lamp(1000), lamp(3000)] } });
+  expect(await takes()).toBeUndefined();
+  await f.change({ ...f.recipe().studio!, lights: [...f.recipe().studio!.lights, lamp(5000), lamp(7000)] });
+  b.pick = { light: true, index: 2 };
+  expect(b.selectedLight?.x).toBe(5000);
+  expect(await takesOut(it)).toEqual([1, 0]);
+  expect([f.world().studio!.lights.map((l) => l.x), b.selectedLight?.x]).toEqual([[1000, 5000, 7000], 5000]);
+  await same(); all();
+}, 30_000);
+it("what the person chooses while an agent's change is being worked out stays chosen", async () => {
+  const it = await pair(), { f, same } = it, b = f.blockout;
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), lamp(3000), lamp(5000)] });
+  b.pick = { light: true, index: 1 };
+  // Other light, too: it goes in the usual way.
+  const building = f.workshopPage().take({ ...f.recipe().studio!, sky: 0x223344, lights: [lamp(3000), lamp(5000)] }, CLAUDE);
+  b.pick = { light: true, index: 2 };
+  expect(await building).toBeUndefined();
+  expect(b.selectedLight?.x).toBe(5000);
+  await same();
 }, 30_000);

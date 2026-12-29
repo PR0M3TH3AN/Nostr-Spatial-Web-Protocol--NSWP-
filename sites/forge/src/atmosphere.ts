@@ -448,6 +448,10 @@ export class Atmosphere {
       this.light.lerp(air.mean,.49*weight);
     }
   }
+  /** The one air of a rainy, foggy or misty world as it stands now, for the picture that the water shows. */
+  get airNow() { return this.air?.enabled ? this.air.uniforms : undefined; }
+  /** The haze of any other. */
+  get hazeNow() { return this.scene.fog === this.haze ? this.haze : undefined; }
   reading() {
     const u = this.uniforms;
     return {

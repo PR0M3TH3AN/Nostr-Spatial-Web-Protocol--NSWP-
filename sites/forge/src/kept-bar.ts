@@ -1,6 +1,6 @@
 import { addViewCover } from "nswp-sdk/three";
 import { whole } from "./day-names.js";
-import { MAKE_YOURS, PRESSES, quick, SAVING, type Press, type Said, type Where } from "./standing.js";
+import { MAKE_YOURS, pressWords, quick, SAVING, type Press, type Said, type Where } from "./standing.js";
 
 /** What My Worlds knows of the world on screen, for the bar, a phone and the wrist (standing.ts has the words). */
 export interface Keeping {
@@ -258,7 +258,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     presses.replaceChildren(...said.presses.map((p) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = PRESSES[p];
+      b.textContent = pressWords(p, said);
       b.onclick = () => {
         b.blur();
         if (p === "see-other") return look();
@@ -294,7 +294,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
       told.replaceChildren(toldWords, ...offers.map((p) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.textContent = PRESSES[p];
+        b.textContent = pressWords(p, it.said());
         b.onclick = () => { b.blur(); if (keeping()?.press(p) !== false) told.hidden = true; };
         return b;
       }));

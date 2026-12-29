@@ -109,7 +109,19 @@ export class Shade {
       }
     this.any.value = true;
   }
+  /** Goes up whenever the crowns over the ground are others. */
+  crowns=0;
+  /** How much of the sun the crowns above keep from the ground here, before `leaves`: what the ground's own shader reads. In metres. */
+  crownAt(x:number,z:number){
+    const {data,side}=this,last=side-1,w=this.width.value;
+    const u=Math.min(last,Math.max(0,(x/w+.5)*side-.5)),v=Math.min(last,Math.max(0,(z/w+.5)*side-.5));
+    const i=Math.min(last-1,Math.floor(u)),j=Math.min(last-1,Math.floor(v)),a=u-i,b=v-j,at=4*(j*side+i)+3,below=at+4*side;
+    return ((data[at]!*(1-a)+data[at+4]!*a)*(1-b)+(data[below]!*(1-a)+data[below+4]!*a)*b)/255;
+  }
+  /** The builder's amount of that shade. */
+  get leaves(){return this.any.value?this.amount.y:0;}
   finish() {
+    this.crowns++;
     if(!this.any.value)return;
     if(this.expanded)for(let i=3;i<this.data.length;i+=4)this.expanded[i]=opacity[this.data[i]];
     this.field.value.needsUpdate = true;
@@ -177,7 +189,7 @@ export class Shade {
     shader.uniforms.contactAmount = this.contacts.amount;
   }
 
-  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "loose" = "building") {
+  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "laid" | "loose" = "building") {
     this.programs.compiled();
     const rooms = receiver !== "ground" && carries(shader,"rooms"), probes = receiver !== "loose" && carries(shader,"probes");
     const active = receiver==="loose" ? "(fgRoomOn||fgRoomIndirect)&&" : "";
@@ -228,7 +240,7 @@ export class Shade {
        ${rooms && roomShares ? "fgSharePiece(vec3(1e9),surfaceP,faceN);" : ""}
      #else
        ${rooms && roomShares ? "fgSharePiece(vec3(1e9),position,normal);" : ""}
-       roomP=position;
+       roomP=position${receiver==="laid" ? "+normal*(lay.w>.5?.16:0.)" : ""};
        contactP=position+normal*.32;
      #endif
 `) + `
@@ -287,8 +299,9 @@ export class Shade {
        }
        ${rooms ? `
        // Undo the two normal offsets on a box. A traced wall already
-       // supplies its unshifted surface in roomP.
-       vec3 fgRoomP=${receiver==="traced" ? "roomP" : "2.*roomP-contactP"};
+       // supplies its unshifted surface in roomP. In a world with shapes one mesh
+       // holds both: a shape stands in a box's wall and is lit like it.
+       vec3 fgRoomP=${receiver==="traced" ? "roomP" : receiver==="laid" ? "contactP-.32*normalize(contactP-roomP)" : "2.*roomP-contactP"};
        vec3 fgRoomN=normalize(contactP-roomP);
        if((fgRoomOn||fgRoomIndirect) && roomInside<1. && fgRoomUnder(roomP)){
          roomInside=mix(roomInside,1.,fgRoomFade);

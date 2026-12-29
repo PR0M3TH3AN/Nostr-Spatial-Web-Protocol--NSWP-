@@ -348,6 +348,7 @@ export class Workshop {
         (water
           ? "Water"
           : (this.kit.assign?.[slot] ?? (slot === "ground" ? "Earth" : slot === "orange" ? "Metal" : "Concrete")));
+      if(water)this.b.water.ripples?.stir(at.x,at.z);
       this.hit(water ? new T.Vector3(at.x, wet / 1000, at.z) : at, water ? up : this.b.faceNormal, surface);
       this.root.visible = true;
       return;

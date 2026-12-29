@@ -8,9 +8,19 @@ async function mode(dock, name) {
   await dock.locator('.bm.menu [data-build="' + name + '"]').click({ timeout: 5000 });
 }
 
+/** What Build has under another name, or a press further in. */
+const IN_BUILD = {
+  Snap: ['.bm.bar [data-build^="Grid"]', '.bm.menu [data-build="Off"]'],
+  Inside: ['.bm.bar [data-build="View ▾"]', '.bm.menu [data-build="Look inside"]'],
+  Roofs: ['.bm.bar [data-build="View ▾"]', '.bm.menu [data-build="Look inside"]'],
+};
+/** Whether what is drawn holds to the grid, as the button says. */
+export const onGrid = async (dock) => await dock.locator('.bm.bar [data-build^="Grid"]:visible').getAttribute("aria-pressed", { timeout: 1000 }).catch(() => null) === "true" ||
+  dock.getByRole("button", { name: "Snap", exact: true }).isVisible();
+
 /** Opens the group of tools that holds this one, if it is shut. A phone has no groups, and neither has an older Forge.
  *  With a menu of modes, World's row "Walls and rooms" leads to Wall, Room and Floor, and what Build hasn't stands in World.
- *  True: the tool is in hand already. */
+ *  True: the tool is in hand already, or the press is done. */
 export async function reveal(dock, name) {
   await dock.first().waitFor({ state: "attached" });
   const pick = dock.locator(".mode-pick");
@@ -20,6 +30,11 @@ export async function reveal(dock, name) {
       await unfold(dock, "Room");
       await dock.getByRole("button", { name: "Walls and rooms", exact: true }).click({ timeout: 5000 });
       return name === "Room";
+    }
+    const way = build && IN_BUILD[name];
+    if (way) {
+      for (const at of way) await dock.locator(at).click({ timeout: 5000 });
+      return true;
     }
     if (build && !await dock.locator('.bm.rack [data-build="' + name + '"]').count()) await mode(dock, "World");
   }
@@ -64,8 +79,8 @@ export async function roomPage(panel, name, phone = false) {
   if (await fold.getAttribute("aria-expanded", { timeout: 5000 }) !== "true") await fold.click({ timeout: 5000 });
 }
 
-/** Move, scale or rotate: the small toolbar beside the axes, then its key on the chosen thing. */
+/** Move, scale or rotate: the small toolbar beside the axes, or Build's bar. Then its key on the chosen thing. */
 export async function transform(page, dock, grip, key) {
-  await dock.locator('[data-grip="' + grip + '"]').click({ timeout: 5000 });
+  await dock.locator('[data-grip="' + grip + '"]:visible, .bm.bar [data-build="' + grip[0].toUpperCase() + grip.slice(1) + '"]:visible').first().click({ timeout: 5000 });
   if (key) await page.keyboard.press(key);
 }

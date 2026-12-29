@@ -299,7 +299,7 @@ export function installBenchmark(
         };
         // The load belongs to the last page, and says whether it was plugged in, how warm and how full.
         result = (device) => ({ kind: "forge-what-costs-what", version: 1, device, ...ran, build, warmupS: settleS, load: more.load, parts });
-        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, test: "bellwater640", mapName: "bellwater640", ...ran, reach, warmupS: settleS, seconds: costS("usual"), rows: [] };
+        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, water: settings.water, test: "bellwater640", mapName: "bellwater640", ...ran, reach, warmupS: settleS, seconds: costS("usual"), rows: [] };
         share.offer(readout, more, sample, lines.verdict, undefined, undefined, parts);
         log.result(readout);
         status = lines.verdict;
@@ -354,7 +354,7 @@ export function installBenchmark(
           ...(!shadowsSent(parts) && { disturbed: "Nothing is sent: BitBrowser's graphics times are missing. You can save it as a file." }),
         };
         result = (device) => ({ kind: "forge-sun-shadows", version: 1, device, ...ran, build, seconds: shadowS, warmupS: settleS, load: more.load, parts });
-        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, test: "bellwater640", mapName: "bellwater640", ...ran, reach, warmupS: settleS, seconds: shadowS, rows: [] };
+        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, water: settings.water, test: "bellwater640", mapName: "bellwater640", ...ran, reach, warmupS: settleS, seconds: shadowS, rows: [] };
         share.offer(readout, more, sample, lines.verdict, undefined, undefined, undefined, parts);
         log.result(readout);
         status = lines.verdict;
@@ -388,7 +388,7 @@ export function installBenchmark(
         };
         result = (device) => ({ kind: "forge-smaller-picture", version: 1, device, ...ran, build, seconds: sizeS, warmupS: settleS, sizes, parts });
         if (!sizeSent(parts)) lines.disturbed = "Nothing is sent: BitBrowser's graphics times are missing. You can save it as a file.";
-        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, test: tested, mapName: tested, ...ran, reach, warmupS: settleS, seconds: sizeS, rows: [] };
+        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, water: settings.water, test: tested, mapName: tested, ...ran, reach, warmupS: settleS, seconds: sizeS, rows: [] };
         share.offer(readout, more, sample, lines.verdict, undefined, parts);
         log.result(readout);
         status = lines.verdict;
@@ -408,7 +408,7 @@ export function installBenchmark(
         result = (device) => ({ kind: "forge-drawing-order", version: 1, device, ...ran, build, seconds: waysS, warmupS: settleS, ...more.drawn, load: more.load, steps: list });
         const sent = more.graphics === "bitbrowser" ? waysSent(list) : null;
         if (!sent) lines.disturbed = "Nothing is sent: this run doesn't answer the question.";
-        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, test: tested, mapName: tested, ...ran, reach, warmupS: settleS, seconds: waysS, rows: [] };
+        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, water: settings.water, test: tested, mapName: tested, ...ran, reach, warmupS: settleS, seconds: waysS, rows: [] };
         share.offer(readout, more, sample, lines.verdict, sent);
         status = lines.verdict;
         return;
@@ -470,7 +470,7 @@ export function installBenchmark(
       const { hz, hzSource } = knownRate(reported, gaps, sessionOf(true));
       measured.forEach((r, i) => { r.refreshes = refreshCounts(gaps[i], hz); });
       const readout: Readout = {
-        settings: settings.word,
+        settings: settings.word, water: settings.water,
         kind: "forge-readout",
         version: 1,
         test: steps ? "steps" : tested,

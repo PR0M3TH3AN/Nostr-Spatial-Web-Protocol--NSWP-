@@ -107,6 +107,7 @@ import { Writer } from "./stream-writer.js";
 import type { EditRecord } from "./workshop-records.js";
 import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
 import { begunText, dayName, whole as wholeName } from "./day-names.js";
+import { takeOut, whose, type Back } from "./take-back.js";
 import { along, CHANGES_HERE, IN_ACCOUNT, ACCOUNT_SILENT, clock, NOT_COMPLETE, NOT_FOUND, NOT_HERE, ON_SHARED, ONLY_THIS_DEVICE, OPEN_NOW, PRESSES, SAVING, standing, whereOf, type Said, type Where, onlyHere as onlyInBrowser, OWN_KEY, ON_PHONE, NAMED_STAY, JOINED, NEWER_HERE, stopWords, type Stop, type Press } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
 import { alsoWords, cameApart, deviceWords, editsWords, fromName, goingOnWords, madeFrom, otherWords, readPairs, refusedWords, sideWords, splitWords, TWO, twoWords, type Pair, type Which } from "./both.js";
@@ -881,8 +882,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const signs = streamed.open && held && !!active, stop: Stop | undefined = signs ? { is: "sign-in" } : stops.get(here) ?? (says?.until && !says.all ? { is: "today", at: says.until } : undefined);
     usedUp = stop?.is === "today" ? here : undefined;
     const self = signs ? { waits: true, stop } : mine && (mine.folder || !mine.unsaved) ? { waits: !says!.all, at: says!.at, keep: mine.folder && !!active, stop } : undefined, ask = self ? undefined : askable();
+    const others = cameIn();
     return standing({
-      ...(self ? { self } : {}), ...(ask ? { ask } : {}), ...(f.groundWaits ? { ground: f.groundWaits } : {}), ...(arrived?.world === here && f.inXR && !arrived.later ? { arrived: !arrived.show ? "waits" as const : f.playing ? "walking" as const : "opens" as const } : {}), ...(joinedNow() ? { joined: true } : {}),
+      ...(self ? { self } : {}), ...(ask ? { ask } : {}), ...(f.groundWaits ? { ground: f.groundWaits } : {}), ...(arrived?.world === here && f.inXR && !arrived.later ? { arrived: !arrived.show ? "waits" as const : f.playing ? "walking" as const : "opens" as const } : {}), ...(others ? { came: others } : {}), ...(joinedNow() ? { joined: true } : {}),
       ...(sending && who && !(sending.root === root && sending.world === active?.world) ? { also: { name: sending.name, part: sending.part } } : {}), part: sending?.part, slow: !!sending && Date.now() - sending.moved > 10_000, failed: active && !signs ? failed.get(active.world) : undefined,
       name: nameNow() ?? (built ? unnamed() : ""), account: signed(), ...(signer.device ? { ownKey: true } : {}), built,
       kept: !f.unwritten || !!sure, doubt, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
@@ -1311,6 +1313,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
       if (p === "later") { if (arrived) arrived.later = true; return void c.add(); }
       if (p === "undo-joined") return void soon(undoJoined);
+      if (p === "take-back") return void soon(takeBack);
+      if (p === "older") return versionsBefore();
       if (p === "make-room") return void window.open("https://bitlogin.network/connect/#files-largest", "_blank", "noopener");
       if (p === "ask-again") return void soon(refreshNow);
       if (p === "sign-in") {
@@ -1941,6 +1945,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** `into`: the world a copy goes to, instead of one of its own. */
   function snapshot(name?: string, into?: string): Document {
     if (f.team?.blocked) throw Error("Wait for the host to confirm changes.");
+    // What a builder has just put in is theirs, also in a version made before the device wrote it down.
+    f.tellBuilt?.();
     const { root, recipe, thumb } = f.snapshot();
     const copy = name !== undefined;
     // Nothing is saved over newer changes: what was drawn here becomes a world of its own.
@@ -2174,6 +2180,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (f.unwritten || writer.unkept.length || !lasting) return;
     const at = await versionHere(world);
     if (!at || !lasting || (f.unfinished && !f.waitsAside)) return;
+    f.tellBuilt?.();
     const recipe = f.world();
     await lookAfter(at.row, at.doc, { recipe, made: lasting.names.table(recipe) });
   }
@@ -2265,6 +2272,36 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const joins = new Map<string, Recipe>();
   let joined: { world: string; root: string; before: Recipe; until: number } | undefined;
   const joinedNow = () => (joined && active?.world === joined.world && f.root === joined.root && Date.now() < joined.until ? joined : undefined);
+  /** What somebody else did in the open world on this visit. For `NEW_FOR` the small line under the name says whose it is. */
+  const NEW_FOR = 120_000;
+  let came: { at: Recipe; back: Back | undefined } | undefined, cameAt = 0;
+  function cameIn(): (Back & { new?: boolean }) | undefined {
+    if (!lasting || !active || lasting.world !== active.world) return;
+    // While some of it waits at their feet, that has its own line. In a game and in a room the drawing can't be exchanged.
+    if (f.holds || f.playing || f.team?.active) return;
+    if (came?.at !== f.world() && !f.busyDrawing) came = { at: f.world(), back: lasting.names.back(f.world()) };
+    const back = came?.back;
+    if (!back || (back.is === "older" && rows.filter((r) => r.world === active!.world).length < 2)) return;
+    return Date.now() - cameAt < NEW_FOR ? { ...back, new: true } : back;
+  }
+  /** One step of the person's own: their Undo brings it back. */
+  async function takeBack() {
+    const names = lasting?.names, back = f.holds ? undefined : names?.back(f.world());
+    came = undefined;
+    if (!names || back?.is !== "goes") return void c.add();
+    if (!(await takeOut(f, names.without(back), back))) return;
+    came = undefined;
+    cameAt = 0;
+    say("Taken back what " + whose(back.who) + " did." + (back.stay ? " " + back.stay + (back.stay === 1 ? " change stays." : " changes stay.") : "") + " Undo brings it back.");
+  }
+  /** What can't go by itself any more is in the versions from before. */
+  function versionsBefore() {
+    if (!active) return;
+    if (f.inXR) c.signal("show:my-worlds"); else f.openWorlds?.();
+    reset();
+    history = active.world;
+    display();
+  }
   /** Undo: this world is as it was here, as a change of its own that can be undone, too. The one put together stays among its earlier versions. */
   async function undoJoined() {
     const it = joinedNow(), row = active, names = lasting?.names;
@@ -3164,7 +3201,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     let told = false, stands = false;
     try {
       const said = await f.takeIn(got.recipe, () => {
-        const shown = f.world(), steps = same() && !busy && !sending ? names.take(shown, got.recipe, made, edits) : undefined;
+        const shown = f.world(), steps = same() && !busy && !sending ? names.take(shown, got.recipe, made, edits, got.told) : undefined;
         if (!steps) return;
         told = true;
         writer.arrived(edits, here);
@@ -3181,6 +3218,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     if (arrived?.world === row.world) arrived = undefined;
     joins.delete(row.world);
+    came = undefined;
+    cameAt = Date.now();
     c.add();
     return true;
   }
