@@ -79,8 +79,8 @@ export function reuse(f:Forge,tab:Tab,label:string,native:(name:ArmTool)=>void,i
 
 // A second orthographic drawing beside the live perspective, in world coordinates.
 // Include adjacent rooms, but fit to the selection so a distant path cannot shrink the view.
-export function projection(f:Forge,g:CanvasRenderingContext2D,w:number,h:number){
-  const b=f.blockout,p=b.selectedBlock,side=buildMode(f).projection==="Side";
+export function projection(f:Forge,g:CanvasRenderingContext2D,w:number,h:number,view=buildMode(f).projection){
+  const b=f.blockout,p=b.selectedBlock,side=view==="Side";
   g.save();g.beginPath();g.rect(0,0,w,h);g.clip();
   g.fillStyle="#192026";g.fillRect(0,0,w,h);
   if(p){

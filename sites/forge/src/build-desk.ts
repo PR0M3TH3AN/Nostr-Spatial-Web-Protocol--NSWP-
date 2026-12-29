@@ -135,6 +135,19 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     });
     pick.setAttribute("aria-expanded","true");place(pick);
   }
+  // On a phone the small plan takes half the screen: closed until somebody opens it there, and this device remembers.
+  const planKey="forge:phone-plan";
+  let phonePlan:typeof s.projection;
+  try{const kept=localStorage.getItem(planKey);if(kept==="Top"||kept==="Side")phonePlan=kept;}catch{/* It starts closed. */}
+  const shownPlan=()=>wide.matches?s.projection:phonePlan;
+  function showPlan(view:typeof s.projection){
+    if(wide.matches)s.projection=view;
+    else{
+      phonePlan=view;
+      try{if(view)localStorage.setItem(planKey,view);else localStorage.removeItem(planKey);}catch{/* For this visit only. */}
+    }
+    s.update();
+  }
   let held:number|undefined;
   pick.onpointerdown=e=>{
     if(e.button)return;
@@ -177,7 +190,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   },true);
   function viewMenu(el:HTMLElement){
     menu.replaceChildren();
-    for(const name of ["Top","Side"] as const)menu.append(button(name,()=>{s.projection=s.projection===name?undefined:name;s.update();close();},name===s.projection));
+    for(const name of ["Top","Side"] as const)menu.append(button(name,()=>{showPlan(shownPlan()===name?undefined:name);close();},name===shownPlan()));
     menu.append(button("On the table",()=>{close();buildView(f,false);}),button("Stand inside",()=>{close();buildView(f,true);}));
     if(b.hasRoof)menu.append(button("Look inside",()=>{b.cutaway(!b.roofs.cutaway);s.update();close();},b.roofs.cutaway));
     place(el);
@@ -198,11 +211,12 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     for(const tool of ["move","scale","rotate"] as const)bar.append(button(tool[0].toUpperCase()+tool.slice(1),()=>{setDrawer(false);f.setTransformTool(tool);},tool===f.gripTool));
     bar.append(button("Grid",()=>{b.free=!b.free;s.update();},!b.free));
     bar.append(button(f.view.active?"Stand inside":"On the table",()=>{setDrawer(false);buildView(f,f.view.active);}));
-    const view=button("View ▾",()=>viewMenu(view));view.setAttribute("aria-haspopup","true");bar.append(view);
-    if(s.projection){
+    const views=button("View ▾",()=>viewMenu(views));views.setAttribute("aria-haspopup","true");bar.append(views);
+    const view=shownPlan();
+    if(view){
       const canvas=document.createElement("canvas");canvas.width=420;canvas.height=270;
-      projection(f,canvas.getContext("2d")!,420,270);
-      plan.append(button(s.projection+"  ×",()=>{s.projection=undefined;s.update();}),canvas);
+      projection(f,canvas.getContext("2d")!,420,270,view);
+      plan.append(button(view+"  ×",()=>showPlan(undefined)),canvas);
     }
     for(const tab of tabs)strip.append(button(tab,()=>{s.recent=tab;s.update();},s.recent===tab));
     for(const label of recent(f,s.recent).slice(0,5)){
@@ -225,7 +239,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     drawer.hidden=!active||wide.matches;
     if((!active||b.drawing)&&host.hasAttribute("data-tools-open"))setDrawer(false);
     const stamp=[s.name,s.revision,s.page,f.view.active,b.pick?.index,b.tool,f.panel,f.gripTool,b.free,active,wide.matches].join("/");
-    if(stamp===last&&(!s.projection||state===b.state))return;
+    if(stamp===last&&(!shownPlan()||state===b.state))return;
     last=stamp;state=b.state;
     const name=s.name;
     if(pick.dataset.build!==name){
@@ -234,7 +248,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     }
     host.toggleAttribute("data-bm",active);
     for(const el of [rail,bar,strip])el.hidden=!active;
-    plan.hidden=!active||!s.projection;
+    plan.hidden=!active||!shownPlan();
     if(active)paint();
   }
   return {strip,mount,sync,afterRelease:()=>s.afterRelease()};

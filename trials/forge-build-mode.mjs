@@ -359,6 +359,9 @@ try{
       return bad;
     });
     await shot("08-closed");
+    // The plan opened at the desk stays closed here.
+    const plan=dock.locator(".bm.plan");
+    assert.equal(await plan.isVisible(),false);
     assert.deepEqual(await cut(),[]);
     assert.equal(await strips.first().isVisible()&&await strips.last().isVisible(),true);
     await drawer.click();
@@ -395,8 +398,25 @@ try{
     result.portrait=hits;
     assert.deepEqual(hits,["canvas","canvas","canvas"]);
     await shot("09-drawing");
+    await dock.locator('[data-build="View ▾"]').click();
+    await dock.locator('.bm.menu [data-build="Top"]').click();
+    assert.equal(await plan.isVisible(),true);
+    await shot("10-plan");
     assert.equal(await told.isVisible(),true);
     assert.ok(result.seen[".told"]&&result.seen[".says:not(.sheet>*)"]&&result.seen[".bm.recent"],JSON.stringify(result.seen));
+    // This device remembers it.
+    await page.reload();
+    await page.waitForFunction(()=>window.__nswpTest?.state?.["forge-ready"],null,{timeout:50000});
+    await settle();
+    await dismiss();
+    await dock.locator(".mode-pick").click();
+    await dock.locator('.bm.menu [data-build="Build"]').click();
+    await settle();
+    await dismiss();
+    assert.equal(await plan.isVisible(),true);
+    await plan.getByRole("button").click();
+    assert.equal(await plan.isVisible(),false);
+    assert.equal(await page.evaluate(()=>localStorage.getItem("forge:phone-plan")),null);
   }
   result.cost=[before,entered,after].map(({mode,dots,draws,triangles})=>({mode,dots,draws,triangles}));
   assert.deepEqual(result.errors,[]);
