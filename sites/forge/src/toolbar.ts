@@ -962,6 +962,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
       tool === "select" && b.handles.clipping ? "Drag a coral corner to clip · Esc cancels" :
+      tool === "select" && !drawing && b.nothingLeft ? "What you chose is gone · Press a wall or the room to choose it" :
       tool === "select" && !drawing && b.wallTarget && b.wallTarget.index === b.pick?.index && b.selectedBlock?.type === "room" ?
         b.selectedBlock.gone?.includes(b.wallTarget.wall) ? "This wall is gone · Undo restores it · Surfaces → Openings to rebuild" :
         b.wallTarget.cut < 0 ? "Delete takes only this wall · Press it again for the whole room" : "Surfaces → Openings to adjust this wall" :
