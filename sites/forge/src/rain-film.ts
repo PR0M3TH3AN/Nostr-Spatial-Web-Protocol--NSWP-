@@ -1,3 +1,4 @@
+import {mirrorOn,rainInputs,rainMirrorPars,rainMirrorLight} from "./mirror-light.js";
 import * as T from "three";
 
 // A 32 m patch in recipe space, snapped to whole cells so moving either
@@ -219,7 +220,9 @@ class Catchment {
 }
 
 export class RainFilm {
+  readonly mirror=mirrorOn?rainInputs():undefined;
   readonly uniforms = {
+    ...this.mirror,
     rainMap: { value: null as T.Texture|null }, rainPatch: { value: new T.Vector4() },
     rainSky: { value: new T.Color() }, rainSun: { value: new T.Vector3() },
   };
@@ -285,7 +288,7 @@ export class RainFilm {
 // View ray and surface point are in recipe metres. Compute the geometric
 // normal before any divergent branch so even displaced or instanced meshes
 // shed water downhill, independently of UV seams and painted bump maps.
-export const wetGLSL = heights + `
+export const wetGLSL = heights + rainMirrorPars + `
 uniform mat4 airFromWorld;
 uniform sampler2D rainMap;
 uniform vec4 rainPatch; // centre x,z, motion clock, enabled + rain rate
@@ -413,7 +416,7 @@ vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
   float up=reflected.y;
   float cloud=rainNoise(reflected.xz/max(.12,up)*1.7+time*.02);
   vec3 sky=rainSky*(mix(.24,.92,smoothstep(.02,.3,up))*mix(1.,.55+.6*cloud,smoothstep(.1,.45,up))+.6*glint+bead*.35);
-  vec3 damp=base*mix(.5,.74,smoothness)*(1.-.3*pool);
+  ${rainMirrorLight}vec3 damp=base*mix(.5,.74,smoothness)*(1.-.3*pool);
   damp=mix(damp,damp*vec3(.68,.48,.31),mud*.87);
   // Bare wet earth only glitters, grain by grain. Still water carries the whole lamp.
   float grain=mix(.25+1.1*rainNoise(p.xz*34.)*rainNoise(p.zx*11.),1.,shine);

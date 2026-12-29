@@ -181,7 +181,8 @@ export class OneAir {
       const pane=name==="forge-glazing" ? "pattern.x>=0." : "false";
       finish="gl_FragColor.rgb=wetSurface(gl_FragColor.rgb,vForgePath.xyz,"+rough+","+(soil?"1.":"0.")+","+pane+");\n";
     }else s.uniforms.rainPatch=this.rain.uniforms.rainPatch;
-    s.fragmentShader=surfaceGLSL+(receiver?wetGLSL:"")+f.replace(tone,finish+"gl_FragColor.rgb=forgeSurfaceAir(gl_FragColor.rgb);\n"+tone)+
+    const share=receiver&&this.rain.mirror&&f.includes("uniform samplerCube roomCube,bankA;");
+    s.fragmentShader=surfaceGLSL+(share?"\n#define FG_WET_SURROUND\n":"")+(receiver?wetGLSL:"")+f.replace(tone,finish+"gl_FragColor.rgb=forgeSurfaceAir(gl_FragColor.rgb);\n"+tone)+
       (receiver?wetLampsGLSL(!name && f.includes("#include <lights_pars_begin>")):"");
   }
   update(s:Sky,eye:T.Vector3,extent:number,density:number,air?:AirConditions){

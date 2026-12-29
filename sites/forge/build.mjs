@@ -105,7 +105,8 @@ if (!preview && process.argv.includes("--with-runner")) {
 } else writeFileSync(join(out, "forge-runner.json"), "null\n");
 const layers = process.argv.includes("--layers");
 const common = {
-  define: { __forgeLayers: JSON.stringify(layers) },
+  // Reflections on water. Not released yet: only a build with --water-mirror has them.
+  define: { __forgeLayers: JSON.stringify(layers), __waterMirror: JSON.stringify(process.argv.includes("--water-mirror")) },
   bundle: true,
   format: "esm",
   target: "es2022",

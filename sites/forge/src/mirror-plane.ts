@@ -1,0 +1,191 @@
+import * as T from "three";
+import type {Blockout} from "./blockout.js";
+import type {Bank,BankCamera,Disc} from "./mirror-capture.js";
+import type {surroundInputs} from "./mirror-light.js";
+
+type Visible=(bank:Bank)=>boolean;
+type Inputs=ReturnType<typeof surroundInputs>;
+
+// Reflect in drawing space, where even a tilted model has level water.
+// Keep the eye's asymmetric frustum. The bank shader is two sided so the
+// reversal of handedness does not require reversing the winding.
+export function mirrorEye(eye:T.Camera,out:T.Camera,inverse:T.Matrix4,level:number){
+  out.matrixAutoUpdate=out.matrixWorldAutoUpdate=false;
+  out.matrixWorld.makeScale(1,-1,1).setPosition(0,2*level,0).multiply(inverse).multiply(eye.matrixWorld);
+  out.matrixWorldInverse.copy(out.matrixWorld).invert();
+  out.projectionMatrix.copy(eye.projectionMatrix);
+  out.projectionMatrixInverse.copy(eye.projectionMatrixInverse);
+}
+
+export class PlaneMirror {
+  private target=new T.WebGLRenderTarget(1,1,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
+  private size=new T.Vector2();
+  private eyes=[new T.PerspectiveCamera(),new T.PerspectiveCamera()];
+  private restore?:()=>void;
+  private work?:(view:T.Camera)=>void;
+  private active?:Bank;
+  private frusta=[new T.Frustum(),new T.Frustum()];
+  private visible:Visible=bank=>{
+    const area=bank.surface!,level=bank.y-.09;
+    for(let i=0;i<this.count;i++){
+      const intersects=(a:Disc)=>this.frusta[i].planes.every(({normal:n,constant:d})=>
+        n.x*a.x+n.y*level+n.z*a.z+d+a.radius*Math.hypot(n.x,n.z)+.24*Math.abs(n.y)>=0);
+      if(intersects(area)&&(!area.reach||area.reach.some(intersects)))return true;
+    }
+    return false;
+  };
+  private vp=[new T.Matrix4(),new T.Matrix4()];
+  private cached?:Bank;
+  private previousReuse=false;
+  reused=false;
+  skips=0;
+  unseen=0;
+  // Trial only. Leave the production path alone outside a timed comparison.
+  measure?: "reference"|"culled"|"smaller";
+
+  private fade=0;
+  private switching=false;
+  enabled=true;
+  calls=0;
+  frames=0;
+  count=0;
+  ms=0;
+  observe?:(begin:boolean)=>void;
+  constructor(private u:Inputs){
+    this.target.texture.name="Forge water mirror";
+  }
+  get status(){
+    const {width,height}=this.target;
+    let pixels=0;
+    for(let w=width,h=height;;w=Math.max(1,w>>1),h=Math.max(1,h>>1)){
+      pixels+=w*h;
+      if(w===1&&h===1)break;
+    }
+    return {width,height,reused:this.reused,skips:this.skips,unseen:this.unseen,bytes:(width*height+pixels)*4,share:this.fade,water:this.active?.surface?.id,eyes:this.count,calls:this.calls,frames:this.frames,ms:this.ms};
+  }
+  // A change of bank camera on the same lake isn't a change of water.
+  // On a real switch, fade through sky for 250 ms each
+  // way. There is only one target, even during a crossing.
+  select(places:Bank[],eye:T.Vector3,dt:number,visible?:Visible){
+    let next:Bank|undefined,nearest=12;
+    for(const bank of places){
+      const surface=bank.surface;
+      if(!surface||eye.y<=bank.y-.09)continue;
+      const edge=Math.max(0,Math.hypot(bank.x-eye.x,bank.z-eye.z)-bank.radius);
+      const distance=Math.hypot(edge,eye.y-bank.y);
+      if(distance<nearest&&(!visible||visible(bank))){nearest=distance;next=bank;}
+    }
+    const step=Math.min(.05,dt);
+    if(this.active&&this.active.surface!.id!==next?.surface!.id){
+      this.switching=!!next;
+      this.fade=Math.max(0,this.fade-step*(next?4:2));
+      if(this.fade<1e-6){this.fade=0;this.active=undefined;}
+    }else if(next){
+      this.active=next;
+      this.fade=Math.min(1,this.fade+step*(this.switching?4:2));
+      if(this.fade>1-1e-6){this.fade=1;this.switching=false;}
+    }
+    this.u.bankPlaneBlend.value.set(this.fade,this.active?.surface?.id===-1?2:this.active?.surface?.river?1:0);
+    return this.active;
+  }
+  clear(){
+    if(!this.u.bankPlaneArea.value.w)this.cached=undefined;
+    this.reused=false;
+    this.u.bankPlaneArea.value.w=0;
+    this.work=undefined;
+    this.calls=this.count=0;
+  }
+  dispose(){
+    this.clear();
+    this.restore?.();this.restore=undefined;
+    this.target.dispose();this.u.bankPlane.value=null;
+  }
+  // At scene.onBeforeRender Three has just installed the current XR
+  // matrices. A one-shot job cannot be replayed by a second render.
+  schedule(r:T.WebGLRenderer,choose:Bank|((visible:Visible)=>Bank|undefined),camera:BankCamera,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>){
+    if(!this.restore){
+      let root:T.Object3D=model;
+      while(root.parent)root=root.parent;
+      if(!(root instanceof T.Scene))return;
+      const scene=root,prior=scene.onBeforeRender,self=this;
+      const hook:typeof prior=function(this:T.Scene,...args){
+        const [renderer,,eye]=args;
+        // Before the viewer's visibility pass hides tiles behind the eye.
+        if(renderer===r&&self.work&&self.enabled&&
+            (r.xr.isPresenting?eye===r.xr.getCamera():!r.getRenderTarget())){
+          const draw=self.work;
+          self.work=undefined;
+          draw(eye);
+        }
+        prior.apply(this,args);
+      };
+      scene.onBeforeRender=hook;
+      this.restore=()=>{if(scene.onBeforeRender===hook)scene.onBeforeRender=prior;};
+    }
+    this.work=view=>{
+      const start=performance.now();
+      let drawing=false;
+      try{
+        const u=this.u;
+        const eyes=view instanceof T.ArrayCamera?view.cameras:[view];
+        this.count=Math.min(2,eyes.length);
+        if(!this.count)return;
+        // Test flat water against each actual eye before choosing the
+        // nearest pool, so a nearer pond behind us cannot win the camera.
+        for(let i=0;i<this.count;i++){
+          const vp=this.vp[i].multiplyMatrices(eyes[i].projectionMatrix,eyes[i].matrixWorldInverse).multiply(model.matrixWorld);
+          this.frusta[i].setFromProjectionMatrix(vp);
+        }
+        const bank=typeof choose==="function"?choose(this.visible):choose;
+        if(!bank||!this.visible(bank)){this.unseen++;this.cached=undefined;this.count=0;return;}
+        const area=bank.surface!;
+        const viewport=(eyes[0] as T.PerspectiveCamera).viewport;
+        r.getDrawingBufferSize(this.size);
+        const xr=r.xr.isPresenting;
+        const smaller=xr&&(!this.measure||this.measure==="smaller");
+        // Align the atlas seam through all three filtered levels.
+        const dimension=(pixels:number)=>smaller?Math.max(8,8*Math.round(.38*pixels/8)):Math.max(1,Math.floor(pixels/2));
+        const w=dimension(viewport?.z||this.size.x/this.count);
+        const h=dimension(viewport?.w||this.size.y);
+        const level=bank.y-.09;
+        u.bankInverse.value.copy(model.matrixWorld).invert();
+        let reuse=xr&&!this.measure&&!this.previousReuse&&bank===this.cached&&
+          this.target.width===w*this.count&&this.target.height===h&&u.bankStereo.value===(this.count>1);
+        for(let i=0;i<this.count;i++){
+          const cam=this.eyes[i],vp=this.vp[i];
+          mirrorEye(eyes[i],cam,u.bankInverse.value,level);
+          vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+          if(reuse){
+            const prior=u.bankPlaneVP.value[i].elements;
+            for(let j=0;j<16;j++)if(Math.abs(vp.elements[j]-prior[j])>.00025){reuse=false;break;}
+          }
+        }
+        this.previousReuse=this.reused=reuse;
+        if(reuse){
+          // Keep the exact projection and both eye positions from the photo.
+          u.bankPlaneArea.value.set(area.x,level,area.z,area.radius);
+          this.skips++;
+          return;
+        }
+        this.observe?.(true);drawing=true;
+        this.target.setSize(w*this.count,h);
+        for(let i=0;i<this.count;i++){
+          u.bankPlaneVP.value[i].copy(this.vp[i]);
+          u.bankPlaneEyes.value[i].setFromMatrixPosition(eyes[i].matrixWorld);
+        }
+        this.calls=camera.plane(r,this.target,this.eyes.slice(0,this.count),bank,b,model,ground,this.measure!=="reference");
+        this.cached=bank;
+        this.frames++;
+        u.bankPlane.value=this.target.texture;
+        u.bankPlaneArea.value.set(area.x,level,area.z,area.radius);
+        u.bankStereo.value=this.count>1;
+      }catch(error){
+        this.enabled=false;this.clear();
+        console.warn("Water mirror camera unavailable",error);
+      }finally{
+        this.ms=performance.now()-start;
+        if(drawing)this.observe?.(false);
+      }
+    };
+  }
+}

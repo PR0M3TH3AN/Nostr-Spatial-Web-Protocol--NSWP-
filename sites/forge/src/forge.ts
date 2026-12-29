@@ -1,5 +1,6 @@
 import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
 import { ViewSteer, type Steer } from "./view-steer.js";
+import {Surroundings} from "./surroundings.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {excavation,FloorCover} from "./floor-tools.js";
@@ -342,6 +343,7 @@ export class Forge {
     return this.inXR && this.displays.inputs.vr === "A" &&
       !!this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
   }
+  readonly surroundings?:Surroundings;
   updateEffects(dt:number){
     this.builder?.update(dt);
     this.guest?.update();
@@ -351,6 +353,11 @@ export class Forge {
     else if(this.renderer && this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible &&
         (this.playing || this.previewMode.mode==="game") && (!this.bench?.active || rooms.testing))
       this.fx.roomCapture(this.renderer,dt);
+    if(this.surroundings&&this.renderer&&this.camera&&this.built){
+      this.surroundings.step(this.renderer,this.meshes.values(),
+        this.recipe(),this.localEye,dt,!this.ready||this.busyDrawing||this.settling||!!this.fx.stroke||!!this.placing||
+        !!this.kit.crossingActive?.()||!!this.bench?.active);
+    }
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
     this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
@@ -1548,6 +1555,10 @@ export class Forge {
     };
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
+    if(this.fx.probe.outside){
+      this.material.coating.reflection=this.fx.probe;
+      this.surroundings=new Surroundings(this.blockout,this.group,this.fx.probe);
+    }
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
     this.blockout.coatings.fine?.automatic(()=>this.ready && !this.settling,()=>this.playing ? this.frameBudget.pressure : undefined);

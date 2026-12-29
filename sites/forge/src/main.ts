@@ -1,3 +1,4 @@
+import {mirrorPage} from "./mirror-light.js";
 import { touchpadRow } from "./touchpad.js";
 import { desktop } from "./panel-layout.js";
 import { markBeside } from "./press-beside.js";
@@ -70,6 +71,8 @@ const pump = location.pathname === "/" && new URLSearchParams(location.search).g
 declare const __chrExample:boolean;
 const chrVisit=typeof __chrExample!=="undefined" && __chrExample && location.pathname==="/" && new URLSearchParams(location.search).get("example")==="characters";
 const visiting=!!level || highlands || pump || chrVisit || !!stop;
+// The trial stand for reflections on water, only in a build that has them.
+const mirrorDemo=!visiting&&!route&&(mirrorPage==="1"||mirrorPage==="today");
 declare const __paintedModels: boolean;
 // Only the opt-in trial can deep-link to the bundled example.
 const tidekeeper = typeof __paintedModels !== "undefined" && __paintedModels &&
@@ -80,7 +83,7 @@ if (!visiting) addEventListener("keydown", e => {
   if (e.target instanceof Element && e.target.closest("#forge-welcome")) e.stopImmediatePropagation();
 }, true);
 resumeFullscreen(undefined, "manual");
-const phoneNotice = visiting || route ? undefined : mobileWelcome();
+const phoneNotice = visiting || route || mirrorDemo ? undefined : mobileWelcome();
 let firstVisit = phoneNotice;
 let forge: Forge | null = null;
 /** The test this page was opened for. Read once, so a page opened again starts nothing. */
@@ -278,6 +281,7 @@ void startWorld({
       })
       : source
       ? readLevel(source,visiting).then(({ recipe,stream }) => ({ recipe,stream, from: "recipe" as const, refused: undefined }))
+      : mirrorDemo ? import("./mirror-scene.js").then(m=>({recipe:m.mirrorScene(),from:"recipe" as const}))
       : opening(resumeRoot ? new URL("/?root=" + encodeURIComponent(resumeRoot), location.origin) : new URL(location.href));
     let loading = true;
     let tabletop = false;
@@ -295,6 +299,10 @@ void startWorld({
         if (!visiting && new URLSearchParams(location.search).get("landforms") === "1") {
           const { Landforms } = await import("./voxel/mountain-tool.js");
           forge.landforms = new Landforms(forge,()=>kit.controls.add());
+        }
+        if(mirrorDemo){
+          forge.prefix="forge:mirror:"+mirrorPage+":";
+          (await import("./mirror-scene.js")).materialStand(forge.group,forge.fx.probe,forge.blockout.water.sky);
         }
         forge.published = visiting;
         // Switchyard is a measured test course, and says so. Its lines are part of how it looks.
@@ -353,7 +361,7 @@ void startWorld({
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
         stage = "terrain";
-        if (!(await forge.build(!stop && !source && o.from !== "recovery" && o.from !== "new",highlands,() => scene?.dress?.(kit, forge!)))) {
+        if (!(await forge.build(!mirrorDemo && !stop && !source && o.from !== "recovery" && o.from !== "new",highlands,() => scene?.dress?.(kit, forge!)))) {
           if (forge.terrainUnavailable) stage = "terrain worker";
           throw Error("Initial terrain unavailable");
         }
@@ -640,4 +648,4 @@ void startWorld({
 // startWorld has now configured the trusted signer. Start the account check
 // while the terrain loads, before the first toolbar frame.
 if (!visiting) keepWorlds(() => !!forge?.keptHere, () => !!forge?.inXR);
-if (!visiting && !route && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);
+if (!visiting && !mirrorDemo && !route && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);

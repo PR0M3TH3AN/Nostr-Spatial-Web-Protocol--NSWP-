@@ -19,6 +19,7 @@ import { SeaGrid } from "./sea-grid.js";
 import { bedGLSL, seaFragment, seaVertex } from "./sea-shader.js";
 export { waterGeometry };
 import type { Wind } from "./wind.js";
+import { waterMirrorLight, waterMirrorPars } from "./mirror-light.js";
 import { weatherTile } from "./weathering.js";
 
 export class Water {
@@ -238,7 +239,7 @@ export class Water {
       uniform vec3 waterColor,depthColor,optics;
       #endif
       uniform vec4 basin,stream,surface,sunlight;
-      uniform vec2 froth;
+      uniform vec2 froth;${waterMirrorPars}
       #ifdef SEA
       ${reachGLSL}
       #endif
@@ -330,7 +331,7 @@ export class Water {
         float mirror=submerged?0.:(1.-cascade)*min(1.,surface.w*(.27+1.86*rim)*(1.-.42*surface.y));
         vec3 light=ambientTint;
         vec3 c=mix(waterColor,depthColor,absorb)*light*(.83+.22*a.r+.12*b.g);
-        c=mix(c,sky,mirror)+skyTint*spec;
+        ${waterMirrorLight}c=mix(c,sky,mirror)+skyTint*spec;
         float crest=smoothstep(.72,.94,1.-abs(a.r+b.g-1.)*4.);
         float lace=.5*a.r+.3*b.g+.2*b.r;
         float streak=smoothstep(.31,.81,lace);
@@ -442,6 +443,8 @@ export class Water {
   private comes = false;
   /** There is a sea, and its builder asked for waves that come in. */
   private get rolling() { return !!this.rollingMesh?.visible; }
+  // A wave moves through the mirror. Its height never moves the camera.
+  get rollingLevel(){return this.rolling?this.base.uniforms.still.value as number:undefined;}
   private setRolling(half: number, endless: boolean) {
     const sea = !this.comes ? undefined : this.plan?.sea ?? this.sea, own = this.base;
     if (!!own.defines.SEA !== (sea !== undefined)) { if (sea === undefined) delete own.defines.SEA; else own.defines.SEA = 1; own.needsUpdate = true; for (const m of this.parts.values()) m.dispose(); this.parts.clear(); }
