@@ -24,7 +24,7 @@ const files = {
   "/flat.json": () => recipe({ seed: 4, terrain: { heightMm: 0 }, edits: [], studio: { ...studio(), surface: "natural" } }),
   "/bellwater.json": () => recipe(stressWorld640()), "/palm.json": () => recipe(palmBay()),
 };
-const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("groundHere not found in app.js"); return out; };
+const opened = (js) => { const out = js.replace(/groundHere: ?\(\) ?=> ?([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("groundHere not found in app.js"); return out; };
 let bad = 0;
 const check = (n, ok, got) => { if (!ok || got === undefined) console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 600)); if (!ok) bad++; };
 const middle = (a) => [...a].sort((p, q) => p - q)[a.length >> 1], r1 = (v) => (v === undefined ? undefined : +v.toFixed(1)), r3 = (v) => +v.toFixed(3);
@@ -76,7 +76,7 @@ async function measure(where, file, at) {
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
     let body = readFileSync(on);
-    if (extname(on) === ".js" && /groundHere:\(\)=>/.test(body)) body = opened(body.toString("utf8"));
+    if (extname(on) === ".js" && /groundHere: ?\(\) ?=>/.test(body)) body = opened(body.toString("utf8"));
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body });
   });
   const page = await ctx.newPage(), errors = [], rows = [];
