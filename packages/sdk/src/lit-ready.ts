@@ -104,8 +104,10 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       d.shadow.camera.layers.set(draws ? 30 : 31);
       return d;
     })];
+    // Sees every light, or three draws no depths at all, and not the thing: only its depths are wanted.
     const eye = new THREE.PerspectiveCamera();
-    eye.layers.set(31);
+    eye.layers.enableAll();
+    eye.layers.disable(30);
     const { xr, shadowMap } = renderer;
     const kept = [xr.enabled, shadowMap.enabled, shadowMap.autoUpdate] as const;
     const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
