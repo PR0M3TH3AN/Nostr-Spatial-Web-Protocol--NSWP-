@@ -51,6 +51,7 @@ import {
   type Shot,
 } from "@nswp/core";
 import * as THREE from "three";
+import { heldCounter } from "./held-view.js";
 import type { HeldLamp, HeldLamps } from "./held-lamp.js";
 import { firstShape, readyShapes } from "./first-shape.js";
 import { createLaserSeen, LASER, laserTurn, laserWait, type LaserSeen } from "./laser.js";
@@ -174,6 +175,8 @@ export interface PlayOptions {
    * out), or none. The others are seen by their flash and by what they strike.
    */
   tracers?: Tracers;
+  /** Where the card with its count is on what this visitor holds, in the thing's own space. Left out, over its top. */
+  counterAt?: () => [number, number, number];
   /** The lamps and lasers on what is held here (held-lamp.ts): the lasers' dots and beams are drawn from it. */
   lamps?: HeldLamps;
   /** Be told when this visitor's state changes, or what their item shows. */
@@ -1305,6 +1308,8 @@ export function createPlay(o: PlayOptions): Play {
     one.seen = null;
   };
   const bulletOf = (thing: Item | null | undefined): ItemBullet | null => thing?.sends.find((s) => s.bullet)?.bullet ?? null;
+  /** The way a model points, in its own space. */
+  const LEVEL = new THREE.Vector3(0, 0, -1);
   /**
    * The line a laser is looked for along: this visitor's own, at a desk by the ring, from their eyes, since what they
    * send goes to what is under it; else from the muzzle, the way the thing points. While a reload turns the gun in the
@@ -1314,7 +1319,8 @@ export function createPlay(o: PlayOptions): Play {
     const seen = lasersSeen.get(one.who);
     if (seen?.turn) {
       const turn = new THREE.Quaternion().slerp(one.turned, seen.turn);
-      return new THREE.Ray(one.at.clone(), seen.level.clone().applyQuaternion(turn).applyQuaternion(one.model.getWorldQuaternion(new THREE.Quaternion())).normalize());
+      // At rest its beam leans a little, to meet the ring; as the gun turns away from there it comes to lie along the gun.
+      return new THREE.Ray(one.at.clone(), seen.level.clone().lerp(LEVEL, seen.turn).applyQuaternion(turn).applyQuaternion(one.model.getWorldQuaternion(new THREE.Quaternion())).normalize());
     }
     if (one.own && !isPresenting() && !o.sighting?.())
       return new THREE.Ray(o.camera.getWorldPosition(new THREE.Vector3()), new THREE.Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new THREE.Quaternion())));
@@ -1323,7 +1329,6 @@ export function createPlay(o: PlayOptions): Play {
     const ahead = one.own && !isPresenting() ? new THREE.Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new THREE.Quaternion())) : one.way.clone();
     return new THREE.Ray(from, bullet ? wayTo(from, from.clone().add(ahead), bullet.lift, 0) : ahead);
   };
-  const LEVEL = new THREE.Vector3(0, 0, -1);
   /**
    * How far its gun is turned in the hand now. As that begins and ends its line is another: it goes on from where the dot
    * was, over the same flat, and is looked for again.
@@ -1820,7 +1825,7 @@ export function createPlay(o: PlayOptions): Play {
       if (next.does.use || next.script) {
         wordsSprite = drawn(256, 72, () => {});
         wordsSprite.scale.set(0.1, 0.028, 1);
-        wordsSprite.position.set(0, next.size[1] + 0.028, 0);
+        wordsSprite.position.set(...(o.counterAt?.() ?? heldCounter({ tall: next.size[1] })));
         drawnFor.add(wordsSprite);
       }
       // What it sends out and what it sounds like are fetched now, so the first one isn't late.
@@ -2035,7 +2040,11 @@ export function createPlay(o: PlayOptions): Play {
       const on = active();
       const down = own.downUntil > 0;
       // Its counter is out of the way while they aim along its sight.
-      if (wordsSprite) wordsSprite.visible = !o.sighting?.();
+      if (wordsSprite) {
+        wordsSprite.visible = !o.sighting?.();
+        const at = o.counterAt?.();
+        if (at) wordsSprite.position.set(...at);
+      }
       // The pill: where the kit's other controls leave room for it, low in the middle of the view; lower still in
       // a headset, where it is out of the way. It comes and goes softly, and is redrawn as a block fills.
       const tall = Math.tan(THREE.MathUtils.degToRad(o.camera.fov / 2));

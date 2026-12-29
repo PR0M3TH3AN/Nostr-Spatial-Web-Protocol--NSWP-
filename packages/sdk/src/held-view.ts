@@ -70,6 +70,13 @@ export const atShoulder = (described: { size?: readonly number[]; aim?: unknown;
   !!described && (described.size?.[2] ?? 0) >= SHOULDER_LONG && !!(described.aim || described.muzzle);
 
 /**
+ * The middle of its counter's card, in its own space. Over its top; of a gun at the shoulder that is right by the ring, so
+ * there it is out to the right of the gun and low, on a narrow view as far as that reaches (`aspect`: wide over tall).
+ */
+export const heldCounter = (size: { tall: number }, aspect: number | null = null): [number, number, number] =>
+  aspect === null ? [0, size.tall + 0.028, 0] : [Math.min(0.23, 0.18 * aspect), size.tall / 2, -0.07];
+
+/**
  * Held with a touch screen's stick and buttons up, the phone upright (docs/plans/intent-in-every-mode.md, section 5;
  * step 6's pictures, 2026-12-02): low and right of the middle, its grip off the foot of the view, no more than 0.38 of
  * the view's height, and across 0.59, not the plan's 0.6, the most that keeps 8 px clear of Fire on a phone 390 wide.

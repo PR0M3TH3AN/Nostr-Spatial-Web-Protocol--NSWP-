@@ -526,10 +526,10 @@ describe("the laser", () => {
       expect(most, "degrees in one picture").toBeLessThan(2.5);
       s.run(0.2);
       picture(s);
-      // As far as the lens is turned, so is its beam; and its dot is where that meets the wall.
-      const turned = rest.clone().applyQuaternion(gun.quaternion);
+      // The beam lies along the gun, as its lens points; and its dot is where that meets the wall.
+      const turned = new THREE.Vector3(0, 0, -1).applyQuaternion(part.getWorldQuaternion(new THREE.Quaternion()));
       const tilted = beamOf(s.scene);
-      expect(THREE.MathUtils.radToDeg(tilted.way.angleTo(turned)), `sighting ${sighting}`).toBeLessThan(1);
+      expect(THREE.MathUtils.radToDeg(tilted.way.angleTo(turned)), `sighting ${sighting}`).toBeLessThan(0.1);
       const seen = s.play.info().lasers[0]!;
       expect(seen.lands).toBe(true);
       expect(seen.at[2]).toBeCloseTo(-6, 1);

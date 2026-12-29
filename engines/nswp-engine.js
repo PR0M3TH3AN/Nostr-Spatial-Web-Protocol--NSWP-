@@ -67013,6 +67013,7 @@ void main() {
   };
   var SHOULDER_LONG = 0.6;
   var atShoulder = (described) => !!described && (described.size?.[2] ?? 0) >= SHOULDER_LONG && !!(described.aim || described.muzzle);
+  var heldCounter = (size, aspect2 = null) => aspect2 === null ? [0, size.tall + 0.028, 0] : [Math.min(0.23, 0.18 * aspect2), size.tall / 2, -0.07];
   var HELD_HOLD_TOUCH = {
     across: 0.59,
     down: 0.9,
@@ -69173,11 +69174,12 @@ void main(){
       one.seen = null;
     };
     const bulletOf = (thing) => thing?.sends.find((s) => s.bullet)?.bullet ?? null;
+    const LEVEL = new Vector3(0, 0, -1);
     const laserLine = (one, thing) => {
       const seen2 = lasersSeen.get(one.who);
       if (seen2?.turn) {
         const turn2 = new Quaternion().slerp(one.turned, seen2.turn);
-        return new Ray(one.at.clone(), seen2.level.clone().applyQuaternion(turn2).applyQuaternion(one.model.getWorldQuaternion(new Quaternion())).normalize());
+        return new Ray(one.at.clone(), seen2.level.clone().lerp(LEVEL, seen2.turn).applyQuaternion(turn2).applyQuaternion(one.model.getWorldQuaternion(new Quaternion())).normalize());
       }
       if (one.own && !isPresenting() && !o.sighting?.())
         return new Ray(o.camera.getWorldPosition(new Vector3()), new Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new Quaternion())));
@@ -69186,7 +69188,6 @@ void main(){
       const ahead = one.own && !isPresenting() ? new Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new Quaternion())) : one.way.clone();
       return new Ray(from, bullet ? wayTo(from, from.clone().add(ahead), bullet.lift, 0) : ahead);
     };
-    const LEVEL = new Vector3(0, 0, -1);
     const turnLaser = (x, one) => {
       const was = one.turn;
       const now = laserTurn(LEVEL.angleTo(LEVEL.clone().applyQuaternion(x.turned)));
@@ -69588,7 +69589,7 @@ void main(){
           wordsSprite = drawn(256, 72, () => {
           });
           wordsSprite.scale.set(0.1, 0.028, 1);
-          wordsSprite.position.set(0, next.size[1] + 0.028, 0);
+          wordsSprite.position.set(...o.counterAt?.() ?? heldCounter({ tall: next.size[1] }));
           drawnFor.add(wordsSprite);
         }
         for (const s of next.sends) void o.items.sent(next, s.name);
@@ -69779,7 +69780,11 @@ void main(){
         }
         const on4 = active();
         const down = own3.downUntil > 0;
-        if (wordsSprite) wordsSprite.visible = !o.sighting?.();
+        if (wordsSprite) {
+          wordsSprite.visible = !o.sighting?.();
+          const at2 = o.counterAt?.();
+          if (at2) wordsSprite.position.set(...at2);
+        }
         const tall = Math.tan(MathUtils.degToRad(o.camera.fov / 2));
         const wide = tall * o.camera.aspect;
         ownBar.position.set(0, isPresenting() ? -0.3 : -tall * (o.camera.aspect < 1 ? 0.5 : 0.66), -1);
@@ -70675,29 +70680,34 @@ void main(){
       sprite.center.set(0.5, 0);
     }
   });
-  function heldParts(described, size) {
+  function heldParts(described, size, aspect2 = null) {
     const parts4 = [];
     const point2 = (p) => p && p.length === 3 && p.every(Number.isFinite) ? p : null;
     const sight = point2(described?.aim?.at);
     if (sight) parts4.push(sight);
     const muzzle = point2(described?.muzzle);
     if (muzzle) parts4.push(muzzle);
-    if (described?.does?.use || described?.script) parts4.push([0, size.tall + 0.014, 0], [0, size.tall + 0.028, 0]);
+    if (described?.does?.use || described?.script) {
+      const [x, y, z] = heldCounter(size, aspect2);
+      parts4.push([x, y - 0.014, z], [x, y, z]);
+    }
     if (!parts4.length) parts4.push([0, size.tall, 0]);
     return parts4;
   }
+  var kitHoldFor = (view2, described) => currentForm() === "touch" && view2.height >= view2.width ? HELD_HOLD_TOUCH : atShoulder(described) ? HELD_HOLD_SHOULDER : HELD_HOLD;
   function heldPlaceInView(view2, described, over = {}) {
     const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
-    const kitHold = currentForm() === "touch" && view2.height >= view2.width ? HELD_HOLD_TOUCH : atShoulder(described) ? HELD_HOLD_SHOULDER : HELD_HOLD;
+    const kitHold = kitHoldFor(view2, described);
+    const parts4 = heldParts(described, size, kitHold === HELD_HOLD_SHOULDER ? view2.aspect : null);
     const covers = over.covers ?? viewCovers();
     if (over.side === "left") {
       const flipped = covers.map((c) => ({ ...c, x: view2.width - c.x - c.w }));
-      const hold2 = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), flipped);
+      const hold2 = clearParts(view2, over.hold ?? kitHold, size, parts4, flipped);
       const at2 = placeInView(view2, hold2, size);
       const left = { ...hold2, across: 1 - hold2.across, turn: [hold2.turn[0], -hold2.turn[1], -hold2.turn[2]] };
       return { base: [-at2.x, at2.y - size.tall / 2, at2.z], turn: [...left.turn], depth: at2.depth, hold: left };
     }
-    const hold = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), covers);
+    const hold = clearParts(view2, over.hold ?? kitHold, size, parts4, covers);
     const at = placeInView(view2, hold, size);
     return { base: [at.x, at.y - size.tall / 2, at.z], turn: [...hold.turn], depth: at.depth, hold };
   }
@@ -71044,6 +71054,14 @@ void main(){
       outOfHand(own3.thing);
       letGoOwn();
     };
+    const counterNow = () => {
+      const described = mine ? d.items?.known(mine) ?? null : null;
+      const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
+      const view2 = { width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
+      if (hand() >= 0 || kitHoldFor(view2, described) !== HELD_HOLD_SHOULDER) return heldCounter(size);
+      const [x, y, z] = heldCounter(size, d.camera.aspect);
+      return [heldSide === "left" ? -x : x, y, z];
+    };
     const placeMine = (dt = 0) => {
       const now = hand();
       sway(dt, now >= 0);
@@ -71118,6 +71136,7 @@ void main(){
       tell: (said3) => void (!isTryingItem(mine) && session2?.tellPlay(said3)),
       tintsOf: (pubkey) => pubkey === null ? mineTints : avatars.get(pubkey)?.tints ?? {},
       presenting: () => d.renderer.xr.isPresenting,
+      counterAt: counterNow,
       sighting: () => d.sighting ? d.sighting() : sightK > 0.5,
       ...d.theme ? { theme: d.theme } : {},
       // In a headset a thing goes where the hand that holds the item points.
@@ -72136,7 +72155,7 @@ void main(){
         const named2 = [
           ["sight", described?.aim?.at],
           ["muzzle", described?.muzzle],
-          ["counter", described?.does?.use || described?.script ? [0, size.tall + 0.028, 0] : null]
+          ["counter", described?.does?.use || described?.script ? counterNow() : null]
         ];
         const p = new Vector3();
         const parts4 = named2.flatMap(([part, at]) => {

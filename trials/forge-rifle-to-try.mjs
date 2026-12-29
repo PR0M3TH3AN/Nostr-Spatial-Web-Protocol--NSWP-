@@ -14,7 +14,8 @@
 // like them from the same places (pictures of both side by side). `lamp`, `lamp-headset`: the flashlight in that light, with the room's lamps on and
 // out, each beside the same without it.
 // `warm`, `warm-headset`, `warm-headset-late` (into VR once it is ready): the flashlight's light is made ready while the rifle still lies there, so it shines at the first press; with how long that
-// took, and how even the pictures were meanwhile. `leave`: nothing is asked when the page is left after walking and firing, but with Ctrl down it is.
+// took, and how even the pictures were meanwhile. `laser`: walked, turned and reloaded with the laser on, its beam begins at its lens in every picture
+// that is drawn, and goes the way a reload turns the gun. `leave`: nothing is asked when the page is left after walking and firing, but with Ctrl down it is.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { extname, join, resolve, sep } from "node:path";
@@ -281,6 +282,41 @@ async function run(name) {
       check(!kept[1].includes(`${maker}:rifle`), `${name}: nothing kept in the browser would bring it anywhere`);
       check(!asked.some((m) => m.includes(maker)), `${name}: the sign-in address was never told of it (${asked.length} messages)`, asked.filter((m) => m.includes(maker)).slice(0, 1).map((m) => m.slice(0, 160)));
       check(told.some((m) => m.startsWith('["REQ"') && m.includes(pubkey) && m.includes(`${core.BAG_KIND}`)), `${name}: their bag was looked for on the next page, so the made-up relays were heard`);
+      return;
+    }
+    if (name === "laser") {
+      await ready(); await ev(() => { window.__nswpTest.teleport(4.9, 7.2); window.__nswpTest.face(16, -8); }); await page.keyboard.press("t"); await wait(2500); await shot("1-still");
+      check((await lit()).laser, "laser: it is on");
+      // In each picture, as it was drawn: how far the beam's first point is from the lens, on the screen and in the world, and the beam's way against the gun's.
+      await ev(() => {
+        const f = window.__forge.theForge(); let scene = f.group; while (scene.parent) scene = scene.parent;
+        const before = scene.onAfterRender, seen = (window.__beam = []);
+        scene.onAfterRender = function (renderer, s, camera, ...more) {
+          before.call(this, renderer, s, camera, ...more);
+          if (renderer.getRenderTarget() && !renderer.xr.isPresenting) return;
+          const lamp = f.kit.lamps.lasers.find((l) => l.own), beam = s.children.find((c) => c.isMesh && c.visible && c.geometry.getAttribute("position")?.count === 18), lens = lamp?.model.getObjectByName("laser");
+          if (!lens || !beam) return void seen.push(null);
+          const at = beam.geometry.getAttribute("position"), V = camera.position.constructor, from = new V().fromBufferAttribute(at, 1), to = new V().fromBufferAttribute(at, 16), here = new V().setFromMatrixPosition(lens.matrixWorld);
+          const e = lens.matrixWorld.elements, way = new V(-e[8], -e[9], -e[10]).normalize(), eye = new V().setFromMatrixPosition(camera.matrixWorld), a = from.clone().project(camera), b = here.clone().project(camera);
+          seen.push({ off: from.distanceTo(here), px: Math.hypot((a.x - b.x) * innerWidth, (a.y - b.y) * innerHeight) / 2, turn: (to.sub(from).normalize().angleTo(way) * 180) / Math.PI, eye: eye.toArray(), way: way.toArray() });
+        };
+      });
+      const measured = async (what, more = () => true) => {
+        const all = (await ev(() => window.__beam.splice(0))), got = all.filter(Boolean), most = (k) => Math.max(...got.map((x) => x[k]));
+        const walked = got.length ? Math.hypot(...got[0].eye.map((x, i) => x - got.at(-1).eye[i])) : 0;
+        check(got.length > 5 && got.length === all.length && most("off") < 1e-3 && most("px") < .5 && more(got, walked), `laser: ${what}, its beam begins at its lens in all ${got.length} pictures (${(most("off") * 1000).toFixed(2)} mm, ${most("px").toFixed(2)} px off at the most; ${walked.toFixed(1)} m walked)`, { of: all.length });
+        return got;
+      };
+      await wait(500); await measured("standing");
+      await page.keyboard.down("KeyS"); await wait(500); await shot("2-walking"); await wait(400); await page.keyboard.up("KeyS"); await page.keyboard.down("KeyD"); await wait(700); await shot("3-walking-aside"); await page.keyboard.up("KeyD");
+      await measured("walking", (_, walked) => walked > .5);
+      for (let i = 0; i < 14; i++) { await page.mouse.move(550 + (i % 2 ? 160 : -160), 350, { steps: 5 }); if (i === 7) await shot("4-turning"); }
+      await measured("turning about", (got) => got.some((x) => Math.hypot(...x.way.map((v, i) => v - got[0].way[i])) > .1));
+      await page.mouse.move(550, 350, { steps: 5 }); await fire(); await wait(400); await measured("firing");
+      await page.keyboard.press("r"); await wait(500); await shot("5-reloading"); await wait(500); await shot("6-reloading"); await wait(500); await shot("7-reloading"); await wait(1500);
+      const got = await measured("reloading"), level = got[0].way, tipped = got.filter((x) => Math.acos(Math.min(1, x.way.reduce((s, v, i) => s + v * level[i], 0))) * 180 / Math.PI > 8);
+      check(tipped.length > 5 && Math.max(...tipped.map((x) => x.turn)) < 1, `laser: while the gun is tipped up, the beam goes the way it points (${Math.max(...tipped.map((x) => x.turn)).toFixed(1)} degrees off at the most, in ${tipped.length} pictures)`);
+      await shot("8-reloaded");
       return;
     }
     // By the bunk, looking at it.

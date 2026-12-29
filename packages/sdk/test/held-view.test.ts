@@ -1,7 +1,7 @@
 // Where a held thing sits in a flat screen's view (held-view.ts; docs/plans/games-with-items.md, step 6): by shares of
 // the view, the same on a wide desk, a narrow window and a phone either way up, and clear of the bar and thumb buttons.
 import { describe, expect, it } from "vitest";
-import { clearOf, clearParts, HELD_CLEAR, HELD_HOLD, HELD_HOLD_SHOULDER, atShoulder, HELD_NUDGE_MOST, HELD_SMALLEST, heldBox, heldSize, partOnView, placeInView, shareOfView, shownSize } from "../src/held-view.js";
+import { clearOf, clearParts, HELD_CLEAR, HELD_HOLD, HELD_HOLD_SHOULDER, atShoulder, heldCounter, HELD_NUDGE_MOST, HELD_SMALLEST, heldBox, heldSize, partOnView, placeInView, shareOfView, shownSize } from "../src/held-view.js";
 
 const BLASTER = heldSize([0.075, 0.24, 0.306]);
 const SCREENS = {
@@ -81,6 +81,22 @@ describe("a held thing in a flat screen's view", () => {
       const top = at.y - RIFLE.tall / 2 + 0.21 * Math.cos(ax!) - near * Math.sin(ax!);
       expect(top, name).toBeLessThan(-0.05 * Math.tan((view.fov * Math.PI) / 360));
     }
+  });
+
+  it("has a rifle's counter low at the right, clear of the ring and of the gun, and in the picture on every desk", () => {
+    const RIFLE = heldSize([0.098, 0.275, 0.882]);
+    for (const aspect of [1, 4 / 3, 1.571, 16 / 9, 2.37]) {
+      const view = { fov: 70, aspect };
+      const c = partOnView(view, HELD_HOLD_SHOULDER, RIFLE, heldCounter(RIFLE, aspect));
+      // Half its card's width, as a share of the view, at the 0.44 m it is off.
+      const half = 0.05 / (2 * 0.44 * Math.tan((35 * Math.PI) / 180) * aspect);
+      expect(c.across + half, `${aspect}`).toBeLessThan(0.98);
+      expect(c.across - half, `${aspect}`).toBeGreaterThan(0.72);
+      expect(c.down, `${aspect}`).toBeGreaterThan(0.7);
+      expect(c.down, `${aspect}`).toBeLessThan(0.9);
+    }
+    // Anything else has it over its top.
+    expect(heldCounter(BLASTER)).toEqual([0, BLASTER.tall + 0.028, 0]);
   });
 
   it("has at the shoulder only what is long and aimed", () => {
