@@ -4022,7 +4022,7 @@ export class Forge {
     return null;
   }
   /** What the eye meets on a ray through the room: ground, building, path or rock, whichever tool is out. In the map's own metres. */
-  private seen(origin: THREE.Vector3, dir: THREE.Vector3): THREE.Vector3 | null {
+  private seen(origin: THREE.Vector3, dir: THREE.Vector3, water = true): THREE.Vector3 | null {
     const r = this.recipe(), o = this.group.worldToLocal(origin.clone()), d = dir.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
     const ray = new THREE.Ray(o.clone(), d), box = this.inputBox;
     let ground: THREE.Vector3 | null = null;
@@ -4034,31 +4034,80 @@ export class Forge {
         if (t > 0 && box.containsPoint(p)) ground = p;
       } else ground = this.groundAlong(r, start, d, far, box);
     }
-    return this.blockout.standing(ray, ground);
+    const hit = this.blockout.standing(ray, ground);
+    return hit && water ? this.surface(ray, hit) : hit;
   }
   /**
-   * Turns or moves the view by as much of a step as is free: the camera never goes into the ground, a wall or a rock. Going away is
-   * always possible, or one couldn't get out of a room again; only the ground lifts the camera over itself.
+   * What is seen under water ends at the water for one who looks from above, so that the view comes as near to a lake as to the ground
+   * and no nearer. Under water one gets by choosing something there (the chosen thing takes the surface away), or by looking up from
+   * below it: a view that is under the surface already isn't held by it.
+   */
+  private surface(ray: THREE.Ray, hit: THREE.Vector3) {
+    const plan = this.blockout.plan, p = new THREE.Vector3(), chosen = this.handles.source?.center;
+    if (!plan) return hit;
+    const under = (p: THREE.Vector3) => p.y * 1000 < waterHeight(plan, Math.round(p.x * 1000), Math.round(p.z * 1000));
+    if (!under(hit) || under(ray.origin) || (chosen && under(chosen))) return hit;
+    let dry = 0, wet = ray.origin.distanceTo(hit);
+    for (let k = 0; k < 24; k++) { const mid = (dry + wet) / 2; if (under(ray.at(mid, p))) wet = mid; else dry = mid; }
+    return ray.at(dry, p);
+  }
+  /** Whether an eye at this place, in the map's own metres, would be in the ground, a wall or a rock, or within `room` metres of one. */
+  private buried(p: THREE.Vector3, room = .03) {
+    const r = this.recipe();
+    if (r.studio?.motion?.ground !== false && this.inputBox.containsPoint(p)) {
+      const low = p.y - room;
+      if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length ? low < r.terrain.baseMm / 1000
+        : this.reader(r)(Math.round(p.x * 1000), Math.round(low * 1000), Math.round(p.z * 1000)) < 0) return true;
+    }
+    return this.blockout.holds(p, room);
+  }
+  /**
+   * Turns or moves the view by as much of a step as is free: the camera never goes into the ground, a wall or a rock. Going away
+   * (`away`) passes through walls, or one couldn't get out of a room again, but never ends in one: it goes on until it is through.
+   * Answers whether the view has moved.
    */
   private stepView(step: (part: number) => void, away = false) {
     const camera = this.camera!, eye = camera.getWorldPosition(new THREE.Vector3()), from = this.group.worldToLocal(eye.clone()), back = this.view.keep();
     // On a small map nothing is near enough to run into, and its hills are smaller than a step.
     const near = Math.min(CLOSEST, this.nearest) * this.group.scale.x;
+    if (away) {
+      const inside = this.buried(from, 0);
+      for (const part of [1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3, 4, 6, .5, .25, .1]) {
+        back();
+        step(part);
+        const to = this.group.worldToLocal(eye.clone()), long = to.distanceTo(from);
+        const top = (this.blockout.soil?.(Math.round(to.x * 1000), Math.round(to.z * 1000)) ?? -Infinity) / 1000 + CLOSEST, low = top - to.y;
+        // Hills behind one lift the camera over themselves.
+        if (low > 0 && low < long * 2 && from.y > top - CLOSEST - long) {
+          this.group.position.add(new THREE.Vector3(0, -low, 0).multiplyScalar(this.group.scale.x).applyQuaternion(this.group.quaternion));
+          this.group.updateMatrixWorld();
+          to.y = top;
+        }
+        if (inside || !this.buried(to)) return true;
+      }
+      back();
+      return false;
+    }
     for (const part of [1, .5, .25, .1]) {
       step(part);
       const to = this.group.worldToLocal(eye.clone()), way = to.clone().sub(from), long = way.length();
-      if (away) {
-        const top = (this.blockout.soil?.(Math.round(to.x * 1000), Math.round(to.z * 1000)) ?? -Infinity) / 1000 + CLOSEST, low = top - to.y;
-        if (low > 0 && low < long * 2 && from.y > top - CLOSEST - long) { this.group.position.add(new THREE.Vector3(0, -low, 0).multiplyScalar(this.group.scale.x).applyQuaternion(this.group.quaternion)); this.group.updateMatrixWorld(); }
-        return;
-      }
-      if (long < 1e-5) return;
+      if (long < 1e-5) return true;
       const pose = this.view.keep();
       back();
       const met = this.seen(eye, way.clone().transformDirection(this.group.matrixWorld));
-      if (!met || met.distanceTo(from) * this.group.scale.x > long * this.group.scale.x + near * .6) { pose(); return; }
+      if (!met || met.distanceTo(from) * this.group.scale.x > long * this.group.scale.x + near * .6) { pose(); return true; }
     }
     back();
+    return false;
+  }
+  /** One step of the wheel or of a pinch, as far as it is free. Answers by how much it changed how deep `at` lies in the picture. */
+  private zoomView(eye: THREE.Vector3, at: THREE.Vector3, ratio: number) {
+    const was = this.view.grain, far = eye.distanceTo(at);
+    let now = far;
+    if (!this.stepView(part => { now = this.view.approach(eye, at, ratio ** part); }, ratio < 1)) return 1;
+    this.zoomed(was);
+    this.keepNear();
+    return now / far;
   }
   /** How far what was last taken with the pointer is from the camera, in the map's own metres. */
   private nearest = Infinity;
@@ -4083,7 +4132,7 @@ export class Forge {
     this.syncHandles();
     const s = this.handles.source, was = this.view.grain;
     if (!s || (this.looked && this.looked.grain === was && this.looked.at.equals(s.center))) { this.looked = undefined; return false; }
-    this.view.frame(this.camera, s.center.clone().setY(s.center.y + (s.rise ?? 0)), Math.max(.3, s.extent.length()));
+    if (!this.frameClear(s.center.clone().setY(s.center.y + (s.rise ?? 0)), s.extent.length())) { this.looked = undefined; return false; }
     this.looked = { at: s.center.clone(), grain: this.view.grain };
     this.zoomed(was);
     this.keepNear();
@@ -4091,6 +4140,27 @@ export class Forge {
     return true;
   }
 
+  /**
+   * Looks at a thing of this size from where it can be seen: as the map is tipped now, else from higher up, else from nearer by. The
+   * eye never ends in the ground or a wall. Where nothing gives a free sight of it, at least the eye is free.
+   */
+  private frameClear(at: THREE.Vector3, size: number) {
+    const camera = this.camera!, eye = camera.getWorldPosition(new THREE.Vector3()), back = this.view.keep(), own = this.view.frames;
+    let hidden: (() => void) | undefined;
+    for (const part of [1, .6, .35]) for (const pitch of [own, 1.2, .8, .5, .25, 0]) {
+      if (pitch !== own && pitch >= Math.min(own, 1.3)) continue;
+      back();
+      this.view.frame(camera, at, Math.max(.3, size), pitch, part);
+      const from = this.group.worldToLocal(eye.clone()), way = at.clone().sub(from);
+      if (this.buried(from, .1)) continue;
+      const met = this.seen(eye, way.clone().transformDirection(this.group.matrixWorld), false);
+      if (!met || met.distanceTo(from) > way.length() - size / 2 - .1) return true;
+      hidden ??= this.view.keep();
+    }
+    back();
+    hidden?.();
+    return !!hidden;
+  }
   /** How many strokes this world was opened with: what came after was made in this visit. */
   private openedWith = 0;
   /** What they last came down to look at. */
@@ -4351,8 +4421,11 @@ export class Forge {
   }
   tiltView(){
     if(!this.view.active||!this.camera||this.renderer?.xr.isPresenting)return;
-    const at=this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2).add(this.camera.getWorldPosition(new THREE.Vector3()));
-    this.view.orbit(at,0,this.view.inclination>.5?-1.4:.9);
+    // Round what is in the middle of the picture: from close by, a point further on would lie in the ground.
+    const eye=this.camera.getWorldPosition(new THREE.Vector3()),ahead=this.camera.getWorldDirection(new THREE.Vector3()),hit=this.seen(eye,ahead);
+    const at=hit?this.group.localToWorld(hit):ahead.multiplyScalar(2).add(eye),tip=this.view.inclination>.5?-1.4:.9;
+    this.nearest=at.distanceTo(eye)/this.group.scale.x;
+    this.stepView(part=>this.view.orbit(at,0,tip*part));
     this.kit.controls.add();
     this.note();
   }
@@ -4605,7 +4678,17 @@ export class Forge {
         e.preventDefault();e.stopImmediatePropagation();handles.cancel();
       }
     },true);
-    addEventListener("lostpointercapture",e=>handles.end(e.pointerId,true),true);
+    // After a release this comes too, and finds nothing left to end. Without one, nothing goes on by itself.
+    addEventListener("lostpointercapture",e=>{
+      handles.end(e.pointerId,true);
+      editorPointers.delete(e.pointerId);
+      if(!fingers.delete(e.pointerId))return;
+      if(fingers.size)take();
+      else{
+        panning=orbiting=false;
+        if(this.view.active)this.note();
+      }
+    },true);
     const pointer = new THREE.Vector2();
     const aim = (e: Pick<MouseEvent,"clientX"|"clientY">): THREE.Vector3 | null => {
       const canvas = this.renderer?.domElement;
@@ -4789,14 +4872,9 @@ export class Forge {
           const prev = gesture();
           p.set(e.clientX, e.clientY);
           if (panning) {
-            const next = gesture(), was = this.view.grain, ratio = next.span / prev.span;
+            const next = gesture(), ratio = next.span / prev.span;
             this.stepView(part=>this.view.drag(prev.center, prev.center.clone().lerp(next.center,part), (next.angle - prev.angle)*part));
-            if (ratio !== 1) {
-              const far = next.center.distanceTo(this.camera.getWorldPosition(eye));
-              this.stepView(()=>{ deep*=this.view.approach(eye,next.center,ratio)/far; },true);
-              this.zoomed(was);
-              this.keepNear();
-            }
+            if (ratio !== 1) deep *= this.zoomView(this.camera.getWorldPosition(eye), next.center, ratio);
             return;
           }
         }
@@ -4859,23 +4937,23 @@ export class Forge {
       "wheel",
       (e) => {
         if(handles.dragging){e.preventDefault();return;}
-        if (!mine(e) || e.ctrlKey || e.metaKey || e.altKey || !e.deltaY ||
+        // Two fingers spread on a touchpad come as a wheel with Ctrl: a hundredth of its way is a hundredth larger. Over the map that
+        // is never the page's zoom. A real wheel turned with Ctrl held counts as without it. On foot and over menus it stays the browser's.
+        const pinch = e.ctrlKey && (this.view.active || !!this.bench?.active), turn = pinch ? THREE.MathUtils.clamp(e.deltaY, -15, 15) / .15 : e.deltaY;
+        if (!mine(e) || (e.ctrlKey && !pinch) || e.metaKey || e.altKey || !e.deltaY ||
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
         e.preventDefault();
         e.stopPropagation();
         if (this.landforms?.peak && this.hand==="mouse") {
-          this.landforms.peak.turn(e.deltaY<0 ? 1 : -1);
+          if (!pinch) this.landforms.peak.turn(e.deltaY<0 ? 1 : -1);
           return;
         }
         if (e.shiftKey && this.resizable()) return this.resize(e.deltaY < 0 ? 0.25 : -0.25);
-        if (this.bench?.active) return this.bench.wheel(e.deltaY);
+        if (this.bench?.active) return this.bench.wheel(turn);
         if (this.building !== null) return;
         if (this.view.active && this.camera) {
-          const at = anchor(e), was = this.view.grain, ratio = Math.exp(-e.deltaY * 0.0015);
-          this.camera.getWorldPosition(eye);
-          this.stepView(()=>{ this.view.approach(eye, at, ratio); },true);
-          this.zoomed(was);
-          this.keepNear();
+          const at = anchor(e);
+          this.zoomView(this.camera.getWorldPosition(eye), at, Math.exp(-turn * 0.0015));
           if (this.brush.visible) this.showBrush(aim(e));
           this.note();
           return;

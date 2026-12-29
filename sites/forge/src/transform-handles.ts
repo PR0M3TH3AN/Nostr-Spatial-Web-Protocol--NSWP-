@@ -245,6 +245,7 @@ export class TransformHandles {
     const near=(op:Operation,from:T.Vector3,to:T.Vector3,reach:number)=>{
       const d=Math.sqrt(Math.max(0,this.ray.distanceSqToSegment(from,to,this.along)))/span;
       if(d<reach&&d/reach<best){best=d/reach;hit=op;this.start.copy(this.along);}
+      return d<reach;
     };
     for(const axis of axes){
       if(!allows(grips,axis)||this.clear[axis]<.5)continue;
@@ -255,9 +256,16 @@ export class TransformHandles {
       this.a.copy(center).addScaledVector(this.directions.size,.84*span);
       near("size",this.a,this.a,.18);
     }
-    if(allows(grips,"turn"))for(let i=0;i<48;i++){
-      const at=(n:number,v:T.Vector3)=>v.set(Math.cos(n*Math.PI/24),0,Math.sin(n*Math.PI/24)).multiplyScalar(radius*span).add(center);
-      near("turn",at(i,this.a),at(i+1,this.b),.123);
+    if(allows(grips,"turn")){
+      // From the side one ray meets the ring twice. The half in front is the bright one, so it is the one that is meant.
+      const at=(n:number,v:T.Vector3)=>v.set(Math.cos(n*Math.PI/24),0,Math.sin(n*Math.PI/24));
+      const half=(front:boolean)=>{
+        let met=false;
+        for(let i=0;i<48;i++)if((at(i+.5,this.a).dot(this.normal)>=0)===front)
+          met=near("turn",at(i,this.a).multiplyScalar(radius*span).add(center),at(i+1,this.b).multiplyScalar(radius*span).add(center),.123)||met;
+        return met;
+      };
+      if(!half(true))half(false);
     }
     if(this.over!==hit){this.over=hit;this.paint();}
     if(!hit)return false;

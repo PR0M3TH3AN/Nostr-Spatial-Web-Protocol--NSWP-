@@ -1959,6 +1959,19 @@ export class Blockout {
     }
     return hit;
   }
+  /** Whether a place, in the map's own metres, is inside a wall, a floor or a rock, or within `room` metres of one. For the view, as `standing`. */
+  holds(p:THREE.Vector3,room:number){
+    const at=new THREE.Vector3();
+    for(const group of this.ranges){
+      if(group.bounds.distanceToPoint(p)>room)continue;
+      at.copy(p).applyMatrix4(group.inverse);
+      for(let i=group.start;i<group.end;i++){
+        const {box,detail,ceiling,upper}=this.colliders[i];
+        if(!detail && !this.hiddenFloor(i) && !(this.groundCutaway&&upper) && !(ceiling&&this.roofs.cutaway) && box.distanceToPoint(at)<=room)return true;
+      }
+    }
+    return this.water.crags.holds(p,room);
+  }
   /** The nearest building, path or rock on this ray, up to `ground`: for the view, which no tool has a say in. */
   standing(ray:THREE.Ray,ground:THREE.Vector3|null){
     const o=ray.origin,at=new THREE.Vector3();

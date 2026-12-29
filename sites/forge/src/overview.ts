@@ -48,6 +48,8 @@ export class Overview {
   private pitch=0;
   private screenRight=new THREE.Vector3();
   get inclination(){return this.pitch;}
+  /** How a chosen thing is looked at first: as the map stands, but a map seen from straight above is tipped a little. */
+  get frames(){return this.pitch<.5?.8:this.pitch;}
   // Tip the tabletop towards the viewer about its own centre. A second tap
   // levels it even after a two-hand turn. Never move the viewer's camera.
   tiltTable() {
@@ -108,15 +110,15 @@ export class Overview {
     this.model.updateMatrixWorld();
     return far;
   }
-  /** Brings a place of the map before the camera, so that `size` metres round it fit the view. A map seen from straight above is tipped a little. */
-  frame(camera:THREE.Camera,at:THREE.Vector3,size:number){
+  /** Brings a place of the map before the camera, so that `size` metres round it fit the view, seen from this high up, or from a part of the way. */
+  frame(camera:THREE.Camera,at:THREE.Vector3,size:number,pitch=this.frames,part=1){
     if(!this.active)return;
     this.reset();
     const p=camera.projectionMatrix.elements,eye=new THREE.Vector3(),q=new THREE.Quaternion();
     cameraPose(camera,eye,q);
-    const far=Math.max(CLOSEST*2,size*Math.max(p[0],p[5])*.8),scale=clampScale(REST/far,this.side),away=far*scale;
+    const far=Math.max(CLOSEST*2,size*Math.max(p[0],p[5])*.8*part),scale=clampScale(REST/far,this.side),away=far*scale;
     const spot=new THREE.Vector3(0,0,-away).applyQuaternion(q).add(eye);
-    if(this.pitch<.5){this.model.rotateOnWorldAxis(this.screenRight,this.pitch-.8);this.pitch=.8;}
+    if(this.pitch!==pitch){this.model.rotateOnWorldAxis(this.screenRight,this.pitch-pitch);this.pitch=pitch;}
     this.place(this.local.copy(at),spot,scale);
     this.grain=scale*REST/away;
     this.model.updateMatrixWorld();
