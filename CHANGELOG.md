@@ -4,6 +4,17 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
+  and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
+  of plants go in for everyone, and whoever has to reload first is named.
+- **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
+  at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
+  to nothing, and the line says what to press first.
+- **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
+- **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
+  the same moment both stay.
+- **Forge: putting something down leaves the view where it was.**
+
 ## 0.187.0
 
 - **The kit's plugin, cut for kit 0.187.0** (`plugins/bitportal-kit/`, version 0.187.0): changed since kit 0.186.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

@@ -14,6 +14,7 @@ import { adjustedStudio, fieldReader, foundationChunks, keyOf, strokeBox } from 
 import { foundations } from "./voxel/foundations.js";
 import { radians, toPlan, type Frame } from "./voxel/frame.js";
 import { sockets } from "./voxel/joints.js";
+import { exactWords } from "./voxel/openings.js";
 import { normalize, strokeFrame, type Recipe } from "./voxel/recipe.js";
 import { streamedPlan, type Focus } from "./voxel/residency.js";
 import { COLUMN, SAMPLES } from "./voxel/shore-ground.js";
@@ -189,7 +190,7 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
     validateClearance(r.studio!, was);
     ({ text, frame } = strokeFrame(r));
     if (new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("The world is full: it has to stay below 1 MiB.");
-  } catch (e) { return { why: e instanceof Error ? e.message : String(e) }; }
+  } catch (e) { return { why: exactWords(e) }; }
   if (ask.only) return { ok: true };
   next = r;
   const s = r.studio!, half = r.boundsMm[3], wide = half >= 160000, old = was as unknown as Record<string, unknown>, now = s as unknown as Record<string, unknown>;

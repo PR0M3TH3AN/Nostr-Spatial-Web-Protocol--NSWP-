@@ -74,7 +74,7 @@ export async function open(start: Recipe, guest = false, offer = false, search =
   const f: any = {
     ready: true, prefix: "forge:", strokes: 0, playing: false, exploring: false, panel: "", mapSide: 64, performanceSample: undefined, stream: undefined, hydrating: false, unfinished: false, placing: undefined, team: undefined, inXR: false,
     blockout: { state: {} }, issues: nothing({}), wrist: nothing({}), mechanics: nothing({}), view: {}, pen: nothing({ unsaved: false, enabled: false, speaking: false, book: undefined, reviews: nothing({}) }),
-    get root() { return state.root; }, recipe: () => state.recipe, snapshot: () => ({ root: state.root, recipe: state.recipe, thumb: thumbnail([]) }),
+    get root() { return state.root; }, recipe: () => state.recipe, world: () => state.recipe, groundWaits: undefined as string | undefined, show: async () => {}, snapshot: () => ({ root: state.root, recipe: state.recipe, thumb: thumbnail([]) }),
     async load(recipe: Recipe, prefix: string) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; f.prefix = prefix; },
     openSample() {}, mapNamed() {}, arrivePublished() {}, inspectEntrance() {}, explore() {}, setMode() {}, closeWorlds: undefined, warning: (text: string) => void warned.push(text), refuse: (text: string) => void warned.push(text),
   };

@@ -7,6 +7,9 @@ import type { Forge } from "./forge.js";
 import { thingsOpen } from "./things-choice.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 
+/** BitPulse's word: every setting of a test's list was as the test wants it, or something on it wasn't. Never which. */
+export type Taken = "set" | "partly";
+
 /** One thing that a row can change. `opens`: how a fresh page has it. */
 export type Switch = { now(): unknown; set(to: unknown): void; opens: unknown };
 export const of = <T extends object, K extends keyof T>(from: T, key: K, opens: T[K]): Switch => ({ now: () => from[key], set: (to) => { from[key] = to as T[K]; }, opens });
@@ -14,7 +17,10 @@ const all = <S extends object>(from: S, opens: Readonly<S>) => (Object.keys(open
 
 export class RoomOpening {
   private kept?: { s: Switch; own: unknown }[];
-  constructor(private readonly switches: () => readonly Switch[]) {}
+  /** `left`: whether something is left as the visitor has it on purpose. */
+  constructor(private readonly switches: () => readonly Switch[], private readonly left?: () => boolean) {}
+  /** What a result says of it, where only what stood as it should was counted. */
+  get word(): Taken { return this.left?.() ? "partly" : "set"; }
   /** On: the room as it opens. Off: the visitor's own choices again. */
   lend(on: boolean) {
     if (on === !!this.kept) return;
@@ -35,7 +41,7 @@ export class RoomOpening {
 }
 
 /** To be made as the room opens: the lamps' shadows then stand as they come. */
-export function guardOpening(kit: Pick<WorldKit, "monitor">, forge: Pick<Forge, "blockout" | "handButtons" | "inXR">, mood: () => AtmosphereStop | undefined, close: () => CloseStop | undefined) {
+export function guardOpening(kit: Pick<WorldKit, "monitor"> & { controls?: Pick<WorldKit["controls"], "theme"> }, forge: Pick<Forge, "blockout" | "handButtons" | "inXR">, mood: () => AtmosphereStop | undefined, close: () => CloseStop | undefined) {
   const { rooms } = forge.blockout.coatings.shade, { enabled, bounce, baked, sharp, flicker } = rooms, lamps = { enabled, bounce, baked, sharp, flicker };
   return new RoomOpening(() => {
     const { fine } = forge.blockout.coatings, m = mood(), c = close(), { planting, atmosphere } = forge.blockout, { monitor } = kit;
@@ -52,5 +58,6 @@ export function guardOpening(kit: Pick<WorldKit, "monitor">, forge: Pick<Forge, 
       // The readout hangs in front of the eyes, and only in VR.
       ...(monitor ? [{ now: () => monitor.active, set: (to: unknown) => { if (monitor.active !== to && (!to || forge.inXR)) monitor.toggle(); }, opens: false }] : []),
     ];
-  });
+    // Who sees the bulb burn steadily, by its own row or with movement turned down, keeps that. Their result says "partly".
+  }, () => { const m = mood(); return !!m && (m.setup.comfort === "off" && m.comes.comfort !== "off" || kit.controls?.theme.motion === false); });
 }
