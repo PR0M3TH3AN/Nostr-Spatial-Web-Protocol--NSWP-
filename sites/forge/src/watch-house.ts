@@ -14,6 +14,7 @@ import { houseVerdict } from "./house-verdict.js";
 import type { Figure } from "./landing.js";
 import { checked } from "./library.js";
 import { canSend, keep, ranAs, send, status, type Result } from "./outbox.js";
+import { PictureWatch } from "./run-picture.js";
 import { goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { sessionOf } from "./test-readout.js";
 import { stateRoot } from "./voxel/recipe.js";
@@ -186,7 +187,7 @@ const where = `It runs in Bellwater, a large world of ours. Start takes you ther
 export function houseTest(kit: WorldKit, f: Forge) {
   const c = kit.controls;
   let test: WatchHouse | undefined, asked = false, finished: Result | undefined;
-  let load = new HeadsetLoad(), lent: TestSettings | undefined;
+  let load = new HeadsetLoad(), lent: TestSettings | undefined, picture: PictureWatch | undefined;
   /** Waits until they stand there, the ground round them has its detail, and the pictures of the opening are over: those would count as "nothing built". */
   let coming: { x: number; z: number; until: number; calm: number; last: number; go(there: boolean): void } | undefined;
   const arrived = ({ x, z }: Spawn) => new Promise<boolean>((go) => { coming = { x: x / 1000, z: z / 1000, until: performance.now() + 30_000, calm: performance.now(), last: Infinity, go }; });
@@ -205,6 +206,7 @@ export function houseTest(kit: WorldKit, f: Forge) {
       void lent.rate();
       if (!await arrived(spot)) return "You couldn't be set down before the place. Nothing was measured.";
       load.start();
+      picture = new PictureWatch(kit.editorXR?.(), f.tileSmoothing);
       return;
     },
     come() {
@@ -220,15 +222,17 @@ export function houseTest(kit: WorldKit, f: Forge) {
     asked = false;
     finished = undefined;
     const mine = test = new WatchHouse(place, () => c.add()), xr = f.inXR;
-    load = new HeadsetLoad();
+    const reading = load = new HeadsetLoad();
     await mine.run();
     // Read while they still hold, and theirs again before anything else can go wrong.
-    const settings = lent?.word, hz = place.hz();
+    const settings = lent?.word, hz = place.hz(), seen = picture;
+    seen?.look();
+    picture = undefined;
     void lent?.release();
     lent = undefined;
-    const worked = await load.end(), session = sessionOf(true) as "xr" | "xr-emulated";
+    const worked = await reading.end(), session = sessionOf(true) as "xr" | "xr-emulated";
     // Half in a headset and half on a screen says nothing of either.
-    const body = mine.whole && xr && f.inXR ? houseReport({ ran: ranAs(session), load: worked, session, hz, without: mine.without, with: mine.with, figures: mine.figures, settings }) : undefined;
+    const body = mine.whole && xr && f.inXR ? houseReport({ ran: ranAs(session), load: worked, session, hz, without: mine.without, with: mine.with, figures: mine.figures, settings, picture: seen?.shown(reading.vr) }) : undefined;
     if (body && test === mine) {
       finished = { own: true, body, load: worked, state: sharing.on ? "unconfirmed" : "off" };
       keep(finished);
@@ -267,6 +271,7 @@ export function houseTest(kit: WorldKit, f: Forge) {
       coming.last = time;
       if (time - coming.calm > CALM_MS || time > coming.until) { const { go } = coming; coming = undefined; go(there); }
     }
+    picture?.frame(now);
     test?.frame(now);
   };
 }
