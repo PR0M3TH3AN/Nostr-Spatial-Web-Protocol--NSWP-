@@ -25,3 +25,5 @@ export function keepForGood(dir, folder, named) {
 /** A script as esbuild names it, not its licence text: that one's words aren't in the hash. */
 export const CHUNK = /^[A-Za-z0-9_-]+-[A-Z0-9]{8}\.js$/;
 export const PREVIEW = /^[0-9a-f]{64}\.[a-z0-9]+$/;
+/** The pictures of the walls' close-up layer. */
+export const SHEETS = /^sheets-[0-9a-f]{16}\.bin$/;
