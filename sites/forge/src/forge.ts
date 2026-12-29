@@ -32,6 +32,7 @@ import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {handsOff,heardPad,noteWorld,repliesUp,startingForm} from "nswp-sdk/three";
 import {VerticalMotion,motionOf} from "./motion.js";
 import {Swimming,firstSwim} from "./swimming.js";
+import {keepStrokes} from "./stroke-place.js";
 import type { TerrainEditor } from "./terrain-editor.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { firstShaders, warmLights } from "./first-shaders.js";
@@ -553,6 +554,8 @@ export class Forge {
   published = false;
   /** Strokes on somebody's shared world stand in this browser for the first time. */
   builtIn?: () => void;
+  /** Another tab has built in this shared world too: theirs stays in this place, and what is on screen has one of its own. */
+  builtApart?: (stream: BlossomTiles, place: string) => void;
   hudInspect = false;
   inspectingComments = false;
   /** Something covers the panel of Comments, or somebody signed in from there: it opens again once nothing covers it. */
@@ -3486,11 +3489,9 @@ export class Forge {
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
       try{
-        const key=stream.draftKey(stream.home??this.prefix);
-        // With the first stroke the post is kept too: its maker may take it down, and the strokes are of no use without it.
-        const from=stream.post&&stream.postKept!==key?[[key+"from",JSON.stringify({name:stream.index.info.name,post:stream.post})] as [string,string]]:[];
-        await device.write(key,[[key+"last",JSON.stringify(stream.overlay)],...from]);
-        if(from.length){stream.postKept=key;this.builtIn?.();}
+        const {first,apart}=await keepStrokes(stream,this.prefix);
+        if(apart!==undefined)this.builtApart?.(stream,apart);
+        else if(first)this.builtIn?.();
         saved=true;
       }catch{
         this.unwritten=true;

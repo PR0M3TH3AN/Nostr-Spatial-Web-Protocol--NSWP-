@@ -54,8 +54,10 @@ async function building() {
   /** One more stroke, put in and written down by the Forge itself, for whoever My Worlds says it is. */
   const builds = async (s: Stroke) => {
     f.prefix = page.f.prefix;
+    f.builtApart = page.f.builtApart;
     const r = normalize({ ...f.recipe(), edits: [...f.recipe().edits, s] });
     expect(await f.replace(r, r.edits, [], "commit")).toBe(true);
+    return f;
   };
   return { page, stream, builds };
 }
@@ -161,4 +163,73 @@ it("the tools don't come out: whose strokes they are is asked anew", async () =>
   page.f.startRegionalEdit = out;
   expect(await page.until(() => { if (!again.editing && !page.f.hydrating) page.f.editStream(); return again.editing && !page.f.hydrating; }, 4000)).toBe(true);
   expect(again.overlay.map((s: Stroke) => s.id)).toEqual([100]);
+}, 30_000);
+
+// ---- Two tabs in one shared world.
+const aside = () => [...Array(localStorage.length).keys()].map((i) => localStorage.key(i)!).filter((k) => k.includes(":aside:") && k.endsWith("last")).map((k) => k.slice(0, -4));
+it("another tab builds in the same shared world: nothing goes over it, and this tab goes on in a place of its own", async () => {
+  const { page, stream, builds } = await building(), other = JSON.stringify([stroke(100, 1000)]);
+  await builds(stroke(102));
+  localStorage.setItem(guests + "last", other);
+  await builds(stroke(103));
+  expect(localStorage.getItem(guests + "last")).toBe(other);
+  expect(aside().map(at)).toEqual([[102, 103]]);
+  await builds(stroke(104));
+  expect([localStorage.getItem(guests + "last"), aside().map(at)]).toEqual([other, [[102, 103, 104]]]);
+  expect(await page.until(() => page.label("fg-guest-tab-open") === "Open what the other tab built")).toBe(true);
+  expect(page.label("fg-guest-tab")).toBe("Another tab built in Bellwater, too. Both are kept: what is on screen goes on in a place of its own.");
+  // It is offered once, not twice.
+  expect(page.label("fg-built-0")).toBe("");
+  // After that visit both are found, each under its own name.
+  page.f.stream = undefined;
+  expect([page.label("fg-guest-tab"), page.label("fg-built-0"), page.label("fg-built-1")]).toEqual(["", "What you built in Bellwater", "What you built in Bellwater in another tab"]);
+  // The tools bring back what belongs to that place.
+  const again = Object.assign(Object.create(Object.getPrototypeOf(stream)), stream, { home: aside()[0]!.slice(0, -place.length), editing: false, overlay: [] });
+  page.f.stream = again;
+  expect(await page.until(() => { if (!again.editing && !page.f.hydrating) page.f.editStream(); return again.editing && !page.f.hydrating; }, 4000)).toBe(true);
+  expect(again.overlay.map((s: Stroke) => s.id)).toEqual([102, 103, 104]);
+}, 30_000);
+
+it("one of our own landscapes has no post, and what was built there beside another tab is found all the same", async () => {
+  const { page, stream, builds } = await building();
+  Object.assign(stream, { post: undefined, map: "bellwater640" });
+  localStorage.setItem(guests + "last", JSON.stringify([stroke(100, 1000)]));
+  await builds(stroke(102));
+  expect(await page.until(() => page.label("fg-guest-tab-open") !== "")).toBe(true);
+  page.f.stream = undefined;
+  expect(await page.until(() => page.label("fg-built-0") === "What you built in Bellwater in another tab")).toBe(true);
+}, 30_000);
+
+it("the other tab took it all away again, or made it a world of its own: this one just goes on", async () => {
+  const { page, builds } = await building();
+  await builds(stroke(102));
+  localStorage.setItem(guests + "last", "[]");
+  await builds(stroke(103));
+  expect([at(guests), aside(), page.label("fg-guest-tab")]).toEqual([[102, 103], [], ""]);
+}, 30_000);
+
+it("no room for a place of its own: the other tab's stays, and it says that this isn't kept", async () => {
+  const { stream, builds } = await building(), other = JSON.stringify([stroke(100, 1000)]);
+  const { device } = await import("../src/device.js"), write = device.write;
+  localStorage.setItem(guests + "last", other);
+  device.write = async (key, ...rest) => { if (key.includes(":aside:")) throw Error("full"); return write(key, ...rest); };
+  const f = await builds(stroke(102));
+  expect([localStorage.getItem(guests + "last"), aside(), stream.home, f.unkept]).toEqual([other, [], "forge:", true]);
+  // With room again, the next stroke takes both along.
+  device.write = write;
+  await builds(stroke(103));
+  expect([localStorage.getItem(guests + "last"), aside().map(at), f.unkept]).toEqual([other, [[102, 103]], false]);
+}, 30_000);
+
+it("signed in after that: it stays in its place, and nothing of the account's changes", async () => {
+  localStorage.setItem(accounts + "last", JSON.stringify([stroke(100, 1000)]));
+  const { page, builds } = await building();
+  localStorage.setItem(guests + "last", JSON.stringify([stroke(101, 1000)]));
+  await builds(stroke(102));
+  page.signIn();
+  await page.until(() => false, 300);
+  await builds(stroke(103));
+  expect([at(accounts), at(guests), aside().map(at)]).toEqual([[100], [101], [[102, 103]]]);
+  page.f.stream = undefined;
+  expect([0, 1].map((i) => page.label("fg-built-" + i))).toEqual(["What you built in Bellwater before you signed in", "What you built in Bellwater in another tab before you signed in"]);
 }, 30_000);

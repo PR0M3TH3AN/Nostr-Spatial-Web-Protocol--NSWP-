@@ -456,6 +456,9 @@ export const device = {
   roots: (prefix: string) => device.hashes(prefix, /^([0-9a-f]{64})(:[0-9a-f]{24})?$/),
   /** The shared worlds that strokes and their post are kept of, by their hash. */
   regions: (prefix: string) => device.hashes(prefix + "regions:", /^([0-9a-f]{64}):from$/),
+  /** The same for those that stand beside the usual place: in whose place, and the shared world's hash. */
+  asides: async (prefix: string) => (await device.hashes(prefix + "aside:", /^([0-9a-f]{8}:regions:[0-9a-f]{64}):from$/))
+    .map((at) => ({ home: prefix + "aside:" + at.slice(0, 9), root: at.slice(-64) })),
   async hashes(prefix: string, hash: RegExp): Promise<string[]> {
     const found = new Set<string>();
     const take = (key: unknown) => {
