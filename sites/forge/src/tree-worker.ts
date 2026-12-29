@@ -17,8 +17,22 @@ import { bakeSurface,atlasMips } from "./tree-surface-bake.js";
 import { sites,axes,finishes,idOf, models, variants, type Slot } from "./tree-design.js";
 import { growth, type Growth } from "./growth.js";
 import { flora,isLow } from "./flora.js";
+import { fetchGrown,type Grown } from "./stand-pack.js";
 
-export type Request = {key:string;kind:Slot;form?:Growth;compact?:boolean;preview?:true};
+/** How a design that stands in for one of the oldest kinds is grown (old-plants.ts): lighter than one a maker chose, as there are whole woods of it. */
+export type Stand = {
+  /** So many small leaves on each twig's picture, in place of single large ones. */
+  twigs?:number;
+  /** The size of its leaves beside the species' own. */
+  leaf?:number;
+  /** Its leaves' red, green and blue beside the species' own: some are much darker than a wood that has only them can bear. */
+  tint?:readonly [number,number,number];
+  /** Triangles at most, whole. */
+  limit:number;
+};
+export type Request = {key:string;kind:Slot;form?:Growth;compact?:boolean;preview?:true;stand?:Stand;
+  /** The file of its shape as the build grew it. Without it, or where it doesn't come, it is grown here. */
+  pack?:string};
 export type Result = ReturnType<typeof buildPlant>;
 export const maxTriangles = (low:boolean,compact=false) => compact ? (low?1100:4200) : (low?2800:9000);
 // Three independently adjustable limbs. Offsets are fractions of specimen height.
@@ -51,7 +65,10 @@ function siteOptions(f:Growth){
         exposure:(f.exposure??72)/100,branching:(f.branching??65)/100}}:{})
   };
 }
-export function buildPlant({kind, form,compact}:Request, starter=false) {
+type Source={normal:Uint8Array;orm:Uint8Array};
+export const buildPlant=(ask:Request,starter=false)=>finishPlant(growPlant(ask),ask,starter);
+/** The slow part: its branches, leaves and pictures, as the design has them. */
+export function growPlant({kind, form,compact,stand}:Request):Grown&{sources?:Source[]} {
   const f=growth(form??{},kind), low=isLow(kind), id=idOf(kind,f), species=models[id][0];
   const variant=variants(id)[f.variant??0];
   const base=rules({species,...(low?{variant}:{habit:variant}),seed:f.seed??359,
@@ -70,7 +87,7 @@ export function buildPlant({kind, form,compact}:Request, starter=false) {
   }
   const n=compact?128:256;
   const recipe=rules({...base,...surface,...siteOptions(f),branchSketch:low?undefined:branchSketch(f),leafTeeth:f.teeth??base.leafTeeth,curveRes:compact?.25:low?.35:.55,ringRes:compact?.25:low?.5:.85,resolution:n,
-    ...(!compact && ["flower","fern"].includes(models[id][1])?{detail:"closeup",patchCards:"on"}:{}),
+    ...(!compact && (["flower","fern"].includes(models[id][1]) || low && stand)?{detail:"closeup",patchCards:"on"}:{}),
     branches:Math.min(20,f.limbs??base.branches),forks:Math.min(6,f.divisions??base.forks),
     radius:base.radius*(f.girth??100)/100,
     density:Math.min(.95,base.density)*(f.foliage??100)/100,
@@ -80,21 +97,23 @@ export function buildPlant({kind, form,compact}:Request, starter=false) {
       leafCup:f.cup,leafAge:f.age,leafSpacing:f.spacing,trunkNoise:f.noise,bend:f.bendBy,droop:f.hang,autumn:f.autumn,surfaceRoots:f.roots,
       leafTwist:f.tilt,leafCurl:f.curl,leafFold:f.fold,organDensity:f.bloom})
       .filter(([,v])=>v!==undefined).map(([k,v])=>[k,v!/100])),
-    ...(f.cut?{cutHeight:f.cut}:{})});
+    ...(f.cut?{cutHeight:f.cut}:{}),
+    ...(stand?{leafSize:base.leafSize*(f.blade??100)/100*(stand.leaf??1),curveRes:.25,ringRes:.35,
+      ...(stand.twigs?{branchCards:"crossed",cardLeaves:stand.twigs}:{})}:{})});
   const {wood,foliage,leaves}=grow(recipe);
   leafWind(foliage,leaves,recipe);
-  const triangles=(wood.index.count+foliage.index.count)/3,limit=maxTriangles(low,compact);
+  const triangles=(wood.index.count+foliage.index.count)/3,limit=stand?.limit??maxTriangles(low,compact);
   const source={recipe,children:[new T.Mesh(wood),new T.Mesh(foliage)],stats:{leaves,triangles}};
   const count=(a:T.Mesh[])=>a.reduce((n,m)=>n+m.geometry.index!.count/3,0);
   let pieces=source.children;
   // Keep rule 1's original lightweight silhouettes for compact resident designs.
   // For close inspection solve against the actual branching and canopy cost.
-  if(!compact && triangles>limit){
+  if((stand||!compact) && triangles>limit){
     const target=100*(limit-(low?80:520))/triangles;
     const {factor}=planTreeLODs(source,{count:1,system:"none",details:[target]}).levels[0];
     pieces=createMeshLOD(source,factor).children;
   }
-  if(compact)for(const factor of low?[.004,.0005]:[.028,.009,.003]){
+  if(compact&&!stand)for(const factor of low?[.004,.0005]:[.028,.009,.003]){
     if(count(pieces)<=limit)break;
     pieces=createMeshLOD(source,factor).children;
   }
@@ -164,6 +183,11 @@ export function buildPlant({kind, form,compact}:Request, starter=false) {
     }
     if(!i)woodIndices=indices.length;
   }
+  return {shape:{position:new Float32Array(positions),normal:new Float32Array(normals),color:new Float32Array(colors),index:new Uint16Array(indices),uv:new Float32Array(tex)},atlas,n,woodIndices,barkOffset,sources};
+}
+/** The quick part, from a plant grown here or by the build: as tall, wide, leaning and tinted as asked, with its lighter shape and its pictures. */
+export function finishPlant({shape:{position:positions,normal:normals,color:colors,index:indices,uv:tex},atlas,n,woodIndices,barkOffset,sources}:Grown&{sources?:Source[]},{kind,form,compact,stand}:Request,starter=false) {
+  const f=growth(form??{},kind),low=isLow(kind),tint=new T.Color(),normal=new T.Vector3();
   let top=0;
   for(let i=1;i<positions.length;i+=3)top=Math.max(top,positions[i]);
   if(!indices.length || !Number.isFinite(top) || top<.001)throw Error("Empty plant.");
@@ -192,22 +216,33 @@ export function buildPlant({kind, form,compact}:Request, starter=false) {
       atlas[i]=255*tint.r;atlas[i+1]=255*tint.g;atlas[i+2]=255*tint.b;
     }
   }
-  bakeSurface(f.surface,atlas,sources);
-  const shape={normal:new Float32Array(normals),position:new Float32Array(positions),color:new Float32Array(colors),index:new Uint16Array(indices),uv:new Float32Array(tex)};
+  if(stand?.tint)for(let i=4*n*n;i<atlas.length;i+=4){
+    // The twigs between the needles keep their brown.
+    const green=Math.max(0,Math.min(1,(atlas[i+1]-atlas[i])/24));
+    for(let c=0;c<3;c++)atlas[i+c]=Math.min(255,atlas[i+c]*(1+(stand.tint[c]-1)*green));
+  }
+  // One the build made ready has its relief in its atlas already.
+  bakeSurface(f.surface,atlas,sources as never);
+  const shape={normal:normals,position:positions,color:colors,index:indices,uv:tex};
   if(!Object.values(shape).every(a=>a.every(Number.isFinite)))throw Error("Invalid plant.");
-  const card=takePictures(shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},starter?(low?80:144):compact?(low?48:80):(low?80:160),
+  const card=takePictures(shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},starter?(stand?(low?56:96):low?80:144):compact?(low?48:80):(low?80:160),
     {under:.63,fall:1,light:1.04},starter?32:compact?48:80,Infinity,false);
   return {shape,flex,middle:middlePlant(shape,flex,woodIndices,low),atlas,card,woodIndices,barkOffset,mips:atlasMips(atlas)};
 }
-if(typeof self!=="undefined" && typeof document==="undefined")self.onmessage=({data}:MessageEvent<Request>)=>{
+/** A design whose shape came with the build. In a world with many designs the smaller atlas will do, as for the rest. */
+async function ready(ask:Request){
+  const grown=await fetchGrown(new URL(ask.pack!,self.location.href));
+  if(ask.compact){const small=atlasMips(grown.atlas)[0];grown.atlas=small.data;grown.n=small.width;}
+  return finishPlant(grown,ask,ask.preview);
+}
+if(typeof self!=="undefined" && typeof document==="undefined")self.onmessage=async({data}:MessageEvent<Request>)=>{
   const port=self as unknown as Worker;
   try{
+    const result=(data.pack?await ready(data).catch(()=>undefined):undefined)??buildPlant(data,data.preview);
     if(data.preview){
-      const {card}=buildPlant(data,true);
-      port.postMessage({card},[card.data.buffer]);
+      port.postMessage({card:result.card},[result.card.data.buffer]);
       return;
     }
-    const result=buildPlant(data);
     const buffers=[...Object.values(result.shape),...Object.values(result.middle??{}),result.flex,result.atlas,result.card.data,...result.mips.map(m=>m.data)].map(a=>a.buffer);
     port.postMessage({key:data.key,result},buffers);
   }catch(e){port.postMessage({key:data.key,error:String(e)});}

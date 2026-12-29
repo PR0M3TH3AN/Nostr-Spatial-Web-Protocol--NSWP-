@@ -166,7 +166,7 @@ const land = (grain:boolean) => `
   // Keep the soil and rock showing through. In dense grass the gaps have
   // the colour of a bed of small leaves, with a little shade at the roots.
   float living = smoothstep(-.04,.045,diffuseColor.g-diffuseColor.r);
-  vec3 bedding = mix(diffuseColor.rgb,grassSoil, .30+.60*living);
+  vec3 bedding = mix(diffuseColor.rgb,grassSoil, .24+.42*living);
   diffuseColor.rgb = mix(diffuseColor.rgb,bedding * (.98-.13*tuft.a+.64*grassGrain),grassMix);
 `;
 
@@ -210,8 +210,9 @@ const grassThrough = (amount:string) => `
           vec3 sky = getHemisphereLightIrradiance(hemisphereLights[0],geometryNormal);
           // Use the incident colour, even in a fully occluded texel. Only
           // the transmitted lobe borrows sky light. Diffuse stays in shade.
+          // A little only: a tuft in the shade of trees must not glow beside its bare neighbour.
           vec3 missing = directionalLight.color * (1.-sunHere);
-          grassLight += .9*grazing*min(missing,sky*2.2);
+          grassLight += .3*grazing*min(missing,sky*2.2);
         }
       #endif
       reflectedLight.directDiffuse += grassLight * diffuseColor.rgb * vec3(2.95,2.34,1.24)
@@ -222,7 +223,7 @@ function lightField(source:string) {
   const sun = source.indexOf("getDirectionalLightInfo(");
   if (sun < 0) return source; // Plain construction grid.
   const end = source.indexOf(";",source.indexOf("RE_Direct(",sun)) + 1;
-  return meadowLight(source.slice(0,end) + "\n    if (grassMix > 0.)" + grassThrough(".58 * grassMix") + source.slice(end),"grassMix");
+  return meadowLight(source.slice(0,end) + "\n    if (grassMix > 0.)" + grassThrough(".34 * grassMix") + source.slice(end),"grassMix");
 }
 
 function toneAt(a: number, b: number) {
@@ -262,8 +263,9 @@ export class Grass {
       cover.setRGB(r/1000,g/1000,b/1000);
       if (p.geology) cover.lerp(new T.Color(mineralColors[p.geology.cover]),.34);
       if (cover.g > Math.max(cover.r,cover.b)) {
-        cover.r *= .78;
-        cover.b *= 1.08;
+        cover.r *= .8;
+        cover.g *= .88;
+        cover.b *= .8;
       }
     }
     const day = p.season ?? 0;

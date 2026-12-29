@@ -132,8 +132,8 @@ it("changes only the drawing, including when a headset is put on and taken off",
   expect(blades.fragmentShader).toContain("woodLeaf *");
   expect(after.fragmentShader).toContain("grassMix");
   expect(after.fragmentShader).toContain("grassGrain = textureGrad(coatNoise");
-  expect(after.fragmentShader).toContain(".58 * grassMix");
-  expect(after.fragmentShader.indexOf(".58 * grassMix")).toBeGreaterThan(after.fragmentShader.indexOf("float grassMix ="));
+  expect(after.fragmentShader).toContain(".34 * grassMix");
+  expect(after.fragmentShader.indexOf(".34 * grassMix")).toBeGreaterThan(after.fragmentShader.indexOf("float grassMix ="));
   expect(blades.fragmentShader).toContain("irradiance *= max(.34,min(skyHere,woodSky))");
   for(const s of [after.fragmentShader,blades.fragmentShader]){
     expect(s.match(/getShadow\( directionalShadowMap/g)).toHaveLength(5);

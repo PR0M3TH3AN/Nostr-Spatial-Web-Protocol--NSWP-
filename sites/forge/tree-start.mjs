@@ -4,7 +4,10 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildPlant } from "./src/tree-worker.ts";
+import { buildPlant,growPlant,finishPlant } from "./src/tree-worker.ts";
+import { bakeSurface } from "./src/tree-surface-bake.ts";
+import { packGrown } from "./src/stand-pack.ts";
+import { standIns,shapeOf } from "./src/old-plants.ts";
 import mix from "./examples/fern-falls.wood.json" with {type:"json"};
 
 export function starter(out){
@@ -15,10 +18,28 @@ export function starter(out){
     headers.push([key,meta]);
     pixels.push(data);
   }
-  const file=gzipSync(Buffer.concat([Buffer.from(JSON.stringify(headers)+"\n"),...pixels]));
-  const name="tree-start-"+createHash("sha256").update(file).digest("hex").slice(0,16)+".bin";
+  return {name:write(out,"tree-start",[Buffer.from(JSON.stringify(headers)+"\n"),...pixels]),keys:headers.map(([key])=>key)};
+}
+function write(out,kind,parts){
+  const file=gzipSync(Buffer.concat(parts),{level:9});
+  const name=kind+"-"+createHash("sha256").update(file).digest("hex").slice(0,16)+".bin";
   writeFileSync(join(out,name),file);
-  return {name,keys:headers.map(([key])=>key)};
+  return name;
+}
+
+// The designs that stand in for the oldest kinds (src/old-plants.ts): their far pictures in one file for the first sight of a world, and
+// each one's shape in a file of its own for the plant worker, which then has only to stretch and tint it.
+export function stands(out){
+  const headers=[],pixels=[],packs={};
+  for(const plant of standIns){
+    const ask={key:plant.name,kind:plant.kind,form:shapeOf(plant),stand:plant.stand},{sources,...grown}=growPlant(ask);
+    bakeSurface(undefined,grown.atlas,sources);
+    packs[plant.name]=write(out,"plant-"+plant.name,[packGrown(grown)]);
+    const {card:{data,...meta}}=finishPlant(grown,ask,true);
+    headers.push([plant.name,meta]);
+    pixels.push(data);
+  }
+  return {name:write(out,"plants-start",[Buffer.from(JSON.stringify(headers)+"\n"),...pixels]),keys:standIns.map(p=>p.name),packs};
 }
 
 // The opening library needs one angle per plant. Store the cropped front

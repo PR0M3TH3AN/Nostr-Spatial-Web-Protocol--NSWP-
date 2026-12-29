@@ -1,8 +1,17 @@
 import type {Card} from "./plant-card.js";
 
-declare const __treeStart:{name:string;keys:string[]}|null;
+type Pack={name:string;keys:string[]};
+declare const __treeStart:Pack|null;
+declare const __plantStart:Pack&{packs:Record<string,string>}|null;
 const pack=typeof __treeStart==="undefined"?null:__treeStart;
-let loading:Promise<Map<string,Card>>|undefined;
+/** The designs that stand in for the oldest kinds (old-plants.ts), as the build made them ready. Nothing in a page without a build. */
+export const plantStart=typeof __plantStart==="undefined"?null:__plantStart;
+let loading:Promise<Map<string,Card>>|undefined, standing:Promise<Map<string,Card>>|undefined;
+/** The far pictures of those designs, by name. Kept: nearly every world has them. Asked for again after a failure. */
+export function standCards(){
+  if(!plantStart)return;
+  return standing??=read(plantStart.name).catch(()=>{standing=undefined;return new Map<string,Card>();});
+}
 
 // Only the exact, unedited designs in the preview mix have bundled cards.
 // Other worlds never request the pack. Nothing here delays worker dispatch.

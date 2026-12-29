@@ -18,6 +18,9 @@ import {evergreen,roughBark} from "./evergreen.js";
 import {canopy} from "./canopy.js";
 import {cardGeometry} from "./plant-card-draw.js";
 import {TreeBatches} from "./tree-batches.js";
+import {lookOf,pickOf,type Look,type OldPlant} from "./old-plants.js";
+import {plantStart} from "./tree-start.js";
+import {roomDisplay} from "./studio-limits.js";
 import {isSlot} from "./tree-slots.js";
 import {PlantCards} from "./plant-cards.js";
 import type { Plant } from "./voxel/studio.js";
@@ -225,6 +228,7 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2):T.Buf
   g.computeVertexNormals();
   return g;
 }
+type Drawn = PreparedRoots["designs"][number] & {plant?:OldPlant};
 interface Instance {
   kind: Plant["kind"];
   key: string;
@@ -237,6 +241,11 @@ interface Instance {
   near?:boolean;
   detail: Detail;
   trunk: number;
+  /** What is planted, where a design of the library is drawn in its place (old-plants.ts), the number of its place, and how much smaller that design is made. */
+  saved: {kind:Plant["kind"];key:string;form?:Growth}; pick: number; by: number;
+  plant?: OldPlant;
+  /** How high its trunk stands in the way. */
+  tall: number;
   /** How much sky is open at its foot, and how tall the wood around it stands. */
   open: number; wood: number;
   top: number;
@@ -246,8 +255,8 @@ interface Instance {
   /** It came with a stroke, and isn't all there yet. */
   fresh?:boolean;
 }
-const blank=({key,kind}:{key:string;kind:Plant["kind"]}):Instance=>({
-  kind,key,matrix:new T.Matrix4(),tint:new T.Color(),size:1,grassTone:1,
+const blank=(saved:Instance["saved"]):Instance=>({
+  kind:saved.kind,key:saved.key,saved,pick:0,by:1,tall:0,matrix:new T.Matrix4(),tint:new T.Color(),size:1,grassTone:1,
   trunk:0,top:0,open:1,wood:0,since:0,distance:0,detail:0,
 });
 function* standing(trunks:Iterable<Instance>){
@@ -436,11 +445,62 @@ export class Planting {
     if(this.lifted.size)this.last.x=Infinity;
     else if(this.selectDetail())this.draw(true);
   }
+  /**
+   * The oldest kinds as designs of the library, and the meadow in blades (old-plants.ts). Not in a page without the build's ready-grown
+   * shapes, and not in the rooms of the tour, which stay as they were made. `renewed` is for measuring one beside the other in one page.
+   */
+  private modern = !!plantStart && !roomDisplay;
+  get renewed() { return this.modern; }
+  set renewed(value: boolean) {
+    if (this.modern === value) return;
+    this.modern = value;
+    this.redress();
+  }
+  private season?: number;
+  /** Puts on a plant what is drawn for it now: the design in its place, or what is planted itself. True where that changed. */
+  private dress(p: Instance) {
+    const saved = p.saved;
+    let look: Look | undefined = this.modern && !this.simple ? lookOf(saved.kind, saved.key, saved.form, p.pick, this.season) : undefined;
+    if (look && this.generated.lost.has(look.key)) look = undefined;
+    const {key} = look ?? saved, by = look?.size ?? 1, changed = p.key !== key;
+    p.kind = look?.kind ?? saved.kind; p.key = key; p.form = look ? look.form : saved.form; p.plant = look?.plant;
+    if (by !== p.by) {
+      const m = p.matrix.elements, k = by / p.by;
+      for (const i of [0, 2, 5, 8, 10]) m[i] *= k;
+      p.size *= k; p.by = by;
+    }
+    return changed;
+  }
+  /** All of them, after a change of that choice. */
+  private redress() {
+    this.restore();
+    let changed = false;
+    for (const p of this.instances) if (this.dress(p)) { changed = true; p.previous = undefined; p.detail = 0; p.hidden = false; }
+    this.meadow();
+    if (!changed) return;
+    this.fading.clear();
+    this.going = []; this.coming = [];
+    for (const p of this.trunks) p.fresh = false;
+    this.count(this.drawn(this.instances));
+    if (this.grass.on) this.refreshGrass();
+    this.last.x = Infinity;
+    this.selectDetail();
+    this.draw();
+  }
+  /** The meadow in blades goes with the new plants. The grass test and its switch may still turn it (grassCover). */
+  private meadow() { if (plantStart && !this.grassTrial) this.grassCover = this.modern && !this.simple; }
+  /** Every design among these, once, with how many have it. */
+  private drawn(plants: Iterable<Instance>) {
+    const designs = new Map<string, Drawn>();
+    for (const {key, kind, form, plant} of plants) { const d = designs.get(key); if (d) d.count++; else designs.set(key, {key, kind, form, plant, count: 1}); }
+    return [...designs.values()];
+  }
   private simple = false;
   get lowPoly() { return this.simple; }
   set lowPoly(value: boolean) {
     if (this.simple === value) return;
     this.simple = value;
+    if (this.modern) this.redress();
     if (this.lifted.size) this.last.x = Infinity;
     else if (this.selectDetail()) this.draw(true);
   }
@@ -472,6 +532,7 @@ export class Planting {
       }
     }
     const grown=this.generated.arrived.size>0;
+    if (this.generated.lost.size && this.modern && this.instances.some((p) => this.generated.lost.has(p.key))) this.redress();
     const arrived=grown || this.cards.arrived.size>0;
     // Reassign the expensive tiers after turning in place. Use a shared
     // head direction for stereo, with ample peripheral overlap.
@@ -527,7 +588,7 @@ export class Planting {
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*tall*p.size;
       p.distance=(away?1000:0)+range*seen/(tall*p.size)*(p.detail===2?.86:1);
-      const near=p.distance<(p.kind==="oak"?oakNear:treeNear);
+      const near=p.distance<(p.kind==="oak"||p.plant?.stand.twigs?oakNear:treeNear);
       const mid=custom && this.extended && p.distance<treeNear*(p.detail===1?2.45:2.15);
       const close=!this.simple && (near || mid);
       p.near=near;
@@ -701,7 +762,7 @@ export class Planting {
       const key=Math.round(m[12]*1000)*1048576+Math.round(m[14]*1000), y=heights.get(key);
       if(y===undefined)continue;
       m[13]=y/1000+(this.offsets?.get(key)??0);
-      p.top=m[13]+2.35*tallness(p.kind)*m[5]*(p.form?.height??100)/100;
+      p.top=m[13]+p.tall;
       tree||=p.trunk>0;
       keys.add(p.key);
     }
@@ -761,9 +822,7 @@ export class Planting {
     this.trunkCells=new Map();this.coverCells=new Map();
     if(dense)for(const _ of this.indexTrunks(trunks,this.trunkCells));
     if(cover)for(const _ of this.indexCover(next,this.coverCells));
-    const kinds=new Map<string,{key:string;kind:Plant["kind"];form?:Growth;count:number}>();
-    for(const {key,kind,form} of next){const d=kinds.get(key);if(d)d.count++;else kinds.set(key,{key,kind,form,count:1});}
-    this.count([...kinds.values()]);
+    this.count(this.drawn(next));
     this.part(out,next,keys,heights);
     this.raise(heights,keys);
     if(widthM&&[...out,...next].some(p=>p.trunk))this.shading=this.darken(widthM);
@@ -829,7 +888,7 @@ export class Planting {
     this.generated.arrived.clear();
     this.draw(true);
   }
-  private count(designs:PreparedRoots["designs"]){
+  private count(designs:readonly Drawn[]){
     this.population.clear();
     this.activeKeys.clear();
     this.grassKeys.clear();
@@ -892,6 +951,7 @@ export class Planting {
     };
     this.material.onBeforeCompile=shader=>prepare(shader);
     this.grass = new Grass(shader=>prepare(shader,true));
+    if (plantStart) this.grass.on = this.modern;
   }
   apply(
     plants: Plant[] | undefined,
@@ -911,21 +971,24 @@ export class Planting {
   }
   /** Writes one row of prepared roots into its instance. */
   private place(instance:Instance,rows:Float64Array,i:number,designs:PreparedRoots["designs"],paint:Paint){
-    const {key,kind,form}=designs[rows[i]],[r,g,b]=paint.grass,c=rows[i+5],s=rows[i+6];
+    const [r,g,b]=paint.grass,c=rows[i+5],s=rows[i+6];
     instance.matrix.set(c,0,s,rows[i+1],0,rows[i+4],0,rows[i+2],-s,0,c,rows[i+3],0,0,0,1);
     instance.tint.setRGB(.48+r*.00155,.53+g*.001,.55+b*.002).multiplyScalar(rows[i+7]);
     instance.grassTone = rows[i+7];
-    instance.kind=kind;
-    instance.form=form;
-    instance.key=key;
+    instance.saved=designs[rows[i]];
+    instance.pick=pickOf(rows[i+7]);
+    instance.by=1;
     instance.size=rows[i+8];
     instance.previous=undefined;
     instance.fresh=undefined;
     instance.hidden=false;
     instance.trunk=rows[i+9];
     instance.top=rows[i+10];
+    // To the last digit what prepareRoots reckons: a stroke's plants are compared with a whole planting.
+    instance.tall=2.35*tallness(instance.saved.kind)*rows[i+4]*(instance.saved.form?.height??100)/100;
     instance.open=rows[i+11];
     instance.wood=rows[i+12];
+    this.dress(instance);
   }
   // Streaming prepares transforms and collision cells in a separate pool.
   // A cancelled job never changes the live slots. Reuse at most one spare
@@ -935,13 +998,15 @@ export class Planting {
     const {rows,designs}=roots;
     const pool=staged?this.spare:this.pool;
     const instances:Instance[]=[],trunks:Instance[]=[];
+    this.season=paint.season;
     const coverCells:typeof this.coverCells=new Map(),trunkCells:typeof this.trunkCells=new Map();
     for(let i=0;i<rows.length;i+=rootStride){
       const slot=instances.length;
       if(slot && slot%192===0)yield;
       const instance=(pool[slot]??=blank(designs[rows[i]])), previous=this.pool[slot];
-      instance.detail=previous?.key===designs[rows[i]].key?previous.detail:0;
+      const key=previous?.key,detail=previous?.detail??0;
       this.place(instance,rows,i,designs,paint);
+      instance.detail=key===instance.key?detail:0;
       if(instance.trunk)trunks.push(instance);
       instances.push(instance);
     }
@@ -964,7 +1029,7 @@ export class Planting {
       this.trunkCells=trunkCells;
       this.dense=dense;
       this.coverFade.value=Number(cover);
-      this.count(designs);
+      this.count(this.drawn(instances));
       if (this.grass.on) this.refreshGrass();
       this.selectDetail();
       this.draw();
