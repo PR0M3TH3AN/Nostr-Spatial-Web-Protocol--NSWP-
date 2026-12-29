@@ -218,9 +218,9 @@ void startWorld({
           id: "forge-fit",
           section,
           icon: "full",
-          label: "Fit landscape to view",
+          label: () => f.canLookAtChosen ? "Fit what is chosen to view" : "Fit landscape to view",
           hidden: () => !f.view.active,
-          act: () => f.toggleView(true),
+          act: () => { if (!f.lookAtChosen()) f.toggleView(true); },
         },
         {
           id: "forge-signs",

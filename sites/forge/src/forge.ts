@@ -99,7 +99,7 @@ import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
 import { EditorEye, viewCentre } from "./editor-eye.js";
-import { Overview } from "./overview.js";
+import { Overview, CLOSEST} from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
 import type { Coop } from "./coop.js";
@@ -1283,10 +1283,10 @@ export class Forge {
     this.landforms?.followed();
   }
   /** The first brushes at the table, as large in the hand on every map. */
-  private firstBrushes(){ return firstAtTable(usualBrushes,this.view.small,this.group.scale.x,this.brushFits); }
+  private firstBrushes(){ return firstAtTable(usualBrushes,this.view.small,this.view.grain,this.brushFits); }
   /** The person has pinched, scrolled or fitted the world: the brush stays as large in the hand. */
   private zoomed(was:number) {
-    const now=this.group.scale.x, sizes=was===now ? undefined : this.brushSizes();
+    const now=this.view.grain, sizes=was===now ? undefined : this.brushSizes();
     if(sizes)this.useSizes(this.inHand.zoom(was,now,sizes,this.brushFits));
   }
   /** How far apart the ground's points stand under the brush, as it is drawn now (mm). At one's own size always the finest. */
@@ -3992,6 +3992,10 @@ export class Forge {
       }
       return aim(null);
     }
+    return aim(this.groundAlong(r, o, d, far, box));
+  }
+  /** Where a ray in the map's own metres first enters the ground. */
+  private groundAlong(r: Recipe, o: THREE.Vector3, d: THREE.Vector3, far: number, box: THREE.Box3): THREE.Vector3 | null {
     const at = (t: number) => o.clone().addScaledVector(d, t);
     const sample = this.reader(r);
     const solid = (t: number) => {
@@ -4018,11 +4022,154 @@ export class Forge {
         if (solid(mid)) hi = mid;
         else lo = mid;
       }
-      return aim(at(hi));
+      return at(hi);
     }
-    return aim(null);
+    return null;
+  }
+  /** What the eye meets on a ray through the room: ground, building, path or rock, whichever tool is out. In the map's own metres. */
+  private sight(origin: THREE.Vector3, dir: THREE.Vector3, water = true): THREE.Vector3 | null {
+    const r = this.recipe(), o = this.group.worldToLocal(origin.clone()), d = dir.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
+    const ray = new THREE.Ray(o.clone(), d), box = this.inputBox;
+    let ground: THREE.Vector3 | null = null;
+    const start = box.containsPoint(o) ? o : ray.intersectBox(box, new THREE.Vector3());
+    if (start && r.studio?.motion?.ground !== false) {
+      const far = box.min.distanceTo(box.max);
+      if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length) {
+        const t = (r.terrain.baseMm / 1000 - start.y) / d.y, p = start.clone().addScaledVector(d, t);
+        if (t > 0 && box.containsPoint(p)) ground = p;
+      } else ground = this.groundAlong(r, start, d, far, box);
+    }
+    const hit = this.blockout.standing(ray, ground);
+    return hit && water ? this.surface(ray, hit) : hit;
+  }
+  /**
+   * What is seen under water ends at the water for one who looks from above, so that the view comes as near to a lake as to the ground
+   * and no nearer. Under water one gets by choosing something there (the chosen thing takes the surface away), or by looking up from
+   * below it: a view that is under the surface already isn't held by it.
+   */
+  private surface(ray: THREE.Ray, hit: THREE.Vector3) {
+    const plan = this.blockout.plan, p = new THREE.Vector3(), chosen = this.handles.source?.center;
+    if (!plan) return hit;
+    const under = (p: THREE.Vector3) => p.y * 1000 < waterHeight(plan, Math.round(p.x * 1000), Math.round(p.z * 1000));
+    if (!under(hit) || under(ray.origin) || (chosen && under(chosen))) return hit;
+    let dry = 0, wet = ray.origin.distanceTo(hit);
+    for (let k = 0; k < 24; k++) { const mid = (dry + wet) / 2; if (under(ray.at(mid, p))) wet = mid; else dry = mid; }
+    return ray.at(dry, p);
+  }
+  /** Whether an eye at this place, in the map's own metres, would be in the ground, a wall or a rock, or within `room` metres of one. */
+  private buried(p: THREE.Vector3, room = .03) {
+    const r = this.recipe();
+    if (r.studio?.motion?.ground !== false && this.inputBox.containsPoint(p)) {
+      const low = p.y - room;
+      if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length ? low < r.terrain.baseMm / 1000
+        : this.reader(r)(Math.round(p.x * 1000), Math.round(low * 1000), Math.round(p.z * 1000)) < 0) return true;
+    }
+    return this.blockout.holds(p, room);
+  }
+  /**
+   * Turns or moves the view by as much of a step as is free: the camera never goes into the ground, a wall or a rock. Going away
+   * (`away`) passes through walls, or one couldn't get out of a room again, but never ends in one: it goes on until it is through.
+   * Answers whether the view has moved.
+   */
+  private stepView(step: (part: number) => void, away = false) {
+    const camera = this.camera!, eye = camera.getWorldPosition(new THREE.Vector3()), from = this.group.worldToLocal(eye.clone()), back = this.view.keep();
+    // On a small map nothing is near enough to run into, and its hills are smaller than a step.
+    const near = Math.min(CLOSEST, this.nearest) * this.group.scale.x;
+    if (away) {
+      const inside = this.buried(from, 0), soil = (p: THREE.Vector3) => (this.blockout.soil?.(Math.round(p.x * 1000), Math.round(p.z * 1000)) ?? -Infinity) / 1000;
+      // Over a slope one can have stood lower than 15 cm above it. Then so much is enough on the way back, or it would end further off.
+      const free = THREE.MathUtils.clamp(from.y - soil(from), .03, CLOSEST);
+      for (const part of [1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3, 4, 6, .5, .25, .1]) {
+        back();
+        step(part);
+        const to = this.group.worldToLocal(eye.clone()), long = to.distanceTo(from);
+        const top = soil(to) + free, low = top - to.y;
+        // Hills behind one lift the camera over themselves.
+        if (low > 0 && low < long * 2 && from.y > top - free - long) {
+          this.group.position.add(new THREE.Vector3(0, -low, 0).multiplyScalar(this.group.scale.x).applyQuaternion(this.group.quaternion));
+          this.group.updateMatrixWorld();
+          to.y = top;
+        }
+        if (inside || !this.buried(to)) return true;
+      }
+      back();
+      return false;
+    }
+    for (const part of [1, .5, .25, .1]) {
+      step(part);
+      const to = this.group.worldToLocal(eye.clone()), way = to.clone().sub(from), long = way.length();
+      if (long < 1e-5) return true;
+      const pose = this.view.keep();
+      back();
+      const met = this.sight(eye, way.clone().transformDirection(this.group.matrixWorld));
+      if (!met || met.distanceTo(from) * this.group.scale.x > long * this.group.scale.x + near * .6) { pose(); return true; }
+    }
+    back();
+    return false;
+  }
+  /** One step of the wheel or of a pinch, as far as it is free. Answers by how much it changed how deep `at` lies in the picture. */
+  private zoomView(eye: THREE.Vector3, at: THREE.Vector3, ratio: number) {
+    const was = this.view.grain, far = eye.distanceTo(at);
+    let now = far;
+    if (!this.stepView(part => { now = this.view.approach(eye, at, ratio ** part); }, ratio < 1)) return 1;
+    this.zoomed(was);
+    this.keepNear();
+    return now / far;
+  }
+  /** How far what was last taken with the pointer is from the camera, in the map's own metres. */
+  private nearest = Infinity;
+  /** The near plane of the kit's camera, which gives way while something is looked at from close by. */
+  private nearPlane?: number;
+  private keepNear() {
+    const c = this.camera as THREE.PerspectiveCamera | undefined;
+    if (!c || this.inXR) return;
+    const usual = this.nearPlane ??= c.near, want = this.view.active && this.view.grain > 1.5 ? Math.min(usual, Math.max(.02, .3 / this.view.grain)) : usual;
+    if (Math.abs(c.near - want) < 1e-4) return;
+    c.near = want;
+    c.updateProjectionMatrix();
+  }
+  private looked?:{at:THREE.Vector3;grain:number};
+  /** "Fit" and F: what is chosen, from a good distance. Pressed again, or with nothing chosen, the whole map. */
+  get canLookAtChosen() {
+    const s = this.handles.source;
+    return this.view.active && !this.inXR && !!s && !(this.looked && this.looked.grain === this.view.grain && this.looked.at.equals(s.center));
+  }
+  lookAtChosen() {
+    if (!this.view.active || !this.camera || this.inXR) return false;
+    this.syncHandles();
+    const s = this.handles.source, was = this.view.grain;
+    if (!s || (this.looked && this.looked.grain === was && this.looked.at.equals(s.center))) { this.looked = undefined; return false; }
+    if (!this.frameClear(s.center.clone().setY(s.center.y + (s.rise ?? 0)), s.extent, s.yaw)) { this.looked = undefined; return false; }
+    this.looked = { at: s.center.clone(), grain: this.view.grain };
+    this.zoomed(was);
+    this.keepNear();
+    this.note();
+    return true;
   }
 
+  /**
+   * Looks at a thing, given by its box, from where it can be seen: as the map is tipped now, else from higher up, else from nearer by. The
+   * eye never ends in the ground or a wall. Where nothing gives a free sight of it, at least the eye is free.
+   */
+  private frameClear(at: THREE.Vector3, extent: THREE.Vector3, yaw: number) {
+    const size = extent.length(), up = new THREE.Vector3(0, 1, 0), camera = this.camera!, eye = camera.getWorldPosition(new THREE.Vector3()), back = this.view.keep(), own = this.view.frames;
+    let hidden: (() => void) | undefined;
+    for (const part of [1, .6, .35]) for (const pitch of [own, 1.2, .8, .5, .25, 0]) {
+      if (pitch !== own && pitch >= Math.min(own, 1.3)) continue;
+      back();
+      this.view.frame(camera, at, Math.max(.3, size), pitch, part);
+      const from = this.group.worldToLocal(eye.clone()), way = at.clone().sub(from);
+      if (this.buried(from, .1)) continue;
+      const met = this.sight(eye, way.clone().transformDirection(this.group.matrixWorld), false);
+      // How far its own surface lies before its middle on this line. What is met sooner stands in front of it.
+      const line = way.clone().normalize().applyAxisAngle(up, -yaw), deep = Math.min(...(["x", "y", "z"] as const).map(k => extent[k] / 2 / Math.max(1e-6, Math.abs(line[k]))));
+      if (!met || met.distanceTo(from) > way.length() - deep - .1) return true;
+      hidden ??= this.view.keep();
+    }
+    back();
+    hidden?.();
+    return !!hidden;
+  }
   /** How many strokes this world was opened with: what came after was made in this visit. */
   private openedWith = 0;
   /** What they last came down to look at. */
@@ -4112,15 +4259,17 @@ export class Forge {
     if (enter) this.exploring = false;
     const change = () => {
       this.resetMotion();
-      const sizes=this.brushSizes(), was=this.view.active ? this.group.scale.x : undefined;
+      const sizes=this.brushSizes(), was=this.view.active ? this.view.grain : undefined;
       if (enter) {
         this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting, this.kit.head);
+        this.keepNear();
         if(was)this.zoomed(was);
-        else if(sizes)this.useSizes(this.inHand.up(this.group.scale.x,sizes,this.firstBrushes(),this.brushFits));
+        else if(sizes)this.useSizes(this.inHand.up(this.view.grain,sizes,this.firstBrushes(),this.brushFits));
         if (this.renderer?.xr.isPresenting) this.kit.controls.say("Grip to move the table · Spread grips to zoom · Walk to edit on foot");
       } else {
         this.blockout.cutaway(false);
         this.view.exit(level);
+        this.keepNear();
         if(was && sizes)this.useSizes(this.inHand.down(was,sizes,usualBrushes));
         this.lastFoot = null;
         this.groundOffset = level;
@@ -4281,8 +4430,11 @@ export class Forge {
   }
   tiltView(){
     if(!this.view.active||!this.camera||this.renderer?.xr.isPresenting)return;
-    const at=this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2).add(this.camera.getWorldPosition(new THREE.Vector3()));
-    this.view.orbit(at,0,this.view.inclination>.5?-1.4:.9);
+    // Round what is in the middle of the picture: from close by, a point further on would lie in the ground.
+    const eye=this.camera.getWorldPosition(new THREE.Vector3()),ahead=this.camera.getWorldDirection(new THREE.Vector3()),hit=this.sight(eye,ahead);
+    const at=hit?this.group.localToWorld(hit):ahead.multiplyScalar(2).add(eye),tip=this.view.inclination>.5?-1.4:.9;
+    this.nearest=at.distanceTo(eye)/this.group.scale.x;
+    this.stepView(part=>this.view.orbit(at,0,tip*part));
     this.kit.controls.add();
     this.note();
   }
@@ -4535,7 +4687,17 @@ export class Forge {
         e.preventDefault();e.stopImmediatePropagation();handles.cancel();
       }
     },true);
-    addEventListener("lostpointercapture",e=>handles.end(e.pointerId,true),true);
+    // After a release this comes too, and finds nothing left to end. Without one, nothing goes on by itself.
+    addEventListener("lostpointercapture",e=>{
+      handles.end(e.pointerId,true);
+      editorPointers.delete(e.pointerId);
+      if(!fingers.delete(e.pointerId))return;
+      if(fingers.size)take();
+      else{
+        panning=orbiting=false;
+        if(this.view.active)this.note();
+      }
+    },true);
     const pointer = new THREE.Vector2();
     const aim = (e: Pick<MouseEvent,"clientX"|"clientY">): THREE.Vector3 | null => {
       const canvas = this.renderer?.domElement;
@@ -4552,18 +4714,27 @@ export class Forge {
       this.ray.setFromCamera(pointer,this.camera!);
       return this.ray.ray;
     };
-    const plane = (p: THREE.Vector2) => {
+    const plane = (p: THREE.Vector2, deep = 2) => {
       const box = this.renderer!.domElement.getBoundingClientRect();
       pointer.set((2 * (p.x - box.left)) / box.width - 1, 1 - (2 * (p.y - box.top)) / box.height);
       this.ray.setFromCamera(pointer, this.camera!);
       const { origin, direction } = this.ray.ray;
       const front = this.camera!.getWorldDirection(new THREE.Vector3());
-      return origin.clone().addScaledVector(direction, 2 / front.dot(direction));
+      return origin.clone().addScaledVector(direction, deep / front.dot(direction));
+    };
+    /** How deep in the picture what the hand took lies: it stays under the hand. */
+    let deep = 2;
+    const middleOf = (a: THREE.Vector2, b?: THREE.Vector2) => b ? a.clone().lerp(b, 0.5) : a;
+    const take = () => {
+      const [a, b] = [...fingers.values()];
+      if (!a) return;
+      const p = middleOf(a, b), at = anchor({ clientX: p.x, clientY: p.y });
+      deep = Math.min(40, Math.max(.01, at.sub(this.camera!.getWorldPosition(new THREE.Vector3())).dot(this.camera!.getWorldDirection(new THREE.Vector3()))));
     };
     const gesture = () => {
       const [a, b] = [...fingers.values()];
       return {
-        center: plane(b ? a.clone().lerp(b, 0.5) : a),
+        center: plane(middleOf(a, b), deep),
         span: b ? Math.max(12, a.distanceTo(b)) : 1,
         angle: b ? Math.atan2(b.y - a.y, b.x - a.x) : 0,
       };
@@ -4572,10 +4743,12 @@ export class Forge {
     addEventListener("keyup", e => { if (e.code === "Space") spacePan = false; }, true);
     addEventListener("blur", () => { spacePan = false; });
     const pivot=new THREE.Vector3();
-    const anchor=(e:PointerEvent|WheelEvent)=>{
-      const at=aim(e);
+    const anchor=(e:Pick<MouseEvent,"clientX"|"clientY">)=>{
+      const {origin,direction}=cast(e),at=this.sight(origin,direction);
+      this.nearest=at?at.distanceTo(this.group.worldToLocal(origin.clone())):Infinity;
       return at?this.group.localToWorld(at):plane(new THREE.Vector2(e.clientX,e.clientY));
     };
+    const eye=new THREE.Vector3();
     addEventListener("contextmenu",e=>{if(mine(e)&&this.view.active)e.preventDefault();},true);
     addEventListener("dblclick",e=>{
       if(!mine(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
@@ -4646,6 +4819,7 @@ export class Forge {
           if (orbit||pan||fingers.size > 1 || (!this.editing && !this.view.landing)) {
             orbiting=orbit&&fingers.size===1;
             if(orbiting)pivot.copy(anchor(e));
+            else take();
             this.cancel();
             panning = true;
             this.brush.visible = false;
@@ -4699,16 +4873,17 @@ export class Forge {
         if (p && this.view.active && this.camera) {
           e.stopPropagation();
           if(orbiting){
-            this.view.orbit(pivot,(e.clientX-p.x)*.007,(p.y-e.clientY)*.006);
+            const turn=(e.clientX-p.x)*.007,tip=(p.y-e.clientY)*.006;
+            this.stepView(part=>this.view.orbit(pivot,turn*part,tip*part));
             p.set(e.clientX,e.clientY);
             return;
           }
           const prev = gesture();
           p.set(e.clientX, e.clientY);
           if (panning) {
-            const next = gesture(), was = this.group.scale.x;
-            this.view.drag(prev.center, next.center, next.span / prev.span, next.angle - prev.angle);
-            this.zoomed(was);
+            const next = gesture(), ratio = next.span / prev.span;
+            this.stepView(part=>this.view.drag(prev.center, prev.center.clone().lerp(next.center,part), (next.angle - prev.angle)*part));
+            if (ratio !== 1) deep *= this.zoomView(this.camera.getWorldPosition(eye), next.center, ratio);
             return;
           }
         }
@@ -4771,21 +4946,23 @@ export class Forge {
       "wheel",
       (e) => {
         if(handles.dragging){e.preventDefault();return;}
-        if (!mine(e) || e.ctrlKey || e.metaKey || e.altKey || !e.deltaY ||
+        // Two fingers spread on a touchpad come as a wheel with Ctrl: a hundredth of its way is a hundredth larger. Over the map that
+        // is never the page's zoom. A real wheel turned with Ctrl held counts as without it. On foot and over menus it stays the browser's.
+        const pinch = e.ctrlKey && (this.view.active || !!this.bench?.active), turn = pinch ? THREE.MathUtils.clamp(e.deltaY, -15, 15) / .15 : e.deltaY;
+        if (!mine(e) || (e.ctrlKey && !pinch) || e.metaKey || e.altKey || !e.deltaY ||
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
         e.preventDefault();
         e.stopPropagation();
         if (this.landforms?.peak && this.hand==="mouse") {
-          this.landforms.peak.turn(e.deltaY<0 ? 1 : -1);
+          if (!pinch) this.landforms.peak.turn(e.deltaY<0 ? 1 : -1);
           return;
         }
         if (e.shiftKey && this.resizable()) return this.resize(e.deltaY < 0 ? 0.25 : -0.25);
-        if (this.bench?.active) return this.bench.wheel(e.deltaY);
+        if (this.bench?.active) return this.bench.wheel(turn);
         if (this.building !== null) return;
         if (this.view.active && this.camera) {
-          const at = anchor(e), was = this.group.scale.x;
-          this.view.drag(at, at, Math.exp(-e.deltaY * 0.0015), 0);
-          this.zoomed(was);
+          const at = anchor(e);
+          this.zoomView(this.camera.getWorldPosition(eye), at, Math.exp(-turn * 0.0015));
           if (this.brush.visible) this.showBrush(aim(e));
           this.note();
           return;
@@ -4819,6 +4996,11 @@ export class Forge {
       }
       if(this.view.active&&!this.editing&&!e.repeat&&e.code==="KeyT"&&this.camera&&!e.metaKey&&!e.ctrlKey){
         this.tiltView();return;
+      }
+      if(e.code==="KeyF"&&this.view.active&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!this.inXR&&!this.playing){
+        e.preventDefault();
+        this.kit.controls.run("forge-fit");
+        return;
       }
       if (e.code === "KeyG" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.exploring && this.ready) {
         e.preventDefault();
@@ -4993,7 +5175,7 @@ export class Forge {
     if (blocked) this.view.reset();
     const movingPart=!this.handles.dragging && this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
       !!this.pressing(this.hands[0])?.[0]?.pressed||!!this.pressing(this.hands[1])?.[0]?.pressed,!!blocked);
-    const scaleWas = this.group.scale.x;
+    const scaleWas = this.view.grain;
     const grabbing = !this.handles.dragging && !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (grabbing) this.zoomed(scaleWas);
     if (this.grabbing && !grabbing) this.note();

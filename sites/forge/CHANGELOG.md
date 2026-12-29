@@ -2,6 +2,14 @@
 
 ## Next
 
+- **Come as close as you like.** Every step of the wheel, and every pinch, brings what is under the pointer nearer by the same share, from the whole map down to 15 cm from a brick, and back the same way. The camera no longer stops wherever it happened to be.
+  - Close by, turn the view as low as the ground, and look up from under a bridge. It doesn't go through the ground, a wall or a rock, and from above it stops at the water. Choose something under water and it goes down there.
+  - Two fingers on a touchpad enlarge the world under the pointer, and never the page.
+  - Dragging the view keeps what you took under the pointer.
+  - **Fit**, or the F key, shows what you have chosen. Press it again for the whole map.
+  - A brush goes on getting smaller as you come closer.
+  - In a headset, spread your hands until the world is as large as life.
+- **Move and turn handles point where they move.** The arrows lie along the thing's own axes from every side, and the ring lies flat around it, its far half fainter. An arrow you would look along fades out until you turn the view a little. What you took stays under the pointer.
 - **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
 - **Less work in every furnished room.** Furniture near you is drawn before the walls behind it, so what it hides is no longer painted first. Nothing looks different.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
