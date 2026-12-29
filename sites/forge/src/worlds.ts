@@ -3733,6 +3733,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-saving", icon: "save", label: SAYS.row + "…", hidden: () => main() || !mayTry() || explains, act() { explains = true; c.add(); } });
   add({ id: "fg-saving-what", kind: "line", label: SAYS.what, hidden: () => main() || !mayTry() || !explains, act() {} });
   add({ id: "fg-saving-safe", kind: "line", label: SAYS.safe, hidden: () => main() || !mayTry() || !explains, act() {} });
+  add({ id: "fg-saving-vr", kind: "line", label: SAYS.vr, hidden: () => main() || !mayTry() || !explains || !f.inXR, act() {} });
   add({ id: "fg-saving-go", icon: "play", tone: "primary", label: SAYS.go, hidden: () => main() || !mayTry() || !explains, act: () => void leaveFor("/", "Opening the test…", "starting the test", () => startTest(who!)) });
   add({ id: "fg-saving-no", icon: "close", label: SAYS.no, hidden: () => main() || !mayTry() || !explains, act() { explains = false; c.add(); } });
   add({ id: "fg-saving-on", kind: "line", label: SAYS.on, hidden: () => main() || !savingTest.who, act() {} });

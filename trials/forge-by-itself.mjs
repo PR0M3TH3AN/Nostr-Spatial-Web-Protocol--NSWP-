@@ -241,7 +241,13 @@ const parts = {
   async row() {
     open = "row"; may = "";
     const ctx = await person(), shows = (p, id) => p.evaluate((id) => { const a = window.__nswpTest.controls.view().sections.flatMap((s) => s.items ?? []).find((a) => a.id === id); return !a || (typeof a.hidden === "function" ? a.hidden() : a.hidden) ? "" : String(typeof a.label === "function" ? a.label() : a.label); }, id);
-    const mine = () => JSON.stringify([...held.values()].map((e) => e.id).sort());
+    /** My Worlds with More open, down where the row stands. */
+    const more = async (p) => {
+      await p.waitForTimeout(1500);
+      await p.locator("summary", { hasText: /^More/ }).first().click({ timeout: 5000 }).catch((e) => say("     More didn't open:", String(e).slice(0, 200)));
+      await p.getByText(/Test: worlds (that )?save by themselves|Start the test/).last().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+      await p.waitForTimeout(600);
+    };
     let p = await visit(ctx, "row");
     await signIn(ctx, p, async (win) => check("row: nobody is asked for a folder", !(await win.locator("#own-folder").isVisible())));
     await build(p, 1);
@@ -258,7 +264,7 @@ const parts = {
     await row(p, "fg-saving")();
     say("     it says:", await shows(p, "fg-saving-what"), await shows(p, "fg-saving-safe"));
     await p.getByRole("button", { name: /^(My )?Worlds$/ }).first().click({ timeout: 5000 }).catch((e) => say("     the panel didn't open:", String(e).slice(0, 200)));
-    await p.waitForTimeout(1500);
+    await more(p);
     await p.screenshot({ path: join(SHOTS, "row-says.png") });
     await Promise.all([p.waitForEvent("framenavigated", { timeout: 60_000 }), row(p, "fg-saving-go")()]);
     await p.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
@@ -273,8 +279,12 @@ const parts = {
     await build(p, 6);
     await until(() => records(), (n) => n > before.length, 30_000);
     check("row: and what comes after by itself", ALL.test((await saved(p, 60_000))?.line ?? ""), await said(p));
+    await p.screenshot({ path: join(SHOTS, "row-world.png") });
+    await p.getByRole("button", { name: /^(My )?Worlds$/ }).first().click({ timeout: 5000 }).catch((e) => say("     the panel didn't open:", String(e).slice(0, 200)));
+    await more(p);
     await p.screenshot({ path: join(SHOTS, "row-on.png") });
-    const after = [...held.values()], fresh = after.filter((e) => !before.includes(e.id));
+    // BitLogin keeps the yes and what is in the files in records of its own (30078). The Forge's are of the other kind.
+    const after = [...held.values()], fresh = after.filter((e) => !before.includes(e.id) && e.kind === 37304);
     check("row: every record from before stands as it was", before.every((id) => after.some((e) => e.id === id)), [before.length, after.length]);
     check("row: and one new one, the test world's", new Set(fresh.map((e) => e.tags.find((t) => t[0] === "d")?.[1])).size === 1, fresh.map((e) => [e.kind, e.tags]));
     await p.reload();

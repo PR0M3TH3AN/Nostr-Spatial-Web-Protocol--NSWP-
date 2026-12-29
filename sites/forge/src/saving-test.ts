@@ -45,6 +45,7 @@ export const SAYS = {
   row: "Test: worlds that save by themselves",
   what: "The Forge opens anew, with an empty place for test worlds. What you build there saves by itself, into a new folder among your files. BitLogin asks you for that folder once.",
   safe: "Your own worlds aren't shown there, and nothing changes them. It counts for this device and this one visit: whenever you open the Forge again, it is off.",
+  vr: "You leave VR for that. Once the Forge is open again, press Enter VR.",
   go: "Start the test", no: "Not now",
   on: "Test: worlds save by themselves here. Only worlds made in this test are shown. They stay in your files, and starting the test again shows them.",
   end: "End the test",
