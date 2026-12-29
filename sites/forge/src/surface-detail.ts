@@ -231,7 +231,8 @@ export class FineWalls {
     const play=xr ? this.pressure() : 0;
     if(play===undefined && !this.manual)this.editor.frame(now,renderer.xr.getSession()?.frameRate);
     else if(this.editor.pressure || this.editor.level)this.editor.reset();
-    const load=this.manual ? 0 : play ?? this.editor.pressure,pressure=this.kept ? 0 : load;
+    // Somebody who switches it on for things gets the sheets also while the headset is busy.
+    const load=this.manual ? 0 : play ?? this.editor.pressure,pressure=this.kept || this.thingsHeld && !this.uniforms.fineSheet.value ? 0 : load;
     this.coats.budget(xr,load);
     let gain=1-pressure;
     // Start the governor's fade from zero when the sheet is visible again.

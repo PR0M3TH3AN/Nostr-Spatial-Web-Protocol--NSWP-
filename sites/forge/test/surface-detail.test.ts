@@ -76,6 +76,27 @@ function setup() {
   return FakeWorker.jobs;
 }
 
+it("fetches the sheets for things in a busy headset only where somebody asked, and doesn't take their detail away again",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const jobs=setup(),detail=new FineWalls(),wall=new T.MeshLambertMaterial();
+  detail.register(wall);
+  detail.automatic(()=>true,()=>1);
+  let frame=0;
+  const view=()=>(wall.onBeforeRender as Function)({xr:{isPresenting:true},getRenderTarget:()=>null,info:{render:{frame:frame++}}});
+  detail.things=true;
+  view();
+  expect(jobs).toHaveLength(0);
+  detail.thingsHeld=true;
+  view(); view();
+  expect(detail.preparing).toBe(true);
+  await answer(jobs[0]);
+  view(); view();
+  // The walls give theirs up, as before.
+  expect(detail.on).toBe(false);
+  expect(detail.thingsAsked).toBe(true);
+  expect((detail as unknown as {thingRange:T.Vector2}).thingRange.y).toBe(1);
+});
+
 it("cancels preparation, ignores a stale reply, recovers from failure and sheds work in XR",async()=>{
   const {FineWalls}=await import("../src/surface-detail.js");
   const jobs=setup(), detail=new FineWalls(), m=new T.MeshLambertMaterial();

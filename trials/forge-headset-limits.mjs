@@ -22,6 +22,8 @@ const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHT
 mkdirSync(out, { recursive: true });
 /** The guard room as it opens, and with neither its evening nor its close-up walls. From each, everything is switched on that a visitor can. */
 const guard = ["?tour=guard", "?tour=guard&extras=off"];
+/** The other rooms whose things have fine detail. The furniture hall shows its models by themselves, without it. */
+const FURNISHED = /^\?tour=(lantern|cabin)$/;
 /** Its rows in Travel, and what each says when there is no more to be had from it. A headset opens with cheaper kinds of some. */
 const most = { "fg-close-grain": "On", "fg-close-depth": "On", "fg-close-relief": "On", "fg-close-damage": "Real shapes", "fg-close-mirror": "Room and lamps", "fg-close-quality": "Full", "fg-things": "On",
   "fg-evening-tube": "Full", "fg-evening-spot": "Full", "fg-evening-window": "Full", "fg-evening-dust": "Full", "fg-evening-dim": "Turned down" };
@@ -153,9 +155,10 @@ async function open(place) {
     if (!guard.includes(place)) {
       await judge(page, place, name);
       // Its things with their fine detail too: a headset opens without, and the guard room's row for it holds for every room.
-      const has = !plain && await page.evaluate(() => { const c = window.__forge?.theForge?.().blockout.coatings; if (!c?.fine || c.fine.things) return false; c.fine.things = c.fine.thingsHeld = true; return true; });
-      if (!has) return;
-      await page.waitForFunction(() => { const { shade } = window.__forge.theForge().blockout.coatings; return shade.programs.shown.paint && shade.programs.settled; }, undefined, { timeout: 60000 }).catch(() => { throw Error("Its things never got their fine detail."); });
+      if (!FURNISHED.test(place)) return;
+      const has = await page.evaluate(() => { const { fine } = window.__forge.it().blockout.coatings; if (!fine) return false; fine.things = fine.thingsHeld = true; return true; });
+      if (!has) throw Error("Its things have no fine detail to judge.");
+      await page.waitForFunction(() => { const { shade } = window.__forge.it().blockout.coatings; return shade.programs.shown.paint && shade.programs.settled; }, undefined, { timeout: 60000 }).catch(() => { throw Error("Its things never got their fine detail."); });
       await settled(page);
       return await judge(page, place + ", fine detail on things", name + "-things");
     }
