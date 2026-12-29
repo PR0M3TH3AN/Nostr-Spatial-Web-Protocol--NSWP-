@@ -30,7 +30,7 @@ function watch({ limits, refuse }) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return undefined;
     const text = Object.fromEntries((parts.get(p) ?? []).map(([k, a]) => [k, sources.get(a) ?? ""]));
     const body = Object.fromEntries(["v", "f"].map(k => [k, (text[k] ?? "").replace(/\/\/.*$/gm, "").replace(/uniform [^;{]*;/g, " ")]));
-    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], size: (text.f ?? "").length };
+    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], size: (text.f ?? "").length, own: /\bownLook\b/.test(text.f ?? "") };
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), block = n ? gl.getActiveUniforms(p, [...Array(n).keys()], gl.UNIFORM_BLOCK_INDEX) : [];
     for (let i = 0; i < n; i++) {
       // What lies in a uniform block has room of its own.
@@ -72,7 +72,10 @@ async function context(worn = headset) {
     if (["blob:", "data:"].includes(url.protocol)) return route.continue();
     const path = url.pathname, file = resolve(dist, "." + path + (path.endsWith("/") ? "index.html" : ""));
     if (url.origin !== origin || !file.startsWith(dist + sep) || !existsSync(file)) return route.abort();
-    return fulfill(route, { headers: headers(path), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+    let body = readFileSync(file);
+    // The engine itself, for the one place below that no menu makes yet.
+    if (path === "/app.js") { const js = body.toString("utf8"); body = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (body === js) throw Error("the engine wasn't found in app.js"); }
+    return fulfill(route, { headers: headers(path), contentType: types[extname(file)] ?? "application/octet-stream", body });
   });
   return ctx;
 }
@@ -126,12 +129,25 @@ async function open(place) {
     for (const [id, full] of Object.entries(most)) for (let i = 0; !(await row(id))?.label.endsWith(" · " + full); i++) { if (i > 4) throw Error(id + " never says " + full + "."); await press(id); }
     await settled(page);
     await judge(page, place + ", everything on", name);
+    // And with all that, patterns of their own (world format 47): on one face of a room and on a whole piece. No menu makes them yet.
+    const given = await page.evaluate(() => {
+      const f = window.__forge.it(), s = structuredClone(f.recipe().studio), room = s.blocks.findIndex(b => b.type === "room" && !b.sketch), look = { pattern: "brick", joint: 0xcfc6b8 };
+      if (room < 0) return "The guard quarters have no room to put a pattern on.";
+      const on = ["+X", "-X", "+Z", "-Z"].find(w => !s.blocks[room].gone?.includes(w));
+      s.blocks[room].skins = [...(s.blocks[room].skins ?? []).filter(k => k.on !== on), { on, side: "in", finish: "gray", ...look }, { on, side: "out", finish: "gray", ...look }];
+      s.blocks.forEach((b, i) => { if (i !== room) { delete b.cladding; b.look = look; } });
+      f.blockout.apply(s);
+    });
+    if (given) throw Error(given);
+    await settled(page);
+    await judge(page, place + ", everything on, and brick", name + "-and-brick", true);
   } catch (e) { failed++; console.log("FAIL " + place, String(e.message).split("\n")[0]); } finally { await ctx.close(); }
 }
-async function judge(page, place, name) {
+async function judge(page, place, name, own = false) {
   const list = await page.evaluate(() => window.__limits()), over = list.filter(r => r.over.length), most = k => Math.max(0, ...list.map(r => r[k]));
   if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + ".png") });
   seen.push({ place, list });
+  if (own) { const drawn = list.filter(r => r.own && r.used); if (!drawn.length) throw Error("No wall was drawn with a pattern of its own."); console.log("      with patterns of their own:", drawn.map(r => r.f + " fragment, " + r.v + " vertex, " + r.t + " pictures").join("; ")); }
   console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures");
   for (const r of over) { failed++; console.log("       ", r.over.join(" "), r.f, r.v, r.t, r.used ? "drawn" : "not drawn", r.name, r.most.slice(0, 6).map(x => x.join(" ")).join(", ")); }
 }

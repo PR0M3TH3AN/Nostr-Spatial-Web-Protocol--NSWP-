@@ -76,6 +76,9 @@ const unknown = (format: number) => format === 26 || format > 36 && format < 46 
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   if(studio?.blocks.some(b=>b.look||b.skins?.some(k=>k.pattern)))return 47;
+  // A miniature is a world of its own. From 47 on what it needs is said outside too, so that an older Forge says so before it opens it.
+  const inside=studio?.backdrop?.source.format??0;
+  if(inside>=47)return inside;
   if(edits?.some(coarse))return 46;
   if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
   if(studio?.models?.some(needsStudio35))return 35;

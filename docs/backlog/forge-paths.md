@@ -18,6 +18,19 @@ And the same afternoon, about a path in brick:
 4. **Wear, decals and plants on a path:** potholes, cracks, moss, grass and shrubs.
 5. **One tool.** The road brush goes into Path. The panel is designed whole before step 3 is built.
 
+## Before anything writes a pattern of its own (world format 47)
+
+- **A page from before it must not take such a piece in a shared session.** An edit between two people carries no format number. A page
+  that doesn't know patterns takes a new brick wall, leaves the brick out without a word, and from then on the two have different worlds.
+  So before the first pattern can be made or pasted, a session in which somebody's page can't read it says "Everyone here needs to
+  reload first" and places nothing. The test for it: with a page of the version before (`collaboration.ts` of `e10e4f46e`) as the host,
+  `applyEdit(world, difference(before, after))` for one wall with a `look` must not go through. The person who drew it reads that line,
+  and both worlds stay as they were.
+- **Moving a piece takes its pattern along** (`x` and `y` of the `look`), unless it goes on from a neighbor.
+- **A world can need too many rows in the table of patterns:** `checkRows` in `voxel/skin-rows.ts` refuses it before it is taken. The tool
+  shows that line and keeps what was drawn.
+- **Limits of the offset** are for what somebody enters. A face that took its pattern over from its room may lie further off.
+
 ## What has to hold
 
 - Straight 500 m and winding 300 m at 3 m width, on flat land, over a hill and across a hollow, from above and at full size.

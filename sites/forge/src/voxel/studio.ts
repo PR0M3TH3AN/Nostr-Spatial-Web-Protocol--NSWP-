@@ -7,6 +7,7 @@ import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
 import {entrance,readEntrance,readGone,readOpenings,stairWidth,type Host,type Opening} from "./openings.js";
 import {architecture} from "./architecture.js";
+import {checkRows} from "./skin-rows.js";
 import {readLook,readSkins,type Look,type Skin} from "./skins.js";
 import {readLoft,type Loft} from "./inn.js";
 import { pondBounds } from "./pond.js";
@@ -408,6 +409,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}),
       ...doorway };
   });
+  checkRows(blocks);
   const joints = links(blocks, s.joints);
   const combined=[...lights,...compileDetails(blocks,joints).lamps];
   if(combined.length>(large?largeLimits.lights:REGION_LIGHTS))throw Error("Light limit reached. Remove a lamp first.");

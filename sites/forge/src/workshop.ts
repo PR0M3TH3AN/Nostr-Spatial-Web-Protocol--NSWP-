@@ -215,14 +215,15 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"], pat
   if (kind === "thing") return { ...out, ...at, y: tidy(m(c.y + (c.liftMm ?? 0))), ...clockwise, size: c.scale, model: c.hash === lampHash ? "lantern" : short(c.hash), ...(c.solid ? { solid: true } : {}) };
   const p = middle(c), wall = kind === "wall" && !c.sketch, [a, b] = ends(c);
   return { ...out, ...(wall ? { from: [tidy(m(a.x)), tidy(m(a.z))], to: [tidy(m(b.x)), tidy(m(b.z))] } : { x: tidy(m(p.x)), z: tidy(m(p.z)), w: m(c.w), d: m(c.d), ...(c.frame ? { turn: c.frame.angle / 100 } : {}) }),
-    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}), ...(c.sketch ? { traced: true } : {}), ...(path ? { path } : {}),
+    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}),
+    ...(c.look ? { pattern: { ...c.look, ...(c.look.joint === undefined ? {} : { joint: hex(c.look.joint) }), x: m(c.look.x ?? 0), y: m(c.look.y ?? 0) } } : {}), ...(c.sketch ? { traced: true } : {}), ...(path ? { path } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
       ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}),
       ...c.floors,
       ...(c.placed?{placed:c.placed.map(({kind,on,u,y,length})=>({kind,on,u:stair(kind)?u:m(u),y:m(y),...(length?{length:m(length)}:{})}))}:{}),
       ...(c.fittings?{fittings:c.fittings}:{}),
       ...(c.cuts?{cuts:c.cuts.map(({on,depth,points})=>({on,depth:m(depth),points:points.map(([x,y])=>[m(x),m(y)])}))}:{}),
-      ...(c.look ? { pattern: { ...c.look, ...(c.look.joint === undefined ? {} : { joint: hex(c.look.joint) }), x: m(c.look.x ?? 0), y: m(c.look.y ?? 0) } } : {}), ...(c.skins ? { surfaces: c.skins.map(({ on, side, finish, cladding, pattern, joint, x, y, turn, scale, tint }) => ({
+      ...(c.skins ? { surfaces: c.skins.map(({ on, side, finish, cladding, pattern, joint, x, y, turn, scale, tint }) => ({
         on, ...(side ? { side } : {}), ...(tint!==undefined?{color:hex(tint)}:{}), finish, pattern: pattern ?? cladding ?? "plain", ...(joint!==undefined?{joint:hex(joint)}:{}), x: m(x ?? 0), y: m(y ?? 0), turn: turn ?? 0, scale: scale ?? 100,
       })) } : {}),
       ...(c.openings ? { openings: c.openings.map((o) => ({ wall: o.wall, offset: m(o.offset), w: m(o.width), h: m(o.height), sill: m(o.sill) })) } : {}), ...(c.loft ? { upperFloor: true } : {}), ...Object.fromEntries((["steps", "base", "blend"] as const).flatMap((k) => (c[k] ? [[k, m(c[k]!)]] : []))) }) };
@@ -249,7 +250,7 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
   else if (has("x") || has("z")) b = shifted(b, Math.round(to.x - p.x), Math.round(to.z - p.z));
   const put = (k: keyof Block, v: unknown) => { if (v === undefined) delete b[k]; else Object.assign(b, { [k]: v }); };
   const some = (k: string, field: keyof Block, none: unknown, v = set[k]) => { if (has(k)) put(field, v === none ? undefined : v); };
-  some("finish", "finish", null); some("cladding", "cladding", "none"); some("style", "profile", "none"); some("door", "door", null); some("windows", "windows", false); some("trim", "trim", false); some("pitch", "roofPitch", null);
+  some("finish", "finish", null); some("cladding", "cladding", "none"); if (has("cladding")) delete b.look; some("style", "profile", "none"); some("door", "door", null); some("windows", "windows", false); some("trim", "trim", false); some("pitch", "roofPitch", null);
   if (has("color")) put("tint", set.color === "none" ? undefined : paintOf(set.color));
   for (const k of ["steps", "base", "blend"] as const) if (has(k)) put(k, mm(set[k]) || undefined);
   if (has("gone")) put("gone", (set.gone as unknown[]).length ? set.gone : undefined);
@@ -344,9 +345,11 @@ export class Draft {
     const next = block("floor", old, rest, 0), p = middle(old), s = studio();
     const dx = rest.x === undefined ? 0 : Math.round(mm(rest.x) - p.x), dz = rest.z === undefined ? 0 : Math.round(mm(rest.z) - p.z);
     s.blocks = olds.map((v) => {
-      const b: Block = { ...shifted(v as unknown as Block, dx, dz), y: next.y, h: next.h, finish: next.finish };
-      for (const k of ["tint", "cladding"] as const) if (next[k] === undefined) delete b[k]; else Object.assign(b, { [k]: next[k] });
-      if (next.look) b.look = next.look; else delete b.look;
+      const b: Block = { ...shifted(v as unknown as Block, dx, dz), y: next.y, h: next.h };
+      // Each section keeps its own surface, but for what was asked for.
+      if (rest.finish !== undefined) b.finish = next.finish;
+      for (const [asked, k] of [["color", "tint"], ["cladding", "cladding"]] as const) if (rest[asked] !== undefined) { if (next[k] === undefined) delete b[k]; else Object.assign(b, { [k]: next[k] }); }
+      if (rest.cladding !== undefined) delete b.look;
       return b;
     });
     if (turn !== undefined) rotate(s, names.indexOf(name), Math.round((turn as number) * 100));

@@ -1,3 +1,4 @@
+import { named } from "./voxel/skins.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {gripsFor,transformTools} from "./transform-handles.js";
 import {gripsNow,toolNames} from "./transform-toolbar.js";
@@ -693,7 +694,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({
     id:"fg-cladding",hidden:noBlock,
-    label:()=>"Surface · "+(b.selectedBlock?.cladding ?? "Inherit"),
+    label:()=>"Surface · "+(b.selectedBlock?.look ? named(b.selectedBlock.look.pattern) : b.selectedBlock?.cladding ?? "Inherit"),
     act:()=>change(s=>{
       const next=cycle(["boards","stone","panels",undefined] as const,s.blocks[b.pick!.index].cladding);
       each(s,b.pick!.index,p=>{delete p.look;if(next)p.cladding=next;else delete p.cladding;});
