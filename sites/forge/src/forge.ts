@@ -286,7 +286,7 @@ export class Forge {
   declare chrUpdate?: (dt: number) => void;
   /** The Studio branch says that its own tools are on the screen: the world's sheet then stays shut in Studio. */
   studioShell=false;
-  /** The particle editor (particle-tool.ts), and what opens it, on one effect if that is given. Only in a build with --particles. */
+  /** The particle editor (particle-tool.ts), and what opens it, on one effect if that is given. Not in a build with --no-particles. */
   particles?: import("./particle-tool.js").ParticleTool;
   openParticles?:(effect?:import("./effect-editor.js").Key)=>void;
   /** The full-size panel over the view, if one is open (full-panel.ts). */

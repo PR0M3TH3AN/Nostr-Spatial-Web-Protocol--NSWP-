@@ -5,7 +5,13 @@
 - **A room never stands black while its light is on the way.** On a slow or busy device, the light that fills a room could come too late and was then left out for the whole visit. Now it comes on whenever it is ready, and one that gets lost is asked for again. Until then the room has plain light.
 - **Test this map sends its results again.** With them, and with those of the other speed tests and sculpting, goes one word: whether every setting was as the test wants it. The line beside the tests says so, and the same **Share test results** switch turns it off.
 - **In a headset, the menu stays on your arm.** What the Forge opens while no arm is up waits at your wrist, and a line says so. Entering VR, the menu has its words from the first picture and is never a blank white card.
-- **A particle editor, still switched off.** The Forge now opens, draws and keeps worlds with effects of their own (world format 48). The large panel to make them comes with a later release: the effect plays on the left, and everything it is made of stands on the right. Older worlds and their fires look and save as they did.
+- **Make your own particle effects.** Press **Particles**. The effect plays on the left, or at the top on a phone, and everything it is made of stands beside it: its look, colors, size, how much there is of it, how it moves, its light and its sound.
+  - Start from Fire, Candle, Snow, Rain or another ready-made one, or from an empty one. A ready-made effect stays as it was: your first change makes a copy that is yours.
+  - An effect can have up to six layers, such as flames, embers and smoke. A meter says how heavy it is for a headset.
+  - Place it with a press, or paint a patch of it. **Edit** on a placed one opens it again. In a headset the same settings are at your wrist.
+  - Your effects are saved in the world you made them in, and an agent that builds with you can make them, too. Older worlds and their fires look and save as they did.
+  - When you build with others, everybody's page has to know such effects. If one doesn't, the Forge says so, keeps yours and puts it in once they have reloaded.
+- **On a phone, notes no longer lie over buttons.** With a large panel open they stand above its buttons, one at a time. The one about a world that is only in this browser waits until you have closed the panel.
 - **Particles is always in sight.** It stands at the foot of the tools, above Settings, also when the Scene group is folded.
 - **Moving on foot at a desk is quicker and does more.** You walk faster, and **Shift** sprints. **Alt** walks slowly. Jumps are higher, and you can jump while you build, too.
   - **Ctrl** or **C** crouches, low enough for a passage a meter high, and you stay down until there is room to stand. **C** is the safe one: Ctrl with W closes the tab unless you are in full screen. The Forge says so once, the first time you crouch with Ctrl.

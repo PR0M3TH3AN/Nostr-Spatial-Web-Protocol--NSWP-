@@ -1,5 +1,7 @@
-// Two real browsers editing one world, one of them on a page from before this one: water high up waits, in plain words, and isn't lost.
-//   node --import tsx trials/forge-coop-reload.mjs <a folder with an older Forge's sites/forge/dist> [pictures folder]
+// Two real browsers editing one world, one of them on a page from before this one: water high up and effects of one's own wait, in plain words,
+// and nothing of anybody's is lost.
+//   node --import tsx trials/forge-coop-reload.mjs <a folder with an older Forge's sites/forge/dist> [pictures folder] [water] [effects]
+// The older one is release 65 or before for the water (it reads neither 49 nor 48), and release 70 or before for the effects.
 // Sealed: the discovery relay is a stand-in inside this file, the two pages talk over local WebRTC, and every other host is refused.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
@@ -7,15 +9,15 @@ import { pressTool } from "./forge-tools.mjs";
 import { ROOT, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${ROOT}/node_modules/playwright-core/index.mjs`);
 const recipes = await import("../sites/forge/src/voxel/recipe.ts"), { studio } = await import("../sites/forge/src/voxel/studio.ts");
-setTimeout(() => { console.error("forge-coop-reload: over six minutes"); process.exit(2); }, 360000).unref();
-const WORLD = "https://forge.localhost", NOW = join(ROOT, "sites/forge/dist"), OLDER = resolve(process.argv[2] ?? ""), SHOTS = process.argv[3];
+setTimeout(() => { console.error("forge-coop-reload: over nine minutes"); process.exit(2); }, 540000).unref();
+const WORLD = "https://forge.localhost", NOW = join(ROOT, "sites/forge/dist"), OLDER = resolve(process.argv[2] ?? ""), SHOTS = process.argv[3], PARTS = process.argv.length > 4 ? process.argv.slice(4) : ["water", "effects"];
 for (const d of [NOW, OLDER]) if (!existsSync(join(d, "app.js"))) throw Error("No Forge build in " + d);
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
 const T = 160000, mountain = recipes.recipeText(recipes.normalize({ seed: 4, boundsMm: [-T, -128000, -T, T, 384000, T], terrain: { baseMm: 60000, heightMm: 0 }, studio: studio(),
   edits: [{ id: 1, op: "add", radiusMm: 64000, pointsMm: [[120000, 60000, 120000]], profile: { curve: "linear", core: 0, height: 9000, noise: 0, scale: 8000, pitchMm: 1000 } }] }));
 const LINE = "Everyone here needs to reload first. What you drew is kept, and goes in after that.";
-let bad = 0;
+let bad = 0, shared = "";
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 400)); if (!ok) bad++; };
 const until = async (f, ms = 25000) => { for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 200))) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
 
@@ -42,6 +44,7 @@ async function person(name, dist, url = "/?recipe=/mountain.json") {
     const at = new URL(route.request().url());
     if (["data:", "blob:"].includes(at.protocol)) return route.continue();
     if (at.origin !== WORLD) return route.abort();
+    if (at.pathname === "/shared.json") return fulfill(route, { status: 200, contentType: "application/json", body: shared });
     if (at.pathname === "/mountain.json") return fulfill(route, { status: 200, contentType: "application/json", body: mountain });
     const on = normalize(join(v.dist, at.pathname.endsWith("/") ? at.pathname + "index.html" : at.pathname));
     if (!on.startsWith(v.dist) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
@@ -84,6 +87,7 @@ async function ask(host, builder, link) {
 }
 const same = (a, b) => until(async () => { const x = await a.state(), y = await b.state(); return x.ready && y.ready && x.root === y.root; });
 try {
+  if (PARTS.includes("water")) {
   // 1. The host is on this Forge, the builder on the older one.
   const a = await person("Host", NOW), b = await person("Builder", OLDER), start = (await a.state()).root;
   check("both hold the same world", start === (await b.state()).root);
@@ -128,7 +132,46 @@ try {
   const goOn = d.page.getByRole("button", { name: /^Go on with/ }).first();
   check("after closing the page, the Forge offers that world again", await until(() => goOn.isVisible())); await goOn.click();
   check("and the pond that waited is in it", await until(async () => (await d.marks()).length === 1), [await d.marks(), await d.format(), (await d.state()).strokes]); await d.pic("4-after-closing");
-  check("no page errors", ![a, b, c, d, late].some((v) => v.errors.length), [a, b, c, d, late].flatMap((v) => v.errors));
+  check("water: no page errors", ![a, b, c, d, late].some((v) => v.errors.length), [a, b, c, d, late].flatMap((v) => v.errors));
+  await c.ctx.close(); await d.ctx.close();
+  }
+  if (PARTS.includes("effects")) {
+
+  // 4. An effect of one's own (format 48), with somebody on a page that reads 49 and not 48.
+  const e = await person("Effect maker", NOW), g = await person("Older friend", OLDER), own = (v) => v.ev(() => window.__forge.recipe().studio?.paint?.effects?.own?.map((o) => o.name) ?? []);
+  const invite = await together(e, g); await until(async () => /Revision 0/.test((await g.state()).team));
+  await pressTool(e.page.getByLabel("Forge workspace"), "Particles");
+  const panel = e.page.locator('aside[aria-label="Particle editor"]');
+  await panel.getByRole("button", { name: "Candle", exact: true }).click({ timeout: 8000 });
+  await panel.getByLabel("First color as a number").first().fill("#40ff70"); await e.page.keyboard.press("Enter");
+  check("whoever makes an effect is told that everyone needs to reload", await e.says(LINE)); await e.pic("5-effect-waits");
+  await e.page.waitForTimeout(4000);
+  check("the older page's person sees none of it, and no error", !(await own(g)).length && !(await own(e)).length && !g.errors.length && /Revision 0/.test((await g.state()).team), [await own(g), await own(e), g.errors, (await g.state()).team]); await g.pic("6-older-friend");
+  await e.act("fg-tab-team"); await until(async () => !(await panel.isVisible()));
+  await g.hill(820, 470);
+  check("their hill goes to both", await until(async () => (await e.state()).strokes === 2 && (await g.state()).strokes === 2) && await same(e, g), [(await e.state()).strokes, (await g.state()).strokes]);
+  await g.team(); await g.act("team-leave"); await until(async () => !/Co-op ·/.test((await g.state()).team));
+  check("the effect goes in once they have left", await until(async () => (await own(e)).length === 1) && await e.format() === 48, [await own(e), await e.format()]);
+  check("and their hill is in both worlds", (await e.state()).strokes === 2 && (await g.state()).strokes === 2, [(await e.state()).strokes, (await g.state()).strokes]);
+  await g.team(); await e.team(); await g.act("team-connect", invite); await until(() => e.has("team-allow-0")); await e.act("team-allow-0");
+  check("coming back on the older page, they aren't let in, in plain words", await until(() => e.ev(() => /needs to reload first\./.test(JSON.stringify(window.__nswpTest.controls.view().sections)))) && !(await own(g)).length);
+  console.log("      the older page says then: " + (await g.state()).team);
+  // The same page opens the world by its address.
+  const saved = await e.ev(() => JSON.stringify(window.__forge.recipe())); shared = saved;
+  const look = await g.ctx.newPage(); await look.goto(WORLD + "/?recipe=/shared.json", { timeout: 120000 });
+  const words = look.getByText(/newer Forge/).first();
+  check("the world by its address: the older page says why it can't open it", await until(() => words.isVisible(), 40000), await words.textContent({ timeout: 2000 }).catch(() => (null)));
+  if (SHOTS) await look.screenshot({ path: join(SHOTS, "coop-7-older-opens.png") });
+  await look.close();
+  // The reload that brings the newer page.
+  await g.page.close({ runBeforeUnload: true }); await until(() => g.page.isClosed()); g.dist = NOW; await g.open("/");
+  const theirs = g.page.getByRole("button", { name: /^Go on with/ }).first();
+  check("after the reload, the Forge offers their own world", await until(() => theirs.isVisible())); await theirs.click();
+  check("with their hill in it", await until(async () => (await g.state())?.ready && (await g.state()).strokes === 2), (await g.state()).strokes);
+  await g.page.close(); await g.open("/?recipe=/shared.json");
+  check("and opens the one with the effect", (await own(g)).length === 1 && (await g.state()).strokes === 2, [await own(g), (await g.state()).strokes]);
+  check("effects: no page errors", ![e, g].some((v) => v.errors.length), [e, g].flatMap((v) => v.errors));
+  }
 } catch (e) { check("the trial ran to its end", false, String(e).slice(0, 400)); }
 await browser.close();
 console.log("bad", bad);
