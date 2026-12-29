@@ -101,7 +101,8 @@ try {
     await through("crouched", "lights");
     await page.keyboard.up("KeyC"); await wait(500);
   }
-  await stand(13.5, 10, 0, null);
+  // Open ground, clear of the trees that stand here already.
+  await stand(13.5, 16, 0, null);
   await through("plant", "plants");
   assert.deepEqual(errors, []);
   assert.deepEqual(result.moved, [], "the view or the person moved");
