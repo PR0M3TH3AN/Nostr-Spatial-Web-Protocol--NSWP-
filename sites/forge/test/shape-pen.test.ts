@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from "vitest";
 import { Group, MeshBasicMaterial, Scene, Vector3 } from "three";
 import { Blockout } from "../src/blockout.js";
 import { faceCuts, roundShapes } from "../src/new-kinds.js";
+import { finishCut } from "../src/room-material.js";
 import { layout, studio } from "../src/voxel/studio.js";
 import type { FaceCut, OutlineCut, RoundCut } from "../src/voxel/face-cuts.js";
 import type { Mode } from "../src/face-pen.js";
@@ -37,7 +38,13 @@ it("one drag over the wall is a real arch, right through it", () => {
   expect(pen.selected?.index).toBe(0);
   expect(pen.mode).toBe("Arch");
   expect(pen.dots.visible).toBe(true);
-  expect(b.dimensions).toBe("2.5 × 2.6 m · -0.2 m through");
+  expect(b.dimensions).toBe("2.5 × 2.6 m, goes through a 0.2 m wall");
+  const state = structuredClone(b.state);
+  pen.put(state, { ...cut<RoundCut>(), depth: -100 }); b.apply(layout(state)); b.highlight();
+  expect(b.dimensions).toBe("2.5 × 2.6 m, 0.1 m deep");
+  const next = structuredClone(b.state);
+  pen.put(next, { ...cut<RoundCut>(), depth: 250 }); b.apply(layout(next)); b.highlight();
+  expect(b.dimensions).toBe("2.5 × 2.6 m, 0.25 m out");
 });
 it("a second one needs no second press on the tool, and both can be told apart", () => {
   const { pen, go, cut } = wall("Arch");
@@ -205,4 +212,19 @@ it("with the switch closed there are no dots and an outline goes in steps", () =
   expect(pen.selected?.index).toBe(0);
   expect(pen.dots.visible).toBe(false);
   expect(pen.meant).toBeUndefined();
+});
+
+it("a shape shows its own material in a room without any other, and stays chosen as it gets one", () => {
+  const { b, pen, go, cut } = wall("Arch");
+  go([2500, 90], [4000, 1500], [5000, 2600]);
+  const drawn = () => (b as unknown as { skins: { on: boolean } }).skins.on;
+  expect(drawn()).toBe(false);
+  for (const [finish, tint] of [["cobble", 0xa45c46], ["orange", 0x334455]] as const) {
+    const next = structuredClone(b.state);
+    pen.put(next, finishCut(next.blocks[0]!, cut(), "sides", { finish, tint, pattern: "stone" }));
+    b.apply(layout(next)); b.highlight();
+    expect(cut().skins).toHaveLength(1);
+    expect(drawn()).toBe(true);
+    expect(pen.selected?.index).toBe(0);
+  }
 });

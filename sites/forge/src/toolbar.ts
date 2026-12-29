@@ -900,7 +900,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
     // A model in hand turns first.
     const turnsHeld = !!f.modelInHand?.held && !wide.matches;
-    turn.hidden = !turnsHeld && b.selectedBlock?.type !== "room";
+    turn.hidden = !turnsHeld && (b.building ? !b.doorChosen : b.selectedBlock?.type !== "room");
     turn.title = turnsHeld ? "Turn the model in hand" : "Rotate the selected room’s doorway";
     label(turn, turnsHeld ? "Turn" : "Turn door");
     const turnShape = turnsHeld ? toolPaths.Rotate : toolPaths.Turn, turnPath = turn.querySelector("path")!;

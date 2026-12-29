@@ -48,7 +48,7 @@ import type { Land } from "./coast.js";
 import {CoatingShader,layerGLSL,ownPattern} from "./coating-shader.js";
 import { without } from "./light-programs.js";
 import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
-import { settle, skinOf } from "./voxel/skins.js";
+import { hasOwnSkins, settle, skinOf } from "./voxel/skins.js";
 import { baseColor } from "./appearance-tools.js";
 import { weathered,weatherTile } from "./weathering.js";
 import type { Pigments } from "./weathering.js";
@@ -62,7 +62,7 @@ import { surfaceTile, surfaceKind } from "./finishes.js";
 import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
 import { corners } from "./voxel/face-edit.js";
-import { chosenCut, entrance as entranceSize, hosts, type Host } from "./voxel/openings.js";
+import { chosenCut, entrance as entranceSize, front, hosts, type Host } from "./voxel/openings.js";
 import { nearest } from "./voxel/sketch.js";
 import { distance, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { boxOfPath, endNear, isPath, layPath, likePath, noRoom, PathPen, pathLine, piecesOf, put, refit, relay, type Rules } from "./voxel/long-path.js";
@@ -1469,7 +1469,7 @@ export class Blockout {
     const finishKind=staged?new THREE.InstancedBufferAttribute(new Uint8Array(capacity),1):this.finishKind;
     const colliders:typeof this.colliders=[],ranges:typeof this.ranges=[],trim:typeof this.trim=[];
     const shells:typeof this.shells=new Map(),doors:typeof this.doors=[];
-    const rows=s.blocks.some(b=>b.skins||b.look)?new SkinRows(s.paint):undefined,faces:number[]=[],panels:typeof this.panels=[];
+    const rows=s.blocks.some(hasOwnSkins)?new SkinRows(s.paint):undefined,faces:number[]=[],panels:typeof this.panels=[];
     const six=[0,0,0,0,0,0];
     if(!staged){this.sketches.reset();this.sketches.rows=rows;this.sketches.laid=s.blocks.some(curved);}
     const ports = sockets(s.blocks, s.joints);
@@ -1506,7 +1506,7 @@ export class Blockout {
         if (b.profile && sole) color.multiplyScalar(0.72);
         return kind;
       };
-      const dressed=rows&&(b.skins||b.look)?new RoomSkins(outer,rows):undefined;
+      const dressed=rows&&hasOwnSkins(b)?new RoomSkins(outer,rows):undefined;
       for (const piece of shownParts(s.blocks, index, pieces, MAX_PARTS)) {
         if(!isBox(piece)){shapes.push(piece);bounds.union(boxOf(piece.shape.box));continue;}
         const box = boxOf(piece);
@@ -2893,6 +2893,12 @@ export class Blockout {
       if(d<best&&!b.gone?.includes(all[i])){best=d;found=all[i];}
     });
     return found;
+  }
+  /** The door of the chosen room is what a press takes now: nothing is being drawn, and no other wall was chosen. */
+  get doorChosen(){
+    const t=this.wallTarget,b=this.selectedBlock;
+    return b?.type==="room"&&this.tool==="select"&&!this.penFace.mode&&!this.penFace.selected&&!this.fitOpening&&(!t||t.index!==this.pick?.index||
+      t.wall===front(b)&&!chosenCut(b.openings?.filter(o=>o.wall===t.wall),t.cut));
   }
   /** One wall was chosen by pointing at it, or the room again: what a press on Delete would take now. */
   get chosenWords(){

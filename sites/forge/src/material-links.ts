@@ -1,6 +1,7 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { Finishes, Slot } from "./environment.js";
 import { isPath, piecesOf } from "./voxel/frame.js";
+import { ownSkins } from "./voxel/skins.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
 // One way into the shared material editor from everything that carries a
@@ -22,7 +23,7 @@ function things(blocks: Block[]) {
   });
 }
 /** Whether a change of the shared material shows on this piece. One with its own surface and color keeps both. */
-const takes = (b: Block, slot: Slot) => (b.finish === slot && !((b.cladding || b.look) && b.tint !== undefined)) || !!b.skins?.some((k) => k.finish === slot);
+const takes = (b: Block, slot: Slot) => (b.finish === slot && !((b.cladding || b.look) && b.tint !== undefined)) || ownSkins(b).some((k) => k.finish === slot);
 type Sharing = Pick<Studio, "blocks" | "surface">;
 /** How many pieces a change of a shared material shows on, and whether the ground has it too. */
 export const sharedBy = (s: Sharing, slot: Slot) => ({ pieces: things(s.blocks).filter((b) => takes(b, slot)).length, ground: s.surface === slot });
@@ -58,7 +59,7 @@ export function materialUsers(s: Studio, slot: Slot) {
     const n = s.marks?.filter((m) => m.kind === "pond" || m.kind === "river").length ?? 0;
     if (n || s.sea !== undefined) parts.push(s.sea !== undefined ? "the water level" : plural(n, "water stroke"));
   }
-  const faces = s.blocks.reduce((n, b) => n + (b.skins?.filter((k) => k.finish === slot).length ?? 0), 0);
+  const faces = s.blocks.reduce((n, b) => n + ownSkins(b).filter((k) => k.finish === slot).length, 0);
   if (faces) parts.push(plural(faces, "single wall face"));
   if (!parts.length) return "Not used in this world yet.";
   return "Used by " + parts.join(", ") + ". Changes apply to all of them.";

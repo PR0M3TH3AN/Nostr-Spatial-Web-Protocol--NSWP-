@@ -3,7 +3,7 @@ import { baseColor } from "./appearance-tools.js";
 import { original, type Paint } from "./catalog.js";
 import type { BoxPart } from "./voxel/architecture.js";
 import type { Host } from "./voxel/openings.js";
-import { patterns, skinOf, wallSlots, type Skin } from "./voxel/skins.js";
+import { ownSkins, patterns, skinOf, wallSlots, type Skin } from "./voxel/skins.js";
 import { Rows } from "./voxel/skin-rows.js";
 import type { Block, Studio } from "./voxel/studio.js";
 export { RoomSkins } from "./voxel/skin-rows.js";
@@ -93,7 +93,7 @@ export class SkinRows extends Rows {
 
 /** What one block's colors depend on beyond its own list. Empty for a world without such a wall, so its key stays as it was. */
 export function skinColors(s: Studio) {
-  const used = new Set(s.blocks.flatMap((b) => b.skins?.map((k) => k.finish) ?? []));
+  const used = new Set(s.blocks.flatMap((b) => ownSkins(b).map((k) => k.finish)));
   return [...used].map((slot) => baseColor(s.paint ?? original, slot));
 }
 

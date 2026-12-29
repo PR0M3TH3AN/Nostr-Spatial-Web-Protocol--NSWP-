@@ -336,7 +336,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     id: "fg-turn",
     label: () => "Turn door · " + (b.selectedBlock?.sketch ? "edge "+(b.selectedBlock.sketch.entrance!+1) : b.selectedBlock?.door ?? "+Z"),
     hidden: () => b.selectedBlock?.type !== "room",
-    act: () => change(s => {
+    act: async () => {
+      const chosen = b.building && !!target() && b.doorChosen;
+      await change(s => {
       const p = s.blocks[b.pick!.index];
       if (p.sketch) {
         const pts=knots(p);
@@ -353,7 +355,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       if (p.steps) throw Error("Remove the stairs before turning the entrance.");
       // Past the walls that are too short for its door.
       do p.door = cycle([...faces], p.door ?? "+Z"); while (!doorFits(p,p.door));
-    }),
+      });
+      // The door stays chosen on its new wall, for the next press.
+      if (chosen && target() && b.selectedBlock) { b.wallTarget = { ...target()!, wall: front(b.selectedBlock), cut: -1 }; b.highlight(); c.add(); }
+    },
   });
   // Only offer shared walls that are actually present. Cache by immutable
   // studio revision and selection, so the wrist does no per-frame scans.
@@ -499,7 +504,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       if(room())focusWall(w);
     }});
   const skinAdd=b.coatings.fine?.coats.controls(b,add,environment.slider,wallHidden,()=>c.add(),s=>f.refuse(s));
-  const hasSurface=skinTools(f,{add:skinAdd??add,change,environment,wall,named:namedWall,hidden:wallHidden,refresh:()=>c.add()});
+  const hasSurface=skinTools(f,{add:skinAdd??add,change,environment,wall,named:namedWall,hidden:wallHidden,refresh:()=>c.add(),say:words=>c.say(words)});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
   const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
   environment.slider("fg-room-wall-depth","New room depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);

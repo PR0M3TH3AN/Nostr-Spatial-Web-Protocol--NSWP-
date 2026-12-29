@@ -111,6 +111,9 @@ export function readSkins(b: Block): Skin[] | undefined {
   return out.filter(Boolean);
 }
 
+/** Every material of its own in a piece: on its walls, and on the shapes in them. */
+export const ownSkins = (b: Block) => [...(b.skins ?? []), ...(b.cuts?.flatMap((c) => c.skins ?? []) ?? [])];
+export const hasOwnSkins = (b: Block) => !!b.look || !!b.skins || !!b.cuts?.some((c) => c.skins);
 export const skinOf = (b: Block, on: Host | Flat, side?: Side) => b.skins?.find((k) => k.on === on && k.side === (isFlat(on) ? undefined : side));
 
 type Vec3 = [number, number, number];

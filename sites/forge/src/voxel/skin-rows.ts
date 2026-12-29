@@ -1,5 +1,5 @@
 import { walls, type Host } from "./openings.js";
-import { basis, isFlat, onFace, patternAt, pieceBasis, skinOf, worldBasis, type Basis, type Flat, type Side, type Skin } from "./skins.js";
+import { basis, hasOwnSkins, isFlat, onFace, ownSkins, patternAt, pieceBasis, skinOf, worldBasis, type Basis, type Flat, type Side, type Skin } from "./skins.js";
 import { toPlan } from "./frame.js";
 import { architecture, isBox, type BoxPart, type ShapePart } from "./architecture.js";
 import { frontOf } from "./face-cuts.js";
@@ -252,8 +252,8 @@ export function askRows(b: Block, rows: Rows) {
 }
 /** Refuses a world whose patterns wouldn't fit the table, before it or a change to it is taken. One without a pattern of its own isn't counted. */
 export function checkRows(blocks: readonly Block[]) {
-  if (!blocks.some((b) => b.look || b.skins?.some((k) => k.pattern))) return;
+  if (!blocks.some((b) => b.look || ownSkins(b).some((k) => k.pattern))) return;
   if (blocks.reduce((n, b) => n + rowsAtMost(b), 1) <= MOST_ROWS) return;
   const rows = new Rows(MOST_ROWS);
-  for (const b of blocks) if (b.look || b.skins) askRows(b, rows);
+  for (const b of blocks) if (hasOwnSkins(b)) askRows(b, rows);
 }

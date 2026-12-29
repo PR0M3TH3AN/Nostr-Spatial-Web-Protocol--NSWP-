@@ -285,6 +285,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const field = nameField(), typed = field && field.value !== field.defaultValue ? field.value : undefined;
     host.toggleAttribute("data-layout", !composing && f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
     kitColours(host, f.panel === "comments", c.theme);
+    heading.style.textTransform = "";
     heading.textContent =
       f.panel === "comments" && f.pen.reviews.open ? "Private reviews" :
       f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;

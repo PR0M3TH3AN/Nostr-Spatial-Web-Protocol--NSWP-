@@ -42,9 +42,10 @@ export type SkinTools = {
   named?: () => Host | undefined;
   hidden: () => boolean;
   refresh: () => void;
+  say?: (words: string) => void;
 };
 
-export function skinTools(f: Forge, { add, change, environment, wall, named: namedWall, hidden: noRoom, refresh }: SkinTools) {
+export function skinTools(f: Forge, { add, change, environment, wall, named: namedWall, hidden: noRoom, refresh, say }: SkinTools) {
   const b = f.blockout;
   const room = () => b.selectedBlock ?? nobody;
   let current: Block | undefined, walls: Host[] = [];
@@ -157,7 +158,10 @@ export function skinTools(f: Forge, { add, change, environment, wall, named: nam
   });
   /** A drawn shape that something else is done to first goes right through. */
   const deep=(cut?:FaceCut)=>cut&&!pen.selected?{...cut,depth:pen.depthOf("through")}:cut;
-  add({id:"fg-skin-draw-real",label:"Make it a real arch",hidden:()=>noShapes()||!pen.meant,act:()=>put(deep(pen.meant))});
+  add({id:"fg-skin-draw-real",label:"Make it a real arch",hidden:()=>noShapes()||!pen.meant,act:async()=>{
+    await put(deep(pen.meant));
+    if(!pen.meant)say?.("Now it's a real arch.");
+  }});
   for(const top of ["round","pointed","flat"] as const)add({
     id:"fg-skin-draw-top-"+top,label:{round:"Round",pointed:"Pointed",flat:"Flat"}[top],hidden:()=>noShapes()||!pen.crown,
     on:()=>pen.crown===top,act:()=>put(deep(pen.topped(top))),

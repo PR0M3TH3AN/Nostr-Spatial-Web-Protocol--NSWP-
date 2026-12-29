@@ -202,8 +202,9 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     }
     /** One column: what to draw, what to do with it, and once one is chosen its top and its material. */
     function shapePage() {
-      heading.textContent=b.penFace.selected?"Shape · "+b.penFace.size:"Draw & pull";
       const guide=document.createElement("section"),tip=document.createElement("p"),chosen=!!b.penFace.selected;
+      heading.textContent=chosen?"Shape · "+b.penFace.size.split(",")[0]:"Draw & pull";
+      heading.style.textTransform=chosen?"none":"";
       tip.style.margin="6px 0";
       const rows=[...main.querySelectorAll<HTMLElement>(".slider-row")];
       const slider=(id:string)=>{const el=rows.find(r=>r.querySelector('[data-id="'+id+'"]'));if(el)guide.append(el);};

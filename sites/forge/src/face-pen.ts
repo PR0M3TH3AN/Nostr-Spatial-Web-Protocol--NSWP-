@@ -76,6 +76,8 @@ export class FacePen {
   private pending?:{room:number;index:number;cut:FaceCut;mode?:Mode};
   /** A drawn shape that waits for its depth. */
   get drawn():FaceCut|undefined{return !this.selection&&!this.drag&&!this.corners.length&&this.face?this.shape:undefined;}
+  /** A shape that is chosen, waits for its depth or isn't closed yet. */
+  get inHand(){return roundShapes.open&&(!!this.selection||!!this.drawn||!!this.corners.length);}
   /** An outline with corners, still open. */
   get unclosed(){return this.corners.length;}
   sync(b?:Block,room?:number){
@@ -172,8 +174,10 @@ export class FacePen {
     if(!face||s.blocks[face.index]?.type!=="room")throw Error("Choose the shape again.");
     const b=s.blocks[face.index];
     if(selection)changeCut(b,selection.index,cut);else putCut(b,cut);
-    readCuts(b);
-    this.pending={room:face.index,index:selection?.index??b.cuts!.length-1,cut,mode:this.kept};
+    // As it will be read again, so that it is known again.
+    b.cuts=readCuts(b)!;
+    const index=selection?.index??b.cuts.length-1;
+    this.pending={room:face.index,index,cut:b.cuts[index],mode:this.kept};
   }
   pull(){
     if(!this.selection||!this.face)return;
@@ -260,8 +264,8 @@ export class FacePen {
   get size(){
     if(!this.face||!this.shape)return "";
     const span=(k:number)=>{const a=this.points.map(p=>p[k]);return (Math.max(...a)-Math.min(...a))/1000;};
-    const {b,on}=this.face;
-    return span(0)+" × "+span(1)+" m"+(this.depth?" · "+this.depth/1000+" m"+(this.depth===-limits(b,on).thickness?" through":""):"");
+    const {b,on}=this.face,deep=Math.abs(this.depth)/1000+" m";
+    return span(0)+" × "+span(1)+" m"+(!this.depth?"":this.depth>0?", "+deep+" out":this.depth===-limits(b,on).thickness?", goes through a "+deep+" "+(flatFace(on)?on:"wall"):", "+deep+" deep");
   }
   cancel(){
     this.selection=this.pending=this.over=this.dot=this.cursor=undefined;this.initial=0;this.body.visible=this.dots.visible=false;

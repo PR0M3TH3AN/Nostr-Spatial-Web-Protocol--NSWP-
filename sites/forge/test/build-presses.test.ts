@@ -1,6 +1,8 @@
 import {afterEach,expect,it,vi} from "vitest";
 import {buildMode,chooseMode} from "../src/build-mode.js";
 import {fitThrough} from "../src/build-openings.js";
+import {useTool} from "../src/build-tools.js";
+import {faceCuts,roundShapes} from "../src/new-kinds.js";
 import {newRecipe,recipeText} from "../src/voxel/recipe.js";
 import {entrance} from "../src/voxel/openings.js";
 import {layout} from "../src/voxel/studio.js";
@@ -169,4 +171,47 @@ it("Wall, Room and Floor asked for in World open Build with that tool in hand, a
   await p.row("fg-build-room").act();
   expect(copy).toHaveBeenCalledOnce();
   expect(buildMode(f).name).toBe("World");
+});
+
+it("offers to turn the door only while the door is chosen, press after press",async()=>{
+  const p=await buildPage(),{f,b,settled}=p;
+  chooseMode(f,"Build");f.setMode("off","select");b.pick={index:0,light:false};b.highlight();
+  expect(b.doorChosen).toBe(true);
+  const door=()=>b.selectedBlock!.door??"+Z",was=door();
+  b.wallTarget={index:0,wall:was,cut:-1};b.highlight();
+  await p.row("fg-turn").act();await settled();
+  expect(door()).not.toBe(was);
+  expect(b.doorChosen).toBe(true);
+  b.wallTarget={index:0,wall:was,cut:-1};b.highlight();
+  expect(b.doorChosen).toBe(false);
+  // Nor while a window beside it in the same wall is chosen.
+  const s=structuredClone(b.state);s.blocks[0].openings=[{wall:door(),offset:-2000,width:800,sill:900,height:900}];
+  b.apply(layout(s));b.pick={index:0,light:false};b.wallTarget={index:0,wall:door(),cut:0};b.highlight();
+  expect(b.doorChosen).toBe(false);
+  b.wallTarget=undefined;b.penFace.arm("Rectangle");
+  expect(b.doorChosen).toBe(false);
+});
+
+it("asks how deep a drawn outline goes, and keeps it when its tool is pressed again",async()=>{
+  const cutsWere=faceCuts.open,roundWere=roundShapes.open;
+  faceCuts.open=roundShapes.open=true;
+  try{
+    const p=await buildPage(),{f,b,settled}=p;
+    p.look(eye,wall);
+    chooseMode(f,"Build");useTool(f,"Select",()=>{});b.pick={index:0,light:false};b.highlight();
+    useTool(f,"Draw & pull",()=>{});b.penFace.arm("Rectangle");
+    buildMode(f).request=undefined;
+    p.send("pointerdown",[5.8,5.2,3.4],"touch",1);p.send("pointermove",[5.8,5.6,4],"touch",1);p.send("pointermove",[5.8,6,4.6],"touch",1);p.send("pointerup",[5.8,6,4.6],"touch",1);
+    await settled();
+    expect(b.penFace.drawn).toBeDefined();
+    expect(buildMode(f).request).toBe("Draw & pull");
+    useTool(f,"Draw & pull",()=>{});
+    expect(b.penFace.drawn).toBeDefined();
+    await p.row("fg-skin-draw-way-through").act();await settled();
+    expect(b.state.blocks[0].cuts).toHaveLength(1);
+    useTool(f,"Draw & pull",()=>{});
+    expect(b.penFace.selected?.index).toBe(0);
+    useTool(f,"Select",()=>{});
+    expect(b.penFace.selected).toBeUndefined();
+  }finally{faceCuts.open=cutsWere;roundShapes.open=roundWere;}
 });

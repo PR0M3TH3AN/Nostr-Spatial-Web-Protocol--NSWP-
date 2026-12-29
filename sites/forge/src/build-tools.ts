@@ -53,6 +53,8 @@ export function toolOn(f:Forge,name:ToolName){
 export function useTool(f:Forge,name:ToolName,native:(name:ArmTool)=>void){
   if(f.busyDrawing||f.transitioning||f.playing)return;
   const s=buildMode(f),b=f.blockout;
+  // The tool of a shape in hand opens its page, and the shape stays.
+  if(name==="Draw & pull"&&b.penFace?.inHand){f.panel="build";return s.show(name);}
   // Looking for something changes no tool, and a finish goes on the face that is chosen.
   if(libraryEnabled&&name==="Library")return native("Library");
   b.handles.clip=undefined;b.handles.focus="Object";

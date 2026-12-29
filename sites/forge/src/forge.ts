@@ -2858,6 +2858,7 @@ export class Forge {
         else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
           if(this.library?.painting && await this.library.applyToRoom())return;
           this.offerArch();
+          this.askDepth();
           if(this.inXR && this.blockout.penFace.hint)this.kit.controls.say(this.blockout.dimensions+" · "+this.blockout.penFace.hint.replace(" · Esc cancels",""));
           this.kit.controls.add();
         }
@@ -6397,8 +6398,12 @@ export class Forge {
     this.offered.add(key);
     this.kit.controls.say("That looks like an arch. Press “Make it a real arch” for a smooth one.");
   }
+  /** In, Through and Out stand on a page that a phone and a headset don't show by themselves. */
+  private askDepth(){
+    if(buildEnabled&&roundShapes.open&&this.blockout.building&&this.blockout.penFace.drawn)buildMode(this).show("Draw & pull");
+  }
   private closeOutline(){
-    try{this.blockout.penFace.close();this.offerArch();}catch(e){this.refuse((e as Error).message);}
+    try{this.blockout.penFace.close();this.offerArch();this.askDepth();}catch(e){this.refuse((e as Error).message);}
     this.kit.controls.add();
   }
   private readonly brushUp=new THREE.Vector3(0,1,0);

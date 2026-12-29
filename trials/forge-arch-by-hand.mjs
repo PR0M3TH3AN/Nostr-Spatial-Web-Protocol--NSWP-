@@ -1,6 +1,7 @@
 // A real arch drawn on a wall by hand, in one drag: the picture Arch, a press where one foot stands, and up to the other side.
 // Then its material, a walk through it, and an alley with an arch at each end.
-// After node --import tsx sites/forge/build.mjs --build-mode --library --shapes: node --import tsx trials/forge-arch-by-hand.mjs [desk|phone|headset]
+// After node --import tsx sites/forge/build.mjs --build-mode --library --shapes: node --import tsx trials/forge-arch-by-hand.mjs [desk|phone|headset] [more]
+// more: a circle, a slanted and a bent outline, an arch in steps made a real one with its own material, and the tops of a door and a window.
 // DIST selects the build. SHOTS selects the picture directory. No account or relay. The test harness only stands and looks.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -12,7 +13,7 @@ import { goTo, pressTool, roomPage } from "./forge-tools.mjs";
 import { normalize, recipeText } from "../sites/forge/src/voxel/recipe.ts";
 import { layout, studio } from "../sites/forge/src/voxel/studio.ts";
 
-const device = ["phone", "headset"].find((d) => process.argv.includes(d)) ?? "desk", phone = device === "phone", vr = device === "headset";
+const device = ["phone", "headset"].find((d) => process.argv.includes(d)) ?? "desk", phone = device === "phone", vr = device === "headset", more = process.argv.includes("more");
 const flat = { ...studio(), surface: "natural", azimuth: 20, atmosphere: { minutes: 840, clouds: 5, scale: 65, speed: 0, haze: 8, shadows: true } };
 const world = (block) => normalize({ seed: 17, terrain: { baseMm: 0, heightMm: 0 }, studio: layout({ ...flat, blocks: [{ type: "room", y: 100, thickness: 300, finish: "gray", ...block }] }) });
 const stone = (on) => ({ on, side: "in", finish: "cobble", cladding: "stone" });
@@ -20,6 +21,10 @@ const worlds = {
   "/wall.json": world({ x: -4500, z: -1500, w: 9000, d: 6000, h: 3000, door: "+Z" }),
   "/alley.json": world({ x: -1800, z: -6000, w: 3600, d: 12000, h: 4200, door: "+X", skins: ["-Z", "+Z", "-X", "+X"].map(stone) }),
 };
+// An arch as it came out while lines only went straight up and across, and a wall with the entrance and a window.
+const step = [[0, 0], [0, 1500], [250, 1500], [250, 1750], [500, 1750], [500, 2000], [750, 2000], [750, 2250], [1500, 2250], [1500, 2000], [1750, 2000], [1750, 1750], [2000, 1750], [2000, 1500], [2250, 1500], [2250, 0]];
+worlds["/steps.json"] = world({ x: -4500, z: -1500, w: 9000, d: 6000, h: 3000, door: "+Z", openings: [{ wall: "+Z", offset: -2100, width: 1400, sill: 900, height: 1400 }],
+  cuts: [{ on: "-Z", points: step.map(([x, y]) => [x + 3400, y]), depth: -300 }] });
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist"));
 mkdirSync(SHOTS, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
@@ -149,50 +154,93 @@ try {
     if (await line.waitFor({ timeout: 8000 }).then(() => true, () => false)) await line.waitFor({ state: "hidden", timeout: 30000 });
   };
 
-  await open("/wall.json");
-  await stand(phone ? 0 : -.4, phone ? 3.6 : 2.2, 0, 0);
-  await shot("0-the-wall");
-  await build();
-  await arch([.4, 1.7, -1.2]);
-  await drag([-1, .15, -1.2], [.9, 2.5, -1.2], "2-in-the-hand");
-  await shot("3-one-drag");
-  const made = await cuts();
-  console.log("one drag: " + JSON.stringify(made));
-  assert.equal(made.length, 1);
-  assert.equal(made[0].kind, "arch"); assert.equal(made[0].top, "round"); assert.equal(made[0].depth, -300);
-  if (!vr) { // One press takes it back. On a phone too, Undo stands in the bar without scrolling it.
-    if (phone) {
-      const undo = dock.locator("nav [data-tool=Undo]"), [bar, b] = await Promise.all([dock.locator("nav").boundingBox(), undo.boundingBox()]);
-      assert.ok(b && b.x >= bar.x && b.x + b.width <= bar.x + bar.width + 1, "Undo isn't in sight: " + JSON.stringify([bar, b]));
-      await undo.tap();
-    } else await page.keyboard.press("Control+z");
-    await settle();
-    assert.equal((await cuts()).length, 0);
-    await drag([-1, .15, -1.2], [.9, 2.5, -1.2]);
-    assert.deepEqual(await cuts(), made);
+  const shape = async (name) => { await tool("Draw & pull"); await press(name, "fg-skin-draw-" + name); if (phone) await shut(); };
+  /** Presses a row of the panel, wherever it stands in it, and leaves the wall free again on a phone. */
+  const row = async (id) => { const b = panel.locator('[data-id="' + id + '"]'); await b.scrollIntoViewIfNeeded(); await press("", id); };
+  const undo = async () => { if (phone) await dock.locator("nav [data-tool=Undo]").tap(); else await page.keyboard.press("Control+z"); await settle(); };
+  async function rest() {
+    const wall = -1.2, at = (x, y) => [x, y, wall];
+    await open("/wall.json"); await stand(0, phone ? 3.6 : 2.4, 0); await build();
+    await tool("Select"); await choose(at(.4, 1.7)); await shape("Circle"); await clear();
+    await drag(at(-.8, .7), at(.8, 2.3)); await shot("circle");
+    assert.equal((await cuts())[0]?.kind, "circle"); console.log("circle: " + JSON.stringify(await cuts()));
+    await undo(); assert.equal((await cuts()).length, 0);
+    await shape("Outline");
+    for (const p of [[-1, .4], [1, .4], [1, 1.5], [-1, 2.4]]) await choose(at(...p));
+    await shot("outline-open");
+    await choose(at(-1, .4)); await settle(); assert.ok(await panel.isVisible(), "it asks how deep");
+    await row("fg-skin-draw-way-through"); if (phone) await shut(); await shot("outline-slanted");
+    assert.equal((await cuts())[0]?.points?.length, 4); console.log("outline: " + JSON.stringify(await cuts()));
+    await drag(at(0, 1.95), at(.3, 2.45)); await shot("outline-bent");
+    assert.equal((await cuts())[0]?.bends?.length, 1); console.log("bent: " + JSON.stringify(await cuts()));
+
+    await open("/steps.json"); await stand(0, phone ? 3.6 : 2.4, 0); await build();
+    await tool("Draw & pull"); if (phone) await shut();
+    await clear(); await choose(at(0, 1)); await shot("steps");
+    if (phone) await tool("Draw & pull");
+    await row("fg-skin-draw-real"); await page.getByText("Now it's a real arch.").first().waitFor({ state: "attached" }); assert.equal((await cuts())[0].kind, "arch"); await shot("made-real");
+    await row("fg-skin-look-brick"); assert.ok((await cuts())[0].skins?.length); console.log("its own material: " + JSON.stringify(await cuts()));
+    if (phone) await shut();
+    await stand(-.9, .6, -25, 5); await shot("inner-material");
+    assert.equal(await page.locator("[data-tool=Turn]:visible").count(), 0);
+
+    await stand(-1, phone ? .2 : .6, 180); await tool("Doors & windows"); if (phone) await shut();
+    await choose([-1.05, 2.8, 4.2]); if (phone) await tool("Doors & windows");
+    await shot("door-page");
+    await row("fg-room-wall-door-top-round"); await row("fg-room-wall-existing-0"); await row("fg-room-wall-top-round");
+    if (phone) await shut();
+    await shot("door-and-window");
+    const has = await page.evaluate(() => { const b = window.__forge.theForge().blockout.state.blocks[0]; return { door: b.doorTop, window: b.openings[0].top }; });
+    assert.deepEqual(has, { door: "round", window: "round" });
+    if (phone) await tool("Doors & windows");
+    await row("fg-room-wall-top-circle"); if (phone) await shut(); await shot("round-window");
   }
-  await stand(-1.6, .3, -35, 10); await shot("4-the-inner-face");
-  await stand(-.05, .9, 0);
-  if (!vr) {
-    if (!phone) await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Explore", exact: true }).first()[phone ? "tap" : "click"](); await settle();
-    if (!phone) {
-      await stand(-.05, .9, 0);
-      const [from, to] = await walk(1500); console.log("walked from " + from.toFixed(2) + " to " + to.toFixed(2)); assert.ok(to < -2, "It didn't get through the arch");
-      await stand(-.05, -4.5, 180); await shot("5-from-outside");
+  if (more) await rest(); else {
+    await open("/wall.json");
+    await stand(phone ? 0 : -.4, phone ? 3.6 : 2.2, 0, 0);
+    await shot("0-the-wall");
+    await build();
+    await arch([.4, 1.7, -1.2]);
+    await drag([-1, .15, -1.2], [.9, 2.5, -1.2], "2-in-the-hand");
+    await shot("3-one-drag");
+    const made = await cuts();
+    console.log("one drag: " + JSON.stringify(made));
+    assert.equal(made.length, 1);
+    assert.equal(made[0].kind, "arch"); assert.equal(made[0].top, "round"); assert.equal(made[0].depth, -300);
+    if (!vr) { // One press takes it back. On a phone too, Undo stands in the bar without scrolling it.
+      if (phone) {
+        const undo = dock.locator("nav [data-tool=Undo]"), [bar, b] = await Promise.all([dock.locator("nav").boundingBox(), undo.boundingBox()]);
+        assert.ok(b && b.x >= bar.x && b.x + b.width <= bar.x + bar.width + 1, "Undo isn't in sight: " + JSON.stringify([bar, b]));
+        await undo.tap();
+      } else await page.keyboard.press("Control+z");
+      await settle();
+      assert.equal((await cuts()).length, 0);
+      await drag([-1, .15, -1.2], [.9, 2.5, -1.2]);
+      assert.deepEqual(await cuts(), made);
     }
+    await stand(-1.6, .3, -35, 10); await shot("4-the-inner-face");
+    await stand(-.05, .9, 0);
+    if (!vr) {
+      if (!phone) await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Explore", exact: true }).first()[phone ? "tap" : "click"](); await settle();
+      if (!phone) {
+        await stand(-.05, .9, 0);
+        const [from, to] = await walk(1500); console.log("walked from " + from.toFixed(2) + " to " + to.toFixed(2)); assert.ok(to < -2, "It didn't get through the arch");
+        await stand(-.05, -4.5, 180); await shot("5-from-outside");
+      }
+    }
+    await open("/alley.json");
+    await stand(0, phone ? 0 : -2.4, 0, 0);
+    await build();
+    await arch([phone ? 0 : 1.2, 3.2, -5.7]);
+    await drag([-1, .15, -5.7], [1, 3, -5.7]);
+    await stand(0, phone ? 0 : 2.4, 180, 0);
+    await drag([1, .15, 5.7], [-1, 3, 5.7]);
+    const two = await cuts();
+    console.log("the alley: " + JSON.stringify(two));
+    assert.deepEqual(two.map((c) => c.on + " " + c.kind), ["-Z arch", "+Z arch"]);
+    await stand(.7, 4.6, 8, 3); await shot("6-the-alley");
   }
-  await open("/alley.json");
-  await stand(0, phone ? 0 : -2.4, 0, 0);
-  await build();
-  await arch([phone ? 0 : 1.2, 3.2, -5.7]);
-  await drag([-1, .15, -5.7], [1, 3, -5.7]);
-  await stand(0, phone ? 0 : 2.4, 180, 0);
-  await drag([1, .15, 5.7], [-1, 3, 5.7]);
-  const two = await cuts();
-  console.log("the alley: " + JSON.stringify(two));
-  assert.deepEqual(two.map((c) => c.on + " " + c.kind), ["-Z arch", "+Z arch"]);
-  await stand(.7, 4.6, 8, 3); await shot("6-the-alley");
   assert.deepEqual(errors, []);
   console.log("forge-arch-by-hand " + device + " ok");
 } catch (e) {
