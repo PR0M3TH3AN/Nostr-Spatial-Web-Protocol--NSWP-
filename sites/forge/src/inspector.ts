@@ -1,5 +1,6 @@
 import { landscapeWriter } from "./landscape-writer.js";
 import { panelLayout } from "./panel-layout.js";
+import { notesAbove } from "./full-panel.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
 import { studioPanel, studioGroups, studioButton, studioStyle, studioJump } from "./studio-panel.js";
 import { buildPanel, buildStyle } from "./build-panel.js";
@@ -118,6 +119,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   const jump = studioJump(main,close);
   root.append(style, header, main, footer);
   document.body.append(host);
+  notesAbove(host, "top");
   // Reserve only the room occupied by live feedback. Keep messages readable
   // without covering the last row of plants or the material controls.
   const messages=document.querySelector("nswp-hud")?.shadowRoot?.querySelector(".says");
