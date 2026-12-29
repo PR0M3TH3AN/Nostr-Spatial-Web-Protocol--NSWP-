@@ -50,6 +50,14 @@ it("raised under somebody who stands: on top in the same picture", async () => {
   expect(f.groundOffset).toBeCloseTo(top(), 2);
 });
 
+it("raised over their eyes: up onto it, also in the same picture", async () => {
+  const seen = first(), twice = [stroke("add", 2000), stroke("add", 2000, 2)];
+  await lands(twice);
+  expect(seen[0]).toBeCloseTo(0, 1);
+  expect(seen[1]).toBeCloseTo(0, 6);
+  expect(f.respawns).toBe(1);
+});
+
 it("while they walk, whoever changed it", async () => {
   for (let i = 0; i < 5; i++) { at.x += 0.03; f.follow(at, 0.02); }
   await lands([stroke("add", 1200)]);

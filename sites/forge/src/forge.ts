@@ -3497,6 +3497,8 @@ export class Forge {
     this.inputBox.min.y=r.boundsMm[1]/1000;
     this.inputBox.max.y=r.boundsMm[4]/1000;
     this.displayed = { recipe: r, frame, work: prepared?.work, history, root, revision: this.displayed.revision + 1, saved, text };
+    // Before anything else may let a picture be drawn: the new ground is in the scene already.
+    if(kind!=="load")this.settleOnto(r);
     if(kind==="load")this.playedOn=undefined;
     // An opened world is where it came from. One that was changed on the way in is only here.
     this.unkept = !saved && (kind!=="load" || (save && !this.stream && (r.edits.length>0 || !!r.studio)));
@@ -3709,7 +3711,8 @@ export class Forge {
 
   /**
    * After an edit (a stroke ended, an undo, a redo): a visitor standing still is settled onto the ground as it is now
-   * under their feet, once, eased over SETTLE_S. One move for each edit, never the ground followed while they stand.
+   * under their feet, once: up in the same picture, down eased over SETTLE_S. One move for each edit, never the ground
+   * followed while they stand.
    */
   private settleOnto(r: Recipe): void {
     if (this.view.active) return;
@@ -3718,8 +3721,17 @@ export class Forge {
     this.settle = null;
     this.walkingTarget = null;
     const to = this.footing(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
+    if (to === null && this.built && !this.eyeClear(r, h.x, h.y + this.groundOffset, h.z)) {
+      this.comeUp(r, h, h.y + this.groundOffset);
+      this.group.position.y = -this.groundOffset;
+    }
     if (to === null || Math.abs(to - this.groundOffset) < 0.005) return;
-    this.settle = { from: this.groundOffset, to, t: 0, ms: 0, frames: 0 };
+    // Up: on top at once. No picture is drawn from inside the ground, whoever raised it.
+    if (to > this.groundOffset) {
+      this.lastSettle = { ms: 0, frames: 0, m: Math.round((to - this.groundOffset) * 1000) / 1000 };
+      this.groundOffset = to;
+      this.group.position.y = -to;
+    } else this.settle = { from: this.groundOffset, to, t: 0, ms: 0, frames: 0 };
     this.settles++;
   }
 
@@ -3727,6 +3739,23 @@ export class Forge {
   groundHere(): number | null {
     const h = this.lastHead;
     return h ? this.footing(this.recipe(), h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP) : null;
+  }
+
+  /** Out of rock at their eye, onto the first place above with room to stand. */
+  private comeUp(r: Recipe, head: THREE.Vector3, headY: number) {
+    this.lastRespawn = {
+      headMm: [Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)],
+      f: this.sample(r, Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)),
+      offset: this.groundOffset,
+      stroking: this.stroke ? { ...this.stroke.s, pointsMm: this.stroke.s.pointsMm.slice() } : null,
+    };
+    this.resetMotion();
+    this.groundOffset = this.clearAbove(r, head.x, head.z, headY, head.y);
+    this.walkingTarget = null;
+    this.respawns++;
+    this.settle = null;
+    this.kit.sound("land");
+    this.note();
   }
 
   /**
@@ -3749,19 +3778,7 @@ export class Forge {
     if (this.previewField && !this.eyeClear(this.previewField, head.x, headY, head.z)) this.clearPreviews();
     // Rock at the eye, or nearer it than EYE_CLEAR (a stroke over them, a dig leaving a wall at their face): up out of it.
     if (!this.eyeClear(r, head.x, headY, head.z)) {
-      this.lastRespawn = {
-        headMm: [Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)],
-        f: this.sample(r, Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)),
-        offset: this.groundOffset,
-        stroking: this.stroke ? { ...this.stroke.s, pointsMm: this.stroke.s.pointsMm.slice() } : null,
-      };
-      this.resetMotion();
-      this.groundOffset = this.clearAbove(r, head.x, head.z, headY, head.y);
-      this.walkingTarget = null;
-      this.respawns++;
-      this.settle = null;
-      this.kit.sound("land");
-      this.note();
+      this.comeUp(r, head, headY);
     } else if (this.playing && this.customMotion) {
       const m = r.studio!.motion!;
       const floor = this.footing(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
