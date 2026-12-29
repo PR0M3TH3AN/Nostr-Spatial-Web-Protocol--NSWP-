@@ -1,0 +1,150 @@
+// The flashlight on a held thing in the Forge: its shadows lie where they have to, and off it isn't there.
+//
+//   node trials/forge-flashlight.mjs <dist> <out> [desk|headset …]      after a build with --quest-tour; no server, no login, about a minute
+//
+// In the guard quarters a thin post stands between a held lamp and a wall. From where the lens is, where the post stands and how far
+// the wall is, this works out where the post's shadow has to be and looks there in the picture: dark, and lit on both sides of it. Then
+// the hand turns by 10 degrees and it looks again. In a headset both eyes have to see it at the same place of the wall. Also: taking the
+// thing changes nothing in the picture, no picture takes long at the first press, and every program fits a Quest 3S, with other
+// people's lamps on as well.
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { extname, join, resolve, sep } from "node:path";
+import { chromium } from "playwright-core";
+import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
+import { LIMITS, watch } from "./program-limits.mjs";
+
+const [distArg = join(ROOT, "sites/forge/dist"), outArg = join(ROOT, ".shots/flashlight"), ...asked] = process.argv.slice(2);
+const dist = resolve(distArg), out = resolve(outArg), cases = asked.length ? asked : ["desk", "headset"], origin = "https://forge.bitblocks.network", headers = siteRules(dist);
+mkdirSync(out, { recursive: true });
+const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
+const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
+/** The longest a picture may take when the light is first turned on, in ms. */
+const LONGEST = 50;
+let bad = 0;
+const check = (good, text) => { console.log((good ? "ok   " : "FAIL ") + text); if (!good) bad++; };
+
+/** Runs in the page: a lamp in a hand, a post, and where the post's shadow has to be. */
+function hands() {
+  const forge = () => window.__forge.theForge(), scene = () => forge().kit.scene, V = () => forge().group.position.constructor, camera = () => { const f = forge(), { xr } = f.renderer; return xr.isPresenting ? xr.getCamera() : f.camera; };
+  const lampOn = (who) => { const G = forge().group.constructor, m = new G(), p = new G(); p.name = "flashlight"; p.position.z = -.35; m.add(p); scene().add(m); forge().kit.lamps.hold(who, m); return m; };
+  let model, post;
+  window.__hand = {
+    hold() { model = lampOn(""); },
+    others() { for (const [i, x] of [-.4, .4].entries()) { const m = lampOn("someone" + i); m.position.copy(model.position).setX(model.position.x + x); m.quaternion.copy(model.quaternion); m.updateMatrixWorld(true); forge().kit.lamps.set("someone" + i, { lamp: true }); } },
+    ready: () => forge().torch.prepared,
+    on: (lamp) => forge().kit.lamps.set("", { lamp }),
+    /** The grip stands right of and below the eye; the lens is 35 cm ahead of it and moves as the hand turns. */
+    aim(turn) {
+      const e = camera().matrixWorld.elements, P = V(), x = new P(e[0], 0, e[2]).normalize(), z = new P(e[8], 0, e[10]).normalize();
+      model.position.set(e[12], e[13] - .12, e[14]).addScaledVector(x, .22).addScaledVector(z, -.1);
+      model.lookAt(model.position.clone().add(z)); model.rotateY(turn * Math.PI / 180); model.updateMatrixWorld(true);
+    },
+    stand() {
+      // Of the kit's own scene, like a visitor: what throws no shadow in the room's own light.
+      let like; forge().group.traverse((o) => { if (!like && o.isMesh && !o.isInstancedMesh && o.geometry.attributes.position?.isBufferAttribute && !Array.isArray(o.material)) like = o; });
+      const G = Object.getPrototypeOf(like.geometry.constructor.prototype).constructor, Geometry = G.name === "Object" || !G.prototype.setAttribute ? like.geometry.constructor : G, A = Object.getPrototypeOf(like.geometry.attributes.position.constructor.prototype).constructor, Attribute = A.prototype?.getX ? A : like.geometry.attributes.position.constructor;
+      const g = new Geometry(), at = [], face = [], w = .015;
+      for (const [n, u, v] of [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]]]) for (const s of [1, -1]) {
+        const q = (a, b) => [0, 1, 2].map((k) => (n[k] * s + u[k] * a + v[k] * b) * (k === 1 ? .5 : w)), [a, b, c, d] = [q(-1, -1), q(1, -1), q(1, 1), q(-1, 1)];
+        for (const p of s > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]) { at.push(...p); face.push(...n.map((k) => k * s)); }
+      }
+      g.setAttribute("position", new Attribute(new Float32Array(at), 3)); g.setAttribute("normal", new Attribute(new Float32Array(face), 3));
+      let plain; scene().traverse((o) => { for (const m of [o.material].flat()) if (!plain && o.isMesh && m?.isMeshStandardMaterial && !m.map && !m.transparent) plain = m; });
+      const material = new plain.constructor({ color: 0x8a8f96, roughness: .8 });
+      post = new like.constructor(g, material);
+      const e = camera().matrixWorld.elements, P = V(), z = new P(e[8], 0, e[10]).normalize();
+      post.position.set(e[12], e[13] - .15, e[14]).addScaledVector(z, -1.5);
+      scene().add(post); post.updateMatrixWorld(true);
+    },
+    /** Where on the wall the shadow's middle and a place on each side of it are, and those in each eye's picture, 0 to 1. */
+    places() {
+      const f = forge(), P = V(), lens = model.children[0].getWorldPosition(new P()), inside = (p) => f.group.worldToLocal(p.clone());
+      const e = camera().matrixWorld.elements, x = new P(e[0], 0, e[2]).normalize(), eyes = f.renderer.xr.isPresenting ? camera().cameras : [camera()];
+      const wall = (to) => { const way = to.clone().sub(lens).normalize(); let a = .1, b = 12; if (!f.blockout.obstructed(inside(lens), inside(lens.clone().addScaledVector(way, b)))) return null; for (let i = 0; i < 24; i++) { const h = (a + b) / 2; if (f.blockout.obstructed(inside(lens), inside(lens.clone().addScaledVector(way, h)))) b = h; else a = h; } return lens.clone().addScaledVector(way, a); };
+      return [0, -.055, .055].map((s) => { const p = wall(post.position.clone().addScaledVector(x, s)); return p && { at: p.toArray(), seen: eyes.map((c) => { const q = p.clone().applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix); return [q.x * .5 + .5, .5 - q.y * .5]; }) }; });
+    },
+  };
+  window.__gaps = []; let last = 0;
+  const { xr } = forge().renderer, tick = (t) => { if (last) window.__gaps.push(t - last); last = t; (xr.getSession?.() ?? window).requestAnimationFrame(tick); };
+  (xr.getSession?.() ?? window).requestAnimationFrame(tick);
+}
+
+async function run(name, browser) {
+  const headset = name === "headset", size = headset ? { width: 1600, height: 900 } : { width: 1280, height: 800 };
+  const ctx = await browser.newContext({ viewport: size, serviceWorkers: "block", ...(headset && { userAgent: QUEST }) });
+  if (headset) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
+  await ctx.addInitScript(watch, { limits: LIMITS, refuse: false });
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (["blob:", "data:"].includes(url.protocol)) return route.continue();
+    const path = url.pathname, file = resolve(dist, "." + path + (path.endsWith("/") ? "index.html" : ""));
+    if (url.origin !== origin || !file.startsWith(dist + sep) || !existsSync(file)) return route.abort();
+    // The trial's own handle on the Forge.
+    const body = file.endsWith("/app.js") ? readFileSync(file, "utf8").replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&") : readFileSync(file);
+    return fulfill(route, { headers: headers(path), contentType: types[extname(file)] ?? "application/octet-stream", body });
+  });
+  const page = await ctx.newPage(), shaders = [];
+  page.on("console", (m) => { if (m.type() === "error" && /shader|program|GL_INVALID/i.test(m.text())) shaders.push(m.text().slice(0, 300)); });
+  const row = (id) => page.evaluate((id) => { const r = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((r) => r.id === id); return r && (typeof r.label === "function" ? r.label() : r.label); }, id);
+  const hand = (what, ...a) => page.evaluate(([what, a]) => window.__hand[what](...a), [what, a]);
+  const shot = async (n) => (await page.screenshot({ path: join(out, `${name}-${n}.png`) })).toString("base64");
+  /** How bright a few points are, of 255; or how many points of two pictures differ. */
+  const bright = (picture, points) => page.evaluate(async ([s, points]) => {
+    const i = await createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0);
+    return points.map(([x, y]) => { const d = c.getImageData(Math.round(x * i.width) - 2, Math.round(y * i.height) - 2, 5, 5).data; let n = 0; for (let k = 0; k < d.length; k += 4) n += d[k] + d[k + 1] + d[k + 2]; return n / 75; });
+  }, [picture, points]);
+  const differ = (a, b) => page.evaluate(async (list) => {
+    const [p, q] = await Promise.all(list.map(async (s) => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; }));
+    let n = 0; for (let k = 0; k < p.length; k++) if (p[k] !== q[k]) n++; return n;
+  }, [a, b]);
+  try {
+    await page.goto(origin + "/?tour=guard", { waitUntil: "load" });
+    await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 60_000 });
+    if (headset) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 20_000 }); }
+    // Nothing may move between two pictures but the light.
+    for (const [id, still] of [["fg-evening-flicker", "Steady"], ["fg-evening-dust", "Off"]]) for (let i = 0; i < 6 && !(await row(id))?.endsWith(still); i++) { await page.evaluate((id) => window.__nswpTest.controls.run(id), id); await page.waitForTimeout(100); }
+    await page.evaluate(() => { if (window.__xr) window.__xr.position.y = 1.5; window.__nswpTest.teleport(6.6, 6.4); window.__nswpTest.face(275, 0); });
+    await page.waitForFunction(() => !!window.__forge.theForge().camera, undefined, { timeout: 10_000 });
+    await page.evaluate(hands);
+    await hand("stand");
+    await page.waitForTimeout(2500);
+    const before = await shot("before");
+    await hand("hold"); await hand("aim", 0);
+    await page.waitForFunction(() => window.__hand.ready(), undefined, { timeout: 40_000 });
+    const off = await shot("off"), changed = await differ(before, off);
+    check(changed === 0, `${name}: with a lamp in hand, off, the picture is the same one (${changed} numbers differ)`);
+    await page.evaluate(() => { window.__gaps.length = 0; });
+    await hand("on", true); await page.waitForTimeout(700);
+    const gaps = await page.evaluate(() => window.__gaps.slice().sort((a, b) => b - a)), usual = gaps[gaps.length >> 1];
+    check(gaps[0] <= Math.max(LONGEST, usual * 2.5), `${name}: at the first press the longest picture took ${gaps[0]?.toFixed(0)} ms (usual here: ${usual?.toFixed(0)})`);
+    let was;
+    for (const turn of [0, 10]) {
+      await hand("aim", turn); await page.waitForTimeout(250);
+      const places = await hand("places"), on = await shot("on-" + turn);
+      if (places.some((p) => !p)) { check(false, `${name}: there is no wall behind the post`); break; }
+      for (let eye = 0; eye < (headset ? 2 : 1); eye++) {
+        const points = (list) => list.map((p) => { const [x, y] = p.seen[eye]; return headset ? [(x + eye) / 2, y] : [x, y]; });
+        const lit = await bright(on, points(places)), dark = await bright(off, points(places)), more = lit.map((v, i) => v - dark[i]), which = `${name}${headset ? [", left eye", ", right eye"][eye] : ""}, hand turned by ${turn}`;
+        check(Math.min(more[1], more[2]) > 12, `${which}: the wall is lit on both sides of the post's shadow (${more.slice(1).map((v) => v.toFixed(0)).join(" and ")} of 255 more)`);
+        check(more[0] < Math.min(more[1], more[2]) * .35, `${which}: the shadow is where it has to be (${more[0].toFixed(0)} more there)`);
+        if (turn) { const [old] = await bright(on, points(was)), [oldDark] = await bright(off, points(was)); check(old - oldDark > Math.min(more[1], more[2]) * .5, `${which}: it has left where it was`); }
+      }
+      was = places;
+    }
+    await hand("on", false); await page.waitForTimeout(250);
+    const again = await differ(before, await shot("off-again"));
+    check(again === 0, `${name}: turned off, the picture is the first one again (${again} numbers differ)`);
+    await hand("on", true); await hand("others");
+    await page.waitForFunction(() => { let n = 0; window.__forge.theForge().kit.scene.traverseVisible((o) => { if (o.name === "forge-flashlight") n++; }); return n === 3; }, undefined, { timeout: 40_000 });
+    await page.waitForTimeout(400); await shot("three-lamps");
+    const list = await page.evaluate(() => window.__limits()), most = (k) => Math.max(0, ...list.map((r) => r[k])), over = list.filter((r) => r.over.length);
+    check(!over.length, `${name}: ${list.length} programs fit a Quest 3S (most: ${most("f")} of 224, ${most("v")} of 256, ${most("t")} of 16 pictures)${over.slice(0, 4).map((r) => `\n       ${r.over.join(" ")} ${r.f} ${r.v} ${r.t} ${r.name}`).join("")}`);
+    check(!shaders.length, `${name}: no shader was turned down${shaders.length ? ": " + shaders[0] : ""}`);
+  } catch (e) { check(false, `${name}: ${String(e.message).split("\n")[0]}`); for (const s of shaders.slice(0, 2)) console.log("       " + s); }
+  await ctx.close();
+}
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+// One after the other: the times are of a page that has the computer to itself.
+try { for (const name of cases) await run(name, browser); } finally { await browser.close(); }
+console.log(bad ? `${bad} failed` : "The flashlight's shadows are where they have to be.");
+process.exit(bad ? 1 : 0);

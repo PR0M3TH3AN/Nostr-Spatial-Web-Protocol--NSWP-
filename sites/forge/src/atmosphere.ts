@@ -4,6 +4,7 @@ import type { Climate } from "./environment.js";
 import type { Studio } from "./voxel/studio.js";
 import { RainFilm } from "./rain-film.js";
 import { OneAir } from "./sky-horizon.js";
+import { torchBeside, torchUniforms } from "./flashlight-shader.js";
 import { weatherTile } from "./weathering.js";
 
 import { Celestial, celestialShader } from "./celestial.js";
@@ -70,6 +71,7 @@ export class Atmosphere {
     drift: { value: new T.Vector2() },
     coverage: { value: 0 },
     formation: { value: new T.Vector2(0, 1) },
+    ...torchUniforms,
   };
   private reflectedDrift = { value: new T.Vector2() };
   private skyRevision=0;
@@ -100,6 +102,7 @@ export class Atmosphere {
       uniform vec2 drift, formation;
       uniform float coverage,glare;
       ${celestialShader}
+      ${torchBeside}
       void main(){
         vec3 d=normalize(ray);
         float h=max(0.,d.y);
@@ -138,6 +141,7 @@ export class Atmosphere {
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb=fgTorchAired(gl_FragColor.rgb,d*100.);
       }`,
     }),
   );

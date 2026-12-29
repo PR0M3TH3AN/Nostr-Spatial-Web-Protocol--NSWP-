@@ -84,6 +84,8 @@ const came = arrive();
 configure({ signerRetry: "in-place" });
 const label = mapLabel(() => short(runningBuild()));
 void startWorld({
+  // Forge walls have no picture to spare for a light of the kit's: it makes this one itself (flashlight.ts).
+  lampLight: false,
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level && !stop,
   roomPresence: !!level || pump,

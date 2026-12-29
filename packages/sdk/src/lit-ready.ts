@@ -1,0 +1,167 @@
+/**
+ * The programs for one light more, made before it shines. three gives every lit material another program when the number
+ * of lights in the scene changes, all of them in the picture that first shows the new light: that picture then takes as
+ * long as an arrival. This makes them beside the ones in use, one in a picture, and three keeps both, so turning the
+ * light on and off afterwards makes nothing.
+ *
+ * Used by the lights on held things (held-light.ts, and the Forge's own).
+ */
+import * as THREE from "three";
+
+type Program = { isReady?: () => boolean; getUniforms?: () => unknown };
+type Drawn = THREE.Mesh & { isInstancedMesh?: boolean; instanceColor?: unknown; isSkinnedMesh?: boolean };
+
+const quiet = (): void => {};
+/** Whether light falls on it: what has another program for another number of lights. */
+export const isLit = (m: THREE.Material): boolean => {
+  const k = m as unknown as Record<string, boolean>;
+  return !!(k.isMeshLambertMaterial || k.isMeshStandardMaterial || k.isMeshPhongMaterial || k.isMeshToonMaterial || k.lights);
+};
+const materialsOf = (m: THREE.Mesh): THREE.Material[] => (Array.isArray(m.material) ? m.material : [m.material]).filter(Boolean);
+
+export interface LitReady<Kind extends string> {
+  /** Whether the light of this kind can shine without anything being made for it. */
+  has(kind: Kind): boolean;
+  /** A little more of it: call once a picture, inside the scene's own `onBeforeRender` or right before it is drawn. */
+  step(renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind): void;
+  /** Nobody holds a light now: what is half done is left. What is made stays made. */
+  rest(): void;
+  /** For a trial: the parts that took a millisecond or more. */
+  readonly slow: { kind: Kind; ms: number }[];
+  dispose(): void;
+}
+
+/** `lit` runs what it is given with the lights as they stand while the new one shines, and puts them back. */
+export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (kind: Kind, run: () => void) => void): LitReady<Kind> {
+  const ready = new Map<Kind, WeakSet<THREE.Material>>();
+  const done = new Set<Kind>();
+  const slow: { kind: Kind; ms: number }[] = [];
+  let work: { kind: Kind; steps: Generator<void, void> } | null = null;
+  // A render state of its own: three would otherwise forget the lights of the picture it is about to draw.
+  const stand = Object.create(scene) as THREE.Scene;
+  let blank: THREE.WebGLRenderTarget | null = null;
+  const doubles = new Map<THREE.Light, THREE.SpotLight>();
+  /** A light with a shadow is stood in for by one with a picture of a single point: its own picture is left alone. */
+  const double = (light: THREE.Light): THREE.SpotLight => {
+    let d = doubles.get(light);
+    if (!d) {
+      d = new (light.constructor as new () => THREE.SpotLight)();
+      d.castShadow = true;
+      d.shadow.mapSize.set(1, 1);
+      doubles.set(light, d);
+    }
+    const { map } = light as THREE.SpotLight;
+    if (map) d.map = map;
+    return d;
+  };
+  /** Draws the depths of one thing where nobody looks: three makes the programs for that only by doing it. */
+  const rehearse = (renderer: THREE.WebGLRenderer, mesh: Drawn): void => {
+    const layers = new THREE.Layers();
+    layers.set(30);
+    const none = { value: quiet };
+    const proxy = Object.create(mesh, {
+      children: { value: [] }, castShadow: { value: true }, visible: { value: true }, frustumCulled: { value: false }, layers: { value: layers },
+      onBeforeRender: none, onAfterRender: none, onBeforeShadow: none, onAfterShadow: none, ...(mesh.isInstancedMesh && { count: { value: 0 } }),
+    }) as THREE.Mesh;
+    const lights: THREE.Light[] = [];
+    scene.traverseVisible((o) => void ((o as THREE.Light).isLight && lights.push(o as THREE.Light)));
+    let drawn = false;
+    const stage = new THREE.Scene();
+    stage.children = [proxy, ...lights.map((l) => {
+      if (!l.castShadow) return l;
+      const d = double(l);
+      // One of them draws it, the others only have to be counted.
+      const draws = !drawn && !(l as THREE.PointLight).isPointLight;
+      drawn ||= draws;
+      d.shadow.camera.layers.set(draws ? 30 : 31);
+      d.shadow.needsUpdate = true;
+      return d;
+    })];
+    stage.matrixWorldAutoUpdate = false;
+    const eye = new THREE.PerspectiveCamera();
+    eye.layers.set(31);
+    const { xr, shadowMap } = renderer;
+    const kept = [xr.enabled, shadowMap.enabled, shadowMap.autoUpdate] as const;
+    const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
+    xr.enabled = false;
+    shadowMap.enabled = shadowMap.autoUpdate = true;
+    try {
+      renderer.setRenderTarget((blank ??= new THREE.WebGLRenderTarget(1, 1)));
+      renderer.render(stage, eye);
+    } finally {
+      stage.children = [];
+      [xr.enabled, shadowMap.enabled, shadowMap.autoUpdate] = kept;
+      renderer.setRenderTarget(target, face, level);
+    }
+  };
+  const programOf = (renderer: THREE.WebGLRenderer, m: THREE.Material) => (renderer.properties.get(m) as { currentProgram?: Program }).currentProgram;
+
+  function* making(renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind): Generator<void, void> {
+    const made = ready.get(kind) ?? new WeakSet<THREE.Material>();
+    ready.set(kind, made);
+    const first = !done.has(kind);
+    const list = new Map<string, Drawn>();
+    const depths = new Map<string, Drawn>();
+    scene.traverse((o) => {
+      const m = o as Drawn;
+      if (!m.isMesh) return;
+      for (const material of materialsOf(m)) {
+        if (!isLit(material)) continue;
+        const way = [!!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, m.receiveShadow, Object.keys(m.geometry.attributes)].join();
+        // Not what has had no picture yet: that is made as it is first drawn, as ever, and found here after it.
+        if (!made.has(material) && programOf(renderer, material)) list.set(material.uuid + way, m);
+        if (first) depths.set([!!m.isInstancedMesh, !!m.isSkinnedMesh, m.customDepthMaterial?.uuid, material.side, material.alphaTest > 0, !!(material as THREE.MeshLambertMaterial).alphaMap].join(), m);
+      }
+    });
+    if (first) {
+      for (const mesh of depths.values()) {
+        lit(kind, () => {
+          try { rehearse(renderer, mesh); } catch { /* made with the first light then, as without this */ }
+        });
+        yield;
+      }
+    }
+    const programs = new Set<Program>();
+    for (const mesh of list.values()) {
+      lit(kind, () => {
+        try {
+          renderer.compile({ traverse: (fn: (o: THREE.Object3D) => void) => fn(mesh), traverseVisible: quiet } as unknown as THREE.Object3D, camera, stand);
+        } catch { /* its fault is told in the picture that shows it */ }
+      });
+      for (const material of materialsOf(mesh)) {
+        made.add(material);
+        const program = programOf(renderer, material);
+        if (program) programs.add(program);
+      }
+      yield;
+    }
+    for (const program of programs) {
+      while (program.isReady?.() === false) yield;
+      // three's first look at a finished program takes a moment too.
+      try { program.getUniforms?.(); } catch { /* as above */ }
+      yield;
+    }
+    done.add(kind);
+    // What comes into the scene later gets its own soon after.
+    for (let i = 0; i < 30; i++) yield;
+  }
+
+  return {
+    slow,
+    has: (kind) => done.has(kind),
+    step(renderer, camera, kind) {
+      if (work?.kind !== kind) work = { kind, steps: making(renderer, camera, kind) };
+      const from = performance.now();
+      if (work.steps.next().done) work = null;
+      const ms = performance.now() - from;
+      if (ms >= 1 && slow.length < 400) slow.push({ kind, ms });
+    },
+    rest() { work = null; },
+    dispose() {
+      work = null;
+      blank?.dispose();
+      for (const d of doubles.values()) d.shadow.dispose();
+      doubles.clear();
+    },
+  };
+}

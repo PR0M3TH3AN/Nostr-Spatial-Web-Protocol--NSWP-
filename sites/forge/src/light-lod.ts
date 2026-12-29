@@ -1,6 +1,7 @@
 import { MathUtils, ShaderChunk } from "three";
 // First its change to the lights, then the copy of them below.
 import "./shadow-edge.js";
+import "./flashlight-shader.js";
 
 // One smooth viewer attenuation in model metres for both eyes. Keep full
 // contribution until well outside the pool of light on the ground.

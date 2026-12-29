@@ -19,6 +19,7 @@ import { SeaGrid } from "./sea-grid.js";
 import { bedGLSL, seaFragment, seaVertex } from "./sea-shader.js";
 export { waterGeometry };
 import type { Wind } from "./wind.js";
+import { torchBeside, torchUniforms } from "./flashlight-shader.js";
 import { weatherTile } from "./weathering.js";
 
 export class Water {
@@ -138,6 +139,7 @@ export class Water {
         waterColor: { value: this.world.tint },
         depthColor: { value: this.world.deep },
         grain: { value: weatherTile() },
+        ...torchUniforms,
       },
       vertexShader: `
       attribute vec4 current;
@@ -212,7 +214,7 @@ export class Water {
         eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
-      fragmentShader: `
+      fragmentShader: `${torchBeside}
       varying vec3 p,eye; varying vec4 flow;
       uniform sampler2D grain;
       uniform bool submerged;
@@ -383,9 +385,20 @@ export class Water {
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
         float fringe=bank+(a.r-.5)*.11*(1.-bank);
         float cover=1.-smoothstep(.78-.2*cascade,1.-.06*cascade,fringe);
+        // A flashlight in somebody's hand: what floats in the water, its foam, and the glint on it.
+        if(torchAt.w>0.){
+          vec3 here=cameraPosition-eye,lamp=fgTorchOn(here,vec3(0.,1.,0.));
+          if(lamp.g>0.){
+            vec3 to=normalize(torchAt.xyz-here);
+            float glint=pow(max(0.,dot(r,to)),mix(220.,24.,surface.y));
+            c+=lamp*(mix(mix(waterColor,depthColor,absorb)*.35,vec3(.9),foam)*abs(to.y)*.32+glint*.5);
+            alpha=max(alpha,min(1.,glint*lamp.g));
+          }
+        }
         gl_FragColor=vec4(c,clamp(alpha,.06,1.)*cover);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb=fgTorchAired(gl_FragColor.rgb,-eye);
         ${bedGLSL("p.xz",(at)=>`(texture2D(shoreMap,${at}/waterSpan+.5).r*8.-.25)`)}
         #ifdef SEA
         ${fadeGLSL("1.-seas")}

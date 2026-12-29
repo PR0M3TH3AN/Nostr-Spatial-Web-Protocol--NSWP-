@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
 import { createPerformanceMonitor, type CommentToolWorld, type PerformanceMonitor } from "nswp-sdk/three";
-import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, SAID_MORE, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
+import { createMenuAim, deviceForms, lastHit, MENU_AIM, noteHit, pointsTo, SAID_MORE, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
@@ -27,7 +27,7 @@ import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, war
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
-import { createHeldLamps, createItemLayer, type HeldLamps, type LaidItem, type LayItemOptions } from "nswp-sdk/three";
+import { createHeldLamps, createHeldLight, createItemLayer, type HeldLamps, type LaidItem, type LayItemOptions } from "nswp-sdk/three";
 
 type V3 = [number, number, number];
 
@@ -281,8 +281,8 @@ export interface WorldKit {
   layItem(place: THREE.Object3D, item: string, opts?: LayItemOptions): LaidItem | null;
   /**
    * The lamps and the lasers on what people here hold (sdk held-lamp.ts): whose each is, whether it is on, and where it
-   * is and which way it points, brought up to date each frame before this world's own `update`. Read it to make their
-   * light; the kit makes none of its own yet.
+   * is and which way it points, brought up to date each frame before this world's own `update`. The kit makes their light
+   * (sdk held-light.ts); a world that makes it in its own way says `lampLight: false` and reads them here.
    */
   readonly lamps: HeldLamps;
   /**
@@ -341,6 +341,8 @@ export interface WorldConfig {
    */
   sounds?: SoundTheme;
   manualMusic?: boolean;
+  /** False for a world that makes the light of the lamps on held things itself, from `kit.lamps`. */
+  lampLight?: false;
   /** Disable public and private room presence, including joins carried through doors. */
   roomPresence?: boolean;
   /** False for a world with comments of its own: no "Comment to an agent" from the kit (comment-tool.ts).
@@ -1185,6 +1187,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   let frameAt = 0;
   const heldLamps = createHeldLamps();
+  if (cfg.lampLight !== false) createHeldLight({ scene, lamps: heldLamps, fine: deviceForms().main === "desk" });
   const kit: WorldKit = {
     monitor,
     lamps: heldLamps,

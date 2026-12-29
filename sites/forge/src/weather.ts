@@ -1,5 +1,6 @@
 import * as T from "three";
 import { dropGLSL } from "./rain-film.js";
+import { torchPoint, torchUniforms } from "./flashlight-shader.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Blockout } from "./blockout.js";
 import type { StormRain } from "./sky-rain.js";
@@ -42,6 +43,7 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
     landscape: { value: null as T.DataTexture | null },
     groundOffset: { value: 0 },
     wet: { value: false },
+    ...torchUniforms,
   };
   const mesh = new T.Mesh(
     g,
@@ -54,9 +56,10 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
    uniform vec3 center,shift;uniform vec2 size;
    uniform sampler2D landscape;
    ${dropGLSL}
+   ${torchPoint}
    uniform float groundOffset;
    uniform bool wet;
-   varying vec2 uvLocal;varying float fade;
+   varying vec2 uvLocal;varying float fade;varying vec3 torchLit;
    ${storm?.vertex??""}
    void main(){
      ${storm?.place??`vec3 relative=mod(origin+shift-center+7.,14.)-7.;
@@ -84,14 +87,16 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
          if(code>1.5)fade*=smoothstep(0.,max(.12,size.y),p.y+groundOffset-(code*.125-8.));
        }
      }
+     torchLit=fgTorchPoint(p);
      vec4 view=modelViewMatrix*vec4(p,1.);
      ${storm?.stretch??"view.xy+=position.xy*size*(1.+.055*origin.z);"}
      uvLocal=position.xy;gl_Position=projectionMatrix*view;
    }`,
-      fragmentShader: `uniform vec3 color;uniform float opacity;varying vec2 uvLocal;varying float fade;
+      fragmentShader: `uniform vec3 color;uniform float opacity;varying vec2 uvLocal;varying float fade;varying vec3 torchLit;
     ${storm?"varying float ripple;":""}
     void main(){
-      gl_FragColor=vec4(color,opacity*fade*(1.-smoothstep(.04,.25,dot(uvLocal,uvLocal))));
+      // In a flashlight a drop shines, and is seen from farther off.
+      gl_FragColor=vec4(color+torchLit,min(1.,opacity*(1.+min(2.,torchLit.g)))*fade*(1.-smoothstep(.04,.25,dot(uvLocal,uvLocal))));
       ${storm?.alpha??""}
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
