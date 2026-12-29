@@ -2,7 +2,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import { arrivesUnseen } from "nswp-sdk/menu";
 import type { WorldKit } from "../../shared/world.js";
 import type { Load } from "./headset-load.js";
-import { inBitBrowser, namedQuest, quests, whatRan, type Quest } from "./ran.js";
+import { assumed, inBitBrowser, namedQuest, quests, whatRan, type Quest } from "./ran.js";
 import { asksNotToBeTracked, sharing } from "./share-tests.js";
 import type { HouseReport } from "./house-report.js";
 import type { RoomReport } from "./room-timings.js";
@@ -13,14 +13,17 @@ import { post, speedMaps } from "./stress-share.js";
 // The results of finished speed tests, from the end of a test until BitPulse has said it has them. Each is written down
 // in this browser before it goes, so one that wasn't taken, or whose page closed, can be sent again: the same report,
 // byte for byte, with the build it was run on in it.
+/** `asks`: an older Forge held it back until somebody said which Quest it ran on. None is made any more (sendKept). */
 export type State = "asks" | "off" | "sending" | "sent" | "unconfirmed" | "limit" | "closed" | "refused";
 export type Result = {
   /** The added-load test's (v 5) is never kept here. */
   body: SpeedReport | StepsReport | SculptReport | CrowdedReport | OrderReport | SizeReport | CostReport | HouseReport | ShadowReport | RoomReport;
   /** It goes to the address for the tests' own results. Missing on one that an older Forge kept: that may have reached the other address already. */
   own?: true;
-  /** How hard the headset worked: it belongs in the body only once it is known which Quest that was. */
+  /** How hard the headset worked, kept beside the body by an older Forge that waited for the headset's name. */
   load: Load | null;
+  /** It has had its one try by itself on a later arrival. */
+  again?: true;
   state: State;
 };
 const why: Record<State, string> = {
@@ -37,8 +40,8 @@ const KEPT = "forge:unsent-tests", QUEST = "forge:speed-quest", SENT = "forge:sp
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); return true; } catch { return false; } };
 
-/** On its way at this moment, from this page. */
-const going = new Set<string>();
+/** On its way at this moment, from this page, and those that arrived from it: a result may be shown in one place and sent from another. */
+const going = new Set<string>(), arrived = new Set<string>();
 let raw: string | null = null, list: Result[] = [];
 const fits = (r: Result) => {
   const b = r?.body;
@@ -83,28 +86,57 @@ export function personsQuest(): Quest | null {
   const quest = read(QUEST);
   return quest && Object.hasOwn(quests, quest) ? (quest as Quest) : said;
 }
-export const setQuest = (quest: Quest) => { said = write(QUEST, quest) ? null : quest; };
-/** BitBrowser never names the Quest, and its graphics figures mean nothing without it. */
-export const questUnknown = () => !("__xr" in globalThis) && inBitBrowser() && !namedQuest() && !personsQuest();
+const setQuest = (quest: Quest) => { said = write(QUEST, quest) ? null : quest; };
+/** BitBrowser doesn't name the Quest yet, so it is assumed, and a person may correct it. */
+const unnamed = () => !("__xr" in globalThis) && inBitBrowser() && !namedQuest();
 
-/** Asked in a real headset whose browser names no Quest, or only "Quest 3", which a 3S may be called too. */
+/** What a person says counts in a real headset whose browser names no Quest, or only "Quest 3", which a 3S may be called too. */
 export const asksQuest = (session?: string) =>
   session === "xr" && [null, "quest_3"].includes(namedQuest()) && whatRan({ emulated: false, person: null }).device !== "desktop";
+/** The next one in the list, for the tests to come. */
+export function nextQuest(now: Quest) {
+  const all = Object.keys(quests) as Quest[];
+  setQuest(all[(all.indexOf(now) + 1) % all.length]);
+}
 /** What a test ran in, as it would be sent. */
 export const ranAs = (session?: string, now?: Date) =>
-  whatRan({ emulated: session === "xr-emulated", person: asksQuest(session) ? personsQuest() : null, now });
+  whatRan({ emulated: session === "xr-emulated", person: asksQuest(session) ? personsQuest() : null, headset: session === "xr", now });
 /** BitPulse has taken a speed test from this browser before. Kept on this device alone: only that it happened, not when or what. */
 export const sentBefore = () => read(SENT) === "1";
 export function unseen() {
   return read("nswp:unseen") === "1" || arrivesUnseen();
 }
-/** The collector itself takes a report whatever the browser asks, so this page decides, for a press as well. */
-const mayPost = () => !asksNotToBeTracked() && !unseen() && window.top === window && location.origin === "https://forge.bitblocks.network";
+const PORTAL = "https://bitportal.network";
+/** This page by itself, or right inside our own BitPortal and nothing around that. A browser that doesn't say who is above says no. */
+export function atHome() {
+  if (window.top === window) return true;
+  const above = (location as Location & { ancestorOrigins?: ArrayLike<string> }).ancestorOrigins;
+  return above?.length === 1 && above[0] === PORTAL;
+}
+/** Why nothing goes from this page, whatever the switch says: "" where it may. The collector itself takes a report whatever the browser asks, so this page decides, for a press as well. */
+function heldBack() {
+  if (asksNotToBeTracked()) return "Your browser asks not to be tracked, so nothing is sent.";
+  if (unseen()) return "This visit isn't counted, so nothing is sent from it.";
+  if (!atHome()) return "Nothing is sent from inside another site. Open the Forge by itself or through BitPortal.";
+  if (location.origin !== "https://forge.bitblocks.network") return "Results are sent only from forge.bitblocks.network.";
+  return "";
+}
+const mayPost = () => !heldBack();
 
+/** One that an older Forge held back, with what it lacked: the headset, as a test would name it now, and how hard that worked. */
+function whole(r: Result) {
+  if (r.state !== "asks") return;
+  const { device, deviceFrom } = ranAs("xr");
+  // BitPulse takes the headset's load only where it knows which Quest that was.
+  if (r.body.session === "xr" && device in quests) r.body = { ...r.body, ran: { ...r.body.ran, device, deviceFrom }, load: r.load } as typeof r.body;
+  r.state = "unconfirmed";
+}
 /** One try. The first is made by the test's end, any other by a press. */
 export async function send(r: Result, changed: () => void) {
   const { nonce } = r.body;
-  if (going.has(nonce) || r.state === "sent" || r.state === "asks" || !mayPost()) return r.state;
+  if (arrived.has(nonce)) r.state = "sent";
+  if (going.has(nonce) || r.state === "sent" || !mayPost()) return r.state;
+  whole(r);
   going.add(nonce);
   r.state = "sending";
   note(r);
@@ -118,66 +150,56 @@ export async function send(r: Result, changed: () => void) {
   going.delete(nonce);
   r.state = state;
   if (state === "sent") {
+    arrived.add(nonce);
     if (r.body.v === 4) write(SENT, "1");
     forget((o) => o.body.nonce === nonce);
   } else note(r);
   changed();
   return state;
 }
-/** The Quest is known now, so a result that waited for it is whole. */
-export function named(r: Result, quest: Quest) {
-  if (r.state !== "asks") return;
-  r.body = { ...r.body, ran: { ...r.body.ran, device: quest, deviceFrom: "person" }, load: r.load };
-  r.state = sharing.on ? "unconfirmed" : "off";
-  note(r);
-}
+/** Whether BitPulse has said that it has it. */
+const has = (r: Result) => r.state === "sent" || arrived.has(r.body.nonce);
 /** What came of a result, as the person reads it. */
 export function status(r: Result) {
-  if (asksNotToBeTracked() && r.state !== "sent") return "Your browser asks not to be tracked, so nothing is sent.";
-  if (r.state === "sent") return "Done and sent. BitPulse has it · " + r.body.nonce.slice(0, 10);
+  if (has(r)) return "Done and sent. BitPulse has it · " + r.body.nonce.slice(0, 10);
   if (going.has(r.body.nonce)) return "Done. Sending the result to BitPulse…";
+  const held = heldBack();
+  if (asksNotToBeTracked()) return held;
   const here = isKept(r) ? "Kept here." : "It is on this page only, so save it as a file.";
-  if (r.state === "asks") return "Done. Not sent yet. " + here + " Which Quest is this? Your browser doesn't say. " + (sharing.on ? "The result goes as soon as you choose." : "Then you can send it.");
-  if (r.state === "off") return "Done. Sharing test results is off, so nothing was sent. " + here;
+  if (held) return "Done. Not sent. " + here + " " + held;
+  if (r.state === "off" || r.state === "asks" && !sharing.on) return "Done. Sharing test results is off, so nothing was sent. " + here;
   return "Done. Not sent yet. " + here + " " + (why[r.state] || why.unconfirmed);
 }
-export const canSend = (r: Result) => r.state !== "sent" && r.state !== "asks" && !going.has(r.body.nonce) && mayPost();
+export const canSend = (r: Result) => !has(r) && !going.has(r.body.nonce) && mayPost();
+/** One after another, the oldest first, and no further when BitPulse isn't answering. The last one tried. */
+async function sendAll(results: Result[], changed: () => void, trying?: (r: Result) => void) {
+  let last: Result | undefined;
+  for (const r of [...results].reverse()) {
+    last = r;
+    trying?.(r);
+    if (["limit", "closed", "unconfirmed"].includes(await send(r, changed))) break;
+  }
+  return last;
+}
+/**
+ * On arriving at the Forge: what an older one held back for the headset's name, or what couldn't go from the page it was measured on,
+ * goes by itself, once. One not reached because BitPulse didn't answer has its try the next time. One that somebody kept with sharing off waits for their press, and one BitPulse refused isn't sent again.
+ */
+export async function sendKept(changed: () => void) {
+  if (!sharing.on || !mayPost()) return;
+  const waiting = kept().filter((r) => !r.again && ["asks", "unconfirmed", "sending"].includes(r.state) && !going.has(r.body.nonce));
+  await sendAll(waiting, changed, (r) => { r.again = true; });
+}
 
-/** One button for each Quest. */
-export const questButtons = (id: string, section: string, hidden: () => boolean, chosen: (quest: Quest) => void): UiAction[] =>
-  (Object.keys(quests) as Quest[]).map((quest) => ({
-    id: id + "-is-" + quest, section, label: quests[quest], hidden,
-    act() {
-      setQuest(quest);
-      chosen(quest);
-    },
-  }));
-
-/** Beside the tests: the one question, before the first test, and what this browser still keeps. */
+/** Beside the tests: the headset their results name, to correct it, and what this browser still keeps. */
 export function outboxRows(kit: WorldKit, id: string, section: string, hidden: () => boolean): UiAction[] {
   const c = kit.controls, changed = () => c.add();
-  const asks = () => questUnknown() && !asksNotToBeTracked();
   const none = () => hidden() || !kept().length;
   const sendable = () => kept().filter(canSend);
-  /** One after another, the oldest first, and no further when BitPulse isn't answering. */
-  async function sendAll(results: Result[]) {
-    let last: Result | undefined;
-    for (const r of [...results].reverse()) {
-      last = r;
-      if (["limit", "closed", "unconfirmed"].includes(await send(r, changed))) break;
-    }
-    if (last) c.say(status(last));
-  }
   const line = (n: string, label: () => string, off: () => boolean): UiAction =>
     ({ id: id + n, section, kind: "line", label, hidden: () => hidden() || off(), act() {} });
   return [
-    line("-which", () => "Which Quest is this? BitBrowser doesn't say, and a result can't be sent without it. You are asked once.", () => !asks()),
-    ...questButtons(id, section, () => hidden() || !asks(), (quest) => {
-      const waited = kept().filter((r) => r.state === "asks");
-      for (const r of waited) named(r, quest);
-      changed();
-      if (sharing.on) void sendAll(waited);
-    }),
+    { id: id + "-headset", section, label: () => "Headset · " + quests[personsQuest() ?? assumed], hidden: () => hidden() || !unnamed(), act() { nextQuest(personsQuest() ?? assumed); changed(); } },
     ...Array.from({ length: most }, (_, i) => line("-kept-" + i, () => {
       const r = kept()[i];
       return (r.body.v === 7 ? "Sculpting" : r.body.v === 8 ? "Drawing order" : r.body.v === 9 ? "Smaller picture" : r.body.v === 10 ? "What costs what" : r.body.v === 11 ? "A house going up" : r.body.v === 12 ? "Sun shadows" : r.body.v === 13 ? "Sculpting, crowded map" : r.body.v === 15 ? (r.body.test === "room-parts" ? "Guard room, each part" : "Guard room, each effect") : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
@@ -185,7 +207,7 @@ export function outboxRows(kit: WorldKit, id: string, section: string, hidden: (
     {
       id: id + "-send", section, tone: "primary", hidden: () => none() || !sendable().length,
       label: () => (sendable().some((r) => r.state !== "off") ? "Send again" : "Send") + (sendable().length > 1 ? " · " + sendable().length + " results" : ""),
-      act: () => void sendAll(sendable()),
+      act: () => void sendAll(sendable(), changed).then((last) => { if (last) c.say(status(last)); }),
     },
     { id: id + "-forget", section, label: "Remove unsent results from this browser", hidden: none, act() { forget(() => true); changed(); } },
   ];

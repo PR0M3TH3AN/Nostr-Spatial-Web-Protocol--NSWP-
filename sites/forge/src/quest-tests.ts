@@ -2,7 +2,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { arrive, carriedForMs, type Walk } from "./carried-test.js";
 import { HeadsetLoad } from "./headset-load.js";
-import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
+import { canSend, keep, ranAs, send, status, type Result } from "./outbox.js";
 import { besideTarn, brushes, crowd, SculptGuide, StrokeFigures, tarn, told as toldOf, type Group } from "./sculpt-guide.js";
 import { crowdedReport, feels, sculptReport, type CrowdedReport, type Felt, type SculptReport } from "./sculpt-report.js";
 import { costPages, costsBefore, goneS } from "./costs.js";
@@ -93,7 +93,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
       const body = made(load);
       // Begun again in the meantime: this one is over all the same, and goes.
       if (!body) return;
-      const r: Result = { own: true, body, load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" }, mine = said === answer;
+      const r: Result = { own: true, body, load, state: sharing.on ? "unconfirmed" : "off" }, mine = said === answer;
       if (mine) finished.push(r);
       keep(r);
       c.add();
@@ -123,7 +123,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     c.say("All done. One question on your wrist: how did the ground follow your hand?");
     c.signal("show:" + sculpt);
   }
-  /** Only a result that could go now is in a hurry: one that waits for a press, or for which Quest this is, waits for the answer too. */
+  /** Only a result that could go now is in a hurry: one that waits for a press waits for the answer too. */
   function hurry() {
     clearTimeout(timer);
     timer = unsaid.some((r) => r.state === "unconfirmed") ? setTimeout(letGo, answerMs) : undefined;
@@ -180,13 +180,6 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
       })),
       line("felt", () => "Your answer: " + (answer.felt ? feels[answer.felt].toLowerCase() : "none") + ".", () => phase !== "done"),
       line("status", () => (waitsForAnswer() ? "The result goes to BitPulse with your answer, or without one after a minute." : newest() ? status(newest()!) : ""), () => !ended() || !newest()),
-      ...questButtons("fg-sculpt-quest", sculpt, () => !ended() || !finished.some((r) => r.state === "asks"), (quest) => {
-        const waited = finished.filter((r) => r.state === "asks");
-        for (const r of waited) named(r, quest);
-        c.add();
-        if (unsaid.length) hurry();
-        else if (sharing.on) void deliver(waited);
-      }),
       {
         id: "fg-sculpt-send", section: sculpt, label: () => (newest()?.state !== "off" ? "Send again" : finished.length > 1 ? "Send these" : "Send this one"),
         hidden: () => !ended() || !finished.some(canSend) || waitsForAnswer(), act() { letGo(); void deliver(finished.filter(canSend)); },
