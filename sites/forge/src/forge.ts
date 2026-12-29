@@ -438,6 +438,16 @@ export class Forge {
   readonly reflections?:WaterReflections;
   /** Set while Studio is open for somebody who came on foot (studio-return.ts). */
   afterStudio?:()=>void;
+  /** "Reflections in water" as it is set, or as this device can do it. */
+  private showWater(){
+    const {surroundings:water,reflections:shown}=this;
+    if(!water||!shown)return;
+    if(water.showing&&water.plane?.broken)shown.broken=true;
+    water.show(shown.shore);
+    // Only pictures with a reflection in them, and with nothing else on its way, tell how fast this device is for it.
+    if(water.plane?.count&&this.ready&&!this.settling&&!this.busyDrawing&&!document.hidden&&!this.frameBudget.holding)shown.drawn(performance.now());
+    else shown.rest();
+  }
   updateEffects(dt:number){
     this.dark.tick(dt);
     this.afterStudio?.();
@@ -451,13 +461,7 @@ export class Forge {
         (this.playing || this.previewMode.mode==="game") && (!this.bench?.active || rooms.testing))
       this.fx.roomCapture(this.renderer,dt);
     if(this.surroundings&&this.renderer&&this.camera&&this.built){
-      const {plane}=this.surroundings,shown=this.reflections;
-      if(shown){
-        this.surroundings.show(shown.shore);
-        // Only pictures with a reflection in them, and with nothing else on its way, tell how fast this device is for it.
-        if(plane?.count&&this.ready&&!this.settling&&!this.busyDrawing&&!document.hidden&&!this.frameBudget.holding)shown.drawn(performance.now());
-        else shown.rest();
-      }
+      this.showWater();
       this.surroundings.step(this.renderer,this.meshes.values(),
         this.recipe(),this.localEye,dt,!this.ready||this.busyDrawing||this.settling||!!this.fx.stroke||!!this.placing||
         !!this.kit.crossingActive?.()||!!this.bench?.active);

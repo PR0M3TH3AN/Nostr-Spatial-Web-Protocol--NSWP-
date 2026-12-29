@@ -52,6 +52,12 @@ export class PlaneMirror {
   private fade=0;
   private switching=false;
   enabled=true;
+  /** Errors in a row, and when it may try again. A minute without one, and earlier ones no longer count. */
+  private errors=0;
+  private again=0;
+  /** Three more tries didn't help either: it stays off until somebody asks for it once more (`renew`). */
+  get broken(){return this.errors>3;}
+  renew(){this.errors=this.again=0;}
   // What this picture of the water took. Three.js counts only the main one.
   calls=0;
   triangles=0;
@@ -156,6 +162,7 @@ export class PlaneMirror {
       scene.onBeforeRender=hook;
       this.restore=()=>{if(scene.onBeforeRender===hook)scene.onBeforeRender=prior;};
     }
+    if(this.broken||performance.now()<this.again)return;
     this.work=view=>{
       const start=performance.now();
       let drawing=false;
@@ -214,9 +221,12 @@ export class PlaneMirror {
         u.bankPlane.value=this.target.texture;
         u.bankPlaneArea.value.set(area.x,level,area.z,area.radius);
         u.bankStereo.value=this.count>1;
+        if(this.errors&&start>this.again+60000)this.errors=0;
       }catch(error){
-        this.enabled=false;this.clear();
-        console.warn("Water mirror camera unavailable",error);
+        this.errors++;this.again=performance.now()+4000;
+        // It comes back as it does for somebody who walks up to the water.
+        this.clear();this.cached=undefined;this.fade=0;
+        console.warn(this.broken?"Water mirror camera unavailable":"Water mirror camera failed, trying again",error);
       }finally{
         this.ms=performance.now()-start;
         if(drawing)this.observe?.(false);

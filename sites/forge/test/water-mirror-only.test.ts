@@ -8,7 +8,17 @@ import {waterMirrorLight,seaMirrorPars,seaMirrorLight,seaSkyLight} from "../src/
 import {Blockout,groundMaterial} from "../src/blockout.js";
 import {mirrorScene} from "../src/mirror-scene.js";
 import {checked} from "../src/library.js";
+import {WaterReflections} from "../src/water-reflections.js";
+import {Forge} from "../src/forge.js";
 import type {BankCamera} from "../src/mirror-capture.js";
+
+const fakeRenderer=()=>{
+  const clear=new T.Color();
+  return {autoClear:true,autoClearColor:true,autoClearDepth:true,xr:{enabled:true,isPresenting:false},shadowMap:{enabled:true},
+    info:{autoReset:true,render:{calls:2,triangles:9}},getRenderTarget:()=>null,setRenderTarget(){},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+    getClearColor:(c:T.Color)=>c.copy(clear),getClearAlpha:()=>1,setClearColor(){},render(){},
+    getDrawingBufferSize:(v:T.Vector2)=>v.set(800,800)} as unknown as T.WebGLRenderer;
+};
 
 const pictures=(text:string)=>[...text.matchAll(/uniform\s+(?:\w+\s+)?sampler\w+\s+([^;]+);/g)].flatMap(m=>m[1].split(",").map(s=>s.trim()));
 
@@ -80,11 +90,7 @@ it("gives the picture and the copies back some seconds after the last pond is go
   const water=new Surroundings(b,group,new LocalReflection()),plane=water.plane!;
   const eye=new T.PerspectiveCamera(65,1,.1,120);
   eye.position.set(-14,5.6,21);eye.lookAt(-14,3.9,13);eye.updateMatrixWorld();
-  const clear=new T.Color();
-  const renderer={autoClear:true,autoClearColor:true,autoClearDepth:true,xr:{enabled:true,isPresenting:false},shadowMap:{enabled:true},
-    info:{autoReset:true,render:{calls:2,triangles:9}},getRenderTarget:()=>null,setRenderTarget(){},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
-    getClearColor:(c:T.Color)=>c.copy(clear),getClearAlpha:()=>1,setClearColor(){},render(){},
-    getDrawingBufferSize:(v:T.Vector2)=>v.set(800,800)} as unknown as T.WebGLRenderer;
+  const renderer=fakeRenderer();
   const seconds=(of:typeof recipe,s:number)=>{for(let i=0;i<20*s;i++){
     water.step(renderer,[],of,eye.position,.05,false);
     scene.onBeforeRender(renderer,scene,eye,new T.BufferGeometry(),new T.MeshBasicMaterial(),group);
@@ -109,4 +115,54 @@ it("gives the picture and the copies back some seconds after the last pond is go
   expect(held()).toEqual([true,true]);
   expect(plane.frames).toBeGreaterThan(frames);
   water.dispose();
+});
+
+it("tries again after an error, three times at most, then the row tells the truth, and a press starts over",()=>{
+  let now=1000;
+  vi.spyOn(performance,"now").mockImplementation(()=>now);
+  const warned=vi.spyOn(console,"warn").mockImplementation(()=>{});
+  const recipe=checked(mirrorScene()),scene=new T.Scene(),group=new T.Group(),b=new Blockout(new T.Scene(),group,groundMaterial());
+  scene.add(group);
+  b.soil=b.bed=()=>4000;
+  b.apply(recipe.studio!);b.refreshPlants(true);
+  const water=new Surroundings(b,group,new LocalReflection()),plane=water.plane!,row=new WaterReflections(()=>true,true,"");
+  const eye=new T.PerspectiveCamera(65,1,.1,120);
+  eye.position.set(-14,5.6,21);eye.lookAt(-14,3.9,13);eye.updateMatrixWorld();
+  const renderer=fakeRenderer();
+  let fails=true,tries=0;
+  renderer.render=()=>{tries++;if(fails)throw Error("no memory");};
+  // The Forge's own step of it.
+  const f=Object.create(Forge.prototype,{surroundings:{value:water},reflections:{value:row},ready:{value:false}}) as unknown as {showWater():void};
+  vi.stubGlobal("document",{hidden:false});
+  const seconds=(s:number)=>{for(let i=0;i<20*s;i++){
+    now+=50;
+    f.showWater();
+    water.step(renderer,[],recipe,eye.position,.05,false);
+    scene.onBeforeRender(renderer,scene,eye,new T.BufferGeometry(),new T.MeshBasicMaterial(),group);
+  }};
+  seconds(1);
+  expect([tries,plane.broken,row.shows]).toEqual([1,false,"shore"]);
+  // It works again on the second try, and fades in.
+  seconds(2.5);
+  expect(tries).toBe(1);
+  fails=false;
+  seconds(3);
+  expect(plane.frames).toBeGreaterThan(20);
+  expect(plane.status.share).toBe(1);
+  // A minute without an error, and the first one is forgotten.
+  seconds(62);
+  fails=true;tries=0;
+  seconds(30);
+  expect([tries,plane.broken,row.shows,water.showing]).toEqual([4,true,"sky",false]);
+  expect(warned).toHaveBeenCalledTimes(5);
+  seconds(60);
+  expect(tries).toBe(4);
+  // Somebody presses the row, and this time it works.
+  fails=false;
+  row.row().act();
+  seconds(1);
+  expect([row.shows,water.showing,plane.status.share]).toEqual(["shore",true,1]);
+  expect(tries).toBeGreaterThan(10);
+  water.dispose();
+  vi.restoreAllMocks();
 });

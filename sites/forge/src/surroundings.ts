@@ -195,7 +195,7 @@ export class Surroundings {
     if(!this.plane||on===this.shore)return;
     this.shore=on;
     this.b.water.mirrors(on);
-    if(on)this.plane.arrive();
+    if(on){this.plane.renew();this.plane.arrive();}
     else{
       this.plane.dispose();
       this.pools=[];this.supportsFor=undefined;this.last.x=Infinity;
