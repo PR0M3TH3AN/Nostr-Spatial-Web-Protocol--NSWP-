@@ -116,7 +116,7 @@ export function worldsSheet(key:string):WorldSheet {
         /^fg-new-elevation-/.test(id)?4:/^fg-(spin|tilt|reset-all)/.test(id)?5:1;
       list.sort((a,b)=>priority(a.id)-priority(b.id));
     }else if(library){
-      const priority=(id:string)=>/^fg-(status|undelete|since|undone|taken|down|waits|lost|agent|retry)/.test(id)?0:
+      const priority=(id:string)=>/^fg-(status|undelete|since|undone|taken|down|waits|lost|agent|retry|saving-on|saving-end)/.test(id)?0:
         id==="fg-sort"||id==="fg-flat"?1:/^fg-(count|tile-|prev$|next$)/.test(id)?2:
         id.startsWith("fg-browse-")?4:id==="fg-worlds-more"?5:moreOrder(id)?5+moreOrder(id):3;
       list.sort((a,b)=>priority(a.id)-priority(b.id));

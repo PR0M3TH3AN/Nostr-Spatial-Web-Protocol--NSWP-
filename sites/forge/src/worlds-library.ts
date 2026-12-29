@@ -27,5 +27,6 @@ export function moreOrder(id:string){
   if(id==="fg-download")return 7;
   if(id==="fg-import")return 8;
   if(id==="fg-size-check")return 9;
-  return exampleRow(id)?10:0;
+  if(/^fg-saving(-what|-safe|-go|-no)?$/.test(id))return 10;
+  return exampleRow(id)?11:0;
 }

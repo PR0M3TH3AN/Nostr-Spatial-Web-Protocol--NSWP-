@@ -101,7 +101,7 @@ export function arrangeLibrary(main:HTMLElement,expanded:boolean,landscape?:()=>
     else if(/^fg-(prev|next)$/.test(id))shelf.append(el);
     else if(moreOrder(id))more.append(el);
     else if(id.startsWith("fg-browse-"))explore.append(el);
-    else if(!id || /^fg-(since|undone|undelete|again|taken|waits|lost|link|silent|alone|agent|down|retry)/.test(id))notices.append(el);
+    else if(!id || /^fg-(since|undone|undelete|again|taken|waits|lost|link|silent|alone|agent|down|retry|saving)/.test(id))notices.append(el);
     else current.append(el);
   }
   if(!tiles.childElementCount){
