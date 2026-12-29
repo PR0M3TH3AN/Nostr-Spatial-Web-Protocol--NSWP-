@@ -1,4 +1,4 @@
-// Local --water-ripples --water-mirror build. Add --bed-light for bed. Mirror supplies the test world.
+// Any build of today's Forge. WATER=sky: with "Reflections in water" at "Sky only". The mirror supplies the test world.
 // node trials/forge-ripples.mjs <dist> <out> desk|headset [bed|look]
 // look: the same moment with and without ripples, and pictures from standing height.
 import assert from "node:assert/strict";
@@ -17,9 +17,9 @@ const start=Date.now(),results={device,shots:[],cost:[],checks:[],errors:[]};
 function install(bed){
   const f=window.__forge.theForge(),t=window.__nswpTest,r=f.renderer,b=f.blockout;
   const w=b.water.ripples,scene=f.kit.scene;
-  if(!w||!f.surroundings?.plane||b.state.blocks[0]?.tint!==0xff160b)throw Error("Build with --water-ripples --water-mirror");
+  if(!w||!f.surroundings?.plane||b.state.blocks[0]?.tint!==0xff160b)throw Error("A build without ripples or the water mirror");
   const net=b.water.bedLight;
-  if(bed&&!net)throw Error("Include --bed-light for bed pictures");
+  if(bed&&!net)throw Error("A build without the light on the bed");
   let lit=true,phase=1;
   if(bed){
     // Hold the same wave and sun for each pair, with normal frame updates.
@@ -44,7 +44,7 @@ function install(bed){
   // after the world opens. Wait by the clock and name what is missing.
   const waiting=()=>Object.entries({ground:!f.ready,edit:!!f.pending,view:f.transitioning||f.switching,refining:f.settling,
     layout:b.settling,crossing:!!f.kit.crossingActive?.(),trees:b.planting.cards.taking||b.planting.generated.taking,
-    mirror:!f.surroundings.status.settled||f.surroundings.busy}).filter(([,on])=>on).map(([name])=>name);
+    mirror:f.reflections?.shore!==false&&(!f.surroundings.status.settled||f.surroundings.busy)}).filter(([,on])=>on).map(([name])=>name);
   const settle=async()=>{
     const from=performance.now();
     for(let i=0;i<5;){
@@ -333,6 +333,7 @@ try{
     if(xr)await headset(ctx);
     await serveForge(ctx,resolve(site));
     await ctx.addInitScript(()=>{if(window===top)localStorage.setItem("kit:seen","1");});
+    await ctx.addInitScript(on=>{if(window===top)for(const key of ["forge.waterReflections","forge.waterReflectionsVR"])localStorage.setItem(key,on);},process.env.WATER==="sky"?"0":"1");
     const page=await ctx.newPage();
     page.setDefaultTimeout(20000);
     page.on("pageerror",e=>results.errors.push(e.message));

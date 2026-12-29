@@ -194,7 +194,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 #define texture2D texture
-#define STREAM_RECIPE 1
+#define FG_MIRROR
 #define OWN 1
 #define SEA 1
 uniform vec3 cameraPosition;
