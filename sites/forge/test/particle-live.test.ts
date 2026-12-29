@@ -11,7 +11,7 @@ import { floors, layerNumbers, looks, shapes } from "../src/effect-fields.js";
 import { effectTools } from "../src/fx-tools.js";
 import { preset, site, type OwnEffect, type Site } from "../src/fx-data.js";
 import { particleEditor } from "../src/particle-switch.js";
-import { ParticleStage } from "../src/particle-stage.js";
+import { heightOf, ParticleStage } from "../src/particle-stage.js";
 import { particleTools } from "../src/particle-tool.js";
 import { LocalReflection } from "../src/local-reflection.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
@@ -216,6 +216,20 @@ it("steps back from an effect that grows out of the preview, and stays where it 
   const usual = play(220), fast = play(1500);
   expect(fast).toBeLessThan(usual * 0.6);
   expect(play(220)).toBeCloseTo(fast, 4);
-  // A little taller, and it steps back too: the tips of a tall fire stood at the picture's edge.
+  // A little taller, and it steps back too.
   expect(play(1620)).toBeLessThan(fast * 0.98);
+});
+it("keeps the tips of a fire in the picture, however fast it burns", () => {
+  const eye = new THREE.PerspectiveCamera(60, 1.5, 0.05, 100);
+  for (const speed of [1400, 2000, 3420, 6000]) {
+    const stage = new ParticleStage(new LocalReflection()), style = styleOf({ recipes: { Fire: { ...preset("Fire"), speed } } }, { burst: "Fire" }), tips: number[] = [];
+    stage.play(style);
+    const { slots } = stage.batch as unknown as { slots: { p: THREE.Vector3; age: number; ttl: number }[] };
+    for (let i = 0; i < 1000; i++) {
+      stage.tick(1 / 60, eye);
+      if (i > 300) tips.push(Math.max(...slots.slice(0, stage.batch.live).filter((s) => s.age >= 0 && s.age < s.ttl * 0.92).map((s) => s.p.y)) / heightOf(style));
+    }
+    tips.sort((a, b) => a - b);
+    expect(tips[Math.floor(tips.length * 0.9)]!, "at " + speed).toBeLessThan(1);
+  }
 });
