@@ -410,7 +410,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
   return result;
 }
 
-function separate(a: Stroke, b: Stroke) {
+export function separate(a: Stroke, b: Stroke) {
   const x = strokeBox(a),
     y = strokeBox(b);
   // A landscape lift carries fine edits at any height through its X/Z footprint.

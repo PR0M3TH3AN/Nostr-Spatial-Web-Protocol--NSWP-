@@ -107,7 +107,8 @@ export class Names {
     for (const sort of this.active) this.match(list(before, sort), list(after, sort), tag, false);
   }
 
-  private leave(gone: Item[]) {
+  /** These went away or are changed now. Brought back as they were, they are the same pieces again. */
+  leave(gone: Item[]) {
     for (const { content, piece } of gone) {
       const key = text(content), name = this.of(piece)!;
       this.former.set(key, [...(this.former.get(key) ?? []).filter((n) => n !== name), name]);

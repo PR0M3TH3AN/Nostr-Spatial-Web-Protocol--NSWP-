@@ -75,6 +75,7 @@ export class Rooms {
       for (let i = plan.start; i < plan.end; i++) {
         const p = parts[i]!;
         // A door counts as open, trim may be left out of the picture, and a flight of stairs isn't the box around it.
+        // What stands around an arch (`plan.shapes`) isn't asked: its whole box counts as open, so nothing is missing.
         if (!p.sliding && !p.detail && !p.optional && !p.ramp && !p.stringer) out.push(p.box.clone().applyMatrix4(m));
       }
     }
