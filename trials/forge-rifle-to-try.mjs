@@ -2,20 +2,27 @@
 // nothing of a trial in the page.
 //
 //   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --rifle-to-try=https://<a preview>/<folder>/
-//   node trials/forge-rifle-to-try.mjs <folder built> <out> <a build without the switch> [desk|headset|elsewhere|without …]      about two minutes
+//   node trials/forge-rifle-to-try.mjs <folder built> <out> <a build without the switch> [desk|headset|elsewhere|without|account|guest|light|light-headset|lamp|lamp-headset …]      about four minutes
 //
 // The page is served at the address it was built for, by its own rules, with the other build at the top of that site as the preview it stands
 // beside. Every other address is shut, and what goes to a relay is written down. `desk`: pressed on the desk it is in hand, fires all it has,
 // reloads, F and T turn its lamp and laser on and off, it is put away and taken again. `headset`: taken by hand, the same with the
 // controllers. `elsewhere`: the same files at another address offer no rifle. `without`: nor does the other build, at this one.
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+// `account`, `guest`: somebody signed in comes through a door, takes it, fires, puts it away, leaves with it in hand and comes back. Their key, their bag, the
+// sign-in address and the relays are made up here, and willing: they would take and sign whatever is asked. Nothing may name the rifle to any of them.
+// `light`, `light-headset`: the room has its finished light, its evening and its close-up walls, as the other build's guard quarters have, and looks
+// like them from the same places (pictures of both side by side). `lamp`, `lamp-headset`: the flashlight in that light, with the room's lamps on and
+// out, each beside the same without it.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright-core";
+import * as core from "../packages/core/dist/index.js";
 import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 
 const [distArg, outArg, plainArg, ...asked] = process.argv.slice(2);
 if (!plainArg) throw Error("Say the folder built, where pictures go, and a build without the switch.");
-const dist = resolve(distArg), out = resolve(outArg), plain = resolve(plainArg), cases = asked.length ? asked : ["desk", "headset", "elsewhere", "without"], headers = siteRules(dist), plainHeaders = siteRules(plain);
+const dist = resolve(distArg), out = resolve(outArg), plain = resolve(plainArg), cases = asked.length ? asked : ["desk", "headset", "elsewhere", "without", "account", "guest", "light", "light-headset", "lamp", "lamp-headset"], headers = siteRules(dist), plainHeaders = siteRules(plain);
 const folder = readdirSync(dist).find((n) => existsSync(join(dist, n, "beside.js"))), at = /(https:\/\/[a-z0-9.-]+)\/[a-z0-9-]+\/(?=items\/[0-9a-f]{64}\.glb)/;
 const code = ["app.js", ...readdirSync(join(dist, folder, "chunks")).map((n) => "chunks/" + n)].map((n) => readFileSync(join(dist, folder, n), "utf8")).find((c) => at.test(c)) ?? "";
 const model = at.exec(code)?.[1], maker = /pubkey:\s*"([0-9a-f]{64})"/.exec(code)?.[1];
@@ -24,25 +31,78 @@ if (!model || !maker) throw Error("This build carries no rifle to try.");
 mkdirSync(out, { recursive: true });
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 let bad = 0;
+/** The made-up sign-in address in its frame: who is signed in, and a hand that signs any bag it is asked for. */
+const signIn = "https://bitlogin.network", signerPage = `<!doctype html><meta charset="utf-8"><script>
+const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, ${JSON.stringify(model)});
+const state = async (id) => { const me = await window.__who(); say({ t: "state", ...(id ? { id } : {}), unlocked: true, remembered: true, offers: ["follows", "messages", "items"], ...me }); };
+addEventListener("message", async (e) => {
+  const d = e.data;
+  if (e.origin !== ${JSON.stringify(model)} || !d || d.nswp !== "nswp-signer") return;
+  await window.__asked(JSON.stringify(d));
+  if (d.t === "state") return state(d.id);
+  if (d.t === "have") return say({ t: "none", id: d.id });
+  if (d.t === "bagAdd") return say({ id: d.id, t: "bagAdded", event: JSON.parse(await window.__bagAdd(d.item)) });
+  if (d.t === "pass") return say({ t: "refused", id: d.id });
+});
+state().then(() => say({ t: "ready" }));
+</script>`;
 const check = (good, text, got) => { console.log((good ? "ok   " : "FAIL ") + text + (good || got === undefined ? "" : ": " + JSON.stringify(got))); if (!good) bad++; };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 
+const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
+const spots = { bunk: [4.9, 7.2, 16, -12], desk: [5, 6.5, 270, -20], locker: [5.7, 7, 333, -10] };
+/** Two pictures side by side, and how far apart their upper part is: the middle difference of a point, of 255. */
+async function beside(page, a, b, file, upper = 1) {
+  const got = await page.evaluate(async ({ two, upper }) => {
+    const maps = await Promise.all(two.map(async (t) => createImageBitmap(new Blob([Uint8Array.from(atob(t), (c) => c.charCodeAt(0))], { type: "image/png" }))));
+    const { width: w, height: h } = maps[0], c = new OffscreenCanvas(w * 2, h), g = c.getContext("2d", { willReadFrequently: true });
+    maps.forEach((m, i) => g.drawImage(m, i * w, 0));
+    const [x, y] = [g.getImageData(0, 0, w, h).data, g.getImageData(w, 0, w, h).data];
+    let sum = 0; const n = w * 4 * Math.floor(h * upper); for (let i = 0; i < n; i++) if (i % 4 < 3) sum += Math.abs(x[i] - y[i]);
+    const bytes = new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer());
+    let text = ""; for (let i = 0; i < bytes.length; i += 30000) text += String.fromCharCode(...bytes.subarray(i, i + 30000));
+    return { apart: sum / ((n / 4) * 3), picture: btoa(text) };
+  }, { two: [a, b].map((p) => p.toString("base64")), upper });
+  writeFileSync(file, Buffer.from(got.picture, "base64"));
+  return got.apart;
+}
 async function run(name) {
-  const headset = name === "headset", origin = name === "elsewhere" ? "https://forge.bitblocks.network" : model;
-  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1100, height: 700 } }), told = [], faults = [], top = new Set(), got = new Set();
+  const headset = name.includes("headset"), origin = name === "elsewhere" ? "https://forge.bitblocks.network" : model;
+  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: name.startsWith("light") || name.startsWith("lamp") ? { width: 1280, height: 800 } : { width: 1100, height: 700 }, ...(headset && { userAgent: QUEST }) }), told = [], faults = [], top = new Set(), got = new Set();
   if (headset) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
   await ctx.addInitScript(() => { if (!matchMedia("(pointer: coarse)").matches) { const media = window.matchMedia.bind(window); window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q)); } });
-  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { told.push(String(raw)); try { const m = JSON.parse(String(raw)); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); } catch { /* not a relay's */ } }));
+  // Somebody signed in, with a bag of their own on the relays: one thing in it, which isn't the rifle.
+  const signed = name === "account" || name === "guest", secret = randomBytes(32), pubkey = core.getPublicKey(secret), asked = [], relay = [];
+  const bags = () => relay.filter((e) => e.kind === core.BAG_KIND && e.pubkey === pubkey);
+  if (signed) {
+    relay.push(core.finalizeEvent(core.changeBag(null, { add: `${core.ITEM_KIND}:${"ab".repeat(32)}:kettle`, now: Math.floor(Date.now() / 1000) - 3600, fromNothing: true }), secret));
+    await ctx.exposeFunction("__who", () => ({ pubkey, name: "Trial visitor", more: ["items"], ...(name === "guest" ? { guest: true } : {}) }));
+    await ctx.exposeFunction("__asked", (m) => void asked.push(m));
+    await ctx.exposeFunction("__bagAdd", (item) => JSON.stringify(core.finalizeEvent(core.changeBag(core.newestBag(bags(), pubkey), { add: item, now: Math.floor(Date.now() / 1000) }), secret)));
+  }
+  const bagWas = JSON.stringify(bags());
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
+    told.push(String(raw));
+    try {
+      const m = JSON.parse(String(raw));
+      if (m[0] === "EVENT") { relay.push(m[1]); ws.send(JSON.stringify(["OK", m[1].id, true, ""])); }
+      if (m[0] !== "REQ") return;
+      for (const f of m.slice(2)) for (const e of relay) if ((!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey))) ws.send(JSON.stringify(["EVENT", m[1], e]));
+      ws.send(JSON.stringify(["EOSE", m[1]]));
+    } catch { /* not a relay's */ }
+  }));
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (["blob:", "data:"].includes(url.protocol)) return route.continue();
+    if (signed && url.origin === signIn && url.pathname === "/signer/") return route.fulfill({ contentType: "text/html", body: signerPage });
     if (url.origin !== origin) return route.abort();
     const beside = url.pathname.startsWith(`/${folder}/`), from = beside ? dist : plain;
     if (!beside && name !== "without") top.add(url.pathname);
     const file = resolve(from, "." + url.pathname + (url.pathname.endsWith("/") ? "index.html" : ""));
     if (!file.startsWith(from + sep) || !existsSync(file)) { faults.push("not there: " + url.pathname); return route.fulfill({ status: 404, body: "" }); }
     got.add(url.pathname);
-    return fulfill(route, { headers: (beside ? headers : plainHeaders)(url.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+    // With the trial's own handle on the Forge.
+    return fulfill(route, { headers: (beside ? headers : plainHeaders)(url.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: file.endsWith("/app.js") ? readFileSync(file, "utf8").replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&") : readFileSync(file) });
   });
   const page = await ctx.newPage(), ev = (fn, arg) => page.evaluate(fn, arg), wait = (ms) => page.waitForTimeout(ms);
   page.on("pageerror", (e) => faults.push(String(e).slice(0, 300)));
@@ -52,7 +112,8 @@ async function run(name) {
   const shot = (n) => page.screenshot({ path: join(out, `${name}-${n}.png`) });
   const button = async (side, id, ms = 150) => { await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 1), [side, id]); await wait(ms); await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 0), [side, id]); await wait(150); };
   try {
-    await page.goto(origin + (name === "without" ? "/?tour=guard" : `/${folder}/`), { waitUntil: "load" });
+    const door = signed ? core.buildArrivalUrl(`${origin}/${folder}/`, { airlock: "https://portal.bitblocks.network/go/", signer: signIn }) : `${origin}/${folder}/`;
+    await page.goto(name === "without" ? origin + "/?tour=guard" : door, { waitUntil: "load" });
     await page.waitForFunction((n) => (n === "elsewhere" ? window.__nswpTest?.state.ready : window.__nswpTest?.state["forge-ready"]), name, { timeout: 90_000 });
     if (name === "elsewhere" || name === "without") {
       await wait(5000);
@@ -61,6 +122,39 @@ async function run(name) {
       await shot("1");
       // That what goes to a relay is really seen here: one question, asked from the page.
       if (name === "without") check(await ev(() => new Promise((done) => { const w = new WebSocket("wss://relay.example"); w.onopen = () => w.send('["REQ","seen",{}]'); w.onmessage = () => done(true); setTimeout(() => done(false), 4000); })) && told.some((m) => m.includes('"seen"')), "without: a question to a relay would have been seen");
+      return;
+    }
+    const vr = async () => { await ev(() => window.__nswpTest.controls.run("vr")); await until(() => ev(() => window.__nswpTest.state.xr === "presenting")); await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__xr.controllers.right.position.set(.3, .8, .1); window.__xr.controllers.left.position.set(-.3, .8, .1); }); };
+    const stand = async (spot) => { await ev(([x, z, yaw, pitch]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw, pitch); }, spot); await wait(1500); };
+    /** The room's light as the page has it: finished ahead, which of its two, the evening's flicker, beams and dust, and the walls' close-up detail. */
+    const light = () => ev(() => { const f = window.__forge.theForge(), { evening, close } = f.group.userData; return { finished: f.blockout.placeLit === true, which: f.blockout.coatings.shade.rooms.place.mood, evening: evening?.on === true && evening.inPlace === true, walls: close?.on === true, sheets: window.__nswpTest.state["forge-fine"]?.state }; });
+    const settled = () => until(async () => { const l = await light(); return l.finished && l.evening && l.sheets === "drawn" && l; }, 20000);
+    /** A row of the menu pressed until it says what it should: its words change a moment after the press. */
+    const set = async (id, end) => {
+      const said = () => ev((id) => { const r = window.__nswpTest.controls.view().sections.flatMap((x) => x.items).find((r) => r.id === id); return (typeof r?.label === "function" ? r.label() : r?.label) ?? ""; }, id);
+      for (let i = 0; i < 8 && !(await said()).endsWith(end); i++) { await ev((id) => window.__nswpTest.controls.run(id), id); await wait(100); }
+      const now = await said(); check(now.endsWith(end), `${name}: ${now || id + " isn't in the menu"}`);
+    };
+    /** The failing bulb held still, once the light has been read as it comes: two pictures a moment apart differ by its flicker alone. */
+    const steady = () => set("fg-evening-flicker", "Steady");
+    if (name.startsWith("light")) {
+      if (headset) await vr();
+      const here = await settled(), pictures = {};
+      check(!!here && here.which === "evening" && here.walls, `${name}: the room's finished light, its evening and its close-up walls are on`, await light());
+      await steady();
+      for (const [n, spot] of Object.entries(spots)) { await stand(spot); pictures[n] = await page.screenshot(); }
+      await page.goto(origin + "/?tour=guard", { waitUntil: "load" });
+      await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 90_000 });
+      if (headset) await vr();
+      const there = await settled();
+      check(JSON.stringify(here) === JSON.stringify(there), `${name}: just as the other build's guard quarters have them (${JSON.stringify(there)})`, here);
+      await steady();
+      for (const [n, spot] of Object.entries(spots)) {
+        await stand(spot);
+        // The upper half: under it lie the rifle, which is another model where it is only looked at, and the page's first notes.
+        const apart = await beside(page, pictures[n], await page.screenshot(), join(out, `${name}-${n}-here-and-there.png`), .5);
+        check(apart < 4, `${name}: ${n}, from the same place, looks the same (${apart.toFixed(2)} of 255 apart)`);
+      }
       return;
     }
     const at = (await until(lies, 30000))?.world;
@@ -97,6 +191,54 @@ async function run(name) {
       await ev(() => window.__nswpTest.face(120, 0)); await page.mouse.move(550, 350); await page.mouse.down(); await page.mouse.up(); await wait(800);
     }
     check(await take(), `${name}: taken off the desk it is in hand, its script runs and the desk is empty (${presses} presses)`, await play());
+    if (name.startsWith("lamp")) {
+      await ready(); await settled();
+      for (const dark of [false, true]) {
+        if (dark) {
+          // Its lamps out: the finished light taken down to a twentieth, in the pictures it is kept in, and the evening's beams off.
+          await ev(() => {
+            const f = window.__forge.theForge(), m = f.blockout.coatings.shade.rooms.place.shown, low = 24 / (2 ** 10 - 1), to = Uint8Array.from({ length: 256 }, (_, v) => Math.round((Math.log2(((2 ** ((10 * v) / 255) - 1) * low * .05) / low + 1) / 10) * 255));
+            for (const t of [m.walls, m.pieces, m.sky]) { const d = t.image.data; for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] = to[d[i]]; t.needsUpdate = true; }
+            const b = f.blockout, s = b.state; s.atmosphere = { clouds: 32, scale: 55, speed: 0, haze: 24, shadows: true, ...s.atmosphere, minutes: 1410 }; b.atmosphere.apply(s, b.water.sky, b.water.sunlight);
+          });
+          for (const id of ["fg-evening-tube", "fg-evening-spot", "fg-evening-window", "fg-evening-dust"]) await set(id, "Off");
+          await steady(); await wait(1200);
+        }
+        for (const [n, spot] of Object.entries(headset ? { bunk: spots.bunk } : spots)) {
+          await stand(spot); await ev(() => window.__nswpTest.lit("", { lamp: true })); await wait(1200);
+          const lamp = await page.screenshot(); await ev(() => window.__nswpTest.lit("", { lamp: false })); await wait(700);
+          const apart = await beside(page, lamp, await page.screenshot(), join(out, `${name}-${n}-${dark ? "dark" : "lamps-on"}.png`));
+          check(apart > (dark ? 2 : .5), `${name}: ${n}, ${dark ? "in the dark" : "with the room's lamps on"}, the flashlight shows (${apart.toFixed(2)} of 255)`);
+        }
+      }
+      return;
+    }
+    if (signed) {
+      const here = () => ev(() => window.__nswpTest.signer()?.state === "unlocked"), away = () => ev((m) => [`bag-offer-${m}-rifle`, `bag-${m}-rifle`].some((id) => window.__nswpTest.controls.run(id)), maker.slice(0, 8));
+      check(await until(here), `${name}: they are signed in here`);
+      await ready(); await wait(500);
+      const sent = (await play()).sent; await fire();
+      check(await until(async () => (await play()).sent > sent, 3000), `${name}: it fires`);
+      check((await away()) && (await until(lies, 6000)), `${name}: put away, it lies on the desk again`);
+      check(await take(), `${name}: taken again, and they leave with it in hand`);
+      await wait(5000);
+      await page.goto(origin + "/?tour=guard", { waitUntil: "load" });
+      await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 90_000 });
+      check((await until(here)) && !(await play())?.item, `${name}: the next page knows them, and has no rifle in their hand`, await play());
+      await wait(4000);
+      // Another arrival, not only another fragment of the same page.
+      await page.goto(door, { waitUntil: "load" });
+      await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 90_000 });
+      check((await until(here)) && (await until(lies, 20000)), `${name}: back again, it lies on the desk`);
+      await wait(5000);
+      const kept = await ev((k) => [localStorage.getItem("nswp:bag:" + k), Object.entries(localStorage).concat(Object.entries(sessionStorage)).flat().join(" ")], pubkey);
+      check(JSON.stringify(bags()) === bagWas, `${name}: their bag on the relays is byte for byte what it was`, bags().map((b) => core.bagIn(b)));
+      check(!kept[0] || `[${kept[0]}]` === bagWas, `${name}: and so is the copy on their device`);
+      check(!kept[1].includes(`${maker}:rifle`), `${name}: nothing kept in the browser would bring it anywhere`);
+      check(!asked.some((m) => m.includes(maker)), `${name}: the sign-in address was never told of it (${asked.length} messages)`, asked.filter((m) => m.includes(maker)).slice(0, 1).map((m) => m.slice(0, 160)));
+      check(told.some((m) => m.startsWith('["REQ"') && m.includes(pubkey) && m.includes(`${core.BAG_KIND}`)), `${name}: their bag was looked for on the next page, so the made-up relays were heard`);
+      return;
+    }
     // By the bunk, looking at it.
     await ready(); await ev(() => { window.__nswpTest.teleport(4.9, 7.2); window.__nswpTest.face(16, -12); }); await wait(4000); await shot("2-in-hand");
     const full = await words(), first = await play();

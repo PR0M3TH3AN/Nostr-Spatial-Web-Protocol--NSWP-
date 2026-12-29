@@ -444,7 +444,7 @@ export interface WorldConfig {
   itemsOffered?: string[];
   /**
    * Signed descriptions of items this page carries in its own files, for a test before their maker publishes them (item-notes.ts).
-   * Checked as a relay's are. No relay is asked about them. A published world leaves this out.
+   * Checked as a relay's are. No relay is asked about them, and nobody's bag is read or written on this page. A published world leaves this out.
    */
   itemNotes?: readonly NostrEvent[];
   /** Which bullets glow as they fly in this world: `every` one, every `fourth` and a magazine's last three (left out), or `none`. */
@@ -3113,7 +3113,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // For a client that draws the menu: what is in hand, the rule here for what is carried, and who is in the room.
   await pauseForStars();
   facts.items = activeRule();
-  facts.holding = () => presence.holding ?? "";
+  facts.holding = () => (cfg.itemNotes?.length ? "" : presence.holding ?? "");
   facts.room = () => {
     const now = travelling();
     return { has: true, joined: now.joined, mic: now.joined ? now.mic : null, count: presence.session ? presence.people().length : 0 };
@@ -3124,14 +3124,17 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // holds, so that its receipts are this visitor's.
   const trialMe = trialHas && typeof window.__nswpTrial?.me === "string" && /^[0-9a-f]{64}$/.test(window.__nswpTrial.me) ? window.__nswpTrial.me : "e".repeat(64);
   const visitor = () => (trialHas ? trialMe : signedInHere() ? worldSigner().pubkey : null);
+  // A page that carries items of its own to try (`itemNotes`) has nobody's bag, whoever is signed in: such an item belongs to this page
+  // alone, and a bag is signed and public. As on a visit without a key, nothing is looked for, written or carried through a door.
+  const bagOf = () => (cfg.itemNotes?.length ? null : visitor());
   const refuse = async () => ({ ok: false, said: "This bag is a stand-in: it can't be changed." });
   // The stand-in keeps the colours chosen for this visit, so a trial can choose them in the Bag.
   const trialTints = new Map<string, Record<string, string>>();
   // Where no client above writes the bag, a thing this world offers is added by the visitor's signer (bag-add.ts).
-  const adding = worldBagAdd(controls, { presenting: () => renderer.xr.isPresenting, mayAdd: () => !above.has });
+  const adding = worldBagAdd(controls, { presenting: () => renderer.xr.isPresenting, mayAdd: () => !above.has && !cfg.itemNotes?.length });
   const bag: ReturnType<typeof createBag> = trialHas
     ? { items: () => [...trialHas], looking: () => null, load: async () => [...trialHas], canChange: () => false, canAdd: () => false, add: refuse, remove: refuse, start: refuse, tints: (i) => ({ ...trialTints.get(i) }), setTints: (i, t) => void trialTints.set(i, { ...t }), onChange: () => () => {} }
-    : createBag({ me: visitor, publish: worldPublish(), addOne: adding.addOne, mayAdd: adding.mayAdd });
+    : createBag({ me: bagOf, publish: worldPublish(), addOne: adding.addOne, mayAdd: adding.mayAdd });
   // What a thing for sale is to this visitor, and buying it, through their own sign-in address (selling.ts). A trial on
   // this machine may hand in a stand-in and the selling service it believes (`__nswpTrial.selling`), nothing else.
   // While the kit's SELLING_OPEN is false this world sells nothing, and one for sale is held and worn only by who has it.
@@ -3150,7 +3153,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     bag,
     items,
     selling,
-    me: visitor,
+    me: bagOf,
     rule: activeRule,
     itemLists,
     place: () => cfg.title,

@@ -111,4 +111,6 @@ kit checks it as it checks one from a relay; it is only asked for in the page fi
 address than the one named, and in every other build, the rifle on the desk is only to look at. `trials/forge-rifle-to-try.mjs` tries it at a desk and in a
 simulated headset.
 
-- A new build has a new key, so a rifle kept in a bag from an older one is gone. It can't be taken into other worlds: they don't know it.
+- Nobody's bag is used on that page, whoever is signed in: it isn't read, nothing is put in it, and nothing goes along through a door (`itemNotes` in
+  `sites/shared/world.ts`). The rifle lasts as long as the visit, and other worlds don't know it.
+- The page is the guard quarters in everything, their finished light too: `sites/forge/src/address.ts` says which page this is, and what needs to know asks there.
