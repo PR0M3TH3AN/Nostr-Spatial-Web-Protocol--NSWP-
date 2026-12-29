@@ -112,7 +112,7 @@ export async function roomThings(recipe: Recipe, dress?: (assets: import("./src/
 }
 
 /** The tour's rooms as its build makes them (quest-rooms.mjs), the other stops that have pieces to build with, the two examples that share them, and what people can build. */
-export const roomNames = ["guard", "cabin", "lantern", "daylight", "weather", "camp", "bunker", "shelf", "pump-house", "pump-dusk", "ferry", "houses", "doors"] as const;
+export const roomNames = ["guard", "cabin", "lantern", "daylight", "weather", "camp", "bunker", "shelf", "pump-house", "pump-dusk", "ferry", "houses", "neighbors", "doors"] as const;
 export async function tourRoom(id: (typeof roomNames)[number]) {
   const { roomFittings, faceCuts } = await import("./src/new-kinds.js"), was = [roomFittings.open, faceCuts.open] as const;
   roomFittings.open = faceCuts.open = true;
@@ -124,6 +124,7 @@ export async function tourRoom(id: (typeof roomNames)[number]) {
     if (id === "bunker") return roomThings(same((await import("./src/bunker.js")).bunker()));
     if (id === "pump-house" || id === "pump-dusk") return roomThings(same((await import("./src/pump.js")).pumpHouse(id === "pump-dusk")));
     if (id === "ferry") return roomThings(same((await import("./src/ferry-trial.js")).ferryTrial()));
+    if (id === "neighbors") return roomThings(same(await neighbors()));
     if (id === "houses") return roomThings(same(await houses()));
     if (id === "doors") return { things: await worldDoors(), hidden: standing("") };
     if (id === "shelf") return roomThings(same(await (await import("./src/furniture-examples.js")).furnishedExample("shelf")));
@@ -147,6 +148,35 @@ export async function houses(): Promise<Recipe> {
   }));
   const s = studio();
   return normalize({ seed: 21, boundsMm: DEFAULTS.boundsMm, terrain: { preset: "rolling-hills", baseMm: -50, heightMm: 0 }, edits: [], studio: { ...s, blocks, joints } } as never);
+}
+/**
+ * Two rooms built against each other and not joined, without roofs, so that the tops of their walls show: in each style, along x and
+ * along z by turns, with openings that don't match, a narrower or lower neighbor, thin walls, windows, and a pair that is turned.
+ */
+export const neighborKinds: { name: string; a?: object; b?: object; cut?: [object?, object?]; shift?: number; size?: number; turned?: boolean }[] = [
+  { name: "the same" }, { name: "5 mm wider each side", b: { doorWidth: 1510 } }, { name: "2 cm wider", b: { doorWidth: 1520 } }, { name: "much wider", b: { doorWidth: 2400 } },
+  { name: "higher door", b: { doorHeight: 2205 } }, { name: "wider and higher", a: { doorWidth: 1300 }, b: { doorWidth: 1310, doorHeight: 2500 } },
+  { name: "beside it", shift: 400 }, { name: "a hair beside it", shift: 5 }, { name: "narrower and lower room", size: 3600, b: { h: 2700 } },
+  { name: "thin walls", a: { thickness: 100 }, b: { thickness: 100, doorWidth: 1510 } }, { name: "windows", cut: [{ width: 1200, sill: 900, height: 1100 }, { width: 1210, sill: 895, height: 1300 }] },
+  { name: "turned", b: { doorWidth: 1510 }, turned: true },
+];
+export async function neighbors(): Promise<Recipe> {
+  const { DEFAULTS, normalize } = await import("./src/voxel/recipe.js"), { studio } = await import("./src/voxel/studio.js"), { profiles } = await import("./src/catalog.js");
+  type Room = ReturnType<typeof studio>["blocks"][number];
+  const blocks: Room[] = [];
+  neighborKinds.forEach((kind, i) => [undefined, ...profiles].forEach((profile, j) => {
+    // Every other pair along x: five rows of six, and below them the others in three rows of ten.
+    const n = i * 5 + j, m = n >> 1, along = n % 2 === 1, { size = 4600, shift = 0, cut } = kind;
+    const x0 = (along ? (m % 6) * 9000 : (m % 10) * 5900) - 30500, z0 = along ? Math.floor(m / 6) * 5900 - 31000 : Math.floor(m / 10) * 9000 + 500;
+    const room = (second: boolean, wide: number, from: number, more: object = {}, hole?: object): Room => {
+      const u = second ? 4000 : 0, wall = (second ? "-" : "+") + (along ? "X" : "Z");
+      return { type: "room", thickness: 200, finish: "gray", trim: true, y: 200, h: 3000, ...(along ? { x: x0 + u, z: z0 + from, w: 4000, d: wide } : { x: x0 + from, z: z0 + u, w: wide, d: 4000 }),
+        door: hole ? (along ? "+Z" : "+X") : wall, ...(hole ? { openings: [{ wall, offset: 0, ...hole }] } : {}), ...(second ? { tint: 0x225599 } : {}), ...(profile ? { profile } : {}),
+        ...(kind.turned ? { frame: { angle: 300, x: x0 + 4000, z: z0 + 3000 } } : {}), ...more } as Room;
+    };
+    blocks.push(room(false, 4600, 0, kind.a, cut?.[0]), room(true, size, shift + (4600 - size) / 2, kind.b, cut?.[1]));
+  }));
+  return normalize({ seed: 21, boundsMm: DEFAULTS.boundsMm, terrain: { preset: "rolling-hills", baseMm: -50, heightMm: 0 }, edits: [], studio: { ...studio(), blocks } } as never);
 }
 /** The doors to other worlds, as volumes.ts frames them: a wooden one, a thin one, and the two with a picture of the other side. */
 export async function worldDoors(): Promise<Thing[]> {

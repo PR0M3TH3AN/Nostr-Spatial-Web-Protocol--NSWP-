@@ -43,13 +43,16 @@ it("finds faces that flicker, and only those", () => {
   // A door slides: each of its places is judged, but not one against another.
   const leaf = (place: number) => box("leaf " + place, 0.5 + place, 0, 0.05, 0.4, 0.4, 0.1, { moves: { what: "door", place }, look: "leaf " + place, solid: !place });
   expect(find([wall, leaf(0), leaf(0.1)]).map((c) => [c.a, c.b].sort().join())).toEqual(["leaf 0,wall", "leaf 0.1,wall"]);
+  // Shut, it hides nothing that shows when it is open.
+  const gate = box("gate", 0, 0, 0.15, 2, 2, 0.1, { moves: { what: "gate", place: 0 } });
+  expect(find([wall, front(0), gate]).map((c) => [c.a, c.b].sort().join())).toContain("frame,wall");
 });
 
-it.each(["guard", "cabin", "lantern", "daylight", "weather", "camp", "bunker", "shelf", "pump-house", "pump-dusk", "ferry", "houses", "doors"] as const)("shows no two faces in one plane: %s", async (id) => {
+it.each(["guard", "cabin", "lantern", "daylight", "weather", "camp", "bunker", "shelf", "pump-house", "pump-dusk", "ferry", "houses", "neighbors", "doors"] as const)("shows no two faces in one plane: %s", async (id) => {
   expect(scenes.roomNames).toContain(id);
   const { things, hidden } = await scenes.tourRoom(id);
   // The scene is really there.
-  expect(things.length).toBeGreaterThan({ guard: 1000, lantern: 1000, houses: 1000, cabin: 500, bunker: 500, shelf: 300 }[id as string] ?? 10);
+  expect(things.length).toBeGreaterThan({ guard: 1000, lantern: 1000, houses: 1000, neighbors: 2000, cabin: 500, bunker: 500, shelf: 300 }[id as string] ?? 10);
   expect(tell(clashes(things, { gap: safeGap(scenes.sight.room), hidden, least: 25 }))).toEqual([]);
 }, 60000);
 
