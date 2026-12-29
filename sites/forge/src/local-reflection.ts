@@ -18,7 +18,12 @@ function roomShader(auto:boolean){return `
    vec3 ray=mat3(roomInverse)*(vec4(dir,0.)*viewMatrix).xyz;
    ${auto?"if(roomAuto)return roomSample(p,ray,clamp(rough,0.,1.)*6.,sky,fallback);":""}
    vec3 offset=p-roomCentre;
-   if(any(greaterThan(abs(offset),roomExtent)))return sky;
+   // Judged 1 cm off the surface. The zone often ends right in a wall's face, and there rounding alone would
+   // say inside for one pixel and outside for the next: stripes that jump as the eye moves. It is a centimeter of
+   // the level, also on a map that is zoomed out. The air's shimmer has no normal and is judged where it is.
+   vec3 off=mat3(roomInverse)*(vec4(norm,0.)*viewMatrix).xyz;
+   if(any(greaterThan(abs(offset+off*(.01/max(length(off),.00001))),roomExtent)))return sky;
+   offset=clamp(offset,-roomExtent,roomExtent);
    vec3 edge=(roomExtent-sign(ray)*offset)/max(abs(ray),vec3(.00001));
    vec3 hit=offset+ray*min(edge.x,min(edge.y,edge.z));
    return textureLod(roomCube,hit,clamp(rough*5.,0.,5.)).rgb;

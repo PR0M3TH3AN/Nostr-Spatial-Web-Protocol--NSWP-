@@ -69,6 +69,7 @@ import {foundations} from "./voxel/foundations.js";
 import { boxColumns, chunkColumns, shoreColumns, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
 import {foundationChunks,liftedBox,STROKE_MARGIN_MM} from "./voxel/field.js";
 import {BasinCache,channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
+import { groundSample } from "./recent-ground.js";
 import { sameWaters,sculptedBasin,adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import {physical,flowPoints} from "./voxel/flow.js";
 import { pullAt, pulledProfile, pulledRadius, pulledStrength, reaches } from "./brush-reach.js";
@@ -1580,7 +1581,9 @@ export class Forge {
   }
 
   private sample(r: Recipe, x: number, y: number, z: number): number {
-    return r.studio?.motion?.ground === false ? 32767 : this.reader(r)(x, y, z);
+    if (r.studio?.motion?.ground === false) return 32767;
+    const read = this.reader(r);
+    return this.playing && r === this.displayed?.recipe ? groundSample(read, x, y, z) : read(x, y, z);
   }
 
   /** The top of the ground in mm at places the helpers read in this very recipe, by `x * 1048576 + z` in mm: the first question to a reader of its own costs the page a tenth of a second. */
