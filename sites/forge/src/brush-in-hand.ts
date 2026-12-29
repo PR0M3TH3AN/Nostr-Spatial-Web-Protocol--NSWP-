@@ -37,6 +37,12 @@ export const ZOOM_FOR_SMALLER = "Zoom in for a smaller brush";
 export const channelScale = (scale: number, pitchMm: number, radiusMm: number) =>
   Math.max(scale, Math.round((Math.min(6, Math.max(4, radiusMm / 3 / pitchMm)) - 2) * 2000));
 
+/**
+ * The kinds of Erode that can be as coarse as the picture. Water at work brings a patch of its own, and worn color is drawn point
+ * by point. Scree's grain is about two points wide at most: on foot that is a maze of straight ridges, so it keeps its fine ground.
+ */
+export const coarseErosion = (pattern: string, painted: boolean) => !painted && (pattern === "runoff" || pattern === "strata" || pattern === "gullies");
+
 /** Wide enough (m) that the zoom alone says how coarse the picture is: under a small brush it is drawn finer, and under a huge one coarser. */
 export const usualWidth = 32;
 /** The smallest radius (m) a brush may have at this zoom: four of the ground's points. Nothing where they are at their finest. */

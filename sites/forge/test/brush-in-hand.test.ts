@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BrushInHand, channelScale, drawnPitch, firstAtTable, shownErosion, shownPitch, smallestShown, tablePitch } from "../src/brush-in-hand.js";
+import { BrushInHand, channelScale, coarseErosion, drawnPitch, firstAtTable, shownErosion, shownPitch, smallestShown, tablePitch } from "../src/brush-in-hand.js";
+import { patterns } from "../src/catalog.js";
 
 const free = (_: string, v: number) => v;
 const within = (key: string, v: number) => key === "height" ? Math.min(320000, Math.max(10, v)) : Math.min(160, Math.max(.5, v));
@@ -97,6 +98,10 @@ it("cuts channels six points wide, and four under a narrow brush", () => {
 });
 
 describe("an Erode that only cuts what is seen", () => {
+  it("is as coarse as the picture for channels and beds, and never for scree, water at work or worn color", () => {
+    expect(patterns.filter((p) => coarseErosion(p, false))).toEqual(["runoff", "strata", "gullies"]);
+    expect(patterns.filter((p) => coarseErosion(p, true))).toEqual([]);
+  });
   it("is as fine as ever at one's own size", () => {
     expect(drawnPitch()).toBe(250);
     expect(drawnPitch(8)).toBe(250);

@@ -10,7 +10,7 @@ const { GRAPHICS, siteRules, SEALED, SHOTS } = await import(join(root, "trials/l
 const recipes = await import(join(root, "sites/forge/src/voxel/recipe.ts")), { studio } = await import(join(root, "sites/forge/src/voxel/studio.ts"));
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
-setTimeout(() => { console.error("forge-coarse-strokes: over 4 minutes"); process.exit(2); }, 240000).unref();
+setTimeout(() => { console.error("forge-coarse-strokes: over 5 minutes"); process.exit(2); }, 300000).unref();
 
 const { fieldReader } = await import(join(root, "sites/forge/src/voxel/field.ts"));
 const cut = { curve: "level", core: 85, height: 400, noise: 0, scale: 2000 };
@@ -28,6 +28,7 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 const swap = (js, from, to) => { const out = js.replace(from, to); if (out === js) throw Error("not found in app.js: " + from); return out; };
 const opened = (js) => swap(js, /groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&");
 let bad = 0;
+const saved = new Map();
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 500)); if (!ok) bad++; };
 try {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2, serviceWorkers: "block" });
@@ -37,6 +38,7 @@ try {
     const url = new URL(route.request().url());
     if (["data:", "blob:"].includes(url.protocol)) return route.continue();
     if (url.origin !== WORLD) return route.abort();
+    if (saved.has(url.pathname)) return route.fulfill({ status: 200, contentType: "application/json", body: saved.get(url.pathname) });
     if (url.pathname === "/flat.json") return route.fulfill({ status: 200, contentType: "application/json", body: recipes.recipeText(world) });
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
@@ -58,31 +60,34 @@ try {
   };
   await open();
   const brushes = [["raise", "add"], ["dig", "dig"], ["runoff", "erode"], ["strata", "erode"], ["gullies", "erode"], ["scree", "erode"], ["smooth", "smooth"]];
+  // One stroke: the brush in the hand, the ground that is drawn around it, and the stroke itself.
+  const take = (name, op) => ev(([name, op]) => {
+    const f = window.__forge.it(), hand = .06 / f.group.scale.x;
+    f.volume = false; f.lowering = op === "dig"; f.setMode(op); if (op === "erode") f.pattern = name; f.paintErosion = false; f.strength = 2;
+    f.radiusM = Math.round(hand * 4) / 4; Object.assign(f.profile, { curve: "round", core: 30, height: Math.min(8000, Math.round(hand * 250)), noise: 0, scale: 2000 });
+  }, [name, op]);
+  const look = () => ev(() => { const f = window.__forge.it(), r = Math.round(f.radiusM * 1000), step = Math.max(250, Math.round(r / 40 / 250) * 250), half = Math.ceil(1.5 * r / step) * step, at = [];
+    for (let x = -half; x <= half; x += step) for (let z = -half; z <= half; z += step) at.push([x, z, f.blockout.soil(x, z)]); return at; });
+  const draw = (name, op) => ev(async ([name, op]) => {
+    const f = window.__forge.it(), V = f.brush.position.constructor, hand = .06 / f.group.scale.x, tick = () => new Promise((r) => requestAnimationFrame(r));
+    const at = (i) => { const x = (i - 3) * hand / 3; return new V(x, f.reader(f.recipe()).top(Math.round(x * 1000), 0) / 1000, 0); };
+    if (!f.begin(at(0), "mouse")) return { refused: f.refused?.text ?? true };
+    for (let i = 1; i < 7; i++) { await tick(); await tick(); f.extend(at(i)); }
+    const { radiusMm, profile } = f.stroke.s, t = performance.now();
+    await f.end(); while (!f.ready || f.switching || f.pending) await tick();
+    return { ms: Math.round(performance.now() - t), radiusMm, height: profile?.height, pitch: profile?.pitchMm, drawn: f.drawnPitch, line: f.detail };
+  }, [name, op]);
   const table = [];
   for (const scale of [0, .0071, .014]) {
     if (scale) await ev((s) => { const f = window.__forge.it(); f.view.zoom(0, 5, 0, s); }, scale);
     await page.waitForTimeout(900); await settled();
     for (const [name, op] of brushes) {
       const before = await text();
-      await ev(([name, op]) => {
-        const f = window.__forge.it(), hand = .06 / f.group.scale.x;
-        f.volume = false; f.lowering = op === "dig"; f.setMode(op); if (op === "erode") f.pattern = name; f.paintErosion = false; f.strength = 2;
-        f.radiusM = Math.round(hand * 4) / 4; Object.assign(f.profile, { curve: "round", core: 30, height: Math.min(8000, Math.round(hand * 250)), noise: 0, scale: 2000 });
-      }, [name, op]);
+      await take(name, op);
       // The hand is over the map: only then is the ground drawn as finely as under a brush.
       await page.mouse.move(800 + table.length % 2, 500); await page.waitForTimeout(250); await settled();
-      const look = () => ev(() => { const f = window.__forge.it(), r = Math.round(f.radiusM * 1000), step = Math.max(250, Math.round(r / 40 / 250) * 250), half = Math.ceil(1.5 * r / step) * step, at = [];
-        for (let x = -half; x <= half; x += step) for (let z = -half; z <= half; z += step) at.push([x, z, f.blockout.soil(x, z)]); return at; });
       const shown = await look();
-      const made = await ev(async ([name, op]) => {
-        const f = window.__forge.it(), V = f.brush.position.constructor, hand = .06 / f.group.scale.x, tick = () => new Promise((r) => requestAnimationFrame(r));
-        const at = (i) => { const x = (i - 3) * hand / 3; return new V(x, f.reader(f.recipe()).top(Math.round(x * 1000), 0) / 1000, 0); };
-        if (!f.begin(at(0), "mouse")) return { refused: f.refused?.text ?? true };
-        for (let i = 1; i < 7; i++) { await tick(); await tick(); f.extend(at(i)); }
-        const { radiusMm, profile } = f.stroke.s, t = performance.now();
-        await f.end(); while (!f.ready || f.switching || f.pending) await tick();
-        return { ms: Math.round(performance.now() - t), radiusMm, height: profile?.height, pitch: profile?.pitchMm, drawn: f.drawnPitch, line: f.detail };
-      }, [name, op]);
+      const made = await draw(name, op);
       const after = await text(), last = JSON.parse(after).edits.at(-1);
       if (scale === .0071 && name === "gullies") await pic(FINE ? "fine" : "gullies");
       if (made.refused || after === before) { check(name + " made a stroke", false, made); continue; }
@@ -96,13 +101,71 @@ try {
       off.sort((m, n) => m - n);
       const row = { zoom: +(await ev(() => window.__forge.it().group.scale.x)).toFixed(4), brush: name, radius: made.radiusMm / 1000, spacing: made.pitch ?? 250, drawn: p, height: made.height, moved: Math.round(moved), off: Math.round(most), atPoints: Math.max(...points), of99: Math.round(off[Math.floor(off.length * .99)]), part: +(100 * most / made.height).toFixed(1), ms: made.ms, bytes: JSON.stringify(last).length };
       table.push(row);
-      if (!FINE && op !== "smooth") check(name + " from " + (scale || "the whole map") + ": on foot what was drawn", moved > 0 && (op === "erode" ? row.atPoints <= .01 * made.height && row.of99 <= .1 * made.height : row.part <= 5), row);
+      // Scree's grain is too narrow for the picture's points, so it stays as fine as it always was.
+      if (!FINE && name === "scree") check("scree from " + (scale || "the whole map") + " keeps its fine ground", moved > 0 && row.spacing === 250, row);
+      else if (!FINE && op !== "smooth") check(name + " from " + (scale || "the whole map") + ": on foot what was drawn", moved > 0 && (op === "erode" ? row.atPoints <= .01 * made.height && row.of99 <= .1 * made.height : row.part <= 5), row);
       await ev(async () => { const f = window.__forge.it(); await f.undo(); }); await settled();
       const undone = await text(); if (undone !== before) check(name + ": Undo gives the same bytes", false, [before.length, undone.length]);
     }
   }
+  // An Erode between two drawn points: the place where the ground on foot is furthest from the drawn one, seen from above and at eye
+  // height. And the same whole millimeters here, in the page, and after the world was opened again, in whatever order one asks.
+  const heights = (order) => ev((order) => {
+    const f = window.__forge.it(), top = f.reader(f.recipe()).top, at = [];
+    for (let x = -36000; x <= 36000; x += 250) for (let z = -20000; z <= 20000; z += 1250) at.push([x, z]);
+    const out = new Array(at.length); for (let n = 0; n < at.length; n++) { const i = order < 0 ? at.length - 1 - n : n * order % at.length; out[i] = top(...at[i]); }
+    return out.join();
+  }, order);
+  const worst = [];
+  if (!FINE) {
+    for (const [name, op] of brushes.filter(([name, op]) => op === "erode" && name !== "scree")) {
+      await ev(() => { const f = window.__forge.it(); f.view.fit(f.camera, false, f.kit.head); }); await page.waitForTimeout(700); await settled();
+      await take(name, op); await page.mouse.move(801, 500); await page.waitForTimeout(250); await settled();
+      const before = await text(), shown = await look(), made = await draw(name, op); await page.waitForTimeout(150); await settled();
+      const after = await text(), now = await look(), a = fieldReader(JSON.parse(before)).top, r = recipes.normalize(JSON.parse(after)), b = fieldReader(r).top, p = made.drawn;
+      saved.set("/saved-" + name + ".json", after);
+      let far = { by: -1 }, outside = 0;
+      for (const [i, [x, z, y]] of shown.entries()) {
+        const foot = b(x, z) - a(x, z), by = Math.abs(foot - (now[i][2] - y)), X = Math.floor(x / p) * p, Z = Math.floor(z / p) * p;
+        const corner = [[X, Z], [X + p, Z], [X, Z + p], [X + p, Z + p]].map(([x, z]) => b(x, z) - a(x, z));
+        outside = Math.max(outside, foot - Math.max(...corner), Math.min(...corner) - foot);
+        if (by > far.by) far = { by, x, z, foot, drawn: now[i][2] - y };
+      }
+      // Where one sees it from, a few steps away on ground that is nearly level.
+      let from;
+      for (let d = 3; d <= 9; d += .5) for (let n = 0; n < 24; n++) {
+        const t = n * Math.PI / 12, x = Math.round(far.x + d * 1000 * Math.cos(t)), z = Math.round(far.z + d * 1000 * Math.sin(t)), y = b(x, z), eye = y + 1600, goal = b(far.x, far.z) + 50;
+        const tilt = Math.max(...[[400, 0], [-400, 0], [0, 400], [0, -400]].map(([i, j]) => Math.abs(b(x + i, z + j) - y)));
+        let clear = true; for (let k = 1; k < 20; k++) if (b(Math.round(x + (far.x - x) * k / 20), Math.round(z + (far.z - z) * k / 20)) > eye + (goal - eye) * k / 20) clear = false;
+        if (clear && (!from || tilt < from.tilt)) from = { x, z, y, tilt, pitch: Math.atan2(goal - eye, d * 1000) * 180 / Math.PI };
+      }
+      await page.mouse.move(30, 700);
+      await page.screenshot({ path: join(SHOTS, "worst-" + name + "-1-above.png"), clip: { x: 720, y: 440, width: 160, height: 120 } });
+      await ev(([x, y, z]) => window.__forge.it().view.zoom(x, y, z, .03), [far.x / 1000, b(far.x, far.z) / 1000, far.z / 1000]); await page.waitForTimeout(900); await settled(); await pic("worst-" + name + "-2-nearer");
+      if (from) {
+        await ev(([x, y, z]) => { const f = window.__forge.it(), V = f.brush.position.constructor; f.setMode("off"); f.toggleView(false, new V(x, y, z)); }, [from.x / 1000, from.y / 1000, from.z / 1000]);
+        await until(() => ev(() => !window.__forge.it().view.active && window.__forge.it().ready), 6000);
+        await ev(([x, z, yaw, pitch]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw, pitch); }, [from.x / 1000, from.z / 1000, Math.atan2(from.x - far.x, from.z - far.z) * 180 / Math.PI, from.pitch]);
+        await page.waitForTimeout(1500); await settled(); await pic("worst-" + name + "-3-on-foot");
+      }
+      const onFoot = !await ev(() => window.__forge.it().view.active);
+      const same = await heights(1), here = (() => { const out = []; for (let x = -36000; x <= 36000; x += 250) for (let z = -20000; z <= 20000; z += 1250) out.push(b(x, z)); return out.join(); })();
+      worst.push({ brush: name, height: made.height, by: Math.round(far.by), foot: Math.round(far.foot), drawn: Math.round(far.drawn), x: far.x, z: far.z, outside, onFoot, stoodAt: from && [from.x, from.z, from.tilt].join(), same: same === here, heights: here });
+      if (onFoot) { await ev(() => window.__forge.it().toggleView(true)); await until(() => ev(() => window.__forge.it().view.active), 6000); await page.waitForTimeout(600); await settled(); }
+      await ev(async () => { await window.__forge.it().undo(); }); await settled();
+    }
+    for (const row of worst) {
+      await page.goto(WORLD + "/?recipe=/saved-" + row.brush + ".json");
+      await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 60000); await settled();
+      row.again = (await heights(-1)) === row.heights && (await heights(7)) === row.heights; delete row.heights;
+      check(row.brush + ": no place on foot stands out of its four drawn points", row.outside <= 1, row);
+      check(row.brush + ": the same ground here, in the page and opened again", row.same && row.again, row);
+    }
+    console.table(worst);
+  }
   // The smallest brush of each zoom: the size control stops there, and a closer look gives the small one back.
   const least = [];
+  if (!FINE) await open();
   if (!FINE) for (const scale of [.0035, .0071, .014]) {
     await ev((s) => { const f = window.__forge.it(); f.view.zoom(0, 5, 0, s); }, scale); await page.waitForTimeout(900); await settled();
     await page.mouse.move(30, 700); // On the menu: the limit is the zoom's, not the picture's.

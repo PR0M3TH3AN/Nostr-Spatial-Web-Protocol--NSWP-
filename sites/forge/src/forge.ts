@@ -58,7 +58,7 @@ import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
 import {featureSize,presets,type Landform} from "./voxel/forms.js";
-import { BrushInHand, channelScale, firstAtTable, drawnPitch, finest, shownErosion, shownPitch, smallestShown, tablePitch, usualWidth, ZOOM_FOR_SMALLER, type Sizes } from "./brush-in-hand.js";
+import { BrushInHand, channelScale, coarseErosion, firstAtTable, drawnPitch, finest, shownErosion, shownPitch, smallestShown, tablePitch, usualWidth, ZOOM_FOR_SMALLER, type Sizes } from "./brush-in-hand.js";
 import {Mechanics} from "./mechanics.js";
 import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
@@ -1323,7 +1323,7 @@ export class Forge {
    * and a Smooth still move the finest ground, more in places than the picture shows, until they are kept as coarsely as drawn.
    */
   get detail(){
-    if(this.mode==="erode" && coarseWriter.open && !physical(this.pattern) && !this.paintErosion)return this.brushPitch ?? (this.pitchUnderBrush===finest ? finest : undefined);
+    if(this.mode==="erode" && coarseWriter.open && coarseErosion(this.pattern,this.paintErosion))return this.brushPitch ?? (this.pitchUnderBrush===finest ? finest : undefined);
     if((this.mode!=="add" && this.mode!=="dig") || this.spherical || this.curve==="level")return;
     return this.brushPitch ?? finest;
   }
@@ -1345,10 +1345,10 @@ export class Forge {
     if(!this.view.active)return finest;
     return Math.max(tablePitch(this.group.scale.x,Math.max(usualWidth,this.radiusM)),this.focus?.radius ? this.drawnPitch : 0);
   }
-  /** As coarse as the ground is drawn under the brush: for every brush that lifts or lowers it. Water at work brings a patch of its own, and worn color is drawn point by point. */
+  /** As coarse as the ground is drawn under the brush: for every brush that lifts or lowers it. */
   private get shownPitch(){
     if(!coarseWriter.open || this.mapSide<320 || this.spherical || this.curve==="level")return;
-    if(!this.shaping && (this.mode!=="erode" || physical(this.pattern) || this.paintErosion))return;
+    if(!this.shaping && (this.mode!=="erode" || !coarseErosion(this.pattern,this.paintErosion)))return;
     return shownPitch(this.pitchUnderBrush,Math.round(this.radiusM*1000));
   }
   /** How much of its strength the brush has at a place: all of it from above, less the further one stands from it on foot. */

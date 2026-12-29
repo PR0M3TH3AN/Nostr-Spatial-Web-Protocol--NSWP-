@@ -61,6 +61,13 @@ detail, and nothing else does.
 2. **Format 46:** a stroke of any brush carries the spacing it was made with, and is worked out on that spacing. Smooth keeps what is finer. It also makes
    broad strokes cheaper, since there are up to 256 times fewer points to work out.
 
+### Scree waits (28 December 2026)
+
+Coarse Runoff, Strata and Gullies pass: 99 of 100 places on foot are within 6 % of the brush's height of what was drawn, and the drawn points agree exactly.
+Scree passes the figures too, but not the eye. Its grain is about a third as wide as its features, so it's two points wide at most, and on foot
+the ground becomes a maze of straight ridges along the map's axes. Today's fine Scree is round there. So from above Scree goes on making fine ground.
+To join, it needs a grain at least four points wide, and that is a new way to read it, so it needs a format number of its own.
+
 ## Ready when
 
 - For each brush and three zooms, the change drawn on letting go and the change found on foot differ by at most 5 % of the brush's height.
