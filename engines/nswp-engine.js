@@ -67924,7 +67924,7 @@ void main(){
   }
 
   // packages/sdk/src/laser.ts
-  var LASER = { dot: 3e-3, least: 1.5, beam: 16e-4, far: 300, others: 60, pieces: [60, 130, 210], clear: 0.02, most: 4, looks: 3, cost: 0.5, apart: 125 };
+  var LASER = { dot: 3e-3, least: 1.5, beam: 16e-4, far: 300, others: 60, pieces: [60, 130, 210], clear: 0.02, most: 4, looks: 3, cost: 0.25, apart: 170 };
   var laserWait = (search, picture2) => Math.max(LASER.looks, Math.min(Math.ceil(search / LASER.cost), Math.floor(LASER.apart / Math.max(1, picture2))));
   var ROUND = 16;
   var RINGS = [
