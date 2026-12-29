@@ -69119,7 +69119,7 @@ void main(){
     }
     const laserPieces = (far) => [...LASER.pieces.filter((x) => x < far), far];
     const straightOn = (from, way, far) => [0, ...laserPieces(far)].map((x) => from.clone().addScaledVector(way, x));
-    function* laserSearch(one, thing, likely) {
+    function* laserSearch(one, thing, likely, nothing) {
       const bullet = bulletOf(thing);
       const line3 = laserLine(one, thing);
       const flatOwn = one.own && !isPresenting();
@@ -69133,6 +69133,7 @@ void main(){
         if (byRing) {
           from = muzzleOn(thing, one.model) ?? one.at.clone();
           under = yield* firstAlong(way, likely, one.who);
+          if (!under) nothing();
           const to = under?.at.clone() ?? way.at(-1);
           if (to.clone().sub(from).dot(line3.direction) < 0.25) to.copy(from).add(line3.direction);
           dir = wayTo(from, to, liftFor(bullet, Math.min(50, Math.max(0.1, from.distanceTo(to)))), 0);
@@ -69196,7 +69197,8 @@ void main(){
         const from = performance.now();
         next.asked = picture2;
         if (!next.search) {
-          next.search = laserSearch(next.lamp, thingOf(next.lamp), next.on);
+          const own4 = next;
+          next.search = laserSearch(next.lamp, thingOf(next.lamp), next.on, () => Object.assign(own4, { lands: false, flat: null, far: LASER.far, off: new Vector3() }));
           Object.assign(next, { began: picture2, took: 0 });
           next.search.next();
         }
