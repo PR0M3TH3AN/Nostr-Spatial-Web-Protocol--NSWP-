@@ -432,6 +432,22 @@ test("one press takes back what another device did: gone everywhere, and not off
   expect(lamps(other)).toEqual([]);
 }, 60_000);
 
+test("a version is made before the device wrote down what an agent just built: it is the agent's in it", async () => {
+  const page = await visit(), f = page.f;
+  await draw(page, hills(1));
+  await all(page);
+  const { studio } = await import("../src/voxel/studio.js"), { Library } = await import("../src/library.js"), { device } = await import("../src/device.js"), { Lasting } = await import("../src/stream-state.js");
+  const built = normalize({ ...f.recipe(), studio: { ...studio(), lights: [{ x: 3000, y: 6000, z: 0, color: 0xffffff, power: 40, range: 5000 }] } } as never), beside = f.beside;
+  await page.draw(built);
+  // Forge.tellBuilt: what stands already, told once.
+  let told = 0;
+  f.tellBuilt = () => { if (!told++) beside(built, { name: "Claude", kind: "agent" }); };
+  await f.keeping.press("save");
+  expect(await page.until(() => rows()[0]?.root === page.root()), JSON.stringify([said(page), page.said])).toBe(true);
+  const { recipe, made } = (await new Library(device, pubkey).get(rows()[0]!))!, l = await Lasting.open(recipe, made, { name: "Ada", kind: "person" });
+  expect(l.names.authors.get(l.names.of(recipe.studio!.lights[0]!)!.split("-")[0]!)).toEqual({ name: "Claude", kind: "agent" });
+}, 60_000);
+
 test("ground another device changed under somebody in a headset: it counts at once, and one line with one press says that it waits there", async () => {
   const page = await visit(), f = page.f;
   await draw(page, hills(1));

@@ -141,6 +141,13 @@ export class Lasting {
   }
   /** The first names of a world that has none, from `r` on: no version of it has a table, so none is named as the one before. */
   static begin(r: Recipe, who: Author, world?: string) { return new Lasting(r, undefined, who, "", true, world); }
+  private tags = new Map<string, string>();
+  /** The tag of somebody else who builds on this page, such as an agent: the same one for all that they do on this visit. */
+  tagOf(by: Author) {
+    const key = by.kind + " " + by.name, tag = this.tags.get(key) ?? this.names.author(by);
+    this.tags.set(key, tag);
+    return tag;
+  }
   /** The version this goes on from, by its stamp. */
   get on() { return this.base.on; }
   /** From here on `change` tells what was done, counted from what was shown when this was opened. */
@@ -260,7 +267,7 @@ export class Lasting {
   /** What the page asks once `take` said yes: `shown` is the world it was taken into. */
   toPage(shown: Recipe, steps: RecordStep[]) {
     return { steps, name: (all: readonly (Studio | undefined)[]) => this.name(shown, all), carry: (s: Studio | undefined, all: readonly RecordStep[]) => this.carry(s, all),
-      weave: (was: Recipe, r: Recipe, all: readonly RecordStep[]) => this.weave(was, r, all), again: (from: Studio, to: Studio) => this.again(from, to),
+      weave: (was: Recipe, r: Recipe, all: readonly RecordStep[], by?: Author) => this.weave(was, r, all, by), again: (from: Studio, to: Studio) => this.again(from, to),
       strokes: (list: readonly Stroke[]) => this.now(list), whose: (list: readonly Stroke[], built?: readonly RecordStep[]) => this.whose(list, built) };
   }
   /** Who made these strokes: an agent by its name, and a person by where they did. */
@@ -270,10 +277,10 @@ export class Lasting {
   }
   /**
    * The layout that counts while some of the others' steps aren't on screen: `r`'s with them in it. `was` is the one that was on
-   * screen before `r` and has its names. What is new in `r` is the person's own, and has the same name in both from now on.
+   * screen before `r` and has its names. What is new in `r` is `by`'s, or the person's own, and has the same name in both from now on.
    */
-  weave(was: Recipe, r: Recipe, steps: readonly RecordStep[]): Studio | undefined {
-    if (was !== r) this.names.followAll(was, { ...r, edits: was.edits }, this.tag);
+  weave(was: Recipe, r: Recipe, steps: readonly RecordStep[], by?: Author): Studio | undefined {
+    if (was !== r) this.names.followAll(was, { ...r, edits: was.edits }, by ? this.tagOf(by) : this.tag);
     const s = this.carry(r.studio, steps, true);
     if (s) this.woven.add(s);
     return s;

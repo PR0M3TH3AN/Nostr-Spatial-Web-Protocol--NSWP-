@@ -280,7 +280,7 @@ function shared(a: readonly Stroke[], b: readonly Stroke[]) {
   return n;
 }
 /** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
-export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** `r`'s layout with these steps in it, where they aren't on screen. `was`: the one before it. */ weave(was: Recipe, r: Recipe, steps: readonly RecordStep[]): Studio | undefined; /** The same layout made anew: its pieces have the names of these. */ again(from: Studio, to: Studio): void; /** Who made these. */ whose(list: readonly Stroke[], steps?: readonly RecordStep[]): string };
+export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** `r`'s layout with these steps in it, where they aren't on screen. `was`: the one before it. */ weave(was: Recipe, r: Recipe, steps: readonly RecordStep[], by?: Author): Studio | undefined; /** The same layout made anew: its pieces have the names of these. */ again(from: Studio, to: Studio): void; /** Who made these. */ whose(list: readonly Stroke[], steps?: readonly RecordStep[]): string };
 export type Arrival = { x: number; z: number; land(): boolean };
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
@@ -629,6 +629,12 @@ export class Forge {
   beside?: (r: Recipe, by?: Author) => Beside | undefined;
   /** Who has something built just now: by a landing, or the usual way. */
   private lands?: Author;
+  /** What a builder has just put in, until the device writes it down: it is told as theirs before anything of anybody else is. */
+  private landed?: { r: Recipe; by?: Author };
+  /** Before anything is saved or comes in: what stands here already is its builder's. */
+  tellBuilt() { const l = this.landed; this.landed = undefined; return l && { r: l.r, beside: this.beside?.(l.r, l.by) }; }
+  /** What was done, for the device to write down beside the drawing: by hand, or by `by`. */
+  private tell(r: Recipe, by?: Author) { const built = this.tellBuilt(); return built?.r === r ? built.beside : this.beside?.(r, by); }
   private builds?: Author;
   /** Drawings with a later change on them that is on its way to the device with its edit, and whether it got there. */
   private readonly passed = new WeakMap<Recipe, Promise<boolean>>();
@@ -3190,7 +3196,7 @@ export class Forge {
       drop:made=>this.dropPrepared(made),
       held:next=>{
         // Built here while something waits near their feet: all of it has to fit into one world.
-        if(!theirs&&this.due)try{this.wholeOf({...this.recipe(),studio:next},this.line());}catch(e){return (e as Error).message;}
+        if(!theirs&&this.due)try{this.wholeOf({...this.recipe(),studio:next},this.line(),this.lands);}catch(e){return (e as Error).message;}
         const texts=new Set<string>(),all=[...next.blocks,...next.lights,...next.plants??[],...next.signs??[],...(next.models??[]).flatMap(m=>m.poses)];
         const held=this.held();
         if(!held.length)return;
@@ -3198,24 +3204,27 @@ export class Forge {
         return held.every(o=>texts.has(canonical(o)))?undefined:HELD;
       },
       install:(r,a,answers,made,branch)=>this.installLanding(r,a,answers,made,branch),
+      stood:()=>{const due=this.due;if(due?.counts){delete due.counts;due.root="";}},
       write:async(root,text)=>{
         const at=this.displayed,due=this.due;
         // Others' work that waited: the device has had it since it came.
         if(this.bringing&&device.getItem(this.prefix+"last")===this.root){at.saved=true;return;}
-        if(due){
-          const text=recipeText(due.r);
-          Object.assign(due,{text,root:await sha256Hex(text)});
-        }
+        if(due)try{due.root=await sha256Hex(due.text);}catch{
+          // Without its hash it can't be saved, and must not be saved under another one: the next change works it out again.
+          due.root="";
+          this.unwritten=true;
+          this.notWritten();
+          return;
+        }finally{delete due.counts;}
         // Somebody drew on it before it came to this: what they drew has it in it, and is the later one.
         const later=at.root!==root,passed=this.passed.get(at.recipe);
         if(passed){at.saved=await passed;return;}
         if(due){
-          delete due.counts;
           if(this.landing?.keeps!==false)await this.writeDue(due);
           return;
         }
         try{
-          if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));const beside=this.beside?.(at.recipe,later?undefined:this.lands);if(beside&&later)return;await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.(),beside?.entries);beside?.kept();at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
+          if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));const beside=this.tell(at.recipe);if(beside&&later)return;await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.(),beside?.entries);beside?.kept();at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
           this.unwritten=true;
           this.notWritten();
@@ -3236,7 +3245,7 @@ export class Forge {
     const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,{pick}=b;
     const of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks,chosen=pick&&was?canonical(of(was)[pick.index]):"";
     // One built here while something waits near their feet.
-    const whole=this.due&&!this.taken?this.wholeOf(r,this.line()).r:undefined;
+    const by=branch?this.lands:undefined,whole=this.due&&!this.taken?this.wholeOf(r,this.line(),by):undefined;
     this.switching=true;
     try{
       if(this.playing&&this.playedOn===undefined)this.playedOn=this.root;
@@ -3279,7 +3288,8 @@ export class Forge {
       if(moved)b.terrainRevision++;
       const history=branch?before.history.slice(0,this.strokes):before.history;
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,others:before.others,root:a.hash,revision:before.revision+1,saved:false};
-      if(whole)this.due={...this.due!,r:whole,counts:true};
+      if(whole)this.due={...this.due!,...whole,counts:true};
+      if(by&&this.landing?.keeps!==false)this.landed={r:whole?.r??r,by};
       this.taken?.();
       // What a test builds is nobody's to keep.
       if(this.landing?.keeps!==false)this.unkept=true;
@@ -3472,6 +3482,7 @@ export class Forge {
   }
   /** The names say whose it is, and this person's own steps are told with it from now on. */
   private takes(swap:()=>Theirs|undefined,got:Recipe,text:string,root:string,waits:boolean):string|undefined{
+    this.tellBuilt();
     const theirs=swap();
     if(!theirs)return CHANGED;
     this.carries=theirs;
@@ -3545,9 +3556,9 @@ export class Forge {
   private fetching=false;
   private bringing=false;
   private lookingDue?:ReturnType<typeof setTimeout>;
-  /** The world with this layout and these strokes of the person, and all that is the others'. */
-  private wholeOf(r:Recipe,line:Stroke[]):{r:Recipe;text:string}{
-    const {steps,others}=this.due!,all=steps&&this.carries!.weave(this.recipe(),r,steps);
+  /** The world with this layout and these strokes of the person, and all that is the others'. What is new in it is `by`'s, or the person's. */
+  private wholeOf(r:Recipe,line:Stroke[],by?:Author):{r:Recipe;text:string}{
+    const {steps,others}=this.due!,all=steps&&this.carries!.weave(this.recipe(),r,steps,by);
     if(steps&&!all)throw Error("Somebody changed the world where you stand. Step aside first.");
     const whole=grounded(all?{...r,studio:all}:r,woven(line,others));
     if(!this.fits(whole.studio,whole,r,this.due!.r))throw Error(HIGH_UP);
@@ -3600,7 +3611,7 @@ export class Forge {
     const at=this.displayed;
     try{
       this.pen.becomes(root,()=>r);
-      const beside=this.beside?.(r,this.lands);
+      const beside=this.tell(r);
       await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.(),beside?.entries);
       beside?.kept();
       this.displayed.saved=true;
@@ -4139,7 +4150,7 @@ export class Forge {
       root = stream?.index.info.root ?? hash;
       // What is written down has all that counts in it, also what waits near their feet.
       if (this.due && save && kind !== "load") {
-        const all = this.wholeOf(r, history.slice(0, r.edits.length - (others?.length ?? 0)));
+        const all = this.wholeOf(r, history.slice(0, r.edits.length - (others?.length ?? 0)), this.builds);
         whole = { ...all, root: await sha256Hex(all.text) };
       }
       if(stream?.editing){
@@ -4327,7 +4338,7 @@ export class Forge {
         const all=this.taken?this.due!:whole??{r,root,text};
         this.pen.becomes(all.root,()=>all.r);
         // One that is opened again keeps the world it came from. What My Worlds names is still the one before.
-        const opens=kind==="load"&&!resizing,beside=opens?undefined:this.beside?.(all.r,this.builds);
+        const opens=kind==="load"&&!resizing,beside=opens?undefined:this.tell(all.r,this.builds);
         const written=writeDrawing(device,this.prefix,all.root,all.text,this.begun,opens?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.(),beside?.entries);
         if(beside)this.passed.set(previous,written.then(()=>true,()=>false));
         await written;
@@ -4349,7 +4360,7 @@ export class Forge {
     this.inputBox.max.y=r.boundsMm[4]/1000;
     const from=this.root;
     this.displayed = { recipe: r, frame, work: prepared?.work, history, ...(others?.length ? { others } : {}), root, revision: this.displayed.revision + 1, saved, text };
-    if (kind === "load" && !resizing) this.due = undefined;
+    if (kind === "load" && !resizing) this.due = this.landed = undefined;
     else if (whole && this.due) this.due = { ...this.due, ...whole, counts: undefined };
     this.taken?.();
     if(kind!=="load"||resizing)this.team?.goesOn(from,this.root!);
