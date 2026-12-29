@@ -340,6 +340,8 @@ export class Forge {
       (!this.inXR&&!!this.kit.editorCovered?.()));
   }
   library?: import("./library-panel.js").Library;
+  /** The plant panel's own part of the inspector: what a held slider tries out, and the way back to the brush (tree-tools.ts). */
+  plantMenu?: { trying(id: string, value: number): boolean; leave(): boolean };
   visitLibraryExamples?: () => void;
   store?: import("./store-panel.js").Store;
   modelInHand?: import("./model-in-hand.js").ModelInHand;

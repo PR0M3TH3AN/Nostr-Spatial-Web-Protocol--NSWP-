@@ -7,7 +7,8 @@ const from = (type: string, target: object) => {
   Object.defineProperty(e, "composedPath", { value: () => [target] });
   return e;
 };
-const button = { closest: (what: string) => (what === "button" ? button : null) }, field = { closest: () => null };
+const kind = (name: string) => { const it = { closest: (what: string) => (what.split(",").includes(name) ? it : null) }; return it; };
+const button = kind("button"), slider = kind("input[type=range]"), field = { closest: () => null };
 let panel: EventTarget, page: EventTarget, held: () => boolean;
 const redraw = vi.fn();
 
@@ -25,6 +26,16 @@ test("a button is held until its click", async () => {
   expect([held(), redraw.mock.calls.length]).toEqual([true, 0]);
   page.dispatchEvent(from("pointerup", button));
   panel.dispatchEvent(from("click", button));
+  await vi.advanceTimersByTimeAsync(500);
+  expect([held(), redraw.mock.calls.length]).toEqual([false, 1]);
+});
+
+test("a slider is held for as long as it is dragged, and the panel is drawn once it is let go", async () => {
+  panel.dispatchEvent(from("pointerdown", slider));
+  page.dispatchEvent(from("blur", field));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect([held(), redraw.mock.calls.length]).toEqual([true, 0]);
+  page.dispatchEvent(from("pointerup", slider));
   await vi.advanceTimersByTimeAsync(500);
   expect([held(), redraw.mock.calls.length]).toEqual([false, 1]);
 });

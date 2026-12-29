@@ -2,6 +2,10 @@
 
 ## Next
 
+- **Shaping a plant shows what you do.** The picture now changes while you hold a slider, turns with Rotation, and is never blank in between. A taller plant is drawn taller, next to a person of 1.8 m.
+- **A variation is a plant of its own.** It has its own name ("Silver Birch 2") and stands on the shelf, also before you have planted it. "Plant Silver Birch 2" and Done both take you straight to planting it. One you don't want can be removed. Before, a variation you hadn't planted yet could not be found again.
+- **A slider stays in your hand.** In every panel of the Forge, a drag could stop after its first step, because the panel was drawn anew under it.
+- **"Plant size" says the plant's real height,** with the height you gave its design.
 - **Worlds with characters open here.** People, a dog and other animals that somebody puts into a level with the coming Forge stand and walk in this one, too, and stay in the world when you change it, copy it or send it. The tool to place your own comes with the next version.
 - **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
 - **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.

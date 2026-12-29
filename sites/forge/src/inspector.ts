@@ -190,7 +190,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
     if(studio)f.closeStudio();
   }
-  close.onclick = dismiss;
+  // While a plant is shaped, Done goes back to the brush with that plant in hand.
+  close.onclick = () => { if (host.dataset.plants && f.plantMenu?.leave()) update(); else dismiss(); };
   const text = (s: string) => {
     const p = document.createElement("p");
     p.textContent = s;
@@ -448,7 +449,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             });
             control.onblur = control.onpointercancel = restoreSky;
           }
-          control.addEventListener("input",()=>{if(live)c.run(row.id,control.value)});
+          control.addEventListener("input",()=>{if(live)c.run(row.id,control.value);else f.plantMenu?.trying(row.id,control.valueAsNumber);});
           control.onchange=()=>{if(!live)c.run(row.id,control.value);update()};
           // While a number is being typed the panel stands still. It is drawn again once that is done.
           box.el.addEventListener("focusout",()=>queueMicrotask(update));
@@ -657,8 +658,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   const held = heldPress(host, window, () => update());
   function update() {
-    if (held() || (fields.busy() && !host.hidden && previous === panelKey())) return;
     if(!host.hidden && dirty && draggingElevation(main)){dirty=false;return;}
+    if (held() || (fields.busy() && !host.hidden && previous === panelKey())) return;
     if (
       !host.hidden &&
       dirty &&
