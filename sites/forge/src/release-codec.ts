@@ -1,3 +1,4 @@
+import { readVersions, writeVersions } from "./studio-limits.js";
 import { encodeOrder, restoreOrder } from "./page-order.js";
 import { bake, read as readHorizon } from "./horizon.js";
 import { detachSystems, restoreSystems, checkSystems, type System } from "./resident-systems.js";
@@ -35,7 +36,7 @@ export function readRelease(input: unknown): Release {
     encode(r).length > (tiled ? 32768 : MANIFEST_BYTES) ||
     !Array.isArray(r.parts) ||
     !r.parts.length ||
-    (tiled ? r.parts.length < 2 || r.parts.length > 33 : r.parts.length > 2)
+    (tiled ? r.parts.length < 2 || r.parts.length > 33 + (r.format===LAYERED ? readVersions-writeVersions : 0) : r.parts.length > 2)
   )
     throw Error("Unsupported game release.");
   const info = metadata(r.info);
@@ -91,7 +92,7 @@ export async function split(doc: Document, tiled=false, pack?:(raw:Uint8Array)=>
   const landscape=!!recipe.terrain.map || recipe.edits.some(e=>e.profile?.pitchMm);
   const layers=s && (s.plants?.length || s.decals?.length || s.blocks.length || s.effects?.length ||
     s.models?.length || s.lights.length || s.marks?.length || s.signs?.length || s.zones?.length ||
-    s.ranger || s.rules || s.sounds || s.inputs || s.game || s.dive);
+    s.ranger || s.rules || s.sounds || s.inputs || s.game || s.dive || s.cast?.length);
   if(tiled && recipe.boundsMm[3]>=offset && (recipe.boundsMm[3]>offset || layers || landscape)){
     const {scene,pages}=partition(recipe);
     const {packs,scene:detached}=detachSystems(scene);

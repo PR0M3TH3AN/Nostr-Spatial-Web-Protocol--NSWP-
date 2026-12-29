@@ -1,12 +1,16 @@
+import { weatherStop } from "./weather-stop.js";
 import { skySpeed } from "./sky-speed.js";
 import { fernRoot, fernRun } from "./fern.js";
+import { prepareRoots } from "./prepared-roots.js";
+import type { Plant } from "./voxel/studio.js";
 import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
 import { runningBuild } from "nswp-sdk/three";
 import {
-  ask72, holdDetail, pacedLine, perfLog, readoutRow, refreshCounts, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
+  pacedLine, perfLog, readoutRow, refreshCounts, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 import { goesWhere } from "./share-tests.js";
+import { settingsTaken, testSettings } from "./test-settings.js";
 import { chipLine, DrawnRun, drawnLine, knownRate, SpeedShare, visitLine, watchVR, type Measured } from "./speed-report.js";
 
 function q(xs: number[], p: number) {
@@ -81,6 +85,19 @@ export class SceneRun {
   }
 }
 
+// Stock Fern Falls has no built-in grass. Match the sealed picture trial
+// without rebuilding its trees, changing a recipe, or adding collision.
+function fernGrass(b:Forge["blockout"]) {
+  const paint=b.state.paint, soil=b.soil;
+  if(!paint || !soil)return;
+  const patches:Plant[]=[];
+  for(let j=0;j<18;j++)for(let i=0;i<32;i++){
+    const x=(i-16)*540+(j%2)*170,z=6100-j*505;
+    if(soil(x,z)>b.water.surfaceLevel(x,z))patches.push({kind:"grass",x,z});
+  }
+  return {roots:prepareRoots(patches,soil,(...a)=>b.clear(...a),paint),paint};
+}
+
 export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   const c=kit.controls, sky=skySpeed(kit,f);
   const share=new SpeedShare(kit,f), off=()=>!!f.sceneFrame;
@@ -89,14 +106,15 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   let lastRecipe:WeakRef<ReturnType<Forge['recipe']>>|undefined;
   let stop:()=>void;
   const fern=()=>f.performanceSample?.test==="fern-falls" && f.root===fernRoot;
-  const toggle=(tier?:boolean)=>{
+  const toggle=(tier?:boolean,grass=false)=>{
     if (sky.active) return;
     if (f.sceneFrame) { stop(); return; }
     if (!f.ready || f.benchmarkFrame || !f.group.visible || document.hidden) {
       c.say("Finish loading or stop the other test first.");
       return;
     }
-    const run=new SceneRun(), recipe=f.recipe(), xrManager=kit.editorXR?.(), session=xrManager?.getSession();
+    let run=new SceneRun(), first:{row:ReadoutRow;run:SceneRun}|undefined;
+    const recipe=f.recipe(), xrManager=kit.editorXR?.(), session=xrManager?.getSession();
     const xr=f.inXR, play=f.playing, preview=f.previewMode.mode, lighting=f.previewMode.lighting;
     const compare=fern();
     if (tier!==undefined && !compare) return;
@@ -105,34 +123,38 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       return;
     }
     const plants=f.blockout.planting;
-    const original={simple:plants.lowPoly,middle:plants.middleLOD,baked:f.bakedGround};
-    if(compare){
-      plants.lowPoly=false;
-      plants.middleLOD=tier??true;
-      if(!original.baked)f.bakedGround=true;
+    if(grass && (f.coverPreview.size || f.coverPreview.busy || f.coverPreview.painting)){
+      c.say("Clear the temporary cover before testing grass.");
+      return;
     }
-    const baked=f.bakedGround, simple=f.blockout.planting.lowPoly, middle=f.blockout.planting.middleLOD;
+    // The test's own settings and full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
+    const middle=tier??true, settings=testSettings(kit,f,{middle,walks:xr && play});
+    let trial:ReturnType<typeof plants.measureGrass>|undefined;
+    try{ if(grass)trial=plants.measureGrass(compare && !plants.hasGrass ? fernGrass(f.blockout) : undefined); }catch(e){ void settings.release(); throw e; }
+    if(grass && !trial){
+      void settings.release();
+      c.say("Choose a map with grass or open Fern Falls.");
+      return;
+    }
     const mode=[xr?"VR":"Desktop",play?"Play":preview,
-      lighting==="off" || play ? "" : lighting,baked?"baked":"live",compare?(middle?"mid-range on":"mid-range off"):simple?"simple trees":middle===false?"mid-range off":"detailed trees"].filter(Boolean).join(" · ");
+      lighting==="off" || play ? "" : lighting,compare?(middle?"mid-range on":"mid-range off"):""].filter(Boolean).join(" · ");
     lastRecipe=new WeakRef(recipe);
-    // Full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
-    const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail()), shade=f.blockout.atmosphere.holdStart();
     const rate=()=>xr?validHz(session?.frameRate):null, source=f.performanceSample, sample=source?.test;
     const drawn=new DrawnRun(xr?xrManager:undefined,f.tileSmoothing);
-    // Only a visitor's own view of a map compares: in Play, lit as the game is, with every tree and the baked ground.
-    const plain=xr && play && (!lighting || lighting==="off") && baked && !simple && (compare || middle!==false);
+    // Only a visitor's own view of a map compares: in Play, lit as the game is.
+    const plain=!trial && xr && play && (!lighting || lighting==="off");
     let over=false;
     const identity0={
       kind:"forge-readout" as const,version:1 as const,test:"map" as const,
       // Set only by a verified arrival or a built-in sample, and cleared by any edit.
-      mapName:compare ? fernRun(middle) : sample && /^[a-z0-9-]{1,48}$/.test(sample) ? sample : null,
+      mapName:trial ? null : compare ? fernRun(middle) : sample && /^[a-z0-9-]{1,48}$/.test(sample) ? sample : null,
       build:short(runningBuild()),map:short(f.root),session:sessionOf(xr),
-      level:hold.level,reach:hold.reach,warmupS,seconds:measuredS,
+      level:settings.level,reach:settings.reach,warmupS,seconds:measuredS,
     };
     const log=perfLog(identity0.session);
     let measuring=false, asking=!!session, hz:number|null=null;
     // The 3 s of settling hold until the headset has answered.
-    const asked=session?ask72(session).finally(()=>{asking=false;}):undefined;
+    void settings.rate().finally(()=>{asking=false;});
     const cancel=()=>finish("Run interrupted");
     function finish(message:string, done?:Readout, more?:Measured) {
       if (over) return;
@@ -140,17 +162,9 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       void drawn.end();
       f.sceneFrame=undefined;
       f.testClock.gpu.stop();
-      hold.release();
-      shade.release();
-      if(compare){
-        if(plants.middleLOD===middle)plants.middleLOD=original.middle;
-        if(plants.lowPoly===simple)plants.lowPoly=original.simple;
-        if(!original.baked && f.bakedGround)f.bakedGround=false;
-      }
-      void asked?.then(async back=>{
-        if (!back || xrManager?.getSession()!==session) return;
-        try { await back(); } catch { c.say("Check the headset refresh setting."); }
-      });
+      trial?.release();
+      const narrowed=settings.narrows();
+      void settings.release();
       stop=()=>{};
       document.removeEventListener("visibilitychange",cancel);
       session?.removeEventListener("end",cancel);
@@ -162,15 +176,23 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       status=done?message+" · "+timingLine(done.rows[0]):message;
       verdict=done?verdictLine(done):"";
       identity=done?sceneLine(done):"";
+      if(done && trial){
+        const [on,bare]=done.rows;
+        verdict="Grass on · "+timingLine(on);
+        status="Grass off · "+timingLine(bare);
+        identity=on.calls+" / "+bare.calls+" draws · "+on.triangles+" / "+bare.triangles+" triangles · "+mode;
+      }
       drawing=done&&more?drawnLine(more):"";
       chip=done&&more?chipLine(done.rows,more):"";
       paced=done?pacedLine(done.rows):"";
       visit=done&&more&&xr?visitLine(more):"";
       share.clear();
-      if(done&&more&&plain) share.offer(done,more,source,verdict);
-      local=!done?"":!xr?"Only a test in VR can be sent. This one stays on this device."
-        :!plain&&source?"To share a result, test in Play with the game's light, detailed trees and baked ground."
-        :source?"":"Only Forge's own public maps can be sent. This one stays on this device.";
+      if(done&&more&&plain&&settingsTaken.send) share.offer(done,more,source,verdict);
+      local=!done?"":trial?"This comparison stays on this device.":!xr?"Only a test in VR can be sent. This one stays on this device."
+        :!source?"Only Forge's own public maps can be sent. This one stays on this device."
+        :!plain?"To share a result, test in Play with the game's light."
+        :settingsTaken.send?"":"This test's results aren't sent at the moment. You can save this one as a file.";
+      if(done && narrowed)local=["Your view narrows while you walk. The test left that on.",local].filter(Boolean).join(" ");
       c.add();
       c.say(verdict || status);
     }
@@ -183,12 +205,14 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     share.clear();
     f.testClock.gpu.stop();
     const gpu=()=>f.testClock.gpu.take();
-    f.sceneFrame=(now,calls,triangles,work)=>{
+    const frame:NonNullable<Forge["sceneFrame"]>=(now,calls,triangles,work)=>{
       if ((compare && (!fern() || source!==f.performanceSample)) || f.transitioning || !f.group.visible || f.recipe()!==recipe || f.benchmarkFrame ||
           xr!==f.inXR || play!==f.playing || preview!==f.previewMode.mode || lighting!==f.previewMode.lighting ||
-          baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly || middle!==f.blockout.planting.middleLOD || !shade.same() || (measuring && rate()!==hz)) return cancel();
+          !settings.same() ||
+          ((measuring || first) && rate()!==hz) ||
+          (trial && (!plants.grassCover || f.coverPreview.size || f.coverPreview.painting))) return cancel();
       try {
-        const growing=compare && plants.generated.ready.size<8;
+        const growing=compare && plants.generated.ready.size<8 || !!trial && plants.grass.pending;
         const row=run.frame(now,calls,triangles,work,gpu,f.settling || asking || growing);
         if (!measuring && run.measuring) {
           measuring=true;
@@ -202,19 +226,33 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
         const eyes=xr?xrManager?.getCamera?.()?.cameras?.length||2:1;
         // Still running, but nothing more is counted while the browser is asked what the graphics chip did.
         f.sceneFrame=()=>{};
+        if(trial && !first){
+          first={row:{...row,name:"Grass on"},run};
+          drawn.read().then(()=>{
+            if(over)return;
+            trial.off();
+            run=new SceneRun();
+            measuring=false;
+            f.sceneFrame=frame;
+          }).catch(cancel);
+          return;
+        }
         drawn.read().then(()=>drawn.end()).then(()=>{
           if (over) return;
-          const { rows, more }=drawn.finish([row]), known=knownRate(hz,[run.gaps],identity0.session);
-          rows[0].refreshes=refreshCounts(run.gaps,known.hz);
-          const readout:Readout={...identity0,...known,eyes,rows};
+          const gaps=first?[first.run.gaps,run.gaps]:[run.gaps];
+          const { rows, more }=drawn.finish(first?[first.row,{...row,name:"Grass off"}]:[row]);
+          const known=knownRate(hz,gaps,identity0.session);
+          rows.forEach((r,i)=>{r.refreshes=refreshCounts(gaps[i],known.hz);});
+          const readout:Readout={...identity0,settings:settings.word,...known,eyes,rows};
           log.result(readout);
           finish(mode,readout,more);
         }).catch(cancel);
       } catch (error) { finish(compare && plants.generated.ready.size<8 ? "Plants still loading. Try again." : f.settling && error instanceof Error ? error.message : "Run interrupted"); }
     };
+    f.sceneFrame=frame;
     c.add();
     kit.closeEditor?.();
-    c.say("BitPulse · Walk or look around: 3 s to settle, then 30 s measured.");
+    c.say(trial?"Hold the same view. Grass on, then bare ground. Each takes 3 s to settle and 30 s to measure.":"BitPulse · Walk or look around: 3 s to settle, then 30 s measured.");
   };
   const rows=(section:string,id:string,hidden:()=>boolean)=>{
     const shown=()=>!hidden() && lastRecipe?.deref()===f.recipe();
@@ -226,7 +264,10 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       id:id+"-off",section,hidden:()=>hidden() || off() || !fern(),
       label:"Fern Falls · Mid-range LOD off · 30 s",act:()=>toggle(false),
     },{
-      id:id+"-goes",section,kind:"line",hidden:()=>hidden() || off() || !f.performanceSample || !f.inXR,label:()=>goesWhere,act(){},
+      id:id+"-grass",section,hidden:()=>hidden() || off() || (!fern() && !f.blockout.planting.hasGrass),
+      label:"Grass on, grass off",act:()=>toggle(undefined,true),
+    },{
+      id:id+"-goes",section,kind:"line",hidden:()=>hidden() || off() || !settingsTaken.send || !f.performanceSample || !f.inXR,label:()=>goesWhere,act(){},
     },{
       id:id+"-verdict",section,kind:"line",hidden:()=>!shown() || !verdict,label:()=>verdict,act(){},
     },{
@@ -248,7 +289,10 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       act(){ if (result) saveJSON(load?{...result,load}:result,"forge-map-test.json"); },
     });
   };
-  rows(visiting?"travel":"world-settings","fg-access-test-map",()=>false);
+  const section = visiting ? "travel" : "world-settings";
+  rows(section,"fg-access-test-map",()=>false);
+  // Play-only examples live on /. Leave the visibility of published game levels to their authors.
+  if (!visiting || location.pathname === "/") c.add(...weatherStop(kit, f, section));
   if(!visiting) rows("my-worlds","fg-fern-test",()=>!fern());
   return rows;
 }

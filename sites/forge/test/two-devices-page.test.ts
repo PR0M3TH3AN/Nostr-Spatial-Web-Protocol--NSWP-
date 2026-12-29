@@ -363,7 +363,7 @@ test("Save pressed while the save before it is on its way: it follows at once, n
   signer.save = sign;
   // Both are there, and it was said once: between the two the newer one stands as what it is, on its way.
   expect(await now()).toEqual([1, 2, 3]);
-  const next = "Safe on this device. It goes to your account next.";
+  const next = "Kept on this device. It goes to your account next.";
   expect(page.said.slice(page.said.indexOf(next)).map((s) => s.replace(/ · .*/, ""))).toEqual([next, next, "Saved to your account"]);
   // The comparing comes once, behind both.
   expect(await page.until(() => did.includes("compares"))).toBe(true);

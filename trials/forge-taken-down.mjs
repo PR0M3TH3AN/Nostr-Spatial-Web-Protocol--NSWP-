@@ -9,6 +9,7 @@ import { eventRef, publicNote } from "../sites/forge/src/cloud.ts";
 import { checked, thumbnail } from "../sites/forge/src/library.ts";
 import { stateRoot, newRecipe } from "../sites/forge/src/voxel/recipe.ts";
 import { prepareParts } from "../sites/forge/src/release.ts";
+import { pressTool } from "./forge-tools.mjs";
 const { chromium } = await import(ROOT + "/node_modules/playwright-core/index.mjs");
 const dist = join(ROOT, "sites/forge/dist"), rules = siteRules(dist), origin = "https://forge.bitblocks.network", files = "https://files.example.org";
 const IWER = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
@@ -120,7 +121,7 @@ try {
     await v.page.waitForFunction((n) => window.__nswpTest.state.forge.ready && window.__nswpTest.state.forge.strokes > n, strokes);
     await v.page.waitForTimeout(600);
   };
-  await v.page.getByLabel("Forge workspace").locator('[data-tool="Raise"]').click();
+  await pressTool(v.page.getByLabel("Forge workspace"), "Raise");
   await draw();
   const drawn = await v.forge();
   // Signed in while it is open, the next stroke goes to the account's place, and the post with it.
@@ -166,7 +167,7 @@ try {
     if (kind === "desk") {
       // Somebody who builds something here after all can save it.
       await v.page.keyboard.press("Escape");
-      await v.page.getByLabel("Forge workspace").locator('[data-tool="Raise"]').click();
+      await pressTool(v.page.getByLabel("Forge workspace"), "Raise");
       await v.page.mouse.move(640, 360);
       await v.page.mouse.down();
       await v.page.mouse.move(700, 380, { steps: 8 });
@@ -243,7 +244,7 @@ try {
   check("17 the wrist has the sentence as a row", v.has(s, "fg-taken-line")?.label === GONE && v.has(s, "fg-taken-others")?.tone === "primary" && !v.has(s, "fg-save") && !s.note.includes(GONE), s);
   const wrist = await v.page.evaluate(async () => {
     const t = window.__nswpTest;
-    t.console.setOpen(true); t.controls.signal("show:my-worlds");
+    t.console.setOpen(true, "here"); t.controls.signal("show:my-worlds");
     await new Promise((r) => setTimeout(r, 1500));
     let best = null;
     t.console.group.traverse((o) => { const c = o.material?.map?.image; if (c?.toDataURL && (!best || c.width * c.height > best.width * best.height)) best = c; });

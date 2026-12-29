@@ -145,7 +145,9 @@ it("retains a regraded eroded base and a feathered mask across district packing"
   draft.dab(315000,46000);
   draft.curve={...draft.curve,terraces:5};
   const doc=await document(followLandscape(original,checked(draft.recipe())));
-  expect(doc.recipe.format).toBe(9);
+  // The curve lifts its rivers with their ground, above 24 m.
+  expect(Math.max(...doc.recipe.studio!.marks!.flatMap(m=>m.kind==="river"?m.points.map(p=>p[2]):[]))).toBeGreaterThan(24000);
+  expect(doc.recipe.format).toBe(49);
   const manifest=await packDistrict(store,doc);
   expect(await unpackDistrict(store,manifest)).toEqual(doc);
   vi.mocked(store.put).mockClear();

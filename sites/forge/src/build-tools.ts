@@ -1,0 +1,128 @@
+import { buildEnabled, buildMode, chooseMode, type Part } from "./build-mode.js";
+import type { Forge } from "./forge.js";
+import type { ArmTool } from "./arm-workspace.js";
+import { libraryEnabled } from "./library-switch.js";
+import { roomLooks } from "./room-looks.js";
+import { offered } from "./decal-data.js";
+import { canClip,corners } from "./voxel/face-edit.js";
+import { toPlan } from "./voxel/frame.js";
+
+/** What was pulled out of a wall has the color of its room, and none of its own yet. */
+export const noMaterialYet="This piece can't take a material yet.";
+export const rack=[
+  ["Tools",["Select","Pan","Library"]],
+  ["Shape",["Room","Wall","Floor","Draw & pull"]],
+  ["Openings",["Doors & windows"]],
+  ["Surface",["Material","Decal"]],
+  ["Special",["Volumes","Signs"]],
+  ["Ground and light",["Dig","Light"]],
+] as const;
+export type ToolName=typeof rack[number][1][number];
+export const symbols:Partial<Record<ToolName,ArmTool>>={Pan:"Pan",Library:libraryEnabled?"Library":"Kits","Doors & windows":"Room","Draw & pull":"Trace",Material:"Surfaces",Decal:"Paint"};
+export const gridName=(b:{free:boolean;snap:number})=>"Grid "+(b.free?"off":b.snap/1000+" m");
+export const tabs=["Materials","Pieces","Decals"] as const;
+export type Tab=typeof tabs[number];
+export function track(list:string[],name:string){
+  const i=list.indexOf(name);
+  if(i>=0)list.splice(i,1);
+  list.unshift(name);
+}
+export function recent(f:Forge,tab:Tab){
+  const s=buildMode(f);
+  return tab==="Materials"?[...new Set([...s.looks,...Object.keys(roomLooks)])]:
+    tab==="Decals"?[...new Set([...s.stamps,...offered])]:s.pieces;
+}
+export function partTool(f:Forge,part:Part){
+  const b=f.blockout,s=buildMode(f);
+  if(f.busyDrawing)return;
+  const p=b.selectedBlock;
+  if(part==="Point"&&p&&!p.sketch&&!canClip(p,!!b.state.joints?.some(pair=>pair.includes(b.pick!.index))))
+    return f.refuse("Choose a separate room or a traced outline for points.");
+  s.select(part);
+}
+export function toolOn(f:Forge,name:ToolName){
+  const s=buildMode(f),b=f.blockout;
+  // While the Library is open it is what they work with, as in World.
+  if(name==="Library")return libraryEnabled?!!f.library?.active:f.panel==="kits";
+  if(f.library?.active)return false;
+  if(name==="Pan")return !f.editing;
+  if(b.tool==="select")return name===(s.page==="Materials"?"Material":s.page==="Openings"?"Doors & windows":s.page==="Draw & pull"?s.page:"Select");
+  return name==="Dig"?f.digging:b.tool===(name==="Volumes"?"zone":name==="Signs"?"sign":name.toLowerCase());
+}
+export function useTool(f:Forge,name:ToolName,native:(name:ArmTool)=>void){
+  if(f.busyDrawing||f.transitioning||f.playing)return;
+  const s=buildMode(f),b=f.blockout;
+  // Looking for something changes no tool, and a finish goes on the face that is chosen.
+  if(libraryEnabled&&name==="Library")return native("Library");
+  b.handles.clip=undefined;b.handles.focus="Object";
+  s.part="Object";s.page=s.request=undefined;
+  switch(name){
+    case "Select":f.putAway?.();return s.select("Object");
+    case "Pan":
+      // A model in hand goes away first, and the tool from before it is there again.
+      if(f.putAway?.())return s.update();
+      f.setMode("off");f.panel="build";s.update();return;
+    case "Draw & pull": case "Doors & windows": case "Material":
+      s.select("Face",name==="Draw & pull"?name:name==="Material"?"Materials":"Openings");
+      if(b.selectedBlock?.type!=="room"&&!(name==="Material"&&b.selectedBlock))f.refuse("Select a room in the world.");
+      return;
+    case "Decal": f.panel="entities";f.setMode("off","decal");return s.show();
+    case "Library":return native("Kits");
+    case "Room":case "Floor":case "Wall":case "Light":
+      track(s.pieces,name);
+      f.panel=name==="Light"?"lighting":"build";
+      f.setMode("off",name==="Light"?"light":name==="Room"?"room":name==="Wall"?"wall":"floor");
+      return s.show();
+    default: native(name);
+  }
+}
+/** Walls, rooms and floors are drawn in Build. Asked for in World they open it, with that tool in hand.
+ *  A streamed world has no Build: there the tool asks for a full copy first. */
+export function drawInBuild(f:Forge,tool:string|null){
+  const name=tool==="wall"?"Wall":tool==="room"?"Room":tool==="floor"?"Floor":undefined;
+  if(!buildEnabled||!name||f.blockout.building||f.stream)return false;
+  chooseMode(f,"Build");
+  if(buildMode(f).name==="Build")useTool(f,name,()=>{});
+  return true;
+}
+export function reuse(f:Forge,tab:Tab,label:string,native:(name:ArmTool)=>void,invoke:(id:string)=>void){
+  if(!label||f.busyDrawing)return;
+  if(tab==="Pieces")return useTool(f,label as ToolName,native);
+  if(tab==="Decals"){
+    useTool(f,"Decal",native);f.stickers.kind=label as typeof offered[number];f.stickers.erase=false;
+    track(buildMode(f).stamps,label);buildMode(f).update();return;
+  }
+  if(f.blockout.selectedBlock?.type!=="room")return f.refuse("Select a room face first.");
+  if(f.blockout.penFace?.selected)return f.refuse(noMaterialYet);
+  useTool(f,"Material",native);
+  invoke("fg-skin-look-"+label.toLowerCase().replace(" ","-"));
+}
+
+// A second orthographic drawing beside the live perspective, in world coordinates.
+// Include adjacent rooms, but fit to the selection so a distant path cannot shrink the view.
+export function projection(f:Forge,g:CanvasRenderingContext2D,w:number,h:number,view=buildMode(f).projection){
+  const b=f.blockout,p=b.selectedBlock,side=view==="Side";
+  g.save();g.beginPath();g.rect(0,0,w,h);g.clip();
+  g.fillStyle="#192026";g.fillRect(0,0,w,h);
+  if(p){
+    const points=(a:typeof p)=>{
+      const pts=corners(a).map(([x,z])=>toPlan(a.frame,x,z));
+      if(!side)return pts;
+      const xs=pts.map(k=>k.x),l=Math.min(...xs),r=Math.max(...xs);
+      return [{x:l,z:-a.y},{x:r,z:-a.y},{x:r,z:-a.y-a.h},{x:l,z:-a.y-a.h}];
+    };
+    const pts=points(p),xs=pts.map(k=>k.x),zs=pts.map(k=>k.z);
+    const x=(Math.min(...xs)+Math.max(...xs))/2,z=(Math.min(...zs)+Math.max(...zs))/2;
+    const k=.72*Math.min(w/Math.max(2000,Math.max(...xs)-Math.min(...xs)),h/Math.max(2000,Math.max(...zs)-Math.min(...zs)));
+    g.translate(w/2-x*k,h/2-z*k);
+    g.strokeStyle="#34414a";g.lineWidth=1;g.beginPath();
+    for(let i=Math.floor(x/1000-w/k/2000);i<=x/1000+w/k/2000;i++){g.moveTo(i*1000*k,z*k-h);g.lineTo(i*1000*k,z*k+h);}
+    for(let i=Math.floor(z/1000-h/k/2000);i<=z/1000+h/k/2000;i++){g.moveTo(x*k-w,i*1000*k);g.lineTo(x*k+w,i*1000*k);}
+    g.stroke();
+    for(const a of b.state.blocks){
+      g.beginPath();for(const pt of points(a))g.lineTo(pt.x*k,pt.z*k);
+      g.closePath();g.strokeStyle=a===p?"#ffcf72":"#a9bcc5";g.lineWidth=a===p?3:1.5;g.stroke();
+    }
+  }else{g.fillStyle="white";g.fillText("Select a piece",14,35);}
+  g.restore();
+}

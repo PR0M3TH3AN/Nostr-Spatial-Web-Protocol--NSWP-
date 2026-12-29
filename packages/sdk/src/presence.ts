@@ -83,6 +83,12 @@ export interface PresenceOptions {
    */
   seatAt?: (x: number, z: number) => number | null;
   /**
+   * The height of the floor everyone here stands on. The room is told only where a head is, so somebody crouched at a
+   * desk is a head lower down: their figure is kept with its feet on this floor, not sunk into it. Left out, a figure
+   * stands its eyes' height under the head, wherever that is. Not for a headset, whose hands say where the body is.
+   */
+  floor?: () => number;
+  /**
    * The world's own rules for its rooms (protocol/10-identity.md, "A world's own lists"), as its gate last read
    * them: the identity keys its owner keeps out, and whether its rooms show only named people. Asked each time a
    * room is joined, and again when `rulesChanged()` is called. Left out, the page's own gate's (`pageRules` in
@@ -364,6 +370,12 @@ export interface OwnHold {
 
 export interface Presence {
   readonly session: RoomSession | null;
+  /**
+   * Whether a join is on its way with nobody in the room yet, whoever asked for it: true from `join` until the room is
+   * joined, the join is refused, or `leave`. Going from one room to another counts: the room's keys keep their places on
+   * the bar meanwhile (room-controls.ts).
+   */
+  readonly joining: boolean;
   /** Whether the visitor is in a headset now. */
   readonly presenting: boolean;
   /** The room's name where it was joined by one (a private room, or an open room by name), or null in a world's open room. */
@@ -2152,6 +2164,8 @@ export function createPresence(d: PresenceOptions): Presence {
   };
 
   let joinVersion = 0;
+  /** A join is on its way (`joining`): set before the room they are in is let go, so nobody is told of a gap between. */
+  let joinGoing = false;
   const disconnect = () => {
     // Closing emits status and member changes synchronously. A room control may redirect
     // a default join from its change handler, so it must never see the closing session.
@@ -2181,6 +2195,7 @@ export function createPresence(d: PresenceOptions): Presence {
 
   const leave = () => {
     joinVersion++;
+    joinGoing = false;
     arrived();
     disconnect();
   };
@@ -2189,6 +2204,18 @@ export function createPresence(d: PresenceOptions): Presence {
     // Only the most recent request owns the room and its pose sender. Leave invalidates
     // a pending request even if it has not finished looking up its identity or TURN servers.
     const version = ++joinVersion;
+    joinGoing = true;
+    try {
+      await joinAs(version, name, options);
+    } finally {
+      // A later join, or Leave, has its own word on it. Refused, the page is told: nothing else would say so.
+      if (version === joinVersion) {
+        joinGoing = false;
+        if (!session) changed();
+      }
+    }
+  };
+  const joinAs = async (version: number, name: string | null, options: { open?: boolean }) => {
     disconnect();
     if (version !== joinVersion) return;
     roomName = name;
@@ -2410,6 +2437,9 @@ export function createPresence(d: PresenceOptions): Presence {
   return {
     get session() {
       return session;
+    },
+    get joining() {
+      return joinGoing && !session;
     },
     get presenting() {
       return d.renderer.xr.isPresenting;
@@ -2936,6 +2966,8 @@ export function createPresence(d: PresenceOptions): Presence {
         // Measure the drawn pose, including the fresh peer's first position.
         const snap = a.placed ? k : 1;
         apply(a.head, a.target.head, snap);
+        if (d.floor && (a.model || isDocent(a.figure)) && !a.target.left && !a.target.right && !a.member.size && (d.seatAt?.(a.head.position.x, a.head.position.z) ?? null) === null)
+          a.head.position.y = Math.max(a.head.position.y, d.floor() + STANDING_EYES);
         a.placed = true;
         const fade = arrivalOpacity(a, clock, hiddenAll, fadeIn);
         const near = fade * THREE.MathUtils.clamp((a.head.position.distanceTo(v) - FADE_END) / (FADE_START - FADE_END), 0, 1);

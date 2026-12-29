@@ -2,7 +2,11 @@
 
 - **Asked:** 2026-12-26, by the owner, after the first pictures of the building tools: "Can we increase detail closer to the player for
   things like shadow maps, texture/materials and  mesh details for areas like indoors where the player will be up close to things?"
-- **State:** a plan. Nothing here is built.
+- **Moved up:** 2026-12-27, by the owner, with parallax, cubemap reflections and decals, for the guard room first: "Can we move that up to
+  the todo list so you can work some of that into this room? It should work with the LOD system so that its only seen when the user is
+  close to something."
+- **State (2026-12-28):** grain, holes with depth and wall damage are built for the guard room on `claude/forge-close-up-materials-xrwded`,
+  not merged and not timed. See [the close-up test](../forge-close-up-test.md). The shadows and the bevels below are not part of it.
 - **Who:** shadows in the session for light in rooms, materials and shapes in the building session, after the work each has in hand.
 - **Related:** [forge-rooms-light-and-reflections](forge-rooms-light-and-reflections.md), [forge-building-designer](forge-building-designer.md),
   the fine detail layer in [forge-paint-like-a-brush](forge-paint-like-a-brush.md), [forge-parallax-depth](forge-parallax-depth.md).

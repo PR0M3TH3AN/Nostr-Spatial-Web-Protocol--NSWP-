@@ -167,7 +167,7 @@ try {
   const pose0 = first?.hand?.pose ?? null;
 
   // ---- The menu open, and every part of it pressed with each hand in turn.
-  await ev(() => window.__nswpTest.console.setOpen(true));
+  await ev(() => window.__nswpTest.console.setOpen(true, "here"));
   await until(async () => (await said()).open, 8000);
   await page.waitForTimeout(700);
   const tabs = await ev(() => window.__nswpTest.controls.view().sections.map((s) => s.label));

@@ -26,8 +26,8 @@ function menu() {
       row("fg-plant-pine"),
       row("fg-land-forest"),
       row("fg-land-river"),
-      row("fg-width-up"),
-      row("fg-buildx-plus", () => !selected),
+      row("fg-range-land"),
+      row("fg-size-w", () => !selected),
       row("fg-explore"),
     ),
   ];
@@ -72,12 +72,12 @@ it("an empty transform page stays hidden and an unrelated brush width stays out 
   expect(ids()).not.toContain("fg-wrist-position");
   select();
   press("fg-wrist-position");
-  expect(ids()).toContain("fg-buildx-plus");
+  expect(ids()).toContain("fg-size-w");
   editor.panel = "nature";
   press("fg-wrist-water");
-  expect(ids()).toEqual(["fg-wrist-back", "fg-wrist-home", "fg-land-river", "fg-width-up"]);
+  expect(ids()).toEqual(["fg-wrist-back", "fg-wrist-home", "fg-land-river", "fg-range-land"]);
   editor.blockout.layer = "forest";
-  expect(ids()).not.toContain("fg-width-up");
+  expect(ids()).not.toContain("fg-range-land");
 });
 
 it("opens a page by its name, and one water's page holds nothing but its settings", () => {
@@ -220,4 +220,29 @@ it("while an agent builds it opens on Stop, whatever was open last, and on nothi
   expect(stop()).toBe(false);
   editor.panel = "comments";
   expect(stop()).toBe(true);
+});
+
+it("opens the Studio's shapes and finishes at once, and says what is chosen", () => {
+  const ran: string[] = [], bench = { nextShape: "Box", draft: { part: { finish: "Enamel" } } };
+  const editor = { panel: "studio", inXR: true, exploring: false, mode: "off", bench, pen: { enabled: false, reviews: { open: false } }, blockout: {} } as unknown as Forge;
+  const wrist = new Wrist(editor), row = (id: string) => ({ id: "fg-studio-" + id, label: id, act() { ran.push(id); if (id === "shape-1") bench.nextShape = "Cylinder"; } });
+  const list = [...wrist.navigation(), ...wrist.rows(...["title", "add", "shape-0", "shape-1", "finish-0", "finish-1", "save", "name", "sync", "open"].map(row))];
+  wrist.open();
+  const shown = () => list.filter((r) => !r.hidden?.()), ids = () => shown().map((r) => r.id.replace("fg-studio-", "")), label = (id: string) => { const l = shown().find((r) => r.id === id)?.label; return typeof l === "function" ? l() : l; };
+  const press = (id: string) => shown().find((r) => r.id === id)!.act();
+  // The name and the account's save stand on the first page, and none of the choices.
+  expect(ids()).toEqual(expect.arrayContaining(["title", "name", "save", "sync", "add"]));
+  expect(ids().filter((id) => /^(shape|finish)-|^open$/.test(id))).toEqual([]);
+  expect([label("fg-wrist-shape"), label("fg-wrist-finish")]).toEqual(["Shape · Box ›", "Finish · Enamel ›"]);
+  press("fg-wrist-shape");
+  expect(ids().filter((id) => !id.startsWith("fg-wrist-"))).toEqual(["shape-0", "shape-1"]);
+  // A shape is for the next part: chosen, it is back beside "Add part".
+  press("fg-studio-shape-1");
+  expect(ids()).toContain("add");
+  expect(label("fg-wrist-shape")).toBe("Shape · Cylinder ›");
+  // One looks at a finish and tries the next.
+  press("fg-wrist-finish");
+  press("fg-studio-finish-1");
+  expect(ids().filter((id) => !id.startsWith("fg-wrist-"))).toEqual(["finish-0", "finish-1"]);
+  expect(ran).toEqual(["shape-1", "finish-1"]);
 });
