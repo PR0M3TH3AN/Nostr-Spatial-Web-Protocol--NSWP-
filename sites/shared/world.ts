@@ -1592,6 +1592,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // `doorWalk.reset()` as it does: else a doorway on the way there is walked through, and a door whose front they were
   // put before from behind it stays dead (the dev world, 2026-12-28).
   const doorWalk = createPortalWalk();
+  /** Frames in which the headset itself still puts the visitor somewhere: VR begins or ends, or they recentered it. */
+  let putByHeadset = 0;
   let attempt = 0, legacyWalk = false;
   const waitOn = (door: THREE.Object3D, contact?: Contact) => {
     waitingOn = door;
@@ -3433,10 +3435,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.state.warmed = warmedInPieces();
   crossing.warm(renderer);
   // A headset recentered by its wearer moves them within the place in one go, as a jump does.
-  const recentered = () => renderer.xr.getReferenceSpace()?.addEventListener("reset", () => doorWalk.reset());
+  // three.js puts the camera there only as that frame is drawn: the doors see the move one frame after the event.
+  const recentered = () => renderer.xr.getReferenceSpace()?.addEventListener("reset", () => { putByHeadset = 2; });
   if (renderer.xr.isPresenting) recentered();
-  renderer.xr.addEventListener("sessionstart", () => { doorWalk.reset(); recentered(); });
-  renderer.xr.addEventListener("sessionend", () => doorWalk.reset());
+  renderer.xr.addEventListener("sessionstart", () => { putByHeadset = 2; recentered(); });
+  renderer.xr.addEventListener("sessionend", () => { putByHeadset = 2; });
   addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
     // The browser's own way back brought them here: they know, so nothing is said.
@@ -3792,6 +3795,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (wormhole) guard("door plane", () => {
       // Reconcile the final rig and gates after the last hall change and before either eye draws.
       const allowed = !!state.ready && !state.leaving && !sitting.going && !sitting.place && crossing.state === "none";
+      if (putByHeadset) { putByHeadset--; doorWalk.reset(); }
       const { decision, index, active, surfaces: apertures } = doorWalk.update(surfaces, camera, renderer, rig, dt, allowed, handle.doorPanels?.());
       if (active >= 0 && active < surfaces.length) {
         const gate = surfaces[active]!;
