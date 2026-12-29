@@ -122,6 +122,25 @@ Scrub between 1% and 99% and press **Add key** to insert a stop on the current p
 
 **Send channel** fires on crossing a key in Explore. Connect it to a Sound or another track. For example, set a gate's end channel to 6 and place a Snap sound on 6. The latch clicks when the door finishes moving. Running backwards turns that channel off when leaving the key. Channels are shared switches, so use an unused number for each independent event. Scrubbing sends no signals. Motion and particles restart locally on entering Explore. Shared edits carry the authored data. In shared Explore, late arrivals restore the current playhead without replaying earlier signals.
 
+## The particle editor
+
+Only in a build with `--particles` for now. Without it, an effect's settings are the rows under **Particles**.
+
+Press **Particles** in the left menu. The preview takes the left side: drag to look around the effect, scroll or pinch to come nearer, and double-click to look from the start again. The strip below it holds **New**, your own effects and the default ones.
+
+1. Choose **Fire** to see how it is made: flames, one ember with every eighth flame and one puff of smoke with every sixteenth, a light, a heat shimmer and its sound. The eye beside a layer hides it in the preview only.
+2. Drag a slider or type a number. Each change is one Undo step. Double-click a setting's name to put it back. Sections you seldom need start closed.
+3. **Make a copy** or **New** gives an effect of your own, which you can name. A default effect you change is changed in this world only, and **Back to the original** undoes all of it.
+4. **Place in the world** puts the effect in your hand. Tap once for each. **Paint a patch** paints it over the ground or a wall. Later, select a placed effect and choose **Edit** under **Particles**.
+
+The bar under the name shows how much of a headset's view the effect fills from 2 metres. Wide, see-through particles cost the most. **Light** and **Fine** leave room for others, two **Heavy** ones near each other are thinned out, and Forge leaves some particles out of one that is **Too heavy**.
+
+A world holds up to 24 effects of its own, each with up to six layers. The Impact tool and props built in the Studio play the built-in effects only.
+
+**Restore studio paint** keeps your own designs. **Use effects** and **Paint world** keep them too, and a kit stamp follows the design it came with. In a version without the particle panel, an older world skips any custom effects it cannot keep in its current format. Forge tells you when that happens.
+
+When you build together, a change sends the edited effect. If the panel says the effect is too large to change together, end co-op to edit it. Undo or closing the panel cancels an unfinished drag.
+
 ## Paint a fire and blow it out
 
 * Choose **Paint particles**, adjust the diameter and drag across a floor or up a wall. The first point ignites first. Each stroke is one undo step. Under **Particles** choose the recipe and set spread speed. Zero fills the connected area immediately. Try Steam or Embers on the same path. Recipe edits affect all users of that recipe in this world.

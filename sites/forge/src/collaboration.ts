@@ -1,3 +1,6 @@
+import { original } from "./catalog.js";
+import { nearest } from "./effect-style.js";
+import { bursts, type Burst, type OwnEffect, type Site, type Recipe as EffectRecipe } from "./fx-data.js";
 import { assetId, type Asset } from "./studio-assets.js";
 import { lantern, type Model } from "./studio-model.js";
 import { checked, MAX_BYTES, sculptWork } from "./library.js";
@@ -43,7 +46,15 @@ const fields = [
 ] as const;
 type Field = (typeof fields)[number];
 // Replace only the changed run of each list. Never send the original scene, skybox or account metadata.
-type Patch = [Field, unknown] | [Field, number, number, unknown[]];
+type EffectPatch = ["paint", "own" | "linked", [number, number, OwnEffect[]]] | ["paint", "recipe", [Burst, EffectRecipe | null]];
+type Patch = [Field, unknown] | [Field, number, number, unknown[]] | EffectPatch;
+export const editBytes = 3200;
+export const soloEffect = "This effect is too large to change together. End co-op to edit it.";
+const fits = (edit: Edit) => new TextEncoder().encode(JSON.stringify(edit)).length <= editBytes;
+export function fitsEffect(key: number | Burst, recipe: EffectRecipe) {
+  const p: EffectPatch = typeof key === "number" ? ["paint","own",[key,1,[recipe as OwnEffect]]] : ["paint","recipe",[key,recipe]];
+  return fits({patch:[p]});
+}
 export type Edit = { stroke: Stroke } | { patch: Patch[] } | { remove: number };
 export type RecordOfEdit = { seq: number; by: string; request: number; edit: Edit; root: string };
 // Keep the co-op envelope unchanged. Refer to a known version by hash and
@@ -83,14 +94,81 @@ function unpackModel(raw: unknown, before: Studio): Asset {
   return { hash: a.hash, poses: a.poses, model };
 }
 const equal = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null);
+// Placements keep a fallback preset. A changed design can update dozens
+// of them at once. Reconstruct only when the result matches exactly.
+function relink(site: Site, before: OwnEffect[], after: OwnEffect[], stamp = false): Site {
+  if (!site.own) return site;
+  const recipe = after.find(e => e.id === site.own);
+  if (recipe) return stamp ? site : { ...site, burst: nearest(recipe) };
+  if (!before.some(e => e.id === site.own)) return site;
+  const { own: _gone, ...fallback } = site;
+  return fallback;
+}
+
+// Reuse the verified paint on both sides. Only a single changed run or
+// one built-in recipe qualifies. A kit replacement is still a paint edit.
+function effectChange(before: Studio, after: Studio): EffectPatch | undefined {
+  if (!after.paint?.effects) return;
+  const { effects: a = {}, ...oldPaint } = before.paint ?? original;
+  const { effects: b, ...newPaint } = after.paint;
+  if (!equal(oldPaint, newPaint)) return;
+  const { own: x = [], recipes: first = {}, ...oldKit } = a;
+  const { own: y = [], recipes: last = {}, ...newKit } = b;
+  let linked = false;
+  if (!equal(x, y) && (!equal(before.effects, after.effects) || !equal(oldKit.stamp, newKit.stamp))) {
+    linked = equal(before.effects?.map(e => relink(e, x, y)), after.effects);
+    if (linked && oldKit.stamp) oldKit.stamp = relink(oldKit.stamp, x, y, true);
+  }
+  if (!equal(oldKit, newKit)) return;
+  if (equal(first, last)) {
+    let head = 0, tail = 0;
+    const n = Math.min(x.length, y.length);
+    while (head < n && equal(x[head], y[head])) head++;
+    while (tail < n-head && equal(x[x.length-1-tail], y[y.length-1-tail])) tail++;
+    return ["paint", linked ? "linked" : "own", [head, x.length-head-tail, y.slice(head,y.length-tail)]];
+  }
+  const keys = bursts.filter(k => !equal(first[k],last[k]));
+  if (keys.length === 1 && equal(x,y)) return ["paint","recipe",[keys[0],last[keys[0]] ?? null]];
+}
+function applyEffect(s: Studio, p: EffectPatch) {
+  const paint = s.paint ?? original, effects = { ...paint.effects };
+  if (!Array.isArray(p[2])) throw Error("Invalid effect edit.");
+  if (p[1] === "own" || p[1] === "linked") {
+    const [at, remove, add] = p[2], list = [...(effects.own ?? [])];
+    if (p[2].length !== 3 || !Number.isSafeInteger(at) || !Number.isSafeInteger(remove) ||
+        at < 0 || remove < 0 || at+remove > list.length || !Array.isArray(add)) throw Error("Invalid effect list.");
+    list.splice(at, remove, ...add);
+    if (p[1] === "linked") {
+      const prior = effects.own ?? [];
+      if (s.effects) s.effects = s.effects.map(e => relink(e, prior, list));
+      if (effects.stamp) effects.stamp = relink(effects.stamp, prior, list, true);
+    }
+    if (list.length) effects.own = list;
+    else delete effects.own;
+  } else if (p[1] === "recipe") {
+    const [key, recipe] = p[2];
+    if (p[2].length !== 2 || !bursts.includes(key) ||
+        (recipe !== null && (!recipe || typeof recipe !== "object" || Array.isArray(recipe)))) throw Error("Invalid effect recipe.");
+    const recipes = { ...effects.recipes };
+    if (recipe === null) delete recipes[key];
+    else recipes[key] = recipe;
+    if (Object.keys(recipes).length) effects.recipes = recipes;
+    else delete effects.recipes;
+  } else throw Error("Invalid effect edit.");
+  s.paint = { ...paint, effects };
+}
+
 export function difference(before: Studio, after: Studio): Edit {
   if (!equal(before.visitors, after.visitors)) throw Error("End co-op before changing visitor settings.");
   if (!equal(before.backdrop, after.backdrop)) throw Error("End co-op before changing the skybox.");
   const patch: Patch[] = [];
+  const effect = equal(before.paint, after.paint) ? undefined : effectChange(before, after);
   for (const field of fields) {
     const a = before[field],
       b = after[field];
     if (equal(a, b)) continue;
+    if (field === "effects" && effect?.[1] === "linked") continue;
+    if (field === "paint" && effect) { patch.push(effect); continue; }
     // The host already verified this map with the base root. Keep ordinary
     // sky edits well inside the real-time co-op envelope.
     if (field === "atmosphere" && after.atmosphere?.globe) {
@@ -116,6 +194,7 @@ export function difference(before: Studio, after: Studio): Edit {
       ]);
     } else patch.push([field, b ?? null]);
   }
+  if (patch.some(p => p.length === 3) && !fits({patch})) throw Error(soloEffect);
   return { patch };
 }
 /** An edit that waited while others went on: the same change in the lists as they are now. Undefined where what it changed has gone. */
@@ -123,7 +202,7 @@ export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio(
   if (!("patch" in edit)) return edit;
   const patch: Patch[] = [];
   for (const p of edit.patch) {
-    if (p.length === 2) { patch.push(p); continue; }
+    if (p.length !== 4) { patch.push(p); continue; }
     const [field, at, gone, added] = p, a = (was[field] ?? []) as unknown[], b = (now[field] ?? []) as unknown[];
     const old = a.slice(at, at + gone);
     const to = equal(a, b) ? at : gone ? b.findIndex((_, i) => equal(b.slice(i, i + gone), old)) : b.length;
@@ -138,7 +217,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
     typeof edit !== "object" ||
     Array.isArray(edit) ||
     Object.keys(edit).length !== 1 ||
-    new TextEncoder().encode(JSON.stringify(edit)).length > 3200
+    !fits(edit)
   )
     throw Error("Invalid edit envelope.");
   const r = { ...base };
@@ -157,6 +236,11 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
       if (!Array.isArray(p) || !fields.includes(p[0]) || seen.has(p[0])) throw Error("Unknown or repeated field.");
       const field = p[0];
       seen.add(field);
+      if (p.length === 3) {
+        if (field !== "paint") throw Error("Invalid effect field.");
+        applyEffect(next, p);
+        continue;
+      }
       if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints"].includes(field)) {
         const a = next[field] ?? [];
         if (

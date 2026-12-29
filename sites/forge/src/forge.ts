@@ -274,8 +274,9 @@ export class Forge {
   declare chrUpdate?: (dt: number) => void;
   /** The Studio branch says that its own tools are on the screen: the world's sheet then stays shut in Studio. */
   studioShell=false;
-  /** Opens the particle editor, once there is one. */
-  openParticles?:()=>void;
+  /** The particle editor (particle-tool.ts), and what opens it, on one effect if that is given. Only in a build with --particles. */
+  particles?: import("./particle-tool.js").ParticleTool;
+  openParticles?:(effect?:import("./effect-editor.js").Key)=>void;
   /** The full-size panel over the view, if one is open (full-panel.ts). */
   fullPanel?:{close():void};
   bench?: import("./studio-bench.js").Workbench &
@@ -345,6 +346,7 @@ export class Forge {
   updateEffects(dt:number){
     this.builder?.update(dt);
     this.guest?.update();
+    if(this.particles?.frame(dt))return;
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
     const rooms=this.blockout.coatings.shade.rooms;
     if(!rooms.reflections)this.fx.probe.endRoom();
@@ -482,7 +484,7 @@ export class Forge {
   readonly elevation:ElevationEditor;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
-  panel: "studio" | "comments" | "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
+  panel: "studio" | "comments" | "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" | "particles" = "terrain";
   private covers?: GrassCovers;
   get coverPreview() {
     return this.covers ??= new GrassCovers(this,full=>{
@@ -691,6 +693,7 @@ export class Forge {
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     const r = checked(recipe);
+    this.particles?.close();
     this.covers?.clear();
     this.pen.leaving();
     this.guest?.leaving();
@@ -2759,8 +2762,9 @@ export class Forge {
   /** Undo and Redo of such a step: the very strokes come back, and what could be redone after them. */
   private async exchangeBack(to:Recipe,later:Stroke[]){
     this.switching=true;
+    this.restoredLayout=to.studio;
     try{return await this.wholly(to,to.edits.concat(later));}
-    finally{this.switching=false;this.note();this.kit.controls.add();}
+    finally{this.restoredLayout=undefined;this.switching=false;this.note();this.kit.controls.add();}
   }
 
   async resizeMap(side: MapSide, replay = false) {
@@ -2995,7 +2999,7 @@ export class Forge {
         const at=of(s).findIndex(o=>canonical(o)===chosen);
         if(at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
       }
-      this.seen?.(s,false);
+      this.seen?.(s,false,this.restoredLayout);
       if(this.lastHead)this.follow(this.lastHead,0);
       this.settleOnto(r);
       const heat=hideHeat?.(this.fx.root);
@@ -3039,6 +3043,7 @@ export class Forge {
   }
   private updateSignSoon(){if(this.showSigns)this.updateSign();else this.note();}
   private seen?: Parameters<Page["watch"]>[0];
+  private restoredLayout?: Studio;
   /** What the workshop (workshop.ts) may use of this page. Nothing opens a way to it yet. */
   workshopPage(): Page & CloudPreview {
     const b=this.blockout;
@@ -3057,7 +3062,7 @@ export class Forge {
       },
       standing:()=>this.standing,
       sayBudget:line=>this.kit.controls.say(line),
-      selectedEffect:()=>this.fx.selected,
+      selectedEffect:at=>at===undefined?this.fx.selected:(this.fx.selected=at),
       ground:(x,z)=>b.terrain!(Math.round(x*1000),Math.round(z*1000))/1000,
       water:(x,z)=>b.water.waterLevel(x*1000,z*1000)/1000,
       busy:()=>this.stream ? "This world loads in pieces. It needs a full copy first." : this.team?.active || this.team?.blocked ? "People are building together here." :
@@ -3071,9 +3076,9 @@ export class Forge {
           landing.beforeSwap=beforeSwap;
           const said=await landing.land(s,true).finally(()=>{this.lands=undefined;landing.beforeSwap=undefined;});
           if(said!==false)return said;
-          const stop=beforeSwap?.();if(stop)return stop;
           if(this.playing)this.playedOn??=this.root;
         }
+        const stale=beforeSwap?.();if(stale)return stale;
         // What is chosen by hand is known by its place in the list. It stays chosen, or nothing is.
         const {pick}=b, of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks, at=pick ? of(s).indexOf(of(b.state)[pick.index]) : -1;
         const n=this.refused.n, before=this.recipe();
@@ -3207,17 +3212,21 @@ export class Forge {
 
   /** Undo and Redo of a layout: a little in each picture while a builder is there, else at once. */
   private async stepLayout(to: Studio|undefined){
-    if(this.landing){
-      const said=await this.landing.place(to??studio(),false,undefined,true);
-      if(said!==false)return said===undefined||(this.refuse(said,{tool:"history"}),false);
-    }
-    return this.setLayout(to,false);
+    this.restoredLayout=to;
+    try {
+      if(this.landing){
+        const said=await this.landing.place(to??studio(),false,undefined,true);
+        if(said!==false)return said===undefined||(this.refuse(said,{tool:"history"}),false);
+      }
+      return await this.setLayout(to,false);
+    } finally { this.restoredLayout=undefined; }
   }
   async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack()):this.stepBack(); }
   async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepOn()):this.stepOn(); }
   /** The last step of what was built, also where Undo is for the pen just now. */
   async undoBuilt(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack(true)):this.stepBack(true); }
   private async stepBack(built=false): Promise<void> {
+    this.particles?.editor.cancel();
     if (this.landforms?.live || this.landforms?.rocks.drawing) return this.cancel();
     if(!built && this.covers?.selected){this.covers.undo();this.kit.controls.add();return;}
     this.ending = null;
@@ -3247,6 +3256,7 @@ export class Forge {
   }
 
   private async stepOn(): Promise<void> {
+    this.particles?.editor.cancel();
     if(this.covers?.selected)return;
     this.ending = null;
     if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.stepHistory(true);
@@ -3736,7 +3746,7 @@ export class Forge {
     if(kind==="load")this.playedOn=undefined;
     // An opened world is where it came from. One that was changed on the way in is only here.
     this.unkept = !saved && (kind!=="load" || (save && !this.stream && (r.edits.length>0 || !!r.studio)));
-    this.seen?.(r.studio, kind==="load" && !resizing);
+    this.seen?.(r.studio, kind==="load" && !resizing,this.restoredLayout);
     if(this.elevation.open)this.elevation.reset();
     if(interfaceOnly){
       if(previous.studio?.models!==r.studio?.models){

@@ -17,6 +17,7 @@ export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeB
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
 import { needsStudio35 } from "../studio-assets.js";
+import { editedEffects } from "../fx-data.js";
 import { isSlot } from "../tree-slots.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
 import { since22 } from "../decal-data.js";
@@ -71,19 +72,25 @@ export { SCHEMA } from "./strokes.js";
  *      drawn; no tool here makes one yet.
  *  49: water at any height of a tall map (-128 to 384 m), and ponds that open into the water they touch and slope up into
  *      a hillside (`joins: 2` on a pond or a river, `bank` on a pond), 2026-12-29. Read since the release
- *      before the one that writes it (`highWater` and `openBanks` in new-kinds.ts). 48 belongs to another branch.
+ *      before the one that writes it (`highWater` and `openBanks` in new-kinds.ts).
+ *  48: a world's own effects (`effects.own`, `own` on a placement), effects of more than one layer, and the settings that used
+ *      to be fixed in the fire (effect-fields.ts), 2026-12-29. Always read, kept and drawn; the panel that makes them opens with
+ *      `--particles`. It came out after 49, so every Forge that reads 48 reads 49 too, and one that reads 49 may not read 48.
+ *      A world that needs both therefore says 48.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
 // of them holds something this editor doesn't know. New features go on from 50, so that saying 46 never hides one of them.
 export const FORMAT = 49;
-const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format === 48 || format > FORMAT;
+const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > FORMAT;
 /** The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take. */
 export const READS = Array.from({ length: FORMAT - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format));
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  const inside=studio?.backdrop?.source.format??0;
+  if(inside===48 || editedEffects(studio?.paint?.effects) || studio?.effects?.some(e=>e.own!==undefined))return 48;
   if(studio?.marks?.some(m=>m.joins===2 || tallWater(m)) || studio?.sea!==undefined && (studio.sea>24000 || studio.sea< -8000))return 49;
   // A miniature is a world of its own. From 47 on what it needs is said outside too, so that an older Forge says so before it opens it.
-  const own=studio?.blocks.some(b=>b.look||b.skins?.some(k=>k.pattern)) ? 47 : 0, inside=studio?.backdrop?.source.format??0;
+  const own=studio?.blocks.some(b=>b.look||b.skins?.some(k=>k.pattern)) ? 47 : 0;
   if(own || inside>=47)return Math.max(own,inside);
   if(edits?.some(coarse))return 46;
   if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;

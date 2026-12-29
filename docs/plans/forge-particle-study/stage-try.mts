@@ -1,0 +1,26 @@
+import * as T from "three";
+import fs from "fs";
+import {open,canvasFor,pixels} from "./webgl.mjs";
+import { ParticleStage } from "../../../sites/forge/src/particle-stage.js";
+import { styleOf } from "../../../sites/forge/src/effect-style.js";
+import { starters } from "../../../sites/forge/src/effect-starters.js";
+const {createCanvas,ImageData}=(await import("module")).createRequire("/opt/node-tools/")("@napi-rs/canvas");
+const [,,name="Fire",secs="3",out="/tmp/stage.png",zoom="1"]=process.argv;
+const W=1000,H=640,gl=open(W,H);
+(globalThis as any).self=globalThis;
+const r=new T.WebGLRenderer({canvas:canvasFor(gl) as any,context:gl as any,antialias:true});
+r.setSize(W,H,false);r.outputColorSpace=T.SRGBColorSpace;r.toneMapping=T.ACESFilmicToneMapping;
+const scene=new T.Scene();scene.add(new T.HemisphereLight(0xffffff,0x888888,.8));
+const cam=new T.PerspectiveCamera(70,W/H,.05,200);cam.position.y=1.6;scene.add(cam);cam.updateMatrixWorld();
+const probe={uniforms:{}} as any;
+const {LocalReflection}=await import("../../../sites/forge/src/local-reflection.js");
+const p=new LocalReflection();
+const st=new ParticleStage(p);
+const s=starters.find(s=>s.name===name);
+const style=s?styleOf({own:[{...s.recipe,id:1,name}]},{burst:"Smoke",own:1}):styleOf(undefined,name as any);
+st.zoom=Number(zoom);
+st.play(style,true,true);st.show(scene);
+for(let i=0;i<Number(secs)*60;i++){st.place(cam,cam.position,false,{x:0,y:0,w:1,h:1});scene.updateMatrixWorld();st.tick(1/60,cam);}
+r.render(scene,cam);
+const c=createCanvas(W,H),d=pixels(gl);const g=c.getContext("2d");const im=g.createImageData(W,H);im.data.set(d);g.putImageData(im,0,0);
+fs.writeFileSync(out,c.toBuffer("image/png"));console.log("live",st.batch.live,r.info.render.calls);gl.close();process.exit();
