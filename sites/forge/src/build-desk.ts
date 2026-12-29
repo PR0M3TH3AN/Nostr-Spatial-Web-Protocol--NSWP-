@@ -46,6 +46,8 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       :host([data-bm]) nav :is(.mode-pick,.drawer-toggle){order:-2;min-height:44px}
       /* Undo is among the first four, also with "Done" there. */
       :host([data-bm]) nav [data-tool=Undo]{order:-1}
+      /* It stands in the drawer among Build's tools. */
+      :host([data-bm]) nav [data-tool=Library]{display:none}
       /* Four a row, and a strip stops at whole buttons. */
       :host([data-bm]) nav,.bm.bar,.bm.recent{--across:4;scroll-snap-type:x mandatory;scroll-padding:0 6px}
       .bm.rack{--across:4}
