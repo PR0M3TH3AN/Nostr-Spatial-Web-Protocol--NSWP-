@@ -34,7 +34,7 @@ try {
     const held = (what, ...a) => page.evaluate(([what, a]) => window.__held[what](...a), [what, a]);
     const shot = async (n) => (await page.screenshot({ path: join(out, `${name}-${n}.png`) })).toString("base64");
     const read = (picture, points) => page.evaluate(async ([s, points]) => {
-      const i = await createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0);
+      const i = await createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext("2d", { willReadFrequently: true }); c.drawImage(i, 0, 0);
       if (!points) return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", c.getImageData(0, 0, i.width, i.height).data))).join();
       return points.map(([x, y]) => { const d = c.getImageData(Math.round(x * i.width) - 2, Math.round(y * i.height) - 2, 5, 5).data; let n = 0; for (let k = 0; k < d.length; k += 4) n += d[k] + d[k + 1] + d[k + 2]; return n / 75; });
     }, [picture, points]);

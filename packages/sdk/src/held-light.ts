@@ -37,8 +37,8 @@ const step = (a: number, b: number, x: number): number => {
 };
 /** How bright the light is, and its color, `r` of the way from the middle of the cone to its edge. */
 export function lampProfile(r: number): [number, number, number] {
-  const ring = (r - 0.74) * 14, light = (0.3 + 0.1 * Math.exp(-ring * ring)) * (1 - step(0.8, 1, r)) + 0.85 * Math.exp(-9 * r * r) * (1 - step(0.9, 1, r)), warm = step(0.35, 1, r);
-  return [light * (0.93 + 0.07 * warm), light * (0.97 - 0.07 * warm), light * (1 - 0.26 * warm)];
+  const ring = (r - 0.76) * 18, light = (0.27 + 0.07 * Math.exp(-ring * ring)) * (1 - step(0.82, 1, r)) + 0.88 * Math.exp(-8 * r * r) * (1 - step(0.9, 1, r)), warm = step(0.45, 1, r);
+  return [light * (0.93 + 0.07 * warm), light * (0.97 - 0.02 * warm), light * (1 - 0.14 * warm)];
 }
 /** That, as the small picture three lays into a spotlight. */
 function lens(size = 128): THREE.DataTexture {
@@ -172,7 +172,7 @@ export function createHeldLight({ scene, lamps, fine = false }: HeldLightOptions
   let gone = false;
   let enabled: boolean | null = null;
   const light: HeldLight = {
-    power: 40,
+    power: 130,
     get ready() { return !!made?.programs.has("own"); },
     dispose() {
       gone = true;

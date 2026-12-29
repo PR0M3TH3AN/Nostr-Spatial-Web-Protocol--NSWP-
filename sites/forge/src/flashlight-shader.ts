@@ -29,9 +29,9 @@ float fgSunShare(sampler2DShadow map){ivec2 size=textureSize(map,0);return float
 const shape = `
 // A bright middle, a wide even light round it, a faint ring as a real reflector throws, a soft edge. Warmer towards the edge.
 vec3 fgTorchShape(float r){
-  float ring=(r-.74)*14.;
-  float light=(.30+.10*exp(-ring*ring))*(1.-smoothstep(.80,1.,r))+.85*exp(-9.*r*r);
-  return light*mix(vec3(.93,.97,1.),vec3(1.,.90,.74),smoothstep(.35,1.,r));
+  float ring=(r-.76)*18.;
+  float light=(.27+.07*exp(-ring*ring))*(1.-smoothstep(.82,1.,r))+.88*exp(-8.*r*r);
+  return light*mix(vec3(.93,.97,1.),vec3(1.,.95,.86),smoothstep(.45,1.,r));
 }
 // By the square of the distance, and none is left at the end of its reach. Another's may end sooner, at a wall.
 float fgTorchLeft(float far2,float reach){float t=max(0.,1.-far2*${f(1 / torch.far ** 2)});return t*t*(1.-smoothstep(.72,1.,far2/(reach*reach)));}
