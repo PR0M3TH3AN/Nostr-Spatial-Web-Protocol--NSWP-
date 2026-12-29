@@ -9,8 +9,9 @@ once a kit has this one: tell it the version. Checked in the kit's code the same
 
 - **A finger or a mouse held longer than 1.2 s on the flat bar or menu.** `ui/hud.ts` holds the drawing still for `PRESS_MS` and then draws anew. The browser
   gives the press to whatever stands there as it ends.
-- **A number key held down.** The keyboard repeats, and `ui/hud.ts` `pressKey` presses at every call. A world's page (`menu-above.ts`) already passes no
-  repeats up. A client that passes its keys on does, so the kit's own `pressKey` can't tell. Enter on a key of the bar repeats in the browser itself.
+- **A number key held down.** The keyboard repeats, and `ui/hud.ts` `onKey` presses the bar's key at every repeat, in any world. The menu's own key does the
+  same: held, it opens and closes the menu again and again. A world's page inside a client (`menu-above.ts`) already passes no repeats up. Enter on a key of
+  the bar is repeated by the browser itself.
 - **A headset's trigger.** `menu-aim.ts` `up` refuses what wasn't there at the pull, but lets a key through whose words changed meanwhile ("nor that a row's
   words have changed since"). A row that turns into its opposite keeps its id.
 
