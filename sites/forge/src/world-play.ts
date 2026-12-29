@@ -22,21 +22,31 @@ export interface Cue {
   restarts?: boolean;
 }
 /** `runs`, from the one who decides: how often each has begun. `asks`, from the others: which, and the count they know. */
-export type PlayState = { round: number; runs?: number[]; asks?: [number, number][] };
+export type PlayState = { round: number; runs?: number[]; asks?: [number, number][] } & StageState;
+/** `now`: which, how far, for how long (ms), and whether it waits. `still`: how long characters have stood for it (ms). */
+export type StageState = { now?: [number, number, number, number][]; still?: [number, number][] };
+/** Where what has begun is played. */
 export interface Stage {
   /** Whether it could begin now: nobody in it is busy. */
   free(i: number): boolean;
   begin(i: number): void;
+  clear?(): void;
+  step?(dt: number, eye: Point): void;
+  state?(): StageState;
+  adopt?(state: StageState): void;
 }
 
 export const nearReach = 4, pressReach = 6;
 const most = 32, slack = 0.5, patience = 5, turn = 60, remembered = 3, restartRest = 3;
+const row = (v: unknown, most: readonly number[]) => Array.isArray(v) && v.length === most.length && v.every((n, i) => whole(n, most[i]!));
+const rows = (v: unknown, most: readonly number[]) => v === undefined || (Array.isArray(v) && v.length <= 32 && Array.from(v).every((r) => row(r, most)));
 const whole = (v: unknown, max: number) => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= max;
 export function validPlay(p: PlayState): boolean {
   return !!p && whole(p.round, 0x7fffffff) &&
     (p.runs === undefined || (Array.isArray(p.runs) && p.runs.length <= most && Array.from(p.runs).every((n) => whole(n, 255)))) &&
-    (p.asks === undefined || (Array.isArray(p.asks) && p.asks.length <= most &&
-      Array.from(p.asks).every((a) => Array.isArray(a) && a.length === 2 && whole(a[0], most - 1) && whole(a[1], 255))));
+    rows(p.asks, [most - 1, 255]) && rows(p.still, [2147483647, 2147483647]) &&
+    // -1: not a word yet.
+    rows(p.now?.map?.((r) => (Array.isArray(r) ? r.map((n, i) => (i === 1 ? n + 1 : n)) : r)) ?? p.now, [most - 1, 255, 600000, 600000]);
 }
 /** Feet at `at`, eyes at `eye`: on the same floor, and no farther than this. */
 const within = (at: Point | "with" | undefined, eye: Point, reach: number) =>
@@ -95,6 +105,7 @@ export class WorldPlay {
     this.restarted = this.time;
     this.asks.clear();
     this.seen.clear();
+    this.stage.clear?.();
     this.cues.forEach((c, i) => { if (c.restarts) this.left.add(i); });
     this.note();
     this.fresh();
@@ -155,6 +166,7 @@ export class WorldPlay {
       if (a.runs !== this.runs[i] || this.time > a.until) this.asks.delete(i);
       else if (deciding) this.fire(i);
     }
+    this.stage.step?.(dt, eye);
   }
   private fire(i: number) {
     if (!this.can(i)) return;
@@ -173,7 +185,7 @@ export class WorldPlay {
     }
   }
   snapshot(): PlayState | undefined {
-    if (!this.following) return this.waiting ? undefined : { round: this.round, runs: [...this.runs] };
+    if (!this.following) return this.waiting ? undefined : { round: this.round, runs: [...this.runs], ...this.stage.state?.() };
     return this.asks.size ? { round: this.round, asks: [...this.asks].map(([i, a]): [number, number] => [i, a.runs]) } : undefined;
   }
   /** One of the others asks. It counts where this page saw them there itself. */
@@ -194,6 +206,7 @@ export class WorldPlay {
     this.waiting = 0;
     if (p.round !== this.round) this.newRound(p.round, [...p.runs]);
     else this.runs = [...p.runs];
+    this.stage.adopt?.({ now: p.now, still: p.still });
     for (const [i, a] of this.asks) if (a.runs !== this.runs[i]) this.asks.delete(i);
   }
 }
