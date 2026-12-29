@@ -1,4 +1,5 @@
 import type { UiItemView } from "nswp-sdk/ui";
+import { letGo } from "./list-keys.js";
 import { MIXED, numberGesture, scrubNumber, studioSlider } from "./studio-controls.js";
 
 // Keep the selection above long tool lists, also on a narrow sheet. The
@@ -102,17 +103,21 @@ export function studioButton(button: HTMLButtonElement, row: UiItemView) {
 // Keep the destination list in the fixed header, outside the scrolling tools.
 // Only offer groups visible for the current mode. Tab continues from the heading.
 export function studioJump(main: HTMLElement, before: HTMLElement) {
-  const select = document.createElement("select");
+  const select = letGo(document.createElement("select"));
   select.className = "studio-jump";
   select.setAttribute("aria-label","Jump to Studio section");
   select.hidden = true;
   before.before(select);
+  let mouse = false;
+  select.addEventListener("pointerdown", () => { mouse = true; });
+  select.addEventListener("keydown", () => { mouse = false; });
   select.onchange = () => {
     const index = select.selectedIndex - 2;
     select.selectedIndex = 0;
     if (index < 0) {
       main.scrollTop = 0;
-      main.querySelector<HTMLElement>("button:not([hidden]),select,input")?.focus({preventScroll:true});
+      // Only the keyboard goes on from there. After a press with the mouse the keys belong to the tools.
+      if (!mouse) main.querySelector<HTMLElement>("button:not([hidden]),select,input")?.focus({preventScroll:true});
       return;
     }
     const heading = main.querySelectorAll("h3")[index];
@@ -153,7 +158,7 @@ function choice(row: UiItemView, choices: readonly string[], segments: boolean, 
       box.append(b);
     });
   } else {
-    const select = document.createElement("select");
+    const select = letGo(document.createElement("select"));
     select.dataset.id = row.id;
     select.setAttribute("aria-label", row.label);
     choices.forEach((text,i) => select.add(new Option(text, String(i))));

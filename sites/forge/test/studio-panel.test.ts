@@ -124,11 +124,12 @@ it.each([false,true])("accepts Tab from Move by to Scale by only for the same pi
 
 /** A list as the browser has it, as far as the panel goes. */
 function list(read: () => number, put: (n: number) => void) {
-  const made: { options: { text: string; value: string; disabled?: boolean }[]; selectedIndex: number; value: string; onchange(): void }[] = [];
+  const made: { options: { text: string; value: string; disabled?: boolean }[]; selectedIndex: number; value: string; heard: EventTarget; onchange(): void }[] = [];
   vi.stubGlobal("window", new EventTarget());
   vi.stubGlobal("Option", function (this: object, text: string, value: string) { Object.assign(this, { text, value }); });
   vi.stubGlobal("document", { activeElement: undefined, createElement(tag: string) {
-    const el: any = { dataset: {}, options: [], selectedIndex: 0, setAttribute() {}, append() {}, blur() { if (document.activeElement === el) (document as any).activeElement = undefined; },
+    const el: any = { dataset: {}, options: [], selectedIndex: 0, setAttribute() {}, append() {}, heard: new EventTarget(), blur() { if (document.activeElement === el) (document as any).activeElement = undefined; },
+      addEventListener(...a: Parameters<EventTarget["addEventListener"]>) { el.heard.addEventListener(...a); },
       add(o: object) { el.options.push(o); }, prepend(o: object) { el.options.unshift(o); }, get value() { return el.options[el.selectedIndex].value; } };
     if (tag === "select") made.push(el);
     return el;
@@ -148,4 +149,19 @@ it("says Mixed in a list whose parts differ, and any finish can be chosen from t
   expect(now).toBe(0);
   const one = draw();
   expect([one.options.map(o => o.text), one.selectedIndex]).toEqual([["Brass", "Iron"], 0]);
+});
+
+it("gives the keyboard back after a finish chosen with the mouse, and keeps it in a list worked with arrows", () => {
+  let now = 0;
+  const draw = list(() => now, n => { now = n; }), page = document as unknown as { activeElement?: object };
+  for (const mouse of [true, false]) {
+    const el = draw();
+    page.activeElement = el;
+    if (mouse) el.heard.dispatchEvent(new Event("pointerdown"));
+    el.selectedIndex = 1 - now;
+    el.heard.dispatchEvent(new Event("change"));
+    el.onchange();
+    expect(page.activeElement).toBe(mouse ? undefined : el);
+  }
+  expect(now).toBe(0);
 });

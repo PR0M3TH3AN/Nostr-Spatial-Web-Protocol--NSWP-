@@ -5,6 +5,7 @@ import { notesAbove } from "./full-panel.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
 import { studioPanel, studioGroups, studioButton, studioStyle, studioJump } from "./studio-panel.js";
 import { buildPanel, buildStyle } from "./build-panel.js";
+import { keepsKeys } from "./list-keys.js";
 import { piecePanel, pieceStyle } from "./piece-panel.js";
 import { foldHeadings } from "./full-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
@@ -280,7 +281,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     host.toggleAttribute("data-catalog",browsing);
     const samePanel = previous === panel;
     previous = panel;
-    const key = (root.activeElement as HTMLElement | null)?.dataset.id;
+    const key = keepsKeys(root.activeElement);
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
     const field = nameField(), typed = field && field.value !== field.defaultValue ? field.value : undefined;
     host.toggleAttribute("data-layout", !composing && f.panel==="hud" && !!f.blockout.state.game?.pieces.length);

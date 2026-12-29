@@ -26,6 +26,7 @@ import { GROUND_HERE, NOT_WRITTEN, SOMETHING_HERE } from "./standing.js";
 import { ELSEWHERE } from "./stream-state.js";
 import { DarkMoment } from "./dark-moment.js";
 import { onlyFace, chosen } from "./delete-chosen.js";
+import { forField } from "./list-keys.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
@@ -5785,10 +5786,8 @@ export class Forge {
       if(was&&!locked&&this.exploring&&!this.kit.editorCovered?.()&&!this.kit.closeDialogue?.())this.explore(false);
     },true);
     addEventListener("keydown",e=>{
-      const target=e.composedPath()[0];
       if(this.inXR||e.defaultPrevented||this.kit.editorCovered?.()||e.isComposing||
-         e.ctrlKey||e.metaKey||e.altKey||
-         (target instanceof HTMLElement&&(target.isContentEditable||target.matches("input,textarea,select"))))return;
+         e.ctrlKey||e.metaKey||e.altKey||forField(e))return;
       if(document.querySelector('[aria-label="Forge worlds"]:not([hidden])'))return;
       if(e.code!=="F2"&&!(e.code==="Escape"&&this.exploring))return;
       e.preventDefault();
@@ -5802,9 +5801,7 @@ export class Forge {
         e.preventDefault();e.stopImmediatePropagation();handles.cancel();
         return;
       }
-      const target=e.composedPath()[0];
-      if(e.code==="Escape"&&!e.defaultPrevented&&!this.kit.editorCovered?.()&&this.steers?.kept&&
-          !(target instanceof HTMLElement&&(target.isContentEditable||target.matches("input,textarea,select")))){
+      if(e.code==="Escape"&&!e.defaultPrevented&&!this.kit.editorCovered?.()&&this.steers?.kept&&!forField(e)){
         e.preventDefault();e.stopImmediatePropagation();this.steers.keep(undefined);
       }
     },true);
@@ -6142,8 +6139,7 @@ export class Forge {
     );
     addEventListener("keydown", (e) => {
       const target = e.composedPath()[0];
-      if (this.kit.editorCovered?.() || e.defaultPrevented ||
-          (target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea,input,select")))) return;
+      if (this.kit.editorCovered?.() || e.defaultPrevented || forField(e)) return;
       if(e.code==="KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.store?.turn(e.shiftKey?-1:1)){
         this.store.turn(0);
         e.preventDefault();

@@ -9,6 +9,7 @@ import { desktop, frame } from "./panel-layout.js";
 import { REPLACE_KEPT, type Workbench } from "./studio-bench.js";
 import { shapeIcon, studioIcons } from "./studio-icons.js";
 import { layout, ONLY_BOXES, type Layout, type Tool } from "./studio-layout.js";
+import { keepsKeys } from "./list-keys.js";
 import { studioPanel, studioStyle } from "./studio-panel.js";
 import { also, choose, nest, rename, rows, type Row } from "./studio-tree.js";
 import { toolStroke } from "./tool-icons.js";
@@ -367,12 +368,15 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
         box.append(...tools);
         return [el("h2", g.title), box];
       }));
+      const list = root.activeElement?.matches("select") ? keepsKeys(root.activeElement) : undefined;
       drawTree(l);
       if (l.chosen !== lastChosen) {
         lastChosen = l.chosen;
         tree.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
       }
       drawProps(l);
+      // A list that is worked with the arrows is a new one now, and goes on.
+      if (list) props.querySelector<HTMLElement>('select[data-id="' + CSS.escape(list) + '"]')?.focus({ preventScroll: true });
       place();
     },
     get layout() { return shown; },

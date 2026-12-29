@@ -12,6 +12,7 @@ import { toolLabels, topGroups } from "./workspace.js";
 import { railStyle, toolRail } from "./tool-rail.js";
 import { foldStyle, keepFolded } from "./top-fold.js";
 import { onlyFace, chosen } from "./delete-chosen.js";
+import { forField } from "./list-keys.js";
 import { belowTools } from "./below-tools.js";
 import { fingerWords } from "./finger-words.js";
 import { compass } from "./compass.js";
@@ -722,8 +723,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   addEventListener("keydown", e => {
     if (host.hidden || !wide.matches || !f.view.active || f.playing || f.inXR || f.transitioning ||
         f.busyDrawing || kit.editorCovered?.() || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
-    const target = e.composedPath()[0];
-    if (target instanceof HTMLElement && (target.isContentEditable || target.closest("textarea,input,select,[role=textbox]"))) return;
+    if (forField(e)) return;
     const step = e.code === "BracketLeft" ? -1 : e.code === "BracketRight" ? 1 : 0;
     const name = keys.get(e.code);
     if (step && (f.mode !== "off" || !e.shiftKey && (f.blockout.plantBrush || (f.blockout.tool==="effect"&&f.fx.current.kind==="Paint") || f.blockout.tool === "land"))) {
