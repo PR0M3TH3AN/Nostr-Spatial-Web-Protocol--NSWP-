@@ -89,3 +89,41 @@ it("what no store takes stays on its page, whatever another tab says", async () 
   await new Promise((r) => setTimeout(r, 30));
   expect(JSON.parse(one.near.getItem(KEY)!)).toHaveLength(1);
 });
+/** The large store refuses one, and an old drawing leaves the small store later. */
+const refusedThenRoom = async (t: Tab, n: number) => {
+  large.refuse = () => true;
+  t.want(n); await t.near.done;
+  expect(t.near.lost).toBe(true);
+  large.refuse = () => false;
+  small.raw.set("forge:" + "b".repeat(64), "x".repeat(800_000));
+};
+it("the only copy on a page moves into the small store when there is room", async () => {
+  const one = await tab();
+  await refusedThenRoom(one, 1); full = false;
+  await one.moveOld(() => true, async () => {}); await one.near.done;
+  expect(one.near.lost).toBe(false);
+  expect(await waiting()).toEqual(["Build 1"]);
+});
+it("the only copy stays on its page, and says so, as long as there is no room", async () => {
+  const one = await tab();
+  one.want(1); await one.near.done;
+  await refusedThenRoom(one, 2);
+  await one.moveOld(() => true, async () => {}); await one.near.done;
+  expect(one.near.lost).toBe(true);
+  expect(JSON.parse(one.near.getItem(KEY)!)).toHaveLength(2);
+  // Room at last: the newer one goes, never the one before it.
+  small.raw.set("forge:" + "c".repeat(64), "x".repeat(800_000)); full = false;
+  await one.moveOld(() => true, async () => {}); await one.near.done;
+  expect(await waiting()).toEqual(["Build 1", "Build 2"]);
+});
+it("the only copy on a page never takes away what another tab has written since", async () => {
+  const one = await tab();
+  await refusedThenRoom(one, 1);
+  const other = await tab();
+  other.want(2); await other.near.done;
+  full = false;
+  await one.moveOld(() => true, async () => {}); await one.near.done;
+  expect(one.near.lost).toBe(true);
+  expect(JSON.parse(one.near.getItem(KEY)!)).toHaveLength(1);
+  expect(await waiting()).toEqual(["Build 2"]);
+});

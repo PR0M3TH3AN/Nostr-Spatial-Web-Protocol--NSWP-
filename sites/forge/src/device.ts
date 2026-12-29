@@ -101,6 +101,8 @@ const NEAR = "near:";
  */
 type Spilled = { value: string; was: string | null; before?: string[] };
 const spill = new Map<string, Spilled>();
+/** What the large store refused as well: it stands on this page and nowhere else. */
+const only = new WeakSet<Spilled>();
 /** Whether nothing newer than this stands in the small store. */
 const holds = (s: Spilled, now: string | null) => now === s.was || (now !== null && !!s.before?.includes(now));
 const alike = (a?: Spilled, b?: Spilled) => !!a && !!b && a.value === b.value && (a.was ?? null) === (b.was ?? null);
@@ -143,6 +145,7 @@ function queue(key: string, work: () => Promise<void>) {
 function put(key: string, s: Spilled) {
   queue(key, () => change((store) => void store.put(s, NEAR + key)).catch(() => {
     // Nowhere to keep it but this page.
+    only.add(s);
     large = false;
     near.onLost?.();
   }));
@@ -156,18 +159,21 @@ function drop(key: string, s: Spilled) {
 }
 /**
  * Moves what stands beside the small store into it: only the version that stands there at that moment, looked at and taken
- * away in one change, so that no page can put back an older one it had read before. Whether there was room.
+ * away in one change, so that no page can put back an older one it had read before. The only copy on this page goes instead of
+ * the one before it, and waits where another page has written since. Whether there was room.
  */
 async function moveNear(key: string) {
   let room = true, met: Spilled | undefined, gone = false;
+  const here = spill.get(key), mine = here && only.has(here) ? here : undefined;
   await change((store) => {
     const there = store.get(NEAR + key);
     there.onsuccess = () => {
       met = there.result;
-      if (!met) return;
-      if (holds(met, legacy(key))) {
+      const s = mine ?? met;
+      if (!s || (mine && met && met.value !== mine.value && !mine.before?.includes(met.value))) return;
+      if (holds(s, legacy(key))) {
         try {
-          localStorage.setItem(key, met.value);
+          localStorage.setItem(key, s.value);
         } catch {
           room = false;
           return;
@@ -179,6 +185,7 @@ async function moveNear(key: string) {
   });
   // Written on this page while it looked: that is newer than both.
   if (owed.get(key)! > 1) return room;
+  if (mine && !gone) return room;
   if (met && !gone) spill.set(key, met);
   else spill.delete(key);
   return room;
