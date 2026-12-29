@@ -1100,3 +1100,24 @@ it("somebody in a headset on a hill of theirs takes it back: down in the dark, a
   expect(f.groundOffset).toBeCloseTo(shown(FEET), 1);
   await same(); all();
 }, 30_000);
+it.each([true, false])("somebody in a cave stays in it when they take ground back somewhere else (headset: %s)", async (headset) => {
+  const ball = (op: "add" | "dig", radiusMm: number) => ({ op, radiusMm, pointsMm: [[20_000, 1500, 20_000]] }) as unknown as ReturnType<typeof hill>;
+  const it = await pair({ headset, before: [hill(0, -20), ball("add", 6000), ball("dig", 2000)] }), { f, draws, takes, same, all, jumps } = it;
+  const floor = f.footing(f.recipe(), ...FEET, 1.5)!;
+  expect(f.footing(f.recipe(), ...FEET, 20)! - floor).toBeGreaterThan(4);
+  f.groundOffset = floor;
+  f.follow(new THREE.Vector3(FEET[0], 1.6, FEET[1]), 0);
+  await new Promise((r) => setTimeout(r, 20));
+  draws(hill(...AWAY));
+  expect(await takes()).toBeUndefined();
+  expect(f.groundOffset).toBeCloseTo(floor, 2);
+  jumps.length = 0;
+  expect(await takesOut(it)).toEqual([1, 0]);
+  await new Promise((r) => setTimeout(r, 100));
+  expect(f.groundOffset).toBeCloseTo(floor, 2);
+  await f.undo();
+  await new Promise((r) => setTimeout(r, 100));
+  expect(f.groundOffset).toBeCloseTo(floor, 2);
+  expect(jumps).toEqual([]);
+  await same(); all();
+}, 30_000);
