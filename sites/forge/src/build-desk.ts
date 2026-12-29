@@ -24,7 +24,11 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     .bm.rack {flex-direction:column;overflow:auto;scrollbar-width:thin}
     .bm.rack button {justify-content:start;width:100%}
     .bm.rack .fold {color:#bbb;font-weight:600;font-size:12px;border-top:1px solid #444;border-radius:0}
-    .bm.bar,.bm.recent{overflow:auto;scrollbar-width:thin}
+    /* No scroll bar: the edge fades where there's more. */
+    .bm.bar,.bm.recent{overflow:auto hidden;scrollbar-width:none;--from:0px;--to:0px;
+      mask-image:linear-gradient(90deg,transparent,#000 var(--from),#000 calc(100% - var(--to)),transparent)}
+    .bm[data-before]{--from:36px}
+    .bm[data-after]{--to:36px}
     .bm.recent button {min-height:38px}
     .bm.recent i {width:24px;height:24px;border-radius:5px}
     .bm.bar button:nth-child(5),.bm.bar button:nth-child(8){margin-left:7px}
@@ -70,12 +74,18 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       .bm:not(.menu){position:fixed;box-sizing:border-box;box-shadow:0 3px 10px #0002}
       .bm.rack{left:var(--edge);top:var(--below);bottom:var(--edge);width:168px}
       .bm.bar,.bm.recent{left:184px;right:16px;width:fit-content;max-width:calc(100vw - 210px)}
-      :host([data-properties]) :is(.bm.bar,.bm.recent){max-width:calc(100vw - 212px - var(--side))}
+      :host([data-beside]) :is(.bm.bar,.bm.recent){max-width:calc(100vw - 212px - var(--side))}
       .bm.bar{top:var(--below)}
       .bm.recent{bottom:58px}
+      :host([data-bm]) output{left:184px;transform:none;max-width:calc(100vw - 320px);white-space:nowrap}
+      :host([data-bm]) output span{overflow:hidden;text-overflow:ellipsis}
       :host([data-bm]) .told{bottom:calc(66px + var(--strip,50px))}
+      /* The bar has the first row to itself. */
       :host([data-bm]) .options{left:184px;top:calc(var(--below) + 52px)}
+      :host([data-bm]) .steer{top:calc(var(--below) + 52px)}
+      :host([data-bm]) [data-id=forge-building][data-apart]{top:calc(var(--below) + 106px)}
       .bm.plan{left:184px;top:calc(var(--below) + 112px)}
+      @media(max-width:1030px){.bm.bar{gap:0}.bm.bar button{padding:0 5px}.bm.bar button:is(:nth-child(5),:nth-child(8)){margin-left:3px}}
     }
   `;
   function box(cls:string){
@@ -83,6 +93,19 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   }
   const menu=box("menu"),rail=box("rack"),bar=box("bar"),strip=box("recent"),plan=box("plan");
   root.append(style,menu,bar,rail,strip,plan);
+  const edges=(el:HTMLElement)=>{
+    el.toggleAttribute("data-before",el.scrollLeft>1);
+    el.toggleAttribute("data-after",el.scrollWidth-el.clientWidth-el.scrollLeft>1);
+  };
+  const sized=typeof ResizeObserver==="function"?new ResizeObserver(all=>all.forEach(e=>edges(e.target as HTMLElement))):undefined;
+  for(const el of [bar,strip]){
+    sized?.observe(el);
+    el.addEventListener("scroll",()=>edges(el),{passive:true});
+    el.addEventListener("wheel",e=>{
+      if(e.deltaX||e.ctrlKey||el.scrollWidth<=el.clientWidth)return;
+      e.preventDefault();el.scrollLeft+=e.deltaY;
+    },{passive:false});
+  }
   function button(label:string,fn:()=>void,on?:boolean,icon?:ArmTool){
     const el=document.createElement("button");el.type="button";el.dataset.build=label;
     if(icon)el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="'+toolPaths[icon]+'"/></svg>';
@@ -205,6 +228,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     place(el);
   }
   function paint(){
+    const at=[bar,strip].map(el=>el.scrollLeft);
     rail.replaceChildren();bar.replaceChildren();strip.replaceChildren();plan.replaceChildren();
     for(const [group,tools] of rack){
       const shut=wide.matches&&s.folded.has(group);
@@ -241,6 +265,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       }
       strip.append(el);
     }
+    [bar,strip].forEach((el,i)=>{el.scrollLeft=at[i];edges(el);});
   }
   let last="",state:typeof b.state|undefined;
   function sync(){

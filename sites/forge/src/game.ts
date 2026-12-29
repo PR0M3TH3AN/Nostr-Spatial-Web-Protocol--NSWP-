@@ -60,6 +60,10 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door, tour = fals
       @media(max-width:940px){
         :host([data-forge-building]:not([data-bar])) .says:not(.sheet>*){bottom:calc(48dvh + 18px)}
       }
+      /* Build's strip at a desk already says where they stand. */
+      @media(min-width:941px){
+        :host([data-forge-lower=strip][data-forge-building]:not([data-bar])) .says:not(.sheet>*){bottom:var(--forge-lower)}
+      }
       /* In play: the notes stand in the middle, never on the game's buttons, and the newest is always whole. */
       :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){
         left:50%;right:auto;transform:translateX(-50%);max-width:min(440px,calc(100vw - 156px));

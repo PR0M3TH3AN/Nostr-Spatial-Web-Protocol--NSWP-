@@ -339,6 +339,21 @@ it("preserves floor and ceiling placement at the room center through a fractiona
   expect(s.blocks[0].skins).toEqual(first.skins);
 });
 
+it("has Select in hand in front of a building, and Room on empty ground",async()=>{
+  await liveCabin(f=>{
+    expect(f.blockout.pick).toBeNull();
+    chooseMode(f,"Build");expect(f.blockout.tool).toBe("select");
+  });
+  // The cabin is behind them, then too far away to be meant.
+  await liveCabin((f,_,camera)=>{
+    camera.position.set(60,1.65,-2.5);camera.rotation.y=-Math.PI/2;camera.updateMatrixWorld(true);
+    chooseMode(f,"Build");expect(f.blockout.tool).toBe("room");
+  });
+  await liveCabin((f,_,camera)=>{
+    camera.position.set(60,1.65,-2.5);camera.updateMatrixWorld(true);
+    chooseMode(f,"Build");expect(f.blockout.tool).toBe("room");
+  });
+});
 it("returns to the exact cut, then drops the selection if that cut is gone",()=>liveCabin(f=>{
   const b=f.blockout;
   chooseMode(f,"Build");

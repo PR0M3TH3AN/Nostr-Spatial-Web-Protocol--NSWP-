@@ -1,4 +1,6 @@
+import { Box3,Frustum,Matrix4,Vector3 } from "three";
 import { canClip } from "./voxel/face-edit.js";
+import { toPlan } from "./voxel/frame.js";
 import type { Forge } from "./forge.js";
 import type { Anchor } from "./build-anchor.js";
 import type { Focus } from "./workspace.js";
@@ -105,6 +107,24 @@ export function resetBuild(f:Forge){
   s.spots={};s.panel={};s.part="Object";s.menu=s.view=false;s.projection=undefined;
   s.revision++;
 }
+/** How far off a building may stand and still be the one they came to change (m). */
+const REACH=30;
+/** Whether a building stands before them. On the table every one does. */
+function facing(f:Forge){
+  const blocks=f.blockout.state.blocks,camera=f.editorCamera;
+  if(f.view?.active||!camera)return !!f.view?.active&&blocks.length>0;
+  camera.updateWorldMatrix(true,false);f.group.updateWorldMatrix(true,false);
+  const eye=f.group.worldToLocal(camera.getWorldPosition(new Vector3()));
+  const seen=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorld.clone().invert()).multiply(f.group.matrixWorld));
+  return blocks.some(q=>{
+    const box=new Box3();
+    for(const u of [q.x,q.x+q.w])for(const v of [q.z,q.z+q.d])for(const y of [q.y,q.y+q.h]){
+      const p=toPlan(q.frame,u,v);
+      box.expandByPoint(new Vector3(p.x,y,p.z).multiplyScalar(.001));
+    }
+    return box.distanceToPoint(eye)<REACH&&seen.intersectsBox(box);
+  });
+}
 export function chooseMode(f:Forge,name:Workspace,studio?:()=>void){
   const s=buildMode(f),b=f.blockout;
   s.menu=s.view=false;
@@ -130,7 +150,7 @@ export function chooseMode(f:Forge,name:Workspace,studio?:()=>void){
   const spot=s.spots[name];
   f.panel=spot?.panel??(b.building?"build":"terrain");
   if(spot)b.layer=spot.layer;
-  f.setMode(spot?.mode??"off",spot?spot.tool:b.building?(entry?.pick?"select":"room"):null,spot?.panel==="comments");
+  f.setMode(spot?.mode??"off",spot?spot.tool:b.building?(entry?.pick||facing(f)?"select":"room"):null,spot?.panel==="comments");
   const from=spot??(b.building?entry:undefined),pick=from?.pick;
   const target=pick&&(pick.light?b.state.lights:b.state.blocks)[pick.index];
   // An intervening paint edit can replace the room object without

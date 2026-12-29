@@ -13,7 +13,7 @@ mkdirSync(out,{recursive:true});
 const xr=device==="headset",start=Date.now(),result={device,errors:[],shots:[],elapsed:0,passed:false};
 const path=(name,ext="png")=>join(out,"build-mode-"+device+"-"+name+"."+ext);
 const browser=await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
-const timeout=setTimeout(()=>void browser.close(),186000);
+const timeout=setTimeout(()=>void browser.close(),240000);
 try{
   const ctx=await browser.newContext({serviceWorkers:"block",viewport:{width:xr?1600:1440,height:900}});
   await ctx.routeWebSocket(/^wss?:/,ws=>ws.close());
@@ -32,7 +32,7 @@ try{
     const {seen,over}=await page.evaluate(()=>{
       const seen={},over=[];
       for(const root of [...document.querySelectorAll("*")].map(el=>el.shadowRoot).filter(Boolean))
-        for(const key of [".told",".bm.recent",".bm.bar",".says:not(.sheet>*)"])for(const el of root.querySelectorAll(key)){
+        for(const key of [".top",".told",".bm.recent",".bm.bar",".steer",".options","output",".says:not(.sheet>*)"])for(const el of root.querySelectorAll(key)){
           const {left,top,right,bottom}=el.getBoundingClientRect();
           if(right>left&&bottom>top&&el.checkVisibility({opacityProperty:true,visibilityProperty:true}))seen[key]=[left,top,right,bottom].map(Math.round);
         }
@@ -311,6 +311,29 @@ try{
     };
   });
   await shot("07-table");
+  if(!xr){
+    // From the narrowest desk on: every button of the bar there, and where a strip goes on its edge is soft.
+    result.widths=[];
+    for(const width of [941,1024,1211,1440]){
+      await page.setViewportSize({width,height:width===1440?900:800});
+      await page.evaluate(()=>window.__forge.theForge().kit.controls.say("Selection cleared"));
+      await shot("07-table-"+width);
+      const row=await dock.evaluate(async el=>{
+        const [bar,strip,told,says,view]=[".bm.bar",".bm.recent",".told",".says",'[data-build="View ▾"]'].map(key=>(key===".says"?document.querySelector("nswp-hud"):el).shadowRoot.querySelector(key));
+        const r=view.getBoundingClientRect(),more=strip.scrollWidth-strip.clientWidth,edges=()=>["data-before","data-after"].map(k=>strip.hasAttribute(k)),first=edges();
+        strip.dispatchEvent(new WheelEvent("wheel",{deltaY:900,cancelable:true}));
+        await new Promise(done=>setTimeout(done,200));
+        const last=edges();strip.scrollLeft=0;
+        return {cut:bar.scrollWidth-bar.clientWidth,reach:view.contains(el.shadowRoot.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),
+          more,first,last,look:getComputedStyle(strip).scrollbarWidth,note:(told.offsetHeight?told:strip).getBoundingClientRect().top-says.getBoundingClientRect().bottom};
+      });
+      result.widths.push([width,row]);
+      const goes=row.more>1;
+      assert.ok(row.cut<=0&&row.reach&&row.look==="none"&&row.note>=0&&row.note<20,JSON.stringify([width,row]));
+      assert.deepEqual([row.first,row.last],[[false,goes],[goes,false]],width+" px");
+    }
+    await settle();
+  }
   await switchMode("Build","World");
   result.scale=await table.evaluate(check=>check(true));
   await switchMode("World","Build");

@@ -647,7 +647,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       return r?.height&&r.top>innerHeight/2?innerHeight-r.top+8:0;
     }));
     document.documentElement.style.setProperty("--forge-lower",clear+"px");
-    document.querySelector("nswp-hud")?.toggleAttribute("data-forge-lower",clear>0);
+    const hud=document.querySelector("nswp-hud");
+    if(clear>0)hud?.setAttribute("data-forge-lower",builder?.strip.offsetHeight?"strip":"");
+    else hud?.removeAttribute("data-forge-lower");
   });
   lower.observe(kept.told);
   if(builder)lower.observe(builder.strip);
