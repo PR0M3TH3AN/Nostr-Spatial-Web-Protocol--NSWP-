@@ -928,16 +928,23 @@ export class AgentWorkshop {
     const models = new Map(records.flatMap((r) => r.steps.filter((s) => s[1] === "model").map((s) => [s[2], s[3]])));
     // Only the job above supplies poses. The last sibling's removal may
     // hold the immutable definition, while an earlier cut knows the order.
-    const copies = new Map<string, string[]>();
-    const restoring = new Map(plan.flatMap(p =>
-      p.what === "thing" && p.to && !p.is ? [[p.name, p.to.hash as string] as const] : []));
-    if (libraryEnabled && restoring.size) {
-      const missing = new Set([...restoring.values()].filter(hash => !models.has(hash) && !this.now.lists.model.has(hash)));
+    const copyOrder = new Map<string, Set<string>>();
+    if (libraryEnabled) for (const p of plan)
+      if (p.what === "thing" && p.to && !p.is) copyOrder.set(p.to.hash as string, new Set());
+    if (copyOrder.size) {
+      const missing = new Set([...copyOrder.keys()].filter(hash => !models.has(hash) && !this.now.lists.model.has(hash)));
       for (const record of this.log) {
-        for (const group of this.priorCopies.get(record) ?? [])
-          for (const name of group) if (restoring.has(name) && !copies.has(name)) copies.set(name, group);
-        if (missing.size) for (const [op,w,hash,model] of record.steps)
-          if (op === "cut" && w === "model" && missing.delete(hash)) models.set(hash, model);
+        for (const [op,what,name,value] of record.steps) {
+          if (op !== "cut") continue;
+          if (what === "model" && missing.delete(name)) models.set(name, value);
+          if (what !== "thing") continue;
+          const order = copyOrder.get(value.hash as string);
+          if (!order) continue;
+          // New copies append. Read cuts oldest first so absent siblings keep
+          // their slots, even when the next snapshot shares only one name.
+          const group = this.priorCopies.get(record)?.find(names => names.includes(name));
+          for (const sibling of group ?? [name]) order.add(sibling);
+        }
       }
     }
     let at = "";
@@ -958,9 +965,16 @@ export class AgentWorkshop {
       }
       if (is) d.put("set", what, name, to, is);
       else {
-        const group = what === "thing" ? copies.get(name) : undefined;
-        const after = group?.slice(0,group.indexOf(name)).reverse().find(n => d.lists.thing.get(n)?.hash === to.hash);
-        d.put("add", what, name, to, group ? after ?? "" : undefined);
+        const order = what === "thing" ? copyOrder.get(to.hash as string) : undefined;
+        let after: string | undefined;
+        if (order?.has(name)) {
+          after = "";
+          for (const sibling of order) {
+            if (sibling === name) break;
+            if (d.lists.thing.get(sibling)?.hash === to.hash) after = sibling;
+          }
+        }
+        d.put("add", what, name, to, after);
       }
     };
     const attempt = async (some: typeof plan) => {

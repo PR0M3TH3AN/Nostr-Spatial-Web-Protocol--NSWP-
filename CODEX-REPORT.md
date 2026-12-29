@@ -1,3 +1,11 @@
+# Library · round 3 correction · December 28
+
+Finding 9 reproduced live and after JSON resume on `fd69767a6`. Both cases of the reviewer's `sites/forge/test/copy-order.test.ts` failed before the fix. Only `sites/forge/src/workshop.ts` changed in the product. Taking back a removal now preserves named copy order across overlapping removals of the same version. See `MENDS-3.md`. No new wiring or persistence changes.
+
+The reviewer’s two cases now pass. Remove last copy leaves the copy at 1 m, both live and after JSON resume. All 23 existing Library write tests passed. Full `npx --offline tsc -p sites --noEmit` and `git diff --check` exited 0. No browser run or commits.
+
+STATUS: ready for the browser
+
 # Library · round 2 corrections · December 28
 
 On `codex/library-1` at `44c23c3c8`, findings 7 and 8 both reproduced. See `MENDS-2.md` for the failures, controls and repairs. A builder can take back independent removals in either order after a resume. Removing two copies in different jobs and bringing back the first now restores just that copy. On the wrist, saving a new design across a frame arms the tree and leaves Light behind. Leaving during an accepted weather edit no longer reopens the tools.
@@ -11,7 +19,13 @@ On `codex/library-1` at `44c23c3c8`, findings 7 and 8 both reproduced. See `MEND
 
 - `sites/forge/src/workshop.ts` keeps one verified wider order through cuts and reads earlier ten-then-nine snapshots on resume. Only the named job supplies pieces. Finding a missing model by hash and restoring sibling order use retained history. The device cache can hold up to 32 hashes per wider removal and up to 64 sibling names per affected version. Older history without evidence cannot authorize a wider set. No world, model, command or edit record changes.
 - `sites/forge/src/library-panel.ts` handles frame dismissal and checks for cancellation after direct finish and weather edits. The only frame work added is a state check while the Library is open. No extra draws, textures or shaders.
-- `sites/forge/test/library-writes.test.ts` passed 23, `library-target.test.ts` passed 14 and `workshop.test.ts` passed 27. The simulated headset in `library-wrist.ts` now allows an exit during a save. Strict TypeScript checking of the three changed test files passed. Further checks in progress.
+- The simulated headset in `sites/forge/test/library-wrist.ts` now allows an exit during a save.
+
+## Verification
+
+- All 76 tests passed, one file and one worker at a time in the small lane. Under `sites/forge/test`, `library-writes.test.ts` passed 23, `library-target.test.ts` 14, `workshop.test.ts` 27 and `library-panel.test.ts` 4. The unchanged incoming `library.test.ts` passed 5 and `wrist.test.ts` 3. The new round 2 cases were reproduced from the written steps because only the original two test files accompanied the report.
+- Full `npx tsc -p sites --noEmit`, strict TypeScript checking of the three changed test files, `node --check trials/forge-library.mjs` and `git diff --check` exited 0.
+- Ready for re-review before the browser walk. No browser, physical headset or live saves here. The delayed save test uses the real Forge change and Library frame handler with a controlled layout replacement.
 
 # Library · round 1 corrections · December 28
 
@@ -102,4 +116,4 @@ Use `node trials/forge-library.mjs <dist> <out> desk` and the same with `headset
 - Depth and parallax find existing masonry looks, flicker finds fire, rays find the spotlight, volumetric finds Fog. These are search words only. No extra depth, beam or flicker feature. Airless worlds omit weather. Streamed levels still require a full editable copy. No additional authoring format.
 - In an explicit design build, choosing a new plant design uses the old picker's garden save before planting. A stroke has its own Undo. No change to the older design workflow.
 
-STATUS: working
+STATUS: ready for the browser
