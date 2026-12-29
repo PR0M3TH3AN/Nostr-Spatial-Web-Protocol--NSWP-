@@ -6,13 +6,13 @@ import {VanLine} from "../src/van-line.js";
 import {LocalReflection} from "../src/local-reflection.js";
 import {vanAssets} from "../src/van-assets.js";
 import {cabGlass} from "../src/van-fracture.js";
-import {clearVans,FORMAT_WAITING} from "../src/van-placement.js";
+import {clearVans,VAN_FORMAT} from "../src/van-placement.js";
 import {newRecipe,recipeText} from "../src/voxel/recipe.js";
 import {studio} from "../src/voxel/studio.js";
 
 const van={x:0,y:0,z:0,yaw:0};
 const url=new URL("http://127.0.0.1/");
-const world={...newRecipe(3),studio:{...studio(),vans:[van]},format:FORMAT_WAITING};
+const world={...newRecipe(3),studio:{...studio(),vans:[van]},format:VAN_FORMAT};
 afterEach(()=>{vi.unstubAllGlobals();vi.resetModules();});
 
 it("refuses unsupported vans, allows a reader before a writer, keeps earlier bytes",async()=>{
@@ -24,7 +24,8 @@ it("refuses unsupported vans, allows a reader before a writer, keeps earlier byt
   const {recipeText:read}=await import("../src/voxel/recipe.js");
   expect(read(newRecipe(3))).toBe(before);
   expect(JSON.parse(read(world))).toEqual(world);
-  expect(()=>read({...world,format:FORMAT_WAITING-1})).toThrow(/newer Forge/);
+  expect(()=>read({...world,format:VAN_FORMAT-1})).toThrow(/newer Forge/);
+  expect(VAN_FORMAT).toBe(56);
   expect(()=>read({...world,studio:{...studio(),vans:[{...van,yaw:360}]}})).toThrow(/turn/);
   expect(()=>read({...world,studio:{...studio(),vans:[{...van,x:31000}]}})).toThrow(/inside/);
   expect(()=>read({...world,studio:{...studio(),vans:[{...van,extra:true}]}})).toThrow(/newer/);
@@ -46,7 +47,7 @@ it("shares an undoable edit between the card and workshop, with a saved return a
   const plain=text(t.page.recipe());
   expect(await editVan(t.page,{do:"place",x:0,z:0})).toMatchObject({ok:true});
   const saved=text(t.page.recipe());
-  expect(JSON.parse(saved)).toMatchObject({format:FORMAT_WAITING,studio:{vans:[{...van,y:600}]}});
+  expect(JSON.parse(saved)).toMatchObject({format:VAN_FORMAT,studio:{vans:[{...van,y:600}]}});
   t.undo();expect(text(t.page.recipe())).toEqual(plain);
   t.redo();expect(text(t.page.recipe())).toEqual(saved);
   const edit=(id:string,action:string,rest={})=>t.run("van",{id,do:action,...rest});

@@ -1,11 +1,15 @@
 import * as T from "three";
+import {mirrorOn,mirrorThings,surroundInputs} from "./mirror-light.js";
+import {surfaceShader} from "./surround-light.js";
 import { without } from "./light-programs.js";
 import type { Site } from "./fx-data.js";
 
 import { RoomCapture,roomCaptureUniforms,roomProjection } from "./room-capture.js";
 import type { Blockout } from "./blockout.js";
 
-function roomShader(auto:boolean){return `
+function roomShader(auto:boolean){
+ if(mirrorThings)return surfaceShader(auto,roomProjection);
+ return `
  uniform samplerCube roomCube;
  ${auto?roomProjection:""}
  uniform mat4 roomInverse;
@@ -45,7 +49,9 @@ function capture(s: Site) {
 }
 // Explicit allowlist, in model space. Capture never enters the visitor's scene or kit render hooks.
 export class LocalReflection {
+  readonly outside=mirrorOn?surroundInputs():undefined;
   readonly uniforms = {
+    ...this.outside,
     ...roomCaptureUniforms(),
     roomCube: { value: null as T.Texture | null },
     roomInverse: { value: new T.Matrix4() },
@@ -89,7 +95,11 @@ export class LocalReflection {
     if(!job&&!this.auto)return;
     // The picture is taken once the walls can show it, and then comes up gently.
     if(!this.carried())return;
-    (this.auto??=new RoomCapture(this.uniforms)).step(renderer,b,model,job,dt,objects);
+    // Neither kind of room capture may bake the outside reflection back in.
+    const open=this.outside?.bankOpen,prior=open?.value;
+    if(open)open.value=false;
+    try{(this.auto??=new RoomCapture(this.uniforms)).step(renderer,b,model,job,dt,objects);}
+    finally{if(open)open.value=!!prior;}
     if(this.uniforms.roomAuto.value)this.uniforms.roomReady.value=false;
   }
   schedule(site?: Site, reset = false) {
@@ -131,7 +141,8 @@ export class LocalReflection {
       level = renderer.getActiveMipmapLevel();
     const xr = renderer.xr.enabled,
       shadows = renderer.shadowMap.enabled;
-    const ready = u.roomReady.value;
+    const ready = u.roomReady.value,open=this.outside?.bankOpen,prior=open?.value;
+    if(open)open.value=false;
     const restore: T.Object3D[] = [];
     try {
       const j = (this.job ??= capture(this.site));
@@ -177,6 +188,7 @@ export class LocalReflection {
       renderer.xr.enabled = xr;
       renderer.shadowMap.enabled = shadows;
       u.roomReady.value = ready || !!this.live;
+      if(open)open.value=!!prior;
     }
   }
 }

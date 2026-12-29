@@ -1,7 +1,7 @@
 import {afterAll,expect,it,vi} from "vitest";
 import {made} from "./workshop-page.js";
 import {madeOf,placedOf,stateOf} from "../src/drafts.js";
-import {clearVans,FORMAT_WAITING} from "../src/van-placement.js";
+import {clearVans,VAN_FORMAT} from "../src/van-placement.js";
 import {recipeText} from "../src/voxel/recipe.js";
 
 vi.hoisted(()=>{
@@ -51,7 +51,7 @@ it("finds the same numbered van by its footprint in look and counts it in world"
 it("counts the van in both a draft and a saved drawing, including the plural",async()=>{
   const t=await reopened();
   for(const label of ["1 thing placed","2 things placed"]){
-    const r=t.page.recipe(),s=stateOf("root",recipeText(r),FORMAT_WAITING)!;
+    const r=t.page.recipe(),s=stateOf("root",recipeText(r),VAN_FORMAT)!;
     expect.soft([madeOf(s.strokes,s.placed),madeOf(r.edits.length,placedOf(r))]).toEqual([[label],[label]]);
     if(s.lists.vans.n===1)expect(await t.run("van",{id:"second",do:"place",x:8,z:0})).toMatchObject({ok:true});
   }

@@ -1,3 +1,4 @@
+import { waterSaid, type WaterShows } from "./water-reflections.js";
 import type { TestMap } from "./test-maps.js";
 // One readout for Forge's two speed tests (the nine views of Bellwater
 // 640 m and "this map"), so a headset screenshot or
@@ -60,6 +61,8 @@ export type Readout = {
   seconds: number;
   /** Whether the test's own settings held (test-settings.ts). */
   settings?: "set" | "partly";
+  /** What stood in the water's reflections (water-reflections.ts): only ever told here, on this device. */
+  water?: WaterShows;
   rows: ReadoutRow[];
 };
 
@@ -182,7 +185,7 @@ export function timingLine(t: Pick<ReadoutRow, "fps" | "p95Ms" | "peakMs" | "wor
 }
 
 /** "2 eyes · 72 Hz · level 0 held · build abcd1234 · map 1234abcd · xr" */
-export function identityLine(r: Pick<Readout, "eyes" | "hz" | "hzSource" | "level" | "build" | "map" | "session">) {
+export function identityLine(r: Pick<Readout, "eyes" | "hz" | "hzSource" | "level" | "build" | "map" | "session" | "water">) {
   return [
     r.eyes === 1 ? "1 view" : r.eyes + " eyes",
     r.hz === null ? "refresh rate isn't known" : r.hzSource === "measured" ? "about " + r.hz + " Hz, from the frame times" : two(r.hz) + (r.hzSource === "declared" ? " Hz asked for by BitBrowser, not confirmed" : " Hz"),
@@ -190,6 +193,7 @@ export function identityLine(r: Pick<Readout, "eyes" | "hz" | "hzSource" | "leve
     "build " + (r.build ?? "?"),
     "map " + (r.map ?? "?"),
     r.session,
+    ...(r.water ? ["reflections in water: " + waterSaid[r.water].toLowerCase()] : []),
   ].join(" · ");
 }
 

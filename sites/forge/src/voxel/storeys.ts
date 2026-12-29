@@ -1,5 +1,5 @@
 import type {Block,Face} from "./studio.js";
-import type {Part} from "./architecture.js";
+import {hulls,isBox,type BoxPart,type Part} from "./architecture.js";
 import {walls} from "./openings.js";
 
 export type Direction="above"|"below";
@@ -38,7 +38,7 @@ export function stairPlan(b:Block,dir:Direction){
   if(pitch<180||gap+width+850>depth-2*t||count>22)
     throw Error("Leave more room for the steps and both landings.");
   const lane=t+gap;
-  function box(u:number,v:number,y:number,w:number,d:number,h:number):Part{
+  function box(u:number,v:number,y:number,w:number,d:number,h:number):BoxPart{
     const q=wall[0]==="+"?depth-v-d:v;
     return {x:b.x+(across?q:u),z:b.z+(across?u:q),y:base+y,w:across?d:w,d:across?w:d,h};
   }
@@ -48,7 +48,7 @@ export function stairPlan(b:Block,dir:Direction){
 }
 
 type Flight=ReturnType<typeof stairPlan>;
-const cross=(a:Part,b:Part)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.z<b.z+b.d&&a.z+a.d>b.z;
+const cross=(a:BoxPart,b:BoxPart)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.z<b.z+b.d&&a.z+a.d>b.z;
 function stairs(out:Part[],f:Flight,upper:0|1,b:Block){
   const {box,start,run,width,lane,count,pitch,across,rise,hole}=f;
   const slab=(x:number,z:number,w:number,d:number)=>{
@@ -87,10 +87,10 @@ export function buildFloors(b:Block,parts:Part[],limit:number,
   upperParts:(b:Block)=>Part[]){
   const up=b.floors?.above&&stairPlan(b,"above"),down=b.floors?.below&&stairPlan(b,"below");
   if(up&&down&&cross(up.space,down.space))throw Error("Put the two stairs on opposite walls.");
-  const out=parts.filter(p=>!(up&&p.y===b.y+b.h||down&&p.support&&p.y+p.h===b.y));
+  const out=parts.filter(p=>!isBox(p)||!(up&&p.y===b.y+b.h||down&&p.support&&p.y+p.h===b.y));
   for(const flight of [up,down]){
     if(!flight)continue;
-    if(out.some(p=>!p.detail&&p.y>=b.y&&p.y<b.y+b.h&&cross(p,flight.space)))
+    if(out.flatMap(hulls).some(p=>!p.detail&&p.y>=b.y&&p.y<b.y+b.h&&cross(p,flight.space)))
       throw Error("Leave the flight and landings clear.");
   }
   const budget=limit*levels(b);
@@ -104,11 +104,11 @@ export function buildFloors(b:Block,parts:Part[],limit:number,
   }
   if(up){
     const upper={...b,y:b.y+up.rise,h:bedroom,steps:undefined,placed:undefined,fittings:undefined,
-      doorHeight:undefined,doorWidth:undefined};
-    const shell=upperParts(upper);
+      doorHeight:undefined,doorWidth:undefined,doorTop:undefined,doorRise:undefined};
+    const shell=upperParts(upper).filter(isBox);
     // Reserve the whole lower flight before fitting any decorative woodwork.
     const free=budget-out.length;
-    const inside=(p:Part)=>p.x>=b.x&&p.z>=b.z&&p.x+p.w<=b.x+b.w&&p.z+p.d<=b.z+b.d;
+    const inside=(p:BoxPart)=>p.x>=b.x&&p.z>=b.z&&p.x+p.w<=b.x+b.w&&p.z+p.d<=b.z+b.d;
     let keep=shell;
     if(keep.length>free)keep=keep.filter(p=>!p.detail||!inside(p));
     if(keep.length>free)keep=keep.filter(p=>!p.detail||p.h>bedroom*.8);

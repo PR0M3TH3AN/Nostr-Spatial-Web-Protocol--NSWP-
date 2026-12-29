@@ -1,5 +1,6 @@
 // What somebody else built lands in the world that is open: the person goes on walking, their Undo takes back only what they did
 // themselves, and nothing of the other's counts as theirs (forge.ts `takeIn`, stream-state.ts `take` and `carry`).
+import { takeOut } from "../src/take-back.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { memory } from "./device-memory.js";
@@ -69,7 +70,7 @@ async function pair(first?: (f: InstanceType<typeof Forge>) => Promise<void>) {
       if (!landsOn(f.world(), got.recipe)) return "nothing to land";
       const here = new Set((await ours()).map((e) => e.n));
       return f.takeIn(got.recipe, () => {
-        const shown = f.world(), steps = names.take(shown, got.recipe, got.made, got.edits);
+        const shown = f.world(), steps = names.take(shown, got.recipe, got.made, got.edits, got.told);
         if (!steps) return;
         writer.arrived(got.edits, here);
         return names.toPage(shown, steps);
@@ -134,7 +135,7 @@ it("drawn on while it was on its way: nothing lands over that, and the next try 
   await f.change({ ...f.blockout.state, lights: [...f.blockout.state.lights, lamp(9000)] });
   const mine = f.root;
   expect(mine).not.toBe(before);
-  expect(await f.takeIn(got.recipe, () => { const steps = names.take(f.recipe(), got.recipe, got.made, got.edits); return steps && { steps, name() {}, carry: () => undefined, strokes: (list) => names.now(list) }; })).toMatch(/changed meanwhile/);
+  expect(await f.takeIn(got.recipe, () => { const steps = names.take(f.recipe(), got.recipe, got.made, got.edits, got.told); return steps && { steps, name() {}, carry: () => undefined, strokes: (list) => names.now(list) }; })).toMatch(/changed meanwhile/);
   expect(f.root).toBe(mine);
   expect(await takes()).toBeUndefined();
   expect(new Set(lights(f.recipe()))).toEqual(new Set([1000, 2000, 4000, 9000]));
@@ -150,6 +151,55 @@ it("another landscape or size doesn't land this way", async () => {
   expect(landsOn(f.recipe(), normalize({ ...got.recipe, boundsMm: newRecipe(7, 320).boundsMm }))).toBe(false);
   expect(landsOn(f.recipe(), { ...got.recipe, edits: [{ id: 1, op: "dig", radiusMm: 1500, pointsMm: [[0, 0, 0]] }] })).toBe(true);
   expect(landsOn(f.recipe(), f.recipe())).toBe(false);
+});
+
+/** "Take back what your other device did", as My Worlds does it. */
+async function takeBack({ f, names }: Awaited<ReturnType<typeof pair>>) {
+  const back = names.back(f.world());
+  if (back?.is !== "goes") return back?.is;
+  expect(await takeOut(f, names.without(back), back)).toBe(true);
+  return [back.count, back.stay];
+}
+it("what the other device did goes back as one, the person's own stays, and Undo brings it back", async () => {
+  const it = await pair(), { f, elsewhere, takes, same, names } = it;
+  expect(names.back(f.world())).toBeUndefined();
+  await f.change({ ...f.blockout.state, lights: [...f.blockout.state.lights, lamp(9000)] });
+  elsewhere((s) => ({ ...s, lights: [...s.lights, lamp(3000), lamp(4000)] }));
+  elsewhere((s) => ({ ...s, lights: s.lights.filter((l) => l.x !== 1000), sun: 100 }));
+  const sun = f.recipe().studio!.sun;
+  expect(await takes()).toBeUndefined();
+  await same();
+  expect(await takeBack(it)).toEqual([4, 0]);
+  expect(new Set(lights(f.recipe()))).toEqual(new Set([1000, 2000, 9000]));
+  expect(f.recipe().studio!.sun).toBe(sun);
+  await same();
+  // Done: nothing is offered for it, until Undo has it all back.
+  expect(names.back(f.world())).toBeUndefined();
+  await f.undo();
+  expect(new Set(lights(f.recipe()))).toEqual(new Set([2000, 3000, 4000, 9000]));
+  await same();
+  expect(names.back(f.world())).toMatchObject({ is: "goes", count: 4, stay: 0 });
+});
+it("what the person changed since stays, and is counted; when nothing can go, it isn't offered", async () => {
+  const it = await pair(), { f, elsewhere, takes, same, names } = it;
+  elsewhere((s) => ({ ...s, lights: [...s.lights, lamp(3000), lamp(4000)] }));
+  expect(await takes()).toBeUndefined();
+  await f.change({ ...f.blockout.state, lights: f.blockout.state.lights.map((l) => (l.x === 3000 ? { ...l, power: 77 } : l)) });
+  expect(await takeBack(it)).toEqual([1, 1]);
+  expect(new Set(lights(f.recipe()))).toEqual(new Set([1000, 2000, 3000]));
+  await same();
+  elsewhere((s) => ({ ...s, lights: [...s.lights, lamp(5000)] }));
+  expect(await takes()).toBeUndefined();
+  await f.change({ ...f.blockout.state, lights: f.blockout.state.lights.map((l) => (l.x === 5000 ? { ...l, power: 77 } : l)) });
+  expect(names.back(f.world())).toMatchObject({ is: "older" });
+});
+it("part of a version: the older version takes its place", async () => {
+  const { f, elsewhere, takes, names } = await pair();
+  elsewhere((s) => ({ ...s, lights: [...s.lights, lamp(3000)] }));
+  expect(await takes()).toBeUndefined();
+  const r = f.recipe();
+  names.saved("0".repeat(16), r, names.table(r));
+  expect(names.back(r)).toMatchObject({ is: "older", who: { kind: "person" } });
 });
 
 const more = (x: number) => (s: Studio) => ({ ...s, lights: [...s.lights, lamp(x)] }), sorted = (r: Recipe) => lights(r).sort((a, b) => a - b);

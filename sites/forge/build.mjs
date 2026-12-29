@@ -110,9 +110,14 @@ const surveyVan = process.argv.includes("--survey-van"), readSurveyVan = surveyV
 if (readSurveyVan) cpSync(join(dir,"survey-van"),join(out,"survey-van"),{recursive:true});
 if (surveyVan) (await import("./store-pictures.mjs")).vanPicture(out);
 const common = {
+  // Reflections of trees and shore on water. --water-mirror=off builds without them, for a comparison. Those in
+  // walls, glass, metal and puddles are only in a build with --thing-mirrors.
+  // Ripples round whoever wades, and sunlight on the bed: --water-ripples=off and --bed-light=off build without them.
   define: { __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
     __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __libraryShelf: JSON.stringify(libraryShelf),
-    __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")) },
+    __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")),
+    __waterMirror: JSON.stringify(!process.argv.includes("--water-mirror=off")),
+    __bedLight: JSON.stringify(!process.argv.includes("--bed-light=off")), __waterRipples: JSON.stringify(!process.argv.includes("--water-ripples=off")), __thingMirrors: JSON.stringify(process.argv.includes("--thing-mirrors")) },
   bundle: true,
   format: "esm",
   target: "es2022",

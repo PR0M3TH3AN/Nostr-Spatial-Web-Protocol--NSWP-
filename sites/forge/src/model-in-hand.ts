@@ -1,8 +1,15 @@
 import * as T from "three";
 import type { Forge } from "./forge.js";
 import type { Model } from "./studio-model.js";
+import type { Pose } from "./studio-assets.js";
 import { Parts } from "./studio-mesh.js";
 import type { Piece } from "./library-models.js";
+import { desktop } from "./panel-layout.js";
+import { releaseWord } from "./workspace.js";
+
+/** What to do with it now, said as it is taken in hand. */
+export const inHandWords = (f: Forge, title: string) => title + " · " + (f.inXR ? "The trigger puts it down, the stick turns it, " + releaseWord(f) + " puts it away." :
+  matchMedia("(pointer:coarse)").matches ? "Tap to put it down. Turn turns it, " + (matchMedia(desktop).matches ? releaseWord(f) : "Done") + " puts it away." : "Click to put it down. R turns it, Escape puts it away.");
 
 /**
  * A model at the pointer, as large as it will stand, until it is put away (the Library, the Store). It hangs on the
@@ -38,6 +45,17 @@ export class ModelInHand {
     // Kept through a change of view: only putting it away lets go of it.
     this.art = () => look;
     this.shown = look;
+    return true;
+  }
+  /** One that stands in the level once more, with its size, its turn and all else that was set on it. */
+  again(model: Model, like: Pose, loose = false): boolean {
+    const f = this.f;
+    f.placeModel(model, like.yaw, like.scale, loose, true);
+    if (f.placing?.model !== model) return false;
+    f.placing.like = like;
+    f.modelInHand = this;
+    this.facing = false;
+    this.show(model);
     return true;
   }
   private show(model: Model) {

@@ -332,6 +332,34 @@ try{
     // As large as it was made, it is still there after the next reload.
     await again(sized);
     await choose();
+    // Once more, as large and turned as it stands: the same press as from the Library puts it down, until it is put away.
+    if(xr){await workspace();await press("Duplicate model",true);await lower();}else await way("Duplicate");
+    assert.equal(await ev(()=>window.__forge.theForge().placing?.scale),sized[i][3],"the duplicate is in hand");
+    await shot("duplicate-in-hand");
+    await place([-3.15,0,-1.6]);
+    const twice=await poses();
+    assert.equal(twice.length,sized.length+1,"one press, one more: "+await ev(()=>window.__forge.theForge().refused.why));
+    assert.deepEqual(twice.at(-1).slice(2),sized[i].slice(2),"turned and sized like the first");
+    result.twice=twice.at(-1);
+    if(xr)await workspace();
+    await press("Clear",true);await lower();await shot("duplicated");
+    await undo();
+    assert.deepEqual(await poses(),sized,"one Undo takes it back");
+    await lower();
+    if(device==="desk"){
+      // In the overview by its keys, as in the Studio.
+      const over=on=>ev(async on=>{const f=window.__forge.theForge();if(f.view.active!==on)await f.toggleView(on);},on);
+      await over(true);await page.waitForFunction(()=>window.__forge.theForge().view.active&&!window.__forge.theForge().transitioning);
+      await press("Select",true);
+      await ev(k=>{const f=window.__forge.theForge(),a=f.blockout.state.models.at(-1);f.blockout.copy={hash:a.hash,copy:k};f.blockout.highlight();},i-start.length);
+      await settle();await page.keyboard.press("Shift+D");await settle();
+      assert.equal(await ev(()=>window.__forge.theForge().placing?.scale),sized[i][3],"Shift and D duplicate it");
+      await page.keyboard.press("Escape");await settle();
+      assert.equal(await ev(()=>!!window.__forge.theForge().placing),false);
+      await over(false);await page.waitForFunction(()=>!window.__forge.theForge().view.active&&!window.__forge.theForge().transitioning);
+      await down();
+    }
+    await choose();
     if(xr)await workspace();
     await press("Delete",true);
     assert.deepEqual(await poses(),kept.slice(0,i),"only that one is gone");
@@ -383,13 +411,14 @@ try{
       await tilt(24);await shot(name);await tilt(0);
       await press(xr?"All tools":"Close Library");
     }
-    await fill([["chair",1],["table",1],["bar",1],["barrel",1],["stool",1],["lantern",1],["tankard",1],["bottles",1]]);await settle();
-    assert.equal(await total(),8);
-    await refused("kinds","Oak bed","This level holds eight different models already. Use one of those again, or remove all copies of one.");
-    // One of the eight goes in still.
+    // As many different ones as every Forge with the Library reads.
+    await fill("chair table bar barrel stool lantern tankard bottles lamp rug stove trestle bench sign chandelier bottle bookshelf mug firewood clock picture coat trunk desk locker bunk crate radio cart well gate fence".split(" ").map(id=>[id,1]));await settle();
+    assert.equal(await total(),32);
+    await refused("kinds","Oak bed","This level holds 32 different models already. Use one of those again, or remove all copies of one.");
+    // One of those goes in still.
     await open();await press("Models");await find("chair");await press("Spindle chair");await lower();
     if(!xr)await look();
-    await place([-3.4,0,-1]);assert.equal(await total(),9,"another chair goes in");
+    await place([-3.4,0,-1]);assert.equal(await total(),33,"another chair goes in");
     if(xr)await workspace();
     await press("Clear",true);
     await fill([["bunk",41]]);await settle();

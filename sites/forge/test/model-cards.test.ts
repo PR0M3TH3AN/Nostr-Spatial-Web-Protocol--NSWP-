@@ -20,7 +20,6 @@ const { vanSize } = await import("../src/van-placement.js");
 
 const root = fileURLToPath(new URL("../../../", import.meta.url)), src = new URL("../src/", import.meta.url);
 
-
 const level = "Part of our own level, built into it by the code. Not made to stand by itself yet: it wants a finish, a title and a picture first.";
 const item = "Something to hold or wear. It has its picture, title and size in the item catalog, and a level can't hold items yet.";
 const character = "A level made here can't take characters before the Forge that reads them is out everywhere. The card comes with the tool that places them.";
@@ -28,6 +27,8 @@ const better = "The shelf has a better one: ", tool = "No model of ours: ";
 /** Every model without a card, and why. Take a line out when its card is there. */
 const without: Record<string, string> = {
   "agent-camp: seat": better + "Spindle chair.", "agent-tavern: table": better + "Trestle table.", "agent-tavern: counter": better + "Bar counter.", "studio-model: lantern": better + "Wall lantern.",
+  "agent-tavern: hearth": "Too plain beside the rest: one flat color of stone. It needs the stone finish with its joints, softened edges, a fire bed and a new picture.",
+  "agent-camp: stone": "Too plain beside the rest: a block of 20 triangles. It needs a rounder shape, the stone finish and a new picture.",
   "agent-tavern: eaves": "A slope of roof for the tavern. Nothing puts it on top of a house yet.", "agent-tavern: flue": "The upper chimney for the tavern's roof. Nothing puts it on top of a house yet.",
   ...Object.fromEntries(["pipes", "lamp", "bench", "tank", "desk", "pump"].map((n) => ["bunker: " + n, level])),
   "bunker: flood": "The water in the bunker's lower rooms, cut to their size. Water has a tool of its own.", "bunker: puddle": "The bunker's wet floor. Water has a tool of its own.",
@@ -46,7 +47,7 @@ const without: Record<string, string> = {
   ...Object.fromEntries(["controller-left", "controller-right", "hand-left", "hand-right"].map((n) => ["packages/sdk/assets/hands/" + n + ".glb", "The visitor's own hands and controllers in a headset."])),
 };
 /** Where a card's model comes from, when it isn't one of the furniture. */
-const from: Record<string, string> = { "agent-camp: stone": "rock", "agent-tavern: hearth": "hearth", "sites/forge/survey-van/near-": "van" };
+const from: Record<string, string> = { "sites/forge/survey-van/near-": "van" };
 
 /** What stands in the source as a model: by name, in a table of them, or put together inside something else. */
 export function modelsIn(file: string, text: string): string[] {

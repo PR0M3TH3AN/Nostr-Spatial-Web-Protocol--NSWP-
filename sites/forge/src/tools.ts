@@ -22,7 +22,7 @@ import { AgentGuest } from "./agent-guest.js";
 import { Builder } from "./builder.js";
 import { near } from "./device.js";
 import { whole } from "./day-names.js";
-import { dots, PRESSES, type Press } from "./standing.js";
+import { dots, PRESSES, pressWords, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { highWater,newKinds,roomFittings } from "./new-kinds.js";
 import { releveled } from "./water-mend.js";
@@ -63,6 +63,7 @@ import { connection, extendRoom, toggleConnection } from "./voxel/architecture.j
 import { resize } from "./voxel/joints.js";
 import { boxOfPath, each, isPath, piecesOf, refit, widen } from "./voxel/long-path.js";
 import { sharedWords } from "./material-links.js";
+import { duplicateRow } from "./duplicate-chosen.js";
 import { brushName, chosen, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import { hasLayers } from "./terrain-rules.js";
@@ -141,7 +142,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     { id: "fg-kept-more", kind: "line", section: "forge", label: () => kept()?.more ?? "", hidden: () => !kept()?.presses.length || !kept()!.more, act() {} },
     ...[0, 1].map((n): UiAction => ({ id: "fg-kept-side-" + n, kind: "tile", section: "forge", hidden: () => !kept()?.two, picture: () => kept()?.two?.[n]?.picture() ?? null,
       label: () => { const side = kept()?.two?.[n]; return side ? side.label + " · " + side.small : ""; }, act: () => { if (n) void f.keeping?.press("see-other"); } })),
-    ...(Object.keys(PRESSES) as Press[]).map((p): UiAction => ({ id: "fg-kept-" + p, section: "forge", tone: () => (kept()?.two && kept()!.presses[0] === p ? "primary" : "normal"), icon: p === "sign-in" ? "key" : p === "save" ? "save" : "folder", label: PRESSES[p],
+    ...(Object.keys(PRESSES) as Press[]).map((p): UiAction => ({ id: "fg-kept-" + p, section: "forge", tone: () => (kept()?.two && kept()!.presses[0] === p ? "primary" : "normal"), icon: p === "sign-in" ? "key" : p === "save" ? "save" : p === "take-back" ? "rewind" : "folder", label: () => pressWords(p, kept()),
       hidden: () => !kept()?.presses.includes(p), act: () => void f.keeping?.press(p) })),
     { id: "fg-newer", kind: "line", section: "forge", label: () => f.startOffer?.now().said ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.now().said, act() {} },
     { id: "fg-continue", label: () => f.startOffer?.now().go ?? "", picture: () => (f.startOffer?.now().named && f.startOffer.picture()) || null, section: "forge", icon: "rewind",
@@ -1407,6 +1408,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }});
   const rows = [...actions, ...basics];
   rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
+  if (libraryEnabled) rows.push(duplicateRow(f, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
   // My Worlds adds its own rows after this one.
   c.add(...f.wrist.stops().filter((a) => a.section !== "forge"));

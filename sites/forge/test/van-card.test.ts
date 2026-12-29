@@ -4,7 +4,7 @@ import * as T from "three";
 
 vi.hoisted(() => { for (const k of ["__forgeLibrary", "__treeGenWrite", "__readSurveyVan", "__surveyVan"]) vi.stubGlobal(k, true); });
 const { me, page, together } = await import("./two-forges.js"), { pieces, titleOf } = await import("../src/library-models.js"), { vansFull, withVans } = await import("../src/van-choice.js");
-const { selection } = await import("../src/transform-selection.js"), { chosen, deleteRow } = await import("../src/delete-chosen.js"), { VAN, FORMAT_WAITING } = await import("../src/van-placement.js");
+const { selection } = await import("../src/transform-selection.js"), { chosen, deleteRow } = await import("../src/delete-chosen.js"), { VAN, VAN_FORMAT } = await import("../src/van-placement.js");
 const { catalog, search } = await import("../src/library-list.js"), { studio } = await import("../src/voxel/studio.js");
 const card = pieces().find((p) => p.id === "van")!;
 
@@ -20,7 +20,7 @@ it("stands where it was put, is chosen by a press, moves, turns, and goes with D
   f.localEye.set(0, 5.6, 15);
   await card.own!.put(f, { x: 0, z: 0 }, 90);
   expect(line()).toEqual([[0, 0, 90]]);
-  expect(f.recipe().format).toBe(FORMAT_WAITING);
+  expect(f.recipe().format).toBe(VAN_FORMAT);
   await expect(card.own!.put(f, { x: 2, z: 0 }, 90)).rejects.toThrow("Leave more space between vans.");
   await card.own!.put(f, { x: 0, z: 8 }, 0);
   const hit = b.models!.pick(new T.Ray(new T.Vector3(0, 5, 20), new T.Vector3(0, 0, -1)))!;

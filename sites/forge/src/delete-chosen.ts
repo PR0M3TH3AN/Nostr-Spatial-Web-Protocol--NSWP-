@@ -81,6 +81,8 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   const piece = b.selectedBlock;
   if (!piece) return;
   if(b.penFace?.selected)return {name:"shape",row:"fg-skin-draw-delete"};
+  // What was chosen in it went with an Undo: that never makes it the wall or the room.
+  if(b.nothingLeft)return;
   // An opening chosen in the list has its own frame around it, so that is what goes. A wall that was pointed at goes as a whole.
   const at = b.tool === "select" && b.wallTarget?.index === b.pick?.index ? b.wallTarget : undefined;
   if(buildEnabled && piece.type==="room"){

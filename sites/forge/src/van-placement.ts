@@ -1,6 +1,6 @@
 // The reader ships a release before the editor. No meshes or images in a world.
 declare const __readSurveyVan:boolean, __surveyVan:boolean;
-export const FORMAT_WAITING=9001;
+export const VAN_FORMAT=56;
 export const readVan=typeof __readSurveyVan!=="undefined"&&__readSurveyVan;
 export const writeVan=typeof __surveyVan!=="undefined"&&__surveyVan;
 export type Van={x:number;y:number;z:number;yaw:number};

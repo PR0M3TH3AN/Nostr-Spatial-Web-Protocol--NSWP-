@@ -64,6 +64,8 @@ try {
   await roomPage(panel, "Draw & pull");
   await maker.shot("1-the-page");
   await panel.locator('[data-id="fg-skin-draw-Rectangle"]').click(); await settle();
+  // The line about the account lies over the foot of the wall for its first 20 seconds.
+  await dock.locator(".told").waitFor({ state: "hidden", timeout: 30000 });
   await drag([-4.8, .15, -1.7], [-4.8, 2.1, -.8]);
   await maker.shot("2-drawn");
   await drag([-4.8, 1.5, -1.25], [-4.8, .5, -1.25]);

@@ -157,6 +157,8 @@ async function context() {
   const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 900, height: 700 } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await serveForge(ctx, dist);
+  // With trees and shore on the water, whatever a device opens with.
+  await ctx.addInitScript(() => { if (window === top) localStorage.setItem("forge.waterReflections", "1"); });
   return ctx;
 }
 /** The tour's stops, from its own list. */
