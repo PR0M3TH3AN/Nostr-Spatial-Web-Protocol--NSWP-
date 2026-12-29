@@ -18,7 +18,8 @@ export function heightOf(style: FullEffect) {
   for (const l of style.layers) {
     const life = l.life / 1000, start = (l.lift + (l.shape === "Point" || l.shape === "Disc" ? 0 : l.high)) / 1000;
     const slowed = l.drag ? (1 - Math.exp(-l.drag * 0.03 * life)) / (l.drag * 0.03) : life;
-    const up = l.aim > 100 ? 0 : (l.speed / 1000) * 0.8;
+    // As fast as the quick ones among them. Reckoned with the usual ones, the tips of a tall fire were cut off at the edge.
+    const up = l.aim > 100 ? 0 : (l.speed / 1000) * (l.gravity < 0 ? 1 : 1.2);
     const rise = l.gravity < 0 ? Math.min(up * slowed, (up * up) / (2 * -l.gravity)) : up * slowed + 0.5 * l.gravity * life * life * 0.5;
     top = Math.max(top, start + rise + Math.max(l.start, l.end) / 1000, (l.area / 1000) * 0.8);
   }
@@ -67,7 +68,7 @@ export class ParticleStage {
     const tall = heightOf(style), wide = Math.max(0.42 * tall, ...style.layers.map((l) => (l.area / 1000) * (l.shape === "Box" ? 0.6 : 1.05)));
     if (again || !this.births) { this.batch.reset(); this.started = false; this.need = { tall, wide }; this.frame(1); }
     // A change shows at the size it was looked at. Only what would leave the picture takes the view back a little.
-    else { next.follow(this.births); this.need = { tall: Math.max(this.tall, tall / 1.1), wide: Math.max(this.wide, wide / 1.1) }; }
+    else { next.follow(this.births); const { need } = this; this.need = { tall: tall > need.tall * 1.03 ? tall : need.tall, wide: wide > need.wide * 1.03 ? wide : need.wide }; }
     this.births = next;
     if (warm) this.warm(style);
   }

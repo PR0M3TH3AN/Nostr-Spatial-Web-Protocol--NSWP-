@@ -14299,6 +14299,7 @@ postMessage({ t: "started" });
   var MEAN_REACH = PRESS.meanReach;
   var MEANT_THINGS_MOST = 200;
   var ctrlCrouching = /* @__PURE__ */ new Set();
+  var altWalking = /* @__PURE__ */ new Set();
   var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
   var crouchOnCtrl = () => ctrlCrouching.size > 0;
   var plainPress = (e) => !e.metaKey && !e.altKey && (!e.ctrlKey || crouchOnCtrl());
@@ -14330,7 +14331,7 @@ postMessage({ t: "started" });
       return way === "intense" || way === "casual" ? way : null;
     };
     const onDown = (e) => {
-      if (e.repeat || e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl() || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+      if (e.repeat || e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl() || e.metaKey || e.altKey && !altWalking.size || e.code === "Escape" || o.quiet(e)) return;
       const way = keyWay();
       if (!way) return;
       const gives = meaningsOfKey(e.code, way, meant());
@@ -70677,6 +70678,8 @@ void main() {
           if (!a.target) continue;
           const snap = a.placed ? k : 1;
           apply(a.head, a.target.head, snap);
+          if (d.floor && (a.model || isDocent(a.figure)) && !a.target.left && !a.target.right && !a.member.size && (d.seatAt?.(a.head.position.x, a.head.position.z) ?? null) === null)
+            a.head.position.y = Math.max(a.head.position.y, d.floor() + STANDING_EYES);
           a.placed = true;
           const fade = arrivalOpacity(a, clock, hiddenAll, fadeIn);
           const near2 = fade * MathUtils.clamp((a.head.position.distanceTo(v2) - FADE_END) / (FADE_START - FADE_END), 0, 1);

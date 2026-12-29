@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: written, removeItem: written });
   vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: written, removeItem: written });
 });
-afterEach(() => { settingsTaken.send = false; written.mockClear(); vi.unstubAllGlobals(); });
+afterEach(() => { settingsTaken.send = true; written.mockClear(); vi.unstubAllGlobals(); });
 
 /** Somebody who has switched all there is to switch. */
 function theirs() {
@@ -104,10 +104,10 @@ it("names what is switched, for a walk that changes nothing", () => {
   expect(switchedNow(w.kit as never, w.f as never)).toEqual([]);
 });
 
-it("puts BitPulse's word into a result only once BitPulse takes it", () => {
+it("puts BitPulse's word into a result, and leaves it out while the switch is shut", () => {
   const group = { strokes: 3 } as never, o = { ran: { browser: "other", device: "unspecified" } as never, load: null, session: "xr" as const, hz: 72, small: group, large: group, settings: "set" as const };
-  expect(sculptReport(o)).not.toHaveProperty("settings");
-  settingsTaken.send = true;
   expect(sculptReport(o)).toMatchObject({ v: 7, settings: "set" });
   expect(sculptReport({ ...o, settings: undefined })).not.toHaveProperty("settings");
+  settingsTaken.send = false;
+  expect(sculptReport(o)).not.toHaveProperty("settings");
 });

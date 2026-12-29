@@ -7,16 +7,16 @@ import { refuseThings } from "./things-choice.js";
 const names: Record<LightPart, string> = {
   rooms: "the light that fills rooms", probes: "the view of the light", noMirrors: "reflections of the room", noMaps: "a finish's own pictures", cut: "holes in a finish's own picture",
   noLines: "measured lines on the walls", cheapClose: "the full wall shading",
-  paint: "fine detail on painted things", metal: "fine detail on metal things",
+  paint: "fine detail on painted things", metal: "fine detail on metal things", wood: "fine detail on wooden things", cloth: "fine detail on cloth",
 };
 export function cantDraw(f: Pick<Forge, "blockout" | "previewMode">, say: (text: string) => void, changed: () => void) {
   const b = f.blockout, { rooms, programs } = b.coatings.shade;
   programs.declined.add((parts) => {
     if (parts.includes("noMirrors")) rooms.reflections = false;
-    if (parts.includes("rooms") && !b.placeLit) rooms.enabled = rooms.bounce = false;
+    if (parts.includes("rooms") && !b.placeLit) rooms.refuse();
     if (parts.includes("noLines")) b.guides.value = 0;
     if (parts.includes("probes")) f.previewMode.lighting = "off";
-    if ((parts.includes("paint") || parts.includes("metal")) && b.coatings.fine) refuseThings(b.coatings.fine);
+    if (parts.some((part) => part === "paint" || part === "metal" || part === "wood" || part === "cloth") && b.coatings.fine) refuseThings(b.coatings.fine);
     say("This device's graphics chip can't draw this here: " + parts.map((part) => names[part]).join(", ") + ". It stays off.");
     changed();
   });

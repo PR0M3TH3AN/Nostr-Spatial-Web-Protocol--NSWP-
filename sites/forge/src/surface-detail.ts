@@ -154,7 +154,7 @@ export class FineWalls {
 
   /** Attaches once to a thing's final, shared material, whose hooks and coordinates stay as they are. Answers which part its program is to
    *  carry then (light-programs.ts), if it has any of this. Disposing the thing never disposes the sheets. */
-  studio(material:T.MeshStandardMaterial):"paint"|"metal"|undefined {
+  studio(material:T.MeshStandardMaterial):"paint"|"metal"|"wood"|"cloth"|undefined {
     // A thing's nearer and farther shapes share one.
     if(this.dressed.has(material))return;
     const part=thingDetail(this.uniforms,this.thingRange,material,()=>buildingLayer("Painted steel"),this);

@@ -1,7 +1,7 @@
 // The particle editor in a real browser, as a person uses it: the fire's color and height changed at a desk, an effect made
 // from nothing, placed, painted, edited, undone, saved and opened again; then a phone and a made-up headset.
 //
-//   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --particles
+//   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour
 //   node --import tsx trials/forge-particles.mjs [dist] [out] [desk] [phone] [headset]
 //
 // Nothing is published. Every host but the page itself is refused.
@@ -45,6 +45,31 @@ const landed = (page) => until(() => forge(page, (f) => f.ready && !f.refining))
 const panelOf = (page) => page.locator('aside[aria-label="Particle editor"]');
 /** Types into the box beside a slider. */
 const type = async (panel, name, value) => { const box = panel.getByRole("textbox", { name, exact: true }); await box.fill(String(value)); await box.press("Enter"); };
+
+/** Looks at the notes ten times a second from now on: how many stand there at once, for how long, and on what that can be pressed. */
+const watchNotes = (page) => page.evaluate(() => {
+  const says = document.querySelector("nswp-hud").shadowRoot.querySelector(".says"), seen = { most: 0, said: {}, on: [] }, box = (e) => { const r = e.getBoundingClientRect(); return r.width && r.height ? r : null; };
+  const presses = (n, out = []) => { for (const e of n.querySelectorAll("*")) { if (e.matches("button,input,select,summary,a") && !e.closest(".says")) out.push(e); if (e.shadowRoot) presses(e.shadowRoot, out); } return out; };
+  const top = (x, y) => { let e = document.elementFromPoint(x, y); for (let i; e?.shadowRoot && (i = e.shadowRoot.elementFromPoint(x, y)) && i !== e;) e = i; return e; };
+  clearInterval(window.__notesWatch);
+  window.__notes = seen;
+  window.__notesWatch = setInterval(() => {
+    const notes = [...says.children].filter(box);
+    seen.most = Math.max(seen.most, notes.length);
+    for (const n of notes) seen.said[n.textContent] = (seen.said[n.textContent] ?? 0) + 0.1;
+    // The older ones go away while a new one is put in its place, in the same moment. A look in between would count both.
+    if (notes.length) for (const e of presses(document)) {
+      const b = box(e);
+      if (b) for (const n of notes) {
+        const r = box(n), l = Math.max(r.left, b.left), t = Math.max(r.top, b.top), right = Math.min(r.right, b.right), foot = Math.min(r.bottom, b.bottom);
+        if (right - l < 2 || foot - t < 2) continue;
+        const at = top((l + right) / 2, (t + foot) / 2), name = (e.getAttribute("aria-label") || e.textContent || e.type || e.tagName).trim().slice(0, 30);
+        if (at && (at === e || e.contains(at)) && !seen.on.includes(name)) seen.on.push(name);
+      }
+    }
+  }, 100);
+});
+const notes = (page) => page.evaluate(() => window.__notes);
 
 /** One of the three, from its first press to its last. Where it stops, a picture says why, and the next one goes on. */
 async function part(mode, browser, options, walk) {
@@ -173,6 +198,7 @@ try {
   await part("phone", browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, async ({ page, shot }) => {
     const panel = panelOf(page);
     await shot("phone-0-start");
+    await watchNotes(page);
     await page.getByRole("button", { name: "Particles", exact: true }).first().tap();
     await page.waitForTimeout(1500);
     await shot("phone-1-fire");
@@ -186,6 +212,14 @@ try {
     check("phone: a ready-made effect becomes one's own with its first change", green.kit?.own?.[0]?.name === "Candle 2", green.kit);
     await page.waitForTimeout(1000);
     await shot("phone-2-changed");
+    check("phone: it says where the change is kept", Object.keys((await notes(page)).said).some((w) => w.includes("Candle 2")), await notes(page));
+    await forge(page, (f) => f.refuse("Try a shorter name."));
+    check("phone: a refusal is there at once, though another note still stood", await until(async () => (await notes(page)).said["Try a shorter name."], Boolean, 700), await notes(page));
+    await page.waitForTimeout(6000);
+    const told = await notes(page), unasked = /only in this browser/;
+    check("phone: one note at a time", told.most === 1, told);
+    check("phone: and never on anything that can be pressed", !told.on.length, told.on);
+    check("phone: what nobody asked about waits until the panel is closed", !Object.keys(told.said).some((w) => unasked.test(w)), told.said);
     await panel.getByRole("button", { name: "Place in the world" }).tap();
     await page.waitForTimeout(600);
     await page.touchscreen.tap(195, 480);
@@ -193,6 +227,27 @@ try {
     check("phone: a tap places it", placed.placed[0]?.own === 1, placed.placed);
     await page.waitForTimeout(2000);
     await shot("phone-3-placed");
+    check("phone: and is said then", await until(() => page.getByText(unasked).first().isVisible(), Boolean, 12000));
+    // Another panel that fills the screen, with nothing on it but what can be pressed: it makes room at its foot.
+    await page.getByRole("button", { name: "Done", exact: true }).first().tap();
+    await page.getByRole("button", { name: "Plant", exact: true }).first().tap();
+    await page.waitForTimeout(1500);
+    await watchNotes(page);
+    await forge(page, (f) => { f.kit.controls.say("The first note."); f.refuse("The second one, with a few more words in it."); });
+    await page.waitForTimeout(700);
+    await shot("phone-4-plants");
+    const plants = await notes(page);
+    check("phone: the same over the plants", plants.most === 1 && !plants.on.length && Object.keys(plants.said).length > 0, plants);
+  });
+  await part("phone", browser, { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, async ({ page, shot }) => {
+    await page.getByRole("button", { name: "Particles", exact: true }).first().tap();
+    check("phone, lying down: the panel opens", await until(() => panelOf(page).isVisible()));
+    await watchNotes(page);
+    await forge(page, (f) => { f.kit.controls.say("The first note."); f.refuse("The second one, with a few more words in it than fit in a line."); });
+    await page.waitForTimeout(1500);
+    await shot("phone-5-lying");
+    const lying = await notes(page);
+    check("phone, lying down: one note, and on nothing that can be pressed", lying.most === 1 && !lying.on.length && Object.keys(lying.said).length > 0, lying);
   });
 
   await part("headset", browser, { viewport: { width: 1200, height: 800 } }, async ({ page, shot }) => {
