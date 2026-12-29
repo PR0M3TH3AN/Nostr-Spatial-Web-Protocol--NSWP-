@@ -1,3 +1,4 @@
+import { onTallMaps } from "./heights.js";
 import { decodeOrder, checkOrder, type Order } from "./page-order.js";
 import { maxLeaves } from "./manifest-tree.js";
 import { rowLayer, streamOrder, type StreamLayer } from "./stream-layers.js";
@@ -255,7 +256,7 @@ export function readScene(value:unknown,seed:number,versions?:number):Scene {
     last=slot;
     return {hash,model,poses:Array<Pose>(count).fill(origin)};
   });
-  const checkedModels=readAssets([...catalog,...pinned],base.boundsMm[3],true);
+  const checkedModels=readAssets([...catalog,...pinned],base.boundsMm[3],true,onTallMaps);
   const assets=s.assets.map(({slot,count},i)=>({slot,count,hash:checkedModels[i].hash,model:checkedModels[i].model}));
   return {...scene,assets};
 }

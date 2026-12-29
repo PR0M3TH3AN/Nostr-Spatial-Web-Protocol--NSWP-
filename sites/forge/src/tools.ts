@@ -24,6 +24,7 @@ import { whole } from "./day-names.js";
 import { dots, PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { highWater,newKinds,roomFittings } from "./new-kinds.js";
+import { onTallMaps } from "./heights.js";
 import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
@@ -1247,7 +1248,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const update=(patch:Partial<Sign>)=>{
     if(!panels.selected){
       const next={...panels.draft,...patch};
-      try{signs([{...next,id:"000000000000"}]);panels.draft=next;c.add();}
+      try{signs([{...next,id:"000000000000"}],onTallMaps);panels.draft=next;c.add();}
       catch(e){f.refuse((e as Error).message);}
       return;
     }

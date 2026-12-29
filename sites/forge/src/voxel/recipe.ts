@@ -24,6 +24,7 @@ import { isGrown, oldScale, type Species } from "../flora.js";
 import { since22 } from "../decal-data.js";
 import { canonical, sha256Hex } from "./canonical.js";
 import { tallWater } from "./hydrology.js";
+import { beyondUsual } from "../heights.js";
 
 export { SCHEMA } from "./strokes.js";
 /**
@@ -79,11 +80,14 @@ export { SCHEMA } from "./strokes.js";
  *      them. It came out after 49, so every Forge that reads 48 reads 49 too, and one that reads 49 may not read 48.
  *      A world that needs both therefore says 48.
  *  50: characters that stand or walk in a level (`cast`), 2026-12-29. Always read, kept and drawn; only a build with
- *      `--cast` places them yet. Every Forge that reads 50 reads all below it, so a world that needs 48 or 49 too says 50.
+ *      `--cast` places them yet. Every Forge that reads 50 reads 47 to 49, so a world that needs 48 or 49 too says 50.
+ *  51: models, effects, decals, signs, volumes, doors and the entrance at any height of a tall map (-128 to 384 m),
+ *      2026-12-29. Always read, kept and drawn; only a build with --any-height lets one put them there (`anyHeight` in
+ *      new-kinds.ts). Every Forge that reads 51 reads all below it, so it is asked first.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
-// of them holds something this editor doesn't know. New features go on from 51, so that saying 46 never hides one of them.
-export const FORMAT = 50;
+// of them holds something this editor doesn't know. New features go on from 52, so that saying 46 never hides one of them.
+export const FORMAT = 51;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > FORMAT;
 /**
  * The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take.
@@ -95,7 +99,8 @@ export const wideModels = (studio?: Studio) => !!studio?.models && (studio.model
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   const inside=studio?.backdrop?.source.format??0;
-  // 50 is read only by a Forge that reads everything below it, so it comes first.
+  if(beyondUsual(studio))return 51;
+  // 50 is read only by a Forge that reads 47 to 49 as well, so it comes before them.
   if(studio?.cast?.length || inside===50)return 50;
   if(inside===48 || editedEffects(studio?.paint?.effects) || studio?.effects?.some(e=>e.own!==undefined))return 48;
   if(studio?.marks?.some(m=>m.joins===2 || tallWater(m)) || studio?.sea!==undefined && (studio.sea>24000 || studio.sea< -8000))return 49;

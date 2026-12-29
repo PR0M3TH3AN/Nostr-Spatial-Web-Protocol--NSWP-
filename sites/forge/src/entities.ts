@@ -1,4 +1,5 @@
 import type { EntryPointSpec } from "@nswp/core";
+import { usual, type Heights } from "./heights.js";
 
 // Stored positions are mm. terrain anchors derive Y. A selected floor keeps
 // a height hint so placing a spawn indoors won't put it on an upper storey.
@@ -15,7 +16,7 @@ export interface Spawn extends Anchor {
 export type Entity = Spawn;
 export const defaultEntrance: Spawn = { id: "main-entrance", kind: "spawn", x: 0, z: 4000, yaw: 0 };
 
-export function entities(input: unknown): Entity[] | undefined {
+export function entities(input: unknown, at: Heights = usual): Entity[] | undefined {
   if (input === undefined) return;
   if (!Array.isArray(input) || input.length > 1) throw Error("Only one main entrance is supported.");
   if (!input.length) return;
@@ -28,7 +29,7 @@ export function entities(input: unknown): Entity[] | undefined {
     !within(e.x, -320000, 320000) ||
     !within(e.z, -320000, 320000) ||
     !within(e.yaw, 0, 359) ||
-    (e.floor !== undefined && !within(e.floor, -8000, 24000)) ||
+    (e.floor !== undefined && !within(e.floor, at.low, at.high)) ||
     Object.keys(e).some((k) => !["id", "kind", "x", "z", "yaw", "floor"].includes(k))
   )
     throw Error("Invalid entrance entity.");
