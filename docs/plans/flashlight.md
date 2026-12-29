@@ -32,8 +32,12 @@ No shell, nothing laid over the picture, nothing read from the finished picture.
 old picture back.
 
 **The first press.** As soon as somebody takes a thing with a lamp, the second set of programs is made beside the one in
-use, one in a picture, and the drawing of depths is made ready as well. Pressed earlier, the lens glows and the light
-follows when it is ready.
+use, one in a picture, and the drawing of depths is made ready as well. Each is also drawn with once where it covers
+nothing: a browser that is new to a program ends its work on it only when it is used again after its first drawing. Pressed
+earlier, the lens glows and the light follows when it is ready.
+
+**Who casts:** all that throws a shadow in the world, every character, and what isn't part of the world (hands, visitors,
+items). Not the thing the lamp is on, and not grass, which casts nothing in the sun either.
 
 **Other people's:** the nearest two, without shadows, as two more spotlights (a set of programs of its own, made only
 when somebody else here has a lamp). Their reach ends behind the wall they point at.
@@ -56,3 +60,26 @@ ring, soft edge). Made ready when somebody takes a thing with a lamp, by the sam
 
 224 fragment vectors, 256 vertex vectors, 16 pictures (`trials/forge-headset-limits.mjs`), at most 1.5 ms of graphics on a
 Quest 3S while on. A computer can only give the share of a picture's time, measured on and off in one page.
+
+## Figures
+
+Measured on a laptop with other work on it, 2026-12-29. **Nothing here was measured on a Quest 3S**, so whether the 1.5 ms
+are kept isn't known. The share a picture gets dearer is the only thing to carry over, and only roughly.
+
+| Graphics time of one frozen picture | off | on | more |
+|---|---|---|---|
+| Guard room, computer (trial) | 4.9 ms | 6.2 ms | 26% |
+| Guard room, simulated headset (trial) | 5.6 ms | 6.9 ms | 23% |
+| Cabin by day | 5.8 ms | 6.9 ms | 20% |
+| Woodland at night | 3.5 ms | 6.3 ms | 79% |
+| Four characters on open ground at night | 1.4 ms | 2.8 ms | 106% |
+
+From round to round the guard room gave 14 to 36% more. Woodland is the dearest place: the lamp's depths take 103,000
+triangles more there (43,000 in the guard room).
+
+- **Off:** 0 numbers of the picture differ, at a computer, by day and in a simulated headset.
+- **First press**, in a browser new to the page: the first lit picture took 143 ms in the simulated headset before each program
+  was drawn with beforehand, and 33 ms after. In the trial the longest picture at the press is 34 ms at a computer (33 with
+  nothing pressed) and 48 ms in the headset (50 with nothing pressed).
+- **Most in one program,** with three lamps lit, in 35 places (17 of them last checked before main was joined): 203 of 224 fragment vectors (cabin), 92 of 256 vertex vectors
+  (Bellwater), 16 of 16 pictures (the guard room with everything on, and daylight).
