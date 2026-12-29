@@ -21,6 +21,8 @@ let bad = 0;
 const check = (name, ok, got) => { if (!ok) bad++; console.log((ok ? "ok    " : "FAIL  ") + name + (got === undefined || ok ? "" : "  " + JSON.stringify(got))); };
 const forge = (page, f, arg) => page.evaluate("(" + f + ")(window.__forge.theForge()," + JSON.stringify(arg ?? null) + ")");
 const effects = (page) => forge(page, (f) => ({ kit: f.blockout.state.paint?.effects ?? null, placed: f.blockout.state.effects ?? [], root: f.root, made: JSON.stringify([f.blockout.state.paint?.effects ?? null, f.blockout.state.effects ?? []]) }));
+/** Whether this placed one plays the world's own effect. Its number is drawn by chance. */
+const plays = (e, i) => !!e.placed[i]?.own && e.placed[i].own === e.kit?.own?.[0]?.id;
 const until = async (what, ok = Boolean, ms = 10000) => { const end = Date.now() + ms; for (;;) { const got = await what(); if (ok(got) || Date.now() > end) return got; await new Promise((r) => setTimeout(r, 60)); } };
 const ready = (page) => page.waitForFunction(() => { const f = window.__forge?.theForge?.(); return window.__nswpTest?.state?.["forge-ready"] && f?.ready && !f.refining && f.openParticles; }, undefined, { timeout: 60000 });
 
@@ -144,7 +146,7 @@ try {
     await page.waitForTimeout(600);
     await page.mouse.click(700, 640);
     const one = await until(() => effects(page), (e) => e.placed.length === 1);
-    check("desk: one tap places it", one.placed[0]?.own === 1 && one.placed[0]?.kind === "Emitter", one.placed);
+    check("desk: one tap places it", plays(one, 0) && one.placed[0]?.kind === "Emitter", one.placed);
     await page.waitForTimeout(2000);
     await shot("desk-4-placed");
     await inMenu.click();
@@ -155,7 +157,7 @@ try {
     for (let i = 1; i <= 20; i++) { await page.mouse.move(420 + i * 18, 760 + 20 * Math.sin(i / 3)); await page.waitForTimeout(16); }
     await page.mouse.up();
     const two = await until(() => effects(page), (e) => e.placed.length === 2);
-    check("desk: a stroke paints a patch of it", two.placed[1]?.own === 1 && two.placed[1]?.kind === "Paint" && two.placed[1]?.path?.length > 1, two.placed.length);
+    check("desk: a stroke paints a patch of it", plays(two, 1) && two.placed[1]?.kind === "Paint" && two.placed[1]?.path?.length > 1, two.placed.length);
     await page.waitForTimeout(2500);
     await shot("desk-5-patch");
 
@@ -224,7 +226,7 @@ try {
     await page.waitForTimeout(600);
     await page.touchscreen.tap(195, 480);
     const placed = await until(() => effects(page), (e) => e.placed.length === 1);
-    check("phone: a tap places it", placed.placed[0]?.own === 1, placed.placed);
+    check("phone: a tap places it", plays(placed, 0), placed.placed);
     await page.waitForTimeout(2000);
     await shot("phone-3-placed");
     check("phone: and is said then", await until(() => page.getByText(unasked).first().isVisible(), Boolean, 12000));
@@ -287,7 +289,7 @@ try {
     await forge(page, (f) => f.wrist.open());
     await run("fg-particle-place");
     await page.waitForTimeout(500);
-    check("headset: Place gives the world back with the effect in hand", await forge(page, (f) => !f.particles.shown && f.blockout.tool === "effect" && f.fx.draft.own === 1));
+    check("headset: Place gives the world back with the effect in hand", await forge(page, (f) => !f.particles.shown && f.blockout.tool === "effect" && !!f.fx.draft.own && f.fx.draft.own === f.blockout.state.paint.effects.own[0].id));
     // One pull of the trigger, at the ground two steps ahead.
     await page.evaluate(() => { const c = window.__xr.controllers.right; c.position.set(0.25, 1.3, -0.35); c.quaternion.set(-0.38, 0, 0, 0.925); });
     await page.waitForTimeout(400);
@@ -295,7 +297,7 @@ try {
     await page.waitForTimeout(200);
     await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
     const placed = await until(() => effects(page), (e) => e.placed.length === 1);
-    check("headset: the trigger places it", placed.placed[0]?.own === 1, placed.placed);
+    check("headset: the trigger places it", plays(placed, 0), placed.placed);
     await page.waitForTimeout(2000);
     await shot("headset-4-placed");
   });
