@@ -8,7 +8,10 @@ import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
 import type { Model } from "../src/studio-model.js";
 import { bursts } from "../src/fx-data.js";
 
-vi.hoisted(() => { vi.stubGlobal("__forgeLibrary", true); vi.stubGlobal("__treeGenWrite", true); });
+vi.hoisted(() => { vi.stubGlobal("__forgeLibrary", true); vi.stubGlobal("__treeGenWrite", true); vi.stubGlobal("__forgeCast", true); });
+vi.mock("../src/character-level-render.js", () => ({ ChrLevelRender: class {
+  browse() {} leaveShelf() {} clear() {} request() {} update() {} thumbnail() {} blocked() {} stats() {} ready() { return true; } at() {}
+} }));
 const { Forge } = await import("../src/forge.js"), { Coop, SAYS } = await import("../src/coop.js"), { pieces } = await import("../src/library-models.js");
 const { normalize } = await import("../src/voxel/recipe.js"), { assetId } = await import("../src/studio-assets.js"), { memory } = await import("./device-memory.js");
 const { blank } = await import("../src/studio-tree.js");
@@ -183,4 +186,40 @@ it("lets nobody in who can't read the larger models that came in since", async (
   join.mockImplementation(b.join as never); await b.act("team-connect", "https://forge.test/#forge-invite=" + session + "." + me); await beat();
   await a.act("team-allow-0"); await beat();
   expect(a.said.at(-1)).toBe("Ben · bbbbbb needs to reload first.");
+});
+
+it("two people place characters, change them and take them away, and each sees the same", async () => {
+  const { a, b, beat } = await together(), { ChrLevel } = await import("../src/character-level.js");
+  const tools = [a, b].map(({ f }) => {
+    const rows = new Map<string, { act(v?: string): unknown }>(), cast = f.cast = new ChrLevel(f.kit, f);
+    cast.actions((r) => rows.set(r.id, r));
+    const done = async (work: unknown) => { let over = false; void Promise.resolve(work).then(() => { over = true; }); for (let i = 0; i < 12 && !over; i++) await beat(1); expect(over).toBe(true); await beat(2); };
+    return { cast, done, act: (id: string, v?: string) => done(rows.get("fg-cast-" + id)!.act(v)),
+      async put(who: "dog" | "mara", x: number) {
+        expect(cast.chooseCard(who)).toBe(true);
+        await vi.waitFor(() => expect(cast.stats().ready).toBe(true));
+        expect(cast.begin(new T.Vector3(x, 4, -4))).toBe(true);
+        cast.extend(new T.Vector3(x + 3, 4, -4)); await done(cast.end());
+      } };
+  });
+  const [host, guest] = tools as [typeof tools[0], typeof tools[0]], said = () => [a.said.splice(0), b.said.splice(0)].flat(), there = () => {
+    const [x, y] = [a, b].map((p) => (p.f.recipe().studio!.cast ?? []).map((c) => [c.who, c.x, c.turn, c.size, c.mode]));
+    expect(y).toEqual(x); return x;
+  };
+  await host.put("dog", -6);
+  expect(there()).toEqual([["dog", -6000, 90, 100, "roam"]]);
+  await guest.put("mara", 6);
+  expect(there()).toEqual([["dog", -6000, 90, 100, "roam"], ["mara", 6000, 90, 100, "stay"]]);
+  // Whoever put it down has it chosen, and the other one goes on with their own.
+  expect([host, guest].map((t) => t.cast.stats().characters.find((c) => c.id === t.cast.stats().selected)?.who)).toEqual(["dog", "mara"]);
+  await guest.act("size", "20"); await guest.act("mode-roam"); await host.act("mode-stay");
+  expect(there()).toEqual([["dog", -6000, 90, 100, "stay"], ["mara", 6000, 90, 150, "roam"]]);
+  // It follows only the one who asked it to.
+  await guest.act("mode-follow");
+  const mara = a.f.recipe().studio!.cast![1]!.id;
+  expect([host.cast.followed(mara), guest.cast.followed(mara)]).toEqual([false, true]);
+  expect(said()).toEqual([]);
+  await host.act("remove");
+  expect(there()).toEqual([["mara", 6000, 90, 150, "follow"]]);
+  expect(a.f.root).toBe(b.f.root);
 });

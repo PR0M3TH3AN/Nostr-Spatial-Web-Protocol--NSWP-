@@ -4,13 +4,16 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Forge places characters** (`--cast`): people, animals, a robot and a spirit, up to twelve in a world. They are in the Library under Characters, and
+  Characters in the rail has them too. Whoever is put down looks at the person who does it. Each one stays, walks around or follows, and can be moved,
+  turned, sized, copied and deleted, each with one Undo. Building together, everybody sees them.
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
   of plants go in for everyone, and whoever has to reload first is named.
 - **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
-- **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
+- **Forge: a world with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
 - **Forge: putting something down leaves the view where it was.**

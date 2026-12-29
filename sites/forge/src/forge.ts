@@ -332,7 +332,7 @@ export class Forge {
     if(this.landforms?.rocks.active)return this.landforms.rocks.handles(this.playing||this.switching||
       !!this.pending||!!this.team?.active||!!this.stream||(!this.inXR&&!!this.kit.editorCovered?.()));
     if(this.cast?.active)return this.cast.handles(this.playing||this.switching||!!this.pending||
-      !!this.team?.active||!!this.stream||this.view.landing||(!this.inXR&&!!this.kit.editorCovered?.()));
+      !!this.team?.blocked||!!this.stream||this.view.landing||(!this.inXR&&!!this.kit.editorCovered?.()));
     if(!this.handles.source&&!this.bench?.active&&(this.playing||!b.tool||
       (b.tool==="land"&&!b.rockMode&&b.layer!=="road")))return;
     this.handles.sync(this,this.playing||this.switching||!this.built||!!this.opening||!!this.pending||
@@ -343,15 +343,17 @@ export class Forge {
   visitLibraryExamples?: () => void;
   store?: import("./store-panel.js").Store;
   modelInHand?: import("./model-in-hand.js").ModelInHand;
+  /** What the R key and the stick turn: a model in hand, or a character. */
+  private get turnable(){return this.modelInHand?.held?this.modelInHand:this.cast?.inHand?this.cast:undefined;}
   /** The stick that turns a model in hand: on foot the one that turns the person otherwise. */
   private get turnSide(){return !this.view.active && this.kit.comfort?.moveHand==="right" ? "left" : "right";}
   private sideways(src:unknown){return heardPad(this.renderer?.xr.getSession(), src as Parameters<typeof heardPad>[1])?.axes[2] ?? 0;}
   private turnHeld(palette:boolean,src:{handedness:string}|undefined|null){
-    if(!palette && src?.handedness===this.turnSide && this.modelInHand?.held)this.modelInHand.turn(this.sideways(src));
+    if(!palette && src?.handedness===this.turnSide)this.turnable?.turn(this.sideways(src));
   }
   /** On foot with a model in hand that stick turns the model, and the person stays as they are. */
   get turnsModel(){
-    if(!this.inXR || this.view.active || !this.modelInHand?.held || this.kit.editingBlocked?.() || this.kit.editorPaletteOpen?.())return false;
+    if(!this.inXR || this.view.active || !this.turnable || this.kit.editingBlocked?.() || this.kit.editorPaletteOpen?.())return false;
     const src=this.hands.find(h=>h?.handedness===this.turnSide);
     return !!src && Math.abs(this.sideways(src))>.1;
   }
@@ -6267,8 +6269,8 @@ export class Forge {
       const target = e.composedPath()[0];
       if (this.kit.editorCovered?.() || e.defaultPrevented ||
           (target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea,input,select")))) return;
-      if(e.code==="KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.modelInHand?.turn(e.shiftKey?-1:1)){
-        this.modelInHand.turn(0);
+      if(e.code==="KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.turnable?.turn(e.shiftKey?-1:1)){
+        this.turnable?.turn(0);
         e.preventDefault();
         return;
       }
