@@ -13,8 +13,11 @@ export const sceneBytes = 3000;
 /** What sets a scene off: somebody comes near, or presses the character; the world opens; a button or an area is switched on. */
 export const starts = ["near", "press", "start", "signal"] as const;
 export type Start = typeof starts[number];
-/** `by` says it, to `to` or, left out, to the player. */
-export type Line = { id: number; by: number; to?: number; text: string };
+/**
+ * `by` says it, to `to` or, left out, to the player. `clip`: the sha256 of a finished sound of these words, and `clipMs` how long it
+ * lasts. Read and kept, and passed over for now: the character's own voice says the line. With other words or another speaker it goes.
+ */
+export type Line = { id: number; by: number; to?: number; text: string; clip?: string; clipMs?: number };
 /** `at`: the character that one comes near or presses, and at which the maker finds the scene. */
 export type Scene = { id: number; at: number; when: Start; channel?: number; lines: Line[] };
 /** A character's voice, and its name where the maker gave it one. `id` is the character's. */
@@ -46,23 +49,40 @@ export function lettersLeft(scene: Scene, line: Line): number {
   return Math.max(0, Math.min(120 - line.text.length, Math.floor((sceneBytes - bytes({ ...scene, lines })) / each)));
 }
 
+const holds = (v: unknown): v is Kept => { try { return !!v && typeof v === "object" && !!canonical(v); } catch { return false; } };
 /** The list as it came, without what no world can hold (a fraction, half a letter). */
 function kept(value: unknown): Kept[] | undefined {
   if (!Array.isArray(value)) return;
-  const list = value.filter((v): v is Kept => {
-    try { return !!v && typeof v === "object" && !!canonical(v); } catch { return false; }
-  });
+  const list = value.filter(holds);
   return list.length ? structuredClone(list) : undefined;
 }
-export const readScenes = kept, readSpeakers = kept;
+/** Where only a sound is what no world can hold, the scene is kept without it. */
+export const readScenes = (value: unknown) => kept(Array.isArray(value) ? value.map((v) => (holds(v) || !v || typeof v !== "object" ? v : sceneOf(v))) : value);
+export const readSpeakers = kept;
 
-const isLine = (l: Line) => only(l, ["id", "by", "to", "text"]) && number(l.id) && number(l.by) && (l.to === undefined || (number(l.to) && l.to !== l.by)) && !wrongWords(l.text);
-/** It as a scene, if it is one. */
+const isLine = (l: Line) => only(l, ["id", "by", "to", "text", "clip", "clipMs"]) && number(l.id) && number(l.by) && (l.to === undefined || (number(l.to) && l.to !== l.by)) && !wrongWords(l.text);
+/** The line without a sound that can't be one, and without a length that no sound here can have. */
+function sounding(l: Line): Line {
+  const clip = typeof l?.clip === "string" && /^[0-9a-f]{64}$/.test(l.clip), long = clip && int(l.clipMs, 1, 30000);
+  if (!l || typeof l !== "object" || (clip || !("clip" in l)) && (long || !("clipMs" in l))) return l;
+  const { clip: a, clipMs: b, ...rest } = l;
+  return { ...rest, ...(clip ? { clip: a } : {}), ...(long ? { clipMs: b } : {}) };
+}
+/** Asked for again, a scene is the same object, and so are its lines. */
+const mended = new WeakMap<Kept, Scene>();
+/** It as a scene, if it is one. A sound that can't be read is left out of its line, and the scene plays. */
 export function sceneOf(value: Kept): Scene | undefined {
-  const s = value as Scene;
+  const as = value as Scene, there = mended.get(value);
+  if (there) return there;
+  const lines = Array.isArray(as.lines) ? as.lines.map(sounding) : undefined, s = lines?.some((l, i) => l !== as.lines[i]) ? { ...as, lines } : as;
+  if (!isScene(s)) return;
+  if (s !== as) mended.set(value, s);
+  return s;
+}
+function isScene(s: Scene): boolean {
   return only(s, ["id", "at", "when", "channel", "lines"]) && number(s.id) && number(s.at) && starts.includes(s.when) &&
     (s.when === "signal" ? int(s.channel, 1, 16) : s.channel === undefined) && Array.isArray(s.lines) && !!s.lines.length &&
-    s.lines.length <= lineLimit && s.lines.every(isLine) && new Set(s.lines.map((l) => l.id)).size === s.lines.length && fitsScene(s) ? s : undefined;
+    s.lines.length <= lineLimit && s.lines.every(isLine) && new Set(s.lines.map((l) => l.id)).size === s.lines.length && fitsScene(s);
 }
 export function speakerOf(value: Kept): Speaker | undefined {
   const p = value as Speaker;

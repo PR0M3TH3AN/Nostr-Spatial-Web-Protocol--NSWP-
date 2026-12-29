@@ -57,13 +57,20 @@ function join<T extends Named>(was: readonly T[], is: readonly T[], now: readonl
   return out.length ? out : undefined;
 }
 
+/** One changed the words, the other put a finished sound of the old ones beside them: the sound goes. */
+function heard(line: Line, ...from: Line[]): Line {
+  if (line.clip === undefined || from.some((l) => l.clip === line.clip && l.text === line.text && l.by === line.by)) return line;
+  const { clip, clipMs, ...rest } = line;
+  return rest;
+}
+
 function joinLines(was: readonly Line[], is: readonly Line[], now: readonly Line[], fits: (lines: Line[]) => boolean): Line[] {
   [was, is] = renumbered(was, is, now);
   const before = byId(was), after = byId(is), there = byId(now), used = new Set([...was, ...is, ...now].map((l) => l.id));
   const lines = new Map<number, Line>(), names = new Map<number, number>(), added: number[] = [];
   for (const l of now) {
     const from = before.get(l.id), to = after.get(l.id);
-    if (!from || to) lines.set(l.id, from && to ? set(from, to, l, [["text"], ["by", "to"]]) : l);
+    if (!from || to) lines.set(l.id, from && to ? heard(set(from, to, l, [["text"], ["by", "to"], ["clip", "clipMs"]]), l, to) : l);
   }
   for (const l of is) {
     const theirs = there.get(l.id);
@@ -92,7 +99,9 @@ type List = readonly Kept[];
 /** Without a line left a scene is gone. What can't be read is taken as it is. */
 export const joinScenes = (was: List = [], is: List = [], now: List = []): Kept[] | undefined =>
   join(was as Scene[], is as Scene[], now as Scene[], sceneLimit, (from, to, v) => {
-    if (![from, to, v].every(sceneOf)) return to;
+    const [a, b, c] = [from, to, v].map(sceneOf);
+    if (!a || !b || !c) return to;
+    [from, to, v] = [a, b, c];
     const next = set(from, to, v, [["at"], ["when", "channel"]]), lines = joinLines(from.lines, to.lines, v.lines, (l) => fitsScene({ ...next, lines: l }));
     return lines.length ? { ...next, lines } : undefined;
   });

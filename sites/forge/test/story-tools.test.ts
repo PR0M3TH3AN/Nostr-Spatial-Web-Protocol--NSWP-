@@ -76,6 +76,13 @@ it("says that the scene is full while one types, before the line is at its end",
   await m.press("Save", text); expect(m.said).toEqual([]); expect(m.scene()!.lines).toHaveLength(12);
   await m.press("Add a line"); expect(m.said).toEqual(["This scene is full. Start a new one."]);
 });
+it("counts the finished sounds of the other lines while one types, and not the one that goes with these words", async () => {
+  const lines = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, by: SEVEN, to: MARLOW, text: "é".repeat(i ? 64 : 5), clip: "ab".repeat(32), clipMs: 1500 })), m = maker({ scenes: [{ id: 1, at: SEVEN, when: "press", lines }] as Scene[], speakers });
+  m.choose(SEVEN); await m.press("All 12 lines"); await m.press(/ “é{5}”$/); await m.press(/^“|é{5}/);
+  const { clip: _, clipMs: __, ...first } = lines[0]!, bytes = (n: number) => new TextEncoder().encode(JSON.stringify({ ...m.scene()!, lines: [{ ...first, text: "é".repeat(n) }, ...lines.slice(1)] })).length, most = m.c.says!.typing("é").most;
+  expect(most).toBeLessThan(120); expect([bytes(most) <= 3000, bytes(most + 1) <= 3000]).toEqual([true, false]);
+  await m.press("Save", "é".repeat(most)); expect(m.said).toEqual([]); expect(m.scene()!.lines[0]).toEqual({ ...first, text: "é".repeat(most) });
+});
 it("keeps what was typed where it can't be saved, and says why", async () => {
   const m = maker(); m.choose(SEVEN); await m.press("Say something"); await m.press("Save", "Look at <this>");
   expect(m.said).toEqual(["Use plain words, without links or signs like < > [ ] * #."]); expect(m.holds("Save")).toBe("Look at <this>");

@@ -26,6 +26,17 @@ it("the lab's four lines are one job and one Undo, and come out as they were wri
   p.undo(); expect(p.scenes()[0]!.lines).toHaveLength(1);
   p.undo(); expect(p.text()).toBe(p.before);
 });
+it("a finished sound stays beside its line when the scene changes, and one that can't be read goes with the next change", async () => {
+  const clip = "ab".repeat(32), first = { ...lab.lines[0]!, clip, clipMs: 1500 }, p = page({ scenes: [{ ...lab, lines: [first, { ...lab.lines[1]!, clip: "x".repeat(4000) }, ...lab.lines.slice(2)] }], speakers }), s = lab.id;
+  await p.job({ do: "move", scene: s, line: 1, after: 4 }); expect(p.scenes()[0]!.lines).toEqual([...lab.lines.slice(1), first]);
+  await p.job({ do: "change", scene: s, line: 1, to: 0 }); const { to: _, ...rest } = first; expect(p.scenes()[0]!.lines[3]).toEqual(rest);
+  p.undo(); p.undo(); expect(p.text()).toBe(p.before);
+  // Of other words, or of somebody else, it is the wrong one.
+  await p.job({ do: "change", scene: s, line: 1, text: first.text }); expect(p.scenes()[0]!.lines[0]).toEqual(first);
+  await p.job({ do: "change", scene: s, line: 1, text: "It is too high." }); expect(p.scenes()[0]!.lines[0]).toEqual({ ...lab.lines[0], text: "It is too high." });
+  p.undo(); expect(p.scenes()[0]!.lines[0]).toEqual(first);
+  await p.job({ do: "change", scene: s, line: 1, character: MARLOW }); expect(p.scenes()[0]!.lines[0]).toEqual({ id: 1, by: MARLOW, text: lab.lines[0]!.text });
+});
 it("a line is changed, moved, given to somebody else and taken out, and with the last one the scene is gone", async () => {
   const p = page({ scenes: [lab], speakers }), ids = () => p.scenes()[0]?.lines.map((l) => l.id), s = lab.id;
   await p.job({ do: "move", scene: s, line: 4, after: 0 }); expect(ids()).toEqual([4, 1, 2, 3]);

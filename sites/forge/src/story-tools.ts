@@ -64,7 +64,8 @@ export class StoryTools {
   /** While somebody types: how much more fits, before they are at the end of it. */
   typing(text: string): Typing {
     const s = this.scene, l = this.line, by = this.current()?.id ?? 0;
-    const line: Line = { id: l?.id ?? 999999, by: l?.by ?? by, to: l?.to ?? 999999, text }, left = s ? lettersLeft(s, line) : 120 - text.length;
+    // With other words its finished sound goes, and leaves its room.
+    const { clip, clipMs, ...kept } = l ?? {}, line: Line = { ...(text === l?.text ? l : kept), id: l?.id ?? 999999, by: l?.by ?? by, to: l?.to ?? 999999, text }, left = s ? lettersLeft(s, line) : 120 - text.length;
     if (left <= 0 && text.length < 120) return { most: text.length, note: sceneFull, full: true };
     return { most: text.length + left, note: text.length + left < 120 ? left + (left === 1 ? " letter" : " letters") + " left in this scene" : text.length + " of 120 letters", full: false };
   }

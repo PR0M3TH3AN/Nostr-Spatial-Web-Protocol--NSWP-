@@ -91,7 +91,7 @@ function plan(page: Page, steps: readonly StoryEdit[]) {
         set(scenes.length - 1, { id, at: by, ...start(s.when ?? "near", s.channel), lines: [l] });
         made.push({ scene: id, line: l.id });
       } else {
-        const i = at(s.scene), old = scenes[i] as Scene, l = said({ id: chrPick.free((n) => old.lines.some((v) => v.id === n)), by, text }, s.to);
+        const i = at(s.scene), old = sceneOf(scenes[i]!)!, l = said({ id: chrPick.free((n) => old.lines.some((v) => v.id === n)), by, text }, s.to);
         set(i, { ...old, lines: put(old.lines, l, s.after) });
         made.push({ scene: old.id, line: l.id });
       }
@@ -104,7 +104,7 @@ function plan(page: Page, steps: readonly StoryEdit[]) {
         voiced(name ? { ...rest, id: p.id, name } : rest);
       }
     } else {
-      const i = at(s.scene), old = scenes[i] as Scene;
+      const i = at(s.scene), old = sceneOf(scenes[i]!)!;
       if (s.do === "remove") scenes.splice(i, 1);
       else if (s.do === "when") { const { channel: _, when: __, ...rest } = old; set(i, { ...rest, ...start(s.when, s.channel) }); }
       else if (s.do === "takeOut") {
@@ -116,7 +116,9 @@ function plan(page: Page, steps: readonly StoryEdit[]) {
       } else if (s.do === "change") {
         const l = line(old, s.line), by = s.character === undefined ? l.by : who(s.character).id;
         speaker(by);
-        const next = { ...l, by, ...(s.text === undefined ? {} : { text: words(s.text) }) };
+        const text = s.text === undefined ? l.text : words(s.text), { clip, clipMs, ...rest } = l;
+        // A finished sound is of these words, said by this one.
+        const next: Line = text === l.text && by === l.by ? l : { ...rest, by, text };
         // Whoever it was said to can't be the one who says it now.
         const to = s.to ?? (l.to === undefined || l.to === by ? 0 : visit.handle(l.to));
         set(i, { ...old, lines: old.lines.map((v) => (v === l ? said(next, to) : v)) });

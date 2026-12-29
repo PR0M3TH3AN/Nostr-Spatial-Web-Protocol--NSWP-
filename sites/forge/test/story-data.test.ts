@@ -58,6 +58,36 @@ it("whatever comes from outside, the world opens, keeps it as it came, and only 
     expect([speakerOf(v), world({ ...story, speakers: [v] }).studio!.speakers]).toEqual([undefined, [v]]);
   }
 });
+// ---- A finished sound beside a line. Nothing plays or writes one yet.
+const clip = "0123456789abcdef".repeat(4), sounds: Scene = { ...lab, lines: lab.lines.map((l, i) => (i % 2 ? { ...l, clip } : { ...l, clip, clipMs: 1 + i * 10000 })) };
+it("reads a finished sound beside a line, and leaves out one that can't be", () => {
+  expect([sceneOf(sounds), sceneOf({ ...lab, lines: [{ ...lab.lines[0]!, clip, clipMs: 30000 }] })?.lines[0]]).toEqual([sounds, { ...lab.lines[0], clip, clipMs: 30000 }]);
+  const bad: [object, object][] = [
+    ...["", clip.slice(1), clip + "0", clip.toUpperCase(), "https://example.org/a.ogg", "g".repeat(64), "a".repeat(5000), 7, null, {}, [clip]].map((v): [object, object] => [{ clip: v, clipMs: 900 }, {}]),
+    ...[0, -1, 1.5, 30001, "900", null].map((v): [object, object] => [{ clip, clipMs: v }, { clip }]), [{ clipMs: 900 }, {}],
+  ];
+  for (const [more, left] of bad) {
+    const v = { ...lab, lines: [{ ...lab.lines[0]!, ...more }, ...lab.lines.slice(1)] }, name = JSON.stringify(more).slice(0, 90);
+    expect(sceneOf(v), name).toEqual({ ...lab, lines: [{ ...lab.lines[0]!, ...left }, ...lab.lines.slice(1)] });
+    expect(sceneOf(v), name).toBe(sceneOf(v));
+    // The world opens and the scene plays.
+    expect([plays({ ...story, scenes: [v] }), plays(world({ ...story, scenes: [v] }).studio!)], name).toEqual([[1], [1]]);
+  }
+  expect(sceneOf({ ...lab, lines: [{ ...lab.lines[0]!, clip, sound: 1 }] as never })).toBeUndefined();
+});
+it("has room for twelve lines with a sound each, eleven of them as long as can be, and counts what the sounds take", () => {
+  const size = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+  const full = (lines: number, letters: number): Scene => ({ id: 999999, at: 999999, when: "near", lines: Array.from({ length: lines }, (_, i) => ({ id: 999900 + i, by: 999999, to: 999998, text: "a".repeat(letters), clip, clipMs: 30000 })) });
+  for (const s of [full(12, 108), full(11, 120)]) {
+    expect(size(s)).toBeLessThanOrEqual(3000);
+    expect(sceneOf(s)).toBe(s);
+    expect(size(difference(world().studio!, world({ ...story, scenes: [s] }).studio!))).toBeLessThan(editBytes);
+  }
+  expect(sceneOf(full(12, 120))).toBeUndefined();
+  const near = full(12, 108), one = (n: number) => ({ ...near.lines[0]!, text: "a".repeat(n) }), left = lettersLeft(near, one(108));
+  expect(left).toBeLessThan(12);
+  expect([left, left + 1].map((n) => fitsScene({ ...near, lines: [one(108 + n), ...near.lines.slice(1)] }))).toEqual([true, false]);
+});
 it("counts down before a scene is full, also in an alphabet that takes more room", () => {
   const line = (text: string): Line => ({ id: 50, by: SEVEN, text }), fill = (n: number, text: string): Scene => ({ ...lab, lines: Array.from({ length: n }, (_, i) => ({ id: i + 1, by: MARLOW, to: SEVEN, text })) });
   expect([lettersLeft(lab, line("")), lettersLeft(lab, line("a".repeat(100))), lettersLeft(lab, { ...lab.lines[0]!, text: "Too high." })]).toEqual([120, 20, 111]);
@@ -69,17 +99,17 @@ it("counts down before a scene is full, also in an alphabet that takes more room
   expect(sceneFull).toBe("This scene is full. Start a new one.");
 });
 it("opens it, keeps every line when something else is changed and undone, and opens the copy on the device", async () => {
-  const r = world(), { f } = await forge(JSON.parse(recipeText(r)));
+  const r = world({ ...story, scenes: [sounds] }), { f } = await forge(JSON.parse(recipeText(r)));
   await f.change({ ...f.blockout.state, fill: 33 });
   const kept = (await opening(new URL("https://forge.test/?resume=1"))).recipe;
-  expect([kept.format, kept.studio!.fill, ...said(kept)]).toEqual([54, 33, [lab], speakers]);
+  expect([kept.format, kept.studio!.fill, ...said(kept)]).toEqual([54, 33, [sounds], speakers]);
   await f.undo();
   expect(recipeText(f.recipe())).toBe(recipeText(r));
 });
 it.each([32000, 160000, 320000])("keeps it in a file, in a published world of %i mm to each side, and by the names of its pieces", async (side) => {
-  const r = world({ ...story, plants: [{ kind: "oak", x: 5000, z: 5000 }] as unknown as Studio["plants"] }, side);
+  const r = world({ ...story, scenes: [sounds], plants: [{ kind: "oak", x: 5000, z: 5000 }] as unknown as Studio["plants"] }, side);
   const info = { world: "a".repeat(24), name: "The lab", root: await stateRoot(r), date: 1, seed: 26, count: 0, parent: null, thumb: "b".repeat(192) };
-  expect(said((await fromFile(fileOf({ info, recipe: r }))).recipe)).toEqual([[lab], speakers]);
+  expect(said((await fromFile(fileOf({ info, recipe: r }))).recipe)).toEqual([[sounds], speakers]);
   const doc = { info, recipe: r } as unknown as Document, bodies = new Map<string, Uint8Array>();
   const pin = ({ body, ...p }: Pending) => { bodies.set(p.hash, body); return { ...p, url: "https://files.example.org/" + p.hash } as Pin; };
   const pages = (await split(doc, true)).map(pin), release = releaseOf(doc, [...pages, ...side > 160000 ? (await branches(pages)).map(pin) : []]);
@@ -115,6 +145,24 @@ function after(version: Partial<Studio>, ...pages: Partial<Studio>[][]) {
 }
 const scene = (lines: Line[], more: Partial<Scene> = {}) => ({ ...story, scenes: [{ ...lab, ...more, lines }] });
 const [a, b, c, d] = lab.lines as [Line, Line, Line, Line];
+it("a finished sound stays when others change the scene, on two devices and in one world together", () => {
+  const with1 = (more: object) => scene([{ ...a, ...more }, b, c, d]), sound = { clip, clipMs: 1500 }, first = (s: Studio) => (s.scenes![0] as Scene).lines[0];
+  for (const both of [[[with1(sound)], [with1({ to: undefined })]], [[with1({ to: undefined })], [with1(sound)]]] as Partial<Studio>[][][]) {
+    const got = after(story, ...(both.map((p) => p.map((s) => JSON.parse(JSON.stringify(s)))) as Partial<Studio>[][]));
+    expect(first(got)).toEqual({ id: a.id, by: a.by, text: a.text, ...sound });
+  }
+  const from = { ...story, scenes: [sounds] };
+  expect((after(from, [{ ...from, scenes: [{ ...sounds, when: "press" }] }], [{ ...from, scenes: [{ ...sounds, lines: sounds.lines.slice(0, 3) }] }]).scenes![0] as Scene)).toEqual({ ...sounds, when: "press", lines: sounds.lines.slice(0, 3) });
+  // Another sound, without a length: that of the one before goes with it.
+  const next = "f".repeat(64);
+  expect(first(after(with1(sound), [with1({ clip: next })], [scene([{ ...a, ...sound }, b, c, d], { when: "press" })]))).toEqual({ ...a, clip: next });
+  expect(first(after(with1(sound), [story], [with1({ ...sound, to: undefined })].map((s) => JSON.parse(JSON.stringify(s)))))).toEqual({ id: a.id, by: a.by, text: a.text });
+  // Somebody writes other words while somebody else puts the sound of the old ones there.
+  const other = with1({ text: "Too high." });
+  for (const [one, two] of [[other, with1(sound)], [with1(sound), other]] as const) expect(first(after(story, [one], [two]))).toEqual({ ...a, text: "Too high." });
+  const silent = world({ cast });
+  expect(applyEdit(silent, difference(silent.studio!, world(from).studio!))).toEqual(world(from));
+});
 const texts = (s: Studio) => (s.scenes as Scene[] | undefined)?.map((v) => v.lines.map((l) => l.text));
 it("two devices that write in one scene: every line of both stays, where it was put", () => {
   const mine: Line = { id: 5, by: SEVEN, text: "Mine." }, yours: Line = { id: 5, by: MARLOW, text: "Yours." };
