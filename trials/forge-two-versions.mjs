@@ -67,7 +67,7 @@ async function person(browser, device, account = true, more = () => {}) {
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1200);
       await me.wrist();
     },
-    wrist: (section = "forge") => ev((section) => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:" + section); }, section),
+    wrist: (section = "forge") => ev((section) => { window.__nswpTest.console.setOpen(true, "here"); window.__nswpTest.controls.signal("show:" + section); }, section),
     async light(...all) {
       for (const n of all) {
         await until(() => ev(() => window.__forge.theForge().ready));

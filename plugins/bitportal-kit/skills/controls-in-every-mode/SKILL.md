@@ -185,7 +185,7 @@ Use `check-in-every-mode` for how to reach each device. For play, check these:
 
 - **At a desk, both ways of moving.** Open Moving in the menu and choose the intense way. Each meaning with a key is heard (in a world made from an older template, only the casual column's: see above). Nothing is heard while writing or while the menu is open. The number keys still press the bar unless the place means `choose`.
 - **On a phone.** A desktop browser's phone view is not enough for presses: a real phone, on an https address. The Fire and Reload buttons show while something is held. The Jump button works. Everything the round needs can be done by tapping.
-- **In a headset.** `?xr=emulate` gives a pretend headset. A real one opens the same https address. The trigger uses what is held, A or X jumps, a hand turned palm up shows the arch on its forearm (the other hand presses it for the menu), B or Y do only what you give them, and the grip takes what you made grabbable.
+- **In a headset.** `?xr=emulate` gives a pretend headset. A real one opens the same https address. The trigger uses what is held, A or X jumps, a hand turned palm up shows the arch on its forearm (the other hand presses it for the menu), what you open yourself (`controls.signal("show:<tab>")`) is on the arm that is up or waits at the wrist, B or Y do only what you give them, and the grip takes what you made grabbable.
 - **In every way.** The place is still playable by walking about, and the visitor's own controls still come up.
 
 Tell the owner which ways of playing you tried, and which nobody has.
