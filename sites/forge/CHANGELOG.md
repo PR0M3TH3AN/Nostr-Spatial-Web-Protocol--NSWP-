@@ -8,6 +8,7 @@
 - **Rocks at a waterfall stand on the ground.** Where a river you draw falls into the sea, a lake or another river, no boulder hangs in front of the cliff any more. Rivers you already have keep their rocks where they are.
 - **Editing under water, you still walk on the bed.** The first time you stand in deep water while you edit, one line says so, and that **Explore** is for swimming. On a phone, the button slides into view.
 - **Building together, nothing is lost to an older page.** Water high up needs the newest Forge on every page. If somebody's page is older, the Forge says that everyone needs to reload first. What you drew waits, and goes in once they have reloaded or left. **Undo** takes it back. If you close the page first, it waits on this device and goes in when you open that world again.
+- **My Worlds opens again when you are signed in.** Since the version of this morning it could stop the whole page.
 - **Get around without a mouse.** Three buttons stand in the corner of the view: move, zoom and turn. Hold one and drag, and the view follows until you let go. Click one, and every drag in the view does it, until you click it again, press Escape or choose a tool. They are in the Studio too.
   - Two fingers sliding on a touchpad turn the view, and with Space held they move it. Spreading them still zooms, and beside the map it no longer enlarges the whole page. World Settings has a row to let them zoom instead.
   - A mouse works as it did.
