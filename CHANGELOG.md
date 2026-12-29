@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A bare hand's fingertips are lit** (`packages/sdk/src/input.ts`). In a headset a bare hand is drawn as its joints, the five fingertips in the world's accent. They came out as dark as the rest, since the kit asked each joint for its name and three.js keeps the names on the hand. Nothing to do for a world.
 - **The headset's menu has its words from its first frame** (`packages/sdk/src/console.ts`). Opened as a visitor goes into VR, as the Forge's is, it stood before them as a blank white card for up to 0.3 seconds.
 - **A livelier way of moving at a desk, for a world that asks for it** (`packages/sdk/src/brisk.ts`, docs/controls-kit.md "A brisk world"). `feel: () => "brisk"`
   walks and sprints quicker, jumps higher, crouches lower, climbs onto things by crouching in the air, walks slowly with Alt and looks closer with the right
