@@ -5,6 +5,7 @@ import { costOf, costWords } from "./effect-cost.js";
 import { starters, type Starter } from "./effect-starters.js";
 import type { Forge } from "./forge.js";
 import { bursts, site, type Burst } from "./fx-data.js";
+import { desktop } from "./panel-layout.js";
 import { ParticleStage, type Hole } from "./particle-stage.js";
 import type { Studio } from "./voxel/studio.js";
 
@@ -111,8 +112,8 @@ export class ParticleTool {
     fx.preview = undefined;
     fx.draft = { ...site(kind), ...named };
     this.kit.controls.add();
-    // What is placed is chosen, turned, copied and edited in the properties beside the world.
-    if (!f.inXR) f.openInspector?.(undefined, true);
+    // What is placed is chosen, turned, copied and edited in the properties beside the world. On a phone they would lie over it.
+    if (!f.inXR && f.openInspector && matchMedia(desktop).matches) f.openInspector(undefined, true);
     this.kit.controls.say(kind === "Paint" ? "Drag over the ground or a wall to paint " + editor.name + "." : "Tap where " + editor.name + " should be.");
   }
   /** True while the preview is what one sees, and the world rests. */

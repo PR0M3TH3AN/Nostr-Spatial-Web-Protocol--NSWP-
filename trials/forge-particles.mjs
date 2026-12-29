@@ -56,13 +56,13 @@ const browser = await chromium.launch({ channel: "chrome", headless: true, args:
 try {
   await part("desk", browser, { viewport: { width: 1504, height: 1003 } }, async ({ page, shot }) => {
     const panel = panelOf(page);
-    const start = (await effects(page)).root;
+    const { root: start, made: untouched } = await effects(page);
     // Its group of the left menu is folded in until it is pressed, and stays open then.
-    const inMenu = page.getByRole("button", { name: "Particles", exact: true }).first();
+    const inMenu = page.locator('aside[aria-label="Forge workspace"]').getByRole("button", { name: "Particles", exact: true });
     if (!(await inMenu.isVisible())) await page.getByRole("button", { name: /^Scene/ }).first().click();
     await shot("desk-0-menu");
     await inMenu.click();
-    check("desk: Particles in the left menu opens the panel", await panel.isVisible());
+    check("desk: Particles in the left menu opens the panel", await until(() => panel.isVisible()));
     check("desk: opening it changes nothing", (await effects(page)).root === start);
     await page.waitForTimeout(1500);
     await shot("desk-1-fire");
@@ -85,7 +85,7 @@ try {
     await page.keyboard.press("Control+z");
     check("desk: one Undo for the height", (await until(() => effects(page), (e) => e.made === blue.made)).made === blue.made);
     await page.keyboard.press("Control+z");
-    check("desk: one more for the color", (await until(() => effects(page), (e) => e.root === start && !e.kit)).root === start);
+    check("desk: one more for the color", (await until(() => effects(page), (e) => e.made === untouched)).made === untouched);
 
     // An effect from nothing.
     await panel.getByRole("button", { name: "New, empty effect" }).click();
