@@ -2,6 +2,7 @@ import type { UiAction, WorldSheet } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { treeTools } from "./tree-tools.js";
+import { desktop } from "./panel-layout.js";
 import { portraits } from "./plant-pictures.js";
 import { bursts } from "./fx-data.js";
 import { samples } from "./library-art.js";
