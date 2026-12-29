@@ -1675,6 +1675,9 @@ async function orbitTrial() {
     check("orbit: phase clock advances",(await sky()).phase !== orbit.phase,await sky());
     await h.shot("orbit-controls");
     await tool("Settings");
+    // Swimming is on in a world that says nothing: the first press turns it off, the second on again.
+    await edit("fg-access-swim");
+    check("orbit: one press turns swimming off, and the world keeps that",(await state()).motion?.swim === false,(await state()).motion);
     await edit("fg-access-swim");
     await edit("fg-access-buoyancy","ArrowLeft");
     await edit("fg-access-gravity","Home");
