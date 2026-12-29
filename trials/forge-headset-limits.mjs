@@ -146,6 +146,8 @@ async function shine(page) {
     throw Error("The flashlights never shone. " + JSON.stringify(now) + " " + [...new Set(faults.get(page))].slice(0, 3).join(" | ").replace(/\s+/g, " "));
   });
   await settled(page);
+  const failed = faults.get(page).find(t => /world frame:/.test(t));
+  if (failed) throw Error("With the flashlights on: " + failed);
 }
 async function judge(page, place, name, own = false) {
   if (process.env.LAMP) await shine(page);

@@ -26,8 +26,10 @@ function room(sunCasts = true) {
   const pass = () => {
     const s = sun.shadow as unknown as Views, e = s.getFrameExtents(), size = new T.Vector2(1024 * e.x, 1024 * e.y);
     sun.shadow.map ??= new T.WebGLRenderTarget(size.x, size.y);
+    // The number of views first, and only then where they are.
+    const views = s.getViewportCount();
     s.updateMatrices(sun, camera);
-    const casts = Array.from({ length: s.getViewportCount() }, (_, i) => { s.getFrustum(i); return [wall, hand, barrel].map(m => m.castShadow); });
+    const casts = Array.from({ length: views }, (_, i) => { expect(s.getViewport(i)).toBeInstanceOf(T.Vector4); s.getFrustum(i); return [wall, hand, barrel].map(m => m.castShadow); });
     sun.shadow.needsUpdate = false;
     return { size: size.toArray(), casts, map: sun.shadow.map as T.WebGLRenderTarget };
   };

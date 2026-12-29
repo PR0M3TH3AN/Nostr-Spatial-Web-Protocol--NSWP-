@@ -66,13 +66,16 @@ export class Flashlight {
     const extents = new T.Vector2(1, 1), port = new T.Vector4();
     const isTile = (i: number) => this.tileToo && i === (this.sunToo ? 1 : 0);
     s.getFrameExtents = () => extents.set(this.widened ? 1 + this.tile / s.mapSize.x : 1, 1);
-    s.getViewportCount = () => this.tileToo && this.sunToo ? 2 : was.count.call(s);
+    // Three asks for this before it asks for anything of a view, so what is drawn is settled here.
+    s.getViewportCount = () => {
+      this.sunToo = !this.tileToo || (s.needsUpdate && !!this.kept?.cast);
+      return this.tileToo && this.sunToo ? 2 : was.count.call(s);
+    };
     s.getCamera = i => isTile(i) ? this.eye : was.camera.call(s, i);
     s.getViewport = i => isTile(i) ? port.set(1, 0, this.tile / s.mapSize.x, this.tile / s.mapSize.y) : was.port.call(s, i);
     // Three asks for this last, right before it draws the view.
     s.getFrustum = (i = 0) => { if (isTile(i)) { this.bodies.lend(this.lamps); return this.cone; } return was.cone.call(s, i); };
     s.updateMatrices = (light, camera) => {
-      this.sunToo = !this.tileToo || (s.needsUpdate && !!this.kept?.cast);
       if (this.sunToo) was.aim.call(s, light, camera);
       const { map } = s;
       if (!map || !this.widened) return;

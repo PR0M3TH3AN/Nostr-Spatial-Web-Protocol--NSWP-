@@ -1,12 +1,12 @@
 // The flashlight on a held thing in the Forge: its shadows lie where they have to, and off it isn't there.
 //
-//   node trials/forge-flashlight.mjs <dist> <out> [desk|headset …]      after a build with --quest-tour; no server, no login, about a minute
+//   node trials/forge-flashlight.mjs <dist> <out> [desk|day|headset …]      after a build with --quest-tour; no server, no login, about a minute
 //
 // In the guard quarters a thin post stands between a held lamp and a wall. From where the lens is, where the post stands and how far
 // the wall is, this works out where the post's shadow has to be and looks there in the picture: dark, and lit on both sides of it. Then
 // the hand turns by 10 degrees and it looks again. In a headset both eyes have to see it at the same place of the wall. Also: taking the
 // thing changes nothing in the picture, no picture takes long at the first press, and every program fits a Quest 3S, with other
-// people's lamps on as well.
+// people's lamps on as well. By day, where the sun has a shadow of its own in the same picture, the light has to shine and the pictures go on.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright-core";
@@ -14,7 +14,7 @@ import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 import { LIMITS, watch } from "./program-limits.mjs";
 
 const [distArg = join(ROOT, "sites/forge/dist"), outArg = join(ROOT, ".shots/flashlight"), ...asked] = process.argv.slice(2);
-const dist = resolve(distArg), out = resolve(outArg), cases = asked.length ? asked : ["desk", "headset"], origin = "https://forge.bitblocks.network", headers = siteRules(dist);
+const dist = resolve(distArg), out = resolve(outArg), cases = asked.length ? asked : ["desk", "day", "headset"], origin = "https://forge.bitblocks.network", headers = siteRules(dist);
 mkdirSync(out, { recursive: true });
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
@@ -109,7 +109,9 @@ async function run(name, browser) {
     const body = file.endsWith("/app.js") ? readFileSync(file, "utf8").replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&") : readFileSync(file);
     return fulfill(route, { headers: headers(path), contentType: types[extname(file)] ?? "application/octet-stream", body });
   });
-  const page = await ctx.newPage(), shaders = [];
+  const page = await ctx.newPage(), shaders = [], faults = [];
+  // The kit goes on after a fault in a picture, and only says so.
+  page.on("console", (m) => { if (m.type() === "error" && /world frame:/.test(m.text())) faults.push(m.text().slice(0, 300)); });
   page.on("console", (m) => { if (m.type() === "error" && /shader|program|GL_INVALID/i.test(m.text())) shaders.push(m.text().slice(0, 300)); });
   const row = (id) => page.evaluate((id) => { const r = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((r) => r.id === id); return r && (typeof r.label === "function" ? r.label() : r.label); }, id);
   const hand = (what, ...a) => page.evaluate(([what, a]) => window.__hand[what](...a), [what, a]);
@@ -120,9 +122,24 @@ async function run(name, browser) {
     return points.map(([x, y]) => { const d = c.getImageData(Math.round(x * i.width) - 2, Math.round(y * i.height) - 2, 5, 5).data; let n = 0; for (let k = 0; k < d.length; k += 4) n += d[k] + d[k + 1] + d[k + 2]; return n / 75; });
   }, [picture, points]);
   try {
-    await page.goto(origin + "/?tour=guard", { waitUntil: "load" });
+    await page.goto(origin + (name === "day" ? "/?tour=daylight" : "/?tour=guard"), { waitUntil: "load" });
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 60_000 });
     if (headset) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 20_000 }); }
+    if (name === "day") {
+      await page.waitForFunction(() => !!window.__forge.theForge().camera, undefined, { timeout: 10_000 });
+      await page.evaluate(hands); await page.waitForTimeout(3000);
+      await page.evaluate(() => { const f = window.__forge.theForge(); f.frameBudget.hold(); window.__hand.hold(); const m = f.kit.lamps.lamps.find((l) => l.own).model, e = f.camera.matrixWorld; m.position.setFromMatrixPosition(e); m.quaternion.setFromRotationMatrix(e); m.translateX(.2).translateY(-.15); m.updateMatrixWorld(true); });
+      await page.waitForFunction(() => window.__hand.ready(), undefined, { timeout: 40_000 });
+      await shot("off"); await hand("on", true); await page.waitForTimeout(700);
+      const now = await page.evaluate(async () => { const f = window.__forge.theForge(), n = f.renderer.info.render.frame; await new Promise((done) => setTimeout(done, 1000)); return { drawn: f.renderer.info.render.frame - n, shines: f.torch.shines, sun: f.torch.sun.castShadow && f.torch.sun.shadow.intensity > 0, target: !!f.renderer.getRenderTarget() }; });
+      await shot("on");
+      check(now.shines && now.sun && !now.target && now.drawn > 5, `day: beside the sun's shadow the light shines and the pictures go on (${JSON.stringify(now)})`);
+      await hand("on", false); await page.waitForTimeout(300);
+      const same = await hand("frozen", 0).catch((e) => ({ differ: String(e.message).split("\n")[0], still: 0 }));
+      check(same.still > 0 || same.differ === 0, `day: with a lamp in hand, off, the picture is the same as without it (${same.differ} numbers differ; ${same.still} between two alike)`);
+      check(!faults.length, `day: no picture failed${faults.length ? ": " + faults[0] : ""}`);
+      return;
+    }
     // Nothing may move between two pictures but the light.
     for (const [id, still] of [["fg-evening-flicker", "Steady"], ["fg-evening-dust", "Off"]]) for (let i = 0; i < 6 && !(await row(id))?.endsWith(still); i++) { await page.evaluate((id) => window.__nswpTest.controls.run(id), id); await page.waitForTimeout(100); }
     await page.evaluate(() => { if (window.__xr) window.__xr.position.y = 1.5; window.__nswpTest.teleport(4.7, 6.4); window.__nswpTest.face(275, 0); });
@@ -164,9 +181,10 @@ async function run(name, browser) {
     await page.waitForTimeout(400); await shot("three-lamps");
     const list = await page.evaluate(() => window.__limits()), most = (k) => Math.max(0, ...list.map((r) => r[k])), over = list.filter((r) => r.over.length);
     check(!over.length, `${name}: ${list.length} programs fit a Quest 3S (most: ${most("f")} of 224, ${most("v")} of 256, ${most("t")} of 16 pictures)${over.slice(0, 4).map((r) => `\n       ${r.over.join(" ")} ${r.f} ${r.v} ${r.t} ${r.name} ${r.t > 16 ? r.pictures.join(" ") : r.most.slice(0, 6).map((x) => x.join(" ")).join(", ")}`).join("")}`);
+    check(!faults.length, `${name}: no picture failed${faults.length ? ": " + faults[0] : ""}`);
     check(!shaders.length, `${name}: no shader was turned down${shaders.length ? ": " + shaders[0] : ""}`);
-  } catch (e) { check(false, `${name}: ${String(e.message).split("\n")[0]}`); for (const s of shaders.slice(0, 2)) console.log("       " + s); }
-  await ctx.close();
+  } catch (e) { check(false, `${name}: ${String(e.message).split("\n")[0]}`); for (const s of [...faults, ...shaders].slice(0, 3)) console.log("       " + s); }
+  finally { await ctx.close(); }
 }
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 // One after the other: the times are of a page that has the computer to itself.
