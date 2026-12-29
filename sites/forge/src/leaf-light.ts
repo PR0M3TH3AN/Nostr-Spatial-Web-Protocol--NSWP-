@@ -2,7 +2,10 @@ import { forgeLighting } from "./light-lod.js";
 import { inWood } from "./wood-shade.js";
 
 /** How much of a leaf this is, by its colour: wood is more red than green. */
-const leafShare = "smoothstep(.02, .2, (diffuseColor.g - diffuseColor.r) / max(diffuseColor.g, .001))";
+export const leafOf = (colour: string) => `smoothstep(.02, .2, (${colour}.g - ${colour}.r) / max(${colour}.g, .001))`;
+const leafShare = leafOf("diffuseColor");
+/** How far a leaf looks to the sky, turned halfway up from where it does by its own direction. */
+export const turnedUp = (facing: string) => `sqrt( clamp( .5 + .5 * ${facing}, 0., 1. ) )`;
 /**
  * Sunlight that comes through a leaf. A leaf between the eye and the sun is brighter and yellower than one the sun is
  * behind us for. Wood lets nothing through, and it is told by its colour: more red than green. The sun's shadow has already
@@ -24,7 +27,7 @@ export const leafThrough = `
 export const leafSky = `{
 				HemisphereLight above = hemisphereLights[ i ];
 				float facing = dot( geometryNormal, above.direction );
-				facing = mix( facing, sqrt( saturate( .5 + .5 * facing ) ), ${leafShare} );
+				facing = mix( facing, ${turnedUp("facing")}, ${leafShare} );
 				irradiance += mix( above.groundColor, above.skyColor, .5 + .5 * facing );
 			}`;
 const ownSky = "irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );";

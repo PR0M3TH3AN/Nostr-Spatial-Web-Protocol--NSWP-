@@ -6,6 +6,7 @@ import {MirrorGround} from "../src/mirror-ground.js";
 import {BankCamera} from "../src/mirror-capture.js";
 import {Shade} from "../src/shade.js";
 import {Blockout,groundMaterial} from "../src/blockout.js";
+import {leafOf,leafSky,turnedUp} from "../src/leaf-light.js";
 
 it("gives the mirrored ground the shade of its wood and crowns, its bare earth and its hollows, and renews it when the crowns change",()=>{
   const g=new T.BufferGeometry();
@@ -72,4 +73,23 @@ it("gives two eyes a plant's own shade once for both, and leaves the scene's buf
   camera.dispose();
   expect(gone).toEqual(["forgeFade"]);
   expect(Object.keys(of.attributes)).toContain("position");
+});
+
+it("lights leaves in the water as softly as the leaves themselves, and nothing that is no plant",()=>{
+  const camera=new BankCamera(),inside=camera as unknown as {scene:T.Scene;materials:Map<string,T.ShaderMaterial>;include(o:T.Mesh,kind:string,model:T.Group):void};
+  const plant=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial(),1);
+  plant.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array([1,1,6]),3));plant.computeBoundingSphere();
+  const model=new T.Group();
+  for(const kind of ["solid","leaf"])inside.include(plant,kind,model);
+  inside.include(new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial()),"solid",model);
+  const all=[...inside.materials.values()],only=(s:string)=>[...s.matchAll(/#ifdef PLANT([^]*?)#endif/g)].map(m=>m[1]).join("");
+  expect(all.map(m=>!!m.defines?.PLANT)).toEqual([true,true,false]);
+  // The very arithmetic of the scene's leaves, and only where a plant is drawn.
+  expect(leafSky).toContain(turnedUp("facing"));expect(leafSky).toContain(leafOf("diffuseColor"));
+  for(const m of all){
+    expect(only(m.vertexShader)).toContain(turnedUp("facing"));expect(only(m.fragmentShader)).toContain(leafOf("own"));
+    expect(m.vertexShader.split("softer").length).toBe(only(m.vertexShader).split("softer").length);
+    expect(m.fragmentShader.split("softer").length).toBe(only(m.fragmentShader).split("softer").length);
+  }
+  camera.dispose();
 });

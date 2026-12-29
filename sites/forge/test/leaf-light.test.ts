@@ -21,8 +21,8 @@ it("turns leaves halfway up to the sky, and neither wood nor grass", () => {
   expect(ShaderChunk.lights_pars_begin).toContain("0.5 * dotNL + 0.5"); expect(ShaderChunk.lights_pars_begin).toContain("mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight )");
   // The shader's own line, worked out here: a leaf is turned by half of its angle to the sky.
   const line = /facing = (mix\(.*\));/.exec(leafSky)![1].replace(/smoothstep\(.*\.001\)\)/, "leaf").replace("sqrt", "Math.sqrt");
-  const facing = new Function("facing", "leaf", "mix", "saturate", `return ${line}`) as (...a: unknown[]) => number;
-  const turned = (angle: number, leaf: number) => Math.acos(facing(Math.cos(angle), leaf, (a: number, b: number, t: number) => a + (b - a) * t, (v: number) => Math.min(1, Math.max(0, v))));
+  const facing = new Function("facing", "leaf", "mix", "clamp", `return ${line}`) as (...a: unknown[]) => number;
+  const turned = (angle: number, leaf: number) => Math.acos(facing(Math.cos(angle), leaf, (a: number, b: number, t: number) => a + (b - a) * t, (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))));
   for (const angle of [0, 0.4, 1.2, 2, 3, Math.PI]) {
     expect(turned(angle, 1)).toBeCloseTo(angle / 2, 5);
     expect(turned(angle, 0)).toBeCloseTo(angle, 5);

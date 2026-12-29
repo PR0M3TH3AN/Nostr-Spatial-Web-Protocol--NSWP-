@@ -4,6 +4,7 @@ import {cardPars,cardVertex} from "./plant-card-draw.js";
 import {MirrorGround} from "./mirror-ground.js";
 import {mirrorAirGLSL,mirrorAirVertex} from "./sky-horizon.js";
 import {woodVertex} from "./wood-shade.js";
+import {leafOf,turnedUp} from "./leaf-light.js";
 
 export type Disc={x:number;z:number;radius:number};
 export type Bank=Disc&{y:number;surface?:Disc&{id:number;river:boolean;reach?:Disc[]}};
@@ -97,6 +98,7 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
       ${land?"attribute vec4 wear; varying vec3 site; varying vec2 worn;":""}
       #ifdef PLANT
       attribute vec3 forgeFade;
+      varying vec3 dyed,softer; // its own color, and what a leaf gets on top (leaf-light.ts)
       #endif
       varying vec3 radiance;
       varying vec2 vMapUv;
@@ -128,11 +130,17 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
         #endif
         dark=clamp(dark,0.,1.);
         float crown=${land?"wear.w*crownPower":"0."};
-        radiance=ink*(mix(under,over,.5+.5*dot(n,skyward))*((1.-.72*dark)*(1.-.959*crown)*(1.-.15*crown))+
+        float facing=dot(n,skyward),open=(1.-.72*dark)*(1.-.959*crown)*(1.-.15*crown);
+        radiance=ink*(mix(under,over,.5+.5*facing)*open+
           day*((1.-.82*dark)*(1.-crown)*max(0.,dot(n,toward))));
         vec3 place=(modelMatrix*q).xyz;
         height=place.y;
-        radiance*=1.-.4*rainDamp.z*(1.-smoothstep(12.,15.5,distance(place.xz,rainDamp.xy)));
+        float damp=1.-.4*rainDamp.z*(1.-smoothstep(12.,15.5,distance(place.xz,rainDamp.xy)));
+        radiance*=damp;
+        #ifdef PLANT
+        dyed=ink;
+        softer=ink*(over-under)*(.5*(${turnedUp("facing")}-facing)*open*damp);
+        #endif
         forgeWay(place,${stereo?"pairEye[eyeIndex]":"cameraPosition"});
         ${stereo?`
         // Each adjacent pair of instances is one object, seen from
@@ -145,6 +153,9 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
     fragmentShader:`
       varying float height;
       varying vec3 radiance;
+      #ifdef PLANT
+      varying vec3 dyed,softer;
+      #endif
       varying vec2 vMapUv;
       uniform sampler2D picture;
       uniform float clipLevel;
@@ -154,7 +165,12 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
       void main(){
         if(height<clipLevel${stereo?"||insideEye<0.":""})discard;
         vec3 c=radiance;
-        ${map?"vec4 tex=texture2D(picture,vMapUv); if(tex.a<.4)discard; c*=tex.rgb;":""}
+        ${map?"vec4 tex=texture2D(picture,vMapUv); if(tex.a<.4)discard;":""}
+        #ifdef PLANT
+        vec3 own=dyed${map?"*tex.rgb":""};
+        c+=softer*${leafOf("own")};
+        #endif
+        ${map?"c*=tex.rgb;":""}
         ${land?"c*=groundInk();":""}
         c=forgeMirrorAir(c);
         // A nearly horizontal strip of soil on the far side of a wave
