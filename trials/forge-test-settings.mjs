@@ -12,6 +12,7 @@ mkdirSync(out, { recursive: true });
 setTimeout(() => { console.error("forge-test-settings: over 5 minutes"); process.exit(2); }, 300000).unref();
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 let bad = 0, sends = 0;
+const told = [];
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok ? "" : JSON.stringify(got) ?? ""); if (!ok) bad++; };
 try {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, serviceWorkers: "block" });
@@ -20,7 +21,8 @@ try {
   await ctx.addInitScript(() => { if (window === top && !localStorage.length) for (const [k, v] of [["forge.lowPolyTrees", "1"], ["forge.middlePlants", "0"], ["forge.buttonNames", "always"], ["forge.waterReflectionsVR", "1"], ["forge:share-told", "1"]]) localStorage.setItem(k, v); });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await serveForge(ctx, resolve(distArg));
-  ctx.on("request", (r) => { if (new URL(r.url()).hostname.startsWith("collect.")) sends++; });
+  // What the page would send. It is turned away here: no trial reaches the real collector.
+  ctx.on("request", (r) => { if (new URL(r.url()).hostname.startsWith("collect.") && r.method() === "POST") { sends++; try { told.push(r.postDataJSON()); } catch { told.push(null); } } });
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   page.on("dialog", (d) => void d.accept().catch(() => {}));
@@ -58,12 +60,18 @@ try {
   await page.waitForTimeout(300);
   check("theirs again after a stop", same(await now(), theirs), await now());
 
+  // Only results of the Forge's own public maps, measured in Play, are sent: this small one stands in for one of them.
+  await ev(() => { history.replaceState(null, "", "/"); window.__forge.theForge().openSample("bellwater640"); });
+  await press("fg-explore");
+  check("Play", await until(() => ev(() => window.__forge.theForge().playing && !window.__forge.theForge().switching), 15000));
+  await page.waitForTimeout(2000); await switchAll();
   await press(test);
   check("it comes to its end by itself", await until(async () => !!(await row(test + "-verdict")), 90000), [await row(test + "-result"), await now()]);
   console.log("    ", await row(test + "-verdict"), "|", await row(test + "-result"), "|", await row(test + "-local"));
   check("its result says what the water showed", /reflections in water: sky only/i.test(await ev(() => JSON.stringify(window.__nswpTest.controls.view()))), await row(test + "-result"));
   check("theirs again after its end", same(await now(), theirs), await now());
-  check("nothing was sent, and it says so", sends === 0 && /aren't sent at the moment|Only/.test((await row(test + "-local")) ?? ""), [sends, await row(test + "-local")]);
+  await page.waitForTimeout(1500);
+  check("one result is on its way, and says the test's own settings were on", sends >= 1 && told.every((b) => b?.v === 4 && b.settings === "set"), [sends, told.map((b) => b && [b.v, b.settings]), await row(test + "-local")]);
 
   await press(test);
   await page.waitForTimeout(1500);

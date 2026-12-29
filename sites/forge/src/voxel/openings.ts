@@ -28,7 +28,7 @@ export function widestDoor(b:Block,wall:Host){
   return Math.min(6000,Math.max(free-500,Math.min(standardDoor.width,free)));
 }
 export const doorFits=(b:Block,wall:Host)=>b.doorWidth===undefined||b.doorWidth<=widestDoor(b,wall);
-export const wideDoor=(most:number)=>Error(most<1000?"doorWidth needs a longer wall: it takes at least 1000 mm.":"doorWidth can be 1000 to "+most+" mm on this wall.");
+export const wideDoor=(most:number)=>new OpeningError("This wall is too short for the entrance. Make the wall longer.",most<1000?"doorWidth needs a longer wall: it takes at least 1000 mm.":"doorWidth can be 1000 to "+most+" mm on this wall.");
 
 /** Reads the entrance's own size (world format 22). The standard one is left out, so it is written as it always was. */
 export function readEntrance(b:Block):Doorway{
@@ -37,7 +37,9 @@ export function readEntrance(b:Block):Doorway{
   if(b.type!=="room")throw Error("doorWidth and doorHeight need a room.");
   const tallest=(b.loft?.rise??b.h)-250;
   if(w!==undefined&&(!Number.isSafeInteger(w)||w<1000||w>6000))throw Error("doorWidth can be 1000 to 6000 mm.");
-  if(h!==undefined&&(!Number.isSafeInteger(h)||h<2100||h>tallest))throw Error("doorHeight can be 2100 to "+tallest+" mm here. 25 cm stay under the wall's top.");
+  if(h!==undefined&&(!Number.isSafeInteger(h)||h<2100||h>tallest))
+    throw new OpeningError(h>tallest?"This wall is too low for the entrance. Make the wall higher.":"The entrance needs at least 2.1 m of headroom.",
+      "doorHeight can be 2100 to "+tallest+" mm here. 25 cm stay under the wall's top.");
   // A traced wall is measured with its trace.
   if(!b.sketch&&!doorFits(b,front(b)))throw wideDoor(widestDoor(b,front(b)));
   return {...(w!==undefined&&w!==standardDoor.width?{doorWidth:w}:{}),...(h!==undefined&&h!==standardDoor.height?{doorHeight:h}:{})};
@@ -55,6 +57,12 @@ export function readGone(b:Block):Host[]|undefined{
   if(b.openings?.some(o=>out.includes(o.wall)))throw Error("A wall that is gone has no openings.");
   return out;
 }
+
+/** Its message is for the person at the wall and names what they see. `exact` is for agents: they know a wall by its name and an opening by its number. */
+export class OpeningError extends Error{
+  constructor(message:string,readonly exact:string){super(message);}
+}
+export const exactWords=(e:unknown)=>e instanceof OpeningError?e.exact:e instanceof Error?e.message:String(e);
 
 export function readOpenings(b:Block){
   const list=b.openings;
@@ -78,14 +86,16 @@ export function readOpenings(b:Block){
 export function fitted(b:Block,wall:Host,length:number,margin:number,linked=false){
   const list=b.openings?.filter(o=>o.wall===wall);
   if(!list?.length)return;
-  if(linked)throw Error("Reset the fitted openings before connecting this wall.");
+  if(linked)throw new OpeningError("Rooms joined at this wall share one doorway. Remove its other doors and windows first, or choose another wall.",
+    "Reset the fitted openings before connecting this wall.");
   const name=typeof wall==="number"?wall+1:wall,own=entrance(b),middle="the middle "+own.width/1000+" m of its wall";
   const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill})),given=[...cuts];
   if(wall===front(b)){
     // A short traced wall holds its entrance without the frame at both ends, and then nothing beside it.
     // So below, the entrance always fits by itself: what fails first there is in the list, or has one of the list before it.
     if(length/2-own.width/2<margin || length/2+own.width/2>length-margin)
-      throw Error("The entrance on wall "+name+" keeps "+middle+", and that leaves no room for an opening beside it.");
+      throw new OpeningError("The entrance leaves no room beside it on this wall. Choose another wall.",
+        "The entrance on wall "+name+" keeps "+middle+", and that leaves no room for an opening beside it.");
     cuts.push({center:length/2,width:own.width,sill:0,head:own.height,door:true});
   }
   cuts.sort((a,c)=>a.center-c.center);
@@ -94,7 +104,12 @@ export function fitted(b:Block,wall:Host,length:number,margin:number,linked=fals
     if(c.center-c.width/2<left || c.center+c.width/2>length-margin) {
       // By its place in the room's own list, so that it can be found there. The entrance isn't in it.
       const last=i?cuts[i-1]:undefined,door=[c,last].some(k=>k && !given.includes(k)),it=given.includes(c)||!last?c:last;
-      throw Error("Opening "+(b.openings!.indexOf(list[given.indexOf(it)])+1)+" on wall "+name+(door && c.center-c.width/2<left ?
+      const beside=c.center-c.width/2<left?last:undefined,noun=(k:typeof c)=>k.door?"doorway":"window",one=noun(it);
+      const plain=beside && door ? "This "+one+" is too close to the entrance. Leave 45 cm between them, or choose another wall."
+        : beside ? (noun(c)===noun(beside) ? "These two "+one+"s are" : "This doorway and the window beside it are")+" too close together. Leave 45 cm between them."
+        : c.width>length-2*margin ? "This wall is too short for this "+one+". Choose a longer wall or make the "+one+" narrower."
+        : "This "+one+" is too close to the corner of the room. Move it toward the middle of the wall.";
+      throw new OpeningError(plain,"Opening "+(b.openings!.indexOf(list[given.indexOf(it)])+1)+" on wall "+name+(door && c.center-c.width/2<left ?
         " is too close to the entrance, which keeps "+middle+" and 45 cm beside it." : " needs more room between frames or corners."));
     }
     left=c.center+c.width/2+450;

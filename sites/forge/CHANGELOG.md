@@ -4,8 +4,25 @@
 
 - **Still water shows the trees and the shore around it.** Ponds, lakes, rivers and the sea reflect what stands there, in its own light and as deep in the haze, and it moves with you. **Reflections in water** in the settings switches between "Trees and shore" and "Sky only", for this device alone: nothing in a world changes. A computer and a phone open with trees and shore, and a phone that is too slow for them goes back to the sky by itself. A headset opens with the sky only until we have timed it on a real Quest, and one press switches it on.
 - **Water moves where you wade, and rain draws rings on it.** Rings run out from your legs, from a hand you dip in, from other people and from things that fall in. They bend the trees in the water and turn back at a bank or a wall. In rain, small rings open all over ponds, lakes and rivers, but not under a roof. In sunshine, a soft net of light moves over the bed of clear, shallow water. You see all of it with "Sky only", too, and nothing in a world changes.
+- **The sky lights the ground from above, on hills as well.** On ground more than about a meter high, the light of the sky used to come from below: meadows and paths were too dark there, and the undersides of trees and rocks too bright. Now it comes from straight above everywhere, on foot, at the table and in a headset. Rooms at ground level look as they did, and nothing in your worlds is changed.
+- Leaves and needles take the light of the sky more softly, so a tree's crown no longer breaks up into dark and bright streaks.
+- **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
+- **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.
+- **The sculpting test and "Watch a house go up" say how the picture was drawn.** As the speed tests do: how wide and high for each eye, and how its edges were smoothed. So a result is compared only with others drawn the same way.
+- **Studio puts you back where you stood.** Open it on foot, and you are back in the same spot, looking the same way, whichever way you leave it. What you had selected or in hand is still there.
+- **Notes stay above what stands at the lower edge.** They no longer lie on the line about your account.
+- **Plainer words where a door or window doesn't fit.** The Forge says what is in the way and what to do: "This doorway is too close to the corner of the room. Move it toward the middle of the wall." A building agent still gets the wall and the number.
+- **A room never stands black while its light is on the way.** On a slow or busy device, the light that fills a room could come too late and was then left out for the whole visit. Now it comes on whenever it is ready, and one that gets lost is asked for again. Until then the room has plain light.
+- **Test this map sends its results again.** With them, and with those of the other speed tests, sculpting and the guard room, goes one word: whether every setting was as the test wants it. A bulb that you have burn steadily stays that way in a test, and the word then says so. The line beside the tests says so, and the same **Share test results** switch turns it off.
 - **In a headset, the menu stays on your arm.** What the Forge opens while no arm is up waits at your wrist, and a line says so. Entering VR, the menu has its words from the first picture and is never a blank white card.
-- **A particle editor, still switched off.** The Forge now opens, draws and keeps worlds with effects of their own (world format 48). The large panel to make them comes with a later release: the effect plays on the left, and everything it is made of stands on the right. Older worlds and their fires look and save as they did.
+- **Make your own particle effects.** Press **Particles**. The effect plays on the left, or at the top on a phone, and everything it is made of stands beside it: its look, colors, size, how much there is of it, how it moves, its light and its sound.
+  - Start from Fire, Candle, Snow, Rain or another ready-made one, or from an empty one. A ready-made effect stays as it was: your first change makes a copy that is yours.
+  - An effect can have up to six layers, such as flames, embers and smoke. A meter says how heavy it is for a headset.
+  - Place it with a press, or paint a patch of it. **Edit** on a placed one opens it again. In a headset the same settings are at your wrist.
+  - Your effects are saved in the world you made them in, and an agent that builds with you can make them, too. Older worlds and their fires look and save as they did.
+  - When two of you change effects or colors at the same moment, both changes stay.
+  - When you build with others, everybody's page has to know such effects. If one doesn't, the Forge says so, keeps yours and puts it in once they have reloaded.
+- **On a phone, notes no longer lie over buttons.** With a large panel open they stand above its buttons, one at a time. The one about a world that is only in this browser waits until you have closed the panel.
 - **Particles is always in sight.** It stands at the foot of the tools, above Settings, also when the Scene group is folded.
 - **Moving on foot at a desk is quicker and does more.** You walk faster, and **Shift** sprints. **Alt** walks slowly. Jumps are higher, and you can jump while you build, too.
   - **Ctrl** or **C** crouches, low enough for a passage a meter high, and you stay down until there is room to stand. **C** is the safe one: Ctrl with W closes the tab unless you are in full screen. The Forge says so once, the first time you crouch with Ctrl.
@@ -27,6 +44,7 @@
 - **Editing under water, you still walk on the bed.** The first time you stand in deep water while you edit, one line says so, and that **Explore** is for swimming. On a phone, the button slides into view.
 - **Building together, nothing is lost to an older page.** Water high up needs the newest Forge on every page. If somebody's page is older, the Forge says that everyone needs to reload first. What you drew waits, and goes in once they have reloaded or left. **Undo** takes it back. If you close the page first, it waits on this device and goes in when you open that world again.
 - **My Worlds opens again when you are signed in.** Since the version of this morning it could stop the whole page.
+- **The line of help below the picture reads as a line.** With something chosen, or a plant with a long name, its words no longer stand in a narrow column. Where the window is narrow, they get a line of their own.
 - **The bar at the top fits a narrow window.** Where there isn't room for every word, the least needed ones give way to their picture, one after the other, and come back as the window gets wider. The bar no longer scrolls, and the world's name and a button that saves it keep their place. Where a list does have to scroll, its scroll bar is thin and dark.
 - **After VR the picture fills the window as it is now**, also if the window changed its size while you had the headset on.
 - **Get around without a mouse.** Three buttons stand in the corner of the view: move, zoom and turn. Hold one and drag, and the view follows until you let go. Click one, and every drag in the view does it, until you click it again, press Escape or choose a tool. They are in the Studio too.
@@ -96,7 +114,11 @@
   - Changes are gathered and go in a few larger steps, never more than six in ten minutes. Everything stays on this device until your account gives it back whole.
   - Once you have built something, one line asks: "Let it save by itself?" **Not now** is kept for that world, and **Save** stays.
   - The line beside the world's name says **All saved** only when nothing waits. Otherwise it says up to when it is saved, or what is needed to go on.
-  - What two devices built meanwhile is put together, and **Undo** takes that back. In a headset the newer strokes wait until you ask for them.
+  - What two devices built meanwhile is put together, and **Undo** takes that back.
+  - What the other device shaped or built shows in the open world by itself, a little in each picture. Your own **Undo** still takes back only what you did.
+  - In a headset, ground never changes under your feet or within their reach while you stand there. Only that spot waits. It shows once you stand somewhere else, or at a press on **Show it**, and then the picture goes dark for a moment and you stand on top.
+  - While you try a world, the game you are in goes on when the other device changes the ground. Crates there come up with it.
+  - A mountain stays for as long as something stands high up on it, and the Forge says so when you press **Undo**.
   - **Name this version** gives a version a name in your files.
 - **Plainer words for where a world is.** What only this device has is **Kept on this device**, since a browser may clear its storage. **Version history** is called **Earlier versions**. Two versions of one world say which device each is from, and the day.
 - **Building without an account:** the Forge says once more on your next visit, and for each world, that only this browser has it. It does on a phone, too.

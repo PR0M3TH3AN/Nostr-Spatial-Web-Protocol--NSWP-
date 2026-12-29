@@ -1,8 +1,11 @@
+import {buildEnabled} from "./build-mode.js";
+import {drawInBuild} from "./build-tools.js";
+import {buildArmActions} from "./build-arm.js";
 import { armWorkspace, type ArmTool } from "./arm-workspace.js";
 import { previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
-import { railGroups, topGroups } from "./workspace.js";
+import { railGroups, toolLabels, topGroups } from "./workspace.js";
 import type { UiAction } from "nswp-sdk/ui";
-import { chosen } from "./delete-chosen.js";
+import { onlyFace, chosen } from "./delete-chosen.js";
 import { illustrated, priority } from "./wrist-art.js";
 import { particlePages } from "./particle-tool.js";
 import type { Forge } from "./forge.js";
@@ -139,6 +142,7 @@ export class Wrist {
         return;
       }
       if(name==="Heightmap" && f.elevation?.open && this.page?.key==="heightmap")return;
+      if (name === "Room" && drawInBuild(f, "room")) return;
       f.closeStudio();
       f.particles?.close();
       if (name === "World") return this.home();
@@ -190,15 +194,16 @@ export class Wrist {
     const keys:ArmTool[] = [...topGroups,...railGroups].flatMap(([,keys]) => [...keys]);
     const actions: UiAction[] = keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
       id:"arm-"+name.toLowerCase(), section:"forge",
-      label:name,
+      label:toolLabels[name]??name,
       // Delete takes only a press on the button itself, every other tool one just beside it too.
       careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
         (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
-        (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo && !this.groundUndo?.(false)) || (name==="Redo" && !f.canRedo),
+        (name==="Delete" && !chosen(f) && !onlyFace(f)) || (name==="Undo" && !f.canUndo && !this.groundUndo?.(false)) || (name==="Redo" && !f.canRedo),
       act:()=>select(name),
     }));
     const unavailable = () => !f.inXR || f.playing || this.focused || large();
+    if(buildEnabled)actions.push(...buildArmActions(f,select,invoke,unavailable));
     for (const mode of Object.keys(previewModes) as PreviewMode[]) actions.push({
       id:"arm-preview-"+mode, section:"forge", label:previewModes[mode],
       hidden:()=>!this.previewOpen || unavailable(),
@@ -487,7 +492,7 @@ export class Wrist {
         act: (value, file) => {
           if (this.f.inXR) {
             if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|ground-(back|change|add|pick-)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-(nav-|back|custom|change|family-|shape-|mix-|section-|result-|wood-|group-|library-|page-|filter-|catalog|result-|groves)|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
-            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-day-air-")&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-fitting-")&&!a.id.startsWith("fg-room-wall-")&&!a.id.startsWith("fg-skin-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-ground-")&&!a.id.startsWith("fg-studio-surface-"))) {
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-day-air-")&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-fitting-")&&!a.id.startsWith("fg-decal-card-")&&!a.id.startsWith("fg-room-card-")&&!a.id.startsWith("fg-room-wall-")&&!a.id.startsWith("fg-skin-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-ground-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();
             }

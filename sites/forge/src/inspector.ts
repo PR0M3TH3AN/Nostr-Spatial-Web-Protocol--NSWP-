@@ -1,5 +1,7 @@
+import { buildEnabled, drawsPieces } from "./build-mode.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import { panelLayout } from "./panel-layout.js";
+import { notesAbove } from "./full-panel.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
 import { studioPanel, studioGroups, studioButton, studioStyle, studioJump } from "./studio-panel.js";
 import { buildPanel, buildStyle } from "./build-panel.js";
@@ -118,6 +120,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   const jump = studioJump(main,close);
   root.append(style, header, main, footer);
   document.body.append(host);
+  notesAbove(host, "top");
   // Reserve only the room occupied by live feedback. Keep messages readable
   // without covering the last row of plants or the material controls.
   const messages=document.querySelector("nswp-hud")?.shadowRoot?.querySelector(".says");
@@ -175,7 +178,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     f.commentsBack = false;
     restoreSky();
     if(f.elevation.open)f.elevation.close();
-    f.closeStudio();
+    // With Build its own panel comes back, so that goes last.
+    const studio=buildEnabled&&f.panel==="studio";
+    if(!studio)f.closeStudio();
     f.materialsOpen=false;
     stopVoice();
     host.hidden = true;
@@ -183,6 +188,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     document.querySelector("nswp-hud")?.removeAttribute("data-forge-building");
     f.pen.reviews.cancelSend();
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
+    if(studio)f.closeStudio();
   }
   close.onclick = dismiss;
   const text = (s: string) => {
@@ -671,7 +677,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   addEventListener(
     "keydown",
     (e) => {
-      if (host.hidden || e.code !== "Escape" || e.defaultPrevented) return;
+      if (host.hidden || e.code !== "Escape" || e.defaultPrevented || drawsPieces(f) && !fields.busy()) return;
       if (fields.busy()) {
         e.stopPropagation();
         e.preventDefault();

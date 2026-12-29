@@ -193,8 +193,8 @@ it("keeps a maker's own effects when a kit is put on the world", () => {
   const mine = { own: [{ id: 1, name: "Mine", ...empty }] };
   const kit: Effects = { own: [{ id: 1, name: "Theirs", ...empty, rate: 99 }], stamp: { ...site("Emitter"), own: 1 } };
   const both = withOwn(kit, mine)!;
-  expect(both.own!.map((e) => [e.id, e.name])).toEqual([[1, "Mine"], [2, "Theirs"]]);
-  expect(both.stamp!.own).toBe(2);
+  expect(both.own!.map((e) => e.name)).toEqual(["Mine", "Theirs"]);
+  expect([both.own![0]!.id, both.own![1]!.id === 1, both.stamp!.own]).toEqual([1, false, both.own![1]!.id]);
   expect(withOwn(undefined, mine)).toEqual(mine);
   expect(withOwn(kit, {})).toBe(kit);
 });

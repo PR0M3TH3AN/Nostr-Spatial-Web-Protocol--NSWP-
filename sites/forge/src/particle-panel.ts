@@ -4,6 +4,7 @@ import { fromTrack, parts, spoken, toTrack, typed, type Control } from "./effect
 import { titleLength, maxLayers } from "./effect-fields.js";
 import { styleOf, type FullEffect, type FullLayer } from "./effect-style.js";
 import type { Forge } from "./forge.js";
+import { notesAbove } from "./full-panel.js";
 import { backdrops, type Backdrop } from "./particle-stage.js";
 import type { Choice, ParticleTool } from "./particle-tool.js";
 
@@ -169,6 +170,7 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
   behind.onchange = () => { tool.view.backdrop = behind.value as Backdrop; };
   bar.append(pause, again, wind, behind);
   view.append(bar);
+  notesAbove(view, "bottom");
   const fingers = new Map<number, { x: number; y: number }>();
   const span = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   view.onpointerdown = (e) => {

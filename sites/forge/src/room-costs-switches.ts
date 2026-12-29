@@ -7,7 +7,7 @@ import { closeNone, type CloseSetup, type CloseStop } from "./close-room-stop.js
 import type { Setup } from "./room-atmosphere.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { type Away, type Part } from "./room-costs-plan.js";
-import type { RoomOpening } from "./room-opening.js";
+import type { RoomOpening, Taken } from "./room-opening.js";
 import { drawnLight, type LampLight } from "./room-shadow-test.js";
 import { TerrainMesh } from "./visibility.js";
 
@@ -21,6 +21,7 @@ export interface CostRoom {
   /** Whether all of it could be made here, and what is measured in one word. */ whole(): boolean; choices(): string;
   lamps(): LampLight;
   /** Which parts stand otherwise than in the room as it opens, each once. Missing where a stop can't tell. */ changed?(): Part[];
+  /** Whether everything a row can change is as the test wants it. Missing where a stop can't tell. */ settings?(): Taken;
   /** On: the room as it opens, which is what all of the above speaks of, and nobody changes it by its rows. Off: as the visitor had it. */ lend(on: boolean): void;
 }
 
@@ -56,7 +57,7 @@ export class GuardCosts implements CostRoom {
   private furniture = new Set<string>();
   /** The run on its way began without the wall damage, or without the walls' own detail. */
   private without = false;
-  constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop, private readonly opening: Pick<RoomOpening, "lend" | "stands">) {}
+  constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop, private readonly opening: Pick<RoomOpening, "lend" | "stands" | "word">) {}
   /** The wall damage belongs here and couldn't be made: without it the walls are another picture. */
   private get lost() { const { room, comes } = this.close; return comes.damage !== "off" && !!room?.why && !room.damage; }
   /** The same for the fine grain, the holes and their shade. */
@@ -65,6 +66,7 @@ export class GuardCosts implements CostRoom {
   whole() { return !this.lost && !this.bare; }
   /** A run always begins with the room as it opens. What is left is what this device couldn't make. */
   changed(): Part[] { return [...(this.bare ? (["grain", "joints", "relief"] as const) : []), ...(this.lost ? (["damage"] as const) : [])]; }
+  settings() { return this.opening.word; }
   lamps() { return drawnLight(this.forge.blockout.coatings.shade.rooms); }
   lend(on: boolean) {
     this.opening.lend(on);

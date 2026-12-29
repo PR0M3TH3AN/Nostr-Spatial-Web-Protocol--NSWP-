@@ -1,6 +1,7 @@
 import {mirrorPage} from "./mirror-light.js";
 import { touchpadRow } from "./touchpad.js";
 import { desktop } from "./panel-layout.js";
+import {buildEnabled,buildMode} from "./build-mode.js";
 import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
@@ -158,6 +159,12 @@ void startWorld({
         if (ctx instanceof AudioContext && ctx.state === "suspended") void ctx.resume().catch(() => {});
       };
       ray.addEventListener("selectstart", activate);
+      if(buildEnabled)ray.addEventListener("selectstart",()=>{
+        if(!forge?.inXR)return;
+        const s=buildMode(forge);
+        s.pressed=s.hot&&!s.menu&&!!kit.editorRayBlocked?.(i);
+        if(s.pressed){s.menu=true;s.update();}
+      });
       ray.addEventListener("select", activate);
       ray.addEventListener("connected", (e) => {
         hands[i] = (e as unknown as { data: XRInputSource }).data;
