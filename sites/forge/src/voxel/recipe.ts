@@ -6,6 +6,7 @@
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
+import { farScenery, FORMAT_WAITING } from "../far-switch.js";
 import { isIdentity, readCurve, readRegions } from "./elevation-curve.js";
 import { readErosion } from "./erosion-layer.js";
 import { regions } from "./regions.js";
@@ -69,10 +70,12 @@ export { SCHEMA } from "./strokes.js";
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
 // of them holds something this editor doesn't know. New features go on from 47, so that saying 46 never hides one of them.
-export const FORMAT = 46;
-const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > FORMAT;
+const current = 46;
+export const FORMAT = farScenery ? FORMAT_WAITING : current;
+const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > current && format !== FORMAT;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (farScenery && studio?.backdrop?.fit) return FORMAT_WAITING;
   if(edits?.some(coarse))return 46;
   if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
   if(studio?.models?.some(needsStudio35))return 35;

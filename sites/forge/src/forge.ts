@@ -106,6 +106,8 @@ import type { Focus as Palette } from "./workspace.js";
 import { GroundBaker } from "./ground-bake.js";
 import { stalePages, volumePages } from "./bake-plan.js";
 import { difference } from "./collaboration.js";
+import { farScenery } from "./far-switch.js";
+import { FarScenery } from "./far-scenery.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
 import { looseProp } from "./fx-data.js";
@@ -224,6 +226,7 @@ export class Forge {
     this.kit.controls.add();
   }
   private syncHandles(){
+    if (this.far?.sync(this,!this.inXR && !!this.kit.editorCovered?.())) return;
     const b=this.blockout,grips=this.gripTool;
     if(b.grips!==grips&&!b.drawing){b.grips=grips;b.highlight();}
     if(this.gizmo||grips)this.handles.grip=grips;
@@ -413,6 +416,7 @@ export class Forge {
   roomLight(on?:boolean|null,reflections=false){
     return this.blockout.coatings.shade.rooms.preview(this.blockout,on,reflections);
   }
+  readonly far = farScenery ? new FarScenery() : undefined;
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
   showSigns = false;
   showScale = true;
@@ -4297,6 +4301,7 @@ export class Forge {
   }
 
   setMode(mode: Mode, tool: Tool | null = null, comments = false, oneRock = false) {
+    this.far?.close();
     this.blockout.penFace.cancel();
     this.blockout.fitOpening=undefined;
     if(this.covers)this.covers.selected=undefined;

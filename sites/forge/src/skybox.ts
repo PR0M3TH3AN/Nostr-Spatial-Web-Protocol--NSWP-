@@ -1,3 +1,6 @@
+import { farScenery } from "./far-switch.js";
+import { fitShader } from "./far-render.js";
+import type { Backdrop } from "./voxel/studio.js";
 import * as THREE from "three";
 import type { Recipe } from "./voxel/recipe.js";
 import type { sceneryMesh } from "./scenery.js";
@@ -7,6 +10,8 @@ export class Skybox {
   private readonly anchor = new THREE.Vector3();
   private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
   readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
+  private fitted = false;
+  private readonly turn = new THREE.Vector2();
   private key = "";
   private worker?: Worker;
   private readonly lift = { value: 0 };
@@ -19,10 +24,12 @@ export class Skybox {
     this.mesh.raycast = () => {};
     this.mesh.visible = false;
     parent.add(this.mesh);
+    this.material.customProgramCacheKey = () => this.fitted ? "forge-backdrop-fit" : "forge-backdrop";
     this.material.onBeforeCompile = (shader) => {
       shader.uniforms.skyOrigin = { value: this.anchor };
       shader.uniforms.originHeight = this.lift;
       shader.uniforms.haze = this.sky;
+      if (farScenery && this.fitted) return fitShader(shader, this.turn);
       shader.vertexShader =
         "varying vec2 horizon; uniform vec3 skyOrigin; uniform float originHeight;\n" +
         shader.vertexShader.replace(
@@ -52,19 +59,42 @@ export class Skybox {
   get triangles() {
     return (this.mesh.geometry.index?.count ?? 0) / 3;
   }
+  private hiddenForTest = false;
+  holdTest() {
+    const geometry = this.mesh.geometry;
+    return {
+      ready: Promise.resolve(),
+      same: () => geometry === this.mesh.geometry && this.triangles > 0,
+      show: (on: boolean) => { this.hiddenForTest = !on; },
+      release: () => { this.hiddenForTest = false; },
+    };
+  }
+  show(overview: boolean) {
+    this.mesh.visible = !this.hiddenForTest && (farScenery || !overview) && this.triangles > 0;
+  }
+  // Dragging never hashes, clones, or meshes the source.
+  place(r: Recipe, v: Backdrop) {
+    const fit = farScenery && !!v.fit;
+    if (fit !== this.fitted) {
+      this.fitted = fit;
+      this.material.needsUpdate = true;
+      // A fitted snapshot can lie wholly beyond the normal far plane.
+      this.mesh.frustumCulled = !fit;
+    }
+    const scale = v.scale * (fit ? r.boundsMm[3] / 32000 : 1);
+    this.lift.value = v.y / 1000;
+    this.anchor.set(v.x / 1000, v.z / 1000, v.scale);
+    this.mesh.scale.setScalar(scale);
+    this.mesh.rotation.y = (v.yaw * Math.PI) / 180;
+    if (fit) this.turn.set(Math.cos(this.mesh.rotation.y), Math.sin(this.mesh.rotation.y));
+    this.mesh.position.set(v.x, v.y, v.z).multiplyScalar(-scale / 1000).applyQuaternion(this.mesh.quaternion);
+    this.mesh.position.y += r.terrain.baseMm / 1000;
+  }
   apply(r: Recipe, horizon?:THREE.Color) {
     const v = r.studio?.backdrop;
     if (v) {
-      this.lift.value = v.y / 1000;
       this.sky.value = horizon ?? new THREE.Color(r.studio!.sky);
-      this.anchor.set(v.x / 1000, v.z / 1000, v.scale);
-      this.mesh.scale.setScalar(v.scale);
-      this.mesh.rotation.y = (v.yaw * Math.PI) / 180;
-      this.mesh.position
-        .set(v.x, v.y, v.z)
-        .multiplyScalar(-v.scale / 1000)
-        .applyQuaternion(this.mesh.quaternion);
-      this.mesh.position.y += r.terrain.baseMm / 1000;
+      this.place(r,v);
     }
     const key = v ? JSON.stringify(v.source) : "";
     if (this.key === key) return;

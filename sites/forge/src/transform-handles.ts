@@ -15,6 +15,8 @@ export type Subject={
   axes:string;
   step:number;
   angle:number;
+  /** Scenery uses a screen-facing height grip and the yaw ring together. */
+  heightDot?:boolean;
   commit:(op:Operation,value:number)=>void;
   preview?:(op:Operation,value:number)=>void;
   restore?:()=>void;
@@ -70,6 +72,7 @@ function makeHandles(){
 
 export class TransformHandles {
   readonly root=new T.Group();
+  private dot?:T.BufferAttribute | T.InterleavedBufferAttribute;
   private art?:ReturnType<typeof makeHandles>;
   private reading?:T.Sprite;
   private label?:CanvasRenderingContext2D;
@@ -115,6 +118,7 @@ export class TransformHandles {
   private get grips(){
     const s=this.subject;
     if(!s)return "";
+    if (s.heightDot) return s.axes;
     const tool=this.usable;
     return tool?gripsFor(s.axes,tool):s.axes;
   }
@@ -179,13 +183,16 @@ export class TransformHandles {
     // Separate coincident projections and keep the scale cube in a free quadrant.
     const placed=this.placed,grips=this.grips;
     placed.length=0;
+    // Reserve the height dot first. At a quarter turn an axis can point straight up.
+    if(subject.heightDot)placed.push(this.directions.y.copy(this.up));
     for(const op of spokes){
-      if(!allows(grips,op))continue;
+      if(!allows(grips,op) || (op==="y" && subject.heightDot))continue;
       const dir=this.directions[op];
       if(op==="size")dir.copy(this.right).add(this.up).normalize();
       for(let j=0;j<12&&placed.some(p=>p.dot(dir)>.77);j++)dir.applyAxisAngle(this.normal,Math.PI/6);
       placed.push(dir);
     }
+    if(subject.heightDot)this.dot ??= new T.SphereGeometry(.145,6,4).toNonIndexed().attributes.position;
     const {mesh,base,spans}=this.art;
     const pos=mesh.geometry.attributes.position;
     for(const [op,[from,end]] of spans){
@@ -194,6 +201,10 @@ export class TransformHandles {
       for(let i=from;i<end;i++){
         const a=this.a.fromBufferAttribute(base,i);
         if(!enabled)a.setScalar(0);
+        else if(op==="y" && subject.heightDot){
+          if(i-from<this.dot!.count)a.fromBufferAttribute(this.dot!,i-from).addScaledVector(this.up,.78);
+          else a.setScalar(0);
+        }
         else if(op==="turn")a.setScalar(0).addScaledVector(this.right,base.getX(i)).addScaledVector(this.up,base.getY(i)).addScaledVector(this.normal,base.getZ(i));
         else if(op==="size")a.addScaledVector(this.directions.size,.84);
         else a.applyQuaternion(this.q);
@@ -228,7 +239,8 @@ export class TransformHandles {
       for(const op of this.art!.spans.keys()){
         if(op==="turn"||!allows(grips,op))continue;
         const dir=this.directions[op];
-        const d=p.distanceToSquared(this.a.copy(dir).multiplyScalar(op==="size"?.84:T.MathUtils.clamp(p.dot(dir),.39,.95)));
+        const reach=op==="size" ? .84 : op==="y" && target.heightDot ? .78 : T.MathUtils.clamp(p.dot(dir),.39,.95);
+        const d=p.distanceToSquared(this.a.copy(dir).multiplyScalar(reach));
         if(d<best){best=d;hit=op;}
       }
     }
@@ -239,7 +251,7 @@ export class TransformHandles {
       this.value=neutral(hit);this.sweep=0;
       this.start.copy(this.at);
       this.previous=this.bearing();
-      this.guide!.visible=true;
+      this.guide!.visible=!target.heightDot;
       this.preview();
     }
     return true;

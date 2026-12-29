@@ -103,7 +103,7 @@ if (!preview && process.argv.includes("--with-runner")) {
 } else writeFileSync(join(out, "forge-runner.json"), "null\n");
 const layers = process.argv.includes("--layers");
 const common = {
-  define: { __forgeLayers: JSON.stringify(layers) },
+  define: { __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers) },
   bundle: true,
   format: "esm",
   target: "es2022",

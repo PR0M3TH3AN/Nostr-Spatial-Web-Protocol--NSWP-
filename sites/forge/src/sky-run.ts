@@ -29,7 +29,7 @@ class Samples {
   }
 }
 
-export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>void){
+export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>void,scenery=false){
   const c=kit.controls;
   const recipe=f.recipe(), xr=f.inXR, play=f.playing, mode=f.previewMode.mode, light=f.previewMode.lighting;
   const baked=f.bakedGround, plants=f.blockout.planting;
@@ -37,20 +37,22 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
   const manager=kit.editorXR?.(), session=manager?.getSession();
   const rate=()=>xr?validHz(session?.frameRate):null;
   const a=f.blockout.atmosphere;
-  if(!a.weatherAir && !a.reading().clouds && !a.skyEffectOn("front") && !a.skyEffectOn("valley")){
+  if(!scenery && !a.weatherAir && !a.reading().clouds && !a.skyEffectOn("front") && !a.skyEffectOn("valley")){
     c.say("Choose cloud cover, mist or a storm first.");
     return;
   }
   const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail());
-  const sky=a.holdSkyTest(), gpu=f.testClock.gpu;
-  const label=[sky.weather && "One air",sky.shade && "Cloud shadows",sky.banks && "Banks",sky.towers && "Towers",
-    sky.mist && "Mist",sky.storm && "Storm overhead"].filter(Boolean).join(" + ");
+  const effects=scenery ? undefined : a.holdSkyTest();
+  const sky=effects ?? f.skybox.holdTest(), gpu=f.testClock.gpu;
+  const name=scenery?"Far scenery":"Sky";
+  const label=effects ? [effects.weather && "One air",effects.shade && "Cloud shadows",effects.banks && "Banks",effects.towers && "Towers",
+    effects.mist && "Mist",effects.storm && "Storm overhead"].filter(Boolean).join(" + ") : name;
   const samples=[new Samples(),new Samples()];
   let phase=0, first:number|undefined, start:number|undefined, prev=0, hz:number|null|undefined, waiting=true;
   let waitFrom:number|undefined;
   const asked=session?ask72(session):undefined;
   let over=false;
-  const cancel=()=>finish("Sky test interrupted");
+  const cancel=()=>finish(name+" test interrupted");
   function finish(message:string, result:string[]=[]){
     if(over)return;
     over=true;
@@ -76,7 +78,7 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
   sky.show(order[0]);
   void Promise.all([sky.ready,asked]).then(()=>{waiting=false;},cancel);
   f.sceneFrame=(now,calls,triangles,work)=>{
-    if(!f.blockout.state.atmosphere || f.blockout.state.atmosphere.space || f.recipe()!==recipe || f.transitioning || f.busyDrawing || !f.group.visible ||
+    if((!scenery && (!f.blockout.state.atmosphere || f.blockout.state.atmosphere.space)) || f.recipe()!==recipe || f.transitioning || f.busyDrawing || !f.group.visible ||
         f.view.active!==overview || f.bakedGround!==baked || simple!==plants.lowPoly || middle!==plants.middleLOD ||
         f.benchmarkFrame || f.inXR!==xr || f.playing!==play || f.blockout.water.submerged ||
         f.previewMode.mode!==mode || f.previewMode.lighting!==light || !sky.same() ||
@@ -104,9 +106,9 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
       if(now-start<duration)return;
       row.end(gpu.take());
       if(++phase===order.length){
-        finish("Sky test complete",[
+        finish(name+" test complete",[
           label+" · "+(xr?"VR":"Desk")+(hz?" · "+hz+" Hz":""),
-          samples[1].line("Sky on"),samples[0].line("Sky off"),
+          samples[1].line(name+" on"),samples[0].line(name+" off"),
         ]);
         return;
       }

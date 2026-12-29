@@ -1111,6 +1111,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   skyEffectControls(f).forEach(add);
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
+  if (f.far) f.far.controls(f,add,()=>c.add());
+  else {
   const absent = () => !b.state.backdrop;
   add({ id: "fg-sky-help", kind: "line", hidden: () => !absent(), label: "3D skybox · Pick a save in My Worlds", act() {} });
   // The same values as the buttons these replace: even scales from 4× to 12×, turns in 15° steps.
@@ -1130,6 +1132,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({ id: "fg-sky-clear", icon: "close", hidden: absent, label: "Remove skybox",
     act: () => change(s => { delete s.backdrop; }) });
+  }
   function lamp(k: "power" | "range" | "color", name: string, values: number[], fmt: (n: number) => string) {
     add({
       id: "fg-light-" + k,

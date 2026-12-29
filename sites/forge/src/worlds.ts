@@ -642,6 +642,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     active = open;
     if (doc) inHand.set(doc.info.root, doc);
     accountSession = Symbol();
+    f.far?.close();
     f.hide(false);
     f.pen.reviews.restore(signer);
     c.say("Your drawing is back. It still isn't saved anywhere.");
@@ -3072,20 +3073,36 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       (doc) => { if (!row.event) lost.delete(row.root); return doc; },
       (e) => { if (owner === who && e instanceof Lost) lost.add(row.root); throw e; });
   };
-  function skybox() {
-    const row = selected!;
+  if (f.far) f.far.shelf = {
+    rows: () => {
+      const seen = new Set<string>();
+      return living(rows,marks).filter(r => !seen.has(r.world) && seen.add(r.world));
+    },
+    name: row => labels.name(row), image, use: skybox,
+  };
+  function skybox(row = selected!) {
+    const owner = who, session = accountSession, root = f.root;
     return run("Preparing scenery…", async () => {
-      const owner = who,
-        root = f.root;
+      if (f.far) {
+        check(owner,session);
+        if (!living(rows,marks).includes(row) || root !== f.root || f.playing) throw Error("World changed. Choose it again.");
+        if (f.team?.active || f.stream) throw Error("Use a full copy outside co-op to change scenery.");
+      }
       if (!f.ready) throw Error("Finish the current edit first.");
       const { recipe } = await retrieve(row);
-      check(owner);
+      check(owner,session);
+      if (f.far && (f.playing || f.stream || f.team?.active || !living(rows,marks).includes(row))) throw Error("World changed. Choose it again.");
       if (!f.ready || f.root !== root) throw Error("Landscape changed. Try again.");
       await f.change({ ...f.blockout.state, backdrop: asBackdrop(recipe) });
       if (!f.blockout.state.backdrop || root === f.root) return;
       reset();
       f.panel = "lighting";
-      say("Skybox added · Adjust in Lighting. Visible at ground level.");
+      if (f.far) {
+        f.setMode("off");
+        if (f.inXR) { f.wrist.open("sky"); c.signal("show:forge"); }
+        else { f.closeWorlds?.(); f.openInspector?.("Sky"); }
+        say("Far scenery added. Adjust it under Sky.");
+      } else say("Skybox added · Adjust in Lighting. Visible at ground level.");
     });
   }
   function open(copy = false) {
@@ -4123,7 +4140,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       return load(() => retrieve(row), true, true);
     },
   });
-  add({ id: "fg-skybox", icon: "look", label: "Use as 3D skybox", hidden: closed, act: skybox });
+  add({ id: "fg-skybox", icon: "look", label: f.far ? "Use as far scenery" : "Use as 3D skybox", hidden: closed, act: () => skybox() });
   add({
     id: "fg-copy",
     icon: "repeat",
@@ -4794,6 +4811,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (f.pen.enabled) f.setMode("off");
     if (!previous && next) handOver();
     accountSession = Symbol();
+    f.far?.close();
     clearTimeout(nextTry);
     care?.stop();
     hands?.stop();

@@ -1,3 +1,4 @@
+import { farScenery } from "./far-switch.js";
 import { storeEnabled } from "./store-switch.js";
 // Desktop and XR use this order. World and Studio are one switch: people work in a level or in a model, not in both.
 export const topGroups = [
@@ -24,8 +25,9 @@ export const clockStops = [
   [0, "#253457"], [.21, "#926485"], [.26, "#ffaf70"], [.37, "#78bbec"],
   [.63, "#78bbec"], [.74, "#ffaf70"], [.79, "#926485"], [1, "#253457"],
 ] as const;
-export const skyGroups = ["Sun & time", "Stars & planets", "Weather & fog", "Clouds", "Wind", "Sky mode"];
+export const skyGroups = ["Sun & time", "Stars & planets", "Weather & fog", "Clouds", ...(farScenery ? ["Far scenery"] : []), "Wind", "Sky mode"];
 export function skyGroup(id: string) {
+  if (farScenery && id.startsWith("fg-far-")) return "Far scenery";
   if (id.startsWith("fg-day-orbit-")) return "Stars & planets";
   if (/^fg-day-(weather-|front-info|amount|fog|sound|signal)/.test(id)) return "Weather & fog";
   if (/^fg-day-(clouds|scale|stretch|pattern|speed|haze)$/.test(id)) return "Clouds";
@@ -36,7 +38,7 @@ export function skyGroup(id: string) {
 export const palettes: Record<Focus, RegExp> = {
   Heightmap: /^fg-elevation-/,
   Settings: /^fg-access-/,
-  Sky: /^fg-(day-|tune-(fill|sun|azimuth|elevation)$|sky$)/,
+  Sky: farScenery ? /^fg-(far-|day-|tune-(fill|sun|azimuth|elevation)$|sky$)/ : /^fg-(day-|tune-(fill|sun|azimuth|elevation)$|sky$)/,
   Water: /^fg-(wave-|water-|sea$|land-(pond|river|drain)$|range-land|width-)/,
   Paint: /^fg-(road-|paint-mat|region-|outcrop-.+|land-(road|unroad|grass|soil|rock|outcrop|sand|mineral|restore|region)$|range-land|width-|accent|softness)/,
   Nature: /^fg-wind/,
