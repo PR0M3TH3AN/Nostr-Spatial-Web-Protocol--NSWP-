@@ -5164,7 +5164,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   const closeDoors = () => { tourOpen = false; };
   // The Library's way to what can only be looked at so far: the same list of doors, opened from there.
-  if (hasDevWorld()) f.visitLibraryExamples = () => { tourOpen = true; c.add(); if (f.inXR) kit.editMenu?.("my-worlds"); else f.openWorlds?.(); };
+  if (hasDevWorld()) f.visitLibraryExamples = () => {
+    tourOpen = true;
+    c.add();
+    // On the arm the menu has to be turned to that page as well, or the tools stay in front of it.
+    if (f.inXR) { kit.editMenu?.("my-worlds"); c.signal("show:my-worlds"); }
+    else f.openWorlds?.();
+  };
   // The Forge's own door leads here.
   const throughDoor = (door: DevDoor) => door.to.path === "/?tour=return" ? closeDoors() : depart(door.name, () => goThrough(kit, door, f.inXR));
   for (const action of actions) {
