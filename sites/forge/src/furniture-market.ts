@@ -20,7 +20,7 @@ function signpost() {
       });
       for(const dy of [-72,72]) box("Spike","Iron",5,0,y+dy,127,35,35,18);
       for(const t of sides) {
-        beam(stock,"Pointer","Walnut",[s*557,y+t*83,129],[s*654,y,129],16,31);
+        beam(stock,"Pointer","Walnut",[s*557,y+t*83,129+t],[s*654,y,129+t],16,31);
         box("Strap","Iron",0,s*150,y+t*98,124,25,78,10);
       }
       // A roof over a door and a tankard are legible without text.
@@ -88,7 +88,7 @@ function stall() {
       box("Bearer","Walnut",0,0,1840,s*438,2052,93,65);
       box("Counter rail","Walnut",0,0,796,s*418,2206,144,48);
       beam(stock,"Rafter","Oak",[s*1011,2417,-620],[s*1011,2089,0],63,61);
-      beam(stock,"Rafter","Oak",[s*1011,2091,-12],[s*1011,1959,577],63,61);
+      beam(stock,"Rafter","Oak",[s*1011,2091,-12],[s*1011,1959,577],61,61);
     }
     group();
     box("Roller","Walnut",0,0,1975,577,2468,59,49);
@@ -110,7 +110,7 @@ function stall() {
       box("Tray","Walnut",0,x,947,56,863,88,600);
       for(const t of sides) {
         box("Crate side","Oak",0,x+t*418,1010,56,32,112,602);
-        box("Crate end","Oak",0,x,1010,56+t*279,824,112,39);
+        box("Crate end","Oak",0,x,1010,56+t*279,824,110,39);
       }
       const red=s===1, count=red?4:3, w=red?180:222;
       for(let i=0;i<count;i++) for(const z of [-64,161]){
