@@ -23,6 +23,12 @@
    "sha256": "77554163eca0a6603631f5ab2d1c6c367bf07dc192797c247ae32d3bd61002b4"
   }
  },
+ "cabin-cuts": {
+  "sha256": "330485225e77736227660a82b042ec4c2ad0e39feaa6cbf19d97a5f4b817aef5",
+  "soft": {
+   "sha256": "502d136976cdb097d9226c521ac73afcacd0ece633022775edfc3abb3ab0cdc3"
+  }
+ },
  "camp": {
   "sha256": "88ea644adac09445fdf1fcccb9f9cae9f4f6d23b5f2789740a99d965235e68d8",
   "soft": {
