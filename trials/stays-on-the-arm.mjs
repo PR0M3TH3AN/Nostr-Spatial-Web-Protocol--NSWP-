@@ -5,10 +5,11 @@
 //   C. The right hand's trigger held on the You tab while the left arm moves 4 cm: the tab stays where it was, within a
 //      millimetre; let go, the tab is pressed, and the menu goes on to the arm.
 //   D. Put away with the arm still up and opened again: on that arm at once, and no line is said.
-//   E. Neither hand nor controller there for a while: it opens in front of the eyes, as before.
+//   E. The controller that wears it gone, the other still there: it is put away, and doesn't go up into the air.
+//   F. Neither hand nor controller there for a while: it opens in front of the eyes, as before.
 // What is real: this checkout's build of the Gallery under its own content rules, its kit, a real Chrome. Made up: the
 // headset and its controllers (iwer). Sealed: nothing but this machine's own address resolves.
-// Pictures go to SHOTS (stays-on-the-arm-*.png). LABEL=before names those of an older build, whose checks A and C fail.
+// Pictures go to SHOTS (stays-on-the-arm-*.png). LABEL=before names those of an older build, whose checks A, C and E fail.
 //
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/stays-on-the-arm.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -194,6 +195,15 @@ try {
   check("D. opened with the arm up: on that arm at once, and no line", d.open && d.mount === "wrist" && d.section === "travel" && ![...said].some((s) => s.includes("on your wrist")), { d, said: [...said] });
 
   // ---- E
+  await v.ev(() => {
+    window.__xr.controllers.left.connected = false;
+  });
+  await v.until(async () => !(await v.menu()).open, 4000);
+  const lost = await v.menu();
+  await v.shot("e-arm-lost");
+  check("E. the arm that wears it no longer there: put away, nothing in the air", !lost.open, lost);
+
+  // ---- F
   await v.ev(() => window.__nswpTest.console.setOpen(false));
   await v.ev(() => {
     window.__xr.controllers.left.connected = false;
@@ -202,9 +212,9 @@ try {
   await v.page.waitForTimeout(5000);
   await v.ev(() => window.__nswpTest.controls.signal("show:travel"));
   await v.page.waitForTimeout(800);
-  const e = await v.menu();
-  await v.shot("e-no-hands");
-  check("E. no hand and no controller: in front of the eyes, as before", e.open && e.mount === "floating" && e.section === "travel", e);
+  const f = await v.menu();
+  await v.shot("f-no-hands");
+  check("F. no hand and no controller: in front of the eyes, as before", f.open && f.mount === "floating" && f.section === "travel", f);
   check("no page errors", errors.length === 0, errors);
   await v.ctx.close();
 } catch (e) {

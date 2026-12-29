@@ -813,7 +813,12 @@ export function createConsole(
         setOpen(!!pinned, pinned ? "floating" : "wrist");
       }
       const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : undefined;
-      if (arm && !armGrip) {
+      // The arm that wears the menu lost for a moment (the other hand over it, a controller put down): the menu keeps its
+      // place, and goes as an arm that went down does (`ARM_UP.hideAfter`), never up into the air. While a window of the
+      // browser's has the hands ("visible-blurred"), it waits in front, as before.
+      const session = opts.renderer.xr.getSession();
+      const armLost = !!arm && !armGrip && open && placed && mount === "wrist" && !pinned && !sm.writing && (session?.visibilityState ?? "visible") === "visible";
+      if (arm && !armGrip && !armLost) {
         if (pinned && !sm.writing) setOpen(true, "floating");
         armKeeper.drop();
         arm = "";
@@ -882,6 +887,8 @@ export function createConsole(
         }
         placed = true;
         group.scale.setScalar(ARM_MENU.scale);
+      } else if (armLost) {
+        // Where it was.
       } else if (!open && armGrip) {
         // Put away on the arm: the group is where the arch is, and the arch is placed from it.
         armGrip.getWorldPosition(hand);

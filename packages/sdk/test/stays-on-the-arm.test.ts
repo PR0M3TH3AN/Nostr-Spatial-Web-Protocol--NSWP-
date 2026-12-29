@@ -26,7 +26,7 @@ afterEach(() => {
 
 const DT = 0.05;
 const act = () => {};
-function room(own: object = {}, hands = true) {
+function room({ session = { inputSources: [] }, ...own }: { session?: object; [more: string]: unknown } = {}, hands = true) {
   const scene = new THREE.Scene();
   const rig = new THREE.Group();
   const camera = new THREE.PerspectiveCamera();
@@ -34,7 +34,7 @@ function room(own: object = {}, hands = true) {
   const grips = [new THREE.Group(), new THREE.Group()] as const;
   rig.add(camera, ...grips);
   scene.add(rig);
-  const renderer = { xr: { isPresenting: true, getControllerGrip: (i: number) => grips[i], getSession: () => ({ inputSources: [] }) } } as unknown as THREE.WebGLRenderer;
+  const renderer = { xr: { isPresenting: true, getControllerGrip: (i: number) => grips[i], getSession: () => session } } as unknown as THREE.WebGLRenderer;
   const controls = createControls({ title: "The Gallery" });
   controls.addSection({ id: "play", label: "Play", icon: "bag" });
   controls.addSection({ id: "later", label: "Later", icon: "bag" });
@@ -236,5 +236,52 @@ describe("under a held trigger the menu on the arm stands still", () => {
       r.frames(0.4);
       expect(r.at().distanceTo(from), hand).toBeGreaterThan(0.02);
     }
+  });
+});
+
+describe("the arm that wears the menu is lost", () => {
+  const worn = (own: { session?: object } = {}) => {
+    const r = room(own);
+    r.up();
+    r.frames(0.5);
+    r.controls.signal("show:play");
+    r.frames(1);
+    return { ...r, at: () => r.con.group.position.toArray() };
+  };
+
+  it("for a moment, as under the other hand: the menu keeps its place, and goes on", () => {
+    const r = worn();
+    const before = r.at();
+    r.left.visible = false;
+    r.frames(0.3);
+    expect(r.now()).toMatchObject({ open: true, mount: "wrist" });
+    expect(r.at()).toEqual(before);
+    r.left.visible = true;
+    r.frames(1);
+    expect(r.now()).toMatchObject({ open: true, mount: "wrist", section: "play" });
+    r.at().forEach((n, i) => expect(n).toBeCloseTo(before[i]!, 3));
+  });
+
+  it("for longer: it is put away, at no time up in the air, with the other hand there or not", () => {
+    for (const other of [true, false]) {
+      const r = worn();
+      const before = r.at();
+      r.left.visible = false;
+      r.right.visible = other;
+      for (let i = 0; i < 20; i++) {
+        r.frames();
+        if (r.now().open) expect(r.at()).toEqual(before);
+      }
+      expect(r.now()).toMatchObject({ open: false, waits: "" });
+    }
+  });
+
+  it("under a window of the browser's, which has the hands: it stays open, as before", () => {
+    const session = { inputSources: [], visibilityState: "visible" };
+    const r = worn({ session });
+    session.visibilityState = "visible-blurred";
+    r.left.visible = r.right.visible = false;
+    r.frames(2);
+    expect(r.now()).toMatchObject({ open: true, section: "play" });
   });
 });

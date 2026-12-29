@@ -260,7 +260,8 @@
 - **Why it differed:** in BitPortal's own rooms BitAgents is drawn in the kit's menu, on the arm. In other worlds, in BitBrowser, it is a window of the
   browser's over the world, which a world can't place. And the kit's menu itself opened 45 cm ahead when something opened it with no wrist up.
 - **The kit's part** (`ON_THE_WRIST`, `console.ts`): what opens with no wrist up waits at the wrist with the line "It's on your wrist."; with one up it is on
-  that arm at once; under a held trigger the menu stands still, a second at the most. Trial: `trials/stays-on-the-arm.mjs`. Quest check 175.
+  that arm at once; under a held trigger the menu stands still, a second at the most; on an arm the
+  headset loses it keeps its place half a second and is then put away (it used to go up in front of the eyes). Trial: `trials/stays-on-the-arm.mjs`. Quest check 175.
 - **Still in front of the eyes, on purpose:** without any hand or controller; the first-time note about moving, which the owner asked to float up
   (2026-12-11); a field being written in, which goes home to the arm afterwards; "Menu on your arm: off"; and a world with its own HUD that calls the menu.
 - **Later:** BitBrowser's window on the forearm (BitBrowser's part); "Leave it here", a button beside Close; the same standing still in an engine's world,
