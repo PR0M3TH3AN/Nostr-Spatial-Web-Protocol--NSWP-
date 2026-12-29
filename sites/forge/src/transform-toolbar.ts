@@ -28,8 +28,9 @@ export const transformStyle = (wide: string) => `
       .grips button{width:auto;min-width:0;height:36px;min-height:36px;padding:0 9px 0 7px}
       .grips button svg{width:19px;height:19px}
       /* The hint in the middle ends before them. */
-      :host([data-grips]) output{max-width:calc(100vw - 760px)}
-    }`;
+      :host([data-grips]) output{max-width:max(218px,calc(100vw - 760px))}
+    }
+    @media ${wide} and (max-width:1240px){:host([data-grips]) output strong{border:0;padding:0}}`;
 
 /** Move, scale, rotate, just left of the axes. It is there only while something is chosen. */
 export function transformToolbar(f: Forge) {

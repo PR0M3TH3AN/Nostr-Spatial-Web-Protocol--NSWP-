@@ -2,9 +2,11 @@
 
 ## Next
 
+- **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
 - **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.
+- **The sculpting test and "Watch a house go up" say how the picture was drawn.** As the speed tests do: how wide and high for each eye, and how its edges were smoothed. So a result is compared only with others drawn the same way.
 - **A room never stands black while its light is on the way.** On a slow or busy device, the light that fills a room could come too late and was then left out for the whole visit. Now it comes on whenever it is ready, and one that gets lost is asked for again. Until then the room has plain light.
-- **Test this map sends its results again.** With them, and with those of the other speed tests and sculpting, goes one word: whether every setting was as the test wants it. The line beside the tests says so, and the same **Share test results** switch turns it off.
+- **Test this map sends its results again.** With them, and with those of the other speed tests, sculpting and the guard room, goes one word: whether every setting was as the test wants it. A bulb that you have burn steadily stays that way in a test, and the word then says so. The line beside the tests says so, and the same **Share test results** switch turns it off.
 - **In a headset, the menu stays on your arm.** What the Forge opens while no arm is up waits at your wrist, and a line says so. Entering VR, the menu has its words from the first picture and is never a blank white card.
 - **Make your own particle effects.** Press **Particles**. The effect plays on the left, or at the top on a phone, and everything it is made of stands beside it: its look, colors, size, how much there is of it, how it moves, its light and its sound.
   - Start from Fire, Candle, Snow, Rain or another ready-made one, or from an empty one. A ready-made effect stays as it was: your first change makes a copy that is yours.
@@ -34,6 +36,7 @@
 - **Editing under water, you still walk on the bed.** The first time you stand in deep water while you edit, one line says so, and that **Explore** is for swimming. On a phone, the button slides into view.
 - **Building together, nothing is lost to an older page.** Water high up needs the newest Forge on every page. If somebody's page is older, the Forge says that everyone needs to reload first. What you drew waits, and goes in once they have reloaded or left. **Undo** takes it back. If you close the page first, it waits on this device and goes in when you open that world again.
 - **My Worlds opens again when you are signed in.** Since the version of this morning it could stop the whole page.
+- **The line of help below the picture reads as a line.** With something chosen, or a plant with a long name, its words no longer stand in a narrow column. Where the window is narrow, they get a line of their own.
 - **The bar at the top fits a narrow window.** Where there isn't room for every word, the least needed ones give way to their picture, one after the other, and come back as the window gets wider. The bar no longer scrolls, and the world's name and a button that saves it keep their place. Where a list does have to scroll, its scroll bar is thin and dark.
 - **After VR the picture fills the window as it is now**, also if the window changed its size while you had the headset on.
 - **Get around without a mouse.** Three buttons stand in the corner of the view: move, zoom and turn. Hold one and drag, and the view follows until you let go. Click one, and every drag in the view does it, until you click it again, press Escape or choose a tool. They are in the Studio too.
