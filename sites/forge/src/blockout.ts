@@ -1,6 +1,8 @@
 import type { PlacedModels } from "./studio-instances.js";
 import { canonical } from "./voxel/canonical.js";
 import { highlightPair } from "./build-openings.js";
+import { clearVans } from "./van-placement.js";
+import { posesOf } from "./van-choice.js";
 import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
@@ -1063,13 +1065,13 @@ export class Blockout {
   /** The pose of the chosen model, while Select is in hand. */
   get selectedCopy() {
     const c = this.tool === "select" ? this.copy : undefined;
-    return c && this.state.models?.find((a) => a.hash === c.hash)?.poses[c.copy];
+    return c && posesOf(this.state, c.hash)?.[c.copy];
   }
   /** After an edit the same copy stays chosen, though another one went out of the list or came back into it. */
   private keepCopy(before: Studio, now: Studio) {
     const c = this.copy;
     if (!c) return;
-    const was = before.models?.find((a) => a.hash === c.hash)?.poses ?? [], poses = now.models?.find((a) => a.hash === c.hash)?.poses ?? [];
+    const was = posesOf(before, c.hash) ?? [], poses = posesOf(now, c.hash) ?? [];
     if (was === poses) return;
     const same = canonical(was[c.copy] ?? null), alike = (p?: object) => canonical(p ?? null) === same;
     const at = alike(poses[c.copy]) ? c.copy : poses.findIndex(alike);
@@ -1838,7 +1840,7 @@ export class Blockout {
   // For somebody walking: the walls, and the stones along rivers and falls. Plants ask only for
   // the walls, so nothing that grows today moves.
   bodyClear(x:number,y:number,z:number,head:number,from?:{x:number;z:number}|null) {
-    return this.clear(x,y,z,head)&&this.water.crags.clear(x,y,z,head,from);
+    return clearVans(this.state.vans,x,y,z,head,from)&&this.clear(x,y,z,head)&&this.water.crags.clear(x,y,z,head,from);
   }
   get hasRoof() { return !!this.roofs.cap.count || this.sketches.hasRoof; }
   // Inspection only. Keep the colliders, support and authored room intact.
@@ -2756,7 +2758,7 @@ export class Blockout {
       const now=this.state;
       // Their own edit has found its copy already, or let it go (keepCopy).
       if(copy&&!own){
-        const poses=(s:Studio)=>s.models?.find(a=>a.hash===copy.hash)?.poses;
+        const poses=(s:Studio)=>posesOf(s,copy.hash);
         const at=sameAgain(poses(was),poses(now),copy.copy);
         this.copy=at<0?undefined:{...copy,copy:at};
         this.highlight();

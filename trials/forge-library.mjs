@@ -1,8 +1,9 @@
 // One library for everything that can go into a level: from opening it to the thing standing there, and one Undo.
 // node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --library --library-destination
-// node trials/forge-library.mjs <dist> <out> desk|phone|headset [models|full|build]
+// node trials/forge-library.mjs <dist> <out> desk|phone|headset [models|full|build|van]
 // With "models": put models down, open the world again, and choose, move, size and delete one of them. And the 65th.
 // With "full" (a build with --library-furniture): the three things a level can be too full of, each said at the card.
+// With "van" (a build with --survey-van): the van from its card, chosen, moved, turned, deleted, there after a reload, and the fourth one.
 // With "build" (desk, a build with --build-mode too): from the Build tab's tools.
 import assert from "node:assert/strict";
 import {mkdirSync,writeFileSync} from "node:fs";
@@ -398,6 +399,53 @@ try{
     assert.equal(await total(),64);
     await refused("count","Long bench","This level holds 64 models already. Remove one first.");
   }
+  /** The van: no Studio model, but the same card, the same press and the same grips. */
+  async function van(){
+    const vans=()=>ev(()=>(window.__forge.theForge().blockout.state.vans??[]).map(v=>[v.x,v.z,v.yaw])),spot=[11,0,3];
+    const outside=async()=>{
+      await ev(()=>{const f=window.__forge.theForge();window.__nswpTest.teleport(3,9);window.__nswpTest.face(...f.inXR?[-53,0]:[-53,-12]);});
+      view=[-53,-12];await settle();
+    };
+    await enter("example=cabin-cuts");await outside();
+    spot[1]=await ev(([x,,z])=>window.__forge.theForge().workshopPage().ground(x,z),spot);
+    await open();await press("Models");await find("truck");await pictured();await shot("card");
+    await press("Survey van");
+    assert.equal(await ev(()=>!!window.__forge.theForge().placing?.own),true,"the van is in hand");
+    await lower();
+    if(!xr)await look();
+    if(device==="desk"){await page.mouse.move(700,430);await page.waitForTimeout(500);await shot("in-hand");}
+    await place(spot);
+    const one=await vans();
+    assert.equal(one.length,1,"it stands there: "+await ev(()=>window.__forge.theForge().refused.why));
+    if(xr)await workspace();
+    await press("Clear",true);await page.waitForTimeout(3500);await lower();await shot("stands");
+    await enter("resume=1");await outside();
+    assert.deepEqual(await vans(),one,"and after a reload");
+    if(xr)await workspace();
+    await press("Select",true);await lower();
+    await place([spot[0],spot[1]+1.2,spot[2]]);
+    assert.deepEqual(await ev(()=>window.__forge.theForge().blockout.copy),{hash:"van",copy:0},"a press chooses it");
+    await page.waitForFunction(()=>window.__forge.theForge().handles.visible);
+    await page.waitForTimeout(2500);await shot("chosen");
+    const axes=await ev(()=>window.__forge.theForge().handles.source.axes);assert.equal(axes,"xzr");
+    // By its own arrow. The pointer's drag is the same one as for every model (part "models").
+    await ev(()=>{const s=window.__forge.theForge().handles.source;s.commit("x",2000);});await settle();
+    const moved=await vans();assert.deepEqual(moved,[[one[0][0]+2000,one[0][1],one[0][2]]]);
+    await ev(()=>{const s=window.__forge.theForge().handles.source;s.commit("turn",45);});await settle();
+    assert.equal((await vans())[0][2],(one[0][2]+45)%360);
+    await undo();await undo();assert.deepEqual(await vans(),one,"two steps, two Undos");
+    if(xr)await workspace();
+    await press("Delete",true);assert.deepEqual(await vans(),[]);
+    await undo();assert.deepEqual(await vans(),one,"Undo brings it back");
+    // Two more stand there, and the fourth card says why not.
+    await ev(async()=>{const f=window.__forge.theForge(),s=structuredClone(f.blockout.state),[v]=s.vans;s.vans.push({...v,x:v.x-22000},{...v,z:v.z+12000});await f.change(s);});await settle();
+    assert.equal((await vans()).length,3);
+    await open();await press("Models");await find("truck");await press("Survey van");
+    result.said=await ev(()=>window.__forge.theForge().refused.why);
+    assert.equal(result.said,"This level holds three vans already. Remove one first.");
+    assert.equal(await ev(()=>!!window.__forge.theForge().placing),false);
+    await shot("full");
+  }
   /** The same Library from the Build tab's tools, for a build with --build-mode as well. At a desk. */
   async function inBuild(){
     const tool=name=>dock.locator('.bm.rack [data-build="'+name+'"]');
@@ -445,6 +493,10 @@ try{
   }
   if(part==="build"){
     await inBuild();
+    assert.deepEqual(result.errors,[]);
+    result.passed=true;
+  }else if(part==="van"){
+    await van();
     assert.deepEqual(result.errors,[]);
     result.passed=true;
   }else if(part==="full"){

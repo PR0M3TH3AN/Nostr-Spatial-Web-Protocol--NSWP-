@@ -4,6 +4,8 @@ import { ViewSteer, type Steer } from "./view-steer.js";
 import { buildEnabled, buildMode, drawsPieces, leaveStudio, resetBuild, roomDrawn } from "./build-mode.js";
 import { separated } from "./build-openings.js";
 import { anchorTransform } from "./build-anchor.js";
+import { readVan, VAN } from "./van-placement.js";
+import { VanLine } from "./van-line.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {excavation,FloorCover} from "./floor-tools.js";
@@ -125,7 +127,8 @@ import { stalePages, volumePages } from "./bake-plan.js";
 import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
-import { noRoom, titleOf } from "./library-models.js";
+import { noRoom, titleOf, type Piece } from "./library-models.js";
+import { withVans } from "./van-choice.js";
 import { looseProp } from "./fx-data.js";
 import { resizedMap, type MapSide } from "./map-size.js";
 import { putModel, assetId, studioStamps } from "./studio-assets.js";
@@ -443,7 +446,8 @@ export class Forge {
     else if(this.renderer && this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible &&
         (this.playing || this.previewMode.mode==="game") && (!this.bench?.active || rooms.testing))
       this.fx.roomCapture(this.renderer,dt);
-    this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
+    this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera,
+      readVan && this.view.active && this.camera ? this.editorEye.position : this.localEye);
     this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
     const ray = this.inXR && this.playing && this.rightHand >= 0
@@ -482,6 +486,7 @@ export class Forge {
     // All the way in, trees in the narrow view are as good as nearer. Not on the way, or every frame would choose again.
     const closer=this.kit.closerLook?.()??1;
     this.blockout.planting.closer=closer>3?closer:1;
+    this.surveyVans?.update(this.blockout.state.vans,eye,this.view.active);
     const budget=this.frameBudget;
     if(!this.inXR || !this.playing)budget.reset();
     if(budget.level!==this.terrainLoad){
@@ -530,7 +535,7 @@ export class Forge {
     if(this.terrainBatches.dirty)this.terrainBatches.rebuild(this.meshes,!!this.tiles);
   }
   /** `back`: gives back the tool of Build that made way for it. */
-  placing?:{model:Model;yaw:number;scale:number;loose:boolean;back?:()=>void};
+  placing?:{model:Model;yaw:number;scale:number;loose:boolean;back?:()=>void;own?:Piece["own"]};
   /** `onFoot`: also at a person's own size, where they stand. Whoever asks for that says how it is put down. */
   placeModel(model:Model,yaw:number,scale:number,loose=false,onFoot=false){
     if(!(this.view.active||onFoot)||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
@@ -567,6 +572,7 @@ export class Forge {
     return true;
   }
   readonly fx:Workshop;
+  readonly surveyVans?:VanLine;
   readonly stickers=new Stickers(this.group);
   readonly blockout: Blockout;
   roomLight(on?:boolean|null,reflections=false){
@@ -1327,6 +1333,7 @@ export class Forge {
   private installPieces(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     const before=this.recipe();
     const redo=this.displayed.history.slice(this.strokes),waits=this.aside?.waits&&{after:this.drainHistory.slice(this.strokes),more:this.requested-this.strokes};
+    this.vanSurface(recipe);
     this.displayed={...this.displayed,recipe,text:undefined,saveBytes:undefined,frame:undefined,work:undefined,history:recipe.edits.concat(redo)};
     this.requested=this.strokes;
     this.historyLength=this.displayed.history.length;
@@ -1819,7 +1826,7 @@ export class Forge {
     this.requested = recipe.edits.length;
     cornersCarry(kit.drawnWith?.renderer.capabilities.maxVaryings);
     this.blockout = new Blockout(kit.scene, this.group, this.material);
-    this.blockout.models=this.objects;
+    this.blockout.models=readVan?withVans(this.objects,()=>this.blockout.state.vans):this.objects;
     const {shade,fine}=this.blockout.coatings;
     if(fine){openThings(fine);shade.things=()=>fine.thingsAsked;}
     this.objects.receive=material=>{
@@ -1829,6 +1836,7 @@ export class Forge {
     };
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
+    if(readVan)this.surveyVans=new VanLine(this.group,this.fx.probe,line=>this.warning(line));
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
     this.blockout.coatings.fine?.automatic(()=>this.ready && !this.settling,()=>this.playing ? this.frameBudget.pressure : undefined);
@@ -1966,6 +1974,11 @@ export class Forge {
 
   /** The top of the ground in mm at places the helpers read in this very recipe, by `x * 1048576 + z` in mm: the first question to a reader of its own costs the page a tenth of a second. */
   private readonly tops = new WeakMap<Recipe, ReadonlyMap<number, number>>();
+  // Bind to the actual mesh installation. A device write can leave
+  // recipe() on the preceding drawing for several more rendered frames.
+  private vanSurface(r:Recipe){
+    this.surveyVans?.setGround((x,z)=>r.studio?.motion?.ground===false?NaN:this.reader(r).top(x,z));
+  }
   private reader(r: Recipe) {
     let reader = this.readers.get(r);
     if (!reader) {
@@ -2226,7 +2239,8 @@ export class Forge {
     if(this.placing){
       if(!this.ready)return false;
       try{
-        const {model,yaw,scale,loose}=this.placing;
+        const {model,yaw,scale,loose,own}=this.placing;
+        if(own){void own.put(this,at,yaw).catch(e=>this.refuse(e.message));return false;}
         const state=this.blockout.state;
         // Asked at each press: what fitted as it was taken in hand may be one too many by now.
         const full=noRoom(state.models,model,this.blockout.halfExtent,{x:at.x*1000,z:at.z*1000});
@@ -2303,7 +2317,7 @@ export class Forge {
         if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
         if(buildEnabled&&this.blockout.building&&this.blockout.penFace.mode)this.refuse("Draw on an inside face of the chosen room.");
         else if(this.blockout.selectedBlock?.type==="room")void this.library?.applyToRoom();
-        else this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : (this.blockout.copy && titleOf(this.blockout.state.models!.find(a=>a.hash===this.blockout.copy!.hash)!.model)) ?? "Selection cleared"));
+        else this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : (this.blockout.copy && (this.blockout.copy.hash===VAN ? "Survey van" : titleOf(this.blockout.state.models!.find(a=>a.hash===this.blockout.copy!.hash)!.model))) ?? "Selection cleared"));
         this.kit.controls.add();
       }
       this.note();
@@ -3385,6 +3399,7 @@ export class Forge {
       if(!later)refresh();
       if(moved)b.terrainRevision++;
       const history=branch?before.history.slice(0,this.strokes):before.history;
+      this.vanSurface(r);
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,others:before.others,root:a.hash,revision:before.revision+1,saved:false};
       if(whole)this.due={...this.due!,r:whole,counts:true};
       this.taken?.();
@@ -4370,6 +4385,7 @@ export class Forge {
       const half=r.boundsMm[3],n=2*half/COLUMN;
       this.mechanics.ground([...chunkColumns(keys,half)].map(c=>{const x=c%n*COLUMN-half,z=Math.floor(c/n)*COLUMN-half;return [x,z,x+COLUMN,z+COLUMN];}));
     }
+    this.vanSurface(r);
     this.blockout.maxHeightM=r.boundsMm[4]/1000;
     const again=kind!=="load"&&(this.accepting||this.othersWork)?this.holdChoice(this.accepting==="own"):undefined;
     if(interfaceOnly)this.blockout.state=r.studio!;

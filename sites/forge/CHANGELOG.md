@@ -2,6 +2,7 @@
 
 ## Next
 
+- **A survey van in the Library.** It is a card like every other model: press it, put it down on level ground, turn it, move it, delete it. It keeps its own size and stands on its wheels. A level holds up to three.
 - **Worlds with characters open here.** People, a dog and other animals that somebody puts into a level with the coming Forge stand and walk in this one, too, and stay in the world when you change it, copy it or send it. The tool to place your own comes with the next version.
 - **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
 - **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.

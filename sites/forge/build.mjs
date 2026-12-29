@@ -106,8 +106,11 @@ if (!preview && process.argv.includes("--with-runner")) {
   writeFileSync(join(out, "forge-runner.json"), sealed);
 } else writeFileSync(join(out, "forge-runner.json"), "null\n");
 const layers = process.argv.includes("--layers");
+const surveyVan = process.argv.includes("--survey-van"), readSurveyVan = surveyVan || process.argv.includes("--read-survey-van");
+if (readSurveyVan) cpSync(join(dir,"survey-van"),join(out,"survey-van"),{recursive:true});
+if (surveyVan) (await import("./store-pictures.mjs")).vanPicture(out);
 const common = {
-  define: { __forgeLayers: JSON.stringify(layers), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
+  define: { __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
     __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __libraryShelf: JSON.stringify(libraryShelf),
     __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")) },
   bundle: true,

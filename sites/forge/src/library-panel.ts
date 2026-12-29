@@ -150,12 +150,14 @@ export class Library {
     this.choosing=true;
     try {
       if(c.piece){
-        const model=await c.piece.load();
-        if(!this.active)return;
-        const full=noRoom(b.state.models,model,b.halfExtent);
+        const model=await c.piece.load(),own=c.piece.own,no=own?.full(b.state);
+        if(no)return f.refuse(no);
+        const look=await own?.art();
+        if(!this.active)return look?.dispose();
+        const full=own?undefined:noRoom(b.state.models,model,b.halfExtent);
         if(full)return f.refuse(full);
         // Taking it in hand puts every other tool away, and this panel with it.
-        if(!this.hand.take(model,c.piece.scale,true))return;
+        if(!(own?this.hand.takeOwn(model,own,look!):this.hand.take(model,c.piece.scale,true)))return;
         this.kit.controls.say(c.title+" · "+(f.inXR?"The trigger puts it down, the stick turns it, "+releaseWord(f)+" puts it away.":
           matchMedia("(pointer:coarse)").matches?"Tap to put it down. Turn turns it, "+(matchMedia(desktop).matches?releaseWord(f):"Done")+" puts it away.":"Click to put it down. R turns it, Escape puts it away."));
       } else if(c.section==="Materials"){
