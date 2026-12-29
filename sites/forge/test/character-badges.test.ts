@@ -4,12 +4,15 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ChrBadges, type ChrPin } from "../src/character-badges.js";
 
 const drawn: unknown[] = [];
+let cut: number[] = [];
 beforeEach(() => {
   drawn.length = 0;
-  const canvas = () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (_, k) => k === "drawImage" ? (p: unknown) => drawn.push(p) : () => {}, set: () => true }) });
+  const canvas = () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (_, k) => k === "drawImage" ? (p: unknown, x: number, y: number, side: number) => { drawn.push(p); cut = [x, y, side]; } : () => {}, set: () => true }) });
   vi.stubGlobal("document", { createElement: canvas });
 });
-const picture = { name: "dog" } as unknown as HTMLCanvasElement;
+// Eight points wide: somebody tall in the middle.
+const data = Uint8ClampedArray.from({ length: 8 * 8 * 4 }, (_, i) => { const x = (i >> 2) % 8, y = i >> 5; return x > 2 && x < 5 && y > 0 && y < 7 ? 200 : 60; });
+const picture = { width: 8, height: 8, getContext: () => ({ getImageData: () => ({ data }) }) } as unknown as HTMLCanvasElement;
 const dog = (more: Partial<ChrPin> = {}): ChrPin => ({ id: 4, x: 3, y: 0, z: -2, tall: 0.8, picture, chosen: false, ...more });
 function map(high: number) {
   const group = new T.Group(), camera = new T.PerspectiveCamera(50, 1.6, 0.1, 500);
@@ -40,6 +43,10 @@ it("is painted once, and again when it is chosen", () => {
   const { camera, badges } = map(85);
   for (let i = 0; i < 5; i++) badges.update([dog({ x: i })], camera);
   expect(drawn).toEqual([picture]);
+  // From the head to the waist.
+  const [x, y, side] = cut as [number, number, number];
+  expect(x + side / 2).toBeCloseTo(3.5);
+  expect([y > 0.5, y < 1, y + side < 5]).toEqual([true, true, true]);
   badges.update([dog({ chosen: true })], camera);
   expect(drawn.length).toBe(2);
 });
