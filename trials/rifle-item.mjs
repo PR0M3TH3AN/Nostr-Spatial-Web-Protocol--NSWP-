@@ -362,6 +362,14 @@ await part("looks", async () => {
       await v.ev(([y, p]) => window.__nswpTest.face(y + 5, p + 3), [(Math.atan2(-dx, -dz) * 180) / Math.PI, (Math.atan2(one.at[1] - 1.6, far - near) * 180) / Math.PI]);
       await v.page.waitForTimeout(300);
       await v.shot(`looks-2-${kind}-mark`);
+      // Where it is, whatever hides it: the marks drawn over everything for one picture.
+      if (process.env.MARKS) {
+        const last = (await v.play()).landings.at(-1);
+        said(`looks: the mark on ${kind}`, { aimedAt: one.at, near: near.toFixed(2), last, was: one.object, marks: await v.ev(() => { let n = 0; for (const s of window.__scenes) s.traverse((o) => { if (o.isInstancedMesh && o.material?.customProgramCacheKey?.() === "nswp-mark") { n++; o.material.depthTest = false; o.renderOrder = 999; o.material.needsUpdate = true; } }); return n; }) });
+        await v.page.waitForTimeout(600);
+        await v.shot(`looks-2-${kind}-mark-over-all`);
+        await v.ev(() => { for (const s of window.__scenes) s.traverse((o) => { if (o.isInstancedMesh && o.material?.customProgramCacheKey?.() === "nswp-mark") { o.material.depthTest = true; o.renderOrder = 0; o.material.needsUpdate = true; } }); });
+      }
     }
     await v.ev(() => window.__nswpTest.lit("", { laser: true }));
     await v.page.waitForTimeout(500);
