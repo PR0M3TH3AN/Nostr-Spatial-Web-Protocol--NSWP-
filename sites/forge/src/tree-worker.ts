@@ -16,11 +16,12 @@ import { usesBranchCards } from "../vendor/tree-gen/src/plants/catalog.js";
 import { branchCardTiles } from "../vendor/tree-gen/src/plants/gum-spray.js";
 // @ts-expect-error Unmodified upstream JS.
 import { organShape } from "../vendor/tree-gen/src/designer.js";
+import { joinLeaves,joinWood,tubesOf } from "./tree-wood.js";
 import { roundCrown } from "./crown-light.js";
 import { leafQuads,trueLeaves,type Twigs } from "./leaf-size.js";
 import { leafOnTwig } from "./leaf-on-twig.js";
 import { leafLength } from "./leaf-lengths.js";
-import { middlePlant } from "./tree-middle.js";
+import { middlePlant,middleTree } from "./tree-middle.js";
 import { takePictures } from "./plant-card.js";
 import { toBranchSketch } from "./tree-sketch.js";
 import { bakeSurface,atlasMips } from "./tree-surface-bake.js";
@@ -195,6 +196,12 @@ export function growPlant({kind, form,compact,stand}:Request):Grown&{sources?:So
     }
     if(!i)woodIndices=indices.length;
   }
+  // Leaves on twigs, and nothing thinner than that: here a foot can be put back where it grew (tree-wood.ts).
+  if(twigs){
+    const pieces:Set<number>[]=[];
+    leafQuads({position:positions,uv:new Float32Array(tex),index:indices},woodIndices,corners=>pieces.push(corners));
+    joinLeaves(positions,tex,pieces,joinWood(positions,tubesOf(indices,woodIndices)));
+  }
   return {shape:{position:new Float32Array(positions),normal:new Float32Array(normals),color:new Float32Array(colors),index:new Uint16Array(indices),uv:new Float32Array(tex)},atlas,n,woodIndices,barkOffset,sources,twigs};
 }
 /** Chooses how many leaves a twig's picture has, so that the usual quad repeats it about twice. Fewer than 14 leave the crown thin. */
@@ -254,7 +261,7 @@ export function finishPlant({shape:{position:positions,normal:normals,color:colo
   const shape={normal:normals,position:positions,color:colors,index:indices,uv:tex};
   if(!Object.values(shape).every(a=>a.every(Number.isFinite)))throw Error("Invalid plant.");
   if(twigs)roundCrown(shape,woodIndices);
-  const middle=middlePlant(shape,flex,woodIndices,low);
+  const middle=(twigs?middleTree(shape,flex,woodIndices):undefined)??middlePlant(shape,flex,woodIndices,low);
   // Last of all, when every quad has its size.
   if(twigs){trueLeaves(shape,woodIndices,twigs);if(middle)trueLeaves(middle,middle.wood,twigs);}
   const card=takePictures(shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},starter?(stand?(low?56:96):low?80:144):compact?(low?48:80):(low?80:160),

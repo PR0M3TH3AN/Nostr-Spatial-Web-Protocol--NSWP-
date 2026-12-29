@@ -20,7 +20,6 @@ import {cardGeometry} from "./plant-card-draw.js";
 import {TreeBatches} from "./tree-batches.js";
 import {lookOf,pickOf,type Look,type OldPlant} from "./old-plants.js";
 import {plantStart} from "./tree-start.js";
-import {roomDisplay} from "./studio-limits.js";
 import {isSlot} from "./tree-slots.js";
 import {PlantCards} from "./plant-cards.js";
 import type { Plant } from "./voxel/studio.js";
@@ -449,7 +448,7 @@ export class Planting {
    * The oldest kinds as designs of the library, and the meadow in blades (old-plants.ts). Not in a page without the build's ready-grown
    * shapes, and not in the rooms of the tour, which stay as they were made. `renewed` is for measuring one beside the other in one page.
    */
-  private modern = !!plantStart && !roomDisplay;
+  private modern = !!plantStart;
   get renewed() { return this.modern; }
   set renewed(value: boolean) {
     if (this.modern === value) return;

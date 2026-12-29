@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { hasLength, leafLength } from "../src/leaf-lengths.js";
 import { leafOnTwig } from "../src/leaf-on-twig.js";
-import { leafAt, plainLeaves, unpackLeaf } from "../src/leaf-size.js";
+import { leafAt, leafQuads, plainLeaves, unpackLeaf } from "../src/leaf-size.js";
+import { toWood, footOf, treeAxes, tubesOf } from "../src/tree-wood.js";
 import { models } from "../src/tree-design.js";
 import { buildPlant, growPlant } from "../src/tree-worker.js";
 import { packGrown, readGrown } from "../src/stand-pack.js";
@@ -80,4 +81,18 @@ it("gives a crown a lit side and a dark side, though every twig lies flat", () =
   sun.sort((a, b) => a - b);
   expect(sun[Math.floor(sun.length * .1)]).toBeLessThan(.1);
   expect(sun[Math.floor(sun.length * .9)]).toBeGreaterThan(.8);
+});
+it("lets no branch and no twig hover, near and at middle distance", () => {
+  for (const name of ["Indian Banyan", "English Oak", "Norway Spruce"]) {
+    const plant = buildPlant({ key: "x", kind: "treeA", form: { model: models.findIndex((m) => m[0] === name) } });
+    for (const [s, end] of [[plant.shape, plant.woodIndices], [plant.middle!, plant.middle!.wood]] as const) {
+      const wood = treeAxes(s.position, tubesOf(s.index, end));
+      // A banyan's roots stand where they stood, away from the trunk.
+      if (name === "Indian Banyan") expect(wood.filter((w) => w.at[0][1] < .3 && Math.hypot(w.at[0][0], w.at[0][2]) > 1.5 && w.at.at(-1)![1] > 1.5).length).toBeGreaterThan(10);
+      // The limbs and hanging roots are still there further off.
+      expect(wood.length, name).toBeGreaterThan(80);
+      wood.forEach((piece, i) => { if (i) expect(Math.min(...[piece.at[0], piece.at.at(-1)!].map((end) => toWood(end, wood.slice(0, i)).gap)), name).toBeLessThan(.02); });
+      leafQuads(s, end, (corners) => expect(toWood(footOf(s.position, s.uv, corners), wood).gap, name).toBeLessThan(.02));
+    }
+  }
 });

@@ -3,7 +3,6 @@ import type {Card} from "./plant-card.js";
 import type {Choice} from "./plant-shelf.js";
 import {lookOf,readyGrown} from "./old-plants.js";
 import {plantStart} from "./tree-start.js";
-import {roomDisplay} from "./studio-limits.js";
 import {isSlot,designHeight} from "./tree-design.js";
 declare const __plantShelf:string;
 
@@ -54,8 +53,8 @@ export function portraits(refresh:()=>void){
     queue.delete(key);
     window.clearTimeout(timer);
     // An old kind shows what stands in the world for it (old-plants.ts): the first of its designs, or the meadow's blades.
-    const look=p.kind&&!isSlot(p.kind)&&plantStart&&!roomDisplay?lookOf(p.kind,p.kind+JSON.stringify(p.form??{}),p.form,0):undefined;
-    const old=!!p.kind&&!isSlot(p.kind)&&!look?.plant,blades=old&&!!plantStart&&!roomDisplay&&(p.kind==="grass"||p.kind==="longgrass");
+    const look=p.kind&&!isSlot(p.kind)&&plantStart?lookOf(p.kind,p.kind+JSON.stringify(p.form??{}),p.form,0):undefined;
+    const old=!!p.kind&&!isSlot(p.kind)&&!look?.plant,blades=old&&!!plantStart&&(p.kind==="grass"||p.kind==="longgrass");
     if(classic!==old)stop();
     classic=old;busy=key;
     function finish(card?:Card){

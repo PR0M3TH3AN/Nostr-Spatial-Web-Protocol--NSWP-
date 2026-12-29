@@ -95,7 +95,6 @@ Omit the commit to reproduce the current pin. Check the vendor manifest, third-p
 - **Lighter than a design a maker picks** (`Stand`): 4,700 triangles for a tree and 900 for a fern at most, pictures from 23 m on.
 - **Ready-made:** the build grows each design once (`stands` in `tree-start.mjs`) and writes `plant-<name>-<hash>.bin`, plus `plants-start-<hash>.bin` with all far pictures. The worker only stretches, leans and tints them. Roots, thin foliage and a season need the plant grown on the device, and until then its plain picture stands there.
 - **If a design can't come,** the old plant is drawn. A build without the packs, such as a unit test, draws the old ones, too.
-- **The furnished rooms of the tour keep their old trees outside** (`roomDisplay`).
 
 To change a design, edit the table and build. Compare two builds with `node trials/forge-plants.mjs <dist> <out> [desk|headset] [place …]`. `TIME=1` measures graphics time, old and new in one page, and `MOVE=1` counts long frames and missing plants on a walk.
 
@@ -109,3 +108,6 @@ needs its row: `test/leaf-size.test.ts` names those without one.
 A tree's leaves are flat pieces that show a twig. `leaf-size.ts` writes into each piece's texture coordinates which twig it shows and how often that repeats at scale 1, and the vertex shader multiplies by the size
 the plant was placed in. So one shape serves every size and no leaf grows with its tree. Anything else that reads these coordinates has to unpack them (`unpackLeaf`), as the far picture does. An exported file gets one twig
 per piece (`plainLeaves`), because other programs don't know the packing, so its leaves are not true to size on a tall tree.
+
+Thinning straightens a limb, so what grew on its curve would hover beside it. `tree-wood.ts` puts every branch and every twig back on what carries it, near and at middle distance. The middle shape (`middleTree`) saves on
+the trunk and keeps the limbs and a banyan's hanging roots, with fewer sides; a twig nothing reaches is left out there. `crown-light.ts` gives a crown its lit side and its dark side.

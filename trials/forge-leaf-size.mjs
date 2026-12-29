@@ -44,30 +44,33 @@ try {
     });
     const ready = () => page.waitForFunction(() => { const p = window.__forge.theForge().blockout.planting; return window.__forge.theForge().ready && !p.generated.taking && !p.cards.taking && p.generated.ready.size > 0; });
     await ready();
-    // The person: legs, body and head, 1.75 m, of the page's own classes.
+    // The person, 1.75 m: drawn over the picture where they would stand, always nearer than the tree.
     await page.evaluate(() => {
-      const f = window.__forge.theForge(), plant = [...f.blockout.planting.batches.values()][0], G = plant.geometry.constructor;
-      const Attribute = plant.geometry.getAttribute("position").constructor;
-      const box = (x, y, z, w, h, d) => { const p = [], n = []; for (const [a, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) { const b = (a + 1) % 3, c = (a + 2) % 3, q = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]; if (s < 0) q.reverse(); for (const [u, v] of q) { const e = [0, 0, 0], m = [0, 0, 0]; e[a] = s; e[b] = u; e[c] = v; m[a] = s; p.push(x + e[0] * w / 2, y + e[1] * h / 2, z + e[2] * d / 2); n.push(...m); } } return [p, n]; };
-      const parts = [box(-.1, .42, 0, .15, .84, .18), box(.1, .42, 0, .15, .84, .18), box(0, 1.14, 0, .4, .6, .22), box(-.26, 1.1, 0, .1, .62, .13), box(.26, 1.1, 0, .1, .62, .13), box(0, 1.6, 0, .19, .29, .21)];
-      const g = new G(); g.setAttribute("position", new Attribute(new Float32Array(parts.flatMap((v) => v[0])), 3)); g.setAttribute("normal", new Attribute(new Float32Array(parts.flatMap((v) => v[1])), 3));
-      let Mesh = Object.getPrototypeOf(plant.constructor); while (Object.getPrototypeOf(Mesh).name && Mesh.prototype.isInstancedMesh) Mesh = Object.getPrototypeOf(Mesh);
-      const material = f.blockout.planting.generated.base.clone(); material.onBeforeCompile = () => {}; material.customProgramCacheKey = () => "figure"; material.vertexColors = false; material.color.setHex(0xc8563a); material.map = null;
-      const person = window.__person = new Mesh(g, material);
-      plant.parent.add(person);
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 60 175"); svg.style.cssText = "position:fixed;z-index:99999;visibility:visible;overflow:visible";
+      svg.innerHTML = '<g fill="#c8563a"><circle cx="30" cy="12" r="12"/><rect x="12" y="27" width="36" height="62" rx="9"/><rect x="2" y="29" width="9" height="60" rx="4"/><rect x="49" y="29" width="9" height="60" rx="4"/><rect x="13" y="86" width="15" height="89" rx="4"/><rect x="32" y="86" width="15" height="89" rx="4"/></g>';
+      window.__person = document.body.appendChild(svg);
     });
-    for (const [far, x, z, aim, px, pz] of [[2, 1.2, 2.6, metres * .28, .1, .75], [10, 0, 10, metres * .42, 1.7, 1.4], [40, 0, 40, metres * .45, 2.2, 1.4]]) {
-      await page.evaluate(([x, z, aim, px, pz, far]) => {
+    for (const [far, x, z, aim, px, pz] of [[2, 1.2, 2.6, Math.min(2.4, metres * .28), 1.5, .7], [10, 0, 10, metres * .36, 2.6, 3.5], [40, 0, 40, metres * .45, 4, 8]]) {
+      await page.evaluate(([x, z, aim]) => {
         const f = window.__forge.theForge(), t = window.__nswpTest, y = f.groundBelow(f.recipe(), x, z, 60);
         f.groundOffset = y; t.teleport(x, z);
         const d = Math.hypot(x, z);
         t.face(Math.atan2(x, z) * 180 / Math.PI, Math.atan2(aim - 1.6, d) * 180 / Math.PI);
         f.camera.position.y = 1.6;
-        window.__person.position.set(px, f.groundBelow(f.recipe(), px, pz, 60), pz);
-      }, [x, z, aim, px, pz, far]);
+      }, [x, z, aim]);
       await page.waitForTimeout(700);
       await ready();
       await page.waitForTimeout(500);
+      const seen = await page.evaluate(([px, pz]) => {
+        const f = window.__forge.theForge(), c = f.camera, V = c.position.constructor, plants = [...f.blockout.planting.batches.values()][0].parent;
+        const eye = new V().setFromMatrixPosition(c.matrixWorld), at = plants.localToWorld(new V(px, 0, pz));
+        const on = (y) => { const p = new V(at.x, eye.y - 1.6 + y, at.z).project(c); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; };
+        const [x, foot] = on(0), [, head] = on(1.75), tall = foot - head, s = window.__person.style;
+        s.height = tall + "px"; s.width = tall * 60 / 175 + "px"; s.left = x - tall * 30 / 175 + "px"; s.top = head + "px";
+        return [Math.round(x), Math.round(head), Math.round(tall)];
+      }, [px, pz]);
+      if (!(seen[2] > 5) || seen[0] < 0 || seen[0] > 1440 || seen[1] > 900) errors.push(`${file} ${far} m: the person isn't in the picture ${seen}`);
       await page.screenshot({ path: join(out, `${file}-${far}m.png`) });
     }
     console.log(file, JSON.stringify(await page.evaluate(() => { const p = window.__forge.theForge().blockout.planting; return [...p.batches.values()].filter((m) => m.count).map((m) => [m.name, m.userData.detail, m.geometry.index.count / 3]); })));
