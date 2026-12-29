@@ -1,0 +1,26 @@
+import type { UiAction } from "nswp-sdk/ui";
+import type { Forge } from "./forge.js";
+import { chosen } from "./delete-chosen.js";
+import { noRoom, titleOf } from "./library-models.js";
+import { inHandWords, ModelInHand } from "./model-in-hand.js";
+
+/** Whether a placed model is what is chosen. */
+export const canDuplicate = (f: Forge) => !!f.blockout.selectedCopy && chosen(f)?.name === "model";
+
+/** The chosen model once more: as large and turned as it stands, in hand like one from the Library. Each press puts one down. */
+export function duplicateRow(f: Forge, say: (words: string) => void): UiAction {
+  const b = f.blockout;
+  return {
+    id: "forge-duplicate", section: "forge", label: "Duplicate model",
+    hidden: () => !canDuplicate(f),
+    act() {
+      const pose = b.selectedCopy, at = b.copy, asset = pose && b.state.models?.find((a) => a.hash === at!.hash);
+      if (!asset || f.transitioning || f.busyDrawing) return;
+      const full = noRoom(b.state.models, asset.model, b.halfExtent);
+      if (full) { f.refuse(full); return; }
+      const loose = !!b.state.effects?.some((e) => e.studioBody?.hash === at!.hash && e.studioBody.copy === at!.copy);
+      const hand = f.modelInHand ?? new ModelInHand(f);
+      if (hand.again(asset.model, pose!, loose)) say(inHandWords(f, titleOf(asset.model)));
+    },
+  };
+}

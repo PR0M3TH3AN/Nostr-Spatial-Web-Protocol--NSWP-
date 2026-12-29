@@ -426,7 +426,7 @@ export class Wrist {
       return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo || !!this.groundUndo?.(false) : f.canRedo);
-    if (id === "forge-delete" || id.startsWith("fg-grip-")) return !this.focused;
+    if (id === "forge-delete" || id === "forge-duplicate" || id.startsWith("fg-grip-")) return !this.focused;
     // Where this world is kept: on the first page, and wherever they are once something has to be done.
     if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));

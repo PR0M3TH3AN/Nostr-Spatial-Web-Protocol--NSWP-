@@ -2,12 +2,10 @@ import type { UiAction, WorldSheet } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { treeTools } from "./tree-tools.js";
-import { releaseWord } from "./workspace.js";
-import { desktop } from "./panel-layout.js";
 import { portraits } from "./plant-pictures.js";
 import { bursts } from "./fx-data.js";
 import { samples } from "./library-art.js";
-import { ModelInHand } from "./model-in-hand.js";
+import { inHandWords, ModelInHand } from "./model-in-hand.js";
 import { noRoom } from "./library-models.js";
 import { Browse, catalog, plantGroups, sections, type Card } from "./library-list.js";
 import { showDestination } from "./library-switch.js";
@@ -156,8 +154,7 @@ export class Library {
         if(full)return f.refuse(full);
         // Taking it in hand puts every other tool away, and this panel with it.
         if(!this.hand.take(model,c.piece.scale,true))return;
-        this.kit.controls.say(c.title+" · "+(f.inXR?"The trigger puts it down, the stick turns it, "+releaseWord(f)+" puts it away.":
-          matchMedia("(pointer:coarse)").matches?"Tap to put it down. Turn turns it, "+(matchMedia(desktop).matches?releaseWord(f):"Done")+" puts it away.":"Click to put it down. R turns it, Escape puts it away."));
+        this.kit.controls.say(inHandWords(f,c.title));
       } else if(c.section==="Materials"){
         f.panel="build";
         if(this.hasSurface() && !this.byId.get(c.action)?.hidden?.()){

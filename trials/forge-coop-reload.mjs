@@ -295,6 +295,27 @@ try {
   check("the level by its address: the older page refuses it in words, and shows a landscape of its own", /^Couldn't verify the world\. Showing a temporary landscape\./.test(why ?? "") && !wrong.length && !(await look.evaluate(() => window.__forge.recipe().studio?.models)), [why, wrong]);
   if (SHOTS) await look.screenshot({ path: join(SHOTS, "coop-18-older-opens-furniture.png") });
   await look.close();
+  // More than eight different models, all small enough for the older page: it refuses the whole level, and never opens it without some.
+  const kinds = await person("Nine kinds", NOW, "/?recipe=/flat.json"); v5.push(kinds);
+  await kinds.ev(async () => {
+    const f = window.__forge.theForge();
+    for (let i = 0; i < 9; i++) {
+      f.placeModel({ version: 1, next: 2, parts: [{ id: 1, name: "Block", shape: "Box", finish: "Brass", x: 0, y: 50, z: 0, width: 100 + 10 * i, height: 100, depth: 100, yaw: 0 }] }, 0, 100, false, true);
+      f.begin(f.camera.position.clone().set(i, f.workshopPage().ground(i, 4), 4), "mouse");
+      for (const end = Date.now() + 5000; f.blockout.state.models?.length !== i + 1 && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+    }
+  });
+  const nine = await kinds.ev(() => window.__forge.recipe());
+  check("nine different small models go into a level here", nine.studio.models?.length === 9 && nine.format === 35, [nine.studio.models?.length, nine.format]);
+  // As it is, and with a number the older page does read: then its own count refuses it.
+  for (const [name, level] of [["as it is", nine], ["with a number it reads", { ...nine, format: 34 }]]) {
+    shared = JSON.stringify(level);
+    const there = await o.ctx.newPage(); await there.goto(WORLD + "/?recipe=/shared.json", { timeout: 120000 });
+    const said = await until(() => there.evaluate(() => window.__forge.theForge().refused.why), 40000);
+    check("nine kinds " + name + ": the older page refuses the level and opens none of it", /^Couldn't verify the world\./.test(said ?? "") && !(await there.evaluate(() => window.__forge.recipe().studio?.models)), said);
+    await there.close();
+  }
+  await kinds.ctx.close(); v5.pop();
   // The host's own level, kept on this device, met by an older page and then by this one again.
   const whole = JSON.stringify(await places(m)); await m.team(); await m.act("team-leave"); await m.page.waitForTimeout(2500);
   await m.page.close({ runBeforeUnload: true }); await until(() => m.page.isClosed()); m.dist = OLDER;

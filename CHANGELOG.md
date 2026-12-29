@@ -10,6 +10,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Our furniture is in the Forge's Library** (`--library-furniture`, one release after `--library`): 42 pieces, from a loaf to a market stall, as large as the
   real thing. Building together, a page with the same shelf is only told which piece it is, since most are far too large for one change; whoever is still on
   the release before gets the five smallest at once, and is asked to reload for the others. A level with one opens in the release before, too.
+  A level takes 32 different models with it instead of eight, which every Forge with the Library reads; an older one refuses such a level as a whole. **Duplicate**
+  (Shift D in the overview) puts a chosen model in hand once more, as large and turned as it stands. The plain fireplace and rock wait until they look like the rest.
 - **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
