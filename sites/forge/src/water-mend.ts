@@ -105,6 +105,17 @@ function settled(r: Recipe, i: number): Mark {
   return !open && now.points.length === m.points.length ? m : now;
 }
 
+/** Asked after every stroke, and on a large map with many waters it takes half a second: so it is worked out again only when the water changes. */
+let asked = "", answer = false;
+function unsettled(r: Recipe) {
+  const key = JSON.stringify([openBanks.open, r.seed, r.boundsMm, r.terrain.baseMm, r.terrain.heightMm, r.studio?.sea, r.studio?.marks]);
+  if (key !== asked) {
+    answer = !!r.studio?.marks?.some((m, i) => settled(r, i) !== m);
+    asked = key;
+  }
+  return answer;
+}
+
 const known = new WeakMap<Recipe, boolean>();
 /** Whether an older world has water to mend: strokes beside it without the mark, or a river lying in a lake as a trench. */
 export function canMend(r: Recipe): boolean {
@@ -113,7 +124,7 @@ export function canMend(r: Recipe): boolean {
     const pools = (r.studio?.marks ?? []).filter((m) => m.kind === "pond" && m.points.length);
     can = !!unjoined(r).length || !!r.studio?.marks?.some((m) => narrow(r, m)) || !!r.studio?.marks?.some((m) => m.kind === "river" && channel(m) && !m.facing && m.points.length > 1 &&
       m.points.some((p, k) => (!k || p[2] < m.points[k - 1][2]) && pools.some((w) => p[2] < w.points[0][2] - 1 && overPool(w, p)))) ||
-      !!r.studio?.marks?.some((m, i) => settled(r, i) !== m);
+      unsettled(r);
     known.set(r, can);
   }
   return can;

@@ -138,3 +138,12 @@ it("opens an older pond that stands in the sea only once such ponds can be writt
     expect(b.top(-17500, 0)).toBeLessThan(0);
   } finally { openBanks.open = false; }
 });
+
+it("doesn't look for water to mend again while somebody only digs", () => {
+  const short: Mark = { kind: "river", joins: true, natural: true, after: 6, radius: 2000, depth: 700, points: [[24000, 0, 5935], [14000, 0, 5900]] };
+  const old = coastal([short]);
+  expect(canMend(old)).toBe(false);
+  // The ground is only read through a world's strokes: one that can't be read shows that nobody does.
+  const next = { ...old, edits: [...old.edits, new Proxy({ ...dig(20000), id: 7, joins: true as const }, { get: (s, k) => { if (k === "pointsMm" || k === "profile") throw Error("read again"); return Reflect.get(s, k); } })] };
+  expect(canMend(next)).toBe(false);
+});
