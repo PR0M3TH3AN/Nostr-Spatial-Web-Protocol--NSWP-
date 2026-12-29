@@ -65,3 +65,11 @@ export function roomPage(html, halls) {
   if (!html.includes(TO_DEV)) throw Error("Empty room: no way to the dev world to keep or leave out");
   return halls ? html : html.replace(TO_DEV, "");
 }
+/** The page itself, /empty-room/. `list`: the dev world's doors, or null in a build without it. */
+export async function emptyRoom({ dir, out, common, list }) {
+  const folder = join(out, "empty-room"), script = join(folder, "room.js");
+  mkdirSync(folder);
+  await build({ ...common, define: { ...common.define, __devWorld: JSON.stringify(list && { halls: list.halls, doors: [] }) }, entryPoints: [join(dir, "src/empty-room.ts")], outfile: script });
+  const version = createHash("sha256").update(readFileSync(script)).digest("hex").slice(0, 16);
+  writeFileSync(join(folder, "index.html"), roomPage(readFileSync(join(dir, "src/empty-room.html"), "utf8"), !!list).replace("./room.js", "./room.js?v=" + version));
+}
