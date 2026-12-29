@@ -199,4 +199,10 @@ it.each([64,640] as const)("plain wheel in and Fit back out restore overview and
   send("keydown",{code:"KeyF"});
   expect(camera.near).toBe(.1);
   expect(group.matrixWorld.equals(before)).toBe(true);
+  // Into a headset from close by: it takes the kit's own distance, not the one for a wall 15 cm away.
+  for(let i=0;i<60;i++)send("wheel",{deltaY:-100});
+  expect(camera.near).toBeLessThan(.1);
+  Object.defineProperty(f,"inXR",{value:true,configurable:true});
+  f.keepNear();
+  expect(camera.near).toBe(.1);
 });

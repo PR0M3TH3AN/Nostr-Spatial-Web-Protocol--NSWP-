@@ -4122,8 +4122,9 @@ export class Forge {
   private nearPlane?: number;
   private keepNear() {
     const c = this.camera as THREE.PerspectiveCamera | undefined;
-    if (!c || this.inXR) return;
-    const usual = this.nearPlane ??= c.near, want = this.view.active && this.view.grain > 1.5 ? Math.min(usual, Math.max(.02, .3 / this.view.grain)) : usual;
+    if (!c) return;
+    // A headset takes its own from this camera, so it always gets the kit's.
+    const usual = this.nearPlane ??= c.near, want = !this.inXR && this.view.active && this.view.grain > 1.5 ? Math.min(usual, Math.max(.02, .3 / this.view.grain)) : usual;
     if (Math.abs(c.near - want) < 1e-4) return;
     c.near = want;
     c.updateProjectionMatrix();
@@ -5165,6 +5166,7 @@ export class Forge {
       }
       return;
     }
+    if (this.nearPlane !== undefined) this.keepNear();
     // Once per session, after arrival. Done must keep it closed until the next manual open.
     if (!this.offeredPalette && this.ready && !this.playing && !this.kit.crossingActive?.() && !this.kit.editingBlocked?.(true)) {
       this.offeredPalette = true;
