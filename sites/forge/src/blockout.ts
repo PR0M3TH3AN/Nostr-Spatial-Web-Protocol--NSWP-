@@ -1,3 +1,4 @@
+import { highlightPair } from "./build-openings.js";
 import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
@@ -999,6 +1000,7 @@ export class Blockout {
   finish: Finish = construction[0].settings.finish;
   light = { color: 0xffdda0, power: 55, range: 8000 };
   lightHeight = 2000;
+  building=false;
   pick: { light: boolean; index: number } | null = null;
   private startedOnSoil=false;
   private start: number[] | null = null;
@@ -1675,7 +1677,7 @@ export class Blockout {
   }
   private handleSetup() {
     const linked = this.state.joints?.some(pair => pair.includes(this.pick?.index ?? -1));
-    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked, this.grips, this.selectedBlock && isPath(this.selectedBlock) ? this.chosenPieces.map(index=>({index,block:this.state.blocks[index]})) : undefined);
+    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked, this.grips, this.selectedBlock && isPath(this.selectedBlock) ? this.chosenPieces.map(index=>({index,block:this.state.blocks[index]})) : undefined, this.building);
   }
   private flights:{b:Block;flight:ReturnType<typeof stairPlan>}[]=[];
   // A headset checks the whole line of a step before moving the head.
@@ -1966,9 +1968,12 @@ export class Blockout {
           }
         }
       }
+      if(this.fitOpening?.project?.(this.ray,best,this.at)){
+        hit=this.at;this.hover=this.pick;
+      }
       // The editor icons have a fixed screen size even at tabletop scale.
       const radius=Math.max(hit ? .115 : .3,Math.min(4,.012/this.model.scale.x));
-      for (let i = 0; i < this.state.lights.length; i++) {
+      if(!this.fitOpening?.preview)for (let i = 0; i < this.state.lights.length; i++) {
         if(!this.bulbs[i].visible)continue;
         const p = this.bulbs[i].position;
         const dist = o.distanceToSquared(p);
@@ -1978,6 +1983,11 @@ export class Blockout {
           hit = this.at.copy(p);
         }
       }
+    }
+    if(!landing && this.fitOpening?.preview){
+      const room=hit?this.roomToFit():undefined;
+      this.pane.visible=this.threshold.visible=false;
+      this.fitOpening.preview(room===undefined?undefined:this.wallAt(room,hit!),this.at,this.opening,room);
     }
     return hit;
   }
@@ -2022,7 +2032,17 @@ export class Blockout {
     this.wallTarget=undefined;
     this.highlight();
   }
-  fitOpening?: ((wall:Host|undefined,at:THREE.Vector3)=>void)&{hint?:string;id?:string};
+  private fitting?:import("./build-openings.js").OpeningTool;
+  get fitOpening(){return this.fitting;}
+  set fitOpening(value:import("./build-openings.js").OpeningTool|undefined){
+    if(this.fitting?.preview)this.opening.visible=false;
+    this.fitting=value;
+  }
+  /** The room a frame in hand would go to: the chosen one, or in Build whichever one points at. */
+  private roomToFit(){
+    const {hover,pick}=this;
+    if(pick && hover && !hover.light && (hover.index===pick.index || this.fitOpening?.preview && this.state.blocks[hover.index].type==="room"))return hover.index;
+  }
   begin(at: THREE.Vector3) {
     if(this.tool==="select" && this.penFace.mode){
       if(!this.pick||!this.selectedBlock)return false;
@@ -2031,8 +2051,8 @@ export class Blockout {
       return this.penFace.begin(this.state,i,target?.side==="out"||typeof target?.on==="number"?undefined:target?.on,at,this.interval,this.screenUp,this.aimDir);
     }
     if(this.tool==="select" && this.fitOpening){
-      const fit=this.fitOpening;this.fitOpening=undefined;
-      fit(this.pick && this.hover && !this.hover.light && this.hover.index===this.pick.index?this.wallAt(this.pick.index,at):undefined,at);
+      const fit=this.fitOpening,room=this.roomToFit();if(!fit.preview)this.fitOpening=undefined;
+      fit(room===undefined?undefined:this.wallAt(room,at),at,room);
       return false;
     }
     if(this.rockMode){
@@ -2058,6 +2078,7 @@ export class Blockout {
       this.penFace.cancel();
       const selected = this.selectedBlock;
       const hit = this.hover;
+      this.chooseFace();
       this.contactFace = hit && !hit.light ? {
         pick: hit, target: touched(this.state.blocks[hit.index], at, this.wallAt(hit.index, at)),
       } : undefined;
@@ -2084,10 +2105,11 @@ export class Blockout {
       // Pointed at, the whole piece is chosen. A room that is chosen already gives the wall one points at, and that wall gives the room again.
       const was = this.wallTarget;
       this.wallTarget = undefined;
-      if (again) this.chooseWall(this.wallAt(this.hover!.index, at), was);
+      if (again||this.building&&this.handles.focus==="Face"&&this.selectedBlock?.type==="room") this.chooseWall(this.wallAt(this.hover!.index, at), was);
       this.highlight();
       return false;
     }
+    this.pressed = this.hover && !this.hover.light ? { index: this.hover.index, at: at.clone() } : undefined;
     this.pick = null;
     this.workPlane = undefined;
     this.sharedEdge = undefined;
@@ -2354,7 +2376,11 @@ export class Blockout {
     }
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError);
   }
+  /** The piece a drawing tool was pressed on, as long as the hand hasn't gone on from there. */
+  pressed?: { index: number; at: THREE.Vector3 };
   move(at: THREE.Vector3) {
+    // A hand is never quite still: as far as a light's reach on the table, 15 cm on foot.
+    if(this.pressed && this.pressed.at.distanceTo(at)>Math.max(.15,.012/this.model.scale.x))this.pressed=undefined;
     if(this.penFace.drawing)return this.penFace.move(at);
     if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
@@ -2649,9 +2675,22 @@ export class Blockout {
   }
   private contactFace?: { pick: NonNullable<Blockout["pick"]>; target?: Target };
   get materialTarget() { return this.contactFace?.pick === this.pick ? this.contactFace?.target : undefined; }
+  // A menu choice supersedes the ray only until the next pick or wall.
+  private faceChoice?:{pick:Blockout["pick"];wall:Blockout["wallTarget"];target:Target};
+  get chosenFace(){
+    const c=this.faceChoice;
+    return c && c.pick===this.pick && c.wall===this.wallTarget ? c.target : undefined;
+  }
+  chooseFace(target?:Target){
+    this.faceChoice=target?{pick:this.pick,wall:this.wallTarget,target}:undefined;
+  }
+  restoreFace(hit?:Target,choice?:Target){
+    this.contactFace=this.pick&&hit?{pick:this.pick,target:hit}:undefined;
+    this.chooseFace(choice);
+  }
   /** Taken before somebody else's edit stands. What it gives back finds what is chosen again afterwards, or chooses nothing. */
   holdChoice(own=false){
-    const {pick,wallTarget:wall,contactFace:face,pickedRock:rock,state:was}=this,shape=this.penFace.selected;
+    const {pick,wallTarget:wall,contactFace:face,chosenFace,pickedRock:rock,state:was}=this,shape=this.penFace.selected;
     return ()=>{
       const now=this.state;
       if(rock){
@@ -2664,6 +2703,8 @@ export class Blockout {
       this.pick=index<0?null:{...pick,index};
       this.wallTarget=this.pick&&wall?.index===pick.index?{...wall,index}:undefined;
       this.contactFace=this.pick&&face?.pick===pick?{pick:this.pick,target:face.target}:undefined;
+      this.chooseFace(this.pick?chosenFace:undefined);
+      if(!this.pick)this.fitOpening=undefined;
       if(this.pick&&shape)this.penFace.select(now.blocks[index],index,shape.index);
       this.highlight();
     };
@@ -2723,6 +2764,7 @@ export class Blockout {
     this.opening.position.set(a[0]+dx*(.5+along),b.y+(cut?.sill??0)+height/2,a[1]+dz*(.5+along))
       .multiplyScalar(.001).applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.scale.set(cut?.width??length,height,b.thickness+20).multiplyScalar(.001);
+    if(this.building&&cut)highlightPair(this.state,target.index,cut,this.opening);
     this.pane.position.copy(this.opening.position);
     this.pane.rotation.copy(this.opening.rotation);
     this.pane.scale.copy(this.opening.scale);
