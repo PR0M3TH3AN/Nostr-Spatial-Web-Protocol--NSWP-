@@ -54,7 +54,7 @@ it("says 48 for a world that has effects of its own and high water: the Forge be
 
 // ---- Building together.
 const me = "a".repeat(64), friend = "b".repeat(64), third = "c".repeat(64), token = "2".repeat(24), OLD = [47, 49];
-const LINE = "Everyone here needs to reload first. What you drew is kept, and goes in after that.";
+const LINE = /^Guest · [abc]{6} needs to reload first\. Your change is kept, and goes in after that\.$/;
 async function hosting(world: Recipe, ...builders: [string, number[]][]) {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   vi.stubGlobal("location", new URL("https://forge.test/")); vi.stubGlobal("document", { hidden: false }); vi.stubGlobal("addEventListener", () => {});
@@ -86,7 +86,7 @@ it("sends a change of a built-in effect to an older page in words that page know
 it("keeps an effect of one's own until everybody has reloaded, and then puts it in", async () => {
   const e = await hosting(meadow(), [friend, OLD]);
   await e.draw(painted({ own: [own(1, "Mist")] }));
-  expect([e.said, e.world().format, e.team.waits]).toEqual([[LINE], undefined, true]);
+  expect([e.said, e.world().format, e.team.waits]).toEqual([[expect.stringMatching(LINE)], undefined, true]);
   e.ask(friend, READS, "3".repeat(24)); await e.act("team-allow-0"); await e.beat(4);
   expect([e.world().studio!.paint!.effects!.own!.map((o) => o.name), e.world().format, e.team.waits]).toEqual([["Mist"], 48, false]);
 });

@@ -2,7 +2,7 @@
 // copy keeps its place, size, turn, timeline and physics.
 import { removeFixture } from "./fx-tools.js";
 import { type Site } from "./fx-data.js";
-import { assetId, readAssets, studioStamps, type Asset } from "./studio-assets.js";
+import { assetId, checkPlacement, checkVersions, readAssets, studioStamps, type Asset } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import type { Studio } from "./voxel/studio.js";
 
@@ -10,10 +10,12 @@ export function replaceModel(world: Studio, hash: string, model: Model): Studio 
   const list = world.models ?? [], old = list.find(a => a.hash === hash), now = assetId(model);
   if (!old) throw Error("That model isn't in this world any more.");
   if (now === hash) return world;
+  checkPlacement(model);
   const twin = list.find(a => a.hash === now), shift = twin?.poses.length ?? 0;
   const poses = [...(twin?.poses ?? []), ...old.poses];
   const models = readAssets(list.flatMap((a): Asset[] =>
     a === twin ? [] : a === old ? [{ hash: now, model, poses }] : [a]), 320000);
+  checkVersions(list.map(a => a.hash), models);
   const next: Studio = { ...world, models };
 
   // Paint on a part that kept its stamp stays. A changed stamp is laid again.

@@ -5,12 +5,13 @@ import type { Forge } from "./forge.js";
 /** What is chosen or in hand. Changing the view puts it down: call the result to pick it up again. */
 export function inHand(f:Forge){
   const b=f.blockout,{pick,wallTarget,materialTarget,chosenFace,fitOpening,state}=b;
-  const pen=b.penFace.bookmark(),placing=f.placing;
+  const pen=b.penFace.bookmark(),placing=f.placing,held=f.modelInHand?.keep(),copy=b.selectedCopy&&b.copy;
   return ()=>{
     if(state!==b.state)return;
     b.pick=pick;b.wallTarget=wallTarget;b.restoreFace(materialTarget,chosenFace);
     if(pick&&b.selectedBlock)pen?.(b.selectedBlock,pick.index);
-    b.fitOpening=fitOpening;f.placing=placing;
+    b.fitOpening=fitOpening;f.placing=placing;held?.();
+    if(copy&&!pick&&b.tool==="select")b.copy=copy;
     b.highlight();
     if(buildEnabled)buildMode(f).update();else f.refreshActions();
   };
