@@ -9,6 +9,9 @@ import { bodyPitch, placeLow, placeRooms, placeSpan } from "./place-bake.js";
 import { type PlaceBook, type PlaceFile } from "./place-file.js";
 import { roomStride } from "./room-depth.js";
 
+/** A colour of the picture as light: as `fgPlaceOpen` in the program. */
+const placeOpen = (kept: number) => (2 ** (placeSpan * kept / 255) - 1) * placeLow;
+
 /** Strong light is bent from here on, so that a wall beside a lamp keeps its colour. */
 export const placeSoft = .62;
 const wide = 256, slots = 256, bodies = 16, noSheet = 1e9;
@@ -313,6 +316,36 @@ export class PlaceLight {
     const now = b.state.blocks.filter(r => r.type === "room" && !r.sketch);
     return [...this.moods.values()].every(({ book }) => book.rooms.length === now.length && book.rooms.every((r, i) => { const q = now[i]!; return [q.x, q.y, q.z].every((v, k) => Math.abs(v / 1000 - r.min[k]!) < .001) && [q.w, q.h, q.d].every((v, k) => Math.abs(v / 1000 - r.max[k]! + r.min[k]!) < .001); }));
   }
+
+  /**
+   * The light of the air at a point of the place, for things its own programs don't draw (sdk item-light.ts): six colours,
+   * +x, -x, +y, -y, +z, -z, as they are now, and the part of them that comes from the room's main lamp. The same numbers
+   * the walls' programs read, mixed between the eight cells around the point. The room it is in, or -1.
+   */
+  air(at: { x: number; y: number; z: number }, light: Float32Array, lamp: Float32Array) {
+    const m = this.shown, p = [at.x, at.y, at.z];
+    const room = m ? m.book.rooms.findIndex(r => p.every((v, k) => v >= r.min[k]! && v <= r.max[k]!)) : -1;
+    if (!m || room < 0) return -1;
+    const r = m.book.rooms[room]!, [W, H] = m.book.air, data = m.sky.image.data as unknown as Uint8Array, now = this.uniforms.fgPlaceLamp.value[room]!.w;
+    const q = p.map((v, k) => Math.min(r.air[k]! - 1, Math.max(0, (v - r.min[k]!) / (r.max[k]! - r.min[k]!) * r.air[k]! - .5)));
+    light.fill(0); lamp.fill(0);
+    for (let corner = 0; corner < 8; corner++) {
+      let share = 1;
+      const cell = q.map((v, k) => { const low = Math.floor(v), on = corner >> k & 1; share *= on ? v - low : 1 - v + low; return r.airAt[k]! + low + on; });
+      if (share <= 0) continue;
+      for (let way = 0; way < 6; way++) {
+        const o = 4 * (cell[0]! + W * (cell[1]! + H * (cell[2]! + way * r.air[2]!))), part = data[o + 3]! / 255;
+        for (let c = 0; c < 3; c++) {
+          const v = share * placeOpen(data[o + c]!);
+          lamp[3 * way + c]! += v * part * now;
+          light[3 * way + c]! += v * (part * now + 1 - part);
+        }
+      }
+    }
+    return room;
+  }
+  /** Where a room's main lamp is, in the place. */
+  lampOf(room: number) { return this.uniforms.fgPlaceLamp.value[room]!; }
 
   /** How bright the lamp that hangs at a place is now, 1 as baked. Its light and its part of what comes back from the walls both follow, on everything. */
   level(at: { x: number; y: number; z: number }, bright: number) {

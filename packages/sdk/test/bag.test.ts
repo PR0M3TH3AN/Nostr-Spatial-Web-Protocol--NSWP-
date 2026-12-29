@@ -138,7 +138,7 @@ describe("the Bag tab", () => {
   const menu = () => {
     const actions = new Map<string, UiAction>();
     const said: string[] = [];
-    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t) } as unknown as Controls;
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t), signal: () => {} } as unknown as Controls;
     return { controls, actions, said, press: (id: string) => actions.get(id)?.act?.() };
   };
   const tab = async (rule: string) => {
@@ -483,7 +483,7 @@ describe("the Bag card, where a thing is shown as a plain box", () => {
       add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)),
       remove: (id: string) => void actions.delete(id),
       addSection: (s: { card?: () => { text: string; acts?: string[] } | null }) => void (card = s.card ?? null),
-      say: (t: string) => void said.push(t),
+      say: (t: string) => void said.push(t), signal: () => {},
       theme: { motion: true },
     } as unknown as Controls;
     const lantern = { id: LANTERN, title: "Brass lantern", maker, summary: "A lantern.", model: { url: "https://maker.example/x.glb", sha256: "a".repeat(64) }, script: null, size: [0.2, 0.4, 0.2], tints: [], behaviors: [], fits: [], clips: {}, sends: [], sounds: {} };
@@ -527,7 +527,7 @@ describe("the Bag tab, as it is laid out", () => {
   const menu = () => {
     const actions = new Map<string, UiAction>();
     const said: string[] = [];
-    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t), theme: { motion: true } } as unknown as Controls;
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t), signal: () => {}, theme: { motion: true } } as unknown as Controls;
     return { controls, actions, said, order: () => [...actions.keys()], press: (id: string) => actions.get(id)?.act?.() };
   };
   const tile = `bag-${maker.slice(0, 8)}-brass-lantern`;

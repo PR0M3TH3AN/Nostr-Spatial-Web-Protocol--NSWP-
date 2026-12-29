@@ -14,6 +14,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   draws the item where your scene says; a press on it, or a hand that takes it in a headset, holds it, and its place is empty until it is put away. At a desk
   with the mouse taken, that is a click or F with the middle dot on it, from within 2 m. Only
   what `items_offered` lists; for anything else it returns `null` and your scene stays as it was. Nothing to do for a world that doesn't use it.
+- **What people hold takes the light of the place: `itemLight()`** (`packages/sdk/src/item-light.ts`). For a world whose rooms are lit by its own programs,
+  where a held thing was nearly black. Ask for it once as the world starts, and each frame write in six colors, one for each way the light comes from, and
+  the strongest lamp. Every item drawn there takes them, for a few numbers a frame. Nothing to do for a world lit by three's own lights.
+- **One short line after picking a thing up** (`item-controls.ts`, `bagging.ts`). It says how to use it, and goes after three seconds or at the first press.
+  Before, up to three long ones stood over what you had just picked up. What went wrong is still said.
 - **An item's model may have forty clips** (`packages/core/src/glb.ts`, `MODEL_CLIPS`; NSWP-17). It was eight, too few to show each round of a full magazine.
   Hats still keep eight. An older kit plays the first eight, so put `fire`, `reload` and the poses that matter most first.
 
