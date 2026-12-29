@@ -1105,6 +1105,10 @@ export class Blockout {
       m.castShadow=m.receiveShadow=true;
       m.renderOrder=BEFORE_GROUND;
     }
+    // Its direction is where it stands in the page's world, and the model it hangs in moves: down by the ground's height on foot, onto the
+    // table small and turned. So it stays right over the middle of that world, or it would shine from below on a hill.
+    this.fill.matrixWorldAutoUpdate=false;
+    this.fill.matrixWorld.makeTranslation(0,1,0);
     this.roofs.cap.material.onBeforeCompile = shader => this.cladding.shade.ceiling(shader);
     this.cladding.shade.programs.own(this.roofs.cap.material,"rooms");
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
