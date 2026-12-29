@@ -118,7 +118,7 @@ export class RoomCosts {
     this.results = []; this.unstored = []; this.sentTurns = 0; this.head = undefined; this.list = []; this.ends = [];
     const fresh: Last = (this.fresh = { at: Date.now(), map: this.room.map, build: runningBuild() ?? null, choices: this.room.choices(), session, picture: this.page.picture(), hz: this.hz, left: sequence, turns: [...earlier, []], why: "" });
     if (forge.inXR && (session === "xr" || session === "xr-emulated")) {
-      this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, ...this.rate };
+      this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), changed: this.room.changed?.(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, ...this.rate };
     }
     const timer = setInterval(() => run.watch(), 500), done = run.start();
     void done.then((end) => { clearInterval(timer); return this.end(run, end); });
@@ -204,13 +204,17 @@ export class RoomCosts {
     const line = (id: string, label: () => string, hidden: () => boolean): UiAction => ({ id: "fg-costs-" + id, section: SECTION, kind: "line", label, hidden, act() {} });
     const none = () => going() || !this.list.length, start = () => (going() ? "Stop measuring · " + this.progress() : "What this room costs · " + this.takes());
     const goOn = (id: string, section: string): UiAction => ({ id: "fg-costs-" + id, section, label: () => "Go on where it stopped · " + this.takes(this.left), hidden: () => busy() || !this.left.length, act: () => this.press(false, true) });
+    const opens = (id: string, section: string): UiAction => ({ id: "fg-costs-" + id, section, label: "Start with the room as it opens", detail: "So that runs can be compared. Your own choices come back afterwards.",
+      on: () => !!this.room.asOpens, hidden: () => busy() || !this.room.own?.(), act: () => { this.room.asOpens = !this.room.asOpens; this.kit.controls.add(); } });
     return [
       { id: "fg-costs-how", section: "travel", kind: "line", label: HOW, hidden: busy, act() {} },
       { id: "fg-costs-goes", section: "travel", kind: "line", label: () => this.goes(), hidden: busy, act() {} },
+      opens("opens", "travel"),
       { id: "fg-costs", section: "travel", label: start, hidden: () => this.busy() && !going(), act: begin },
       goOn("go-on", "travel"),
       { id: "fg-costs-see", section: "travel", label: "See what this room costs", careful: false, hidden: none, act: () => this.kit.controls.signal("show:" + SECTION) },
       ...(arrived ? [{ id: "fg-costs-now", section: SECTION, hotbar: true, lead: true, icon: "vr", short: () => (going() ? "Stop" : "Start"), label: start, hidden: () => this.busy() && !going(), act: press(true) } satisfies UiAction] : []),
+      opens("opens-here", SECTION),
       ...(arrived ? [] : [{ id: "fg-costs-again", section: SECTION, label: () => (going() || !this.list.length ? start() : "Measure again · " + this.takes()), hidden: () => this.busy() && !going(), act: begin } satisfies UiAction]),
       line("how-here", () => HOW, busy),
       line("goes-here", () => this.goes(), busy),
