@@ -294,6 +294,11 @@ try {
   const OUT = [0.3, -0.7, 0.1];
   await wrist("left", [-0.3, -0.7, 0.1], DOWN);
   await wrist("right", OUT, DOWN);
+  // The headset takes a few frames to go over to hands, and a busy machine's first frames are slow: asked of only once
+  // both are there. Without a hand or a controller there is no arch either in the first seconds, and that proves nothing.
+  const since = Date.now();
+  await h.until(async () => (await armNow()).hands === 2, 20000);
+  console.log(`G. both bare hands there after ${((Date.now() - since) / 1000).toFixed(1)} s`);
   await h.page.waitForTimeout(1200);
   await h.ev(() => window.__nswpTest.console.setOpen(false));
   await h.page.waitForTimeout(500);
@@ -320,6 +325,7 @@ try {
   await h.ev(() => window.__nswpTest.controls.signal("show:travel"));
   await h.until(async () => (await h.menu()).says.includes("on your wrist"), 3000);
   const waits = await h.menu();
+  await h.until(async () => (await h.strength()) === 1, 3000);
   await h.shot("g-hands-out-of-sight");
   check("G. what a page opens meanwhile waits at the wrist", !waits.open && waits.says === "It's on your wrist.", waits);
   await h.ev(() => void (window.__xr.hands.left.connected = true));
