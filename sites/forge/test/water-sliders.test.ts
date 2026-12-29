@@ -40,7 +40,14 @@ async function slid(r: Recipe, id: string) {
 }
 
 it.each(["fg-water-pond-level", "fg-water-level"])("%s stays between -8 and 24 m while higher water isn't written", async (id) => {
+  highWater.open = openBanks.open = false;
   const made = await slid(tall(9935, 2000), id), at = made.map((r) => id === "fg-water-level" ? r.studio!.sea : r.studio!.marks![0]!.points[0]![2]);
   expect([Math.min(...at as number[]), Math.max(...at as number[])]).toEqual([-8000, 24000]);
   expect(made.every((r) => (r.format ?? 0) < 49)).toBe(true);
+});
+
+it.each(["fg-water-pond-level", "fg-water-level"])("%s goes as high and as low as the map, once higher water is written", async (id) => {
+  highWater.open = openBanks.open = true;
+  const made = await slid(tall(9935, 2000), id), at = made.map((r) => id === "fg-water-level" ? r.studio!.sea : r.studio!.marks![0]!.points[0]![2]);
+  expect([Math.min(...at as number[]), Math.max(...at as number[])]).toEqual([-128000, 384000]);
 });

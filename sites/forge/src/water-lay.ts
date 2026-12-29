@@ -2,7 +2,7 @@
 import { highWater, openBanks } from "./new-kinds.js";
 import { bankRise, steepBank } from "./voxel/basins.js";
 import { overPool } from "./voxel/mouths.js";
-import { inPond, overPond } from "./voxel/pond.js";
+import { inPond, overPond, pondBounds } from "./voxel/pond.js";
 import type { Mark } from "./voxel/studio.js";
 
 type Height = (x: number, z: number) => number;
@@ -85,7 +85,9 @@ function raised(m: Mark, a: Around) {
   const level = m.points[0]![2];
   let high = -Infinity, low = Infinity;
   overPond(m, stepOf(m), (x, z) => { const y = a.ground(x, z); if (Number.isFinite(y)) { high = Math.max(high, y); low = Math.min(low, y); } return false; });
-  return high - low < 2000 ? level : Math.round(level + Math.min(lowBank, (high - low) * 0.2));
+  // From about 20 degrees on. On a gentler slope it lies below its lower side, as ever.
+  const [x, z, u, v] = pondBounds(m.points), wide = Math.min(u - x, v - z) + 2 * m.radius;
+  return high - low < Math.max(2000, wide * 0.35) ? level : Math.round(level + Math.min(lowBank, (high - low) * 0.2));
 }
 
 /** How far a bank has to slope up into the hill until it comes out at the ground, in mm. */
@@ -125,11 +127,16 @@ export function settlePond(m: Mark, a: Around) {
     if (a.sea !== undefined && Math.abs(m.points[0]![2] - a.sea) < rimUnder && touched(m, a) === a.sea) set(Math.max(range(a)[0], a.sea - rimUnder));
     return;
   }
-  const other = touched({ ...m, radius: m.radius + 1500 }, a) !== undefined;
-  if (!other && m.enclosed) set(raised(m, a));
+  if (m.enclosed && !beside(m, a)) set(raised(m, a));
+  banked(m, a);
+}
+const beside = (m: Mark, a: Around) => touched({ ...m, radius: m.radius + 1500 }, a) !== undefined;
+/** Gives a pond the marks its place asks for: open to the water beside it, and sloping up into a hill. */
+export function banked(m: Mark, a: Around) {
   const bank = hillside(m, a);
-  if (other || bank > plainBank + 500) m.joins = 2;
+  if (bank > plainBank + 500 || beside(m, a)) m.joins = 2;
   if (bank > plainBank + 500) m.bank = bank;
+  return m;
 }
 
 /**
@@ -176,8 +183,12 @@ export function reachWater(m: Mark, a: Around) {
 /** An older pond that stands in lower water, or under a wall, laid as a new one. Its level only ever goes down. */
 export function reopened(old: Mark, a: Around): Mark {
   if (old.kind !== "pond" || !old.natural || old.joins || !openBanks.open) return old;
-  const m = structuredClone(old), water = touched({ ...m, radius: m.radius + 1500 }, a);
+  const m = structuredClone(old), beneath = touched({ ...m, radius: m.radius + 1500 }, a);
+  // A river of its own level that runs into it needs nothing: they join already.
+  const water = beneath !== undefined && (beneath < m.points[0]![2] || beneath === a.sea) ? beneath : undefined;
   if (water !== undefined && water < m.points[0]![2]) for (const p of m.points) p[2] = water;
+  // One from the release before lies a hand under the sea.
+  if (a.sea !== undefined && a.sea - m.points[0]![2] === rimUnder) for (const p of m.points) p[2] = a.sea;
   const bank = hillside(m, a);
   if (water === undefined && bank <= plainBank + 500) return old;
   m.joins = 2;

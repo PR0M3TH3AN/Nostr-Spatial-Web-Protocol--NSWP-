@@ -74,3 +74,54 @@ export function firstSwim(say: (words: string) => void, form: Parameters<typeof 
   } catch { /* Said once in this visit, then. */ }
   say(swimWords(form));
 }
+
+/** Said to somebody who stands in deep water while they edit, where one walks on the bed. */
+export const bedWords = "You're editing, so you walk on the bed. Choose Explore to swim.";
+const bedKey = "forge-bed-told";
+/** How long they stand there first, and how long the line has to stay up to count as said, in milliseconds. */
+const BED_WAITS = 1000, BED_READ = 2500;
+type Says = { say(words: string): void; onSay?(fn: (words: string) => void): () => void };
+
+/** Says `bedWords` once on this device. A line that another one took the place of doesn't count: it comes again on the next visit to deep water. */
+export class BedLine {
+  private told?: boolean;
+  private next = 0;
+  /** Since when they stand in deep water. */
+  private since?: number;
+  /** When the line came up, and whether it was put away or out of sight before it could be read. */
+  private up?: number;
+  private lost = false;
+  /** Said once in this stay in the water already. */
+  private here = false;
+  private stop?: () => void;
+
+  /** Each frame on foot. `deep` and `seen`, whether a line would show, are only asked while it is still to be said. */
+  look(now: number, controls: Says, deep: () => boolean, seen: () => boolean) {
+    if (this.told ??= bedTold()) return;
+    if (this.up !== undefined) {
+      if (!seen()) this.lost = true;
+      if (!this.lost && now - this.up < BED_READ) return;
+      this.stop?.();
+      this.up = this.stop = undefined;
+      if (!this.lost) {
+        this.told = true;
+        try { localStorage.setItem(bedKey, "1"); } catch { /* Said once in this visit, then. */ }
+        return;
+      }
+    }
+    if (now < this.next) return;
+    this.next = now + 250;
+    if (!seen() || !deep()) { this.since = undefined; this.here = false; return; }
+    if (this.here) return;
+    this.since ??= now;
+    if (now - this.since < BED_WAITS) return;
+    this.here = true;
+    this.lost = false;
+    this.up = now;
+    controls.say(bedWords);
+    this.stop = controls.onSay?.(words => { if (words !== bedWords) this.lost = true; });
+  }
+}
+function bedTold() {
+  try { return !!localStorage.getItem(bedKey); } catch { return false; }
+}
