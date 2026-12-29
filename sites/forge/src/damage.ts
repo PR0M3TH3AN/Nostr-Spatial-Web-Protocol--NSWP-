@@ -5,6 +5,8 @@
 // It takes the room's light just as the wall beside it does, so that no seam shows, and shades itself from each lamp by how
 // high its own edges stand in that direction. Within three metres the depth is let go smoothly, and past that it is flat paint in the wall's own light.
 import * as T from "three";
+import { DamageWindow } from "./damage-window.js";
+declare const __guardCull: boolean;
 import { BEFORE_GROUND } from "./before-ground.js";
 import type { CoatingShader } from "./coating-shader.js";
 import { closeSlice, closeSpan, type CloseSheet } from "./close-tiles.js";
@@ -238,7 +240,7 @@ export class RoomDamage {
   readonly triangles: { broken: number; lid: number; stain: number; far: number };
   readonly places: readonly Place[];
   private how: DamageMode = "shapes";
-  private readonly meshes: Record<"index" | "lid" | "stain" | "far", { mesh: T.Mesh; all: Uint32Array }>;
+  private readonly meshes: Record<"index" | "lid" | "stain" | "far", { mesh: T.Mesh; all: Uint32Array; window?: DamageWindow }>;
   /** Metres from a place's edge at which its depth is gone, and at which the flat version has wholly taken over. */
   range: [flat: number, far: number] = [3, 3.6];
   constructor(readonly list: readonly Damage[], coat: CoatingShader, shapes?: readonly Shape[]) {
@@ -263,14 +265,15 @@ export class RoomDamage {
     broken.renderOrder = far.renderOrder = BEFORE_GROUND - .2; lid.renderOrder = BEFORE_GROUND - .1; stain.renderOrder = 1;
     broken.receiveShadow = far.receiveShadow = true;
     broken.name = "forge-damage"; far.name = "forge-damage-far"; lid.name = "forge-damage-lid"; stain.name = "forge-damage-dust";
-    const kept = (mesh: T.Mesh, index: number[]) => {
+    const kept = (mesh: T.Mesh, index: number[], kind: keyof typeof this.meshes) => {
       const all = new Uint32Array(index), own = new T.BufferAttribute(all.slice(), 1).setUsage(T.DynamicDrawUsage);
       mesh.geometry.setIndex(own); mesh.geometry.setDrawRange(0, 0); mesh.geometry.computeBoundingSphere();
       mesh.raycast = () => {}; mesh.userData.nswpNoHit = true;
       this.group.add(mesh);
-      return { mesh, all };
+      const window = typeof __guardCull !== "undefined" && __guardCull ? new DamageWindow(mesh, this.places, kind, all) : undefined;
+      return { mesh, all, window };
     };
-    this.meshes = { index: kept(broken, all.index), lid: kept(lid, all.lidIndex), stain: kept(stain, all.stainIndex), far: kept(far, all.far.index) };
+    this.meshes = { index: kept(broken, all.index, "index"), lid: kept(lid, all.lidIndex, "lid"), stain: kept(stain, all.stainIndex, "stain"), far: kept(far, all.far.index, "far") };
     this.group.name = "forge-room-damage";
   }
   get mode() { return this.how; }
@@ -297,9 +300,16 @@ export class RoomDamage {
     if (now === this.shown) return;
     this.shown = now;
     for (const kind of ["index", "lid", "stain", "far"] as const) {
-      const { mesh, all } = this.meshes[kind], own = mesh.geometry.index!, to = own.array as Uint32Array;
+      const { mesh, all, window } = this.meshes[kind], own = mesh.geometry.index!, to = own.array as Uint32Array;
       let n = 0;
-      this.places.forEach((p, k) => { if (want[kind][k] === "1") { const [from, count] = p[kind]; to.set(all.subarray(from, from + count), n); n += count; } });
+      window?.reset();
+      this.places.forEach((p, k) => {
+        const [from, count] = p[kind];
+        if (!count || want[kind][k] !== "1") return;
+        window?.add(k,n);
+        to.set(all.subarray(from, from + count), n);
+        n += count;
+      });
       mesh.geometry.setDrawRange(0, n);
       mesh.visible = n > 0;
       own.clearUpdateRanges(); own.addUpdateRange(0, n); own.needsUpdate = n > 0;
