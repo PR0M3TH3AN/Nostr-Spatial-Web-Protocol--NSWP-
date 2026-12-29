@@ -1117,6 +1117,7 @@ export class Workshop {
       const t = this.time.value;
       this.glow.color.set(light.tint);
       this.glow.intensity = fire ? envelope.gain * (light.power / 10) * flicker(light, t) * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
+      this.glow.userData.steady = { power: fire ? envelope.gain * (light.power / 10) * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0, at: this.glowPoint };
       if (fire) {
         this.glow.position.copy(this.glowPoint);
         this.glow.position.y += 0.08 * Math.sin(9 * t);

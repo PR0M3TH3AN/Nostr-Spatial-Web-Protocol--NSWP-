@@ -1645,6 +1645,8 @@ export class Blockout {
       light.intensity=this.gains[i]*l.power*scale*scale;
     }
   }
+  /** Every lamp that is there, whether one of the few that light the walls just now or not. */
+  *lampsHere(){for(let i=0;i<this.bulbs.length;i++){const lamp=this.renderLamps[i],{position,visible}=this.bulbs[i];if(visible&&lamp?.power)yield {lamp,position};}}
   /** How many lamps the shaders count for this layout, beyond those they count now. */
   moreLights(s:Studio){return Math.max(0,this.lightCount(s,true)-this.lights.length);}
   // A new count changes the lighting shaders. On large maps keep the

@@ -259,7 +259,7 @@ it("keeps fixed sampler counts with both shadows and leaves terrain alone",()=>{
   b.coatings.reflection=new LocalReflection();
   b.apply(studio);
   // Everything the walls can carry at once.
-  b.coatings.shade.rooms.enabled=b.coatings.shade.probes.asked=true;
+  b.coatings.shade.rooms.enabled=true;
   b.coatings.shade.programs.touch();
   const binding=(material:T.Material)=>{
     const shader={...T.ShaderLib.lambert,uniforms:{},defines:material.defines} as T.WebGLProgramParametersWithUniforms;

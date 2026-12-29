@@ -282,7 +282,7 @@ export function installBenchmark(
         await drawn!.end();
         guard();
         const { more } = drawn!.finish([]), overlap = drawn!.overlap;
-        const part: CostPart = { build, map: forge.root ?? "", session: ranIn, level, reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, shadows: forge.blockout.atmosphere.shadowsOn(), steps: list };
+        const part: CostPart = { build, map: forge.root ?? "", session: ranIn, level, reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, shadows: forge.blockout.atmosphere.shadowsShown(), steps: list };
         const changed = costsChanged(priced, part), parts = [...priced, part];
         view = "";
         if (changed) throw Error("Between the parts " + changed);

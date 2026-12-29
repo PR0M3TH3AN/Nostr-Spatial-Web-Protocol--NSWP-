@@ -185,7 +185,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
   const b=new Blockout(new T.Scene(),new T.Group(),new T.MeshBasicMaterial());
   const {boxes,ground,wornGrid}=b as unknown as {boxes:T.Mesh<T.BoxGeometry,T.Material>,ground:T.Material,wornGrid:T.Material};
   // With all that a wall can carry: the light in rooms and the probe view too.
-  b.coatings.shade.rooms.enabled=b.coatings.shade.probes.asked=true;
+  b.coatings.shade.rooms.enabled=true;
   b.coatings.shade.programs.touch();
   const mats=[boxes.material,b.sketches.mesh.material as T.Material];
   const fine=b.coatings.fine!;

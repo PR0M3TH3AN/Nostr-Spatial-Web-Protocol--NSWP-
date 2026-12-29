@@ -52,7 +52,7 @@ it("thins the sun's shadow out before its edge, and leaves a lamp's alone", () =
   expect(() => fadedShadow("void main() {}")).toThrow();
 });
 
-it("casts shadows in every world in the deep light, and leaves the others their switch", () => {
+it("casts shadows in every world whose maker didn't say otherwise", () => {
   const casts = (more: object, light?: "soft" | "bare", climate?: Climate, minutes = 720) => {
     const sun = new T.DirectionalLight(), a = new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight());
     a.computer = true;
@@ -60,7 +60,8 @@ it("casts shadows in every world in the deep light, and leaves the others their 
     const seen = (overview: boolean) => { a.before({ shadowMap: { enabled: false } } as T.WebGLRenderer, overview); return sun.castShadow; };
     expect(seen(true)).toBe(false); return seen(false);
   };
-  expect([casts({}), casts({}, "soft"), casts({ shadows: true }, "soft"), casts({ space: true }), casts({ space: true, shadows: true })]).toEqual([true, false, true, false, true]);
+  expect([casts({}), casts({}, "soft"), casts({ shadows: true }, "soft"), casts({ space: true }), casts({ space: true, shadows: true })]).toEqual([true, false, true, true, true]);
+  expect(casts({ space: true }, "bare")).toBe(false);
   expect([casts({}, "bare"), casts({ shadows: true }, "bare")]).toEqual([false, false]);
   expect(casts({}, undefined, undefined, 0)).toBe(false);
   expect(casts({}, undefined, { kind: "Rain", amount: 100, fog: 65, channel: 0, sound: 0 })).toBe(false);
@@ -78,7 +79,9 @@ it("lets a builder switch them off and keep the sun, and a visitor on a slow dev
   expect(await press()).toEqual([true, undefined]);
   // The soft light has the switch it always had.
   expect(await press("fg-day-light-soft")).toEqual([false, "soft"]); expect(await press()).toEqual([true, "soft"]);
-  delete blockout.state.atmosphere; expect(row.hidden!()).toBe(true);
+  // Under a flat sky they are there as well, and so is the switch.
+  delete blockout.state.atmosphere; delete blockout.state.light; expect([row.hidden?.() ?? false, row.on!()]).toEqual([false, true]);
+  expect(await press()).toEqual([false, "bare"]); expect(await press()).toEqual([true, undefined]);
 
   const sun = new T.DirectionalLight(), a = new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight()), renderer = { shadowMap: { enabled: false } } as T.WebGLRenderer;
   a.apply(at(720), new T.Color(), new T.Vector4());
@@ -86,15 +89,12 @@ it("lets a builder switch them off and keep the sun, and a visitor on a slow dev
   // Into a headset and out again nothing changes: a change would build every lit material anew at the crossing.
   a.before({ ...renderer, xr: { isPresenting: true } } as T.WebGLRenderer, false); expect(sun.castShadow).toBe(true);
   a.shadowsHere = false; a.before(renderer, false); expect([sun.castShadow, renderer.shadowMap.enabled]).toEqual([false, false]);
-  // On a headset or a phone they wait for the visitor's word, except where an old world already had them.
+  // On a headset or a phone they are there as well, under any sky, until the visitor says no.
   const seen = () => { a.before(renderer, false); return sun.castShadow; };
-  a.shadowsHere = undefined; a.computer = false; expect(seen()).toBe(false);
-  a.shadowsHere = true; expect(seen()).toBe(true); a.shadowsHere = undefined;
-  a.apply({ ...at(720), light: "soft" }, new T.Color(), new T.Vector4()); expect(seen()).toBe(true);
-  // The switch tells what is so here. In a world without shadows it says what this device would do elsewhere.
-  expect(a.shadowsOn()).toBe(true);
-  a.apply({ ...at(720), atmosphere: undefined } as never, new T.Color(), new T.Vector4()); expect([seen(), a.shadowsOn()]).toEqual([false, false]);
-  a.computer = true; expect(a.shadowsOn()).toBe(true); a.shadowsHere = false; expect(a.shadowsOn()).toBe(false);
+  a.shadowsHere = undefined; a.computer = false; expect(seen()).toBe(true);
+  a.apply({ ...at(720), atmosphere: undefined } as never, new T.Color(), new T.Vector4()); expect([seen(), a.shadowsShown()]).toEqual([true, true]);
+  a.apply({ ...at(720), atmosphere: undefined, light: "bare" } as never, new T.Color(), new T.Vector4()); expect(seen()).toBe(false);
+  a.apply(at(720), new T.Color(), new T.Vector4()); a.shadowsHere = false; expect([seen(), a.shadowsShown()]).toEqual([false, false]);
 });
 
 it("takes only a real computer for one, and a headset's flat page for a headset", () => {

@@ -179,7 +179,7 @@ it("adds no sampler to the real ground, walls, roofs or later trees and dims sun
   const wall = model.children.find(o => o instanceof T.InstancedMesh && o.receiveShadow && o.geometry.hasAttribute("planCenter")) as T.InstancedMesh;
   const materials = [ground, wall.material as T.Material, b.roofs.cap.material, b.sketches.mesh.material as T.Material];
   const { shade } = b.coatings;
-  shade.rooms.enabled = shade.probes.asked = true;
+  shade.rooms.enabled = true;
   shade.programs.touch();
   const before = materials.map(compile);
   expect(before.map(s => slots(s.fragmentShader).length)).toEqual([13,12,2,12]);

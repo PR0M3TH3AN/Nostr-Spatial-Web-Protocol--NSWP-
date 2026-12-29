@@ -71,6 +71,8 @@ vec4 fgRoomBounce(vec3 p,vec3 n,vec3 origin,int page) {
 }
 // Roll off strong indoor light before output clipping. A single gain
 // preserves material hue and contrast between the wood fibres.
+// What the probes gave to the ambient light. Where the room's own field says what comes back, that goes out of it again.
+vec3 fgSpill=vec3(0.);
 void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,float inside,float openness) {
   if(inside<=0. || (!fgRoomOn&&!fgRoomIndirect))return;
   vec3 prior=ambient;
@@ -87,6 +89,7 @@ void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,f
     vec4 incoming=fgRoomBounce(p,n,fgRoomOrigin,0);
     #endif
     vec3 indirect=incoming.rgb*incoming.a;
+    ambient-=fgSpill*(incoming.a*inside);
     #if defined(FG_TOUR_LIGHT) && !defined(FG_LIT_ONLY)
     // Keep the two grids in their own model coordinates. Test each
     // grid's reach before blending radiance, including at the border.

@@ -1,8 +1,7 @@
-// Six equal solid-angle lobes around an air sample. Cast against structural
-// boxes in recipe metres. Rotate rays about Y into each box's own frame,
-// including hinges and openings represented by separate wall pieces.
-import { W, SITES, type RGB, type Solve, type Box, probeAt, heightIndex, barriers } from "./probe-grid.js";
-const directions:RGB[]=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+// What comes back to places in the air from walls and ground around them. Cast against structural boxes in recipe metres. Rotate rays
+// about Y into each box's own frame, including hinges and openings represented by separate wall pieces.
+import type { Box } from "./probe-grid.js";
+import { across, high, sites, slabs, sight, bytes, byteOf, columnOf, siteAt, stepOf, wallSize, type Light, type ProbeAnswer, type ProbeJob, type Source } from "./probe-field.js";
 const epsilon=.001;
 function inside(b:Box,x:number,y:number,z:number) {
   x-=b.x;z-=b.z;
@@ -109,52 +108,111 @@ export function probeTracer(boxes:Box[],dense=false) {
   };
 }
 
-export function solve(g:Solve) {
-  const start=performance.now();
-  const data=new Uint8Array(SITES*(g.shapes.length?16:8)),trace=probeTracer(g.shapes);
-  if(g.shapes.length)barriers(g,data.subarray(8*SITES));
-  const hasSky=g.sky.some(v=>v>0),hasSun=g.sun.some(v=>v>0);
-  let live=0;
-  for(let i=0;i<2*SITES;i++){
-    const {x,y,z,pitch}=probeAt(g,i);
-    const ground=g.heights[heightIndex(i)];
-    if(y<=ground || g.shapes.some(b=>inside(b,x,y,z))) continue;
-    let open=0,red=0,green=0,blue=0;
-    for(const [dx,dy,dz] of directions){
-      // A downward ray can hit the local terrain. Other rays only see
-      // occupied structural boxes. Unknown terrain gets no reflected energy.
-      const soil=dy<0 && Number.isFinite(ground);
-      const {nx,ny,nz,t,box}=trace(x,y,z,dx,dy,dz,soil?y-ground:W*pitch);
-      if(!box&&!soil){if(dy>=0)open++;continue;}
-      const a=box?nx:0,b=box?ny:1,c=box?nz:0,tint=box?.tint??g.terrain;
-      const px=x+dx*t+a*epsilon,py=y+dy*t+b*epsilon,pz=z+dz*t+c*epsilon;
-      const [su,sv,sw]=g.axis;
-      const up=hasSky&&b>-1&&!trace(px,py,pz,0,1,0,1000).box ? .5+b*.5 : 0;
-      let sun=hasSun?Math.max(0,a*su+b*sv+c*sw):0;
-      if(sun&&trace(px,py,pz,su,sv,sw,1000).box)sun=0;
-      let r=g.sun[0]*sun+g.sky[0]*up,gr=g.sun[1]*sun+g.sky[1]*up,bl=g.sun[2]*sun+g.sky[2]*up;
-      for(const lamp of g.lamps){
-        const u=lamp.x-px,v=lamp.y-py,w=lamp.z-pz;
-        const dist=Math.hypot(u,v,w);
-        if(dist<epsilon || dist>=lamp.range || lamp.cone!==undefined&&v/dist<lamp.cone)continue;
-        const lum=(a*u+b*v+c*w)/dist;
-        if(lum<=0 || trace(px,py,pz,u/dist,v/dist,w/dist,dist).box)continue;
-        const k=lum*(1-(dist/lamp.range)**4)**2/Math.max(.25,dist*dist);
-        r+=k*lamp.rgb[0];gr+=k*lamp.rgb[1];bl+=k*lamp.rgb[2];
-      }
-      // Direct irradiance -> Lambert radiance, averaged across six incoming
-      // directions. Bound bright near-lamp hits before byte quantization.
-      const weight=1/(6*Math.PI);
-      red+=Math.min(1,r*tint[0]*weight);
-      green+=Math.min(1,gr*tint[1]*weight);
-      blue+=Math.min(1,bl*tint[2]*weight);
-    }
-    const base=4*i;
-    data[base]=Math.round(255*Math.min(1,red));
-    data[base+1]=Math.round(255*Math.min(1,green));
-    data[base+2]=Math.round(255*Math.min(1,blue));
-    data[base+3]=55+open*40; // 0 is blocked, 55 fully sheltered, 255 outdoors
-    live++;
+// Twenty-six ways to look from a place, weighted so that a smooth sky comes out exact.
+const ways: [number, number, number, number][] = [];
+for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) {
+  const n = Math.abs(x) + Math.abs(y) + Math.abs(z), l = Math.sqrt(n);
+  if (n) ways.push([x / l, y / l, z / l, n === 1 ? 1 / 21 : n === 2 ? 4 / 105 : 9 / 280]);
+}
+/** What each way gives to each of the six lobes: together one, for a lobe that sees the same everywhere. */
+const lobes = ways.map(([x, y, z, w]) => [x, -x, y, -y, z, -z].map(c => 4 * w * Math.max(0, c)));
+const whole = lobes.reduce((sum, l) => sum.map((v, i) => v + l[i]!), [0, 0, 0, 0, 0, 0]);
+/** Nothing further off than this shades a place, in metres. */
+const beyond = 64;
+type Kept = { ground: number; bytes: Uint8Array };
+
+/** Keeps what it reckoned: a grid that goes along with somebody asks only for the places it hasn't had. */
+export class ProbeSolver {
+  private boxes: Box[] = [];
+  private trace = probeTracer([]);
+  private lit = "";
+  private kept = [new Map<number, Kept>(), new Map<number, Kept>()];
+  private pitch = 0;
+
+  private walls(list: Float32Array) {
+    this.boxes = [];
+    for (let i = 0; i < list.length; i += wallSize) this.boxes.push({ x: list[i]!, y: list[i + 1]!, z: list[i + 2]!, w: list[i + 3]!, h: list[i + 4]!, d: list[i + 5]!, c: list[i + 6]!, s: list[i + 7]!, tint: [list[i + 8]!, list[i + 9]!, list[i + 10]!] });
+    this.trace = probeTracer(this.boxes);
   }
-  return {data,live,workerMs:performance.now()-start};
+
+  solve(job: ProbeJob): ProbeAnswer {
+    const start = performance.now(), { probes: f, light } = job, lit = JSON.stringify(light);
+    if (job.walls) this.walls(job.walls);
+    if (job.walls || lit !== this.lit || f.pitch !== this.pitch) for (const k of this.kept) k.clear();
+    this.lit = lit; this.pitch = f.pitch;
+    const data = new Uint8Array(bytes);
+    let live = 0, fresh = 0;
+    for (let level = 0; level < 2; level++) {
+      const p = stepOf(f, level), kept = this.kept[level]!, now = new Map<number, Kept>();
+      const reach = 3 * across * p, at = level ? f.far : f.near;
+      const lamps = light.lamps.filter(l => Math.hypot(l.x - at[0], l.z - at[2]) < reach + beyond + (Number.isFinite(l.range) ? l.range : 1e6));
+      for (let i = 0; i < sites; i++) {
+        const [x, y, z] = siteAt(f, level, i), ground = job.heights[columnOf(level, i)]!;
+        const key = ((Math.round(x / p - .5) + 4096) * 8192 + Math.round(z / p - .5) + 4096) * 8192 + Math.round(y / p - .5) + 4096;
+        let site = kept.get(key);
+        if (!site || !Object.is(site.ground, ground)) { site = { ground, bytes: this.site(x, y, z, p, ground, light, lamps) }; fresh++; }
+        now.set(key, site);
+        for (let lobe = 0; lobe < slabs; lobe++) data.set(site.bytes.subarray(4 * lobe, 4 * lobe + 4), byteOf(level, lobe, i));
+        if (site.bytes[24]! + site.bytes[25]!) live++;
+      }
+      // A step back and forth asks for the same again. Far more than two grids' worth is never kept.
+      if (kept.size > 6 * sites) this.kept[level] = now; else for (const [k, v] of now) kept.set(k, v);
+      this.clear(data, level);
+    }
+    return { id: job.id, data, live, fresh, workerMs: performance.now() - start };
+  }
+
+  /** Marks each cell whose eight places all see across it: there the chip may blend by itself. */
+  private clear(data: Uint8Array, level: number) {
+    const open = (i: number, side: number, axis: number) => { const k = byteOf(level, 6, i) + 2 * side; return ((data[k]! + 256 * (data[k + 1]! & 127)) >> 5 * axis & 31) === 31; };
+    for (let z = 0; z < across - 1; z++) for (let y = 0; y < high - 1; y++) for (let x = 0; x < across - 1; x++) {
+      const first = x + across * (y + high * z);
+      let all = true;
+      for (let o = 0; all && o < 8; o++) { const i = first + (o & 1) + across * ((o >> 1 & 1) + high * (o >> 2)); all = open(i, o & 1, 0) && open(i, o >> 1 & 1, 1) && open(i, o >> 2, 2); }
+      if (all) data[byteOf(level, 6, first) + 1]! |= 128;
+    }
+  }
+
+  private site(x: number, y: number, z: number, pitch: number, ground: number, light: Light, lamps: readonly Source[]) {
+    const out = new Uint8Array(4 * slabs), { trace, boxes } = this;
+    if (y <= ground || boxes.some(b => inside(b, x, y, z))) return out;
+    const sums = new Float64Array(24);
+    ways.forEach(([dx, dy, dz], way) => {
+      const soil = dy < 0 && Number.isFinite(ground), far = soil ? Math.min(beyond, (y - ground) / -dy) : beyond;
+      const { nx, ny, nz, t, box } = trace(x, y, z, dx, dy, dz, far), share = lobes[way]!;
+      let red = 0, green = 0, blue = 0, open = 1;
+      if (box || soil && far < beyond) {
+        const a = box ? nx : 0, b = box ? ny : 1, c = box ? nz : 0, tint = box?.tint ?? light.terrain;
+        const px = x + dx * t + a * epsilon, py = y + dy * t + b * epsilon, pz = z + dz * t + c * epsilon;
+        const sky = b > -.99 && !trace(px, py, pz, 0, 1, 0, beyond).box ? .5 + .5 * b : 0;
+        // The world's own light from below already says what open land throws back: only what is different there counts.
+        open = box ? 0 : sky;
+        const [su, sv, sw] = light.axis;
+        let sun = Math.max(0, a * su + b * sv + c * sw);
+        if (sun && (!light.sun.some(v => v > 0) || trace(px, py, pz, su, sv, sw, beyond).box)) sun = 0;
+        if (open) sun = 0;
+        const above = box ? sky : 0;
+        red = light.sun[0] * sun + light.sky[0] * above; green = light.sun[1] * sun + light.sky[1] * above; blue = light.sun[2] * sun + light.sky[2] * above;
+        for (const l of lamps) {
+          const u = l.x - px, v = l.y - py, w = l.z - pz, dist = Math.hypot(u, v, w);
+          if (dist < epsilon || dist >= l.range || l.cone !== undefined && v / dist < l.cone) continue;
+          const slant = (a * u + b * v + c * w) / dist;
+          if (slant <= 0 || trace(px, py, pz, u / dist, v / dist, w / dist, dist).box) continue;
+          const k = slant * (1 - (dist / l.range) ** 4) ** 2 / Math.max(.25, dist * dist);
+          red += k * l.rgb[0]; green += k * l.rgb[1]; blue += k * l.rgb[2];
+        }
+        red = Math.min(1, red * tint[0] / Math.PI); green = Math.min(1, green * tint[1] / Math.PI); blue = Math.min(1, blue * tint[2] / Math.PI);
+      }
+      for (let i = 0; i < 6; i++) if (share[i]) { sums[4 * i]! += share[i]! * red; sums[4 * i + 1]! += share[i]! * green; sums[4 * i + 2]! += share[i]! * blue; sums[4 * i + 3]! += share[i]! * open; }
+    });
+    for (let i = 0; i < 6; i++) {
+      for (let c = 0; c < 3; c++) out[4 * i + c] = Math.round(255 * Math.sqrt(Math.min(1, sums[4 * i + c]! / whole[i]!)));
+      out[4 * i + 3] = Math.round(255 * Math.min(1, sums[4 * i + 3]! / whole[i]!));
+    }
+    // How far it sees along each axis, for whoever asks what stands between a wall and this place.
+    const see = (u: number, v: number, w: number) => { const { t, box } = trace(x, y, z, u, v, w, 1.04 * pitch); return box ? Math.min(30, Math.floor(t / pitch * sight)) : 31; };
+    const pos = see(1, 0, 0) | see(0, 1, 0) << 5 | see(0, 0, 1) << 10, neg = see(-1, 0, 0) | see(0, -1, 0) << 5 | see(0, 0, -1) << 10;
+    out.set([pos & 255, pos >> 8, neg & 255, neg >> 8], 24);
+    return out;
+  }
 }

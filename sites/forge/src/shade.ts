@@ -1,5 +1,6 @@
 import { roomRadiancePars } from "./room-radiance.js";
-import { LightingProbes,probeUniforms,probeLight } from "./lighting-probes.js";
+import { LightingProbes } from "./lighting-probes.js";
+import { probeChunk, probePars } from "./probe-field.js";
 import {addCanopy,canopyPlaces} from "./canopy-shade.js";
 import { forgeLighting } from "./light-lod.js";
 import { RoomLight, roomLightChunk, roomLightPars, roomShares } from "./room-light.js";
@@ -245,7 +246,7 @@ export class Shade {
     if (rooms) lighting = lighting
       .replace("directLight.color *= sunHere;", "directLight.color *= mix(sunHere,1.,fgRoomBeam);")
       .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
-    shader.fragmentShader = (probes ? probeUniforms : "") + woodPars + (rooms ? lamps + roomLightPars : "") +
+    shader.fragmentShader = (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars : "") +
       "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec3 roomShade;uniform bool roomOn,roomTall;\n" +
       (rooms ? roomRadiancePars : "") + shader.fragmentShader
         .replace(
@@ -308,7 +309,7 @@ export class Shade {
         )
         .replace(
           "#include <aomap_fragment>",
-          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(1.,openness,.35); reflectedLight.directSpecular *= mix(1.,openness,.35);"+(probes?probeLight:"")+
+          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(1.,openness,.35); reflectedLight.directSpecular *= mix(1.,openness,.35);"+(probes?probeChunk("contactP-.16*fgAwayN","fgAwayN",rooms?"fgSpill=fgBack;":"").replace("{","{ vec3 fgAwayN=normalize(contactP-roomP);"):"")+
           (rooms ? `
           fgRoomFill(reflectedLight.indirectDiffuse,reflectedLight.directDiffuse,diffuseColor.rgb,fgRoomP,
             fgRoomN,roomInside,openness);

@@ -196,6 +196,9 @@ export class Atmosphere {
       this.fill.intensity = this.fullFill = s.fill / 100;
       this.aim.setFromSphericalCoords(90, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
       this.place();
+      this.sun.shadow.intensity = .74; this.sun.shadow.radius = 1;
+      this.requested = castsShadows(s) && this.sun.intensity > 0 && this.aim.y > 0;
+      this.invalidate();
       u.sunDir.value.copy(this.aim).normalize();
       u.horizon.value.copy(this.airColor);
       u.zenith.value.copy(this.airColor);
@@ -476,16 +479,8 @@ export class Atmosphere {
   shadowsHere?:boolean;
   /** Decided once, when the page opens. Asked again on the way into a headset, every lit material would be built anew there. */
   computer = onComputer();
-  /**
-   * Whether this visitor sees them. Without a choice of their own: on a computer yes, on a headset or a phone not yet
-   * (docs/backlog/forge-lights.md). A soft or airless world whose builder switched them on in the days before keeps them
-   * everywhere.
-   */
-  shadowsShown() {
-    return this.shadowsHere ?? (this.computer || !this.state?.atmosphere || this.state.light === "soft" || !!this.state.atmosphere.space);
-  }
-  /** What the switch says: in a world that casts no shadows, what this device would do in one that does. */
-  shadowsOn() { return this.requested ? this.shadowsShown() : this.shadowsHere ?? this.computer; }
+  /** Whether this visitor sees them: on every device, unless they chose otherwise. */
+  shadowsShown() { return this.shadowsHere ?? true; }
   /**
    * For a speed test: every run draws the shadows this kind of device starts with, whatever its person chose, so that two
    * runs compare. `same` is false once somebody presses the switch meanwhile. Released, their choice stands again.
