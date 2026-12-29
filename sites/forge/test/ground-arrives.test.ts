@@ -1,7 +1,7 @@
 // Ground another device shaped comes into the world that is open. The person's own Undo takes back their own strokes and nobody
 // else's, and in a headset nothing changes under somebody's feet or within their reach: that spot alone waits, and it counts as
 // part of the world already for whatever is saved or drawn meanwhile (forge.ts `takeIn`, `bring`).
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { memory } from "./device-memory.js";
 import { largeStore } from "./device-large.js";
@@ -693,7 +693,6 @@ it("with a builder there one's own Undo and Redo keep what is chosen: what stood
   const { f, same } = await pair(), b = f.blockout, install = vi.spyOn(f as never as { installLanding(): Generator }, "installLanding");
   const things = (...xs: number[]) => xs.reduce<Studio["models"]>((m, x) => putModel(m, d.model, { x, y: 4000, z: 9000, yaw: 0, scale: 100 }), undefined);
   const landing = (f.landing = new Landing(f.landingSite()));
-  onTestFinished(() => { landing.end(); });
   const page = f.workshopPage(), at = () => [b.selectedLight?.x, f.fx.pose?.x], choose = (index: number) => { b.pick = { light: true, index }; f.fx.poseIndex = index; };
   const has = (...xs: number[]) => page.take({ ...f.recipe().studio!, lights: xs.map(lamp), models: things(...xs) }, { name: "Claude", kind: "agent" });
   expect(await has(1000, 3000, 5000)).toBeUndefined();
@@ -719,6 +718,7 @@ it("with a builder there one's own Undo and Redo keep what is chosen: what stood
   expect([b.pick, f.fx.poseIndex]).toEqual([null, -1]);
   expect(install).toHaveBeenCalledTimes(10);
   await same();
+  landing.end();
 }, 30_000);
 
 it("own work that was begun without them never takes others' strokes away, however it comes to overlap", async () => {
