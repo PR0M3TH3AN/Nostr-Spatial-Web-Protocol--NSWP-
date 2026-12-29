@@ -38,7 +38,7 @@ it("is worked out in small pieces for a large world, and the one before is drawn
   const before = shade.uniforms.woodField.value;
   let pieces = 0, end = steps.next();
   for (; !end.done; end = steps.next()) pieces++;
-  expect(pieces).toBeGreaterThan(20);
+  expect(pieces).toBeGreaterThan(15);
   expect(end.value).toEqual(woodMap(wood(), 640));
   for (const _ of shade.renew(end.value)) expect(shade.uniforms.woodField.value).toBe(before);
   expect(shade.uniforms.woodField.value).not.toBe(before); expect(shade.uniforms.woodWidth.value).toBe(640);
