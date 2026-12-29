@@ -52,16 +52,18 @@ export class GuardCosts implements CostRoom {
   private readonly dark = new Color(0);
   private sky?: { was: Scene["background"] };
   private furniture = new Set<string>();
-  /** The run on its way began without the wall damage. */
+  /** The run on its way began without the wall damage, or without the walls' own detail. */
   private without = false;
   constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop) {}
   /** The wall damage belongs here and couldn't be made: without it the walls are another picture. */
   private get lost() { const { on, setup, room } = this.close; return on && setup.damage !== "off" && !!room?.why && !room.damage; }
-  choices() { return JSON.stringify([this.mood.on && this.mood.setup, this.close.on && this.close.setup, ...(this.lost ? ["no damage"] : [])]); }
+  /** The same for the fine grain, the holes and their shade. */
+  private get bare() { const { on, setup, room } = this.close; return on && (setup.grain || setup.depth || setup.relief) && !!room?.bare; }
+  choices() { return JSON.stringify([this.mood.on && this.mood.setup, this.close.on && this.close.setup, ...(this.lost ? ["no damage"] : []), ...(this.bare ? ["no fine grain"] : [])]); }
   /** With an effect switched off it isn't the room as it opens, whatever the address says. */
-  whole() { return !this.lost && this.mood.beside === "whole" && this.close.beside === "whole"; }
+  whole() { return !this.lost && !this.bare && this.mood.beside === "whole" && this.close.beside === "whole"; }
   lamps() { return drawnLight(this.forge.blockout.coatings.shade.rooms); }
-  lend(on: boolean) { this.mood.lent = on; this.without = on && this.lost; }
+  lend(on: boolean) { this.mood.lent = on; this.without = on && (this.lost || this.bare); }
   /** All that the Forge draws, and nothing of the menu or the hands. */
   private each(f: (o: Drawable) => void) {
     const draws = (o: Drawable) => { if (o.material) f(o); };
@@ -84,7 +86,7 @@ export class GuardCosts implements CostRoom {
     this.furniture = insideOnly(this.forge.group);
     const stands = (what: Part) => { let any = false; this.each((o) => { any ||= o.visible && this.hides(what, o); }); return any; };
     return [
-      ...(close.on ? ([c.grain && "grain", c.depth && "joints", c.relief && "relief", c.damage !== "off" && !this.lost && "damage", c.mirror !== "off" && "reflections"] as const) : []),
+      ...(close.on ? ([!this.bare && c.grain && "grain", !this.bare && c.depth && "joints", !this.bare && c.relief && "relief", c.damage !== "off" && !this.lost && "damage", c.mirror !== "off" && "reflections"] as const) : []),
       ...(mood.on ? ([m.window !== "off" && "window-light", m.tube !== "off" && "tube-light", m.spot !== "off" && "spotlight", m.dust !== "off" && [m.window, m.tube, m.spot].some((q) => q !== "off") && "dust"] as const) : []),
       ...(["marks", "contact-shadows", "furniture", "small-pieces", "outside"] as const).filter(stands),
       ...(close.on ? (["close-up"] as const) : []), ...(mood.on ? (["evening"] as const) : []), "nothing" as const,
@@ -130,7 +132,7 @@ export class GuardCosts implements CostRoom {
   ready() {
     const { close, mood } = this, wanted = close.held ?? (close.on ? close.setup : closeNone);
     // It failed on the way: its turn would show a whole wall, and call that free.
-    if (this.lost && !this.without) return false;
+    if ((this.lost || this.bare) && !this.without) return false;
     return (!close.room || close.room.ready(wanted)) && mood.inPlace;
   }
   inPlace() {
