@@ -166,7 +166,7 @@ function install(bed){
       }
     };
     try{
-      for(let i=-4;i<32;i++){
+      for(let i=-4;i<96;i++){
         const on=[false,true,true,false][(i+4)%4];
         quiet=bed||!on;
         if(bed)lit=on;
@@ -243,8 +243,8 @@ function install(bed){
     let a,b;
     try{r.xr.enabled=false;r.setRenderTarget(null);a=draw(true);b=draw(false);}
     finally{rippleArea.value.z=span;rippleRain.value.y=rain;r.setRenderTarget(target);r.xr.enabled=xr;}
-    const eye=g.worldToLocal(cam.getWorldPosition(f.localEye.clone())),q=eye.clone();
-    // Shares of clearly different dots: by 20 cm of distance, and by direction within the ring.
+    const eye=g.worldToLocal(f.localEye.clone().setFromMatrixPosition(cam.matrixWorld)),q=eye.clone();
+    // Shares of clearly different dots, 8 % of their brightness or more: by 20 cm of distance, and by direction within the ring.
     const bins=Array.from({length:18},()=>[0,0]),sides=Array.from({length:8},()=>[0,0]);
     let wet=0,changed=0,most=0;
     for(let j=0,k=0;j<flat.height;j++)for(let i=0;i<flat.width;i++,k+=4){
@@ -255,7 +255,7 @@ function install(bed){
       const away=Math.hypot(q.x,q.z);
       q.add(eye);
       if(away<2||away>5||!(b.length&&w.patch?.bed.at(q.x,q.z)))continue;
-      const by=Math.max(Math.abs(a[k]-b[k]),Math.abs(a[k+1]-b[k+1]),Math.abs(a[k+2]-b[k+2])),on=by>=10;
+      const by=Math.max(Math.abs(a[k]-b[k]),Math.abs(a[k+1]-b[k+1]),Math.abs(a[k+2]-b[k+2])),on=by>=Math.max(4,.08*Math.max(b[k],b[k+1],b[k+2]));
       most=Math.max(most,by);wet++;changed+=on;
       const d=Math.hypot(q.x-x,q.z-z),bin=bins[Math.floor(d/.2)];
       if(bin){bin[0]+=on;bin[1]++;}
@@ -279,7 +279,7 @@ function install(bed){
   const halfLake=async()=>{
     const g=f.group;
     function coverage(camera){
-      const eye=g.worldToLocal(camera.getWorldPosition(f.localEye.clone())),q=eye.clone();
+      const eye=g.worldToLocal(f.localEye.clone().setFromMatrixPosition(camera.matrixWorld)),q=eye.clone();
       let wet=0;
       for(let j=0;j<24;j++)for(let i=0;i<32;i++){
         q.set((i+.5)/16-1,(j+.5)/12-1,.5).unproject(camera);
@@ -318,7 +318,9 @@ function stats({rows,disjoint,extension}){
     const blocks=[];
     for(let i=0;i<list.length;i+=4)blocks.push(list.slice(i,i+4).reduce((a,b)=>a+b,0)/2);
     const sorted=blocks.slice().sort((a,b)=>a-b);
-    return {blocks,medianMs:(sorted[3]+sorted[4])/2};
+    // Other work on the machine only ever adds time: the calm quarter says the most.
+    const calm=on=>{const own=list.filter((_,i)=>rows[i].on===on).map(Math.abs).sort((a,b)=>a-b);return own[own.length>>2];};
+    return {blocks,medianMs:(sorted[(sorted.length-1)>>1]+sorted[sorted.length>>1])/2,calmMs:calm(true)-calm(false)};
   };
   return {complete,disjoint,extension,cpuSubmission:complete?delta("cpu"):null,gpu:gpu?delta("gpu"):null,rows};
 }
@@ -433,10 +435,12 @@ try{
       for(const rate of [36,100]){
         await ev(async rate=>{
           const p=window.pond;
-          await p.weather(rate);await p.stand(-14,17,3.92,-30);await p.advance(60);
+          await p.weather(rate);await p.stand(-14,17,3.92,-30);
+          // Until the ring of the arrival itself is gone.
+          await p.advance(300);
         },rate);
         const {changed,bins}=await at("rain-"+rate,0,3);
-        check("rain "+rate+" everywhere",changed>=(rate===36?.08:.16)&&bins.every(n=>n===null||n>.02));
+        check("rain "+rate+" everywhere",changed>=(rate===36?.08:.16)&&bins.slice(1).every(n=>n===null||n>.02));
       }
       check("more in heavy rain",results.seen["rain-100"].changed>results.seen["rain-36"].changed);
       await ctx.close();

@@ -128,11 +128,12 @@ float bedNet(vec2 site,float time,float down,float pixels){
   float area=abs((1.+bend.x)*(1.+bend.y)-bend.z*bend.z);
   return clamp((1./(area+.25)-.7)*.3,0.,1.);
 }
-float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,vec2 rings,float foam,float clearWater,float pixels){
+// `through`: the share of the bed that the water lets through and the mirror leaves.
+float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,vec2 rings,float foam,float clearWater,float pixels,float through){
   vec3 delta=point-bedEye;
   float range2=dot(delta,delta);
   if(bedSun.w<=0. || range2>=225. || view.y<=.19 || depth<=.07 || depth>=6. ||
-     foam>=.42 || clearWater<=.2 || pixels>.16)return 0.;
+     foam>=.42 || clearWater<=.2 || pixels>.16 || through*exp(-.55*depth)<=.015)return 0.;
   vec2 patchUV=delta.xz/30.+.5;
   float direct=mix(mix(bedShade.x,bedShade.y,patchUV.x),mix(bedShade.z,bedShade.w,patchUV.x),patchUV.y);
   if(direct<=.87)return 0.;
@@ -159,8 +160,8 @@ float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,vec2 rings,float foam
     smoothstep(.07,.22,down)*exp(-.55*down)*(1.-smoothstep(4.,6.,down))*
     smoothstep(.2,.78,clearWater)*(1.-smoothstep(.05,.42,foam))*
     smoothstep(.19,.5,view.y)*(1.-smoothstep(.16,.52,mismatch))*
-    smoothstep(.012,.075,there.y)*(1.-smoothstep(121.,225.,range2));
-  if(gain<=.001)return 0.;
+    smoothstep(.012,.075,there.y)*(1.-smoothstep(121.,225.,range2))*through-.015;
+  if(gain<=0.)return 0.;
   vec2 site=hit+bedSun.xz*(down*.63)+rings*min(1.2,down);
   // Never mix the two clocks, only the light of both.
   float net=clocks.z<1.?bedNet(site,clocks.x,down,pixels):0.;
@@ -170,18 +171,19 @@ float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,vec2 rings,float foam
 `:"";
 
 export const bedLightApply=(ripples:boolean)=>bedLightBuild?`
+        float through=(1.-mirror)*(1.-absorb);
         if(!submerged && bedSun.w>0. && bank<.72 && cascade<.2){
           float clarity=optics.x;
           #ifdef STREAM_RECIPE
           clarity=mix(clarity,clearRun,recipeWeight);
           #endif
           float beam=bedBeam(p,v,depth,vec3(seconds,riverTime,channelMix),${ripples?"rings.xy":"vec2(0.)"},
-            foam,clarity,length(abs(chopDx)+abs(chopDy))*.727);
+            foam,clarity,length(abs(chopDx)+abs(chopDy))*.727,through);
           // The water is a transparent layer. Scale the contribution by
           // transmission and the local dye to keep it below the reflection.
           // It brightens what is there, so the bed keeps its color.
-          float seen=1.-(1.-absorb)*(1.-mirror)*(.65+.3*optics.x);
-          c+=beam*(1.-mirror)*(1.-absorb)*(c*2.2+vec3(.11,.14,.12)*light)/max(.25,seen);
+          float seen=1.-through*(.65+.3*optics.x);
+          c+=beam*(c*2.2+vec3(.11,.14,.12)*light)/max(.25,seen);
         }
 `:"";
 
