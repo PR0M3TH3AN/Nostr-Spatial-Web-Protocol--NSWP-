@@ -33,7 +33,8 @@ export class Library {
   page: ReturnType<Browse["page"]> = {recent:[],items:[],total:0};
   get size(){return this.f.inXR?8:20;}
   get visible(){return [...this.page.recent,...this.page.items];}
-  get destination(){return showDestination && !!this.visit;}
+  /** Beside the models and at the front: nobody looking for a brick wants a way out of their level. */
+  get destination(){return showDestination && !!this.visit && (this.browse.front || !this.browse.query.trim() && this.browse.section==="Models");}
   constructor(private f:Forge, private kit:WorldKit, rows:UiAction[], private hasSurface:()=>boolean, private picker?:ReturnType<typeof treeTools>,
     private visit?:()=>void) {
     this.byId=new Map(rows.map(r=>[r.id,r]));
@@ -193,7 +194,9 @@ export class Library {
       if(f.inXR){
         f.wrist.open(sky?"sky":c.plant?"plants":undefined);
         if(!sky)this.kit.controls.signal("hide:forge");
-      }else if(!this.finish && !c.piece && (sky || matchMedia(desktop).matches))f.openInspector?.(sky?"Sky":undefined,!sky);
+      }else if(!this.finish && !c.piece && matchMedia(desktop).matches)f.openInspector?.(sky?"Sky":undefined,!sky);
+      // On a phone the settings would cover the sky just chosen, and Undo with it.
+      else if(sky)this.kit.controls.say(c.title+" · Undo takes it back.");
     }catch(e){f.refuse((e as Error).message);}
     finally{
       if(this.active)f.panel=previous;

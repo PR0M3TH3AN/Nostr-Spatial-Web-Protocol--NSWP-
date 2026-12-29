@@ -4,7 +4,7 @@ import { plantGroups, sections, type Card } from "./library-list.js";
 
 const tabs=["All",...sections];
 /** Behind a square picture on a wider card, so that no pale stripes stand at its sides. */
-const behind=(c:Card):[number,string][]=>c.plant?[[0,"#aec6cf"],[.68,"#e0e4ca"],[1,"#80926b"]]:[[0,"#1f2425"],[1,"#1f2425"]];
+const behind=(c:Card):[number,string][]=>c.plant?[[0,"#aec6cf"],[.68,"#e0e4ca"],[1,"#80926b"]]:c.piece?[[0,"#d8d5cc"],[1,"#e4e1d8"]]:[[0,"#1f2425"],[1,"#1f2425"]];
 const style=`
 :host{position:fixed;inset:0;display:grid;place-items:center;z-index:12;background:#080c10a8;color:#f6f7f7;font:500 15px/1.35 system-ui,sans-serif}
 *{box-sizing:border-box}
@@ -13,7 +13,7 @@ header,nav,footer{display:flex;align-items:center;gap:9px;padding:16px 20px;flex
 nav[hidden]{display:none}
 h1{font-size:26px;letter-spacing:-.6px;margin:0 auto 0 0}
 button,input{font:inherit;color:inherit;border:0;background:#33393b;padding:8px 14px;min-height:44px;border-radius:10px;cursor:pointer}
-button:hover{background:#464d50}
+button:hover:not([aria-pressed=true]){background:#464d50}
 button:focus-visible,input:focus-visible{outline:3px solid #a5eed9;outline-offset:2px}
 [aria-pressed=true]{background:#b7eed8;color:#123028}
 input{background:#111516;border:1px solid #576265;cursor:text;min-width:0;width:min(55%,435px);color-scheme:dark}
@@ -151,8 +151,8 @@ export function wristLibrary(l:Library):WorldSheet{
         const card=l.visible[index],fill=g.createLinearGradient(0,y+6,0,y+6+height);
         for(const [at,color] of behind(card))fill.addColorStop(at,color);
         g.fillStyle=fill;g.fillRect(x+6,y+6,w-12,height);
-        if(image instanceof HTMLCanvasElement&&card.section==="Materials"){
-          // Bricks may be cut at the edge, a tree may not.
+        if(image instanceof HTMLCanvasElement&&(card.section==="Materials"||card.piece&&(w-12)/height<1.7)){
+          // Bricks may be cut at the edge, and so may the empty rim around a model. A tree may not.
           const k=Math.max((w-12)/image.width,height/image.height),sw=(w-12)/k,sh=height/k;
           g.drawImage(image,(image.width-sw)/2,(image.height-sh)/2,sw,sh,x+6,y+6,w-12,height);
         }else if(image instanceof HTMLCanvasElement){
@@ -198,7 +198,7 @@ export function wristLibrary(l:Library):WorldSheet{
     }
     if(!p.total)text("No matches. Try another word or choose All.",40,y+60);
     lane(p.recent.length,p.items.length,(677-y)/2);
-    if(p.total)text((b.offset+1)+"–"+(b.offset+p.items.length)+" of "+p.total,40,710);
+    if(p.total)text(p.total<=l.size?p.total+(p.total===1?" choice":" choices"):(b.offset+1)+"–"+(b.offset+p.items.length)+" of "+p.total,40,710);
     button("previous","Back",785,681,174,62);button("next","Next",973,681,174,62);
     return {fixed,rows:[],viewport:{y:0,h:760},content:760};
   }};

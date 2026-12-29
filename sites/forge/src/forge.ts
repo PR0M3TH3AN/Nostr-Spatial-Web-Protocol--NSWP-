@@ -455,12 +455,12 @@ export class Forge {
     if(this.terrainBatches.dirty)this.terrainBatches.rebuild(this.meshes,!!this.tiles);
   }
   placing?:{model:Model;yaw:number;scale:number;loose:boolean};
-  /** `onFoot`: also at a person's own size, where they stand. */
+  /** `onFoot`: also at a person's own size, where they stand. Whoever asks for that says how it is put down. */
   placeModel(model:Model,yaw:number,scale:number,loose=false,onFoot=false){
     if(!(this.view.active||onFoot)||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
     this.setMode("off");
     this.placing={model,yaw,scale,loose};
-    this.kit.controls.say("Point and press to place copies. Pan or put the tool away to finish.");
+    if(!onFoot)this.kit.controls.say("Point and press to place copies. Pan or put the tool away to finish.");
     if (!this.inXR) this.kit.closeEditor?.();
     this.note();
     this.kit.controls.add();

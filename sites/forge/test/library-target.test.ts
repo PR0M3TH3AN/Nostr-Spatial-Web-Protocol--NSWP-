@@ -189,3 +189,18 @@ it("leaving the Library during an accepted weather edit does not reopen tools or
   expect.soft(f.library!.browse.recent).toEqual([]);
   expect(open).not.toHaveBeenCalled();
 });
+
+it("leaves a sky just chosen, and Undo, in view on a phone, and has the sky's settings beside it on a wide screen",async()=>{
+  for(const [wide,opened] of [[false,0],[true,1]] as const){
+    const {f,run}=wrist();
+    vi.stubGlobal("matchMedia",()=>({matches:wide}));
+    const l=f.library ?? (await run("arm-library"),f.library!);
+    l.filter("Sky and weather");
+    Object.defineProperty(f,"inXR",{configurable:true,get:()=>false});
+    f.openInspector=vi.fn();
+    await l.choose(l.visible.find(c=>c.title==="Fog")!);
+    expect(f.blockout.state.climate?.kind).toBe("Fog");
+    expect(l.active).toBe(false);
+    expect(f.openInspector).toHaveBeenCalledTimes(opened);
+  }
+});
