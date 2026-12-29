@@ -173,12 +173,8 @@ float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,vec2 rings,float foam
 export const bedLightApply=(ripples:boolean)=>bedLightBuild?`
         float through=(1.-mirror)*(1.-absorb);
         if(!submerged && bedSun.w>0. && bank<.72 && cascade<.2){
-          float clarity=optics.x;
-          #ifdef STREAM_RECIPE
-          clarity=mix(clarity,clearRun,recipeWeight);
-          #endif
           float beam=bedBeam(p,v,depth,vec3(seconds,riverTime,channelMix),${ripples?"rings.xy":"vec2(0.)"},
-            foam,clarity,length(abs(chopDx)+abs(chopDy))*.727,through);
+            foam,optics.x,length(abs(chopDx)+abs(chopDy))*.727,through);
           // The water is a transparent layer. Scale the contribution by
           // transmission and the local dye to keep it below the reflection.
           // It brightens what is there, so the bed keeps its color.

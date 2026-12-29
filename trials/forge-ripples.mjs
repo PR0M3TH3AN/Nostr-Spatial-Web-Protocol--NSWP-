@@ -426,7 +426,9 @@ try{
         const label=(ticks/60).toFixed(1)+"s";
         ring(label,await at("step-"+label,near,to),to);
       }
-      await ev(()=>window.pond.advance(300));
+      await ev(n=>window.pond.advance(n),180-gone);
+      check("all but gone after 3 s",(await at("step-3.0s",1.5,3)).changed<.02);
+      await ev(()=>window.pond.advance(120));
       check("gone after some seconds",(await at("after",0,3)).changed<.005);
       await ev(async()=>{const p=window.pond;await p.stand(-14,17,3.39,-32);await p.wade();await p.advance(24);await p.look(-52);});
       await at("own-legs",0,3);

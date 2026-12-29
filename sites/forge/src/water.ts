@@ -347,7 +347,7 @@ export class Water {
         if(!submerged){
           vec2 sunward=sunlight.w<0.?vec2(0.):sunlight.xz;
           float lit=(dot(rings.xy,sunward*.5-v.xz/max(.2,length(v.xz)))-.3*length(rings.xy))*(1.-smoothstep(.04,.16,length(fwidth(p.xz))));
-          lit*=(.62-.4*smoothstep(.55,.95,v.y))/(.045+abs(lit));
+          lit*=(.62-.4*smoothstep(.55,.95,v.y))*smoothstep(.001,.007,abs(lit))/(.045+abs(lit));
           c=mix(c,lit>0.?skyTint:depthColor*light*.25,lit>0.?lit*.85:-lit);
           mirror=max(mirror,abs(lit));
         }`:""}

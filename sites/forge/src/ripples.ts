@@ -111,7 +111,7 @@ export class RippleBed {
     // The open sea has waves of its own.
     if(plan.sea===h&&!p.flow[2*at]&&!p.flow[2*at+1]&&!c.closed(Math.floor(a*scale),Math.floor(b*scale)))return;
     const mark=p.rivers[(p.reach?.[at]??0)-1];
-    const speed=Math.min(1.6,(.36+1.1*p.grade[at]/255)*(mark?.stream?.speed??mark?.falls?.rate??100)/100);
+    const speed=Math.min(1.6,(.36+1.1*p.grade[at]/255)*(mark?.falls?.rate??100)/100);
     d[k]=128+Math.round(p.flow[2*at]*speed*.64);
     d[k+1]=128+Math.round(p.flow[2*at+1]*speed*.64);
     const cm=32768+Math.round(h/10);

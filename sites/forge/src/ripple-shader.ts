@@ -89,7 +89,7 @@ void main(){
     // A metre a second, so that a ring can be followed with the eye.
     float c=1./(60.*grid.z);
     float edge=min(min(cell.x,cell.y),grid.w-max(cell.x,cell.y));
-    float drag=mix(.56,.985,smoothstep(0.,9.,edge));
+    float drag=mix(.56,.982,smoothstep(0.,9.,edge));
     h=vec2(h.x+drag*(h.x-h.y)+lap*c*c,h.x);
   }
   float pulse=0.;
