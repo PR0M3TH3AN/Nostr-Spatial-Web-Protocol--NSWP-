@@ -407,13 +407,37 @@ await part("looks", async () => {
 
 // Only when asked for by its name, of a page built with NSWP_MINIFY=0: which functions the looks for a laser's dot spend their time in.
 await part("cost", async () => {
-  for (const url of [GUARD, "https://forge.localhost/?example=highlands"]) {
+  for (const url of [GUARD, "https://forge.localhost/?example=highlands", "https://grove.localhost/"]) {
     const v = await visit(url, { trial: trying });
-    await v.until(() => v.ev(() => window.__nswpTest.state["forge-ready"]), 90000);
+    await v.until(() => v.ev(() => window.__nswpTest.state["forge-ready"] ?? !location.hostname.startsWith("forge")), 90000);
     for (let i = 0; i < 2 && !(await v.ev((c) => window.__nswpTest.hold(c), TRIED))?.ok; i++);
     await running(v);
     await v.ev(() => { window.__nswpTest.face(0, -1.5); window.__nswpTest.lit("", { laser: true }); });
     await v.page.waitForTimeout(8000);
+    // How long finding it takes in each picture, standing still and turning a quarter round in a second; and how far the
+    // dot is from the middle of the view meanwhile, in degrees, where it has something to lie on.
+    const still = (await v.play()).lasersTake;
+    const trail = await v.ev(() => new Promise((done) => {
+      let camera = null;
+      for (const s of window.__scenes ?? []) s.traverse((n) => { if (n.isPerspectiveCamera && !camera) camera = n; });
+      const from = performance.now(), off = [];
+      let last = from, longest = 0;
+      const next = () => {
+        const t = (performance.now() - from) / 1000;
+        longest = Math.max(longest, performance.now() - last), last = performance.now();
+        const dot = window.__nswpTest.play().lasers[0];
+        if (dot?.lands && camera && t > 0.3) {
+          const e = camera.matrixWorld.elements, to = dot.at.map((x, i) => x - e[12 + i]), long = Math.hypot(...to);
+          off.push((Math.acos(Math.min(1, -(to[0] * e[8] + to[1] * e[9] + to[2] * e[10]) / long)) * 180) / Math.PI);
+        }
+        window.__nswpTest.face(t * 90, -1.5);
+        if (t < 4) requestAnimationFrame(next);
+        else done({ pictures: off.length, usual: off.sort((a, b) => a - b)[off.length >> 1] ?? null, most: off.at(-1) ?? null, "ms between pictures, at the most": Math.round(longest) });
+      };
+      requestAnimationFrame(next);
+    }));
+    said(`cost: ms a picture at ${url}`, { still, turning: (await v.play()).lasersTake, "degrees off, turning 90 a second": trail });
+    await v.ev(() => window.__nswpTest.face(0, -1.5));
     const tool = await v.ctx.newCDPSession(v.page);
     await tool.send("Profiler.enable");
     await tool.send("Profiler.setSamplingInterval", { interval: 200 });

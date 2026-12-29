@@ -1301,6 +1301,8 @@ export function createPlay(o: PlayOptions): Play {
     }
     return { to: a, hit: null, lands: false };
   };
+  /** Milliseconds all of it took in each of the last pictures, for a trial. */
+  const lasersEach: number[] = [];
   /** Milliseconds the last looks took. */
   const lasersTook: number[] = [];
   const LOOKS_KEPT = 31;
@@ -1981,7 +1983,12 @@ export function createPlay(o: PlayOptions): Play {
       kick();
       // Where the lamps are with the kick in them, as they are drawn.
       if (clock - kickedAt < BULLET_KICK.seconds) o.lamps?.update();
+      const from = performance.now();
       drawLasers();
+      if (lasersSeen.size) {
+        lasersEach.push(performance.now() - from);
+        if (lasersEach.length > 240) lasersEach.shift();
+      } else lasersEach.length = 0;
     },
     snapshot() {
       const clips = clipsSaid;
@@ -2074,7 +2081,7 @@ export function createPlay(o: PlayOptions): Play {
         hits: { ...hitsSeen },
         strikes: strikes ? { ...strikes.info } : null,
         lasers: [...lasersSeen].map(([who, one]) => ({ who, lands: one.lands, at: one.seen.dot.position.toArray().map((x) => Math.round(x * 1000) / 1000) as [number, number, number], wide: one.seen.dot.scale.x * 2 })),
-        lasersTake: { usual: Math.round(lookUsual() * 100) / 100, most: Math.round(Math.max(0, ...lasersTook) * 100) / 100 },
+        lasersTake: { usual: Math.round(lookUsual() * 100) / 100, most: Math.round(Math.max(0, ...lasersTook) * 100) / 100, each: Math.round((lasersEach.reduce((a, b) => a + b, 0) / (lasersEach.length || 1)) * 100) / 100, longest: Math.round(Math.max(0, ...lasersEach) * 100) / 100 },
         heard: bulletHeard ? [...bulletHeard.said] : [],
       };
     },
