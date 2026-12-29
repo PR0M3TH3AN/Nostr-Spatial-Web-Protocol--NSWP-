@@ -1700,6 +1700,10 @@ export class Forge {
       if (name === "menuClose" && this.pen.finishing) queueMicrotask(() => {
         if (!kit.editingBlocked?.()) this.pen.resume();
       });
+      // Put away with the Library on it, the menu takes the Library along: left open it would hold the trigger, with nothing to see.
+      if (name === "menuClose" && this.library?.active && this.inXR) queueMicrotask(() => {
+        if (!kit.editingBlocked?.()) this.library?.close();
+      });
     });
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;

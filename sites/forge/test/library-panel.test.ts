@@ -107,3 +107,22 @@ it("draws a wide Library key, pages without edits, and places a real light with 
   expect(f.blockout.state.lights).toMatchObject([{x:2000,z:-2000}]);
   expect(changes).toHaveBeenCalledTimes(1);
 });
+
+it("goes with the menu it is on, so the trigger works again, but stays while its search is typed",async()=>{
+  const {f,run,select}=wrist(), kit=(f as unknown as {kit:{controls:{signal(name:string):void};editingBlocked?():boolean}}).kit;
+  await run("arm-library");await select("Lights");await select("Light without a lamp");
+  await run("arm-library");
+  // The search brings its keyboard up, and the menu steps aside for it.
+  kit.editingBlocked=()=>true;
+  kit.controls.signal("menuClose");await vi.advanceTimersByTimeAsync(1);
+  expect(f.library!.active).toBe(true);
+  kit.editingBlocked=()=>false;
+  kit.controls.signal("menuOpen");await vi.advanceTimersByTimeAsync(1);
+  expect(f.library!.active).toBe(true);
+  f.blockout.soil=()=>0;
+  const at=new T.Vector3(2,0,-2);
+  expect(f.begin(at,0)).toBe(false);
+  kit.controls.signal("menuClose");await vi.advanceTimersByTimeAsync(1);
+  expect(f.library!.active).toBe(false);
+  expect(f.begin(at,0)).toBe(true);
+});
