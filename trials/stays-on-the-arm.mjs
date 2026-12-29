@@ -121,9 +121,20 @@ async function visit() {
       },
       { side, from, turn, toward },
     );
+  /** How strongly what is said is drawn, 0 to 1: it fades in, and the first frame with the words has hardly any of it. */
+  const strength = () =>
+    ev(() => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      let most = 0;
+      top.traverse((o) => {
+        if (o.name === "nswp-said" && o.visible) most = Math.max(most, o.material.opacity);
+      });
+      return most;
+    });
   const where = (label) => ev((l) => window.__nswpTest.console.sheet.whereIs(l), label);
   const trigger = (value) => ev((v) => window.__xr.controllers.right.updateButtonValue("trigger", v), value);
-  return { ctx, page, until, presenting, ev, shot, menu, place, where, trigger };
+  return { ctx, page, until, presenting, ev, shot, menu, strength, place, where, trigger };
 }
 const DOWN = [0, 0, 0, 1];
 const PALM_UP = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
@@ -153,8 +164,10 @@ try {
   }, NOTE);
   await v.until(async () => (await v.menu()).says.includes("on your wrist"), 3000);
   const a = await v.menu();
+  await v.until(async () => (await v.strength()) === 1, 3000);
+  a.strength = await v.strength();
   await v.shot("a-waits");
-  check("A. opened with both hands down: nothing in the air, and a line says it is on the wrist", !a.open && a.says === "It's on your wrist.", a);
+  check("A. opened with both hands down: nothing in the air, and a line says it is on the wrist", !a.open && a.says === "It's on your wrist." && a.strength === 1, a);
 
   // ---- B
   await v.place("left", [-0.06, -0.3, 0.32], PALM_UP);

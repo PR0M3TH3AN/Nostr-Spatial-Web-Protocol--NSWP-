@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { Group, Vector3 } from "three";
+import { Group, type MeshBasicMaterial, Vector3 } from "three";
 import { createControls } from "../src/ui/model.js";
 import { createSaidLine, SAID_LINE } from "../src/said-line.js";
 import { ON_THE_WRIST } from "../src/arm-up.js";
@@ -43,7 +43,12 @@ it("says it at once over the note from arriving, which is back with its More onc
   waits(ON_THE_WRIST.line);
   expect(go()).toBe(ON_THE_WRIST.line);
   expect(line.pressable).toBe(false);
-  go(2);
+  // Faded in over 0.15 s, and at its full strength for as long as it waits.
+  const strength = () => (line.object.material as MeshBasicMaterial).opacity;
+  go(0.2);
+  expect(strength()).toBe(1);
+  go(1.8);
+  expect(strength()).toBe(1);
   waits("");
   expect(go()).toBe(NOTICE[0]);
   expect(line.pressable).toBe(true);
