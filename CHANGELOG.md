@@ -28,7 +28,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   world; one that wants the menu in front of the eyes says `console.setOpen(true, "here")`.
 - **The rifle, an item to pick up, fire and carry between worlds, not signed yet** (`scripts/rifle-model.mjs`, `rifle-sounds.mjs`, `sites/items/drafts.json`).
   Our own design, held in two hands: thirty rounds, one shot for each press, a small bright tracer, and a reload of 2.2 seconds you can see. The magazine shows
-  what is left. Its rate, spread and rounds stand in one place (`SHOOTS`). No world offers it until its note is signed and `items_offered` names it.
+  what is left. Its rate, spread and rounds stand in one place (`SHOOTS`). Its sounds are made in code, and the owner approved them by ear.
+  No world offers it until its note is signed and `items_offered` names it.
 - **A held thing may have a lamp and a laser.** They are parts of its model named `flashlight` and `laser` (NSWP-17, "A lamp and a laser"). At a desk F and T
   turn them, and E does all that F does otherwise while a thing with a lamp is in hand; on a phone one button goes round them; in a headset the trigger of the hand on the
   front grip does. The lamp is offered only in a world that makes its light and says so (`lightsLamps: true`); elsewhere F stays as it was. The others in the room see what is on. `kit.lamps` says where each is and which way it points, for a world that makes the light. The kit
