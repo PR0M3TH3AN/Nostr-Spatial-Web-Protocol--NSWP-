@@ -143,10 +143,13 @@ export class Landing<M = unknown> {
     }
   }.bind(this) as Time;
 
-  /** Puts a layout in place. Words when it can't be; `false` when it has to go the usual way. `branch`: a new step of Undo. */
-  land(next: Studio, branch: boolean): Promise<string | false | undefined> {
+  /**
+   * Puts a layout in place. Words when it can't be; `false` when it has to go the usual way. `branch`: a new step of Undo.
+   * `swap`: asked in the moment before it stands. Words from it: it doesn't.
+   */
+  land(next: Studio, branch: boolean, swap?: () => string | undefined): Promise<string | false | undefined> {
     // It was made from the world as it is at this moment, also when it has to wait.
-    const stops = this.stops, was = this.site.recipe().studio, { firm } = this, one = this.line.then(() => (stops === this.stops || firm ? this.place(next, branch, was, firm) : this.halted ? STOPPED : CHANGED));
+    const stops = this.stops, was = this.site.recipe().studio, { firm } = this, one = this.line.then(() => (stops === this.stops || firm ? this.place(next, branch, was, firm, swap) : this.halted ? STOPPED : CHANGED));
     this.line = one.catch(() => {});
     return one;
   }
@@ -161,7 +164,7 @@ export class Landing<M = unknown> {
     return one;
   }
   /** `firm`: the person's own step. It gives way to nobody, and isn't kept from what they hold or where they stand. */
-  async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false): Promise<string | false | undefined> {
+  async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false, swap?: () => string | undefined): Promise<string | false | undefined> {
     const stops = this.stops, site = this.site, patient = { ms: this.rehearsal && !this.keeps ? 1 : LANDING_MS, finish: false, asleep: () => this.resting }, stage = site.stage(patient);
     let made: M | undefined;
     try {
@@ -204,9 +207,11 @@ export class Landing<M = unknown> {
         await stage.flush();
         if (made && valid() && site.ready()) {
           if (a.scene && (this.keeps || !this.rehearsal)) return STOPPED;
-          if (!firm && (no = this.beforeSwap?.() ?? site.held(r.studio!))) return no;
+          if (!firm && (no = (swap ? undefined : this.beforeSwap?.()) ?? site.held(r.studio!))) return no;
           const at = firm ? undefined : site.body();
           if (at && tooNear(a.rows, at)) no = STEP_BACK;
+          // Last of all: once it has said yes, the change stands.
+          else if (swap && (no = swap())) return no;
           if (!no) {
             const ready = made;
             made = undefined;
