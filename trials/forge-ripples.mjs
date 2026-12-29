@@ -421,7 +421,7 @@ try{
         // By 1.6 s it is fading and hard to see on the left and at the back. Accepted by eye like that: four of eight sides.
         // The open sky alone has little in it that a fading ring could bend: two sides there.
         const late=label==="1.6s";
-        check("ring "+label,inside>=(late&&skyOnly?.1:.25)&&beyond<=.05&&sides.filter(n=>n>=(late?.06:.08)).length>=(late?skyOnly?2:4:6));
+        check("ring "+label,inside>=(late&&skyOnly?.1:.25)&&beyond<=.05&&sides.filter(n=>n>=(late?.07:.08)).length>=(late?skyOnly?2:4:6));
       };
       await ev(async()=>{const p=window.pond;await p.stand(-14,17,3.92,-30);p.clean();await p.still();});
       check("still water is the same",(await at("still",0,3)).changed===0);
@@ -441,18 +441,31 @@ try{
       await at("own-legs",0,3);
       await ev(async()=>{const p=window.pond;await p.untilStill();await p.stand(-14,17,3.39,-40);await p.dip();await p.advance(20);});
       await at("own-hand",0,3);
+      // Trees in the water stand in the rain's haze, as they do on land, and rings cut less out of pale trees than out of dark
+      // ones. That says nothing about the rings, so they are counted with the haze off, and over six moments: one alone has gaps.
+      const haze=on=>ev(on=>{const air=window.__forge.theForge().blockout.atmosphere;
+        for(const k of ["airNow","hazeNow"])if(on)delete air[k];else Object.defineProperty(air,k,{configurable:true,get:()=>undefined});},on);
       for(const rate of [36,100]){
+        await haze(true);
         await ev(async rate=>{
           const p=window.pond;
           await p.weather(rate);await p.stand(-14,17,3.92,-30);
           // Until the ring of the arrival itself is gone.
           await p.advance(300);
         },rate);
-        const {changed,bins}=await at("rain-"+rate,0,3);
-        // Trees in the water stand in the rain's haze, as they do on land: rings cut less out of them than out of clear dark ones.
-        // The rings are the same: with that haze off, the count is .10 and .16, as it was before the trees had it (29 December 2026).
-        const least=skyOnly?[.012,.018]:[.06,.09];
-        check("rain "+rate+" everywhere",changed>=least[+(rate===100)]&&bins.slice(1).filter(n=>n!==null&&n<=(skyOnly?0:.01)).length<=(skyOnly?2:0));
+        await shot("look-rain-"+rate);
+        await haze(false);
+        const moments=await ev(async()=>{
+          const all=[];
+          for(let i=0;i<6;i++){await window.pond.advance(20);all.push(window.pond.differs(-13.75,14.1,0,3));}
+          return all;
+        });
+        const mean=a=>+(a.reduce((x,y)=>x+y,0)/a.length).toFixed(4);
+        const changed=mean(moments.map(m=>m.changed)),bins=moments[0].bins.map((n,k)=>n===null?null:mean(moments.map(m=>m.bins[k]??0)));
+        (results.seen??={})["rain-"+rate]={changed,bins,moments:moments.map(m=>m.changed)};
+        // The open sky alone has less in it to bend. Its limits are what the ripples showed there before the mirror was joined.
+        const least=skyOnly?[.016,.02]:[.08,.14];
+        check("rain "+rate+" everywhere",changed>=least[+(rate===100)]&&bins.slice(1).every(n=>n===null||n>(skyOnly?0:.02)));
       }
       check("more in heavy rain",results.seen["rain-100"].changed>results.seen["rain-36"].changed);
       await ctx.close();
