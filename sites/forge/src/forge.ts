@@ -1,3 +1,5 @@
+import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
+import { ViewSteer, type Steer } from "./view-steer.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {excavation,FloorCover} from "./floor-tools.js";
@@ -23,18 +25,22 @@ import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
 import { prepareElevation } from "./elevation-preview.js";
 import { Landscape, waterHeight } from "./landscape.js";
-import { Landing, type Site } from "./landing.js";
+import { CHANGED, Landing, STEP_BACK, type Site } from "./landing.js";
 import type { Landed } from "./landing-job.js";
+import type { RecordStep } from "./workshop-records.js";
 import type { AgentGuest } from "./agent-guest.js";
 import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {briskPress,handsOff,heardPad,noteWorld,repliesUp,startingForm,type BriskGround} from "nswp-sdk/three";
-import {VerticalMotion} from "./motion.js";
+import {SWIM_DEEP,VerticalMotion,motionOf} from "./motion.js";
+import {BedLine,Swimming,firstSwim} from "./swimming.js";
+import {keepStrokes} from "./stroke-place.js";
 import type { TerrainEditor } from "./terrain-editor.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { firstShaders, warmLights } from "./first-shaders.js";
-import { regionCover, regionTiles } from "./release.js";
+import { bedsAhead, regionCover, regionTiles } from "./release.js";
+import { newBeds } from "./beds-ahead.js";
 import { unpackPlants, type RegionCover, type WorkerCover } from "./region-cover.js";
 import type { CostPart } from "./costs.js";
 import type { ShadowPart } from "./shadow-test.js";
@@ -44,7 +50,11 @@ import { EditorPreview } from "./editor-preview.js";
 import { TerrainBatches, terrainMesh } from "./terrain-batches.js";
 import { HorizonRender } from "./horizon-render.js";
 import { Visibility } from "./visibility.js";
+import { RoomView } from "./room-view.js";
 import { detailReading } from "./performance.js";
+import { cornersCarry } from "./pixel-work.js";
+import { cantDraw } from "./cant-draw.js";
+import { openThings } from "./things-choice.js";
 import {FrameBudget} from "./frame-budget.js";
 import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
@@ -81,7 +91,7 @@ import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
-import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
+import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, recipeText, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { waterName } from "./water-choice.js";
 import { picturesFor } from "./leaf-pictures.js";
@@ -99,7 +109,7 @@ import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
 import { EditorEye, viewCentre } from "./editor-eye.js";
-import { Overview } from "./overview.js";
+import { Overview, CLOSEST} from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
 import type { Coop } from "./coop.js";
@@ -155,6 +165,8 @@ const WALKING = 0.35;
 const FOOT_SPACING = 0.012;
 /** How far above their feet a spot may be clear for them to step there (m): no walking into a wall. */
 const STEP_UP = 1.2;
+/** Where the ground is looked at round somebody's feet, in metres: under them, and within reach. */
+const REACH = [[0, 0], ...[0.5, 1].flatMap((far) => Array.from({ length: 8 }, (_, i) => [far * Math.cos(i * Math.PI / 4), far * Math.sin(i * Math.PI / 4)]))] as [number, number][];
 // Keep the terrain slope allowance separate from the thickest walkable construction step.
 const SLAB_STEP = 0.501;
 /** In the livelier way of moving: how much higher than their feet a slope, or a floor, may be come down on (m). */
@@ -164,6 +176,7 @@ const FALL_LOOK = 0.1;
 const AIR_STEP = 0.05;
 /** And how fast the ground under a walk is caught up with: a sprint climbs four metres in a second. */
 const BRISK_EASE = 18;
+const NO_ROOM = "The ground would push you into what is above you.";
 /** How long a standing visitor takes to settle onto ground an edit changed under them (s): one eased move. */
 const SETTLE_S = 0.3;
 /** Where a floor goes from under them it takes longer: so much more for each metre down (s), and never more than this in all. */
@@ -214,6 +227,8 @@ type Crossing = {
   dx:number; dz:number; stream?:BlossomTiles; consumed:boolean; shore?:ShoreGround;
 };
 /** Where the next opened world sets somebody down in place of its entrance: the ground to make first (m), and the arrival itself. False: the entrance after all. */
+/** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
+export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined };
 export type Arrival = { x: number; z: number; land(): boolean };
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
@@ -226,7 +241,26 @@ export class Forge {
   private handTool?:TransformTool;
   /** What is in force on the display one looks at. */
   get gripTool(){return this.inXR?this.handTool:this.transformTool;}
+  private steers?:ViewSteer;
+  /** The view moved without a mouse: by the buttons in the corner, or two fingers on a touchpad. */
+  get steering(){
+    return this.steers??=new ViewSteer({
+      group:this.group,
+      free:()=>(this.view.active||!!this.bench?.active)&&!!this.camera&&!this.inXR&&!this.playing&&!this.switching,
+      camera:()=>this.camera as THREE.PerspectiveCamera,
+      studio:()=>this.bench?.active?this.bench:undefined,
+      chosen:()=>{this.syncHandles();return this.handles.source?.center;},
+      ahead:(eye,way)=>this.sight(eye,way),
+      near:metres=>{this.nearest=metres;},
+      turn:(at,turn,tip)=>{this.stepView(part=>this.view.orbit(at,turn*part,tip*part));},
+      move:(from,to)=>{this.stepView(part=>this.view.drag(from,from.clone().lerp(to,part),0));},
+      zoom:(eye,at,ratio)=>{this.zoomView(eye,at,ratio);},
+      tool:()=>[this.mode,this.blockout.tool,this.pen.enabled,this.view.landing,!!this.bench?.active].join(),
+      changed:()=>{this.brush.visible=false;this.note();},
+    });
+  }
   setTransformTool(tool:TransformTool){
+    this.steers?.keep(undefined);
     if(this.inXR)this.handTool=this.handTool===tool?undefined:tool;
     else this.transformTool=tool;
     // A piece just drawn is still chosen while its drawing tool is in hand. Its widgets belong to Select.
@@ -268,6 +302,7 @@ export class Forge {
   private readonly objects=new PlacedModels(this.group);
   readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
+  readonly roomView = new RoomView();
   readonly terrainStats={reduced:0,triangles:0,full:0};
   readonly frameBudget=new FrameBudget();
   private terrainLoad=0;
@@ -495,7 +530,7 @@ export class Forge {
     if(this.changes.length>128)this.changes.shift();
     this.cursor=this.changes.length;
   }
-  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio; theirs?: RecordStep[] } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private turning = false;
@@ -563,10 +598,14 @@ export class Forge {
   openWorlds?:()=>void;
   closeWorlds?: () => void;
   worldsShown?: () => boolean;
+  /** The list of worlds was opened on a page. */
+  worldsOpened?: () => void;
   exploring = false;
   published = false;
   /** Strokes on somebody's shared world stand in this browser for the first time. */
   builtIn?: () => void;
+  /** Another tab has built in this shared world too: theirs stays in this place, and what is on screen has one of its own. */
+  builtApart?: (stream: BlossomTiles, place: string) => void;
   hudInspect = false;
   inspectingComments = false;
   /** Something covers the panel of Comments, or somebody signed in from there: it opens again once nothing covers it. */
@@ -622,12 +661,17 @@ export class Forge {
   readonly displays:Displays;
   readonly volumes:Volumes;
   prefix = "forge:";
-  get ready() {
-    return !this.handles.dragging && this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.pending && !this.stroke && this.building === null && !this.switching;
+  get ready() { return !this.pending && this.still; }
+  private get still() {
+    return !this.handles.dragging && this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.stroke && this.building === null && !this.switching;
   }
+  /** Ready but for strokes that wait until somebody steps aside: what is there can be saved without them. */
+  get waitsAside() { return !!this.aside?.waits && this.still; }
+  /** The drawing with what waits aside, as the device has it: a closed page opens with that one. */
+  get asideRoot() { return this.aside?.root; }
   snapshot() {
     if(this.stream)throw Error("Open Worlds and save a full copy first.");
-    if (!this.ready || !this.root) throw Error("Finish sculpting first.");
+    if (!(this.ready || this.waitsAside) || !this.root) throw Error("Finish sculpting first.");
     return {
       root: this.root,
       recipe: checked(this.recipe()),
@@ -638,15 +682,16 @@ export class Forge {
   fromAbove() {
     return thumbnail(Array.from(this.meshes.values(), (m) => m.geometry.getAttribute("position").array), this.recipe());
   }
-  async startRegionalEdit(strokes:Stroke[]){
+  /** `valid`: whoever asked is still there, and so is the landscape. Else nothing of these strokes is put in. */
+  async startRegionalEdit(strokes:Stroke[], valid=()=>true){
     const stream=this.stream;
-    if(!stream?.spatial || this.published || !this.ready)throw Error("Select an editable landscape.");
+    if(!stream?.spatial || this.published || !this.ready || !valid())throw Error("Select an editable landscape.");
     const r=stream.withOverlay(this.recipe(),strokes);
     stream.editing=true;
     if(strokes.length){
       this.switching=true;
       try{
-        if(!await this.replace(r,r.edits,[],"load",false)){
+        if(!await this.replace(r,r.edits,[],"load",false,valid)){
           stream.editing=false;
           throw Error("What you built here couldn't be put back on this world.");
         }
@@ -1160,10 +1205,17 @@ export class Forge {
   }
   private installPieces(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     const before=this.recipe();
-    const redo=this.displayed.history.slice(this.strokes);
+    const redo=this.displayed.history.slice(this.strokes),waits=this.aside?.waits&&{after:this.drainHistory.slice(this.strokes),more:this.requested-this.strokes};
     this.displayed={...this.displayed,recipe,text:undefined,saveBytes:undefined,frame:undefined,work:undefined,history:recipe.edits.concat(redo)};
     this.requested=this.strokes;
     this.historyLength=this.displayed.history.length;
+    // What waits goes on waiting, on the ground that has come in.
+    if(waits){
+      this.drainHistory=recipe.edits.concat(waits.after);
+      this.requested+=waits.more;
+      this.historyLength=this.drainHistory.length;
+      this.aside!.moved=true;
+    }
     this.blockout.maxHeightM=recipe.boundsMm[4]/1000;
     if(!this.stream?.spatial)return;
     this.blockout.apply(recipe.studio??studio(),true,cover,maps?.structures);
@@ -1208,7 +1260,7 @@ export class Forge {
   /** A preview of the stroke in the hand had to go: it is drawn anew as a whole. */
   private lost = false;
   private stroke: { s: Stroke; remaining:number; contacts?:number; ridge?:RidgeDrag; hand: number | "mouse"; surface?:BrushProfile; under?:boolean; over?:boolean; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean; } | null = null;
-  private readonly readerBeds = new BasinCache();
+  private readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
   private previewPlan?: Map<string,Tile>;
@@ -1299,10 +1351,10 @@ export class Forge {
     this.landforms?.followed();
   }
   /** The first brushes at the table, as large in the hand on every map. */
-  private firstBrushes(){ return firstAtTable(usualBrushes,this.view.small,this.group.scale.x,this.brushFits); }
+  private firstBrushes(){ return firstAtTable(usualBrushes,this.view.small,this.view.grain,this.brushFits); }
   /** The person has pinched, scrolled or fitted the world: the brush stays as large in the hand. */
   private zoomed(was:number) {
-    const now=this.group.scale.x, sizes=was===now ? undefined : this.brushSizes();
+    const now=this.view.grain, sizes=was===now ? undefined : this.brushSizes();
     if(sizes)this.useSizes(this.inHand.zoom(was,now,sizes,this.brushFits));
   }
   /** How far apart the ground's points stand under the brush, as it is drawn now (mm). At one's own size always the finest. */
@@ -1355,9 +1407,9 @@ export class Forge {
   }
   /**
    * The livelier way of moving at a desk (nswp-sdk, brisk.ts): on foot, exploring or building. A game whose maker set
-   * its own gravity or swimming keeps that. The kit leaves phones and headsets out of it.
+   * its own gravity keeps that. While they swim it is on, and rests. The kit leaves phones and headsets out of it.
    */
-  get brisk() { return !this.view.active && !this.customMotion; }
+  get brisk() { return !this.view.active && motionOf(this.recipe().studio).gravity === 100; }
   /** How they are held in it, or null while it isn't on. */
   private get lively() { return this.kit?.briskBody?.() ?? null; }
   /** The visitor's feet (m, the recipe's frame), in the air too, and their eye over them: standing, unless they crouch. */
@@ -1376,7 +1428,7 @@ export class Forge {
   /** The floors and ceilings of this landscape, for the livelier way of moving: heights from `groundOffset`. */
   readonly ground: BriskGround = {
     floor: feet => {
-      const { x, z } = this.kit.head, r = this.recipe(), at = this.groundOffset + feet;
+      const { x, z } = this.kit.head, r = this.seenGround, at = this.groundOffset + feet;
       if (!this.built || this.opening || this.view.active) return feet;
       if (this.lively?.airborne) {
         this.stood.set(NaN, NaN);
@@ -1397,6 +1449,11 @@ export class Forge {
       if (still) this.walkingTarget = y;
       return 0;
     },
+    // The eyes stay a hand's width over the water one wades in, however low they crouch. On a deeper bed they are under it anyway.
+    lowest: () => {
+      const { x, z } = this.kit.head, at = this.groundOffset, level = this.blockout.water.waterLevel(x * 1000, z * 1000) / 1000;
+      return level > at + .5 && level < at + 1.6 && this.openWater(this.seenGround, x, z, level, at) ? level + .1 - at : 0;
+    },
     fits: (feet, tall) => this.roomFor(this.kit.head.x, this.groundOffset + feet, this.kit.head.z, tall),
     holds: feet => {
       const { x, z } = this.kit.head, y = this.groundOffset + feet;
@@ -1411,14 +1468,14 @@ export class Forge {
       if (this.view.active) return;
       this.group.position.y = -this.groundOffset;
       // Come down on rising ground: the last of it is walked up, not jumped to.
-      const y = this.built ? this.footing(this.recipe(), x, z, this.groundOffset + AIR_SLOPE, this.groundOffset + AIR_STEP) : null;
+      const y = this.built ? this.footing(this.seenGround, x, z, this.groundOffset + AIR_SLOPE, this.groundOffset + AIR_STEP) : null;
       if (y !== null && y > this.groundOffset) this.walkingTarget = y;
     },
   };
   /** Room for a body with its feet at `y` and its eye `tall` over them, for somebody stepping there `from` beside it. */
   private roomFor(x: number, y: number, z: number, tall: number, from: THREE.Vector3 | null | undefined = this.lastHead, air = EYE_CLEAR) {
     return this.clearOfTrees(x, y, z, tall, from) && this.fx.clear(x, y, z, tall) && this.displays.clear(x, y, z, tall) &&
-      this.volumes.clear(x, y, z, tall) && this.blockout.bodyClear(x, y, z, tall, from) && this.eyeClear(this.recipe(), x, y + tall, z, air);
+      this.volumes.clear(x, y, z, tall) && this.blockout.bodyClear(x, y, z, tall, from) && this.eyeClear(this.seenGround, x, y + tall, z, air);
   }
   /** Down from the top of a wall, where the usual way of moving has no floor: onto the nearest free place beside it. */
   private stepDown(r: Recipe, h: THREE.Vector3) {
@@ -1475,9 +1532,59 @@ export class Forge {
     this.touchStroke = 0;
     this.rising = this.diving = this.tap = false;
   }
+  private swimming?: Swimming;
+  private bedLine?: BedLine;
+  /** Whether they swim now: the livelier way of moving rests meanwhile. */
+  get swimsNow() { return !!this.swimming?.on; }
+  /** Whether nothing lies between feet at this height and the surface over them: a cellar isn't a lake. */
+  private openWater(r: Recipe, x: number, z: number, level: number, feet: number) {
+    const top = this.footing(r, x, z, level + .05);
+    return top !== null && top < feet + .5;
+  }
+  /** The eye over their feet when they were last seen swimming. */
+  private swamTall = 1.6;
+  /** They fell in with this very picture, and were moved for it already. */
+  private fellIn = false;
+  /** The floor a swimmer finds at (x, z): higher than a step where they climb out. */
+  private swimFloor(r: Recipe, x: number, z: number) {
+    const at = this.groundOffset, swim = this.swimming!;
+    return this.footing(r, x, z, at + swim.reach(at, STEP_UP), at + swim.reach(at, SLAB_STEP));
+  }
+  /** At the edge of something to climb out onto: nothing to stand on is over them here, that they would be lifted through. */
+  private openEdge(r: Recipe, x: number, z: number, floor: number | null) {
+    const top = this.swimming!.highest;
+    return this.footing(r, x, z, top, top) === floor;
+  }
+  /** Whether up and down are the visitor's own now: in deep water, and in a world with other gravity. */
   get customMotion() {
-    const m = this.recipe().studio?.motion;
-    return !!m && (m.gravity !== 100 || m.swim);
+    return motionOf(this.recipe().studio).gravity !== 100 || !!this.swimming?.on;
+  }
+  /** Looks whether deep water takes the visitor, or lets go of them. Everywhere else they walk as ever. */
+  private swims(r: Recipe, head: THREE.Vector3): boolean {
+    const m = motionOf(r.studio), s = this.swimming ??= new Swimming(), feet = this.feet;
+    const able = m.swim && m.ground && m.gravity === 100, wet = this.playing && able;
+    const open = (level: number) => this.openWater(r, head.x, head.z, level, feet);
+    if (this.kit) (this.bedLine ??= new BedLine()).look(performance.now(), this.kit.controls, () => {
+      const level = !this.playing && able ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
+      return level - feet >= SWIM_DEEP && open(level);
+    }, () => this.inXR ? this.renderer?.xr.getSession()?.visibilityState !== "hidden" :
+      !this.kit.editorCovered?.() && !globalThis.document?.hidden && !globalThis.document?.querySelector?.("dialog[open]"));
+    s.look(head, this.kit?.gamePosition?.(), wet ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity, feet, this.walkingTarget === null, !!this.inXR);
+    if (!wet) s.stop();
+    else if (!s.on && s.enters(m, feet, this.inXR, !!this.inXR && !!this.pressing(this.hands.find(h => h?.handedness === "left"))?.[4]?.pressed, () => open(s.level))) {
+      s.on = true;
+      this.vertical.reset();
+      const body = this.lively;
+      if (body) {
+        // In with the speed they have, and from where their feet are. The water slows them, and brings them up.
+        this.swamTall = body.tall;
+        this.vertical.enter(body.speed);
+        this.fellIn = body.airborne;
+        if (body.airborne) this.kit.plantBody?.();
+      }
+      firstSwim(words => this.kit.controls.say(words), this.inXR ? "headset" : startingForm() === "touch" ? "touch" : "desk");
+    }
+    return s.on;
   }
   respawns = 0;
   /** Times a visitor standing still was settled onto ground an edit changed under them. */
@@ -1584,8 +1691,16 @@ export class Forge {
     });
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;
+    cornersCarry(kit.drawnWith?.renderer.capabilities.maxVaryings);
     this.blockout = new Blockout(kit.scene, this.group, this.material);
-    this.objects.receive=material=>this.blockout.coatings.shade.loose(material);
+    const {shade,fine}=this.blockout.coatings;
+    if(fine){openThings(fine);shade.things=()=>fine.thingsAsked;}
+    this.objects.receive=material=>{
+      shade.loose(material);
+      const part=material instanceof THREE.MeshStandardMaterial && fine?.studio(material);
+      if(part)shade.programs.own(material,part);
+    };
+    cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
@@ -1612,7 +1727,7 @@ export class Forge {
           section: "moving", hotbar: true, icon: "step",
           label: direction > 0 ? "Rise / jump" : "Descend",
           hidden: () => !this.playing || !this.customMotion || this.inXR ||
-            (direction < 0 && !!this.recipe().studio?.motion?.gravity && !this.recipe().studio?.motion?.swim),
+            (direction < 0 && !!motionOf(this.recipe().studio).gravity && !motionOf(this.recipe().studio).swim),
           act: () => this.moveVertically(direction),
         });
       }
@@ -2551,9 +2666,10 @@ export class Forge {
     const stream=this.stream;
     // Loading neighbours and moving sediment both change the ground under a
     // running commit, so they wait for it. New presses are held meanwhile.
-    if(this.pending && ((stream && !stream.covers(st.s)) || physical(st.s.pattern))){
+    // One that waits until somebody steps aside changes nothing meanwhile: it holds still for them instead (stepsAside).
+    if(this.pending && !this.aside?.waits && ((stream && !stream.covers(st.s)) || physical(st.s.pattern))){
       this.switching=true;
-      try{await this.pending.catch(()=>undefined);}
+      try{while(!!this.pending && !this.aside?.waits)await Promise.race([this.pending.catch(()=>undefined),new Promise(go=>setTimeout(go,50))]);}
       finally{this.switching=false;}
     }
     if(stream && !stream.covers(st.s)){
@@ -2635,7 +2751,7 @@ export class Forge {
   }
 
   // Watercourses and graded room footprints can also recut the terrain.
-  private async setLayout(value: Studio | undefined, branch: boolean) {
+  private async setLayout(value: Studio | undefined, branch: boolean, valid = () => true) {
     this.switching = true;
     try {
       const r = { ...this.recipe() };
@@ -2646,7 +2762,7 @@ export class Forge {
       else delete r.format;
       const history = branch ? r.edits : this.displayed.history;
       // Effects and sky use this path even with a builder. Keep a disposable rehearsal off the device here too.
-      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false))) return false;
+      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false, valid))) return false;
       this.historyLength = history.length;
       return true;
     } finally {
@@ -2896,6 +3012,7 @@ export class Forge {
       recipe:()=>this.recipe(),
       saved:()=>({root:this.root,text:this.displayed.text??=strokeFrame(this.recipe()).text}),
       tiles:()=>this.tiles, focus:()=>this.focus, body:()=>this.standing, ready:()=>this.ready,
+      room:up=>{const h=this.standing;return !h||b.bodyClear(h.x,h.y,h.z,up+h.head)||!b.bodyClear(h.x,h.y,h.z,h.head);},
       hold:on=>{this.holding=on;return !this.refining;},
       stage:patient=>{
         // Without a screen there are no pictures to wait for.
@@ -3151,6 +3268,97 @@ export class Forge {
     }
   }
 
+  /**
+   * What others did on another device goes into the open world, a little in each picture and never into what the person holds
+   * or where they stand. It is no step of their Undo, and none of their steps takes it back. `swap`: in the moment it stands;
+   * nothing from it stops that. Words: not now, and `STEP_BACK` until they stand elsewhere. `false`: it takes opening the world
+   * again. `pressed`: they asked to see it, and so the ground may change where they stand.
+   */
+  async takeIn(next:Studio,swap:()=>Theirs|undefined,pressed=false):Promise<string|false|undefined>{
+    if(this.stream||this.team?.active||this.team?.blocked||this.published||this.builder||this.landing)return false;
+    if(!this.mayStand(next,pressed))return STEP_BACK;
+    const site=this.landingSite(),landing=this.landing=new Landing(site) as Landing<never>;
+    const stands=()=>{
+      // The usual way takes its time too: where they stand now, and whether they have room there on what comes.
+      if(landing.crowds()||!this.mayStand(next,pressed))return STEP_BACK;
+      const theirs=swap();
+      if(!theirs)return CHANGED;
+      this.carries=theirs.carry;
+      // A step that puts a whole world back would take theirs along. Of what was done, it goes, and the ones before it. Of what
+      // was undone, it goes, and the ones after it, which were made on it. What lies between stays, and so does the place in it.
+      const puts=(e:(typeof this.changes)[number])=>"whole" in e||"mend" in e;
+      let done=this.cursor;
+      while(done && !puts(this.changes[done-1]!))done--;
+      const undone=this.changes.findIndex((e,i)=>i>=this.cursor&&puts(e));
+      if(undone>=0)this.changes.splice(undone);
+      this.changes.splice(0,done);
+      this.cursor-=done;
+      const own=this.changes.flatMap((e,i)=>"after" in e&&!("elevation" in e||"resize" in e||"whole" in e||"mend" in e)?[{e,done:i<this.cursor}]:[]);
+      // Steps from before the world had names: from what is there now back to the first, and on through what was undone.
+      theirs.name(own.filter(o=>o.done).reverse().flatMap(({e})=>[e.after,e.before]));
+      theirs.name(own.filter(o=>!o.done).flatMap(({e})=>[e.before,e.after]));
+      for(const {e} of own)e.theirs=[...e.theirs??[],...theirs.steps];
+      return undefined;
+    };
+    try{
+      const said=await landing.land(next,false,stands);
+      if(said!==false)return said;
+      // Light, sky, water and what is cut into the ground: at once, as when they change it themselves.
+      const held=site.held(next);
+      if(held)return held;
+      if(!this.ready)return CHANGED;
+      if(this.playing)this.playedOn??=this.root;
+      let no:string|undefined=CHANGED;
+      this.othersWork=true;
+      return await this.setLayout(next,false,()=>!(no=stands()))?undefined:this.mayStand(next,pressed)?no??false:STEP_BACK;
+    }finally{
+      this.othersWork=false;
+      this.ahead=undefined;
+      landing.end();
+      if(this.landing===landing)this.landing=undefined;
+    }
+  }
+  private carries?:Theirs["carry"];
+  /** What is put in place now is somebody else's: nobody is told off for where they stand. */
+  private othersWork=false;
+  private ahead?:{next:Studio;was:Recipe;r:Recipe;moves:boolean};
+  /**
+   * Whether this layout may take the place of the one that is there while they stand where they do: with room for them on its
+   * ground, and in a headset without changing the ground under them or within reach of their feet, but for a press of theirs.
+   */
+  mayStand(next:Studio,pressed=false):boolean{
+    const at=this.standing;
+    if(!at)return true;
+    const was=this.recipe();
+    if(this.ahead?.next!==next||this.ahead.was!==was){
+      const s=layout(next,this.blockout.halfExtent,this.blockout.maxHeightM>24),r:Recipe={...was,studio:s},format=formatNeeded(s,r.edits,r.terrain,r.boundsMm[3]);
+      if(format)r.format=format;else delete r.format;
+      const pads=(x:Recipe)=>JSON.stringify(foundations(x)),off=(x:Recipe)=>x.studio?.motion?.ground===false;
+      this.ahead={next,was,r,moves:off(was)!==off(r)||changedChannels({...was,studio:adjustedStudio(was)},{...r,studio:adjustedStudio(r)}).length>0||pads(was)!==pads(r)};
+    }
+    const {r,moves}=this.ahead;
+    if(!moves)return true;
+    if(!this.roomOn(r,was))return false;
+    if(pressed||!this.inXR)return true;
+    const top=(x:Recipe,dx:number,dz:number)=>this.footing(x,at.x+dx,at.z+dz,at.y+at.head,at.y+SLAB_STEP);
+    return !REACH.some(([dx,dz])=>{const a=top(was,dx,dz),b=top(r,dx,dz);return (a===null)!==(b===null)||Math.abs(a!-b!)>0.005;});
+  }
+  /**
+   * One step of Undo or Redo. What others did after it was made stays: it is told with their work in it first, each time from
+   * the step as it was made. Its pieces have their names there, however often others change something in between.
+   */
+  private async stepWith(edit:{before?:Studio;after:Studio;theirs?:RecordStep[]},to:"before"|"after"){
+    if(edit.theirs){
+      const before=this.carries?.(edit.before,edit.theirs),after=this.carries?.(edit.after,edit.theirs);
+      if(!before||!after){
+        this.refuse("This step stays as it is, since somebody else changed the world after it.",{tool:"history"});
+        return false;
+      }
+      return this.stepLayout(to==="before"?before:after);
+    }
+    return this.stepLayout(edit[to]);
+  }
+
   /** Undo and Redo of a layout: a little in each picture while a builder is there, else at once. */
   private async stepLayout(to: Studio|undefined){
     if(this.landing){
@@ -3168,22 +3376,27 @@ export class Forge {
     if(!built && this.covers?.selected){this.covers.undo();this.kit.controls.add();return;}
     this.ending = null;
     if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.stepHistory(false);
-    if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
+    if(this.stream && (!this.stream.editing || this.hydrating || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled && !built) return this.pen.undo();
     if (this.team?.active) {
+      if (this.team.takeBack()) return;
       if (!this.ready || !this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
       return this.team.propose({ remove: this.team.removable });
     }
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
+      if (this.letting) await this.pending;
       if("rocks" in edit){if(this.ready){this.cursor--;edit.rocks(false);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepLayout(edit.before)))) this.cursor--;
+      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepWith(edit,"before")))) this.cursor--;
       return;
     }
     if (this.building !== null) return;
     if (this.switching || !this.built || this.stroke || !this.requested) return;
-    this.requested-=this.landforms?.stride(this.displayed.history,this.requested)??1;
+    // Drawn, and not there yet: the last one of those goes first, or its group, and the others go on.
+    const history = this.pending ? this.drainHistory : this.displayed.history;
+    this.requested-=this.landforms?.stride(history,this.requested)??1;
+    if (this.aside?.waits) this.clearPreviews();
     await this.schedule(this.displayed.history);
   }
 
@@ -3197,13 +3410,14 @@ export class Forge {
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.",{tool:"history",operation:"redo",reason:"unsupported"});
     const edit = this.changes[this.cursor];
     if (edit && this.requested === ("whole" in edit ? edit.from : edit.at)) {
+      if (this.letting) await this.pending;
       if("rocks" in edit){if(this.ready){this.cursor++;edit.rocks(true);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepLayout(edit.after)))) this.cursor++;
+      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepWith(edit,"after")))) this.cursor++;
       return;
     }
     if (this.building !== null) return;
     if (this.switching || !this.built || this.stroke || this.requested >= this.historyLength) return;
-    this.requested+=this.landforms?.stride(this.displayed.history,this.requested,true)??1;
+    this.requested+=this.landforms?.stride(this.pending ? this.drainHistory : this.displayed.history,this.requested,true)??1;
     await this.schedule(this.displayed.history);
   }
 
@@ -3223,20 +3437,35 @@ export class Forge {
     this.historyLength = history.length;
     this.drainHistory = history;
     this.commitQueued = commit;
-    this.pending = this.drain().finally(() => {
-      this.pending = null;
-      this.commitQueued = false;
-      this.baseCache = undefined;
-      this.historyLength = this.displayed.history.length;
-      this.requested = this.strokes;
-      this.note();
-    });
+    this.pending = this.drainAll();
     this.note();
     return this.pending;
   }
+  /** The device is written to, as nothing waits any more. */
+  private letting?: Promise<void>;
+  /** Until nothing is left: also what is drawn or undone while the device writes that nothing waits any more. */
+  private async drainAll(): Promise<void> {
+    const rest = () => {
+      this.commitQueued = false;
+      this.baseCache = undefined;
+      this.drainHistory = this.displayed.history;
+      this.historyLength = this.drainHistory.length;
+      this.requested = this.strokes;
+    };
+    try {
+      do {
+        try { await this.drain(); }
+        finally { rest(); await (this.letting = this.noneWaits()); this.letting = undefined; }
+      } while (this.commitQueued || this.requested !== this.strokes);
+    } finally {
+      rest();
+      this.pending = null;
+      this.note();
+    }
+  }
 
   /** Nobody waits for the end of this change: no further stroke, Undo or Redo stands behind it. */
-  private get mayWait() { return !!this.renderer && !this.stream && !this.playing && !this.commitQueued && this.requested === this.strokes; }
+  private get mayWait() { return !!this.renderer && !this.stream && !this.commitQueued && this.requested === this.strokes; }
   /** Lets one picture be drawn, so that a finished stroke doesn't hold it up with all it changes at once. */
   private async betweenPictures(): Promise<void> {
     if (!this.mayWait) return;
@@ -3258,7 +3487,13 @@ export class Forge {
       // Count alone cannot distinguish two different tips of equal length.
       let from = Math.min(this.strokes, cursor);
       while (from && this.recipe().edits[from-1] !== r.edits[from-1]) from--;
-      if (!(await this.replace(r, history, [], kind, true, () => true, false, from))) return;
+      if (!(await this.replace(r, history, [], kind, true, () => true, false, from))) {
+        if (!this.heldBack) return;
+        // They stood in its way, or pressed something meanwhile: what is wanted now is read anew.
+        this.heldBack = false;
+        this.commitQueued ||= commit;
+        continue;
+      }
       // A committed swap clears every preview. Show the stroke still being
       // drawn again, now on the ground that just landed.
       const st = this.stroke;
@@ -3266,16 +3501,21 @@ export class Forge {
       if (this.previews.size && !this.lost) this.liftPreviewed();
       else this.preview({ ...st.s, pointsMm: st.s.pointsMm.slice() });
     }
+    // Let go before they were ever there: Redo has them.
+    const { recipe, history } = this.displayed;
+    if (this.drainHistory !== history && recipe.edits.every((s, i) => s === this.drainHistory[i])) this.displayed = { ...this.displayed, history: this.drainHistory };
   }
 
   get canUndo(): boolean {
     if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.canUndo;
     if(this.covers?.selected)return this.covers.canUndo;
-    if(this.stream)return this.stream.editing&&!!this.stream.overlay.length;
+    // What waits until they step aside can be let go, also where nothing else was built yet.
+    const waits=!!this.aside?.waits&&this.requested>this.strokes;
+    if(this.stream)return this.stream.editing&&(waits||!!this.stream.overlay.length);
     if (this.bench?.active) return !!this.bench.draft.past.length;
     if(this.pen.enabled) return !!this.pen.book?.draft;
-    if (this.team?.active) return !!this.team.removable;
-    return this.cursor > 0 || this.strokes > 0;
+    if (this.team?.active) return this.team.waits || !!this.team.removable;
+    return waits || this.cursor > 0 || this.strokes > 0;
   }
   get canRedo(): boolean {
     if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.canRedo;
@@ -3283,6 +3523,7 @@ export class Forge {
     if (this.bench?.active) return !!this.bench.draft.future.length;
     if(this.pen.enabled) return !!this.pen.book?.canRedo;
     if (this.team?.active) return false;
+    if (this.aside?.waits) return this.requested < this.historyLength;
     return this.cursor < this.changes.length || this.strokes < this.displayed.history.length;
   }
   get strokes(): number {
@@ -3337,6 +3578,15 @@ export class Forge {
     const focus=crossing?crossing.focus:retainGrid?this.focus!:startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" && !remapping ? nextFocus(this.arriving?.x??(this.published?this.kit.head.x:0),this.arriving?.z??(this.published?this.kit.head.z:0))
       : this.detailFocus(this.localEye,this.focus);
     let prepared: PreparedStroke | undefined, frame = this.displayed.frame;
+    // Before any work, and before the grid is read that this work belongs to.
+    if (kind !== "load" && !this.roomOn(r, previous)) {
+      if (strokeFrom === undefined) {
+        if (!this.othersWork) this.refuse(NO_ROOM + " Step aside and try again.");
+        return false;
+      }
+      await this.stepsAside(r, previous, kind);
+      return false;
+    }
     if (strokeFrom !== undefined) {
       try {
         // Only local history traversal has the identical, already checked
@@ -3438,23 +3688,34 @@ export class Forge {
       const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
         ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
       const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
-      const [answers, hash, read, cover, stood] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting]);
+      // The feet, the plants and the water ask for the rivers' beds in the very picture the ground comes in.
+      const cutting=prepared && inTurn && !this.stream && newBeds(previous,r,recut) ? bedsAhead(r) : undefined;
+      const [answers, hash, read, cover, stood, , beds] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting, cutting]);
+      if (beds) this.readerBeds = beds;
       shore = read;
       heights = stood;
       if (stood) this.tops.set(r, stood);
       meshedAt = performance.now();
       made = answers;
-      if (!valid()) { this.dropFinished(); return false; }
-      if (cover) {
-        opened = await this.stageOpening(r, answers, cover, valid);
-        if (!opened) return false;
-      }
       const stream=crossing?crossing.stream:this.stream;
       root = stream?.index.info.root ?? hash;
       if(stream?.editing){
         const overlay=r.edits.filter(e=>e.id>=stream.nextId);
         stream.checkOverlay(overlay);
         if(overlay.length)root=await sha256Hex(canonical([root,overlay]));
+      }
+      // Where they stand now, after all that waiting. From here on it is one picture.
+      if (kind !== "load" && !this.roomOn(r, previous)) {
+        this.dropFinished();
+        if (strokeFrom !== undefined) this.heldBack = true;
+        else if (!this.othersWork) this.refuse(NO_ROOM + " Step aside and try again.");
+        return false;
+      }
+      // Asked last: nothing is waited for between this and the change on screen, so whoever says yes here may count on it standing.
+      if (!valid()) { this.dropFinished(); return false; }
+      if (cover) {
+        opened = await this.stageOpening(r, answers, cover, valid);
+        if (!opened) return false;
       }
       if(repaint){
         for(const {key,weights} of answers){
@@ -3583,6 +3844,8 @@ export class Forge {
       prepared?.stamps?.push(performance.timeOrigin + performance.now());
     }
     let saved = false;
+    // The new ground is in the scene. The device writes it down now, and pictures are drawn meanwhile: the feet go by it already.
+    if(kind!=="load"){this.standsOn=r;this.settleOnto(r);}
     if(kind!=="load")this.unkept=true;
     else if(!resizing){this.unwritten=false;this.keptAt=undefined;}
     if(kind!=="load")this.begun??=Date.now();
@@ -3591,11 +3854,7 @@ export class Forge {
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
       try{
-        const key=stream.draftKey(this.prefix);
-        // With the first stroke the post is kept too: its maker may take it down, and the strokes are of no use without it.
-        const from=stream.post&&stream.postKept!==key?[[key+"from",JSON.stringify({name:stream.index.info.name,post:stream.post})] as [string,string]]:[];
-        await device.write(key,[[key+"last",JSON.stringify(stream.overlay)],...from]);
-        if(from.length){stream.postKept=key;this.builtIn?.();}
+        await this.keepIn(stream,this.prefix);
         saved=true;
       }catch{
         this.unwritten=true;
@@ -3626,7 +3885,9 @@ export class Forge {
     }
     this.inputBox.min.y=r.boundsMm[1]/1000;
     this.inputBox.max.y=r.boundsMm[4]/1000;
+    if(kind!=="load"||resizing)this.team?.goesOn(this.root,root);
     this.displayed = { recipe: r, frame, work: prepared?.work, history, root, revision: this.displayed.revision + 1, saved, text };
+    this.standsOn=undefined;
     if(kind==="load")this.playedOn=undefined;
     // An opened world is where it came from. One that was changed on the way in is only here.
     this.unkept = !saved && (kind!=="load" || (save && !this.stream && (r.edits.length>0 || !!r.studio)));
@@ -3672,10 +3933,13 @@ export class Forge {
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
-    this.fx.apply(kind==="load");
+    // Lamps held above the ground go with it and its plants.
+    if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
+    // What is painted on the ground, and its effects, once more in a picture of their own.
+    if(inTurn)await this.betweenPictures();
+    this.fx.apply(kind==="load",false,touched);
     this.displays.equipment(this.fx);
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
-    if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     this.showEntrance();
     if (this.lastHead) this.follow(this.lastHead, 0);
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
@@ -3839,31 +4103,150 @@ export class Forge {
 
   /**
    * After an edit (a stroke ended, an undo, a redo): a visitor standing still is settled onto the ground as it is now
-   * under their feet, once, eased over SETTLE_S. One move for each edit, never the ground followed while they stand.
+   * under their feet, once: up in the same picture, down eased over SETTLE_S. One move for each edit, never the ground
+   * followed while they stand.
    */
   private settleOnto(r: Recipe, leaving = false): void {
     if (this.view.active) return;
     const h = this.lastHead;
-    if (!h || this.lively?.airborne) return;
+    const body = this.lively;
+    // A swimmer is held by the water, and one in the air by nothing: the ground meets them on their way (`follow`).
+    if (!h || this.swimsNow || body?.airborne) return;
+    const to = this.footing(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
+    // On the way down to it already: one descent for one change, however long the device takes to write it down.
+    if (to !== null && to < this.groundOffset && [this.settle?.to, this.walkingTarget].some((t) => typeof t === "number" && Math.abs(t - to) < 0.005)) return;
     this.settle = null;
     this.walkingTarget = null;
     this.stood.set(NaN, NaN);
-    const to = this.footing(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
     // On the top of a wall, which is no floor: nothing they changed elsewhere takes them down into it.
-    if ((leaving || this.lively) && to !== null && to < this.groundOffset - .02 &&
+    if ((leaving || body) && to !== null && to < this.groundOffset - .02 &&
         (this.ground.holds!(-.05) || !this.roomFor(h.x, to, h.z, this.tall))) {
       if (leaving && !this.customMotion) this.stepDown(r, h);
       return;
     }
+    if (to === null && this.built && !this.eyeClear(r, h.x, h.y + this.groundOffset, h.z, body ? EYE_CLOSE : EYE_CLEAR)) {
+      this.comeUp(r, h, h.y + this.groundOffset);
+      this.group.position.y = -this.groundOffset;
+    }
     if (to === null || Math.abs(to - this.groundOffset) < 0.005) return;
-    this.settle = { from: this.groundOffset, to, t: 0, ms: 0, frames: 0 };
+    // Up: on top at once. No picture is drawn from inside the ground, whoever raised it.
+    if (to > this.groundOffset) {
+      this.lastSettle = { ms: 0, frames: 0, m: Math.round((to - this.groundOffset) * 1000) / 1000 };
+      this.groundOffset = to;
+      this.group.position.y = -to;
+    } else this.settle = { from: this.groundOffset, to, t: 0, ms: 0, frames: 0 };
     this.settles++;
   }
 
   /** The top of the ground under the visitor's feet now (m, the recipe's frame), or null in rock: for a trial. */
   groundHere(): number | null {
     const h = this.lastHead;
-    return h ? this.footing(this.recipe(), h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP) : null;
+    return h ? this.footing(this.seenGround, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP) : null;
+  }
+
+  /** The ground in the scene, from the moment it is drawn until it is written down and `recipe()`. */
+  private standsOn?: Recipe;
+  /** The ground that feet and steps go by: the one that is seen. */
+  private get seenGround() { return this.standsOn ?? this.recipe(); }
+
+  /**
+   * Whether they have room where this ground would lift them: no floor, roof or wall in the way from where their feet are to
+   * where their head would be. Ground that stays or goes down always may. A house that is changed itself isn't asked here.
+   */
+  private roomOn(r: Recipe, before: Recipe): boolean {
+    const h = this.lastHead, from = this.groundOffset;
+    // Nothing at all above them, as mostly: then the ground isn't asked.
+    if (!h || !this.built || this.view.active || this.blockout.bodyClear(h.x, from, h.z, r.boundsMm[4] / 1000)) return true;
+    const to = this.footing(r, h.x, h.z, from + h.y, from + SLAB_STEP) ?? (this.eyeClear(r, h.x, from + h.y, h.z) ? null : this.clearAbove(r, h.x, h.z, from + h.y, h.y));
+    if (to === null || to - from < 0.005 || this.blockout.bodyClear(h.x, from, h.z, to - from + h.y)) return true;
+    // Something is in their way already, and it isn't the ground's doing.
+    return !this.blockout.bodyClear(h.x, from, h.z, h.y) || JSON.stringify(r.studio?.blocks ?? []) !== JSON.stringify(before.studio?.blocks ?? []);
+  }
+  /** `replace` let go of a stroke, an Undo or a Redo that is to be tried again: they stood in its way. */
+  private heldBack = false;
+  /** What waits until they step aside: whether it does just now, what was said of it and when, and the drawing with it that the device has. */
+  private aside?: { waits: boolean; said: string; at: number; of?: Recipe; root?: string; for?: string;
+    /** Whose place on this device it is kept in: who was here when it began to wait. Signing in changes nothing there. */
+    prefix: string; from?: Parameters<typeof writeDrawing>[5];
+    /** Neighbouring ground came in under it. */
+    moved?: boolean };
+  /** Until there is room for them, or they want something else. Meanwhile the device has the drawing with it, so that a closed tab brings it back. */
+  private async stepsAside(r: Recipe, previous: Recipe, kind: Change): Promise<void> {
+    const wanted = this.requested, history = this.drainHistory, aside = this.aside ??= { waits: true, said: "", at: 0, prefix: this.prefix };
+    aside.waits = true;
+    this.note();
+    this.kit.controls.add();
+    try {
+      do {
+        const n = wanted - this.strokes, now = performance.now(), more = n > 0 && !!aside.said, line = more ? (n === 1 ? "1 change waits" : n + " changes wait") + " until you step aside. Undo lets " + (n === 1 ? "it" : "the last one") + " go."
+          : NO_ROOM + (kind === "commit" ? " Step aside and your stroke lands. Undo lets it go." : " Step aside and it goes on.");
+        // At once, again when that has gone by, and now and then for as long as it lasts.
+        if (!aside.said || now - aside.at > (aside.said.startsWith(NO_ROOM) ? 4000 : 20_000) || (more && !aside.said.startsWith(NO_ROOM) && aside.said !== line)) aside.said = line, aside.at = now, this.kit.controls.say(line);
+        await this.keepAlso(r, aside);
+        await new Promise((go) => setTimeout(go, 100));
+        // A stroke behind it is being worked out on this ground: nothing moves until it is done.
+      } while (this.switching || (this.recipe() === previous && this.requested === wanted && this.drainHistory === history && !this.roomOn(r, previous)));
+      this.heldBack = this.recipe() === previous || !!aside.moved;
+      aside.moved = false;
+    } finally { aside.waits = false; }
+  }
+  /** Strokes in a shared world, in their place on this device. Where another tab has built there since, it is told, and these stand beside it. */
+  private async keepIn(stream: BlossomTiles, prefix: string, strokes?: Stroke[]) {
+    const { first, apart } = await keepStrokes(stream, prefix, strokes);
+    if (apart !== undefined) this.builtApart?.(stream, apart);
+    else if (first) this.builtIn?.();
+  }
+  /** Written down as the open drawing before it lands. A save of what is there writes its own over it: then once more. */
+  private async keepAlso(r: Recipe, aside: NonNullable<Forge["aside"]>) {
+    try {
+      if (this.stream) {
+        if (!this.stream.editing) return;
+        const strokes = r.edits.filter((s) => s.id >= this.stream!.nextId), overlay = JSON.stringify(strokes);
+        if (aside.root !== overlay) await this.keepIn(this.stream, aside.prefix, strokes), aside.root = overlay;
+        return;
+      }
+      const { prefix } = aside, from = this.prefix === prefix ? this.goesOnFrom?.() : aside.from, goes = (from?.world ?? "") + (from?.root ?? "");
+      if (aside.of === r && aside.for === goes && device.getItem(prefix + "last") === aside.root) return;
+      // As it will be once it is there: a stroke can widen the world, or need a newer form.
+      const boundsMm = landscapeBounds(r.boundsMm, r.edits, !!r.terrain.map), format = formatNeeded(r.studio, r.edits, r.terrain, boundsMm[3]), { format: _, ...rest } = r;
+      const text = recipeText({ ...rest, boundsMm, ...(format ? { format } : {}) }), root = await sha256Hex(text);
+      await writeDrawing(device, prefix, root, text, this.begun, from);
+      Object.assign(aside, { of: r, root, for: goes, from });
+    } catch {
+      if (!this.unwritten) this.notWritten();
+      this.unwritten = true;
+    }
+  }
+  /** Nothing waits any more. Where the last of it was let go, the device has the drawing as it is again. */
+  private async noneWaits() {
+    const aside = this.aside, stream = this.stream;
+    this.aside = undefined;
+    if (!aside?.root) return;
+    try {
+      if (stream) {
+        if (stream.editing && JSON.stringify(stream.overlay) !== aside.root) await this.keepIn(stream, aside.prefix);
+      } else if (this.root && this.root !== aside.root && device.getItem(aside.prefix + "last") === aside.root)
+        await writeDrawing(device, aside.prefix, this.root, recipeText(this.recipe()), this.begun, this.prefix === aside.prefix ? this.goesOnFrom?.() : aside.from);
+    } catch { this.notWritten(); }
+  }
+
+  /** Out of rock at their eye, onto the first place above with room to stand. */
+  private comeUp(r: Recipe, head: THREE.Vector3, headY: number) {
+    this.lastRespawn = {
+      headMm: [Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)],
+      f: this.sample(r, Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)),
+      offset: this.groundOffset,
+      stroking: this.stroke ? { ...this.stroke.s, pointsMm: this.stroke.s.pointsMm.slice() } : null,
+    };
+    const tall = this.lively?.tall ?? head.y;
+    this.kit.plantBody?.();
+    this.resetMotion();
+    this.groundOffset = this.clearAbove(r, head.x, head.z, headY, tall);
+    this.walkingTarget = null;
+    this.respawns++;
+    this.settle = null;
+    this.kit.sound("land");
+    this.note();
   }
 
   /**
@@ -3881,8 +4264,7 @@ export class Forge {
     if (!this.lastHead) this.lastHead = head.clone();
     else this.lastHead.copy(head);
     if (!this.built) return;
-    const r = this.recipe();
-    const body = this.lively;
+    const r = this.seenGround, body = this.lively;
     // A headset put on, or a maker's own way of moving begun, in the middle of a jump: down onto the ground.
     if (this.wasBrisk && !body) this.settleOnto(r, true);
     this.wasBrisk = !!body;
@@ -3892,37 +4274,57 @@ export class Forge {
     // In the livelier way the eye goes down past a bulge as they crouch beside a cliff: only rock right at it counts.
     if (!this.eyeClear(r, head.x, headY, head.z, body ? EYE_CLOSE : EYE_CLEAR)) {
       if (body && this.backOut(r, head, headY, body.tall)) return;
-      this.lastRespawn = {
-        headMm: [Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)],
-        f: this.sample(r, Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)),
-        offset: this.groundOffset,
-        stroking: this.stroke ? { ...this.stroke.s, pointsMm: this.stroke.s.pointsMm.slice() } : null,
-      };
-      this.kit.plantBody?.();
-      this.resetMotion();
-      this.groundOffset = this.clearAbove(r, head.x, head.z, headY, body?.tall ?? head.y);
-      this.walkingTarget = null;
-      this.respawns++;
-      this.settle = null;
-      this.kit.sound("land");
-      this.note();
-    } else if (this.playing && this.customMotion) {
-      const m = r.studio!.motion!;
-      const floor = this.footing(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
-      const water = m.swim && m.ground ? this.blockout.water.surfaceLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
+      this.comeUp(r, head, headY);
+    } else if ((this.swims(r, head) || this.customMotion) && this.playing) {
+      const m = motionOf(r.studio), swim = this.swimming!, tall = body?.tall ?? head.y;
+      let floor = this.swimFloor(r, head.x, head.z);
+      if (swim.on) {
+        // A lean over the shore lifts nobody out of the water.
+        if (this.inXR && !swim.carried && floor !== null && floor > this.groundOffset) floor = this.groundOffset;
+        if (swim.leaves(floor)) {
+          // Higher than a step, as at a jetty: up along it first, still in the water.
+          if (floor !== null && floor > this.groundOffset + (body ? SLAB_STEP : STEP_UP)) {
+            swim.climbs(floor);
+            this.groundOffset = Math.min(floor, this.groundOffset + 4 * dt);
+            this.group.position.y = -this.groundOffset;
+            this.placeSigns();
+            return;
+          }
+          // Onto the shore as onto any other step.
+          swim.stop();
+          this.settle = null;
+          this.walkingTarget = floor;
+          // The water has gone from under them: they fall (`ground`).
+          if (body) {
+            if (!(floor! > this.groundOffset - .5)) this.walkingTarget = null;
+            this.stood.set(NaN, NaN);
+          }
+          (this.lastFoot ??= new THREE.Vector2()).set(head.x, head.z);
+          this.group.position.y = -this.groundOffset;
+          this.placeSigns();
+          return;
+        }
+        swim.edge = !!body && this.rising && this.openEdge(r, head.x, head.z, floor);
+      }
+      const water = !m.swim || !m.ground ? -Infinity : this.inXR && swim.on ? swim.level : this.blockout.water.surfaceLevel(head.x*1000, head.z*1000)/1000;
       const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
       const left = this.inXR ? this.pressing(this.hands.find(h => h?.handedness === "left")) : undefined;
       const primary = !this.usingPrimary && this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
       const up = !blocked && (this.inXR ? !!left?.[4]?.pressed || !!primary : this.rising || this.tap || this.touchStroke > 0);
-      const down = !blocked && (this.inXR ? !!left?.[1]?.pressed : this.diving || this.touchStroke < 0);
+      const down = !blocked && (this.inXR ? !!left?.[1]?.pressed : this.diving || !!this.kit.crouchDives?.() || this.touchStroke < 0);
       this.touchStroke = Math.sign(this.touchStroke) * Math.max(0,Math.abs(this.touchStroke)-dt);
       this.tap = false;
       // No invisible floor in space. The limits of the editable volume bound free flight.
       const lower = floor ?? (m.gravity ? this.groundOffset : r.boundsMm[1]/1000);
-      const y = this.vertical.step(m,dt,this.groundOffset,lower,water,up,down);
-      if (y <= r.boundsMm[4]/1000 - 2 && this.eyeClear(r,head.x,y+head.y,head.z) &&
-          this.blockout.bodyClear(head.x,y,head.z,head.y,head) && this.fx.clear(head.x,y,head.z,head.y) &&
-          this.volumes.clear(head.x,y,head.z,head.y) && this.displays.clear(head.x,y,head.z,head.y)) {
+      // Out of a crouch their legs go down, and the view stays where it is.
+      const legs = body ? Math.max(0, tall - this.swamTall) : 0;
+      this.swamTall = tall;
+      const y = this.vertical.step(m,this.fellIn?0:dt,Math.max(Math.min(lower,this.groundOffset),this.groundOffset-legs),lower,water,up,down);
+      this.fellIn = false;
+      const air = body && !this.eyeClear(r,head.x,this.groundOffset+tall,head.z) ? EYE_CLOSE : EYE_CLEAR;
+      if (y <= r.boundsMm[4]/1000 - 2 && this.eyeClear(r,head.x,y+tall,head.z,air) &&
+          this.blockout.bodyClear(head.x,y,head.z,tall,head) && this.fx.clear(head.x,y,head.z,tall) &&
+          this.volumes.clear(head.x,y,head.z,tall) && this.displays.clear(head.x,y,head.z,tall)) {
         this.groundOffset = y;
       } else this.vertical.stop();
       this.walkingTarget = this.settle = null;
@@ -3983,20 +4385,21 @@ export class Forge {
   canStand(x: number, z: number): boolean {
     // Only gate artificial steps. Head tracking, Travel and Retry remain live during the first build.
     if (!this.built || this.opening || this.view.active || (this.stream && !this.stream.covered(x,z))) return false;
-    const b = this.recipe().boundsMm;
+    const r = this.seenGround, b = r.boundsMm;
     if (x * 1000 < b[0] + 500 || x * 1000 > b[3] - 500 || z * 1000 < b[2] + 500 || z * 1000 > b[5] - 500) {
       const e=this.districtExit;
       if(!e||!this.playing||x*e[0]+z*e[1]<319.5||x*e[0]+z*e[1]>320.5||Math.abs(e[0]?z:x)>319.5)return false;
     }
-    const r = this.recipe();
-    if (this.lively) return this.canStandBrisk(r, x, z);
+    const swims = this.swimsNow, body = this.lively;
+    if (body && !swims) return this.canStandBrisk(r, x, z);
     const target=this.blockout.stairHeight(this.lastHead,this.groundOffset,x,z)??this.groundOffset;
-    const floor = this.footing(r, x, z, target + STEP_UP, target + SLAB_STEP);
+    const floor = this.footing(r, x, z, target + (this.swimming?.reach(target, STEP_UP) ?? STEP_UP), target + (this.swimming?.reach(target, SLAB_STEP) ?? SLAB_STEP));
+    const tall = this.tall, air = body && !this.eyeClear(r, this.kit.head.x, this.groundOffset + body.tall, this.kit.head.z) ? EYE_CLOSE : EYE_CLEAR;
     const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
     const ground = floor === null ? (floating ? this.groundOffset : null) :
       this.playing && this.customMotion ? Math.max(this.groundOffset, floor) : floor;
     return (
-      ground !== null && this.clearOfTrees(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.bodyClear(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
+      ground !== null && this.clearOfTrees(x, ground, z, tall, this.lastHead) && this.fx.clear(x,ground,z,tall) && this.volumes.clear(x,ground,z,tall) && this.displays.clear(x,ground,z,tall) && this.blockout.bodyClear(x, ground, z, tall, this.lastHead) && this.eyeClear(r, x, ground + tall, z, air)
     );
   }
 
@@ -4047,7 +4450,7 @@ export class Forge {
   /** Whether the visitor's eye has air round it now: for a trial. */
   eyeClearNow(): boolean | null {
     const h = this.lastHead;
-    return h ? this.eyeClear(this.recipe(), h.x, h.y + this.groundOffset, h.z) : null;
+    return h ? this.eyeClear(this.seenGround, h.x, h.y + this.groundOffset, h.z) : null;
   }
 
   /** A sign of the world's, held SIGN_LIFT above the ground at (x, z) however it is sculpted. */
@@ -4163,6 +4566,10 @@ export class Forge {
       }
       return aim(null);
     }
+    return aim(this.groundAlong(r, o, d, far, box));
+  }
+  /** Where a ray in the map's own metres first enters the ground. */
+  private groundAlong(r: Recipe, o: THREE.Vector3, d: THREE.Vector3, far: number, box: THREE.Box3): THREE.Vector3 | null {
     const at = (t: number) => o.clone().addScaledVector(d, t);
     const sample = this.reader(r);
     const solid = (t: number) => {
@@ -4189,11 +4596,155 @@ export class Forge {
         if (solid(mid)) hi = mid;
         else lo = mid;
       }
-      return aim(at(hi));
+      return at(hi);
     }
-    return aim(null);
+    return null;
+  }
+  /** What the eye meets on a ray through the room: ground, building, path or rock, whichever tool is out. In the map's own metres. */
+  private sight(origin: THREE.Vector3, dir: THREE.Vector3, water = true): THREE.Vector3 | null {
+    const r = this.recipe(), o = this.group.worldToLocal(origin.clone()), d = dir.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
+    const ray = new THREE.Ray(o.clone(), d), box = this.inputBox;
+    let ground: THREE.Vector3 | null = null;
+    const start = box.containsPoint(o) ? o : ray.intersectBox(box, new THREE.Vector3());
+    if (start && r.studio?.motion?.ground !== false) {
+      const far = box.min.distanceTo(box.max);
+      if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length) {
+        const t = (r.terrain.baseMm / 1000 - start.y) / d.y, p = start.clone().addScaledVector(d, t);
+        if (t > 0 && box.containsPoint(p)) ground = p;
+      } else ground = this.groundAlong(r, start, d, far, box);
+    }
+    const hit = this.blockout.standing(ray, ground);
+    return hit && water ? this.surface(ray, hit) : hit;
+  }
+  /**
+   * What is seen under water ends at the water for one who looks from above, so that the view comes as near to a lake as to the ground
+   * and no nearer. Under water one gets by choosing something there (the chosen thing takes the surface away), or by looking up from
+   * below it: a view that is under the surface already isn't held by it.
+   */
+  private surface(ray: THREE.Ray, hit: THREE.Vector3) {
+    const plan = this.blockout.plan, p = new THREE.Vector3(), chosen = this.handles.source?.center;
+    if (!plan) return hit;
+    const under = (p: THREE.Vector3) => p.y * 1000 < waterHeight(plan, Math.round(p.x * 1000), Math.round(p.z * 1000));
+    if (!under(hit) || under(ray.origin) || (chosen && under(chosen))) return hit;
+    let dry = 0, wet = ray.origin.distanceTo(hit);
+    for (let k = 0; k < 24; k++) { const mid = (dry + wet) / 2; if (under(ray.at(mid, p))) wet = mid; else dry = mid; }
+    return ray.at(dry, p);
+  }
+  /** Whether an eye at this place, in the map's own metres, would be in the ground, a wall or a rock, or within `room` metres of one. */
+  private buried(p: THREE.Vector3, room = .03) {
+    const r = this.recipe();
+    if (r.studio?.motion?.ground !== false && this.inputBox.containsPoint(p)) {
+      const low = p.y - room;
+      if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length ? low < r.terrain.baseMm / 1000
+        : this.reader(r)(Math.round(p.x * 1000), Math.round(low * 1000), Math.round(p.z * 1000)) < 0) return true;
+    }
+    return this.blockout.holds(p, room);
+  }
+  /**
+   * Turns or moves the view by as much of a step as is free: the camera never goes into the ground, a wall or a rock. Going away
+   * (`away`) passes through walls, or one couldn't get out of a room again, but never ends in one: it goes on until it is through.
+   * Answers whether the view has moved.
+   */
+  private stepView(step: (part: number) => void, away = false) {
+    const camera = this.camera!, eye = camera.getWorldPosition(new THREE.Vector3()), from = this.group.worldToLocal(eye.clone()), back = this.view.keep();
+    // On a small map nothing is near enough to run into, and its hills are smaller than a step.
+    const near = Math.min(CLOSEST, this.nearest) * this.group.scale.x;
+    if (away) {
+      const inside = this.buried(from, 0), soil = (p: THREE.Vector3) => (this.blockout.soil?.(Math.round(p.x * 1000), Math.round(p.z * 1000)) ?? -Infinity) / 1000;
+      // Over a slope one can have stood lower than 15 cm above it. Then so much is enough on the way back, or it would end further off.
+      const free = THREE.MathUtils.clamp(from.y - soil(from), .03, CLOSEST);
+      for (const part of [1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3, 4, 6, .5, .25, .1]) {
+        back();
+        step(part);
+        const to = this.group.worldToLocal(eye.clone()), long = to.distanceTo(from);
+        const top = soil(to) + free, low = top - to.y;
+        // Hills behind one lift the camera over themselves.
+        if (low > 0 && low < long * 2 && from.y > top - free - long) {
+          this.group.position.add(new THREE.Vector3(0, -low, 0).multiplyScalar(this.group.scale.x).applyQuaternion(this.group.quaternion));
+          this.group.updateMatrixWorld();
+          to.y = top;
+        }
+        if (inside || !this.buried(to)) return true;
+      }
+      back();
+      return false;
+    }
+    for (const part of [1, .5, .25, .1]) {
+      step(part);
+      const to = this.group.worldToLocal(eye.clone()), way = to.clone().sub(from), long = way.length();
+      if (long < 1e-5) return true;
+      const pose = this.view.keep();
+      back();
+      const met = this.sight(eye, way.clone().transformDirection(this.group.matrixWorld));
+      if (!met || met.distanceTo(from) * this.group.scale.x > long * this.group.scale.x + near * .6) { pose(); return true; }
+    }
+    back();
+    return false;
+  }
+  /** One step of the wheel or of a pinch, as far as it is free. Answers by how much it changed how deep `at` lies in the picture. */
+  private zoomView(eye: THREE.Vector3, at: THREE.Vector3, ratio: number) {
+    const was = this.view.grain, far = eye.distanceTo(at);
+    let now = far;
+    if (!this.stepView(part => { now = this.view.approach(eye, at, ratio ** part); }, ratio < 1)) return 1;
+    this.zoomed(was);
+    this.keepNear();
+    return now / far;
+  }
+  /** How far what was last taken with the pointer is from the camera, in the map's own metres. */
+  private nearest = Infinity;
+  /** The near plane of the kit's camera, which gives way while something is looked at from close by. */
+  private nearPlane?: number;
+  private keepNear() {
+    const c = this.camera as THREE.PerspectiveCamera | undefined;
+    if (!c) return;
+    // A headset takes its own from this camera, so it always gets the kit's.
+    const usual = this.nearPlane ??= c.near, want = !this.inXR && this.view.active && this.view.grain > 1.5 ? Math.min(usual, Math.max(.02, .3 / this.view.grain)) : usual;
+    if (Math.abs(c.near - want) < 1e-4) return;
+    c.near = want;
+    c.updateProjectionMatrix();
+  }
+  private looked?:{at:THREE.Vector3;grain:number};
+  /** "Fit" and F: what is chosen, from a good distance. Pressed again, or with nothing chosen, the whole map. */
+  get canLookAtChosen() {
+    const s = this.handles.source;
+    return this.view.active && !this.inXR && !!s && !(this.looked && this.looked.grain === this.view.grain && this.looked.at.equals(s.center));
+  }
+  lookAtChosen() {
+    if (!this.view.active || !this.camera || this.inXR) return false;
+    this.syncHandles();
+    const s = this.handles.source, was = this.view.grain;
+    if (!s || (this.looked && this.looked.grain === was && this.looked.at.equals(s.center))) { this.looked = undefined; return false; }
+    if (!this.frameClear(s.center.clone().setY(s.center.y + (s.rise ?? 0)), s.extent, s.yaw)) { this.looked = undefined; return false; }
+    this.looked = { at: s.center.clone(), grain: this.view.grain };
+    this.zoomed(was);
+    this.keepNear();
+    this.note();
+    return true;
   }
 
+  /**
+   * Looks at a thing, given by its box, from where it can be seen: as the map is tipped now, else from higher up, else from nearer by. The
+   * eye never ends in the ground or a wall. Where nothing gives a free sight of it, at least the eye is free.
+   */
+  private frameClear(at: THREE.Vector3, extent: THREE.Vector3, yaw: number) {
+    const size = extent.length(), up = new THREE.Vector3(0, 1, 0), camera = this.camera!, eye = camera.getWorldPosition(new THREE.Vector3()), back = this.view.keep(), own = this.view.frames;
+    let hidden: (() => void) | undefined;
+    for (const part of [1, .6, .35]) for (const pitch of [own, 1.2, .8, .5, .25, 0]) {
+      if (pitch !== own && pitch >= Math.min(own, 1.3)) continue;
+      back();
+      this.view.frame(camera, at, Math.max(.3, size), pitch, part);
+      const from = this.group.worldToLocal(eye.clone()), way = at.clone().sub(from);
+      if (this.buried(from, .1)) continue;
+      const met = this.sight(eye, way.clone().transformDirection(this.group.matrixWorld), false);
+      // How far its own surface lies before its middle on this line. What is met sooner stands in front of it.
+      const line = way.clone().normalize().applyAxisAngle(up, -yaw), deep = Math.min(...(["x", "y", "z"] as const).map(k => extent[k] / 2 / Math.max(1e-6, Math.abs(line[k]))));
+      if (!met || met.distanceTo(from) > way.length() - deep - .1) return true;
+      hidden ??= this.view.keep();
+    }
+    back();
+    hidden?.();
+    return !!hidden;
+  }
   /** How many strokes this world was opened with: what came after was made in this visit. */
   private openedWith = 0;
   /** What they last came down to look at. */
@@ -4206,7 +4757,7 @@ export class Forge {
   private leftTall = Infinity;
   /** Where Explore puts them down (arriving.ts), or nothing where there is no ground at all. */
   private arriveBy(h: THREE.Vector3, explore: boolean) {
-    const r = this.recipe(), high = r.boundsMm[4] / 1000, head = Math.min(this.lastHead?.y ?? 1.6, this.leftTall);
+    const r = this.seenGround, high = r.boundsMm[4] / 1000, head = Math.min(this.lastHead?.y ?? 1.6, this.leftTall);
     const last = explore ? lastBuilt(r, this.changes.slice(0, this.cursor), this.openedWith) : undefined;
     const built = last && last.mark !== this.lookedAt ? last : undefined;
     const look = (x: number, z: number) => {
@@ -4287,15 +4838,17 @@ export class Forge {
     const change = () => {
       this.kit.plantBody?.();
       this.resetMotion();
-      const sizes=this.brushSizes(), was=this.view.active ? this.group.scale.x : undefined;
+      const sizes=this.brushSizes(), was=this.view.active ? this.view.grain : undefined;
       if (enter) {
         this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting, this.kit.head);
+        this.keepNear();
         if(was)this.zoomed(was);
-        else if(sizes)this.useSizes(this.inHand.up(this.group.scale.x,sizes,this.firstBrushes(),this.brushFits));
+        else if(sizes)this.useSizes(this.inHand.up(this.view.grain,sizes,this.firstBrushes(),this.brushFits));
         if (this.renderer?.xr.isPresenting) this.kit.controls.say("Grip to move the table · Spread grips to zoom · Walk to edit on foot");
       } else {
         this.blockout.cutaway(false);
         this.view.exit(level);
+        this.keepNear();
         if(was && sizes)this.useSizes(this.inHand.down(was,sizes,usualBrushes));
         this.lastFoot = null;
         this.groundOffset = level;
@@ -4457,8 +5010,11 @@ export class Forge {
   }
   tiltView(){
     if(!this.view.active||!this.camera||this.renderer?.xr.isPresenting)return;
-    const at=this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2).add(this.camera.getWorldPosition(new THREE.Vector3()));
-    this.view.orbit(at,0,this.view.inclination>.5?-1.4:.9);
+    // Round what is in the middle of the picture: from close by, a point further on would lie in the ground.
+    const eye=this.camera.getWorldPosition(new THREE.Vector3()),ahead=this.camera.getWorldDirection(new THREE.Vector3()),hit=this.sight(eye,ahead);
+    const at=hit?this.group.localToWorld(hit):ahead.multiplyScalar(2).add(eye),tip=this.view.inclination>.5?-1.4:.9;
+    this.nearest=at.distanceTo(eye)/this.group.scale.x;
+    this.stepView(part=>this.view.orbit(at,0,tip*part));
     this.kit.controls.add();
     this.note();
   }
@@ -4597,6 +5153,7 @@ export class Forge {
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
+      this.roomView.end();
       const xr=args[0].xr;
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.after(this);
       if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
@@ -4630,6 +5187,7 @@ export class Forge {
       if(this.pen.enabled) this.pen.capture(args[0]);
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
+      this.roomView.end();
       if(this.frameProbe && renderer.xr.enabled && camera===renderer.xr.getCamera() && !this.kit.editingBlocked?.(true) && !this.kit.crossingActive?.())
         this.frameProbe.begin(renderer.getContext(),performance.now());
       // A local test samples the main render's GPU time, four queries a second at most.
@@ -4664,6 +5222,8 @@ export class Forge {
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.before(this);
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
       this.blockout.coatings.shade.programs.follow({renderer,scene:this.kit.scene,camera},!this.blockout.coatings.fine?.preparing);
+      // Last of all, when captures and batches have had the whole world.
+      if(this.ready && this.group.visible && !preview && !this.view.active && !this.viewOnMap)this.roomView.begin(renderer,this.kit.scene,this.group,camera,this.blockout);
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
       const xr = this.inXR;
@@ -4709,9 +5269,26 @@ export class Forge {
     addEventListener("keydown",e=>{
       if(e.code==="Escape"&&handles.dragging){
         e.preventDefault();e.stopImmediatePropagation();handles.cancel();
+        return;
+      }
+      const target=e.composedPath()[0];
+      if(e.code==="Escape"&&!e.defaultPrevented&&!this.kit.editorCovered?.()&&this.steers?.kept&&
+          !(target instanceof HTMLElement&&(target.isContentEditable||target.matches("input,textarea,select")))){
+        e.preventDefault();e.stopImmediatePropagation();this.steers.keep(undefined);
       }
     },true);
-    addEventListener("lostpointercapture",e=>handles.end(e.pointerId,true),true);
+    // After a release this comes too, and finds nothing left to end. Without one, nothing goes on by itself.
+    addEventListener("lostpointercapture",e=>{
+      handles.end(e.pointerId,true);
+      this.steers?.up(e.pointerId);
+      editorPointers.delete(e.pointerId);
+      if(!fingers.delete(e.pointerId))return;
+      if(fingers.size)take();
+      else{
+        panning=orbiting=false;
+        if(this.view.active)this.note();
+      }
+    },true);
     const pointer = new THREE.Vector2();
     const aim = (e: Pick<MouseEvent,"clientX"|"clientY">): THREE.Vector3 | null => {
       const canvas = this.renderer?.domElement;
@@ -4728,18 +5305,27 @@ export class Forge {
       this.ray.setFromCamera(pointer,this.camera!);
       return this.ray.ray;
     };
-    const plane = (p: THREE.Vector2) => {
+    const plane = (p: THREE.Vector2, deep = 2) => {
       const box = this.renderer!.domElement.getBoundingClientRect();
       pointer.set((2 * (p.x - box.left)) / box.width - 1, 1 - (2 * (p.y - box.top)) / box.height);
       this.ray.setFromCamera(pointer, this.camera!);
       const { origin, direction } = this.ray.ray;
       const front = this.camera!.getWorldDirection(new THREE.Vector3());
-      return origin.clone().addScaledVector(direction, 2 / front.dot(direction));
+      return origin.clone().addScaledVector(direction, deep / front.dot(direction));
+    };
+    /** How deep in the picture what the hand took lies: it stays under the hand. */
+    let deep = 2;
+    const middleOf = (a: THREE.Vector2, b?: THREE.Vector2) => b ? a.clone().lerp(b, 0.5) : a;
+    const take = () => {
+      const [a, b] = [...fingers.values()];
+      if (!a) return;
+      const p = middleOf(a, b), at = anchor({ clientX: p.x, clientY: p.y });
+      deep = Math.min(40, Math.max(.01, at.sub(this.camera!.getWorldPosition(new THREE.Vector3())).dot(this.camera!.getWorldDirection(new THREE.Vector3()))));
     };
     const gesture = () => {
       const [a, b] = [...fingers.values()];
       return {
-        center: plane(b ? a.clone().lerp(b, 0.5) : a),
+        center: plane(middleOf(a, b), deep),
         span: b ? Math.max(12, a.distanceTo(b)) : 1,
         angle: b ? Math.atan2(b.y - a.y, b.x - a.x) : 0,
       };
@@ -4748,14 +5334,18 @@ export class Forge {
     addEventListener("keyup", e => { if (e.code === "Space") spacePan = false; }, true);
     addEventListener("blur", () => { spacePan = false; });
     const pivot=new THREE.Vector3();
-    const anchor=(e:PointerEvent|WheelEvent)=>{
-      const at=aim(e);
+    const anchor=(e:Pick<MouseEvent,"clientX"|"clientY">)=>{
+      const {origin,direction}=cast(e),at=this.sight(origin,direction);
+      this.nearest=at?at.distanceTo(this.group.worldToLocal(origin.clone())):Infinity;
       return at?this.group.localToWorld(at):plane(new THREE.Vector2(e.clientX,e.clientY));
     };
+    const eye=new THREE.Vector3();
     addEventListener("contextmenu",e=>{if(mine(e)&&this.view.active)e.preventDefault();},true);
     addEventListener("dblclick",e=>{
       if(!mine(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
       e.stopPropagation(); e.preventDefault();
+      // Two short drags in a row aren't a wish to walk.
+      if(this.steers?.kept)return;
       const at=aim(e);
       if(at)this.toggleView(false,at);
     },true);
@@ -4806,6 +5396,7 @@ export class Forge {
         editorPointers.add(e.pointerId);
         this.renderer!.domElement.setPointerCapture(e.pointerId);
         if(handles.dragging){handles.cancel();return;}
+        if(!pan&&!orbit&&!fingers.size&&this.steers?.down(e)){this.brush.visible=false;return;}
         if(!pan&&!orbit&&!fingers.size&&this.camera&&handles.visible){
           this.syncHandles();
           if(this.turnOrMove(cast(e),e.pointerId,true)){
@@ -4824,6 +5415,7 @@ export class Forge {
           if (orbit||pan||fingers.size > 1 || (!this.editing && !this.view.landing)) {
             orbiting=orbit&&fingers.size===1;
             if(orbiting)pivot.copy(anchor(e));
+            else take();
             this.cancel();
             panning = true;
             this.brush.visible = false;
@@ -4855,6 +5447,7 @@ export class Forge {
           }
           return;
         }
+        if(!fingers.size&&this.hand!=="mouse"&&this.steers?.over(e)){e.stopPropagation();this.brush.visible=false;return;}
         if(handles.visible&&!e.buttons&&this.camera&&!fingers.size){
           if(this.turnOrMove(cast(e),e.pointerId)){this.brush.visible=false;return;}
         }
@@ -4877,16 +5470,17 @@ export class Forge {
         if (p && this.view.active && this.camera) {
           e.stopPropagation();
           if(orbiting){
-            this.view.orbit(pivot,(e.clientX-p.x)*.007,(p.y-e.clientY)*.006);
+            const turn=(e.clientX-p.x)*.007,tip=(p.y-e.clientY)*.006;
+            this.stepView(part=>this.view.orbit(pivot,turn*part,tip*part));
             p.set(e.clientX,e.clientY);
             return;
           }
           const prev = gesture();
           p.set(e.clientX, e.clientY);
           if (panning) {
-            const next = gesture(), was = this.group.scale.x;
-            this.view.drag(prev.center, next.center, next.span / prev.span, next.angle - prev.angle);
-            this.zoomed(was);
+            const next = gesture(), ratio = next.span / prev.span;
+            this.stepView(part=>this.view.drag(prev.center, prev.center.clone().lerp(next.center,part), (next.angle - prev.angle)*part));
+            if (ratio !== 1) deep *= this.zoomView(this.camera.getWorldPosition(eye), next.center, ratio);
             return;
           }
         }
@@ -4904,6 +5498,7 @@ export class Forge {
         this.syncHandles();
         handles.end(e.pointerId,e.type==="pointercancel"||!!this.kit.editorCovered?.());
       }
+      this.steers?.up(e.pointerId);
       this.bench?.release(e.pointerId,e.type==="pointercancel");
       // Touchscreens also capture ordinary taps implicitly. Only consume editor gestures.
       if (editorPointers.delete(e.pointerId)) e.stopPropagation();
@@ -4941,29 +5536,53 @@ export class Forge {
       this.bench?.edit.end(undefined,true);
       this.bench?.finishTransform(true);
       editorPointers.clear();
+      this.steers?.up();
       fingers.clear();
       panning = orbiting = false;
       this.cancel();
     });
+    const scroll=new ScrollKind();
+    /** What two fingers do now, and whether they began over the map. */
+    let sliding:Steer|undefined,ours=false;
     addEventListener(
       "wheel",
       (e) => {
+        const touchpad=scroll.told(e)==="touchpad",above=(this.view.active||!!this.bench?.active)&&!this.inXR;
+        if(scroll.fresh)ours=mine(e);
+        if(e.ctrlKey||scroll.fresh)sliding=undefined;
         if(handles.dragging){e.preventDefault();return;}
-        if (!mine(e) || e.ctrlKey || e.metaKey || e.altKey || !e.deltaY ||
+        // Beside the map a spread that misses it by a little would enlarge the whole page. A wheel with Ctrl held still does.
+        if(above&&!mine(e)&&spreads(e)){e.preventDefault();return;}
+        // Two fingers on a touchpad turn the view, and with Space held they move it. With Shift, and for a peak, they stay a wheel.
+        // They belong to where they began: over a panel they go on turning, and a list that runs out under them turns nothing.
+        if(touchpad&&fingersTurn()&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&above&&
+            !(this.landforms?.peak&&this.hand==="mouse")&&!this.switching&&!this.kit.editorCovered?.()&&(ours||mine(e))){
+          e.preventDefault();
+          e.stopPropagation();
+          // Nothing turns under a stroke.
+          if(!ours||this.hand==="mouse"||this.building!==null||fingers.size)return;
+          const kind=spacePan?"move":"turn";
+          if(sliding!==kind){sliding=kind;this.steering.begin();}
+          this.steering.by(kind,-e.deltaX,-e.deltaY);
+          return;
+        }
+        // Two fingers spread on a touchpad come as a wheel with Ctrl: a hundredth of its way is a hundredth larger. Over the map that
+        // is never the page's zoom. A real wheel turned with Ctrl held counts as without it. On foot, and with a wheel over menus, it stays the browser's.
+        const pinch = e.ctrlKey && (this.view.active || !!this.bench?.active), turn = pinch ? THREE.MathUtils.clamp(e.deltaY, -15, 15) / .15 : e.deltaY;
+        if (!mine(e) || (e.ctrlKey && !pinch) || e.metaKey || e.altKey || !e.deltaY ||
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
         e.preventDefault();
         e.stopPropagation();
         if (this.landforms?.peak && this.hand==="mouse") {
-          this.landforms.peak.turn(e.deltaY<0 ? 1 : -1);
+          if (!pinch) this.landforms.peak.turn(e.deltaY<0 ? 1 : -1);
           return;
         }
         if (e.shiftKey && this.resizable()) return this.resize(e.deltaY < 0 ? 0.25 : -0.25);
-        if (this.bench?.active) return this.bench.wheel(e.deltaY);
+        if (this.bench?.active) return this.bench.wheel(turn);
         if (this.building !== null) return;
         if (this.view.active && this.camera) {
-          const at = anchor(e), was = this.group.scale.x;
-          this.view.drag(at, at, Math.exp(-e.deltaY * 0.0015), 0);
-          this.zoomed(was);
+          const at = anchor(e);
+          this.zoomView(this.camera.getWorldPosition(eye), at, Math.exp(-turn * 0.0015));
           if (this.brush.visible) this.showBrush(aim(e));
           this.note();
           return;
@@ -4997,6 +5616,11 @@ export class Forge {
       }
       if(this.view.active&&!this.editing&&!e.repeat&&e.code==="KeyT"&&this.camera&&!e.metaKey&&!e.ctrlKey){
         this.tiltView();return;
+      }
+      if(e.code==="KeyF"&&this.view.active&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!this.inXR&&!this.playing){
+        e.preventDefault();
+        this.kit.controls.run("forge-fit");
+        return;
       }
       if (e.code === "KeyG" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.exploring && this.ready) {
         e.preventDefault();
@@ -5127,7 +5751,7 @@ export class Forge {
     return this.handButtons.table({
       blocked: this.switching || !!this.kit.crossingActive?.() || !!this.kit.editingBlocked?.(palette),
       playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, send: this.pen.enabled && this.pen.sendable, tool: toolWord(this),
-      brush: this.ready && this.resizable(), undo: !!this.landforms?.live || (this.ready && this.editing && this.canUndo), vertical: this.playing && this.customMotion,
+      brush: this.ready && this.resizable(), undo: !!this.landforms?.live || ((this.ready || this.waitsAside) && this.editing && this.canUndo), vertical: this.playing && this.customMotion,
       use: offer ? shortWord(offer.word) : "", useOn: offer?.on ?? "", keepsA: this.displays.inputs.vr === "A",
     });
   }
@@ -5161,6 +5785,7 @@ export class Forge {
       }
       return;
     }
+    if (this.nearPlane !== undefined) this.keepNear();
     // Once per session, after arrival. Done must keep it closed until the next manual open.
     if (!this.offeredPalette && this.ready && !this.playing && !this.kit.crossingActive?.() && !this.kit.editingBlocked?.(true)) {
       this.offeredPalette = true;
@@ -5171,7 +5796,7 @@ export class Forge {
     if (blocked) this.view.reset();
     const movingPart=!this.handles.dragging && this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
       !!this.pressing(this.hands[0])?.[0]?.pressed||!!this.pressing(this.hands[1])?.[0]?.pressed,!!blocked);
-    const scaleWas = this.group.scale.x;
+    const scaleWas = this.view.grain;
     const grabbing = !this.handles.dragging && !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (grabbing) this.zoomed(scaleWas);
     if (this.grabbing && !grabbing) this.note();

@@ -51,10 +51,19 @@ export async function regionTiles(recipe:Document["recipe"],focus:Focus,changed:
   return tiles;
 }
 
+import { bedsFrom } from "./beds-ahead.js";
+/** The beds of this world's water, cut off the page. Undefined where that doesn't work or takes too long: then the page cuts them itself. */
+export async function bedsAhead(recipe: Document["recipe"]) {
+  const late = new Promise<undefined>((done) => setTimeout(done, 1500));
+  const sent = await Promise.race([job<Parameters<typeof bedsFrom>[0] | undefined>({ beds: recipe }, async () => undefined), late]).catch(() => undefined);
+  return sent && bedsFrom(sent);
+}
+
 import { restoreBed } from "./voxel/field.js";
 import { Landscape } from "./landscape.js";
 import type { WorkerCover } from "./region-cover.js";
 import type { ShoreGround } from "./voxel/shore-ground.js";
+import { publishes } from "./saving-test.js";
 /** With `shore`, the ground of the shore that is being read, the whole shore comes with it. */
 export async function regionCover(recipe: Document["recipe"],packPlants=false,shore?:Promise<ShoreGround|undefined>):Promise<WorkerCover|undefined>{
   const s=recipe.studio;
@@ -247,6 +256,7 @@ export async function savePublicFile(
   pin: Pick<Pin,"hash"|"bytes"> & {slot:Pin["slot"]|"atlas"|"webp"|"mp4"|"webm"}, body: Uint8Array,
   signer: Pick<WorldSigner, "saveFile" | "pubkey" | "vr">, check:()=>void,
 ){
+  publishes();
   check();
   const json=pin.slot==="atlas";
   const media=pin.slot==="webp" || pin.slot==="mp4" || pin.slot==="webm";

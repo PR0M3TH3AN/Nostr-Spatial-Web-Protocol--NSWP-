@@ -1,3 +1,4 @@
+import { named } from "./voxel/skins.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Focus } from "./workspace.js";
@@ -184,8 +185,8 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
     return box;
   }
   function material(at: Shown) {
-    const p = at.chosen ? b.selectedBlock : undefined, s = b.state, now = p ? (p.cladding ?? p.finish) : b.finish,
-      { el: box, body } = section("Material", false, coats.find(([k]) => k === now)?.[1] ?? "");
+    const p = at.chosen ? b.selectedBlock : undefined, s = b.state, now = p ? (p.look ? undefined : p.cladding ?? p.finish) : b.finish,
+      { el: box, body } = section("Material", false, p?.look ? named(p.look.pattern) : coats.find(([k]) => k === now)?.[1] ?? "");
     if (p) {
       body.append(chips(coats.map(([k, name]) => ({ id: "fg-coat-" + k, name, on: now === k, color: k === "gray" || k === "orange" ? brushColor(s, k) : css(coatColors[k]!), act: () => run("fg-coat-" + k) }))));
       const row = el("div", "line"), label = el("label", "", "Color"), pick = el("input");

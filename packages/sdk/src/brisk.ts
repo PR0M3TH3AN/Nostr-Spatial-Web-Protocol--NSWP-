@@ -23,9 +23,13 @@ export const BRISK = {
   /** Alt held. */
   slow: 2.4,
   crouched: 1.2,
+  /** Swimming, whatever else is held. */
+  swim: 2.4,
   /** How quickly the pace changes on the ground, and in the air, in metres a second each second: a tenth of a second or so. */
   grip: 50,
   airGrip: 20,
+  /** In water: whoever comes in at a sprint is down to a swimmer's pace in half a second. */
+  waterGrip: 8,
   /** The eye over the feet while crouched, and how long going down and getting up take. */
   crouchEye: 0.75,
   crouchDown: 0.4,
@@ -66,6 +70,8 @@ export interface BriskGround {
   fits(feet: number, tall: number): boolean;
   /** Whether something solid that `floor` doesn't know (the top of a wall) is right at feet at this height, to stand on. */
   holds?(feet: number): boolean;
+  /** The least height of the eye over the feet that keeps it out of the water they stand in. 0 or less: any. */
+  lowest?(): number;
   /** They stand at this height now, and it is 0 from here on. The view has already come to rest: move nothing twice. */
   land(feet: number): void;
 }
@@ -75,8 +81,8 @@ const FLAT: BriskGround = { floor: () => 0, fits: () => true, land() {} };
 export interface BriskBody {
   /** Leave the floor. False in the air. */
   jump(): boolean;
-  /** The frame's step. `crouch`: whether crouch is held. */
-  step(dt: number, crouch: boolean): void;
+  /** The frame's step. `crouch`: whether crouch is held. `afloat`: the page has them swim, so nothing falls, lands or jumps. */
+  step(dt: number, crouch: boolean, afloat?: boolean): void;
   /** Stop where they are, standing on nothing if need be, and count from there. */
   plant(): void;
   /** The feet over the floor they left, in metres: below 0 while falling past it. */
@@ -88,6 +94,8 @@ export interface BriskBody {
   /** Crouched, or held low by what is overhead. */
   readonly down: boolean;
   readonly airborne: boolean;
+  /** How fast they rise in the air, in metres a second: below 0 while falling, and 0 on the ground. */
+  readonly speed: number;
 }
 
 /**
@@ -107,8 +115,11 @@ export function createBriskBody(o: { eye: number; ground?: () => BriskGround | u
   let down = false;
   /** Put here by a page, from the map or another place: whether they can stand up here is asked once, before they do. */
   let arrived = true;
+  /** How low the water they stand in lets the eye go. */
+  let least = 0;
   const feet = () => at + BRISK.tuck * smooth(tuck);
-  const tall = () => o.eye - (o.eye - BRISK.crouchEye) * smooth(low);
+  const legs = () => o.eye - (o.eye - BRISK.crouchEye) * smooth(low);
+  const tall = () => Math.max(legs(), least);
   const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 
   const land = (height: number) => {
@@ -156,6 +167,15 @@ export function createBriskBody(o: { eye: number; ground?: () => BriskGround | u
     o.onLand?.();
   };
 
+  /** Crouched in water, the eye stays over it, unless a roof is lower than that. */
+  const wade = (dt: number) => {
+    if (!low) return void (least = 0);
+    let most = airborne ? 0 : Math.min(o.eye, ground().lowest?.() ?? 0);
+    if (most > legs() && !ground().fits(0, most)) most = 0;
+    if (most > tall()) least = Math.min(most, tall() + 4 * dt);
+    else least = Math.max(most, least - 4 * dt);
+  };
+
   return {
     jump() {
       if (airborne) return false;
@@ -165,9 +185,11 @@ export function createBriskBody(o: { eye: number; ground?: () => BriskGround | u
       o.onJump?.();
       return true;
     },
-    step(dt, crouch) {
+    step(dt, crouch, afloat = false) {
+      if (afloat && airborne) land(feet());
+      if (afloat) crouch = false;
       // Walked off an edge: they fall from where they are.
-      if (!airborne && ground().floor(0) < -BRISK.ledge) {
+      if (!afloat && !airborne && ground().floor(0) < -BRISK.ledge) {
         airborne = true;
         at = speed = tuck = 0;
       }
@@ -182,12 +204,13 @@ export function createBriskBody(o: { eye: number; ground?: () => BriskGround | u
           low = toward(low, down ? 1 : 0, h / (down ? BRISK.crouchDown : BRISK.crouchUp));
         }
       }
+      if (!afloat || !low) wade(clean(dt));
     },
     plant() {
       const height = feet();
       const was = airborne;
       land(height);
-      if (!was) low = 0;
+      if (!was) low = least = 0;
       down = false;
       arrived = true;
     },
@@ -201,10 +224,13 @@ export function createBriskBody(o: { eye: number; ground?: () => BriskGround | u
       return feet() + tall() - o.eye;
     },
     get down() {
-      return down;
+      return down && least < o.eye;
     },
     get airborne() {
       return airborne;
+    },
+    get speed() {
+      return airborne ? speed : 0;
     },
   };
 }
@@ -227,7 +253,7 @@ export const briskPace = (held: Pick<BriskHeld, "sprint" | "slow">, down: boolea
 
 export interface BriskWalk {
   /** How far they go in this time, wanting this speed over the floor (metres a second along x and z). */
-  step(dt: number, x: number, z: number, airborne: boolean): [number, number];
+  step(dt: number, x: number, z: number, airborne: boolean, afloat?: boolean): [number, number];
   stop(): void;
 }
 
@@ -236,10 +262,10 @@ export function createBriskWalk(): BriskWalk {
   let vx = 0;
   let vz = 0;
   return {
-    step(dt, x, z, airborne) {
+    step(dt, x, z, airborne, afloat = false) {
       const t = clean(dt);
       const off = Math.hypot(x - vx, z - vz);
-      const needs = off / (airborne ? BRISK.airGrip : BRISK.grip);
+      const needs = off / (afloat ? BRISK.waterGrip : airborne ? BRISK.airGrip : BRISK.grip);
       const part = needs > t ? t / needs : 1;
       const easing = Math.min(needs, t);
       const [wx, wz] = [vx, vz];
@@ -366,6 +392,8 @@ export interface BriskOptions {
   sight(): { button: boolean; up: boolean };
   /** The page has Ctrl shortcuts of its own just now (undo while building). */
   shortcuts?(): boolean;
+  /** Deep water has them: the page moves them up and down, and jumping, falling, landing and crouching rest. */
+  swims?(): boolean;
   /** Not on foot just now (a map seen from above): nobody is kept low there. */
   above?(): boolean;
   /** They crouched on Ctrl. The page may tell them once what else Ctrl does (`tellOfCtrlW`). */
@@ -398,7 +426,10 @@ export interface Brisk {
   readonly look: number;
   readonly zoom: number;
   readonly slow: boolean;
-  readonly body: Pick<BriskBody, "feet" | "tall" | "raised" | "down" | "airborne">;
+  readonly afloat: boolean;
+  /** Crouch is held while they swim, and was pressed in the water: down. */
+  readonly dives: boolean;
+  readonly body: Pick<BriskBody, "feet" | "tall" | "raised" | "down" | "airborne" | "speed">;
   /** Ended under something low: how far the eye is still kept down, until there is room to stand up. Otherwise 0. */
   readonly stoop: number;
   dispose(): void;
@@ -435,6 +466,10 @@ export function createBrisk(o: BriskOptions): Brisk {
   let ctrlWalking = false;
   let ctrlCrouched = false;
   let stoop = 0;
+  let afloat = false;
+  /** Crouch was let go since they came into the water: a crouch they fell in with takes nobody down. */
+  let fresh = false;
+  let dives = false;
   /** The view's own width, and the last one set here: any other that turns up is somebody else's, and is the new one. */
   let base = o.camera.fov;
   let set = o.camera.fov;
@@ -536,6 +571,7 @@ export function createBrisk(o: BriskOptions): Brisk {
     pace.stop();
     letGo();
     stoop = 0;
+    afloat = dives = fresh = false;
     if (on) {
       means = o.controls.means([{ meaning: "crouch" }]);
       return;
@@ -565,7 +601,11 @@ export function createBrisk(o: BriskOptions): Brisk {
         zoom.release();
         walkSlowly(false);
       }
-      body.step(dt, !covered && crouching(dt));
+      const low = !covered && crouching(dt);
+      afloat = !!o.swims?.();
+      if (!afloat || !low) fresh = afloat;
+      dives = afloat && low && fresh;
+      body.step(dt, low && !afloat, afloat);
       if (zoom.held || zoom.times !== 1) show(zoom.step(dt, !o.sight().up));
       return body.raised;
     },
@@ -573,15 +613,15 @@ export function createBrisk(o: BriskOptions): Brisk {
       walking = !!(held.forward || held.back || held.left || held.right);
       // Ctrl with S or D may be a shortcut: no step is made of it until it is a crouch.
       const now = { ...(waiting() && !ctrlWalking ? {} : held), slow };
-      const [x, z] = briskWant(now, yaw, briskPace(now, body.down, body.airborne));
-      const [dx, dz] = pace.step(dt, x, z, body.airborne);
+      const [x, z] = briskWant(now, yaw, afloat ? BRISK.swim : briskPace(now, body.down, body.airborne));
+      const [dx, dz] = pace.step(dt, x, z, body.airborne, afloat);
       if (!moveInParts(o, dx, dz) && walking) o.onBlocked?.();
     },
     halt() {
       walking = false;
       pace.stop();
     },
-    jump: () => on && body.jump(),
+    jump: () => on && !afloat && body.jump(),
     plant: () => body.plant(),
     left() {
       if (on && !o.covered() && !o.sight().button) zoom.hold("left", true);
@@ -595,6 +635,12 @@ export function createBrisk(o: BriskOptions): Brisk {
     },
     get slow() {
       return slow;
+    },
+    get afloat() {
+      return on && afloat;
+    },
+    get dives() {
+      return on && dives;
     },
     body,
     get stoop() {

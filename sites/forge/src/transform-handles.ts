@@ -31,14 +31,19 @@ export const gripsFor=(axes:string,tool:TransformTool)=>[...gripsOf[tool]].filte
 /** The chosen tool, or the first one this selection can use: a sound can't be turned. */
 export const usableTool=(axes:string,tool:TransformTool)=>[tool,...transformTools].find(t=>gripsFor(axes,t));
 const axes=["x","y","z"] as const;
-const spokes=[...axes,"size"] as const;
 const colors={x:0xff6258,y:0x69eda5,z:0x56acff,turn:0xc69aff,size:0xffcc65};
 const unit=new T.Vector3(0,1,0);
 const radius=1.22;
+/** The part of an arrow that takes a press, and how far beside it one still does, in arrow lengths. */
+const grab=[.36,1.03] as const,beside=.15;
+/** Seen this nearly end-on (the sine of the angle), an arrow is gone, and up to the second it fades. */
+const endOn=[.17,.34] as const;
+/** The half of the ring behind the thing it turns. */
+const behind=.3;
 const neutral=(op:Operation)=>op==="size"?1:0;
 
-// All five grips share one draw. Their pick tests are done on the projected
-// centre lines, independent of which triangles the selection's LOD kept.
+// All five grips share one draw. The arrows lie along the axes in space and the ring lies flat round the upright one, so each eye sees
+// them where they are. Their pick tests are done on the centre lines.
 function makeHandles(){
   const pieces:T.BufferGeometry[]=[];
   const spans=new Map<Operation,[number,number]>();
@@ -48,12 +53,12 @@ function makeHandles(){
       const flat=g.index?g.toNonIndexed():g;
       flat.deleteAttribute("normal");flat.deleteAttribute("uv");
       const n=flat.attributes.position.count;
-      flat.setAttribute("color",new T.Float32BufferAttribute(new Float32Array(3*n),3));
+      flat.setAttribute("color",new T.Float32BufferAttribute(new Float32Array(4*n),4));
       pieces.push(flat);
       count+=n;
     };
     const first=count;
-    if(op==="turn")add(new T.TorusGeometry(radius,.031,4,36));
+    if(op==="turn")add(new T.TorusGeometry(radius,.031,4,48).rotateX(Math.PI/2));
     else if(op==="size")add(new T.BoxGeometry(.24,.24,.24));
     else{
       add(new T.CylinderGeometry(.029,.029,.55,7).translate(0,.485,0));
@@ -87,6 +92,10 @@ export class TransformHandles {
   private readonly plane=new T.Plane();
   private readonly at=new T.Vector3();
   private readonly start=new T.Vector3();
+  private readonly spot=new T.Vector3();
+  private readonly along=new T.Vector3();
+  /** How plainly each arrow is to be seen: 0 where one looks along it. */
+  private readonly clear={x:1,y:1,z:1};
   private readonly directions={x:new T.Vector3(),y:new T.Vector3(),z:new T.Vector3(),size:new T.Vector3()};
   private readonly last=new T.Vector3(Infinity,0,0);
   private readonly lastUp=new T.Vector3();
@@ -167,47 +176,51 @@ export class TransformHandles {
     this.art.mesh.scale.setScalar(this.span);
     if(this.last.distanceToSquared(this.normal)<.0001&&this.lastUp.distanceToSquared(this.up)<.0001)return;
     this.last.copy(this.normal);this.lastUp.copy(this.up);
-    // Give a foreshortened axis a screen-space grip even looking straight down.
     for(const axis of axes){
       const dir=this.directions[axis].set(0,0,0);
       dir[axis]=1;
       if(subject.basis)dir.applyAxisAngle(unit,subject.basis);
-      dir.addScaledVector(this.normal,-dir.dot(this.normal));
-      if(dir.lengthSq()<.065)dir.copy(this.up).addScaledVector(this.right,-1);
-      dir.normalize();
+      this.clear[axis]=T.MathUtils.smoothstep(Math.sqrt(Math.max(0,1-dir.dot(this.normal)**2)),...endOn);
     }
-    // Separate coincident projections and keep the scale cube in a free quadrant.
-    const placed=this.placed,grips=this.grips;
-    placed.length=0;
-    for(const op of spokes){
-      if(!allows(grips,op))continue;
-      const dir=this.directions[op];
-      if(op==="size")dir.copy(this.right).add(this.up).normalize();
-      for(let j=0;j<12&&placed.some(p=>p.dot(dir)>.77);j++)dir.applyAxisAngle(this.normal,Math.PI/6);
-      placed.push(dir);
+    // The scale cube belongs to no axis: it stands in a free corner of the screen.
+    const grips=this.grips,cube=this.directions.size;
+    let free=-1;
+    for(const [x,y] of [[1,1],[-1,1],[1,-1],[-1,-1]]){
+      const at=this.a.copy(this.right).multiplyScalar(x).addScaledVector(this.up,y).multiplyScalar(Math.SQRT1_2*.84);
+      let room=1;
+      for(const axis of axes)if(allows(grips,axis)&&this.clear[axis]){
+        // As the arrow lies on the screen.
+        const tip=this.b.copy(this.directions[axis]).addScaledVector(this.normal,-this.directions[axis].dot(this.normal));
+        const t=T.MathUtils.clamp(at.dot(tip)/tip.lengthSq(),0,1);
+        room=Math.min(room,at.distanceTo(tip.multiplyScalar(t)));
+      }
+      if(room>free+.05){free=room;cube.copy(at).normalize();}
+      if(free>.4)break;
     }
     const {mesh,base,spans}=this.art;
     const pos=mesh.geometry.attributes.position;
     for(const [op,[from,end]] of spans){
-      if(op!=="turn"&&op!=="size")this.q.setFromUnitVectors(unit,this.directions[op]);
+      if(op==="x"||op==="z")this.q.setFromUnitVectors(unit,this.directions[op]);
+      else this.q.identity();
       const enabled=allows(grips,op);
       for(let i=from;i<end;i++){
         const a=this.a.fromBufferAttribute(base,i);
         if(!enabled)a.setScalar(0);
-        else if(op==="turn")a.setScalar(0).addScaledVector(this.right,base.getX(i)).addScaledVector(this.up,base.getY(i)).addScaledVector(this.normal,base.getZ(i));
         else if(op==="size")a.addScaledVector(this.directions.size,.84);
         else a.applyQuaternion(this.q);
         pos.setXYZ(i,a.x,a.y,a.z);
       }
     }
     pos.needsUpdate=true;
+    this.paint();
   }
-  private readonly placed:T.Vector3[]=[];
   private paint(){
     const colorsOut=this.art!.mesh.geometry.attributes.color;
     for(const [op,[from,to]] of this.art!.spans){
-      const c=this.tint.setHex(op===this.over?0xffffff:colors[op]);
-      for(let i=from;i<to;i++)colorsOut.setXYZ(i,c.r,c.g,c.b);
+      const c=this.tint.setHex(op===this.over?0xffffff:colors[op]),base=this.art!.base;
+      const clear=op==="x"||op==="y"||op==="z"?this.clear[op]:1;
+      for(let i=from;i<to;i++)colorsOut.setXYZW(i,c.r,c.g,c.b,op==="turn"
+        ? T.MathUtils.lerp(behind,1,T.MathUtils.smoothstep(base.getX(i)*this.normal.x+base.getZ(i)*this.normal.z,-.12,.12)) : clear);
     }
     colorsOut.needsUpdate=true;
   }
@@ -215,30 +228,63 @@ export class TransformHandles {
     this.ray.copy(ray).applyMatrix4(this.inverse);
     return this.ray.intersectPlane(this.plane,this.at);
   }
+  /** A drag along a line in space: on the plane through it that faces the viewer most. So what was taken stays under the pointer. */
+  private follow(direction:T.Vector3){
+    this.along.copy(direction);
+    this.a.copy(this.normal).addScaledVector(direction,-this.normal.dot(direction)).normalize();
+    this.plane.setFromNormalAndCoplanarPoint(this.a,this.start);
+  }
+  /** Whether the ring is seen from its side, where the pointer says how far along it goes and no longer which way. */
+  private edge=false;
   point(ray:T.Ray,id:number,down=false){
     const target=this.subject;
     if(!target||!this.visible||this.dragging)return false;
-    this.plane.setFromNormalAndCoplanarPoint(this.normal,target.center);
-    let hit:Operation|undefined;
-    const grips=this.grips;
-    if(this.project(ray)){
-      const p=this.b.subVectors(this.at,target.center).divideScalar(this.span);
-      if(allows(grips,"turn")&&Math.abs(p.length()-radius)<.123)hit="turn";
-      let best=.18**2;
-      for(const op of this.art!.spans.keys()){
-        if(op==="turn"||!allows(grips,op))continue;
-        const dir=this.directions[op];
-        const d=p.distanceToSquared(this.a.copy(dir).multiplyScalar(op==="size"?.84:T.MathUtils.clamp(p.dot(dir),.39,.95)));
-        if(d<best){best=d;hit=op;}
-      }
+    this.ray.copy(ray).applyMatrix4(this.inverse);
+    let hit:Operation|undefined,best=Infinity;
+    const grips=this.grips,{center}=target,span=this.span;
+    const near=(op:Operation,from:T.Vector3,to:T.Vector3,reach:number)=>{
+      const d=Math.sqrt(Math.max(0,this.ray.distanceSqToSegment(from,to,this.along)))/span;
+      if(d<reach&&d/reach<best){best=d/reach;hit=op;this.start.copy(this.along);}
+      return d<reach;
+    };
+    for(const axis of axes){
+      if(!allows(grips,axis)||this.clear[axis]<.5)continue;
+      const dir=this.directions[axis];
+      near(axis,this.a.copy(center).addScaledVector(dir,grab[0]*span),this.b.copy(center).addScaledVector(dir,grab[1]*span),beside);
+    }
+    if(allows(grips,"size")){
+      this.a.copy(center).addScaledVector(this.directions.size,.84*span);
+      near("size",this.a,this.a,.18);
+    }
+    if(allows(grips,"turn")){
+      // From the side one ray meets the ring twice. The half in front is the bright one, so it is the one that is meant.
+      const at=(n:number,v:T.Vector3)=>v.set(Math.cos(n*Math.PI/24),0,Math.sin(n*Math.PI/24));
+      const half=(front:boolean)=>{
+        let met=false;
+        for(let i=0;i<48;i++)if((at(i+.5,this.a).dot(this.normal)>=0)===front)
+          met=near("turn",at(i,this.a).multiplyScalar(radius*span).add(center),at(i+1,this.b).multiplyScalar(radius*span).add(center),.123)||met;
+        return met;
+      };
+      if(!half(true))half(false);
     }
     if(this.over!==hit){this.over=hit;this.paint();}
     if(!hit)return false;
     if(down){
       this.active=hit;this.owner=id;
       this.value=neutral(hit);this.sweep=0;
-      this.start.copy(this.at);
-      this.previous=this.bearing();
+      this.edge=false;
+      if(hit==="turn"){
+        this.plane.setFromNormalAndCoplanarPoint(unit,center);
+        this.edge=Math.abs(this.normal.y)<.2||!this.project(ray);
+        if(this.edge){
+          this.spot.subVectors(this.start,center).setY(0).normalize();
+          this.follow(this.spot.set(this.spot.z,0,-this.spot.x));
+        }
+      }else if(hit==="size"){
+        this.along.copy(this.directions.size);
+        this.plane.setFromNormalAndCoplanarPoint(this.normal,this.start);
+      }else this.follow(this.directions[hit]);
+      this.previous=this.edge?0:this.bearing();
       this.guide!.visible=true;
       this.preview();
     }
@@ -251,21 +297,25 @@ export class TransformHandles {
     this.paint();
   }
   private bearing(){
+    // As a turn round the upright axis counts, from wherever one looks.
     this.a.subVectors(this.at,this.subject!.center);
-    return Math.atan2(this.a.dot(this.up),this.a.dot(this.right));
+    return Math.atan2(-this.a.z,this.a.x);
   }
   move(ray:T.Ray,id:number,fine=false){
     if(!this.owns(id)||!this.project(ray))return;
     const op=this.active!,s=this.subject!,delta=this.b.subVectors(this.at,this.start);
     let value:number;
     if(op==="turn"){
-      if(this.at.distanceToSquared(s.center)<this.span*this.span*.04)return;
-      const angle=this.bearing(),d=angle-this.previous;
-      this.sweep+=Math.atan2(Math.sin(d),Math.cos(d));this.previous=angle;
+      if(this.edge)this.sweep=delta.dot(this.along)/(radius*this.span);
+      else{
+        if(this.at.distanceToSquared(s.center)<this.span*this.span*.04)return;
+        const angle=this.bearing(),d=angle-this.previous;
+        this.sweep+=Math.atan2(Math.sin(d),Math.cos(d));this.previous=angle;
+      }
       const step=fine?1:s.angle;
       value=Math.round(this.sweep*180/Math.PI/step)*step%360;
     }else{
-      const projected=delta.dot(this.directions[op]);
+      const projected=delta.dot(this.along);
       if(op==="size")value=T.MathUtils.clamp(Math.round((1+projected/this.span)*(fine?100:20))/(fine?100:20),.05,10);
       else{
         const step=fine?1:s.step;

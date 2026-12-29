@@ -1,5 +1,7 @@
 import * as T from "three";
+import { without } from "./light-programs.js";
 import { closeSlice, closeSpan } from "./close-tiles.js";
+import { pixelWork } from "./pixel-work.js";
 
 // A wall from within arm's reach, on top of the fine sheets (surface-detail.ts):
 //
@@ -34,8 +36,7 @@ export class CloseUp {
   get reach() { return this.uniforms.closeRange.value[1]! / 1.7; }
 
   static readonly solids = `
-uniform bool closeCheap;
-// What the eye's ray meets below a flat surface. q: from the hole's middle to where the ray goes in. s: how far the ray moves
+${without("cheapClose","const bool closeCheap=true;","uniform bool closeCheap;")}// What the eye's ray meets below a flat surface. q: from the hole's middle to where the ray goes in. s: how far the ray moves
 // along the surface for each metre down. Gives where it ends, and how deep, or a depth below 0 if it goes in beside the hole.
 vec3 closeCone(vec2 q,vec2 s,float top,float narrow,float deep){
   if(dot(q,q)>=top*top)return vec3(0.,0.,-1.);
@@ -106,6 +107,8 @@ float closeLean=0.;
 // Laid on when the room's light has been bent to fit the screen, so that a bright wall keeps its relief: the grain's own tone, and how
 // much more or less than a flat wall it gets from the lamps.
 float closeTone=1.,closeGain=1.;
+// How much of the room's main lamp gets past a hole's rim, and what a wall's relief makes of that lamp against a flat wall.
+float closeShade=1.,closeTurn=1.;
 // A hole that the ray went into: where it ends from the hole's middle, how deep, and the hole's radius at the top.
 vec4 closeHole=vec4(0.,0.,-1.,1.);
 // From a direction in view space to the wall's own metres.
@@ -113,11 +116,20 @@ vec3 closeA=vec3(0.),closeB=vec3(0.),closeFace=vec3(0.,0.,1.);
 ${CloseUp.solids}`;
 
   /** After the fine sheet's coordinates and their slopes on the screen. Moves the first, never the second. */
-  static readonly relief = `
+  static get relief() { return CloseUp.holes(pixelWork.oneFrame); }
+  private static holes(once: boolean) { return `
   vec2 closeSlope=vec2(0.);
-  float closeFar=length(vViewPosition),closeDot=max(length(fineX),length(fineY));
-  vec3 closeSx=dFdx(-vViewPosition),closeSy=dFdy(-vViewPosition);
-  vec2 closePx=dFdx(plane),closePy=dFdy(plane);
+  float closeFar=length(vViewPosition),closeDot=${once ? "max(length(sheetX),length(sheetY))*scaleToMetres" : "max(length(fineX),length(fineY))"};
+  ${once ? `// The wall's own frame. The pattern's metres here are drawn larger already where the wall's material is.
+  vec3 closeBent;
+  {
+    vec3 n=normalize(vNormal),sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),rx=cross(sy,n),ry=cross(n,sx);
+    float det=dot(sx,rx),over=sign(det)/max(abs(det),1.e-10);
+    closeA=(rx*sheetX.x+ry*sheetY.x)*(scaleToMetres*over);
+    closeB=(rx*sheetX.y+ry*sheetY.y)*(scaleToMetres*over);
+    closeBent=(dFdx(forgeHeight)*rx+dFdy(forgeHeight)*ry)*over;
+  }` : `vec3 closeSx=dFdx(-vViewPosition),closeSy=dFdy(-vViewPosition);
+  vec2 closePx=dFdx(plane),closePy=dFdy(plane);`}
   #ifdef FG_FINE_SKIN
   float closeScale=fineScale;
   #else
@@ -126,12 +138,12 @@ ${CloseUp.solids}`;
   if(closeSheets && fineWeight>0. && closeFar<closeRange.w){
     closeLean=closeParts.z*(1.-smoothstep(closeRange.z,closeRange.w,closeFar));
     closeFace=normalize(vNormal);
-    vec3 rx=cross(closeSy,closeFace),ry=cross(closeFace,closeSx);
+    ${once ? "{" : `vec3 rx=cross(closeSy,closeFace),ry=cross(closeFace,closeSx);
     float det=dot(closeSx,rx);
     if(abs(det)>1e-12){
       // Metres of the pattern: a wall whose material is drawn larger has larger holes too.
       closeA=(rx*closePx.x+ry*closePy.x)/det;
-      closeB=(rx*closePx.y+ry*closePy.y)/det;
+      closeB=(rx*closePx.y+ry*closePy.y)/det;`}
       float deep=closeParts.y*(1.-smoothstep(closeRange.z,closeRange.w,closeFar));
       if(deep>0. && fineKind[fineSlot]==1. && styleId<6. && !plaster && surfaceKind<8.){
         vec3 v=vViewPosition/closeFar;
@@ -139,7 +151,7 @@ ${CloseUp.solids}`;
         float dirt=deep;
         // The holes go flat with distance and when seen along the wall, and then they are what the coarse picture has.
         deep*=smoothstep(.08,.3,up);
-        vec2 s=-vec2(dot(v,closeA),dot(v,closeB))/max(up,.08)*closeScale;
+        vec2 s=-vec2(dot(v,closeA),dot(v,closeB))/max(up,.08)${once ? "" : "*closeScale"};
         // The hole of the tie that held the formwork, in the middle of each panel.
         vec2 q=mod(plane,1.)-.53125;
         vec3 tie=closeCone(q,s,.0165,.0115,.024*deep);
@@ -164,11 +176,13 @@ ${CloseUp.solids}`;
           }
         }
         if(closeHole.z>0.)sheetUV+=s*closeHole.z*closeScale*2.;
-        closeA*=closeScale;closeB*=closeScale;
+        ${once ? "" : "closeA*=closeScale;closeB*=closeScale;"}
       }
     }
   }
-`;
+`; }
+  /** In place of a wall's own way to its new normal, where it has no pictures of its own: the frame knows both slopes. */
+  static readonly normal = "  normal=normalize(normal-closeBent-(closeA*fineSlope.x+closeB*fineSlope.y));\n";
 
   /** Inside the fine sheet's own read, where the kind of material is known. */
   static readonly sample = `
@@ -191,9 +205,30 @@ ${CloseUp.solids}`;
 
   /** The lamps' light on the relief. In the last place, when all the rest of the shader is there. */
   lean(shader: T.WebGLProgramParametersWithUniforms) {
+    // With one lamp only, all that a hole does to it is one number, known before the lamps. A broken wall has its own edges to ask.
+    const early = pixelWork.oneFrame ? "#ifdef FG_PLACE\n#ifdef FG_CHEAP_CLOSE\n#ifndef FG_DAMAGE\n#define FG_ONE_LAMP\n#endif\n#endif\n#endif" : "", place = "vec3 fgRoomN=normalize(contactP-roomP);";
+    shader.fragmentShader = shader.fragmentShader.replace(place, `${place}
+${early}
+    #ifdef FG_ONE_LAMP
+    if(closeHole.z>0. && fgPlaceRoom>=0){
+      vec3 way=normalize(mat3(viewMatrix)*(transpose(mat3(fgRoomInverse))*(fgPlaceLamp(fgPlaceRoom).xyz-fgRoomP)));
+      float facing=dot(way,closeFace);
+      if(facing>.02)closeShade=1.-smoothstep(.86,1.1,length(closeHole.xy+vec2(dot(way,closeA),dot(way,closeB))/facing*closeHole.z)/closeHole.w);
+    }
+    #endif`).replace("/*lean*/", `
+    #ifdef FG_ONE_LAMP
+    float flat1=dot(seenWay,normalize(vNormal));
+    closeTurn=clamp(1.+(bent-flat1)/max(flat1,.35),.35,1.7);
+    #endif`);
     shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_end>", `
     #include <lights_fragment_end>
-    #if defined( FG_PLACE )
+    #ifdef FG_ONE_LAMP
+    if(closeLean>0. && fgPlaceHit && fgPlaceRoom>=0){
+      // The same as below, for the main lamp and no other.
+      float part=fgPlacePart*fgPlaceLamp(fgPlaceRoom).w,rest=1.-fgPlacePart;
+      closeGain=mix(1.,clamp((part*closeTurn*closeShade+rest)/max(part*closeTurn+rest*(.5+.5*closeTurn),.0001),0.,1.8),closeLean);
+    }
+    #elif defined( FG_PLACE )
     // The light was finished ahead of time, for a flat wall. It says how much of it is the room's main lamp, and the lamp beside that one is
     // near enough to be worked out. The rest comes from everywhere. Both lamps hang still, so this is the same from wherever one looks.
     if(closeLean>0. && fgPlaceHit && fgPlaceRoom>=0){

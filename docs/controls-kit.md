@@ -4146,6 +4146,12 @@ return {
   `editingCanvas`. While what they hold uses the right button, it is the
   item's sight. It changes only the camera's `fov`, never the visitor's
   preference.
+- Water is your world's own. While `swims: () => true` you move them up and
+  down: brisk jumps, falls, lands and crouches nobody then, and they go 2.4 m a
+  second with or without Shift and Alt. `kit.briskBody().speed` says how fast
+  they came down, and `kit.crouchDives()` that C or Ctrl was pressed in the
+  water to go down. `ground.lowest()` keeps the eye of somebody who wades
+  crouched over the water: the least height over the feet.
 - Before you put a visitor somewhere else, call `kit.plantBody()`: a jump is
   over, and `ground.land` has told you the height. `kit.briskBody()` says how
   they are held, or null while it isn't on.

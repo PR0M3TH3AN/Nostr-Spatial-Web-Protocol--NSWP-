@@ -335,7 +335,8 @@ export class Workshop {
       reset,
     );
   }
-  apply(load: boolean, region = false) {
+  /** `moved`: where the ground can have changed since (mm), if somebody knows. */
+  apply(load: boolean, region = false, moved?: (x: number, z: number) => boolean) {
     const state = this.b.state;
     const previous = this.nodes;
     this.nodes = state.effects ?? [];
@@ -364,7 +365,7 @@ export class Workshop {
         const idx = previous.indexOf(m.site as Site);
         if (idx >= 0) m.site = this.nodes[idx];
       }
-      this.rebuildStrokes(region);
+      this.rebuildStrokes(region, moved ?? true);
       return;
     }
     this.gates = -1;
@@ -730,7 +731,17 @@ export class Workshop {
   updateSpray(){
     if(this.sprayDelay && !--this.sprayDelay)this.rebuildSpray();
   }
-  rebuildStrokes(region=false) {
+  /** Where the spray asked for the ground when it was made (mm). Undefined: it isn't known. */
+  private sprayed?:number[];
+  /** Whether the spray falls where it fell: nothing moved where it asked, nor within three metres, where a model may stand. */
+  private spraysOn(moved:(x:number,z:number)=>boolean){
+    const at=this.sprayed;
+    if(!at||this.sprayDelay)return false;
+    for(let i=0;i<at.length;i+=2)for(const [x,z] of [[0,0],[3000,0],[-3000,0],[0,3000],[0,-3000]])if(moved(at[i]+x,at[i+1]+z))return false;
+    return true;
+  }
+  /** `later`: the spray may come in a picture of its own, and the one before stays until then; or not at all, where nothing under it moved. */
+  rebuildStrokes(region=false, later:boolean|((x:number,z:number)=>boolean)=false) {
     this.surfaces = undefined;
     for (const e of this.emitters) {
       if (e.site.kind !== "Paint") continue;
@@ -747,9 +758,10 @@ export class Workshop {
     this.gates = -1;
     // Keep collision and fire in the commit. Rebuild decorative spray on
     // a later frame, always from the latest committed banks and Studio poses.
-    this.sprayDelay=region ? 2 : 0;
+    if(!region && typeof later==="function" && this.spraysOn(later))return;
+    this.sprayDelay=region ? 2 : later ? this.sprayDelay || 2 : 0;
     if(region)this.b.water.spray.hide();
-    else this.rebuildSpray();
+    else if(!later)this.rebuildSpray();
   }
   private rebuildSpray(){
     // Only index fixed models near actual water queries. Include the
@@ -771,7 +783,9 @@ export class Workshop {
       return box.expandByScalar(.5);
     };
     let support=this.surfaces;
+    const asked:number[]=this.sprayed=[];
     this.b.water.spray.rebuild(this.b.plan, (x,z,ceiling) => {
+      asked.push(x,z);
       const surfaces = support ??= new FireSurfaces(this.b,this.models,bounds());
       return Math.max(1000*surfaces.support(x/1000,z/1000,ceiling/1000),this.b.water.crags.support(x,z,ceiling));
     },this.b.waterMarks,this.b.water.ribbons.paths);

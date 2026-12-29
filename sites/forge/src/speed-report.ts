@@ -8,6 +8,7 @@ import { sizeSent, type SizePart } from "./size-test.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
 import { here, inBitBrowser, loadLine, quests, ranLine, type Quest, type Ran } from "./ran.js";
 import type { UiAction } from "nswp-sdk/ui";
+import { settingsTaken } from "./test-settings.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { asksQuest, atHome, canSend, forget, keep, nextQuest, ranAs, send, sentBefore, status, unseen, type Result } from "./outbox.js";
@@ -132,6 +133,10 @@ export async function graphicsFigures(seconds: number, emulated = emulatedXR()) 
     MHz: whole(said.gpuMHz, 2000, 1), busy: whole(said.gpuPct, 100), seconds: whole(said.seconds, 60),
   };
 }
+/** Whether this browser times graphics at all. One that does can still have nothing to say: a panel was up, or another reading was open. */
+export const timesGraphics = () => (globalThis as { nswp?: { can?: (what: string) => unknown } }).nswp?.can?.("gpuTime") === true;
+/** So many seconds always hold the two whole readings that an answer needs. Two seconds hardly ever do. */
+export const askS = 4;
 export const graphicsTime = async (seconds: number, emulated = emulatedXR()) => (await graphicsFigures(seconds, emulated))?.gpuMs ?? null;
 
 /**
@@ -168,10 +173,17 @@ function toldOf(said: NonNullable<Said>): Drawn {
     ...(resolve && samples !== 1 && { resolve }),
   };
 }
-/** The picture as it is drawn now, once: what the browser says over the next second goes before what the page can tell. */
+/** Only seconds wholly inside the call count, and under two of them the browser says null: one second alone was never answered. */
+const wordSeconds = 4;
+/** What the browser itself says of the picture over the next four seconds, or null. It has one such reading open at a time. */
+export async function pictureSaid(emulated = emulatedXR()): Promise<Partial<Drawn> | null> {
+  const said = emulated ? null : await soon(ask(wordSeconds), wordSeconds * 1000 + 3000);
+  return said && known(toldOf(said));
+}
+/** The picture as it is drawn now, once: what the browser says of it goes before what the page can tell. */
 export async function pictureNow(xr?: XR, emulated = emulatedXR()): Promise<Drawn> {
-  const page = drawnNow(xr), said = page.route && !emulated ? await soon(ask(1)) : null;
-  return { ...page, ...(said && known(toldOf(said))) };
+  const page = drawnNow(xr), said = page.route ? await pictureSaid(emulated) : null;
+  return { ...page, ...said };
 }
 
 /** Gathers what drew a run, view by view. A picture that changes size or layer half way makes it two tests, so it stops. */
@@ -275,6 +287,11 @@ export function knownRate(reported: number | null, gaps: ArrayLike<number>[], se
   if (seen !== null) return { hz: seen, hzSource: "measured" };
   return session === "xr" && inBitBrowser({ ...here(), agent }) && !/\bQuest (2|Pro)\b/.test(agent) ? { hz: 72, hzSource: "declared" } : { hz: null, hzSource: null };
 }
+/** The headset's rate before a room test begins. Its own pictures say nothing of it: a room at 24 a second shows no single refresh. */
+export function rateBefore(xr: XR | undefined, session: Readout["session"]) {
+  const { hz, hzSource } = knownRate(xr?.getSession()?.frameRate || null, [], session);
+  return { hz, hzSource: hzSource === "declared" ? hzSource : ("session" as const) };
+}
 
 const layers = { base: "base layer", projection: "projection layer" }, drivers = { opengles: "OpenGL ES", vulkan: "Vulkan", other: "another driver" };
 /** "base layer · 1680 × 1760 an eye · 4x smoothing · OpenGL ES", leaving out what nobody could tell. */
@@ -335,6 +352,7 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
     // Both only as BitBrowser said them. Left out, they read as "not known".
     ...(headset && resolve && { resolve }),
     ...(headset && typeof more.overlap === "boolean" && { overlapFrames: more.overlap }),
+    ...(settingsTaken.send && r.settings && { settings: r.settings }),
     viewAngles: more.angles ?? null,
     foveationAsked: more.visit.foveationAsked,
     tileSmoothing: more.visit.tileSmoothing,

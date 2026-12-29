@@ -1,20 +1,20 @@
 // On foot in the Forge at a desk: how fast one walks, sprints and crouches, how high one jumps, climbing onto things by crouching in the
 // air, staying low where there is no room to stand, and the closer look by the right mouse button, Z and the left button. While building the
 // left button sculpts and Ctrl Z is Undo; from above nothing of it is on. And a phone and a made-up headset move as they did. By real keys
-// and presses, in a small yard (sites/forge/test/desk-course.ts). Sealed: every host but the Forge is refused.
-// node --import tsx trials/forge-desk-controls.mjs [desk] [phone] [headset]     (after building the Forge; DIST=<folder>, SHOTS=<folder>)
+// and presses, in a small yard (sites/forge/test/desk-course.ts). `water`: a jump from 3 m into a pond, diving, climbing out and walking out. Sealed: every host but the Forge is refused.
+// node --import tsx trials/forge-desk-controls.mjs [desk] [water] [phone] [headset]     (after building the Forge; DIST=<folder>, SHOTS=<folder>)
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, extname, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, GRAPHICS, SEALED, SHOTS, siteRules, fulfill } from "./lib.mjs";
 import { recipeText } from "../sites/forge/src/voxel/recipe.ts";
-import { course, COURSE_GROUND } from "../sites/forge/test/desk-course.ts";
-const DIST = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), WORLD = "https://forge.bitblocks.network", yard = recipeText(course());
+import { course, COURSE_GROUND, swimYard } from "../sites/forge/test/desk-course.ts";
+const DIST = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), WORLD = "https://forge.bitblocks.network", yard = recipeText(course()), pond = recipeText(swimYard());
 const IWER = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png", ".ogg": "audio/ogg" };
 mkdirSync(SHOTS, { recursive: true });
-setTimeout(() => { console.error("forge-desk-controls: over 9 minutes"); process.exit(2); }, 540000).unref();
-const asked = process.argv.slice(2), modes = asked.length ? asked : ["desk", "phone", "headset"];
+setTimeout(() => { console.error("forge-desk-controls: over 11 minutes"); process.exit(2); }, 660000).unref();
+const asked = process.argv.slice(2), modes = asked.length ? asked : ["desk", "water", "phone", "headset"];
 const swap = (js, from, to) => { const out = js.replace(from, to); if (out === js) throw Error("not found in app.js: " + from); return out; };
 const opened = (js) => swap(js, /groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&");
 let bad = 0;
@@ -30,7 +30,7 @@ async function visit(mode, browser) {
     const url = new URL(route.request().url());
     if (["data:", "blob:"].includes(url.protocol)) return route.continue();
     if (url.origin !== WORLD) return route.abort();
-    if (url.pathname === "/yard.json") return route.fulfill({ status: 200, contentType: "application/json", body: yard });
+    if (url.pathname === "/yard.json") return route.fulfill({ status: 200, contentType: "application/json", body: mode === "water" ? pond : yard });
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST + "/") || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
     return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : readFileSync(on) });
@@ -50,7 +50,7 @@ async function visit(mode, browser) {
       const f = window.__forge.it();
       if (!cam) { let top = f.group; while (top.parent) top = top.parent; top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top && !o.parent.isCubeCamera) cam = o; }); }
       const p = cam.getWorldPosition(cam.position.clone()), b = window.__nswpTest.brisk?.() ?? null;
-      return { t: performance.now() / 1000, x: p.x, z: p.z, eye: p.y + f.groundOffset, feet: f.groundOffset + (b?.feet ?? 0), fov: cam.fov, b };
+      return { t: performance.now() / 1000, x: p.x, z: p.z, eye: p.y + f.groundOffset, feet: f.groundOffset + (b?.feet ?? 0), fov: cam.fov, b, swims: f.swimsNow };
     };
     window.__film = [];
     const turn = () => { window.__film.push(window.__now()); if (window.__film.length > 4000) window.__film.shift(); requestAnimationFrame(turn); };
@@ -108,6 +108,35 @@ async function visit(mode, browser) {
   const hold = async (keys, ms) => { for (const k of keys) await keyboard.down(k); await film(); await wait(ms); const l = await filmed(); for (const k of [...keys].reverse()) await keyboard.up(k); await wait(350); return l; };
   await mouse.move(640, 400);
   const lookOf = async (way) => { const l = []; await film(); await way(true); await wait(700); l.push(await now()); await way(false); await wait(500); l.push(await now()); return l; };
+  if (mode === "water") {
+    const low = (p) => +(p.feet - COURSE_GROUND).toFixed(2), eye = (p) => +(p.eye - COURSE_GROUND).toFixed(2);
+    // Up on the deck 3 m over the ground, and off its end into the pond.
+    const plunge = async (sprint) => {
+      await go(0, -7, 180, -10); await ev((y) => { window.__forge.it().groundOffset = y; }, COURSE_GROUND + 3); await wait(500);
+      const from = low(await now()), keys = [...(sprint ? ["ShiftLeft"] : []), "KeyW"];
+      for (const k of keys) await keyboard.down(k); await film(); await until(async () => (await now()).z > -5.1, 4000); await keyboard.press("Space");
+      await until(async () => (await now()).swims, 4000); await wait(120); if (sprint) await pic("diving-in"); for (const k of keys) await keyboard.up(k); await wait(4500);
+      const l = await filmed(), into = l.findIndex((p) => p.swims), fastest = Math.max(...l.slice(1).map((q, i) => Math.abs(q.eye - l[i].eye) / Math.max(.012, q.t - l[i].t)));
+      return { from, began: low(l[into] ?? l[0]), deepest: Math.min(...l.map(low)), swamOn: into > 0 && l.slice(into).every((p) => p.swims && !p.b.airborne), rests: eye(l.at(-1)), fastest: +fastest.toFixed(1) };
+    };
+    for (const sprint of [false, true]) { const j = await plunge(sprint); check((sprint ? "at a sprint" : "at a walk") + " a jump from 3 m goes into the water, under, and up again", near(j.from, 3, .02) && j.began <= -1.3 && j.began > -2 && j.deepest < -1.8 && j.swamOn && near(j.rests, .4, .1) && j.fastest < 20, j); }
+    const told = page.getByText("C also crouches. Ctrl+W would close this tab.");
+    for (const key of ["KeyC", "KeyQ", "ControlLeft"]) { await go(0, 4, 180); await wait(2500); await keyboard.down(key); await wait(1600); const p = await now(), said = await told.count(); await keyboard.up(key); await wait(300); check(key + " swims down, standing tall", low(p) < -2.5 && near(p.eye - p.feet, 1.6, .02) && (key !== "ControlLeft" || said === 1), [low(p), +(p.eye - p.feet).toFixed(2), said]); if (key === "KeyC") await pic("down-there"); }
+    await keyboard.down("Space"); await wait(1800); const up = await now(); await keyboard.up("Space"); check("Space swims up", eye(up) > .4, eye(up));
+    for (const keys of [["KeyW"], ["ShiftLeft", "KeyW"], ["AltLeft", "KeyW"]]) { await go(1.7, -3, 180); await wait(700); const v = steady(await hold(keys, 1500), .5); check(keys.join(" and ") + " swims at 2.4", near(v, 2.4, .12), +v.toFixed(2)); }
+    // A block 1 m over the water: not without Space, and out with it.
+    await go(-4, 3.4, 0, -5); await wait(1500); await hold(["KeyW"], 1500); let p = await now(); check("a block 1 m over the water stops a swimmer", p.swims && p.z > 1.4, [low(p), +p.z.toFixed(2)]);
+    await keyboard.down("KeyW"); await keyboard.down("Space"); await until(async () => (await now()).feet > COURSE_GROUND, 4000); await pic("climbing-out"); await wait(500); await keyboard.up("Space"); await keyboard.up("KeyW"); await wait(700); p = await now();
+    check("with Space they climb out onto it", !p.swims && near(low(p), 1, .02) && near(p.eye - p.feet, 1.6, .02), [low(p), +p.z.toFixed(2)]);
+    await go(4, 3.4, 0); await wait(1500); await keyboard.down("Space"); await hold(["KeyW"], 2500); await keyboard.up("Space"); p = await now(); check("nobody climbs 1.6 m", p.swims && p.z > 1.4, [low(p), +p.z.toFixed(2)]);
+    // Out over the shore, and by a jump with a crouch onto the crate there.
+    await go(0, 3.4, 180, -5); await wait(1500); await hold(["KeyW"], 2300); await wait(300); p = await now(); check("they walk out over the shore", !p.swims && near(low(p), 0, .02) && p.z > 7, [low(p), +p.z.toFixed(2)]);
+    await go(0, 8.1, 180, -5); await keyboard.down("KeyW"); await wait(60); await keyboard.press("Space"); await wait(60); await keyboard.down("KeyC"); await wait(650); await keyboard.up("KeyW"); await wait(300); await keyboard.up("KeyC"); await wait(700); p = await now();
+    check("and jump with a crouch onto the bank 1.3 m high", near(low(p), 1.3, .02), [low(p), +p.z.toFixed(2)]);
+    await ev(() => { window.__forge.it().exploring = false; }); await go(0, 4, 180); await wait(2500); p = await now(); check("while building they walk on the bed", !p.swims && near(low(p), -3, .05), low(p));
+    check("no page errors", !errors.length, errors); console.log("     the slowest picture took", Math.round(slowest * 1000), "ms");
+    return ctx.close();
+  }
   const wide = (await now()).fov, closer = (p) => Math.tan(wide * Math.PI / 360) / Math.tan(p.fov * Math.PI / 360);
   const speeds = async (say) => {
     await go(0, 30); check(say + "walks 3.6 m a second", near(steady(await hold(["KeyW"], 1300)), 3.6, .15), +steady(await hold(["KeyW"], 1300)).toFixed(2));

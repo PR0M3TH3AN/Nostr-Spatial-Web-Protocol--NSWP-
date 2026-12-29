@@ -12,6 +12,17 @@ export const yard = (blocks: Block[], zones: Zone[] = []) =>
 export const zone = (kind: Zone["kind"], x: number, z: number, w: number, d: number, bottom: number, h: number): Zone =>
   ({ id: "123456789012", kind, x: x * 1000, y: (COURSE_GROUND + bottom) * 1000, z: z * 1000, w: w * 1000, d: d * 1000, h: h * 1000, yaw: 0, channel: 1, ...(isExit(kind) ? { level: "woodland" } : {}) }) as Zone;
 /**
+ * The flat ground with a pond 12 m square in its middle, its water level with the ground and its bed `deep` under it,
+ * between banks as the brush makes them. `blocks` stand in it or over it.
+ */
+export const pool = (deep: number, blocks: Block[] = []) => {
+  const c = COURSE_GROUND * 1000, h = 6000;
+  return normalize({ ...newRecipe(4), terrain: { heightMm: 0 }, edits: [], studio: { zones: [], ...layout({ ...studio(), surface: "natural", blocks,
+    marks: [{ kind: "pond", natural: true, enclosed: true, radius: 1000, depth: deep * 1000, points: [[-h, -h, c], [h, -h, c], [h, h, c], [-h, h, c], [-h, -h, c]] }] }) } });
+};
+/** The pond 3 m deep with things at it: a deck 3 m up that reaches over it, a block in it 1 m over the water, one 1.6 m, a deck of 1 m over the middle, and a crate 1.3 m high on the bank. */
+export const swimYard = () => pool(3, [at("floor", 0, -7, 3, 5, 2.8, 3), at("floor", -4, 0, 3, 3, -3, 1), at("floor", 4, 0, 3, 3, -3, 1.6), at("floor", 0, 10.5, 3, 3, 0, 1.3), at("floor", 0, 1, 2, 2, 0.8, 1)]);
+/**
  * A flat yard to try moving about in, for the unit tests and the browser trial: things side by side along x, each met
  * by walking north (-z) from z = 6. At x = 0 nothing; -6 a crate 0.7 m high; -10 one of 1.3 m; -14 one of 1.6 m;
  * 6 a passage 1 m high and 4 m long; 12 a thin wall 0.65 m high, which is no floor by name; 18 a thin wall 3 m high; 24 an

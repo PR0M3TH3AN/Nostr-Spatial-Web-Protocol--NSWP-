@@ -5,7 +5,7 @@ declare const __roomFittings: boolean;
 // No artist tools, account saves or message-provided route names are involved.
 declare const __questTour: boolean;
 export const roomDisplay = typeof __questTour !== "undefined" && __questTour &&
-  typeof location !== "undefined" && location.pathname === "/" && /^\?tour=(lantern|cabin|guard(&light=old|&extras=off|&costs=(1|short))?|furniture)$/.test(location.search);
+  typeof location !== "undefined" && location.pathname === "/" && /^\?tour=(lantern|cabin|guard(&light=old|&extras=off|&costs=(1|short))?|furniture)(&outside=all)?$/.test(location.search);
 export const furniture = typeof __roomFittings === "undefined" || __roomFittings || roomDisplay;
 export const maxSide = furniture ? 4000 : 600;
 export const maxFaces = furniture ? 192 : 96;

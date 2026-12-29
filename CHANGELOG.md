@@ -6,12 +6,31 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **A livelier way of moving at a desk, for a world that asks for it** (`packages/sdk/src/brisk.ts`, docs/controls-kit.md "A brisk world"). `feel: () => "brisk"`
   walks and sprints quicker, jumps higher, crouches lower, climbs onto things by crouching in the air, walks slowly with Alt and looks closer with the right
-  mouse button or Z. Every number is in one table, `BRISK`. A world with floors of its own gives them with `ground`. Nothing to do for a world: one that doesn't
+  mouse button or Z. Every number is in one table, `BRISK`. A world with floors of its own gives them with `ground`, and one with deep water says `swims` while it moves
+  them up and down in it. Nothing to do for a world: one that doesn't
   ask, a phone and a headset move as before.
 - **Nobody outruns a run, said more exactly** (NSWP-06). The kit's own pace stays 4.2 m a second at most. A world may set a faster one of its own for a flat
   screen, as a brisk world does (6.5). A headset's step keeps its price.
 - **Somebody crouched no longer sinks into the floor for others** (`createPresence({ floor })`). A world that says how high its floor is sees their feet stay on
   it. The kit's world page does. No new word in the room.
+- **Forge: inside a room, only what its openings show of the world outside is drawn** (`sites/forge/src/room-view.ts`). In every room with a roof and straight walls, the land, the plants, the water and the
+  sky are left out of the picture where no door, window, passage or cut shows them from where the visitor stands, and looks through several rooms in a row are followed. The picture stays the same for both
+  eyes. Openings count with room to spare on every side, a sliding door counts as open, and a wall changed by hand, by a friend or by an agent counts with the next picture. Shadows, light and reflections
+  still have the whole world. Whoever stands outside, right at a wall, in a doorway, at the table or in the overview gets all of it, as do rooms with traced walls or without a roof. With `outside=all` in the
+  address everything is drawn as before. `trials/forge-room-view.mjs` walks
+  through every such room of a world and holds the picture with and without this against each other.
+- **Forge: a wall asks its tables of numbers once a corner, not once a pixel** (`sites/forge/src/pixel-work.ts`, `coating-shader.ts`, `place-light.ts`). What a wall's finish is made of and which
+  lamp lights its room are the same all over a piece of wall. They are read at its corners now and handed on, and a drawn tile's four points come in one read. A pixel of a wall reads these tables one
+  or two times where it was seven to seventeen. Phones that can't hand on that many numbers read them as before. "What this room costs" ends its list with which of the two this device does. `trials/forge-pixel-work.mjs` holds the picture with and without each saving against each other.
+- **Forge: a wall's program leaves out what its place has no use for** (`sites/forge/src/light-programs.ts`, `coating-shader.ts`, `shade.ts`): reflections, a finish's own pictures, planning lines, and the
+  dearer kind of close-up detail where the cheaper one is chosen. A lit wall then uses 14 pictures of the 16 a headset allows. Switched on later, the other program is made beside the page and the old one
+  draws on until it is there; a room takes its reflection picture only then, so it still comes up gently. Planning lines stay once they were drawn. A chip that turns the longer
+  program down keeps the walls it has: the row that asked for it says that it is off, and it isn't tried again on that visit. Before, a room's light that a chip had no space for took the walls with it.
+  A finish whose own picture has holes makes one program instead of two. Where a room's light was finished ahead of time, its walls
+  no longer ask the map of roofs how far inside they are. `trials/forge-wall-parts.mjs` switches each on and off in a headset.
+- **Forge: a wall keeps fewer numbers while its pixel is worked out** (`sites/forge/src/surface-close.ts`, `surface-detail.ts`, `coating-shader.ts`): which way its pattern runs on the screen was worked out
+  for the holes, for the grain and for the finish, and most of it kept until the lamps were done. It is worked out once now, and what a hole does to the lamp is one number before the light is read. A graphics
+  chip draws fewer pixels at a time the more numbers each of them holds on to, so the whole wall gains, not only its close-up detail. The picture is the same to a rounding of the last digit in a few pixels.
 
 ## 0.186.0
 

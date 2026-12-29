@@ -298,7 +298,7 @@ describe("keys and camera", () => {
     const controls = createControls({ title: "The Range" });
     controls.setMoving("intense");
     const camera = { fov: 60, updateProjectionMatrix() {} };
-    const now = { asked: true, covered: false, above: false };
+    const now = { asked: true, covered: false, above: false, swims: false };
     const told = vi.fn();
     const at = [0, 0];
     const brisk = createBrisk({
@@ -311,6 +311,7 @@ describe("keys and camera", () => {
       sight: () => ({ button: !!o.itemHasButton, up: false }),
       shortcuts: () => !!o.shortcuts,
       above: () => now.above,
+      swims: () => now.swims,
       onCtrlCrouch: told,
       ground: () => o.ground,
       where: () => [at[0]!, at[1]!],
@@ -545,6 +546,94 @@ describe("keys and camera", () => {
     send(page, "keydown", { code: "ControlLeft", ctrlKey: true });
     run(1);
     expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes down on C and on Ctrl pressed in the water, not on a crouch they came in with", () => {
+    const { brisk, now, run, told } = make();
+    send(page, "keydown", { code: "KeyC" });
+    run(0.5);
+    expect(brisk.body.down).toBe(true);
+    now.swims = true;
+    run(0.5);
+    expect([brisk.afloat, brisk.dives, brisk.body.down, brisk.body.tall]).toEqual([true, false, false, EYE]);
+    send(page, "keyup", { code: "KeyC" });
+    run(0.1);
+    send(page, "keydown", { code: "KeyC" });
+    run(0.1);
+    expect(brisk.dives).toBe(true);
+    send(page, "keyup", { code: "KeyC" });
+    run(0.1);
+    expect([brisk.dives, told.mock.calls.length]).toEqual([false, 0]);
+    send(page, "keydown", { code: "ControlLeft", ctrlKey: true });
+    run(0.5);
+    expect([brisk.dives, told.mock.calls.length]).toEqual([true, 1]);
+    now.covered = true;
+    run(0.1);
+    expect(brisk.dives).toBe(false);
+    now.covered = false;
+    now.swims = false;
+    run(0.5);
+    expect([brisk.dives, brisk.body.down]).toEqual([false, true]);
+  });
+
+  it("doesn't jump, and neither Shift nor Alt changes a swimmer's pace", () => {
+    const { brisk, now, run, at } = make();
+    const second = (held: { sprint?: boolean }) => {
+      const from = at[1]!;
+      for (let i = 0; i < 100; i++) { brisk.update(0.01); brisk.walk(0.01, { forward: true, ...held }, 0); }
+      return from - at[1]!;
+    };
+    expect(second({ sprint: true })).toBeGreaterThan(6);
+    now.swims = true;
+    run(0.01);
+    expect(brisk.jump()).toBe(false);
+    // In with the speed they had, which the water takes from them.
+    const first = second({ sprint: true });
+    expect(first).toBeGreaterThan(2.8);
+    expect(first).toBeLessThan(4);
+    expect(second({ sprint: true })).toBeCloseTo(WALK_SPEED, 6);
+    send(page, "keydown", { code: "AltLeft", altKey: true });
+    expect(second({})).toBeCloseTo(WALK_SPEED, 6);
+    now.swims = false;
+    run(0.01);
+    expect(brisk.jump()).toBe(true);
+  });
+});
+
+describe("in the water", () => {
+  it("has the body rest while they swim: no edge to fall off, no landing, no crouch, and in with the speed they had", () => {
+    const landed: number[] = [];
+    const ground: BriskGround = { floor: () => -30, fits: () => true, land: (feet) => void landed.push(feet) };
+    const body = createBriskBody({ eye: EYE, ground: () => ground });
+    for (let i = 0; i < 60; i++) body.step(1 / 60, true, true);
+    expect([body.airborne, body.feet, body.tall, body.speed, landed.length]).toEqual([false, 0, EYE, 0, 0]);
+    for (let i = 0; i < 60; i++) body.step(1 / 60, false);
+    expect(body.speed).toBeCloseTo(-BRISK.gravity, 6);
+    const feet = body.feet;
+    body.step(1 / 60, false, true);
+    expect([body.airborne, body.feet, body.speed]).toEqual([false, 0, 0]);
+    expect(landed).toEqual([feet]);
+  });
+
+  it("keeps the eye as high as the water they stand in asks, but never into a roof", () => {
+    let level = 1, roof = 9;
+    const ground: BriskGround = { floor: () => 0, fits: (_feet, tall) => tall < roof, lowest: () => level + 0.1, land() {} };
+    const body = createBriskBody({ eye: EYE, ground: () => ground });
+    const run = (s: number, crouch = true) => { for (let i = 0; i < s * 60; i++) body.step(1 / 60, crouch); return body.tall; };
+    expect(run(1)).toBeCloseTo(1.1, 9);
+    expect(body.down).toBe(true);
+    level = 0.3;
+    expect(run(1)).toBeCloseTo(0.75, 9);
+    level = 1;
+    expect(run(1 / 60)).toBeLessThan(0.9);
+    expect(run(1)).toBeCloseTo(1.1, 9);
+    level = 2;
+    expect(run(1)).toBe(EYE);
+    expect(body.down).toBe(false);
+    roof = 1;
+    expect(run(1)).toBeCloseTo(0.75, 9);
+    roof = 9;
+    expect(run(1, false)).toBe(EYE);
   });
 });
 

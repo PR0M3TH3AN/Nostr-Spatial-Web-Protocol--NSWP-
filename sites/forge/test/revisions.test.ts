@@ -5,7 +5,7 @@ import { Forge } from "../src/forge.js";
 import { original } from "../src/catalog.js";
 import { Planting } from "../src/planting.js";
 import { landscapeWriter } from "../src/landscape-writer.js";
-import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
+import { FORMAT, newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 import { prepareStroke } from "../src/voxel/stroke-job.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -629,5 +629,16 @@ it.each([false, true])("holds artificial steps through initial shader preparatio
   if (streamed) {
     covered.mockReturnValue(false);
     expect(f.canStand(0, 4)).toBe(false);
+  }
+});
+
+it("a file of our own site from a newer Forge is refused with what to do about it, as a save is", async () => {
+  const { opening } = await import("../src/opening.js"), sent = JSON.stringify({ ...newRecipe(1), format: FORMAT + 1 }), was = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(sent)) as typeof fetch;
+  try {
+    const o = await opening(new URL("https://forge.test/?recipe=/later.json"));
+    expect([o.from, o.refused]).toEqual(["recovery", "1 world was made with a newer Forge. Reload this page to open it. Showing a temporary landscape."]);
+  } finally {
+    globalThis.fetch = was;
   }
 });

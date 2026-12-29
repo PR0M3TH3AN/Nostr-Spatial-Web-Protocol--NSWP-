@@ -580,7 +580,8 @@ async function profile(mode) {
       if (mode === "desk") {
         await page.keyboard.down("w");
         try {
-          await runtime.getByText("Oxygen").waitFor({ timeout: 8000 });
+          // Drawn by the processor, a slow picture carries nobody further than a tenth of a second's walk.
+          await runtime.getByText("Oxygen").waitFor({ timeout: 25000 });
         } finally {
           await page.keyboard.up("w");
         }
