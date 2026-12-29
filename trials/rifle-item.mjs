@@ -2,6 +2,9 @@
 //
 //   desk     The Forge's guard quarters (?tour=guard): it lies on the desk; pressed, it is in hand and the desk is empty;
 //            fired, counted down, aimed, reloaded, emptied; put away, it lies there again.
+//   looks    Pictures to judge by: the rifle, the dart blaster and the brass lantern in hand in the guard quarters; its marks on
+//            each thing it can strike there, the laser's dot near; a tracer in flight by day (the Forge's own land) and by night
+//            (the Grove), with the page's clock slowed for the picture, and the dot far off.
 //   phone    The same on a phone: a tap on it, Fire and Reload there, and where it stands in the view.
 //   headset  The same in a made-up Quest 3 (iwer): taken off the desk with the left hand's grip, held in that hand, moved to
 //            the other by taking it, fired with the trigger, reloaded with B.
@@ -26,7 +29,7 @@ import { chromium } from "playwright-core";
 import { GRAPHICS, JOIN_ROOM, ROOT, SEALED, SHOTS, fulfill, siteRules } from "./lib.mjs";
 
 setTimeout(() => { console.error("rifle-item: gave up after 14 minutes"); process.exit(2); }, 14 * 60_000).unref();
-const PARTS = ["desk", "phone", "headset", "doors", "others"];
+const PARTS = ["desk", "looks", "phone", "headset", "doors", "others"];
 const parts = process.argv.slice(2).filter((a) => PARTS.includes(a));
 const asked = parts.length ? parts : PARTS;
 const core = await import(`${ROOT}/packages/core/dist/index.js`);
@@ -174,8 +177,12 @@ await part("desk", async () => {
     await onIt(v, click);
     check("desk: pressed on the desk, it is in hand and its script runs", !!(await running(v)), await v.play());
     check("desk: and the desk is empty", (await lies(v)) === null, await lies(v));
-    await v.page.waitForTimeout(1200);
+    const lines = () => v.page.locator("[role=status], [role=log]").allInnerTexts().catch(() => []);
+    said("desk: said after it was picked up", await lines());
     await v.shot("desk-2-desk-empty");
+    await v.page.waitForTimeout(3500);
+    said("desk: and four seconds on", await lines());
+    await v.shot("desk-2b-four-seconds-on");
     await v.ev(() => window.__nswpTest.face(60, 0));
     await look(0);
     await v.page.waitForTimeout(800);
@@ -228,6 +235,89 @@ await part("desk", async () => {
     await v.shot("desk-7-back");
   }
   await v.done("desk");
+});
+
+/** The clock the kit flies things by, a hundred times slower from now on, or as it was: a bullet is gone from a picture otherwise. */
+const slowly = (v, on) => v.ev((on) => {
+  window.__now ??= performance.now.bind(performance);
+  const [real, at] = [window.__now, performance.now()], from = real();
+  performance.now = () => at + (real() - from) * (on ? 0.004 : 1);
+}, on);
+const inFlight = async (v, name) => {
+  // One that glows: of a full magazine every fourth, and the last three.
+  for (let i = 0; i < 4; i++) {
+    await v.page.waitForTimeout(260);
+    if (i === 3) await slowly(v, true);
+    await v.ev(() => window.__nswpTest.itemUse());
+  }
+  await v.page.waitForTimeout(1500);
+  await v.shot(name);
+  await v.page.waitForTimeout(3500);
+  await v.shot(`${name}-later`);
+  await slowly(v, false);
+};
+
+await part("looks", async () => {
+  const more = JSON.parse(readFileSync(join(ITEMS, "items.json"), "utf8")).filter((i) => ["dart-blaster", "brass-lantern"].includes(i.d));
+  const all = { gate: true, trying: [item, ...more], itemsOffered: [item, ...more].map((i) => TRIED.replace("rifle", i.d)) };
+  const v = await visit(GUARD, { trial: all });
+  const at = await byTheDesk(v);
+  if (at) {
+    for (const [d, yaw] of [["dart-blaster", 60], ["brass-lantern", 60], ["rifle", 60], ["rifle", 180]]) {
+      const id = TRIED.replace("rifle", d);
+      for (let i = 0; i < 2 && !(await v.ev((c) => window.__nswpTest.hold(c), id))?.ok; i++);
+      await v.ev((yaw) => window.__nswpTest.face(yaw, -4), yaw);
+      await v.page.waitForTimeout(4200);
+      await v.shot(`looks-1-${d}-${yaw}`);
+    }
+    await running(v);
+    // All round, high and low: what is struck, and where.
+    const struck = new Map();
+    for (const pitch of [-6, -28, 14]) for (let yaw = 0; yaw < 360; yaw += 24) {
+      if (/Reload|^0/.test((await v.words()) ?? "")) await v.until(async () => (await v.words()) === FULL, 5000);
+      await v.ev(([y, p]) => window.__nswpTest.face(y, p), [yaw, pitch]);
+      await v.page.waitForTimeout(120);
+      await fireAt(v, () => v.ev(() => window.__nswpTest.itemUse()));
+      await v.page.waitForTimeout(150);
+      const p = await v.play(), last = p.landings.at(-1);
+      if (p.strikes && last) { const one = struck.get(p.strikes.last) ?? []; one.push({ yaw, pitch, at: last.at, object: last.object }); struck.set(p.strikes.last, one); }
+    }
+    said("looks: what was struck in the guard quarters", Object.fromEntries([...struck].map(([k, l]) => [k, [l.length, ...new Set(l.map((x) => x.object))]])));
+    const [x0, z0] = await v.ev(() => window.__nswpTest.where());
+    for (const [kind, list] of struck) {
+      const one = list.find((x) => Math.hypot(x.at[0] - x0, x.at[2] - z0) > 1 && x.pitch > -20) ?? list[0];
+      const [dx, dz] = [one.at[0] - x0, one.at[2] - z0], far = Math.hypot(dx, dz) || 1, near = Math.max(0, far - 0.9);
+      await v.ev(([x, z, y, p]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(y, p); }, [x0 + (dx / far) * near, z0 + (dz / far) * near, (Math.atan2(-dx, -dz) * 180) / Math.PI, (Math.atan2(one.at[1] - at[1] - 0.85, far - near) * 180) / Math.PI]);
+      await v.page.waitForTimeout(300);
+      await v.until(async () => (await v.words())?.includes("/"), 4000);
+      await fireAt(v, () => v.ev(() => window.__nswpTest.itemUse()));
+      await v.shot(`looks-2-${kind}-just-struck`);
+      await v.page.waitForTimeout(900);
+      await v.shot(`looks-2-${kind}-mark`);
+    }
+    await v.ev(() => window.__nswpTest.lit("", { laser: true }));
+    await v.page.waitForTimeout(500);
+    said("looks: the dot near", (await v.play()).lasers);
+    await v.shot("looks-3-dot-near");
+  }
+  await v.done("looks: the guard quarters");
+  for (const [url, name, face] of [["https://forge.localhost/", "day", [0, 2]], ["https://grove.localhost/", "night", [0, 5]]]) {
+    const w = await visit(url, { trial: all });
+    await w.until(() => w.ev(() => window.__nswpTest.state["forge-ready"] ?? !location.hostname.startsWith("forge")), 90000);
+    for (let i = 0; i < 2 && !(await w.ev((c) => window.__nswpTest.hold(c), TRIED))?.ok; i++);
+    check(`looks: held by ${name}`, !!(await running(w)), await w.play());
+    await w.ev(([y, p]) => window.__nswpTest.face(y, p), face);
+    await w.page.waitForTimeout(3500);
+    await inFlight(w, `looks-4-tracer-${name}`);
+    await w.ev(([y]) => { window.__nswpTest.face(y, -1.5); window.__nswpTest.lit("", { laser: true }); }, face);
+    await w.page.waitForTimeout(900);
+    said(`looks: the dot far, by ${name}`, { lasers: (await w.play()).lasers, ms: (await w.play()).lasersTake });
+    await w.shot(`looks-5-dot-far-${name}`);
+    await w.ev(() => window.__nswpTest.sight(true));
+    await w.page.waitForTimeout(900);
+    await w.shot(`looks-5-dot-far-${name}-aimed`);
+    await w.done(`looks: ${name}`);
+  }
 });
 
 await part("phone", async () => {
