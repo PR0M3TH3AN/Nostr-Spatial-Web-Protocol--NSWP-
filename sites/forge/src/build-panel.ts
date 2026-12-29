@@ -52,6 +52,8 @@ export const buildStyle = `
  :host([data-side]) .build-columns{display:block}
  :host([data-side]) .build-columns section{margin-bottom:8px}
  :host([data-side]) .build-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ /* What to draw: two and two at a desk. On a phone all four stand beside each other. */
+ :host([data-side]) .build-draw{grid-template-columns:repeat(2,minmax(0,1fr))}
  :host([data-side]) .build-grid.build-two{grid-template-columns:repeat(2,minmax(0,1fr))}
  :host([data-side]) .build-grid canvas{height:46px}
  :host([data-side]) .build-guide{grid-template-columns:1fr}
@@ -205,7 +207,7 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
       tip.style.margin="6px 0";
       const rows=[...main.querySelectorAll<HTMLElement>(".slider-row")];
       const slider=(id:string)=>{const el=rows.find(r=>r.querySelector('[data-id="'+id+'"]'));if(el)guide.append(el);};
-      grid(guide,named(/^fg-skin-draw-(Rectangle|Arch|Circle|Outline)$/),"build-pieces");
+      grid(guide,named(/^fg-skin-draw-(Rectangle|Arch|Circle|Outline)$/),"build-draw");
       tip.textContent=b.penFace.selected?"Drag a dot to change the shape, or its middle to move it."
         :b.penFace.drawn?"Choose how deep it goes, or drag on the face."
         :b.penFace.mode==="Arch"?"One drag across the wall, from the floor to the top."

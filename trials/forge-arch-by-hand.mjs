@@ -1,0 +1,189 @@
+// A real arch drawn on a wall by hand, in one drag: the picture Arch, a press where one foot stands, and up to the other side.
+// Then its material, a walk through it, and an alley with an arch at each end.
+// After node --import tsx sites/forge/build.mjs --build-mode --library --shapes: node --import tsx trials/forge-arch-by-hand.mjs [desk|phone|headset]
+// DIST selects the build. SHOTS selects the picture directory. No account or relay. The test harness only stands and looks.
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { chromium } from "playwright-core";
+import { GRAPHICS, ROOT, SEALED, SHOTS } from "./lib.mjs";
+import { headset, origin, serveForge } from "./forge-seat-page.mjs";
+import { goTo, pressTool, roomPage } from "./forge-tools.mjs";
+import { normalize, recipeText } from "../sites/forge/src/voxel/recipe.ts";
+import { layout, studio } from "../sites/forge/src/voxel/studio.ts";
+
+const device = ["phone", "headset"].find((d) => process.argv.includes(d)) ?? "desk", phone = device === "phone", vr = device === "headset";
+const flat = { ...studio(), surface: "natural", azimuth: 20, atmosphere: { minutes: 840, clouds: 5, scale: 65, speed: 0, haze: 8, shadows: true } };
+const world = (block) => normalize({ seed: 17, terrain: { baseMm: 0, heightMm: 0 }, studio: layout({ ...flat, blocks: [{ type: "room", y: 100, thickness: 300, finish: "gray", ...block }] }) });
+const stone = (on) => ({ on, side: "in", finish: "cobble", cladding: "stone" });
+const worlds = {
+  "/wall.json": world({ x: -4500, z: -1500, w: 9000, d: 6000, h: 3000, door: "+Z" }),
+  "/alley.json": world({ x: -1800, z: -6000, w: 3600, d: 12000, h: 4200, door: "+X", skins: ["-Z", "+Z", "-X", "+X"].map(stone) }),
+};
+const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist"));
+mkdirSync(SHOTS, { recursive: true });
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+const errors = [];
+let page;
+const wait = (ms) => page.waitForTimeout(ms);
+const shot = async (name) => { await wait(200); await page.screenshot({ path: join(SHOTS, "arch-" + device + "-" + name + ".png") }); };
+try {
+  const ctx = await browser.newContext({ serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: vr ? 1600 : 1280, height: 800 } }) });
+  if (vr) await headset(ctx);
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+  await serveForge(ctx, dist);
+  for (const [path, r] of Object.entries(worlds)) await ctx.route((u) => u.pathname === path, (route) => route.fulfill({ contentType: "application/json", body: recipeText(r) }));
+  page = await ctx.newPage();
+  page.setDefaultTimeout(12000);
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) errors.push(m.text().slice(0, 600)); });
+  const dock = page.getByLabel("Forge workspace", { exact: true }), panel = page.getByLabel("Forge inspector", { exact: true });
+  const settle = async () => {
+    await wait(140);
+    await page.waitForFunction(() => { const f = window.__forge.theForge(); return f.ready && !f.switching && !f.refining && !f.pending && !f.transitioning; }, null, { timeout: 60000 });
+  };
+  const open = async (path) => {
+    await page.goto(origin + "/?recipe=" + path, { timeout: 60000 });
+    await page.waitForFunction(() => window.__nswpTest?.state?.["forge-ready"] || window.__nswpTest?.state?.["forge-open"]?.refused, null, { timeout: 60000 });
+    assert.equal(await page.evaluate(() => window.__nswpTest.state["forge-open"]?.refused ?? null), null);
+    await settle();
+    if (phone) { const on = page.getByRole("button", { name: "Continue on mobile" }); if (await on.waitFor({ timeout: 4000 }).then(() => true, () => false)) await on.tap(); await settle(); }
+    if (vr) {
+      await page.evaluate(() => window.__xr.position.set(0, 1.6, 0));
+      if (!await page.evaluate(() => window.__nswpTest.state.xr === "presenting")) await pressTool(dock, "VR");
+      await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 });
+      await wait(1500);
+    }
+  };
+  const stand = async (x, z, yaw, pitch = 0) => {
+    await page.evaluate(([x, z, yaw, pitch]) => { window.__forge.theForge().groundOffset = .2; window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw, pitch); }, [x, z, yaw, pitch]);
+    await wait(500);
+  };
+  const cuts = () => page.evaluate(() => window.__forge.theForge().blockout.state.blocks[0].cuts ?? []);
+  // ---- the hand: a mouse, a finger, or a controller
+  const pixel = async (p) => {
+    const at = await page.evaluate((p) => {
+      const f = window.__forge.theForge(), r = f.renderer.domElement.getBoundingClientRect(), v = f.group.localToWorld(f.camera.position.clone().set(...p)).project(f.camera);
+      return [r.left + (v.x + 1) * r.width / 2, r.top + (1 - v.y) * r.height / 2];
+    }, p);
+    const over = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e === window.__forge.theForge().renderer.domElement ? null : e?.outerHTML.slice(0, 160) ?? "off the page"; }, at);
+    assert.equal(over, null, "Something lies over " + p + " at " + at);
+    return at;
+  };
+  const wrist = async (up) => {
+    await page.evaluate((up) => {
+      const l = window.__xr.controllers.left;
+      if (up) { l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); }
+      else { l.position.set(-.25, 1.05, -.2); l.quaternion.set(0, 0, 0, 1); }
+    }, up);
+    await wait(1100);
+    if (up) for (let i = 0; i < 3 && !await page.evaluate(() => window.__nswpTest.console.describe().open); i++) {
+      await page.evaluate(() => window.__nswpTest.console.pressLabelled("Forge")); await wait(1000);
+    }
+  };
+  const point = async (target) => {
+    const aimed = await page.evaluate((target) => {
+      const f = window.__forge.theForge(), con = window.__nswpTest.console;
+      let top = con.group; while (top.parent) top = top.parent;
+      let camera; top.traverse((o) => { if (!camera && o.isPerspectiveCamera && o.parent && o.parent !== top) camera = o; });
+      const rig = camera.parent; rig.updateMatrixWorld(true);
+      const eyes = camera.getWorldPosition(camera.position.clone());
+      const at = Array.isArray(target) ? f.group.localToWorld(eyes.clone().set(...target)).toArray() : con.sheet.whereIs(target);
+      if (!at) return false;
+      const from = rig.worldToLocal(eyes.clone().set(eyes.x + .2, eyes.y - .2, eyes.z - .1)), way = rig.worldToLocal(eyes.clone().set(...at)).sub(from).normalize();
+      const q = camera.quaternion.clone().setFromUnitVectors(eyes.clone().set(0, 0, -1), way), r = window.__xr.controllers.right;
+      r.position.set(from.x, from.y, from.z); r.quaternion.set(q.x, q.y, q.z, q.w);
+      return true;
+    }, target);
+    assert.ok(aimed, "Nothing to point at for " + target);
+    await wait(380);
+  };
+  const trigger = async (v) => { await page.evaluate((v) => window.__xr.controllers.right.updateButtonValue("trigger", v), v); await wait(v ? 250 : 600); };
+  const finger = phone ? await ctx.newCDPSession(page) : null;
+  const touch = (type, at) => finger.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: at[0], y: at[1], id: 1 }] : [] });
+  /** One press, a way along, one release. The picture is taken just before the hand lets go. */
+  const drag = async (from, to, picture) => {
+    const between = (i) => from.map((v, j) => v + (to[j] - v) * i / 8);
+    if (vr) { await point(from); await trigger(1); for (let i = 2; i <= 8; i += 2) await point(between(i)); }
+    else {
+      const a = await pixel(from), b = await pixel(to), way = (i) => a.map((v, j) => v + (b[j] - v) * i / 8);
+      if (phone) await touch("touchStart", a); else { await page.mouse.move(...a); await page.mouse.down(); }
+      for (let i = 1; i <= 8; i++) { if (phone) await touch("touchMove", way(i)); else await page.mouse.move(...way(i)); await wait(30); }
+    }
+    if (picture) await shot(picture);
+    if (vr) await trigger(0); else if (phone) await touch("touchEnd"); else await page.mouse.up();
+    await settle();
+  };
+  const choose = async (p) => { if (vr) { await point(p); await trigger(1); await trigger(0); } else if (phone) await page.touchscreen.tap(...await pixel(p)); else await page.mouse.click(...await pixel(p)); await settle(); };
+  const press = async (label, id) => {
+    if (vr) { await point(label); await trigger(1); await trigger(0); }
+    else await panel.locator('[data-id="' + id + '"]')[phone ? "tap" : "click"]();
+    await settle();
+  };
+  const tool = async (name) => { if (vr) { await wrist(true); await point(name); await trigger(1); await trigger(0); } else if (phone) await dock.locator('[data-tool="' + name + '"]:visible, [data-build="' + name + '"]:visible').first().tap(); else await pressTool(dock, name); await settle(); };
+  const walk = async (ms) => {
+    const at = () => page.evaluate(() => { const f = window.__forge.theForge(), v = f.camera.getWorldPosition(f.camera.position.clone()); f.group.worldToLocal(v); return v.z; });
+    const from = await at(); await page.keyboard.down("w"); await wait(ms); await page.keyboard.up("w"); await wait(200);
+    return [from, await at()];
+  };
+  const build = async () => {
+    if (vr) { await wrist(true); await press("World ▾"); await press("Build"); }
+    else if (phone) { await dock.locator(".mode-pick").tap(); await dock.locator('.bm.menu [data-build="Build"]').tap(); }
+    else await goTo(page, "Build");
+    await settle();
+  };
+  /** The wall is pressed, Draw & pull opened, and Arch taken. */
+  const arch = async (wall) => {
+    if (vr) { await tool("Select"); await wrist(false); await choose(wall); await wrist(true); await press("Draw & pull"); await shot("1-the-pictures"); await press("Arch"); await wrist(false); return; }
+    await tool("Select"); await choose(wall);
+    if (await dock.locator('[data-build="Draw & pull"]:visible').count()) await tool("Draw & pull"); else await roomPage(panel, "Draw & pull", phone);
+    await settle(); await shot("1-the-pictures"); await press("Arch", "fg-skin-draw-Arch");
+    await clear();
+  };
+  // The line about the account comes once, and lies over the foot of the wall for 20 seconds.
+  const clear = async () => {
+    const line = dock.locator(".told");
+    if (await line.waitFor({ timeout: 8000 }).then(() => true, () => false)) await line.waitFor({ state: "hidden", timeout: 30000 });
+  };
+
+  await open("/wall.json");
+  await stand(phone ? 0 : -.4, phone ? 3.6 : 2.2, 0, 0);
+  await shot("0-the-wall");
+  await build();
+  await arch([.4, 1.7, -1.2]);
+  await drag([-1, .15, -1.2], [.9, 2.5, -1.2], "2-in-the-hand");
+  await shot("3-one-drag");
+  const made = await cuts();
+  console.log("one drag: " + JSON.stringify(made));
+  assert.equal(made.length, 1);
+  assert.equal(made[0].kind, "arch"); assert.equal(made[0].top, "round"); assert.equal(made[0].depth, -300);
+  await stand(-1.6, .3, -35, 10); await shot("4-the-inner-face");
+  await stand(-.05, .9, 0);
+  if (!vr) {
+    if (!phone) await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Explore", exact: true }).first()[phone ? "tap" : "click"](); await settle();
+    if (!phone) {
+      await stand(-.05, .9, 0);
+      const [from, to] = await walk(1500); console.log("walked from " + from.toFixed(2) + " to " + to.toFixed(2)); assert.ok(to < -2, "It didn't get through the arch");
+      await stand(-.05, -4.5, 180); await shot("5-from-outside");
+    }
+  }
+  await open("/alley.json");
+  await stand(0, -2.4, 0, 0);
+  await build();
+  await arch([1.2, 3.2, -5.7]);
+  await drag([-1, .15, -5.7], [1, 3, -5.7]);
+  await stand(0, 2.4, 180, 0);
+  await drag([1, .15, 5.7], [-1, 3, 5.7]);
+  const two = await cuts();
+  console.log("the alley: " + JSON.stringify(two));
+  assert.deepEqual(two.map((c) => c.on + " " + c.kind), ["-Z arch", "+Z arch"]);
+  await stand(.7, 4.6, 8, 3); await shot("6-the-alley");
+  assert.deepEqual(errors, []);
+  console.log("forge-arch-by-hand " + device + " ok");
+} catch (e) {
+  if (page) { await shot("stopped"); console.log(await page.evaluate(() => JSON.stringify({ told: document.querySelector(".told")?.textContent, open: window.__nswpTest?.state?.["forge-open"] })).catch(() => "")); }
+  console.log(errors.join("\n")); throw e;
+} finally {
+  await browser.close();
+}
