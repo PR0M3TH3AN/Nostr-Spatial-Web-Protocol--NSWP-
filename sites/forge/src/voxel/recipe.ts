@@ -85,7 +85,8 @@ export { SCHEMA } from "./strokes.js";
  *      kept for rooms at any height. Every Forge that reads 52 reads all below it but 51, so it comes first.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
-// of them holds something this editor doesn't know. New features go on from 53, so that saying 46 never hides one of them.
+// of them holds something this editor doesn't know. New features go on from 56, so that saying 46 never hides one of them: 53 (fields
+// of bare trees), 54 (scenes of a story) and 55 (free shapes) are given away already, each to its own reader.
 export const FORMAT = 52;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format === 51 || format > FORMAT;
 /**
