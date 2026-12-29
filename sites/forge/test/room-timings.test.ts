@@ -108,18 +108,18 @@ it("sends nothing from a screen, or where VR was left on the way", async () => {
   expect([post.mock.calls.length, kept().length]).toEqual([0, 0]);
 });
 
-it("goes at once from BitBrowser, though nobody has said which Quest it is", async () => {
+it("goes at once from BitBrowser, as an assumed Quest 3S where nobody has said", async () => {
   page("Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36");
   const w = room();
   await w.run();
   expect(sent()).toHaveLength(1);
-  expect(sent()[0].ran).toMatchObject({ browser: "bitbrowser", device: "unspecified", deviceFrom: null });
+  expect(sent()[0].ran).toMatchObject({ browser: "bitbrowser", device: "quest_3s", deviceFrom: null });
   expect(sent()[0].turns.slice(0, 2)).toEqual([[360, 500, 1424, null, null, 0], [359, 500, 1424, 987, 545, 5]]);
   expect(w.shown().at(-1)).toMatch(/^Done and sent/);
-  // Who has said it, under My Worlds, has it in the next one.
-  stored.set("forge:speed-quest", "quest_3s");
+  // Who has corrected it, under My Worlds, has it in the next one.
+  stored.set("forge:speed-quest", "quest_3");
   await w.run();
-  expect(sent()[1].ran).toMatchObject({ device: "quest_3s", deviceFrom: "person" });
+  expect(sent()[1].ran).toMatchObject({ device: "quest_3", deviceFrom: "person" });
 });
 
 it("goes from inside BitPortal too, and from inside no other page", async () => {

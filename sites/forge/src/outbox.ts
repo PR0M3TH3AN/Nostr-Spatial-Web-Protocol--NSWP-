@@ -2,7 +2,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import { arrivesUnseen } from "nswp-sdk/menu";
 import type { WorldKit } from "../../shared/world.js";
 import type { Load } from "./headset-load.js";
-import { inBitBrowser, namedQuest, quests, whatRan, type Quest } from "./ran.js";
+import { assumed, inBitBrowser, namedQuest, quests, whatRan, type Quest } from "./ran.js";
 import { asksNotToBeTracked, sharing } from "./share-tests.js";
 import type { HouseReport } from "./house-report.js";
 import type { RoomReport } from "./room-timings.js";
@@ -86,16 +86,21 @@ export function personsQuest(): Quest | null {
   const quest = read(QUEST);
   return quest && Object.hasOwn(quests, quest) ? (quest as Quest) : said;
 }
-export const setQuest = (quest: Quest) => { said = write(QUEST, quest) ? null : quest; };
-/** BitBrowser doesn't name the Quest. A result goes without it; a person may say it for the next ones. */
-export const questUnknown = () => !("__xr" in globalThis) && inBitBrowser() && !namedQuest() && !personsQuest();
+const setQuest = (quest: Quest) => { said = write(QUEST, quest) ? null : quest; };
+/** BitBrowser doesn't name the Quest yet, so it is assumed, and a person may correct it. */
+const unnamed = () => !("__xr" in globalThis) && inBitBrowser() && !namedQuest();
 
-/** Asked in a real headset whose browser names no Quest, or only "Quest 3", which a 3S may be called too. */
+/** What a person says counts in a real headset whose browser names no Quest, or only "Quest 3", which a 3S may be called too. */
 export const asksQuest = (session?: string) =>
   session === "xr" && [null, "quest_3"].includes(namedQuest()) && whatRan({ emulated: false, person: null }).device !== "desktop";
+/** The next one in the list, for the tests to come. */
+export function nextQuest(now: Quest) {
+  const all = Object.keys(quests) as Quest[];
+  setQuest(all[(all.indexOf(now) + 1) % all.length]);
+}
 /** What a test ran in, as it would be sent. */
 export const ranAs = (session?: string, now?: Date) =>
-  whatRan({ emulated: session === "xr-emulated", person: asksQuest(session) ? personsQuest() : null, now });
+  whatRan({ emulated: session === "xr-emulated", person: asksQuest(session) ? personsQuest() : null, headset: session === "xr", now });
 /** BitPulse has taken a speed test from this browser before. Kept on this device alone: only that it happened, not when or what. */
 export const sentBefore = () => read(SENT) === "1";
 export function unseen() {
@@ -174,6 +179,12 @@ export async function sendKept(changed: () => void) {
   if (!sharing.on || !mayPost()) return;
   const waiting = kept().filter((r) => !r.again && ["asks", "unconfirmed", "sending"].includes(r.state) && !going.has(r.body.nonce));
   for (const r of waiting) {
+    const { body, load } = r, { ran } = body;
+    // Whole now: which headset it is taken for, and how hard that worked.
+    if (r.state === "asks" && ran.device === "unspecified" && ran.browser === "bitbrowser") {
+      const said = personsQuest();
+      r.body = { ...body, ran: { ...ran, device: said ?? assumed, deviceFrom: said && "person" }, load } as typeof body;
+    }
     r.again = true;
     r.state = "unconfirmed";
     note(r);
@@ -181,21 +192,15 @@ export async function sendKept(changed: () => void) {
   if (waiting.length) await sendAll(waiting, changed);
 }
 
-/** Beside the tests: which Quest this is, for who wants to say, and what this browser still keeps. */
+/** Beside the tests: the headset their results name, to correct it, and what this browser still keeps. */
 export function outboxRows(kit: WorldKit, id: string, section: string, hidden: () => boolean): UiAction[] {
   const c = kit.controls, changed = () => c.add();
-  let choosing = false;
-  const asks = () => questUnknown() && mayPost() && sharing.on;
   const none = () => hidden() || !kept().length;
   const sendable = () => kept().filter(canSend);
   const line = (n: string, label: () => string, off: () => boolean): UiAction =>
     ({ id: id + n, section, kind: "line", label, hidden: () => hidden() || off(), act() {} });
   return [
-    { id: id + "-which", section, label: () => (choosing ? "Which Quest is this?" : "Headset: not named · say which"), on: () => choosing, hidden: () => hidden() || !asks(), act() { choosing = !choosing; changed(); } },
-    ...(Object.keys(quests) as Quest[]).map((quest): UiAction => ({
-      id: id + "-is-" + quest, section, label: quests[quest], hidden: () => hidden() || !asks() || !choosing,
-      act() { setQuest(quest); choosing = false; changed(); },
-    })),
+    { id: id + "-headset", section, label: () => "Headset · " + quests[personsQuest() ?? assumed], hidden: () => hidden() || !unnamed(), act() { nextQuest(personsQuest() ?? assumed); changed(); } },
     ...Array.from({ length: most }, (_, i) => line("-kept-" + i, () => {
       const r = kept()[i];
       return (r.body.v === 7 ? "Sculpting" : r.body.v === 8 ? "Drawing order" : r.body.v === 9 ? "Smaller picture" : r.body.v === 10 ? "What costs what" : r.body.v === 11 ? "A house going up" : r.body.v === 12 ? "Sun shadows" : r.body.v === 13 ? "Sculpting, crowded map" : r.body.v === 15 ? (r.body.test === "room-parts" ? "Guard room, each part" : "Guard room, each effect") : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");

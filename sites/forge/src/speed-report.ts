@@ -6,11 +6,11 @@ import { costSent, type CostPart } from "./costs.js";
 import { shadowsSent, type ShadowPart } from "./shadow-test.js";
 import { sizeSent, type SizePart } from "./size-test.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
-import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, type Quest, type Ran } from "./ran.js";
+import { here, inBitBrowser, loadLine, quests, ranLine, type Quest, type Ran } from "./ran.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { asksQuest, atHome, canSend, forget, keep, personsQuest, ranAs, send, sentBefore, setQuest, status, unseen, type Result } from "./outbox.js";
+import { asksQuest, atHome, canSend, forget, keep, nextQuest, ranAs, send, sentBefore, status, unseen, type Result } from "./outbox.js";
 import { sharing } from "./share-tests.js";
 import { publicSampleUrl, speedMaps, type Sample } from "./stress-share.js";
 import { emulatedXR, type Readout, type ReadoutRow } from "./test-readout.js";
@@ -487,11 +487,10 @@ export class SpeedShare {
         (this.result?.body.v === 5 ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : ""), () => this.result!.body.v === 9),
       line("-share-when", () => "It goes by itself when a test ends, unless you switch sharing off or your browser asks not to be tracked. Cloudflare sees your IP. BitPulse deletes it after 90 days, and its backups after up to 30 more."),
       {
-        id: id + "-share-quest", section, hidden: () => hidden() || !this.run || !asksQuest(this.run.readout.session) || !personsQuest() && !namedQuest(),
+        id: id + "-share-quest", section, hidden: () => hidden() || !this.run || !asksQuest(this.run.readout.session),
         label: () => "Headset: " + quests[this.ran().device as Quest] + " · change it for the next test",
         act: () => {
-          const all = Object.keys(quests) as Quest[];
-          setQuest(all[(all.indexOf(this.ran().device as Quest) + 1) % all.length]);
+          nextQuest(this.ran().device as Quest);
           this.kit.controls.add();
         },
       },

@@ -106,20 +106,12 @@ it("sends nothing with sharing off, and one press sends it with the answer in it
   expect(sent()).toMatchObject([{ felt: "laggy" }]);
 });
 
-it("sends one with both answers where the browser doesn't name the Quest, in either order", async () => {
+it("goes with the answer alone where the browser doesn't name the Quest, as an assumed Quest 3S", async () => {
   vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36" });
-  const first = await drawn();
-  await vi.advanceTimersByTimeAsync(5 * answerMs);
-  await first.press("instant");
-  expect(post).not.toHaveBeenCalled();
-  await first.press("quest-is-quest_3s");
-  expect(sent()).toMatchObject([{ felt: "instant", ran: { device: "quest_3s", deviceFrom: "person" } }]);
-  kept.clear();
-  const second = await drawn();
-  await second.press("quest-is-quest_3s");
-  expect(post).toHaveBeenCalledTimes(1);
-  await second.press("laggy");
-  expect(sent()[1]).toMatchObject({ felt: "laggy", ran: { device: "quest_3s" } });
+  const w = await drawn();
+  await w.press("instant");
+  expect(sent()).toMatchObject([{ felt: "instant", ran: { device: "quest_3s", deviceFrom: null } }]);
+  expect(w.says("status")).toMatch(/^Done and sent\./);
 });
 
 const waits = "The result goes to BitPulse with your answer, or without one after a minute.";
@@ -208,7 +200,7 @@ it("loses nothing when the page closes, they go back or begin again in the secon
   expect([again.says("step"), again.forge.openLantern.mock.calls.length]).toEqual(["Step 1 of 2 · Close up · Draw three lines · 0 of 3", 2]);
 });
 
-it("sends both with one press where sharing is off, and names the Quest for both", async () => {
+it("sends both with one press where sharing is off, and both as an assumed Quest 3S", async () => {
   kept.set("forge:share-tests", "0");
   const off = await drawn(true);
   off.line();
@@ -223,8 +215,7 @@ it("sends both with one press where sharing is off, and names the Quest for both
   const w = await drawn(true);
   w.line();
   await w.press("stop");
-  await w.press("quest-is-quest_3s");
-  expect(post).not.toHaveBeenCalled();
   await w.press("instant");
-  expect(sent()).toMatchObject([{ v: 7, felt: "instant", ran: { device: "quest_3s" } }, { v: 13, felt: "instant", ran: { device: "quest_3s" } }]);
+  const ran = { device: "quest_3s", deviceFrom: null };
+  expect(sent()).toMatchObject([{ v: 7, felt: "instant", ran }, { v: 13, felt: "instant", ran }]);
 });

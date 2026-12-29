@@ -95,22 +95,25 @@ it("a page that closed while sending leaves the result to send again, and one ke
   expect(quiet.shown()).toEqual(["Palm Bay 640 m · 2026-12-22 · build c59d5a9d. Your browser asks not to be tracked, so nothing is sent.", "Remove unsent results from this browser"]);
 });
 
-it("lets who wants to say which Quest it is, in BitBrowser only, and holds nothing back for it", async () => {
+it("names the headset it assumes in one row, in BitBrowser only, and lets a press correct it", async () => {
   expect(menu().shown()).toEqual([]);
   vi.stubGlobal("navigator", { userAgent: bit });
   const w = menu();
-  expect(w.shown()).toEqual(["Headset: not named · say which"]);
-  await w.press("Headset: not named · say which");
-  expect(w.shown()).toEqual(["Which Quest is this?", "Quest 3S", "Quest 3", "Quest 2", "Quest Pro"]);
-  await w.press("Quest 3S");
-  expect([w.shown(), menu().shown(), stored.get("forge:speed-quest")]).toEqual([[], [], "quest_3s"]);
+  expect(w.shown()).toEqual(["Headset · Quest 3S"]);
+  await w.press("Headset · Quest 3S");
+  expect([w.shown(), stored.get("forge:speed-quest")]).toEqual([["Headset · Quest 3"], "quest_3"]);
+  for (const now of ["Quest 3", "Quest 2", "Quest Pro"]) await w.press("Headset · " + now);
+  expect([menu().shown(), stored.get("forge:speed-quest")]).toEqual([["Headset · Quest 3S"], "quest_3s"]);
 });
 
 const arrive = async (...statuses: number[]) => { const w = menu(...statuses); await sendKept(() => {}); return w; };
 it("sends on the next arrival what an older Forge held back, once, the oldest first", async () => {
   keep(result(11, "unconfirmed"));
-  keep(result(12, "asks", { ran: { day: "2026-12-24", device: "unspecified", deviceFrom: null } }));
+  const load = { seconds: 90 } as never, old = { browser: "bitbrowser", day: "2026-12-24", device: "unspecified", deviceFrom: null };
+  keep({ ...result(12, "asks", { ran: old }), load });
   const w = await arrive(204, 204);
+  // Whole now, with the headset it is taken for; the other as it was.
+  expect(w.post.mock.calls.map(([, init]) => JSON.parse(String(init.body)))).toEqual([result(11).body, { ...result(12).body, ran: { ...old, device: "quest_3s" }, load }]);
   expect(w.sent()).toEqual([result(11), result(12)].map((r) => r.body.nonce));
   expect([kept(), w.controls.say.mock.calls]).toEqual([[], []]);
   // Where nobody answers, the others aren't tried, and none of them by itself a second time.
