@@ -3,6 +3,9 @@ import * as T from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { drawsAll, regions, Rooms, RoomView, uncovered } from "../src/room-view.js";
 import { TerrainMesh, ViewInstances } from "../src/visibility.js";
+import { original, profiles } from "../src/catalog.js";
+import { site } from "../src/fx-data.js";
+import { wallRuns } from "../src/voxel/architecture.js";
 import { footprint, layout, studio, type Block, type Studio } from "../src/voxel/studio.js";
 
 const room = (x = 0, z = 0, more: Partial<Block> = {}): Block => ({ ...footprint("room", [x, 0, z], [x + 6, 0, z + 5], 500, 3000, 200, "gray"), roof: true, ...more });
@@ -237,4 +240,54 @@ it("draws what it had no time to look at, and leaves it out a picture later", ()
   expect(out()).toBe(true);
   clock.mockImplementation(() => now);
   expect(out()).toBe(false);
+});
+
+const wide = { wall: "-X" as const, offset: 0, width: 1500, sill: 900, height: 1000 }, narrow = { wall: "+X" as const, offset: -900, width: 500, sill: 1200, height: 400 };
+const outline = [{ on: "-Z" as const, depth: -200, points: [[1500, 900], [3500, 900], [3500, 1900], [1500, 1900]] as [number, number][] }];
+const dressed: [string, Partial<Block>][] = [
+  ["the windows of its style", { windows: true, trim: true }],
+  ["openings of its own", { openings: [wide, narrow], trim: true }],
+  ["all that can be fitted", { openings: [wide, narrow], fittings: ["skirting", "cornice", "frames", "door"] }],
+  ["an outline cut through a wall", { cuts: outline, trim: true, fittings: ["frames"] }],
+  ["a floor above", { w: 9000, d: 8000, windows: true, trim: true, floors: { above: "+X" } }],
+  ["a loft", { d: 9000, h: 6000, windows: true, trim: true, openings: [{ ...wide, wall: "+X" }], loft: { rise: 3000, side: "left", bay: 1200 } }],
+];
+it.each(profiles.flatMap((profile) => dressed.map(([name, more]) => [profile, name, more] as const)))("keeps every window and entrance open, whatever hangs in it: %s, %s", (profile, _, more) => {
+  const { b } = world([room(0, 0, { profile, ...more })]), block = b.state.blocks[0]!, rooms = new Rooms(b.roomGeometry, b.state.blocks);
+  const cell = rooms.at(new T.Vector3(1.2, 1.6, 1.2))!;
+  const open = wallRuns({ ...block, fittings: ["frames"] }, {}).flatMap(({ side, bays }) => bays.map((o) => ({ side, from: o.center - o.width / 2, to: o.center + o.width / 2, low: o.sill, high: o.head })));
+  if (more.loft) open.push({ side: "+X", from: 3750, to: 5250, low: 900, high: 1900 }, { side: "+Z", from: 2500, to: 3500, low: 0, high: 2100 });
+  if (more.cuts) open.push({ side: "-Z", from: 1500, to: 3500, low: 900, high: 1900 });
+  expect(open.length).toBeGreaterThan(1);
+  // The whole of it, not only its middle: a bar or a pane that counted as wall would cut it in two.
+  for (const o of open) {
+    const u = o.side.endsWith("X") ? "z" : "x", start = block[u];
+    expect(cell.holes.some((h) => h.axis === (u === "z" ? "x" : "z") && h.far === o.side.startsWith("+") && h.min[u] * 1000 <= start + o.from + 1 && h.max[u] * 1000 >= start + o.to - 1 &&
+      h.min.y * 1000 <= block.y + o.low + 1 && h.max.y * 1000 >= block.y + o.high - 1), JSON.stringify(o)).toBe(true);
+  }
+});
+
+it("knows nothing of a pane: glass is no part of a building", () => {
+  const plain = world([room(0, 0, { openings: [wide] })]).b, scene = new T.Scene(), glazed = new Blockout(scene, new T.Group(), groundMaterial());
+  const pane = { ...site("Glass"), x: 100, y: 1400, z: 2500, w: 1500, h: 1000, yaw: 90 };
+  glazed.apply(layout({ ...studio(), blocks: [room(0, 0, { openings: [wide] })], effects: [pane] }));
+  expect(glazed.state.effects).toHaveLength(1);
+  expect(glazed.roomGeometry.parts.map((p) => p.box)).toEqual(plain.roomGeometry.parts.map((p) => p.box));
+});
+
+it.each(["gray", "orange"] as const)("draws everything where a picture with holes lies on one face alone: %s", (slot) => {
+  const s = stage([room()]), other = slot === "gray" ? "orange" : "gray";
+  s.look(inside, [3, 1.6, 0]); s.draw(); s.look(inside, [3, 1.6, 5]); s.draw(); s.look(inside, [3, 1.6, 0]);
+  const build = (holes: boolean) => {
+    const before = studio();
+    s.b.apply(layout({ ...before, blocks: [room(0, 0, { finish: other, skins: [{ on: "-Z", side: "in", finish: slot }] })],
+      paint: { ...original, effects: { pack: { slot, repeat: 1000, mix: 100, maps: holes ? { Opacity: btoa("\0".repeat(1024)) } : { Roughness: btoa("\x80".repeat(1024)) } } } } as Studio["paint"] }));
+  };
+  build(false);
+  expect(s.draw()).toEqual([]);
+  build(true);
+  expect(s.b.solidRoomWalls).toBe(false);
+  expect(s.draw()).toHaveLength(4);
+  build(false);
+  expect(s.draw()).toEqual([]);
 });

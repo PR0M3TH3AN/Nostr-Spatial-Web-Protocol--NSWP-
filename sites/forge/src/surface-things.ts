@@ -278,9 +278,112 @@ const shine = `
   #endif
 `;
 
+// ---- the kind for a headset
+
+/** Metres from one point of the picture to the next: the sheet is gone where half a millimetre is less than that shows, the paint's edge
+ *  only where the tile's own blur is as small. By the picture, not by the distance, so that it holds for any headset and for a slant. */
+const sheetPixel = [.0007, .001], edgePixel = [.0016, .0024];
+const leanPars = `
+varying vec3 stockUV;
+uniform highp sampler2DArray fineSheet;
+uniform vec2 fineRange;
+uniform float fineStrength;
+uniform vec4 thingGrain,thingLight,thingWorn;
+vec4 thingSheet(vec2 at,float slice,float level){return (textureLod(fineSheet,vec3(at,slice),level)-128./255.)*(255./127.);}
+`;
+/** One read of a thing's tile where three.js makes five: how metallic it is lies in it as well, and its relief is told from its neighbours in the picture. */
+const oneRead = `
+float metalnessFactor=metalness;
+#ifdef USE_METALNESSMAP
+  metalnessFactor*=texelRoughness.b;
+#endif
+`;
+const leanStart = `
+  vec2 thingDx=dFdx(stockUV.xy),thingDy=dFdy(stockUV.xy),thingRise=vec2(0.),slope=vec2(0.);
+  vec3 thingSx=dFdx(-vViewPosition),thingSy=dFdy(-vViewPosition);
+  float thingPixel=max(length(thingDx),length(thingDy)),thingAll=fineRange.y*fineStrength*step(1e-9,thingPixel);
+  float thingNear=(1.-smoothstep(${f(sheetPixel[0]!)},${f(sheetPixel[1]!)},thingPixel))*thingAll;
+`;
+/** One frame for the tile's relief, the sheet's and the edge's. */
+const leanTilt = `
+  #ifdef USE_BUMPMAP
+    thingRise+=bumpScale*vec2(dFdx(texelRoughness.r),dFdy(texelRoughness.r));
+  #else
+    if(thingNear>0.)
+  #endif
+  {
+    float wide=inversesqrt(max(1e-14,dot(thingSx,thingSx))),tall=inversesqrt(max(1e-14,dot(thingSy,thingSy)));
+    thingRise+=vec2(dot(slope,thingDx)*wide,dot(slope,thingDy)*tall);
+    vec3 rx=cross(thingSy*tall,normal),ry=cross(normal,thingSx*wide);
+    float det=dot(thingSx*wide,rx);
+    normal=normalize(abs(det)*normal-sign(det)*(thingRise.x*rx+thingRise.y*ry));
+  }
+`;
+const leanBare = () => leanStart + `
+  if(thingNear>0.){
+    vec2 span=1./thingGrain.yz;
+    vec4 grain=thingSheet(stockUV.xy*span,thingGrain.x,log2(max(length(thingDx*span),length(thingDy*span))*256.));
+    slope=grain.rg*thingGrain.w*thingNear;
+    float rubbed=clamp(thingWorn.w*smoothstep(-.25,.35,grain.b)*stockUV.z,0.,1.);
+    diffuseColor.rgb*=mix(1.,max(.2,1.+thingLight.x*grain.b),thingNear);
+    diffuseColor.rgb=mix(diffuseColor.rgb,thingWorn.rgb,rubbed*thingNear);
+    roughnessFactor=mix(roughnessFactor,clamp(thingLight.y-thingLight.z*(grain.a*.5+rubbed*.4),.16,1.),thingNear);
+  }
+` + leanTilt;
+function leanPainted(layer: FinishLayer) {
+  const [steel, rust] = edges(layer), masked = layer.layers!.flatMap((l, i) => (!l.off && l.mask && !l.mask[3] ? [i] : [])), ground = layer.layers!.findIndex((l) => !l.off && !l.mask);
+  const v3 = (n: readonly number[]) => `vec3(${n.map(f).join(",")})`;
+  return leanStart + `
+  vec2 gate=(vec2(diffuseColor.a,texelRoughness.a)-128./255.)*${f(held)},gx=dFdx(gate),gy=dFdy(gate);
+  float thingEdge=(1.-smoothstep(${f(edgePixel[0]!)},${f(edgePixel[1]!)},sqrt(length(thingDx)*length(thingDy))))*thingAll;
+  if(thingEdge>0.){
+    const vec2 band=vec2(${f(steel.band)},${f(rust.band)});
+    vec3 look=diffuseColor.rgb;
+    float film=1.,rusty=0.,open=0.,deep=max(gate.x+.5*band.x,gate.y+.5*band.y)+.02;
+    bool worn=deep>0.||stockUV.z>0.;
+    // One read: pits and flakes along the edges and in the rust, hair scratches in whole paint. Where one takes over from the other, neither tilts.
+    vec4 grit=vec4(0.);
+    if(thingNear>0.){
+      const mat2 turn=mat2(.8,.6,-.6,.8);
+      grit=worn?thingSheet(stockUV.xy*6.1,${closeSlice("mineral")}.,log2(thingPixel*256.*6.1)):thingSheet(turn*stockUV.xy*${f(1 / closeSpan)},${closeSlice("metal")}.,log2(thingPixel*256.*${f(1 / closeSpan)}));
+      grit*=thingNear;
+      if(!worn)grit.rg=grit.rg*turn;
+    }
+    float whole=smoothstep(0.,.03,abs(deep));
+    slope=grit.rg*.16*whole;
+    if(worn){
+      const vec2 metres=vec2(${f(steep(steel))},${f(steep(rust))});
+      float ragged=max(grit.b,-.3)*.020;
+      vec2 inside=gate*metres+vec2(ragged,ragged*.85);
+      inside.x=max(inside.x,stockUV.z*(grit.b+.03)*.012-(1.-stockUV.z));
+      vec2 aa=max(vec2(.00025),.6*thingPixel+.6*(abs(gx)+abs(gy))*metres),cut=smoothstep(-aa,aa,inside);
+      float ends=max(inside.x,inside.y);
+      rusty=cut.y;open=cut.x*(1.-cut.y);film=1.-rusty-open;
+      slope=grit.rg*(film*whole*.13+open*.25+rusty*.85);
+      float wide=max(.0004,thingPixel),lip=max(0.,1.-ends*ends/(3.*wide*wide));
+      vec2 rise=inside.x>inside.y?vec2(gx.x,gy.x)*metres.x:vec2(gx.y,gy.y)*metres.y;
+      thingRise-=.00016/wide*lip*lip*thingEdge*rise/vec2(max(1e-7,length(thingSx)),max(1e-7,length(thingSy)));
+      const vec2 cover=vec2(${f(steel.cover)},${f(rust.cover)});
+      vec2 had=smoothstep(-.5*band,.5*band,gate)*cover,has=cut*cover;
+      had.x*=1.-had.y;has.x*=1.-has.y;
+      vec2 more=has-had;
+      const vec3 ground=${v3(middle(layer, ground))};
+      look=max(vec3(.004),look+(${v3(middle(layer, masked[0]!))}-ground)*more.x+(${v3(middle(layer, masked[1]!))}-ground)*more.y);
+      float skirt=.0003+.0022*clamp(.35+grit.a*1.6,0.,1.);
+      look=mix(look,vec3(.19,.176,.145),.5*thingNear*film*smoothstep(-skirt-aa.x,-skirt*.5,ends));
+      look*=mix(vec3(1.),vec3(1.52,1.09,.71),rusty*max(smoothstep(-.12,.4,grit.b*1.3),.8-smoothstep(.0005,.006,inside.y)));
+    }
+    look*=.94*max(.2,1.+grit.b*(film*whole*(worn?.05:.2)+open*.5+rusty*1.05));
+    diffuseColor.rgb=mix(diffuseColor.rgb,look,thingEdge);
+    roughnessFactor=mix(roughnessFactor,clamp(film*(.27-grit.a*whole*.12)+open*.46+rusty*.98,.14,1.),thingEdge);
+    metalnessFactor=mix(metalnessFactor,open*.25,thingEdge);
+  }
+` + leanTilt;
+}
+
 /** For the finishes above, and nothing for any other: what the program of such a material carries beside its own, once it is asked to
- *  (light-programs.ts). Without that it is the very program it was. */
-export function thingDetail(sheets: Pick<FineWalls["uniforms"], "fineSheet" | "fineStrength">, range: T.Vector2, material: T.MeshStandardMaterial, recipe: () => FinishLayer | undefined) {
+ *  (light-programs.ts). Without that it is the very program it was. `kind`: the short one for a headset, or the full one. */
+export function thingDetail(sheets: Pick<FineWalls["uniforms"], "fineSheet" | "fineStrength">, range: T.Vector2, material: T.MeshStandardMaterial, recipe: () => FinishLayer | undefined, kind: { thingsLean: boolean } = { thingsLean: false }) {
   const { name } = material;
   if (!isFineThing(name)) return;
   const layer = name === paint ? recipe() : undefined, m = metals[name] ?? metals.Steel!, worn = new T.Color(m.worn);
@@ -301,6 +404,12 @@ export function thingDetail(sheets: Pick<FineWalls["uniforms"], "fineSheet" | "f
     Object.assign(shader.uniforms, own);
     if (!carries(shader, part)) return;
     shader.vertexShader = "attribute vec3 fineUV;\nvarying vec3 stockUV;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nstockUV=fineUV;");
+    if (kind.thingsLean) {
+      shader.fragmentShader = leanPars + shader.fragmentShader
+        .replace("#include <metalnessmap_fragment>", oneRead)
+        .replace("#include <normal_fragment_maps>", layer ? leanPainted(layer) : leanBare());
+      return;
+    }
     shader.fragmentShader = pars + shader.fragmentShader
       .replace("void main() {", mirror + "void main() {")
       .replace("#include <normal_fragment_maps>", layer ? painted(layer) : bare())

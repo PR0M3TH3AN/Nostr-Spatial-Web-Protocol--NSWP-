@@ -145,6 +145,8 @@ export class FineWalls {
    *  strain gives up other things. */
   things=false;
   thingsHeld=false;
+  /** The short kind, for a headset's chip. Of the device, so before the first thing arrives. */
+  thingsLean=false;
   private readonly thingRange=new T.Vector2(3,1);
   private readonly dressed=new WeakSet<T.Material>();
   /** Whether their programs are wanted now. Not before the sheets are there. */
@@ -155,7 +157,7 @@ export class FineWalls {
   studio(material:T.MeshStandardMaterial):"paint"|"metal"|undefined {
     // A thing's nearer and farther shapes share one.
     if(this.dressed.has(material))return;
-    const part=thingDetail(this.uniforms,this.thingRange,material,()=>buildingLayer("Painted steel"));
+    const part=thingDetail(this.uniforms,this.thingRange,material,()=>buildingLayer("Painted steel"),this);
     if(!part)return;
     this.dressed.add(material);
     const render=material.onBeforeRender,owner=this;

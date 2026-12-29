@@ -1,6 +1,6 @@
 import * as T from "three";
 import { expect, it, vi } from "vitest";
-import { Particles } from "../src/particles.js";
+import { bulkOf, Particles } from "../src/particles.js";
 
 function camera(x: number) {
   const c = new T.PerspectiveCamera(80, 1.2, .05, 100);
@@ -25,16 +25,17 @@ it("uploads identical sprite positions, colors and sizes across 256 projections"
   const before = new Particles(), after = new Particles();
   // Independent reference using the original full Three sphere test for each eye.
   type View = { volume: T.Frustum; transform: T.Matrix4; scale: number; magnification: number;
-    area(p: T.Vector3, width: number, fire: boolean): number };
+    area(p: T.Vector3, width: number, bulk: ReturnType<typeof bulkOf>): number };
   const sphere = new T.Sphere();
   for (const eye of (before as unknown as { eyes: View[] }).eyes) {
-    eye.area = function(p, width, fire) {
-      sphere.set(p, width * (fire ? 2.5 : .72) + .15);
+    eye.area = function(p, width, bulk) {
+      sphere.set(p, width * bulk.reach + .15);
       if (!this.volume.intersectsSphere(sphere)) return -1;
       const m = this.transform.elements;
-      const depth = Math.max(.001, -(m[2]*p.x + m[6]*p.y + m[10]*p.z + m[14]));
+      const depth = -(m[2]*p.x + m[6]*p.y + m[10]*p.z + m[14]);
+      if (depth <= 0) return -1;
       const size = Math.min(.24, width * this.scale / depth);
-      return size * size * this.magnification * (fire ? 3.9 : 1);
+      return size * this.magnification * (size * bulk.cover);
     };
   }
   let seed = 88;

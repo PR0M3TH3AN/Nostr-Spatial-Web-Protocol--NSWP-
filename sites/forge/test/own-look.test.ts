@@ -29,7 +29,7 @@ it("keeps a pattern of its own on every kind of piece and on one face of a room,
   expect(recipeText(normalize(JSON.parse(recipeText(r))))).toBe(recipeText(r));
   // Without them nothing about a world changes, its number neither.
   expect(normalize(world(wall(0, { tint: 5 }))).format).toBeUndefined();
-  expect(needsNewer({ format: 48 })).toBe(true);
+  expect(needsNewer({ format: 45 })).toBe(true);
   for (const look of [{ pattern: "image" }, { pattern: "tartan" }, { joint: 3 }, { pattern: "brick", joint: -1 }, { pattern: "brick", scale: 5 }, { pattern: "brick", lay: "curve" }, [], 3])
     expect(() => normalize(world(wall(0, { look: look as Look })))).toThrow();
   expect(() => normalize(world(wall(0, { look: brick, cladding: "stone" })))).toThrow("Choose a cladding or a pattern");
