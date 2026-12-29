@@ -89,3 +89,22 @@ result without leaving VR, and finds it in BitPulse without having sent it.
   and nothing asks. Seen on the live site from a desktop, with a changed drawing: Bellwater, back, and Palm Bay. Not tried on a Quest.
   Where a test can't open, My Worlds says why and the words stay. If a map still doesn't open in the headset, the question wasn't the
   cause: say what stands in My Worlds then.
+
+## 2026-12-29: every test sets its own settings
+
+- **Said by the owner:** "Anytime we do performance tests, let's just make sure we wipe all the settings and set the settings we want for
+  the performance test as we want to do it."
+- **What it means:** a test starts from one fixed list, whatever the person has chosen on this device. Their own choices stand again when
+  it ends: finished, stopped, or after a crash. There is no row to press, and nothing of theirs is deleted.
+- **What a page can't set** (the picture's size, the browser's edge smoothing and softer edges of view, the headset's rate) stands in the
+  result.
+- **Built, not live yet** (`sites/forge/src/test-settings.ts`): the speed test and its kinds, "Test this map", Fern Falls, the grass and sky
+  comparisons, sculpting and "Watch a house go up" set one list: detailed trees, mid-range plants, sun shadows as the map asks, no weather
+  being tried out, no light that fills rooms, no reflections, live ground instead of baked, no frame-rate board, no button names, 72 asked.
+  Nothing goes into storage. A test that compares one of these switches it itself. Sculpting and the house keep detail that gives way.
+  The guard room's three tests have their own list (`room-opening.ts`), on which this one builds.
+- **Left alone on purpose:** a view that narrows while walking, and a flicker somebody switched off. Both are for their own comfort. With a
+  narrowing view the result says "partly" instead of "set".
+- **"Share performance" changes nothing.** Its review names what is switched.
+- **Results say it too** (from the next Forge release): each carries the word ("set" or "partly"), and "Test this map" sends again. BitPulse takes
+  the word since 29 December. One switch, `settingsTaken`.

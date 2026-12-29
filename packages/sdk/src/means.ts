@@ -55,6 +55,10 @@ export const MEANT_THINGS_MOST = 200;
 // shortcut, so the kit's other keys count as themselves (Space jumps, F uses, R reloads, M is the menu), as they do
 // crouched on C. Across the page: whichever hub heard the Ctrl key.
 const ctrlCrouching = new Set<object>();
+// Alt held as the slow walk of a brisk world (brisk.ts): the keys pressed with it are the keys they are.
+const altWalking = new Set<object>();
+/** Say that Alt is held to walk slowly with, or no longer. */
+export const walkOnAlt = (who: object, on: boolean): void => void (on ? altWalking.add(who) : altWalking.delete(who));
 const isCtrl = (code: string): boolean => code === "ControlLeft" || code === "ControlRight";
 /** Whether crouch is held on a Ctrl key just now, somewhere on this page. */
 export const crouchOnCtrl = (): boolean => ctrlCrouching.size > 0;
@@ -138,7 +142,7 @@ export function createMeansHub(o: { way(): PlayingWay; pauseBar(paused: boolean)
   const onDown = (e: KeyboardEvent) => {
     // A Ctrl key itself is a meaning's key (crouch). A key pressed with Ctrl held is the browser's or the page's,
     // unless that Ctrl is crouch: then it is the key it is.
-    if (e.repeat || (e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl()) || e.metaKey || e.altKey || e.code === "Escape" || o.quiet(e)) return;
+    if (e.repeat || (e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl()) || e.metaKey || (e.altKey && !altWalking.size) || e.code === "Escape" || o.quiet(e)) return;
     const way = keyWay();
     if (!way) return;
     const gives = meaningsOfKey(e.code, way, meant());

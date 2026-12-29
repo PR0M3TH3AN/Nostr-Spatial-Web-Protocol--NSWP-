@@ -1,18 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, it, test } from "vitest";
-import type { UiAction } from "nswp-sdk/ui";
 import { BufferAttribute, Color, Group, type Material, Matrix4, MeshBasicMaterial, Scene, Vector3, type InstancedMesh, type Mesh } from "three";
-import { appearance, baseColor } from "../src/appearance-tools.js";
+import { baseColor } from "../src/appearance-tools.js";
 import { Blockout } from "../src/blockout.js";
 import { original } from "../src/catalog.js";
 import { deleteWall, restoreWall } from "../src/delete-chosen.js";
-import type { Forge } from "../src/forge.js";
 import { pull } from "../src/handles.js";
 import { restyle } from "../src/kits.js";
-import { materialUsers } from "../src/material-links.js";
-import { wallMaterials } from "../src/new-kinds.js";
 import { kindOf, skinVertex, slotGLSL } from "../src/skin-draw.js";
-import { skinTools } from "../src/skin-tools.js";
 import { architecture, extendRoom, validateClearance } from "../src/voxel/architecture.js";
 import { bay, clipCorner, pullEdge } from "../src/voxel/face-edit.js";
 import { rotate, translate } from "../src/voxel/frame.js";
@@ -309,17 +304,32 @@ test("a traced room's walls, floor and ceiling get the numbers of their own dire
 
 test("far away the one box keeps the outside, and near again all is as before; the ceiling goes with the roof", () => {
   const { b, boxes } = blockout(room({ roof: true, windows: true, trim: true, skins: [...all(), skin("ceiling")] }));
-  const rows = () => facesOf(boxes).map((f) => JSON.stringify([f.at.map((v) => Math.round(v * 1000)), f.normal, f.row])).sort(), near = rows();
+  // Close corners move from the box draw to the bevel draw. Count only what
+  // is visible, and keep duplicates so a wall drawn twice also fails equality.
+  const edges = boxes.parent!.getObjectByName("forge-close-edges") as InstancedMesh;
+  const faces = () => [boxes, edges].filter(m => m.visible).flatMap(facesOf);
+  const rows = () => faces().map((f) => JSON.stringify([f.at.map((v) => Math.round(v * 1000)), f.normal, f.row])).sort(), near = rows();
+  expect(near).toHaveLength(91);
   b.viewer(new Vector3(500, 2, 0));
   expect(b.distantRooms).toBe(1);
-  const far = facesOf(boxes).filter((f) => !f.normal[1]);
+  expect(edges.visible).toBe(false);
+  const far = faces().filter((f) => !f.normal[1]);
   expect(far.map((f) => f.normal.join()).sort()).toEqual(["-1,0,0", "0,0,-1", "0,0,1", "1,0,0"]);
   for (const f of far) close(drawn(b, f.row, ...f.at).uv, shows(b.state.blocks[0]!, f.normal[0] ? (f.normal[0] > 0 ? "+X" : "-X") : f.normal[2] > 0 ? "+Z" : "-Z", "out", f.at.map((v) => v * 1000) as [number, number, number]), 3);
   b.viewer(new Vector3(4, 2, 4));
+  expect(edges.visible).toBe(true);
+  expect(facesOf(edges)).toHaveLength(24);
   expect(rows()).toEqual(near);
   b.cutaway(true);
+  expect(edges.visible).toBe(false);
   expect(rows()).toHaveLength(near.length - 1);
   b.cutaway(false);
+  expect(rows()).toEqual(near);
+  b.viewer(new Vector3(4, 2, 4));
+  expect(rows()).toEqual(near);
+  b.viewer(new Vector3(4, 2, 11));
+  expect(b.distantRooms).toBe(0);
+  expect(edges.visible).toBe(false);
   expect(rows()).toEqual(near);
   // Undo to a world without: its own program again.
   b.apply(build(room()));
@@ -334,63 +344,6 @@ test("built ahead in steps, the data are the same as built at once", () => {
   other.b.apply(b.state, false, undefined, now.value as never);
   expect(facesOf(other.boxes)).toEqual(want);
   expect([...other.b.skins.uniforms.skinRows.value.image.data!.slice(0, 768)]).toEqual([...b.skins.uniforms.skinRows.value.image.data!.slice(0, 768)]);
-});
-
-// ---------------------------------------------------------------- the rows
-function tools(state: Studio, target?: Host) {
-  const rows = new Map<string, UiAction>(), changes: Studio[] = [];
-  const blockout = { state, tool: "select", pick: { index: 0, light: false }, get selectedBlock() { return this.state.blocks[0]; }, wallTarget: target && { index: 0, wall: target, cut: -1 } };
-  const f = { blockout, panel: "build", inXR: false, wrist: { open() {} } } as unknown as Forge, said: string[] = [];
-  const change = async (edit: (s: Studio) => void) => {
-    try { const s = structuredClone(blockout.state); edit(s); const next = layout(s); changes.push(blockout.state); blockout.state = next; } catch (e) { said.push((e as Error).message); }
-  };
-  const add = (a: UiAction) => void rows.set(a.id, a);
-  skinTools(f, { add, change, environment: appearance(f, add, change, () => {}), wall: () => target ?? "+Z", gone: () => !!blockout.state.blocks[0]!.gone?.includes(target ?? "+Z"), hidden: () => false, refresh() {} });
-  const row = (id: string) => rows.get("fg-skin-" + id)!, label = (id: string) => { const l = row(id).label; return typeof l === "function" ? l() : l; };
-  return { blockout, changes, said, row, label, rows, shown: () => [...rows.values()].filter((r) => !r.hidden?.()).map((r) => r.id) };
-}
-it("offers nothing while the switch is off", () => {
-  expect(wallMaterials.open).toBe(false);
-  expect(tools(build(room())).shown()).toEqual([]);
-});
-
-it("covers the chosen wall, places the pattern, lines it up and takes it off, one Undo each", async () => {
-  wallMaterials.open = true;
-  try {
-    const t = tools(build(room({ tint: 0x112233 }), room({ x: 7000 })), "+X"), own = () => t.blockout.state.blocks[0]!.skins;
-    expect(t.label("on")).toBe("Material on · wall +X");
-    expect(t.shown()).not.toContain("fg-skin-reset");
-    await t.row("use-cobble").act();
-    expect(own()).toEqual([skin("+X", "out", { finish: "cobble" }), skin("+X", "in", { finish: "cobble" })]);
-    t.row("side").act();
-    expect(t.label("side")).toBe("Side · Outside");
-    const slide = async (id: string, value: number) => { const s = t.row(id).slider!; await t.row(id).act(String(s.value() + value)); };
-    await slide("x", 250); await slide("y", -100); await slide("turn", 45); await slide("scale", 100);
-    expect(own()![0]).toEqual(skin("+X", "out", { finish: "cobble", x: 250, y: -100, turn: 45, scale: 200 }));
-    expect(own()![1]).toEqual(skin("+X", "in", { finish: "cobble" }));
-    await t.row("pattern").act();
-    expect(own()![0]!.cladding).toBe("boards");
-    expect(t.changes).toHaveLength(6);
-    // Undo is the state before, untouched.
-    expect(t.changes[1]!.blocks[0]!.skins).toHaveLength(2);
-    expect(t.changes[0]!.blocks[0]!.skins).toBeUndefined();
-    expect(materialUsers(t.blockout.state, "cobble")).toBe("Used by 2 single wall faces. Changes apply to all of them.");
-    await t.row("reset").act();
-    expect(own()).toEqual([skin("+X", "in", { finish: "cobble" })]);
-    await t.row("line").act();
-    expect(t.said.at(-1)).toContain("beside it");
-    // The next wall takes material and placing of the one that has them, in one press.
-    const next = tools(build(room({ skins: [skin("+Z", "out", { ...placed, cladding: "stone" })] })), "+X");
-    await next.row("line").act();
-    const made = skinOf(next.blockout.state.blocks[0]!, "+X", "out")!;
-    expect(made).toMatchObject({ finish: "rock", cladding: "stone", turn: 30, scale: 150 });
-    close(shows(next.blockout.state.blocks[0]!, "+X", "out", [7000, 2000, 7000]), shows(next.blockout.state.blocks[0]!, "+Z", "out", [7000, 2000, 7000]), 9);
-    expect(next.changes).toHaveLength(1);
-    // Moved first, a wall keeps what the room shows on it.
-    const plain = tools(build(room({ tint: 0x112233, profile: "timber" }))), z = plain.row("x").slider!;
-    await plain.row("x").act(String(z.value() + 100));
-    expect(skinOf(plain.blockout.state.blocks[0]!, "+Z", "in")).toEqual({ on: "+Z", side: "in", finish: "gray", cladding: "boards", tint: 0x112233, x: 100 });
-  } finally { wallMaterials.open = false; }
 });
 
 it("knows what a face shows before it has a material of its own", () => {

@@ -6,8 +6,9 @@ import {prepareCover,prepareShore,packPlants,type WorkerCover} from "./region-co
 import type {Recipe} from "./voxel/recipe.js";
 import type {ShoreGround} from "./voxel/shore-ground.js";
 import {tilePlan,type Focus} from "./voxel/residency.js";
+import {cutBeds} from "./beds-ahead.js";
 import {handed,land,wayAgain,type Body,type LandAsk} from "./landing-job.js";
-type Job = {land:LandAsk;n:number} | {way:Body;n:number} | {terrain:Recipe;focus:Focus} | {cover:Recipe;packPlants?:boolean;shore?:boolean} | {shoreGround:ShoreGround|undefined} | {spatial:true; parts:Pin[]; bodies:Uint8Array[]} | {seed:number; parts:Pin[]; bodies:Uint8Array[]} | { doc: Document; tiled?:boolean; previous?:PackedPage[] } | { release: Release; bodies: Uint8Array[] };
+type Job = {beds:Recipe} | {land:LandAsk;n:number} | {way:Body;n:number} | {terrain:Recipe;focus:Focus} | {cover:Recipe;packPlants?:boolean;shore?:boolean} | {shoreGround:ShoreGround|undefined} | {spatial:true; parts:Pin[]; bodies:Uint8Array[]} | {seed:number; parts:Pin[]; bodies:Uint8Array[]} | { doc: Document; tiled?:boolean; previous?:PackedPage[] } | { release: Release; bodies: Uint8Array[] };
 // The ground of the shore is read by other workers and comes once they have it.
 let arrived!:(ground?:ShoreGround)=>void;
 const ground=new Promise<ShoreGround|undefined>(done=>(arrived=done));
@@ -21,6 +22,7 @@ self.onmessage = async ({ data }: MessageEvent<Job>) => {
       return;
     }
     if("way" in data)return self.postMessage({n:data.n,value:wayAgain(data.way)});
+    if("beds" in data)return self.postMessage({value:cutBeds(data.beds)});
     if("terrain" in data){
       self.postMessage({value:tilePlan(data.terrain,[data.focus])});
       return;

@@ -28,7 +28,7 @@ try {
   const ev = (f, a) => page.evaluate(f, a);
   const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(150)) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
 
-  await page.goto(WORLD + "/");
+  await page.goto(WORLD + "/?tests=all");
   check("Forge is ready", await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 90000));
   await ev(() => window.__xr.position.set(0, 1.6, 0));
   await ev(() => window.__nswpTest.controls.run("vr"));

@@ -1,3 +1,4 @@
+import { wetGLSL, wetLampsGLSL, type RainFilm } from "./rain-film.js";
 import * as T from "three";
 
 // All directions here are in recipe space. The same coefficients light the
@@ -40,6 +41,7 @@ vec3 forgeSkyAir(vec3 sky,vec3 d){
 
 const vertex = `
 uniform mat4 airFromWorld,airHeights;
+uniform vec4 rainPatch;
 uniform vec4 airLayer;
 uniform vec2 airCentre;
 uniform vec4 airBed;
@@ -53,7 +55,7 @@ float forgeMist(vec3 p){
   return 1.-smoothstep(.15,3.8,p.y-floorY+.26*sin(.15*p.x+.087*p.z+airBed.w));
 }
 void forgePath(vec3 worldDelta){
-  if(airLayer.x<=0.){vForgePath=vec4(0.);return;}
+  if(airLayer.x<=0. && rainPatch.w<.5){vForgePath=vec4(0.);return;}
   vec3 ray=mat3(airFromWorld)*worldDelta;
   float mist=0.;
   if(airBed.x>0.)mist=forgeMist(airEye)+2.*forgeMist(airEye+.5*ray)+forgeMist(airEye+ray);
@@ -100,7 +102,7 @@ export class OneAir {
   readonly mean=new T.Color();
   private installed=new WeakSet<T.Material>();
   private watched=new WeakSet<T.Object3D>();
-  constructor(private model:T.Group,dome:T.ShaderMaterial){
+  constructor(private model:T.Group,dome:T.ShaderMaterial,private rain:RainFilm){
     Object.assign(dome.uniforms,this.uniforms);
     dome.fragmentShader=horizonGLSL+dome.fragmentShader.replace("gl_FragColor=vec4(c,1.);",
       "gl_FragColor=vec4(forgeSkyAir(c,d),1.);");
@@ -122,28 +124,29 @@ export class OneAir {
       // without adding another mesh. Inspect only what actually draws.
       o.onBeforeRender=function(r,s,c,g,m,group){
         before.call(this,r,s,c,g,m,group);
-        if(air.enabled && !air.installed.has(m))air.receive(m,this.name);
+        if((air.enabled || air.rain.enabled) && !air.installed.has(m))air.receive(m,this.name);
       };
     }
     o.addEventListener("childadded",({child})=>this.watch(child));
     for(const child of o.children)this.watch(child);
   }
   get enabled(){return this.uniforms.airLayer.value.x>0;}
-  before(){if(this.enabled)this.uniforms.airFromWorld.value.copy(this.model.matrixWorld).invert();}
+  before(){if(this.enabled || this.rain.enabled)this.uniforms.airFromWorld.value.copy(this.model.matrixWorld).invert();}
   private receive(m:T.Material,name:string){
     this.installed.add(m);
     const custom=m instanceof T.ShaderMaterial;
-    if(custom && !["forge-water","forge-ocean","forge-sea","forge-ribbons","forge-spray","forge-weather"].includes(name))return;
+    if(custom && m.name==="forge-glazing")name=m.name;
+    if(custom && !["forge-glazing","forge-water","forge-ocean","forge-sea","forge-ribbons","forge-spray","forge-weather"].includes(name))return;
     if(!custom && !("fog" in m && m.fog))return;
     const prepare=m.onBeforeCompile, key=m.customProgramCacheKey;
     m.customProgramCacheKey=()=>(key===T.Material.prototype.customProgramCacheKey?prepare.toString():key.call(m))+"/one-air";
     m.onBeforeCompile=(shader,renderer)=>{
       prepare.call(m,shader,renderer);
-      this.bind(shader,custom?name:"");
+      this.bind(shader,custom?name:"",m.customProgramCacheKey().startsWith("weather-natural-"));
     };
     m.needsUpdate=true;
   }
-  bind(s:T.WebGLProgramParametersWithUniforms,name=""){
+  bind(s:T.WebGLProgramParametersWithUniforms,name="",soil=false){
     let v=s.vertexShader,f=s.fragmentShader;
     if(f.includes("vec3 forgeSurfaceAir(")||!f.includes(tone))return;
     if(!name){
@@ -151,6 +154,8 @@ export class OneAir {
       v=v.replace(project,project+"\n forgePath(mvPosition.xyz*mat3(viewMatrix));");
       // Keep the original distance haze exactly when the weather clears.
       f=f.replace(fog,"if(airLayer.x<=0.){\n"+fog+"\n}");
+    }else if(name==="forge-glazing"){
+      v=v.replace("vEye=-pos.xyz;", "vEye=-pos.xyz; forgePath(pos.xyz*mat3(viewMatrix));");
     }else if(name==="forge-weather"){
       v=v.replace("gl_Position=projectionMatrix*view;", "forgePath(view.xyz*mat3(viewMatrix)); gl_Position=projectionMatrix*view;");
     }else if(name==="forge-ribbons"){
@@ -165,7 +170,19 @@ export class OneAir {
     if(!v.includes("forgePath("))return;
     Object.assign(s.uniforms,this.uniforms);
     s.vertexShader=vertex+v;
-    s.fragmentShader=surfaceGLSL+f.replace(tone,"gl_FragColor.rgb=forgeSurfaceAir(gl_FragColor.rgb);\n"+tone);
+    // Apply the wet finish in linear light, before the shared horizon and tone mapping.
+    // Water, sky and particles keep their own shaders.
+    let finish="";
+    const receiver=!name || name==="forge-glazing";
+    if(receiver){
+      Object.assign(s.uniforms,this.rain.uniforms);
+      const rough=name==="forge-glazing" ? "optics.z" : f.includes("vec4 finishLight") ? "(finishLight.w>.5?finishLight.x:.65)" :
+        f.includes("#include <roughnessmap_fragment>") ? "roughnessFactor" : ".65";
+      const pane=name==="forge-glazing" ? "pattern.x>=0." : "false";
+      finish="gl_FragColor.rgb=wetSurface(gl_FragColor.rgb,vForgePath.xyz,"+rough+","+(soil?"1.":"0.")+","+pane+");\n";
+    }else s.uniforms.rainPatch=this.rain.uniforms.rainPatch;
+    s.fragmentShader=surfaceGLSL+(receiver?wetGLSL:"")+f.replace(tone,finish+"gl_FragColor.rgb=forgeSurfaceAir(gl_FragColor.rgb);\n"+tone)+
+      (receiver?wetLampsGLSL(!name && f.includes("#include <lights_pars_begin>")):"");
   }
   update(s:Sky,eye:T.Vector3,extent:number,density:number,air?:AirConditions){
     const u=this.uniforms, line=air?.stormLine.value;

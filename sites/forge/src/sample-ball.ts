@@ -1,3 +1,4 @@
+import { surfaceTile } from "./finishes.js";
 import type { MaterialAtlas } from "./material-atlas.js";
 import { side as n } from "./material-bake.js";
 import { weatherTile } from "./weathering.js";
@@ -9,9 +10,9 @@ export function sampleBall(side = 104, atlas?: MaterialAtlas, notify?: () => voi
     radius = (side * 48) / 104;
   let key = "",
     canvas: HTMLCanvasElement;
-  return (color: number, f: FinishLayer, tile: string | undefined, right: boolean, water: boolean) => {
+  return (color: number, f: FinishLayer, tile: string | undefined, right: boolean, water: boolean, flat?: "plain" | "boards" | "stone" | "panels") => {
     const stack = notify && f.layers?.some((l) => !l.off && l.opacity) ? atlas?.sample(f, notify) : undefined;
-    const id = JSON.stringify([color, f, tile, right, water, !!stack]);
+    const id = JSON.stringify([color, f, tile, right, water, !!stack, flat]);
     if (key === id) return canvas;
     canvas = document.createElement("canvas");
     canvas.width = canvas.height = side;
@@ -91,14 +92,19 @@ export function sampleBall(side = 104, atlas?: MaterialAtlas, notify?: () => voi
       reflect = (f.reflect ?? (water ? 36 : 0)) / 100;
     const scale = 65 / Math.max(0.15, (f.scale ?? 100) / 100),
       lx = right ? 0.55 : -0.55;
+    // A square cut from the same two metres of cladding as the building shader.
+    const relief = flat && flat !== "plain" ? surfaceTile().image : undefined;
+    const channel = flat === "boards" ? 0 : flat === "stone" ? 1 : 2;
     for (let j = 0; j < side; j++)
       for (let i = 0; i < side; i++) {
-        const x = (i - mid) / radius,
-          y = (mid - j) / radius;
+        const x = flat ? 0 : (i - mid) / radius,
+          y = flat ? 0 : (mid - j) / radius;
         if (x * x + y * y >= 1) continue;
         const z = Math.sqrt(1 - x * x - y * y),
-          u = Math.atan2(x, z) * scale,
-          v = Math.asin(y) * scale;
+          u = flat ? i * scale / side : Math.atan2(x, z) * scale,
+          v = flat ? (side - j - 1) * scale / side : Math.asin(y) * scale;
+        const shade = relief ? Math.sqrt(relief.data![4 * (Math.floor(i * relief.width / side) +
+          Math.floor((side - j - 1) * relief.height / side) * relief.width) + channel] * 1.16 / 255) : 1;
         const idx = index(u, v),
           response = idx + 4 * n * n;
         const amount = stack ? stack[idx + 3] / 255 : 0;
@@ -123,7 +129,7 @@ export function sampleBall(side = 104, atlas?: MaterialAtlas, notify?: () => voi
           const pigment = stack
             ? Math.pow(stack[idx + c] / 255 + (1 - amount) * (Math.max(0, underlying) / 255) ** 2.2, 1 / 2.2) * 255
             : underlying;
-          const albedo = pigment * (0.45 + 0.72 * light);
+          const albedo = pigment * shade * (0.45 + 0.72 * light);
           const edge = reflection * (0.18 + 0.76 * (1 - z) ** 2);
           pic.data[k + c] = albedo * (1 - edge) + tint * edge + gloss * 255;
         }

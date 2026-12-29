@@ -1,8 +1,11 @@
 // Part-local coordinates. One thousand units span the original part on each axis.
 // Only the short, checked edit sequence is stored. No buffers, code or external URLs.
+import { readFurniture as furniture, playback } from "./studio-limits.js";
+const { maxFaces, maxPoints, maxSide } = playback;
 export type Point = [number, number, number];
 export type Mode = "Face" | "Edge" | "Vertex";
 export type Op =
+  | ["Chamfer", number, number, number, number]
   | ["Mesh", number, ...number[]]
   | [Mode, number, number, number, number]
   | ["Move", number, number, number, ...number[]]
@@ -34,8 +37,8 @@ export function elements(c: Cage, mode: Mode) {
   return [...pairs.values()];
 }
 export function validateCage(c: Cage) {
-  if (!c.faces.length || c.faces.length > 96 || c.points.length > 128)
-    throw Error("Use 1–96 faces and up to 128 vertices per part.");
+  if (!c.faces.length || c.faces.length > maxFaces || c.points.length > maxPoints)
+    throw Error("Use 1–" + maxFaces + " faces and up to " + maxPoints + " vertices per part.");
   const positions = new Set<string>();
   for (const p of c.points) {
     if (p.some((v) => !Number.isSafeInteger(v) || Math.abs(v) > 2000) || positions.has(p.join())) bad();
@@ -215,7 +218,7 @@ function apply(c: Cage, op: Op) {
   if (!["Extrude", "Inset", "Bevel"].includes(kind) || op.length !== 6) return bad();
   const [, , amount, w, h, d] = op;
   const size = [w, h, d];
-  if (amount < 1 || amount > 100 || size.some((v) => v < 1 || v > 600)) bad();
+  if (amount < 1 || amount > 100 || size.some((v) => v < 1 || v > maxSide)) bad();
   const mm = (id: number) => c.points[id].map((x, k) => (x * size[k]) / 1000) as Point;
   const local = (p: number[]) => round(p.map((x, k) => (x * 1000) / size[k]));
   const pts = face.map(mm);
@@ -253,7 +256,7 @@ function apply(c: Cage, op: Op) {
     c.faces.push([a, face[j], cap[j], cap[i]]);
   });
 }
-export function cage(shape: string, ops: Op[] = []): Cage {
+export function cage(shape: string, ops: Op[] = [], version?: { needs35: boolean; dense?: boolean }): Cage {
   if ((shape !== "Box" && shape !== "Plane") || !Array.isArray(ops) || ops.length > maxSteps) bad();
   const square = (z: number): Point[] => [
     [-500, -500, z],
@@ -277,15 +280,52 @@ export function cage(shape: string, ops: Op[] = []): Cage {
         }
       : { points: square(0), faces: [[0, 1, 2, 3]] };
   for (const [i,op] of ops.entries()) {
-    if(Array.isArray(op)&&op[0]==="Mesh"){
+    if (Array.isArray(op) && op[0] === "Chamfer") {
+      if (!furniture || i || shape !== "Box" || op.length !== 5) bad();
+      chamfer(c, op);
+    } else if(Array.isArray(op)&&op[0]==="Mesh"){
       const n=op[1], first=2+3*n;
-      if(i!==0||shape!=="Box"||!Number.isInteger(n)||n<4||n>128||
-        op.length<=first||(op.length-first)%4||op.length-first>384||
+      if(i!==0||shape!=="Box"||!Number.isInteger(n)||n<4||n>maxPoints||
+        op.length<=first||(op.length-first)%4||op.length-first>4*maxFaces||
         op.slice(first).some(v=>!Number.isInteger(v)||Number(v)<0||Number(v)>=n)) bad();
       c.points=Array.from({length:n},(_,j)=>op.slice(2+j*3,5+j*3) as Point);
       c.faces=Array.from({length:(op.length-first)/4},(_,j)=>op.slice(first+4*j,first+4*j+4) as number[]);
     }else apply(c, op);
     validateCage(c);
+    // An older reader must replay every step, including cuts later undone by merges.
+    if (version && (c.points.length > 128 || c.faces.length > 96)) version.dense = true;
+    if (version && (c.points.length > 128 || c.faces.length > 96 || op[0] === "Chamfer" ||
+        ((op[0] === "Extrude" || op[0] === "Inset" || op[0] === "Bevel") &&
+          Math.max(op[3], op[4], op[5]) > 600))) version.needs35 = true;
   }
   return c;
+}
+
+// Cut all twelve edges at once. Three new points per original corner,
+// one on each incident face. Pair opposite half-edges to close the strips.
+function chamfer(c: Cage, [, mm, w, h, d]: Extract<Op, ["Chamfer", ...number[]]>) {
+  const size = [w, h, d];
+  if (!Number.isInteger(mm) || mm < 1 || mm > 100 ||
+      size.some(n => !Number.isInteger(n) || n > maxSide || n <= 2 * mm))
+    throw Error("Set Distance below half the shortest side.");
+  const inset = size.map(n => Math.max(1, Math.round(1000 * mm / n)));
+  const corners = c.points;
+  c.points = corners.flatMap(p => size.map((_, axis) =>
+    p.map((v, k) => k === axis ? v : v - Math.sign(v) * inset[k]) as Point));
+  const strips = new Map<number, number[]>();
+  const faces = c.faces.map((face, index) => {
+    const axis = index >> 1;
+    const cap = face.map(i => 3 * i + axis);
+    face.forEach((a, i) => {
+      const j = (i + 1) % 4, k = key(a, face[j]);
+      if (!strips.has(k)) strips.set(k, []);
+      strips.get(k)!.push(cap[j], cap[i]);
+    });
+    return cap;
+  });
+  corners.forEach(([x, y, z], i) => {
+    const a = i * 3;
+    faces.push(x * y * z > 0 ? [a, a + 1, a + 2] : [a, a + 2, a + 1]);
+  });
+  c.faces = [...faces, ...strips.values()];
 }
