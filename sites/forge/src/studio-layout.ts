@@ -123,6 +123,11 @@ export function layout(items: readonly UiItemView[], d: Draft, size: string): La
         return !elsewhere.test(k);
       });
       if (!inside.length) return [];
+      if (key === "finish") {
+        // For how many parts stands in the title. The list under it needs no second one.
+        const list = now.get(id("pick-finish"));
+        return [{ key, title: list?.label ?? title, items: inside.map(i => i === list ? { ...i, label: title } : i) }];
+      }
       return [{ key, title: key === "tool" ? now.get(id("mesh-tool"))!.label.split(" · ")[0] : title, items: inside, ...(key === "tool" ? { open: true } : {}) }];
     }),
   };

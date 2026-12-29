@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { UiAction, UiItemView } from "nswp-sdk/ui";
 import { paintedControls } from "../src/studio-painted-controls.js";
 import { studioPanel } from "../src/studio-panel.js";
+import { studioChoice } from "../src/studio-controls.js";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -119,4 +120,32 @@ it.each([false,true])("accepts Tab from Move by to Scale by only for the same pi
   scale.oninput!(new Event("input") as InputEvent);
   scale.onkeydown!({key:"Enter",preventDefault(){}} as KeyboardEvent);
   expect(reshape.mock.calls).toEqual(changed ? [["y",-12,1]] : [["y",-12,1],["y",0,1.2]]);
+});
+
+/** A list as the browser has it, as far as the panel goes. */
+function list(read: () => number, put: (n: number) => void) {
+  const made: { options: { text: string; value: string; disabled?: boolean }[]; selectedIndex: number; value: string; onchange(): void }[] = [];
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("Option", function (this: object, text: string, value: string) { Object.assign(this, { text, value }); });
+  vi.stubGlobal("document", { activeElement: undefined, createElement(tag: string) {
+    const el: any = { dataset: {}, options: [], selectedIndex: 0, setAttribute() {}, append() {}, blur() { if (document.activeElement === el) (document as any).activeElement = undefined; },
+      add(o: object) { el.options.push(o); }, prepend(o: object) { el.options.unshift(o); }, get value() { return el.options[el.selectedIndex].value; } };
+    if (tag === "select") made.push(el);
+    return el;
+  } });
+  const row = studioChoice({ id: "fg-studio-pick-finish", label: "Finish" }, ["Brass", "Iron"], read, put);
+  const panel = studioPanel({ append() {} } as unknown as HTMLElement, (_, v) => { void row.act(v); }, () => {});
+  return () => { panel.draw(row as unknown as UiItemView, () => true); return made.at(-1)!; };
+}
+
+it("says Mixed in a list whose parts differ, and any finish can be chosen from there", () => {
+  let now = -1;
+  const draw = list(() => now, n => { now = n; }), mixed = draw();
+  expect(mixed.options.map(o => o.text)).toEqual(["Mixed", "Brass", "Iron"]);
+  expect([mixed.selectedIndex, mixed.options[0].disabled]).toEqual([0, true]);
+  mixed.selectedIndex = 1;
+  mixed.onchange();
+  expect(now).toBe(0);
+  const one = draw();
+  expect([one.options.map(o => o.text), one.selectedIndex]).toEqual([["Brass", "Iron"], 0]);
 });

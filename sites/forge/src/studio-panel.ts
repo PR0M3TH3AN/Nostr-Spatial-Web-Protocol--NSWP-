@@ -1,5 +1,5 @@
 import type { UiItemView } from "nswp-sdk/ui";
-import { numberGesture, scrubNumber, studioSlider } from "./studio-controls.js";
+import { MIXED, numberGesture, scrubNumber, studioSlider } from "./studio-controls.js";
 
 // Keep the selection above long tool lists, also on a narrow sheet. The
 // anchor uses the outline colour on the stand; cyan is the mesh highlight.
@@ -157,7 +157,13 @@ function choice(row: UiItemView, choices: readonly string[], segments: boolean, 
     select.dataset.id = row.id;
     select.setAttribute("aria-label", row.label);
     choices.forEach((text,i) => select.add(new Option(text, String(i))));
-    select.selectedIndex = selected;
+    if (!choices[selected]) {
+      // The parts differ: the list says so, and any finish can be chosen.
+      const mixed = new Option(MIXED, "");
+      mixed.disabled = mixed.hidden = true;
+      select.prepend(mixed);
+    }
+    select.selectedIndex = Math.max(0, selected);
     select.onchange = () => run(row.id, select.value);
     box.append(select);
   }

@@ -11,7 +11,7 @@ const reach = furniture ? 2000 : 400;
 const original = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
 export const building = ["Oak", "Walnut", "Plaster", "Steel", "Concrete", "Rust", "Cloth", "Brick", "Painted steel"] as const;
 const special = ["Old brass", "Glass", "Embers", "Linen"] as const;
-type Finish = (typeof original)[number] | (typeof building)[number] | (typeof special)[number];
+export type Finish = (typeof original)[number] | (typeof building)[number] | (typeof special)[number];
 export const finishes: readonly Finish[] = furniture ? [...original, ...building, ...special] : original;
 export const dimensions = {
   x: [-reach, reach],
@@ -190,6 +190,18 @@ export class Draft {
   readonly selection = new Selection();
   get members() {
     return this.selection.members(this.model, this.part);
+  }
+  /** The finish of everything chosen; "" where the parts differ. */
+  get finish() {
+    const { finish } = this.part;
+    return this.members.every((p) => p.finish === finish) ? finish : "";
+  }
+  /** Gives everything chosen this finish, as one step. What is chosen stays. */
+  coat(finish: Finish) {
+    const ids = new Set(this.members.map((p) => p.id));
+    this.change((m) => {
+      for (const p of m.parts) if (ids.has(p.id)) p.finish = finish;
+    });
   }
   transform(pose: Pose) {
     const edits = this.selection.transform(this.model, this.part, pose);

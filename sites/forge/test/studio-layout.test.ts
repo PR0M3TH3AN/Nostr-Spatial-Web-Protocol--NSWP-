@@ -3,7 +3,8 @@ import type { UiAction, UiItemView } from "nswp-sdk/ui";
 import * as T from "three";
 import { IN_BROWSER, NOT_KEPT, REPLACE_KEPT, Workbench } from "../src/studio-bench.js";
 import { layout } from "../src/studio-layout.js";
-import { draftKey as DRAFT } from "../src/studio-model.js";
+import { draftKey as DRAFT, finishes } from "../src/studio-model.js";
+import { also, choose, gather, rows } from "../src/studio-tree.js";
 import { studioIcons } from "../src/studio-icons.js";
 import { studioKey } from "../src/studio-keys.js";
 
@@ -52,6 +53,47 @@ it("shows mesh tools in the face, edge and point modes and says what a waiting t
   run("mesh-Object");
   run("new-Sphere");
   expect(look().modes.map(m => m.off)).toEqual([false, true, true, true]);
+});
+
+it("gives a finish to everything chosen, in one step, and says for how many", () => {
+  const { look, run, d, items } = fixture();
+  run("new");
+  run("new-Box"); run("new-Sphere"); run("new-Cone"); run("new-Ring");
+  const [a, b, c, e] = d.model.parts.slice(-4).map(p => p.id), all = () => d.model.parts.map(p => p.finish);
+  const row = (label: string | number) => rows(d.model, d.name).find(r => r.label === label || r.kind === "part" && r.members[0] === label)!;
+  const fold = () => look().folds.find(f => f.key === "finish")!, list = () => items().find(i => i.id === "fg-studio-pick-finish")!;
+  const of = (name: string) => String(finishes.indexOf(name as never));
+  const steps = d.past.length;
+  // Two parts picked one after the other.
+  choose(d, row(a)); also(d, row(b));
+  expect(fold().title).toBe("Finish of 2 parts");
+  run("pick-finish", of("Iron"));
+  expect([a, b, c].map(i => d.model.parts.find(p => p.id === i)!.finish)).toEqual(["Iron", "Iron", "Brass"]);
+  expect(d.members.map(p => p.id)).toEqual([a, b]);
+  expect(d.past).toHaveLength(steps + 1);
+  // A group.
+  gather(d, [b, c]);
+  expect(list().slider!.text!()).toBe("Mixed");
+  run("pick-finish", of("Porcelain"));
+  expect(d.members.map(p => [p.id, p.finish])).toEqual([[b, "Porcelain"], [c, "Porcelain"]]);
+  // The whole model, and also the finish that the last picked part has already.
+  choose(d, row(e)); choose(d, rows(d.model, d.name)[0]);
+  expect(fold().title).toBe("Finish of " + d.model.parts.length + " parts");
+  const before = all(), own = d.part.finish;
+  expect(new Set(before).size).toBeGreaterThan(1);
+  run("pick-finish", of(own));
+  expect(new Set(all())).toEqual(new Set([own]));
+  expect(d.selection.depth).toBe(0);
+  d.history();
+  expect(all()).toEqual(before);
+  // The button for the next one and the enamel do the same.
+  run("finish");
+  expect(new Set(all()).size).toBe(1);
+  run("surface-settings");
+  run("surface-coat");
+  expect(new Set(all())).toEqual(new Set(["Enamel"]));
+  choose(d, row(a));
+  expect(fold().title).toBe("Finish");
 });
 
 it("draws each tool with an icon of its own", () => {

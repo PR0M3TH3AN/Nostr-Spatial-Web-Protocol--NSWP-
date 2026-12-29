@@ -1,5 +1,5 @@
 import { zoomed, type Steer } from "./view-steer.js";
-import { studioChoice, studioNumber } from "./studio-controls.js";
+import { finishTitle, MIXED, studioChoice, studioNumber } from "./studio-controls.js";
 import { StudioWrist } from "./studio-wrist.js";
 import { repeatEnabled, RepeatTool } from "./studio-repeat.js";
 import { sliderStep } from "./slider-steps.js";
@@ -20,7 +20,7 @@ import { removeLastCopy } from "./fx-tools.js";
 import { Parts } from "./studio-mesh.js";
 import { operations } from "./studio-solid.js";
 import { StudioSurface } from "./studio-surface.js";
-import { decodeDraft, Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
+import { decodeDraft, Draft, draftKey, dimensions, finishes, forms, limit, type Finish } from "./studio-model.js";
 import { also, blank, duplicate, erase, gather, NEW_MODEL, rename, rows } from "./studio-tree.js";
 import { modelFileName, modelEnding, readModel, writeModel } from "./studio-file.js";
 import { replaceModel } from "./studio-place.js";
@@ -796,17 +796,14 @@ export class Workbench {
         selection.depth=9;
         d.index = (d.index + direction + d.model.parts.length) % d.model.parts.length;
       }, wrist); // In a headset one points at a part.
-    const finish = (i: number) => d.change((_, p) => {
-      selection.depth = 9;
-      p.finish = finishes[i];
-    });
-    button("finish", () => "Finish · " + d.part.finish,
-      () => finish((finishes.indexOf(d.part.finish) + 1) % finishes.length), wrist);
+    const finish = (i: number) => d.coat(finishes[i]);
+    button("finish", () => "Finish · " + (d.finish || MIXED),
+      () => finish((finishes.indexOf(d.finish as Finish) + 1) % finishes.length), wrist);
     // In a headset all of them at once, on a page of their own (wrist.ts). It stays open: one looks at the part and tries the next.
     for (const [i, name] of finishes.entries()) add({ id: "fg-studio-finish-" + i, label: name, hidden: () => !wrist(),
-      on: () => d.part.finish === name, act: () => { finish(i); this.update(); } });
-    add(studioChoice({id:"fg-studio-pick-finish", label:"Finish", hidden:wrist},
-      finishes, () => finishes.indexOf(d.part.finish), i => { finish(i); this.update(); }));
+      on: () => d.finish === name, act: () => { finish(i); this.update(); } });
+    add(studioChoice({id:"fg-studio-pick-finish", label:()=>finishTitle(d.members.length), hidden:wrist},
+      finishes, () => finishes.indexOf(d.finish as Finish), i => { finish(i); this.update(); }));
     add(studioChoice({id:"fg-studio-pick-shape", label:"Shape", hidden:wrist},
       forms, () => this.shape, i => { this.shape = i; c.add(); }));
     add({

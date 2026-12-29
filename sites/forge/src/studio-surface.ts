@@ -109,14 +109,9 @@ export class StudioSurface {
     const hide = () => !showing || layers.visible();
     row({
       id: "coat",
-      label: () => "Coat part #" + d.part.id + " in enamel",
-      hidden: () => hide() || d.part.finish === "Enamel",
-      act: () =>
-        commit(() =>
-          d.change((_, p) => {
-            p.finish = "Enamel";
-          }),
-        ),
+      label: () => "Coat " + (d.members.length > 1 ? d.members.length + " parts" : "part #" + d.part.id) + " in enamel",
+      hidden: () => hide() || d.finish === "Enamel",
+      act: () => commit(() => d.coat("Enamel")),
     });
     row({
       id: "reset",
