@@ -80,16 +80,19 @@ Quest 3S while on. A computer can only give the share of a picture's time, measu
 Measured on a laptop with other work on it, 2026-12-29. **Nothing here was measured on a Quest 3S**, so whether the 1.5 ms
 are kept isn't known. The share a picture gets dearer is the only thing to carry over, and only roughly.
 
-| Graphics time of one frozen picture | off | on | more |
-|---|---|---|---|
-| Guard room, computer (trial) | 4.9 ms | 6.2 ms | 26% |
-| Guard room, simulated headset (trial) | 5.6 ms | 6.9 ms | 23% |
-| Cabin by day | 5.8 ms | 6.9 ms | 20% |
-| Woodland at night | 3.5 ms | 6.3 ms | 79% |
-| Four characters on open ground at night | 1.4 ms | 2.8 ms | 106% |
+| Graphics time the lit lamp adds to one frozen picture | computer, before | computer, now | headset, before | headset, now |
+|---|---|---|---|---|
+| Guard room | 2.1 ms | 1.9 ms | 1.7 ms | 1.8 ms |
+| Cabin at night | 1.3 ms | 1.7 ms | 1.1 ms | 1.2 ms |
+| Woodland at night | 4.6 ms | 3.7 ms | 4.2 ms | 2.4 ms |
+| Four characters on open ground at night | 1.4 ms | 1.1 ms | 0.9 ms | 0.7 ms |
 
-From round to round the guard room gave 14 to 36% more. Woodland is the dearest place: the lamp's depths take 103,000
-triangles more there (43,000 in the guard room).
+"Before" threw only the sun's own shadows, from the lens, in a cone of 45 degrees. "Now" everything solid throws one, in a cone of 68. The
+headset is a simulated one, on the laptop. The headset's columns are the middle of two rounds each, old, new, new, old; the computer's "now" was taken later the same
+day, after the beam had been made cheaper. More that casts means 21 more draws and 26,000 more triangles in the guard room, and 4 and 18,000 in the woodland.
+
+What was dear at a computer was not the shadows but the beam in clear air, which nobody notices: seven looks into the depth picture for each of the
+leaves that lie one behind the other. That was 5.4 of 7.5 ms in the woodland. Clear air now has three looks and asks for no shadow, fog has five.
 
 - **Off:** 0 numbers of the picture differ, at a computer, by day and in a simulated headset.
 - **First press**, in a browser new to the page: the first lit picture took 143 ms in the simulated headset before each program

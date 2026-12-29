@@ -82,14 +82,17 @@ vec3 fgTorchAir(vec3 o,vec3 way,vec3 color,float reach,bool shaded,float thick,v
     else{if(a*.5*(first+last)+b<=0.)return vec3(0.);from=max(from,first);to=min(to,last);}
   }
   if(to<=from)return vec3(0.);
-  float mid=-dot(o,ray),off=max(.06,length(o+ray*mid)),t0=atan((from-mid)/off),t1=atan((to-mid)/off),part=(t1-t0)/${fine ? "7." : "3."};
+  // In clear air a beam is a breath that no shaft of shade shows in: a wood full of leaves, one behind the other, isn't to pay for that.
+  bool thin=${fine ? "thick<.003" : "false"};
+  int looks=${fine ? "thin?3:5" : "3"};
+  float mid=-dot(o,ray),off=max(.06,length(o+ray*mid)),t0=atan((from-mid)/off),t1=atan((to-mid)/off),part=(t1-t0)/float(looks);
   vec3 side,top,sum=vec3(0.);
   fgTorchAxes(way,side,top);
-  for(int i=0;i<${fine ? 7 : 3};i++){
+  for(int i=0;i<looks;i++){
     vec3 p=o+ray*(mid+off*tan(t0+(float(i)+grain)*part));
     float z=dot(p,way),far2=dot(p,p);
     if(z<.03)continue;
-    float seen=shaded?texture(${map},fgTorchPlace(p,way,side,top,z)):1.;
+    float seen=shaded&&!thin?texture(${map},fgTorchPlace(p,way,side,top,z)):1.;
     // The part of 1/d² that the spacing doesn't have, less of it within a hand of the lens: a beam that is brightest there draws the eye away from what it lights.
     // This visitor's own, which on a computer starts beside the eye: seen from about where the lens is held.
     if(shaded)seen*=${fine ? "smoothstep(.45,1.3,z)" : "1."};
