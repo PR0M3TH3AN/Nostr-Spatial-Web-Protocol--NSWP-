@@ -41,6 +41,15 @@ it("stops at the next line when everybody has gone, goes on when somebody is bac
   run(p, 30, far); expect(p.busy(SEVEN)).toBe(true);
   run(p, 40, far); expect(p.busy(SEVEN)).toBe(false);
 });
+it("who speaks looks at whom they speak to, or at the nearest person, and the others look at who speaks", () => {
+  const friend = new Vector3(1, 1.6, 3.5), p = new StoryPlay([pressed], speakers, at, () => [["b", friend]]); p.begin(0);
+  const looks = () => [SEVEN, MARLOW].map((id) => p.looks(id, close));
+  expect([looks(), p.looks(9, close)]).toEqual([[MARLOW, SEVEN], undefined]);
+  while (p.speaking[0]?.index !== 1) p.step(0.02, close);
+  expect(looks()).toEqual([MARLOW, SEVEN]);
+  while (p.speaking[0]?.index !== 2) p.step(0.02, close);
+  expect(looks()).toEqual([MARLOW, friend]);
+});
 it("one hears only the nearest of two scenes", () => {
   const other: Scene = { id: 2, at: 9, when: "press", lines: [{ id: 1, by: 9, text: "Over here." }] }, places = new Map([[9, { x: 8, y: 0, z: 4 }]]);
   const p = new StoryPlay([pressed, other], speakers, (id) => places.get(id) ?? at(id)); p.begin(0); p.begin(1);

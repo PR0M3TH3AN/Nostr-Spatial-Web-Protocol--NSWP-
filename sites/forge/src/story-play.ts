@@ -52,6 +52,22 @@ export class StoryPlay implements Stage {
     for (const i of this.running.keys()) if (this.who[i]!.has(id)) return true;
     return false;
   }
+  /**
+   * Whom it looks at: who speaks looks at whom they speak to, or at the nearest person, and the others look at who speaks. A person's
+   * eyes, or the number of a character.
+   */
+  looks(id: number, eye: Point): Point | number | undefined {
+    for (const [i, r] of this.running) {
+      if (!this.who[i]!.has(id)) continue;
+      const { by, to } = this.scenes[i]!.lines[Math.max(0, r.line)]!;
+      if (by !== id) return by;
+      if (to !== undefined) return to;
+      let best = eye;
+      for (const [, p] of this.others()) if (this.gap(id, p) < this.gap(id, best)) best = p;
+      return best;
+    }
+    return;
+  }
   stood(id: number) { return this.still.get(id) ?? 0; }
   /** What is being said, in every scene. While a scene waits, its last line has been said. */
   get speaking(): Speaking[] {
