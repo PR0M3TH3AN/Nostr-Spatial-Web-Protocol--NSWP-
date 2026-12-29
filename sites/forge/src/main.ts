@@ -31,6 +31,7 @@ import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { shutRows } from "./alone.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
+import { sendKept } from "./outbox.js";
 import { deskTravel, tourAt, travelRows } from "./quest-tour.js";
 import type { QuestScene } from "./quest-stops.js";
 import { openForgePage, opening } from "./opening.js";
@@ -483,6 +484,8 @@ void startWorld({
         updateHud = gameInterface(kit, forge, level, !!stop);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
+        // Results of earlier tests that couldn't go then.
+        void sendKept(() => kit.controls.add());
         if (level || stress) countPublicVisit(kit, level?.slug, stress);
       })
       .catch((err) => {

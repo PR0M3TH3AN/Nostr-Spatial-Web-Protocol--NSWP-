@@ -2702,7 +2702,6 @@ off. **If BitBrowser doesn't open, don't uninstall it.** Use only the Quest's ow
 2. **First the old map, once:** on your wrist open **My Worlds → Performance tests** and press **Speed test**. Look straight ahead and
    touch nothing. It begins by itself. We know this map already, so it shows whether today's run can be compared with earlier ones.
    - It speaks up when it's done. To read the whole result, look at your wrist and open **Forge**.
-   - The first time, it may ask there which Quest you have. Choose it, and the result goes. You are asked once.
    - **Right:** it says that it's done and that the result was sent. **Wrong:** it says that it wasn't. It is kept then, and stands
      beside the tests with **Send again**.
 3. **Now the new one:** on your wrist, **Back to Forge**, then **My Worlds → Performance tests → Trees, land and sea**. You stand on a
