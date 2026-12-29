@@ -47,7 +47,8 @@ it("lays each new shadow on the points of the last, so that no edge shifts when 
 });
 
 it("thins the sun's shadow out before its edge, and leaves a lamp's alone", () => {
-  const chunk = T.ShaderChunk.shadowmap_pars_fragment, point = chunk.slice(chunk.indexOf("float getPointShadow"));
+  const chunk = T.ShaderChunk.shadowmap_pars_fragment, from = chunk.indexOf("float getPointShadow"), end = chunk.indexOf("\n\t}", from), point = chunk.slice(from, end);
+  expect(from).toBeGreaterThan(0); expect(point).toContain("return mix( 1.0, shadow, shadowIntensity );");
   expect(chunk.split("shadowIntensity * thin").length - 1).toBe(3); expect(point).not.toContain("thin");
   expect(() => fadedShadow("void main() {}")).toThrow();
 });

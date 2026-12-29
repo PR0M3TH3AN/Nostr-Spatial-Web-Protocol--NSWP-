@@ -5,7 +5,7 @@ import { FrameBudget } from "../src/frame-budget.js";
 import { sculptReport } from "../src/sculpt-report.js";
 import { settingsTaken, switchedNow, testSettings } from "../src/test-settings.js";
 
-vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "b".repeat(32) }));
+vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "b".repeat(32), deviceForms: () => ({ main: "desk" }) }));
 const written = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("document", { hidden: false });

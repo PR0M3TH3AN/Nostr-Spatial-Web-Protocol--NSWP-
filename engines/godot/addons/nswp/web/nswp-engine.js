@@ -63389,10 +63389,16 @@ ${HELD_LIT_MAIN}`);
     ].filter((lit) => (has.lamp || !lit.lamp) && (has.laser || !lit.laser));
     return round3[(round3.findIndex((lit) => lit.lamp === now.lamp && lit.laser === now.laser) + 1) % round3.length];
   }
+  var LAMP_NEAR = 8;
+  function lampsOn(model2) {
+    return { lamp: !!model2?.getObjectByName(LAMP_PARTS.lamp), laser: !!model2?.getObjectByName(LAMP_PARTS.laser) };
+  }
   function createHeldLamps({ lights = false } = {}) {
     const lamps = [];
     const lasers = [];
     const told = /* @__PURE__ */ new Set();
+    const lying = /* @__PURE__ */ new Set();
+    const where = new Vector3();
     const changed = () => told.forEach((fn) => fn());
     const of = (list, who2) => list.find((one) => one.who === who2);
     const place = (one) => {
@@ -63428,6 +63434,15 @@ ${HELD_LIT_MAIN}`);
     return {
       lamps,
       lasers,
+      ready: true,
+      awaits(model2, there) {
+        if (there && lights && lampsOn(model2).lamp) lying.add(model2);
+        else lying.delete(model2);
+      },
+      nearby(from) {
+        for (const model2 of lying) if (where.setFromMatrixPosition(model2.matrixWorld).distanceTo(from) < LAMP_NEAR) return true;
+        return false;
+      },
       has: (who2) => ({ lamp: !!of(lamps, who2), laser: !!of(lasers, who2) }),
       lit: (who2) => ({ lamp: !!of(lamps, who2)?.on, laser: !!of(lasers, who2)?.on }),
       hold(who2, model2) {
@@ -81124,16 +81139,27 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   // packages/sdk/src/item-controls.ts
   var TAP_MS = PRESS.tapMs;
   var HINT_MS = 3e3;
+  var LAMP_WARMING = "Flashlight warming up\u2026";
+  var WARMING_AGAIN = 4e3;
   function addItemControls(controls2, o) {
     let shown5 = "";
     let menuOpen = false;
     const does = () => o.play()?.does ?? null;
     const touch = () => currentForm() === "touch";
     const hasLamps = () => o.lamps?.has() ?? { lamp: false, laser: false };
+    const warms = () => o.lamps?.ready?.() === false && hasLamps().lamp && o.lamps.lit().lamp;
+    let warming = 0;
+    const sayWarms = () => (controls2.say(LAMP_WARMING), void (warming = Date.now()));
+    const turnOver = (which) => {
+      if (which !== "lamp" || !warms()) o.lamps.set({ [which]: !o.lamps.lit()[which] });
+      if (which === "lamp" && warms()) sayWarms();
+      refresh();
+    };
     const nextLamps = () => {
       const has = hasLamps();
       if (!has.lamp && !has.laser) return false;
       o.lamps.set(nextLit(o.lamps.lit(), has));
+      if (warms()) sayWarms();
       refresh();
       return true;
     };
@@ -81159,6 +81185,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let padSaid = controls2.pad;
     const refresh = () => {
       controls2.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
+      if (warming && !warms()) warming = 0, controls2.signal(`hush:${LAMP_WARMING}`);
+      else if (warming && Date.now() - warming > WARMING_AGAIN) sayWarms();
       const now = does();
       const onTouch = touch();
       thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? { ...now, light: lampWords() } : null, thumbSide(), controls2.theme);
@@ -81199,12 +81227,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         section: "bag",
         icon: which,
         hidden: () => !hasLamps()[which],
-        label: () => `${words2}: ${lamps.lit()[which] ? "on" : "off"}${touch() || o.presenting?.() ? "" : ` (${key})`}`,
+        label: () => `${words2}: ${which === "lamp" && warms() ? "warming up" : lamps.lit()[which] ? "on" : "off"}${touch() || o.presenting?.() ? "" : ` (${key})`}`,
         short: words2
       });
-      const turn2 = (which) => (lamps.set({ [which]: !lamps.lit()[which] }), refresh());
-      controls2.add({ id: "item-lamp", ...row("lamp", "Flashlight", "F"), act: () => turn2("lamp") });
-      controls2.add({ id: "item-laser", ...row("laser", "Laser", "T"), act: () => turn2("laser") });
+      controls2.add({ id: "item-lamp", ...row("lamp", "Flashlight", "F"), act: () => turnOver("lamp") });
+      controls2.add({ id: "item-laser", ...row("laser", "Laser", "T"), act: () => turnOver("laser") });
     }
     controls2.add({
       id: "item-thumbs",
@@ -81258,9 +81285,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (away || typing(e) || menuOpen || repliesUp()) return;
       const which = e.code === LAMP_KEYS.lamp && has.lamp && !repliesShown() ? "lamp" : e.code === LAMP_KEYS.laser && has.laser ? "laser" : null;
       if (!which || !plainAtAnyPace(e)) return;
-      if (!e.repeat) o.lamps.set({ [which]: !o.lamps.lit()[which] });
+      if (!e.repeat) turnOver(which);
       e.stopImmediatePropagation();
-      refresh();
     };
     if (o.lamps && typeof addEventListener === "function") addEventListener("keydown", onLampKey, true);
     o.dom?.addEventListener("mousedown", onDown);
