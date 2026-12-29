@@ -128,7 +128,7 @@ float bedNet(vec2 site,float time,float down,float pixels){
   float area=abs((1.+bend.x)*(1.+bend.y)-bend.z*bend.z);
   return clamp((1./(area+.25)-.7)*.3,0.,1.);
 }
-// `through`: the share of the bed that the water lets through and the mirror leaves.
+// The last one is the share of the bed that the water lets through and the mirror leaves.
 float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,vec2 rings,float foam,float clearWater,float pixels,float through){
   vec3 delta=point-bedEye;
   float range2=dot(delta,delta);
