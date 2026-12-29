@@ -1,3 +1,4 @@
+import { addViewCover } from "nswp-sdk/three";
 import { whole } from "./day-names.js";
 import { MAKE_YOURS, PRESSES, quick, SAVING, type Press, type Said, type Where } from "./standing.js";
 
@@ -147,6 +148,8 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   told.className = "told";
   told.setAttribute("role", "status");
   told.hidden = true;
+  // What is said at the foot of the view meanwhile stands above it.
+  addViewCover(() => [told.getBoundingClientRect()], "card");
   let toldAt = 0, toldFor = "";
   card.append(more, two, presses);
   bar.setAttribute("aria-controls", card.id);

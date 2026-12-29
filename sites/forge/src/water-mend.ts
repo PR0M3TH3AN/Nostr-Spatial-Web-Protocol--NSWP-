@@ -11,7 +11,7 @@ import { flares, overPool, widest } from "./voxel/mouths.js";
 import type { Recipe, Stroke } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
 import { openBanks } from "./new-kinds.js";
-import { endUnseen, meantToReach, reachWater, reopened, standsIn, type Around } from "./water-lay.js";
+import { banked, endUnseen, meantToReach, reachWater, reopened, standsIn, type Around } from "./water-lay.js";
 
 /** How far a channel's own shaping reaches beyond its water, in mm: more than any bank or rim. */
 const beside = 6000;
@@ -86,6 +86,13 @@ function around(r: Recipe, i: number, spots: Mark["points"], far: number): Aroun
     return y === DRY ? -Infinity : y;
   } };
 }
+/** A lake moved to another level, with the banks it needs there: its old ones would be a wall, or a slope into nothing. */
+export function releveled(r: Recipe, i: number, level: number): Mark {
+  const { joins: _joins, bank: _bank, ...m } = structuredClone(r.studio!.marks![i]!);
+  for (const p of m.points) p[2] = level;
+  if (m.kind !== "pond" || !m.natural || !openBanks.open) return m;
+  return banked(m, around(r, i, m.points, m.radius + 26000));
+}
 /** A river that stops just short of lower water runs on into it, and a pond that stands in other water opens to it. */
 function settled(r: Recipe, i: number): Mark {
   const m = r.studio!.marks![i];
@@ -135,11 +142,12 @@ export function canMend(r: Recipe): boolean {
 export function mended(r: Recipe): Recipe | undefined {
   const old = new Set(unjoined(r));
   let marks = r.studio?.marks;
-  for (let i = 0; i < (marks?.length ?? 0); i++) {
-    const now = { ...r, studio: { ...r.studio!, marks } }, first = relaid(now, i), laid = settled({ ...now, studio: { ...now.studio, marks: marks!.map((o, k) => k === i ? first : o) } }, i);
-    const m = narrow({ ...now, studio: { ...now.studio, marks: marks!.map((o, k) => k === i ? laid : o) } }, laid) ? { ...laid, joins: true as const } : laid;
-    if (m !== marks![i]) marks = marks!.map((o, k) => k === i ? m : o);
-  }
+  // First the rivers that lie in a lake as a trench. Only then is it known what each water touches.
+  for (const lay of [relaid, settled, (now: Recipe, k: number): Mark => narrow(now, now.studio!.marks![k]!) ? { ...now.studio!.marks![k]!, joins: true } : now.studio!.marks![k]!])
+    for (let i = 0; i < (marks?.length ?? 0); i++) {
+      const m = lay({ ...r, studio: { ...r.studio!, marks } }, i);
+      if (m !== marks![i]) marks = marks!.map((o, k) => k === i ? m : o);
+    }
   if (!old.size && marks === r.studio?.marks) { known.set(r, false); return undefined; }
   return { ...r, edits: r.edits.map((s) => old.has(s) ? { ...s, joins: true as const } : s), ...(r.studio ? { studio: { ...r.studio, marks } } : {}) };
 }

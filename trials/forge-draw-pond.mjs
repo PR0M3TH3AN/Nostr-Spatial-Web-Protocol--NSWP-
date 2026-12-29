@@ -87,7 +87,8 @@ try {
   await stand(12, 0, -14);
   await draw(slope, () => d.pic("3-desk-slope-drawing"));
   s = await d.now(); await d.pic("4-desk-slope-pond");
-  check("on the hill's side the water lies below its lowest bank", s.ponds === 2 && s.pond.points[0][2] < Math.min(...under) && Math.max(...under) - Math.min(...under) > 800, [s.pond?.points[0][2], Math.min(...under), Math.max(...under)]);
+  // On a steep side it lies on a bank of at most 1.5 m on its lower side, so less of the hill is dug away.
+  check("on the hill's side the water lies at its lower side, on a low bank at most", s.ponds === 2 && s.pond.points[0][2] < Math.min(...under) + 1500 && s.pond.points[0][2] > Math.min(...under) - 500 && Math.max(...under) - Math.min(...under) > 800, [s.pond?.points[0][2], Math.min(...under), Math.max(...under)]);
   const kept = await d.text();
   await draw([[12, -5], [12.3, -5]]);
   check("too short a line says so and changes nothing", await d.text() === kept && /too short for a pond/.test(await ev(() => window.__forge.it().refused.why)), await ev(() => window.__forge.it().refused.why));

@@ -465,3 +465,95 @@ it("ground comes in under what waits in a shared world: it goes on waiting there
   expect(f.recipe().edits.map((e) => e.id)).toEqual([1, 2]);
   inside.stream = undefined;
 });
+
+/** Co-op as the editor has it, with one change that waited there for everybody's new page: a second floor, far from here. */
+async function together() {
+  const { Coop } = await import("../src/coop.js"), { difference } = await import("../src/collaboration.js"), page = new Map<string, () => void>();
+  vi.stubGlobal("addEventListener", (k: string, run: () => void) => page.set(k, run));
+  const beats = vi.spyOn(globalThis, "setInterval").mockReturnValue(0 as never), said: string[] = [];
+  const make = () => new Coop({ controls: { add() {}, say: (t: string) => said.push(t) } } as never, f as never) as unknown as InstanceType<typeof Coop> & { tick(): void };
+  const now = f.blockout.state, floor = { type: "floor", finish: "gray", x: -20000, z: -20000, w: 4000, d: 4000, h: 200, y: 9000, thickness: 200 };
+  const edit = difference(now, { ...now, blocks: [...now.blocks, floor] } as never), waits = (root: string) => localStorage.setItem("forge-coop-waits", JSON.stringify({ root, edits: [edit] }));
+  const team = make();
+  beats.mockRestore();
+  Object.assign(f, { team });
+  return { team, said, waits, floors: () => f.recipe().studio!.blocks!.length, close: () => page.get("pagehide")!(), kept: () => JSON.parse(localStorage.getItem("forge-coop-waits") ?? "null") as { root: string; edits: object[] } | null };
+}
+it("in co-op Undo is offered for what waits there, and takes that back first", async () => {
+  const taken: string[] = [], team = { active: true, waits: true, removable: undefined as number | undefined, takeBack() { if (!team.waits) return false; team.waits = false; taken.push("waited"); return true; }, propose(e: { remove: number }) { taken.push("stroke " + e.remove); } };
+  Object.assign(f, { team });
+  expect(f.canUndo).toBe(true);
+  team.removable = 7;
+  await f.undo();
+  expect([taken, f.canUndo]).toEqual([["waited"], true]);
+  await f.undo();
+  expect(taken).toEqual(["waited", "stroke 7"]);
+  team.removable = undefined;
+  // Strokes from before co-op are not theirs to take back in it.
+  Object.assign(f, { cursor: 1 });
+  expect(f.canUndo).toBe(false);
+});
+it("outside co-op Undo lets go of the stroke that waits for them to step aside, and leaves what co-op kept", async () => {
+  await roof(2.7);
+  const e = await together(), w = draws([stroke("add", 1200)]);
+  await tick(4);
+  Object.assign(e.team, { kept: [{ edit: { patch: [] } }] });
+  Object.assign(f, { cursor: 0, changes: [] });
+  expect([f.waitsAside, f.canUndo]).toEqual([true, true]);
+  await f.undo();
+  await w;
+  expect([f.recipe().edits.length, e.team.waits, f.canUndo]).toEqual([0, true, false]);
+});
+it("co-op is over and both kinds wait: what co-op kept goes in once the stroke has landed, and once", async () => {
+  await roof(2.7);
+  const e = await together();
+  e.waits(f.root!);
+  // Kept by co-op, and theirs to go in at the next look. Before that they draw at their feet.
+  (e.team as unknown as { recall(): void }).recall();
+  expect([e.team.waits, e.kept()]).toEqual([true, null]);
+  const w = draws([stroke("add", 1200)]);
+  await tick(4);
+  // Not even tried meanwhile: nobody hears a refusal for what they don't do.
+  const refusals = () => (f as unknown as { refused: { n: number } }).refused.n, none = refusals();
+  e.team.tick(); await tick(2); e.team.tick(); await tick(2);
+  expect(refusals()).toBe(none);
+  expect([f.waitsAside, e.team.waits, e.floors(), e.said]).toEqual([true, true, 1, []]);
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await w;
+  for (let i = 0; i < 3; i++) { e.team.tick(); await tick(4); }
+  expect([f.recipe().edits.length, e.floors(), e.team.waits, e.said]).toEqual([1, 2, false, []]);
+});
+it("the page is closed while both kinds wait: the next one has the stroke, and what co-op kept goes in there, once", async () => {
+  await roof(2.7);
+  const e = await together(), before = f.root!;
+  e.waits(before);
+  (e.team as unknown as { recall(): void }).recall();
+  const w = draws([stroke("add", 1200)]);
+  await tick(4);
+  e.close();
+  const last = device.getItem("forge:last")!;
+  expect([last === before, e.kept()!.root === last, e.kept()!.edits.length]).toEqual([false, true, 1]);
+  // The stroke is with the drawing alone, not among what co-op kept.
+  expect(JSON.stringify(e.kept()!.edits)).not.toContain("stroke");
+  Object.assign(e.team, { kept: [] });
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await w;
+  // As the next page opens it.
+  expect(f.root).toBe(last);
+  const next = await together();
+  for (let i = 0; i < 3; i++) { next.team.tick(); await tick(4); }
+  expect([f.recipe().edits.length, next.floors(), next.kept(), next.said]).toEqual([1, 2, null, []]);
+});
+it("closed in the moment it goes in: it isn't kept a second time for the drawing that has it", async () => {
+  const e = await together();
+  e.waits(f.root!);
+  let go!: () => void;
+  const write = vi.spyOn(device, "write").mockImplementationOnce(() => new Promise((g) => { go = () => g(undefined as never); }));
+  e.team.tick();
+  while (!go) await pause(5);
+  go();
+  while (f.root === undefined || !f.recipe().studio?.blocks?.length) await Promise.resolve();
+  e.close();
+  expect(e.kept()?.root).not.toBe(f.root);
+  write.mockRestore();
+});

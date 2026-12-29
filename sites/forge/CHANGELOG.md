@@ -2,6 +2,16 @@
 
 ## Next
 
+- **Ponds and rivers at any height.** On a large map water now lies at the ground where you draw it, up on a mountain or down in a deep valley. **Last lake level** and **Water level** go as high and as low as the map. A river of a generated landscape goes up with its ground when you raise it with the heightmap curve, instead of drying up at 24 meters.
+- **Waters that meet are one water.** A pond you draw into the sea, a lake or a river opens to it, without a bank or a ridge left standing between them. A river that ends in another river does the same. **Mend rivers and lakes** opens older ponds and rivers that stand behind a wall in other water, with one press and one Undo.
+- **A pond on a hillside has a slope behind it, not a wall.** On a steep hillside it lies on a low bank on its lower side, so less of the hill is dug away.
+- **Rocks at a waterfall stand on the ground.** Where a river you draw falls into the sea, a lake or another river, no boulder hangs in front of the cliff any more. Rivers you already have keep their rocks where they are.
+- **Editing under water, you still walk on the bed.** The first time you stand in deep water while you edit, one line says so, and that **Explore** is for swimming. On a phone, the button slides into view.
+- **Building together, nothing is lost to an older page.** Water high up needs the newest Forge on every page. If somebody's page is older, the Forge says that everyone needs to reload first. What you drew waits, and goes in once they have reloaded or left. **Undo** takes it back. If you close the page first, it waits on this device and goes in when you open that world again.
+- **My Worlds opens again when you are signed in.** Since the version of this morning it could stop the whole page.
+- **Get around without a mouse.** Three buttons stand in the corner of the view: move, zoom and turn. Hold one and drag, and the view follows until you let go. Click one, and every drag in the view does it, until you click it again, press Escape or choose a tool. They are in the Studio too.
+  - Two fingers sliding on a touchpad turn the view, and with Space held they move it. Spreading them still zooms, and beside the map it no longer enlarges the whole page. World Settings has a row to let them zoom instead.
+  - A mouse works as it did.
 - **Ponds and rivers no longer build a dam in the sea.** A pond you brush out over the sea or into a lake takes that water's level instead of keeping the height of the place where you started. A river that stops just short of lower water runs on into it, and comes down as a fall where you open its mouth with a pond. **Mend rivers and lakes** does the same for a river that already ends that way.
 - **A pond up on a mountain no longer digs a deep pit.** Water can lie up to 24 meters high for now. Above that, the Forge says so and leaves the ground alone.
 - **Swimming is on by default.** In deep water you float with your head above it and walk out again over the shore. Everywhere else you walk, jump and climb stairs as before. The first time you swim, one line says how to go up and down. If you turned swimming off in Settings, it stays off, and Woodland Dive is still walked on the bed.
@@ -25,6 +35,7 @@
   - A test's page whose map doesn't load still has both ways out.
   - It stands where Quest tour stood. Links to the tour's places work as before.
   - New among them, under **Rooms and models**: **Cabin with cut walls**, with a niche, a window bench and shelves drawn on the walls and pulled into shape.
+- **What is in the works has doors of its own.** In Dev Worlds, the hall **In the works** now leads to 21 things that aren't released yet, each by its own door: landscapes and weather, rooms and models, tools and a first game rule. They stand on the Forge's preview site. **Back to Dev Worlds** there brings you back beside the door you took. They replace the one door **Next for the Forge**.
 - **The tests have one place.** My Worlds has no list of performance tests any more. The ones still of use are doors in Dev Worlds, under **Games and tests**, with **Share test results** and any result that couldn't go yet at the foot. With `?tests=all` in the address every test still stands in My Worlds.
   - **View** shows no test and no test sample outside a test map's own page. **Performance monitor** is there, once: the second switch in World Settings is gone, and so is **Baked ground (test)**.
   - The sign tool no longer makes a Quest test button. Signs that are one keep working.

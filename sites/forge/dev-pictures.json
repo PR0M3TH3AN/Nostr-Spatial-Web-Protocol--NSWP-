@@ -119,6 +119,132 @@
    "sha256": "c27f82d2e107ecc36cb07cba61dd512995c5e199ba00c3cbe2580e9bb17dd5a0"
   }
  },
+ "next-bay": {
+  "sha256": "f3b987e69ce211e763e08002f691c740ef1768a8888b928759eaf9bb30c9579c",
+  "soft": {
+   "sha256": "7dc22a03bf28a43b67756f8d37ddf3078c1656d408fdb6314253947352eda6b6"
+  }
+ },
+ "next-build": {
+  "sha256": "848b6d684c9d703a5ce9a67c4b457ff2f9054adc1c6ebec59cb3290ae3caa596",
+  "soft": {
+   "sha256": "24a4ffc7347c2f4e2bffdc56496ccd39b1af88e8de10002b098b99de30c7b1a7"
+  }
+ },
+ "next-cast": {
+  "sha256": "058cefb4677567f8a78e1675f82f4fb9ed17b1b7135a8f6479fdc0db8a2a220f",
+  "soft": {
+   "sha256": "4b56d41e87fda082921f523e2d16851338d8b63e101dbf2765561e22a355577a"
+  }
+ },
+ "next-clouds": {
+  "sha256": "207b97457ecaae640e234b079da27da41571e6ffdbe5863959c5e166819405a5",
+  "soft": {
+   "sha256": "a8aa2a1a9f0c496795da6d6a1b8faf47319ee195c7c6c76053cf4b385327b952"
+  }
+ },
+ "next-cracks": {
+  "sha256": "76684cc057783c5a605083e3a9d7a29a44514d22edf3d1c258fdc485c916ae1d",
+  "soft": {
+   "sha256": "9925c951bc403239275eb5778ec7a28fe62613a642bc5a3bb991e8cf1e73aecf"
+  }
+ },
+ "next-field": {
+  "sha256": "7c061eeeb6425641210437236ed8b182b543394a4f52c06a0b50d27586918bd4",
+  "soft": {
+   "sha256": "eb00f72694a3cc1e6455ab902a5aaa61e4ee5afbba7ae9c52761ccc4d4a24660"
+  }
+ },
+ "next-fire": {
+  "sha256": "cb93859feee8dfc36f443235d28f861ded3c4e94600d3ab8ab7346a7a13d7433",
+  "soft": {
+   "sha256": "0c7cf0f64bb64244fbfb03a8ea5260e0fc5e8d5f75d6bf29053bee89c393c162"
+  }
+ },
+ "next-lamps": {
+  "sha256": "b850c13334db3e94fe0b530b2e7fa7d44597420d860b5fc8896880b9d048b71b",
+  "soft": {
+   "sha256": "1edcfbf1ed8ce9558d44ac01e7e38754dbd75665d7953823432688a78a8bd574"
+  }
+ },
+ "next-overpass": {
+  "sha256": "5d3ce948d5018390781563ed60f1c3b0ba3ca17fa7883e655220744bdf21d8f4",
+  "soft": {
+   "sha256": "33977fe4d016bfb33212b7466a7ddc41d22daa576f1f8271875407471008794e"
+  }
+ },
+ "next-particles": {
+  "sha256": "2f5794e7a9a5acbb90a3cf41d159dcdabe80bf303dc4bad7f57d9dfffd95aaad",
+  "soft": {
+   "sha256": "7f323fd9a5c7a7cb4b37a6de89e831bccd79b5d8c0c16368a404620f092a0f64"
+  }
+ },
+ "next-rain": {
+  "sha256": "87503b66e6a84b3e663d4a5967059cea00d4497df441f51c1575c2b7c90cd482",
+  "soft": {
+   "sha256": "356a6bd381f7fdeb01ffa5268bc3140d948e2e76044579ff14eb51ea4d5dc2a1"
+  }
+ },
+ "next-rain-light": {
+  "sha256": "661f305229589f0af8e8a678c74e9c4533d81c252dcf5b707bccb33b28ac647b",
+  "soft": {
+   "sha256": "93e2f1d5a1dcad2d1b17a96b0d4c8b97f40be20eebc94c76e291364896bec433"
+  }
+ },
+ "next-ravine": {
+  "sha256": "f2af7a54a045d587ccd56d0c2c3aaa058adaa8745ed746f225dff9f9aa7048e7",
+  "soft": {
+   "sha256": "36730267cc1d281c17f2c2dae8e9bc320f951915cb26f7677c3ec61fefe30292"
+  }
+ },
+ "next-rock": {
+  "sha256": "9322f33d27bfa79809cb8fe4dfba41e20a375bf73c6b9990ed2353713358dc8d",
+  "soft": {
+   "sha256": "250c87529eb3e52c793d317257d18fa37336abf3bedbd489e39478a7d783c5ef"
+  }
+ },
+ "next-rule": {
+  "sha256": "ec2c124ba1132b29551771409670a531d98877ae07d8c5c1053e8f1e00e1e452",
+  "soft": {
+   "sha256": "c124c9dc7718567e2e4f13f336c4b5ad52f852321192b023a461eca32712adba"
+  }
+ },
+ "next-stars": {
+  "sha256": "f954490ef4289df57f488585785aa3a8f9c3fe3ce1de674cbbcebe07ddef29d5",
+  "soft": {
+   "sha256": "02c7ee1f9bd0ace38fa13b8a02c8ea9a2075b640498fa1fde55a89560aca424c"
+  }
+ },
+ "next-streams": {
+  "sha256": "24be2731618cac33c80c52dc1372f22760601b16dc3253cfb9a7ee03cdcdf804",
+  "soft": {
+   "sha256": "e77c2b9a090734a88786f772efea862798824536bea14baabd459e9556a4d1cb"
+  }
+ },
+ "next-truck": {
+  "sha256": "9cf72e9308e80f50aca8fa09ef3a546dbef218a63a3fad93b914f6e4f2e7c5b6",
+  "soft": {
+   "sha256": "8ec3029ae850b6cda839b60b4d3d3ec25f552b4bd32f201c74744b6188f76032"
+  }
+ },
+ "next-valley": {
+  "sha256": "d0890293dc63ebd343432d18bd90d06d118502cebfe7e893fdbd42715d734a31",
+  "soft": {
+   "sha256": "c1ec053303d6c54645bea8fd348db58f6e9bd3529aed51e7ecff84dfe4f19eb5"
+  }
+ },
+ "next-water": {
+  "sha256": "29cdd6da39cce386dfd4b0bc0dfb35d4bfc82fb65b0f775a7c795f657ec414f2",
+  "soft": {
+   "sha256": "5d30e1deb2f03808ee0ceda46d346390ef08f3ee152b1943a998faef3376706b"
+  }
+ },
+ "next-winter-woods": {
+  "sha256": "3520e997f353f11e425aadd978502640a005ca19fd16132013fe3700374a8460",
+  "soft": {
+   "sha256": "ff6aae372284fed99fdd78016d01a39a8beb667a4565c62b0a952ce9459575b0"
+  }
+ },
  "oak-grove": {
   "sha256": "8adfa3ee1c59c93e2e261abbd5cb19b73a4a87e3766f2e9bed6cc71d75da1c50",
   "soft": {

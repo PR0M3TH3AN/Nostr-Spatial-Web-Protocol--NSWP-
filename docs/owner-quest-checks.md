@@ -3136,16 +3136,25 @@ The steps are in point 5u of [the short list](owner-checklist.md). Tried in a ma
 **Say:** whether the line ever said something that wasn't so, and whether shaping still feels slow, near a cave, water or a building, or
 out on open ground.
 
-## 170. The new rooms in the Forge's preview (ten minutes; asked 2026-12-26)
+## 170. What is in the works for the Forge: three doors (ten minutes; asked 2026-12-26, rewritten 2026-12-29)
 
-In BitBrowser, save your drawing first. Then **My Worlds → Dev Worlds → Next for the Forge**, under **In the works**. If the row isn't there yet, reload the Forge.
+In BitBrowser, save your drawing first. Then **My Worlds → Dev Worlds**, and under **In the works** press **Valley and foothills**. Or press
+**Walk through the halls** and walk through its door. If the hall has only two doors, reload the Forge. Tried on a computer and in a
+made-up headset only.
 
-1. You should stay in VR and stand at the dining table. Walk down to the cellar and up to the bedroom.
-2. Change to the bunker. Is anything too dark, too large, too small?
-3. Press **Edit** and change something. Press **Models**, then **Edit copy** on one.
-4. Press **Speed test** and wait until it says it is finished, a little under three minutes. **Copy** or a picture of the result is what we need.
-5. New since 2026-12-27: **The Wayfarer's Lantern**, an inn. Walk through the yard, the taproom, the guest room and the cellar. All pictures of it
-   come from a computer and a made-up headset.
+Each door leads to the Forge's preview site. You should stay in VR. Nothing you do there touches your own worlds.
+
+1. **Valley and foothills.** You stand on a road between fields, with wooded hills behind. Look along the road, then at the hills. Walk a little
+   and turn your head quickly. Does it look like a real winter valley? Do the trees far off flicker or jump, and does the picture stutter?
+2. **Sharp stars.** Look straight up, then turn your head slowly. Is every star a small, still point? Or do some smear, shimmer or go out?
+3. **Rain in the light.** Look at the drops under the lamps, then at the wet ground. Does the rain fall in the light and have depth in both
+   eyes? Is any patch on the ground too bright, and does it run slower than the other two?
+4. After each door press **Back to Dev Worlds**. You should stay in VR and stand beside the door you took.
+
+**Say:** a yes or no for each of the three, and what was wrong.
+
+**What it changes.** A yes: that part can go into the Forge for everyone. A no: it stays on the preview site until it is mended, and your words
+say what to mend first. If a door throws you out of VR or puts you somewhere else, that is mended before any of the three.
 
 ## 171. The Forge's new Plants menu and the handles (five minutes; live since 2026-12-27)
 

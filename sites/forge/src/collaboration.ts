@@ -118,6 +118,20 @@ export function difference(before: Studio, after: Studio): Edit {
   }
   return { patch };
 }
+/** An edit that waited while others went on: the same change in the lists as they are now. Undefined where what it changed has gone. */
+export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio()): Edit | undefined {
+  if (!("patch" in edit)) return edit;
+  const patch: Patch[] = [];
+  for (const p of edit.patch) {
+    if (p.length === 2) { patch.push(p); continue; }
+    const [field, at, gone, added] = p, a = (was[field] ?? []) as unknown[], b = (now[field] ?? []) as unknown[];
+    const old = a.slice(at, at + gone);
+    const to = equal(a, b) ? at : gone ? b.findIndex((_, i) => equal(b.slice(i, i + gone), old)) : b.length;
+    if (to < 0) return;
+    patch.push([field, to, gone, added]);
+  }
+  return { patch };
+}
 export function applyEdit(base: Recipe, edit: Edit): Recipe {
   if (
     !edit ||

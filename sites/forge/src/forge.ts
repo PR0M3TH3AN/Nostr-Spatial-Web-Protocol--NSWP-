@@ -1,3 +1,5 @@
+import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
+import { ViewSteer, type Steer } from "./view-steer.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {excavation,FloorCover} from "./floor-tools.js";
@@ -33,8 +35,8 @@ import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {handsOff,heardPad,noteWorld,repliesUp,startingForm} from "nswp-sdk/three";
-import {VerticalMotion,motionOf} from "./motion.js";
-import {Swimming,firstSwim} from "./swimming.js";
+import {SWIM_DEEP,VerticalMotion,motionOf} from "./motion.js";
+import {BedLine,Swimming,firstSwim} from "./swimming.js";
 import {keepStrokes} from "./stroke-place.js";
 import type { TerrainEditor } from "./terrain-editor.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
@@ -274,7 +276,26 @@ export class Forge {
   private handTool?:TransformTool;
   /** What is in force on the display one looks at. */
   get gripTool(){return this.inXR?this.handTool:this.transformTool;}
+  private steers?:ViewSteer;
+  /** The view moved without a mouse: by the buttons in the corner, or two fingers on a touchpad. */
+  get steering(){
+    return this.steers??=new ViewSteer({
+      group:this.group,
+      free:()=>(this.view.active||!!this.bench?.active)&&!!this.camera&&!this.inXR&&!this.playing&&!this.switching,
+      camera:()=>this.camera as THREE.PerspectiveCamera,
+      studio:()=>this.bench?.active?this.bench:undefined,
+      chosen:()=>{this.syncHandles();return this.handles.source?.center;},
+      ahead:(eye,way)=>this.sight(eye,way),
+      near:metres=>{this.nearest=metres;},
+      turn:(at,turn,tip)=>{this.stepView(part=>this.view.orbit(at,turn*part,tip*part));},
+      move:(from,to)=>{this.stepView(part=>this.view.drag(from,from.clone().lerp(to,part),0));},
+      zoom:(eye,at,ratio)=>{this.zoomView(eye,at,ratio);},
+      tool:()=>[this.mode,this.blockout.tool,this.pen.enabled,this.view.landing,!!this.bench?.active].join(),
+      changed:()=>{this.brush.visible=false;this.note();},
+    });
+  }
   setTransformTool(tool:TransformTool){
+    this.steers?.keep(undefined);
     if(this.inXR)this.handTool=this.handTool===tool?undefined:tool;
     else this.transformTool=tool;
     // A piece just drawn is still chosen while its drawing tool is in hand. Its widgets belong to Select.
@@ -675,6 +696,8 @@ export class Forge {
   }
   /** Ready but for strokes that wait until somebody steps aside: what is there can be saved without them. */
   get waitsAside() { return !!this.aside?.waits && this.still; }
+  /** The drawing with what waits aside, as the device has it: a closed page opens with that one. */
+  get asideRoot() { return this.aside?.root; }
   snapshot() {
     if(this.stream)throw Error("Open Worlds and save a full copy first.");
     if (!(this.ready || this.waitsAside) || !this.root) throw Error("Finish sculpting first.");
@@ -1427,6 +1450,7 @@ export class Forge {
     this.rising = this.diving = this.tap = false;
   }
   private swimming?: Swimming;
+  private bedLine?: BedLine;
   /** Whether up and down are the visitor's own now: in deep water, and in a world with other gravity. */
   get customMotion() {
     return motionOf(this.recipe().studio).gravity !== 100 || !!this.swimming?.on;
@@ -1434,13 +1458,20 @@ export class Forge {
   /** Looks whether deep water takes the visitor, or lets go of them. Everywhere else they walk as ever. */
   private swims(r: Recipe, head: THREE.Vector3): boolean {
     const m = motionOf(r.studio), s = this.swimming ??= new Swimming(), feet = this.groundOffset;
-    const wet = this.playing && m.swim && m.ground && m.gravity === 100;
+    const able = m.swim && m.ground && m.gravity === 100, wet = this.playing && able;
+    // Nothing lies between them and the surface: a cellar isn't a lake.
+    const open = (level: number) => {
+      const top = this.footing(r, head.x, head.z, level + .05);
+      return top !== null && top < feet + .5;
+    };
+    if (this.kit) (this.bedLine ??= new BedLine()).look(performance.now(), this.kit.controls, () => {
+      const level = !this.playing && able ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
+      return level - feet >= SWIM_DEEP && open(level);
+    }, () => this.inXR ? this.renderer?.xr.getSession()?.visibilityState !== "hidden" :
+      !this.kit.editorCovered?.() && !globalThis.document?.hidden && !globalThis.document?.querySelector?.("dialog[open]"));
     s.look(head, this.kit?.gamePosition?.(), wet ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity, feet, this.walkingTarget === null, !!this.inXR);
     if (!wet) s.stop();
-    else if (!s.on && s.enters(m, feet, this.inXR, !!this.inXR && !!this.pressing(this.hands.find(h => h?.handedness === "left"))?.[4]?.pressed, () => {
-      const top = this.footing(r, head.x, head.z, s.level + .05);
-      return top !== null && top < feet + .5;
-    })) {
+    else if (!s.on && s.enters(m, feet, this.inXR, !!this.inXR && !!this.pressing(this.hands.find(h => h?.handedness === "left"))?.[4]?.pressed, () => open(s.level))) {
       s.on = true;
       this.vertical.reset();
       firstSwim(words => this.kit.controls.say(words), this.inXR ? "headset" : startingForm() === "touch" ? "touch" : "desk");
@@ -3527,6 +3558,7 @@ export class Forge {
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled && !built) return this.pen.undo();
     if (this.team?.active) {
+      if (this.team.takeBack()) return;
       if (!this.ready || !this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
       return this.team.propose({ remove: this.team.removable });
     }
@@ -3664,7 +3696,7 @@ export class Forge {
     if(this.stream)return this.stream.editing&&(waits||!!this.stream.overlay.length);
     if (this.bench?.active) return !!this.bench.draft.past.length;
     if(this.pen.enabled) return !!this.pen.book?.draft;
-    if (this.team?.active) return !!this.team.removable;
+    if (this.team?.active) return this.team.waits || !!this.team.removable;
     return waits || this.cursor > 0 || this.strokes > 0;
   }
   get canRedo(): boolean {
@@ -4049,10 +4081,12 @@ export class Forge {
     }
     this.inputBox.min.y=r.boundsMm[1]/1000;
     this.inputBox.max.y=r.boundsMm[4]/1000;
+    const from=this.root;
     this.displayed = { recipe: r, frame, work: prepared?.work, history, ...(others?.length ? { others } : {}), root, revision: this.displayed.revision + 1, saved, text };
     if (kind === "load" && !resizing) this.due = undefined;
     else if (whole && this.due) this.due = { ...this.due, ...whole };
     this.taken?.();
+    if(kind!=="load"||resizing)this.team?.goesOn(from,this.root!);
     this.standsOn=undefined;
     if(kind==="load")this.playedOn=undefined;
     // An opened world is where it came from. One that was changed on the way in is only here.
@@ -5390,11 +5424,18 @@ export class Forge {
     addEventListener("keydown",e=>{
       if(e.code==="Escape"&&handles.dragging){
         e.preventDefault();e.stopImmediatePropagation();handles.cancel();
+        return;
+      }
+      const target=e.composedPath()[0];
+      if(e.code==="Escape"&&!e.defaultPrevented&&!this.kit.editorCovered?.()&&this.steers?.kept&&
+          !(target instanceof HTMLElement&&(target.isContentEditable||target.matches("input,textarea,select")))){
+        e.preventDefault();e.stopImmediatePropagation();this.steers.keep(undefined);
       }
     },true);
     // After a release this comes too, and finds nothing left to end. Without one, nothing goes on by itself.
     addEventListener("lostpointercapture",e=>{
       handles.end(e.pointerId,true);
+      this.steers?.up(e.pointerId);
       editorPointers.delete(e.pointerId);
       if(!fingers.delete(e.pointerId))return;
       if(fingers.size)take();
@@ -5458,6 +5499,8 @@ export class Forge {
     addEventListener("dblclick",e=>{
       if(!mine(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
       e.stopPropagation(); e.preventDefault();
+      // Two short drags in a row aren't a wish to walk.
+      if(this.steers?.kept)return;
       const at=aim(e);
       if(at)this.toggleView(false,at);
     },true);
@@ -5506,6 +5549,7 @@ export class Forge {
         editorPointers.add(e.pointerId);
         this.renderer!.domElement.setPointerCapture(e.pointerId);
         if(handles.dragging){handles.cancel();return;}
+        if(!pan&&!orbit&&!fingers.size&&this.steers?.down(e)){this.brush.visible=false;return;}
         if(!pan&&!orbit&&!fingers.size&&this.camera&&handles.visible){
           this.syncHandles();
           if(this.turnOrMove(cast(e),e.pointerId,true)){
@@ -5556,6 +5600,7 @@ export class Forge {
           }
           return;
         }
+        if(!fingers.size&&this.hand!=="mouse"&&this.steers?.over(e)){e.stopPropagation();this.brush.visible=false;return;}
         if(handles.visible&&!e.buttons&&this.camera&&!fingers.size){
           if(this.turnOrMove(cast(e),e.pointerId)){this.brush.visible=false;return;}
         }
@@ -5606,6 +5651,7 @@ export class Forge {
         this.syncHandles();
         handles.end(e.pointerId,e.type==="pointercancel"||!!this.kit.editorCovered?.());
       }
+      this.steers?.up(e.pointerId);
       this.bench?.release(e.pointerId,e.type==="pointercancel");
       // Touchscreens also capture ordinary taps implicitly. Only consume editor gestures.
       if (editorPointers.delete(e.pointerId)) e.stopPropagation();
@@ -5643,16 +5689,38 @@ export class Forge {
       this.bench?.edit.end(undefined,true);
       this.bench?.finishTransform(true);
       editorPointers.clear();
+      this.steers?.up();
       fingers.clear();
       panning = orbiting = false;
       this.cancel();
     });
+    const scroll=new ScrollKind();
+    /** What two fingers do now, and whether they began over the map. */
+    let sliding:Steer|undefined,ours=false;
     addEventListener(
       "wheel",
       (e) => {
+        const touchpad=scroll.told(e)==="touchpad",above=(this.view.active||!!this.bench?.active)&&!this.inXR;
+        if(scroll.fresh)ours=mine(e);
+        if(e.ctrlKey||scroll.fresh)sliding=undefined;
         if(handles.dragging){e.preventDefault();return;}
+        // Beside the map a spread that misses it by a little would enlarge the whole page. A wheel with Ctrl held still does.
+        if(above&&!mine(e)&&spreads(e)){e.preventDefault();return;}
+        // Two fingers on a touchpad turn the view, and with Space held they move it. With Shift, and for a peak, they stay a wheel.
+        // They belong to where they began: over a panel they go on turning, and a list that runs out under them turns nothing.
+        if(touchpad&&fingersTurn()&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&above&&
+            !(this.landforms?.peak&&this.hand==="mouse")&&!this.switching&&!this.kit.editorCovered?.()&&(ours||mine(e))){
+          e.preventDefault();
+          e.stopPropagation();
+          // Nothing turns under a stroke.
+          if(!ours||this.hand==="mouse"||this.building!==null||fingers.size)return;
+          const kind=spacePan?"move":"turn";
+          if(sliding!==kind){sliding=kind;this.steering.begin();}
+          this.steering.by(kind,-e.deltaX,-e.deltaY);
+          return;
+        }
         // Two fingers spread on a touchpad come as a wheel with Ctrl: a hundredth of its way is a hundredth larger. Over the map that
-        // is never the page's zoom. A real wheel turned with Ctrl held counts as without it. On foot and over menus it stays the browser's.
+        // is never the page's zoom. A real wheel turned with Ctrl held counts as without it. On foot, and with a wheel over menus, it stays the browser's.
         const pinch = e.ctrlKey && (this.view.active || !!this.bench?.active), turn = pinch ? THREE.MathUtils.clamp(e.deltaY, -15, 15) / .15 : e.deltaY;
         if (!mine(e) || (e.ctrlKey && !pinch) || e.metaKey || e.altKey || !e.deltaY ||
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;

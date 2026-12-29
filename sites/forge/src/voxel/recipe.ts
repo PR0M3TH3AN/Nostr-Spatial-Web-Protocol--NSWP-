@@ -70,13 +70,15 @@ export { SCHEMA } from "./strokes.js";
  *  47: a pattern of its own on one piece (`look`) or on one face of a room (`pattern`, `joint` on a skin), 2026-12-28. Read, kept and
  *      drawn; no tool here makes one yet.
  *  49: water at any height of a tall map (-128 to 384 m), and ponds that open into the water they touch and slope up into
- *      a hillside (`joins: 2` on a pond or a river, `bank` on a pond), 2026-12-29. Read, kept and drawn; the switches `highWater` and
- *      `openBanks` in new-kinds.ts keep the tools from making one yet. 48 belongs to another branch.
+ *      a hillside (`joins: 2` on a pond or a river, `bank` on a pond), 2026-12-29. Read since the release
+ *      before the one that writes it (`highWater` and `openBanks` in new-kinds.ts). 48 belongs to another branch.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
 // of them holds something this editor doesn't know. New features go on from 50, so that saying 46 never hides one of them.
 export const FORMAT = 49;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format === 48 || format > FORMAT;
+/** The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take. */
+export const READS = Array.from({ length: FORMAT - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format));
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   if(studio?.marks?.some(m=>m.joins===2 || tallWater(m)) || studio?.sea!==undefined && (studio.sea>24000 || studio.sea< -8000))return 49;
