@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Tests that time the graphics start again in BitBrowser.** Drawing order, What costs what, Sun shadows and the smaller-picture test could stop at once with "This browser can't time graphics", though it can. If the times are only missing for a moment, the test now says that instead.
 - **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
 - **Less work in every furnished room.** Furniture near you is drawn before the walls behind it, so what it hides is no longer painted first. Nothing looks different.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
