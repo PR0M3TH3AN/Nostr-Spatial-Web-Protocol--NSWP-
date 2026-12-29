@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as T from "three";
 import { Parts } from "../src/studio-mesh.js";
 import { buildingLayer } from "../src/studio-finishes.js";
-import { edgeRows, isFineThing, metals } from "../src/surface-things.js";
+import { edgeRows, isFineThing, metals, woods } from "../src/surface-things.js";
 import { FineWalls } from "../src/surface-detail.js";
 import { LightPrograms } from "../src/light-programs.js";
-import { desk, locker, stove } from "../src/furniture-models.js";
+import { bed, chair, desk, locker, stove, table } from "../src/furniture-models.js";
 import { bakeRows, maskWeight, sampler } from "../src/material-bake.js";
 import { furnitureTitle } from "../src/furniture-labels.js";
 import { assetId, readAssets } from "../src/studio-assets.js";
@@ -16,7 +16,7 @@ beforeEach(() => { vi.stubGlobal("document", { baseURI: "https://example.invalid
 afterEach(() => { vi.unstubAllGlobals(); });
 /** What a thing's program is asked to carry, as the page asks for it. */
 function asking() {
-  const fine = new FineWalls(), ask = { on: false }, programs = new LightPrograms(() => ({ rooms: false, probes: false, ...(ask.on && { paint: true, metal: true }) }));
+  const fine = new FineWalls(), ask = { on: false }, programs = new LightPrograms(() => ({ rooms: false, probes: false, ...(ask.on && { paint: true, metal: true, wood: true, cloth: true }) }));
   const dress = (m: T.MeshStandardMaterial) => { const part = fine.studio(m); if (part) programs.own(m, part); return part; };
   return { fine, dress, show(on: boolean) { ask.on = on; programs.now(); } };
 }
@@ -30,9 +30,8 @@ function program(m: T.Material) {
 }
 
 it("leaves a thing the very program it had while it isn't asked for, also after it was", () => {
-  const { dress, show } = asking(), parts = new Parts(true);
-  parts.draw(locker());
-  for (const m of new Set(parts.meshes.map((x) => x.material as T.MeshStandardMaterial))) {
+  const { dress, show } = asking(), all = [locker(), bed()].map((model) => { const parts = new Parts(true); parts.draw(model); return parts.meshes; }).flat();
+  for (const m of new Set(all.map((x) => x.material as T.MeshStandardMaterial))) {
     const { key, v, f } = program(m), same = () => { const now = program(m); expect([now.key, now.v, now.f], m.name).toEqual([key, v, f]); };
     dress(m); same();
     show(true);
@@ -68,8 +67,8 @@ it("keeps the paint's tile, and says beside it where the recipe has its edges", 
   });
 });
 
-it("lays the grain on every metal part in metres, bevels marked, also on its simpler shapes", () => {
-  for (const model of [locker(), desk(), stove()]) {
+it("lays the grain on every part in metres, bevels marked, also on its simpler shapes", () => {
+  for (const model of [locker(), desk(), stove(), table(), chair(), bed()]) {
     const parts = new Parts(true);
     parts.draw(model);
     for (const detail of [2, 1, 0] as const) for (const mesh of parts.compact(detail).children as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]) {
@@ -91,7 +90,8 @@ it("lays the grain on every metal part in metres, bevels marked, also on its sim
     const boxes = byFinish(parts, "Painted steel"), marked = boxes.flatMap((m) => Array.from({ length: m.geometry.attributes.fineUV!.count }, (_, i) => m.geometry.attributes.fineUV!.getZ(i)));
     if (boxes.length) expect(new Set(marked)).toEqual(new Set([0, 1]));
     // From very far it has colours only.
-    expect(parts.miniature().geometry.attributes.fineUV).toBeUndefined();
+    const { fineUV, fineRim } = parts.miniature().geometry.attributes;
+    expect([fineUV, fineRim]).toEqual([undefined, undefined]);
   }
 });
 
@@ -157,6 +157,59 @@ it("has a short kind for a headset: one read of its own tile, one of the sheets,
     expect(program(m).f, name).toBe(plain.f);
     fine.thingsLean = false;
   }
+});
+
+it("runs the grain along a board, also where it leans, and knows its cut ends and how far its edges are", () => {
+  const parts = new Parts(true);
+  parts.draw(chair());
+  const read = (g: T.BufferGeometry, name: string, i: number) => new T.Vector4().fromBufferAttribute(g.attributes[name] as T.BufferAttribute, i);
+  for (const [name, length] of [["Front leg", 412], ["Stile", 502], ["Crest rail", 340]] as const) {
+    const g = parts.meshes.find((m) => m.name.startsWith(name))!.geometry, faces = Array.from({ length: g.attributes.position!.count }, (_, i) => [read(g, "fineUV", i), read(g, "fineRim", i)] as const);
+    const sides = faces.filter(([uv]) => uv.z === 0), ends = faces.filter(([uv]) => uv.z === -1), along = sides.map(([uv]) => uv.x), rims = (r: T.Vector4) => r.toArray().sort((a, b) => a - b);
+    expect([sides.length, ends.length], name).toEqual([16, 8]);
+    // Its own length, less what its bevels take: leaning it is a little longer, and never shorter.
+    const long = (Math.max(...along) - Math.min(...along)) * 1000;
+    expect(long).toBeGreaterThan(length - 12);
+    expect(long).toBeLessThan(length * 1.02);
+    // A corner lies on two edges, and as far from the other two as the face is wide and long.
+    for (const [, rim] of sides) { const [a, b, across, away] = rims(rim); expect(a! + b!).toBeLessThan(1e-6); expect(across!).toBeGreaterThan(.02); expect(away! * 1000).toBeGreaterThan(length * .95); }
+    for (const [, rim] of ends) expect(rims(rim)[3]!).toBeLessThan(.12);
+  }
+  // Something turned has none that are known: nothing there is worn as an edge.
+  const peg = new Parts(true); peg.draw(table());
+  const round = peg.meshes.find((m) => m.name.startsWith("Oak peg"))!.geometry.attributes.fineRim!;
+  expect(Array.from(round.array).every((v) => v === 1)).toBe(true);
+});
+
+it("gives wood and cloth a program each, with the sheets there are, and a short one for a headset", () => {
+  const { fine, dress, show } = asking(), parts = new Parts(true), pictures = (f: string) => [...f.matchAll(/uniform (?:highp |mediump )?sampler\w+ ([^;]+);/g)].map((x) => x[1]!), keys: string[] = [];
+  parts.draw(bed());
+  for (const name of ["Oak", "Walnut", "Cloth"]) {
+    const m = byFinish(parts, name)[0]!.material, plain = program(m), wood = name !== "Cloth";
+    expect(dress(m), name).toBe(wood ? "wood" : "cloth");
+    show(true);
+    keys.push(program(m).key);
+    for (const lean of [false, true]) {
+      fine.thingsLean = lean;
+      const { f, v } = program(m), main = f.slice(f.indexOf("void main() {"));
+      expect(pictures(f).filter((p) => !pictures(plain.f).includes(p)), name).toEqual(["fineSheet"]);
+      expect(v.includes("thingRim=fineRim;")).toBe(wood);
+      expect(main.indexOf("thingSheet(")).toBeGreaterThan(main.indexOf("if(thingNear>0.){"));
+      expect(f).not.toMatch(/undefined|NaN/);
+      // No varnish on cloth, and no room in the short kind.
+      expect(f.includes("thingRoom(")).toBe(wood && !lean);
+      if (lean) expect(main.match(/thingSheet\(/g)).toHaveLength(1);
+    }
+    fine.thingsLean = false;
+    show(false);
+    expect(program(m).f).toBe(plain.f);
+  }
+  // What tells the woods apart are numbers: walnut is finer and calmer.
+  expect(keys[0]).toBe(keys[1]);
+  expect(keys[2]).not.toBe(keys[0]);
+  const { Oak: oak, Walnut: walnut } = woods;
+  expect(walnut!.span[1]).toBeLessThan(oak!.span[1]);
+  expect(walnut!.tone).toBeLessThan(oak!.tone);
 });
 
 it("rust is matte and paint and metal are not", () => {
