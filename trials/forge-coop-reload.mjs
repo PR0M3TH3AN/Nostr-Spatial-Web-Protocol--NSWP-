@@ -3,6 +3,7 @@
 // Sealed: the discovery relay is a stand-in inside this file, the two pages talk over local WebRTC, and every other host is refused.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
+import { pressTool } from "./forge-tools.mjs";
 import { ROOT, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${ROOT}/node_modules/playwright-core/index.mjs`);
 const recipes = await import("../sites/forge/src/voxel/recipe.ts"), { studio } = await import("../sites/forge/src/voxel/studio.ts");
@@ -57,20 +58,23 @@ async function person(name, dist, url = "/?recipe=/mountain.json") {
   v.has = (id) => v.ev((x) => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).some((i) => i.id === x), id);
   v.marks = () => v.ev(() => window.__forge.recipe().studio?.marks?.map((m) => [m.kind, m.points[0][2]]) ?? []);
   v.format = () => v.ev(() => window.__forge.recipe().format);
-  v.team = async () => { await v.act("fg-tab-team"); await until(async () => (await v.state()).overview); };
+  v.team = async () => { await v.act("fg-tab-team"); if (!(await v.state()).overview) await v.act("team-view"); await until(async () => (await v.state()).overview); };
   /** A pond with the mouse on the small world on the table. */
   v.pond = async (x, y) => {
-    await v.act("fg-tab-terrain"); await v.act("fg-land-pond"); await v.act("fg-water-brush"); await v.page.waitForTimeout(500);
+    await pressTool(v.page.getByLabel("Forge workspace"), "Water"); await v.page.waitForTimeout(400);
+    for (const row of ["fg-land-pond", "fg-water-brush"]) { await v.page.getByLabel("Forge inspector", { exact: true }).locator(`[data-id="${row}"]`).first().click({ timeout: 8000 }); await v.page.waitForTimeout(500); }
     await v.page.mouse.move(x, y); await v.page.mouse.down(); await v.page.mouse.move(x + 60, y + 10, { steps: 6 }); await v.page.waitForTimeout(200); await v.page.mouse.up(); await v.page.waitForTimeout(1500);
   };
+  v.hill = async (x, y) => { await pressTool(v.page.getByLabel("Forge workspace"), "Raise"); await v.page.waitForTimeout(400); await v.page.mouse.click(x, y); };
   v.says = (words) => until(() => v.page.getByText(words, { exact: true }).first().isVisible(), 6000);
   v.pic = (n) => SHOTS && v.page.screenshot({ path: join(SHOTS, "coop-" + n + ".png") });
   await v.open(url);
   return v;
 }
 async function together(host, builder) {
-  await host.team(); await host.act("team-host"); await until(() => host.has("team-copy")); await host.act("team-copy");
+  await host.team(); check(host.name + " is in Overview", (await host.state()).overview); await host.act("team-host"); await until(() => host.has("team-copy")); await host.act("team-copy");
   const link = await until(() => host.ev(() => window.__copied));
+  check("the host has a link to give", !!link);
   await ask(host, builder, link);
   return link;
 }
@@ -90,7 +94,7 @@ try {
   await a.page.waitForTimeout(6000);
   check("and isn't in anybody's world yet", (await a.state()).root === start && (await b.state()).root === start && !(await a.marks()).length, [await a.marks(), await b.marks()]);
   check("the older page goes on without an error", !b.errors.length && /Co-op/.test((await b.state()).team), [b.errors, (await b.state()).team]);
-  await b.act("fg-tab-terrain"); await b.act("forge-add"); await b.page.mouse.click(820, 470);
+  await b.hill(820, 470);
   check("everything else still goes to both", await until(async () => (await a.state()).strokes === 2 && (await b.state()).strokes === 2) && await same(a, b), [(await a.state()).strokes, (await b.state()).strokes]);
   // The builder reloads, which brings the newer page.
   await b.page.close(); b.dist = NOW; await b.open("/?recipe=/mountain.json");
@@ -113,18 +117,17 @@ try {
   // 3. The host is the one on the older page; then the builder closes the page while the pond still waits.
   const c = await person("Older host", OLDER), d = await person("Newer builder", NOW);
   await together(c, d); await until(async () => /Revision 0/.test((await d.state()).team));
-  await c.act("fg-tab-terrain"); await c.act("forge-add"); await c.page.mouse.click(820, 470);
+  await c.hill(820, 470);
   check("they edit together", await until(async () => (await d.state()).strokes === 2) && await same(c, d), [(await c.state()).strokes, (await d.state()).strokes]);
   await d.pond(620, 430);
   check("the builder is told the same", await d.says(LINE)); await d.pic("3-builder-is-told");
   await d.page.waitForTimeout(4000);
   check("nothing of it reached the older page", !(await c.marks()).length && !c.errors.length, [await c.marks(), c.errors]);
-  const left = (await d.state()).root;
   await d.page.close({ runBeforeUnload: true }); await until(() => d.page.isClosed());
   await d.open("/");
-  check("after closing the page, the same world is there again", await until(async () => (await d.marks()).length === 1 || (await d.state()).root === left, 15000), [left, (await d.state()).root]);
-  if (!(await until(async () => (await d.marks()).length === 1, 8000))) { console.log("      not before editing"); await d.act("fg-continue").catch(() => {}); await d.team(); }
-  check("and the pond that waited is in it", await until(async () => (await d.marks()).length === 1, 15000), [await d.marks(), await d.format()]); await d.pic("4-after-closing");
+  const goOn = d.page.getByRole("button", { name: /^Go on with/ }).first();
+  check("after closing the page, the Forge offers that world again", await until(() => goOn.isVisible())); await goOn.click();
+  check("and the pond that waited is in it", await until(async () => (await d.marks()).length === 1), [await d.marks(), await d.format(), (await d.state()).strokes]); await d.pic("4-after-closing");
   check("no page errors", ![a, b, c, d, late].some((v) => v.errors.length), [a, b, c, d, late].flatMap((v) => v.errors));
 } catch (e) { check("the trial ran to its end", false, String(e).slice(0, 400)); }
 await browser.close();
