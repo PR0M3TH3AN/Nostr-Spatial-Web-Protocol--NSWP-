@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { keep, kept, outboxRows, type Result } from "../src/outbox.js";
+import { keep, kept, outboxRows, sendKept, type Result } from "../src/outbox.js";
 
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 
@@ -95,17 +95,54 @@ it("a page that closed while sending leaves the result to send again, and one ke
   expect(quiet.shown()).toEqual(["Palm Bay 640 m · 2026-12-22 · build c59d5a9d. Your browser asks not to be tracked, so nothing is sent.", "Remove unsent results from this browser"]);
 });
 
-it("asks which Quest once, before the first test, in BitBrowser only", async () => {
+it("lets who wants to say which Quest it is, in BitBrowser only, and holds nothing back for it", async () => {
   expect(menu().shown()).toEqual([]);
   vi.stubGlobal("navigator", { userAgent: bit });
-  const load = { seconds: 90 } as never;
-  keep({ ...result(1, "asks", { ran: { day: "2026-12-22", device: "unspecified", deviceFrom: null } }), load });
-  const w = menu(204);
-  expect(w.shown().slice(0, 5)).toEqual([expect.stringMatching(/^Which Quest is this\? BitBrowser doesn't say.* You are asked once\.$/), "Quest 3S", "Quest 3", "Quest 2", "Quest Pro"]);
-  // The answer sends what waited for it.
+  const w = menu();
+  expect(w.shown()).toEqual(["Headset: not named · say which"]);
+  await w.press("Headset: not named · say which");
+  expect(w.shown()).toEqual(["Which Quest is this?", "Quest 3S", "Quest 3", "Quest 2", "Quest Pro"]);
   await w.press("Quest 3S");
-  expect(JSON.parse(String(w.post.mock.calls[0][1].body))).toMatchObject({ ran: { device: "quest_3s", deviceFrom: "person" }, load: { seconds: 90 } });
-  expect([w.shown(), menu().shown()]).toEqual([[], []]);
+  expect([w.shown(), menu().shown(), stored.get("forge:speed-quest")]).toEqual([[], [], "quest_3s"]);
+});
+
+const arrive = async (...statuses: number[]) => { const w = menu(...statuses); await sendKept(() => {}); return w; };
+it("sends on the next arrival what an older Forge held back, once, the oldest first", async () => {
+  keep(result(11, "unconfirmed"));
+  keep(result(12, "asks", { ran: { day: "2026-12-24", device: "unspecified", deviceFrom: null } }));
+  const w = await arrive(204, 204);
+  expect(w.sent()).toEqual([result(11), result(12)].map((r) => r.body.nonce));
+  expect([kept(), w.controls.say.mock.calls]).toEqual([[], []]);
+  // Where nobody answers, the others aren't tried, and none of them by itself a second time.
+  keep(result(13, "asks"));
+  keep(result(14, "sending"));
+  expect((await arrive()).post).toHaveBeenCalledTimes(1);
+  expect(kept().map((r) => r.state)).toEqual(["unconfirmed", "unconfirmed"]);
+  const later = await arrive(204, 204);
+  expect(later.post).not.toHaveBeenCalled();
+  await later.press("Send again · 2 results");
+  expect(kept()).toEqual([]);
+});
+
+it("sends nothing on arrival with sharing off, where it may not, or of what BitPulse refused or somebody kept", async () => {
+  keep(result(15, "asks"));
+  stored.set("forge:share-tests", "0");
+  expect((await arrive(204)).post).not.toHaveBeenCalled();
+  expect(menu().shown()[0]).toMatch(/Sharing test results is off, so nothing was sent\. Kept here\.$/);
+  stored.delete("forge:share-tests");
+  const alone = window;
+  vi.stubGlobal("window", { top: {} });
+  const framed = await arrive(204);
+  expect([framed.post.mock.calls.length, framed.shown()[0]]).toEqual([0, expect.stringMatching(/Nothing is sent from inside another site\./)]);
+  vi.stubGlobal("window", alone);
+  stored.set("nswp:unseen", "1");
+  expect((await arrive(204)).post).not.toHaveBeenCalled();
+  stored.delete("nswp:unseen");
+  // It hasn't had its try yet.
+  expect((await arrive(204)).post).toHaveBeenCalledTimes(1);
+  keep(result(16, "refused"));
+  keep(result(17, "off"));
+  expect((await arrive(204)).post).not.toHaveBeenCalled();
 });
 
 it("reads nothing but whole results of ours from the browser", () => {

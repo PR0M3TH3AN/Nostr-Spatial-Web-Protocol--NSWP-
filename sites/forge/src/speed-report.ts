@@ -10,7 +10,7 @@ import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, type Quest, 
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { asksQuest, canSend, forget, keep, named, personsQuest, questButtons, questUnknown, ranAs, send, sentBefore, setQuest, status, unseen, type Result } from "./outbox.js";
+import { asksQuest, atHome, canSend, forget, keep, personsQuest, ranAs, send, sentBefore, setQuest, status, unseen, type Result } from "./outbox.js";
 import { sharing } from "./share-tests.js";
 import { publicSampleUrl, speedMaps, type Sample } from "./stress-share.js";
 import { emulatedXR, type Readout, type ReadoutRow } from "./test-readout.js";
@@ -415,11 +415,11 @@ export type OrderReport = NonNullable<ReturnType<typeof orderReport>>;
 export type SpeedReport = NonNullable<ReturnType<typeof speedReport>>;
 export type StepsReport = NonNullable<ReturnType<typeof stepsReport>>;
 /**
- * May a finished test of this map be sent? Only an unchanged public map, on Forge's own page.
+ * May a finished test of this map be sent? Only an unchanged public map, on Forge's own page or in BitPortal.
  */
 export function speedAllowed(forge: Forge, sample?: Sample) {
   if (!sample || sample !== forge.performanceSample || !forge.ready || forge.busyDrawing || forge.hydrating ||
-    forge.team?.active || forge.bench?.active || forge.stream?.editing || window.top !== window || unseen()) return false;
+    forge.team?.active || forge.bench?.active || forge.stream?.editing || !atHome() || unseen()) return false;
   const href = emulatedXR() ? location.href.replace(/[?&]xr=emulate$/, "") : location.href;
   if (sample.test === "fern-falls") return !forge.published && href === "https://forge.bitblocks.network/";
   return publicSampleUrl(href, sample.test, forge.published, speedMaps);
@@ -429,7 +429,7 @@ export class SpeedShare {
   private run?: { readout: Pick<Readout, "session">; when: Date };
   private result?: Result;
   constructor(private readonly kit: WorldKit, private readonly forge: Forge) {}
-  /** A test ran to its end. Its result goes at once, or as soon as they have said which Quest it is. `orders`: the drawing-order test's steps, null where they say nothing. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
+  /** A test ran to its end. Its result goes at once. `orders`: the drawing-order test's steps, null where they say nothing. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
   offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null, sizes?: SizePart[], costs?: CostPart[], shadows?: ShadowPart[]) {
     this.clear();
     if (!speedAllowed(this.forge, sample)) return;
@@ -439,7 +439,7 @@ export class SpeedShare {
     const body = closed ? undefined : shadows ? shadowReport(readout, more, shadows, { ran }) : costs ? costReport(readout, more, costs, { ran }) : sizes ? sizeReport(readout, more, sizes, { ran }) : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
     this.run = run;
     if (!body) return;
-    const result: Result = (this.result = { own: true, body, load: sizes ? null : more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });
+    const result: Result = (this.result = { own: true, body, load: sizes ? null : more.load, state: sharing.on ? "unconfirmed" : "off" });
     keep(result);
     if (result.state === "unconfirmed") this.send(answer && answer + " ");
   }
@@ -457,24 +457,15 @@ export class SpeedShare {
     forget((r) => r.body.nonce === nonce);
     this.clear();
   }
-  /** The result waits for them to say which Quest it is. */
-  get asking() {
-    return this.result?.state === "asks";
-  }
   /** What a run ran in, as it would be sent. */
   ran(run: { readout: Pick<Readout, "session">; when: Date } | undefined = this.run) {
     return ranAs(run?.readout.session, run?.when);
   }
-  /** What came of it, the question and Send again: the first things to read under the answer. */
+  /** What came of it, and Send again: the first things to read under the answer. */
   rows(section: string, id: string, hidden: () => boolean): UiAction[] {
     const off = () => hidden() || !this.result;
     return [
       { id: id + "-share-status", section, kind: "line", hidden: off, label: () => (this.result ? status(this.result) : ""), act() {} },
-      ...questButtons(id + "-share", section, () => off() || !this.asking, (quest) => {
-        named(this.result!, quest);
-        this.kit.controls.add();
-        if (sharing.on) this.send();
-      }),
       {
         id: id + "-share-send", section, act: () => this.send(),
         label: () => (this.result?.state === "off" ? "Send this one" : "Send again"),
