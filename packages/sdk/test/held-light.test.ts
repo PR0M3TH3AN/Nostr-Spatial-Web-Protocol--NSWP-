@@ -36,7 +36,7 @@ function world() {
       scene.onAfterRender(renderer, scene, camera, null as never, null as never, null as never);
     }
   };
-  return { scene, floor, head, veil, made, spots, lamps, light, frame, shadowMap, during: () => during };
+  return { scene, floor, head, veil, known, made, spots, lamps, light, frame, shadowMap, during: () => during };
 }
 
 it("puts nothing into a world where nobody holds a lamp, and no light where none is on", () => {
@@ -97,4 +97,16 @@ it("is brightest in the middle, warm and gone at the edge, with a faint ring bet
   expect(g(1)).toBeCloseTo(0, 6);
   const edge = lampProfile(0.9), middle = lampProfile(0);
   expect(edge[2]! / edge[0]!).toBeLessThan(middle[2]! / middle[0]!);
+});
+
+it("makes the other program again for a material that has changed its own", () => {
+  const w = world();
+  w.lamps.hold("", lampOn().model);
+  w.frame(60);
+  const had = w.made.length;
+  w.frame(100);
+  expect(w.made.length).toBe(had);
+  w.known.set(w.floor.material, { currentProgram: {} });
+  w.frame(100);
+  expect(w.made.length).toBe(had + 1);
 });

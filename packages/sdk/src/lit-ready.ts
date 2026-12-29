@@ -33,7 +33,8 @@ export interface LitReady<Kind extends string> {
 
 /** `lit` runs what it is given with the lights as they stand while the new one shines, and puts them back. */
 export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (kind: Kind, run: () => void) => void): LitReady<Kind> {
-  const ready = new Map<Kind, WeakSet<THREE.Material>>();
+  /** For each kind, the programs that have their other one: a material may change its own, and then needs another again. */
+  const ready = new Map<Kind, WeakSet<Program>>();
   const done = new Set<Kind>();
   const slow: { kind: Kind; ms: number }[] = [];
   let work: { kind: Kind; steps: Generator<void, void> } | null = null;
@@ -97,7 +98,7 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
   const programOf = (renderer: THREE.WebGLRenderer, m: THREE.Material) => (renderer.properties.get(m) as { currentProgram?: Program }).currentProgram;
 
   function* making(renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind): Generator<void, void> {
-    const made = ready.get(kind) ?? new WeakSet<THREE.Material>();
+    const made = ready.get(kind) ?? new WeakSet<Program>();
     ready.set(kind, made);
     const first = !done.has(kind);
     const list = new Map<string, Drawn>();
@@ -109,7 +110,8 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
         if (!isLit(material)) continue;
         const way = [!!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, m.receiveShadow, Object.keys(m.geometry.attributes)].join();
         // Not what has had no picture yet: that is made as it is first drawn, as ever, and found here after it.
-        if (!made.has(material) && programOf(renderer, material)) list.set(material.uuid + way, m);
+        const program = programOf(renderer, material);
+        if (program && !made.has(program)) list.set(material.uuid + way, m);
         if (first) depths.set([!!m.isInstancedMesh, !!m.isSkinnedMesh, m.customDepthMaterial?.uuid, material.side, material.alphaTest > 0, !!(material as THREE.MeshLambertMaterial).alphaMap].join(), m);
       }
     });
@@ -123,16 +125,19 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     }
     const programs = new Set<Program>();
     for (const mesh of list.values()) {
+      const own = materialsOf(mesh).map((m) => programOf(renderer, m));
       lit(kind, () => {
         try {
           renderer.compile({ traverse: (fn: (o: THREE.Object3D) => void) => fn(mesh), traverseVisible: quiet } as unknown as THREE.Object3D, camera, stand);
         } catch { /* its fault is told in the picture that shows it */ }
       });
       for (const material of materialsOf(mesh)) {
-        made.add(material);
         const program = programOf(renderer, material);
-        if (program) programs.add(program);
+        if (!program) continue;
+        made.add(program);
+        programs.add(program);
       }
+      for (const program of own) if (program) made.add(program);
       yield;
     }
     for (const program of programs) {
