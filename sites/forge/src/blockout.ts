@@ -256,6 +256,13 @@ export class Blockout {
   get roomFixtures():Studio["lights"] { return this.renderLamps; }
   get roomPoints():readonly {position:THREE.Vector3; visible:boolean}[] { return this.bulbs; }
   get roomFill(){ return this.fill; }
+  get solidRoomWalls(){
+    const m=this.boxes, surface=m.material;
+    const edge=this.near.mesh, finish=edge.material;
+    if(edge.count && (!(finish instanceof THREE.MeshLambertMaterial) || !edge.visible || !edge.layers.isEnabled(0) || !finish.visible || !finish.depthWrite || finish.wireframe || finish.transparent))return false;
+    return m.visible && m.layers.isEnabled(0) && surface.visible && surface.depthWrite && !surface.wireframe &&
+      !surface.transparent && !this.slice && !this.masked.length && !this.roofs.cutaway;
+  }
   get roomGeometry(){ return {parts:this.colliders,plans:this.ranges}; }
   primeRoomDepth(){this.near.primeRoomDepth();}
   /** A traced wall is about to show: what is made only once, its shadow and the reflections, waits for it. */
