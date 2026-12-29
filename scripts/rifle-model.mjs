@@ -8,14 +8,18 @@
 // whoever holds it, toward -z.
 //
 // Every shape is a list of triangles; each corner says where it is, which way it faces (so that a round thing is shaded
-// as round, and an edge is rounded over) and its colour. The colours are in the corners, so the whole of it needs a few
-// materials: bare metal, everything else, and what glows. Edges are a little lighter, where the paint has worn, and
-// hollows a little darker (`shaded`).
+// as round, and an edge is rounded over) and its finish. What the finish has been through, bare metal along the edges,
+// scratches and dings, is in three pictures over the whole of it (rifle-wear.mjs); the corners say how dark a hollow is.
+// So it needs few materials: the worn one, the bright rounds, and what glows. After a change of the shape, or of a
+// finish, `node scripts/rifle-wear.mjs` makes the pictures again, and then `node scripts/make-items.mjs` the item.
 //
 // What moves is a part of its own, by name: `bolt`, `handle`, `trigger`, `magazine` with its `follower` and rounds in
 // it, and two that are only seen in a clip, `flash` and `casing`. No random number and no clock: the same script gives
 // the same bytes, and so the same hash.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { handleSkin, rounded } from "./blaster-model.mjs";
+import { layOut, WEAR } from "./rifle-wear.mjs";
 
 /**
  * How it shoots: every number of it, here and nowhere else. The clips below, the description and the script in the box
@@ -78,6 +82,8 @@ export const TINTS = { tracer: "#ff9a3d" };
 export const MATERIALS = {
   steel: { metal: 0.75, rough: 0.42 },
   matte: { metal: 0, rough: 0.66 },
+  // Both of them where they are laid on the pictures of their wear (rifle-wear.mjs): colour, roughness and metal are there.
+  worn: { metal: 1, rough: 1, pictures: true },
   "tint:tracer": { metal: 0, rough: 0.6, color: hex(TINTS.tracer), emit: hex(TINTS.tracer) },
   flash: { metal: 0, rough: 1, color: hex("#ffcf7a"), emit: hex("#ffd98f") },
   // The lenses of the lamp and of the laser as they are when on: too bright to have a shade.
@@ -87,7 +93,7 @@ export const MATERIALS = {
   lens: { metal: 0, rough: 0.08, color: hex("#a9d6d2"), alpha: 0.09 },
 };
 /** A finish: its material, its colour, and the colour of its worn edges. */
-const finish = (material, color, edge) => ({ material, color: hex(color), edge: hex(edge ?? color) });
+const finish = (material, color, edge) => ({ material, paint: color, color: hex(color), edge: hex(edge ?? color) });
 const PAINT = finish("matte", "#565b46", "#86866e");
 const PAINT_DARK = finish("matte", "#434837", "#74755f");
 const POLYMER = finish("matte", "#26272a", "#404246");
@@ -109,6 +115,8 @@ const LENS = finish("lens", "#ffffff");
 const RUBY = finish("steel", "#4a1210");
 const LAMP_LIT = finish("lamp", "#ffffff");
 const LASER_LIT = finish("laser", "#ffffff");
+// By name, for the wear each has (rifle-wear.mjs).
+Object.entries({ PAINT, PAINT_DARK, POLYMER, RUBBER, IRON, IRON_DARK, SHIELD, STEEL, HOLLOW, WOOD, LINEN, LINEN_OLD, BRASS, COPPER, FOLLOWER, RUBY }).forEach(([name, f]) => (f.name = name));
 
 // ---------------------------------------------------------------- shapes, in millimetres, as [u, v, x]
 /** One triangle, its corners turned so that it faces the way they say they do. `worn`: 0 the finish, 1 its edge. */
@@ -116,7 +124,7 @@ function face(f, p, n, worn = 0) {
   const flat = cross(sub(p[1], p[0]), sub(p[2], p[0]));
   if (Math.hypot(...flat) < 1e-6) return [];
   const color = worn ? mix(f.color, f.edge, worn) : f.color;
-  const t = { material: f.material, p, n, c: [color, color, color] };
+  const t = { material: f.material, finish: f.name, paint: f.paint, p, n, c: [color, color, color] };
   return [dot(flat, add(add(n[0], n[1]), n[2])) >= 0 ? t : { ...t, p: [p[0], p[2], p[1]], n: [n[0], n[2], n[1]] }];
 }
 const quad = (f, p, n, worn) => [...face(f, [p[0], p[1], p[2]], [n[0], n[1], n[2]], worn), ...face(f, [p[0], p[2], p[3]], [n[0], n[2], n[3]], worn)];
@@ -715,24 +723,40 @@ const WAYS = Array.from({ length: 24 }, (_, i) => {
   const a = i * 2.399963;
   return [Math.sqrt(1 - z * z) * Math.cos(a), Math.sqrt(1 - z * z) * Math.sin(a), z];
 });
-/** Each corner's colour darkened by how much of what it faces is taken up by the rifle itself, within 34 mm. */
-function shaded(shape, about) {
+/** How open a corner of the shape is, from 0 to 1: how little of what it faces is taken up by the rifle itself, within 34 mm. */
+function openness(about) {
   const FAR = 34;
   const known = new Map();
-  const light = (p, n) => {
+  return (p, n) => {
     const key = [...p, ...n].map((x) => x.toFixed(2)).join();
-    let k = known.get(key);
-    if (k === undefined) {
+    let open = known.get(key);
+    if (open === undefined) {
       const side = unit(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
       const other = cross(n, side);
       const o = add(p, times(n, 0.25));
-      const open = WAYS.reduce((s, w) => s + meets(about, o, add(add(times(side, w[0]), times(other, w[1])), times(n, w[2])), FAR) / FAR, 0) / WAYS.length;
-      k = 0.42 + 0.58 * open;
-      known.set(key, k);
+      open = WAYS.reduce((s, w) => s + meets(about, o, add(add(times(side, w[0]), times(other, w[1])), times(n, w[2])), FAR) / FAR, 0) / WAYS.length;
+      known.set(key, open);
     }
-    return k;
+    return open;
   };
-  return shape.map((t) => (t.material === "steel" || t.material === "matte" ? { ...t, c: t.c.map((c, i) => times(c, light(t.p[i], t.n[i]))) } : t));
+}
+/**
+ * The rifle's parts as they are written: each corner darkened by how little open it is, and its two finishes on the pictures of what they have
+ * been through (rifle-wear.mjs), whose place there each corner is given. Then the finish's own colour is in the picture, and only the shade in the corner.
+ */
+export function wornParts() {
+  const light = openness(tree(PARTS.filter((p) => !p.hidden).flatMap((p) => p.shape.filter((t) => t.material !== "lens"))));
+  const laid = layOut(PARTS, light);
+  const parts = PARTS.map((part, i) => ({
+    ...part,
+    shape: part.shape.map((t, k) => {
+      const uv = laid.places[i][k];
+      if (part.hidden || (t.material !== "steel" && t.material !== "matte")) return t;
+      const shade = t.p.map((p, c) => 0.42 + 0.58 * light(p, t.n[c]));
+      return uv ? { ...t, material: "worn", uv, c: shade.map((s) => [s, s, s]) } : { ...t, c: t.c.map((c, n) => times(c, shade[n])) };
+    }),
+  }));
+  return { parts, raw: PARTS, laid, light };
 }
 
 // ---------------------------------------------------------------- written out
@@ -740,7 +764,7 @@ const point = ([u, v, x]) => [x / 1000, v / 1000, -u / 1000];
 const facing = ([u, v, x]) => [x, v, -u];
 
 /** The file: parts as nodes by name, clips by name, colours in the corners, and each corner written once. */
-function glb(parts, clips) {
+function glb(parts, clips, pictures = null) {
   const names = [...new Set(parts.flatMap((p) => p.shape.map((t) => t.material)))];
   const round = (x) => Math.round(x * 1e5) / 1e5 || 0;
   const at = (name) => parts.findIndex((p) => p.name === name);
@@ -757,7 +781,7 @@ function glb(parts, clips) {
     meshes: [],
     materials: names.map((name) => {
       const m = MATERIALS[name];
-      return { name, pbrMetallicRoughness: { baseColorFactor: [...(m.color ?? [1, 1, 1]).map(round), m.alpha ?? 1], metallicFactor: m.metal, roughnessFactor: m.rough }, ...(m.emit ? { emissiveFactor: m.emit.map(round) } : {}), ...(m.alpha === undefined ? {} : { alphaMode: "BLEND" }) };
+      return { name, pbrMetallicRoughness: { baseColorFactor: [...(m.color ?? [1, 1, 1]).map(round), m.alpha ?? 1], metallicFactor: m.metal, roughnessFactor: m.rough, ...(m.pictures ? { baseColorTexture: { index: 0 }, metallicRoughnessTexture: { index: 1 } } : {}) }, ...(m.pictures ? { normalTexture: { index: 2 } } : {}), ...(m.emit ? { emissiveFactor: m.emit.map(round) } : {}), ...(m.alpha === undefined ? {} : { alphaMode: "BLEND" }) };
     }),
     ...(clips.length ? { animations: [] } : {}),
     buffers: [{ byteLength: 0 }],
@@ -774,6 +798,11 @@ function glb(parts, clips) {
     offset += padded.length;
     return json.bufferViews.length - 1;
   };
+  if (pictures) {
+    json.images = pictures.map(([name, bytes]) => ({ name, mimeType: "image/jpeg", bufferView: view(bytes) }));
+    json.samplers = [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }];
+    json.textures = pictures.map((_, source) => ({ sampler: 0, source }));
+  }
   const put = (accessor) => json.accessors.push(accessor) - 1;
   for (const part of parts) {
     const mesh = { name: part.name, primitives: [] };
@@ -781,7 +810,7 @@ function glb(parts, clips) {
       const tris = part.shape.filter((t) => t.material === name);
       if (!tris.length) continue;
       const coloured = MATERIALS[name].color === undefined;
-      const [pos, nor, col, index, seen] = [[], [], [], [], new Map()];
+      const [pos, nor, col, uvs, index, seen] = [[], [], [], [], [], new Map()];
       for (const t of tris) {
         // The side view is written out the other way round, so each triangle is turned over with it.
         const p = t.p.map((q) => sub(point(q), home(part)).map(round));
@@ -789,13 +818,16 @@ function glb(parts, clips) {
         const n = t.n.map((q) => facing(q).map((x) => Math.round(x * 1000) / 1000 || 0));
         for (const i of dot(flat, add(add(n[0], n[1]), n[2])) >= 0 ? [0, 1, 2] : [0, 2, 1]) {
           const c = t.c[i].map((x) => Math.round(Math.min(1, Math.max(0, x)) * 65535));
-          const key = [...p[i], ...n[i], ...(coloured ? c : [])].join();
+          // A picture's rows are said from its top.
+          const uv = t.uv ? [t.uv[i][0], 1 - t.uv[i][1]].map((x) => Math.round(x * 65535)) : [];
+          const key = [...p[i], ...n[i], ...(coloured ? c : []), ...uv].join();
           let k = seen.get(key);
           if (k === undefined) {
             seen.set(key, (k = pos.length / 3));
             pos.push(...p[i]);
             nor.push(...n[i]);
             col.push(...c, 65535);
+            uvs.push(...uv);
           }
           index.push(k);
         }
@@ -806,6 +838,7 @@ function glb(parts, clips) {
         POSITION: put({ bufferView: view(new Float32Array(pos), 34962), componentType: 5126, count, type: "VEC3", min: edge(Math.min), max: edge(Math.max) }),
         NORMAL: put({ bufferView: view(new Float32Array(nor), 34962), componentType: 5126, count, type: "VEC3" }),
         ...(coloured ? { COLOR_0: put({ bufferView: view(new Uint16Array(col), 34962), componentType: 5123, normalized: true, count, type: "VEC4" }) } : {}),
+        ...(uvs.length ? { TEXCOORD_0: put({ bufferView: view(new Uint16Array(uvs), 34962), componentType: 5123, normalized: true, count, type: "VEC2" }) } : {}),
       };
       mesh.primitives.push({ attributes, indices: put({ bufferView: view(new Uint16Array(index), 34963), componentType: 5123, count: index.length, type: "SCALAR" }), material: names.indexOf(name) });
     }
@@ -855,8 +888,8 @@ function glb(parts, clips) {
 
 /** The rifle's file. */
 export function rifleGlb() {
-  const about = tree(PARTS.filter((p) => !p.hidden).flatMap((p) => p.shape.filter((t) => t.material !== "lens")));
-  return glb(PARTS.map((p) => ({ ...p, shape: p.hidden ? p.shape : shaded(p.shape, about) })), CLIPS);
+  const picture = (name) => [name, new Uint8Array(readFileSync(join(WEAR, name + ".jpg")))];
+  return glb(wornParts().parts, CLIPS, ["color", "surface", "normal"].map(picture));
 }
 
 /** What it fires: a short streak of light, its tip toward +z, the way the kit turns a thing to where it is going. */

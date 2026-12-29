@@ -6,7 +6,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error a plain script, without types
-import { CLIP_NAMES, EVERY, HELD, PART_NAMES, rifleGlb, RIFLE_SCRIPT, SHOOTS, SIZE, TRACER_SIZE, tracerGlb } from "../../../scripts/rifle-model.mjs";
+import { CLIP_NAMES, EVERY, HELD, PART_NAMES, rifleGlb, RIFLE_SCRIPT, SHOOTS, SIZE, TRACER_SIZE, tracerGlb, wornParts } from "../../../scripts/rifle-model.mjs";
+// @ts-expect-error a plain script, without types
+import { layoutName, WEAR } from "../../../scripts/rifle-wear.mjs";
 import { buildItem, howHeld, ITEM_LIMITS, itemProblems, measureGlb, MODEL_BUDGET, MODEL_CLIPS, parseItem, PLAY_LIMITS, readGlb, type ItemInput } from "../src/index.js";
 
 const items = join(__dirname, "..", "..", "..", "sites", "items");
@@ -17,9 +19,11 @@ const file = rifleGlb() as Uint8Array;
 
 type Json = {
   nodes: { name: string; mesh: number; translation: number[]; scale?: number[]; children?: number[] }[];
-  meshes: { primitives: { attributes: Record<string, number>; indices: number }[] }[];
+  meshes: { primitives: { attributes: Record<string, number>; indices: number; material: number }[] }[];
   accessors: { bufferView: number; count: number; type: string; componentType: number }[];
   bufferViews: { byteOffset: number }[];
+  materials: { name: string; normalTexture?: { index: number }; pbrMetallicRoughness: object }[];
+  images: { mimeType: string }[];
   animations: { name: string; samplers: { input: number; output: number }[]; channels: { sampler: number; target: { node: number; path: string } }[] }[];
 };
 const head = new DataView(file.buffer).getUint32(12, true);
@@ -45,11 +49,35 @@ describe("the rifle's file", () => {
     const read = readGlb(file);
     expect(read.ok).toBe(true);
     if (!read.ok) return;
-    expect(file.length).toBeLessThan(MODEL_BUDGET.bytes / 4);
+    expect(file.length).toBeLessThan(MODEL_BUDGET.bytes / 2);
     expect(read.count.triangles).toBeLessThanOrEqual(8000);
     expect(read.count.meshes).toBeLessThanOrEqual(21);
-    expect(read.count.materials).toBeLessThanOrEqual(7);
-    expect(read.count.texture).toBe(0);
+    expect(read.count.materials).toBeLessThanOrEqual(8);
+    expect(read.count.texture).toBe(1024);
+  });
+
+  it("has its wear on it: the pictures are of this very shape, each corner has its place there, and no two pieces share one", () => {
+    const { laid } = wornParts();
+    // Red after a change of the shape: `node scripts/rifle-wear.mjs` makes the pictures again.
+    expect(JSON.parse(readFileSync(join(WEAR, "laid.json"), "utf8")).layout).toBe(layoutName(laid));
+    const worn = json.materials.findIndex((m) => m.normalTexture);
+    expect(json.materials[worn]!.pbrMetallicRoughness).toMatchObject({ baseColorTexture: { index: 0 }, metallicRoughnessTexture: { index: 1 } });
+    expect(json.images.map((i) => i.mimeType)).toEqual(["image/jpeg", "image/jpeg", "image/jpeg"]);
+    let corners = 0;
+    for (const p of json.meshes.flatMap((m) => m.primitives)) {
+      expect(p.attributes.TEXCOORD_0 !== undefined).toBe(p.material === worn);
+      if (p.material === worn) corners += json.accessors[p.attributes.TEXCOORD_0!]!.count;
+    }
+    expect(corners).toBeGreaterThan(5000);
+    const boxes = (laid.charts as { x: number; y: number; turned: boolean; size: number[]; scale: number }[]).map((c) => {
+      const [w, h] = (c.turned ? [c.size[1]!, c.size[0]!] : [c.size[0]!, c.size[1]!]).map((s) => s * c.scale);
+      return [c.x, c.y, c.x + w!, c.y + h!];
+    });
+    for (const [i, a] of boxes.entries()) {
+      expect(Math.min(a[0]!, a[1]!)).toBeGreaterThan(0);
+      expect(Math.max(a[2]!, a[3]!)).toBeLessThan(1024);
+      for (const b of boxes.slice(i + 1)) if (a[0]! < b[2]! && b[0]! < a[2]! && a[1]! < b[3]! && b[1]! < a[3]!) throw new Error(`two pieces share a place: ${a} and ${b}`);
+    }
   });
 
   it("is the same bytes each time, and the ones kept beside the others by their hash", () => {
