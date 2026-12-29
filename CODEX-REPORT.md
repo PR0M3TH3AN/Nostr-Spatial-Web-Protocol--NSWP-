@@ -1,3 +1,23 @@
+# Build 1b · shared openings and the whole world on the table
+
+Local work on `2be2c3908` behind `--build-mode`. See [BUILD-1B.md](BUILD-1B.md) for the walk, workshop example, cost and limits. No new format.
+
+- Fit a doorway or window through touching walls with a single press. The frame previews depth across both. Select either side to adjust or remove the pair. Workshop `change.set.through` shares the validation. Standard entrances stay put. Connected wings keep their existing joint rule.
+- On the table scales the live world around the chosen building. Stand inside reuses the comfort fade after checking the room floor. World ↔ Build itself still leaves the view alone.
+- New files in `sites/forge/src` are `build-openings.ts` and `build-view.ts`. The bar and menus are in `build-desk.ts`, `build-arm.ts` and `arm-workspace.ts`. The existing box in `blockout.ts` draws both previews and selections. `overview.ts` frames the building. `workshop.ts` adds the gated change step. No new draw pass or uniforms.
+- Extended `trials/forge-build-mode.mjs` for desk and headset. Browser runs and Quest time remain with the Orchestrator.
+
+## Wiring
+
+- `sites/forge/src/forge.ts:4068–4069,4073,4119–4120,4138` accepts optional framing and landing heading on the existing explicit view change.
+- `sites/forge/src/tools.ts:1,378–379,383,398–405,440–441,449–451` arms the moving frame and uses paired changes for flanking windows, sliders and removal.
+
+## Checks
+
+All 27 focused tests passed on the final run. `sites/forge/test/build-passages.test.ts` passed 8 and `sites/forge/test/build-mode.test.ts` passed 19. The first pass caught an undefined name in the frame preview and a mistaken expectation that a doorway facing a wall 20 cm away was clear. Both were corrected and retested. Sites type check, trial syntax and `git diff --check` passed. Tests ran one file at a time with a single worker through the small lane at nice 19. No browser, full suite, build, commit or push here.
+
+STATUS: ready for the browser
+
 # Build 1a · review mends
 
 All seven findings on `f646966fe` are addressed locally. See [BUILD-1A-MENDS.md](BUILD-1A-MENDS.md) for the reproduction, changes, limits and file references. No 1b work.

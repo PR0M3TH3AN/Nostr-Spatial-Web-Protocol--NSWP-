@@ -1,3 +1,4 @@
+import { armFrame, fitThrough } from "./build-openings.js";
 import { buildEnabled,buildMode } from "./build-mode.js";
 import { buildChoices,replaces,decalChoices } from "./build-choices.js";
 import { anchorTransform } from "./build-anchor.js";
@@ -374,10 +375,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       label:()=>b.selectedBlock?wallName(b.selectedBlock,on()!):"Wall",on:()=>wall()===on(),act:()=>focusWall(on()!)});
   }
   for(const [key,label] of [["window","Add window"],["passage","Add passage"],["pair","Flank entrance with windows"]] as const)
-    add({id:"fg-room-wall-"+key,kind:"tile",picture:openingPicture(key),label,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cuts().length),
+    add({id:"fg-room-wall-"+key,kind:"tile",picture:openingPicture(key),label:()=>b.building&&key!=="pair"?(key==="passage"?"Doorway":"Window"):label,
+      on:()=>b.fitOpening?.id===key,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cuts().length),
       act:async()=>{
         if(key!=="pair"){
           b.penFace.cancel();
+          if(buildEnabled&&b.building){armFrame(f,key,change,focusWall);c.add();return;}
           const pick=b.pick;
           b.fitOpening=(on,at)=>{
             if(!pick||pick!==b.pick||on===undefined)return f.refuse("Point at a wall of this room.");
@@ -392,9 +395,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         }
         const w=wall(),n=cuts().length;
         await change(s=>{
-          const p=s.blocks[b.pick!.index];
-          placeOpening(p,w,false);
-          placeOpening(p,w,false);
+          const i=b.pick!.index;
+          for(let k=0;k<2;k++){
+            const p=s.blocks[i];
+            if(!buildEnabled||!b.building){placeOpening(p,w,false);continue;}
+            const draft={...p,openings:p.openings?.slice()};
+            placeOpening(draft,w,false);
+            s.blocks=fitThrough(s,i,draft.openings!.at(-1)!).blocks;
+          }
         });
         if(room()&&cuts().length>n)focusWall(w,n);
       }});
@@ -429,7 +437,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     environment.slider(id,label,()=>cutHidden()||key==="sill"&&!cut()?.sill,
       ()=>cut()?.[key]??0,n=>change(s=>{
         const i=b.selectedBlock!.openings!.indexOf(cut()!);
-        s.blocks[b.pick!.index].openings![i][key]=n;
+        if(buildEnabled&&b.building)s.blocks=fitThrough(s,b.pick!.index,{...cut()!,[key]:n},i).blocks;
+        else s.blocks[b.pick!.index].openings![i][key]=n;
       }),max,min,metres);
   }
   add({id:"fg-room-wall-remove",icon:"room",hidden:cutHidden,label:"Remove opening",
@@ -437,7 +446,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       const w=wall();
       await change(s=>{
         const p=s.blocks[b.pick!.index];
-        p.openings!.splice(b.selectedBlock!.openings!.indexOf(cut()!),1);
+        const i=b.selectedBlock!.openings!.indexOf(cut()!);
+        if(buildEnabled&&b.building){s.blocks=fitThrough(s,b.pick!.index,undefined,i).blocks;return;}
+        p.openings!.splice(i,1);
         if(!p.openings!.length)delete p.openings;
       });
       if(room())focusWall(w);

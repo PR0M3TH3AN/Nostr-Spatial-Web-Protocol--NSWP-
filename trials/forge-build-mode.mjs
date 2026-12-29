@@ -195,6 +195,86 @@ try{
   assert.equal(after.mode,"Build");assert.equal(after.style,"tower");
   if(xr)assert.equal(await page.evaluate(()=>window.__nswpTest.state.xr),"presenting");
   await shot("07-back");
+  // The east study already has a legacy joint. Put an independent room up
+  // against the west wall for the two-wall test. All cuts use real presses.
+  await page.evaluate(async()=>{
+    const f=window.__forge.theForge(),s=structuredClone(f.blockout.state);
+    s.blocks.push({type:"room",x:-11000,y:100,z:-5600,w:6000,d:6200,h:3000,thickness:200,
+      finish:"gray",roof:true,windows:true});
+    await f.change(s);
+    window.__nswpTest.face(90,0);
+  });
+  await settle();
+  const plain=await data();
+  assert.equal(plain.selected,0);
+  const openings=async()=>page.evaluate(()=>{
+    const {blocks}=window.__forge.theForge().blockout.state;
+    return [blocks[0].openings?.filter(o=>o.wall==="-X")??[],blocks.at(-1).openings??[]];
+  });
+  const fit=async(name,key,z,n)=>{
+    await press(name,()=>panel.locator('[data-id="fg-room-wall-'+key+'"]').click());
+    const p=[-4.8,1.6,z];
+    if(xr){await wrist(false);await point(p);}
+    else{
+      const xy=await page.evaluate(p=>{
+        const f=window.__forge.theForge(),r=f.renderer.domElement.getBoundingClientRect();
+        const v=f.group.localToWorld(f.camera.position.clone().set(...p)).project(f.camera);
+        return [r.left+(v.x+1)*r.width/2,r.top+(1-v.y)*r.height/2];
+      },p);
+      await page.mouse.move(...xy);await wait(250);
+    }
+    const frame=await page.evaluate(()=>{
+      const b=window.__forge.theForge().blockout;
+      return {depth:b.opening.scale.z,shown:b.opening.visible,hint:b.fitOpening?.hint};
+    });
+    assert.ok(frame.shown&&frame.depth>.4&&/both walls/.test(frame.hint),JSON.stringify(frame));
+    await shot("07-"+key+"-frame");
+    if(xr){await trigger(1);await trigger(0);}
+    else{await page.mouse.down();await wait(100);await page.mouse.up();}
+    await settle();
+    const [a,b]=await openings();
+    assert.equal(a.length,n);assert.equal(b.length,n);
+    assert.deepEqual(b,a.map(o=>({...o,wall:"+X"})));
+    assert.equal(a.at(-1).sill>0,key==="window");
+    if(xr)await wrist(true);
+    return {frame,a,b};
+  };
+  await press("Doors & windows");
+  result.door=await fit("Doorway","passage",-1.55,1);
+  result.window=await fit("Window","window",-3.45,2);
+  await press("Object");
+  const cut=await data();
+  await old("Undo");
+  assert.deepEqual((await openings()).map(a=>a.length),[1,1]);
+  await old("Redo");
+  assert.equal((await data()).blocks,cut.blocks);
+  await shot("07-cuts");
+  await press("On the table");
+  const table=await page.evaluateHandle(()=>{
+    const f=window.__forge.theForge(),world=f.group,view=world.matrixWorld.clone(),session=f.headset;
+    const camera=f.editorCamera,lights=world.children.filter(c=>c.isLight),water=world.getObjectByName("forge-water");
+    const drawing=f.recipe();
+    if(!f.view.active||world.scale.x>=1||!water||!lights.length)throw Error("Missing world on the table");
+    return active=>{
+      if(f.view.active!==active||f.headset!==session||f.group!==world||f.recipe()!==drawing||
+        f.editorCamera!==camera||!lights.every(c=>c.parent===world)||world.getObjectByName("forge-water")!==water||
+        (active&&!view.equals(world.matrixWorld)))throw Error("Changed world at the table");
+      return world.scale.x;
+    };
+  });
+  await shot("07-table");
+  await switchMode("Build","World");
+  result.scale=await table.evaluate(check=>check(true));
+  await switchMode("World","Build");
+  await table.evaluate(check=>check(true));
+  await press("Stand inside");
+  assert.equal(await table.evaluate(check=>check(false)),1);
+  await table.dispose();
+  if(xr)await wrist(false);
+  await shot("07-inside");
+  assert.equal((await data()).selected,0);
+  if(xr)assert.equal(await page.evaluate(()=>window.__nswpTest.state.xr),"presenting");
+
   if(!xr){
     // Same live editor at portrait width. Hit testing must reach the canvas
     // before, during and after a press, including the release coordinate.

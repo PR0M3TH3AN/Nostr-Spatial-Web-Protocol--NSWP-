@@ -1,3 +1,4 @@
+import { buildView } from "./build-view.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import type { ArmTool } from "./arm-workspace.js";
@@ -26,6 +27,8 @@ export function buildArmActions(f:Forge,native:(key:ArmTool)=>void,invoke:(id:st
   add("lock","Material placement",()=>{s.anchor=s.anchor==="piece"?"world":"piece";});
   add("view","View",()=>{s.view=!s.view;});
   add("grid","Grid",()=>{b.free=!b.free;});
+  add("table","On the table",()=>buildView(f,false));
+  add("stand","Stand inside",()=>buildView(f,true));
   add("inside","Look inside",()=>b.cutaway(!b.roofs.cutaway));
   for(const name of ["Top","Side"] as const)add(name,name,()=>{s.projection=s.projection===name?undefined:name;});
   tabs.forEach(tab=>add(tab,tab,()=>{s.recent=tab;}));
@@ -47,9 +50,11 @@ export function armRack(f:Forge,button:Button){
 }
 export function armBar(f:Forge,button:Button,x:number,y:number){
   const s=buildMode(f),b=f.blockout;
-  parts.forEach((part,i)=>button("act:arm-b-"+part,part,x+82*i,y,80,40,b.tool==="select"&&s.part===part));
-  button("act:arm-b-grid","Grid",x+328,y,72,40,!b.free);
-  button("act:arm-b-view","View ▾",x+402,y,82,40,s.view||!!s.projection);
+  const onTable=f.view.active;
+  button("act:arm-b-"+(onTable?"stand":"table"),onTable?"Stand inside":"On the table",x+448,y,136,40);
+  parts.forEach((part,i)=>button("act:arm-b-"+part,part,x+74*i,y,72,40,b.tool==="select"&&s.part===part));
+  button("act:arm-b-grid","Grid",x+296,y,66,40,!b.free);
+  button("act:arm-b-view","View ▾",x+364,y,82,40,s.view||!!s.projection);
 }
 export function armRecent(f:Forge,button:Button,x:number,y:number,w:number){
   const s=buildMode(f),d=(w-16)/3;
