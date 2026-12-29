@@ -46,6 +46,8 @@ it("whoever is put down looks at the person who does it, a drag or R turns them"
   expect(p.c.chooseCard("dog")).toBe(true);
   await press(p,-20,4);
   expect(p.all().map(a=>[a.who,a.mode,a.turn])).toEqual([["dog","roam",0]]);
+  // In place of the words that told how to put it down.
+  expect(p.said).toHaveBeenLastCalledWith("Dog is here · Undo takes it away");
   p.eye(10,4);
   p.c.chooseCard("mara");
   p.c.hover(new T.Vector3(-25,0,4));
