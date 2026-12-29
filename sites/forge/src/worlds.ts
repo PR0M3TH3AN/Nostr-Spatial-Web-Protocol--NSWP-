@@ -1296,7 +1296,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (p === "later") { if (arrived) arrived.later = true; return void c.add(); }
       if (p === "undo-joined") return void soon(undoJoined);
       if (p === "take-back") return void soon(takeBack);
-      if (p === "older") return earlier();
+      if (p === "older") return versionsBefore();
       if (p === "make-room") return void window.open("https://bitlogin.network/connect/#files-largest", "_blank", "noopener");
       if (p === "ask-again") return void soon(refreshNow);
       if (p === "sign-in") {
@@ -2127,7 +2127,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     say("Taken back what " + whose(back.who) + " did." + (back.stay ? " " + back.stay + (back.stay === 1 ? " change stays." : " changes stay.") : "") + " Undo brings it back.");
   }
   /** What can't go by itself any more is in the versions from before. */
-  function earlier() {
+  function versionsBefore() {
     if (!active) return;
     if (f.inXR) c.signal("show:my-worlds"); else f.openWorlds?.();
     reset();

@@ -180,6 +180,7 @@ export class Lasting {
       for (const [n, c] of a) if (!b.has(n) || (b.get(n) !== c && text(b.get(n)) !== text(c))) touched.add(n);
       for (const n of b.keys()) if (!a.has(n)) touched.add(n);
     }
+    for (const sort of allSorts) this.names.leave(listOf(shown, sort).filter((i) => touched.has(this.names.of(i.piece)!)));
     return stepsBetween(was.lists, this.told.lists, touched);
   }
   /** A layout from before, as Undo keeps it, with these steps of others in it. Nothing: it can't be told whose pieces it has. */
