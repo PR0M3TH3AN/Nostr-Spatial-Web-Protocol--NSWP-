@@ -65,8 +65,9 @@ async function open(name, { dist = DIST } = {}) {
 try {
   if (!parts.length || parts.includes("camera")) {
     const d = await open("/near.json"), { page } = d;
-    for (const [name, at, turn, tilt] of [["path", [-5, 4.04, 7], .4, .9], ["hill", [-18, 8.8, -20], 1, .8], ["wall", [-1, 5.5, .2], 0, 1.35], ["bridge-from-below", [16, 9, -3], .3, 1.95]]) {
+    for (const [name, at, turn, tilt] of [["path", [-5, 4.04, 7], .4, .9], ["hill", [-18, 0, -20], 1, .8], ["wall", [-1, 5.5, .2], 0, 1.35], ["bridge-from-below", [16, 9, -3], .3, 1.95]]) {
       const counts = [], close = [];
+      if (name === "hill") at[1] = await d.ev(() => window.__forge.it().blockout.soil(-18000, -20000) / 1000);
       for (const far of name.startsWith("bridge") ? [2, 4] : [2, 60]) {
         await d.from(at, turn, tilt, far);
         const [x, y] = await d.spot(at); await page.mouse.move(x, y);
@@ -93,7 +94,7 @@ try {
   }
   if (!parts.length || parts.includes("handles")) {
     const d = await open("/near.json"), { page } = d;
-    await d.ev(() => { const f = window.__forge.it(); f.blockout.tool = "select"; f.blockout.pick = { light: false, index: 3 }; f.gizmo = true; f.blockout.highlight(); f.kit.controls.add(); }); await d.settled();
+    await d.ev(() => { const f = window.__forge.it(); f.blockout.tool = "select"; f.blockout.pick = { light: false, index: 3 }; f.blockout.highlight(); f.kit.controls.add(); }); await d.settled();
     const all = []; for (const [name, turn, tilt] of [["from-above", 0, 0], ["low", .3, 1.45], ["from-behind", 3.3, .9], ["turned-piece", .8, .8]]) for (const grip of ["move", "rotate"]) {
       await d.from([11, 5.5, 14.5], turn, tilt, 14); await d.ev((g) => { const f = window.__forge.it(); f.setTransformTool?.(g); }, grip); await page.waitForTimeout(300); await d.settled();
       const got = await d.ev(() => { const h = window.__forge.it().handles; return { shown: h.visible, clear: { ...h.clear }, grip: h.grip }; }); all.push(got.shown); console.log("     " + name, grip, JSON.stringify(got)); await d.pic("handles-" + name + "-" + grip);
