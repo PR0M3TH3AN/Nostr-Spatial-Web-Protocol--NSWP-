@@ -24,9 +24,12 @@ afterEach(() => {
 
 const DT = 0.05;
 type Side = "left" | "right";
-/** The left hand forward, the palm up; and palm down. The joint's -z is toward the fingers, its y out of the back of the hand. */
+/**
+ * A hand forward, its palm up; and held naturally, its palm in, which shows the eyes neither face of the wrist (a flat hand
+ * low before them shows its back, as at a watch). The joint's -z is toward the fingers, its y out of the back of the hand.
+ */
 const PALM_UP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
-const PALM_DOWN = new THREE.Quaternion();
+const PALM_IN = { left: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2), right: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2) };
 
 function room() {
   const scene = new THREE.Scene();
@@ -80,10 +83,10 @@ describe("with bare hands the menu is on the arm", () => {
     for (const side of ["left", "right"] as const) {
       const r = room();
       r.connect(true);
-      r.put("left", PALM_DOWN);
-      r.put("right", PALM_DOWN);
+      r.put("left", PALM_IN.left);
+      r.put("right", PALM_IN.right);
       r.frames(1);
-      expect(r.now(), "palms down").toMatchObject(LOST);
+      expect(r.now(), "palms in").toMatchObject(LOST);
       const m = r.put(side, PALM_UP);
       r.frames(0.5);
       expect(r.now().buttons).toEqual(["Menu"]);
@@ -115,7 +118,7 @@ describe("with bare hands the menu is on the arm", () => {
   it("hands at rest, out of the headset's sight however long: nothing floats, and what a page opens waits at the wrist", () => {
     const r = room();
     r.connect(true);
-    r.put("left", PALM_DOWN);
+    r.put("left", PALM_IN.left);
     r.frames(0.5);
     r.wrists.left = null;
     r.frames(ARM_MENU.waitS * 2);

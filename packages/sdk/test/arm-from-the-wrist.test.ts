@@ -54,14 +54,14 @@ describe("the forearm of a bare hand, from its wrist joint", () => {
     expect((w.back - 0.038) * e.back + (w.y - 0.056) * e.y + w.z * e.z).toBeCloseTo(WRIST_JOINT.up, 4);
   });
 
-  it("a hand turned palm up brings the arch, and one with its palm down doesn't", () => {
+  it("a hand turned palm up brings the arch, and one held naturally, its palm in, doesn't", () => {
     const up = file.cases.find((c) => c.name === "left, palm up")!;
     const at = (turn: Case["wrist"]["turn"]) => {
       const g = armGripFromWrist(joint({ at: up.wrist.at, turn }), "left");
       return palmUpNow([{ side: "left", at: g.at, palm: g.palm, busy: false }], up.head, out(v(up.wrist.at).sub(v(up.head)).normalize()), "");
     };
     expect(at(up.wrist.turn)).toBe("left");
-    expect(at([0, 0, 0, 1])).toBe("");
+    expect(at([0, 0, Math.SQRT1_2, Math.SQRT1_2])).toBe("");
   });
 });
 
