@@ -35,11 +35,13 @@ let may = true;
 /** Another account that may, too. */
 const other = "ab".repeat(32);
 let both = false;
+/** How often a page asked whether an account may. */
+let asks = 0;
 const went: string[] = [];
 // The made-up account has the hash of one that may. The module itself is the real one, read anew by every page.
 vi.mock("../src/voxel/canonical.js", async (real) => {
   const it = await real<typeof import("../src/voxel/canonical.js")>();
-  return { ...it, sha256Hex: async (b: Uint8Array | string) => ((may && b === "forge:saving-test:" + pubkey) || (both && b === "forge:saving-test:" + other) ? "c1bf33f5b66fbfa416332f4d579805aeaf208a33e1b240009a8c24fea1a32aeb" : it.sha256Hex(b)) };
+  return { ...it, sha256Hex: async (b: Uint8Array | string) => (String(b).startsWith("forge:saving-test:") && asks++, (may && b === "forge:saving-test:" + pubkey) || (both && b === "forge:saving-test:" + other) ? "c1bf33f5b66fbfa416332f4d579805aeaf208a33e1b240009a8c24fea1a32aeb" : it.sha256Hex(b)) };
 });
 vi.mock("../src/opening.js", async (real) => ({ ...(await real<object>()), openForgePage: (path: string) => void went.push(path) }));
 const { newRecipe, normalize, recipeText, stateRoot } = await import("../src/voxel/recipe.js");
@@ -98,6 +100,15 @@ test("the row is there for who may try it, and for nobody else", async () => {
   const other = await visit();
   await other.until(() => false, 200);
   expect(other.all().filter((l) => /save by themselves|(start|end) the test|(the|your) test worlds?/i.test(l))).toEqual([]);
+}, 60_000);
+
+// The answer draws the list anew, and the list asks as it is drawn: asked again after a no, My Worlds never stopped drawing, and the page stood still.
+test("an account is asked about once, also when the answer is no", async () => {
+  may = false;
+  asks = 0;
+  const page = await visit();
+  for (let i = 0; i < 20; i++) { page.all(); await page.until(() => false, 5); }
+  expect(asks).toBe(1);
 }, 60_000);
 
 test("only the accounts named in the Forge may: no other key's hash is among them", async () => {

@@ -1,11 +1,12 @@
+import { highWater } from "./new-kinds.js";
 import { hillsHeight } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
 
-// The water tool stores levels in the -8 to +24 m band. Keep regraded
-// samples in that range even when a curve lifts a reach above the old peaks.
-export function riverLevel(ground:number,bank:number,sea?:number) {
-  return Math.min(24000,Math.max(sea??-7000,ground-bank));
+/** How high a generated river's water may lie: a reach that a curve lifts goes up with its ground. */
+export const highestRiver=(tall=highWater.open)=>tall ? 384000 : 24000;
+export function riverLevel(ground:number,bank:number,sea?:number,tall=highWater.open) {
+  return Math.min(highestRiver(tall),Math.max(sea??(tall ? -127000 : -7000),ground-bank));
 }
 export function middleLevel(previous:number,next:number,ground:number,bank:number) {
   return Math.min(previous,Math.max(next,ground-bank));
@@ -13,7 +14,8 @@ export function middleLevel(previous:number,next:number,ground:number,bank:numbe
 
 // Trace one catchment at creation. Only ordinary editable marks survive the
 // worker, so there is no flow solver on the render or sculpting path.
-export function riverNetwork(r:Recipe):Mark[] {
+// `tall` false: as the Forge traced it up to 29 December 2026, when no water lay above 24 m.
+export function riverNetwork(r:Recipe,tall=highWater.open):Mark[] {
   if(!r.terrain.map)return [];
   const half=r.boundsMm[3], step=half/64, side=129, count=side*side;
   const x=(i:number)=>(i%side-64)*step;
@@ -44,13 +46,14 @@ export function riverNetwork(r:Recipe):Mark[] {
     if(best)flow[downstream[i]]+=flow[i];
   }
 
-  // The native water raster still spans -8 to +24 m. Peaks contribute
-  // runoff but only the part below the snowfields can become a stream.
+  // Peaks contribute runoff but only the part below the snowfields can
+  // become a stream: 24 m up, or as far over the lowest land of a high map.
+  const snow=tall ? Math.max(24000,height[order[count-1]]+32000) : 24000, dry=tall ? Math.min(-6000,height[order[count-1]]) : -6000;
   const outlets=new Int32Array(count).fill(-1);
   const length=new Int32Array(count);
   const score=new Float64Array(count);
   const eligible=(i:number)=>x(i)**2+z(i)**2>clearance**2 &&
-    height[i]<=24000 && (wet(i)||height[i]>=-6000);
+    height[i]<=snow && (wet(i)||height[i]>=dry);
   const paths:number[][]=[];
   const joined=new Uint8Array(count);
   // Pick the trunk first, then trim branches exactly at their first
@@ -96,7 +99,7 @@ export function riverNetwork(r:Recipe):Mark[] {
   const trunk=paths[0], mouth=trunk[trunk.length-1];
   const width=Math.max(800,Math.min(1950,Math.round(680+step*0.24+Math.sqrt(flow[mouth])*12)));
   const bank=Math.round(width*0.15);
-  const level=(i:number)=>riverLevel(height[i],bank,sea);
+  const level=(i:number)=>riverLevel(height[i],bank,sea,tall);
   const marks:Mark[]=[];
   if(!wet(mouth)&&!edge(mouth)){
     marks.push({kind:"pond",natural:true,after:0,depth:width,radius:width*2,

@@ -48,8 +48,8 @@ function supportReach(m:Mark, base:number) {
   const reach=steepBank(m)?2000:m.natural?Math.min(2500,Math.max(0,m.points[0][2]-base)*.55):0;
   return Math.max(reach,apron(m))+rasterRadius(m)-m.radius;
 }
-/** How high a bank stands over its foot, so many mm away from the water: about 35 degrees at first, and steeper further up. */
-export const bankRise = (away:number) => away*.7+away*away/32000;
+/** How high a bank stands over its foot, so many mm away from the water: 45 degrees at first and steeper further up, which one can still walk up. */
+export const bankRise = (away:number) => away+away*away/32000;
 
 export function needsBanks(r: Recipe, marks: Mark[]) {
   const last = r.edits.at(-1)?.id ?? 0;

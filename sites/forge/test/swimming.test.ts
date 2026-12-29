@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Group, Vector3 } from "three";
 import { Forge } from "../src/forge.js";
 import { defaultMotion, motionOf, type Motion } from "../src/motion.js";
-import { swimWords } from "../src/swimming.js";
+import { BedLine, bedWords, swimWords } from "../src/swimming.js";
 import { normalize, recipeText, type Recipe } from "../src/voxel/recipe.js";
 import { layout, studio } from "../src/voxel/studio.js";
 
@@ -36,7 +36,7 @@ function visitor(w: World, o: { xr?: boolean; x?: number } = {}) {
 }
 // `follow` needs the real integrator.
 const real = async (v: ReturnType<typeof visitor>) => { const { VerticalMotion } = await import("../src/motion.js"); v.f.vertical = new VerticalMotion(); v.frame(3); return v; };
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 /** Land at 0, falling 1 in 4 to a bed 3 m down. The water stands at -0.2. */
 const shore = { bed: (x: number) => Math.max(-3, Math.min(0, -x / 4)), water: -.2 };
@@ -142,4 +142,56 @@ it("says once how to go up and down, in the words of what one holds", async () =
   expect(swimWords("desk")).toContain("Space");
   expect(swimWords("touch")).toContain("Rise");
   expect(swimWords("headset")).toContain("left grip");
+});
+
+/** Somebody in Edit, with a clock and a store of their own, in water 3 m deep unless said otherwise. */
+function editor() {
+  const kept = new Map<string, string>(), said: string[] = [], hear = new Set<(t: string) => void>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  const controls = { say(t: string) { said.push(t); for (const fn of hear) fn(t); }, onSay(fn: (t: string) => void) { hear.add(fn); return () => void hear.delete(fn); } };
+  const e = { said, hear, controls, now: 0, deep: true, seen: true, line: new BedLine(), told: () => kept.size > 0,
+    wait(ms: number) { for (let i = 0; i < ms; i += 20) e.line.look(e.now += 20, controls, () => e.deep, () => e.seen); } };
+  return e;
+}
+
+it("tells an editor in deep water once on this device that Explore is for swimming", () => {
+  const e = editor();
+  e.wait(500); expect(e.said).toEqual([]);
+  e.wait(10_000); expect(e.said).toEqual([bedWords]); expect(e.told()).toBe(true); expect(e.hear.size).toBe(0);
+  e.deep = false; e.wait(1000); e.deep = true; e.wait(10_000);
+  e.line = new BedLine(); e.wait(10_000);
+  expect(e.said).toEqual([bedWords]);
+});
+
+it("doesn't count that line as said when another one covered it or the page was hidden", () => {
+  for (const spoil of [(e: ReturnType<typeof editor>) => e.controls.say("Saved."), (e: ReturnType<typeof editor>) => { e.seen = false; }]) {
+    const e = editor(), lines = () => e.said.filter(t => t === bedWords).length;
+    e.wait(1500); expect(lines()).toBe(1);
+    spoil(e); e.wait(1000); e.seen = true;
+    expect(e.told()).toBe(false);
+    e.deep = false; e.wait(1000); e.deep = true; e.wait(10_000);
+    expect(lines()).toBe(2); expect(e.told()).toBe(true);
+  }
+});
+
+it("says that line only in Edit, on foot, in deep water, where swimming is on", async () => {
+  const run = async (w: World, o: { playing?: boolean; table?: boolean; card?: boolean } = {}) => {
+    const e = editor(), v = await real(visitor(w, { x: 14 }));
+    let now = 0; vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.stubGlobal("document", { hidden: false, querySelector: (q: string) => o.card && q === "dialog[open]" ? {} : null });
+    v.f.kit.controls = e.controls; v.f.bedLine = new BedLine(); v.f.swimming = undefined;
+    Object.defineProperty(v.f, "playing", { value: !!o.playing, configurable: true });
+    if (o.table) v.f.view = { active: true };
+    for (let i = 0; i < 400; i++) { now += 20; v.frame(); }
+    expect(v.f.customMotion).toBe(!!o.playing);
+    return e.said.includes(bedWords);
+  };
+  expect(await run(shore)).toBe(true);
+  expect(await run(shore, { playing: true })).toBe(false);
+  expect(await run(shore, { table: true })).toBe(false);
+  // The welcome is still up, as on a phone's first visit.
+  expect(await run(shore, { card: true })).toBe(false);
+  expect(await run({ ...shore, motion: { ...defaultMotion, swim: false } }).catch(() => "threw")).toBe(false);
+  expect(await run({ ...shore, water: -2 })).toBe(false);
+  expect(await run({ bed: () => -4, water: 0, roof: -1 })).toBe(false);
 });

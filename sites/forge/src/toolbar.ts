@@ -27,6 +27,7 @@ import { faces } from "./voxel/studio.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Tool } from "./blockout.js";
+import { bedWords } from "./swimming.js";
 
 // Shortcuts to the same tools as the wrist menu. Keep the arch and the visitor's shortcuts available.
 export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof forgeWelcome>) {
@@ -315,6 +316,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const bag=button("Bag",()=>c.signal("show:bag"));
   bag.className="play-only";
   explore.title = "Switch between editing and exploring (F2)";
+  // On a phone the tools lie in a row that slides sideways. The line that names this one brings it into view.
+  c.onSay((words) => { if (words === bedWords) explore.scrollIntoView({ block: "nearest", inline: "center" }); });
   divide();
   button("Comments", () => {
     c.run("fg-tab-comments");

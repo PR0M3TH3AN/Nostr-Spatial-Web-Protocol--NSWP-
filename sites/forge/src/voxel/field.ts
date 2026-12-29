@@ -648,11 +648,11 @@ function bankEdits(r:Recipe, marks:Mark[]) {
 // base only. Later sculpt strokes are accounted for separately below.
 function supportedReach(r:Recipe,m:Mark):Mark {
   if(m.followBank===undefined)return m;
-  const slack=Math.max(1500,m.depth??350);
+  const slack=Math.max(1500,m.depth??350), high=tallWater(m);
   let from=0,start=0,length=0;
   for(let i=0;i<m.points.length;i++){
     const [x,z,h]=m.points[i],y=baseHeight(r,x,z);
-    if(y>24000 || Math.abs(y-h)>slack){
+    if(!high && y>24000 || Math.abs(y-h)>slack){
       from=i+1;
     }else if(i-from+1>=length){
       start=from;
