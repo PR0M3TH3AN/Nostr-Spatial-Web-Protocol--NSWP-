@@ -408,7 +408,7 @@ it("compares three drawing orders by itself, with one reading of the headset, an
   vi.spyOn(w.forge.testClock.gpu, "take").mockImplementation(() => { seen.push(w.ground.renderOrder + "" + far.renderOrder); return take(); });
   w.forge.displays.comparison!(true);
   expect(said(w.item("-about-0") as never)).toMatch(/^Two places, each drawn in three orders, twice\. About 2 minutes/);
-  expect(said(w.item("-about-2") as never)).toMatch(/^When a test ends, its result goes to BitPulse by itself/);
+  expect(said(w.item("-about-2") as never)).toMatch(/^A test's result goes to BitPulse by itself/);
   w.press("-start");
   await vi.advanceTimersByTimeAsync(125000);
   expect([w.running(), w.showing()]).toEqual([false, true]);

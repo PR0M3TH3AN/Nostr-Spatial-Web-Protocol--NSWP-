@@ -13,6 +13,8 @@ import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { openForgePage } from "./opening.js";
+import { hasDevWorld } from "./dev-list.js";
+import { backToForge, DEV_WORLD } from "./dev-way.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
 import { outboxRows } from "./outbox.js";
 import { isTestMap, testMaps } from "./test-maps.js";
@@ -602,7 +604,7 @@ export function installBenchmark(
     controls.signal("show:" + compare);
   }
   if (forge.displays) forge.displays.comparison = (order) => (running ? undefined : open(false, order));
-  // A press on a test under My Worlds was the start. Here it begins with the first quiet moment on the map.
+  // A press on the test's door was the start. Here it begins with the first quiet moment on the map.
   forge.startTest = (order, size, costs, shadows) => {
     const was = [sizing, costing, shading] as const;
     sizing = size;
@@ -712,6 +714,7 @@ export function installBenchmark(
       act() {},
     },
     { id: "forge-route-waits", section: compare, kind: "line", hidden: () => running || !forge.testWaits, label: () => forge.testWaits ?? "", act() {} },
+    { id: "forge-route-goes", section: compare, kind: "line", hidden: () => running || !forge.testWaits, label: goesWhere, act() {} },
     row("verdict", () => lines?.verdict ?? ""),
     row("worst", () => lines?.worst ?? ""),
     ...share.rows(compare, "forge-route", unread),
@@ -741,8 +744,12 @@ export function installBenchmark(
       },
     },
     {
+      id: "forge-route-dev", section: compare, icon: "door", label: "Back to Dev Worlds", hidden: () => running || !map() || !hasDevWorld(),
+      act: () => openForgePage(DEV_WORLD, forge.inXR),
+    },
+    {
       id: "forge-route-back", section: compare, icon: "raise", label: "Back to Forge", hidden: () => running || !map(),
-      act: () => openForgePage("/", forge.inXR),
+      act: () => openForgePage(backToForge(), forge.inXR),
     },
     ...testMaps["palmbay640-2"].stops.map((_, i) => row("view-" + i, () => lines?.views[i] ?? "")),
     ...Array.from({ length: 11 }, (_, i) => row("order-" + i, () => lines?.orders?.[i] ?? "")),

@@ -92,7 +92,7 @@ try {
   console.log("before\n  " + before.join("\n  "));
   assert.ok(before.some((l) => l.startsWith("What this room costs \u00b7 about ")), "The row that starts it");
   assert.ok(before.some((l) => l.includes("Twice the whole room goes dark for a few seconds")), "That it goes dark is said before the start");
-  assert.ok(before.some((l) => (vr ? /^While it runs, the results go to BitPulse in pieces/ : /^On a screen the results only stand here/).test(l)), "Where the results go stands before the start");
+  assert.ok(before.some((l) => (vr ? /^A test's result goes to BitPulse by itself, when it ends or in pieces while it runs: / : /^On a screen the results only stand here/).test(l)), "Where the results go stands before the start");
   await menu("1-start");
 
   // Every row that changes the picture is pressed first. The run measures the room as it opens all the same, and gives all of it back.
