@@ -72,7 +72,7 @@ async function room({ old = false, places = false, scale = 2 } = {}) {
   page.on("pageerror", (e) => errors.push(e.message));
   // A browser without that extension only compiles one after the other: nothing is drawn wrongly.
   page.on("console", (m) => { if (!/KHR_parallel_shader_compile/.test(m.text()) && /THREE\.WebGL|shader error|GL_INVALID|CONTEXT_LOST_WEBGL/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
-  await page.goto(origin + "/?tour=guard" + (old ? "&light=old" : ""));
+  await page.goto(origin + "/?tour=guard" + (old ? "&light=old" : "&extras=off"));
   await page.waitForFunction(() => window.__nswpTest?.state["forge-tour"] === "guard" && window.__forge.theForge().group.userData.close, null, { timeout: 90000 });
   await page.waitForFunction(() => { const c = window.__forge.theForge().blockout.coatings; return c.shade.rooms.ready && c.fine?.on !== false; }, null, { timeout: 60000 });
   if (!old && !(await page.evaluate(() => window.__forge.theForge().blockout.coatings.shade.rooms.place.ready))) throw Error("The room's light wasn't there");

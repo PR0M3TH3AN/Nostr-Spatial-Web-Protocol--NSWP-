@@ -2,12 +2,17 @@
 
 ## Next
 
-- **Ground that rises under a low floor or roof waits for you.** A stroke, Undo or Redo that would push your head into what is above you waits and says why. Step aside and it lands; Undo lets a waiting stroke go. Nobody is put inside a floor or onto the roof any more.
+- **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
+- **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
+  - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
+- **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
+  - In a headset the results go to BitPulse in pieces while it runs. It says so before you start, or why nothing can be sent.
+  - Take the headset off and the part you were at is measured again when you are back. After a crash, **Go on where it stopped** measures only what is missing, in the same headset at the same refresh rate. A start that measured nothing leaves the last list as it was.
 - **A full copy leaves other tabs alone.** Making a full copy of a large landscape could throw away what you had just built there in a second tab. It now stays where it is.
 - **A test's result goes by itself, without a question.** No test asks which Quest you have any more. Where BitBrowser doesn't say, the result names a Quest 3S and says that this was assumed. **Headset · Quest 3S**, beside the tests, corrects it.
   - Tests send their results from the Forge inside BitPortal, too.
-  - A result that couldn't go is tried once more when you next come to the Forge, and the line beside it says the real reason.
-  - A result kept on a visit where nothing may go waits for your press, and so does one kept by an earlier version. Switching sharing off or removing the waiting results also stops the ones not yet on their way.
+  - A result that couldn't go is tried once more when you next come to the Forge, and the line beside it says the real reason. One from a visit that isn't counted, or from a browser that asks not to be tracked, goes only if you press **Send**. So does one that an older Forge kept.
+- **Ground that rises under a low floor or roof waits for you.** A stroke, Undo or Redo that would push your head into what is above you waits and says why. Step aside and it lands; Undo lets a waiting stroke go. Nobody is put inside a floor or onto the roof any more.
 - **A path as long as you like.** The Path tool no longer stops after a few bends or some 90 meters. Draw 500 meters in one go: it stays one path, which you choose, color, widen, move and delete as a whole, with one Undo.
   - A bend too tight for the width gets rounder instead of being refused.
   - Where a path can't go on, for instance over a hole in the ground, what you drew stays and one line says why.
@@ -36,6 +41,9 @@
 - **"Window light" in the Quest tour is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
 - **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
+- **Door frames, stairs and furniture no longer flicker.** Where two surfaces lay in exactly one plane, they flickered through each other as you moved, most of all in a headset. Where two of your buildings stand wall to wall, trim that would lie inside the other's wall is no longer drawn. Every saved room opens as before, with the same openings. In the guard room, the edge of the broken plaster and the evening light on the tiles no longer flicker from three meters away. The door frames in the guard room's bunker, both staircases, their railings and eight pieces of furniture are put right as well.
+- **The rifle on the guard's desk is in one piece.** Its parts had slid out of place when it was laid on its side.
+- **The Pump House's front wall no longer shows jumping stripes.** They came from a reflection zone that ends right in the wall's face. This helps your own worlds with reflection zones as well.
 - **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
 
 ## 28 December 2026
