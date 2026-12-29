@@ -27,6 +27,7 @@ import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, war
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
+import { stepHeld } from "./held-step.js";
 
 type V3 = [number, number, number];
 
@@ -314,6 +315,8 @@ export interface WorldHandle {
   freeCursor?(): boolean;
   /** Model editors own pointer motion and navigation while orbiting a tabletop. */
   editingCanvas?(): boolean;
+  /** What they stand on is being changed: no walk goes on meanwhile. The view, a crouch and the closer look stay theirs. */
+  holdsStep?(): boolean;
   /** Opt in only while authoring, never in a playable world. */
   xrEditor?(): "overview" | "tool" | "idle" | undefined;
   /** In a headset, a stick turns something they hold just now: it doesn't turn or move them as well. */
@@ -3779,10 +3782,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       guard("walking and looking", () => {
         // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
         const activeFps = fps!.update(dt);
-        if(handle.editingCanvas?.()){
-          stroll.stop();
-          keys.clear();
-          dragLook.update(dt,{walking:false,active:false});
+        if (stepHeld(handle, () => { stroll.stop(); keys.clear(); }, dragLook, dt)) {
+          // An editor is at work.
         } else if (activeFps) {
           pointer.set(0, 0);
           dragLook.update(dt, { walking: false, active: false });
