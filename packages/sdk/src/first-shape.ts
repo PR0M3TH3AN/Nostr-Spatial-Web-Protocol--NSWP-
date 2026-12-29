@@ -127,16 +127,20 @@ export function readyShapes(shapes: readonly THREE.Object3D[], from: number, ms:
 /** How far along `shapeRay` (whose way is as long as a metre of the world is there) a box begins, 0 from inside it, or -1. */
 function entersAt(boxes: Float64Array, b: number, far: number): number {
   const { origin: o, direction: d } = shapeRay;
-  let [from, to] = [0, far];
+  // Plain numbers all through here and in the loop over the copies: it is run too seldom to be made quick by the browser.
+  let from = 0;
+  let to = far;
   for (let k = 0; k < 3; k++) {
     const at = k === 0 ? o.x : k === 1 ? o.y : o.z;
     const way = k === 0 ? d.x : k === 1 ? d.y : d.z;
-    const [least, most] = [boxes[b + k]!, boxes[b + k + 3]!];
+    const least = boxes[b + k]!;
+    const most = boxes[b + k + 3]!;
     if (way === 0) {
       if (at < least || at > most) return -1;
       continue;
     }
-    const [p, q] = [(least - at) / way, (most - at) / way];
+    const p = (least - at) / way;
+    const q = (most - at) / way;
     from = Math.max(from, Math.min(p, q));
     to = Math.min(to, Math.max(p, q));
     if (from > to) return -1;
@@ -239,7 +243,10 @@ export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycast
     [oneCopy.geometry, oneCopy.material] = [mesh.geometry, mesh.material];
     for (let i = 0; i < mesh.count; i++) {
       const s = i * 4;
-      const [x, y, z, r] = [spheres[s]! - ox, spheres[s + 1]! - oy, spheres[s + 2]! - oz, spheres[s + 3]!];
+      const x = spheres[s]! - ox;
+      const y = spheres[s + 1]! - oy;
+      const z = spheres[s + 2]! - oz;
+      const r = spheres[s + 3]!;
       const t = Math.min(ray.far, Math.max(0, (x * dx + y * dy + z * dz) / long));
       if ((x - dx * t) ** 2 + (y - dy * t) ** 2 + (z - dz * t) ** 2 > r * r) continue;
       mesh.getMatrixAt(i, copyAt);

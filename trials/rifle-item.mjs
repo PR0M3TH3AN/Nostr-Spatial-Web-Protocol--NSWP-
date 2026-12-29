@@ -407,7 +407,7 @@ await part("cost", async () => {
     await tool.send("Profiler.enable");
     await tool.send("Profiler.setSamplingInterval", { interval: 200 });
     await tool.send("Profiler.start");
-    await v.page.waitForTimeout(4000);
+    const pictures = await v.ev(() => new Promise((done) => { const from = performance.now(); let n = 0; const next = () => (n++, performance.now() - from < 4000 ? requestAnimationFrame(next) : done(n)); requestAnimationFrame(next); }));
     const { profile } = await tool.send("Profiler.stop");
     const byId = new Map(profile.nodes.map((n) => [n.id, n])), self = new Map(), spent = new Map();
     profile.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000));
@@ -417,7 +417,7 @@ await part("cost", async () => {
       for (const id of n.children ?? []) walk(byId.get(id), on);
     };
     walk(profile.nodes[0], null);
-    said(`cost: ms in 4 s under drawLasers at ${url}`, { all: Math.round([...spent.values()].reduce((a, b) => a + b, 0)), look: (await v.play()).lasersTake, by: [...spent].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([k, ms]) => `${k}: ${ms.toFixed(1)}`) });
+    said(`cost: ms in 4 s under drawLasers at ${url}`, { all: Math.round([...spent.values()].reduce((a, b) => a + b, 0)), pictures, "ms a picture": Math.round(([...spent.values()].reduce((a, b) => a + b, 0) / pictures) * 100) / 100, look: (await v.play()).lasersTake, by: [...spent].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([k, ms]) => `${k}: ${ms.toFixed(1)}`) });
     await v.done("cost");
   }
 });
