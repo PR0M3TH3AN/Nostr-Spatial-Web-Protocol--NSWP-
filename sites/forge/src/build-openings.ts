@@ -161,6 +161,22 @@ export function fitThrough(s:Studio,index:number,next?:Opening,replace=-1,previe
   return {blocks,changed,other:pair?.index,left:!next&&alone&&behind(s,index,old!)};
 }
 
+/** The same window as wide as there is room for around its middle, down to 0.6 m. Whatever else is wrong with it stays an error. */
+export function widest(s:Studio,index:number,o:Opening){
+  const at=(width:number)=>({opening:{...o,width},...fitThrough(s,index,{...o,width},-1,true)});
+  try{return at(o.width);}
+  catch(e){
+    if(!o.sill||!(e instanceof OpeningError))throw e;
+    let low=600,high=o.width,best;
+    try{best=at(low);}catch{throw e;}
+    while(high-low>50){
+      const middle=Math.round((low+high)/100)*50;
+      try{best=at(middle);low=middle;}catch{high=middle;}
+    }
+    return best;
+  }
+}
+
 export type OpeningTool=((wall:Host|undefined,at:Vector3,room?:number)=>void)&{
   hint?:string;id?:string;
   project?:(ray:Ray,best:number,at:Vector3)=>boolean;
@@ -193,7 +209,11 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
     }
     const room=b.state.blocks[index],o=propose(index,pointedOpening(room,wall,at,kind==="passage"));
     const n=room.openings?.filter(k=>k.wall===wall).length??0;
-    void change(s=>{s.blocks=fitThrough(s,index,o).blocks;}).then(()=>{
+    void change(s=>{
+      let fits=o;
+      try{fits=widest(s,index,o).opening;}catch{ /* Said below, in the same words. */ }
+      s.blocks=fitThrough(s,index,fits).blocks;
+    }).then(()=>{
       if(b.pick!==pick || b.tool!=="select" || !b.building)return;
       if(b.selectedBlock?.openings?.filter(k=>k.wall===wall).length===n+1)focus(wall,n);
     });
@@ -232,10 +252,11 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
     const room=b.state.blocks[index],raw=pointedOpening(room,wall,at,kind==="passage");
     // Recheck only when crossing the 5 cm grid or changing the drawing.
     if(state===b.state&&last&&shown===index&&same(last,raw)&&box.visible)return;
-    const o=propose(index,raw);
+    let o=propose(index,raw);
     state=b.state;last=raw;shown=index;depth=0;error="";
     try{
-      const {other}=fitThrough(state,index,o,-1,true);
+      const {other,opening}=widest(state,index,o);
+      o=opening;
       if(other!==undefined)depth=state.blocks[other].thickness;
     }catch(e){error=(e as Error).message;}
     const a=openingFrame(room,o),shift=(depth-room.thickness)/2;
@@ -244,7 +265,7 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
     box.scale.set(o.width,o.height,room.thickness+depth+20).multiplyScalar(.001);
     box.material.color.setHex(error?0xff6548:0x91ffcf);
     box.visible=true;
-    tool.hint=error||"Press to cut the "+noun+(depth?" through both walls":"");
+    tool.hint=error||(o.width<raw.width?o.width/1000+" m fits here · ":"")+"Press to cut the "+noun+(depth?" through both walls":"");
   };
   b.fitOpening=tool;
 }

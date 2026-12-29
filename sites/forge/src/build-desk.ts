@@ -14,7 +14,8 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   const s=buildMode(f),b=f.blockout;
   const style=document.createElement("style");
   style.textContent=`
-    :host(:has(.bm.menu:not([hidden]))) {z-index:13}
+    /* Over Studio's panels too. */
+    :host([data-menu]) {z-index:13}
     .bm {background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;gap:3px;padding:5px;pointer-events:auto}
     .bm button,.mode-pick {display:flex;align-items:center;white-space:nowrap;gap:7px;min-height:32px;border-radius:6px;flex:none}
     .bm button:is([aria-pressed=true],.over),button.mode-pick,.mode button.mode-pick {background:#eee;color:#171717}
@@ -145,7 +146,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       });
     }
   };
-  const close=()=>{menu.hidden=true;pick.setAttribute("aria-expanded","false");};
+  const close=()=>{menu.hidden=true;host.toggleAttribute("data-menu",false);pick.setAttribute("aria-expanded","false");};
   const choose=(mode:Workspace)=>{
     close();setDrawer(false);
     if(f.worldsShown?.())f.closeWorlds?.();
@@ -153,7 +154,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   };
   const place=(el:HTMLElement)=>{
     const r=el.getBoundingClientRect();
-    menu.hidden=false;menu.style.left=Math.min(innerWidth-menu.offsetWidth-8,r.left)+"px";
+    menu.hidden=false;host.toggleAttribute("data-menu",true);menu.style.left=Math.min(innerWidth-menu.offsetWidth-8,r.left)+"px";
     menu.style.top=Math.min(innerHeight-menu.offsetHeight-8,r.bottom+5)+"px";
   };
   function open(){

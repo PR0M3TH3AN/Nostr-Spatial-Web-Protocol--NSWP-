@@ -1,7 +1,7 @@
 import {afterEach,expect,it,vi} from "vitest";
 import {chooseMode} from "../src/build-mode.js";
 import {fitThrough} from "../src/build-openings.js";
-import {newRecipe} from "../src/voxel/recipe.js";
+import {newRecipe,recipeText} from "../src/voxel/recipe.js";
 import {entrance} from "../src/voxel/openings.js";
 import {layout} from "../src/voxel/studio.js";
 import {selection} from "../src/transform-selection.js";
@@ -50,6 +50,19 @@ it.each([false,true])("a pinch never cuts a doorway, a finger that stays put doe
   send("pointermove",wall,"touch",5,4);send("pointerup",wall,"touch",5,4);
   await vi.waitFor(()=>expect(cuts()).toEqual([1,1]));
   expect(b.fitOpening?.id).toBe("passage");
+});
+
+it("cuts the narrower window its frame shows, and one Undo takes it out",async()=>{
+  const p=await buildPage(),{f,b,send,cuts,settled}=p,front=[4.7,5.5,8];
+  p.look([4.7,5.5,13],front);
+  chooseMode(f,"Build");f.setMode("off","select");b.pick={index:0,light:false};
+  await p.row("fg-room-wall-window").act();
+  const before=recipeText(f.recipe());
+  send("pointerdown",front);
+  await vi.waitFor(()=>expect(cuts()).toEqual([1,0]));
+  expect(b.state.blocks[0].openings![0]).toMatchObject({wall:"+Z",offset:1700,width:1000});
+  await settled();await f.undo();
+  expect(recipeText(f.recipe())).toBe(before);
 });
 
 it("a click at a desk cuts as it is pressed",async()=>{

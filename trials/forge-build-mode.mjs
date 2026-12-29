@@ -224,18 +224,19 @@ try{
     const {x,y,z}=f.standing??{};
     return {table:f.view.active,at:[x,y,z],look:[d.x,d.y,d.z]};
   });
-  const studioAndBack=async()=>{
+  const studioAndBack=async menu=>{
     await switchMode("Build","Studio");
     await page.waitForFunction(()=>window.__forge.theForge().bench?.active);
     await shot("06-studio");
     assert.equal((await here()).table,true);
-    if(xr)await switchMode("Studio","Build");
+    // Once through the menu, which lies over Studio's own panels, and once by its key.
+    if(xr||menu)await switchMode("Studio","Build");
     else{await page.keyboard.press("Shift+2");await settle();}
     await wait(600);await settle();
   };
   const stood=await here();
   assert.equal(stood.table,false);
-  await studioAndBack();
+  await studioAndBack(true);
   const back=await here();
   assert.equal(back.table,false,"Studio left them at the table");
   for(const key of ["at","look"])back[key].forEach((v,i)=>assert.ok(Math.abs(v-stood[key][i])<.02,key+" "+JSON.stringify([stood,back])));
@@ -318,7 +319,7 @@ try{
     result.widths=[];
     for(const width of [941,1024,1211,1440]){
       await page.setViewportSize({width,height:width===1440?900:800});
-      await page.evaluate(()=>window.__forge.theForge().kit.controls.say("Selection cleared"));
+      await page.evaluate(()=>window.__forge.theForge().kit.controls.say("A short notice"));
       await shot("07-table-"+width);
       const row=await dock.evaluate(async el=>{
         const [bar,strip,told,says,view]=[".bm.bar",".bm.recent",".told",".says",'[data-build="View ▾"]'].map(key=>(key===".says"?document.querySelector("nswp-hud"):el).shadowRoot.querySelector(key));

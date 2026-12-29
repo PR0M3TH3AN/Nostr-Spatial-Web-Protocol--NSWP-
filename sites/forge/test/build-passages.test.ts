@@ -163,7 +163,14 @@ it("says what is in the way in words for somebody who stands there",()=>{
   expect(hint(cabin,"+Z",-2400)).toBe("This doorway is too close to the corner of the room. Move it toward the middle of the wall.");
   expect(hint(cut([{...door,wall:"+X",offset:0,sill:900,height:1200}]),"+X",1500)).toBe("This doorway and the window beside it are too close together. Leave 45 cm between them.");
   expect(hint(cut([{...door,wall:"+X",offset:0}]),"+X",1300)).toBe("These two doorways are too close together. Leave 45 cm between them.");
-  expect(hint(cut(undefined),"+Z",1500,"window")).toBe("This window is too close to the entrance. Leave 45 cm between them, or choose another wall.");
+  // Between the entrance and the corner a window gets as wide as there is room, and is red only below 0.6 m.
+  const wide=()=>[b["opening"].scale.x,b["opening"].material.color.getHex()];
+  for(const [along,width] of [[1850,1.2],[1700,1],[2050,1],[2100,.9],[1500,.6]]){
+    expect(hint(cut(undefined),"+Z",along,"window")).toBe(width<1.2?width+" m fits here · Press to cut the window":"Press to cut the window");
+    expect(wide()).toEqual([width,0x91ffcf]);
+  }
+  expect(hint(cut(undefined),"+Z",1450,"window")).toBe("This window is too close to the entrance. Leave 45 cm between them, or choose another wall.");
+  expect(wide()).toEqual([1.2,0xff6548]);
   // The wall in front is clear, the one behind it isn't.
   const s=pair();s.blocks[1].openings=[{...windowCut,wall:"-X",offset:-1500}];
   expect(hint(s,"+X",-500)).toBe("In the next room: This doorway and the window beside it are too close together. Leave 45 cm between them.");
