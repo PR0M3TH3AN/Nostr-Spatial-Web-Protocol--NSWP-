@@ -1,11 +1,13 @@
 import { expect, it } from "vitest";
-import { leafLength } from "../src/leaf-lengths.js";
+import { hasLength, leafLength } from "../src/leaf-lengths.js";
 import { leafOnTwig } from "../src/leaf-on-twig.js";
 import { leafAt, plainLeaves, unpackLeaf } from "../src/leaf-size.js";
 import { models } from "../src/tree-design.js";
 import { buildPlant, growPlant } from "../src/tree-worker.js";
 import { packGrown, readGrown } from "../src/stand-pack.js";
 import type { Growth } from "../src/growth.js";
+// @ts-expect-error Unmodified upstream JS.
+import { rules } from "../vendor/tree-gen/src/rules.js";
 
 type Drawn = { position: Float32Array; uv: Float32Array; index: Uint16Array };
 /** The length in metres of the leaf on every quad as it is drawn: how much of the plant one turn of the twig's picture covers, times the leaf's share of it. */
@@ -22,10 +24,10 @@ function drawn(mesh: Drawn, from: number, scale: number, share: number) {
   }
   return out.sort((a, b) => a - b);
 }
-const kinds = ["English Oak", "Silver Birch", "Sugar Maple", "Indian Banyan", "European Beech", "Weeping Willow"];
+const kinds = ["English Oak", "Silver Birch", "Sugar Maple", "Indian Banyan", "European Beech", "Weeping Willow", "Norway Spruce", "Scots Pine"];
 it("draws every leaf in its kind's true size: small tree or tall, placed small or large, near and at middle distance", () => {
   for (const name of kinds) {
-    const model = models.findIndex((m) => m[0] === name), length = leafLength(name);
+    const model = models.findIndex((m) => m[0] === name), length = leafLength(name, name.endsWith("Pine"));
     for (const [height, scales] of [[40, [1]], [100, [.6, 1, 2]], [180, [1, 2.5]]] as const) {
       const ask = { key: name, kind: "treeA" as const, form: { model, height, spread: height } as Growth }, made = buildPlant(ask), twigs = growPlant(ask).twigs;
       const share = twigs ? length / twigs.twig : 1;
@@ -48,14 +50,14 @@ it("shows a leaf at the maker's own size where they chose one", () => {
 }, 60000);
 it("never cuts a twig across its leaves, and unpacks a quad for other programs", () => {
   for (const k of [1, 1.2, 1.49, 1.5, 1.9, 2.3, 7.4]) {
-    const code = Math.round(k * 16), end = unpackLeaf(2 * (1 + 2 + 4 * code) + 1, -(.001 + 2 * code + 1)), begin = unpackLeaf(2 * (1 + 2 + 4 * code), -(.001 + 2 * code));
+    const code = Math.round(k * 32), end = unpackLeaf(2 * (1 + 2 + 4 * code) + 1, -(.001 + 2 * code + 1)), begin = unpackLeaf(2 * (1 + 2 + 4 * code), -(.001 + 2 * code));
     expect(end.field).toBe(2);
     expect(end.y % 1 < .21 || end.y % 1 > .99, String(k)).toBe(true);
     expect(k / end.y).toBeGreaterThan(.72); expect(k / end.y).toBeLessThan(1.28);
     // What is over is shared by both sides.
     expect((begin.x + end.x) % 1).toBeCloseTo(0, 3);
   }
-  const uv = Float32Array.from([2 * (1 + 3 + 4 * 40) + .25, -(.001 + 2 * 35 + .5)]);
+  const uv = Float32Array.from([2 * (1 + 3 + 4 * 80) + .25, -(.001 + 2 * 70 + .5)]);
   plainLeaves(uv);
   expect(uv[0]).toBeCloseTo(.625, 3); expect(uv[1]).toBeCloseTo(-.751, 3);
   expect(leafAt(1.25, 0.5, 1)[0]).toBeCloseTo(.875, 3);
@@ -65,3 +67,9 @@ it("keeps the twig's size in a design the build made ready", () => {
   expect(readGrown(packGrown(grown)).twigs).toEqual(grown.twigs);
   expect(leafOnTwig({ species: "English Oak", cardLeaves: 17 })).toBeGreaterThan(.15);
 }, 60000);
+it("knows the leaf of every tree we offer by name", () => {
+  // Palms, tree ferns and rosettes have fronds, which are as long as the plant is large.
+  const fronds = ["frond", "pleated", "sword", "succulent", "fern", "paddle"];
+  const without = models.filter((m) => m[1] === "tree" && !hasLength(m[0]) && !fronds.includes(rules({ species: m[0] }).shape)).map((m) => m[0]);
+  expect(without).toEqual([]);
+});

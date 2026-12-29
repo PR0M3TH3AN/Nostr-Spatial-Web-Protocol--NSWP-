@@ -203,7 +203,7 @@ function twigsOf(recipe:{cardLeaves:number;species:string},bark:T.BufferGeometry
   const tall:number[]=[],a=leaf.attributes;
   leafQuads({position:a.position.array,uv:a.uv.array as Float32Array,index:leaf.index!.array},0,(_,along)=>tall.push(along));
   tall.sort((x,y)=>x-y);
-  const length=leafLength(species)*(f.blade??100)/100, usual=(tall[tall.length>>1]??1)*(h+wide)/2/top;
+  const length=leafLength(species,(recipe as {shape?:string}).shape==="pine")*(f.blade??100)/100, usual=(tall[tall.length>>1]??1)*(h+wide)/2/top;
   let best=17,least=Infinity;
   for(let count=14;count<=40;count++){
     const miss=Math.abs(Math.log(usual*leafOnTwig({...recipe,cardLeaves:count})/length/2));

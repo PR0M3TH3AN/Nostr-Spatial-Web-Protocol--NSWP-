@@ -6,9 +6,9 @@
  *
  * The leaf half of the atlas has two by two fields. A quad with a twig holds in its texture coordinates (negative v: a leaf, as everywhere):
  *   u = 2 * (1 + field + 4 * across) + s        v = -(.001 + 2 * along + t)
- * with s, t in the field, and `across`, `along` the repeats at scale 1, in sixteenths. Below 2, u is an ordinary coordinate: fronds, petals, blades.
+ * with s, t in the field, and `across`, `along` the repeats at scale 1, in thirty-seconds. Below 2, u is an ordinary coordinate: fronds, petals, blades.
  */
-const steps = 16, most = 511;
+const steps = 32, most = 1023;
 /** Half as wide as high: how much of a field a twig may fill (sprayWidth in gum-spray.js). */
 export const sprayWidth = .42;
 
@@ -57,7 +57,7 @@ export function trueLeaves(mesh: Mesh, from: number, { twig, fields }: Twigs) {
  * Whole twigs, and up to a fifth more: the foot of a twig's picture and its two sides are bare, so no leaf is cut, and none is ever more than a
  * quarter too large or too small. Where the quad is smaller than a twig, a part of one: a sapling has fewer leaves, not smaller ones.
  */
-const repeats = (k: number, scale: number) => { const n = k / steps * scale, whole = Math.floor(n + .5); return n < 1 ? Math.max(.4, n) : Math.max(whole, Math.min(n, whole + .2)); };
+const repeats = (k: number, scale: number) => { const n = k / steps * scale, whole = Math.floor(n + .5); return n < 1 ? Math.max(.2, n) : Math.max(whole, Math.min(n, whole + .2)); };
 /** One corner, as the shader unpacks it: where it is on the repeated picture, and in which field. */
 export function unpackLeaf(u: number, v: number, scale = 1): { x: number; y: number; field: number } {
   if (u < 2) return { x: u, y: -.001 - v, field: -1 };
@@ -91,7 +91,7 @@ export const leafVertex = `
     vec2 leafIn = vec2(uv.x - 2. * leafCode, max(0., -.001 - uv.y - 2. * leafAlong));
     vec2 leafMany = vec2(floor((leafCode - 1.) * .25), leafAlong) * leafScale / ${steps}.;
     vec2 leafWhole = floor(leafMany + .5);
-    leafMany = mix(max(leafMany, .4), max(leafWhole, min(leafMany, leafWhole + .2)), step(1., leafMany));
+    leafMany = mix(max(leafMany, .2), max(leafWhole, min(leafMany, leafWhole + .2)), step(1., leafMany));
     vMapUv = vec2(leafIn.x * leafMany.x + (leafMany.x < 1. ? .5 - .5 * leafMany.x : 1. - .5 * fract(leafMany.x)) + 64. * (1. + mod(leafCode - 1., 4.)), -.001 - leafIn.y * leafMany.y);
   }
 `;
