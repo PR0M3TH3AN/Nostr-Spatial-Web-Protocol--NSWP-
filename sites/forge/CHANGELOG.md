@@ -2,7 +2,7 @@
 
 ## Next
 
-- **A finished stroke holds up the picture less in a large world.** The shade of the woods, the rivers' beds and the spray of the falls were all worked out in the picture in which the new ground came. Now the shade follows within a moment, the beds are cut beside the page, and the spray is made anew only where the ground under it moved.
+- **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
 - **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
@@ -40,6 +40,9 @@
 - **"Window light" in the Quest tour is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
 - **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
+- **Door frames, stairs and furniture no longer flicker.** Where two surfaces lay in exactly one plane, they flickered through each other as you moved, most of all in a headset. Where two of your buildings stand wall to wall, trim that would lie inside the other's wall is no longer drawn. Every saved room opens as before, with the same openings. In the guard room, the edge of the broken plaster and the evening light on the tiles no longer flicker from three meters away. The door frames in the guard room's bunker, both staircases, their railings and eight pieces of furniture are put right as well.
+- **The rifle on the guard's desk is in one piece.** Its parts had slid out of place when it was laid on its side.
+- **The Pump House's front wall no longer shows jumping stripes.** They came from a reflection zone that ends right in the wall's face. This helps your own worlds with reflection zones as well.
 - **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
 
 ## 28 December 2026
@@ -52,6 +55,7 @@
 - **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
 - **The measuring grid is for building.** Whoever plays or visits a world no longer sees its thin lines on walls and ground. While you build they are there as before, also in a headset. Exploring your own world, you keep them for as long as its ground is the plain gray it came with. Switchyard keeps them: it is a measured test course.
 - **Trees no longer pop when you let go of the brush.** Where a slope becomes too steep for a tree, or flat enough for one, it goes or comes softly in about a third of a second. The other plants stand where you saw them while drawing.
+- **A finished stroke holds up the picture less in a large world.** The shade of the woods, the rivers' beds and the spray of the falls were all worked out in the picture in which the new ground came. Now the shade follows within a moment, the beds are cut beside the page, and the spray is made anew only where the ground under it moved.
 - **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
 - **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 - **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.
