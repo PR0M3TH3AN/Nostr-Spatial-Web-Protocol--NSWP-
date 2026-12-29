@@ -13,6 +13,7 @@
   - **E** and **F** both use things. In games with a craft page, **X** opens it now, since C crouches.
   - In deep water you swim. You go in with the speed you have, and the water brings you up again. **Space** goes up, and **C**, **Ctrl** or **Q** goes down. Hold **Space** at an edge to climb out, up to 1.4 meters over the water. Crouched where the water is shallow, your eyes stay above it.
   - A game with its own gravity moves as its maker set it. Phones and headsets move as before.
+- **Oak, walnut and cloth look real from close by, too.** Wood has its grain, open pores and worn edges, and cloth has its weave and soft folds. The same row switches it, **Fine detail on things**.
 - **Painted steel, rust, steel, iron and brass look real from close by.** In the furnished rooms, a locker's paint is glossy with fine scratches and flakes with a sharp edge, rust is matte and pitted, and steel is brushed. A computer shows it by itself. A headset opens without it, as it takes too much of a picture's time there. In the guard room, **Fine detail on things** under Travel switches it, and your choice stays on the device.
 - **The logbook on the steel desk is bound in cloth.** A desk that already stands in a world stays as it is.
 - **A finished stroke holds up the picture less in a large world.** The shade of the woods, the rivers' beds and the spray of the falls were all worked out in the picture in which the new ground came. Now the shade follows within a moment, the beds are cut beside the page, and the spray is made anew only where the ground under it moved.
