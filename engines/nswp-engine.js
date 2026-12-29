@@ -72228,6 +72228,7 @@ void main(){
           const every = Math.max(1, Math.floor(at.count / 2e3));
           for (let i = 0; i < at.count; i += every) {
             p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).project(d.camera);
+            if (Math.abs(p.z) > 1) continue;
             xs.push((p.x + 1) / 2 * innerWidth);
             ys.push((1 - p.y) / 2 * innerHeight);
           }

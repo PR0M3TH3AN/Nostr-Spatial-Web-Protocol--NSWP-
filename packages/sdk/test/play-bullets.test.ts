@@ -552,7 +552,7 @@ describe("the laser", () => {
     const beams = () => s.scene.children.filter((c) => (c as THREE.Mesh).isMesh && c.visible && (c as THREE.Mesh).geometry.getAttribute("position").count === 18).length;
     picture(s);
     expect([s.play.info().lasers[0]!.lands, beams()]).toEqual([true, 1]);
-    s.rig.position.z -= 0.95;
+    s.rig.position.z -= 0.7;
     picture(s);
     expect([s.play.info().lasers[0]!.lands, beams()]).toEqual([true, 0]);
   });

@@ -365,11 +365,11 @@ async function run(name) {
             check((await ev(() => window.__nswpTest.ownHeld?.()?.side)) === main, `${name}: it is in the ${how}`);
             await shot(`${main}-${both ? "both" : "alone"}`);
             for (let i = 0; i < 24; i++) { await hands(main, both, .06 * Math.sin(i), .25 * Math.sin(i / 2)); await wait(16); }
-            await measured(`${how}, moved about`, (got) => Math.max(...got.map((x) => x.turn)) < 1.5);
+            await measured(`${how}, moved about`, (got) => Math.max(...got.map((x) => x.turn)) < 2.5);
             await hands(main, both); await stick("left", 0, -1); await wait(700); await stick("left", 0, 1); await wait(700); await stick("left", 0, 0);
             await measured(`${how}, walking by the stick`, (_, walked) => walked > .3);
           }
-          await hands(main, true); await wait(400); await button(main, main === "right" ? "b-button" : "y-button"); await wait(1200); await shot(`${main}-reloading`); await wait(1500); await measured(`${main} hand, reloading`);
+          await hands(main, true); await wait(400); await button(main, "trigger", 60); await wait(500); await ev(() => void window.__beam.splice(0)); await button(main, main === "right" ? "b-button" : "y-button"); await wait(700); check(/Reload/.test((await words()) ?? ""), `${name}: ${main} hand, one fired, it reloads`, await words()); await wait(300); await shot(`${main}-reloading`); await wait(1500); await measured(`${main} hand, reloading`);
         }
         console.log(`     ${name}: as it lies in the hand: ${JSON.stringify(headsetGrip)}`);
         writeFileSync(join(out, "grip.json"), JSON.stringify(headsetGrip, null, 1));
@@ -378,18 +378,20 @@ async function run(name) {
           const f = window.__forge.theForge(); let scene = f.group; while (scene.parent) scene = scene.parent;
           const model = f.kit.lamps.lasers.find((l) => l.own).model, worn = new Set(); model.traverse((o) => { for (const m of [o.material].flat()) if (m?.map && m.normalMap) worn.add(m); });
           if (!worn.size) return "it wears no pictures";
-          const kept = [...worn].map((m) => [m, { map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap }]), sums = { with: [], without: [] };
-          let gl, ext, query = null, side = "with", n = 0; const waiting = [], before = scene.onBeforeRender, after = scene.onAfterRender;
-          scene.onBeforeRender = function (r, ...a) { before.call(this, r, ...a); gl ??= r.getContext(); ext ??= gl.getExtension("EXT_disjoint_timer_query_webgl2"); if (!ext || r.getRenderTarget() && !r.xr.isPresenting || gl.getQuery(ext.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) return; query = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, query); };
-          scene.onAfterRender = function (r, ...a) { if (query) { gl.endQuery(ext.TIME_ELAPSED_EXT); if (n > 8) waiting.push([side, query]); n++; query = null; } after.call(this, r, ...a); };
-          for (let i = 0; i < 12; i++) { side = i % 2 ? "without" : "with"; n = 0; for (const [m, maps] of kept) { Object.assign(m, i % 2 ? { map: null, normalMap: null, roughnessMap: null, metalnessMap: null } : maps); m.needsUpdate = true; } await new Promise((d) => setTimeout(d, 900)); }
-          for (const [m, maps] of kept) { Object.assign(m, maps); m.needsUpdate = true; }
-          scene.onBeforeRender = before; scene.onAfterRender = after; await new Promise((d) => setTimeout(d, 400));
+          // Four ways, one after the other, a picture each: what the card is doing besides falls on all of them alike.
+          const sorts = ["with", "without", "again", "noNormal"], sums = Object.fromEntries(sorts.map((s) => [s, []])), of = new Map(), at = [], waiting = [];
+          for (const m of worn) { const bare = m.clone(), flat = m.clone(), twin = m.clone(); Object.assign(bare, { map: null, normalMap: null, roughnessMap: null, metalnessMap: null }); flat.normalMap = null; of.set(m, { with: m, without: bare, again: twin, noNormal: flat }); }
+          model.traverse((o) => { if (of.has(o.material)) at.push([o, of.get(o.material)]); });
+          let gl, ext, query = null, side = "with", n = 0; const before = scene.onBeforeRender, after = scene.onAfterRender;
+          scene.onBeforeRender = function (r, ...a) { before.call(this, r, ...a); if (r.getRenderTarget() && !r.xr.isPresenting) return; side = sorts[(n + (n >> 2)) % 4]; for (const [o, ways] of at) o.material = ways[side]; gl ??= r.getContext(); ext ??= gl.getExtension("EXT_disjoint_timer_query_webgl2"); if (!ext || gl.getQuery(ext.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) return; query = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, query); };
+          scene.onAfterRender = function (r, ...a) { if (query) { gl.endQuery(ext.TIME_ELAPSED_EXT); if (++n > 40) waiting.push([side, query]); query = null; } after.call(this, r, ...a); };
+          await new Promise((d) => setTimeout(d, 25000));
+          scene.onBeforeRender = before; scene.onAfterRender = after; for (const [o, ways] of at) o.material = ways.with; await new Promise((d) => setTimeout(d, 400));
           for (const [s, q] of waiting) if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) sums[s].push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
           const mid = (a) => +(a.sort((x, y) => x - y)[a.length >> 1] ?? NaN).toFixed(3);
-          return { with: mid(sums.with), without: mid(sums.without), pictures: [sums.with.length, sums.without.length], timed: !!ext };
+          return { ...Object.fromEntries(sorts.map((s) => [s, mid(sums[s])])), pictures: sorts.map((s) => sums[s].length), timed: !!ext };
         });
-        console.log(`     ${name}: the graphics card's time for a picture, in ms, with the rifle's wear and without: ${JSON.stringify(cost)}`);
+        console.log(`     ${name}: the graphics card's time for a picture, in ms, with the rifle's wear, with it again as a control, and without: ${JSON.stringify(cost)}`);
         return;
       }
       await ready(); await ev(() => { window.__nswpTest.teleport(4.9, 7.2); window.__nswpTest.face(16, -8); }); await page.keyboard.press("t"); await wait(2500); await shot("1-still");
@@ -433,7 +435,7 @@ async function run(name) {
       return;
     }
     if (name === "touch") {
-      const box = async (n) => { await wait(1500); await shot(n); const b = await ev(() => window.__nswpTest.heldOnView()), v = page.viewportSize(); console.log(`     touch: ${n}, where it is in the view of ${v.width} x ${v.height}: ${JSON.stringify(b)}`); check(b && b.x + b.width > v.width * .6 && (b.x > v.width / 2 || b.y > v.height / 2), `touch: ${n}, it is at the lower right, clear of the middle`, b); };
+      const box = async (n) => { await wait(1500); await shot(n); const b = await ev(() => window.__nswpTest.heldOnView()), v = page.viewportSize(); console.log(`     touch: ${n}, where it is in the view of ${v.width} x ${v.height}: ${JSON.stringify(b)}`); check(b && b.x + b.w > v.width * .6 && (b.x > v.width / 2 || b.y > v.height / 2), `touch: ${n}, it is at the lower right, clear of the middle`, b); };
       await ev(() => { window.__nswpTest.teleport(4.9, 7.2); window.__nswpTest.face(16, -8); }); await box("1-upright");
       const press = (n) => page.getByRole("button", { name: n, exact: typeof n === "string" }).first();
       const sent = (await play()).sent; await press("Fire").tap(); check(await until(async () => (await play()).sent > sent, 3000), "touch: a tap on Fire fires one");

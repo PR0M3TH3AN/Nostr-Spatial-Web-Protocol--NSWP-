@@ -2730,6 +2730,8 @@ export function createPresence(d: PresenceOptions): Presence {
         const every = Math.max(1, Math.floor(at.count / 2000));
         for (let i = 0; i < at.count; i += every) {
           p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).project(d.camera);
+          // Beside or behind the eye, as the stock of a rifle at the shoulder is: nowhere on the page.
+          if (Math.abs(p.z) > 1) continue;
           xs.push(((p.x + 1) / 2) * innerWidth);
           ys.push(((1 - p.y) / 2) * innerHeight);
         }
