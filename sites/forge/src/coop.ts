@@ -2,7 +2,7 @@ import { room as channels, type RoomSession } from "nswp-sdk";
 import { valueJson, valueWord, VALUE_EVERY_MS } from "../../../packages/sdk/src/room-values.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { applyEdit, compatible, undoStroke, type Edit, type RecordOfEdit } from "./collaboration.js";
+import { editBytes, applyEdit, compatible, undoStroke, type Edit, type RecordOfEdit } from "./collaboration.js";
 import { stateRoot } from "./voxel/recipe.js";
 
 const offer = "forge:host",
@@ -442,7 +442,7 @@ export class Coop {
     const s = this.live;
     if (!s || this.blocked) return this.show("Wait for the host to confirm the current edit.");
     if (current(s) >= 128) return this.show("Save and start another session after 128 edits.");
-    if (new TextEncoder().encode(JSON.stringify(edit)).length > 3200) return this.show("Try a shorter edit in co-op.");
+    if (new TextEncoder().encode(JSON.stringify(edit)).length > editBytes) return this.show("Try a shorter edit in co-op.");
     const req = Math.max(s.sent, current(s)) + 1;
     const p = { session: s.session, token: s.token, base: current(s), root: this.f.root!, request: req, edit };
     s.sent = req;
@@ -482,7 +482,7 @@ export class Coop {
       const edit = p?.edit ?? received!.edit;
       if ("remove" in edit && (host || !s.offset) && undoStroke(s.records, who) !== edit.remove)
         throw Error("Only your independent strokes can be undone.");
-      if (JSON.stringify(edit).length > 3200) throw Error("Edit too large.");
+      if (JSON.stringify(edit).length > editBytes) throw Error("Edit too large.");
       const result = applyEdit(this.f.recipe(), edit);
       if (p && !compatible(edit, s.records.slice(p.base))) throw Error("Overlapping edits. Try again.");
       const root = await stateRoot(result);

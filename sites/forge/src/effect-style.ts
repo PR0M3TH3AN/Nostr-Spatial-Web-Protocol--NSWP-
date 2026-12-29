@@ -40,6 +40,9 @@ export function usualLayer(shape: Layer["shape"], burst?: Burst): Omit<FullLayer
 const fill = (l: Layer, burst?: Burst): FullLayer => ({ ...usualLayer(l.shape, burst), ...l });
 
 /** The layers a built-in effect brings along when nobody has changed them: a fire throws embers and smokes. */
+// Only the original, implicit Fire companions used the global random sequence.
+const implicit = new WeakSet<FullEffect>();
+export const legacyCompany = (style: FullEffect) => implicit.has(style);
 const company: Partial<Record<Burst, [Burst, number][]>> = { Fire: [["Embers", 8], ["Smoke", 16]] };
 
 const lit = (light?: LightSettings, haze?: HazeSettings) => ({ ...(light?.power ? { light } : {}), ...(haze?.strength ? { haze } : {}) });
@@ -50,12 +53,14 @@ function builtIn(kit: Effects | undefined, burst: Burst): FullEffect {
   const also = r?.also?.map((l) => fill(l)) ??
     (company[burst] ?? []).map(([key, every]) => ({ ...builtIn(kit, key).layers[0], every, title: key }));
   const hot = burst === "Fire";
-  return {
+  const style = {
     layers: [fill(layerOf(first), burst), ...also],
     stain: r?.stain ?? usualOnes.stain, sound: r?.sound ?? usualOnes.sound, volume: r?.volume ?? usualOnes.volume,
     ...lit(r?.light ?? (hot ? usualLight : undefined), r?.haze ?? (hot ? usualHaze : undefined)),
     burns: (r?.burns ?? Number(hot)) > 0, each: hot || !!also.length,
   };
+  if (hot && !r?.also) implicit.add(style);
+  return style;
 }
 /** Only what belongs to the layer, without what belongs to the effect as a whole. */
 export function layerOf(r: Recipe): Layer {

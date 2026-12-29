@@ -7,7 +7,7 @@ import type { Schema } from "./workshop.js";
 
 const text = (description: string): Schema => ({ type: "string", maxLength: 64, description });
 const metres = (description: string): Schema => ({ type: "number", description });
-const which = "\"Fire\" and the other names that `effects` gives, or own-<number> for one of this world's own.";
+const which = "\"Fire\" and the other names that `effects` gives, or the own-<number> returned by effects during this visit. List them again when opening a drawing.";
 
 /** What one setting takes, in the unit the panel shows. */
 function setting(c: Control): Schema {

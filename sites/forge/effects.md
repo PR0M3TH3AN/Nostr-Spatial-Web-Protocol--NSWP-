@@ -137,6 +137,10 @@ The bar under the name shows how much of a headset's view the effect fills from 
 
 A world holds up to 24 effects of its own, each with up to six layers. The Impact tool and props built in the Studio play the built-in effects only.
 
+**Restore studio paint** keeps your own designs. **Use effects** and **Paint world** keep them too, and a kit stamp follows the design it came with. In a version without the particle panel, an older world skips any custom effects it cannot keep in its current format. Forge tells you when that happens.
+
+When you build together, a change sends the edited effect. If the panel says the effect is too large to change together, end co-op to edit it. Undo or closing the panel cancels an unfinished drag.
+
 ## Paint a fire and blow it out
 
 * Choose **Paint particles**, adjust the diameter and drag across a floor or up a wall. The first point ignites first. Each stroke is one undo step. Under **Particles** choose the recipe and set spread speed. Zero fills the connected area immediately. Try Steam or Embers on the same path. Recipe edits affect all users of that recipe in this world.

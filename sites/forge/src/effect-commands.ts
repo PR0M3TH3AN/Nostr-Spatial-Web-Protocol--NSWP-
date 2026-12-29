@@ -12,33 +12,40 @@ import type { Content } from "./workshop-names.js";
 // What the agent's commands of effect-list.ts do. All of it goes through the particle editor without its panel, so a person
 // and an agent can never end up with two kinds of effect.
 
-const own = (id: number) => "own-" + id, tidy = (mm: number) => Math.round(mm) / 1000, hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
+// File numbers can be reused. The workshop supplies visit-long handles,
+// including a private copy while trying the steps of a command.
+type OwnName = (id: number) => string;
+const tidy = (mm: number) => Math.round(mm) / 1000, hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
 const isParticles = (s: Site) => s.kind === "Emitter" || s.kind === "Paint";
 const alike = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 type Ground = (x: number, z: number) => number;
 
 /** Which effect these words mean: the world's own first, then the built-in ones, then the ready-made ones. */
-function find(s: Studio, words: string | undefined): Key | Starter {
+function find(s: Studio, own: OwnName, words: string | undefined): Key | Starter {
   if (!words) throw Error("effect is missing.");
-  const mine = s.paint?.effects?.own ?? [], number = /^own-(\d+)$/.exec(words), named = mine.filter((e) => alike(e.name, words));
-  if (number && mine.some((e) => e.id === +number[1])) return +number[1];
+  const mine = s.paint?.effects?.own ?? [], number = /^own-(\d+)$/i.exec(words), named = mine.filter((e) => alike(e.name, words));
+  if (number) {
+    const target = mine.find(e => alike(own(e.id), words));
+    if (!target) throw Error("That effect is no longer here. List effects again.");
+    return target.id;
+  }
   if (named.length > 1) throw Error(`Two effects are called ${words}: say ${named.map((e) => own(e.id)).join(" or ")}.`);
   const it = named[0]?.id ?? bursts.find((b) => alike(b, words)) ?? starters.find((o) => alike(o.name, words));
   if (it === undefined) throw Error(`There is no effect ${words.slice(0, 40)}. \`effects\` lists them.`);
   return it;
 }
 const looking = (s: Studio) => new EffectEditor({ world: () => s, change: () => Promise.reject(Error("Only looking.")), seen() {} });
-const called = (s: Studio, e: Pick<Site, "burst" | "own">) => { const it = e.own === undefined ? undefined : s.paint?.effects?.own?.find((o) => o.id === e.own); return it ? { effect: own(it.id), name: it.name } : { effect: e.burst }; };
+const called = (s: Studio, own: OwnName, e: Pick<Site, "burst" | "own">) => { const it = e.own === undefined ? undefined : s.paint?.effects?.own?.find((o) => o.id === e.own); return it ? { effect: own(it.id), name: it.name } : { effect: e.burst }; };
 
 /** The answer to `effects`. `nameOf`: what a placed one is called. */
-export function describe(s: Studio, words: string | undefined, nameOf: (e: Site) => string): Content {
+export function describe(s: Studio, words: string | undefined, nameOf: (e: Site) => string, own: OwnName): Content {
   const kit = s.paint?.effects;
   if (words === undefined) return {
     own: (kit?.own ?? []).map((e) => ({ effect: own(e.id), name: e.name, layers: 1 + (e.also?.length ?? 0), headset: costOf(styleOf(kit, { burst: "Smoke", own: e.id })).level })),
     builtIn: bursts.map((b) => ({ effect: b, ...(kit?.recipes?.[b] ? { changed: true } : {}) })), readyMade: starters.map((o) => o.name),
-    placed: (s.effects ?? []).filter(isParticles).map((e) => ({ placed: nameOf(e), ...called(s, e), how: e.kind === "Paint" ? "painted" : e.mode, x: tidy(e.x), y: tidy(e.y), z: tidy(e.z), ...(e.own && e.yaw ? { turn: e.yaw } : {}), ...(e.kind === "Paint" ? { wide: tidy(e.w) } : {}) })),
+    placed: (s.effects ?? []).filter(isParticles).map((e) => ({ placed: nameOf(e), ...called(s, own, e), how: e.kind === "Paint" ? "painted" : e.mode, x: tidy(e.x), y: tidy(e.y), z: tidy(e.z), ...(e.own && e.yaw ? { turn: e.yaw } : {}), ...(e.kind === "Paint" ? { wide: tidy(e.w) } : {}) })),
   };
-  const editor = looking(s), key = find(s, words);
+  const editor = looking(s), key = find(s, own, words);
   editor.open(key);
   const values = (of: "layer" | "effect") => Object.fromEntries(parts.filter((p) => p.of === of).flatMap((p) => p.controls).filter((c) => editor.applies(c.id)).map((c) => {
     const v = editor.value(c.id);
@@ -51,10 +58,10 @@ export function describe(s: Studio, words: string | undefined, nameOf: (e: Site)
 }
 
 export class StepError extends Error { constructor(readonly step: number, words: string) { super(words); } }
-export type Done = { studio: Studio; effects: { step: number; effect: string; name: string; headset: string }[]; /** Places in the list of effects. */ placed: { step: number; at: number }[]; /** Where the one in the person's hand stands in that list now. */ held: number };
+export type Done = { studio: Studio; order: (string | undefined)[]; effects: { step: number; effect: string; name: string; headset: string }[]; /** Places in the list of effects. */ placed: { step: number; at: number }[]; /** Where the one in the person's hand stands in that list now. */ held: number };
 
 /** Carries the steps out on a copy of this layout. Throws a StepError where one can't be done. */
-export async function apply(from: Studio, steps: readonly EffectStep[], ground: Ground, nameOf: (e: Site) => string, held?: string): Promise<Done> {
+export async function apply(from: Studio, steps: readonly EffectStep[], ground: Ground, nameOf: (e: Site) => string, own: OwnName, retire: (id: number) => void, held?: string): Promise<Done> {
   const s = structuredClone(from), names = new Map<Site, string>((s.effects ?? []).map((e, i) => [e, nameOf(from.effects![i])]));
   const editor = new EffectEditor({ world: () => s, change: async (go) => go(s), seen() {} });
   const touched = new Map<number, { step: number }>(), made: { step: number; site: Site }[] = [];
@@ -71,7 +78,7 @@ export async function apply(from: Studio, steps: readonly EffectStep[], ground: 
     transformEffect(e, "turn", Math.round(degrees) - e.yaw);
   };
   /** The world's own effect that is open now, with a ready-made one taken into the world first. */
-  const use = async (i: EffectStep) => { editor.open(find(s, i.effect)); await editor.settle(); return editor.site(); };
+  const use = async (i: EffectStep) => { editor.open(find(s, own, i.effect)); await editor.settle(); return editor.site(); };
   const layer = (i: EffectStep) => {
     const n = (i.layer ?? 1) - 1, all = editor.style.layers.length;
     if (n >= all) throw Error(`${editor.name} has ${all} ${all === 1 ? "layer" : "layers"}.`);
@@ -82,9 +89,9 @@ export async function apply(from: Studio, steps: readonly EffectStep[], ground: 
   for (const [step, i] of steps.entries()) try {
     switch (i.do) {
       case "make": await editor.make(named(i)); break;
-      case "copy": editor.open(find(s, i.effect)); await editor.copy(); if (i.name !== undefined) await editor.rename(i.name); break;
+      case "copy": editor.open(find(s, own, i.effect)); await editor.copy(); if (i.name !== undefined) await editor.rename(i.name); break;
       case "set": {
-        editor.open(find(s, i.effect));
+        editor.open(find(s, own, i.effect));
         const all = Object.entries(i.set ?? {});
         if (!all.length) throw Error("set is missing.");
         for (const [id, v] of all) {
@@ -102,26 +109,27 @@ export async function apply(from: Studio, steps: readonly EffectStep[], ground: 
         if (idle.length) throw Error(`${idle.join(", ")} would do nothing with the other settings of this layer.`);
         break;
       }
-      case "rename": if (typeof find(s, i.effect) !== "number") throw Error("Only an effect of the world's own has a name to change. Copy this one first."); await use(i); await editor.rename(named(i)); break;
-      case "reset": { const key = find(s, i.effect); if (typeof key !== "string") throw Error("Only a built-in effect can be put back."); editor.open(key); await editor.reset(); break; }
+      case "rename": if (typeof find(s, own, i.effect) !== "number") throw Error("Only an effect of the world's own has a name to change. Copy this one first."); await use(i); await editor.rename(named(i)); break;
+      case "reset": { const key = find(s, own, i.effect); if (typeof key !== "string") throw Error("Only a built-in effect can be put back."); editor.open(key); await editor.reset(); break; }
       case "delete": {
-        const key = find(s, i.effect);
+        const key = find(s, own, i.effect);
         if (typeof key !== "number") throw Error("Only an effect of the world's own can be deleted.");
         editor.open(key);
         await editor.remove();
+        retire(key);
         touched.delete(key);
         continue;
       }
       case "add_layer": case "copy_layer": {
-        editor.open(find(s, i.effect)); layer(i);
+        editor.open(find(s, own, i.effect)); layer(i);
         const had = editor.style.layers.length;
         await (i.do === "add_layer" ? editor.addLayer() : editor.copyLayer());
         if (editor.style.layers.length === had) throw Error("An effect has up to six layers.");
         if (i.name !== undefined) { editor.layer = editor.style.layers.length - 1; await editor.renameLayer(i.name); }
         break;
       }
-      case "rename_layer": editor.open(find(s, i.effect)); layer(i); await editor.renameLayer(named(i)); break;
-      case "delete_layer": editor.open(find(s, i.effect)); layer(i); if (editor.style.layers.length < 2) throw Error("The last layer stays. Delete the effect instead."); await editor.removeLayer(); break;
+      case "rename_layer": editor.open(find(s, own, i.effect)); layer(i); await editor.renameLayer(named(i)); break;
+      case "delete_layer": editor.open(find(s, own, i.effect)); layer(i); if (editor.style.layers.length < 2) throw Error("The last layer stays. Delete the effect instead."); await editor.removeLayer(); break;
       case "place": {
         const { x, z } = spot(i), what = await use(i), e: Site = { ...site("Emitter"), ...what, x: Math.round(x * 1000), z: Math.round(z * 1000), y: i.y === undefined ? floor(x, z) + 30 : Math.round(i.y * 1000) };
         if (i.turn !== undefined) turned(e, i.turn);
@@ -158,6 +166,6 @@ export async function apply(from: Studio, steps: readonly EffectStep[], ground: 
     if (!["move", "copy_placed"].includes(i.do) && !editor.sample && typeof editor.key === "number") touched.set(editor.key, { step });
   } catch (e) { throw new StepError(step, e instanceof Error ? e.message : String(e)); }
   const kit = s.paint?.effects;
-  return { studio: s, held: s.effects?.findIndex((e) => !!held && names.get(e) === held) ?? -1, placed: made.map(({ step, site }) => ({ step, at: s.effects?.indexOf(site) ?? -1 })).filter((p) => p.at >= 0),
+  return { studio: s, order: (s.effects ?? []).map(e => names.get(e)), held: s.effects?.findIndex((e) => !!held && names.get(e) === held) ?? -1, placed: made.map(({ step, site }) => ({ step, at: s.effects?.indexOf(site) ?? -1 })).filter((p) => p.at >= 0),
     effects: [...touched].flatMap(([id, { step }]) => { const e = kit?.own?.find((o) => o.id === id); return e ? [{ step, effect: own(id), name: e.name, headset: costOf(styleOf(kit, { burst: "Smoke" as Burst, own: id })).level }] : []; }) };
 }

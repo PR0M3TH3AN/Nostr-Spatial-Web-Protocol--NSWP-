@@ -7,6 +7,8 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import {woodlandSounds,voices} from "./wind-settings.js";
 import {mineralColors,highland} from "./geology.js";
+import { particleEditor } from "./particle-switch.js";
+import { editedEffects } from "./fx-data.js";
 import { withOwn } from "./effect-editor.js";
 import {cliffAngle, collections, decodeKit, encodeKit, original, type Collection } from "./catalog.js";
 import { connected } from "./voxel/frame.js";
@@ -85,19 +87,40 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       c.add();
     }).catch(() => f.refuse("Unable to prepare this kit."));
   }
+  function kitEffects(s: Studio) {
+    const kit = structuredClone(chosen.paint.effects);
+    if (!particleEditor.open && kit && editedEffects(kit) &&
+        !editedEffects(s.paint?.effects) && !s.effects?.some(e => e.own)) {
+      delete kit.own;
+      if (kit.stamp?.own) delete kit.stamp;
+      if (kit.recipes) {
+        for (const key of Object.keys(kit.recipes) as (keyof typeof kit.recipes)[])
+          if (editedEffects({ recipes: { [key]: kit.recipes[key] } })) delete kit.recipes[key];
+        if (!Object.keys(kit.recipes).length) delete kit.recipes;
+      }
+      c.say("The kit’s custom effects were left out so this world still opens in older versions of Forge.");
+      if (!Object.keys(kit).length) return s.paint?.effects;
+    }
+    return withOwn(kit, s.paint?.effects, s.effects, words => c.say(words));
+  }
   add({
     id: "fg-kit-apply", label: () => "Paint world · " + chosen.name, icon: "panel", tone: "primary",
     act: () => change(s => {
-      const effects = withOwn(structuredClone(chosen.paint.effects), s.paint?.effects);
+      const effects = kitEffects(s);
       if (chosen === collections[0] && !effects) delete s.paint;
-      else s.paint = { ...structuredClone(chosen.paint), ...(effects ? { effects } : {}) };
+      else { s.paint = structuredClone(chosen.paint); if (effects) s.paint.effects = effects; else delete s.paint.effects; }
       if(chosen.paint.geology||chosen.paint.finishes?.grass||chosen.paint.finishes?.soil||chosen.paint.finishes?.rock||
          (["sand","accent","shore","bed"] as const).some(k=>chosen.paint.finishes?.[k]?.layers))s.surface="natural";
       b.softness=undefined;
     }),
   });
   add({id:"fg-kit-effects",label:()=>"Use effects · "+chosen.name,
-    act:()=>change(s=>{const p=s.paint??original;s.paint={...p,effects:withOwn(structuredClone(chosen.paint.effects),p.effects)};})});
+    act() {
+      const effects = kitEffects(b.state);
+      // A skipped kit must not create paint or an Undo entry.
+      if (effects === b.state.paint?.effects) return;
+      return change(s => { s.paint = { ...(s.paint ?? original), effects }; });
+    }});
   add({id:"fg-kit-weather",hidden:()=>!chosen.climate,label:"Use weather",
     act:()=>change(s=>{s.climate=structuredClone(chosen.climate)})});
   add({
@@ -176,7 +199,11 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
   });
   add({
     id: "fg-kit-reset", label: "Restore studio paint", hidden: () => !b.state.paint,
-    act: () => change(s => { delete s.paint; }),
+    act: () => change(s => {
+      const effects = withOwn(undefined, s.paint?.effects);
+      if (effects) s.paint = { ...structuredClone(original), effects };
+      else delete s.paint;
+    }),
   });
   add({
     id:"fg-kit-sounds", label:()=>"Use sounds · "+chosen.name,

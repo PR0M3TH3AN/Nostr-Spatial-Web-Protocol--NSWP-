@@ -218,15 +218,34 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
     row.append(label);
     const shown = (draw: () => void) => updates.push(() => { row.hidden = !editor.applies(it.id); if (!row.hidden && held !== it.id) draw(); });
     const set = (v: number | string | undefined) => { held = ""; say(editor.set(it.id, v)); };
-    const look = (v: number | string) => { held = it.id; editor.try(it.id, v); tool.seen(true); worth(); };
+    let moving = false;
+    const finish = (v: number, direct = false) => {
+      const accept = moving ? editor.dragging === it.id : direct;
+      moving = false;
+      held = "";
+      if (accept && tool.shown) set(v);
+      else sync();
+    };
+    const look = (v: number | string) => {
+      if (!tool.shown || (moving && editor.dragging !== it.id)) return;
+      moving = true; held = it.id; editor.try(it.id, v); tool.seen(true); worth();
+    };
+    const begin = () => { moving = false; };
+    const cancel = () => {
+      if (moving && editor.dragging === it.id) {
+        editor.cancel(); held = ""; tool.seen();
+      }
+    };
     if (it.kind === "number") {
       const slide = make("input"), box = make("input"), value = make("div", "value", box, ...(it.unit ? [make("span", "", it.unit)] : []));
       slide.type = "range"; slide.max = "1000"; slide.id = id;
       box.inputMode = "decimal";
       box.setAttribute("aria-label", it.label + (it.unit ? " in " + it.unit : ""));
       const at = (v: number) => { slide.style.setProperty("--at", toTrack(it, v) / 10 + "%"); slide.setAttribute("aria-valuetext", spoken(it, v) + " " + it.unit); };
+      slide.onpointerdown = slide.onkeydown = begin;
+      slide.onpointercancel = cancel;
       slide.oninput = () => { const v = fromTrack(it, slide.valueAsNumber); box.value = spoken(it, v); at(v); look(v); };
-      slide.onchange = () => set(fromTrack(it, slide.valueAsNumber));
+      slide.onchange = () => finish(fromTrack(it, slide.valueAsNumber));
       box.onfocus = () => { held = it.id; box.select(); };
       box.onblur = () => { if (held === it.id) held = ""; sync(); };
       box.onkeydown = (e) => { if (e.key === "Enter") box.blur(); };
@@ -242,8 +261,10 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
     } else if (it.kind === "color") {
       const pick = make("input"), box = make("input"), ink = make("div", "ink whole"), optional = it.id === "mid";
       pick.type = "color"; pick.id = id;
+      pick.onpointerdown = pick.onkeydown = begin;
+      pick.onpointercancel = cancel;
       pick.oninput = () => { box.value = pick.value; look(parseInt(pick.value.slice(1), 16)); };
-      pick.onchange = () => set(parseInt(pick.value.slice(1), 16));
+      pick.onchange = () => finish(parseInt(pick.value.slice(1), 16), true);
       box.setAttribute("aria-label", it.label + " as a number");
       box.maxLength = 7; box.spellcheck = false;
       box.onfocus = () => { held = it.id; box.select(); };
@@ -397,6 +418,7 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
     if (e.key === "Escape") {
       if (text) target.blur(); else tool.close();
     } else if (!text && (e.ctrlKey || e.metaKey) && (e.code === "KeyZ" || e.code === "KeyY")) {
+      held = ""; editor.cancel();
       void (e.code === "KeyY" || e.shiftKey ? f.redo() : f.undo());
     } else {
       // The world's own keys rest: Delete would take what was chosen there, a letter would start a tool.
@@ -407,8 +429,7 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
     e.stopImmediatePropagation();
   }, true);
   document.body.append(host);
-  tool.watch(() => { if (tool.shown) sync(); });
-  let world = f.blockout.state;
+  tool.watch(() => { if (tool.shown) sync(); else held = ""; });
   return {
     host,
     /** Each frame. In a headset the wrist has its rows instead. */
@@ -420,7 +441,7 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
         held = "";
         if (!hidden) { measure(); sync(); shelf.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }); }
       }
-      if (!hidden && world !== f.blockout.state) { world = f.blockout.state; tool.seen(); }
+      tool.refresh();
     },
   };
 }

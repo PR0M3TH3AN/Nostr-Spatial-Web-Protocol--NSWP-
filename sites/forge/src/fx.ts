@@ -921,6 +921,7 @@ export class Workshop {
           e.front = 0;
         }
     }
+    let demand = 0;
     for (const e of this.emitters) {
       const s = e.site,
         dist = overview || e.cells ? 0 : eye.distanceToSquared(e.point);
@@ -1012,12 +1013,13 @@ export class Workshop {
         const rate = style.layers[0].rate;
         const lod = overview ? 0.35 : birthFraction(distance, rate * density);
         const scale = particleScale(lod), fade = particleFade(distance);
-        this.seq = e.births.tick(this.batch, Math.min(0.1, dt), {
+        this.seq = e.births.plan(Math.min(0.1, dt), {
           loop, started: !e.active, amount: density * lod, lod, scale, fade, seq: this.seq,
           point: e.point, cells, front: e.front, core: e.core,
           // A built-in effect never had a direction, and an older world may say one that nobody saw.
           turn: s.own ? s.yaw * Math.PI / 180 : 0,
         });
+        demand += e.births.wanted;
       }
       if (!on) {
         this.sound.reset(e.id);
@@ -1027,6 +1029,14 @@ export class Workshop {
       // A trigger edge is consumed once, even if the listener is elsewhere.
       // Walking back into range must not replay an explosion or its sound.
       e.active = on;
+    }
+    // Divide this tick's remaining slots among emitters before constructing
+    // any particles. Even the last puff gets its share in a crowded scene.
+    if (demand) for (const { births } of this.emitters) {
+      if (!births.wanted) continue;
+      const quota = Math.round(Math.min(demand, this.batch.room) * births.wanted / demand);
+      demand -= births.wanted;
+      births.send(this.batch, quota);
     }
     if (this.glow) {
       if ((this.exposureClock -= dt) <= 0) {

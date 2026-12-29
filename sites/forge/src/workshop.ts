@@ -64,8 +64,8 @@ export interface Page {
   kept(): boolean;
   /** The state root of the saved version this session began from. Left out: none yet. */
   savedRoot?(): string;
-  /** Told of every layout once it is shown. `other`: another world was opened. */
-  watch(seen: (s: Studio | undefined, other: boolean) => void): void;
+  /** Told of every layout shown. Only Undo and Redo supply the exact snapshot restored. */
+  watch(seen: (s: Studio | undefined, other: boolean, restored?: Studio) => void): void;
 }
 export type Answer = { ok: boolean; error?: string } & Content;
 export type Schema = { type: string | string[]; description?: string; enum?: readonly unknown[]; properties?: Record<string, Schema>; required?: string[]; items?: Schema; maxItems?: number; minItems?: number; maxLength?: number; minimum?: number; maximum?: number; additionalProperties?: false };
@@ -482,7 +482,7 @@ export class AgentWorkshop {
   private shown: Studio;
   private now: State;
   /** Layouts shown since the last command, one after the other, so that each change by hand is matched on its own. */
-  private waiting: { s: Studio; other: boolean }[] = [];
+  private waiting: { s: Studio; other: boolean; restored?: Studio; order?: (string | undefined)[]; designs?: Map<number,string> }[] = [];
   private log: EditRecord[] = [];
   /** Jobs whose first records are no longer remembered. */
   private worn = new Set<string>();
@@ -493,6 +493,10 @@ export class AgentWorkshop {
   private landing = false;
   /** Counts the worlds opened. A command that still waited then was meant for the one before. */
   private opened = 0;
+  // Commands run serially. A retry retains the generation at queue entry.
+  private running = 0;
+  private guard = () => this.running === this.opened ? undefined : "Another world was opened. Nothing was done.";
+  private checkWorld() { const stop = this.guard(); if (stop) throw Error(stop); }
   private readonly before: string;
   private readonly person: string;
   mayTouch: MayTouch = () => true;
@@ -522,16 +526,34 @@ export class AgentWorkshop {
   }
   /** Names of the placed effects, for the commands of the particle editor. */
   private readonly spots = new Names();
+  private designSerial = 0;
+  private readonly designs = new WeakMap<Studio, Map<number,string>>();
+  private designNames(s: Studio, before?: Map<number,string>) {
+    const next = new Map<number,string>();
+    for (const e of s.paint?.effects?.own ?? [])
+      next.set(e.id, before?.get(e.id) ?? "own-" + ++this.designSerial);
+    this.designs.set(s, next);
+  }
+  private followEffects(s: Studio, from: Studio, order?: (string | undefined)[], designs?: Map<number,string>) {
+    this.designNames(s, designs ?? this.designs.get(from));
+    if (order) (s.effects ?? []).forEach((e,i) => this.spots.call(e, order[i] ?? this.spots.next("placed")));
+    else this.spots.follow(from, s, "placed");
+  }
   constructor(private page: Page, readonly names = new Names(), person = "The person at this page", from?: Memory) {
     this.before = names.author({ name: "Here before this visit", kind: "person" });
     this.person = names.author({ name: person, kind: "person" });
     this.shown = page.recipe().studio ?? blank;
     names.start(this.shown, this.before);
     this.spots.active = ["effect"];
-    this.spots.start(this.shown, this.before);
+    this.spots.start(this.shown, "placed");
+    this.designNames(this.shown);
     if (from) this.goOn(from);
     this.now = read(this.shown, names);
-    page.watch((s = blank, other) => { if (other) this.opened++; if (other || s !== (this.waiting.at(-1)?.s ?? this.shown)) this.waiting.push({ s, other }); if (this.waiting.length > 128 && !this.landing) this.settle(); });
+    page.watch((s = blank, other, restored) => {
+      if (other) this.opened++;
+      if (other || restored || s !== (this.waiting.at(-1)?.s ?? this.shown)) this.waiting.push({ s, other, restored });
+      if (this.waiting.length > 128 && !this.landing) this.settle();
+    });
   }
   /** Lets somebody in. The tag goes with each of their commands. */
   author(who: Author) { return this.names.author(who); }
@@ -590,9 +612,11 @@ export class AgentWorkshop {
   }
 
   private async carryOut(tag: string, command: string, i: Content): Promise<Answer> {
+    this.running = this.opened;
     // The person changed something while it was being prepared: once more, on the world as it is then.
     for (let n = 0; ; n++) {
       const a = await this.once(tag, command, i);
+      if (this.guard()) return { ok:false, otherWorld:true, error:this.guard() };
       // Nothing was done, so the same command may come again.
       if (a.error === STOPPED) return { ok: false, busy: true, error: STOPPED };
       if (a.error !== CHANGED) return a;
@@ -623,15 +647,22 @@ export class AgentWorkshop {
   private settle() {
     const now = this.page.recipe().studio ?? blank, waiting = this.waiting.splice(0);
     if (now !== (waiting.at(-1)?.s ?? this.shown)) waiting.push({ s: now, other: false });
-    for (const { s, other } of waiting) {
+    for (const { s, other, restored, order, designs } of waiting) {
       if (other) {
         this.scene = undefined;
         this.names.active = sorts;
         this.log = [];
         this.worn.clear();
         this.names.start(s, this.before);
-        this.spots.start(s, this.before);
-      } else { this.names.follow(this.shown, s, this.person); this.spots.follow(this.shown, s, this.person); }
+        this.spots.start(s, "placed");
+        this.designNames(s);
+      } else {
+        // Only the history owner can identify an earlier snapshot. An
+        // identical placement made by hand is still a new placement.
+        const from = restored && this.designs.has(restored) ? restored : this.shown;
+        this.names.follow(from, s, this.person);
+        this.followEffects(s, from, order, designs);
+      }
       this.shown = s;
     }
     if (waiting.length) this.now = read(this.shown, this.names, this.now.done);
@@ -740,6 +771,7 @@ export class AgentWorkshop {
       if (guard) return guard;
       const draft = write(d.state);
       if (this.scene && excavation(r, draft)) return "Excavation is unavailable in a disposable rehearsal.";
+      this.checkWorld();
       const asked = this.page.check?.(draft);
       if (asked) return await asked;
       const studio=layout(draft,r.boundsMm[3],r.boundsMm[4]>24000);
@@ -752,6 +784,7 @@ export class AgentWorkshop {
   /** Has the page take it up, names what stands there then, and writes the record. Words when the page didn't. */
   private async land(d: Draft, by: string, job: string): Promise<string | undefined> {
     await this.page.breathe?.();
+    this.checkWorld();
     // What was worked out stands on the world as it was then.
     if ((this.page.recipe().studio ?? blank) !== this.shown) return CHANGED;
     if (this.scene && !this.page.rehearsing?.()) return STOPPED;
@@ -760,21 +793,26 @@ export class AgentWorkshop {
     this.landing = true;
     let why: string | undefined;
     try {
-      const beforeSwap = this.scene ? () => this.page.rehearsing?.() ? this.scene?.guard(d, this.now) : STOPPED : undefined;
+      const beforeSwap = () => this.guard() ?? (this.scene ? this.page.rehearsing?.() ? this.scene.guard(d, this.now) : STOPPED : undefined);
       why = await this.page.take(write(d.state), this.names.authors.get(by), beforeSwap);
     } catch (e) { why = words(e); } finally { this.landing = false; }
+    this.checkWorld();
     // What is shown now may be a change of the person's own, made meanwhile.
     if (why) return why;
     const first = this.waiting[0], was = this.now;
     if (!first || first.other) return "The page didn't take it up.";
     this.waiting.shift();
     await this.page.breathe?.();
+    this.checkWorld();
     const { lists } = d.state, models = [...lists.model.keys()], things = [...lists.thing].sort(([, a], [, b]) => models.indexOf(a.hash as string) - models.indexOf(b.hash as string)).map(([name]) => name);
-    this.names.carry(this.shown, this.names.active.flatMap((w) => (w === "thing" ? things : [...lists[w].keys()])), d.touched, first.s);
+    this.names.carry(this.names.active.flatMap((w) => (w === "thing" ? things : [...lists[w].keys()])), first.s);
+    this.followEffects(first.s, this.shown);
     this.shown = first.s;
     await this.page.breathe?.();
+    this.checkWorld();
     this.now = read(first.s, this.names, was.done);
     await this.page.breathe?.();
+    this.checkWorld();
     // From what the recipe holds now, not from what was asked for.
     const steps = stepsBetween(was.lists, this.now.lists, d.touched);
     if (!steps.length) return;
@@ -872,6 +910,7 @@ export class AgentWorkshop {
       }
     }
     await this.page.breathe?.();
+    this.checkWorld();
     const { d, pieces } = stage(steps.length, () => this.names.next(tag)), why = await this.land(d, tag, i.job as string);
     if (why) return { ok: false, error: why, nothingChanged: true };
     const actual=budget?.suggest(this.now,this.shown,where,own(d));
@@ -884,27 +923,42 @@ export class AgentWorkshop {
   private readonly spotOf = (e: object) => this.spots.of(e) ?? "";
   private async effects(i: Content): Promise<Answer> {
     const { describe } = await import("./effect-commands.js");
+    this.checkWorld();
     this.settle();
     try {
-      const { placed, ...rest } = describe(this.shown, i.effect as string | undefined, this.spotOf);
+      const { placed, ...rest } = describe(this.shown, i.effect as string | undefined, this.spotOf, id => this.designs.get(this.shown)!.get(id)!);
       return { ok: true, ...rest, ...(Array.isArray(placed) ? fit("placed", placed) : { placed }) };
     } catch (e) { return { ok: false, error: words(e) }; }
   }
   /** The particle editor's work, for somebody who isn't at its panel (effect-commands.ts). One step of Undo. */
   private async effect(tag: string, i: Content): Promise<Answer> {
-    const { apply, StepError } = await import("./effect-commands.js"), from = this.shown, held = from.effects?.[this.page.selectedEffect?.() ?? -1];
+    const { apply, StepError } = await import("./effect-commands.js");
+    this.checkWorld();
+    const from = this.shown, held = from.effects?.[this.page.selectedEffect?.() ?? -1];
+    const designs = new Map(this.designs.get(from));
+    const own = (id: number) => {
+      if (!designs.has(id)) designs.set(id, "own-" + ++this.designSerial);
+      return designs.get(id)!;
+    };
     let made: Awaited<ReturnType<typeof apply>>;
-    try { made = await apply(from, i.steps as EffectStep[], this.page.ground, this.spotOf, held && this.spotOf(held)); }
+    try { made = await apply(from, i.steps as EffectStep[], (x,z) => { this.checkWorld(); return this.page.ground(x,z); }, this.spotOf, own, id => designs.delete(id), held && this.spotOf(held)); }
     catch (e) { return { ok: false, error: words(e), ...(e instanceof StepError ? { step: e.step } : {}), nothingChanged: true }; }
+    this.checkWorld();
     const why = await this.stands(made.studio);
+    this.checkWorld();
     if (why) return { ok: false, error: why, nothingChanged: true };
     const { effects } = made;
     if (i.try) return { ok: true, try: true, effects, places: made.placed.length };
     if ((this.page.recipe().studio ?? blank) !== from) return { ok: false, error: CHANGED };
     this.landing = true;
     let no: string | undefined;
-    try { no = await this.page.take(made.studio, this.names.authors.get(tag)); } catch (e) { no = words(e); } finally { this.landing = false; }
+    try { no = await this.page.take(made.studio, this.names.authors.get(tag), this.guard); } catch (e) { no = words(e); } finally { this.landing = false; }
     if (no) return { ok: false, error: no, nothingChanged: true };
+    this.checkWorld();
+    const event = this.waiting[0];
+    if (!event || event.other) return {ok:false, error:"The page didn't take it up."};
+    event.order = made.order;
+    event.designs = designs;
     this.changes++;
     if (held) this.page.selectedEffect?.(made.held);
     this.settle();

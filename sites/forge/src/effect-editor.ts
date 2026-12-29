@@ -135,8 +135,14 @@ export class EffectEditor {
   /** A default effect that comes ready made. It is only looked at, and joins the world's own with its first change or use. */
   sample?: Starter;
   private asWorld?: { of: Recipe; kit: Effects };
-  /** What is being dragged, or on its way into the world. The next change goes on from it, so none is lost between two quick ones. */
-  private trying?: Recipe;
+  // A drag is disposable. Never use its recipe as the base for another
+  // edit. Only accepted, queued changes build on each other.
+  private pending?: Recipe;
+  private drag?: { id: string; value: number | string; world: Studio; key: Key; sample?: Starter; layer: number; preview: Recipe };
+  private get trying() { return this.drag?.preview ?? this.pending; }
+  private set trying(value: Recipe | undefined) { this.cancel(); this.pending = value; }
+  cancel() { this.drag = undefined; }
+  get dragging() { return this.drag?.id; }
   /** A ready-made effect on its way to being the world's own, and the number it gets. */
   private taking?: { of: Starter; id: Promise<number> };
   private waiting: Promise<void> = Promise.resolve();
@@ -184,7 +190,7 @@ export class EffectEditor {
     this.hidden.clear();
     this.host.seen();
   }
-  pick(layer: number) { this.layer = layer; this.host.seen(); }
+  pick(layer: number) { this.cancel(); this.layer = layer; this.host.seen(); }
   hide(layer: number) {
     if (!this.hidden.delete(layer)) this.hidden.add(layer);
     this.host.seen();
@@ -235,6 +241,7 @@ export class EffectEditor {
 
   /** The recipe of what is open, to change. A built-in fire gets its embers and smoke written in as soon as a layer changes. */
   private recipe(layers = false): Recipe {
+    this.cancel();
     const { style, key } = this;
     if (this.sample) return structuredClone(this.trying ?? this.sample.recipe);
     if (typeof key === "number") return structuredClone(this.trying ?? this.mine.find((e) => e.id === key)!);
@@ -260,11 +267,38 @@ export class EffectEditor {
     }
     return r;
   }
-  /** Shows a value while it is being dragged. Nothing is saved until `set`. */
+  /** Reapply just one field on release. A peer can have changed another
+   * field, but a replaced layer, drawing or history step cancels the drag. */
+  private compatible(d: NonNullable<EffectEditor["drag"]>) {
+    if (d.key !== this.key || d.sample !== this.sample || d.layer !== this.layer) return false;
+    if (d.world === this.host.world()) return true;
+    const target = (s: Studio) => {
+      const kit = s.paint?.effects;
+      const own = kit?.own?.find(e => e.id === d.key);
+      if (typeof d.key === "number" && !own) return;
+      const layers = styleOf(kit, typeof d.key === "number" ? { burst:"Smoke", own:d.key } : d.key).layers;
+      return JSON.stringify([own?.name, layers.map(l => l.title)]);
+    };
+    const before = target(d.world);
+    return before !== undefined && before === target(this.host.world());
+  }
   try(id: string, value: number | string) {
-    this.trying = this.edited(id, value);
+    const prior = this.drag;
+    this.cancel();
+    if (prior && prior.id === id && !this.compatible(prior)) return;
+    const preview = this.edited(id, value);
+    this.drag = { id, value, preview, world: this.host.world(), key:this.key, sample:this.sample, layer:this.layer };
+  }
+  refresh() {
+    const d = this.drag;
+    if (!d) return;
+    if (!this.compatible(d)) this.cancel();
+    else if (d.world !== this.host.world()) this.try(d.id, d.value);
   }
   set(id: string, value: number | string | undefined) {
+    const d = this.drag;
+    this.cancel();
+    if (d?.id === id && !this.compatible(d)) { this.host.seen(); return Promise.resolve(); }
     return this.keep(this.edited(id, value));
   }
   private async keep(r: Recipe) {
@@ -288,7 +322,7 @@ export class EffectEditor {
         }
       } finally { if (this.taking === taking) this.taking = undefined; }
     } finally {
-      if (this.trying === r) this.trying = undefined;
+      if (this.pending === r) this.pending = undefined;
       this.host.seen();
     }
   }
@@ -331,7 +365,7 @@ export class EffectEditor {
     this.layer = r.also.length;
     return this.keep(r);
   }
-  copyLayer() { return this.addLayer({ ...this.current, title: cleanTitle((this.titleOf(this.layer) + " copy").slice(0, titleLength)) }); }
+  copyLayer() { return this.addLayer({ ...this.current, title: suffixed(this.titleOf(this.layer), " copy") }); }
   removeLayer() {
     if (this.style.layers.length < 2) return Promise.resolve();
     const all = this.style.layers.map((l) => ({ ...l })), [gone] = all.splice(this.layer, 1);
@@ -343,13 +377,13 @@ export class EffectEditor {
   }
   /** Rewrites the stack in a new order. The first layer sets the pace. */
   private layers(all: FullLayer[]) {
-    const r = this.recipe(true), rest = writtenOut({ ...this.style, layers: all });
-    const { also, ...first } = rest;
-    // A built-in effect says every setting outright here, so nothing falls back to its usual first layer.
-    const usualOnes = this.builtIn ? all[0] : first;
-    for (const k of Object.keys(r)) if (!(["id", "name"].includes(k))) delete (r as unknown as Record<string, unknown>)[k];
-    Object.assign(r, first, layerOf(usualOnes as Recipe), { also: also ?? [] });
-    if (!this.builtIn && !also) delete r.also;
+    // Replace only layer fields. The resolved style omits lights and haze
+    // at zero, but dropping those explicit zeros would relight built-in Fire.
+    const r = this.recipe(true);
+    for (const k of Object.keys(layerOf(r))) Reflect.deleteProperty(r, k);
+    Object.assign(r, this.builtIn ? all[0] : slim(all[0]));
+    if (this.builtIn || all.length > 1) r.also = all.slice(1).map(slim);
+    else delete r.also;
     return this.keep(r);
   }
   titleOf(i: number) {
@@ -359,23 +393,21 @@ export class EffectEditor {
   renameLayer(words: string) { return this.set("title", cleanTitle(words)); }
 
   // Effects.
-  private fresh(name: string) {
-    const taken = new Set([...this.mine.map((e) => e.name), ...bursts].map((n) => n.toLowerCase()));
-    let free = name;
-    for (let n = 2; taken.has(free.toLowerCase()); n++) free = name + " " + n;
-    return free;
-  }
   get room() { return this.mine.length < maxOwn; }
   /** A new effect of the maker's own: empty, a starter, or a copy of the one that is open. */
   make(name: string, from: Recipe = empty) { return this.add(name, from).then((id) => this.open(id)); }
   private add(name: string, from: Recipe): Promise<number> {
     if (!this.room) throw Error("A world holds " + maxOwn + " effects of your own.");
-    const id = this.mine.reduce((most, e) => Math.max(most, e.id), 0) + 1;
     const { id: _i, name: _n, ...rest } = structuredClone(from) as OwnEffect;
-    const made: OwnEffect = { id, name: this.fresh(cleanTitle(name)), ...rest };
-    return this.save((kit) => ({ ...kit, own: [...(kit.own ?? []), made] })).then(() => id);
+    let id: number;
+    return this.save((kit) => {
+      const own = kit.own ?? [];
+      if (own.length >= maxOwn) throw Error("A world holds " + maxOwn + " effects of your own.");
+      id = freeId(reserved(kit, this.host.world().effects));
+      return { ...kit, own: [...own, { id, name: fresh(cleanTitle(name), own), ...rest }] };
+    }).then(() => id);
   }
-  copy() { return this.make((this.name + " copy").slice(0, titleLength), writtenOut({ ...this.style, layers: this.style.layers.map((l, i) => ({ ...l, title: this.titleOf(i) })) })); }
+  copy() { return this.make(suffixed(this.name, " copy"), writtenOut({ ...this.style, layers: this.style.layers.map((l, i) => ({ ...l, title: this.titleOf(i) })) })); }
   rename(words: string) {
     const name = cleanTitle(words), { key } = this;
     if (this.sample || typeof key !== "number" || name === this.name) return Promise.resolve();
@@ -415,17 +447,54 @@ function styleRecipe(style: FullEffect, key: Burst): Recipe {
   const first = Object.fromEntries(Object.entries(style.layers[0]).filter(([k, v]) => !(k in usualOnes) || usualOnes[k] !== v)) as unknown as Layer;
   return { ...first, stain: style.stain, sound: style.sound, volume: style.volume };
 }
-/** A kit's effects over a world's, without losing the ones a maker built there. */
-export function withOwn(kit: Effects | undefined, before: Effects | undefined): Effects | undefined {
-  const kept = before?.own ?? [];
-  if (!kept.length) return kit;
-  const own = [...kept];
-  let stamp = kit?.stamp;
-  for (const e of kit?.own ?? []) {
-    if (own.some((o) => o.name === e.name) || own.length >= maxOwn) continue;
-    const id = own.some((o) => o.id === e.id) ? Math.max(...own.map((o) => o.id)) + 1 : e.id;
-    if (stamp?.own === e.id) stamp = { ...stamp, own: id };
-    own.push({ ...e, id });
+function suffixed(name: string, suffix: string) {
+  return [...name].slice(0, titleLength - suffix.length).join("").trimEnd() + suffix;
+}
+function fresh(name: string, own: OwnEffect[]) {
+  const taken = new Set([...own.map(e => e.name), ...bursts].map(n => n.toLowerCase()));
+  let free = name;
+  for (let n = 2; taken.has(free.toLowerCase()); n++) free = suffixed(name, " " + n);
+  return free;
+}
+// A damaged older draft may still refer to a missing design. Reusing
+// that number would change every such placement without the maker asking.
+function reserved(before?: Effects, sites?: Site[]) {
+  const used = new Set(before?.own?.map(o => o.id));
+  if (before?.stamp?.own) used.add(before.stamp.own);
+  for (const e of sites ?? []) if (e.own) used.add(e.own);
+  return used;
+}
+function freeId(used: Set<number>) {
+  for (let id = 1; id <= 9999; id++) if (!used.has(id)) return id;
+  throw Error("No free effect number.");
+}
+
+/** Resolve the original stamp once, after every incoming design has a local number. */
+export function withOwn(kit: Effects | undefined, before: Effects | undefined, sites?: Site[], say?: (words:string)=>void): Effects | undefined {
+  const own = [...(before?.own ?? [])];
+  if (!kit) return own.length ? { own } : undefined;
+  const used = reserved(before, sites), ids = new Map<number, number>();
+  if (!used.size && (!kit.stamp?.own || kit.own?.some(e => e.id === kit.stamp!.own))) return kit;
+  const { own: incoming, stamp, ...other } = kit;
+  const rest: Effects = other;
+  let skipped = false;
+  for (const e of incoming ?? []) {
+    const same = own.find(o => o.name === e.name && JSON.stringify(readRecipe(o)) === JSON.stringify(readRecipe(e)));
+    if (same) { ids.set(e.id, same.id); continue; }
+    if (own.length >= maxOwn) { skipped = true; continue; }
+    const id = used.has(e.id) ? freeId(used) : e.id;
+    used.add(id);
+    ids.set(e.id, id);
+    own.push({ ...e, name: fresh(e.name, own), id });
   }
-  return { ...kit, own, ...(stamp ? { stamp } : {}) };
+  if (own.length) rest.own = own;
+  if (!stamp?.own) {
+    if (stamp) rest.stamp = stamp;
+  } else {
+    const id = ids.get(stamp.own);
+    if (id) rest.stamp = { ...stamp, own: id };
+    else { say?.("The kit stamp was left out because its effect could not be added."); return rest; }
+  }
+  if (skipped) say?.("Some kit effects were left out because this world already has 24 designs.");
+  return rest;
 }

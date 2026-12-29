@@ -37,16 +37,18 @@ export function particleScale(fraction: number) {
 }
 
 /** How far a sprite reaches past its size, and how much of the view it covers, against a round one. */
-type Bulk = { reach: number; cover: number };
+type Bulk = { reach: number; cover: number; trail?: number; wide?: number };
 const bulks = new WeakMap<FullLayer, Bulk>();
 export function bulkOf(f: FullLayer): Bulk {
   let bulk = bulks.get(f);
   if (!bulk) {
     const wide = f.wide / 100, tall = f.tall / 100;
-    // A flame's own shape sways and stretches. These are its measured bounds at the size it always had.
+    // Flame shear does not change area. Include maximum vertical sway,
+    // even on a short, wide custom flame. The octagon covers 82.85%.
+    const sway = f.sway / 100;
     bulk = f.look === "Flame"
-      ? { reach: 2.5 * Math.max(wide / 1.51, tall / 2.16), cover: 3.9 * (wide / 1.51) * (tall / 2.16) }
-      : { reach: 0.72 * Math.max(wide, tall, 1), cover: wide * tall };
+      ? { reach: Math.hypot(.5*wide+.38*sway, .82*tall+.35*sway), cover: Math.max(3.9 * (wide / 1.51) * (tall / 2.16), .829*wide*(tall+.7*sway)) }
+      : { reach: 0.72 * Math.max(wide, tall, 1), cover: wide * tall, trail: f.trail / 1000, wide };
     bulks.set(f, bulk);
   }
   return bulk;
@@ -106,14 +108,19 @@ class Eye {
   }
   // Conservative billboard bounds and a little head-turn margin. Return
   // projected area in NDC (four units for a whole screen), or -1 offscreen.
-  area(p: T.Vector3, width: number, bulk: Bulk) {
-    this.sphere.center.copy(p);
-    this.sphere.radius = width * bulk.reach + 0.15;
-    if (!this.volume.intersectsSphere(this.sphere)) return -1;
+  area(p: T.Vector3, width: number, bulk: Bulk, v: T.Vector3) {
     const m = this.transform.elements;
-    const depth = Math.max(0.001, -(m[2]*p.x + m[6]*p.y + m[10]*p.z + m[14]));
+    // Same eye-space motion used by the vertex shader. The trail extends
+    // past the diameter cap and can cross the frustum with its center outside.
+    const extra = bulk.trail ? bulk.trail * Math.hypot(
+      m[0]*v.x + m[4]*v.y + m[8]*v.z, m[1]*v.x + m[5]*v.y + m[9]*v.z) : 0;
+    this.sphere.center.copy(p);
+    this.sphere.radius = width * bulk.reach + (extra ? .5*extra/this.scale : 0) + 0.15;
+    if (!this.volume.intersectsSphere(this.sphere)) return -1;
+    const depth = -(m[2]*p.x + m[6]*p.y + m[10]*p.z + m[14]);
+    if (depth <= 0) return -1;
     const size = Math.min(0.24, width * this.scale / depth);
-    return size * size * this.magnification * bulk.cover;
+    return size * this.magnification * (size * bulk.cover + (extra ? extra * bulk.wide! / depth : 0));
   }
   scale = 1;
 }
@@ -129,7 +136,7 @@ function particle() {
     style: undefined as unknown as FullLayer,
     hard: 0,
     priority: 0,
-    width: 0,
+    width: 0, cost: 0,
     scale: 1,
     fade: 1,
   };
@@ -157,6 +164,9 @@ export class Particles {
     }
   }
   get live() { return this.active; }
+  // Shared by all layers, impact bursts and strokes until the next simulation step.
+  private born = 0;
+  get room() { return capacity - this.born; }
   private pos = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);
   private rgba = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage);
   private radius = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(T.DynamicDrawUsage);
@@ -208,7 +218,7 @@ export class Particles {
   reset() {
     this.every = false;
     this.mesh.material = this.dots;
-    this.geometry.instanceCount = this.active = this.count = this.cursor = this.time = 0;
+    this.geometry.instanceCount = this.active = this.born = this.count = this.cursor = this.time = 0;
     this.mesh.visible = false;
   }
   constructor() {
@@ -361,6 +371,9 @@ export class Particles {
   }
   /** Brings `amount` particles of one layer into the world. Everything they do from here on is in the layer's settings. `turn`: about the upright line, in radians. */
   add(f: FullLayer, origin: T.Vector3, normal = up, amount = 1, seed = 1, core = origin, scale = 1, fade = 1, turn = 0) {
+    const count = Math.min(Math.ceil(amount), maxRate, this.room);
+    if (!(count > 0)) return;
+    this.born += count;
     if (!this.every && !plain(f)) this.expect([f]);
     this.q.setFromUnitVectors(up, normal);
     if (turn) this.q.multiply(this.tilt.setFromAxisAngle(up, turn));
@@ -368,7 +381,7 @@ export class Particles {
     const flame = f.look === "Flame", area = f.area / 1000, lift = f.lift / 1000, high = f.high / 1000;
     // At 100% these are the spreads that every effect had before they could be set.
     const lives = f.varyLife / 100, speeds = f.varySpeed / 100, cool = f.cool / 100;
-    for (let j = 0; j < Math.min(amount, maxRate); j++) {
+    for (let j = 0; j < count; j++) {
       const index = this.active < capacity ? this.active++ : this.cursor++ % capacity;
       const slot = this.slots[index] ??= particle();
       // Stable across frames and independent of simulation random numbers.
@@ -424,6 +437,7 @@ export class Particles {
     gusts?: Motion[],
     signal?: (c: number) => boolean,
   ) {
+    this.born = 0;
     this.time += dt;
     let eligible = 0, area = 0, alive = 0, turning = false;
     for (let i = 0; i < this.active; i++) {
@@ -499,8 +513,9 @@ export class Particles {
       const bulk = bulkOf(f);
       let cost = this.eyeCount ? -1 : 0;
       for (let j = 0; j < this.eyeCount; j++)
-        cost = Math.max(cost, this.eyes[j].area(s.p, s.width, bulk));
+        cost = Math.max(cost, this.eyes[j].area(s.p, s.width, bulk, s.v));
       if (cost >= 0) {
+        s.cost = cost;
         area += cost;
         this.candidates[eligible++] = alive;
       }
@@ -519,10 +534,13 @@ export class Particles {
     const fraction = Math.min(fill, 1 - .3 * load * T.MathUtils.smoothstep(eligible,128,600));
     const band = Math.min(.1, 1 - fraction);
     const compensation = 1 + .3 * Math.min(load, 1 - fraction);
-    let n = 0;
+    // A probability alone cannot cap fill. Many identical emitters can
+    // have the same priority, so charge actual selected geometry as well.
+    let n = 0, remaining = limit;
     for (let j = 0; j < eligible; j++) {
       const s = this.slots[this.candidates[j]];
-      if (s.priority >= fraction * (1 + band)) continue;
+      if (s.priority >= fraction * (1 + band) || s.cost > remaining) continue;
+      remaining -= s.cost;
       const weight = band && s.priority > fraction * (1 - band) ?
         (fraction * (1 + band) - s.priority) / (2 * band * fraction) : 1;
       const t = s.age / s.ttl, f = s.style, { from, mid, to } = inkOf(f);

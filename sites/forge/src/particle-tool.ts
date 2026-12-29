@@ -1,6 +1,7 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import { EffectEditor, fromTrack, parts, spoken, toTrack, type Control, type Key } from "./effect-editor.js";
+import { fitsEffect, soloEffect } from "./collaboration.js";
 import { costOf, costWords } from "./effect-cost.js";
 import { starters, type Starter } from "./effect-starters.js";
 import type { Forge } from "./forge.js";
@@ -33,7 +34,9 @@ export function fromHue(h: number, s: number, v: number) {
 export class ParticleTool {
   readonly editor: EffectEditor;
   private stage?: ParticleStage;
+  private world?: Studio;
   private watchers: (() => void)[] = [];
+  private warned?: Key;
   private last?: { key: Key; name: string };
   private kit;
   /** Opened in a headset: its rows are on the wrist, and nothing lies over a screen. */
@@ -49,14 +52,27 @@ export class ParticleTool {
   /** Shows what the settings say now, and tells the panel. */
   seen(quiet = false) {
     if (!this.shown) return;
+    this.world = this.f.blockout.state;
+    this.editor.refresh();
     // Another effect starts clean, without the smoke of the last one. A ready-made one that became one's own is the same effect.
     const { key, name } = this.editor, was = this.last;
     this.last = { key, name };
+    if (!quiet && this.f.team?.active && !this.editor.sample) {
+      const index = typeof key === "number" ? this.editor.mine.findIndex(e => e.id === key) : key;
+      const recipe = typeof index === "number" ? this.editor.mine[index] : this.editor.kit.recipes?.[index];
+      if (recipe && !fitsEffect(index, recipe)) {
+        if (this.warned !== key) this.kit.controls.say(soloEffect);
+        this.warned = key;
+      } else this.warned = undefined;
+    }
     this.view.play(this.editor.shown, !!was && was.key !== key && was.name !== name);
     if (!quiet) for (const it of this.watchers) it();
     if (!quiet && this.f.inXR) this.kit.controls.add();
   }
   /** Undo, a co-op builder or another tool may have changed the world meanwhile. */
+  refresh() {
+    if (this.shown && this.world !== this.f.blockout.state) this.seen();
+  }
   get view() { return (this.stage ??= new ParticleStage(this.f.fx.probe)); }
   get cost() { return costOf(this.editor.shown); }
   get choices(): Choice[] {
@@ -95,6 +111,9 @@ export class ParticleTool {
   }
   close() {
     if (!this.shown) return;
+    this.editor.cancel();
+    this.world = undefined;
+    this.warned = undefined;
     this.shown = false;
     if (this.f.fullPanel === this) this.f.fullPanel = undefined;
     this.stage?.hide();
@@ -130,6 +149,7 @@ export class ParticleTool {
       this.close();
       return false;
     }
+    this.refresh();
     if (!camera) return true;
     f.group.visible = false;
     view.show(kit.scene);
