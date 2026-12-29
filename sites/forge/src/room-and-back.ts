@@ -37,18 +37,20 @@ export function noteWorldLeft(prefix: string, root: string): void {
 export type Left = ({ root: string; drawn: string } | (({ map: "bellwater640" } | { post: NostrEvent }) & { strokes?: string })) & { name?: string };
 /**
  * One envelope for each trip, under a key of its own that nothing else writes: whose it is, what it is, and all of it as it
- * was on screen, so that no other tab and no later trip can change what comes back. The tab only remembers the key. An
- * envelope goes when that very state is open again and kept in its own place (worlds.ts), and not before.
+ * was on screen, so that no other tab and no later trip can change what comes back. The tab only remembers the key.
+ * Once that very state is open again and kept in its own place (worlds.ts), the envelope is only marked as returned: `back` says
+ * when, and where it is kept since, by the strokes' place on this device or by its world. The tab whose key it is can still open
+ * it. It goes after `KEEP_MS`, or when a new one needs its room.
  */
-export type Envelope = Left & { prefix: string; key: string; at: number };
-export const mostLeft = 5;
+export type Envelope = Left & { prefix: string; key: string; at: number; back?: { at: number; in: string } };
+export const mostLeft = 5, KEEP_MS = 7 * 86_400_000;
 const drawingOf = (key: string) => key + ":drawing", ID = /^[0-9a-f]{32}$/;
 
 function readEnvelope(key: string): Envelope | undefined {
   try {
     const kept = JSON.parse(near.getItem(key) ?? "null"), { prefix, at, name } = kept ?? {};
     if (typeof prefix !== "string" || !key.startsWith(prefix + "left:") || !ID.test(key.slice(prefix.length + 5))) return;
-    const base = { prefix, key, at: Number(at) || 0, ...(typeof name === "string" ? { name } : {}) }, strokes = typeof kept.strokes === "string" ? { strokes: kept.strokes } : {};
+    const base = { prefix, key, at: Number(at) || 0, ...(typeof name === "string" ? { name } : {}), ...(typeof kept.back?.at === "number" ? { back: { at: kept.back.at, in: String(kept.back.in ?? "") } } : {}) }, strokes = typeof kept.strokes === "string" ? { strokes: kept.strokes } : {};
     if (typeof kept.root === "string") return { ...base, root: kept.root, drawn: typeof kept.drawn === "string" ? kept.drawn : kept.root };
     if (kept.map === "bellwater640") return { ...base, map: kept.map, ...strokes };
     if (typeof kept.post?.id === "string" && Array.isArray(kept.post.tags)) return { ...base, post: kept.post, ...strokes };
@@ -56,7 +58,10 @@ function readEnvelope(key: string): Envelope | undefined {
   return;
 }
 /** Every envelope of this owner that waits on this device, the newest first. */
-export function allLeft(prefix: string): Envelope[] {
+export const allLeft = (prefix: string) => every(prefix).filter((e) => !e.back);
+/** Those that are back, the one to go first ahead. */
+export const allBack = (prefix: string) => every(prefix).filter((e) => e.back).sort((a, b) => a.back!.at - b.back!.at);
+function every(prefix: string): Envelope[] {
   const all: Envelope[] = [];
   try {
     for (let i = 0; i < near.length; i++) {
@@ -85,6 +90,15 @@ export async function sealLeft(key: string, drawing?: string): Promise<boolean> 
     await near.done;
     return !near.lost && !!readEnvelope(key) && (drawing === undefined || await device.body(drawingOf(key)) === drawing);
   } catch { return false; }
+}
+/** What it holds is open again and kept `where`. A device that can't write even this has it waiting on. */
+export function markBack(key: string, where: string): void {
+  try {
+    const kept = JSON.parse(near.getItem(key) ?? "null");
+    if (!kept) return;
+    near.setItem(key, JSON.stringify({ ...kept, back: { at: Date.now(), in: where } }));
+    if (sessionStorage.getItem(TOUR) === key) sessionStorage.removeItem(TOUR);
+  } catch { /* It waits. */ }
 }
 /** The drawing in an envelope, as it was written. */
 export const drawingLeft = (key: string) => device.body(drawingOf(key)).catch(() => null);

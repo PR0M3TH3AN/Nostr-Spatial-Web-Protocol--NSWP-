@@ -6,6 +6,7 @@
   - Every place it leads to in the Forge has **Back to the dev world**, which puts you beside the door you took. **Back to Forge** is still there and opens the world you had open.
   - That now holds for a large streamed level too, with what you built on it. Before, you came back to an empty map.
   - The Forge leaves only once it can open exactly this again. If it can't, it stays and says why. What you left waits on this device exactly as it was on screen, until it is open again and kept. **My Worlds** shows **Open what you left again** for each one that never came back, up to five. At five, and for one that can't be opened, **Remove** stands beside it and asks once.
+  - Once it is back, a copy of it stays for up to seven days, out of sight. If something else takes its place on this device, My Worlds offers it again by itself. What is on your screen is kept first, before one that waits is opened over it.
   - If another tab built on the same landscape meanwhile, both are kept: yours comes back as a copy.
   - The first test that begins by itself shows what it sends, with the switch. It starts when you close the menu.
   - A test's page whose map doesn't load still has both ways out.

@@ -294,8 +294,8 @@ try {
     await page.waitForTimeout(600);
   };
 
-  /** What they left is open again, so nothing of it waits on the device any more. */
-  const settledLeft = () => wait(() => !Object.keys(localStorage).some((key) => /^forge:(user:\w+:)?left:/.test(key)) && !window.__nswpTest.controls.view().sections.flatMap((s) => s.items).some((i) => i.id.startsWith("fg-again")));
+  /** What they left is open again: it is marked as back, and nothing of it is offered any more. */
+  const settledLeft = () => wait(() => Object.keys(localStorage).filter((key) => /^forge:(user:\w+:)?left:\w+$/.test(key)).every((key) => JSON.parse(localStorage.getItem(key)).back) && !window.__nswpTest.controls.view().sections.flatMap((s) => s.items).some((i) => i.id.startsWith("fg-again")));
   if (does("menu")) {
   await editor();
   const first = await ev(() => window.__nswpTest.state.forge.root);
