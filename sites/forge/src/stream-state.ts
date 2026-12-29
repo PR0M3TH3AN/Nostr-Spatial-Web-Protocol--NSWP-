@@ -96,6 +96,8 @@ export function withEdits(r: Recipe, made: Made, edits: readonly EditRecord[], s
   return { recipe, made: { v: 1, world: made.world, from: [stamp, ...made.from].slice(0, MOST_FROM), authors, runs: runsOf(names, authors) } };
 }
 
+/** What the person did themself, on another device of theirs. */
+export const ELSEWHERE = "Your other device";
 const BEFORE: Author = { name: "Here before", kind: "person" };
 /** The names of one open world, from its opening on. */
 export class Lasting {
@@ -147,7 +149,14 @@ export class Lasting {
     return all;
   }
   private state() { return readWorld(this.at, (p) => this.names.of(p)!); }
-  private follow(r: Recipe, by = this.tag) { if (r !== this.at) { this.names.followAll(this.at, r, by); this.at = r; } }
+  private follow(r: Recipe, by = this.tag) {
+    if (r === this.at) return;
+    // Its pieces have their names from `weave`. The strokes are told as always.
+    if (r.studio && this.woven.has(r.studio)) this.names.followStrokes(this.at, r, by);
+    else this.names.followAll(this.at, r, by);
+    this.at = r;
+  }
+  private woven = new WeakSet<Studio>();
   /** Edits that are in what is shown: whatever is done from now on comes after them. */
   heard(edits: readonly EditRecord[]) {
     for (const e of edits) {
@@ -209,7 +218,38 @@ export class Lasting {
     }
     const lists = copied(readWorld(r, names).lists);
     for (const step of steps) put(lists, step);
-    try { return writeWorld({ lists, done: {} }).recipe.studio; } catch { return; }
+    try {
+      const { recipe, names: now } = writeWorld({ lists, done: {} });
+      for (const sort of allSorts) if (sort !== "stroke") this.names.put(recipe, sort, now[sort]);
+      return recipe.studio;
+    } catch { return; }
+  }
+  again(from: Studio, to: Studio) {
+    for (const sort of allSorts) if (sort !== "stroke") {
+      const a = listOf({ ...this.at, studio: from }, sort), b = listOf({ ...this.at, studio: to }, sort);
+      if (a.length === b.length) b.forEach((i, n) => { const name = this.names.of(a[n].piece); if (name) this.names.call(i.piece, name); });
+    }
+  }
+  /** What the page asks once `take` said yes: `shown` is the world it was taken into. */
+  toPage(shown: Recipe, steps: RecordStep[]) {
+    return { steps, name: (all: readonly (Studio | undefined)[]) => this.name(shown, all), carry: (s: Studio | undefined, all: readonly RecordStep[]) => this.carry(s, all),
+      weave: (was: Recipe, r: Recipe, all: readonly RecordStep[]) => this.weave(was, r, all), again: (from: Studio, to: Studio) => this.again(from, to),
+      strokes: (list: readonly Stroke[]) => this.now(list), whose: (list: readonly Stroke[]) => this.whose(list) };
+  }
+  /** Who made these strokes: an agent by its name, and a person by where they did. */
+  private whose(list: readonly Stroke[]) {
+    const all = new Set(list.map((s) => this.names.of(s)).flatMap((n) => { const who = n && this.names.authors.get(numberOf(n).tag); return who ? [who.kind === "agent" ? who.name : ELSEWHERE] : []; }));
+    return all.size ? [...all].slice(0, 2).join(" and ") : ELSEWHERE;
+  }
+  /**
+   * The layout that counts while some of the others' steps aren't on screen: `r`'s with them in it. `was` is the one that was on
+   * screen before `r` and has its names. What is new in `r` is the person's own, and has the same name in both from now on.
+   */
+  weave(was: Recipe, r: Recipe, steps: readonly RecordStep[]): Studio | undefined {
+    if (was !== r) this.names.followAll(was, { ...r, edits: was.edits }, this.tag);
+    const s = this.carry(r.studio, steps);
+    if (s) this.woven.add(s);
+    return s;
   }
   /** This version was kept under this stamp: the next one comes from it, and the next edits are made on it. */
   saved(on: string, r: Recipe, made: Made) {

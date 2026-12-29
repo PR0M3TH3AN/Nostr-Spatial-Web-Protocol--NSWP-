@@ -72,7 +72,7 @@ async function pair(first?: (f: InstanceType<typeof Forge>) => Promise<void>) {
         const shown = f.world(), steps = names.take(shown, got.recipe, got.made, got.edits);
         if (!steps) return;
         writer.arrived(got.edits, here);
-        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all), strokes: (list) => names.now(list) };
+        return names.toPage(shown, steps);
       }, pressed);
     },
     /** What is on screen is what any device would open, and this one has all of it. */
@@ -259,11 +259,13 @@ it("in a headset, ground that would change under them or within reach waits, bot
   const { f, elsewhere, takes, same } = await pair(), y = Math.round(f.standing!.y * 1000), stood = f.groundOffset, before = under(f), root = f.root;
   inHeadset(f);
   elsewhere(cut(20, y));
-  expect(await takes()).toMatch(/Step back/);
-  expect([f.root, under(f), f.groundOffset]).toEqual([root, before, stood]);
+  // It is part of the world, and not on screen yet.
+  expect(await takes()).toBeUndefined();
+  expect([f.root === root, under(f), f.groundOffset, f.recipe().studio?.marks, f.world().studio?.marks?.length]).toEqual([false, before, stood, undefined, 1]);
+  await same();
   const aside = new THREE.Vector3(20, 1.6, -20), here = new THREE.Vector3(20, 1.6, 20);
   f.follow(aside, 0.02);
-  expect(await takes()).toBeUndefined();
+  await f.bring();
   expect(under(f)).toBeLessThan(before! - 0.5);
   await same();
   // They walk into the bed, and it goes again: the ground doesn't come up under them.
@@ -271,10 +273,10 @@ it("in a headset, ground that would change under them or within reach waits, bot
   const low = f.groundOffset;
   expect(low).toBeLessThan(stood - 0.5);
   elsewhere(uncut);
-  expect(await takes()).toMatch(/Step back/);
-  expect(f.groundOffset).toBe(low);
+  expect(await takes()).toBeUndefined();
+  expect([f.groundOffset, f.recipe().studio?.marks?.length]).toEqual([low, 1]);
   // At their press it does, and the feet are on top in the same picture.
-  expect(await takes(true)).toBeUndefined();
+  await f.bring(true);
   expect(under(f)).toBeCloseTo(before!, 2);
   f.follow(here, 0.001);
   expect(f.groundOffset).toBeGreaterThan(under(f)! - 0.01);
@@ -304,7 +306,13 @@ it("no room for them at any of the looks: then nothing of it counts as here, and
     let looks = 0;
     g.roomOn = () => ++looks !== no;
     const said = await takes();
-    if (looks >= no) {
+    // Asked before anything is taken: then it is part of the world and waits.
+    if (looks >= no && said === undefined) {
+      refused++;
+      expect([no, f.world().studio?.marks?.length, sorted(f.world())]).toEqual([no, 1, [1000, 2000, 3000, 9000]]);
+      g.roomOn = () => true;
+      await f.bring();
+    } else if (looks >= no) {
       refused++;
       expect([no, said === undefined, f.root === root, JSON.stringify(names.knew()) === knew, g.changes.map((c) => c.theirs?.length ?? 0)]).toEqual([no, false, true, true, [0, 0]]);
     } else expect(said).toBeUndefined();

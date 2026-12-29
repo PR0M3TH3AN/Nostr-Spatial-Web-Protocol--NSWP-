@@ -165,6 +165,8 @@ const FOOT_SPACING = 0.012;
 /** How far above their feet a spot may be clear for them to step there (m): no walking into a wall. */
 const STEP_UP = 1.2;
 /** Where the ground is looked at round somebody's feet, in metres: under them, and within reach. */
+/** What somebody builds that can move the ground: water, houses that level it, and the settings that take it away. */
+const GROUND: ReadonlySet<string> = new Set(["rest", "mark", "water", "block", "joint", "volume"]);
 /** One whose brush comes no nearer than this, in mm, isn't at their feet. */
 const NEAR = 1300;
 const REACH = [[0, 0], ...[0.5, 1].flatMap((far) => Array.from({ length: 8 }, (_, i) => [far * Math.cos(i * Math.PI / 4), far * Math.sin(i * Math.PI / 4)]))] as [number, number][];
@@ -253,7 +255,7 @@ function shared(a: readonly Stroke[], b: readonly Stroke[]) {
   return n;
 }
 /** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
-export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** Who made these. */ whose?(list: readonly Stroke[]): string };
+export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** `r`'s layout with these steps in it, where they aren't on screen. `was`: the one before it. */ weave(was: Recipe, r: Recipe, steps: readonly RecordStep[]): Studio | undefined; /** The same layout made anew: its pieces have the names of these. */ again(from: Studio, to: Studio): void; /** Who made these. */ whose?(list: readonly Stroke[]): string };
 export type Arrival = { x: number; z: number; land(): boolean };
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
@@ -2957,9 +2959,8 @@ export class Forge {
       write:async(root,text)=>{
         const at=this.displayed,due=this.due;
         if(due){
-          // One built here while something waits near their feet.
-          const r=this.wholeOf(at.recipe,this.line()),all=recipeText(r);
-          if(all!==due.text)Object.assign(due,{r,text:all,root:await sha256Hex(all)});
+          due.text=recipeText(due.r);
+          due.root=await sha256Hex(due.text);
           return this.writeDue(due);
         }
         // Somebody drew on it before it came to this: what they drew has it in it, and is the later one.
@@ -2986,6 +2987,8 @@ export class Forge {
   private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
     const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,{pick}=b;
     const of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks,chosen=pick&&was?canonical(of(was)[pick.index]):"";
+    // One built here while something waits near their feet.
+    if(this.due&&!this.taken)this.due={...this.due,r:this.wholeOf(r,this.line())};
     this.switching=true;
     try{
       if(this.playing&&this.playedOn===undefined)this.playedOn=this.root;
@@ -3174,10 +3177,11 @@ export class Forge {
   async takeIn(got:Recipe,swap:()=>Theirs|undefined,pressed=false):Promise<string|false|undefined>{
     if(this.stream||this.team?.active||this.team?.blocked||this.published||this.builder||this.landing)return false;
     const words=(s?:Studio)=>s&&canonical(s),next=words(got.studio)===words(this.world().studio)?undefined:got.studio;
-    if(next&&!this.mayStand(next,pressed))return STEP_BACK;
-    const text=recipeText(got),root=await sha256Hex(text);
+    // Something built that moves the ground at their feet: it waits as strokes do, and what else came goes in without it.
+    const waits=!!this.due?.steps||(!!next&&!this.mayStand(next,pressed));
+    const text=recipeText(got),root=await sha256Hex(text),takes=()=>this.takes(swap,got,text,root,waits);
     try{
-      const said=next?await this.takeLayout(next,()=>this.takes(swap,got,text,root),pressed):await this.takeGround(()=>this.takes(swap,got,text,root));
+      const said=next&&!waits?await this.takeLayout(next,takes,pressed):await this.takeGround(takes);
       if(said===undefined)await this.bring(pressed);
       return said;
     }finally{
@@ -3185,7 +3189,7 @@ export class Forge {
       if(this.taken)this.taken=this.due=undefined;
     }
   }
-  /** Only strokes came: they are part of the world, and nothing on screen has changed yet. */
+  /** It is part of the world, and nothing on screen has changed yet. */
   private async takeGround(takes:()=>string|undefined):Promise<string|undefined>{
     if(!this.ready)return CHANGED;
     this.switching=true;
@@ -3200,10 +3204,11 @@ export class Forge {
     }finally{this.switching=false;this.note();this.kit.controls.add();}
   }
   /** The names say whose it is, and this person's own steps are told with it from now on. */
-  private takes(swap:()=>Theirs|undefined,got:Recipe,text:string,root:string):string|undefined{
+  private takes(swap:()=>Theirs|undefined,got:Recipe,text:string,root:string,waits:boolean):string|undefined{
     const theirs=swap();
     if(!theirs)return CHANGED;
-    this.carries=theirs.carry;
+    this.carries=theirs;
+    const steps=waits?[...this.due?.steps??[],...theirs.steps]:undefined;
     // A step that puts a whole world back would take theirs along. Of what was done, it goes, and the ones before it. Of what
     // was undone, it goes, and the ones after it, which were made on it. What lies between stays, and so does the place in it.
     const puts=(e:(typeof this.changes)[number])=>"whole" in e||"mend" in e;
@@ -3217,9 +3222,9 @@ export class Forge {
     // Steps from before the world had names: from what is there now back to the first, and on through what was undone.
     theirs.name(own.filter(o=>o.done).reverse().flatMap(({e})=>[e.after,e.before]));
     theirs.name(own.filter(o=>!o.done).flatMap(({e})=>[e.before,e.after]));
-    for(const {e} of own)e.theirs=[...e.theirs??[],...theirs.steps];
+    if(!steps)for(const {e} of own)e.theirs=[...e.theirs??[],...theirs.steps];
     // Whatever is written down from this moment on is all of it. The strokes are sorted once the layout stands.
-    this.due={others:[],r:got,root,text,since:this.due?.since??performance.now()};
+    this.due={others:[],r:got,root,text,since:this.due?.since??performance.now(),...(steps?.length?{steps}:{})};
     this.taken=()=>{this.taken=undefined;this.sortStrokes(theirs,got,root,text);};
     return undefined;
   }
@@ -3249,12 +3254,13 @@ export class Forge {
       if(this.landing===landing)this.landing=undefined;
     }
   }
-  private carries?:Theirs["carry"];
+  private carries?:Theirs;
   /**
    * What counts as part of the world and isn't all on screen yet. `others`: the strokes of others as they will stand; those on
-   * screen are `displayed.others`. `r`, `text`, `root`: the whole world with them, its words and their hash.
+   * screen are `displayed.others`. `steps`: what they built that isn't on screen. `r`, `text`, `root`: the whole world with all
+   * of it, its words and their hash.
    */
-  private due?:{others:Stroke[];r:Recipe;root:string;text:string;since:number;by?:string;told?:boolean;looked?:string;still?:{x:number;z:number;at:number}};
+  private due?:{others:Stroke[];steps?:RecordStep[];r:Recipe;root:string;text:string;since:number;by?:string;told?:boolean;looked?:string;still?:{x:number;z:number;at:number}};
   /** Whose ground waits near their feet, once it isn't just for a moment. Nobody named: "". */
   get groundWaits():string|undefined{
     return this.due&&this.inXR&&performance.now()-this.due.since>2000?this.due.by??"":undefined;
@@ -3263,9 +3269,11 @@ export class Forge {
   private taken?:()=>void;
   private brings?:{pressed:boolean};
   private lookingDue?:ReturnType<typeof setTimeout>;
-  /** The world with these strokes of the person, and all of the others'. */
+  /** The world with this layout and these strokes of the person, and all that is the others'. */
   private wholeOf(r:Recipe,line:Stroke[]):Recipe{
-    return grounded(r,woven(line,this.due!.others));
+    const {steps,others}=this.due!,all=steps&&this.carries!.weave(this.recipe(),r,steps);
+    if(steps&&!all)throw Error("Somebody changed the world where you stand. Step aside first.");
+    return grounded(all?{...r,studio:all}:r,woven(line,others));
   }
   /**
    * Which strokes Undo goes through, now that others' are among them: the person's own, and those of the world as it was opened.
@@ -3289,9 +3297,9 @@ export class Forge {
     this.requested=line.length;
     this.historyLength=history.length;
     this.drainHistory=history;
-    const all=alike(shown,others);
+    const all=alike(shown,others)&&!this.due!.steps;
     this.displayed={...d,recipe:all?{...recipe,edits:got.edits}:recipe,history,others:shown,...(all?{root,text}:same?{}:{root:null,text:undefined})};
-    this.due=all?undefined:{others,r:got,root,text,since:this.due!.since,by:theirs.whose?.(others.filter(s=>!shown.includes(s)))};
+    this.due=all?undefined:{...this.due!,others,r:got,root,text,since:this.due!.since,by:theirs.whose?.(others.filter(s=>!shown.includes(s)))};
   }
   /** Writes down all that counts, as the open drawing. */
   private async writeDue({r,root,text}:{r:Recipe;root:string;text:string}){
@@ -3313,9 +3321,44 @@ export class Forge {
   /** Others' strokes go on screen, behind the person's own that are on their way. `pressed`: also where they stand. */
   async bring(pressed=false):Promise<void>{
     if(!this.due)return;
-    this.brings={pressed:pressed||!!this.brings?.pressed};
-    await (this.pending??this.schedule(this.displayed.history));
+    if(!alike(this.due.others,this.displayed.others??[])){
+      this.brings={pressed:pressed||!!this.brings?.pressed};
+      await (this.pending??this.schedule(this.displayed.history));
+    }
+    if(this.due?.steps&&this.ready&&!this.landing)await this.bringBuilt(pressed);
     this.lookDue();
+  }
+  /** What they built, as far as it may stand now: each piece with all that was done to it, in turn. */
+  private async bringBuilt(pressed:boolean){
+    const due=this.due!,steps=due.steps!,was=this.recipe(),may=(s?:Studio)=>!!s&&this.mayStand(s,pressed);
+    const by=(go:(s:RecordStep)=>boolean)=>this.carries!.carry(was.studio,steps.filter(go)),name=(s:RecordStep)=>s[1]+" "+s[2];
+    let go=new Set(steps.map(name)),to=due.r.studio;
+    if(!may(to)){
+      // What can change the ground stays behind, and of that, too, as much as may comes.
+      const cuts=[...new Set(steps.filter(s=>GROUND.has(s[1])).map(name))];
+      for(const n of cuts)go.delete(n);
+      if(!may(to=by(s=>go.has(name(s))))){go=new Set();to=was.studio;}
+      for(const n of cuts.slice(0,8)){
+        const more=by(s=>go.has(name(s))||name(s)===n);
+        if(may(more)){go.add(n);to=more;}
+      }
+    }
+    if(!go.size||!to)return;
+    const stands=()=>{
+      if(this.due!==due)return CHANGED;
+      this.taken=()=>{
+        this.taken=undefined;
+        const left=steps.filter(s=>!go.has(name(s))),came=steps.filter(s=>go.has(name(s))),r=this.displayed.recipe;
+        for(const e of this.changes)if("after" in e&&!("elevation" in e||"resize" in e||"whole" in e||"mend" in e))e.theirs=[...e.theirs??[],...came];
+        if(r.studio)this.carries!.again(to!,r.studio);
+        if(left.length){this.due={...due,steps:left};return;}
+        const {steps:_,...rest}=due;
+        if(alike(this.displayed.others??[],due.others)){Object.assign(this.displayed,{root:due.root,text:due.text});this.due=undefined;}
+        else this.due=rest;
+      };
+      return undefined;
+    };
+    try{await this.takeLayout(to,stands,pressed);}finally{this.taken=undefined;}
   }
   /** One turn of it: all that may come now, in one swap. */
   private async comeIn(){
@@ -3330,7 +3373,7 @@ export class Forge {
     }finally{this.othersWork=false;}
     this.displayed.saved=d.saved;
     this.unkept=unkept;
-    if(alike(next,due.others)){Object.assign(this.displayed,{root:due.root,text:due.text});this.due=undefined;}
+    if(alike(next,due.others)&&!due.steps){Object.assign(this.displayed,{root:due.root,text:due.text});this.due=undefined;}
   }
   /** Others' strokes as they may stand on screen now. Nothing: no more than there are. */
   private mayCome(pressed:boolean):Stroke[]|undefined{
@@ -3365,7 +3408,7 @@ export class Forge {
       const dark=!!at&&this.inXR&&!!still&&due.still===still&&now-still.at>2000&&!!this.kit.editingBlocked?.()&&!!this.kit.comfort?.fade;
       if(!dark&&looked===due.looked)return this.lookDue();
       due.looked=looked;
-      if(dark||this.mayCome(false))void this.bring(dark);else this.lookDue();
+      if(dark||due.steps||this.mayCome(false))void this.bring(dark);else this.lookDue();
     },250);
   }
   /** Everything of the others' on screen, also where they stand. False: there is no room for them on it. */
@@ -3408,7 +3451,7 @@ export class Forge {
    */
   private async stepWith(edit:{before?:Studio;after:Studio;theirs?:RecordStep[]},to:"before"|"after"){
     if(edit.theirs){
-      const before=this.carries?.(edit.before,edit.theirs),after=this.carries?.(edit.after,edit.theirs);
+      const before=this.carries?.carry(edit.before,edit.theirs),after=this.carries?.carry(edit.after,edit.theirs);
       if(!before||!after){
         this.refuse("This step stays as it is, since somebody else changed the world after it.",{tool:"history"});
         return false;

@@ -3167,7 +3167,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         if (!steps) return;
         told = true;
         writer.arrived(edits, here);
-        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all), strokes: (list) => names.now(list) };
+        return names.toPage(shown, steps);
       }, pressed);
       stands = said === undefined;
       aside = said === STEP_BACK;

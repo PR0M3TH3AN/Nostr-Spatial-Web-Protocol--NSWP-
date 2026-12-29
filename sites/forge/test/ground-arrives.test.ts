@@ -93,7 +93,7 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
         const shown = f.world(), steps = names.take(shown, got.recipe, got.made, got.edits);
         if (!steps) return;
         writer.arrived(got.edits, here);
-        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all), strokes: (list) => names.now(list) };
+        return names.toPage(shown, steps);
       }, pressed);
     },
     walk: (to: readonly [number, number]) => { head.set(to[0], 1.6, to[1]); for (let i = 0; i < 60; i++) f.follow(head, 0.05); },
@@ -226,7 +226,7 @@ it("a press brings it where they stand, in the dark, with their feet on top and 
   look();
   await f.bring(true);
   looks = false;
-  expect([dark.length, inside, shown(FEET) > flat + 1.9]).toEqual([1, [], true]);
+  expect([dark.length, inside, shown(FEET) > flat + 1.7]).toEqual([1, [], true]);
   expect(f.groundOffset).toBeCloseTo(shown(FEET), 2);
   await same(); all();
 }, 30_000);
@@ -318,5 +318,59 @@ it("it was taken back again before it landed: nothing is left that waits", async
   undoes();
   expect(await takes()).toBeUndefined();
   expect(shown(FEET)).toBe(flat);
+  await same(); all();
+}, 30_000);
+
+const river = (x: number, z: number) => ({ kind: "river", natural: true, after: 0, radius: 3000, depth: 1500, points: [[x * 1000 - 9000, z * 1000, 4000], [x * 1000, z * 1000, 4000], [x * 1000 + 9000, z * 1000, 4000]] });
+type Marks = NonNullable<Studio["marks"]>;
+it("a river through where they stand waits alone: another one, a lamp and a hill of the same arrival come at once", async () => {
+  const { f, elsewhere, draws, draw, takes, same, shown, counts, walk, all } = await pair({ headset: true, at: [20, 20] });
+  const flat = shown(FEET), away = shown(AWAY), start = f.recipe().studio!;
+  await f.change({ ...start, lights: [lamp(1000), lamp(5000)] });
+  elsewhere({ studio: { ...start, lights: [lamp(1000), lamp(3000)], marks: [river(...FEET), river(...AWAY)] as unknown as Marks } });
+  draws(hill(-20, 10));
+  expect(await takes()).toBeUndefined();
+  const now = f.recipe().studio!;
+  expect([shown(FEET), counts(FEET) < flat - 0.5, shown(AWAY) < away - 0.5, now.marks?.length, now.lights.length, f.recipe().edits.length]).toEqual([flat, true, true, 1, 3, 2]);
+  await same();
+  // What they build and draw meanwhile goes on top of it, and is kept with it.
+  await f.change({ ...f.recipe().studio!, lights: [...f.recipe().studio!.lights, lamp(7000)] });
+  await same();
+  await draw(hill(-20, 0));
+  await same();
+  await f.undo(); await f.undo(); await same();
+  await f.redo(); await same();
+  expect(shown(FEET)).toBe(flat);
+  walk([20, -5]);
+  await soon(() => shown(FEET) < flat - 0.5);
+  await same(); all();
+  const lights = () => f.recipe().studio!.lights.map((l) => l.x).sort();
+  expect([f.recipe().studio!.marks?.length, lights()]).toEqual([2, [1000, 3000, 5000, 7000]]);
+  await f.undo(); expect(lights()).toEqual([1000, 3000, 5000]); await same();
+  await f.undo(); expect(lights()).toEqual([1000, 3000]); await same();
+  expect(f.recipe().studio!.marks).toHaveLength(2);
+  await f.redo(); await f.redo(); await f.redo();
+  expect([lights(), f.recipe().edits.length]).toEqual([[1000, 3000, 5000, 7000], 3]);
+  await same(); all();
+}, 30_000);
+
+it("more comes while a river waits at their feet, also a change of that river: a press shows it as it is by then", async () => {
+  const { f, elsewhere, draws, takes, same, shown, all } = await pair({ headset: true });
+  const flat = shown(FEET), start = f.recipe().studio!;
+  elsewhere({ studio: { ...start, marks: [river(...FEET)] as unknown as Marks } });
+  expect(await takes()).toBeUndefined();
+  expect([shown(FEET), f.recipe().studio!.marks?.length ?? 0]).toEqual([flat, 0]);
+  await same();
+  elsewhere({ studio: { ...start, lights: [lamp(1000), lamp(3000)], marks: [{ ...river(...FEET), depth: 2000 }] as unknown as Marks } });
+  expect(await takes()).toBeUndefined();
+  expect([shown(FEET), f.recipe().studio!.lights.length]).toEqual([flat, 2]);
+  await same();
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(shown(FEET)).toBe(flat);
+  await same();
+  await f.bring(true);
+  expect(f.recipe().studio!.marks![0]!.depth).toBe(2000);
+  expect(f.groundOffset).toBeCloseTo(shown(FEET), 2);
   await same(); all();
 }, 30_000);

@@ -88,6 +88,7 @@ export class Names {
   followAll(before: Recipe, after: Recipe, tag: string) {
     for (const sort of allSorts) this.match(listOf(before, sort), listOf(after, sort), tag);
   }
+  followStrokes(before: Recipe, after: Recipe, tag: string) { this.match(listOf(before, "stroke"), listOf(after, "stroke"), tag); }
   /** A name it had on an earlier page. */
   call(piece: object, name: string) { this.give(piece, name); }
   private give(piece: object, name: string) { this.names.set(piece, name); }
