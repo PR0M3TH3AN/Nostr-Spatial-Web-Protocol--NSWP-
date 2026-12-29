@@ -22,7 +22,7 @@ export function took(t: StepTurn): boolean | null {
   // Off, the driver has nothing to hold.
   return holds === null ? (level ? null : true) : holds === level;
 }
-export type StepSaid = { step: Step; /** Its turns, there and back. */ turns: readonly StepTurn[]; ms: number | null; fps: number; MHz: number | null; /** Against Off. Only where the browser said that both were drawn as asked. */ saves: number | null; percent: number | null; drawn: StepTurn["drawn"]; took: boolean | null };
+export type StepSaid = { step: Step; /** Its turns, there and back. */ turns: readonly StepTurn[]; ms: number | null; fps: number; MHz: number | null; /** Against Off. Only where each of the two has both of its times, drawn as asked and alike. */ saves: number | null; percent: number | null; drawn: StepTurn["drawn"]; took: boolean | null };
 export type Compared = { steps: StepSaid[]; /** The same strength came out differently there and back. */ uneven: boolean; /** The headset's own speed changed from turn to turn. */ speed: boolean; whole: boolean };
 
 export function compare(turns: readonly StepTurn[]): Compared {
@@ -36,12 +36,13 @@ export function compare(turns: readonly StepTurn[]): Compared {
       drawn: (own.find((t) => t.drawn && took(t) !== true) ?? own.find((t) => t.drawn))?.drawn, took: all.includes(false) ? false : all.includes(null) ? null : true,
     }];
   });
-  const off = said.find((s) => s.step === "off");
-  for (const s of said) if (s !== off && off?.ms && s.ms !== null && s.took && off.took) { s.saves = off.ms - s.ms; s.percent = (100 * s.saves) / off.ms; }
+  const off = said.find((s) => s.step === "off"), uneven = (s: StepSaid) => { const ms = s.turns.flatMap((t) => t.gpuMs ?? []); return ms.length > 1 && apart(ms) >= unevenPct; };
+  const sure = (s: StepSaid) => s.turns.length === 2 && s.ms !== null && !!s.took && !uneven(s);
+  for (const s of said) if (s !== off && off?.ms && s.ms !== null && sure(s) && sure(off)) { s.saves = off.ms - s.ms; s.percent = (100 * s.saves) / off.ms; }
   const clocks = turns.flatMap((t) => t.MHz ?? []);
   return {
     steps: said, whole: turns.length === steps.length,
-    uneven: kinds.some((step) => { const ms = turns.filter((t) => t.name === step).flatMap((t) => t.gpuMs ?? []); return ms.length > 1 && apart(ms) >= unevenPct; }),
+    uneven: said.some(uneven),
     speed: clocks.length > 1 && apart(clocks) > speedPct,
   };
 }

@@ -183,6 +183,17 @@ it("calls a strength uneven from three percent apart, and shows both of its time
   expect(compareLines(c).list[0]).toMatch(/ · 15 readings · 1000k triangles$/);
 });
 
+it("claims a saving only where Off and the strength each have both times, and alike", () => {
+  const run = (...ms: number[]) => compare(ms.map((n, i) => turn(steps[i]!, n, { off: 0, medium: 2, strong: 3 }[steps[i]!]))), saves = (...ms: number[]) => run(...ms).steps.map((s) => s.saves);
+  expect(saves(30, 27, 25, 25, 27, 30)).toEqual([null, 3, 5]);
+  expect(saves(30, 27, 25, 25, 27, 33)).toEqual([null, null, null]);
+  expect(saves(30, 27, 25, 25, 29.8, 30)).toEqual([null, null, 5]);
+  // Stopped after three, and after five: the times stand there, and no saving.
+  expect(saves(30, 27, 25)).toEqual([null, null, null]);
+  expect(saves(30, 27, 25, 25, 27)).toEqual([null, null, null]);
+  expect(compareLines(run(30, 27, 25)).list.map((l) => l.split(" · ").slice(0, 3))).toEqual([["Off", "30.0 ms", "36 pictures a second"], ["Medium", "27.0 ms", "36 pictures a second"], ["Strong", "25.0 ms", "36 pictures a second"]]);
+});
+
 it("says so when a strength came out differently there and back, or the clock moved", () => {
   const c = compare([turn("off", 26, 0), turn("medium", 22, 2), turn("strong", 20, 3), turn("strong", 23, 3), turn("medium", 22, 2), turn("off", 26, 0, { MHz: 492 })]);
   expect([c.uneven, c.speed, c.whole]).toEqual([true, true, true]);
