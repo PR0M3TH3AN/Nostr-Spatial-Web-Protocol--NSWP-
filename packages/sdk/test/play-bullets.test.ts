@@ -509,6 +509,28 @@ describe("the laser", () => {
     expect(s.play.info().lasers).toMatchObject([{ who: "", lands: true }]);
   });
 
+  it("leaves the air soon when they look up at the sky: as soon as their eyes meet nothing", async () => {
+    const { lamps, thing } = withLaser();
+    const s = await shooter({ wall: 20, sighting: false, extra: { lamps } });
+    thing(s.model);
+    lamps.set("", { laser: true });
+    s.run(0.5);
+    let most = 0;
+    for (let k = 0; k < 12; k++) {
+      s.camera.rotation.x = 0;
+      s.scene.updateMatrixWorld(true);
+      s.run(0.4 + k / 72);
+      expect(s.play.info().lasers).toMatchObject([{ lands: true }]);
+      s.camera.rotation.x = 1.2;
+      s.scene.updateMatrixWorld(true);
+      let n = 0;
+      while (s.play.info().lasers[0]!.lands && n < 40) s.run(1e-3), n++;
+      most = Math.max(most, n);
+    }
+    // The four pieces of their eyes' way, and what was left of the search before it and its rest.
+    expect(most).toBeLessThanOrEqual(LASER.pieces.length + 1 + LASER.looks);
+  });
+
   it("is as thin where it passes close by as anywhere: one dot of the screen, not a band", async () => {
     const seen = createLaserSeen(new THREE.Scene());
     const camera = new THREE.PerspectiveCamera(70, 1.6, 0.05, 3000);

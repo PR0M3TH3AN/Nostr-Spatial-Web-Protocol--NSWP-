@@ -395,7 +395,9 @@ await part("looks", async () => {
     said(`looks: the dot far, by ${name}`, { lasers: (await w.play()).lasers, ms: (await w.play()).lasersTake });
     await w.shot(`looks-5-dot-far-${name}`);
     await w.ev(([y]) => window.__nswpTest.face(y, 70), face);
-    await w.page.waitForTimeout(400);
+    const up = Date.now();
+    await w.until(async () => (await w.play()).lasers[0]?.lands === false, 3000);
+    said(`looks: ms until the dot has left the air, by ${name}`, Date.now() - up);
     check(`looks: the laser at the sky by ${name}, the white dot is back`, (await w.play()).lasers[0]?.lands === false && (await whiteDot(w)) !== false, { lasers: (await w.play()).lasers, dot: await whiteDot(w) });
     await w.ev(([y]) => window.__nswpTest.face(y, -1.5), face);
     await w.ev(() => window.__nswpTest.sight(true));

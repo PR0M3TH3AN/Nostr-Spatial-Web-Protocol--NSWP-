@@ -1320,8 +1320,10 @@ export function createPlay(o: PlayOptions): Play {
    * What a laser's line meets: where a bullet of the same thing would strike now, with nothing thrown off, or straight
    * on. A search over several pictures, a piece of the way in each (`next`), along where the line was when it began.
    * Somebody else's is looked for less far, for what it costs (`LASER.others`): past that it has no dot.
+   * `nothing` is told as soon as the visitor's own eyes meet nothing: the dot goes then, though the fall is still to be
+   * looked along, which now and then meets the top of a hill just under that.
    */
-  function* laserSearch(one: HeldLamp, thing: Item | null | undefined, likely: THREE.Object3D | null): Generator<void, LaserMet> {
+  function* laserSearch(one: HeldLamp, thing: Item | null | undefined, likely: THREE.Object3D | null, nothing: () => void): Generator<void, LaserMet> {
     const bullet = bulletOf(thing);
     const line = laserLine(one, thing);
     const flatOwn = one.own && !isPresenting();
@@ -1336,6 +1338,7 @@ export function createPlay(o: PlayOptions): Play {
       if (byRing) {
         from = muzzleOn(thing!, one.model) ?? one.at.clone();
         under = yield* firstAlong(way, likely, one.who);
+        if (!under) nothing();
         const to = under?.at.clone() ?? way.at(-1)!;
         if (to.clone().sub(from).dot(line.direction) < 0.25) to.copy(from).add(line.direction);
         dir = wayTo(from, to, liftFor(bullet, Math.min(50, Math.max(0.1, from.distanceTo(to)))), 0);
@@ -1411,7 +1414,8 @@ export function createPlay(o: PlayOptions): Play {
       const from = performance.now();
       next.asked = picture;
       if (!next.search) {
-        next.search = laserSearch(next.lamp, thingOf(next.lamp), next.on);
+        const own = next;
+        next.search = laserSearch(next.lamp, thingOf(next.lamp), next.on, () => Object.assign(own, { lands: false, flat: null, far: LASER.far, off: new THREE.Vector3() }));
         Object.assign(next, { began: picture, took: 0 });
         next.search.next();
       }
