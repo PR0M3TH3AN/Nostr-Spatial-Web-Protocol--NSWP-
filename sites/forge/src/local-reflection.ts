@@ -1,5 +1,5 @@
 import * as T from "three";
-import {mirrorOn,surroundInputs} from "./mirror-light.js";
+import {mirrorOn,mirrorThings,surroundInputs} from "./mirror-light.js";
 import {surfaceShader} from "./surround-light.js";
 import { without } from "./light-programs.js";
 import type { Site } from "./fx-data.js";
@@ -8,7 +8,7 @@ import { RoomCapture,roomCaptureUniforms,roomProjection } from "./room-capture.j
 import type { Blockout } from "./blockout.js";
 
 function roomShader(auto:boolean){
- if(mirrorOn)return surfaceShader(auto,roomProjection);
+ if(mirrorThings)return surfaceShader(auto,roomProjection);
  return `
  uniform samplerCube roomCube;
  ${auto?roomProjection:""}

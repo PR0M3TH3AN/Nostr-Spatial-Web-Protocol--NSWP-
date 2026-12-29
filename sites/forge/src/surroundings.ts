@@ -8,7 +8,7 @@ import {lengths} from "./voxel/mouths.js";
 import {pondBounds,inPond} from "./voxel/pond.js";
 import {shoreAt} from "./sea.js";
 import {PlaneMirror} from "./mirror-plane.js";
-import {mirrorPlane,wallList,type surroundInputs,type rainInputs} from "./mirror-light.js";
+import {mirrorPlane,mirrorThings,wallList,type surroundInputs,type rainInputs} from "./mirror-light.js";
 
 type Inputs=ReturnType<typeof surroundInputs>;
 type Picture={walls:T.Vector4[];from:Bank;stamp:string;target:T.WebGLCubeRenderTarget;fade:number};
@@ -183,7 +183,7 @@ export class Surroundings {
   maxFaceMs=0;
   // Trial observer, outside the timed scene render.
   observe?:(begin:boolean)=>void;
-  private surfaces:SurfaceMirrors;
+  private surfaces?:SurfaceMirrors;
   private shiny=false;
   private boundsFor?:Picture;
   readonly u:Inputs;
@@ -198,7 +198,7 @@ export class Surroundings {
       bankSupports,bankWeather,...b.atmosphere.rain.mirror,rainBank:this.waterRoom});
     Object.assign(room.uniforms,b.atmosphere.rain.mirror);
     u.bankSky.value=b.water.sky;
-    this.surfaces=new SurfaceMirrors(model,room);
+    if(mirrorThings)this.surfaces=new SurfaceMirrors(model,room);
   }
   get bytes(){return bankBytes(this.side)*(this.photos.length+Number(!!this.scratch));}
   get busy(){return !!this.request||this.wanted.some(w=>!this.saved(w));}
@@ -234,8 +234,8 @@ export class Surroundings {
     const shore=b.water.coast,version=shore.texture.version,mask=shore.reach.texture.version;
     const steady=level===this.seaLevel&&(level===undefined||
       (this.shoreVersion===version&&this.reachVersion===mask&&shore.reach.turn.value>=1));
-    if(steady&&!changed&&wet===this.wet&&this.shiny===this.surfaces.active&&(this.sure||!calm)&&eye.distanceToSquared(this.last)<.64)return;
-    this.shiny=this.surfaces.active;
+    if(steady&&!changed&&wet===this.wet&&this.shiny===!!this.surfaces?.active&&(this.sure||!calm)&&eye.distanceToSquared(this.last)<.64)return;
+    this.shiny=!!this.surfaces?.active;
     this.wet=wet;
     this.sure=calm;
     // One who jumps somewhere else finds the water there as it is, like one who has just come.
@@ -263,7 +263,7 @@ export class Surroundings {
     // and wet ground can ask for a stored outdoor picture.
     const dry=this.shiny||Object.entries(b.state.paint?.finishes??{}).some(([slot,f])=>
       slot!=="water"&&slot!=="deep"&&f?.reflect&&(f.rough??68)<60)||b.state.effects?.some(e=>e.kind==="Glass"||e.kind==="Valve");
-    if(!wet&&!dry){
+    if(!this.surfaces||!wet&&!dry){
       this.wanted=[];this.request=undefined;
       return;
     }
@@ -310,7 +310,7 @@ export class Surroundings {
       const {x,y,z,radius}=p.from;
       if(!i&&this.boundsFor!==p){
         this.boundsFor=p;
-        this.surfaces.fit(p.from,b);
+        this.surfaces?.fit(p.from,b);
       }
       u.bankWallsA.value=p.walls;
       u.bankFromA.value.set(x,y,z,radius);
@@ -381,7 +381,7 @@ export class Surroundings {
   step(renderer:T.WebGLRenderer,ground:Iterable<T.Mesh>,recipe:Recipe,eye:T.Vector3,dt:number,blocked:boolean){
     const {b,model,room}=this;
     this.plane?.clear();
-    this.surfaces.age(dt);
+    this.surfaces?.age(dt);
     this.u.bankEye.value.copy(eye);
     this.u.bankInverse.value.copy(model.matrixWorld).invert();
 

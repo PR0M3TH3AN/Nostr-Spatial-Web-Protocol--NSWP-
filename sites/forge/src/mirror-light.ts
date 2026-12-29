@@ -1,12 +1,17 @@
 import * as T from "three";
 
 declare const __waterMirror:boolean;
+declare const __thingMirrors:boolean;
 export const mirrorBuild=typeof __waterMirror!=="undefined"&&__waterMirror;
 const choice=mirrorBuild && typeof location!=="undefined" && location.pathname==="/"
   ? new URLSearchParams(location.search).get("mirror"):null;
 export const mirrorPlane=mirrorBuild&&choice!=="bank"&&choice!=="today";
 export const mirrorPage=choice==="plane"||choice==="bank"?"1":choice;
 export const mirrorOn=mirrorBuild&&mirrorPage!=="today";
+// What stands around in walls, glass, metal and puddles as well. It is one
+// picture more in each of their programs, and some use all sixteen that a
+// headset has. Water alone never needs it.
+export const mirrorThings=mirrorOn&&typeof __thingMirrors!=="undefined"&&__thingMirrors;
 
 export function surroundInputs(){
   return {
@@ -335,7 +340,7 @@ export function rainInputs(){
     rainBox:{value:new T.Vector3()},rainHalf:{value:new T.Vector3()},rainTurn:{value:new T.Vector2()},
   };
 }
-export const rainMirrorPars=mirrorOn?readBank+`
+export const rainMirrorPars=mirrorThings?readBank+`
 #ifdef FG_WET_SURROUND
 uniform samplerCube roomCube,bankA;
 #define FG_WET_ROOM roomCube
@@ -356,7 +361,7 @@ vec3 bankPuddle(vec3 p,vec3 dir,vec3 sky,float lod){
   return sky+(.86*hit.rgb-sky*hit.a)*(.52*nearby*smoothstep(.04,.2,dir.y)*(1.-smoothstep(5.,10.,t)));
 }
 `:"";
-export const rainMirrorLight=mirrorOn?`
+export const rainMirrorLight=mirrorThings?`
   if(rainFrom.w>0. && pool>0. && mirror>0.){
     sky=mix(sky,bankPuddle(p,reflected,sky,.4+rough*.92),pool);
   }

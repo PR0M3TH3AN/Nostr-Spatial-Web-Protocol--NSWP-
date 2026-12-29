@@ -1,6 +1,6 @@
 import {expect,it,vi} from "vitest";
 import * as T from "three";
-vi.hoisted(()=>vi.stubGlobal("__waterMirror",true));
+vi.hoisted(()=>{vi.stubGlobal("__waterMirror",true);vi.stubGlobal("__thingMirrors",true);});
 import {reachesWater,BankCamera,bankTarget,bankBytes} from "../src/mirror-capture.js";
 import {Surroundings,bankPlaces,bankStamp,bankWalls} from "../src/surroundings.js";
 import {MirrorGround} from "../src/mirror-ground.js";
