@@ -98,8 +98,12 @@ it("puts `discard` in blocks and sketches only while the pack has an Opacity pic
   // The same kind of pack again makes no new program.
   paint({ ...pack, mix: 50 });
   expect(look()).toEqual(plain.map(([key, , version]) => [key + "-cut", 1, (version as number) + 1]));
+  // Without any picture the walls' programs drop all of the reading too (light-programs.ts): marked once more, and still made only once.
+  const reads = () => coated().map(m => m.defines?.FG_NO_MAPS === undefined);
+  expect(reads()).toEqual([true, true]);
   paint();
-  expect(look()).toEqual(plain.map(([key, , version]) => [key, undefined, (version as number) + 2]));
+  expect(reads()).toEqual([false, false]);
+  expect(look()).toEqual(plain.map(([key, , version]) => [key, undefined, (version as number) + 3]));
   // Every `discard` stands inside the #ifdef, and nothing else does.
   const [, guarded] = sampleMaps.match(/#ifdef FG_OPACITY\n([\s\S]*?)#endif/)!;
   expect(guarded.trim()).toBe("if(mix(1.,c.a,paint)<.5)discard;");

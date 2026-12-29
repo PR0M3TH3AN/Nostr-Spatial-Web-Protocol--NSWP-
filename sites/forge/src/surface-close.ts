@@ -206,22 +206,23 @@ ${CloseUp.solids}`;
   /** The lamps' light on the relief. In the last place, when all the rest of the shader is there. */
   lean(shader: T.WebGLProgramParametersWithUniforms) {
     // With one lamp only, all that a hole does to it is one number, known before the lamps. A broken wall has its own edges to ask.
-    const early = `defined( FG_PLACE ) && defined( FG_CHEAP_CLOSE ) && !defined( FG_DAMAGE ) && ${pixelWork.oneFrame ? 1 : 0}`, place = "vec3 fgRoomN=normalize(contactP-roomP);";
+    const early = pixelWork.oneFrame ? "#ifdef FG_PLACE\n#ifdef FG_CHEAP_CLOSE\n#ifndef FG_DAMAGE\n#define FG_ONE_LAMP\n#endif\n#endif\n#endif" : "", place = "vec3 fgRoomN=normalize(contactP-roomP);";
     shader.fragmentShader = shader.fragmentShader.replace(place, `${place}
-    #if ${early}
+${early}
+    #ifdef FG_ONE_LAMP
     if(closeHole.z>0. && fgPlaceRoom>=0){
       vec3 way=normalize(mat3(viewMatrix)*(transpose(mat3(fgRoomInverse))*(fgPlaceLamp(fgPlaceRoom).xyz-fgRoomP)));
       float facing=dot(way,closeFace);
       if(facing>.02)closeShade=1.-smoothstep(.86,1.1,length(closeHole.xy+vec2(dot(way,closeA),dot(way,closeB))/facing*closeHole.z)/closeHole.w);
     }
     #endif`).replace("/*lean*/", `
-    #if ${early}
+    #ifdef FG_ONE_LAMP
     float flat1=dot(seenWay,normalize(vNormal));
     closeTurn=clamp(1.+(bent-flat1)/max(flat1,.35),.35,1.7);
     #endif`);
     shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_end>", `
     #include <lights_fragment_end>
-    #if ${early}
+    #ifdef FG_ONE_LAMP
     if(closeLean>0. && fgPlaceHit && fgPlaceRoom>=0){
       // The same as below, for the main lamp and no other.
       float part=fgPlacePart*fgPlaceLamp(fgPlaceRoom).w,rest=1.-fgPlacePart;
