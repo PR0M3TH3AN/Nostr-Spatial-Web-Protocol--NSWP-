@@ -11,7 +11,6 @@ import { Late } from "./sending.js";
 import type { Files, Front } from "./stream-own.js";
 import { hashOf, type Written } from "./stream-pack.js";
 import { writeVersion, type About } from "./stream-parts.js";
-import { placeOf } from "./saving-test.js";
 import { NewerForm, streamed } from "./streamed.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { EditRecord } from "./workshop-records.js";
@@ -37,7 +36,7 @@ type Store = { body(key: string): Promise<string | null>; keep(entries: [string,
 /** What a file may weigh. */
 export const FILE_MOST = 2_000_000;
 const TYPE = "application/octet-stream";
-const place = (who: string, world: string) => "forge-file:" + placeOf(who) + ":" + world;
+const place = (who: string, world: string) => "forge-file:" + who + ":" + world;
 const text = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
 const bytesOf = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 

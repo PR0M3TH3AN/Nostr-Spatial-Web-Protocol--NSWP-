@@ -22,7 +22,7 @@ import { worldPictures } from "./world-pictures.js";
 import { isFull as noSpace, Closed, device, moveOld, near } from "./device.js";
 import { fernRoot } from "./fern.js";
 import { isTestMap, testMaps } from "./test-maps.js";
-import { mayTest, ONLY_FOLDER, savingTest, SAYS, startTest } from "./saving-test.js";
+import { endsHere, mayTest, ONLY_FOLDER, savingTest, SAYS, startTest } from "./saving-test.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
@@ -421,6 +421,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let priorDoor: {author:string;world:string;root:string;details:DoorDetails}|undefined;
   let confirm: Document | undefined,
     shared = "";
+  // The test is for the account that pressed, if that one may, also where another one was signed in before this page was built.
+  const anew = () => { leavingOnPurpose(); location.reload(); };
+  if (endsHere(who)) anew();
+  else if (savingTest.who) void mayTest(savingTest.who).then((yes) => { if (!yes) streamed.open = false, anew(); });
   if (who) f.prefix = localPrefix(who);
   const initial = f.recipe();
   /** The world last built in here. */
@@ -4853,7 +4857,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     hadWorlds = !previous && living(rows, marks).length > 0;
     who = only ? null : next;
     // The test is for the account that pressed. Anybody else gets the Forge as it is for everybody.
-    if (savingTest.who && who && who !== savingTest.who) { leavingOnPurpose(); location.reload(); return; }
+    if (endsHere(who)) return anew();
     if (!only) f.pen.reviews.restore(signer);
     // Another account's offer begins anew, with all its time to be asked.
     halt?.();

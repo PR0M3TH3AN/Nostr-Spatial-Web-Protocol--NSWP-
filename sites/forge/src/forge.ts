@@ -14,7 +14,7 @@ import type { OfferWords } from "./offer.js";
 import { drawnFrom, writeDrawing, type From } from "./day-names.js";
 import type { Beside } from "./stream-writer.js";
 import type { Author } from "./workshop-names.js";
-import { begunBefore, localPrefix } from "./library.js";
+import { begunBefore } from "./library.js";
 import type { Keeping } from "./kept-bar.js";
 import { NOT_WRITTEN } from "./standing.js";
 import { chosen } from "./delete-chosen.js";
@@ -605,7 +605,7 @@ export class Forge {
   }
   readonly displays:Displays;
   readonly volumes:Volumes;
-  prefix = localPrefix(null);
+  prefix = "forge:";
   get ready() {
     return !this.handles.dragging && this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.pending && !this.stroke && this.building === null && !this.switching;
   }

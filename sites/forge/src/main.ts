@@ -1,3 +1,5 @@
+// Before anything else reads what this browser keeps.
+import "./saving-test.js";
 import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";

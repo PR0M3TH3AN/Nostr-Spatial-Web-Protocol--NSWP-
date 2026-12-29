@@ -5,11 +5,22 @@ import { memory } from "./device-memory.js";
 import { largeStore } from "./device-large.js";
 import { account, folder, open, pubkey, signer } from "./worlds-page.js";
 
-const small = memory(), large = largeStore(), tab = memory();
-vi.stubGlobal("localStorage", small.store);
-vi.stubGlobal("sessionStorage", tab.store);
-vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
-vi.stubGlobal("indexedDB", large.indexedDB);
+const small = memory(), large = largeStore(), tab = memory(), TEST = "forge-saving-test:";
+/** The large stores the test makes for itself, by their names. */
+const apart = new Map<string, ReturnType<typeof largeStore>>();
+const factory = { open: (name: string) => {
+  if (!name.startsWith(TEST)) return large.indexedDB.open();
+  if (!apart.has(name)) apart.set(name, largeStore());
+  return apart.get(name)!.indexedDB.open();
+} };
+/** A new page has the browser's own doors again. */
+const doors = () => {
+  vi.stubGlobal("localStorage", small.store);
+  vi.stubGlobal("sessionStorage", tab.store);
+  vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
+  vi.stubGlobal("indexedDB", factory);
+};
+doors();
 let may = true;
 const went: string[] = [];
 // The made-up account has the hash of one that may. The module itself is the real one, read anew by every page.
@@ -26,6 +37,7 @@ const empty = newRecipe(1), mine = "forge:user:" + pubkey + ":", row = "Test: wo
 const hills = (...these: number[]): Recipe => normalize({ ...newRecipe(11), edits: these.map((n, i) => ({ id: i + 1, op: "add" as const, radiusMm: 3000, pointsMm: [[n * 4000 - 20000, 4000, -6000]] })) });
 const said = (page: Page) => page.f.keeping.said() as { line: string; more: string; presses: string[] };
 async function visit() {
+  doors();
   const page = await open(empty), { PACE } = await import("../src/stream-pace.js");
   Object.assign(PACE, { record: 40, recordSmall: 60, version: 200, versionQuiet: 60_000, gather: 20, first: 60, most: 50, pause: 15 });
   await page.until(() => !/…$/.test(page.line()));
@@ -38,9 +50,9 @@ async function draw(page: Page, recipe: Recipe) {
   await page.draw(recipe);
   beside?.kept();
 }
-const close = async () => { signer.state = "locked"; const page = await open(empty, true); await page.until(() => false, 60); signer.guest = false; };
-/** All that stands on the device under the account's own name. */
-const own = () => JSON.stringify([...small.raw, ...large.raw].filter(([k]) => String(k).includes(pubkey)).map(([k, v]) => [k, v]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)));
+const close = async () => { doors(); signer.state = "locked"; const page = await open(empty, true); await page.until(() => false, 60); signer.guest = false; };
+/** All that stands on the device, but for what the test put there under its own name. */
+const own = () => JSON.stringify([...small.raw, ...large.raw].filter(([k]) => !String(k).startsWith(TEST)).map(([k, v]) => [k, v]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)));
 const switched = async () => (await import("../src/streamed.js")).streamed.open;
 async function start(page: Page) {
   expect(await page.until(() => page.label("fg-saving") === row)).toBe(true);
@@ -53,6 +65,7 @@ async function start(page: Page) {
 beforeEach(async () => {
   await close();
   for (const s of [small, large, tab]) s.raw.clear();
+  apart.clear();
   account.reset();
   folder.reset();
   folder.yes = true;
@@ -128,7 +141,7 @@ test("the visit it opens begins empty, saves a new world by itself, and leaves e
 
   // The test once more, on another device of theirs: the world made in it is there.
   await close();
-  small.raw.clear(), large.raw.clear();
+  small.raw.clear(), large.raw.clear(), apart.clear();
   page = await visit();
   await start(page);
   page = await visit();
@@ -151,6 +164,7 @@ test("another account signs in during the test: the Forge opens anew, without it
   await start(await visit());
   let again = 0;
   signer.state = "locked";
+  doors();
   const page = await open(empty, true);
   Object.assign(location, { reload() { again++; } });
   const { savingTest } = await import("../src/saving-test.js");
@@ -159,4 +173,96 @@ test("another account signs in during the test: the Forge opens anew, without it
   page.signIn();
   expect(again).toBe(1);
   signer.pubkey = pubkey;
+}, 60_000);
+
+test("another account is signed in before the page is built: it gets the Forge as it is for everybody", async () => {
+  let page = await visit();
+  await page.draw(hills(1));
+  await page.press("fg-save");
+  expect(await page.until(() => account.signed.length > 0 && !/Saving/.test(said(page).line))).toBe(true);
+  await page.until(() => false, 300);
+  const before = own(), signed = account.signed.length;
+  const { startTest } = await import("../src/saving-test.js");
+  startTest("ab".repeat(32));
+  let again = 0;
+  const real = URL.prototype as { reload?: () => void };
+  real.reload = () => { again++; };
+  try {
+    page = await visit();
+    await page.until(() => false, 300);
+    expect([again, await switched(), account.signed.length, own() === before]).toEqual([1, false, signed, true]);
+    // The page the reload brings.
+    page = await visit();
+    expect([await switched(), page.label("fg-saving-on"), page.label("fg-tile-0") !== ""]).toEqual([false, "", true]);
+    expect(again).toBe(1);
+  } finally { delete real.reload; }
+}, 60_000);
+
+test("nothing this browser kept before is there in the test, and nothing of it changes, whichever part of the Forge asks", async () => {
+  const lib = await import("../src/material-library.js"), { Draft, draftKey } = await import("../src/studio-model.js"), names = await import("../src/studio-names.js");
+  await visit();
+  lib.saveShelf([{ name: "Before", layer: { color: 0xabcdef } }] as never);
+  const kept = new Draft();
+  kept.add("Box");
+  small.store.setItem(draftKey, JSON.stringify(kept.model));
+  small.store.setItem(names.namesKey, JSON.stringify([["a".repeat(64), "Chair"]]));
+  // Copies that BitRelay still has to get, as many as are remembered.
+  const hex = (i: number) => i.toString(16).padStart(64, "0"), now = Date.now() - 5000;
+  small.store.setItem("nswp:bitrelay-owed", JSON.stringify({ [pubkey]: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [hex(i), [hex(i + 300), 1_700_000_000 + i, now + i]])) }));
+  small.store.setItem("nswp:unseen", "1");
+  small.store.setItem("nswp:comfort", '{"turn":"steps"}');
+  small.store.setItem(mine + "sending", JSON.stringify([{ something: "waits" }]));
+  large.raw.set("near:" + mine + "both", { value: "[1]", was: null });
+  await start(await visit());
+  const before = own();
+
+  const page = await visit(), { savesOwed } = await import("../../../packages/sdk/src/relay-room.js"), { near } = await import("../src/device.js");
+  expect(await switched()).toBe(true);
+  await near.ready;
+  const shelf = await import("../src/material-library.js");
+  expect([shelf.shelf(), localStorage.getItem(draftKey), localStorage.getItem(names.namesKey), savesOwed(pubkey).size, near.getItem(mine + "sending"), near.getItem(mine + "both")]).toEqual([[], null, null, 0, null, null]);
+  // Whether anything may be sent, and how they turn in a headset, still hold.
+  expect([localStorage.getItem("nswp:unseen"), localStorage.getItem("nswp:comfort")]).toEqual(["1", '{"turn":"steps"}']);
+
+  Object.assign(signer, { canRelayPublish: true });
+  shelf.saveShelf([{ name: "During", layer: { color: 0xabcd00 } }] as never);
+  localStorage.setItem(draftKey, "{}");
+  localStorage.setItem("nswp:comfort", "{}");
+  near.setItem(mine + "sending", "[]");
+  await draw(page, hills(5));
+  expect(await page.until(() => /^All saved/.test(said(page).line)), JSON.stringify([said(page), page.warned])).toBe(true);
+  await draw(page, hills(5, 6));
+  expect(await page.until(() => account.signed.length > 0 && /^All saved/.test(said(page).line)), JSON.stringify([said(page), page.warned])).toBe(true);
+  await page.until(() => false, 300);
+  expect(own()).toBe(before);
+  // What this page has of its own is all under one name, and it finds it again.
+  expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))).toContain(draftKey);
+  expect([...apart.keys()]).toEqual([TEST + "forge-device"]);
+
+  const after = await visit();
+  expect(await switched()).toBe(false);
+  expect((await import("../src/material-library.js")).shelf().map((m) => m.name)).toEqual(["Before"]);
+  expect(savesOwed(pubkey).size).toBe(300);
+  await after.until(() => false, 50);
+}, 120_000);
+
+test("after the test the folder has a world no other visit takes in, also a page that was open all along", async () => {
+  // An ordinary page, open from before.
+  const files = async () => { const { Files } = await import("../src/stream-own.js"); return new Files(() => signer.own as never); };
+  const asBefore = await import("../src/stream-parts.js"), open_ = await files();
+  await start(await visit());
+  let page = await visit();
+  await draw(page, hills(4));
+  expect(await page.until(() => /^All saved/.test(said(page).line)), JSON.stringify([said(page), page.warned])).toBe(true);
+  expect(folder.worlds.size).toBe(1);
+  const world = [...folder.worlds.keys()][0]!, inTest = await (await files()).newest(world);
+  expect(inTest?.world).toBe(world);
+  await page.press("fg-saving-end");
+  await page.until(() => went.length === 2);
+  page = await visit();
+  expect(await switched()).toBe(false);
+  expect(await page.until(() => page.label("fg-tile-0") !== "", 1500)).toBe(false);
+  expect(own()).not.toContain(world);
+  await expect(open_.newest(world)).rejects.toThrow(/can't read yet/);
+  await expect(asBefore.readFront(inTest!.bytes)).rejects.toThrow(/can't read yet/);
 }, 60_000);

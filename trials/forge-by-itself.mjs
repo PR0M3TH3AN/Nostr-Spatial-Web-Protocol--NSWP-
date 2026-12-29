@@ -269,6 +269,16 @@ const parts = {
     await Promise.all([p.waitForEvent("framenavigated", { timeout: 60_000 }), row(p, "fg-saving-go")()]);
     await p.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
     await until(() => signedIn(p), Boolean, 60_000);
+    // A frame of the same site has the browser's own store, which the test's page doesn't see.
+    const store = () => p.evaluate(async () => {
+      const w = document.body.appendChild(document.createElement("iframe")), { localStorage: all, indexedDB: large } = w.contentWindow;
+      const kept = Object.entries(all).filter(([k]) => !k.startsWith("forge-saving-test:") && !k.startsWith("bitpulse.")).sort(([a], [b]) => (a < b ? -1 : 1));
+      const names = (await large.databases()).map((d) => d.name).sort(), own = Object.keys(all).filter((k) => k.startsWith("forge-saving-test:")).length;
+      w.remove();
+      return { kept: JSON.stringify(kept), n: kept.length, names, own, seen: Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)) };
+    });
+    const stood = await store();
+    check("row: what this browser kept isn't there for the test", stood.kept.includes("forge:user:" + may) && !stood.seen.some((k) => k.startsWith("forge:user:" + may)), [stood.n, stood.seen]);
     check("row: the test is on", /^Test: worlds save by themselves here/.test(await until(() => shows(p, "fg-saving-on"), Boolean, 20_000)));
     check("row: no world from before is there", (await shows(p, "fg-tile-0")) === "" && (await lights(p)) === "", [await shows(p, "fg-tile-0"), await lights(p)]);
     await build(p, 5);
@@ -283,6 +293,9 @@ const parts = {
     await p.getByRole("button", { name: /^(My )?Worlds$/ }).first().click({ timeout: 5000 }).catch((e) => say("     the panel didn't open:", String(e).slice(0, 200)));
     await more(p);
     await p.screenshot({ path: join(SHOTS, "row-on.png") });
+    const stands = await store();
+    check("row: what this browser kept stands as it was, letter for letter", stands.kept === stood.kept && stands.own > 0, [stood.n, stands.n, stands.own]);
+    check("row: the test has a large store of its own", ["forge-device", "forge-saving-test:forge-device"].every((n) => stands.names.includes(n)), stands.names);
     // BitLogin keeps the yes and what is in the files in records of its own (30078). The Forge's are of the other kind.
     const after = [...held.values()], fresh = after.filter((e) => !before.includes(e.id) && e.kind === 37304);
     check("row: every record from before stands as it was", before.every((id) => after.some((e) => e.id === id)), [before.length, after.length]);

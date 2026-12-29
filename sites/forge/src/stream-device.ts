@@ -11,11 +11,10 @@
 import { covers, numberOf, type Made, holds } from "./lasting-table.js";
 import { device } from "./device.js";
 import { readEdit } from "./stream-edits.js";
-import { placeOf } from "./saving-test.js";
 import { NewerForm, streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
 
-const shelf = (who: string | null) => "forge-edits:" + (placeOf(who) ?? "guest") + ":", place = (who: string | null, world: string) => shelf(who) + world + ":";
+const shelf = (who: string | null) => "forge-edits:" + (who ?? "guest") + ":", place = (who: string | null, world: string) => shelf(who) + world + ":";
 /** The worlds this device has edits of. */
 export const editedWorlds = async (who: string | null) => new Set((await device.under(shelf(who))).map(([key]) => key.slice(shelf(who).length).split(":")[0]!));
 /** Only what each author has added since `made`. An entry in a form this Forge doesn't know: `NewerForm`. */
