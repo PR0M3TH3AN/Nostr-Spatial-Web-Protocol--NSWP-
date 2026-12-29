@@ -240,6 +240,23 @@ it("uses the same actions from a hand, a pointer or the Workshop, with one save 
   expect(f.group.children).toHaveLength(0);
 });
 
+it("puts one down on a line through the middle of the map, a hair to its far side",async()=>{
+  // In the made-up headset the ray met the ground at z = -0.0000003. Rounded that is -0, which no world may hold: the press did nothing.
+  await loader();
+  const t=made(ground()),f=scene([]),say=vi.fn();
+  f.recipe=t.page.recipe;
+  Object.assign(f,{setMode:()=>{},gameSession:1,ready:true,workshopPage:()=>t.page,handles:{dragging:false,show(){}}});
+  const tool=t.page.cast=new ChrLevel({controls:{say,add(){}},head:new Vector3(0,1.6,0)} as unknown as WorldKit,f);
+  tool.chooseCard("character-moving-dog");
+  await vi.waitFor(()=>{tool.update(.02);expect(tool.stats().ready).toBe(true);});
+  expect(tool.begin(new Vector3(-2.147,0,-2.8e-7))).toBe(true);
+  tool.extend(new Vector3(.853,0,-1.2e-6));await tool.end();
+  expect(say).not.toHaveBeenCalled();
+  expect(t.state().cast).toEqual([{...dog,x:-2147,z:0,ring:3000}]);
+  expect(await t.run("cast",{id:"two",steps:[{do:"place",who:"mara",x:-1e-5,z:-6}]})).toMatchObject({ok:true});
+  await stateRoot(f.recipe()); // refuses what a save would refuse
+});
+
 it("takes a character with Select, and opens its tool with it in hand",async()=>{
   await loader();
   const t=made(ground()),f=scene([]);

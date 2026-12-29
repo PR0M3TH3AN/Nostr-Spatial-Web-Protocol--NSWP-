@@ -104,7 +104,7 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
       list.splice(index,1);
       continue;
     }
-    const mm=(n:number)=>Math.round(n*1000);
+    const mm=(n:number)=>Math.round(n*1000)+0; // + 0: a world holds no -0
     const x=step.x===undefined?old.x:mm(step.x),z=step.z===undefined?old.z:mm(step.z);
     const a:ChrAnchor={
       id:old?.id??allocate(), who:old?.who??step.who!,
