@@ -33,6 +33,8 @@ const fields = [
   "dive",
   "ranger",
   "cast",
+  "speakers",
+  "scenes",
   "joints",
   "paint",
   "sky",
@@ -317,7 +319,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         applyEffect(next, p);
         continue;
       }
-      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints", "cast"].includes(field)) {
+      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints", "cast", "speakers", "scenes"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -343,6 +345,8 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
             field === "marks" ||
             field === "waters" ||
             field === "cast" ||
+            field === "speakers" ||
+            field === "scenes" ||
             field === "joints")
         )
           delete next[field];

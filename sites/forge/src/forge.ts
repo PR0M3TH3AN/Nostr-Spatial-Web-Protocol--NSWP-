@@ -4178,9 +4178,9 @@ export class Forge {
     }
     // Inspector-only changes and characters still hash, save and undo, but leave terrain,
     // sky, lights, planting and existing Director state intact.
-    const sceneKey = (s:Studio) => JSON.stringify({...s, game:undefined, dive:undefined, ranger:undefined,rules:undefined,models:undefined,cast:undefined});
+    const sceneKey = (s:Studio) => JSON.stringify({...s, game:undefined, dive:undefined, ranger:undefined,rules:undefined,models:undefined,cast:undefined,scenes:undefined,speakers:undefined});
     const interfaceOnly = kind==="layout" && !keys.length && !!r.studio && !!previous.studio &&
-      (r.studio.models!==previous.studio.models || r.studio.game!==undefined || previous.studio.game!==undefined || r.studio.dive!==previous.studio.dive || r.studio.ranger!==previous.studio.ranger || r.studio.rules!==previous.studio.rules || r.studio.cast!==previous.studio.cast) &&
+      (r.studio.models!==previous.studio.models || r.studio.game!==undefined || previous.studio.game!==undefined || r.studio.dive!==previous.studio.dive || r.studio.ranger!==previous.studio.ranger || r.studio.rules!==previous.studio.rules || r.studio.cast!==previous.studio.cast || r.studio.scenes!==previous.studio.scenes || r.studio.speakers!==previous.studio.speakers) &&
       sceneKey(previous.studio)===sceneKey(r.studio);
     // A raised source can change the reach downstream of the brush. Invalidate
     // the previous and new bed together, including on undo and peer edits.

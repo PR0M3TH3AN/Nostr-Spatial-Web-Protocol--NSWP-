@@ -12,9 +12,9 @@ import { groundColor, hasLayers } from "./terrain-rules.js";
 // A self-contained, one-level snapshot. No links to accounts, parent skies or live saves.
 export function asBackdrop(recipe: Recipe): Backdrop {
   if(recipe.boundsMm[3]>32000) throw Error("Choose a 64 m world for the miniature skybox.");
-  // Nobody is seen in it. Its format is the one it needs without them.
-  const { cast, ...studio } = recipe.studio ?? {}, { format: _, ...rest } = recipe;
-  const source = cast ? normalize({ ...rest, studio }) : structuredClone(recipe);
+  // Nobody is seen or heard in it. Its format is the one it needs without them.
+  const { cast, scenes, speakers, ...studio } = recipe.studio ?? {}, { format: _, ...rest } = recipe;
+  const source = cast || scenes || speakers ? normalize({ ...rest, studio }) : structuredClone(recipe);
   if (source.studio) {
     source.studio.lights = [];
     delete source.studio.entities;

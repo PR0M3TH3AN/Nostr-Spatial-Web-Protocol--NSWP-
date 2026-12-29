@@ -4,6 +4,7 @@
  * shown without opening an older version. How a whole world is read and written by names: stream-state.ts.
  */
 import { joinCast } from "./character-join.js";
+import { joinScenes, joinSpeakers } from "./story-join.js";
 import { laterPaint, Numbers } from "./effect-join.js";
 import { numberOf } from "./lasting-table.js";
 import type { Asset } from "./studio-assets.js";
@@ -153,19 +154,21 @@ const isPaint = ([, what, name]: RecordStep) => what === "rest" && name === "pai
 /** The paint before a step and after it. */
 const paints = (step: RecordStep) => { const is = step[3].is as Painted; return step[0] === "cut" ? { was: is, is: undefined } : { is, was: step[0] === "set" ? ((step[4] as Content).is as Painted) : undefined }; };
 const paintNow = (lists: Lists, is: Painted) => { if (is) lists.rest.set("paint", { is }); else lists.rest.delete("paint"); };
-/** Whom a step placed, changed or took away among the characters. */
-const isCast = ([, what, name]: RecordStep) => what === "rest" && name === "cast";
-function putCast(lists: Lists, [op, , , value, from]: RecordStep) {
-  const told = value.is as Studio["cast"], cast = op === "cut" ? joinCast(told, undefined, castIn(lists)) : joinCast(op === "set" ? ((from as Content).is as Studio["cast"]) : undefined, told, castIn(lists));
-  if (cast) lists.rest.set("cast", { is: cast }); else lists.rest.delete("cast");
+/** Lists in which every step says all of it, though it changed one of them: the characters, what they say, and their voices. */
+const joined = { cast: joinCast, scenes: joinScenes, speakers: joinSpeakers };
+type Joined = keyof typeof joined;
+const joins = ([, what, name]: RecordStep) => what === "rest" && Object.hasOwn(joined, name);
+function putJoined(lists: Lists, [op, , name, value, from]: RecordStep) {
+  const told = value.is, now = lists.rest.get(name)?.is, join = joined[name as Joined] as (was: unknown, is: unknown, now: unknown) => unknown;
+  const is = op === "cut" ? join(told, undefined, now) : join(op === "set" ? (from as Content).is : undefined, told, now);
+  if (is) lists.rest.set(name, { is }); else lists.rest.delete(name);
 }
-const castIn = (lists: Lists) => lists.rest.get("cast")?.is as Studio["cast"];
 /** One step, on lists of one's own. Something that has gone isn't brought back by changing it. */
 export function put(lists: Lists, step: RecordStep) {
   const [op, what, name, value, after] = step;
   // What others did to the paint, in a layout of before that had another.
   if (isPaint(step)) return paintNow(lists, laterPaint(paints(step), paintIn(lists), lists.effect));
-  if (isCast(step)) return putCast(lists, step);
+  if (joins(step)) return putJoined(lists, step);
   if (op === "cut") lists[what].delete(name);
   else if (op === "set") { if (lists[what].has(name)) lists[what].set(name, value); }
   else if (after === undefined || lists[what].has(name)) lists[what].set(name, value);
