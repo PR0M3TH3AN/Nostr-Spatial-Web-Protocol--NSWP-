@@ -403,6 +403,7 @@ try{
     assert.equal(await plan.isVisible(),true);
     await shot("10-plan");
     assert.equal(await told.isVisible(),true);
+    await told.evaluate(el=>el.style.removeProperty("display"));
     assert.ok(result.seen[".told"]&&result.seen[".says:not(.sheet>*)"]&&result.seen[".bm.recent"],JSON.stringify(result.seen));
     // Two fingers move the view and cut nothing. One that taps cuts as it lets go.
     await page.evaluate(()=>window.__forge.theForge().undo());
@@ -447,12 +448,13 @@ try{
       const r=await el.boundingBox();
       return r&&r.x>=0&&r.y>=0&&r.x+r.width<=812&&r.y+r.height<=375;
     };
-    for(const name of ["Object","Face","Edge","Point","Move","Scale","Rotate","Stand inside","View ▾","Wall","Materials"])
+    for(const name of ["Object","Face","Edge","Point","Move","Scale","Rotate","On the table","View ▾","Wall","Materials"])
       assert.ok(await within(dock.locator('[data-build="'+name+'"]:visible').first()),name);
     assert.ok(await within(dock.locator(".bm.recent button").nth(3)));
     // The plan was open. It closes and opens from here, and is on the screen at once.
     await dock.locator('[data-build="View ▾"]').click();
     await dock.locator('.bm.menu [data-build="Top"]').click();
+    await settle();
     assert.equal(await plan.isVisible(),false);
     await dock.locator('[data-build="View ▾"]').click();
     await dock.locator('.bm.menu [data-build="Top"]').click();
@@ -476,6 +478,7 @@ try{
     await dismiss();
     assert.equal(await plan.isVisible(),true);
     await plan.getByRole("button").click();
+    await settle();
     assert.equal(await plan.isVisible(),false);
     assert.equal(await page.evaluate(()=>localStorage.getItem("forge:phone-plan")),null);
   }
