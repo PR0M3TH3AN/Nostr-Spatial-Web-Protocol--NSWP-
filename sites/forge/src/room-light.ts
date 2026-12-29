@@ -2,8 +2,7 @@ import {roomWindowPars,type RoomWindow} from "./room-window.js";
 import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
 import * as T from "three";
-import { without } from "./light-programs.js";
-import { pageAddress } from "./address.js";
+import { carries,without } from "./light-programs.js";
 import {radians,toPlan} from "./voxel/frame.js";
 import {RoomMask,roomMaskPars,roomShareVertex,maskDark,maskLive} from "./room-mask.js";
 import {RoomNear} from "./room-near.js";
@@ -16,15 +15,11 @@ import { roomContains,roomWide,roomNear,roomFine,roomLayout,roomFit,type RoomBou
 
 declare const __lightVersion:string;
 declare const __questTour:boolean;
-const page=pageAddress();
-const roomTour=typeof __questTour!=="undefined" && __questTour &&
-  (!page || (page.pathname==="/" && /^\?tour=(guard(&light=old|&extras=off|&costs=(1|short))?|cabin|lantern|daylight)(&outside=all)?$/.test(page.search)));
-/** The guard room's tour stop has its light finished ahead of time (place-light.ts). None of what follows here runs in it. */
-export const roomPlace=roomTour && !!page && /^\?tour=guard(&extras=off|&costs=(1|short))?(&outside=all)?$/.test(page.search);
-/** It opens with its evening light and its walls' close-up detail. `&extras=off` opens it without them, as it is built, for trials. */
-export const roomExtras=roomPlace && !page!.search.startsWith("?tour=guard&extras=off");
-// Lamp shadows worked out on the page, live or baked there, to compare with (trials/forge-room-shadow-cost.mjs).
-const roomMask=roomTour && !roomPlace && (!page || page.search.startsWith("?tour=guard&light=old"));
+// Steady while one walks, and one lamp hands over to the next without a jump: every room without a finished light, in every world.
+const roomTour=typeof __questTour!=="undefined" && __questTour;
+/** How a program lights rooms. What a room has decides, when its shader is made: no page's address does. */
+export type RoomWay="live"|"finished"|"oldShadows";
+export const roomWay=(shader:Parameters<typeof carries>[0]):RoomWay=>carries(shader,"finished")?"finished":carries(shader,"oldShadows")?"oldShadows":"live";
 const fieldBytes=28*SITES,fieldDepth=(roomTour?14:7)*W;
 
 // The display sky can vary its direct gain with the viewer's cloud
@@ -37,7 +32,8 @@ function roomIncident(b:Blockout) {
 // The original surface, before the roof and contact offsets. Use the view
 // delta to identify the corresponding bulb even with a fire in the light
 // list, the rig translated, or the whole model turned on the table.
-export const roomLightPars = roomPlace ? placePars : (roomTour?"\n#define FG_TOUR_LIGHT\n":"") + roomGlassPars + (roomMask?"\n#define FG_ROOM_MASK\n"+roomMaskPars:"") + `
+const livePars = (roomTour?"\n#define FG_TOUR_LIGHT\n":"") + roomGlassPars;
+const lampPars = `
 uniform highp sampler2D fgRoomDepth;
 uniform mat4 fgRoomInverse;
 uniform vec3 fgRoomHeld[${roomSlots}];
@@ -128,6 +124,8 @@ float fgRoomSun(vec3 p) {
   farLight*=1.-smoothstep(.43,.5,max(abs(wide.x),abs(wide.y))/${roomSpan}.);
   return mix(farLight,light,blend);
 }
+// Of what stands in the way, how far along the ray from the lamp the nearest is: 0 at the lamp, 1 at what is lit.
+float fgRoomCaster=1.;
 float fgRoomCompare(vec4 tex,int size,ivec2 cell,int face,vec3 d,float depth,vec3 n) {
   if(tex.b==1.)return 1.;
   #ifdef FG_TOUR_LIGHT
@@ -136,6 +134,7 @@ float fgRoomCompare(vec4 tex,int size,ivec2 cell,int face,vec3 d,float depth,vec
     int axis=int(floor((packedDepth+.0005)/32.));
     float plane=packedDepth-32.*float(axis);
     float along=axis==1?abs(d.x):axis==2?abs(d.y):abs(d.z);
+    if(along-plane>.005)fgRoomCaster=min(fgRoomCaster,plane/max(along,.001));
     return 1.-smoothstep(.005,.045,along-plane);
   }
   #endif
@@ -167,6 +166,7 @@ float fgRoomCompare(vec4 tex,int size,ivec2 cell,int face,vec3 d,float depth,vec
   }
   if(gap<=.005)return lit;
   #ifdef FG_TOUR_LIGHT
+  fgRoomCaster=min(fgRoomCaster,z/max(depth,.001));
   return 1.-smoothstep(.005,.045,gap);
   #else
   // Expand coverage close to contact, with a smaller allowance at grazing
@@ -183,6 +183,20 @@ float fgRoomTap(ivec2 info,ivec2 cell,int face,vec3 d,float depth,vec3 n){
   vec4 tex=texelFetch(fgRoomDepth,fgRoomAddress(index),0);
   return fgRoomCompare(tex,info.y,cell,face,d,depth,n);
 }
+#ifdef FG_TOUR_LIGHT
+float fgRoomSeen(ivec2 info,vec2 uv,int face,vec3 d,float depth,vec3 n){
+  ivec2 base=min(ivec2(uv),ivec2(info.y-2));
+  int index=info.x+(face*info.y+base.y)*info.y+base.x;
+  vec4 first=texelFetch(fgRoomDepth,fgRoomAddress(index),0);
+  float a0=fgRoomCompare(first,info.y,base,face,d,depth,n);
+  if(info.y!=${roomFace} && first.r>.25)return a0;
+  vec2 f=uv-vec2(base);
+  float a1=fgRoomTap(info,base+ivec2(1,0),face,d,depth,n);
+  float b0=fgRoomTap(info,base+ivec2(0,1),face,d,depth,n);
+  float b1=fgRoomTap(info,base+ivec2(1),face,d,depth,n);
+  return mix(mix(a0,a1,f.x),mix(b0,b1,f.x),f.y);
+}
+#endif
 #ifndef FG_TOUR_LIGHT
 // Change resolution with at most four comparisons. Split each coarse
 // square on its diagonal, insert the centre, then each side midpoint.
@@ -274,17 +288,22 @@ float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
     float inset=info.y==${roomFace}?.5:0.;
     vec2 uv=clamp((ray.yz/depth+1.)*.5*(float(info.y)-1.+2.*inset)-inset,0.,float(info.y-1));
     #ifdef FG_TOUR_LIGHT
-    ivec2 base=min(ivec2(uv),ivec2(info.y-2));
-    int index=info.x+(face*info.y+base.y)*info.y+base.x;
-    vec4 first=texelFetch(fgRoomDepth,fgRoomAddress(index),0);
-    float a0=fgRoomCompare(first,info.y,base,face,d,depth,n);
-    float gain=fgRoomGain[slot];
-    if(info.y!=${roomFace} && first.r>.25)return a0*gain;
-    vec2 f=uv-vec2(base);
-    float a1=fgRoomTap(info,base+ivec2(1,0),face,d,depth,n);
-    float b0=fgRoomTap(info,base+ivec2(0,1),face,d,depth,n);
-    float b1=fgRoomTap(info,base+ivec2(1),face,d,depth,n);
-    return gain*mix(mix(a0,a1,f.x),mix(b0,b1,f.x),f.y);
+    fgRoomCaster=1.;
+    float seen=fgRoomSeen(info,uv,face,d,depth,n);
+    // A lamp is as wide as a hand. The further off what casts it, the wider a shadow's edge, inward from where it begins: at the very
+    // edge half of a ring around the spot is lit, and a ring's width inside none of it.
+    if(seen<.995 && fgRoomCaster<.97){
+      float ring=min(4.5,.055*(1.-fgRoomCaster)/max(fgRoomCaster,.12)/depth*.5*float(info.y-1));
+      if(ring>.35){
+        float lit=0.,most=float(info.y-1);
+        for(int k=0;k<8;k++){
+          float turn=.3927+.7854*float(k),wide=(k&1)==0?ring:.55*ring;
+          lit+=fgRoomSeen(info,clamp(uv+wide*vec2(cos(turn),sin(turn)),0.,most),face,d,depth,n);
+        }
+        seen=max(seen,min(1.,.25*lit));
+      }
+    }
+    return fgRoomGain[slot]*seen;
     #else
     ivec2 i0,i1,i2,i3;
     vec4 weights;
@@ -344,9 +363,11 @@ if(fgLit){
 #endif
 `;
 /** For the vertex shader of whatever the lamps' shares were baked for. */
-export const roomShares=roomPlace?placeVertex:roomMask?roomShareVertex:"";
-export function roomLightChunk(lights:string) {
-  if(roomPlace)return placeChunk(lights);
+export const roomShares=(way:RoomWay)=>way==="finished"?placeVertex:way==="oldShadows"?roomShareVertex:"";
+export const roomLightPars=(way:RoomWay)=>way==="finished"?placePars:livePars+(way==="oldShadows"?"\n#define FG_ROOM_MASK\n"+roomMaskPars:"")+lampPars;
+export function roomLightChunk(lights:string,way:RoomWay) {
+  if(way==="finished")return placeChunk(lights);
+  const roomMask=way==="oldShadows";
   const point="getPointLightInfo( pointLight, geometryPosition, directLight );";
   if (!lights.includes(point)) throw Error("The lamp shader has changed.");
   if(roomTour)lights=lights.replace("if (any(notEqual(pointLight.color,vec3(0.))) &&",
@@ -421,8 +442,13 @@ export class RoomLight {
   private ramp=new Float32Array(roomSlots).fill(1);
   private rampTime=0;
   private fading=false;
-  private active=false;
-  private indirect=false;
+  // On from the start, in every world. A visitor can have it off.
+  private active=true;
+  private indirect=true;
+  /** A trial's page that holds the shadows baked there against the live ones says so before it is built. */
+  compare=false;
+  /** Whether the probes say what comes back from the walls, here as outside. Then no room works out a field of its own as well. */
+  spread=()=>false;
   private experiment?:boolean;
   private reflectTest=false;
   get testing(){ return this.experiment!==undefined; }
@@ -466,7 +492,9 @@ export class RoomLight {
     return this.ready || (this.wanted?.holdField && this.live?.holdField) ? this.solved : undefined;
   }
   get running(){ return this.experiment??(this.active || this.indirect || this.reflect); }
-  get bounce(){ return this.experiment??this.indirect; }
+  get bounce(){ return !this.spread() && (this.experiment??this.indirect); }
+  /** Asked for, whoever works it out. */
+  get bounceAsked(){ return this.indirect; }
   set bounce(on:boolean){
     if(on===this.indirect)return;
     this.indirect=on;
@@ -518,10 +546,10 @@ export class RoomLight {
   readonly place=new PlaceLight();
   /** The shadows baked from real shapes, with a sharp one near by. It stands on `baked`. */
   get sharp(){return this.baked && this.mask.shaped;}
-  set sharp(on:boolean){this.mask.shaped=this.near.wanted=roomMask && on;this.mask.uniforms.fgSoft.value=roomMask && on?lampSoft:1;if(on)this.baked=true;}
+  set sharp(on:boolean){this.mask.shaped=this.near.wanted=this.compare && on;this.mask.uniforms.fgSoft.value=this.compare && on?lampSoft:1;if(on)this.baked=true;}
   /** Baked lamp shadows instead of live ones. Only in the guard room's tour stop. */
-  get baked(){return roomMask && this.mask.wanted;}
-  set baked(on:boolean){this.mask.wanted=roomMask && on;}
+  get baked(){return this.compare && this.mask.wanted;}
+  set baked(on:boolean){this.mask.wanted=this.compare && on;}
   private fixed?:Float32Array;
   private fixedColors?:Uint32Array;
   // Furniture at rest and all that may move, from the last sampled poses.
@@ -581,7 +609,7 @@ export class RoomLight {
   private motionStart=0;
   private lastCapture=-Infinity;
   get ready(){
-    if(roomPlace)return this.place.ready;
+    if(this.place.ready)return true;
     const u=this.uniforms,live=this.live;
     return this.carried() && !this.tourWaiting && !this.fading && this.fieldProgress===1 && !!live && this.wanted===live && this.detail===(live.focus!==undefined) &&
       (!live.holdField || this.lastFrame-this.motionStart>=600) &&
@@ -620,7 +648,7 @@ export class RoomLight {
   // Start once at the settings press, independently of collecting the
   // layout, sending it and uploading the answer on subsequent frames.
   warm(b:Blockout){
-    if(roomPlace)return;
+    if(this.place.ready)return;
     if(this.running && !this.failed && !this.worker && !b.state.atmosphere?.space && b.coatings.shade.contacts.sources.length){
       try { this.start(); } catch { this.fail(); }
     }
@@ -984,7 +1012,7 @@ export class RoomLight {
   private dimmed?:{light:T.PointLight;full:number;now:number};
   /** Before anything is left out of the frame as out of view. */
   sharpen(renderer:T.WebGLRenderer,scene:T.Scene,b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group){
-    if(!roomMask)return;
+    if(!this.compare)return;
     this.near.frame(renderer,scene,model,b,fx,this.mask,eye,this.gates);
     const flux=this.uniforms.fgRoomFlux.value, still=this.bounce && this.ready && flux && this.uniforms.fgRoomPrior.value.w===0 &&
       // A lamp was changed just now: the field there is still the old one's.
@@ -1009,7 +1037,7 @@ export class RoomLight {
   // A changed layout is copied in small slices. No scene walk, recipe
   // cloning, worker creation or texture allocation on the opening path.
   render(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
-    if(roomPlace){
+    if(this.place.ready){
       const u=this.uniforms;
       this.place.frame(b,fx);
       u.fgRoomInverse.value.copy(model.matrixWorld).invert();
@@ -1024,7 +1052,7 @@ export class RoomLight {
     // Lookup and collection can span several frames. Always match the
     // current Three light on those frames, even while its atlas is stale.
     if(roomTour && this.live)this.syncSlots(b,model,this.live);
-    if(roomMask){
+    if(this.compare){
       if(this.gates!==this.sorted){
         this.sorted=this.gates;
         this.still=[];this.astir=[];
@@ -1075,7 +1103,7 @@ export class RoomLight {
       (!this.collect(b,this.gathering) || performance.now()-start>.24))return;
     const boxes=this.gathering;
     // The worker takes the rows themselves. The bake may be asked for later.
-    if(roomMask && boxes && !this.fixed){this.fixed=boxes.slice();this.fixedColors=this.colors?.slice();}
+    if(this.compare && boxes && !this.fixed){this.fixed=boxes.slice();this.fixedColors=this.colors?.slice();}
     // Separate weather changes from the room lookup, four lamp colors
     // and postMessage. Never pass a half-updated set to the worker.
     if(this.bounce && this.skyRevision!==b.atmosphere.roomRevision){
@@ -1116,8 +1144,8 @@ export class RoomLight {
         }
       }
       const props=gates.length;
-      if(roomMask)this.stillAt.length=0;
-      fx.models?.roomCasters(gates,roomMask?this.stillAt:undefined);
+      if(this.compare)this.stillAt.length=0;
+      fx.models?.roomCasters(gates,this.compare?this.stillAt:undefined);
       for(let i=props;i<gates.length;i+=roomStride)retainPose(gates,this.gates,i);
       if(pane && panes.length){
         if(panes.length>roomPaneLimit){

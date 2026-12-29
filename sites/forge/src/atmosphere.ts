@@ -161,7 +161,8 @@ export class Atmosphere {
     s.camera.updateProjectionMatrix();
     s.mapSize.set(1024, 1024);
     s.bias = -0.00032;
-    s.normalBias = 0.065;
+    // As far as the edge's four reads reach on a wall the sun grazes: with less, the wall would throw shadows on itself.
+    s.normalBias = 0.1;
     s.intensity = 0.74;
     s.autoUpdate = false;
   }

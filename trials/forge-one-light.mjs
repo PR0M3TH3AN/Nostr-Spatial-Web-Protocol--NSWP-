@@ -1,4 +1,4 @@
-// The same light in every world: pictures of our levels with a part of the engine's light and without it, from the same spot in the
+// The same light in every world: pictures of our levels with the engine's light and with what they had before it was on everywhere, from the same spot in the
 // same page, at noon, dusk and night, and what each costs the graphics chip. No server, no login, nothing saved, nothing leaves this
 // machine. After a build with --tree-gen --quest-tour, run with tsx, through the machine's lock:
 //   node --import tsx trials/forge-one-light.mjs pictures <dist> <out> [level …]    probes and sun shadows off, then on
@@ -26,6 +26,8 @@ const levels = {
   garage: { path: "/?example=pump-dusk", recipe: () => garageAtNight(), views: { inside: from([-2.4, -5.6], [1.4, 1], -4), yard: from([-2.2, 8.6], [1.2, 0], -2) } },
   cabin: { path: "/?tour=cabin" }, lantern: { path: "/?tour=lantern" }, guard: { path: "/?tour=guard" }, "pump-dusk": { path: "/?tour=pump-dusk" },
   woodland: { path: "/?tour=woodland" }, orchard: { path: "/?tour=orchard" }, "lantern-tarn": { path: "/?tour=lantern-tarn" }, daylight: { path: "/?tour=daylight" }, crowded: { path: "/?tour=crowded-1" },
+  // An ordinary level with six pieces of our own furniture put into its room. Needs a build with --library-furniture as well.
+  ferry: { path: "/", furnish: { pieces: ["armchair", "table", "locker", "barrel", "crate", "lamp"], row: [0, -11.2], spread: .85 }, eye: [0, -8.4], views: { room: [0, -8.4, 0, -14] } },
   "split-falls": { path: "/?tour=split-falls" }, bellwater: { path: "/?tour=bellwater" },
 };
 mkdirSync(out, { recursive: true });
@@ -37,7 +39,7 @@ const inside = () => {
   const main = (then) => new Promise((done, fail) => { const draw = r.render, late = setTimeout(() => { r.render = draw; fail(Error("no main picture")); }, 60000);
     r.render = function (scene, camera) { if (scene !== f.kit.scene || camera !== f.kit.drawnWith.camera) return draw.call(this, scene, camera); r.render = draw; clearTimeout(late); try { done(then(() => draw.call(r, scene, camera))); } catch (e) { fail(e); } }; });
   const read = () => { const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
-  const kept = {};
+  const kept = {}, tourRoom = /tour=(cabin|lantern|daylight)$/.test(location.search);
   const png = async (d) => { const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, up = new Uint8ClampedArray(d.length); for (let y = 0; y < h; y++) up.set(d.subarray(4 * w * (h - 1 - y), 4 * w * (h - y)), 4 * w * y); for (let i = 3; i < up.length; i += 4) up[i] = 255;
     const c = new OffscreenCanvas(w, h); c.getContext("2d").putImageData(new ImageData(up, w, h), 0, 0); const a = new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()); let s = ""; for (let i = 0; i < a.length; i += 32768) s += String.fromCharCode(...a.subarray(i, i + 32768)); return btoa(s); };
   const light = (d) => { const v = []; for (let i = 0; i < d.length; i += 4 * 17) v.push(.2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]); const n = v.length, mean = v.reduce((x, y) => x + y, 0) / n; v.sort((x, y) => x - y); return { dark: +v[Math.floor(n * .05)].toFixed(1), middle: +v[n >> 1].toFixed(1), bright: +v[Math.floor(n * .95)].toFixed(1), mean: +mean.toFixed(1) }; };
@@ -58,8 +60,10 @@ const inside = () => {
       return { torn, a: of("a"), c: of("c") };
     },
     /** The parts on or off. A build from before has the probes as a view of the editor. */
-    async set({ probes, shadows }) {
-      const p = b.coatings.shade.probes, a = b.atmosphere;
+    async set({ probes, shadows, rooms = true }) {
+      const p = b.coatings.shade.probes, a = b.atmosphere, room = b.coatings.shade.rooms;
+      // A room with finished light has no other, and the stops that came with live light had their field before.
+      if (!b.placeLit) { room.enabled = room.bounce = rooms || tourRoom; if (room.running) room.warm(b); }
       if ("here" in p) p.here = probes; else f.previewMode.choose("game", probes ? "bounce" : "off");
       a.shadowsHere = shadows;
     },
@@ -126,15 +130,34 @@ export async function openLevel(path, { recipe, viewport = { width: 1280, height
 const report = {};
 const clock = (m) => ({ 720: "noon", 1050: "dusk", 0: "night" })[m] ?? "at" + m;
 try {
-  if (what === "pictures") for (const [name, { path, recipe, views = { arrival: null } }] of Object.entries(levels)) {
+  if (what === "pictures") for (const [name, { path, recipe, furnish, eye, views = { arrival: null } }] of Object.entries(levels)) {
     if (only.length ? !only.includes(name) : false) continue;
     const l = await openLevel(path, { recipe: recipe?.() });
+    if (furnish) {
+      await l.ev(() => window.__nswpTest.controls.run("fg-ferry")); await l.page.waitForTimeout(1500); await l.rest();
+      if (await l.ev(() => window.__forge.theForge().view.active)) { await l.ev(() => window.__forge.theForge().toggleView(false)); await l.rest(); }
+      await l.ev((at) => window.__one.look([...at, 0]), eye);
+      console.log(name, JSON.stringify(await l.ev(async ({ pieces, row, spread }) => {
+        const f = window.__forge.theForge(), s = structuredClone(f.blockout.state), floor = f.localEye.y - 1.6;
+        const canon = (v) => Array.isArray(v) ? "[" + v.map(canon).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}" : JSON.stringify(v);
+        s.models ??= [];
+        for (const [i, id] of pieces.entries()) {
+          const model = await (await fetch("./shelf/" + id + ".json")).json(), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canon(model))))].map(b => b.toString(16).padStart(2, "0")).join("");
+          const pose = { x: Math.round((row[0] + (i - (id === "lamp" ? 3.6 : 2.5)) * spread) * 1000), z: Math.round((row[1] + (id === "lamp" ? .8 : i % 2 ? -.35 : .2)) * 1000), y: Math.round(floor * 20) * 50, yaw: 0, scale: 100 };
+          const there = s.models.find(a => a.hash === hash); if (there) there.poses.push(pose); else s.models.push({ hash, model, poses: [pose] });
+        }
+        await f.change(s);
+        return { put: f.blockout.state.models?.length, refused: f.refused?.why };
+      }, furnish)));
+      await l.rest();
+      await l.ev(() => { const f = window.__forge.theForge(); if (!f.playing) window.__nswpTest.controls.run("fg-explore"); }); await l.rest();
+    }
     if (l.busy.length) console.log(name, "still busy:", l.busy.join());
     const has = await l.ev(() => !!window.__forge.theForge().blockout.state.atmosphere);
     for (const [view, at] of Object.entries(views)) for (const hour of has ? HOURS : [null]) {
       if (at) await l.ev((at) => window.__one.look(at), at);
       if (hour !== null) await l.ev((m) => window.__one.hour(m), hour);
-      const id = [name, view, hour === null ? "own" : clock(hour)].join("-"), ways = { before: { probes: PART === "shadows", shadows: PART === "probes" }, after: { probes: true, shadows: true } };
+      const id = [name, view, hour === null ? "own" : clock(hour)].join("-"), ways = { before: { probes: PART === "shadows", shadows: PART === "probes", rooms: false }, after: { probes: true, shadows: true, rooms: true } };
       const row = report[id] = {};
       for (const [way, on] of Object.entries(ways)) {
         await l.ev((on) => window.__one.set(on), on); await l.rest(20); if (on.probes) await l.ev(() => window.__one.probed());

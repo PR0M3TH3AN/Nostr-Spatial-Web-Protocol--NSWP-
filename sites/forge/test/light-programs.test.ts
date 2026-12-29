@@ -29,7 +29,10 @@ const room = /fgRoom|fgWall|fgTransmitted|fgPane(Count|Origin|Axes|Style|Tint)|f
 function everything() {
   const ground = groundMaterial(), b = new Blockout(new T.Scene(), new T.Group(), ground);
   b.apply(checked(roomScene()).studio!);
-  const { shade } = b.coatings, inner = b as unknown as Record<"boxes" | "ground" | "wornGrid", never> & { near?: { mesh: T.Mesh } };
+  const { shade } = b.coatings;
+  // A visitor can have both off. On is how every world opens.
+  shade.rooms.enabled = shade.rooms.bounce = shade.probes.here = false; shade.programs.touch();
+  const inner = b as unknown as Record<"boxes" | "ground" | "wornGrid", never> & { near?: { mesh: T.Mesh } };
   const metal = new T.MeshPhysicalMaterial(), range = { value: new T.Vector2(3, 1) };
   shade.loose(metal);
   const buildings: Record<string, T.Material> = {
@@ -76,7 +79,7 @@ it("gives each its light, and its own name, once it is on, and the old text back
   for (const m of Object.values(land)) expect(text(m).all).not.toMatch(room);
   Object.entries(buildings).forEach(([who, m], i) => expect(name(m), who).not.toBe(off[i]![0]));
   show(false, true);
-  for (const [who, m] of Object.entries(all)) if (!["roofs", "model"].includes(who)) expect(text(m).all, who).toMatch(probe);
+  for (const [who, m] of Object.entries(all)) expect(text(m).all, who).toMatch(probe);
   show(false, false);
   expect(Object.values(all).map((m) => [name(m), text(m).all])).toEqual(off);
 });
@@ -92,6 +95,8 @@ it("has the light from the first program where it is on before anything is drawn
 
 it("makes the walls once for a place that lights up on arrival, and keeps them through a comparison", () => {
   const { shade } = new Blockout(new T.Scene(), new T.Group(), groundMaterial()).coatings, b = { state: {}, coatings: { shade } } as never;
+  expect(shade.rooms.needed).toBe(true);
+  shade.rooms.enabled = shade.rooms.bounce = false;
   expect(shade.rooms.needed).toBe(false);
   shade.rooms.expect();
   expect([shade.rooms.needed, shade.programs.shown.rooms, !!shade.rooms.running]).toEqual([true, true, false]);

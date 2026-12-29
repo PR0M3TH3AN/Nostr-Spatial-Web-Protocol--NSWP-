@@ -11,11 +11,18 @@ export function fadedShadow(chunk: string) {
   const at = chunk.indexOf("float getPointShadow"), end = "return mix( 1.0, shadow, shadowIntensity );";
   const own = at < 0 ? chunk : chunk.slice(0, at);
   if (!own.includes(end)) throw Error("Three's shadow shader has changed.");
-  // Three reads the map five times for each point of the picture. The sun's points are nine centimetres wide and the card
-  // smooths between four of them in one read, which is enough; a lamp's shadow keeps its five.
+  // The sun's points are nine centimetres wide. One read, smoothed between four of them, left a comb of small teeth wherever the sun
+  // grazes a wall: under eaves, beams and window frames. Four reads, each at the place that weighs its own four points, are an even slope
+  // over three points each way (a tent). A lamp's shadow keeps three's own five.
   const five = own.indexOf("shadow = (");
   if (five < 0 || !own.slice(five).includes(") * 0.2;")) throw Error("Three's shadow shader has changed.");
-  const once = own.slice(0, five) + "if ( abs( shadowCoord.w - 1.0 ) < 1e-4 ) shadow = texture( shadowMap, shadowCoord.xyz );\n\t\t\t\telse " + own.slice(five);
+  const once = own.slice(0, five) + `if ( abs( shadowCoord.w - 1.0 ) < 1e-4 ) {
+					vec2 at = shadowCoord.xy * shadowMapSize + 0.5, from = floor( at ), s = at - from;
+					vec2 wide0 = 3.0 - 2.0 * s, wide1 = 1.0 + 2.0 * s;
+					vec2 p0 = ( from - 1.5 + ( 2.0 - s ) / wide0 ) / shadowMapSize, p1 = ( from + 0.5 + s / wide1 ) / shadowMapSize;
+					shadow = ( wide0.x * wide0.y * texture( shadowMap, vec3( p0, shadowCoord.z ) ) + wide1.x * wide0.y * texture( shadowMap, vec3( p1.x, p0.y, shadowCoord.z ) )
+						+ wide0.x * wide1.y * texture( shadowMap, vec3( p0.x, p1.y, shadowCoord.z ) ) + wide1.x * wide1.y * texture( shadowMap, vec3( p1, shadowCoord.z ) ) ) / 16.0;
+				} else ` + own.slice(five);
   return once.replaceAll(end, `vec2 inside = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
 			float thin = abs( shadowCoord.w - 1.0 ) < 1e-4 ? smoothstep( 0.0, ${(shadowFade / (2 * shadowReach)).toFixed(4)}, min( inside.x, inside.y ) ) : 1.0;
 			return mix( 1.0, shadow, shadowIntensity * thin );`) + (at < 0 ? "" : chunk.slice(at));
@@ -24,7 +31,7 @@ T.ShaderChunk.shadowmap_pars_fragment = fadedShadow(T.ShaderChunk.shadowmap_pars
 
 /**
  * What keeps the sun from a place hides much of the sky as well: under trees the shade is dark, not only without sun. How
- * much of the sky's light is left there travels in the sun's `shadow.radius`, which one read of the map has no use for. It
+ * much of the sky's light is left there travels in the sun's `shadow.radius`, which these reads of the map have no use for. It
  * is 1 by itself, and then nothing changes.
  */
 export function shadedSky(chunk: string) {

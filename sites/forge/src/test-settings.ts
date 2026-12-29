@@ -17,12 +17,13 @@ type Kit = Pick<WorldKit, "monitor" | "controls" | "editorXR"> & { comfort?: Wor
 type Listed = { name: string; s: Switch };
 /** All that a row can change about the picture, with the words for it when it isn't as the tests want it. */
 function list(kit: Kit, f: Forge, middle = true): Listed[] {
-  const b = f.blockout as Forge["blockout"] | undefined, rooms = b?.coatings?.shade?.rooms, { monitor } = kit, { handButtons } = f;
+  const b = f.blockout as Forge["blockout"] | undefined, rooms = b?.coatings?.shade?.rooms, probes = b?.coatings?.shade?.probes, { monitor } = kit, { handButtons } = f;
   return [
     ...(b?.planting ? [{ name: "low-poly trees", s: of(b.planting, "lowPoly", false) }, { name: "mid-range plants " + (middle ? "off" : "on"), s: of(b.planting, "middleLOD", middle) }] : []),
     ...(f.bakedGround === undefined ? [] : [{ name: "baked ground", s: of(f, "bakedGround", false) }]),
     // A place whose lamps stand in a finished picture would be dark without it.
-    ...(rooms && !b?.placeLit ? [{ name: "light that fills rooms", s: of(rooms, "enabled", false) }, { name: "bounced light", s: of(rooms, "bounce", false) }, { name: "live reflections", s: of(rooms, "reflections", false) }] : []),
+    ...(rooms && !b?.placeLit ? [{ name: "light that fills rooms", s: of(rooms, "enabled", true) }, { name: "live reflections", s: of(rooms, "reflections", false) }] : []),
+    ...(probes ? [{ name: "bounced light", s: { now: () => probes.asked, set: (to: unknown) => { probes.here = !!to; }, opens: true } }] : []),
     ...(handButtons ? [{ name: "button names", s: of(handButtons, "setting", "off") }] : []),
     // As this kind of device opens: a headset with the sky alone, a computer with trees and shore.
     ...(f.reflections ? [{ name: "reflections in water", s: f.reflections.lent() }] : []),

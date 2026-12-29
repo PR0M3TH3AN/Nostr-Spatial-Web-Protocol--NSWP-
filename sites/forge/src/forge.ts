@@ -96,6 +96,7 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
+import { LooseThings } from "./loose-things.js";
 import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
@@ -1855,6 +1856,7 @@ export class Forge {
       const part=material instanceof THREE.MeshStandardMaterial && fine?.studio(material);
       if(part)shade.programs.own(material,part);
     };
+    new LooseThings(kit.scene,shade);
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     if(this.fx.probe.outside){
@@ -5917,6 +5919,8 @@ export class Forge {
       this.camera = camera;
       if (this.away) camera.getWorldPosition(this.shroud.position);
       const rooms = this.blockout.coatings.shade.rooms;
+      // Models and people find where they are in the world by this, whether or not a room is lit.
+      rooms.uniforms.fgRoomInverse.value.copy(this.group.matrixWorld).invert();
       if (rooms.running) {
         if (preview || (this.bench?.active && !rooms.testing)) rooms.uniforms.fgRoomIndirect.value = rooms.uniforms.fgRoomOn.value = false;
         else if (this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible)

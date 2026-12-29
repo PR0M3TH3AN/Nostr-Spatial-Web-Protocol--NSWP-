@@ -10,7 +10,7 @@ For whoever compares this with other work on Forge's light and decides what goes
 | **Evening** | Flicker, tube, spotlight, window light, dust | `room-atmosphere*.ts`, `beam.ts`, `flicker.ts`, `light-pool.ts`, `light-masks.ts`, `small-lamps.ts`; [how](forge-atmosphere-test.md) | From the other branch. Works on the finished light |
 | **Lamp shadows baked on the page** | The tries before this one: shadows by air cell, then by surface, and one sharp live shadow near by | `room-mask*.ts`, `room-share-bake.ts`, `room-lit-bake.ts`, `room-near.ts`, `room-shadow-test.ts` | `?tour=guard&light=old` only. Can go once the finished light is chosen, except the ray tracer and `planes` in `room-share-bake.ts`, which it uses |
 
-**Touches shared code** in few places: `shade.ts` (vertex hooks `fgSharePlane`, `fgSharePiece`), `room-light.ts` (`roomPlace` picks the shader strings), `room-radiance.ts`, `blockout.ts` (`placeLit`: no point lights),
+**Touches shared code** in few places: `shade.ts` (vertex hooks `fgSharePlane`, `fgSharePiece`), `room-light.ts` (`roomWay` picks the shader strings, by what the room has), `room-radiance.ts`, `blockout.ts` (`placeLit`: no point lights),
 `fx.ts` (its spotlight stays off), `quest-stops.ts`, `quest-tour.ts`, `studio-limits.ts`, `studio-instances.ts` (`roomShapes`), `build.mjs`.
 
 **Tests:** `sites/forge/test/place-light.test.ts` (also checks that the committed light is of the bunker as it is today), `room-share.test.ts`, `room-mask.test.ts`, and the evening's own.

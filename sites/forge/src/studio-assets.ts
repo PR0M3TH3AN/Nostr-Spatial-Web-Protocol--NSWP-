@@ -88,14 +88,15 @@ export function checkPlacement(model: Model) {
   if (!furniture && !onShelf.some(p => p.hash === assetId(model))) readDraft(JSON.stringify(model));
 }
 
-export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose) {
+/** `ours`: a piece that came with this build, in one of its own examples. Those may be larger than what the editor lets anybody save. */
+export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose, ours = false) {
   const hash = assetId(model);
   const versions = existing ? [...existing] : [];
   const index = versions.findIndex((v) => v.hash === hash);
   if (index < 0) versions.push({ hash, model, poses: [pose] });
   else versions[index] = { hash, model, poses: [...versions[index].poses, pose] };
   checkVersions(existing?.map(a => a.hash) ?? [], versions);
-  checkPlacement(model);
+  if (!ours) checkPlacement(model);
   return readAssets(versions,320000);
 }
 

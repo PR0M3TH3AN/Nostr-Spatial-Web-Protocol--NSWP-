@@ -1146,7 +1146,7 @@ export class Blockout {
     this.fill.matrixWorldAutoUpdate=false;
     this.fill.matrixWorld.makeTranslation(0,1,0);
     this.roofs.cap.material.onBeforeCompile = shader => this.cladding.shade.ceiling(shader);
-    this.cladding.shade.programs.own(this.roofs.cap.material,"rooms");
+    this.cladding.shade.programs.own(this.roofs.cap.material,"rooms","probes");
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.atmosphere.wood=this.cladding.shade.wood;
     this.water.reflectSky(this.atmosphere.reflection);
@@ -1293,6 +1293,8 @@ export class Blockout {
       this.fixedShapes(contacts.add,forShade);
       if(prepared?.contacts)contacts.install(prepared.contacts);
       else contacts.bake(wheels);
+      // Now it is known whether anything stands here: the first programs are the right ones.
+      this.cladding.shade.programs.touch();
       this.wheelKey = wheelKey;
     }
     this.updateLights(s,changed,region);

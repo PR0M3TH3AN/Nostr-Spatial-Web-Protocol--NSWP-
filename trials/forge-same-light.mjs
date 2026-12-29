@@ -3,8 +3,9 @@
 // --tree-gen --quest-tour, with tsx, through the machine's lock. Run it before every release:
 //   node --import tsx trials/forge-same-light.mjs <dist> [desk|headset|both] [level …]      PART=1/3 takes a third of them
 //
-// What has to be on: the bounced light (its field is there, in the picture, and in the program of every wall and all ground that is
-// drawn), and the sun's shadows, unless the world's own maker chose the bare light, or the soft light without them, or no sun is there
+// What has to be on: the bounced light (its field is there, in the picture, and in the program of every wall, all ground, every model and
+// every person or animal that is drawn); in a world with walls the light in rooms, with its lamps' shadows, on walls, models and people
+// alike; and the sun's shadows, unless the world's own maker chose the bare light, or the soft light without them, or no sun is there
 // to throw any: at night, or under a sky so overcast that none would show. Those are told by name.
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -61,26 +62,42 @@ async function visit(name, path, headset, recipe) {
     // As somebody sees it who walks about in it, not from above.
     await page.evaluate(() => { const f = window.__forge.theForge(); if (!f.playing) window.__nswpTest.controls.run("fg-explore"); });
     await page.waitForFunction(() => window.__forge.theForge().blockout.coatings.shade.probes.resting?.(), undefined, { timeout: 60000 }).catch(() => faults.push("the bounced light never came to rest"));
+    await page.waitForFunction(() => { const s = window.__forge.theForge().blockout.coatings.shade; return !s.contacts.sources.length || s.rooms.place.ready || s.rooms.uniforms.fgRoomFade.value === 1; }, undefined, { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(700);
     const now = await page.evaluate(() => {
-      const f = window.__forge.theForge(), r = f.renderer, gl = r.getContext(), b = f.blockout, p = b.coatings.shade.probes, sun = b.roomSun, without = new Set(), seen = new Set();
+      const f = window.__forge.theForge(), r = f.renderer, gl = r.getContext(), b = f.blockout, p = b.coatings.shade.probes, sun = b.roomSun, rooms = b.coatings.shade.rooms, walls = b.coatings.shade.contacts.sources.length > 0, without = new Set(), seen = new Set();
       let programs = 0;
+      const loose = { model: new Set(), character: new Set(), roomless: new Set() }, count = { model: 0, character: 0 };
       f.kit.scene.traverseVisible((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) {
         const program = m && r.properties.get(m).currentProgram; if (!program || seen.has(program.id)) continue; seen.add(program.id);
         const n = gl.getProgramParameter(program.program, gl.ACTIVE_UNIFORMS), has = new Set(); for (let i = 0; i < n; i++) has.add(gl.getActiveUniform(program.program, i).name.split(/[[.]/)[0]);
-        // A wall or ground reads the shade of rooms and corners. Models and people have a light of their own.
+        // Whatever stands or walks here and takes light as solid things do: models, furniture, people and animals, what they hold. Plants,
+        // rock and water are lit in a way of their own, and what lets light through isn't solid.
+        const vertex = gl.getShaderSource(gl.getAttachedShaders(program.program).find(s => gl.getShaderParameter(s, gl.SHADER_TYPE) === gl.VERTEX_SHADER));
+        const solid = (m.isMeshStandardMaterial || m.isMeshLambertMaterial) && !m.transparent, wall = b.coatings.shade.programs.has(m) && !m.customProgramCacheKey().includes("-forge-loose");
+        const kind = !solid || wall ? "" : o.isSkinnedMesh ? "character" : m.customProgramCacheKey().includes("-forge-loose") ? "model" : "";
+        if (kind && !/forgeFlex/.test(vertex)) {
+          count[kind]++;
+          if (!has.has("fgProbeEye")) loose[kind].add(o.name || m.name || m.type);
+          if (walls && !has.has("fgRoomDepth") && !has.has("fgPlaceWalls")) loose.roomless.add(kind + " " + (o.name || m.name || m.type));
+          continue;
+        }
+        // A wall or ground reads the shade of rooms and corners.
         const fragment = gl.getShaderSource(gl.getAttachedShaders(program.program).find(s => gl.getShaderParameter(s, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER));
         if (!/uniform highp sampler3D fgAir/.test(fragment) || /fgRoomInverse/.test(gl.getShaderSource(gl.getAttachedShaders(program.program)[0]))) continue;
         programs++; if (!has.has("fgProbeEye")) without.add(o.name || m.name || m.type);
       } });
       const { light, atmosphere, climate, sun: power, fill, azimuth, elevation, sky } = b.state;
-      return { drawn: p.drawn, failed: p.failures, field: !!p.goal, programs, without: [...without], casts: sun.castShadow, map: !!sun.shadow.map, enabled: r.shadowMap.enabled, playing: f.playing, studio: { light, atmosphere, climate, sun: power, fill, azimuth, elevation, sky } };
+      return { walls, room: rooms.place.ready || rooms.uniforms.fgRoomOn.value, count, loose: Object.fromEntries(Object.entries(loose).map(([n, s]) => [n, [...s]])), drawn: p.drawn, failed: p.failures, field: !!p.goal, programs, without: [...without], casts: sun.castShadow, map: !!sun.shadow.map, enabled: r.shadowMap.enabled, playing: f.playing, studio: { light, atmosphere, climate, sun: power, fill, azimuth, elevation, sky } };
     });
     if (now.drawn !== 1 || !now.field) faults.push("no bounced light in the picture" + (now.failed ? ", its worker failed" : ""));
     if (now.without.length) faults.push("walls or ground without it: " + now.without.join(", "));
+    for (const kind of ["model", "character"]) if (now.loose[kind].length) faults.push(kind + "s without it: " + now.loose[kind].join(", "));
+    if (now.walls && !now.room) faults.push("no light in its rooms");
+    if (now.loose.roomless.length) faults.push("without the rooms' light: " + now.loose.roomless.join(", "));
     const why = reason(now.studio);
     if (!why && !(now.casts && now.map && now.enabled)) faults.push("the sun throws no shadows");
-    console.log(`${faults.length ? "FAIL" : "ok  "} ${headset ? "headset" : "desk   "} ${name}: ${faults.length ? faults.join("; ") : `bounced light in ${now.programs} programs, ${why ? "no shadows: " + why : "sun shadows"}`}${now.playing ? "" : " (from above)"}`);
+    console.log(`${faults.length ? "FAIL" : "ok  "} ${headset ? "headset" : "desk   "} ${name}: ${faults.length ? faults.join("; ") : `bounced light in ${now.programs} programs of walls and ground, ${now.count.model} of models, ${now.count.character} of people, ${now.walls ? "rooms lit, " : ""}${why ? "no shadows: " + why : "sun shadows"}`}${now.playing ? "" : " (from above)"}`);
   } catch (e) { faults.push(e.message); console.log(`FAIL ${headset ? "headset" : "desk   "} ${name}: ${String(e.message).split("\n")[0]}`); } finally { await ctx.close(); }
   if (faults.length) failed++;
 }

@@ -93,33 +93,22 @@ it("goes live for a lamp that moved, for a crowd and for a changed room, and bak
   expect(posted).toHaveLength(2);
 });
 
-it("changes the shader only in the guard room's tour stop", async () => {
-  const pars = async (search?: string) => {
-    vi.resetModules();
-    vi.unstubAllGlobals();
-    if (search !== undefined) { vi.stubGlobal("__questTour", true); vi.stubGlobal("location", { pathname: "/", search }); }
-    return (await import("../src/room-light.js")).roomLightPars.includes("fgMaskMap");
-  };
-  expect(await pars()).toBe(false);
-  expect(await pars("?tour=cabin")).toBe(false);
-  expect(await pars("?tour=guard")).toBe(false);
-  expect(await pars("?tour=guard&light=old")).toBe(true);
-});
-
-it("opens the guard room with its evening and close-up walls, and without them only where the address says so", async () => {
-  const opens = async (search: string) => {
+it("lights a room by what it has, whatever page it stands on", async () => {
+  // The same pieces of shader for every address: a finished file's, the live ones, or the trial's old ones, as the material carries them.
+  const all = async (search: string) => {
     vi.resetModules();
     vi.unstubAllGlobals();
     vi.stubGlobal("__questTour", true); vi.stubGlobal("location", { pathname: "/", search });
-    const { roomPlace, roomExtras, roomLightPars } = await import("../src/room-light.js"), { roomDisplay } = await import("../src/studio-limits.js"), { placePars } = await import("../src/place-light.js");
-    return [roomPlace, roomExtras, roomLightPars === placePars, roomDisplay];
+    const { roomLightPars, roomShares, roomWay } = await import("../src/room-light.js"), { placePars } = await import("../src/place-light.js"), limits = await import("../src/studio-limits.js");
+    const way = (defines: object) => roomWay({ defines } as never);
+    expect([way({ FG_ROOMS: 1 }), way({ FG_ROOMS: 1, FG_FINISHED: 1 }), way({ FG_ROOMS: 1, FG_OLD_SHADOWS: 1 })]).toEqual(["live", "finished", "oldShadows"]);
+    expect(roomLightPars("finished")).toBe(placePars);
+    expect([roomLightPars("live"), roomLightPars("oldShadows")].map((t) => t.includes("fgMaskMap"))).toEqual([false, true]);
+    expect(roomLightPars("live")).toContain("#define FG_TOUR_LIGHT");
+    return JSON.stringify([roomLightPars("live"), roomShares("live"), { ...limits, onShelf: 0 }]);
   };
-  expect(await opens("?tour=guard")).toEqual([true, true, true, true]);
-  // The same room and the same finished light, for a trial that switches things on by itself.
-  expect(await opens("?tour=guard&extras=off")).toEqual([true, false, true, true]);
-  expect(await opens("?tour=guard&costs=1")).toEqual(await opens("?tour=guard"));
-  expect(await opens("?tour=guard&light=old")).toEqual([false, false, false, true]);
-  expect(await opens("?tour=cabin&extras=off")).toEqual([false, false, false, false]);
-  for (const how of ["", "&extras=off", "&costs=1", "&light=old"]) expect(await opens("?tour=guard" + how + "&outside=all")).toEqual(await opens("?tour=guard" + how));
+  const plain = await all("");
+  for (const search of ["?tour=guard", "?tour=guard&light=old", "?tour=cabin", "?tour=daylight", "?example=pump-dusk"]) expect(await all(search)).toBe(plain);
+  expect(JSON.parse(plain)[2]).toMatchObject({ closeUp: true });
   vi.unstubAllGlobals();
 });

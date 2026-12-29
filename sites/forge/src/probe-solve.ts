@@ -177,6 +177,8 @@ export class ProbeSolver {
     const out = new Uint8Array(4 * slabs), { trace, boxes } = this;
     if (y <= ground || boxes.some(b => inside(b, x, y, z))) return out;
     const sums = new Float64Array(24);
+    // How much of what arrives here comes off walls, times what they throw back. Light goes to and fro between them, by that much less each time.
+    let shut = 0;
     ways.forEach(([dx, dy, dz], way) => {
       const soil = dy < 0 && Number.isFinite(ground), far = soil ? Math.min(beyond, (y - ground) / -dy) : beyond;
       const { nx, ny, nz, t, box } = trace(x, y, z, dx, dy, dz, far), share = lobes[way]!;
@@ -192,6 +194,7 @@ export class ProbeSolver {
         if (sun && (!light.sun.some(v => v > 0) || trace(px, py, pz, su, sv, sw, beyond).box)) sun = 0;
         if (open) sun = 0;
         const above = box ? sky : 0;
+        if (box) shut += ways[way]![3] * (.2126 * tint[0] + .7152 * tint[1] + .0722 * tint[2]);
         red = light.sun[0] * sun + light.sky[0] * above; green = light.sun[1] * sun + light.sky[1] * above; blue = light.sun[2] * sun + light.sky[2] * above;
         for (const l of lamps) {
           const u = l.x - px, v = l.y - py, w = l.z - pz, dist = Math.hypot(u, v, w);
@@ -205,8 +208,9 @@ export class ProbeSolver {
       }
       for (let i = 0; i < 6; i++) if (share[i]) { sums[4 * i]! += share[i]! * red; sums[4 * i + 1]! += share[i]! * green; sums[4 * i + 2]! += share[i]! * blue; sums[4 * i + 3]! += share[i]! * open; }
     });
+    const again = 1 / (1 - Math.min(.6, shut));
     for (let i = 0; i < 6; i++) {
-      for (let c = 0; c < 3; c++) out[4 * i + c] = Math.round(255 * Math.sqrt(Math.min(1, sums[4 * i + c]! / whole[i]!)));
+      for (let c = 0; c < 3; c++) out[4 * i + c] = Math.round(255 * Math.sqrt(Math.min(1, again * sums[4 * i + c]! / whole[i]!)));
       out[4 * i + 3] = Math.round(255 * Math.min(1, sums[4 * i + 3]! / whole[i]!));
     }
     // How far it sees along each axis, for whoever asks what stands between a wall and this place.

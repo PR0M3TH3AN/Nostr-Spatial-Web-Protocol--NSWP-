@@ -5,7 +5,7 @@ import type { LightPart } from "./light-programs.js";
 import { refuseThings } from "./things-choice.js";
 
 const names: Record<LightPart, string> = {
-  rooms: "the light that fills rooms", probes: "bounced light", noMirrors: "reflections of the room", noMaps: "a finish's own pictures", cut: "holes in a finish's own picture",
+  rooms: "the light that fills rooms", probes: "bounced light", finished: "the light finished ahead of time", oldShadows: "the lamp shadows to compare with", noMirrors: "reflections of the room", noMaps: "a finish's own pictures", cut: "holes in a finish's own picture",
   noLines: "measured lines on the walls", cheapClose: "the full wall shading",
   paint: "fine detail on painted things", metal: "fine detail on metal things", wood: "fine detail on wooden things", cloth: "fine detail on cloth",
 };
@@ -13,6 +13,8 @@ export function cantDraw(f: Pick<Forge, "blockout" | "previewMode">, say: (text:
   const b = f.blockout, { rooms, programs } = b.coatings.shade;
   programs.declined.add((parts) => {
     if (parts.includes("noMirrors")) rooms.reflections = false;
+    // Its lamps shine for themselves then, as in a room that never had one.
+    if (parts.includes("finished")) { b.placeLit = false; rooms.place.dispose(); }
     if (parts.includes("rooms") && !b.placeLit) rooms.refuse();
     if (parts.includes("noLines")) b.guides.value = 0;
     if (parts.includes("probes")) b.coatings.shade.probes.here = false;
