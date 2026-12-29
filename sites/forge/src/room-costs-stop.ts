@@ -81,6 +81,8 @@ export class RoomCosts {
   private sentTurns = 0;
   /** This run's pieces, the oldest first. */
   private results: Result[] = [];
+  /** Those of them that this browser couldn't store. */
+  private unstored: Result[] = [];
   constructor(private readonly kit: WorldKit, private readonly forge: Forge, private readonly room: CostRoom, private readonly busy: () => boolean = () => false, private readonly page = costPage(kit, forge), private readonly p: () => Pace = () => pace) {
     this.last = readLast(room.map);
     this.read();
@@ -111,7 +113,7 @@ export class RoomCosts {
     const sequence = goOn ? [...this.left] : this.all, earlier = goOn ? this.last?.turns ?? [] : [];
     if (!sequence.length) return;
     const xr = this.kit.editorXR?.(), session = sessionOf(forge.inXR), run = (this.run = new CostRun(this.room, this.page, sequence, () => this.turn(run), this.p()));
-    this.results = []; this.sentTurns = 0; this.head = undefined; this.list = []; this.ends = [];
+    this.results = []; this.unstored = []; this.sentTurns = 0; this.head = undefined; this.list = []; this.ends = [];
     const fresh: Last = (this.fresh = { at: Date.now(), map: this.room.map, build: runningBuild() ?? null, choices: this.room.choices(), session, picture: this.page.picture(), hz: this.hz, left: sequence, turns: [...earlier, []], why: "" });
     if (forge.inXR && (session === "xr" || session === "xr-emulated")) {
       const head: RunHead = (this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, hz: fresh.hz });
@@ -142,7 +144,7 @@ export class RoomCosts {
     this.sentTurns = closed;
     const result: Result = { own: true, body, load: null, state: sharing.on ? "unconfirmed" : "off" };
     this.results.push(result);
-    keep(result);
+    if (!keep(result)) this.unstored.push(result);
     if (result.state === "unconfirmed") void send(result, () => this.kit.controls.add());
   }
   private async end(run: CostRun, { why }: CostEnd) {
@@ -156,7 +158,7 @@ export class RoomCosts {
     if (why) c.say(why + (!measured && this.list.length ? " The last list still stands here." : measured && this.left.length ? " You can go on where it stopped." : ""));
     else { c.say(doneSays(this.list, this.ends, names.nothing)); c.signal("show:" + SECTION); }
     // A piece that didn't arrive on the way gets one more try.
-    await sendAlone(this.results, () => c.add());
+    await sendAlone([...this.results].reverse(), () => c.add(), this.unstored);
   }
   private write() { try { localStorage.setItem(KEY, JSON.stringify(this.last)); } catch { /* Then it stands on this page only. */ } }
   private read() {

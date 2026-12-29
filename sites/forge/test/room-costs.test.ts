@@ -1,8 +1,9 @@
 // "What this room costs": the order of its turns, the pieces that go, what a stop or somebody leaving does, and going on after a crash.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Color, type Object3D } from "three";
-import { closeCheaper } from "../src/close-room-stop.js";
+import { closeCheaper, CloseRoom, CloseStop } from "../src/close-room-stop.js";
 import { eveningCheaper } from "../src/room-atmosphere.js";
+import { AtmosphereStop } from "../src/room-atmosphere-stop.js";
 import { keep, kept, ranAs, sendKept, type Result } from "../src/outbox.js";
 import { CostRun, type CostPage } from "../src/room-costs.js";
 import { freshHex, roomCosts, type RunHead } from "../src/room-costs-body.js";
@@ -47,6 +48,23 @@ it("takes each part away there and back, with the full room first, after every f
   // Only what stands between two full rooms counts; the rest is measured again.
   expect([0, 1, 4, 6, 9, 11].map((n) => closedAt(order, n))).toEqual([0, 0, 0, 6, 6, 11]);
   expect(leftAfter(order, 36)).toEqual(["damage", "relief", "joints", "grain"]);
+});
+
+it("puts a full room between two turns alike, so that it is never dark for two in a row", () => {
+  // Every number of parts a room can have, one more with a wet floor.
+  const all: Part[] = [...every.slice(0, 4), "reflections", ...every.slice(4)];
+  for (let n = 1; n <= all.length; n++) {
+    const parts = all.slice(-n), order = turnsOf(thereAndBack(parts));
+    expect(order.some((name, i) => name === order[i + 1]), n + " parts").toBe(false);
+    expect([order[0], order.at(-1), order.filter((name) => name !== "full").length]).toEqual(["full", "full", 2 * n]);
+    // BitPulse takes 48 turns in a run and ten in a piece.
+    expect(order.length).toBeLessThanOrEqual(48);
+    const closed = order.flatMap((_, i) => (closedAt(order, i + 1) === i + 1 ? [i + 1] : []));
+    expect(Math.max(...closed.map((at, i) => at - (closed[i - 1] ?? 0)))).toBeLessThanOrEqual(6);
+    // Whatever is left after a stop makes a run with the same rules.
+    for (const at of closed) { const rest = turnsOf(leftAfter(order, at)); expect(rest.some((name, i) => name === rest[i + 1])).toBe(false); }
+  }
+  expect(turnsOf(["nothing", "nothing"])).toEqual(["full", "nothing", "full", "nothing", "full"]);
 });
 
 it("holds each part against the full rooms beside it, at one clock, dearest first", () => {
@@ -158,7 +176,7 @@ it("begins a turn again when a shader was made while it counted, and names the p
   s.state.programs++;
   await s.until(() => !run.running);
   const { made, turns, why } = await end;
-  expect([made, why, turns.length]).toEqual([["close-up"], "", 6]);
+  expect([made, why, turns.length]).toEqual([["close-up"], "", 7]);
   expect(turns.every((t) => t.frames === 50)).toBe(true);
 });
 
@@ -329,6 +347,26 @@ it("asks again before each piece it tries once more, and leaves out what BitPuls
   post.mockImplementation(async () => { if (answer === "none") throw Error("offline"); return { status: answer as number }; });
 });
 
+it("tries a piece once more from memory where the browser stored none, under the same rules", async () => {
+  const full = () => vi.stubGlobal("localStorage", { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => { if (k === "forge:unsent-tests") throw Error("full"); stored.set(k, v); } });
+  const run = async (at: (n: number) => void) => {
+    const w = stop(), end = w.costs.start()!;
+    for (const n of [3, 8, 39]) { await w.s.until(() => w.costs.run!.at === n); await soon(); at(n); }
+    await w.s.until(() => !w.costs.running); await end; await soon(); await soon();
+    return sent().map((b) => b.first);
+  };
+  full(); answer = "none";
+  expect(await run((n) => { if (n === 8) answer = 204; })).toEqual([0, 6, 11, 16, 21, 26, 31, 36, 0]);
+  // Switched off by the end, or when it was measured: it stays.
+  post.mockClear(); answer = "none";
+  expect(await run((n) => { if (n === 8) answer = 204; if (n === 39) sharing.on = false; })).toEqual([0, 6, 11, 16, 21, 26, 31]);
+  post.mockClear();
+  expect(await run((n) => { if (n === 8) sharing.on = true; })).toEqual([6, 11, 16, 21, 26, 31, 36]);
+  // Stored and then removed is not the same as never stored.
+  page(); post.mockClear(); answer = "none";
+  expect(await run((n) => { if (n === 8) { answer = 204; stored.delete("forge:unsent-tests"); } })).toEqual([0, 6, 11, 16, 21, 26, 31, 36]);
+});
+
 it("keeps the last list and what was left until a new run has measured something", async () => {
   const w = await stopped(8);
   const { list, left } = stop().costs;
@@ -427,6 +465,30 @@ it("puts the real guard room back exactly after every part, and hides nothing th
   costs.away("full");
   expect(scene.background).toBe(other);
 }, 60_000);
+
+it("measures no wall damage that couldn't be made, and doesn't call that room whole", () => {
+  const blockout = { coatings: { shade: { contacts: { amount: { value: 1 } } }, fine: { on: true, close: { uniforms: { closeSheets: { value: true } } } } } };
+  const room = Object.assign(Object.create(CloseRoom.prototype), { b: blockout, why: "" }) as CloseRoom;
+  const close = Object.assign(Object.create(CloseStop.prototype), { on: true, setup: { ...closeCheaper }, comes: closeCheaper, room }) as CloseStop;
+  const mood = Object.assign(Object.create(AtmosphereStop.prototype), { on: true, setup: { ...eveningCheaper }, comes: eveningCheaper, effects: { settled: true } }) as AtmosphereStop;
+  const costs = new GuardCosts({ group: { traverse() {} }, blockout } as never, { children: [] } as never, mood, close), now = () => [costs.whole(), costs.parts().includes("damage"), costs.ready()];
+  // Still on its way: a run waits for it.
+  expect(now()).toEqual([true, true, false]);
+  const before = costs.choices();
+  costs.lend(true);
+  // It fails while a run waits: that run never counts it as there.
+  room.why = "The damage could not be worked out.";
+  expect(costs.ready()).toBe(false);
+  costs.lend(false);
+  // The next one leaves it out from the start, and doesn't go on with what was measured before.
+  expect(now()).toEqual([false, false, false]);
+  expect(costs.choices()).not.toBe(before);
+  costs.lend(true);
+  expect(costs.ready()).toBe(true);
+  // Switched off, it is no part of the room, and there is nothing to miss.
+  costs.lend(false); close.setup.damage = "off";
+  expect([costs.ready(), costs.parts().includes("damage")]).toEqual([true, false]);
+});
 
 it("names no dearest part after an uneven run", () => {
   const says = (last: number) => { const { list, ends } = costLines(whatItCosts([[turn("full", 20), turn("dust", 15), turn("full", last)]], 72)); return doneSays(list, ends, "Nothing drawn"); };

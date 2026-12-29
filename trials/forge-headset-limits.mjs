@@ -96,7 +96,7 @@ async function open(place) {
     const page = await ctx.newPage(), name = place.replace(/\W+/g, "-") || "front";
     await page.goto(origin + "/" + place, { waitUntil: "load" });
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 90000 });
-    if (headset) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 60000 }).catch(() => console.log(name, "did not go into the headset")); }
+    if (headset) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 60000 }).catch(() => { throw Error("It did not go into the headset."); }); }
     await settled(page);
     if (!guard.includes(place)) return await judge(page, place, name);
     const row = id => page.evaluate(id => { const i = window.__nswpTest.controls.view().sections.flatMap(s => s.items).find(i => i.id === id); return i && { on: typeof i.on === "function" ? i.on() : !!i.on, label: typeof i.label === "function" ? i.label() : i.label }; }, id);

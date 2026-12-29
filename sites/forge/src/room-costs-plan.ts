@@ -19,11 +19,18 @@ export type CostTurn = {
 /** Each part twice, there and back, so that a headset that warms up touches all alike. */
 export const thereAndBack = (each: readonly Part[]): Part[] => [...each, ...[...each].reverse()];
 const between = 4;
-/** The turns of a run: the full room first, after every four parts and last. Nothing to measure is no run. */
+/**
+ * The turns of a run: the full room first, after every four parts and last. Also between two turns alike, where the way back begins:
+ * with nothing drawn, two in a row would be dark for so long that it looks like a crash. Nothing to measure is no run.
+ */
 export function turnsOf(sequence: readonly Part[]): Away[] {
   if (!sequence.length) return [];
   const all: Away[] = ["full"];
-  sequence.forEach((part, i) => { all.push(part); if ((i + 1) % between === 0 || i === sequence.length - 1) all.push("full"); });
+  let since = 0;
+  sequence.forEach((part, i) => {
+    all.push(part);
+    if (++since === between || i === sequence.length - 1 || sequence[i + 1] === part) { all.push("full"); since = 0; }
+  });
   return all;
 }
 /** How many of the first `n` turns stand between two full rooms: only those say something. */

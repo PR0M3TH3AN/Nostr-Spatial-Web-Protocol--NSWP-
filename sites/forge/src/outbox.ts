@@ -190,10 +190,10 @@ export const canSend = (r: Result) => !has(r) && !going.has(r.body.nonce) && may
  * One after another, the oldest first, and no further when BitPulse isn't answering. Each is looked up again when its turn comes: one that was
  * removed or that mustn't go any more is left out. The last one tried.
  */
-async function sendAll(results: Result[], changed: () => void, may: (r: Result) => boolean, trying?: (r: Result) => void) {
+async function sendAll(results: Result[], changed: () => void, may: (r: Result) => boolean, trying?: (r: Result) => void, unstored: readonly Result[] = []) {
   let last: Result | undefined;
   for (const { body: { nonce } } of [...results].reverse()) {
-    const r = kept().find((o) => o.body.nonce === nonce);
+    const r = [...kept(), ...unstored].find((o) => o.body.nonce === nonce);
     if (!r || !may(r)) continue;
     last = r;
     trying?.(r);
@@ -203,8 +203,8 @@ async function sendAll(results: Result[], changed: () => void, may: (r: Result) 
 }
 /** Whether it may go without a press, now. One that somebody kept with sharing off waits for theirs, and one BitPulse refused isn't sent again. */
 const goesAlone = (r: Result) => sharing.on && !!r.goes && !r.again && ["unconfirmed", "sending"].includes(r.state) && canSend(r);
-/** One more try, without a press, for those of these that may still go by themselves. */
-export const sendAlone = async (results: Result[], changed: () => void) => void (await sendAll(results.filter(goesAlone), changed, goesAlone));
+/** One more try, without a press, for those of these, the newest first, that may still go by themselves. `unstored`: this browser couldn't keep them, so they aren't looked up there. */
+export const sendAlone = async (results: Result[], changed: () => void, unstored: readonly Result[]) => void (await sendAll(results.filter(goesAlone), changed, goesAlone, undefined, unstored));
 /**
  * On arriving at the Forge: what couldn't go from the page it was measured on goes by itself, once.
  * One not reached because BitPulse didn't answer has its try the next time.
