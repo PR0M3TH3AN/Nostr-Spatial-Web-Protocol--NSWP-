@@ -15,7 +15,7 @@ import type { Author } from "./workshop-names.js";
 import type { EditRecord } from "./workshop-records.js";
 
 /** What goes along with a drawing. `kept`: it was written. */
-export type Beside = { entries: [string, string][]; kept(): void };
+export type Beside = { entries: [string, string][]; kept(): void; /** There was something of this page in it. */ own?: boolean };
 
 export class Writer {
   private at: { names: Lasting; who: string | null; world: string; on: string } | undefined;
@@ -38,6 +38,11 @@ export class Writer {
     this.at = { names, who, world, on };
     names.recording();
   }
+  /** Edits of others that landed in the open world: those this device hasn't got go along with the next drawing. */
+  arrived(edits: readonly EditRecord[], here: ReadonlySet<string>) {
+    const waits = new Set(this.waits.map((e) => e.n));
+    this.waits = [...edits.filter((e) => !here.has(e.n) && !waits.has(e.n)), ...this.waits];
+  }
   /** Another world is open, or none that edits may be written for. */
   rest() { this.at = undefined; this.waits = []; this.had = undefined; }
   /** The version the edits of this world stand on. Nothing: none are written for it now. */
@@ -51,9 +56,10 @@ export class Writer {
   change(r: Recipe, who: string | null, world: string, by?: Author): Beside | undefined {
     const at = this.at;
     if (!streamed.open || !at || at.who !== who || at.world !== world) return;
+    let own = false;
     try {
       const edit = at.names.change(r, at.on, by && this.tagOf(at.names, by));
-      if (edit) this.waits.push(edit);
+      if (edit) this.waits.push(edit), (own = true);
     } catch (e) {
       // The drawing is kept as it was before there were edits, and it says up to which of them it goes. The next save stops.
       console.warn("Forge: this change couldn't be told apart, so only the drawing is kept.", e);
@@ -62,7 +68,7 @@ export class Writer {
     }
     this.had = { world, numbers: at.names.knew() };
     const these = [...this.waits];
-    return { entries: these.map((e) => editEntry(who, world, e)), kept: () => { this.waits = this.waits.filter((e) => !these.includes(e)); } };
+    return { own, entries: these.map((e) => editEntry(who, world, e)), kept: () => { this.waits = this.waits.filter((e) => !these.includes(e)); } };
   }
   /** The table for a save. What isn't an edit yet becomes one first: a version never has a number it hasn't the work of. Nothing where a world without names wasn't changed. */
   table(names: Lasting, r: Recipe, world: string): Made | undefined {

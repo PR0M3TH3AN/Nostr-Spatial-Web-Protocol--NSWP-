@@ -23,8 +23,9 @@ import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
 import { prepareElevation } from "./elevation-preview.js";
 import { Landscape, waterHeight } from "./landscape.js";
-import { Landing, type Site } from "./landing.js";
+import { CHANGED, Landing, STEP_BACK, type Site } from "./landing.js";
 import type { Landed } from "./landing-job.js";
+import type { RecordStep } from "./workshop-records.js";
 import type { AgentGuest } from "./agent-guest.js";
 import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
@@ -158,6 +159,8 @@ const WALKING = 0.35;
 const FOOT_SPACING = 0.012;
 /** How far above their feet a spot may be clear for them to step there (m): no walking into a wall. */
 const STEP_UP = 1.2;
+/** Where the ground is looked at round somebody's feet, in metres: under them, and within reach. */
+const REACH = [[0, 0], ...[0.5, 1].flatMap((far) => Array.from({ length: 8 }, (_, i) => [far * Math.cos(i * Math.PI / 4), far * Math.sin(i * Math.PI / 4)]))] as [number, number][];
 // Keep the terrain slope allowance separate from the thickest walkable construction step.
 const SLAB_STEP = 0.501;
 const NO_ROOM = "The ground would push you into what is above you.";
@@ -207,6 +210,8 @@ type Crossing = {
   dx:number; dz:number; stream?:BlossomTiles; consumed:boolean; shore?:ShoreGround;
 };
 /** Where the next opened world sets somebody down in place of its entrance: the ground to make first (m), and the arrival itself. False: the entrance after all. */
+/** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
+export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined };
 export type Arrival = { x: number; z: number; land(): boolean };
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
@@ -484,7 +489,7 @@ export class Forge {
     if(this.changes.length>128)this.changes.shift();
     this.cursor=this.changes.length;
   }
-  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio; theirs?: RecordStep[] } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private turning = false;
@@ -2546,7 +2551,7 @@ export class Forge {
   }
 
   // Watercourses and graded room footprints can also recut the terrain.
-  private async setLayout(value: Studio | undefined, branch: boolean) {
+  private async setLayout(value: Studio | undefined, branch: boolean, valid = () => true) {
     this.switching = true;
     try {
       const r = { ...this.recipe() };
@@ -2557,7 +2562,7 @@ export class Forge {
       else delete r.format;
       const history = branch ? r.edits : this.displayed.history;
       // Effects and sky use this path even with a builder. Keep a disposable rehearsal off the device here too.
-      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false))) return false;
+      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false, valid))) return false;
       this.historyLength = history.length;
       return true;
     } finally {
@@ -2807,6 +2812,7 @@ export class Forge {
       recipe:()=>this.recipe(),
       saved:()=>({root:this.root,text:this.displayed.text??=strokeFrame(this.recipe()).text}),
       tiles:()=>this.tiles, focus:()=>this.focus, body:()=>this.standing, ready:()=>this.ready,
+      room:up=>{const h=this.standing;return !h||b.bodyClear(h.x,h.y,h.z,up+h.head)||!b.bodyClear(h.x,h.y,h.z,h.head);},
       hold:on=>{this.holding=on;return !this.refining;},
       stage:patient=>{
         // Without a screen there are no pictures to wait for.
@@ -3062,6 +3068,97 @@ export class Forge {
     }
   }
 
+  /**
+   * What others did on another device goes into the open world, a little in each picture and never into what the person holds
+   * or where they stand. It is no step of their Undo, and none of their steps takes it back. `swap`: in the moment it stands;
+   * nothing from it stops that. Words: not now, and `STEP_BACK` until they stand elsewhere. `false`: it takes opening the world
+   * again. `pressed`: they asked to see it, and so the ground may change where they stand.
+   */
+  async takeIn(next:Studio,swap:()=>Theirs|undefined,pressed=false):Promise<string|false|undefined>{
+    if(this.stream||this.team?.active||this.team?.blocked||this.published||this.builder||this.landing)return false;
+    if(!this.mayStand(next,pressed))return STEP_BACK;
+    const site=this.landingSite(),landing=this.landing=new Landing(site) as Landing<never>;
+    const stands=()=>{
+      // The usual way takes its time too: where they stand now, and whether they have room there on what comes.
+      if(landing.crowds()||!this.mayStand(next,pressed))return STEP_BACK;
+      const theirs=swap();
+      if(!theirs)return CHANGED;
+      this.carries=theirs.carry;
+      // A step that puts a whole world back would take theirs along. Of what was done, it goes, and the ones before it. Of what
+      // was undone, it goes, and the ones after it, which were made on it. What lies between stays, and so does the place in it.
+      const puts=(e:(typeof this.changes)[number])=>"whole" in e||"mend" in e;
+      let done=this.cursor;
+      while(done && !puts(this.changes[done-1]!))done--;
+      const undone=this.changes.findIndex((e,i)=>i>=this.cursor&&puts(e));
+      if(undone>=0)this.changes.splice(undone);
+      this.changes.splice(0,done);
+      this.cursor-=done;
+      const own=this.changes.flatMap((e,i)=>"after" in e&&!("elevation" in e||"resize" in e||"whole" in e||"mend" in e)?[{e,done:i<this.cursor}]:[]);
+      // Steps from before the world had names: from what is there now back to the first, and on through what was undone.
+      theirs.name(own.filter(o=>o.done).reverse().flatMap(({e})=>[e.after,e.before]));
+      theirs.name(own.filter(o=>!o.done).flatMap(({e})=>[e.before,e.after]));
+      for(const {e} of own)e.theirs=[...e.theirs??[],...theirs.steps];
+      return undefined;
+    };
+    try{
+      const said=await landing.land(next,false,stands);
+      if(said!==false)return said;
+      // Light, sky, water and what is cut into the ground: at once, as when they change it themselves.
+      const held=site.held(next);
+      if(held)return held;
+      if(!this.ready)return CHANGED;
+      if(this.playing)this.playedOn??=this.root;
+      let no:string|undefined=CHANGED;
+      this.othersWork=true;
+      return await this.setLayout(next,false,()=>!(no=stands()))?undefined:this.mayStand(next,pressed)?no??false:STEP_BACK;
+    }finally{
+      this.othersWork=false;
+      this.ahead=undefined;
+      landing.end();
+      if(this.landing===landing)this.landing=undefined;
+    }
+  }
+  private carries?:Theirs["carry"];
+  /** What is put in place now is somebody else's: nobody is told off for where they stand. */
+  private othersWork=false;
+  private ahead?:{next:Studio;was:Recipe;r:Recipe;moves:boolean};
+  /**
+   * Whether this layout may take the place of the one that is there while they stand where they do: with room for them on its
+   * ground, and in a headset without changing the ground under them or within reach of their feet, but for a press of theirs.
+   */
+  mayStand(next:Studio,pressed=false):boolean{
+    const at=this.standing;
+    if(!at)return true;
+    const was=this.recipe();
+    if(this.ahead?.next!==next||this.ahead.was!==was){
+      const s=layout(next,this.blockout.halfExtent,this.blockout.maxHeightM>24),r:Recipe={...was,studio:s},format=formatNeeded(s,r.edits,r.terrain,r.boundsMm[3]);
+      if(format)r.format=format;else delete r.format;
+      const pads=(x:Recipe)=>JSON.stringify(foundations(x)),off=(x:Recipe)=>x.studio?.motion?.ground===false;
+      this.ahead={next,was,r,moves:off(was)!==off(r)||changedChannels({...was,studio:adjustedStudio(was)},{...r,studio:adjustedStudio(r)}).length>0||pads(was)!==pads(r)};
+    }
+    const {r,moves}=this.ahead;
+    if(!moves)return true;
+    if(!this.roomOn(r,was))return false;
+    if(pressed||!this.inXR)return true;
+    const top=(x:Recipe,dx:number,dz:number)=>this.footing(x,at.x+dx,at.z+dz,at.y+at.head,at.y+SLAB_STEP);
+    return !REACH.some(([dx,dz])=>{const a=top(was,dx,dz),b=top(r,dx,dz);return (a===null)!==(b===null)||Math.abs(a!-b!)>0.005;});
+  }
+  /**
+   * One step of Undo or Redo. What others did after it was made stays: it is told with their work in it first, each time from
+   * the step as it was made. Its pieces have their names there, however often others change something in between.
+   */
+  private async stepWith(edit:{before?:Studio;after:Studio;theirs?:RecordStep[]},to:"before"|"after"){
+    if(edit.theirs){
+      const before=this.carries?.(edit.before,edit.theirs),after=this.carries?.(edit.after,edit.theirs);
+      if(!before||!after){
+        this.refuse("This step stays as it is, since somebody else changed the world after it.",{tool:"history"});
+        return false;
+      }
+      return this.stepLayout(to==="before"?before:after);
+    }
+    return this.stepLayout(edit[to]);
+  }
+
   /** Undo and Redo of a layout: a little in each picture while a builder is there, else at once. */
   private async stepLayout(to: Studio|undefined){
     if(this.landing){
@@ -3090,7 +3187,7 @@ export class Forge {
     if (edit && this.requested === edit.at) {
       if (this.letting) await this.pending;
       if("rocks" in edit){if(this.ready){this.cursor--;edit.rocks(false);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepLayout(edit.before)))) this.cursor--;
+      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepWith(edit,"before")))) this.cursor--;
       return;
     }
     if (this.building !== null) return;
@@ -3114,7 +3211,7 @@ export class Forge {
     if (edit && this.requested === ("whole" in edit ? edit.from : edit.at)) {
       if (this.letting) await this.pending;
       if("rocks" in edit){if(this.ready){this.cursor++;edit.rocks(true);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepLayout(edit.after)))) this.cursor++;
+      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepWith(edit,"after")))) this.cursor++;
       return;
     }
     if (this.building !== null) return;
@@ -3282,7 +3379,10 @@ export class Forge {
     let prepared: PreparedStroke | undefined, frame = this.displayed.frame;
     // Before any work, and before the grid is read that this work belongs to.
     if (kind !== "load" && !this.roomOn(r, previous)) {
-      if (strokeFrom === undefined) return this.refuse(NO_ROOM + " Step aside and try again."), false;
+      if (strokeFrom === undefined) {
+        if (!this.othersWork) this.refuse(NO_ROOM + " Step aside and try again.");
+        return false;
+      }
       await this.stepsAside(r, previous, kind);
       return false;
     }
@@ -3404,10 +3504,10 @@ export class Forge {
       if (kind !== "load" && !this.roomOn(r, previous)) {
         this.dropFinished();
         if (strokeFrom !== undefined) this.heldBack = true;
-        else this.refuse(NO_ROOM + " Step aside and try again.");
+        else if (!this.othersWork) this.refuse(NO_ROOM + " Step aside and try again.");
         return false;
       }
-      // Asked last: nothing is waited for between this and the change on screen.
+      // Asked last: nothing is waited for between this and the change on screen, so whoever says yes here may count on it standing.
       if (!valid()) { this.dropFinished(); return false; }
       if (cover) {
         opened = await this.stageOpening(r, answers, cover, valid);

@@ -101,6 +101,8 @@ import { inOrder } from "./stream-edits.js";
 import { Outbox } from "./stream-outbox.js";
 import { dayEnds, PACE } from "./stream-pace.js";
 import { Saver, type Here } from "./stream-saver.js";
+import { landsAs } from "./stream-state.js";
+import { STEP_BACK } from "./landing.js";
 import { Writer } from "./stream-writer.js";
 import type { EditRecord } from "./workshop-records.js";
 import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
@@ -681,7 +683,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!streamed.open || !who || (active && !goes)) return beside;
     const world = active?.world ?? "";
     if (!beside) return void saver.changed(world);
-    return { entries: beside.entries, kept() { beside.kept(); saver.changed(world); } };
+    // What only came from the account isn't sent back there.
+    return { entries: beside.entries, kept() { beside.kept(); if (beside.own !== false || !landing) saver.changed(world); } };
   };
   async function refresh() {
     const owner = who;
@@ -3139,6 +3142,48 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return { ...got, info: got.shut ? row : await takeIn(filed, row) };
   }
   /** Whether the account has edits from another device, and first the table that may be `lack`ing here. The world is open already, and nobody waits for the answer. */
+  /** Others' work is just going into the open world. */
+  let landing = false;
+  /**
+   * What `got` has more than the open world goes into it as it stands, also under somebody who walks there. Only where both are
+   * the same version with changes after it, and those changed no ground. No: it takes opening the world again.
+   */
+  /** Which look waits for them to stand elsewhere: the latest, which has all that the ones before it had. */
+  let asideTurn = 0;
+  /** `"aside"`: it goes in once they stand elsewhere. */
+  async function landHere(row: Entry, got: Opened, still: () => boolean, pressed = false): Promise<boolean | "aside"> {
+    const owner = who, names = lasting?.world === row.world ? lasting.names : undefined, { made, edits, kept } = got;
+    if (!names || !made || !edits || !kept) return false;
+    const on = await stampOf(kept.recipe, kept.made), here = new Set((await deviceEdits(owner, row.world).catch(() => [])).map((e) => e.n));
+    const same = () => still() && lasting?.names === names && writer.on(owner, row.world) === on;
+    if (!same() || !(await whenFree(() => f.ready && !busy && !sending && !f.hydrating, same, () => false))) return false;
+    const next = landsAs(f.recipe(), got.recipe);
+    if (!next) return false;
+    landing = true;
+    let told = false, stands = false, aside = false;
+    try {
+      const said = await f.takeIn(next, () => {
+        const shown = f.recipe(), steps = same() && !busy && !sending ? names.take(shown, got.recipe, made, edits) : undefined;
+        if (!steps) return;
+        told = true;
+        writer.arrived(edits, here);
+        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all) };
+      }, pressed);
+      stands = said === undefined;
+      aside = said === STEP_BACK;
+    } catch (e) {
+      console.warn("Forge: what another device placed couldn't land here.", e);
+    } finally { landing = false; }
+    if (!stands) {
+      // It counts as there and isn't on screen: no edit may be told from that. The world opens again with all of it instead.
+      if (told) writer.rest();
+      return aside && !told && !f.mayStand(next) ? "aside" : false;
+    }
+    if (arrived?.world === row.world) arrived = undefined;
+    joins.delete(row.world);
+    c.add();
+    return true;
+  }
   async function lookAfter(row: Entry, base: Base, shown: Base, lacks?: string) {
     const owner = who!, root = f.root, still = () => owner === who && active?.world === row.world;
     if (row.event && (lacks === UNREAD || lacks === UNREACHED)) {
@@ -3179,6 +3224,24 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const theirs = { ...numbersIn(base.made), ...(await slot.catch(() => undefined))?.upTo };
       if (!covers(theirs, numbersIn(shown.made))) joins.set(row.world, shown.recipe);
     }
+    let landed = streamed.open && !filed && !got.shut && await landHere(row, got, still);
+    // Ground that would change under their feet. It goes in by itself once they stand elsewhere, or at their press.
+    const turn = landed === false ? asideTurn : ++asideTurn, mine = () => still() && turn === asideTurn;
+    while (landed === "aside" && mine() && f.root === root) {
+      const next = landsAs(f.recipe(), got.recipe), offered = () => !!arrived?.show;
+      if (!next) break;
+      const clear = () => f.ready && !busy && !f.hydrating && f.mayStand(next, offered());
+      // Held for a moment only: not worth a line.
+      const until = Date.now() + 2000;
+      if (!await whenFree(clear, () => mine() && f.root === root && Date.now() < until, () => false)) {
+        if (!mine() || f.root !== root) break;
+        if (f.inXR) arrived = { ...(arrived?.world === row.world ? arrived : { world: row.world }), root };
+        if (!await whenFree(clear, () => mine() && f.root === root, () => { const first = !!arrived && !arrived.told; if (first) arrived!.told = true, say(NEWER_HERE + ". They come in once you stand somewhere else, or when you press Show them now."); return first; })) break;
+      }
+      landed = await landHere(row, got, still, offered());
+    }
+    if (landed === true || !mine()) return;
+    if (!still()) return;
     const inHand = () => f.playing || !!f.placing || f.unfinished || !!f.team?.active || !!f.team?.blocked || f.pen.unsaved;
     // Nobody in a headset has the world opened anew under them: there it waits for their press, or until they are out.
     if (streamed.open && !got.shut && f.inXR) arrived = { ...(arrived?.world === row.world ? arrived : { world: row.world }), root };
