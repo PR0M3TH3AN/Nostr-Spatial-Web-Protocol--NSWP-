@@ -30,7 +30,7 @@ import { GRAPHICS, JOIN_ROOM, ROOT, SEALED, SHOTS, fulfill, siteRules } from "./
 
 setTimeout(() => { console.error("rifle-item: gave up after 14 minutes"); process.exit(2); }, 14 * 60_000).unref();
 const PARTS = ["desk", "looks", "phone", "headset", "doors", "others"];
-const parts = process.argv.slice(2).filter((a) => PARTS.includes(a));
+const parts = process.argv.slice(2).filter((a) => a === "cost" || PARTS.includes(a));
 const asked = parts.length ? parts : PARTS;
 const core = await import(`${ROOT}/packages/core/dist/index.js`);
 const { SHOOTS } = await import(`${ROOT}/scripts/rifle-model.mjs`);
@@ -395,7 +395,7 @@ await part("looks", async () => {
 });
 
 // Only when asked for by its name, of a page built with NSWP_MINIFY=0: which functions the looks for a laser's dot spend their time in.
-if (process.argv.includes("cost")) await part("cost", async () => {
+await part("cost", async () => {
   for (const url of [GUARD, "https://forge.localhost/?example=highlands"]) {
     const v = await visit(url, { trial: trying });
     await v.until(() => v.ev(() => window.__nswpTest.state["forge-ready"]), 90000);
