@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Color, type Object3D } from "three";
 import { closeCheaper, closeRows, CloseRoom, CloseStop } from "../src/close-room-stop.js";
+import { thingsOpen } from "../src/things-choice.js";
 import { eveningCheaper } from "../src/room-atmosphere.js";
 import { atmosphereRows, AtmosphereStop } from "../src/room-atmosphere-stop.js";
 import { guardOpening } from "../src/room-opening.js";
@@ -622,9 +623,10 @@ function opened() {
   type Row = { id: string; label: string | (() => string); hidden?: () => boolean; act(typed?: string): void };
   const s = stage(), rows: Row[] = [], session = { frameRate: 72, visibilityState: "visible", renderState: { layers: [{}] }, addEventListener() {}, removeEventListener() {} };
   const monitor = { active: false, toggle() { monitor.active = !monitor.active; } };
-  const kit = { monitor, controls: { add: (...all: Row[]) => void rows.push(...all), say: vi.fn(), signal: vi.fn(), theme: { motion: true } }, editorXR: () => ({ getSession: () => session, getCamera: () => ({ cameras: [{ viewport: { z: 1680, w: 1760 } }] }) }) };
+  const kit = { monitor, note() {}, controls: { add: (...all: Row[]) => void rows.push(...all), say: vi.fn(), signal: vi.fn(), theme: { motion: true } }, editorXR: () => ({ getSession: () => session, getCamera: () => ({ cameras: [{ viewport: { z: 1680, w: 1760 } }] }) }) };
   const blockout = { planting: { lowPoly: false, middleLOD: true }, atmosphere: { shadowsHere: undefined as boolean | undefined, invalidate() {} },
-    coatings: { shade: { programs: { declined: new Set() }, contacts: { amount: { value: 1 } }, rooms: { enabled: true, bounce: true, baked: false, sharp: false, flicker: "", mask: { ready: true, lighted: true }, place: { ready: true } } } } };
+    coatings: { fine: { things: thingsOpen(), thingsHeld: false, state: "drawn", told: { state: "drawn", why: "", tries: 1 } },
+      shade: { programs: { declined: new Set(), shown: { paint: true } }, contacts: { amount: { value: 1 } }, rooms: { enabled: true, bounce: true, baked: false, sharp: false, flicker: "", mask: { ready: true, lighted: true }, place: { ready: true } } } } };
   const forge = { ready: true, inXR: true, handButtons: { setting: "look" }, group: { visible: true, userData: {} as Record<string, unknown>, traverse() {} }, frameBudget: { hold() {}, release() {} }, blockout };
   let close: ReturnType<typeof closeRows> | undefined;
   const mood = atmosphereRows(kit as never, forge as never, () => close, eveningCheaper);
@@ -633,7 +635,7 @@ function opened() {
   close.room = room as never;
   mood.effects = { setup: {}, settled: true, frame() { drawn.evening = { ...mood.effects!.setup }; } } as never;
   /** All that makes the picture what it is. */
-  const picture = () => { const { mask: _, place: __, ...lamps } = blockout.coatings.shade.rooms; return JSON.stringify([drawn, blockout.planting, blockout.atmosphere.shadowsHere ?? "as it comes", lamps, forge.handButtons, monitor.active]); };
+  const picture = () => { const { mask: _, place: __, ...lamps } = blockout.coatings.shade.rooms; return JSON.stringify([drawn, blockout.coatings.fine.things, blockout.planting, blockout.atmosphere.shadowsHere ?? "as it comes", lamps, forge.handButtons, monitor.active]); };
   const guard = new GuardCosts(forge as never, { children: [] } as never, mood, close, guardOpening(kit as never, forge as never, () => mood, () => close));
   const row = (id: string) => rows.find((r) => r.id === id)!;
   return { s, kit, forge, blockout, monitor, mood, close, room, guard, row, picture,
@@ -641,11 +643,11 @@ function opened() {
     switches: () => [...rows.filter((r) => /^fg-(evening|close)-/.test(r.id) && !/-(time|share|goes|send|when|status|again|typed|shafts-bar|line-\d)$/.test(r.id)).map((r) => r.id), "fg-evening", "fg-close"],
     /** Every one of them, and the rows that aren't the room's own. */
     change() {
-      for (const id of this.switches()) row(id).act();
+      for (const id of ["fg-things", ...this.switches()]) row(id).act();
       Object.assign(blockout.planting, { lowPoly: true, middleLOD: false }); blockout.atmosphere.shadowsHere = true; forge.handButtons.setting = "always"; monitor.active = true;
       Object.assign(blockout.coatings.shade.rooms, { enabled: false, bounce: false, baked: true, sharp: true, flicker: "am" });
     },
-    own: () => JSON.stringify([mood.on, mood.setup, close!.on, close!.setup, blockout.planting, blockout.atmosphere.shadowsHere, { ...blockout.coatings.shade.rooms }, forge.handButtons, monitor.active]),
+    own: () => JSON.stringify([mood.on, mood.setup, close!.on, close!.setup, blockout.coatings.fine.things, blockout.coatings.fine.thingsHeld, blockout.planting, blockout.atmosphere.shadowsHere, { ...blockout.coatings.shade.rooms }, forge.handButtons, monitor.active]),
   };
 }
 

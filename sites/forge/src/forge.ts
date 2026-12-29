@@ -48,6 +48,7 @@ import { Visibility } from "./visibility.js";
 import { detailReading } from "./performance.js";
 import { cornersCarry } from "./pixel-work.js";
 import { cantDraw } from "./cant-draw.js";
+import { openThings } from "./things-choice.js";
 import {FrameBudget} from "./frame-budget.js";
 import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
@@ -128,7 +129,6 @@ import { groundAhead } from "./voxel/ahead.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
 import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
-declare const __fineThings: boolean;
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -1484,9 +1484,12 @@ export class Forge {
     this.requested = recipe.edits.length;
     cornersCarry(kit.drawnWith?.renderer.capabilities.maxVaryings);
     this.blockout = new Blockout(kit.scene, this.group, this.material);
+    const {shade,fine}=this.blockout.coatings;
+    if(fine){openThings(fine);shade.things=()=>fine.thingsAsked;}
     this.objects.receive=material=>{
-      this.blockout.coatings.shade.loose(material);
-      if(typeof __fineThings!=="undefined" && __fineThings && material instanceof THREE.MeshStandardMaterial)this.blockout.coatings.fine?.studio(material);
+      shade.loose(material);
+      const part=material instanceof THREE.MeshStandardMaterial && fine?.studio(material);
+      if(part)shade.programs.own(material,part);
     };
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);

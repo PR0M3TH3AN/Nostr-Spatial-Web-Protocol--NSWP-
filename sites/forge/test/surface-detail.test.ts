@@ -494,32 +494,6 @@ it("keeps both original 128px sheets intact in their own mip chains",async()=>{
       .toEqual([t.wrapS,t.wrapT,t.minFilter,t.magFilter,t.generateMipmaps]);
   }
 });
-it("shares the building texture with projected Studio finishes and releases each hook",async()=>{
-  const {FineWalls}=await import("../src/surface-detail.js");
-  const jobs=setup(),fine=new FineWalls();
-  const stock=["Oak","Walnut","Steel","Cloth"].map(name=>new T.MeshStandardMaterial({name}));
-  const keys=stock.map(m=>m.customProgramCacheKey());
-  for(const material of stock){
-    fine.studio(material);
-    expect(fine.studio(material)).toBeUndefined();
-  }
-  expect(fine.studio(new T.MeshStandardMaterial({name:"Glass"}))).toBeUndefined();
-  fine.set(true);
-  await answer(jobs[0]);
-  stock.forEach((material,i)=>{
-    const shader={...T.ShaderLib.standard,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
-    material.onBeforeCompile(shader,{} as T.WebGLRenderer);
-    expect(shader.uniforms.fineSheet).toBe(fine.uniforms.fineSheet);
-    expect(shader.uniforms.stockScale.value.z).toBe([0,0,2,3][i]);
-    expect(shader.fragmentShader.match(/textureGrad\(fineSheet/g)).toHaveLength(1);
-    expect(material.customProgramCacheKey()).toBe(keys[i]+"-studio-fine");
-    material.dispose();
-    expect(material.customProgramCacheKey()).toBe(keys[i]);
-  });
-  expect(jobs.length).toBe(1);
-  expect(fine.on).toBe(true);
-});
-
 it("keeps the direct lamp study and the builder's lamp below white on plain plaster",async()=>{
   const {lakeside}=await import("../src/lakeside.js");
   const {roomLooks}=await import("../src/room-looks.js");

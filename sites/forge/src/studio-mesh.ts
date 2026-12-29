@@ -9,9 +9,6 @@ import type { FinishLayer } from "./environment.js";
 import { edgeRows, isFineThing, thingCoordinates } from "./surface-things.js";
 import type { Model, Part } from "./studio-model.js";
 
-/** `--fine-things`: what metals show from close by (surface-things.ts). */
-declare const __fineThings: boolean;
-
 // A small, shared tile for every enamel part. Use the same recipe evaluator as terrain.
 // The second noise reveals flecks of metal through the green glaze.
 export const enamel: FinishLayer = {
@@ -94,7 +91,7 @@ export function* prepareGlaze(f?:FinishLayer){
       raw[offset+i+3]=255;
     }
     // Near by, paint and rust part along an edge that is worked out from these.
-    if(typeof __fineThings !== "undefined" && __fineThings && f===buildingLayer("Painted steel"))edgeRows(f,raw.subarray(0,offset),raw.subarray(offset),y,2);
+    if(f===buildingLayer("Painted steel"))edgeRows(f,raw.subarray(0,offset),raw.subarray(offset),y,2);
     yield;
   }
   tiles.set(f,{albedo:raw.slice(0,offset),properties:raw.slice(offset)});
@@ -308,7 +305,7 @@ export class Parts {
       const mat = this.surfaces.get(p.finish)!;
       let geo = this.shapes.get(p.shape)!;
       const mapped = p.shape === "Box" && (p.finish === "Oak" || p.finish === "Walnut" || p.finish === "Cloth" || p.finish === "Linen" || !!buildingLayer(p.finish));
-      const fine = typeof __fineThings !== "undefined" && __fineThings && this.fine && isFineThing(p.finish);
+      const fine = this.fine && isFineThing(p.finish);
       const curved = p.edits?.[0][0] === "Mesh" &&
         ["Glass","Old brass","Steel","Cloth","Linen","Porcelain","Enamel"].includes(p.finish);
       if (p.edits || mapped || fine) {
@@ -369,7 +366,7 @@ export class Parts {
       const src=m.geometry.attributes.normal, dst=g.attributes.normal;
       for(let i=0;i<dst.count;i++) dst.setXYZ(i,src.getX(i*4),src.getY(i*4),src.getZ(i*4));
     }
-    if (typeof __fineThings !== "undefined" && __fineThings && !tiny && m.userData.fine) thingCoordinates(g,m.userData.fine);
+    if (!tiny && m.userData.fine) thingCoordinates(g,m.userData.fine);
     return g;
   }
   // When a whole asset is only a few pixels wide, bake the finish into
@@ -411,7 +408,7 @@ export class Parts {
   *compactSteps(detail: Detail) {
     const out = new T.Group();
     // What was put on last mostly lies on top: a door on its cabinet. Drawn first, it hides what is behind it before that takes any work.
-    const meshes = typeof __fineThings !== "undefined" && __fineThings && this.fine ? [...this.meshes].reverse() : this.meshes;
+    const meshes = this.fine ? [...this.meshes].reverse() : this.meshes;
     for (const material of this.surfaces.values()) {
       const pieces: T.BufferGeometry[] = [];
       for (const m of meshes) {

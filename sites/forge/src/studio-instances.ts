@@ -1,5 +1,6 @@
 import { Contacts, feet } from "./studio-contact.js";
 import { buildingLayer } from "./studio-finishes.js";
+import { furniture } from "./studio-limits.js";
 import * as T from "three";
 import { ViewInstances } from "./visibility.js";
 import { Parts, prepareGlaze } from "./studio-mesh.js";
@@ -9,7 +10,6 @@ import type { Asset, Pose } from "./studio-assets.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
 import { BEFORE_WALLS } from "./before-ground.js";
 
-declare const __fineThings: boolean;
 const turnScale = new T.Vector3();
 /** Metres from the eye to the nearest side of a piece, up to which its kind is drawn before the walls. */
 const nearby = 5;
@@ -31,7 +31,7 @@ type Copy = {
 // placement, never in the headset's movement loop. Materials are shared.
 class Batch {
   feet: T.Matrix4[] = [];
-  readonly parts = new Parts(typeof __fineThings !== "undefined" && __fineThings);
+  readonly parts = new Parts(furniture);
   /** The ends of a long bulb in it, if it is a lamp with one. */
   tube?: [T.Vector3, T.Vector3];
   private levels: T.InstancedMesh[][] = [[], [], []];

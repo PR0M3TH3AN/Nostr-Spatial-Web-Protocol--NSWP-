@@ -8,9 +8,10 @@
 // time for the room (place-light.ts): where the mirrored ray meets the room's wall, and how much light falls there. That picture is
 // bound already. Nothing is taken from the screen, and nothing is drawn a second time.
 //
-// `--fine-things` switches it on. The files that use it ask for the switch themselves: only so does a build without it leave it all out.
+// "Fine detail on things" switches it (things-choice.ts). While it is off, a thing's program is the very one it would have without this file.
 import * as T from "three";
 import type { FineWalls } from "./surface-detail.js";
+import { carries } from "./light-programs.js";
 import { closeSlice, closeSpan } from "./close-tiles.js";
 import { gradient, sampler } from "./material-bake.js";
 import type { FinishLayer } from "./environment.js";
@@ -160,7 +161,6 @@ vec3 thingRoom(vec3 p,vec3 way){
 
 /** Metres to where the last of it is gone. A blur of the paint's tile is as small from there as the walls' own. */
 const reach = 2.3;
-// Made when they are first asked for: only then can a build without the switch leave them out.
 const start = () => `
   #include <normal_fragment_maps>
   vec2 thingDx=dFdx(stockUV.xy),thingDy=dFdy(stockUV.xy);
@@ -278,36 +278,33 @@ const shine = `
   #endif
 `;
 
-/** As `studioDetail` (surface-model.ts), for the finishes above. Nothing for any other. */
-export function thingDetail(owner: FineWalls, material: T.MeshStandardMaterial, name: string, recipe: () => FinishLayer | undefined) {
+/** For the finishes above, and nothing for any other: what the program of such a material carries beside its own, once it is asked to
+ *  (light-programs.ts). Without that it is the very program it was. */
+export function thingDetail(sheets: Pick<FineWalls["uniforms"], "fineSheet" | "fineStrength">, range: T.Vector2, material: T.MeshStandardMaterial, recipe: () => FinishLayer | undefined) {
+  const { name } = material;
   if (!isFineThing(name)) return;
   const layer = name === paint ? recipe() : undefined, m = metals[name] ?? metals.Steel!, worn = new T.Color(m.worn);
   if (name === paint && (!layer || !material.map || !material.roughnessMap)) return;
-  const own = {
+  const part = layer ? "paint" as const : "metal" as const, own = {
+    fineSheet: sheets.fineSheet, fineStrength: sheets.fineStrength, fineRange: { value: range },
     thingGrain: { value: new T.Vector4(closeSlice(m.sheet), m.span[0], m.span[1], m.grain) },
     thingLight: { value: new T.Vector4(m.tone, m.rough, m.swing, m.metal) },
     thingWorn: { value: new T.Vector4(worn.r, worn.g, worn.b, m.bright) },
     thingMore: { value: new T.Vector2(m.score, m.streaks) },
   };
-  const compile = material.onBeforeCompile, key = material.customProgramCacheKey, base = key.call(material);
-  const shown = (of: T.Material) => owner.things && owner.active(of);
-  material.customProgramCacheKey = function () {
-    return (key === T.Material.prototype.customProgramCacheKey ? base : key.call(this)) + (shown(this) ? (layer ? "-things-paint" : "-things") : "");
-  };
+  const compile = material.onBeforeCompile;
+  // By itself a material is named by its hook's text, which changes here.
+  if (material.customProgramCacheKey === T.Material.prototype.customProgramCacheKey) { const name = material.customProgramCacheKey(); material.customProgramCacheKey = () => name; }
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
-    const { fineSheet, fineRange, fineStrength } = owner.uniforms;
     // Also to the program without it: three can hand the last list on after a switch.
-    Object.assign(shader.uniforms, { fineSheet, fineRange, fineStrength }, own);
-    if (!shown(this)) return;
+    Object.assign(shader.uniforms, own);
+    if (!carries(shader, part)) return;
     shader.vertexShader = "attribute vec3 fineUV;\nvarying vec3 stockUV;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nstockUV=fineUV;");
     shader.fragmentShader = pars + shader.fragmentShader
       .replace("void main() {", mirror + "void main() {")
       .replace("#include <normal_fragment_maps>", layer ? painted(layer) : bare())
       .replace("#include <lights_fragment_end>", shine);
   };
-  return () => {
-    material.onBeforeCompile = compile;
-    material.customProgramCacheKey = key;
-  };
+  return part;
 }

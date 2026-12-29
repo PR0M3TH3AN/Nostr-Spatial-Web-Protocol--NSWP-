@@ -1,5 +1,5 @@
 // The locker and the desk of the guard quarters from close by: painted steel, rust, steel and iron with their own fine detail (build with
-// --quest-tour --fine-things, sites/forge/src/surface-things.ts).
+// --quest-tour; sites/forge/src/surface-things.ts).
 //
 //   node trials/forge-fine-things.mjs <dist> <out> [pictures|headset|walk|time …]      no server, no login
 //
@@ -70,6 +70,12 @@ async function room({ vr = false, view = { width: 1000, height: 750 }, scale = 1
       if (window.__want) { const done = window.__want; window.__want = null; done(f.renderer.domElement.toDataURL("image/png")); }
     };
   });
+  // With it or without, at once: the menu's row would make the other programs beside the picture.
+  await page.evaluate(() => {
+    const { fine, shade } = window.__forge.theForge().blockout.coatings;
+    window.__things = "things" in fine ? (on) => { fine.things = fine.thingsHeld = on; shade.programs.now(); } : null;
+    window.__things?.(true);
+  });
   await page.waitForTimeout(1500);
   return { page, errors, close: () => ctx.close() };
 }
@@ -92,7 +98,7 @@ async function bench(page) {
     const f = window.__forge.theForge(), R = f.renderer, gl = R.getContext(), fine = f.blockout.coatings.fine, scene = window.__scene, cam = window.__cam.clone(false);
     const was = [R.domElement.width, R.domElement.height, R.getPixelRatio()], range = [fine.uniforms.fineRange.value.x, fine.uniforms.fineRange.value.y];
     window.__bench = {
-      gl, fine, chip: gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER), can: !!fine.showThings, range,
+      gl, fine, chip: gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER), can: !!window.__things, range,
       size(w, h) { R.setPixelRatio(1); R.setSize(w, h, false); cam.aspect = w / h; cam.near = .02; cam.updateProjectionMatrix(); },
       back() { R.setPixelRatio(was[2]); R.setSize(was[0] / was[2], was[1] / was[2], false); },
       look(eye, to, fov, side = 0) {
@@ -108,9 +114,9 @@ const jobsOf = {
   async pictures() {
     const { page, errors, close } = await room();
     // The same page without the layer, where the build has one: what is compared differs in nothing else.
-    const sides = await page.evaluate(() => !!window.__forge.theForge().blockout.coatings.fine.showThings) ? [[true, ""], [false, "-without"]] : [[null, ""]];
+    const sides = await page.evaluate(() => !!window.__things) ? [[true, ""], [false, "-without"]] : [[null, ""]];
     for (const [on, end] of sides) {
-    if (on !== null) await page.evaluate((on) => window.__forge.theForge().blockout.coatings.fine.showThings(on), on);
+    if (on !== null) await page.evaluate((on) => window.__things(on), on);
     for (const [name, spot] of Object.entries(spots)) for (const away of far) {
       let eye = eyeOf(spot, away);
       // Four metres don't fit between the door and the wall behind: along the room.
@@ -143,7 +149,7 @@ const jobsOf = {
     for (const [name, spot] of Object.entries(spots)) result[name] = await page.evaluate(({ at, from }) => {
       const b = window.__bench, W = 840, H = 880, n = Math.hypot(...from), eye = (d) => at.map((v, i) => v + from[i] / n * d), FOV = 60;
       const bytes = new Uint8Array(W * H * 4), read = () => { b.gl.readPixels(0, 0, W, H, b.gl.RGBA, b.gl.UNSIGNED_BYTE, bytes); const out = new Uint8Array(W * H); for (let i = 0; i < out.length; i++) out[i] = (bytes[4 * i] * 54 + bytes[4 * i + 1] * 183 + bytes[4 * i + 2] * 19) >> 8; return out; };
-      const both = (go) => ["on", "off"].map((how) => { b.fine.showThings(how === "on"); b.draw(); return go(); });
+      const both = (go) => ["on", "off"].map((how) => { window.__things(how === "on"); b.draw(); return go(); });
       b.size(W, H);
       try {
         // Towards it, from 2.5 m to 20 cm, three hundredths nearer each time. A pop is one step that changes far more than those beside it.
@@ -168,7 +174,7 @@ const jobsOf = {
           return +(100 * flips / (W * H)).toFixed(3);
         })]));
         return { pop, restless };
-      } finally { b.fine.showThings(true); b.back(); }
+      } finally { window.__things(true); b.back(); }
     }, spot);
     writeFileSync(join(out, "walk.json"), JSON.stringify(result, null, 1));
     for (const [name, { pop, restless }] of Object.entries(result)) {
@@ -188,15 +194,15 @@ const jobsOf = {
         all: (s) => s, "no mirror": (s) => s.replace("if(thingGlow>0.)", "if(false)"), "no worn": read("worn"), "no grit": read("grit"), "no grain": read("grain"),
         "no run": (s) => s.replace("if(film*mid>.1)", "if(false)"), "near never": (s) => s.replace("if(thingNear>0.){", "if(thingNear>99.){").replace("if(thingGlow>0.)", "if(false)"),
       };
-      b.fine.showThings(true);
-      const materials = new Set(); window.__scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.customProgramCacheKey?.().includes("-things")) materials.add(m); });
+      window.__things(true);
+      const materials = new Set(); window.__scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.defines?.FG_THING_PAINT || m?.defines?.FG_THING_METAL) materials.add(m); });
       let now = "all"; const same = new Set();
       for (const m of materials) {
         const compile = m.onBeforeCompile, key = m.customProgramCacheKey;
         m.onBeforeCompile = function (shader, r) { compile.call(this, shader, r); const was = shader.fragmentShader; if (was.includes("thingNear")) { shader.fragmentShader = change[now](was); if (now !== "all" && shader.fragmentShader === was) same.add(now); } };
         m.customProgramCacheKey = function () { return key.call(this) + "|" + now; };
       }
-      const set = (how) => { if (how !== "off") now = how; b.fine.showThings(how !== "off"); for (const m of materials) m.needsUpdate = true; };
+      const set = (how) => { if (how !== "off") now = how; window.__things(how !== "off"); for (const m of materials) m.needsUpdate = true; };
       const two = () => { for (const side of [-.032, .032]) { b.look(eye, to, 90, side); b.draw(); } }, rows = Object.fromEntries(["off", ...Object.keys(change)].map((k) => [k, []]));
       b.size(1680, 1760);
       try {
@@ -233,15 +239,15 @@ const jobsOf = {
       const settle = () => new Promise((next) => setTimeout(next, 0));
       b.size(1680, 1760);
       try {
-        for (const on of [true, false]) { b.fine.showThings(on); two(); two(); gl.finish(); }
+        for (const on of [true, false]) { window.__things(on); two(); two(); gl.finish(); }
         for (let round = 0; round < (rounds ?? 40); round++) for (const [slot, on] of [["a1", false], ["b1", true], ["b2", true], ["a2", false]]) {
-          b.fine.showThings(on); two();
+          window.__things(on); two();
           const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); two(); two(); gl.endQuery(ext.TIME_ELAPSED_EXT); gl.flush();
           for (let i = 0; i < 500 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); i++) await settle();
           if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) && !gl.getParameter(ext.GPU_DISJOINT_EXT)) rows[slot].push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 2e6); else rows[slot].push(NaN);
           gl.deleteQuery(q);
         }
-      } finally { b.fine.showThings(true); b.back(); }
+      } finally { window.__things(true); b.back(); }
       const middle = (x) => { const s = [...x].sort((p, q) => p - q); return s[s.length >> 1]; };
       // The chip's clock wanders: each round is held against itself, and the middle one of those counts. `same`: what this makes of no difference at all.
       const each = (go) => rows.a1.map((_, i) => go(rows.a1[i], rows.b1[i], rows.b2[i], rows.a2[i]));
