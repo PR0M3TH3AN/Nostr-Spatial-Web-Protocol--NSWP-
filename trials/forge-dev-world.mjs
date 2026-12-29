@@ -148,6 +148,14 @@ try {
     assert.equal(state.active, i);
     assert.ok(Math.hypot(at[0] - x, at[1] - z) < 2, "beside " + id + ": " + at + " looking " + look);
   };
+  /** Back by the page's address, as from a page with no way back of its own: a headset is put on again. */
+  const anew = async () => {
+    await page.goto(origin + "/dev/");
+    if (!headset) return;
+    await wait(() => window.__nswpTest?.state.ready);
+    await run("vr");
+    await wait(() => window.__nswpTest.state.xr === "presenting");
+  };
   // One of each kind. A place of the Forge's, and back by its own row.
   await through("orchard");
   await forge("/?tour=orchard");
@@ -164,7 +172,7 @@ try {
   await through("empty-room");
   await page.waitForURL((u) => u.pathname === "/empty-room/");
   assert.equal(await page.locator('a[href="/dev/"]').count(), 1);
-  await page.goto(origin + "/dev/");
+  await anew();
   await backAt("empty-room");
   // A world of ours with its listing, one with only an address, and the main place: all by the visitor's Airlock.
   for (const id of ["grove", "combatrig", "cyberspace", "preview-site"]) {
@@ -176,7 +184,7 @@ try {
     assert.ok(said.includes(to.naddr ?? new URL(to.url).host), id + " went to " + said);
     if (id === "grove") assert.ok(said.includes(to.naddr));
     console.log(id + " → " + said.slice(0, 170));
-    await page.goto(origin + "/dev/");
+    await anew();
     await backAt(id);
   }
   // A door from the list, in a hall that isn't lit just now.
