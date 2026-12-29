@@ -91,6 +91,8 @@ export interface WorldKit {
   briskBody?(): Pick<BriskBody, "feet" | "tall" | "down" | "airborne"> | null;
   /** Before the world puts them somewhere else: a jump is over, and they stand where it had taken them (`ground.land`). */
   plantBody?(): void;
+  /** How many times closer the view is just now (`feel`'s closer look), 1 as usual. */
+  closerLook?(): number;
   editMenu?(tab: string): void;
   closeEditor?(): void;
   visitWorld?(url: string | undefined, title: string, naddr: string, entryPoint?: string): void;
@@ -1181,8 +1183,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     standing: () => ({ doors: allGates().map((g) => ({ group: g.group, main: g === mainDoorGate })), signs }),
     gamePosition: () => rig.position,
     briskBody: () => (brisk?.on ? brisk.body : null),
+    closerLook: () => (brisk?.on ? brisk.zoom : 1),
     plantBody: () => {
       if (!brisk?.on) return;
+      brisk.endZoom();
       brisk.plant();
       rig.position.y = standingOn + brisk.body.raised - seatDrop;
       camera.getWorldPosition(head);

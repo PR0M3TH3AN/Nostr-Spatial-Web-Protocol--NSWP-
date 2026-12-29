@@ -64,6 +64,8 @@ export interface BriskGround {
   floor(feet: number): number;
   /** Whether a body fits there: its feet at this height and its eye `tall` above them. */
   fits(feet: number, tall: number): boolean;
+  /** Whether something solid that `floor` doesn't know (the top of a wall) is right at feet at this height, to stand on. */
+  holds?(feet: number): boolean;
   /** They stand at this height now, and it is 0 from here on. The view has already come to rest: move nothing twice. */
   land(feet: number): void;
 }
@@ -140,13 +142,13 @@ export function createBriskBody(o: { eye: number; ground?: () => BriskGround | u
       return o.onLand?.();
     }
     // A solid thing whose top is no floor (a wall): its top holds them all the same.
-    if (g.fits(now, tall()) || !g.fits(was, tall())) return;
+    if (!g.holds?.(now) || g.holds(was)) return;
     let over = was;
     let under = now;
     for (let i = 0; i < 8; i++) {
       const mid = (over + under) / 2;
-      if (g.fits(mid, tall())) over = mid;
-      else under = mid;
+      if (g.holds(mid)) under = mid;
+      else over = mid;
     }
     land(over);
     o.onLand?.();

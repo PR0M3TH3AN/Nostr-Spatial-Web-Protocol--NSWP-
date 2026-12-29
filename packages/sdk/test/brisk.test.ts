@@ -28,9 +28,10 @@ function place(boxes: Box[], x = 0) {
       const tops = under(w.x).filter((b) => !b.noFloor && b.top - w.base <= feet + 0.05).map((b) => b.top - w.base);
       const best = Math.max(-w.base, ...tops);
       // On a thing that is no floor by name, they stand all the same.
-      return best < feet - 0.05 && !fitsAt(w.x, w.base + feet - 0.03, EYE) && fitsAt(w.x, w.base + feet, EYE) ? feet : best;
+      return best < feet - 0.05 && !fitsAt(w.x, w.base + feet - 0.05, 0) && fitsAt(w.x, w.base + feet, 0) ? feet : best;
     },
     fits: (feet, tall) => fitsAt(w.x, w.base + feet, tall),
+    holds: (feet) => !fitsAt(w.x, w.base + feet, 0),
     land: (feet) => void (w.base += feet),
   };
   return { w, ground, fitsAt };
