@@ -70,7 +70,12 @@ function packModel(a: Asset, before: Studio) {
       : {
           next: a.model.next,
           ...(a.model.grip ? {grip:a.model.grip} : {}),
-          parts: a.model.parts.map((p) => [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw, ...(p.edits ? [p.edits] : [])]),
+          ...(a.model.glaze ? {glaze:a.model.glaze} : {}),
+          parts: a.model.parts.map((p) => {
+            const { path, recipe, stamp } = p, more = path || recipe || stamp;
+            return [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw, ...(p.edits || more ? [p.edits ?? null] : []),
+              ...(more ? [{ ...(path ? { path } : {}), ...(recipe ? { recipe } : {}), ...(stamp ? { stamp } : {}) }] : [])];
+          }),
         }),
   };
 }
@@ -81,10 +86,11 @@ function unpackModel(raw: unknown, before: Studio): Asset {
         version: 1 as const,
         next: a.next!,
         ...(a.grip !== undefined ? {grip:a.grip} : {}),
+        ...(a.glaze !== undefined ? {glaze:a.glaze} : {}),
         parts: a.parts.map((row) => {
-          if (!Array.isArray(row) || (row.length !== 11 && row.length !== 12)) throw Error("Bad model part");
+          if (!Array.isArray(row) || row.length < 11 || row.length > 13) throw Error("Bad model part");
           const [id, name, shape, finish, x, y, z, width, height, depth, yaw] = row;
-          return { id, name, shape, finish, x, y, z, width, height, depth, yaw, ...(row.length===12 ? {edits:row[11]} : {}) } as Model["parts"][number];
+          return { id, name, shape, finish, x, y, z, width, height, depth, yaw, ...(row.length===12 || row[11] ? {edits:row[11]} : {}), ...(row.length===13 ? row[12] as object : {}) } as Model["parts"][number];
         }),
       }
     : a.hash === originalLamp
@@ -199,6 +205,14 @@ export function difference(before: Studio, after: Studio): Edit {
 }
 /** Whether an edit is said in words that a page from before world format 48 doesn't know, whatever world comes of it. */
 export const newWords = (edit: Edit) => "patch" in edit && edit.patch.some((p) => p.length === 3);
+/**
+ * What a page has to say that it reads in co-op besides world formats, which stay below this: a model with its own coat of
+ * color, or with parts that are drawn, joined or painted. A page that doesn't know them would build another model from it.
+ */
+export const COATED = 1001;
+/** The new words in this edit, as the numbers a page says it reads. */
+export const wordsIn = (edit: Edit): number[] => [...(newWords(edit) ? [48] : []), ...("patch" in edit && edit.patch.some((p) =>
+  p[0] === "models" && p.length === 4 && (p[3] as ReturnType<typeof packModel>[]).some((m) => m?.glaze || m?.parts?.some((row) => row.length > 12))) ? [COATED] : [])];
 /** The same change to the effects, said as every page knows it: the whole paint, and the whole list of what is placed. */
 export function plainWords(edit: Edit, now: Studio = studio()): Edit {
   if (!("patch" in edit) || !newWords(edit)) return edit;

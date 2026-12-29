@@ -113,7 +113,8 @@ export class Library {
     const f=this.f;
     // Saving a card can span frames. Keep the picker alive only for its
     // same-world edit, so a refusal leaves the same search available.
-    const leaving=f.transitioning && !(this.choosing && f.applyingLayout);
+    // Building together nobody goes elsewhere: what the others change goes in while it stays open.
+    const leaving=f.transitioning && !f.team?.active && !(this.choosing && f.applyingLayout);
     if(this.onWrist!==f.inXR || f.playing || leaving || f.guest?.building || (!f.inXR && covered))this.close();
   }
   back(){this.close();if(this.f.inXR){this.f.wrist.home();this.refresh();}}

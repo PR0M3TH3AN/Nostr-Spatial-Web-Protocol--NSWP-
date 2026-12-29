@@ -16,7 +16,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
 const T = 160000, mountain = recipes.recipeText(recipes.normalize({ seed: 4, boundsMm: [-T, -128000, -T, T, 384000, T], terrain: { baseMm: 60000, heightMm: 0 }, studio: studio(),
   edits: [{ id: 1, op: "add", radiusMm: 64000, pointsMm: [[120000, 60000, 120000]], profile: { curve: "linear", core: 0, height: 9000, noise: 0, scale: 8000, pitchMm: 1000 } }] }));
-const LINE = "Everyone here needs to reload first. What you drew is kept, and goes in after that.";
+const LINE = / needs? to reload first\. Your change is kept, and goes in after that\.$/;
 let bad = 0, shared = "";
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 400)); if (!ok) bad++; };
 const until = async (f, ms = 25000) => { for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 200))) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
@@ -69,7 +69,7 @@ async function person(name, dist, url = "/?recipe=/mountain.json") {
     await v.page.mouse.move(x, y); await v.page.mouse.down(); await v.page.mouse.move(x + 60, y + 10, { steps: 6 }); await v.page.waitForTimeout(200); await v.page.mouse.up(); await v.page.waitForTimeout(1500);
   };
   v.hill = async (x, y) => { await pressTool(v.page.getByLabel("Forge workspace"), "Raise"); await v.page.waitForTimeout(400); await v.page.mouse.click(x, y); };
-  v.says = (words) => until(() => v.page.getByText(words, { exact: true }).first().isVisible(), 6000);
+  v.says = (words) => until(() => v.page.getByText(words, typeof words === "string" ? { exact: true } : undefined).first().isVisible(), 6000);
   v.pic = (n) => SHOTS && v.page.screenshot({ path: join(SHOTS, "coop-" + n + ".png") });
   await v.open(url);
   return v;

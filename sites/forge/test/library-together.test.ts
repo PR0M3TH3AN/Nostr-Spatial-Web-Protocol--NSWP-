@@ -1,0 +1,131 @@
+// Two real Forges in one co-op session, over a line that carries each word to the other: what one of them places stands at the other.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as T from "three";
+import { room } from "nswp-sdk";
+import { readValueWord } from "../../../packages/sdk/src/room-values.js";
+import type { WorldKit } from "../../shared/world.js";
+import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
+import type { Model } from "../src/studio-model.js";
+import { bursts } from "../src/fx-data.js";
+
+vi.hoisted(() => { vi.stubGlobal("__forgeLibrary", true); vi.stubGlobal("__treeGenWrite", true); });
+const { Forge } = await import("../src/forge.js"), { Coop, SAYS } = await import("../src/coop.js"), { pieces } = await import("../src/library-models.js");
+const { normalize } = await import("../src/voxel/recipe.js"), { assetId } = await import("../src/studio-assets.js"), { memory } = await import("./device-memory.js");
+const { blank } = await import("../src/studio-tree.js");
+
+const me = "a".repeat(64), friend = "b".repeat(64);
+class FlatGround {
+  onmessage!: (event: { data: MeshAnswer }) => void;
+  postMessage({ job, keys }: MeshJob) {
+    for (const key of keys ?? []) queueMicrotask(() => this.onmessage({ data: { job, key, fieldMs: 0, meshMs: 0, digest: null, mesh: null } }));
+  }
+}
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  vi.stubGlobal("__forgeLibrary", true);
+  vi.stubGlobal("Worker", FlatGround);
+  vi.stubGlobal("document", { hidden: false, baseURI: "https://forge.test/", createElement: () => ({ dataset: {}, getContext: () => new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true }) }) });
+  vi.stubGlobal("Image", class {});
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("localStorage", memory().store);
+  vi.stubGlobal("location", new URL("https://forge.test/"));
+  vi.stubGlobal("addEventListener", () => {});
+});
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+type Line = { on: Map<string, (...a: unknown[]) => void>; self: string };
+/** `old`: what the page of this one says that it reads, where that isn't all. */
+async function page(self: string, lines: Line[], old?: () => number[] | undefined) {
+  const rows = new Map<string, { act(v?: string): unknown }>(), said: string[] = [];
+  const kit = { scene: new T.Scene(), head: new T.Vector3(), editView: (fn: () => void) => fn(), sign: () => new T.Sprite(), sound() {}, note() {}, warn: (m: string) => said.push(m),
+    controls: { say: (m: string) => said.push(m), add: (...i: { id: string; act(): unknown }[]) => i.forEach((x) => rows.set(x.id, x)), signal() {}, means: () => ({ done() {} }) } } as unknown as WorldKit;
+  const f = new Forge(kit, normalize({ seed: 7, terrain: { heightMm: 0 } } as never));
+  await f.build();
+  await vi.waitFor(() => expect(f.root).toBeTruthy());
+  Object.defineProperty(f.view, "active", { value: true, configurable: true });
+  f.team = new Coop(kit, f);
+  const line: Line = { on: new Map(), self };
+  const join = async () => {
+    lines.push(line);
+    return { self: { pubkey: self }, get members() { return lines.filter((l) => l !== line).map((l) => ({ pubkey: l.self, name: l.self === me ? "Ada" : "Ben" })); },
+      on: (k: string, fn: never) => line.on.set(k, fn), sendPose() {}, block() {}, leave() {},
+      tellValue(word: string, to: string) {
+        const v = readValueWord(word)!, value = structuredClone(v.value) as { reads?: number[]; behind?: string[] }, says = old?.();
+        if (old && value && "reads" in value) { delete value.behind; if (says) value.reads = says; else delete value.reads; }
+        queueMicrotask(() => lines.find((l) => l.self === to)?.on.get("value")?.({ pubkey: self }, v.name, value));
+      } };
+  };
+  return { f, said, join, act: (id: string, v?: string) => rows.get(id)!.act(v),
+    put(model: Model, scale = 100, x = 0) { f.placeModel(model, 0, scale); f.begin(new T.Vector3(x, 4, 0), "mouse"); f.placing = undefined; },
+    kinds: () => (f.blockout.state.models ?? []).map((a) => a.hash) };
+}
+async function together(old?: () => number[] | undefined, hostIsOld = false) {
+  const lines: Line[] = [], a = await page(me, lines, hostIsOld ? old : undefined), b = await page(friend, lines, hostIsOld ? undefined : old), join = vi.spyOn(room, "join");
+  const beat = async (n = 3) => { for (let i = 0; i < n; i++) { vi.advanceTimersByTime(1500); for (let k = 0; k < 15; k++) await new Promise((r) => setTimeout(r, 1)); } };
+  join.mockImplementation(a.join as never); await a.act("team-host"); await beat(1);
+  const session = join.mock.calls[0]![0]!.name!.slice(6);
+  join.mockImplementation(b.join as never); await b.act("team-connect", "https://forge.test/#forge-invite=" + session + "." + me); await beat(1);
+  await a.act("team-allow-0"); await beat();
+  expect([a.f.team!.blocked, b.f.team!.blocked]).toEqual([false, false]);
+  a.said.length = b.said.length = 0;
+  return { a, b, beat };
+}
+
+it("places each of the ready pieces at both, whoever of the two puts it down", async () => {
+  const { a, b, beat } = await together(), hashes: string[] = [];
+  for (const [i, p] of pieces().entries()) {
+    const model = await p.load();
+    (i % 2 ? b : a).put(model, p.scale, i * 4);
+    hashes.push(assetId(model));
+    await beat(5);
+    expect([p.id, a.kinds(), b.kinds()]).toEqual([p.id, hashes, hashes]);
+  }
+  expect(a.f.root).toBe(b.f.root);
+});
+
+it("carries a model whose parts are painted, too", async () => {
+  const { a, b, beat } = await together(), model = blank();
+  model.parts[0]!.stamp = [bursts[0], 0, 500, 0, -1];
+  a.put(model); await beat(5);
+  expect(b.f.blockout.state.models?.[0]!.model).toEqual(model);
+  expect(a.f.root).toBe(b.f.root);
+});
+
+it.each(["host", "guest"])("takes a new kind of plant in hand at the first press, with the Library open all the while (%s)", async (who) => {
+  const { a, b, beat } = await together(), { f } = who === "host" ? a : b, plants: string[] = [];
+  const { treeTools } = await import("../src/tree-tools.js"), { catalog } = await import("../src/library-list.js"), { Library } = await import("../src/library-panel.js");
+  const change = async (edit: (s: typeof f.blockout.state) => void) => { const s = structuredClone(f.blockout.state); edit(s); await f.change(s); };
+  const tools = treeTools(f, () => {}, (() => {}) as never, change as never, (k) => plants.push(k), () => {}, () => {}, () => {})!;
+  const library = f.library = new Library(f, { controls: { add() {} } } as never, [], () => false, tools);
+  library.active = true;
+  const card = catalog(f.blockout.state, true).find((c) => c.plant?.family === "tree" && !c.plant.kind)!;
+  let done: boolean | undefined;
+  void tools.fromLibrary(card.plant!).then((v) => { done = v; });
+  for (let i = 0; i < 8 && done === undefined; i++) { library.frame(false); await beat(1); }
+  library.frame(false);
+  expect([done, plants.length, library.active]).toEqual([true, 1, true]);
+  await beat();
+  expect(Object.keys(a.f.blockout.state.paint!.garden!)).toEqual(plants);
+  expect(b.f.blockout.state.paint!.garden).toEqual(a.f.blockout.state.paint!.garden);
+});
+
+it("says who has to reload where a page doesn't know such a model yet, and places it once it does", async () => {
+  let reads: number[] | undefined = [47, 48, 49];
+  const { a, b, beat } = await together(() => reads), table = await pieces().find((p) => p.id === "table")!.load();
+  a.put(table, 230); await beat();
+  expect(a.said.at(-1)).toBe("Ben · bbbbbb needs to reload first. Your change is kept, and goes in after that.");
+  expect([a.kinds(), b.kinds()]).toEqual([[], []]);
+  // A lantern is known to every page.
+  a.put(await pieces().find((p) => p.id === "lantern")!.load(), 100, 5); await beat(5);
+  expect([a.kinds().length, b.kinds().length]).toEqual([1, 1]);
+  reads = SAYS; await beat(6);
+  expect(a.kinds()).toContain(assetId(table));
+  expect(b.kinds()).toEqual(a.kinds());
+});
+
+it("names the host where the older page is theirs", async () => {
+  const { b, beat } = await together(() => undefined, true);
+  b.put(await pieces()[0]!.load(), 230); await beat();
+  expect(b.said.at(-1)).toBe("Ada · aaaaaa needs to reload first. Your change is kept, and goes in after that.");
+  expect(b.kinds()).toEqual([]);
+});
