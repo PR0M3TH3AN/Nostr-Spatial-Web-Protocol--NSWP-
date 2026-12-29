@@ -12,6 +12,7 @@ import { site } from "../src/fx-data.js";
 import { seat } from "../src/agent-camp.js";
 import { memory } from "./device-memory.js";
 import { made } from "./workshop-page.js";
+import { buildPage } from "./build-page.js";
 
 class FlatGround {
   onmessage!: (event: { data: MeshAnswer }) => void;
@@ -103,6 +104,15 @@ it("answers a trial of an effect as it answers the effect", async () => {
   anyHeight.open = true;
   expect(await effect({ try: true })).toMatchObject({ ok: true, try: true });
   expect(t.state().effects ?? []).toHaveLength(0);
+});
+
+it("counts Y from the ground high up, and from the crate for paint that lies on one", async () => {
+  const list = [{ ...site("Crate"), x: 0, y: 200500, z: 0 }, { ...site("Paint"), x: 0, y: 400, z: 0, support: 1 }, { ...site("Emitter"), x: 0, y: 201000, z: 0 }];
+  const { f, row } = await buildPage(mountain(200, { effects: list }));
+  f.blockout.soil = () => 200000;
+  const range = (at: number) => { f.fx.selected = at; const { slider } = row("fg-fx-pos-y"), low = f.fx.current.y - slider!.value(); return [low, low + (slider!.max as () => number)()]; };
+  expect(range(1)).toEqual([-8000, 24000]);
+  expect(range(2)).toEqual([192000, 224000]);
 });
 
 it.each([200, -60])("lets people arrive on a floor that stands on ground at %i m", async (ground) => {
