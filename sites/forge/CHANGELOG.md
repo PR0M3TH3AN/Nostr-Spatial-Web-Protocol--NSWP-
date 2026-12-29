@@ -8,6 +8,9 @@
 - **Rocks at a waterfall stand on the ground.** Where a river you draw falls into the sea, a lake or another river, no boulder hangs in front of the cliff any more. Rivers you already have keep their rocks where they are.
 - **Editing under water, you still walk on the bed.** The first time you stand in deep water while you edit, one line says so, and that **Explore** is for swimming. On a phone, the button slides into view.
 - **Building together, nothing is lost to an older page.** Water high up needs the newest Forge on every page. If somebody's page is older, the Forge says that everyone needs to reload first. What you drew waits, and goes in once they have reloaded or left. **Undo** takes it back. If you close the page first, it waits on this device and goes in when you open that world again.
+- **Get around without a mouse.** Three buttons stand in the corner of the view: move, zoom and turn. Hold one and drag, and the view follows until you let go. Click one, and every drag in the view does it, until you click it again, press Escape or choose a tool. They are in the Studio too.
+  - Two fingers sliding on a touchpad turn the view, and with Space held they move it. Spreading them still zooms, and beside the map it no longer enlarges the whole page. World Settings has a row to let them zoom instead.
+  - A mouse works as it did.
 - **Ponds and rivers no longer build a dam in the sea.** A pond you brush out over the sea or into a lake takes that water's level instead of keeping the height of the place where you started. A river that stops just short of lower water runs on into it, and comes down as a fall where you open its mouth with a pond. **Mend rivers and lakes** does the same for a river that already ends that way.
 - **A pond up on a mountain no longer digs a deep pit.** Water can lie up to 24 meters high for now. Above that, the Forge says so and leaves the ground alone.
 - **Swimming is on by default.** In deep water you float with your head above it and walk out again over the shore. Everywhere else you walk, jump and climb stairs as before. The first time you swim, one line says how to go up and down. If you turned swimming off in Settings, it stays off, and Woodland Dive is still walked on the bed.
@@ -31,6 +34,7 @@
   - A test's page whose map doesn't load still has both ways out.
   - It stands where Quest tour stood. Links to the tour's places work as before.
   - New among them, under **Rooms and models**: **Cabin with cut walls**, with a niche, a window bench and shelves drawn on the walls and pulled into shape.
+- **What is in the works has doors of its own.** In Dev Worlds, the hall **In the works** now leads to 21 things that aren't released yet, each by its own door: landscapes and weather, rooms and models, tools and a first game rule. They stand on the Forge's preview site. **Back to Dev Worlds** there brings you back beside the door you took. They replace the one door **Next for the Forge**.
 - **The tests have one place.** My Worlds has no list of performance tests any more. The ones still of use are doors in Dev Worlds, under **Games and tests**, with **Share test results** and any result that couldn't go yet at the foot. With `?tests=all` in the address every test still stands in My Worlds.
   - **View** shows no test and no test sample outside a test map's own page. **Performance monitor** is there, once: the second switch in World Settings is gone, and so is **Baked ground (test)**.
   - The sign tool no longer makes a Quest test button. Signs that are one keep working.
@@ -53,10 +57,12 @@
 - **A test's result goes by itself, without a question.** No test asks which Quest you have any more. Where BitBrowser doesn't say, the result names a Quest 3S and says that this was assumed. **Headset · Quest 3S**, beside the tests, corrects it.
   - Tests send their results from the Forge inside BitPortal, too.
   - A result that couldn't go is tried once more when you next come to the Forge, and the line beside it says the real reason. One from a visit that isn't counted, or from a browser that asks not to be tracked, goes only if you press **Send**. So does one that an older Forge kept.
+- **Ground that rises under a low floor or roof waits for you.** A stroke, Undo or Redo that would push your head into what is above you waits and says why. Step aside and it lands. Undo lets the last waiting stroke go, and Redo brings it back. What waits is kept on your device, and the rest of the world can be saved meanwhile. Nobody is put inside a floor or onto the roof any more.
 - **A path as long as you like.** The Path tool no longer stops after a few bends or some 90 meters. Draw 500 meters in one go: it stays one path, which you choose, color, widen, move and delete as a whole, with one Undo.
   - A bend too tight for the width gets rounder instead of being refused.
   - Where a path can't go on, for instance over a hole in the ground, what you drew stays and one line says why.
   - Start at the end of a path and it goes on from there, without a step or a gap, and looks like the one before it. It joins the end you let go at, too, if both run the same way.
+- **A step that is built under you leaves you room.** When an agent builds a floor that lifts you while something hangs low over your head, it now asks you to step back first and waits.
 - **A material for this piece only.** Gray, Orange, Boards, Stone, Panels and a color of its own change the chosen wall, room, floor or path and nothing else. The shared material has its own button below, and it says how much it changes: **Change all 6 orange pieces**. The same on the wrist, and a building agent is told, too.
 - **No grid lines on a real material.** Once gray or orange has a pattern, a picture or paint of its own, the measured lines are gone from it, while building and while walking. What is still plain keeps them.
 - **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.

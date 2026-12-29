@@ -146,3 +146,11 @@ it("keeps what waits when the page is closed, and puts it in once that world is 
   expect([again.world().edits.length, again.team.waits, device.size]).toEqual([2, false, 0]);
   again.close(); const third = await editor(me, left); await third.beat(); expect(third.world().studio!.marks).toBeUndefined();
 });
+
+it("on foot with no room for its bank: it stays kept, and goes in once they stand elsewhere", async () => {
+  const e = await editor(); await e.beat(); e.f.view.active = false;
+  device.set("forge-coop-waits", JSON.stringify({ root: e.f.root, edits: [add(e.world(), pond(0, 60000))] }));
+  const change = e.f.change; e.f.change = async () => {};
+  await e.beat(3); expect([e.world().studio!.marks, e.team.waits]).toEqual([undefined, true]);
+  e.f.change = change; await e.beat(); expect([e.world().studio!.marks!.length, e.team.waits]).toEqual([1, false]);
+});

@@ -90,6 +90,8 @@ export class Coop {
   private kept: { edit: Edit; was?: Studio }[] = [];
   /** The world as it was when co-op ended: what still waits goes into that one only. */
   private left: string | null = null;
+  /** One of those goes in just now. */
+  private landing = false;
   private status = "Open the same revision and enter Overview.";
 
   constructor(
@@ -420,11 +422,16 @@ export class Coop {
     this.left = this.f.root;
     if (land) void this.land();
   }
+  /** Their own drawing went on, as with a stroke that waited until they stepped aside: what is kept belongs to that one now. */
+  goesOn(from: string | null, to: string) {
+    // Not for what goes in itself: a page closed at that moment would put it in a second time.
+    if (from === this.left && !this.landing) this.left = to;
+  }
   private remember() {
     if (!this.kept.length) return;
     // As they would go in now: the world this is for is told by its root.
     const now = this.f.recipe().studio, edits = this.kept.map((k) => rebase(k.edit, k.was, now)).filter((e) => e);
-    try { localStorage.setItem(WAITS, JSON.stringify({ root: this.live ? this.f.root : this.left, edits })); } catch { /* Nothing more can be done as a page closes. */ }
+    try { localStorage.setItem(WAITS, JSON.stringify({ root: this.f.root === this.left && this.f.asideRoot || (this.live ? this.f.root : this.left), edits })); } catch { /* Nothing more can be done as a page closes. */ }
   }
   private forget() { try { localStorage.removeItem(WAITS); } catch { /* There is nothing to forget. */ } }
   /** What waited when this page was closed, once its world is open again. */
@@ -480,19 +487,23 @@ export class Coop {
   private async land() {
     const next = this.kept[0];
     if (!next || this.live || this.working || !this.f.ready || this.f.playing || !this.f.view.active && !("patch" in next.edit)) return;
-    this.working = true;
+    this.working = this.landing = true;
     try {
       const now = this.f.recipe(), edit = this.f.root === this.left ? rebase(next.edit, next.was, now.studio) : undefined;
       if (!edit) throw Error("What you drew last couldn't go in. Draw it again.");
       const result = applyEdit(now, edit);
-      if ("patch" in edit) await this.f.change(result.studio!);
+      if ("patch" in edit) {
+        await this.f.change(result.studio!);
+        // On foot, under a floor that its bank would lift them into: it goes in once they stand elsewhere.
+        if (this.f.recipe() === now && !this.f.view.active) return;
+      }
       else if (!(await this.f.accept(result, () => !this.live))) return;
       this.kept.shift();
       this.left = this.f.root;
     } catch (e) {
       this.kept.shift();
       this.show((e as Error).message);
-    } finally { this.working = false; }
+    } finally { this.working = this.landing = false; }
   }
   private send() {
     const s = this.live;

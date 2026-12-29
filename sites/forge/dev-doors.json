@@ -57,7 +57,27 @@
     { "id": "immersive-web-vr", "hall": "tests", "url": "https://immersive-web.github.io/webxr-samples/immersive-vr-session.html", "name": "Immersive Web sample: VR session", "line": "Another maker's page: the plainest way into VR. It leaves our worlds" },
     { "id": "roller-coaster", "hall": "tests", "url": "https://threejs.org/examples/webxr_vr_rollercoaster.html", "name": "three.js: roller coaster", "line": "Another maker's page: a fast ride that moves you. It leaves our worlds" },
 
-    { "id": "preview-site", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/", "name": "Next for the Forge", "line": "New rooms, models and ground materials to try early" },
+    { "id": "next-valley", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-valley", "name": "Valley and foothills", "line": "A road through fields and farmland, with wooded hills behind" },
+    { "id": "next-field", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-field", "name": "Plowed field", "line": "Bare red earth at the edge of the woods" },
+    { "id": "next-winter-woods", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-winter-woods", "name": "Winter woods in sunlight", "line": "Low sun on the bark and through bare branches" },
+    { "id": "next-water", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-water", "name": "Pond, river and bridge", "line": "Still and running water with the far bank in it, and ripples as you wade" },
+    { "id": "next-bay", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-bay", "name": "Lake and sea at Palm Bay", "line": "A lake on one side, waves on the other, and the bank between them" },
+    { "id": "next-streams", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-streams", "name": "Two mountain streams", "line": "A creek in its valley and a stream that comes down in steps" },
+    { "id": "next-rock", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-rock", "name": "Roadside rock cut", "line": "Tilted layers of rock where a road was cut through" },
+    { "id": "next-ravine", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-ravine", "name": "Far scenery behind the Ravine", "line": "Cliffs that go on beyond the edge of the map" },
+    { "id": "next-clouds", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-clouds", "name": "Soft clouds and sun rays", "line": "Clouds over a waterfall, with their shade on the ground" },
+    { "id": "next-stars", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-stars", "name": "Sharp stars", "line": "A clear night sky over the pump house" },
+    { "id": "next-rain", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-rain", "name": "Rain on roofs and windows", "line": "Water runs off two roofs and down a window pane" },
+    { "id": "next-rain-light", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-rain-light", "name": "Rain in the light", "line": "Drops that shine as they fall past the lamps" },
+    { "id": "next-overpass", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-overpass", "name": "Concrete overpass", "line": "Old concrete with stains and cracks, to walk under" },
+    { "id": "next-cracks", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-cracks", "name": "Cracks, potholes and moss", "line": "A worn road, a wall and a slab, to look at from close by" },
+    { "id": "next-truck", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-truck", "name": "Field truck, near and far", "line": "One truck three times, to see what distance leaves of it" },
+    { "id": "next-cast", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-cast", "name": "The cast at every distance", "line": "People and creatures in rows, from close by to far off" },
+    { "id": "next-lamps", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-lamps", "name": "Lamps", "line": "Nine lamps in and around one room, and the sun through its window" },
+    { "id": "next-fire", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-fire", "name": "Fire, smoke and sparks", "line": "A campfire, a fountain and fireflies" },
+    { "id": "next-build", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-build", "name": "Build mode", "line": "Rooms, openings and materials of a cabin in one place, to change yourself" },
+    { "id": "next-particles", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-particles", "name": "Particle panel", "line": "Change a fire, or make an effect of your own" },
+    { "id": "next-rule", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-rule", "name": "First game rule", "line": "Step into a ring to open the gate, then collect the stars" },
     { "id": "pump-together", "hall": "works", "path": "/?example=pump-dusk", "picture": "pump-dusk", "name": "Pump House for two", "line": "Open the gate and start the pump with a teammate" }
   ]
 }

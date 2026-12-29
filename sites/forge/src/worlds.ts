@@ -101,6 +101,8 @@ import { inOrder } from "./stream-edits.js";
 import { Outbox } from "./stream-outbox.js";
 import { dayEnds, PACE } from "./stream-pace.js";
 import { Saver, type Here } from "./stream-saver.js";
+import { landsAs } from "./stream-state.js";
+import { STEP_BACK } from "./landing.js";
 import { Writer } from "./stream-writer.js";
 import type { EditRecord } from "./workshop-records.js";
 import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
@@ -681,7 +683,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!streamed.open || !who || (active && !goes)) return beside;
     const world = active?.world ?? "";
     if (!beside) return void saver.changed(world);
-    return { entries: beside.entries, kept() { beside.kept(); saver.changed(world); } };
+    // What only came from the account isn't sent back there.
+    return { entries: beside.entries, kept() { beside.kept(); if (beside.own !== false || !landing) saver.changed(world); } };
   };
   async function refresh() {
     const owner = who;
@@ -973,10 +976,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (how === "torn") c.add();
     }, 4000);
   }
+  /** Nothing is being made, but for strokes that wait until somebody steps aside: what is there is saved without them. */
+  const calm = () => f.ready || !!f.waitsAside;
   /** Pressed while the list is read, or a stroke is still made: it goes ahead right after, instead of not at all. */
   async function soon(act: () => unknown) {
     const owner = who, world = active?.world, until = Date.now() + 15_000;
-    if (await whenFree(() => !busy && f.ready, () => owner === who && active?.world === world && Date.now() < until, () => false, 200)) return act();
+    if (await whenFree(() => !busy && calm(), () => owner === who && active?.world === world && Date.now() < until, () => false, 200)) return act();
     c.say("Please wait for My Worlds.");
   }
   /** Worlds changed on two devices: what this browser remembers of them (both.ts). */
@@ -2125,7 +2130,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** The edits since the version, into their place in the account. */
   async function sendRecord(world: string) {
     const owner = who!, on = writer.on(owner, world);
-    if (busy || sending || waiting || !f.ready || !on || active?.world !== world) return;
+    if (busy || sending || waiting || !calm() || !on || active?.world !== world) return;
     const sent: { is?: Awaited<ReturnType<Cloud["keepEdits"]>> } = {}, work = alone(owner, async () => {
       const at = await versionHere(world);
       if (!at?.doc.made || await stampOf(at.doc.recipe, at.doc.made) !== on) return;
@@ -2167,13 +2172,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // What this device couldn't keep is on screen alone: nothing opens over that.
     if (f.unwritten || writer.unkept.length || !lasting) return;
     const at = await versionHere(world);
-    if (!at || !lasting || f.unfinished) return;
+    if (!at || !lasting || (f.unfinished && !f.waitsAside)) return;
     const recipe = f.recipe();
     await lookAfter(at.row, at.doc, { recipe, made: lasting.names.table(recipe) });
   }
   /** What is on screen becomes a version on this device, as with a press on Save, and goes on its way. No message, no window, and no menu that closes. */
   async function makeVersion(world: string): Promise<boolean> {
-    const owner = who!, ready = () => !busy && !sending && !waiting && f.ready && !f.hydrating && !f.unfinished && !f.placing && !f.team?.blocked;
+    const owner = who!, ready = () => !busy && !sending && !waiting && calm() && !f.hydrating && (!f.unfinished || !!f.waitsAside) && !f.placing && !f.team?.blocked;
     if (!ready() || (active?.world ?? "") !== world) return false;
     let done!: () => void;
     versioning = new Promise<void>((yes) => (done = yes));
@@ -3137,6 +3142,48 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return { ...got, info: got.shut ? row : await takeIn(filed, row) };
   }
   /** Whether the account has edits from another device, and first the table that may be `lack`ing here. The world is open already, and nobody waits for the answer. */
+  /** Others' work is just going into the open world. */
+  let landing = false;
+  /**
+   * What `got` has more than the open world goes into it as it stands, also under somebody who walks there. Only where both are
+   * the same version with changes after it, and those changed no ground. No: it takes opening the world again.
+   */
+  /** Which look waits for them to stand elsewhere: the latest, which has all that the ones before it had. */
+  let asideTurn = 0;
+  /** `"aside"`: it goes in once they stand elsewhere. */
+  async function landHere(row: Entry, got: Opened, still: () => boolean, pressed = false): Promise<boolean | "aside"> {
+    const owner = who, names = lasting?.world === row.world ? lasting.names : undefined, { made, edits, kept } = got;
+    if (!names || !made || !edits || !kept) return false;
+    const on = await stampOf(kept.recipe, kept.made), here = new Set((await deviceEdits(owner, row.world).catch(() => [])).map((e) => e.n));
+    const same = () => still() && lasting?.names === names && writer.on(owner, row.world) === on;
+    if (!same() || !(await whenFree(() => f.ready && !busy && !sending && !f.hydrating, same, () => false))) return false;
+    const next = landsAs(f.recipe(), got.recipe);
+    if (!next) return false;
+    landing = true;
+    let told = false, stands = false, aside = false;
+    try {
+      const said = await f.takeIn(next, () => {
+        const shown = f.recipe(), steps = same() && !busy && !sending ? names.take(shown, got.recipe, made, edits) : undefined;
+        if (!steps) return;
+        told = true;
+        writer.arrived(edits, here);
+        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all) };
+      }, pressed);
+      stands = said === undefined;
+      aside = said === STEP_BACK;
+    } catch (e) {
+      console.warn("Forge: what another device placed couldn't land here.", e);
+    } finally { landing = false; }
+    if (!stands) {
+      // It counts as there and isn't on screen: no edit may be told from that. The world opens again with all of it instead.
+      if (told) writer.rest();
+      return aside && !told && !f.mayStand(next) ? "aside" : false;
+    }
+    if (arrived?.world === row.world) arrived = undefined;
+    joins.delete(row.world);
+    c.add();
+    return true;
+  }
   async function lookAfter(row: Entry, base: Base, shown: Base, lacks?: string) {
     const owner = who!, root = f.root, still = () => owner === who && active?.world === row.world;
     if (row.event && (lacks === UNREAD || lacks === UNREACHED)) {
@@ -3177,6 +3224,24 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const theirs = { ...numbersIn(base.made), ...(await slot.catch(() => undefined))?.upTo };
       if (!covers(theirs, numbersIn(shown.made))) joins.set(row.world, shown.recipe);
     }
+    let landed = streamed.open && !filed && !got.shut && await landHere(row, got, still);
+    // Ground that would change under their feet. It goes in by itself once they stand elsewhere, or at their press.
+    const turn = landed === false ? asideTurn : ++asideTurn, mine = () => still() && turn === asideTurn;
+    while (landed === "aside" && mine() && f.root === root) {
+      const next = landsAs(f.recipe(), got.recipe), offered = () => !!arrived?.show;
+      if (!next) break;
+      const clear = () => f.ready && !busy && !f.hydrating && f.mayStand(next, offered());
+      // Held for a moment only: not worth a line.
+      const until = Date.now() + 2000;
+      if (!await whenFree(clear, () => mine() && f.root === root && Date.now() < until, () => false)) {
+        if (!mine() || f.root !== root) break;
+        if (f.inXR) arrived = { ...(arrived?.world === row.world ? arrived : { world: row.world }), root };
+        if (!await whenFree(clear, () => mine() && f.root === root, () => { const first = !!arrived && !arrived.told; if (first) arrived!.told = true, say(NEWER_HERE + ". They come in once you stand somewhere else, or when you press Show them now."); return first; })) break;
+      }
+      landed = await landHere(row, got, still, offered());
+    }
+    if (landed === true || !mine()) return;
+    if (!still()) return;
     const inHand = () => f.playing || !!f.placing || f.unfinished || !!f.team?.active || !!f.team?.blocked || f.pen.unsaved;
     // Nobody in a headset has the world opened anew under them: there it waits for their press, or until they are out.
     if (streamed.open && !got.shut && f.inXR) arrived = { ...(arrived?.world === row.world ? arrived : { world: row.world }), root };
@@ -3986,7 +4051,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   pages([["shadows", "stress640", "shadows", "Sun shadows · BitBrowser only"]]);
   add({ id: "fg-test-costs-first", kind: "line", label: "Before What costs what: Close BitBrowser completely and open it again. Then headset on, controllers in hand. It takes about 8 minutes, visits four places by itself, and the picture looks wrong on purpose. At the end the result goes to BitPulse, if sharing is on.", hidden: others, act() {} });
   pages([["costs", "stress640", "costs", "What costs what · BitBrowser only"]]);
-  add({ id: "fg-test-rooms", icon: "look", label: "New rooms to try · House, bunker and models", hidden: others, act: () => void leaveFor(newRooms, "Opening the new rooms…", "opening the new rooms") });
+  add({ id: "fg-test-rooms", icon: "look", label: "In the works · Valley and foothills first", hidden: others, act: () => void leaveFor(newRooms, "Opening the valley…", "opening the valley") });
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn and a crowded map", hidden: () => others() || !f.sculptTest, act: () => f.sculptTest?.() });
   add({ id: "fg-test-house", icon: "raise", label: "Watch a house go up · Bellwater", hidden: () => others() || !f.houseTest, act: () => f.houseTest?.() });
   add({
