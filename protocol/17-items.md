@@ -530,6 +530,8 @@ among the words of its `sends`, all four or none.
   speed falls by `slows` × speed^1.5. That is near what is measured
   between 900 and 300 m/s, and it has an answer in one step, so every
   device gets the same place at the same moment however often it draws.
+  It is for a shot sent near level, as nearly all are: one sent steeply up
+  or down is up to 2 m from its true place at the end of its way.
 - **`lift`** is how far above its sight's line it is sent (radians, -0.05
   to 0.05), so that it meets that line again some way off.
 - **`spread`** is as above, up to 0.1.
