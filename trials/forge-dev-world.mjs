@@ -260,6 +260,16 @@ try {
     await ev(() => window.__nswpTest.controls.signal("show:my-worlds"));
     await wait(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").items.some((i) => i.id === "fg-dev"));
     await page.waitForTimeout(1200);
+    if (headset || phone) return;
+    // On a screen My Worlds shows in two places: the menu, where "Dev world" is in sight without scrolling, and the
+    // Forge's own panel, by "Worlds" in its toolbar.
+    const box = await page.locator("nswp-hud").getByText("Dev world", { exact: true }).first().boundingBox();
+    await shot("my-worlds-menu");
+    assert.ok(box && box.y > 0 && box.y + box.height < 800, "Dev world is in sight in the menu: " + JSON.stringify(box));
+    await page.keyboard.press("Escape");
+    await page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click();
+    await page.getByLabel("Forge worlds", { exact: true }).locator('[data-id="fg-dev"]').waitFor();
+    await page.waitForTimeout(600);
   };
 
   if (does("menu")) {

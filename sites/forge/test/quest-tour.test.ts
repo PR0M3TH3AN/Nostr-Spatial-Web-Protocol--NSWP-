@@ -65,6 +65,9 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   const plain = await open(flat, true);
   expect(await plain.until(() => plain.label("fg-dev"))).toBe(true);
   expect(plain.label("fg-dev")).toBe("Dev world");
+  // Never under a long list of worlds.
+  const order = plain.order(), at = order.indexOf("fg-dev");
+  for (const id of ["fg-count", "fg-tile-0", "fg-flat", "fg-prev"]) expect(order.indexOf(id), id).toBeGreaterThan(at);
   for (const id of ["fg-tour", "dev-door-orchard", "fg-dev-halls", "dev-test-share", "fg-tests", "fg-test-share", "fg-test-palmbay640", "fg-test-rooms"]) expect(plain.label(id), id).toBe("");
   await plain.press("fg-dev");
   expect([plain.label("fg-dev"), plain.label("fg-dev-halls"), plain.label("dev-test-share")]).toEqual(["", "Walk through the halls", "Share test results"]);

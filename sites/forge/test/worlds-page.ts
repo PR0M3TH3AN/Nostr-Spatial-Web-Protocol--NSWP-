@@ -86,6 +86,8 @@ export async function open(start: Recipe, guest = false, offer = false, search =
   const page = {
     /** Every line and button the panel shows now. */
     all: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.()).map((a) => label(a.id)).filter(Boolean),
+    /** Every row of My Worlds in its order, shown now or not. */
+    order: () => actions.filter((a) => a.section === "my-worlds").map((a) => String(a.id)),
     /** The guest signs in with BitLogin while the page stays open. */
     signIn() { signer.guest = false; for (const f of heardOf) f(); },
     said, warned, f, kit, label, online: () => heard.online!(), /** The page is hidden, or closed. */ leaves: () => heard.pagehide!(), root: () => state.root,
