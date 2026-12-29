@@ -1,5 +1,5 @@
 import {buildEnabled,buildMode} from "./build-mode.js";
-import {track} from "./build-tools.js";
+import {noMaterialYet,track} from "./build-tools.js";
 import {kinds,names,perRoom,stair,type Piece,type Placement} from "./voxel/placed.js";
 import {outlinePicture} from "./shape-guide.js";
 import { roomFittings } from "./new-kinds.js";
@@ -34,11 +34,13 @@ export type SkinTools = {
   change: (edit: (s: Studio) => void) => Promise<void>;
   environment: Pick<ReturnType<typeof appearance>, "slider" | "openMaterial">;
   wall: () => Host;
+  /** The wall that was chosen, where one was. */
+  named?: () => Host | undefined;
   hidden: () => boolean;
   refresh: () => void;
 };
 
-export function skinTools(f: Forge, { add, change, environment, wall, hidden: noRoom, refresh }: SkinTools) {
+export function skinTools(f: Forge, { add, change, environment, wall, named: namedWall, hidden: noRoom, refresh }: SkinTools) {
   const b = f.blockout;
   const room = () => b.selectedBlock ?? nobody;
   let current: Block | undefined, walls: Host[] = [];
@@ -62,8 +64,12 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     }
     if(buildEnabled)choice=b.chosenFace??pointed();
     if (choice && (isFlat(choice.on) ? choice.on === "floor" || room().roof : perimeter().includes(choice.on))) return choice;
+    const on = namedWall?.();
+    return on === undefined ? undefined : { on, side: "in" };
   }
   const target = (): Target => explicitTarget() ?? { on: wall(), side: "in" };
+  // The entrance's wall stands in where no face is chosen, but in Build it gets nothing that was meant for something else.
+  const unmeant = () => !buildEnabled ? undefined : b.penFace?.selected ? noMaterialYet : explicitTarget() ? undefined : "Press the wall, floor or ceiling you want first.";
   function choose(next: Target) {
     b.penFace.cancel();
     b.fitOpening=undefined;
@@ -86,26 +92,29 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     }
   };
   const shown = () => mine() ?? ownSkin(room(), target().on, sidesOf(target())[0]);
-  const plain = () => hidden() || !mine();
-  const apply = (edit: FinishChange) => change(s => finishFace(s, b.pick!.index, target(), edit));
+  const plain = () => hidden() || !!unmeant() || !mine();
+  const apply = async (edit: FinishChange) => {
+    const why = unmeant();
+    return why ? f.refuse(why) : change(s => finishFace(s, b.pick!.index, target(), edit));
+  };
 
   for (let i = 0; i < MAX_KNOTS; i++) {
     const host = () => perimeter()[i];
     add({
       id: "fg-skin-face-" + i, hidden: () => closed() || host() === undefined || !!room().gone?.includes(host()),
       label: () => wallName(room(), host()),
-      on: () => target().on === host(),
+      on: () => !unmeant() && target().on === host(),
       act: () => choose({ on: host(), side: target().side ?? "in" }),
     });
   }
   for (const on of ["floor", "ceiling"] as const) add({
     id: "fg-skin-face-" + on, label: on === "floor" ? "Floor" : "Ceiling",
     hidden: () => closed() || (on === "ceiling" && !room().roof),
-    on: () => target().on === on, act: () => choose({ on }),
+    on: () => !unmeant() && target().on === on, act: () => choose({ on }),
   });
   for (const side of ["in", "out", "both"] as const) add({
     id: "fg-skin-side-" + side, label: { in: "Inside", out: "Outside", both: "Both sides" }[side],
-    hidden: () => hidden() || isFlat(target().on), on: () => target().side === side,
+    hidden: () => hidden() || !!unmeant() || isFlat(target().on), on: () => target().side === side,
     act: () => choose({ on: target().on, side }),
   });
   const noCut=()=>!faceCuts.open||noRoom()||!!room().sketch||!!room().loft;
@@ -197,12 +206,12 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     const draw = sample();
     add({ id:"fg-skin-look-"+label.toLowerCase().replace(" ","-"), label, hidden, kind:"tile",
       picture:()=>draw(look.tint, palette().finishes?.[look.finish]??{},palette().tile,false,false,look.pattern),
-      on:()=>{const k=shown();return !k.pattern && k.tint===look.tint && k.finish===look.finish && (k.cladding??"plain")===look.pattern && k.scale===look.scale;},
-      act:()=>{if(buildEnabled&&b.building){const s=buildMode(f);track(s.looks,label);s.revision++;}return apply(look);} });
+      on:()=>{const k=shown();return !unmeant() && !k.pattern && k.tint===look.tint && k.finish===look.finish && (k.cladding??"plain")===look.pattern && k.scale===look.scale;},
+      act:()=>{if(buildEnabled&&b.building&&!unmeant()){const s=buildMode(f);track(s.looks,label);s.revision++;}return apply(look);} });
   }
   for (const [label,tint] of Object.entries(colors)) {
     add({id:"fg-skin-color-"+label,label,kind:"swatch",color:"#"+tint.toString(16).padStart(6,"0"),hidden,
-      on:()=>shown().tint===tint,act:()=>apply({tint})});
+      on:()=>!unmeant()&&shown().tint===tint,act:()=>apply({tint})});
   }
   let more=false;
   add({id:"fg-skin-more",label:()=>more?"Less":"More",hidden,on:()=>more,act:()=>{more=!more;refresh();}});
@@ -214,7 +223,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
         const p = palette(), k = shown();
         return draw(k.tint ?? baseColor(p, k.finish), p.finishes?.[k.finish] ?? {}, p.tile, false, false, pattern);
       },
-      on: () => !shown().pattern && (shown().cladding ?? "plain") === pattern, act: () => apply({ pattern }),
+      on: () => !unmeant() && !shown().pattern && (shown().cladding ?? "plain") === pattern, act: () => apply({ pattern }),
     });
   }
   for (const finish of Object.keys(surfaces) as WallSlot[]) {
@@ -225,7 +234,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
         const p = palette();
         return draw(baseColor(p, finish), p.finishes?.[finish] ?? {}, p.tile, false, false, shown().cladding ?? "plain");
       },
-      on: () => !shown().pattern && shown().finish === finish && shown().tint === undefined,
+      on: () => !unmeant() && !shown().pattern && shown().finish === finish && shown().tint === undefined,
       act: () => apply({ finish }),
     });
   }
@@ -286,5 +295,5 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     act: () => change(s => sizeEntrance(s, b.pick!.index, { doorWidth: standardDoor.width, doorHeight: standardDoor.height })),
   });
   // The Library must never paint the inspector's default wall.
-  return () => !closed() && !!explicitTarget();
+  return () => !closed() && !!explicitTarget() && !unmeant();
 }

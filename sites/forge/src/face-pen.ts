@@ -1,4 +1,5 @@
 import { DoubleSide, Mesh, MeshBasicMaterial, ShapeUtils, Vector2, BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, Plane, Vector3, type Ray } from "three";
+import { buildEnabled } from "./build-mode.js";
 import { faceCuts } from "./new-kinds.js";
 import { limits, flatFace, readCuts, type FaceCut, type CutFace } from "./voxel/face-cuts.js";
 import { toPlan } from "./voxel/frame.js";
@@ -268,10 +269,16 @@ export class FacePen {
   }
   release(s:Studio){
     const f=this.face;
-    if(this.outside||!f||s.blocks[f.index]!==f.b||this.points.length<4){this.cancel();return s;}
-    if(this.drag==="draw"){
+    const {mode}=this,drawn=this.drag==="draw";
+    // In Build the drawing tool stays in hand, or the next drag would move the room.
+    const again=()=>{this.cancel();if(buildEnabled&&drawn&&mode&&mode!=="Pull")this.arm(mode);return this.mode;};
+    if(this.outside||!f||s.blocks[f.index]!==f.b||this.points.length<4||buildEnabled&&drawn&&new Set(this.points.map(String)).size<4){
+      if(again())throw Error("Nothing was drawn. Drag out a shape inside one face.");
+      return s;
+    }
+    if(drawn){
       try{readCuts({...f.b,cuts:[{on:f.on,points:this.points,depth:-1}]});}
-      catch(e){this.cancel();throw e;}
+      catch(e){again();throw e;}
       this.drag=undefined;
       return s;
     }

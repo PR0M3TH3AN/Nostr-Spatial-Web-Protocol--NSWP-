@@ -7,6 +7,8 @@ import { offered } from "./decal-data.js";
 import { canClip,corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
 
+/** What was pulled out of a wall has the color of its room, and none of its own yet. */
+export const noMaterialYet="This piece can't take a material yet.";
 export const rack=[
   ["Tools",["Select","Pan","Library"]],
   ["Shape",["Room","Wall","Floor","Draw & pull"]],
@@ -91,6 +93,7 @@ export function reuse(f:Forge,tab:Tab,label:string,native:(name:ArmTool)=>void,i
     track(buildMode(f).stamps,label);buildMode(f).update();return;
   }
   if(f.blockout.selectedBlock?.type!=="room")return f.refuse("Select a room face first.");
+  if(f.blockout.penFace?.selected)return f.refuse(noMaterialYet);
   useTool(f,"Material",native);
   invoke("fg-skin-look-"+label.toLowerCase().replace(" ","-"));
 }
