@@ -276,6 +276,8 @@ export class Forge {
     if(this.gizmo||grips)this.handles.grip=grips;
     if(this.landforms?.rocks.active)return this.landforms.rocks.handles(this.playing||this.switching||
       !!this.pending||!!this.team?.active||!!this.stream||(!this.inXR&&!!this.kit.editorCovered?.()));
+    if(this.cast?.active)return this.cast.handles(this.playing||this.switching||!!this.pending||
+      !!this.team?.active||!!this.stream||this.view.landing||(!this.inXR&&!!this.kit.editorCovered?.()));
     if(!this.handles.source&&!this.bench?.active&&(this.playing||!b.tool||
       (b.tool==="land"&&!b.rockMode&&b.layer!=="road")))return;
     this.handles.sync(this,this.playing||this.switching||!this.built||!!this.opening||!!this.pending||
@@ -2113,6 +2115,7 @@ export class Forge {
     }
     if (this.blockout.tool) {
       if (!this.ready) return false;
+      if(this.blockout.tool==="select"&&this.cast?.taken(at)){this.building=hand;return true;}
       if(this.treePen?.enabled()){this.treePen.begin(at);this.building=hand;return true;}
       if(this.covers?.begin(at)){this.building=hand;return true;}
       if(this.blockout.tool==="effect"){
@@ -4596,9 +4599,11 @@ export class Forge {
       }
       if(!this.view.landing && this.blockout.tool==="effect" && !this.fx.testing && this.fx.current.kind==="Paint")
         return this.fx.paintHit.aim(this.fx.list,this.fx.fixtures,o,d,this.blockout.aim(o,d,p,false),this.objects);
-      return this.blockout.tool || this.view.landing
+      const at = this.blockout.tool || this.view.landing
         ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool === "spawn" || this.blockout.tool === "zone")
         : p;
+      if(this.blockout.tool==="select"&&!this.view.landing&&this.building===null)this.cast?.seek(o,d,at);
+      return at;
     };
     const volume=this.blockout.floorVolume;
     if(volume&&new THREE.Ray(o,d).intersectsBox(volume))return aim(null);

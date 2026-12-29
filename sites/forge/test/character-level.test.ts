@@ -14,6 +14,7 @@ import { studio,type Block } from "../src/voxel/studio.js";
 import { stairPlan } from "../src/voxel/storeys.js";
 import { checked,fileOf,fromFile } from "../src/library.js";
 import { made } from "./workshop-page.js";
+import type { Subject } from "../src/transform-handles.js";
 import type { Forge } from "../src/forge.js";
 
 vi.hoisted(()=>vi.stubGlobal("__forgeCast",true));
@@ -174,7 +175,9 @@ it("uses the same actions from a hand, a pointer or the Workshop, with one save 
   await loader();
   const t=made(ground()),f=scene([]);
   f.recipe=t.page.recipe;
-  Object.assign(f,{setMode:()=>{},gameSession:1,workshopPage:()=>t.page});
+  let grips:Subject|undefined;
+  Object.assign(f,{setMode:()=>{},gameSession:1,ready:true,workshopPage:()=>t.page,openInspector:vi.fn(),editorCamera:{},handles:{dragging:false,show:(s?:Subject)=>{grips=s;}}});
+  Object.assign(f.blockout,{interval:500,free:false,terrain:()=>0});
   const actions=new Map<string,UiAction>(),say=vi.fn();
   const kit={controls:{say,add:()=>{}},head:new Vector3(0,1.6,0)} as unknown as WorldKit;
   const tool=new ChrLevel(kit,f);
@@ -199,24 +202,37 @@ it("uses the same actions from a hand, a pointer or the Workshop, with one save 
   expect(t.state().cast).toEqual([{...dog,ring:3000}]);
   t.undo();expect(t.state().cast).toBeUndefined();
   t.redo();tool.update(.02);
-  await act("ring");tool.begin(at);tool.extend(new Vector3(1,0,0));await tool.end();
-  expect(t.state().cast).toEqual([dog]);
-  expect(tool.begin(new Vector3(1,0,0))).toBe(true);
+  // The ring is dragged as it lies there, or set with the slider.
+  expect(tool.begin(new Vector3(0,0,0))).toBe(true);
   tool.extend(new Vector3(2,0,0));await tool.end();
   expect(t.state().cast![0].ring).toBe(5000);
   t.undo();
-  await act("stay");
-  await act("size","15");
-  await act("move");tool.begin(new Vector3(-7,0,2));await tool.end();
-  await act("turn");tool.begin(new Vector3(-7,0,1));await tool.end();
-  expect(t.state().cast).toEqual([{...dog,x:-7000,z:2000,turn:180,mode:"stay",size:125}]);
-  await act("follow");
+  await act("ring","18");
+  expect(t.state().cast![0].ring).toBe(10000);
+  t.undo();
+  await act("mode-stay");
+  // A press on it changes nothing and opens its choices. A drag moves it, one step of Undo.
+  const at0=tool.stats().members![0],down=new Vector3(0,-1,0),press=(x:number,z:number)=>{const p=new Vector3(x,0,z),q=tool.aim(new Vector3(x,8,z),down,p)!;return tool.begin(q);};
+  const kept=t.state().cast;
+  expect(press(at0.x,at0.z)).toBe(true);await tool.end();
+  expect(t.state().cast).toBe(kept);expect(f.openInspector).toHaveBeenCalledTimes(1);
+  expect(press(at0.x+.2,at0.z)).toBe(true);
+  tool.extend(new Vector3(at0.x+.21,0,at0.z));expect(tool.stats().preview).toBeUndefined();
+  tool.extend(new Vector3(-6.8,0,2));expect(tool.stats().preview).toMatchObject({id:1,x:-7000,z:2000});
+  await tool.end();
+  // The Forge's own arrows, ring and cube do the rest.
+  for(const [op,by] of [["turn",90],["size",1.25],["x",-500]] as const){tool.handles(false);await grips!.commit(op,by);}
+  expect(t.state().cast).toEqual([{...dog,ring:3000,x:-7500,z:2000,turn:180,mode:"stay",size:125}]);
+  t.undo();t.undo();t.undo();
+  expect(t.state().cast).toMatchObject([{x:-7000,turn:90,size:100}]);
+  t.redo();t.redo();t.redo();tool.update(.02);
+  await act("mode-follow");
   expect(tool.followed(1)).toBe(true);
   t.undo();tool.update(.02);t.redo();tool.update(.02);
   expect(tool.followed(1)).toBe(true);
   f.gameSession++;
   expect(tool.followed(1)).toBe(false);
-  expect(tool.hint).toContain("Stays here");
+  expect(tool.hint).toBe("Dog · Drag it to move it.");
   await act("back");await act("pick-0");await act("remove");
   expect(t.state().cast).toBeUndefined();
   expect(say).not.toHaveBeenCalled();
@@ -224,18 +240,39 @@ it("uses the same actions from a hand, a pointer or the Workshop, with one save 
   expect(f.group.children).toHaveLength(0);
 });
 
-it.each(["standing","moving"] as const)("keeps the %s pictures and Size within the wrist's visible area",shelf=>{
+it("takes a character with Select, and opens its tool with it in hand",async()=>{
+  await loader();
+  const t=made(ground()),f=scene([]);
+  f.recipe=t.page.recipe;
+  Object.assign(f,{setMode:()=>{},gameSession:1,ready:true,workshopPage:()=>t.page,handles:{dragging:false,show(){}}});
+  const tool=t.page.cast=new ChrLevel({controls:{say:vi.fn(),add(){}},head:new Vector3(0,1.6,0)} as unknown as WorldKit,f);
+  await t.run("cast",{id:"one",steps:[{...place,mode:"stay"}]});
+  await vi.waitFor(()=>{tool.update(.02);expect(tool.stats().members?.length).toBe(1);});
+  const down=new Vector3(0,-1,0),over=(x:number,y=0)=>{const p=new Vector3(x,y,0);tool.seek(new Vector3(x,8,0),down,p);return p;};
+  expect(tool.taken(over(4))).toBe(false);
+  expect(tool.taken(over(-3,3))).toBe(false); // a roof over it
+  expect(tool.active).toBe(false);
+  expect(tool.taken(over(-3))).toBe(true);
+  expect(tool.stats()).toMatchObject({active:true,selected:1});
+  expect(tool.chosen).toEqual({name:"dog"});
+  tool.extend(new Vector3(-6,0,0));await tool.end();
+  expect(t.state().cast![0]).toMatchObject({x:-6000,z:0});
+  t.undo();expect(t.state().cast![0].x).toBe(-3000);
+  f.team={active:true} as never;tool.close();
+  expect(tool.taken(over(-3))).toBe(false);
+});
+
+it("keeps every picture and every choice within the wrist's visible area",()=>{
   const f=scene([dog]);
   const cast=new ChrLevel({controls:{add(){}}} as unknown as WorldKit,f);
   cast.active=true;
-  Object.assign(f,{panel:"entities",editing:true,cast,mode:"off",previewMode:{mode:"game"}});
+  Object.assign(f,{handles:{dragging:false},panel:"entities",editing:true,cast,mode:"off",previewMode:{mode:"game"}});
   Object.assign(f.blockout,{alignment:{mode:"Magnet"}});
   expect(railGroups[0][1]).toContain("Characters");
   const keys=[...topGroups,...railGroups].flatMap(([,list])=>[...list]);
   const actions:UiAction[]=[];
   cast.actions(row=>actions.push(row));
   const press=(id:string)=>actions.find(row=>row.id==="fg-cast-"+id)!.act();
-  press(shelf);
   const sheet=armWorkspace(f,false);
   const context=new Proxy({measureText:(s:string)=>({width:s.length*9})},
     {get:(obj,k)=>Reflect.get(obj,k)??(()=>{})}) as unknown as CanvasRenderingContext2D;
@@ -249,17 +286,17 @@ it.each(["standing","moving"] as const)("keeps the %s pictures and Size within t
   expect(fixed.some(b=>b.id==="act:arm-characters")).toBe(true);
   for(const box of fixed)expect(box.y+box.h).toBeLessThan(sheet.height);
   const tiles=rows.filter(b=>b.id.startsWith("act:fg-cast-character-"));
-  expect(tiles).toHaveLength(shelf==="standing"?9:6);
-  expect(tiles.some(b=>b.id==="act:fg-cast-character-"+shelf+"-dog")).toBe(true);
+  expect(tiles).toHaveLength(9);
+  expect(tiles.map(b=>b.id.split("-").at(-1))).toEqual([...chrPeople]);
   for(const tile of tiles){
     expect(tile.h).toBeGreaterThanOrEqual(80);
     expect(tile.y).toBeGreaterThanOrEqual(viewport.y);
     expect(tile.y+tile.h).toBeLessThanOrEqual(viewport.y+viewport.h);
   }
   press("pick-0");
-  const edit=draw(),size=edit.rows.find(b=>b.id==="act:fg-cast-size")!;
-  expect(size.y).toBeGreaterThanOrEqual(edit.viewport.y);
-  expect(size.y+size.h).toBeLessThanOrEqual(edit.viewport.y+edit.viewport.h);
+  const edit=draw(),shown=edit.rows.filter(b=>b.id.startsWith("act:fg-cast-"));
+  expect(shown.map(b=>b.id.slice(12))).toEqual(expect.arrayContaining(["mode-stay","mode-roam","mode-follow","ring","remove"]));
+  for(const b of shown){expect(b.y).toBeGreaterThanOrEqual(edit.viewport.y);expect(b.y+b.h).toBeLessThanOrEqual(edit.viewport.y+edit.viewport.h);}
 });
 
 it("keeps a body away from the spawn, banks and walls even at the edge of its footprint",()=>{

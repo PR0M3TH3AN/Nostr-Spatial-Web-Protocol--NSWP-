@@ -19,7 +19,7 @@ function fixture(who:string){
 const clear={clear:()=>true};
 function level(anchors:ChrAnchor[]=[dormant]){
   const t=made(normalize({seed:7,terrain:{baseMm:0,heightMm:0},studio:{...studio(),...(anchors.length?{cast:anchors}:{})}}));
-  const f={recipe:t.page.recipe,workshopPage:()=>t.page,gameSession:1,group:new Group(),setMode(){},
+  const f={recipe:t.page.recipe,workshopPage:()=>t.page,gameSession:1,ready:true,handles:{dragging:false,show(){}},editorCamera:{},group:new Group(),setMode(){},
     footing:(_r:unknown,_x:number,_z:number,top:number)=>top>=3?3:0,view:{active:false},displays:clear,volumes:clear,fx:{clear:()=>true},
     blockout:{bodyClear:()=>true,planting:clear,water:{waterLevel:()=>-Infinity}}};
   const kit={controls:{add(){},say(s:string){throw Error(s);}},head:new Vector3(0,1.6,0)};
@@ -30,18 +30,19 @@ function level(anchors:ChrAnchor[]=[dormant]){
     const row=controls.get("fg-cast-"+name);
     expect(row.hidden?.(),name).toBe(false);await row.act(v);
   }
+  const scale=(by:number)=>{let grips:any;(f as any).handles={dragging:false,show:(s:any)=>{grips=s;}};cast.handles(false);return grips.commit("size",by);};
   let id=0;
   const edit=(...steps:object[])=>t.run("cast",{id:"req-"+(++id),steps});
-  return {f,t,cast,press,edit};
+  return {f,t,cast,press,edit,scale};
 }
 
 it("R1: reactivating Follows me after load is undone before the previous size edit",async()=>{
   vi.spyOn(ChrLevelRender.prototype,"browse").mockImplementation(()=>{}); // no shelf pictures needed for editing
-  const {t,press,cast}=level();
+  const {t,press,cast,scale}=level();
   await press("open");await press("pick-0");
-  await press("size","15"); // 125%, first change in this visit
+  await scale(1.25); // the first change in this visit
   expect(cast.followed(1)).toBe(false);
-  await press("follow");
+  await press("mode-follow");
   expect(cast.followed(1)).toBe(true);
   t.undo();
   expect({size:t.state().cast![0].size,following:cast.followed(1)}).toEqual({size:125,following:false});
@@ -78,7 +79,7 @@ it("R4: close and reopen Characters, then select the same walker and see its wal
   vi.spyOn(ChrLevelRender.prototype,"browse").mockImplementation(()=>{}); // exercising ring drawing, not all nine models
   worker();
   const {f,press,cast}=level([{...dormant,mode:"roam"}]);
-  const points=()=>f.group.children.find((g:any)=>g.isLineLoop)?.geometry.getAttribute("position")?.count??0;
+  const points=()=>f.group.children.find((g:any)=>g.name==="Character ring")?.geometry.getAttribute("position")?.count??0;
   await press("open");await press("pick-0");
   await vi.waitFor(()=>{cast.update(.02);expect(points()).toBeGreaterThan(0);});
   cast.close();cast.update(.02);
@@ -335,7 +336,7 @@ it("a ring is rebuilt when the same character is reselected before the next fram
   vi.spyOn(ChrLevelRender.prototype,"browse").mockImplementation(()=>{});
   worker();
   const {f,press,cast}=level([{...dormant,mode:"roam"}]);
-  const points=()=>f.group.children.find((g:any)=>g.isLineLoop)?.geometry.getAttribute("position")?.count??0;
+  const points=()=>f.group.children.find((g:any)=>g.name==="Character ring")?.geometry.getAttribute("position")?.count??0;
   await press("open");await press("pick-0");
   await vi.waitFor(()=>{cast.update(.02);expect(points()).toBeGreaterThan(0);});
   cast.close();

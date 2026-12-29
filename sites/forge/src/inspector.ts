@@ -525,6 +525,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         if (riverChoice(row.id)) b.style.cssText="display:inline-block;width:31%;padding:5px 1px;text-align:center;margin:2px 1%;font-size:12px";
         if(row.id.startsWith("fg-day-preset-"))b.style.cssText="display:inline-block;width:24%;margin:2px .5%;padding:5px 1px;text-align:center;font-size:12px";
         if(/^fg-day-(weather|orbit-body)-/.test(row.id))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%";
+        if(row.id.startsWith("fg-cast-mode-"))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%;font-size:12px";
         if(row.id.startsWith("fg-cast-character-"))b.style.cssText="display:inline-flex;vertical-align:top;align-items:center;justify-content:center;flex-direction:column;width:31%;margin:3px 1%;min-height:104px;padding:4px;gap:4px;font-size:12px;white-space:normal";
         if(row.id.startsWith("fg-mat-type-"))b.style.cssText="display:inline-flex;align-items:center;flex-direction:column;width:48%;margin:2px 1%;padding:4px;gap:2px;";
         if (row.kind === "tile" && row.picture) {
@@ -620,7 +621,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             const name=main.querySelector<HTMLInputElement>('input[data-id="fg-plant-mix-name"]');
             if(name)c.run("fg-plant-mix-name",name.value);
           }
-          if (c.run(row.id) && ["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
+          // On a phone the panel lies over the map: with a character in hand it makes room.
+          if (c.run(row.id) && (["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id) || !wide.matches && f.cast?.picked && row.id.startsWith("fg-cast-character-")))
             dismiss();
         };
         if(focus==="Heightmap" && /^fg-elevation-(discard|apply)$/.test(row.id)){

@@ -87,6 +87,7 @@ it("keeps distinct command numbers for two dogs saved as 1, including edits by h
   const controls=new Map<string,{act:(v?:string)=>unknown}>();
   cast.actions(row=>controls.set(row.id,row));
   const press=(id:string,v?:string)=>controls.get("fg-cast-"+id)!.act(v);
+  const scale=(by:number)=>{let grips:any;Object.defineProperty(f,"editorCamera",{value:{},configurable:true});vi.spyOn(f.handles,"show").mockImplementation(s=>{grips=s;});cast.handles(false);return grips.commit("size",by);};
   await run("invite",{do:"change",character:1,mode:"follow"});
   cast.active=true;await press("pick-0");
   expect(cast.stats().selected).toBe(1);
@@ -98,7 +99,7 @@ it("keeps distinct command numbers for two dogs saved as 1, including edits by h
   expect(await run("size",{do:"change",character,size:105})).toMatchObject({
     ok:true,ids:[character],characters:[{character,mode:"stay",size:105}]});
   cast.active=true;
-  await press("pick-0");await press("size","14");
+  await press("pick-0");await scale(120/105);
   expect(f.recipe().studio?.cast).toMatchObject([{id:1,size:120}]);
   expect(cast.stats().selected).toBe(1);
   await f.undo();await f.undo();await f.undo();

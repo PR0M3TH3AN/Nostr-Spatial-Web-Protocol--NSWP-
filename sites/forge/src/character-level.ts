@@ -3,13 +3,19 @@ import { sliderText } from "./slider-steps.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+import type { Operation, Subject } from "./transform-handles.js";
 import { chrBehavior, chrHeight, chrLevelCards, chrLimit, chrPeople, chrRadius, chrWrites, type ChrAnchor, type ChrBehavior } from "./character-level-data.js";
 import { chrApply, ChrVisit, type ChrEdit } from "./character-level-edit.js";
 import { chrHome, chrLand } from "./character-level-route.js";
 import type { ChrLevelRender } from "./character-level-render.js";
 
 type ChrCard=typeof chrLevelCards[number];
-type ChrTool="choose"|"place"|"move"|"turn"|"ring";
+type ChrTool="choose"|"place"|"move"|"ring";
+/** One picture each. Those that are made to walk begin with a walk, the others stand where they are put. */
+const chrShelf=chrPeople.map(who=>chrLevelCards.find(c=>c.who===who)!);
+const chrGold=0xffd779,chrCoral=0xff7654;
+/** As far beside a thing as a press still takes it, for each meter between the eye and it. */
+const chrReach=.012;
 const chrLabel=(a:ChrAnchor)=>chrLevelCards.find(c=>c.who===a.who)!.title;
 const chrMm=(v:number)=>Math.round(v*1000);
 
@@ -24,21 +30,32 @@ export class ChrLevel {
   private session=-1;
   private local?:ChrVisit;
   private readonly none:ChrAnchor[]=[];
-  private shelf:ChrCard["shelf"]="moving";
   private choice?:ChrCard;
   private selected=0;
   private tool:ChrTool="choose";
   private hit=0;
+  /** What the pointer is on behind a character: a drag goes over the ground, not over its back. */
+  private under=new T.Vector3();
+  private reach=.12;
+  /** The character in hand: where its feet were, and where on the ground it was taken. */
+  private held?:{at:T.Vector3;from:T.Vector3;moved:boolean};
   private preview?:ChrAnchor;
-  private ring?:T.LineLoop<T.BufferGeometry,T.LineBasicMaterial>;
+  /** What was let go stays in sight until the drawing has it. */
+  private settling?:ChrAnchor;
+  private ring?:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;
+  private subject?:Subject;
+  private grips?:readonly [ChrAnchor,number];
   private pressed?:ChrAnchor;
   private last?:ChrAnchor;
+  private width=1;
   constructor(private kit:WorldKit,private f:Forge){}
   private refresh=()=>this.kit.controls.add();
   private say=(s:string)=>this.kit.controls.say(s);
   private get list(){return this.f.recipe().studio?.cast??this.none;}
   private get current(){return this.list.find(a=>a.id===this.selected);}
-  private get browsing(){return this.active&&!this.current&&!this.choice;}
+  private get browsing(){return this.active&&!this.current;}
+  /** A picture is in hand, to be put down with the next press. */
+  get picked(){return !!this.choice;}
   floor(a:ChrAnchor){return chrLand(this.f,a).clear(a.x/1000,a.z/1000,a.y/1000);}
   get visit(){
     if(!this.local||this.session!==this.f.gameSession){
@@ -67,7 +84,7 @@ export class ChrLevel {
     import("./character-level-render.js").then(({ChrLevelRender})=>{
       this.view=new ChrLevelRender(this.f,this.refresh,this.say);
       if(this.browsing)this.view.browse();
-      else if(this.choice)this.view.request(this.choice.who,true);
+      if(this.choice)this.view.request(this.choice.who,true);
     }).catch(()=>{this.loadFailed=true;this.say("Characters couldn’t open. Try again.");}).finally(()=>{this.loading=false;});
   }
   open(){
@@ -91,10 +108,10 @@ export class ChrLevel {
     this.ring?.removeFromParent();
     this.ring?.geometry.dispose();this.ring?.material.dispose();this.ring=undefined;
   }
-  cancel(){this.dragging=false;this.preview=this.pressed=undefined;}
+  cancel(){this.dragging=false;this.preview=this.pressed=this.held=undefined;if(this.tool!=="place")this.tool="choose";}
   private select(id:number,tool:ChrTool="choose"){
     this.cancel();this.hit=0;this.choice=undefined;this.selected=id;this.tool=tool;
-    if(this.browsing&&tool==="choose")this.view?.browse();
+    if(this.browsing)this.view?.browse();
     else this.view?.leaveShelf();
     if(this.active)this.refresh();
   }
@@ -104,10 +121,11 @@ export class ChrLevel {
     if(!card||!this.writable)return false;
     if(!this.active)this.open();
     if(!this.active)return false;
-    this.choose(card);
+    if(this.choice!==card)this.choose(card);
     return this.choice===card;
   }
   private choose(card:ChrCard){
+    if(this.choice===card){this.select(0);return;}
     if(this.list.length>=chrLimit){this.say("This level has 12 characters. Remove one first.");return;}
     this.select(0,"place");this.choice=card;
     this.view?.request(card.who,true);
@@ -115,63 +133,99 @@ export class ChrLevel {
   }
   get hint(){
     if(this.choice)return this.choice.title+" · Press the ground to place. Drag to turn.";
-    if(this.tool==="ring")return "Drag the edge of the ring to set walking distance.";
-    if(this.tool==="turn")return "Point where the character should face.";
-    if(this.tool==="move")return "Press a new spot. Drag to turn.";
     if(this.current){
-      if(this.view?.blocked(this.current.id))return chrLabel(this.current)+" needs a clear spot. Choose Move to put it on dry ground.";
+      if(this.view?.blocked(this.current.id))return chrLabel(this.current)+" needs a clear spot. Drag it to dry ground.";
       const mode=this.behavior(this.current);
-      return chrLabel(this.current)+" · "+chrBehavior[mode]+(mode==="follow"?" on foot, just this visit.":"");
+      return chrLabel(this.current)+" · "+(mode==="follow"?"Follows you on foot in Explore, just this visit.":
+        mode==="roam"?"Drag it to move it, or its ring to walk farther.":"Drag it to move it.");
     }
-    return "Choose a picture to place, or point at a character to edit.";
+    return this.list.length?"Choose a picture to place. Press a character to change it, or drag it.":"Choose a picture, then press the ground.";
+  }
+  /** What is chosen, for the one Delete of the Forge. */
+  get chosen(){
+    const a=this.active?this.current:undefined;
+    return a&&{name:a.who==="mara"||a.who==="tobin"?"character":chrLabel(a).toLowerCase()};
+  }
+  /** Looks for a character under the pointer. What stands nearer hides it. */
+  seek(o:T.Vector3,d:T.Vector3,ground:T.Vector3|null){
+    this.hit=0;
+    const list=this.list;
+    if(!list.length||!this.view)return;
+    const ray=new T.Ray(o,d),end=ground?o.distanceTo(ground):Infinity,at=new T.Vector3(),box=new T.Box3();
+    let best=Infinity;
+    for(const a of list){
+      const p=this.view.at(a.id);
+      if(!p)continue;
+      const r=chrRadius(a),h=chrHeight(a),pad=chrReach*Math.hypot(p.x-o.x,p.y-o.y,p.z-o.z);
+      box.min.set(p.x-r,p.y,p.z-r);box.max.set(p.x+r,p.y+h,p.z+r);box.expandByScalar(pad);
+      if(!ray.intersectBox(box,at)||o.distanceTo(at)>end+pad)continue;
+      const off=ray.distanceSqToPoint(at.set(p.x,p.y+h/2,p.z));
+      if(off<best){best=off;this.hit=a.id;}
+    }
   }
   aim(o:T.Vector3,d:T.Vector3,ground:T.Vector3|null){
+    if(ground){this.under.copy(ground);this.reach=Math.max(.12,chrReach*o.distanceTo(ground));}
     this.hit=0;
-    if(this.tool!=="choose"||this.dragging)return ground;
-    const ray=new T.Ray(o,d);
-    let distance=ground?o.distanceTo(ground):Infinity;
-    for(const a of this.list){
-      const p=this.view?.at(a.id);
-      if(!p)continue;
-      const r=chrRadius(a),h=chrHeight(a);
-      const hit=ray.intersectBox(new T.Box3(new T.Vector3(p.x-r,p.y,p.z-r),new T.Vector3(p.x+r,p.y+h,p.z+r)),new T.Vector3());
-      if(hit&&o.distanceTo(hit)<distance){distance=o.distanceTo(hit);this.hit=a.id;ground=hit;}
-    }
-    return ground;
+    if(this.choice||this.dragging)return ground;
+    this.seek(o,d,ground);
+    if(!this.hit||ground)return ground;
+    // Against the sky there is still the character itself.
+    const p=this.view!.at(this.hit)!;
+    return this.under.set(p.x,p.y,p.z).clone();
   }
   hover(point:T.Vector3|null){
-    if(this.dragging)return;
-    if(!point||this.tool==="choose"){this.preview=undefined;return;}
+    if(this.dragging||this.f.handles.dragging)return;
     const c=this.choice;
-    if(c)this.preview={id:0,who:c.who,mode:c.mode,x:chrMm(point.x),y:chrMm(point.y),z:chrMm(point.z),size:100,turn:0,ring:3000};
-    else if(this.tool==="move"&&this.current)this.preview={...this.current,x:chrMm(point.x),y:chrMm(point.y),z:chrMm(point.z)};
+    this.preview=point&&c?{id:0,who:c.who,mode:c.mode,x:chrMm(point.x),y:chrMm(point.y),z:chrMm(point.z),size:100,turn:0,ring:3000}:undefined;
   }
-  begin(at:T.Vector3){
-    const current=this.current;
-    if(this.tool==="choose"&&!this.hit&&current?.mode==="roam"&&
-       Math.abs(Math.hypot(at.x-current.x/1000,at.z-current.z/1000)-current.ring/1000)<.24)this.tool="ring";
-    if(this.tool==="choose"){
-      this.select(this.hit);
-      if(this.f.inXR)this.f.wrist.open();
-      else this.f.openInspector?.(undefined,true);
-      return false;
-    }
-    this.hover(at);
-    const a=this.preview??this.current;
-    if(!a)return false;
-    if(!this.view?.ready(a.who)){this.say("The picture is still loading. Try again in a moment.");return false;}
-    this.dragging=true;
-    this.pressed=this.current;
-    this.preview={...a};
-    this.extend(at);
+  /** With Select in hand, a press on a character takes it, and its own tool opens. */
+  taken(at:T.Vector3){
+    const id=this.hit;
+    if(!id||!this.writable||this.f.stream||this.f.team?.active||this.f.published)return false;
+    this.open();
+    if(!this.active)return false;
+    this.under.copy(at);
+    return this.take(id);
+  }
+  private take(id:number){
+    const p=this.view?.at(id);
+    if(!p)return false;
+    if(this.selected!==id)this.select(id);
+    this.tool="move";this.dragging=true;this.pressed=this.current;
+    this.held={at:new T.Vector3(p.x,p.y,p.z),from:this.under.clone(),moved:false};
     return true;
   }
+  begin(at:T.Vector3){
+    const a=this.current;
+    if(this.choice){
+      this.hover(at);
+      if(!this.view?.ready(this.choice.who)){this.say("The picture is still loading. Try again in a moment.");return false;}
+      this.dragging=true;
+      return true;
+    }
+    if(this.hit)return this.take(this.hit);
+    if(a?.mode==="roam"&&Math.abs(Math.hypot(at.x-a.x/1000,at.z-a.z/1000)-a.ring/1000)<Math.max(.24,this.reach)){
+      this.tool="ring";this.dragging=true;this.pressed=a;this.preview={...a};
+      return true;
+    }
+    this.select(0);
+    return false;
+  }
   extend(at:T.Vector3){
+    if(!this.dragging)return;
+    const h=this.held;
+    if(h&&this.pressed){
+      const dx=at.x-h.from.x,dz=at.z-h.from.z;
+      if(!h.moved&&Math.hypot(dx,dz)<this.reach)return;
+      h.moved=true;
+      this.preview={...this.pressed,x:chrMm(h.at.x+dx),y:chrMm(at.y),z:chrMm(h.at.z+dz)};
+      return;
+    }
     const a=this.preview;
-    if(!a||!this.dragging)return;
+    if(!a)return;
     const dx=chrMm(at.x)-a.x,dz=chrMm(at.z)-a.z,d=Math.hypot(dx,dz);
     if(this.tool==="ring")a.ring=Math.max(1000,Math.min(10000,Math.round(d/100)*100));
-    else if(d>80)a.turn=(360+Math.round(180*Math.atan2(dx,dz)/Math.PI))%360;
+    else if(d>1000*this.reach)a.turn=(360+Math.round(180*Math.atan2(dx,dz)/Math.PI))%360;
   }
   private async apply(step:ChrEdit){
     if(step.character!==undefined)step.character=this.visit.handle(step.character);
@@ -179,33 +233,91 @@ export class ChrLevel {
     if(!result.ok){this.say(result.error??"Choose another spot.");this.refresh();return;}
     if(this.active)this.select(this.list.find(a=>this.visit.handle(a.id)===(result.ids as number[])[0])?.id??0);
   }
-  async end(){
-    const a=this.preview,valid=this.pressed===this.current;
-    this.cancel();
-    if(!valid||!a){this.select(0);return;}
-    await this.apply({...(a.id?{do:"change",character:a.id}:{do:"place",who:a.who,mode:a.mode}),
-      x:a.x/1000,y:a.y/1000,z:a.z/1000,turn:a.turn,ring:a.ring/1000});
+  /** Puts it where it was let go. Its picture stays there meanwhile. */
+  private async settle(a:ChrAnchor){
+    this.settling=a;
+    try{
+      await this.apply({...(a.id?{do:"change",character:a.id}:{do:"place",who:a.who,mode:a.mode}),
+        x:a.x/1000,y:a.y/1000,z:a.z/1000,turn:a.turn,size:a.size,ring:a.ring/1000});
+    }finally{if(this.settling===a)this.settling=undefined;}
   }
+  async end(){
+    const a=this.preview,h=this.held,valid=this.pressed===this.current;
+    this.cancel();
+    if(!valid){this.select(0);return;}
+    // A press without a drag only chooses it, and its choices open.
+    if(h&&!h.moved){
+      if(this.f.inXR)this.f.wrist.open();
+      else this.f.openInspector?.(undefined,true);
+      return;
+    }
+    if(a)await this.settle(a);
+  }
+  /** Where its feet are if it goes there: the floor it stands on, or else the ground. */
+  private stood(a:ChrAnchor){
+    const y=this.floor(a)??this.floor({...a,y:Math.round(this.f.blockout.terrain!(a.x,a.z))});
+    return y===null?a:{...a,y:chrMm(y)};
+  }
+  /** The arrows, the ring and the cube that every chosen thing has. */
+  handles(blocked:boolean){
+    const f=this.f,camera=f.editorCamera,a=this.current;
+    if(!camera)return;
+    if(blocked||!this.active||!a||this.dragging||this.settling){f.handles.show(undefined,camera,f.inXR);return;}
+    const step=f.blockout.interval;
+    if(!this.subject||this.grips?.[0]!==a||this.grips[1]!==step){
+      this.grips=[a,step];
+      const r=chrRadius(a),h=chrHeight(a);
+      const pose=(op:Operation,v:number)=>{
+        if(op==="turn")return {...a,turn:((Math.round(a.turn+v)%360)+360)%360};
+        if(op==="size")return {...a,size:Math.max(50,Math.min(200,Math.round(a.size*v)))};
+        return op==="y"?a:this.stood({...a,[op]:a[op]+v});
+      };
+      this.subject={parent:f.group,center:new T.Vector3(a.x/1000,a.y/1000,a.z/1000),extent:new T.Vector3(2*r,h,2*r),rise:h/2,
+        yaw:a.turn*Math.PI/180,axes:a.mode==="roam"?"xzs":"xzrs",step,angle:f.blockout.free?1:15,
+        preview:(op,v)=>{this.preview=pose(op,v);},restore:()=>{this.preview=undefined;},
+        commit:(op,v)=>{
+          this.preview=undefined;
+          const next=pose(op,v);
+          if(f.ready&&this.current===a&&next!==a)return this.settle(next);
+        }};
+    }
+    f.handles.show(this.subject,camera,f.inXR);
+  }
+  /** The ring on the ground: how far it walks, or where it stands and which way it faces. Coral where it can't stand. */
   private showRing(){
-    const a=this.preview??this.current;
+    const a=this.preview??this.settling??this.current;
     if(!this.active||!a){if(this.ring)this.ring.visible=false;this.last=undefined;return;}
+    const n=64;
     if(!this.ring){
-      this.ring=new T.LineLoop(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xffd779,depthTest:false}));
-      this.ring.frustumCulled=false;this.ring.renderOrder=400;
+      const g=new T.BufferGeometry(),index:number[]=[];
+      g.setAttribute("position",new T.BufferAttribute(new Float32Array((2*n+3)*3),3));
+      for(let i=0;i<n;i++){const j=(i+1)%n;index.push(2*i,2*i+1,2*j,2*j,2*i+1,2*j+1);}
+      index.push(2*n,2*n+1,2*n+2);
+      g.setIndex(index);
+      this.ring=new T.Mesh(g,new T.MeshBasicMaterial({color:chrGold,depthTest:false,transparent:true,opacity:.9,side:T.DoubleSide,toneMapped:false}));
+      this.ring.name="Character ring";this.ring.frustumCulled=false;this.ring.renderOrder=26;this.ring.raycast=()=>{};
       this.f.group.add(this.ring);
     }
     this.ring.visible=true;
-    const r=(a.mode==="roam"?a.ring/1000:chrRadius(a));
+    const center=chrHome(a);
+    // Two or three points wide on every screen, from close by and over the whole map.
+    const wide=Math.max(.02,Math.min(.5,.0032*Math.hypot(this.eye.x-center.x,this.eye.y-center.y,this.eye.z-center.z)));
     const p=this.last;
-    if(p&&p.x===a.x&&p.y===a.y&&p.z===a.z&&p.ring===a.ring&&p.size===a.size&&p.mode===a.mode&&p.who===a.who)return;
-    this.last={...a};
-    const center=chrHome(a),floor=chrLand(this.f,a).solid;
-    const points=Array.from({length:48},(_,i)=>{
-      const t=2*Math.PI*i/48,x=center.x+r*Math.cos(t),z=center.z+r*Math.sin(t);
-      return new T.Vector3(x,(floor(x,z,center.y)??center.y)+.04,z);
-    });
-    this.ring.geometry.setFromPoints(points);
-    this.ring.geometry.computeBoundingSphere();
+    if(p&&Math.abs(this.width/wide-1)<.15&&p.x===a.x&&p.y===a.y&&p.z===a.z&&p.ring===a.ring&&p.size===a.size&&p.mode===a.mode&&p.who===a.who&&p.turn===a.turn)return;
+    this.last={...a};this.width=wide;
+    const r=a.mode==="roam"?a.ring/1000:chrRadius(a)+wide,floor=chrLand(this.f,a),at=this.ring.geometry.attributes.position;
+    const put=(i:number,x:number,z:number)=>at.setXYZ(i,x,(floor.solid(x,z,center.y)??center.y)+.04,z);
+    for(let i=0;i<n;i++){
+      const c=Math.cos(2*Math.PI*i/n),s=Math.sin(2*Math.PI*i/n);
+      put(2*i,center.x+(r-wide/2)*c,center.z+(r-wide/2)*s);put(2*i+1,center.x+(r+wide/2)*c,center.z+(r+wide/2)*s);
+    }
+    // A point on the ring, the way it faces.
+    const c=Math.cos(center.yaw),s=Math.sin(center.yaw),q=5*wide,tip=(i:number,out:number,side:number)=>
+      put(2*n+i,center.x+(r+out)*s+side*c,center.z+(r+out)*c-side*s);
+    tip(0,q,0);tip(1,wide,.6*q);tip(2,wide,-.6*q);
+    if(a.mode==="roam")for(let i=1;i<3;i++)at.setXYZ(2*n+i,at.getX(2*n),at.getY(2*n),at.getZ(2*n));
+    at.needsUpdate=true;
+    this.ring.material.color.setHex(floor.clear(center.x,center.z,center.y)===null?chrCoral:chrGold);
   }
   update(dt:number){
     const {following}=this.visit, list=this.list;
@@ -214,9 +326,9 @@ export class ChrLevel {
       if(this.view?.occupied)this.view.clear();return;
     }
     if(!this.view){this.load();return;}
-    this.showRing();
     this.f.group.worldToLocal(this.eye.copy(this.kit.head));
-    this.view.update(dt,this.eye,following,this.preview,this.browsing,this.kit.drawnWith?.renderer);
+    this.showRing();
+    this.view.update(dt,this.eye,following,this.preview??this.settling,this.browsing,this.kit.drawnWith?.renderer);
   }
   stats(){return {active:this.active,tool:this.tool,selected:this.selected,preview:this.preview,ready:this.choice&&this.view?.ready(this.choice.who),
     characters:this.list,...this.view?.stats()};}
@@ -227,26 +339,21 @@ export class ChrLevel {
     add({id:"fg-cast-open",label:"Characters",hidden:()=>this.active,act:()=>this.open()});
     add({id:"fg-cast-help",kind:"line",hidden:closed,label:()=>this.hint,act(){}});
     add({id:"fg-cast-back",label:"All characters",hidden:()=>!this.active||this.browsing,act:()=>this.select(0)});
-    for(const shelf of ["moving","standing"] as const)
-      add({id:"fg-cast-"+shelf,label:shelf==="moving"?"Moving":"Standing",hidden:()=>!this.browsing,
-        on:()=>this.shelf===shelf,act:()=>{this.shelf=shelf;this.refresh();}});
-    for(const card of chrLevelCards)add({id:"fg-cast-"+card.id,kind:"tile",label:card.title,
-      hidden:()=>!this.browsing||this.shelf!==card.shelf,act:()=>this.choose(card),
+    for(const card of chrShelf)add({id:"fg-cast-"+card.id,kind:"tile",label:card.title,
+      hidden:()=>!this.browsing,on:()=>this.choice===card,act:()=>this.choose(card),
       picture:()=>this.view?.thumbnail(chrPeople.indexOf(card.who),card.shelf==="moving")??null});
     for(let i=0;i<chrLimit;i++)add({id:"fg-cast-pick-"+i,hidden:()=>!this.browsing||!this.list[i],
       label:()=>{const a=this.list[i];return a?chrLabel(a)+" · "+chrBehavior[this.behavior(a)]:"";},
       act:()=>this.select(this.list[i]?.id??0)});
     for(const mode of Object.keys(chrBehavior) as ChrBehavior[])
-      add({id:"fg-cast-"+mode,label:chrBehavior[mode],hidden:editing,on:()=>!!this.current&&this.behavior(this.current)===mode,
+      add({id:"fg-cast-mode-"+mode,label:chrBehavior[mode],hidden:editing,on:()=>!!this.current&&this.behavior(this.current)===mode,
         act:()=>change({mode})});
-    for(const [tool,label] of [["ring","Walking ring"],["move","Move"],["turn","Turn"]] as const)
-      add({id:"fg-cast-"+tool,label:()=>tool==="ring"?label+" · "+((this.preview??this.current)?.ring??0)/1000+" m":label,
-        hidden:()=>editing()||tool==="ring"&&this.current?.mode!=="roam",on:()=>this.tool===tool,
-        act:()=>this.select(this.selected,this.tool===tool?"choose":tool)});
-    sliderText.set("fg-cast-size",v=>(50+5*v)+"%");
-    add({id:"fg-cast-size",label:"Size",kind:"slider",hidden:editing,slider:{
-      value:()=>((this.current?.size??100)-50)/5,max:()=>30,text:()=>(this.current?.size??100)+"%"},
-      act:v=>change({size:50+Number(v)*5})});
-    add({id:"fg-cast-remove",label:"Remove",hidden:editing,act:()=>this.apply({do:"remove",character:this.selected})});
+    // Half meters, from 1 to 10.
+    const far=(v:number)=>(2+Number(v))/2;
+    sliderText.set("fg-cast-ring",v=>far(v)+" m");
+    add({id:"fg-cast-ring",label:"Walking distance",kind:"slider",hidden:()=>editing()||this.current?.mode!=="roam",slider:{
+      value:()=>(this.preview??this.current)?((this.preview??this.current)!.ring/500-2):0,max:()=>18,
+      text:()=>((this.preview??this.current)?.ring??0)/1000+" m"},act:v=>change({ring:far(Number(v))})});
+    add({id:"fg-cast-remove",label:"Delete",tone:"warn",hidden:editing,act:()=>this.apply({do:"remove",character:this.selected})});
   }
 }
