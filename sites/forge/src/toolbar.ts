@@ -11,7 +11,7 @@ import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, 
 import { toolLabels, topGroups } from "./workspace.js";
 import { railStyle, toolRail } from "./tool-rail.js";
 import { foldStyle, keepFolded } from "./top-fold.js";
-import { chosen } from "./delete-chosen.js";
+import { onlyFace, chosen } from "./delete-chosen.js";
 import { belowTools } from "./below-tools.js";
 import { fingerWords } from "./finger-words.js";
 import { compass } from "./compass.js";
@@ -908,9 +908,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
     const it = chosen(f);
-    remove.disabled = !it;
-    remove.hidden = !wide.matches && !it;
-    remove.title = it ? "Delete the " + it.name + " (Delete key)" : "Choose something with Select first, then delete it";
+    remove.disabled = !it && !onlyFace(f);
+    remove.hidden = !wide.matches && remove.disabled;
+    remove.title = it ? "Delete the " + it.name + " (Delete key)" : onlyFace(f) ? "Choose the whole room to delete it" : "Choose something with Select first, then delete it";
     refresh();
     column?.follow();
     host.toggleAttribute("data-studio", f.panel === "studio" && wide.matches);

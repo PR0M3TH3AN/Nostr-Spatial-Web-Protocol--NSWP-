@@ -1,5 +1,5 @@
 import { named } from "./voxel/skins.js";
-import { armFrame, fitThrough } from "./build-openings.js";
+import { armFrame, fitThrough, shared } from "./build-openings.js";
 import { buildEnabled,buildMode } from "./build-mode.js";
 import { drawInBuild } from "./build-tools.js";
 import { buildChoices,replaces,decalChoices } from "./build-choices.js";
@@ -176,6 +176,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       act() {
         if (panel === "studio") {
           if (!f.ready) return f.refuse("Finish editing the ground first.");
+          if (buildEnabled) buildMode(f).remember();
           const back = fromFoot(f);
           const enter = () => {
             if (back) f.afterStudio = back;
@@ -453,7 +454,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         else s.blocks[b.pick!.index].openings![i][key]=n;
       }),max,min,metres);
   }
-  add({id:"fg-room-wall-remove",icon:"room",hidden:cutHidden,label:"Remove opening",
+  add({id:"fg-room-wall-remove",icon:"room",hidden:cutHidden,
+    label:()=>buildEnabled&&b.building&&cut()&&shared(b.state,b.pick!.index,cut()!)?"Remove from both rooms":"Remove opening",
     act:async()=>{
       const w=wall(),{n}=f.refused;
       let left=false;

@@ -2685,7 +2685,7 @@ export class Blockout {
   }
   /** Taken before somebody else's edit stands. What it gives back finds what is chosen again afterwards, or chooses nothing. */
   holdChoice(own=false){
-    const {pick,wallTarget:wall,contactFace:face,pickedRock:rock,state:was}=this,shape=this.penFace.selected;
+    const {pick,wallTarget:wall,contactFace:face,chosenFace,pickedRock:rock,state:was}=this,shape=this.penFace.selected;
     return ()=>{
       const now=this.state;
       if(rock){
@@ -2698,6 +2698,8 @@ export class Blockout {
       this.pick=index<0?null:{...pick,index};
       this.wallTarget=this.pick&&wall?.index===pick.index?{...wall,index}:undefined;
       this.contactFace=this.pick&&face?.pick===pick?{pick:this.pick,target:face.target}:undefined;
+      this.chooseFace(this.pick?chosenFace:undefined);
+      if(!this.pick)this.fitOpening=undefined;
       if(this.pick&&shape)this.penFace.select(now.blocks[index],index,shape.index);
       this.highlight();
     };

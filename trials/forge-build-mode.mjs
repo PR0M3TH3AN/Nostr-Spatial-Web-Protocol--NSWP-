@@ -251,6 +251,8 @@ try{
     const f=window.__forge.theForge(),s=structuredClone(f.blockout.state);
     s.blocks.push({type:"room",x:-11000,y:100,z:-5600,w:6000,d:6200,h:3000,thickness:200,
       finish:"gray",roof:true,windows:true});
+    const {aboveSoil,...lamp}=s.lights[0];
+    s.lights.push({...lamp,x:-8000,y:2600,z:-2500});
     await f.change(s);
   });
   await settle();
@@ -357,6 +359,12 @@ try{
   // Whoever came from the table comes back to it, and a tool in hand says how to reach a wall.
   await studioAndBack();
   assert.equal((await here()).table,true);
+  // Studio's own ways out give back what was chosen as well.
+  const held=()=>page.evaluate(()=>{const f=window.__forge.theForge(),b=f.blockout;return [f.panel,b.building,b.tool,b.pick?.index];}),had=await held();
+  await switchMode("Build","Studio");
+  await page.evaluate(()=>window.__forge.theForge().closeStudio());
+  await wait(600);await settle();
+  assert.deepEqual(await held(),had);
   await press("Doors & windows");
   await press("Doorway",()=>panel.locator('[data-id="fg-room-wall-passage"]').click());
   assert.match(await page.evaluate(()=>window.__forge.theForge().blockout.fitOpening?.hint),/press Stand inside$/);
@@ -398,6 +406,12 @@ try{
       return bad;
     });
     await shot("08-closed");
+    // Undo stands in the bar without scrolling it sideways.
+    const undoStands=async()=>{
+      const [bar,button]=await Promise.all([dock.locator("nav").boundingBox(),dock.locator("[data-tool=Undo]").boundingBox()]);
+      assert.ok(button.width>30&&button.x>=bar.x&&button.x+button.width<=bar.x+bar.width+1,JSON.stringify([bar,button]));
+    };
+    await undoStands();
     // The plan opened at the desk stays closed here.
     const plan=dock.locator(".bm.plan");
     assert.equal(await plan.isVisible(),false);
@@ -479,6 +493,7 @@ try{
     await page.setViewportSize({width:812,height:375});
     await settle();
     await shot("11-side-closed");
+    await undoStands();
     assert.deepEqual(await cut(),[]);
     await drawer.click();
     await shot("12-side-open");

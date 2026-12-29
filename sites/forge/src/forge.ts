@@ -1,7 +1,7 @@
 import { desktop } from "./panel-layout.js";
 import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
 import { ViewSteer, type Steer } from "./view-steer.js";
-import { buildEnabled, buildMode, resetBuild, roomDrawn } from "./build-mode.js";
+import { buildEnabled, buildMode, leaveStudio, resetBuild, roomDrawn } from "./build-mode.js";
 import { separated } from "./build-openings.js";
 import { anchorTransform } from "./build-anchor.js";
 import { GrassCovers } from "./grass-covers.js";
@@ -23,7 +23,7 @@ import type { Author } from "./workshop-names.js";
 import { begunBefore } from "./library.js";
 import type { Keeping } from "./kept-bar.js";
 import { NOT_WRITTEN } from "./standing.js";
-import { chosen } from "./delete-chosen.js";
+import { onlyFace, chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
@@ -296,8 +296,9 @@ export class Forge {
   fullPanel?:{close():void};
   bench?: import("./studio-bench.js").Workbench &
     Partial<Pick<import("./painted-model-bench.js").PaintedBench, "importedHistory" | "brushPointer" | "dragPaint" | "openModel">>;
-  closeStudio() {
-    if (this.panel !== "studio") return;
+  /** `back`: to the mode they came from, with what they had chosen and in hand there. */
+  closeStudio(back = true) {
+    if (this.panel !== "studio" || buildEnabled && back && leaveStudio(this)) return;
     this.panel = "terrain";
     this.bench?.frame();
     this.kit.controls.add();
@@ -460,7 +461,9 @@ export class Forge {
   placing?:{model:Model;yaw:number;scale:number;loose:boolean};
   placeModel(model:Model,yaw:number,scale:number,loose=false){
     if(!this.view.active||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
-    this.setMode("off");
+    // In Studio nothing was in hand. What was before it comes back, and waits behind the thing to place.
+    if(buildEnabled&&this.panel==="studio")this.closeStudio();
+    else this.setMode("off");
     this.placing={model,yaw,scale,loose};
     this.kit.controls.say("Point and press to place copies. Pan or put the tool away to finish.");
     if (!this.inXR) this.kit.closeEditor?.();
@@ -5101,7 +5104,7 @@ export class Forge {
     this.elevation.close();
     this.store?.reset();
     this.placing=undefined;
-    this.closeStudio();
+    this.closeStudio(false);
     this.cancel();
     this.landforms?.rocks.close();
     if(this.stream && (tool||comments||(!this.stream.editing&&mode!=="off")))return this.editStream?.();
@@ -5566,7 +5569,7 @@ export class Forge {
     const release = (e: PointerEvent) => {
       if(handles.owns(e.pointerId)){
         this.syncHandles();
-        handles.end(e.pointerId,e.type==="pointercancel"||!!this.kit.editorCovered?.()||this.blockout.building&&document.elementFromPoint(e.clientX,e.clientY)!==this.renderer?.domElement);
+        handles.end(e.pointerId,e.type==="pointercancel"||!!this.kit.editorCovered?.());
       }
       this.steers?.up(e.pointerId);
       this.bench?.release(e.pointerId,e.type==="pointercancel");
@@ -5590,7 +5593,7 @@ export class Forge {
         tap = undefined;
         if (this.hand !== "mouse") return;
         e.stopPropagation();
-        const over=(this.blockout.penFace.drawing||this.blockout.building) && document.elementFromPoint(e.clientX,e.clientY);
+        const over=this.blockout.penFace.drawing && document.elementFromPoint(e.clientX,e.clientY);
         if (this.kit.editorCovered?.() || (over && over!==this.renderer?.domElement)) this.cancel();
         else {
           if(this.blockout.penFace.drawing){const at=aim(e);if(at)this.extend(at);}
@@ -5708,14 +5711,15 @@ export class Forge {
         return;
       }
       // Backspace too: a Mac's own key for this. Never while a stroke is being drawn, and never twice for one press.
-      if ((e.code === "Delete" || e.code === "Backspace") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.inXR && chosen(this)) {
+      if ((e.code === "Delete" || e.code === "Backspace") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.inXR && (chosen(this) || onlyFace(this))) {
         e.preventDefault();
         this.kit.controls.run("forge-delete");
         return;
       }
       if (e.code === "Escape" && !e.repeat && (this.editing || this.view.landing)) {
         e.preventDefault();
-        this.setMode("off");
+        if (this.placing && this.blockout.building && this.blockout.tool) this.placing = undefined;
+        else this.setMode("off");
         this.kit.controls.add();
         return;
       }
@@ -5931,7 +5935,7 @@ export class Forge {
         // or start a new one by dragging off a slider with the trigger down.
         this.handles.end(-1-i,true);
         if (this.hand === i) {
-          if (this.blockout.penFace.drawing||this.blockout.building) {if(!held)this.cancel();}
+          if (this.blockout.penFace.drawing) {if(!held)this.cancel();}
           else void this.end();
         }
         if(this.bench?.brushPointer===-1-i)this.bench.release(-1-i);

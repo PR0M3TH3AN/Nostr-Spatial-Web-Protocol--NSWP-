@@ -90,6 +90,12 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   return cut ? { name: cut.sill ? "window" : "passage", row: "fg-room-wall-remove" } : { name: brushName(piece), row: "fg-build-delete" };
 }
 
+/** A wall's face is chosen, and that is never a whole-room Delete. The press says so. */
+export function onlyFace(f: Forge) {
+  const b = f.blockout;
+  return buildEnabled && b.building && f.panel === "build" && b.selectedBlock?.type === "room" && !b.penFace?.editing && !chosen(f);
+}
+
 /** What a press on the wrist's bin takes now, in words beside it: the bin itself has none. */
 export function deleteWords(f: Forge): string | undefined {
   const it = chosen(f);
@@ -100,9 +106,10 @@ export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio)
   return {
     id: "forge-delete", section: "forge", icon: "close", tone: "warn", careful: true,
     label: () => "Delete " + (chosen(f)?.name ?? "what is chosen"),
-    hidden: () => !chosen(f),
+    hidden: () => !chosen(f) && !onlyFace(f),
     async act() {
       const it = chosen(f), b = f.blockout, before = b.state;
+      if (!it && onlyFace(f)) say("Choose the whole room to delete it.");
       if (!it || f.transitioning || f.busyDrawing) return;
       if (it.row) await rows.find((r) => r.id === it.row)?.act();
       else {
