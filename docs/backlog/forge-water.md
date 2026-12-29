@@ -95,6 +95,12 @@ settings as editable for this new water system."
 
 A live simulation of a whole ocean, and reflections of the whole scene, are for strong computers only.
 
+**True reflections (asked 2026-12-28):** water, puddles and wet ground show the trees and the sky round them, and later
+every shiny material does. One small picture of the surroundings, kept for a spot and renewed only when needed, serves all
+of them, as that costs a Quest the least. The first look was turned down by the owner the same day: "To
+pixelated and not warped like water." The next one has a much larger picture with smooth outlines, bent by the moving waves,
+and is judged in motion, beside a true mirror view.
+
 ## On a Quest
 
 Water that fills the view is drawn over everything behind it, in both eyes, so each added layer costs. Over its budget,

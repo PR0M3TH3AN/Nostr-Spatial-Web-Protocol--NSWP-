@@ -1,4 +1,5 @@
 // Regression for the Forge editor through a headset crossing, before any flat-screen interaction.
+import { wristWay } from "./forge-tools.mjs";
 export async function checkForge(v, check, worlds = false) {
   const { page, ev } = v;
   await page.waitForFunction(() => window.__nswpTest.state["forge-ready"], null, { timeout: 15000 });
@@ -109,7 +110,8 @@ export async function checkForge(v, check, worlds = false) {
   await page.waitForTimeout(400);
   await capture("home");
   const clipped = await ev(() => ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done","Ground","Fit","Tilt","Walk","XYZ","Pan"]
-    .filter(label => !window.__nswpTest.console.sheet.whereIs(label)));
+    // Build has one row for walls, rooms and floors, and Studio in its menu.
+    .filter(label => !window.__nswpTest.console.sheet.whereIs(label) && !(window.__nswpTest.console.sheet.whereIs("World ▾") && ["Wall","Room","Floor","Studio"].includes(label))));
   check("home tools and view actions visible without scrolling" + (worlds ? " after offer" : ""), !clipped.length, clipped);
   for(const shown of [false,true]) {
     await ev(() => window.__nswpTest.controls.run("forge-reference"));
@@ -156,8 +158,11 @@ export async function checkForge(v, check, worlds = false) {
     (await state()).menu,
   );
   for (const label of ["Forge", "Room", "Raise"]) {
-    const pressed = await ev((label) => window.__nswpTest.console.pressLabelled(label), label);
-    await page.waitForTimeout(330);
+    let pressed = true;
+    for (const one of await wristWay(page, label)) {
+      pressed = await ev((label) => window.__nswpTest.console.pressLabelled(label), one) && pressed;
+      await page.waitForTimeout(330);
+    }
     const { menu, tool, mode, root } = await state();
     check("wrist " + label, pressed && menu.open && menu.mount === "wrist" && root === original, menu);
     if (label === "Room") check("Room selected", tool === "room" && await ev(()=>!!window.__nswpTest.console.sheet.whereIs("Wall height@0.5")), tool);

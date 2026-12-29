@@ -1,4 +1,6 @@
+import { studioChoice, studioNumber } from "./studio-controls.js";
 import * as T from "three";
+import { furniture, maxFaces } from "./studio-limits.js";
 import { editedGeometry } from "./studio-mesh.js";
 import {
   faceAt,
@@ -13,6 +15,7 @@ import {
 } from "./studio-cage.js";
 import type { Draft, Part } from "./studio-model.js";
 import type { UiAction } from "nswp-sdk/ui";
+import type { Operation, Subject } from "./transform-handles.js";
 
 type Pick = "Object" | Mode;
 type Grab = {
@@ -27,7 +30,12 @@ type Grab = {
   slots: number[];
   step?: Op;
   delta?: Point;
+  /** The tool just used: this drag sets its distance. */
+  tool?: { amount: number; from: number; read: (off: T.Vector3) => number };
 };
+/** Tools with a distance, and where their edit keeps it. */
+const distances: Partial<Record<Op[0], number>> = { Extrude: 2, Inset: 2, Bevel: 2, Chamfer: 1 };
+const toolNames: Partial<Record<Op[0], string>> = { Chamfer: "Bevel all edges" };
 const v = (p: Point) => new T.Vector3(...p).multiplyScalar(0.001);
 const supported = (p: Part) => !p.recipe && (p.shape === "Box" || p.shape === "Plane");
 const diff = new T.Vector3();
@@ -57,7 +65,7 @@ export class MeshEdit {
   private dot = new T.InstancedMesh(
     new T.SphereGeometry(0.004, 10, 6),
     new T.MeshBasicMaterial({ depthTest: false, depthWrite: false, transparent: true }),
-    384,
+    4 * maxFaces,
   );
   private face = new T.Mesh(
     new T.BufferGeometry(),
@@ -130,12 +138,135 @@ export class MeshEdit {
   get editing() {
     return this.mode !== "Object" && supported(this.d.part);
   }
+  /** What is picked, so that the arrows on the model follow it. */
+  get picked() {
+    return [this.partId, this.mode, ...this.selected].join();
+  }
+  private used?: { part: number; count: number; op: string };
+  /** The tool just used, for as long as nothing was done after it. A drag or a typed distance still changes it. */
+  get tool() {
+    const u = this.used, edits = this.d.part.edits, op = edits?.at(-1);
+    return this.editing && u && op && u.part === this.d.part.id && u.count === edits!.length && u.op === op[0] ? op : undefined;
+  }
+  private use(op: Op) {
+    this.apply(op);
+    this.used = { part: this.d.part.id, count: this.d.part.edits!.length, op: op[0] };
+  }
+  private withDistance(op: Op, amount: number) {
+    const next = [...op] as Op;
+    next[distances[op[0]]!] = amount;
+    return next;
+  }
+  private setDistance(amount: number) {
+    const op = this.tool;
+    if (op) {
+      this.d.amend((_, p) => { p.edits![p.edits!.length - 1] = this.withDistance(op, amount); });
+      this.refresh();
+    }
+    this.amount = amount;
+  }
+  private hidden?: T.Mesh;
   private clearDrag() {
-    if (!this.grab) return;
-    this.grab.mesh.visible = true;
+    this.grab = undefined;
+    if (!this.hidden) return;
+    this.hidden.visible = true;
+    this.hidden = undefined;
     this.solid.visible = false;
     this.solid.material = [];
-    this.grab = undefined;
+  }
+  /** Shows a change that isn't made yet. The part and its undo stay as they are. */
+  private preview(mesh: T.Mesh, data: Cage) {
+    if (!this.hidden) {
+      this.solid.geometry.dispose();
+      this.solid.geometry = editedGeometry(data);
+      this.solid.matrix.copy(mesh.matrix);
+      this.solid.matrixWorldNeedsUpdate = true;
+      this.solid.material = mesh.material;
+      this.solid.visible = true;
+      this.hidden = mesh;
+      mesh.visible = false;
+    } else {
+      const geo = this.solid.geometry;
+      const position = geo.attributes.position;
+      let j = 0;
+      for (const face of data.faces)
+        for (const slot of face) {
+          const [x, y, z] = data.points[slot];
+          position.setXYZ(j++, x / 1000, y / 1000, z / 1000);
+        }
+      position.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
+    this.draw(mesh, data);
+  }
+  /** The middle of what is picked, in the part's own millimetres. */
+  private middle(slots: number[], data = this.data()) {
+    const p = this.d.part, size = [p.width, p.height, p.depth];
+    return size.map((s, k) => {
+      const at = slots.map((i) => data.points[i][k]);
+      return ((Math.min(...at) + Math.max(...at)) / 2) * s / 1000;
+    }) as Point;
+  }
+  /** Where every picked point goes when the arrows, the ring or the cube are used. */
+  private moved(op: Operation, value: number, slots: number[], data = this.data()) {
+    const p = this.d.part, size = [p.width, p.height, p.depth], c = this.middle(slots, data);
+    const a = (value * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a), axis = "xyz".indexOf(op);
+    return new Map(slots.map((i) => {
+      let q = data.points[i].map((n, k) => (n * size[k]) / 1000 - c[k]) as Point;
+      if (op === "turn") q = [q[0] * cos + q[2] * sin, q[1], q[2] * cos - q[0] * sin];
+      else if (op === "size") q = q.map((n) => n * value) as Point;
+      else q[axis] += value;
+      return [i, q.map((n, k) => Math.round(((n + c[k]) * 1000) / size[k]) || 0) as Point];
+    }));
+  }
+  /**
+   * Puts the points where they belong with the steps a saved model already knows. One step where all go the same way, else one for
+   * each point. Where points would meet on the way there, the whole mesh is written once.
+   */
+  private place(targets: Map<number, Point>) {
+    const data = this.data(), p = this.d.part, before = p.edits ?? [];
+    const moves = [...targets].map(([i, to]) => [i, ...to.map((n, k) => n - data.points[i][k])] as [number, ...Point]).filter(([, ...by]) => by.some(Boolean));
+    if (!moves.length) return;
+    const [, ...first] = moves[0];
+    if (moves.length === targets.size && moves.every(([, ...by]) => by.every((n, k) => n === first[k])))
+      return this.apply(this.movement(first, [...targets.keys()]));
+    const points = moves.map(([i, ...by]) => ["Vertex", i, ...by] as Op);
+    const tries = [[...before, ...points], [...before, ...points.reverse()]];
+    const whole = this.whole(data, targets);
+    if (whole) tries.push([whole]);
+    for (const edits of tries) {
+      try { cage(p.shape, edits); } catch { continue; }
+      this.d.change((_, part) => { part.edits = edits; });
+      return;
+    }
+    throw Error("That folds the mesh over itself. Try a smaller step.");
+  }
+  /** What the arrows, the ring and the cube on the model take hold of. */
+  subject(parent: T.Object3D, mesh: T.Mesh): Subject | undefined {
+    if (!this.editing || this.grab || this.partId !== this.d.part.id) return;
+    const part = this.d.part, data = this.data(), slots = this.group(data), yaw = (part.yaw * Math.PI) / 180;
+    const box = new T.Box3().setFromPoints(slots.map((i) => v(data.points[i]).multiply(mesh.scale)));
+    const at = slots.map((i) => data.points[i]), upright = at.every((q) => q[0] === at[0][0] && q[2] === at[0][2]);
+    return {
+      parent, yaw, basis: yaw,
+      center: v(this.middle(slots, data)).divide(mesh.scale).applyMatrix4(mesh.matrix),
+      extent: box.getSize(new T.Vector3()).addScalar(0.001),
+      axes: "xyz" + (upright ? "" : "r") + (slots.length > 1 ? "s" : ""),
+      step: this.snap, angle: 15,
+      preview: (op, value) => {
+        const next = structuredClone(data);
+        for (const [i, to] of this.moved(op, value, slots, data)) next.points[i] = to;
+        try { validateCage(next); } catch { return; }
+        this.preview(mesh, next);
+      },
+      restore: () => { this.clearDrag(); this.refresh(); },
+      commit: (op, value) => {
+        this.clearDrag();
+        try { if (part === this.d.part) this.place(this.moved(op, value, slots, data)); }
+        catch (e) { this.warn((e as Error).message); }
+        this.refresh();
+      },
+    };
   }
   dispose() {
     this.clearDrag();
@@ -260,6 +391,27 @@ export class MeshEdit {
       start: hit.point.clone(),
       inverse: mesh.matrixWorld.clone().invert(),
     };
+    this.grab.tool = this.toolDrag(ray, hit, mesh, data);
+  }
+  /** A drag on the face a tool was just used on sets that tool's distance: along the face's own direction, or towards its middle. */
+  private toolDrag(ray: T.Ray, hit: T.Intersection, mesh: T.Mesh, data: Cage): Grab["tool"] {
+    const op = this.tool;
+    if (!op) return;
+    const face = data.faces[this.index] ?? data.faces[0], at = face.map((i) => v(data.points[i]).applyMatrix4(mesh.matrixWorld));
+    const mm = new T.Vector3().setFromMatrixColumn(mesh.matrixWorld, 1).length() / this.d.part.height;
+    const from = op[distances[op[0]]!] as number, tool = (read: (off: T.Vector3) => number) => ({ from, amount: from, read });
+    if (op[0] === "Extrude") {
+      const out = at[1].clone().sub(at[0]).cross(at[2].clone().sub(at[0])).normalize();
+      // What is seen of that direction. Straight at the eye, up on the screen stands for out.
+      out.addScaledVector(ray.direction, -out.dot(ray.direction));
+      const seen = Math.max(0.1, out.lengthSq());
+      if (out.lengthSq() < 0.02) out.set(0, 1, 0);
+      return tool((off) => off.dot(out) / seen / mm);
+    }
+    const centre = at.reduce((s, p) => s.add(p), new T.Vector3()).divideScalar(at.length);
+    const flat = (p: T.Vector3) => p.sub(centre).addScaledVector(ray.direction, -p.dot(ray.direction)).length();
+    const start = flat(hit.point.clone());
+    return tool((off) => (start - flat(hit.point.clone().add(off))) / mm);
   }
   get dragging() {
     return !!this.grab;
@@ -273,6 +425,16 @@ export class MeshEdit {
     if (!ray.intersectPlane(g.plane, diff)) return;
     const p = this.d.part;
     diff.sub(g.start);
+    if (g.tool) {
+      const amount = T.MathUtils.clamp(g.tool.from + Math.round(g.tool.read(diff) * (fine ? 0.2 : 1)), 1, 100), op = this.tool;
+      if (!op || amount === g.tool.amount) return;
+      try {
+        const data = cage(p.shape, [...p.edits!.slice(0, -1), this.withDistance(op, amount)]);
+        g.tool.amount = amount;
+        this.preview(g.mesh, data);
+      } catch { /* It stops where the tool can go no farther. */ }
+      return;
+    }
     const a = g.inverse.elements;
     const delta = [0, 1, 2].map((i) => {
       const mm = [p.width, p.height, p.depth][i];
@@ -290,33 +452,15 @@ export class MeshEdit {
     } catch {
       return;
     }
-    if (!this.solid.visible) {
-      this.solid.geometry.dispose();
-      this.solid.geometry = editedGeometry(data);
-      this.solid.matrix.copy(g.mesh.matrix);
-      this.solid.matrixWorldNeedsUpdate = true;
-      this.solid.material = g.mesh.material;
-      this.solid.visible = true;
-      g.mesh.visible = false;
-    } else {
-      const geo = this.solid.geometry;
-      const position = geo.attributes.position;
-      let j = 0;
-      for (const face of data.faces)
-        for (const slot of face) {
-          const [x, y, z] = data.points[slot];
-          position.setXYZ(j++, x / 1000, y / 1000, z / 1000);
-        }
-      position.needsUpdate = true;
-      geo.computeVertexNormals();
-    }
-    this.draw(g.mesh, data);
+    this.preview(g.mesh, data);
   }
   end(id?: number, cancel = false) {
     const g = this.grab;
     if (!g || (id !== undefined && g.id !== id)) return;
     this.clearDrag();
-    if (!cancel && g.part === this.d.part && g.step && g.delta?.some(Boolean)) {
+    if (g.tool) {
+      if (!cancel && g.part === this.d.part && g.tool.amount !== g.tool.from) this.setDistance(g.tool.amount);
+    } else if (!cancel && g.part === this.d.part && g.step && g.delta?.some(Boolean)) {
       try {
         this.apply(g.step);
       } catch (e) {
@@ -325,13 +469,21 @@ export class MeshEdit {
     }
     this.refresh();
   }
+  /** The mesh as it stands, in the one step that says it all. Only boxes made of four-sided faces have one. */
+  private whole(data: Cage, targets?: Map<number, Point>): Op | undefined {
+    if (this.d.part.shape !== "Box" || data.faces.some((f) => f.length !== 4)) return;
+    return ["Mesh", data.points.length, ...data.points.flatMap((q, i) => targets?.get(i) ?? q), ...data.faces.flat()];
+  }
   private apply(op: Op) {
+    const full = (this.d.part.edits?.length ?? 0) >= maxSteps ? this.whole(this.data()) : undefined;
     this.d.change((_, p) => {
+      // The steps so far become one, and the work goes on.
+      if (full) p.edits = [full];
       if ((p.edits?.length ?? 0) >= maxSteps) throw Error("This part has 48 edits. Undo or start another part.");
       (p.edits ??= []).push(op);
     });
   }
-  actions(add: (row: UiAction) => void, notify: () => void) {
+  actions(add: (row: UiAction) => void, notify: () => void, wrist = () => false) {
     const d = this.d;
     const show = () => supported(d.part);
     const button = (key: string, name: string | (() => string), act: () => void, visible = () => this.editing) => {
@@ -409,7 +561,7 @@ export class MeshEdit {
     for (const target of [0, 1] as const)
       button(
         target ? "last" : "merge",
-        target ? "Merge at last" : "Merge at center",
+        target ? "Merge at last" : "Merge",
         () => {
           const ids = this.group(this.data());
           const result = cage(d.part.shape, [...(d.part.edits ?? []), ["Merge", target, ...ids]]);
@@ -433,11 +585,35 @@ export class MeshEdit {
       act: (value) => {
         const n = Number(value);
         if (Number.isInteger(n) && n >= 0 && n <= 99) {
-          this.amount = n + 1;
+          try { this.setDistance(n + 1); }
+          catch (error) { this.warn((error as Error).message); }
           notify();
         }
       },
     });
+    add({
+      id: "fg-studio-mesh-tool", kind: "line", hidden: () => wrist() || !this.tool,
+      label: () => (toolNames[this.tool?.[0] ?? "Move"] ?? this.tool?.[0] ?? "") + " · Drag the face, or type a distance.",
+      act() {},
+    });
+    // The exact place of what is picked, where a hand isn't exact enough. Measured like the parts: from the middle of the stand.
+    for (const [k, name] of ["X", "Y", "Z"].entries()) {
+      const place = () => {
+        const p = d.part, [x, y, z] = this.middle(this.group(this.data())), a = (p.yaw * Math.PI) / 180;
+        return [p.x + x * Math.cos(a) + z * Math.sin(a), p.y + y, p.z + z * Math.cos(a) - x * Math.sin(a)][k];
+      };
+      add(studioNumber({ id: "fg-studio-mesh-at-" + name.toLowerCase(), label: "Position " + name, hidden: () => wrist() || !this.editing }, -4000, 4000, " mm",
+        () => this.editing ? Math.round(place()) : 0,
+        (mm) => {
+          try {
+            const by = mm - place(), p = d.part, a = (p.yaw * Math.PI) / 180;
+            const local = [[by * Math.cos(a), 0, by * Math.sin(a)], [0, by, 0], [-by * Math.sin(a), 0, by * Math.cos(a)]][k];
+            const size = [p.width, p.height, p.depth], delta = local.map((n, i) => Math.round((n * 1000) / size[i]) || 0) as Point;
+            if (delta.some(Boolean)) this.apply(this.movement(delta, this.group(this.data())));
+            this.refresh();
+          } catch (error) { this.warn((error as Error).message); }
+        }, { target: () => this.picked }));
+    }
     const axis = () => ["X", "Y", "Z"][this.axis];
     button(
       "axis",
@@ -446,17 +622,26 @@ export class MeshEdit {
         this.axis = (this.axis + 1) % 3;
       },
     );
+    const offset = (mm: number) => {
+      const delta: Point = [0, 0, 0];
+      const span = [d.part.width, d.part.height, d.part.depth][this.axis];
+      delta[this.axis] = Math.sign(mm) * Math.round((Math.abs(mm) * 1000) / span);
+      if (!delta[this.axis]) throw Error("Move farther for a part this large.");
+      this.apply(this.movement(delta, this.group(this.data())));
+    };
     for (const dir of [-1, 1])
-      button(
-        dir > 0 ? "plus" : "minus",
-        () => (dir > 0 ? "+ " : "− ") + axis(),
-        () => {
-          const delta: Point = [0, 0, 0];
-          delta[this.axis] =
-            dir * Math.round((this.amount * 1000) / [d.part.width, d.part.height, d.part.depth][this.axis]);
-          this.apply(this.movement(delta, this.group(this.data())));
-        },
-      );
+      button(dir > 0 ? "plus" : "minus", () => (dir > 0 ? "+ " : "− ") + axis(), () => offset(dir * this.amount));
+    const hidden = () => wrist() || !this.editing;
+    add(studioChoice({id:"fg-studio-mesh-direction",label:"Local axis",hidden},
+      ["X","Y","Z"], () => this.axis, n => { this.axis = n; notify(); }, true));
+    add(studioNumber({id:"fg-studio-mesh-offset",label:"Move by",hidden}, -100, 100, " mm", () => 0,
+      mm => {
+        try { offset(mm); this.refresh(); }
+        catch (error) { this.warn((error as Error).message); }
+      }, {relative:true, target:()=>[this.partId,this.axis,this.mode,...this.selected].join(",")}));
+    const snaps = [1,5,10];
+    add(studioChoice({id:"fg-studio-mesh-grid",label:"Drag snap",hidden},
+      snaps.map(n => n+" mm"), () => snaps.indexOf(this.snap), i => { this.snap = snaps[i]; notify(); }, true));
     button(
       "snap",
       () => "Drag snap · " + this.snap + " mm",
@@ -464,13 +649,18 @@ export class MeshEdit {
         this.snap = this.snap === 1 ? 5 : this.snap === 5 ? 10 : 1;
       },
     );
+    if (furniture) button(
+      "chamfer", () => "Bevel all edges · " + this.amount + " mm",
+      () => this.use(["Chamfer", this.amount, d.part.width, d.part.height, d.part.depth]),
+      () => this.editing && d.part.shape === "Box" && !d.part.edits,
+    );
     const face = () => this.editing && this.mode === "Face" && !multiple();
     for (const kind of ["Extrude", "Inset", "Bevel"] as const)
       button(
         kind,
         kind,
         () => {
-          this.apply([kind, this.index, this.amount, d.part.width, d.part.height, d.part.depth]);
+          this.use([kind, this.index, this.amount, d.part.width, d.part.height, d.part.depth]);
         },
         () => face() && (kind !== "Bevel" || this.data().faces.length > 1),
       );

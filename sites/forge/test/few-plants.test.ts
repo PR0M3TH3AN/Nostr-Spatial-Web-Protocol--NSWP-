@@ -48,8 +48,17 @@ const look=(b:Blockout)=>{
   p.selectDetail();p.draw();
   return rows(b);
 };
+/** Time enough for the trees that a stroke turned to come and go, and for the shade of the woods to follow them. */
+const over=(b:Blockout)=>{
+  b.planting.shade();
+  const p=b.planting as unknown as {fadeClock:{value:number};pass():void;going:unknown[];coming:unknown[]};
+  for(let i=0;i<2;i++){p.pass();p.fadeClock.value+=1;}
+  p.pass();
+  if(p.going.length||p.coming.length)throw Error("Trees still on their way.");
+};
 /** What differs, in words: a failing seed says where to look instead of printing a forest. */
 function differs(a:Blockout,b:Blockout,all=true):string[]{
+  over(a);over(b);
   const out:string[]=[],p=inside(a),q=inside(b),name=(v:Plant)=>`${v.kind} ${v.x},${v.z} ${v.scale}`;
   const list=(what:string,s:string[],t:string[])=>{
     if(s.join("|")===t.join("|"))return;
@@ -286,4 +295,15 @@ it("keeps a moved specimen's lift through local sculpt, undo and reopening",()=>
     expect(differs(few,build(state,ground,half))).toEqual([]);
   }
   expect(sum.whole).toBe(0);
+});
+
+it("lets the shade of a wood go with its last tree, a little in each picture",()=>{
+  const half=320000,state:Studio={...studio(),plants:Array.from({length:20},(_,i)=>({kind:"oak" as const,x:(i%5)*2500,z:Math.floor(i/5)*2500,scale:300}))};
+  const b=build(state,()=>4000,half),p=b.planting,wood=()=>inside(b).cladding.shade.wood.map;
+  expect(Math.min(...wood()!.data.filter((_,i)=>i%4===0))).toBeLessThan(.9);
+  const all=state.plants!,before=wood();
+  expect(p.swap(all,[],new Set(all),new Set(),new Map(all.map(q=>[q.x*1048576+q.z,-Infinity])),()=>4000,original,()=>true,24,640)).toBe(true);
+  expect(wood()).toBe(before);
+  for(let i=0;i<200 && wood();i++)p.viewer(0,0,false);
+  expect(wood()).toBeUndefined();
 });

@@ -294,6 +294,11 @@ export class Library {
     if (rows.length === shelf.rows.length && rows.every((r, i) => r === shelf.rows[i])) return;
     await this.relist((now) => writeList(released(now.rows, events, roots), now.marks));
   }
+  /** These versions of a world saved themselves, a later one has all that is in them, and their own folder has them: they leave the list here. */
+  async letGo(world: string, roots: ReadonlySet<string>) {
+    const goes = (r: Entry) => r.world === world && !r.event && roots.has(r.root);
+    if (this.list().some(goes)) await this.relist((now) => writeList(now.rows.filter((r) => !goes(r)), now.marks));
+  }
   async mark(...marks: Mark[]) {
     const shelf = this.shelf(), text = writeList(shelf.rows, mergeMarks(shelf.marks, marks));
     if (text === writeList(shelf.rows, shelf.marks)) return;
@@ -407,8 +412,19 @@ export function privateFile(doc: Document) {
   return new TextEncoder().encode(JSON.stringify({ format, table, info, recipe: { schema: recipe.schema, format: table, ...withoutFormat(recipe), made } }));
 }
 export const PRIVATE_BYTES = MAX_BYTES + MADE_BYTES;
+/**
+ * A world that is held to its packed size, and may be larger than `MAX_BYTES` unpacked. Its private file says so in the number
+ * at its beginning, where every Forge looks first: those from before refuse 26 by name. The recipe's own number is another
+ * matter, and says which of its features a Forge has to know. Read from this version on, and written by none yet.
+ */
+export const PACKED_FORMAT = 26;
+/** Unpacked, such a world is at most this long: what packs smaller than that isn't work anybody did. */
+export const PACKED_BYTES = 8 * MAX_BYTES;
+/** Whether the first piece of a save says that. */
+export const countsPacked = async (first: string) => saysPacked(await beginning(first, (s) => s.length > 200).catch(() => ""));
+const saysPacked = (start: string) => Number(/^\{"format":"[^"]*","table":(\d+),/.exec(start)?.[1]) === PACKED_FORMAT;
 export const fromFile = (bytes: Uint8Array) => read(bytes, MAX_BYTES, verify);
-export const fromPrivate = (bytes: Uint8Array) => read(bytes, PRIVATE_BYTES, verifyMade);
+export const fromPrivate = (bytes: Uint8Array) => read(bytes, saysPacked(new TextDecoder().decode(bytes.subarray(0, 200))) ? PACKED_BYTES : PRIVATE_BYTES, verifyMade);
 async function read(bytes: Uint8Array, most: number, verified: typeof verify) {
   if (bytes.length > most) throw Error("Too large for this Forge version.");
   const o = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));

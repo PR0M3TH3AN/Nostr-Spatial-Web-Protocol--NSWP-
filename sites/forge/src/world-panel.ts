@@ -1,6 +1,7 @@
 import { panelLayout } from "./panel-layout.js";
 import { arrangeDetails, arrangeLibrary, libraryStyle } from "./worlds-library-panel.js";
 import { arrangeMaker, makerStyle } from "./new-world-panel.js";
+import { sliderStyle } from "./slider-steps.js";
 import { whole } from "./day-names.js";
 import { partBar, placeColors, SIGNS } from "./kept-bar.js";
 import { OPEN_NOW, whereOf } from "./standing.js";
@@ -8,7 +9,7 @@ import { draggingElevation, elevationRow, watchRelief } from "./elevation-contro
 import type { WorldKit } from "../../shared/world.js";
 
 // Same registered actions as the wrist. Account, files and travel stay in the kit.
-export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQueryList, part: () => number | undefined = () => undefined) {
+export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQueryList, part: () => number | undefined = () => undefined, opened: () => void = () => {}) {
   const c = kit.controls;
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge worlds");
@@ -53,7 +54,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
  .world[data-id=fg-details] canvas{width:min(100%,192px)}
  @media(max-width:620px){button{min-height:44px}input{font-size:16px}}
  `;
-  style.textContent+=makerStyle+libraryStyle+panelLayout;
+  style.textContent+=sliderStyle+makerStyle+libraryStyle+panelLayout;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
     heading = document.createElement("strong"),
@@ -133,7 +134,9 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
     const doorPanel=panel.includes("fg-door-title");
     host.toggleAttribute("data-door",doorPanel);
     heading.textContent = doorPanel?"Publish a door":"My Worlds";
-    main.className=gallery?"gallery":editor?"maker":"";
+    const tour=items.some(i=>i.id==="fg-tour-back");
+    main.className=tour?"tour":gallery?"gallery":editor?"maker":"";
+    if(tour)heading.textContent="Dev Worlds";
     heading.textContent=editor||gallery?"New world":heading.textContent;
     // Keep the live model and its ancestors connected through control
     // changes and worker replies, including the interval before a drag.
@@ -192,7 +195,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
           if(value===input.maxLength+" characters")input.placeholder=value;
           else input.defaultValue=value;
         }
-        if(row.id==="fg-rename")input.defaultValue=row.holds??"";
+        if(row.id==="fg-rename"||row.id==="dev-find")input.defaultValue=row.holds??"";
         input.value = (samePanel ? old.get(row.id) : undefined) ?? input.defaultValue;
         if(row.id==="fg-seed"){
           input.inputMode="numeric";
@@ -207,7 +210,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
         form.onsubmit = (e) => {
           e.preventDefault();
           if (c.run(row.id, input.value)) {
-            if(doorField||row.id==="fg-seed"||row.id==="fg-rename")input.defaultValue=input.value;
+            if(doorField||row.id==="fg-seed"||row.id==="fg-rename"||row.id==="dev-find")input.defaultValue=input.value;
             else input.value="";
           }
         };
@@ -343,6 +346,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
       const more=main.querySelector("details");
       if(more)more.open=false;
       expanded=false;
+      opened();
       visible(true);
       workspace.hidden = !wide.matches;
       previous = "";

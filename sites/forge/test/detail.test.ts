@@ -73,21 +73,30 @@ it("splits lanterns by distance and returns to the original batch without losing
   const pose = { x: 0, y: 0, z: 0, yaw: 35, scale: 100 };
   const asset = putModel(putModel(undefined, lantern(), pose), lantern(), { ...pose, x: 25000 });
   placed.apply(asset, () => 0);
-  const initial = group.children.slice();
-  const counts = () => group.children.reduce((n, m) => n + (m as T.InstancedMesh).count, 0);
+  // Contact shadows have one shared batch, independent of the model tiers.
+  const contacts = group.getObjectByName("studio-contact") as T.InstancedMesh;
+  expect(contacts.count).toBe(2);
+  const draws = () => group.children.filter(m => m !== contacts) as T.InstancedMesh[];
+  const initial = draws();
+  expect(initial).toHaveLength(4);
+  const counts = () => draws().reduce((n, m) => n + m.count, 0);
   const cost = () =>
     group.children.reduce((n, m) => n + (m as T.InstancedMesh).count * (m as T.Mesh).geometry.index!.count, 0);
   const full = cost();
   placed.viewer(near);
   expect(counts()).toBe(initial.length * 2);
-  expect(group.children.length).toBe(initial.length * 2);
+  expect(draws()).toHaveLength(initial.length * 2);
+  expect(draws().every(draw => draw.count === 1)).toBe(true);
+  expect(contacts.parent).toBe(group);
   const mixed = cost();
   expect(mixed).toBeLessThan(full);
   placed.viewer(far);
   expect(cost()).toBeLessThan(mixed);
   expect(counts()).toBe(initial.length * 2);
   placed.viewer(near);
-  expect(group.children).toContain(initial[0]);
+  expect(draws()).toContain(initial[0]);
+  expect(contacts.parent).toBe(group);
+  expect(contacts.count).toBe(2);
   placed.apply([], () => 0);
   expect(group.children).toHaveLength(0);
 });

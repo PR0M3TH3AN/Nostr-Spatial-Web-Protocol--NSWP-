@@ -1,22 +1,38 @@
 import * as T from "three";
+import { without } from "./light-programs.js";
 import type { Site } from "./fx-data.js";
 
-export const reflectionGLSL = `
+import { RoomCapture,roomCaptureUniforms,roomProjection } from "./room-capture.js";
+import type { Blockout } from "./blockout.js";
+
+function roomShader(auto:boolean){return `
  uniform samplerCube roomCube;
+ ${auto?roomProjection:""}
  uniform mat4 roomInverse;
  uniform vec3 roomCentre,roomExtent;
- uniform bool roomReady;
- vec3 localReflection(vec3 eyeVec,vec3 norm,float rough,vec3 sky){
-   if(!roomReady)return sky;
+ ${without("noMirrors","const bool roomReady=false;","uniform bool roomReady;")} vec3 localReflection(vec3 eyeVec,vec3 norm,float rough,vec3 sky,vec3 fallback){
+   if(!roomReady${auto?" && !roomAuto":""})return sky;
    vec3 eyeWorld=cameraPosition-(vec4(eyeVec,0.)*viewMatrix).xyz;
-   vec3 offset=(roomInverse*vec4(eyeWorld,1.)).xyz-roomCentre;
-   if(any(greaterThan(abs(offset),roomExtent)))return sky;
+   vec3 p=(roomInverse*vec4(eyeWorld,1.)).xyz;
    vec3 dir=reflect(-normalize(eyeVec),norm);
    vec3 ray=mat3(roomInverse)*(vec4(dir,0.)*viewMatrix).xyz;
+   ${auto?"if(roomAuto)return roomSample(p,ray,clamp(rough,0.,1.)*6.,sky,fallback);":""}
+   vec3 offset=p-roomCentre;
+   // Judged 1 cm off the surface. The zone often ends right in a wall's face, and there rounding alone would
+   // say inside for one pixel and outside for the next: stripes that jump as the eye moves. It is a centimeter of
+   // the level, also on a map that is zoomed out. The air's shimmer has no normal and is judged where it is.
+   vec3 off=mat3(roomInverse)*(vec4(norm,0.)*viewMatrix).xyz;
+   if(any(greaterThan(abs(offset+off*(.01/max(length(off),.00001))),roomExtent)))return sky;
+   offset=clamp(offset,-roomExtent,roomExtent);
    vec3 edge=(roomExtent-sign(ray)*offset)/max(abs(ray),vec3(.00001));
    vec3 hit=offset+ray*min(edge.x,min(edge.y,edge.z));
    return textureLod(roomCube,hit,clamp(rough*5.,0.,5.)).rgb;
- }`;
+ }
+ vec3 localReflection(vec3 eyeVec,vec3 norm,float rough,vec3 sky){
+   return localReflection(eyeVec,norm,rough,sky,sky);
+ }`;}
+export const reflectionGLSL=roomShader(true);
+export const roomGroundGLSL=roomShader(false);
 
 function capture(s: Site) {
   const target = new T.WebGLCubeRenderTarget(128, { minFilter: T.LinearMipmapLinearFilter, generateMipmaps: false });
@@ -30,6 +46,7 @@ function capture(s: Site) {
 // Explicit allowlist, in model space. Capture never enters the visitor's scene or kit render hooks.
 export class LocalReflection {
   readonly uniforms = {
+    ...roomCaptureUniforms(),
     roomCube: { value: null as T.Texture | null },
     roomInverse: { value: new T.Matrix4() },
     roomCentre: { value: new T.Vector3() },
@@ -51,17 +68,43 @@ export class LocalReflection {
     this.key.position.set(4, 6, 3);
     this.scene.add(this.fill, this.key);
   }
+  auto?:RoomCapture;
+  /** Whether the walls' programs show reflections yet, and whom to tell when one is placed or taken away (coating-shader.ts). */
+  carried=()=>true;
+  switched=()=>{};
+  /** One that somebody placed, as against a room's own. */
+  get placed(){return !!this.site;}
+  endRoom(){
+    if(!this.auto)return;
+    this.auto.dispose();
+    this.auto=undefined;
+    this.uniforms.roomCube.value=this.live?.texture??null;
+    this.uniforms.roomReady.value=!!this.live;
+  }
+  room(renderer:T.WebGLRenderer,model:T.Group,b:Blockout,dt:number,objects:()=>T.Object3D[]){
+    const job=b.coatings.shade.rooms.reflectionJob;
+    if((job && !job.interior) || b.state.atmosphere?.space || !b.coatings.shade.contacts.sources.length){
+      this.endRoom();return;
+    }
+    if(!job&&!this.auto)return;
+    // The picture is taken once the walls can show it, and then comes up gently.
+    if(!this.carried())return;
+    (this.auto??=new RoomCapture(this.uniforms)).step(renderer,b,model,job,dt,objects);
+    if(this.uniforms.roomAuto.value)this.uniforms.roomReady.value=false;
+  }
   schedule(site?: Site, reset = false) {
+    if(reset)this.endRoom();
     this.job?.target.dispose();
     this.job = undefined;
     this.site = site;
+    this.switched();
     this.wait = site?.kind ? 0.45 : -1;
     this.error = false;
     if (!site || reset) {
       this.live?.dispose();
       this.live = undefined;
       this.uniforms.roomReady.value = false;
-      this.uniforms.roomCube.value = null;
+      if(!this.uniforms.roomAuto.value)this.uniforms.roomCube.value = null;
     }
   }
   get status() {

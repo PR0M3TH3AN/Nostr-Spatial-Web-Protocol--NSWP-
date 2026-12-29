@@ -5,16 +5,26 @@ import { footprint } from "./voxel/pond.js";
 // Work in recipe space, irrespective of the visitor's scale or origin.
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import { widest } from "./voxel/mouths.js";
-import { WaterPlan, resolveMouths, rasterRadius, N, CELL, DRY } from "./voxel/hydrology.js";
+import { WaterPlan, resolveMouths, rasterRadius, heights, N, CELL, DRY, type Heights } from "./voxel/hydrology.js";
 export { N, CELL, DRY } from "./voxel/hydrology.js";
 import {largeLimits,regionIndex} from "./regional-budget.js";
 import { MAX_TREES, MAX_GRASS, type ForestMix, type Studio, type Plant, type Mark } from "./voxel/studio.js";
-// DRY lives in a compact Int16 channel page. Below -32.768 m it would
+// DRY is a number like any other in a channel page. Below -32.768 m it would
 // otherwise act like an invisible lake when compared with world heights.
 export function waterHeight(plan:Pick<Landscape,"level">|undefined,x:number,z:number) {
   const level=plan?.level(x,z)??DRY;
   return level===DRY ? -Infinity : level;
 }
+/**
+ * The ground's shader reads the water's level from one byte of the cover map, an eighth of a metre a step. That ends at 24 m.
+ * Water above or below goes round again every 31.75 m, and the shader takes the turn nearest to the ground it draws. It only
+ * does so in a world with such water, so all others look as they did.
+ */
+export const waterCode=(h:number)=>{
+  const code=Math.round((h+8000)/125);
+  return h>=-8000 && h<=24000 ? Math.max(2,Math.min(255,code)) : 2+(((code-2)%254)+254)%254;
+};
+export const waterTurns={value:0};
 export const materials = ["restore", "grass", "soil", "rock", "sand"] as const;
 export const waterTools = ["pond", "river", "drain"] as const;
 export const small = (p: Plant) => isLow(p.kind);
@@ -203,7 +213,7 @@ export class Landscape {
   get wet(){return this.channels.size>0;}
   // Inspection only. Use the same world index for both map sizes and
   // exclude page halos. Rendering and movement sample the pages directly.
-  private readback<A extends Int16Array|Uint8Array|Int8Array>(
+  private readback<A extends Heights|Uint8Array|Int8Array>(
     key:"levels"|"lateral"|"grade"|"flow"|"bank", make:(size:number)=>A
   ){
     const stride=key==="flow"?2:1;
@@ -220,7 +230,9 @@ export class Landscape {
     }
     return dst;
   }
-  get levels(){return this.readback("levels",n=>new Int16Array(n).fill(DRY));}
+  get levels(){return this.readback<Heights>("levels",n=>heights(n,this.tall).fill(DRY));}
+  /** Whether some water here lies higher or lower than 16 bits hold (format 49). */
+  get tall(){return [...this.channels.values()].some(p=>p.levels instanceof Int32Array);}
   get lateral(){return [...this.channels.values()].some(p=>p.lateral)?this.readback("lateral",n=>new Int16Array(n)):undefined;}
   get rivers(){return this.resolvedRivers;}
   private resolvedRivers:Mark[]=[];
@@ -322,7 +334,7 @@ export class Landscape {
   private stampWater(key:number,p:ChannelPage){
     if(p.sea!==undefined&&!this.cover.has(key)){
       if(!this.seaMask){
-        const code=Math.max(2,Math.min(255,Math.round((p.sea+8000)/125)));
+        const code=waterCode(p.sea);
         this.seaMask=new Uint8Array(this.width**2*4);
         for(let i=3;i<this.seaMask.length;i+=4)this.seaMask[i]=code;
       }
@@ -333,8 +345,8 @@ export class Landscape {
     const h=p.levels;
     for(let z=0;z<this.width;z++)for(let x=0;x<this.width;x++){
       const a=x+p.halo+(z+p.halo)*p.side;
-      const code=h[a]!==DRY?Math.max(2,Math.min(255,Math.round((h[a]+8000)/125))):
-        ((x+p.halo>0&&h[a-1]!==DRY)||(x+p.halo<p.side-1&&h[a+1]!==DRY)||h[a-p.side]>DRY||h[a+p.side]>DRY)?1:0;
+      const code=h[a]!==DRY?waterCode(h[a]):
+        ((x+p.halo>0&&h[a-1]!==DRY)||(x+p.halo<p.side-1&&h[a+1]!==DRY)||(h[a-p.side]??DRY)!==DRY||(h[a+p.side]??DRY)!==DRY)?1:0;
       if(code)(rgba??=this.page(key).rgba)[(x+z*this.width)*4+3]=code;
     }
   }

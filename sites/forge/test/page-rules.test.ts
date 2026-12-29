@@ -45,3 +45,14 @@ it("takes the page's rules from that one place", () => {
     'key: "Content-Security-Policy", value: rules.page', 'key:"Content-Security-Policy",value:itemBoxCsp(framers)',
   ]);
 });
+
+it("keeps the offline preview on local assets with the same script and worker policy", () => {
+  const { page, preview, previewAssets } = pageRules(framers);
+  const rules = read(preview);
+  expect(rules["script-src"]).toEqual(read(page)["script-src"]);
+  expect(rules["worker-src"]).toEqual(read(page)["worker-src"]);
+  expect(rules["connect-src"]).toEqual(["'self'", "blob:"]);
+  expect(rules["frame-ancestors"]).toEqual(["'none'"]);
+  expect(rules["frame-src"]).toEqual(["'none'"]);
+  expect(preview).toContain(previewAssets);
+});

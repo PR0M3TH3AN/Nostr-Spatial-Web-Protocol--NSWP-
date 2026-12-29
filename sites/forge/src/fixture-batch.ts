@@ -77,5 +77,5 @@ export class FixtureBatch {
 export function woodMaterial(shade: Shade, boardOnly = false) {
   const m = new T.MeshLambertMaterial({ map: crateTile(boardOnly) });
   m.onBeforeCompile = (shader) => shade.bind(shader);
-  return m;
+  return shade.programs.own(m, "rooms", "probes");
 }

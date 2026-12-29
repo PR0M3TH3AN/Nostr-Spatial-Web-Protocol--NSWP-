@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
-import { ROOT, SEALED, siteRules, fulfill } from "./lib.mjs";
+import { ROOT, SEALED, GRAPHICS, SOFTWARE, siteRules, fulfill } from "./lib.mjs";
 import { buildArrivalUrl, parseAirlockFragment } from "@nswp/core";
 import { chromium } from "playwright-core";
 
@@ -11,7 +11,7 @@ const catalog = JSON.parse(readFileSync(join(ROOT, "sites/forge/door/catalog.jso
 const headset = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const origin = "https://forge.test";
 const browser = await chromium.launch({ channel: "chrome", headless: true,
-  args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  args: [...SEALED(), ...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)] });
 const errors = [];
 async function profile(mode) {
   const ctx = await browser.newContext(mode === "mobile"
@@ -71,7 +71,9 @@ async function profile(mode) {
       // Start audio with a controller gesture, without touching a desktop or editor control.
       await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger",1));
       await page.waitForTimeout(400);
-      await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger",0));
+      const drawn = await page.evaluate(() => { window.__xr.controllers.right.updateButtonValue("trigger",0); return window.__nswpTest.framesDrawn(); });
+      // The page hears of the release with its next frame. A menu opened by script before that would come up under this hand.
+      await page.waitForFunction(n => window.__nswpTest.framesDrawn() >= n + 2, drawn);
       for (const label of ["Game", "Field journal", "Save progress · Device", "Resume saved progress", "Talk to Mira"]) {
         await page.waitForFunction(name => window.__nswpTest.console.describe().buttons.includes(name), label);
         assert.ok(await page.evaluate(name => window.__nswpTest.console.pressLabelled(name), label),label);
@@ -199,19 +201,29 @@ async function profile(mode) {
         await page.evaluate(() => {
           window.__xr.position.set(0, 1.6, 0);
           for (const c of Object.values(window.__xr.controllers)) c.position.y = .6;
-          window.__nswpTest.console.setOpen(true);
+          window.__nswpTest.console.setOpen(true, "here");
         });
         await page.waitForFunction(() => ["sheet", "bar"].every(n => window.__nswpTest.console.group.getObjectByName(n)?.visible));
         await page.evaluate(() => window.__nswpTest.console.setOpen(false));
       }
       if (mode !== "mobile") {
-        const before = await page.evaluate(() => window.__nswpTest.where());
+        const before = await page.evaluate(() => {
+          const kit = window.__nswpTest;
+          return { point: kit.where(), drawn: kit.framesDrawn(), at: performance.now() };
+        });
         if (mode === "xr") await page.evaluate(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, -.95));
         else await page.keyboard.down("w");
         await page.waitForFunction(([x,z]) => {
           const [px,pz] = window.__nswpTest.where();
           return Math.hypot(px-x,pz-z) > .28;
-        }, before, { timeout: 5000 });
+        }, before.point, { timeout: 5000 }).catch(async error => {
+          const after = await page.evaluate(() => {
+            const kit = window.__nswpTest;
+            return { point: kit.where(), drawn: kit.framesDrawn(), at: performance.now() };
+          });
+          console.error("Visitor movement", mode, row.slug, { before, after });
+          throw error;
+        });
         if (mode === "xr") await page.evaluate(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, 0));
         else await page.keyboard.up("w");
       }

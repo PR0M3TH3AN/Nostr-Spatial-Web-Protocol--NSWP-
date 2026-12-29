@@ -73,7 +73,7 @@ test("whatever goes wrong on the way, the save waits, and says why once", async 
   expect(await page.until(() => page.warned.length >= 2, 25_000)).toBe(true);
   expect(waiting().sort()).toEqual([w.info.world, other.info.world].sort());
   expect(page.warned.join(" | ")).toMatch(/isn't in your account yet\. BitLogin could not locate this save/);
-  expect(page.line()).toMatch(/Safe on this device/);
+  expect(page.line()).toMatch(/Kept on this device/);
 }, 40_000);
 
 /** Real work under way that the made-up clock doesn't know of: hashing. And a real pause for the rest (packing, stores, imports). */
@@ -116,7 +116,7 @@ for (const it of ["said no", "didn't answer in time"] as const) test("BitLogin "
   await pass(60_000);
   expect(account.asks).toHaveLength(1);
   expect(page.warned).toHaveLength(1);
-  expect(page.warned[0]).toMatch(/^Safe on this device\. (Little|Other) isn't in your account yet: BitLogin didn't sign it\. It goes there with your next save, or when you press Save\.$/);
+  expect(page.warned[0]).toMatch(/^Kept on this device\. (Little|Other) isn't in your account yet: BitLogin didn't sign it\. It goes there with your next save, or when you press Save\.$/);
   expect(waiting().sort()).toEqual([w.info.world, other.info.world].sort());
   expect(page.line()).toMatch(/BitLogin didn't sign it/);
   // Another world is saved, and BitLogin signs now: all three get there.

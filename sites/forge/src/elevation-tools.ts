@@ -5,7 +5,7 @@ import {elevationControls} from "./elevation-controls.js";
 import {ElevationDraft} from "./elevation-draft.js";
 import {ElevationPreview} from "./elevation-preview.js";
 import {identityCurve} from "./voxel/elevation-curve.js";
-import {sliderStep} from "./slider-steps.js";
+import {sliderStep,sliderText} from "./slider-steps.js";
 
 type Add=(action:UiAction)=>void;
 export function seaControls(add:Add,prefix:string,hidden:()=>boolean,get:()=>number|undefined,set:(level?:number)=>void,scope:()=>unknown=()=>"") {
@@ -18,6 +18,7 @@ export function seaControls(add:Add,prefix:string,hidden:()=>boolean,get:()=>num
     }});
   const id=prefix+"-water";
   sliderStep.set(id,10);
+  sliderText.set(id,v=>(v-800)/100+" m");
   add({id,kind:"slider",label:"Sea level",hidden:()=>hidden()||get()===undefined,
     slider:{max:()=>3200,value:()=>800+Math.round((get()??0)/10),text:()=>(get()??0)/1000+" m"},
     act(v){if(v&&Number.isFinite(+v))set(10*(Math.min(3200,Math.max(0,Math.round(+v)))-800));}});
@@ -64,6 +65,26 @@ export class ElevationEditor {
       this.warning="Edit the base on a standalone local map outside co-op. Atlas districts share one generator.";
     else if(r.studio?.motion?.ground===false)this.warning="Enable ground in Settings first.";
     else this.draft=new ElevationDraft(r);
+  }
+  bookmark(){
+    const {draft,painting}=this;
+    if(!this.open||!draft)return;
+    return ()=>{
+      const now=this.f.recipe();
+      // Apply uses the current recipe as its base. A Build edit must never
+      // be replaced with the layout from before the mode switch.
+      if(now!==draft.source && JSON.stringify(now.terrain)!==JSON.stringify(draft.source.terrain)){
+        this.f.refuse("The ground changed. Check the heightmap before applying.");
+      }
+      this.open=true;
+      this.generation++;
+      this.draft=now===draft.source || !now.terrain.map ? draft : Object.assign(new ElevationDraft(now),{
+        layers:draft.layers,global:draft.global,selected:draft.selected,radius:draft.radius,
+        sea:draft.sea===draft.source.studio?.sea?now.studio?.sea:draft.sea
+      });
+      this.painting=painting;
+      this.update();
+    };
   }
   close(){
     if(!this.open)return;
