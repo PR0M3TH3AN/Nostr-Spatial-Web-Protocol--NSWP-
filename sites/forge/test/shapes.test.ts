@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { RippleWalls } from "../src/ripple-walls.js";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { Group, Box3, MeshBasicMaterial, Scene, Vector3 } from "three";
@@ -214,6 +215,7 @@ const readers: [string, (at: readonly [number, number, number]) => boolean][] = 
   ["boxes for keeping doors and stairs clear", (at) => boxed(architecture(room({ cuts: [arch()] })).filter((p) => !p.detail).flatMap(hulls), at)],
   ["the worker's boxes", (at) => boxed(boxesOf(state({ cuts: [arch()] })).map((b) => b.part), at)],
   ["contact shade and room light", (at) => { let hit = false; build({ cuts: [arch()] }).fixedShapes((p, s) => { hit ||= new Box3().setFromCenterAndSize(p, s).containsPoint(new Vector3(...at).divideScalar(1000)); }); return hit; }],
+  ["ripples in the water", (at) => { const walls = new RippleWalls(), [x, y] = at; walls.use(state({ cuts: [arch()] })); const dry = new Set<number>(); walls.each(0, -4000, 32, () => y, (i, j) => { if (j >= 14 && j <= 17) dry.add(i); }); return dry.has(Math.floor(x / 250)); }],
   ["thrown things", (at) => { let n = 0; const o = new Vector3(...at).divideScalar(1000), from = o.clone().setZ(2);
     const b = build({ cuts: [arch()] }); b.sketches.facets((a, c, d) => { const u = c.clone().sub(a), v = d.clone().sub(a), m = u.clone().cross(v); if (Math.abs(m.z) < 1e-9) return; const t = m.dot(a.clone().sub(from)) / m.dot(north), q = from.clone().addScaledVector(north, t); if ([[a, c], [c, d], [d, a]].every(([k, l]) => l!.clone().sub(k!).cross(q.clone().sub(k!)).dot(m) >= 0)) n++; }); let box = false; b.fixedShapes((c, s) => { box ||= new Box3().setFromCenterAndSize(c, s).containsPoint(o); }, 0); return n > 0 || box; }],
   ["the view from inside a room", (at) => !roomOpenings(new Box3(new Vector3(.2, 1, .2), new Vector3(5.8, 4, 4.8)), build({ cuts: [arch()] }).roomGeometry).some((h) => h.axis === "z" && at[0] / 1000 > h.min.x + .1 && at[0] / 1000 < h.max.x - .1 && at[1] / 1000 < h.max.y - .1)],
@@ -224,10 +226,11 @@ it.each(readers)("an arch is open under its crown and solid at its shoulder: %s"
   if (name !== "the view from inside a room") expect(solid(shoulder)).toBe(true);
 });
 it("every file that reads a room's parts or cuts has said what it does with a shape", () => {
-  // Boxes alone are enough: the guard room's own fixed walls, hung things that keep clear of the whole box, or only the count of cuts.
-  const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts"];
+  // Boxes alone are enough: the guard room's own fixed walls, hung things that keep clear of the whole box, or only the count of cuts. Water and its mirror
+  // ask no more than how far a room reaches.
+  const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts", "surroundings.ts", "surface-mirrors.ts", "bed-light.ts"];
   // Tested above, or handing the parts on.
-  const shapes = ["blockout.ts", "face-pen.ts", "agent-review.ts", "landing-job.ts", "region-cover.ts", "room-atmosphere.ts", "room-light.ts", "room-sight.ts", "close-room-stop.ts", "build-openings.ts", "vehicle-tools.ts", "floor-tools.ts",
+  const shapes = ["blockout.ts", "face-pen.ts", "agent-review.ts", "landing-job.ts", "region-cover.ts", "room-atmosphere.ts", "room-light.ts", "room-sight.ts", "ripple-walls.ts", "close-room-stop.ts", "build-openings.ts", "vehicle-tools.ts", "floor-tools.ts",
     "workshop.ts", "voxel/architecture.ts", "voxel/face-cuts.ts", "voxel/fittings.ts", "voxel/openings.ts", "voxel/recipe.ts", "voxel/skin-rows.ts", "voxel/studio.ts"];
   const src = join(import.meta.dirname, "../src"), found = (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && f !== "agent-guide.ts" && f !== "cost-switches.ts" && f !== "workshop-scene.ts" && f !== "forge.ts")
     .filter((f) => /\broomGeometry\b|\barchitecture\(|\.cuts\b/.test(readFileSync(join(src, f), "utf8")));

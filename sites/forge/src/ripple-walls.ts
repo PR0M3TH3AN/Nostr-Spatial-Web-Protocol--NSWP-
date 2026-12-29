@@ -1,4 +1,4 @@
-import {architecture} from "./voxel/architecture.js";
+import {architecture,chipsOf,forShade} from "./voxel/architecture.js";
 import {sockets} from "./voxel/joints.js";
 import {contains,solids,stairCount,worldPoint,type Point} from "./voxel/sketch.js";
 import type {Block,Studio} from "./voxel/studio.js";
@@ -35,7 +35,8 @@ export class RippleWalls {
     };
     if(b.sketch){for(const p of solids(b))if(p.role!=="trim"&&p.role!=="band")add(p.rim,p.bottom,p.top);}
     // A sliding door is open or shut without a change to the world. Leave its opening free.
-    else for(const p of architecture(b,this.ports[index]))if(!p.detail&&!p.slide)add(corners(p),p.y,p.y+p.h);
+    // Around an arch or a circle, small boxes follow it: a wave runs through the hole and turns back beside it.
+    else for(const p of architecture(b,this.ports[index]))if(!p.detail&&!p.slide)for(const c of chipsOf(p,forShade))add(corners(c),c.y,c.y+c.h);
     return made;
   }
   /** Calls back for each cell of a square, in mm from its corner, that something solid covers. `level` gives its water, or NaN. */
