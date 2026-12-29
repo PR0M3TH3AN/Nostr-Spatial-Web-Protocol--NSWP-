@@ -27,6 +27,8 @@ export function frame(renderer:T.WebGLRenderer) {
   });
 }
 
+const away=(r?:T.WebGLRenderer)=>r?.xr.getSession()?.visibilityState==="hidden"
+  || !r?.xr.getSession() && typeof document!=="undefined" && document.visibilityState==="hidden";
 /** The graphics chip turned a program down. What is drawn with it would be gone, so nobody may go on without this preparation. */
 export class Refused extends Error {}
 /** How long a preparation may stand still, and how long all of it may take, ms. One program of a lit wall takes a headset seconds. */
@@ -36,7 +38,11 @@ export const patience={still:10_000,whole:60_000};
 // setters. Three's getUniforms() itself is synchronous and includes attributes.
 // Never replace context methods or mutate Three's private uniform tables.
 function* reflection(gl:WebGLRenderingContext, program:WebGLProgram) {
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Refused("Surface program did not link.");
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)){
+    // A chip that is away for a moment answers no to everything. That is no word on this program.
+    if(gl.isContextLost?.())throw Error("The graphics were interrupted. Try again.");
+    throw new Refused("Surface program did not link.");
+  }
   yield "link status";
   gl.getProgramInfoLog(program);
   yield "program log";
@@ -91,19 +97,28 @@ export class SurfacePreparation {
   async stage(source:(()=>T.DataArrayTexture|undefined) | null, wanted:()=>boolean,
     publish:()=>void, include?:(material:T.Material)=>boolean) {
     const held:T.Material[]=[],began=performance.now();
-    let moved=began,over=false,timer:ReturnType<typeof setInterval>|undefined;
+    let start=began,moved=began,last=began,over=false,failed=true,timer:ReturnType<typeof setInterval>|undefined;
     const late=new Promise<never>((_,fail)=>{
       timer=setInterval(()=>{
         const now=performance.now();
-        if(now-moved>patience.still || now-began>patience.whole)fail(Error("It took too long to prepare. Try again."));
+        // A headset that is off, a hidden tab or a sleeping device makes no pictures: that time doesn't count.
+        const gap=now-last;
+        last=now;
+        if(gap>2500 || away(this.view?.renderer)){start+=gap;moved=Math.min(now,moved+gap);}
+        if(now-moved>patience.still || now-start>patience.whole)fail(Error("It took too long to prepare. Try again."));
       },500);
     });
     try {
       await Promise.race([late,this.work(source,()=>!over && wanted(),()=>{publish();clearInterval(timer);},held,()=>{moved=performance.now();},include)]);
+      failed=false;
     } finally {
       over=true;
       clearInterval(timer);
-      for(const material of held)material.dispose();
+      // Given up: the walls are about to be drawn all the same. The finished programs stay until they have been, or
+      // every one of them would be made again in that one picture.
+      const renderer=this.view?.renderer;
+      if(failed && renderer)void frame(renderer).then(()=>frame(renderer)).then(()=>frame(renderer)).then(()=>{for(const m of held)m.dispose();});
+      else for(const material of held)material.dispose();
     }
   }
 
