@@ -95,6 +95,7 @@ import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
 import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
+import type { SelectCommand } from "./studio-select-commands.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, recipeText, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
@@ -3451,6 +3452,17 @@ export class Forge {
     return {
       get cast(){return forge.cast;},
       recipe:()=>this.recipe(),
+      studioMesh: Object.assign((input:SelectCommand) => {
+        const bench=this.bench;
+        if (!bench?.active || bench.saving || bench.importedHistory || bench.mesh || bench.transform.active || this.handles.dragging || this.playing || this.switching)
+          return {ok:false,error:"Open a Studio part and finish any current drag first."};
+        return bench.edit.command(input);
+      }, {captureTarget:(input:SelectCommand)=>{
+        const bench=this.bench, part=bench?.draft.partKey;
+        const active=!!bench?.active, distance=input.action==="distance" ? bench?.edit.distanceOperation : undefined;
+        return ()=>active && bench===this.bench && bench.draft.partKey===part &&
+          (distance===undefined || bench.edit.distanceOperation===distance);
+      }}),
       skyEffect: async (key,on) => { const answer = await previewSkyEffect(this,key,on); this.refreshActions(); return answer; },
       cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },
       rehearsing:()=>this.landing?.keeps===false,

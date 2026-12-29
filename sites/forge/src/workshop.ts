@@ -1,6 +1,7 @@
 import {fitThrough} from "./build-openings.js";
 import {buildEnabled} from "./build-mode.js";
 import {anchorRoom} from "./build-anchor.js";
+import { studioCommands, type SelectCommand } from "./studio-select-commands.js";
 import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
@@ -47,6 +48,7 @@ import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type
 import { chrLevelCommands, chrApply, chrList, chrEndVisit, type ChrEdit, type ChrLevelSite } from "./character-level-edit.js";
 export interface Page {
   cast?: ChrLevelSite;
+  studioMesh?: ((input:SelectCommand)=>Answer) & { captureTarget?(input:SelectCommand):()=>boolean };
   /** Only a disposable local rehearsal can open the extra tools. */
   rehearsing?(): boolean;
   startPreview?(preview: Scene): void;
@@ -172,6 +174,7 @@ const again = label("A new name you choose for this command. Sent again with the
 /** The whole list, as it can be sent to an agent's program. What arrives is checked by these same schemas. */
 export const commands: { name: string; description: string; inputSchema: Schema }[] = [
   ...chrLevelCommands,
+  ...studioCommands(again),
   { name: "world", description: "Start here. What is open: its size, how much stands in it, how much it can hold, who built here and which jobs there are. All lengths are metres. +Y is up, +X right and +Z down on the map, 0, 0 its middle.", inputSchema: object({}) },
   ...(libraryEnabled ? [{name:"library", description:"Find Library cards by word. Adapt a returned step to your coordinates or room and send it with build. Searching makes no edits.",
     inputSchema: object({query:{type:"string",maxLength:80},skip:{type:"integer",minimum:0,maximum:100000}})}] : []),
@@ -680,7 +683,16 @@ export class AgentWorkshop {
     const bad = wrong(input, known.inputSchema);
     if (bad) return no(bad);
     const i = structuredClone(input) as Content, builds = !!known.inputSchema.properties!.id && !i.try;
-    const opened = this.opened, start = () => (this.queue = this.queue.then(() => (opened === this.opened ? this.carryOut(tag, command, i) : { ok: false, error: "Another world was opened. Nothing was done.", otherWorld: true })).catch((e) => ({ ok: false, error: words(e) }))) as Promise<Answer>;
+    const opened = this.opened;
+    const start = () => {
+      // Capture once per new command, before another job can delay its turn.
+      const current = command==="studio_mesh" ? this.page.studioMesh?.captureTarget?.(i as SelectCommand) : undefined;
+      return this.queue = this.queue.then(() => {
+        if (opened!==this.opened) return {ok:false,error:"Another world was opened. Nothing was done.",otherWorld:true};
+        if (current && !current()) return {ok:false,error:"The Studio model or part changed. Nothing was done."};
+        return this.carryOut(tag,command,i);
+      }).catch(e=>({ok:false,error:words(e)})) as Promise<Answer>;
+    };
     if (!builds) return start();
     // A message can arrive twice, also while the first is still being carried out.
     if (!i.id) return no("id is missing: " + again.description);
@@ -727,6 +739,7 @@ export class AgentWorkshop {
     if (command === "effects") return this.effects(i);
     const busy = i.try ? undefined : this.page.busy();
     if (busy) return { ok: false, busy: true, error: busy + " Nothing was done. Send it again later." };
+    if (command === "studio_mesh") return this.page.studioMesh?.(i as SelectCommand) ?? {ok:false,error:"Open Studio first."};
     if (command === "fit") {
       if(!this.scene)return {ok:false,error:"This rehearsal has ended."};
       const {steps,at}=this.scene.budget.changes(this.shown,tag,String(i.job),String(i.from));
