@@ -58,7 +58,8 @@ it("makes a program in each picture once a lamp is in hand, with the light as it
   let most = 0;
   for (let i = 0; i < 60 && !w.light.ready; i++) { const was = w.made.length; w.frame(); most = Math.max(most, w.made.length - was); }
   expect(most).toBe(1);
-  expect(w.made).toEqual([{ spots: 1, shadows: true }, { spots: 1, shadows: true }]);
+  // The floor, the head, and what the lamp is on: that had no picture yet, like the glow of a lens before the first press.
+  expect(w.made).toEqual(Array(3).fill({ spots: 1, shadows: true }));
   w.frame();
   const [own] = w.spots();
   expect([own!.castShadow, own!.shadow.mapSize.x, own!.distance, own!.angle * 2 * THREE.MathUtils.RAD2DEG]).toEqual([true, 512, 20, 45]);

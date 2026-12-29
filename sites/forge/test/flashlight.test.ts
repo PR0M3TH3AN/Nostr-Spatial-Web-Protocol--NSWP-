@@ -1,7 +1,7 @@
 import * as T from "three";
 import { expect, it } from "vitest";
 import { createHeldLamps, type HeldLamp } from "nswp-sdk/three";
-import { aimTorch, Flashlight, spotAhead, wallAhead } from "../src/flashlight.js";
+import { aimTorch, beforeWall, Flashlight, spotAhead, wallAhead } from "../src/flashlight.js";
 import { torch, torchUniforms } from "../src/flashlight-shader.js";
 
 type Views = { getViewportCount(): number; getViewport(i: number): T.Vector4; getCamera(i: number): T.Camera; getFrustum(i: number): T.Frustum; getFrameExtents(): T.Vector2; updateMatrices(l: T.Light, c?: T.Camera): void };
@@ -145,4 +145,16 @@ it("glows in a puddle where the light meets the wall, and not while it is off", 
   way.z = 1;
   expect(find()).toBeUndefined();
   at.w = 0;
+});
+
+it("stands before a wall its front was pushed into, and at its lens everywhere else", () => {
+  // A wall from two metres ahead on, as thick as it likes.
+  const wall = { obstructed: (a: T.Vector3, b: T.Vector3) => a.z > -2 && b.z < -2 }, stands = beforeWall(wall, new T.Group());
+  const lamp = (z: number) => ({ at: new T.Vector3(.1, 1, z), way: new T.Vector3(0, 0, -1) });
+  const free = lamp(-1.5);
+  expect(stands(free)).toBe(free.at);
+  const { x, z } = stands(lamp(-2.3));
+  expect(x).toBeCloseTo(.1, 5); expect(z).toBeGreaterThan(-1.75); expect(z).toBeLessThan(-1.5);
+  // A post between the eye and the lens is none of its business: only what the thing itself goes through is.
+  expect(stands({ at: new T.Vector3(.1, 1, 5), way: new T.Vector3(0, 0, -1) }).z).toBe(5);
 });

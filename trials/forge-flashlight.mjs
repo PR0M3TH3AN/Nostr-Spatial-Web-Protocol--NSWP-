@@ -25,13 +25,39 @@ const check = (good, text) => { console.log((good ? "ok   " : "FAIL ") + text); 
 
 /** Runs in the page: a lamp in a hand, a post, and where the post's shadow has to be. */
 function hands() {
-  const forge = () => window.__forge.theForge(), scene = () => forge().kit.scene, V = () => forge().group.position.constructor, camera = () => { const f = forge(), { xr } = f.renderer; return xr.isPresenting ? xr.getCamera() : f.camera; };
+  const forge = () => window.__forge.theForge(), scene = () => forge().kit.scene, V = () => forge().group.position.constructor, // In a headset the one that stands in the visitor's own frame; three's own for the two eyes has no parent.
+  camera = () => forge().kit.drawnWith.camera;
+  const eyesNow = () => { const f = forge(), { xr } = f.renderer, c = camera(); return xr.isPresenting ? xr.getCamera().cameras.map((e) => ({ seen: c.parent.matrixWorld.clone().multiply(e.matrix).invert(), projectionMatrix: e.projectionMatrix })) : [{ seen: c.matrixWorldInverse, projectionMatrix: c.projectionMatrix }]; };
   const lampOn = (who) => { const G = forge().group.constructor, m = new G(), p = new G(); p.name = "flashlight"; p.position.z = -.35; m.add(p); scene().add(m); forge().kit.lamps.hold(who, m); return m; };
   let model, post;
   window.__hand = {
     hold() { model = lampOn(""); },
     others() { for (const [i, x] of [-.4, .4].entries()) { const m = lampOn("someone" + i); m.position.copy(model.position).setX(model.position.x + x); m.quaternion.copy(model.quaternion); m.updateMatrixWorld(true); forge().kit.lamps.set("someone" + i, { lamp: true }); } },
     ready: () => forge().torch.prepared,
+    /**
+     * One picture, drawn again and again before the page goes on: without the lamp, with it in hand and off, and on. How many numbers differ
+     * without it and with it off, whether two pictures alike are alike at all, and what the graphics chip takes for one off and on.
+     */
+    frozen: (rounds = 10) => new Promise((done, fail) => {
+      const f = forge(), r = f.renderer, gl = r.getContext(), ext = gl.getExtension("EXT_disjoint_timer_query_webgl2"), { lamps } = f.kit, draw = r.render, late = setTimeout(() => { r.render = draw; fail(Error("no picture came")); }, 20000);
+      const model = lamps.lamps.find((l) => l.own).model;
+      r.render = function (scene, camera) {
+        if (scene !== f.kit.scene || camera !== f.kit.drawnWith.camera) return draw.call(this, scene, camera);
+        r.render = draw; clearTimeout(late);
+        const go = () => draw.call(r, scene, camera), read = () => { const d = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4); gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
+        const differ = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; }, times = { off: [], on: [] };
+        const kind = (n) => { if (n === "none") return lamps.hold("", null); if (!lamps.has("").lamp) lamps.hold("", model); lamps.set("", { lamp: n === "on" }); };
+        try {
+          kind("on"); go(); kind("none"); go(); go(); const a = read(); kind("off"); go(); const b = read(); kind("none"); go(); const c = read();
+          for (let i = 0; i < rounds; i++) for (const n of i % 2 ? ["on", "off"] : ["off", "on"]) { kind(n); go(); const q = ext && gl.createQuery(); if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q); go(); if (q) { gl.endQuery(ext.TIME_ELAPSED_EXT); times[n].push(q); } }
+          kind("off"); go();
+          const last = times.off.at(-1), poll = () => { if (last && !gl.getQueryParameter(last, gl.QUERY_RESULT_AVAILABLE)) return setTimeout(poll, 30);
+            const middle = (l) => l.map((q) => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6).sort((x, y) => x - y)[l.length >> 1];
+            done({ differ: differ(a, b), still: differ(a, c), off: middle(times.off), on: middle(times.on) }); };
+          setTimeout(poll, 100);
+        } catch (e) { fail(e); }
+      };
+    }),
     on: (lamp) => forge().kit.lamps.set("", { lamp }),
     /** The grip stands right of and below the eye; the lens is 35 cm ahead of it and moves as the hand turns. */
     aim(turn) {
@@ -59,9 +85,9 @@ function hands() {
     /** Where on the wall the shadow's middle and a place on each side of it are, and those in each eye's picture, 0 to 1. */
     places() {
       const f = forge(), P = V(), lens = model.children[0].getWorldPosition(new P()), inside = (p) => f.group.worldToLocal(p.clone());
-      const e = camera().matrixWorld.elements, x = new P(e[0], 0, e[2]).normalize(), eyes = f.renderer.xr.isPresenting ? camera().cameras : [camera()];
+      const e = camera().matrixWorld.elements, x = new P(e[0], 0, e[2]).normalize(), eyes = eyesNow();
       const wall = (to) => { const way = to.clone().sub(lens).normalize(); let a = .1, b = 12; if (!f.blockout.obstructed(inside(lens), inside(lens.clone().addScaledVector(way, b)))) return null; for (let i = 0; i < 24; i++) { const h = (a + b) / 2; if (f.blockout.obstructed(inside(lens), inside(lens.clone().addScaledVector(way, h)))) b = h; else a = h; } return lens.clone().addScaledVector(way, a); };
-      return [0, -.055, .055].map((s) => { const p = wall(post.position.clone().addScaledVector(x, s)); return p && { at: p.toArray(), seen: eyes.map((c) => { const q = p.clone().applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix); return [q.x * .5 + .5, .5 - q.y * .5]; }) }; });
+      return [0, -.055, .055].map((s) => { const p = wall(post.position.clone().addScaledVector(x, s)); return p && { at: p.toArray(), seen: eyes.map((c) => { const q = p.clone().applyMatrix4(c.seen).applyMatrix4(c.projectionMatrix); return [q.x * .5 + .5, .5 - q.y * .5]; }) }; });
     },
   };
   window.__gaps = []; let last = 0;
@@ -88,15 +114,11 @@ async function run(name, browser) {
   const row = (id) => page.evaluate((id) => { const r = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((r) => r.id === id); return r && (typeof r.label === "function" ? r.label() : r.label); }, id);
   const hand = (what, ...a) => page.evaluate(([what, a]) => window.__hand[what](...a), [what, a]);
   const shot = async (n) => (await page.screenshot({ path: join(out, `${name}-${n}.png`) })).toString("base64");
-  /** How bright a few points are, of 255; or how many points of two pictures differ. */
+  /** How bright a few points are, of 255. */
   const bright = (picture, points) => page.evaluate(async ([s, points]) => {
     const i = await createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0);
     return points.map(([x, y]) => { const d = c.getImageData(Math.round(x * i.width) - 2, Math.round(y * i.height) - 2, 5, 5).data; let n = 0; for (let k = 0; k < d.length; k += 4) n += d[k] + d[k + 1] + d[k + 2]; return n / 75; });
   }, [picture, points]);
-  const differ = (a, b) => page.evaluate(async (list) => {
-    const [p, q] = await Promise.all(list.map(async (s) => { const i = await createImageBitmap(new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))])), c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; }));
-    let n = 0; for (let k = 0; k < p.length; k++) if (p[k] !== q[k]) n++; return n;
-  }, [a, b]);
   try {
     await page.goto(origin + "/?tour=guard", { waitUntil: "load" });
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 60_000 });
@@ -107,14 +129,11 @@ async function run(name, browser) {
     await page.waitForFunction(() => !!window.__forge.theForge().camera, undefined, { timeout: 10_000 });
     await page.evaluate(hands);
     await hand("stand");
-    // A room still gets its fine grain and its reflections for a while. Begun once two pictures in a row are the same.
-    let before = await shot("before"), still = false;
-    for (let i = 0; i < 40 && !still; i++) { await page.waitForTimeout(500); const next = await shot("before"); still = !(await differ(before, next)); before = next; }
-    check(still, `${name}: the picture stands still before the lamp is taken`);
+    await page.evaluate(() => window.__forge.theForge().frameBudget.hold());
+    await page.waitForTimeout(4000);
     await hand("hold"); await hand("aim", 0);
     await page.waitForFunction(() => window.__hand.ready(), undefined, { timeout: 40_000 });
-    const off = await shot("off"), changed = await differ(before, off);
-    check(changed === 0, `${name}: with a lamp in hand, off, the picture is the same one (${changed} numbers differ)`);
+    const off = await shot("off");
     await page.evaluate(() => { window.__gaps.length = 0; });
     await hand("on", true); await page.waitForTimeout(700);
     const gaps = await page.evaluate(() => window.__gaps.slice().sort((a, b) => b - a)), usual = gaps[gaps.length >> 1];
@@ -133,9 +152,11 @@ async function run(name, browser) {
       }
       was = places;
     }
-    await hand("on", false); await page.waitForTimeout(250);
-    const again = await differ(before, await shot("off-again"));
-    check(again === 0, `${name}: turned off, the picture is the first one again (${again} numbers differ)`);
+    await hand("on", false); await page.waitForTimeout(250); await shot("off-again");
+    // Every picture moves the light in a room on a little until it has settled. Then no two are alike, and it is tried again.
+    let same; for (let i = 0; i < 5 && !(same && !same.still); i++) { if (i) await page.waitForTimeout(3000); same = await hand("frozen"); }
+    check(same.still === 0 && same.differ === 0, `${name}: with a lamp in hand, off, the picture is the same as without it (${same.differ} numbers differ; ${same.still} between two alike)`);
+    if (same.off) console.log(`     ${name}: ${same.off.toFixed(1)} ms of graphics on this computer with it off, ${same.on.toFixed(1)} on: ${(100 * (same.on / same.off - 1)).toFixed(0)}% more`);
     await hand("on", true); await hand("others");
     await page.waitForFunction(() => { let n = 0; window.__forge.theForge().kit.scene.traverseVisible((o) => { if (o.name === "forge-flashlight") n++; }); return n === 3; }, undefined, { timeout: 40_000 });
     await page.waitForTimeout(400); await shot("three-lamps");

@@ -14,7 +14,7 @@ const fine = onComputer(), wide = Math.tan(torch.half), f = (n: number) => n.toF
 /** A shadow's edge: how many points of the tile lie between two looks, and how far off its surface a point is held, in points. */
 const taps = fine ? { step: 2.3, off: 3 } : { step: 1.9, off: 1.8 };
 /** Right before the lens it would burn out everything: a lens isn't a point. Square metres. */
-const near2 = ".8";
+const near2 = "1.2";
 const looks = (map: string) => fine
   ? `for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)seen+=texture(${map},vec3(q+vec2(i,j)*r,deep));\n  return seen/9.;`
   : `for(int i=0;i<2;i++)for(int j=0;j<2;j++)seen+=texture(${map},vec3(q+(vec2(i,j)-.5)*r,deep));\n  return seen*.25;`;
@@ -34,7 +34,7 @@ vec3 fgTorchShape(float r){
   return light*mix(vec3(.93,.97,1.),vec3(1.,.95,.86),smoothstep(.45,1.,r));
 }
 // By the square of the distance, and none is left at the end of its reach. Another's may end sooner, at a wall.
-float fgTorchLeft(float far2,float reach){float t=max(0.,1.-far2*${f(1 / torch.far ** 2)});return t*t*(1.-smoothstep(.72,1.,far2/(reach*reach)));}
+float fgTorchLeft(float far2,float reach){float t=far2*${f(1 / torch.far ** 2)};t=max(0.,1.-t*t);return t*t*(1.-smoothstep(.72,1.,far2/(reach*reach)));}
 `;
 /** All that reads the tile. `map`: the depth picture's name. `up`, `aside`: the world's, in the space that is reckoned in. */
 const rays = (map: string, up: string, aside: string) => `

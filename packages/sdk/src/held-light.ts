@@ -154,7 +154,7 @@ function lights(scene: THREE.Scene, lamps: HeldLamps, fine: boolean) {
       show(was[0] ? (was[1] ? "all" : "own") : null);
       shadowMap.enabled = was[2];
     }
-  });
+  }, () => lamps.lamps.map((l) => l.model));
   return {
     mine, others, bodies, show, programs,
     on: (r: THREE.WebGLRenderer) => void (renderer = r),
@@ -172,7 +172,7 @@ export function createHeldLight({ scene, lamps, fine = false }: HeldLightOptions
   let gone = false;
   let enabled: boolean | null = null;
   const light: HeldLight = {
-    power: 130,
+    power: 60,
     get ready() { return !!made?.programs.has("own"); },
     dispose() {
       gone = true;

@@ -99,7 +99,7 @@ import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
 import { EditorEye, viewCentre } from "./editor-eye.js";
-import { Flashlight, spotAhead, torchAir, torchSpot, wallAhead } from "./flashlight.js";
+import { beforeWall, Flashlight, spotAhead, torchAir, torchSpot, wallAhead } from "./flashlight.js";
 import { Overview, CLOSEST} from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
@@ -348,6 +348,7 @@ export class Forge {
   /** The flashlights on what people hold. */
   readonly torch: Flashlight;
   private readonly torchEnds: ReturnType<typeof wallAhead>;
+  private readonly torchStands: ReturnType<typeof beforeWall>;
   private viewOnMap=false;
   private waitingFocus?:Focus;
   private waitingSince=0;
@@ -1472,7 +1473,7 @@ export class Forge {
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
     this.torch = new Flashlight(kit.scene, this.blockout.roomSun, this.group);
-    this.torchEnds = wallAhead(this.blockout, this.group); torchSpot.find = spotAhead(this.blockout, this.group);
+    this.torchEnds = wallAhead(this.blockout, this.group); this.torchStands = beforeWall(this.blockout, this.group); torchSpot.find = spotAhead(this.blockout, this.group);
     this.objects.receive=material=>this.blockout.coatings.shade.loose(material);
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
@@ -4634,7 +4635,7 @@ export class Forge {
       this.torch.undo(renderer);
       this.blockout.atmosphere.before(renderer,this.view.active || preview);
       this.torch.before(renderer,camera,this.kit.lamps,torchAir(this.blockout),this.ready && this.group.visible && !preview && !this.view.active,
-        renderer.xr.isPresenting ? camera===renderer.xr.getCamera() : !renderer.getRenderTarget(),this.torchEnds);
+        renderer.xr.isPresenting ? camera===renderer.xr.getCamera() : !renderer.getRenderTarget(),this.torchEnds,this.torchStands);
       if (this.group.visible) {
         const sky=this.blockout.atmosphere;
         const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity);

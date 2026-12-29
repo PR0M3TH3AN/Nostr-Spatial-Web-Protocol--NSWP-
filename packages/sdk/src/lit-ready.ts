@@ -31,11 +31,15 @@ export interface LitReady<Kind extends string> {
   dispose(): void;
 }
 
-/** `lit` runs what it is given with the lights as they stand while the new one shines, and puts them back. */
-export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (kind: Kind, run: () => void) => void): LitReady<Kind> {
+/**
+ * `lit` runs what it is given with the lights as they stand while the new one shines, and puts them back. `unseen`: what
+ * comes into the picture with the light and had none yet, like the glow in a lens.
+ */
+export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (kind: Kind, run: () => void) => void, unseen: () => readonly THREE.Object3D[] = () => []): LitReady<Kind> {
   /** For each kind, the programs that have their other one: a material may change its own, and then needs another again. */
   const ready = new Map<Kind, WeakSet<Program>>();
   const done = new Set<Kind>();
+  const tried = new WeakSet<THREE.Object3D>();
   const slow: { kind: Kind; ms: number }[] = [];
   let work: { kind: Kind; steps: Generator<void, void> } | null = null;
   // A render state of its own: three would otherwise forget the lights of the picture it is about to draw.
@@ -103,6 +107,11 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     const first = !done.has(kind);
     const list = new Map<string, Drawn>();
     const depths = new Map<string, Drawn>();
+    for (const root of unseen())
+      root.traverse((o) => {
+        const m = o as Drawn;
+        if (m.isMesh && !tried.has(m) && materialsOf(m).some((x) => !programOf(renderer, x))) tried.add(m), list.set(m.uuid, m);
+      });
     scene.traverse((o) => {
       const m = o as Drawn;
       if (!m.isMesh) return;
