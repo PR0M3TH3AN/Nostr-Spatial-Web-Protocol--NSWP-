@@ -189,8 +189,11 @@ try{
   await shot("02-room");
   await press("Tower",()=>panel.locator('[data-id="fg-room-card-look-tower"]').click());
   assert.equal((await data()).style,"tower");
-  await press("Rotate");
+  await press("Move");
   assert.ok((await data()).dots>=5);
+  // Turning has the ring to itself.
+  await press("Rotate");
+  assert.equal((await data()).dots,0);
   await press("View ▾");
   await press("Top");
   await shot("03-turn");
