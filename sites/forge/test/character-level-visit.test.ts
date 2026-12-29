@@ -243,7 +243,7 @@ it("R12: unchanged character-free text, every build reads, only --cast writes, s
     expect(recipeText(ordinary)).toEqual(text);
     expect(chrLevelCommands.length).toBe(mode?2:0);
     expect(JSON.parse(recipeText(withDog)).studio.cast).toEqual([dormant]);
-    for(const format of [26,37,45,52,8999])expect(()=>recipeText({...ordinary,format})).toThrow(/newer Forge/);
+    for(const format of [26,37,45,53,8999])expect(()=>recipeText({...ordinary,format})).toThrow(/newer Forge/);
   }
 });
 
