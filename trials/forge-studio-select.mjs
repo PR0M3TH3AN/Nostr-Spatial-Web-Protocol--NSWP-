@@ -55,7 +55,12 @@ try {
   } else {
     const begin=page.getByRole("button",{name:"Start creating"});
     if(await begin.isVisible())await begin.click();
-    await page.getByRole("button",{name:"Studio",exact:true}).first().click();
+    // With World, Build and Studio in one menu, or with a button of its own.
+    const modes=page.locator(".mode-pick");
+    if(await modes.isVisible()){
+      await modes.click();
+      await page.locator('.bm.menu [data-build="Studio"]').click();
+    }else await page.getByRole("button",{name:"Studio",exact:true}).first().click();
     await ui.locator(".shelf").waitFor();
   }
   await wait(()=>!!window.__forge.theForge().bench?.view);
