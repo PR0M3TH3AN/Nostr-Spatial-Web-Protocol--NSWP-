@@ -38,7 +38,7 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
   Workshop's table, bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it. Does it
   help, or does it get in the way?
-- [ ] **5. The Forge's sculpting test, now with a crowded map after it** (Quest check 113, about six minutes, in BitBrowser; live since
+- [ ] **5. The Forge's sculpting test, now with a crowded map after it** (**No longer needed since the Dev world, 28 December.** Quest check 113, about six minutes, in BitBrowser; live since
   2026-12-25, Forge 3da55e8d). Take the Quest off the charger, close BitBrowser completely and open it again. On your wrist: My Worlds →
   Performance tests → **Sculpting · Lantern Tarn and a crowded map**. Point at the map first, then hold the trigger and draw. The second
   map opens by itself; **Stop here** on your wrist ends the test with what you've drawn. It asks at the end how it felt.
@@ -47,7 +47,7 @@ You never type an address on the Quest: each step names the menu or button.
   hand in front of your chest, palm up, and press the arch to open the menu. Point at the arch again with your right hand: it
   should light up, and a press should put the menu away. The menu opens a little nearer your hand there. Does that look right? Close
   and reopen any BitPortal page that was still open first.
-- [ ] **5c. The Forge: how much does sharpness cost?** (Quest check 127, about four minutes, in BitBrowser; live since 2026-12-23, Forge
+- [ ] **5c. The Forge: how much does sharpness cost?** (**No longer needed since the Dev world, 28 December.** Quest check 127, about four minutes, in BitBrowser; live since 2026-12-23, Forge
   8a6d9c05). **You can do this one now,** right after the two starts of point 2, with that same build. It shows whether a slightly less
   sharp picture would make BitBrowser smooth, or whether we have to draw less.
   1. First, in BitBrowser: Settings → Display → "Smoother edges in VR worlds". Only read whether it says 2x or 4x, and tell the
@@ -88,7 +88,7 @@ You never type an address on the Quest: each step names the menu or button.
   1. Don't update BitBrowser between 5c and this one, nor between its two runs. Results from two builds can't be compared.
   2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
   3. Open the Forge and go into VR. Raise your left hand, press the Forge's button on your wrist, then the tab **My Worlds**.
-  4. Scroll down to **Performance tests** and press **Trees, land and sea · Palm Bay 640 m**. That is the only press it needs.
+  4. Press **Dev world**, scroll down to **Games and tests** and press **Speed test, Palm Bay**. That is the only press it needs.
   5. It takes you to twelve places by itself, a few seconds at each. Look straight ahead and leave the menu closed. The result sends
      itself.
   6. When it is done, press **Run it again** once.
@@ -114,7 +114,7 @@ You never type an address on the Quest: each step names the menu or button.
   1. In a headset the sun's shadows now start off, for the speed. Bellwater had some in its middle; they are gone there until you switch
      them on. **Do the speed tests first** (points 5c and 5f), with the shadows off: they would make the results slower.
   2. Press the Forge's button on your wrist, then **My Worlds**, and open **Bellwater · Edit 640 m**. Press the button again, then
-     **Settings**, and switch on **Sun shadows · This device**. (The Bellwater under Performance tests has no Settings.)
+     **Settings**, and switch on **Sun shadows · This device**. (The Bellwater of the speed test has no Settings.)
   3. Walk from the wood to the fires and look around. Are the shadows dark enough, and does it still run smoothly?
 - [ ] **5j. The Forge: Delete, and words at your hands** (Quest check 141, four minutes; live since 2026-12-23, Forge 5626bc68).
   1. Open a world of your own in the Forge in VR and look at your hands. A word stands beside each button that does something now. Pick
@@ -154,9 +154,9 @@ You never type an address on the Quest: each step names the menu or button.
   3. Open `forge.bitblocks.network/?example=palmbay640` and walk into the jungle. Is it dark enough deep inside, or too dark?
 - [ ] **5p. The Forge: a comment straight to an agent** (Quest check 151, a minute or two at a desk, then two in VR; live since 2026-12-25,
   Forge 3da55e8d). The orchestrator sends you the words. At a desk first: BitLogin's question is easiest there.
-- [ ] **5q. The Forge: watch a house go up** (Quest check 153, about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d).
+- [ ] **5q. The Forge: watch a house go up** (**No longer needed since the Dev world, 28 December.** Quest check 153, about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d).
   My Worlds → Performance tests → **Watch a house go up · Bellwater**, then **Start**. Did the picture ever stand still?
-- [ ] **5r. The Forge: what the sun's shadows cost** (Quest check 154, about five minutes, in BitBrowser; live since 2026-12-25, Forge
+- [ ] **5r. The Forge: what the sun's shadows cost** (**No longer needed since the Dev world, 28 December.** Quest check 154, about five minutes, in BitBrowser; live since 2026-12-25, Forge
   3da55e8d). My Worlds → Performance tests → **Sun shadows · BitBrowser only**. It does everything by itself. Do you like the shadows?
 - [ ] **5s. The Forge: into what you just built** (Quest check 158, three minutes; live since 2026-12-25, Forge 5cea74ab).
   1. Open a world of yours in VR, build a wall or a room, and press **Explore**. Do you stand in front of it, facing it?

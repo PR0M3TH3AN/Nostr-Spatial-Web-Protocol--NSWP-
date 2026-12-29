@@ -228,7 +228,7 @@ it("shares results until switched off, and remembers it", () => {
 it("says before each part of the smaller-picture test what to do, and that the middle one is blurrier on purpose", () => {
   const view = { place: "fires" }, one = { drawn: {}, visit: {}, steps: [view, view, view] };
   for (const [parts, words, wait] of [
-    [[], /^Three parts, about 40 seconds each\. Don't open Agents until all three are done\. The middle one looks blurrier on purpose\. .*hold your head still in each view\. The smaller-picture test starts now\./, undefined],
+    [[], /^If BitBrowser has been open for a while, close it completely and open it again first\. Three parts, about 40 seconds each\. Don't open Agents until all three are done\. The middle one looks blurrier on purpose\. .*hold your head still in each view\. The smaller-picture test starts now\./, undefined],
     [[one], /^Look straight ahead and hold your head still again\. This part looks blurrier on purpose\. The smaller-picture test, part 2 of 3, starts now\./, "Press VR. The smaller-picture test, part 2 of 3, starts by itself when you're in."],
     [[one, one], /The picture is sharp again\. The smaller-picture test, part 3 of 3, starts now\./, "Press VR. The smaller-picture test, part 3 of 3, starts by itself when you're in."],
   ] as const) {
