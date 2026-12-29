@@ -2971,6 +2971,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
    * What `got` has more than the open world goes into it as it stands, also under somebody who walks there. Only where both are
    * the same version with changes after it, and those changed no ground. No: it takes opening the world again.
    */
+  /** Which look waits for them to stand elsewhere: the latest, which has all that the ones before it had. */
+  let asideTurn = 0;
   /** `"aside"`: it goes in once they stand elsewhere. */
   async function landHere(row: Entry, got: Opened, still: () => boolean, pressed = false): Promise<boolean | "aside"> {
     const owner = who, names = lasting?.world === row.world ? lasting.names : undefined, { made, edits, kept } = got;
@@ -3047,20 +3049,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     let landed = streamed.open && !filed && !got.shut && await landHere(row, got, still);
     // Ground that would change under their feet. It goes in by itself once they stand elsewhere, or at their press.
-    while (landed === "aside" && still() && f.root === root) {
+    const turn = landed === false ? asideTurn : ++asideTurn, mine = () => still() && turn === asideTurn;
+    while (landed === "aside" && mine() && f.root === root) {
       const next = landsAs(f.recipe(), got.recipe), offered = () => !!arrived?.show;
       if (!next) break;
       const clear = () => f.ready && !busy && !f.hydrating && f.mayStand(next, offered());
       // Held for a moment only: not worth a line.
       const until = Date.now() + 2000;
-      if (!await whenFree(clear, () => still() && f.root === root && Date.now() < until, () => false)) {
-        if (!still() || f.root !== root) break;
+      if (!await whenFree(clear, () => mine() && f.root === root && Date.now() < until, () => false)) {
+        if (!mine() || f.root !== root) break;
         if (f.inXR) arrived = { ...(arrived?.world === row.world ? arrived : { world: row.world }), root };
-        if (!await whenFree(clear, () => still() && f.root === root, () => { const first = !!arrived && !arrived.told; if (first) arrived!.told = true, say(NEWER_HERE + ". They come in once you stand somewhere else, or when you press Show them now."); return first; })) break;
+        if (!await whenFree(clear, () => mine() && f.root === root, () => { const first = !!arrived && !arrived.told; if (first) arrived!.told = true, say(NEWER_HERE + ". They come in once you stand somewhere else, or when you press Show them now."); return first; })) break;
       }
       landed = await landHere(row, got, still, offered());
     }
-    if (landed === true) return;
+    if (landed === true || !mine()) return;
     if (!still()) return;
     const inHand = () => f.playing || !!f.placing || f.unfinished || !!f.team?.active || !!f.team?.blocked || f.pen.unsaved;
     // Nobody in a headset has the world opened anew under them: there it waits for their press, or until they are out.

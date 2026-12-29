@@ -34,12 +34,14 @@ async function visit(quick = true) {
   await page.until(() => !/…$/.test(page.line()));
   return page;
 }
-/** A finished change, as the Forge takes it up (forge.ts). */
+/** A finished change, as the Forge takes it up (forge.ts): it is on screen, and then written down. In between it isn't ready, so nothing is saved from half of it. */
 async function draw(page: Page, recipe: Recipe) {
-  const { device } = await import("../src/device.js"), { writeDrawing } = await import("../src/day-names.js");
-  const beside = page.f.beside?.(recipe), root = await stateRoot(recipe);
-  await writeDrawing(device, page.f.prefix, root, recipeText(recipe), Date.now(), page.f.goesOnFrom?.(), beside?.entries);
+  const { device } = await import("../src/device.js"), { writeDrawing } = await import("../src/day-names.js"), root = await stateRoot(recipe), f = page.f as { ready: boolean }, ready = f.ready;
+  f.ready = false;
   await page.draw(recipe);
+  f.ready = ready;
+  const beside = page.f.beside?.(recipe);
+  await writeDrawing(device, page.f.prefix, root, recipeText(recipe), Date.now(), page.f.goesOnFrom?.(), beside?.entries);
   beside?.kept();
 }
 /** The page is closed. What it hadn't sent stays on its device. */
@@ -295,7 +297,8 @@ test("another device saved meanwhile: nothing goes over it, and both end up in o
   await draw(page, hills(1, 2));
   await page.f.keeping.press("save");
   await shows(page, [1, 2, 7]);
-  // It is said, and can be taken back.
+  // It is said once it stands, and can be taken back.
+  await page.until(() => said(page).presses.includes("undo-joined"));
   expect([said(page).line, said(page).presses]).toEqual(["Put together from both devices", ["undo-joined"]]);
   page.f.exchange = async (r: Recipe) => { await draw(page, r); return true; };
   await page.f.keeping.press("undo-joined");
@@ -418,9 +421,14 @@ test("ground another device changed under somebody in a headset: it comes in onc
   expect(await page.until(() => said(page).presses[0] === "show-newer"), JSON.stringify([said(page), page.said])).toBe(true);
   expect(page.said.filter((l) => l.includes("once you stand somewhere else"))).toHaveLength(1);
   expect([landed, lamps(page)]).toEqual([1, [3000]]);
+  // More comes from there, and they draw on. One press has all of it.
+  await theirLamp(7000);
+  await draw(page, normalize({ ...f.recipe(), edits: hills(1, 2, 3, 4).edits }));
+  await page.until(() => false, 1500);
+  expect([landed, said(page).presses[0]]).toEqual([1, "show-newer"]);
   await page.f.keeping.press("show-newer");
   expect(await page.until(() => landed === 2), JSON.stringify([said(page), page.said])).toBe(true);
-  expect([lamps(page), spots(f.recipe()), opened.mock.calls.length]).toEqual([[3000, 5000], [1, 2, 3], 0]);
+  expect([lamps(page).sort(), spots(f.recipe()), opened.mock.calls.length]).toEqual([[3000, 5000, 7000], [1, 2, 3, 4], 0]);
   expect(await page.until(() => !said(page).presses.includes("show-newer"))).toBe(true);
 }, 60_000);
 
