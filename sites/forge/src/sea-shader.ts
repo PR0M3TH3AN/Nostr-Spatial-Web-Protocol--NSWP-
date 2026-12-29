@@ -2,6 +2,8 @@ import { mirrored, seaMirrorLight, seaMirrorPars, seaSkyLight } from "./mirror-l
 import { gridGLSL } from "./sea-grid.js";
 import { seaGLSL } from "./sea.js";
 import { fadeGLSL, reachGLSL } from "./sea-reach.js";
+import { rainRingsGLSL } from "./rain-film.js";
+import { rippleBuild, ripplePars } from "./ripple-shader.js";
 
 /** From this clarity on (of 1) one sees through the water to where the map's own ground ends. The usual one is .65. */
 const clear = ".725";
@@ -95,7 +97,7 @@ export const seaFragment = `
       uniform vec2 froth;
       ${seaGLSL}
       ${reachGLSL}
-      ${seaMirrorPars}void main(){
+      ${seaMirrorPars}${rippleBuild?rainRingsGLSL+ripplePars:""}void main(){
         vec2 at=p.xz,mine=reachAt(at);
         if(mine.y<.004)discard;
         float swing=mine.x*mine.y;
@@ -109,7 +111,11 @@ export const seaFragment = `
         // Far off, a ripple is smaller than a dot of the picture.
         float near=1.-smoothstep(25.,160.,length(eye));
         ripple*=.25+.75*near;
-        vec3 n=normalize(vec3(-slope.x+ripple.x*surface.x*1.5,1.,-slope.y+ripple.y*surface.x*1.5));
+        ${rippleBuild?`// A closed-in lake at the sea's level lies still under this sheet too.
+        float pixels=length(fwidth(at));
+        vec3 rings=mine.x<.5?rippleNormal(p,pixels):vec3(0.);
+        vec3 n=normalize(vec3(-slope.x+ripple.x*surface.x*1.5+rings.x,1.,-slope.y+ripple.y*surface.x*1.5+rings.y));`:
+        "vec3 n=normalize(vec3(-slope.x+ripple.x*surface.x*1.5,1.,-slope.y+ripple.y*surface.x*1.5));"}
         if(submerged)n.y=-n.y;
         float face=clamp(abs(dot(v,n)),0.,1.);
         float path=depth/max(.24,abs(v.y));

@@ -2,10 +2,10 @@ import * as T from "three";
 import {DRY,type Landscape} from "./landscape.js";
 import type {Forge} from "./forge.js";
 import type {Water} from "./water.js";
-import type {SeaLakes} from "./own-bodies.js";
 import type {Coast} from "./coast.js";
 import {RippleContacts,maxTicks} from "./ripple-contacts.js";
-import {rippleStep,limit} from "./ripple-shader.js";
+import {RippleWalls} from "./ripple-walls.js";
+import {rippleStep,rippleSteps,limit} from "./ripple-shader.js";
 
 export function rippleGrid(xr:boolean,width:8|16=8){
   const side=xr?128:256, span=xr?width:16;
@@ -30,72 +30,92 @@ export class RippleClock {
     while(this.tick+1<=this.time+1e-7)step(++this.tick);
   }
 }
-type Shore=Pick<Coast,"side"|"data">&{texture:{version:number};reach?:{lakes?:SeaLakes}};
+type Shore=Pick<Coast,"side"|"data"|"revision"|"closed">;
 // Match the quarter-metre channel raster with a metre of spare room at
-// each edge. Cache until a metre boundary or shore revision changes.
-// RG velocity in 1/64 m/s, BA water elevation in cm (zero means dry).
+// each edge. Keep it until the eye has used most of that, or the shore or
+// a building changes. RG velocity in 1/64 m/s (zero for a stream held back
+// at a step), BA water elevation in cm (zero means dry).
 export class RippleBed {
   readonly side:number;
   readonly area=new T.Vector3();
   readonly texture:T.DataTexture;
   private data:Uint8Array;
+  private last:Uint8Array;
   private plan?:Landscape;
-  private version=-1;
-  private lakes?:SeaLakes;
-  invalidate(){this.plan=undefined;}
+  private revision=-1;
+  /** The water was built again since it was read. */
+  stale=false;
+  invalidate(){this.stale=true;}
   wet=false;
   constructor(span:number){
     this.side=(span+2)*4;
     this.data=new Uint8Array(this.side*this.side*4);
+    this.last=new Uint8Array(this.data.length);
     this.texture=new T.DataTexture(this.data,this.side,this.side);
   }
   at(x:number,z:number){
     const i=Math.floor((x-this.area.x)*4), j=Math.floor((z-this.area.y)*4);
     if(i<0||j<0||i>=this.side||j>=this.side)return;
-    const k=(i+j*this.side)*4,d=this.data;
-    if(d[k+2]||d[k+3])return {x:(d[k]-128)/64,z:(d[k+1]-128)/64};
+    const k=(i+j*this.side)*4,d=this.data,run=(v:number)=>v?(v-128)/64:0;
+    if(d[k+2]||d[k+3])return {x:run(d[k]),z:run(d[k+1])};
   }
-  follow(plan:Landscape,c:Shore,x:number,z:number){
-    const span=this.side/4,left=Math.round(x)-span/2,top=Math.round(z)-span/2;
-    const lakes=c.reach?.lakes;
-    const changed=this.plan!==plan||c.texture.version!==this.version||this.lakes!==lakes;
-    this.lakes=lakes;
-    if(!changed&&this.area.x===left&&this.area.y===top)return false;
+  follow(plan:Landscape,c:Shore,x:number,z:number,walls?:RippleWalls,built=false){
+    const side=this.side,span=side/4,d=this.data,{area}=this;
+    const fresh=built||this.stale||this.plan!==plan||c.revision!==this.revision;
+    const near=!!this.plan&&Math.max(Math.abs(x-area.x-span/2),Math.abs(z-area.y-span/2))<=.75;
+    if(!fresh&&near)return;
+    const left=near?area.x:Math.round(x)-span/2,top=near?area.y:Math.round(z)-span/2;
+    const dx=(left-area.x)*4,dz=(top-area.y)*4;
+    this.stale=false;
     this.plan=plan;
-    this.version=c.texture.version;
-    this.area.set(left,top,span);
-    const d=this.data,n=c.side,scale=n/plan.side;
-    this.wet=false;
+    this.revision=c.revision;
+    area.set(left,top,span);
+    if(!fresh)this.last.set(d);
     d.fill(0);
-    for(let j=0,k=0;j<this.side;j++)for(let i=0;i<this.side;i++,k+=4){
-      const a=(left+plan.half/1000)*4+i,b=(top+plan.half/1000)*4+j;
-      if(a<0||b<0||a>=plan.side||b>=plan.side)continue;
-      const p=plan.channel(a+b*plan.side);
-      if(!p)continue;
-      const at=a-p.x+p.halo+(b-p.z+p.halo)*p.side,h=p.levels[at];
-      if(h===DRY)continue;
-      if(plan.sea===h&&!p.flow[2*at]&&!p.flow[2*at+1]){
-        if(!lakes)continue;
-        const ratio=lakes.side/plan.side;
-        if(!lakes.ids[Math.floor(a*ratio)+Math.floor(b*ratio)*lakes.side])continue;
-      }
-      // Same bilinear signed depth as the water shader. The plan alone
-      // can place water under a raised bank.
-      const u=(a+.5)*scale-.5,v=(b+.5)*scale-.5,l=Math.floor(u),r=Math.floor(v);
-      const x0=Math.max(0,l),x1=Math.min(n-1,l+1),z0=Math.max(0,r)*n,z1=Math.min(n-1,r+1)*n;
-      const s=u-l,t=v-r,m=c.data;
-      const depth=(m[4*(x0+z0)]*(1-s)+m[4*(x1+z0)]*s)*(1-t)+(m[4*(x0+z1)]*(1-s)+m[4*(x1+z1)]*s)*t;
-      if(!(depth>255*.25/8))continue;
-      const mark=p.rivers[(p.reach?.[at]??0)-1];
-      const speed=Math.min(1.6,(.36+1.1*p.grade[at]/255)*(mark?.stream?.speed??mark?.falls?.rate??100)/100);
-      d[k]=128+Math.round(p.flow[2*at]*speed*.64);
-      d[k+1]=128+Math.round(p.flow[2*at+1]*speed*.64);
-      const cm=32768+Math.round(h/10);
-      d[k+2]=cm>>8;d[k+3]=cm&255;
+    for(let j=0,k=0;j<side;j++)for(let i=0;i<side;i++,k+=4){
+      const u=i+dx,v=j+dz;
+      if(fresh||u<0||v<0||u>=side||v>=side)this.read(k,(left+plan.half/1000)*4+i,(top+plan.half/1000)*4+j,plan,c);
+      else for(let n=0,from=(u+v*side)*4;n<4;n++)d[k+n]=this.last[from+n];
+    }
+    const cm=(k:number)=>d[k+2]*256+d[k+3];
+    walls?.each(left*1000,top*1000,side,(i,j)=>{const h=cm((i+j*side)*4);return h?(h-32768)*10:NaN;},(i,j)=>d.fill(0,(i+j*side)*4,(i+j*side)*4+4));
+    this.wet=false;
+    const still=(k:number)=>d[k]===128&&d[k+1]===128;
+    for(let j=0,k=0;j<side;j++)for(let i=0;i<side;i++,k+=4){
+      const h=cm(k);
+      if(!h)continue;
       this.wet=true;
+      if(still(k))continue;
+      // The history is read between texels along the current. Hold it
+      // back beside a step, or the wave above is blended into the one below.
+      for(let b=Math.max(0,j-1);b<=Math.min(side-1,j+1);b++)for(let a=Math.max(0,i-1);a<=Math.min(side-1,i+1);a++){
+        const o=(a+b*side)*4,other=cm(o);
+        if(other&&Math.abs(other-h)>rippleSteps.stream)d[k]=d[k+1]=0;
+      }
     }
     this.texture.needsUpdate=true;
-    return changed;
+  }
+  private read(k:number,a:number,b:number,plan:Landscape,c:Shore){
+    if(a<0||b<0||a>=plan.side||b>=plan.side)return;
+    const p=plan.channel(a+b*plan.side);
+    if(!p)return;
+    const at=a-p.x+p.halo+(b-p.z+p.halo)*p.side,h=p.levels[at],d=this.data,n=c.side,scale=n/plan.side;
+    if(h===DRY)return;
+    // Same bilinear signed depth as the water shader. The plan alone
+    // can place water under a raised bank.
+    const u=(a+.5)*scale-.5,v=(b+.5)*scale-.5,l=Math.floor(u),r=Math.floor(v);
+    const x0=Math.max(0,l),x1=Math.min(n-1,l+1),z0=Math.max(0,r)*n,z1=Math.min(n-1,r+1)*n;
+    const s=u-l,t=v-r,m=c.data;
+    const depth=(m[4*(x0+z0)]*(1-s)+m[4*(x1+z0)]*s)*(1-t)+(m[4*(x0+z1)]*(1-s)+m[4*(x1+z1)]*s)*t;
+    if(!(depth>255*.25/8))return;
+    // The open sea has waves of its own.
+    if(plan.sea===h&&!p.flow[2*at]&&!p.flow[2*at+1]&&!c.closed(Math.floor(a*scale),Math.floor(b*scale)))return;
+    const mark=p.rivers[(p.reach?.[at]??0)-1];
+    const speed=Math.min(1.6,(.36+1.1*p.grade[at]/255)*(mark?.stream?.speed??mark?.falls?.rate??100)/100);
+    d[k]=128+Math.round(p.flow[2*at]*speed*.64);
+    d[k+1]=128+Math.round(p.flow[2*at+1]*speed*.64);
+    const cm=32768+Math.round(h/10);
+    d[k+2]=cm>>8;d[k+3]=cm&255;
   }
 }
 
@@ -126,11 +146,15 @@ export class Ripples {
     rippleMap:{value:null as T.Texture|null},
     rippleArea:{value:new T.Vector4()},
     rippleRain:{value:new T.Vector2()},
+    rippleRoof:{value:null as T.Texture|null},
+    rippleCover:{value:new T.Vector3()},
   };
   private clock=new RippleClock();
   private contacts=new RippleContacts();
   private pending=new Map<unknown,number[]>();
   private patch?:Patch;
+  private walls=new RippleWalls();
+  private world?:number;
   private hand=new T.Vector3();
   private scene=new T.Scene();
   private camera=new T.Camera();
@@ -210,11 +234,15 @@ export class Ripples {
     const rain=b.atmosphere.rain.uniforms,film=rain.rainPatch.value;
     const rate=motion?Math.max(0,film.w-1):0;
     this.uniforms.rippleRain.value.set(film.z,rate);
+    this.uniforms.rippleRoof.value=rain.rainMap.value;
+    this.uniforms.rippleCover.value.set(film.x,film.y,+!!rain.rainMap.value);
     if(!motion||!f.group.visible||!plan?.wet||!this.water.visible||this.failed){
       if(this.enabled)this.stop();
-      if(!plan?.wet&&this.patch){
+      // Keep it for a short pause, not for another world.
+      if(this.patch&&(!plan?.wet||this.patch.bed.stale)){
         this.patch.dispose();
         this.patch=undefined;
+        this.walls.use();
       }
       return;
     }
@@ -229,8 +257,10 @@ export class Ripples {
       this.patch=new Patch(rippleGrid(xr,this.width));
     }
     const patch=this.patch,bed=patch.bed;
-    const changed=bed.follow(plan,this.water.coast,eye.x,eye.z);
-    if(changed || (patch.origin&&rippleOrigin(patch.grid,eye.x,eye.z,patch.origin).reset))this.stop();
+    bed.follow(plan,this.water.coast,eye.x,eye.z,this.walls,this.walls.use(b.state));
+    // An edit keeps the waves: what it dried is cleared by the next step.
+    if(this.world!==f.gameSession || (patch.origin&&rippleOrigin(patch.grid,eye.x,eye.z,patch.origin).reset))this.stop();
+    this.world=f.gameSession;
     if(!bed.wet){if(this.enabled)this.stop();return;}
     this.enabled=true;
     const stance=f.standing;

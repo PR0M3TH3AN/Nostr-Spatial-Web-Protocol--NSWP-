@@ -26,14 +26,20 @@ function install(){
     const alarm=setTimeout(()=>reject(Error("No main view")),5000);
     waiters.push(()=>{clearTimeout(alarm);resolve();});
   });
+  // Pictures around the water wait for the trees' own, which take seconds
+  // after the world opens. Wait by the clock and name what is missing.
+  const waiting=()=>Object.entries({ground:!f.ready,edit:!!f.pending,view:f.transitioning||f.switching,refining:f.settling,
+    layout:b.settling,crossing:!!f.kit.crossingActive?.(),trees:b.planting.cards.taking||b.planting.generated.taking,
+    mirror:!f.surroundings.status.settled||f.surroundings.busy}).filter(([,on])=>on).map(([name])=>name);
   const settle=async()=>{
-    for(let i=0;i<180;i++){
+    const from=performance.now();
+    for(let i=0;i<5;){
       await frame();
       if(w.status.failed||f.surroundings.status.error)throw Error("Water unavailable");
-      if(i>=5&&f.ready&&!f.pending&&!f.transitioning&&!f.settling&&!f.switching&&!f.kit.crossingActive?.()&&
-         f.surroundings.status.settled&&!f.surroundings.busy)return;
+      const left=waiting();
+      i=left.length?0:i+1;
+      if(performance.now()-from>25000)throw Error("Water failed to settle: "+left.join(", ")+" "+JSON.stringify(f.surroundings.status));
     }
-    throw Error("Water failed to settle");
   };
   // Set a walking depth in the three basins. Keep the real Forge follow,
   // hand poses, contact sampling, render targets and both XR eye draws.

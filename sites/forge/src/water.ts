@@ -303,7 +303,7 @@ export class Water {
         float outside=max(abs(p.x),abs(p.z))-waterSpan*.5;
         if(ocean&&outside>0.)coast=vec2(mix(max(coast.x,.09),1.,smoothstep(0.,30.,outside)),min(1.,coast.y+outside/7.97));
         vec3 v=normalize(eye);
-        ${rippleBuild?`vec3 rings=rippleNormal(p.xz,length(fwidth(p.xz)))*(1.-cascade);
+        ${rippleBuild?`vec3 rings=rippleNormal(p,length(fwidth(p.xz)))*(1.-cascade);
         vec3 facet=normalize(vec3((a.r-b.g)*surface.x+rings.x,1.,(b.r-a.g)*surface.x+rings.y));`:
         "vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));"}
         vec3 r=reflect(-v,facet);

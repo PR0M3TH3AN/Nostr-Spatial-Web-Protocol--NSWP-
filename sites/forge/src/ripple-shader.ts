@@ -1,6 +1,18 @@
 declare const __waterRipples:boolean;
 export const rippleBuild=typeof __waterRipples!=="undefined"&&__waterRipples;
 export const limit=12;
+// The step between two cells of still water, and of a stream on its way
+// down, in cm. A higher one is a fall, or another water.
+export const rippleSteps={still:3,stream:25};
+
+const roofGLSL=`
+// The highest thing over a place, from the rain's own look from above.
+bool roofed(sampler2D map,vec2 center,vec3 at){
+  vec2 uv=.5+(at.xz-center)*vec2(1.,-1.)/32.;
+  if(any(greaterThanEqual(abs(uv-.5),vec2(.5))))return false;
+  float y=512.-dot(textureLod(map,uv,0.).rg,vec2(256.,1.))*(768.*255./65535.);
+  return y>at.y+.12;
+}`;
 
 // RG16F holds the last two heights in metres. Backtrace both along
 // the same current, so transport by itself cannot create a velocity.
@@ -10,16 +22,41 @@ uniform vec3 bedArea;
 uniform vec4 grid,hits[${limit}]; // lower corner, cell size, resolution
 uniform vec2 shift,shower,roofCenter;
 uniform int count;
+${roofGLSL}
 vec4 bed(vec2 at){
   return textureLod(bedMap,(at-bedArea.xy)/bedArea.z,0.)*255.;
 }
 bool wet(vec4 b){return b.z+b.w>.5;}
+bool still(vec4 b){return all(lessThan(abs(b.xy-128.),vec2(.5)));}
+// One water: both wet, and no fall or step between them.
+bool joined(vec4 a,vec4 b){
+  float rise=abs(dot(a.zw-b.zw,vec2(256.,1.)));
+  return wet(a)&&wet(b)&&rise<(still(a)&&still(b)?${rippleSteps.still}.5:${rippleSteps.stream}.5);
+}
+// Whether water runs straight from one place to the other. Visit each
+// quarter-metre cell in between. Nothing here reaches further than .8 m.
+bool open(vec2 from,vec2 to){
+  vec2 a=(from-bedArea.xy)*4.,b=(to-bedArea.xy)*4.;
+  vec2 at=floor(a),way=sign(b-a),each=1./max(abs(b-a),vec2(1e-9));
+  vec2 next=each*mix(a-at,at+1.-a,step(0.,way));
+  vec2 left=abs(floor(b)-at);
+  vec4 here=bed(bedArea.xy+(at+.5)*.25);
+  for(int i=0;i<10;i++){
+    if(left.x+left.y<.5)break;
+    vec2 go=left.y<.5||(left.x>.5&&next.x<next.y)?vec2(1.,0.):vec2(0.,1.);
+    at+=go*way;next+=go*each;left-=go;
+    vec4 there=bed(bedArea.xy+(at+.5)*.25);
+    if(!joined(here,there))return false;
+    here=there;
+  }
+  return wet(here);
+}
 vec2 prior(vec2 q){
   if(any(lessThan(q,vec2(.5)))||any(greaterThan(q,vec2(grid.w-.5))))return vec2(0.);
   return textureLod(history,q/grid.w,0.).rg;
 }
-float neighbor(vec2 p,vec2 q,vec2 d,float h){
-  return wet(bed(p+d*grid.z))?prior(q+d).x:h;
+float neighbor(vec4 b,vec2 p,vec2 q,vec2 d,float h){
+  return joined(b,bed(p+d*grid.z))?prior(q+d).x:h;
 }
 float drop(vec2 p,float level){
   // One independent throw per square metre and fixed step. Leave
@@ -33,12 +70,7 @@ float drop(vec2 p,float level){
   vec2 r=(site-p)/max(.108,grid.z*1.12);
   float k=max(0.,1.-dot(r,r));
   if(k<=0.)return 0.;
-  vec2 uv=.5+(site-roofCenter)*vec2(1.,-1.)/32.;
-  if(all(lessThan(abs(uv-.5),vec2(.5)))){
-    vec2 rg=textureLod(roof,uv,0.).rg;
-    float y=512.-dot(rg,vec2(256.,1.))*(768.*255./65535.);
-    if(y>level+.12)return 0.;
-  }
+  if(roofed(roof,roofCenter,vec3(site.x,level,site.y))||!open(site,p))return 0.;
   return k*k*.004;
 }
 void main(){
@@ -48,11 +80,12 @@ void main(){
   vec2 q=cell+shift;
   vec2 h=vec2(0.);
   if(all(greaterThan(q,vec2(0.))) && all(lessThan(q,vec2(grid.w)))){
-    vec2 back=(b.xy-128.)/(64.*60.*grid.z);
+    // Zero is a stream held back beside a step.
+    vec2 back=b.x+b.y<.5?vec2(0.):(b.xy-128.)/(64.*60.*grid.z);
     if(wet(bed(p-back*grid.z)))q-=back;
     h=prior(q);
-    float lap=neighbor(p,q,vec2(1.,0.),h.x)+neighbor(p,q,vec2(-1.,0.),h.x)
-             +neighbor(p,q,vec2(0.,1.),h.x)+neighbor(p,q,vec2(0.,-1.),h.x)-4.*h.x;
+    float lap=neighbor(b,p,q,vec2(1.,0.),h.x)+neighbor(b,p,q,vec2(-1.,0.),h.x)
+             +neighbor(b,p,q,vec2(0.,1.),h.x)+neighbor(b,p,q,vec2(0.,-1.),h.x)-4.*h.x;
     float c=1.8/(60.*grid.z);
     float edge=min(min(cell.x,cell.y),grid.w-max(cell.x,cell.y));
     float drag=mix(.56,.972,smoothstep(0.,9.,edge));
@@ -63,7 +96,7 @@ void main(){
     if(i>=count)break;
     vec2 d=(hits[i].xy-p)/max(hits[i].z,grid.z*1.25);
     float shape=max(0.,1.-dot(d,d));
-    pulse+=hits[i].w*shape*shape;
+    if(shape>0.&&open(hits[i].xy,p))pulse+=hits[i].w*shape*shape;
   }
   if(shower.x>0.)pulse+=drop(p,(dot(b.zw,vec2(256.,1.))-32768.)*.01);
   gl_FragColor=vec4(clamp(h+pulse,vec2(-.08),vec2(.08)),0.,1.);
@@ -74,7 +107,11 @@ export const ripplePars=rippleBuild?`
 uniform sampler2D rippleMap;
 uniform vec4 rippleArea; // centre in recipe metres, width, texel size
 uniform vec2 rippleRain;
-vec3 rippleNormal(vec2 at,float pixels){
+uniform sampler2D rippleRoof;
+uniform vec3 rippleCover; // its center, and whether there is one
+${roofGLSL}
+vec3 rippleNormal(vec3 p,float pixels){
+  vec2 at=p.xz;
   vec2 tilt=vec2(0.);
   float foam=0.,weight=0.;
   if(rippleArea.z>0.){
@@ -91,7 +128,7 @@ vec3 rippleNormal(vec2 at,float pixels){
   }
   float rate=rippleRain.y;
   float paint=rate-weight*min(.68,rate);
-  if(paint>.001 && pixels<.026)
+  if(paint>.001 && pixels<.026 && (rippleCover.z<.5 || !roofed(rippleRoof,rippleCover.xy,p)))
     tilt+=rainRings(at*3.1,rippleRain.x,rate,0.).xy*(.035*paint*(1.-smoothstep(.006,.026,pixels)));
   return vec3(tilt,foam);
 }
