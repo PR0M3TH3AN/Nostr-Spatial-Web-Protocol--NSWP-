@@ -232,6 +232,8 @@ export class RainFilm {
   private wet=0;
   private failed=false;
   get enabled(){return !!this.uniforms.rainMap.value;}
+  /** How wet what stands in the rain is by now, 0 to 1. */
+  get damp(){return this.enabled?this.wet:0;}
   constructor(private model:T.Group){}
   // Keep the actual world's wetness separate from the comparison stop.
   private held?:{map?:Catchment;seconds:number;remaining:number;wet:number;patch:T.Vector4};

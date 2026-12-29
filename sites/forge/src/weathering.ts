@@ -58,8 +58,8 @@ export function weatherTile() {
 // Three base lookups. Geological palettes sample the same tile once more
 // for near detail. No second pass, extra geometry or per-frame CPU work.
 /** What the ground is painted from. */
-export type Pigments={layers:{value:T.DataTexture|null};painted:{value:boolean};slopes:T.Vector4;kind:T.Vector4}&
-  Record<"grass"|"rock"|"soil"|"bedrock"|"sediment"|"carpet"|"sand",T.Color>;
+export type Pigments={layers:{value:T.DataTexture|null};painted:{value:boolean};edges:{value:number};slopes:T.Vector4;kind:T.Vector4;climate:T.Vector4}&
+  Record<"grass"|"rock"|"soil"|"bedrock"|"sediment"|"carpet"|"sand"|"shore",T.Color>;
 
 export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = false,coating=new CoatingShader()) {
   const roads={value:null as T.DataTexture|null},roadOn={value:false},streetColors=streets.map(k=>new T.Color(pavements[k]));
@@ -506,7 +506,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   return Object.assign(mat, {
     coating,terrainPressure,bake,
     /** The map and the pigments the ground is painted from, for the picture of it on the water. */
-    pigments:<Pigments>{layers:map,painted:enabled,slopes:limits,kind,grass,rock,soil,bedrock:geological,sediment,carpet,sand:beach},
+    pigments:<Pigments>{layers:map,painted:enabled,edges,slopes:limits,kind,climate,shore:shoreColor,grass,rock,soil,bedrock:geological,sediment,carpet,sand:beach},
     /** Only the ground materials by slope and height: what a slider in the terrain editor moves. Saves and compiles nothing. */
     land(p:Paint){land.set(p);},
     roads(texture:T.DataTexture|null){

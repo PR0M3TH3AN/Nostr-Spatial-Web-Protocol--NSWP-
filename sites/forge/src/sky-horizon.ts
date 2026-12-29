@@ -39,6 +39,14 @@ vec3 forgeSkyAir(vec3 sky,vec3 d){
 }
 `;
 
+const mist = `float forgeMist(vec3 p){
+  vec2 q=clamp((p.xz-airCentre)*airBed.y+.5,0.,1.)*3.;
+  vec4 x=max(1.-abs(q.x-vec4(0.,1.,2.,3.)),0.);
+  vec4 z=max(1.-abs(q.y-vec4(0.,1.,2.,3.)),0.);
+  float floorY=mix(airBed.z,dot(z,airHeights*x),.48);
+  return 1.-smoothstep(.15,3.8,p.y-floorY+.26*sin(.15*p.x+.087*p.z+airBed.w));
+}
+`;
 const vertex = `
 uniform mat4 airFromWorld,airHeights;
 uniform vec4 rainPatch;
@@ -47,14 +55,7 @@ uniform vec2 airCentre;
 uniform vec4 airBed;
 uniform vec3 airEye;
 varying vec4 vForgePath;
-float forgeMist(vec3 p){
-  vec2 q=clamp((p.xz-airCentre)*airBed.y+.5,0.,1.)*3.;
-  vec4 x=max(1.-abs(q.x-vec4(0.,1.,2.,3.)),0.);
-  vec4 z=max(1.-abs(q.y-vec4(0.,1.,2.,3.)),0.);
-  float floorY=mix(airBed.z,dot(z,airHeights*x),.48);
-  return 1.-smoothstep(.15,3.8,p.y-floorY+.26*sin(.15*p.x+.087*p.z+airBed.w));
-}
-void forgePath(vec3 worldDelta){
+`+mist+`void forgePath(vec3 worldDelta){
   if(airLayer.x<=0. && rainPatch.w<.5){vForgePath=vec4(0.);return;}
   vec3 ray=mat3(airFromWorld)*worldDelta;
   float mist=0.;
@@ -83,6 +84,57 @@ vec3 forgeSurfaceAir(vec3 surface){
     trans*=1.-airLayer.x*(1.-smoothstep(1.75,max(3.,reach),left));
   }
   return mix(forgeHorizon(ray/lengthM),surface,trans);
+}
+`;
+/**
+ * The same air for what stands in the water's picture. That picture is seen from the eye's own image under the water, so the
+ * straight line from there to a thing is as long as the whole way: from the eye to the water, and on to the thing. The water
+ * itself then lies in the air of the first part (`forgeSurfaceAir`). Here is the rest, so that both together are the whole.
+ */
+export const mirrorAirVertex = `
+uniform vec4 airLayer,airBed;
+uniform vec2 airCentre;
+uniform mat4 airHeights;
+uniform vec3 airEye;
+uniform float waterLevel;
+varying vec4 vForgeWay;
+${mist}void forgeWay(vec3 p,vec3 below){
+  vec3 way=p-below;
+  float mist=0.;
+  if(airBed.x>0.){
+    vec3 at=mix(below,p,clamp((waterLevel-below.y)/max(.001,way.y),0.,1.));
+    mist=forgeMist(at)+2.*forgeMist(.5*(at+p))+forgeMist(p);
+  }
+  vForgeWay=vec4(way,mist);
+}
+`;
+export const mirrorAirGLSL = horizonGLSL+`
+uniform float waterLevel;
+uniform vec4 plainAir; // the haze of a world without one air: its color on the screen, and how thick it is
+varying vec4 vForgeWay;
+float forgeEdge(vec2 point,float lengthM){
+  vec2 room=abs(point);
+  float radius=min(26.,lengthM);
+  float bend=max(0.,1.-abs(room.x-room.y)/radius);
+  float left=airLayer.z-.25*radius*bend*bend-max(room.x,room.y);
+  float reach=min(min(26.,.68*airLayer.z),.86*lengthM);
+  return 1.-airLayer.x*(1.-smoothstep(1.75,max(3.,reach),left));
+}
+vec3 forgeMirrorAir(vec3 thing){
+  vec3 way=vForgeWay.xyz;
+  float whole=max(.001,length(way));
+  if(airLayer.x<=0.){
+    float thick=plainAir.w*whole;
+    if(thick<=0.)return thing;
+    // In the screen's colors, as Three.js lays it over the things themselves.
+    vec3 shown=mix(plainAir.rgb,sRGBTransferOETF(vec4(thing,1.)).rgb,exp(-thick*thick));
+    return sRGBTransferEOTF(vec4(shown,1.)).rgb;
+  }
+  float share=clamp((airEye.y-waterLevel)/max(.001,way.y),0.,1.);
+  float first=share*whole;
+  float trans=exp(-airLayer.y*airLayer.y*(whole*whole-first*first)-.013*vForgeWay.w*(whole-first));
+  if(airLayer.z>0.)trans*=min(1.,forgeEdge(airEye.xz+way.xz,whole)/max(.001,forgeEdge(airEye.xz+share*way.xz,max(.001,first))));
+  return mix(forgeHorizon(way/whole),thing,trans);
 }
 `;
 const tone="#include <tonemapping_fragment>", fog="#include <fog_fragment>", project="#include <project_vertex>";

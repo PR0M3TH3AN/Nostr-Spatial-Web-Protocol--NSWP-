@@ -1,9 +1,13 @@
 import * as T from "three";
+import {woodAt,type WoodMap} from "./wood-shade.js";
 
 type Cut={start:number;count:number};
-type Pack={pos:ArrayLike<number>;normal:ArrayLike<number>;index:ArrayLike<number>};
+/** `wear`: how bare and how hollow the ground is at each corner, as the ground itself has it. */
+type Pack={pos:ArrayLike<number>;normal:ArrayLike<number>;wear:Uint8Array;index:ArrayLike<number>};
 type Tile={g:T.BufferGeometry;cut:Cut};
-type Group={tiles:Tile[];mesh?:T.Mesh};
+/** What shades the ground: the wood around a place, and the crowns right above it (shade.ts). */
+export type GroundShade={wood:{map?:WoodMap};crowns:number;crownAt(x:number,z:number):number};
+type Group={tiles:Tile[];mesh?:T.Mesh;wood?:WoodMap;crowns?:number};
 /** Up to here every triangle of the ground is drawn: the waterline and the bank above it. */
 const nearM=48;
 
@@ -22,8 +26,8 @@ export function mirrorCut(g:T.BufferGeometry,distance:number):Cut{
 
 const alike=(a:Tile[],b:Tile[])=>a.length===b.length&&a.every((t,i)=>t.g===b[i].g&&t.cut.start===b[i].cut.start);
 
-// The source tiles already use metres in drawing space. Keep only the
-// two attributes the mirror reads, in one mesh for each 32 metres of the
+// The source tiles already use metres in drawing space. Keep only what
+// the mirror reads, in one mesh for each 32 metres of the
 // shore and each 256 behind it, so that what the water can't show is left
 // out. Tiles are immutable and replaced on edit. A turn of the head never
 // rebuilds one, a step at most one in each picture.
@@ -38,11 +42,24 @@ export class MirrorGround {
   }
   private pack(g:T.BufferGeometry,{start,count}:Cut):Pack{
     const from=g.attributes.position.array,up=g.attributes.normal.array,source=g.index!.array;
-    if(!start)return {pos:from,normal:up,index:source.subarray(0,count) as ArrayLike<number>};
     let cuts=this.packs.get(g);
     if(!cuts)this.packs.set(g,cuts=new Map());
     let pack=cuts.get(start);
     if(pack)return pack;
+    const bare=g.getAttribute("exposureMask"),layers=g.getAttribute("landLayers");
+    const worn=(count:number,of=(i:number)=>i)=>{
+      const wear=new Uint8Array(2*count);
+      for(let i=0;i<count;i++){
+        const v=of(i);
+        if(bare)wear[2*i]=Math.round(255*bare.getX(v));
+        if(layers)wear[2*i+1]=Math.round(255*layers.getZ(v));
+      }
+      return wear;
+    };
+    if(!start){
+      cuts.set(start,pack={pos:from,normal:up,wear:worn(from.length/3),index:source.subarray(0,count) as ArrayLike<number>});
+      return pack;
+    }
     const at=new Int32Array(g.attributes.position.count).fill(-1),used:number[]=[];
     const index=new Uint32Array(count);
     for(let i=0;i<count;i++){
@@ -55,31 +72,43 @@ export class MirrorGround {
       pos[3*i+k]=from[3*v+k];
       normal[3*i+k]=up[3*v+k];
     }
-    cuts.set(start,pack={pos,normal,index});
+    cuts.set(start,pack={pos,normal,wear:worn(used.length,i=>used[i]),index});
     return pack;
   }
-  private merge(tiles:Tile[]){
+  private merge(tiles:Tile[],shade?:GroundShade){
     const packs=tiles.map(({g,cut})=>this.pack(g,cut));
     let vertices=0,indices=0;
     for(const p of packs){vertices+=p.pos.length/3;indices+=p.index.length;}
-    const pos=new Float32Array(3*vertices),normal=new Float32Array(3*vertices);
+    const pos=new Float32Array(3*vertices),normal=new Float32Array(3*vertices),wear=new Uint8Array(4*vertices);
     const index=vertices>65535?new Uint32Array(indices):new Uint16Array(indices);
     let base=0,at=0;
+    const here={open:1,height:0};
     for(const p of packs){
       pos.set(p.pos,base*3);
       normal.set(p.normal,base*3);
+      for(let i=0;i<p.pos.length/3;i++){
+        // The shade of a wood on its floor, bare earth, hollows, and the crowns above.
+        if(shade){
+          const x=p.pos[3*i],z=p.pos[3*i+2];
+          if(shade.wood.map)wear[4*(base+i)]=Math.round(255*(1-woodAt(shade.wood.map,x,z,here).open));
+          wear[4*(base+i)+3]=Math.round(255*shade.crownAt(x,z));
+        }
+        wear[4*(base+i)+1]=p.wear[2*i];
+        wear[4*(base+i)+2]=p.wear[2*i+1];
+      }
       for(let i=0;i<p.index.length;i++)index[at++]=base+p.index[i];
       base+=p.pos.length/3;
     }
     const g=new T.BufferGeometry(),box=new T.Box3();
     g.setAttribute("position",new T.BufferAttribute(pos,3));
     g.setAttribute("normal",new T.BufferAttribute(normal,3));
+    g.setAttribute("wear",new T.BufferAttribute(wear,4,true));
     g.setIndex(new T.BufferAttribute(index,1));
     for(const t of tiles)box.union(t.g.boundingBox!);
     g.boundingSphere=box.getBoundingSphere(new T.Sphere());
     return new T.Mesh(g);
   }
-  collect(ground:Iterable<T.Mesh>,center:T.Vector3,level:number){
+  collect(ground:Iterable<T.Mesh>,center:T.Vector3,level:number,shade?:GroundShade){
     const wanted=new Map<string,Tile[]>(),out:T.Mesh[]=[];
     for(const m of ground){
       const g=m.geometry,box=g.boundingBox;
@@ -102,11 +131,11 @@ export class MirrorGround {
     const renew=(key:string)=>{
       const tiles=wanted.get(key);
       this.groups.get(key)?.mesh?.geometry.dispose();
-      if(tiles)this.groups.set(key,{tiles,mesh:this.merge(tiles)});else this.groups.delete(key);
+      if(tiles)this.groups.set(key,{tiles,mesh:this.merge(tiles,shade),wood:shade?.wood.map,crowns:shade?.crowns});else this.groups.delete(key);
     };
     for(const key of new Set([...wanted.keys(),...this.groups.keys()])){
-      const now=this.groups.get(key)?.tiles??[],to=wanted.get(key)??[];
-      if(alike(now,to))continue;
+      const group=this.groups.get(key),now=group?.tiles??[],to=wanted.get(key)??[];
+      if(alike(now,to)&&(!group||group.wood===shade?.wood.map&&group.crowns===shade?.crowns))continue;
       if(first){renew(key);continue;}
       const has=new Set(now.map(t=>t.g)),more=to.reduce((n,t)=>n+Number(!has.has(t.g)),0);
       if(more>gain){gain=more;next=key;}

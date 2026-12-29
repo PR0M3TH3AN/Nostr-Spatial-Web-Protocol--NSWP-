@@ -102,7 +102,19 @@ export class Shade {
       }
     this.any.value = true;
   }
+  /** Goes up whenever the crowns over the ground are others. */
+  crowns=0;
+  /** How much of the sun the crowns above keep from the ground here, before `leaves`: what the ground's own shader reads. In metres. */
+  crownAt(x:number,z:number){
+    const {data,side}=this,last=side-1,w=this.width.value;
+    const u=Math.min(last,Math.max(0,(x/w+.5)*side-.5)),v=Math.min(last,Math.max(0,(z/w+.5)*side-.5));
+    const i=Math.min(last-1,Math.floor(u)),j=Math.min(last-1,Math.floor(v)),a=u-i,b=v-j,at=4*(j*side+i)+3,below=at+4*side;
+    return ((data[at]!*(1-a)+data[at+4]!*a)*(1-b)+(data[below]!*(1-a)+data[below+4]!*a)*b)/255;
+  }
+  /** The builder's amount of that shade. */
+  get leaves(){return this.any.value?this.amount.y:0;}
   finish() {
+    this.crowns++;
     if(!this.any.value)return;
     if(this.expanded)for(let i=3;i<this.data.length;i+=4)this.expanded[i]=opacity[this.data[i]];
     this.field.value.needsUpdate = true;
