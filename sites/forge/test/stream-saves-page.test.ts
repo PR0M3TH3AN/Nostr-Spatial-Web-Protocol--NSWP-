@@ -446,6 +446,27 @@ test("My Worlds doesn't fill with what saved itself", async () => {
   expect(folder.worlds.get(rows()[0]!.world)!.versions).toHaveLength(12);
 }, 90_000);
 
+test("a stroke waits until they step aside: the rest is saved all the same, and with the tab closed the next visit has the stroke", async () => {
+  const page = await visit(), f = page.f as { ready: boolean; unfinished?: boolean; waitsAside?: boolean };
+  // Forge.waitsAside: a change isn't over yet, and what is there may be saved without it.
+  Object.assign(f, { ready: false, unfinished: true, waitsAside: true });
+  await draw(page, hills(1));
+  await all(page);
+  await draw(page, hills(1, 2));
+  expect(await page.until(() => records().length > 0)).toBe(true);
+  await all(page);
+  const name = named();
+  // Forge.keepAlso: the drawing with the stroke that waits, as the one that is open.
+  const { device } = await import("../src/device.js"), { writeDrawing } = await import("../src/day-names.js"), waits = hills(1, 2, 3);
+  await writeDrawing(device, page.f.prefix, await stateRoot(waits), recipeText(waits), Date.now(), page.f.goesOnFrom?.());
+  await close();
+  const next = await visit();
+  expect(await next.until(() => next.label("fg-tile-0") === name + " · New changes only on this device"), next.label("fg-tile-0")).toBe(true);
+  await shows(next, [1, 2, 3], name);
+  await all(next);
+  await shows(await elsewhere(), [1, 2, 3], name);
+}, 60_000);
+
 test("shut, as it is until it has been tried: nothing goes out without a press, and nothing new is said or asked", async () => {
   writes = false;
   const page = await visit();
