@@ -20,7 +20,7 @@ setTimeout(() => { console.error("forge-particles: over 6 minutes"); process.exi
 let bad = 0;
 const check = (name, ok, got) => { if (!ok) bad++; console.log((ok ? "ok    " : "FAIL  ") + name + (got === undefined || ok ? "" : "  " + JSON.stringify(got))); };
 const forge = (page, f, arg) => page.evaluate("(" + f + ")(window.__forge.theForge()," + JSON.stringify(arg ?? null) + ")");
-const effects = (page) => forge(page, (f) => ({ kit: f.blockout.state.paint?.effects ?? null, placed: f.blockout.state.effects ?? [], root: f.root }));
+const effects = (page) => forge(page, (f) => ({ kit: f.blockout.state.paint?.effects ?? null, placed: f.blockout.state.effects ?? [], root: f.root, made: JSON.stringify([f.blockout.state.paint?.effects ?? null, f.blockout.state.effects ?? []]) }));
 const until = async (what, ok = Boolean, ms = 10000) => { const end = Date.now() + ms; for (;;) { const got = await what(); if (ok(got) || Date.now() > end) return got; await new Promise((r) => setTimeout(r, 60)); } };
 const ready = (page) => page.waitForFunction(() => { const f = window.__forge?.theForge?.(); return window.__nswpTest?.state?.["forge-ready"] && f?.ready && !f.refining && f.openParticles; }, undefined, { timeout: 60000 });
 
@@ -76,16 +76,16 @@ try {
     await page.mouse.move(x, y);
     await page.mouse.down();
     for (let i = 1; i <= 10; i++) await page.mouse.move(x + i * 5, y);
-    check("desk: a drag is seen before it is saved", (await effects(page)).root === blue.root);
+    check("desk: a drag is seen before it is saved", (await effects(page)).made === blue.made);
     await page.mouse.up();
-    const tall = await until(() => effects(page), (e) => e.root !== blue.root);
+    const tall = await until(() => effects(page), (e) => e.made !== blue.made);
     check("desk: letting go saves the taller fire", tall.kit?.recipes?.Fire?.speed > 1400, tall.kit?.recipes?.Fire?.speed);
     await page.waitForTimeout(1500);
     await shot("desk-2-blue-tall-fire");
     await page.keyboard.press("Control+z");
-    check("desk: one Undo for the height", (await until(() => effects(page), (e) => e.root === blue.root)).root === blue.root);
+    check("desk: one Undo for the height", (await until(() => effects(page), (e) => e.made === blue.made)).made === blue.made);
     await page.keyboard.press("Control+z");
-    check("desk: one more for the color", (await until(() => effects(page), (e) => e.root === start)).root === start);
+    check("desk: one more for the color", (await until(() => effects(page), (e) => e.root === start && !e.kit)).root === start);
 
     // An effect from nothing.
     await panel.getByRole("button", { name: "New, empty effect" }).click();
@@ -100,12 +100,13 @@ try {
     await type(panel, "First color as a number", "#7dff9a");
     const made = await until(() => effects(page), (e) => e.kit?.own?.[0]?.tint === 0x7dff9a);
     check("desk: a new effect with a name, a look and a color", made.kit?.own?.[0]?.name === "Marsh light" && made.kit.own[0].look === "Star" && made.kit.own[0].tint === 0x7dff9a, made.kit?.own?.[0]);
+    check("desk: and the two numbers typed just before", made.kit?.own?.[0]?.rate === 40 && made.kit.own[0].speed === 800, made.kit?.own?.[0]);
     await page.waitForTimeout(1500);
     await shot("desk-3-own-effect");
 
     // Placed and painted.
     await panel.getByRole("button", { name: "Place in the world" }).click();
-    check("desk: Place gives the world back", !(await panel.isVisible()));
+    check("desk: Place gives the world back", await until(async () => !(await panel.isVisible())));
     await page.waitForTimeout(600);
     await page.mouse.click(700, 640);
     const one = await until(() => effects(page), (e) => e.placed.length === 1);
@@ -125,12 +126,12 @@ try {
     await shot("desk-5-patch");
 
     // A placed one: chosen, edited, and what it is made of changed.
-    await page.evaluate(() => window.__nswpTest.controls.run("fg-fx-item"));
-    await page.waitForTimeout(300);
-    const rows = await page.evaluate(() => { const is = (v) => typeof v === "function" ? v() : v; return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => i.id.startsWith("fg-fx-") && !is(i.hidden)).map((i) => [i.id, is(i.label)]); });
-    check("desk: a chosen one offers to edit its effect", rows.some(([id, l]) => id === "fg-fx-edit-effect" && l.includes("Marsh light")), rows);
+    await page.getByRole("button", { name: /^Select placed effect/ }).first().click();
+    const edit = page.getByRole("button", { name: /^Edit Marsh light/ }).first();
+    check("desk: a chosen one offers to edit its effect", await until(() => edit.isVisible()));
     await shot("desk-6-chosen");
-    await page.evaluate(() => window.__nswpTest.controls.run("fg-fx-edit-effect"));
+    await edit.click();
+    await until(() => panel.isVisible());
     check("desk: which opens it in the panel", await panel.isVisible() && await name.inputValue() === "Marsh light");
     await type(panel, "First color as a number", "#ff7ddc");
     const pink = await until(() => effects(page), (e) => e.kit?.own?.[0]?.tint === 0xff7ddc);
@@ -156,7 +157,7 @@ try {
   await part("phone", browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, async ({ page, shot }) => {
     const panel = panelOf(page);
     await shot("phone-0-start");
-    await forge(page, (f) => f.openParticles());
+    await page.getByRole("button", { name: "Particles", exact: true }).first().tap();
     await page.waitForTimeout(1500);
     await shot("phone-1-fire");
     check("phone: nothing is wider than the screen", await panel.evaluate((h) => h.shadowRoot.querySelector(".side").scrollWidth <= 390));

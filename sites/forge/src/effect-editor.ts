@@ -135,8 +135,10 @@ export class EffectEditor {
   /** A default effect that comes ready made. It is only looked at, and joins the world's own with its first change or use. */
   sample?: Starter;
   private asWorld?: { of: Recipe; kit: Effects };
-  /** What is being dragged and isn't in the world yet. */
+  /** What is being dragged, or on its way into the world. The next change goes on from it, so none is lost between two quick ones. */
   private trying?: Recipe;
+  /** A ready-made effect on its way to being the world's own, and the number it gets. */
+  private taking?: { of: Starter; id: Promise<number> };
   private waiting: Promise<void> = Promise.resolve();
   constructor(private host: Host) {}
 
@@ -263,14 +265,32 @@ export class EffectEditor {
     this.trying = this.edited(id, value);
   }
   set(id: string, value: number | string | undefined) {
-    const next = this.edited(id, value);
-    this.trying = undefined;
-    return this.keep(next);
+    return this.keep(this.edited(id, value));
   }
-  private keep(r: Recipe) {
-    const { sample, layer } = this;
-    if (sample) return this.make(sample.name, r).then(() => { this.layer = layer; this.host.seen(); });
-    return this.save((kit) => this.put(kit, this.key, r));
+  private async keep(r: Recipe) {
+    const { sample, layer, key } = this;
+    this.trying = r;
+    try {
+      if (!sample) return await this.save((kit) => this.put(kit, key, r));
+      if (this.taking?.of === sample) {
+        const id = await this.taking.id;
+        return await this.save((kit) => this.put(kit, id, r));
+      }
+      const id = this.add(sample.name, r), taking = (this.taking = { of: sample, id });
+      try {
+        await id;
+        // Unless something else was opened meanwhile. A change that came after this one stays in sight.
+        if (this.sample === sample) {
+          const { trying } = this;
+          this.open(await id);
+          if (trying !== r) this.trying = trying;
+          this.layer = layer;
+        }
+      } finally { if (this.taking === taking) this.taking = undefined; }
+    } finally {
+      if (this.trying === r) this.trying = undefined;
+      this.host.seen();
+    }
   }
   /** Before a sample is placed it has to be the world's. */
   settle() {
@@ -347,12 +367,13 @@ export class EffectEditor {
   }
   get room() { return this.mine.length < maxOwn; }
   /** A new effect of the maker's own: empty, a starter, or a copy of the one that is open. */
-  make(name: string, from: Recipe = empty) {
+  make(name: string, from: Recipe = empty) { return this.add(name, from).then((id) => this.open(id)); }
+  private add(name: string, from: Recipe): Promise<number> {
     if (!this.room) throw Error("A world holds " + maxOwn + " effects of your own.");
     const id = this.mine.reduce((most, e) => Math.max(most, e.id), 0) + 1;
     const { id: _i, name: _n, ...rest } = structuredClone(from) as OwnEffect;
     const made: OwnEffect = { id, name: this.fresh(cleanTitle(name)), ...rest };
-    return this.save((kit) => ({ ...kit, own: [...(kit.own ?? []), made] })).then(() => this.open(id));
+    return this.save((kit) => ({ ...kit, own: [...(kit.own ?? []), made] })).then(() => id);
   }
   copy() { return this.make((this.name + " copy").slice(0, titleLength), writtenOut({ ...this.style, layers: this.style.layers.map((l, i) => ({ ...l, title: this.titleOf(i) })) })); }
   rename(words: string) {

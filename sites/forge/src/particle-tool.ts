@@ -111,6 +111,8 @@ export class ParticleTool {
     fx.preview = undefined;
     fx.draft = { ...site(kind), ...named };
     this.kit.controls.add();
+    // What is placed is chosen, turned, copied and edited in the properties beside the world.
+    if (!f.inXR) f.openInspector?.(undefined, true);
     this.kit.controls.say(kind === "Paint" ? "Drag over the ground or a wall to paint " + editor.name + "." : "Tap where " + editor.name + " should be.");
   }
   /** True while the preview is what one sees, and the world rests. */

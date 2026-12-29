@@ -213,6 +213,13 @@ export function effectTools(
       c.add();
     },
   });
+  // With the particle editor what an effect is made of is changed there. Beside the chosen one, whichever page is open.
+  if (particleEditor.open) add({
+    id: "fg-fx-edit-effect", tone: "primary",
+    hidden: () => !open() || !emitter() || (fx.selected < 0 && tab !== "Particles"),
+    label: () => "Edit " + named() + " ›",
+    act: () => f.openParticles?.(own()?.id ?? cur().burst),
+  });
   let propIndex = -1;
   fx.propSelection=()=>tab==="Rigging"?propIndex:fx.poseIndex;
   row(
@@ -701,10 +708,8 @@ export function effectTools(
   const own = () => (cur().own === undefined ? undefined : fx.palette.own?.find((e) => e.id === cur().own));
   const named = () => own()?.name ?? cur().burst;
   const plain = () => emitter() && !own();
-  // With the particle editor what an effect is made of is changed there. Without it, by the rows here and below.
-  if (particleEditor.open)
-    row("edit-effect", () => "Edit " + named() + " ›", () => f.openParticles?.(own()?.id ?? cur().burst), emitter);
-  else {
+  // Without the particle editor an effect is changed by the rows here and below.
+  if (!particleEditor.open) {
     row(
       "sound",
       () => "Recipe audio · " + recipe().sound,

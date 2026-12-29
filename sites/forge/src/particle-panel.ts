@@ -117,7 +117,7 @@ export const particleStyle = (wide: string) => `
     ${frame}
     :host{z-index:8}
     .frame{inset:var(--below) var(--edge) var(--edge) var(--beside);grid-template:minmax(0,1fr) auto/minmax(0,1fr) clamp(350px,31vw,450px);
-      border:1px solid #484848;border-radius:10px;overflow:hidden;box-shadow:0 3px 10px #0002}
+      border:1px solid #484848;border-radius:10px;overflow:hidden;box-shadow:0 0 0 100vmax #121316}
     .side{grid-area:1/2/3/3;border-left:1px solid #484848}
   }
 `;

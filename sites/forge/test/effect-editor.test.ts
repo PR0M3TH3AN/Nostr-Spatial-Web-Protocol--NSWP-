@@ -116,6 +116,21 @@ it("changes one effect at a time, one Undo for each, and never the world while s
   expect(editor.style).toEqual(styleOf(undefined, "Fire"));
 });
 
+it("loses none of several changes that come faster than the world can save them", async () => {
+  const b = bench(), { editor } = b;
+  await editor.make("Quick");
+  await Promise.all([editor.set("rate", 40), editor.set("speed", 800), editor.set("tint", 0x7dff9a)]);
+  expect(editor.mine[0]).toMatchObject({ rate: 40, speed: 800, tint: 0x7dff9a });
+  b.undo();
+  expect(b.world.paint!.effects!.own![0]).toMatchObject({ rate: 40, speed: 800, tint: 0xffffff });
+  // Also the first ones to a ready-made effect, which make it the world's own: one of it, not one for each.
+  editor.open(starters[0]);
+  await Promise.all([editor.set("tint", 0x40ff70), editor.set("rate", 12)]);
+  expect(editor.mine.map((e) => e.name)).toEqual(["Quick", "Candle"]);
+  expect(editor.mine[1]).toMatchObject({ rate: 12, tint: 0x40ff70 });
+  expect(editor.key).toBe(editor.mine[1].id);
+});
+
 it("adds, hides, copies and takes away layers", async () => {
   const { editor } = bench();
   editor.hide(0);
