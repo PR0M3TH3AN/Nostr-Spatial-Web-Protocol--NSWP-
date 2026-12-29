@@ -4,9 +4,9 @@ import { fineTiles } from "./surface-tiles.js";
 import { allTiles } from "./close-tiles.js";
 import { damageShape, type Damage } from "./damage-shapes.js";
 
-type Ask = FinishLayer | "fine-walls" | "close-walls" | { damage: readonly Damage[] };
+type Ask = FinishLayer | "close-walls" | { damage: readonly Damage[] };
 self.onmessage = ({ data }: MessageEvent<Ask>) => {
   if (typeof data === "object" && "damage" in data) return self.postMessage(data.damage.map(damageShape));
-  const result = data === "fine-walls" ? fineTiles() : data === "close-walls" ? allTiles(fineTiles()) : bake(data);
+  const result = data === "close-walls" ? allTiles(fineTiles()) : bake(data);
   self.postMessage(result, { transfer: [result.buffer] });
 };
