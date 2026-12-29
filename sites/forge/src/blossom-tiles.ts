@@ -145,7 +145,9 @@ export class BlossomTiles {
   static async example(map:TestMap="bellwater640"){
     const response=await fetch("/"+map+"/index.json",{credentials:"omit",redirect:"error",signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error(testMaps[map].name+" is unavailable.");
-    return BlossomTiles.start(await response.json(),map);
+    const doc=await BlossomTiles.start(await response.json(),map);
+    doc.stream.map=map;
+    return doc;
   }
   static async start(input:Release,example:boolean|TestMap=false,signal?:AbortSignal,landing?:{x:number;z:number}){
     const index=readRelease(input);
@@ -221,6 +223,8 @@ export class BlossomTiles {
     return {...(this.spatial?{layers,layerBytes,systems:this.index.parts.flatMap(p=>p.system?[p.system]:[]),versions:this.versions.size,reachMm:this.pressure.reach,holdMm:this.pressure.hold}:{}),reads:this.reads,readBytes:this.readBytes,failures:this.failures,readMs:this.readMs,resident:this.active.size,total:this.total,branches:this.directories.length,branchReads:this.branchReads,bytes,pinned:this.fixed.size};
   }
   readonly pressure=new StreamPressure();
+  /** Which of our own maps it is, however much was built on it since. */
+  map?:TestMap;
   /** The post it was opened from, and whether that is kept beside the strokes. */
   post?:NostrEvent;
   // Beside which strokes the post is kept: after signing in they go to the account's, and it has to stand there too.

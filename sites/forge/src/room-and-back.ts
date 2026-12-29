@@ -27,17 +27,34 @@ export function noteWorldLeft(prefix: string, root: string): void {
 }
 
 /**
- * What was open: a drawing by its hash, or a streamed level by the one way it is opened. The bundled one by its name,
- * somebody's published one by its signed post, which is checked again as it is opened. Never an address.
+ * What was open. A drawing by its hash, and by the hash of what was on screen (`drawn`): the two differ where edits stand
+ * beside a saved version. A streamed level by the one way it is opened: the bundled one by its name, somebody's published
+ * one by its signed post, which is checked again as it is opened. Never an address. `strokes`: it was being sculpted, and
+ * these are the strokes, word for word: another tab may write its own over the device's meanwhile.
  */
-export type Left = { root: string } | { map: "bellwater640" } | { post: NostrEvent };
+export type Left = { root: string; drawn?: string } | (({ map: "bellwater640" } | { post: NostrEvent }) & { strokes?: string });
 
-/** Separate from the room trip. A direct tour link never supplies a root. */
-export function noteTourLeft(prefix: string, left: Left | null): void {
+/**
+ * Separate from the room trip. A direct tour link never supplies a root. Says whether the tab really has it: without a way
+ * back nobody leaves. `null`: nothing was open that a new page hasn't got.
+ */
+export function noteTourLeft(prefix: string, left: Left | null): boolean {
   try {
-    sessionStorage.removeItem(TOUR);
-    if (left) sessionStorage.setItem(TOUR, JSON.stringify({ prefix, ...left, at: now() }));
-  } catch { /* The verified drawing is still in My Worlds. */ }
+    if (!left) return sessionStorage.removeItem(TOUR), true;
+    const note = JSON.stringify({ prefix, ...left, at: now() });
+    try {
+      sessionStorage.setItem(TOUR, note);
+    } catch {
+      /* Full: what stood there stands there still, and is no way back to this. */
+    }
+    return sessionStorage.getItem(TOUR) === note;
+  } catch { /* No storage for this tab at all. */ }
+  return !left;
+}
+
+/** What was left is open again: only now is the note used up. */
+export function tourIsBack(): void {
+  try { sessionStorage.removeItem(TOUR); } catch { /* There was none. */ }
 }
 
 /** "Back to Forge" from a page that has no world of its own: to what was open, where this tab left something. */
@@ -45,17 +62,19 @@ export function backToForge(): "/" | "/?tour=return" {
   try { return sessionStorage.getItem(TOUR) ? "/?tour=return" : "/"; } catch { return "/"; }
 }
 
-/** The world they left for their room or tour a while ago, read once. */
+/**
+ * The world they left for their room or tour. The room's is read once, and only for a while. The tour's stands until that
+ * world is open again (`tourIsBack`), however long they were away: a reload tries once more.
+ */
 export function worldLeft(tour = false): ({ prefix: string } & Left) | undefined {
   try {
-    const key = tour ? TOUR : KEY;
-    const kept = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    sessionStorage.removeItem(key);
-    if (typeof kept?.prefix !== "string" || !(Math.abs(now() - kept.at) <= STAY_BACK_SEC)) return;
-    const { prefix } = kept;
-    if (typeof kept.root === "string") return { prefix, root: kept.root };
-    if (tour && kept.map === "bellwater640") return { prefix, map: kept.map };
-    if (tour && typeof kept.post?.id === "string" && Array.isArray(kept.post.tags)) return { prefix, post: kept.post };
+    const kept = JSON.parse(sessionStorage.getItem(tour ? TOUR : KEY) ?? "null");
+    if (!tour) sessionStorage.removeItem(KEY);
+    if (typeof kept?.prefix !== "string" || (!tour && !(Math.abs(now() - kept.at) <= STAY_BACK_SEC))) return;
+    const { prefix } = kept, strokes = typeof kept.strokes === "string" ? { strokes: kept.strokes } : {};
+    if (typeof kept.root === "string") return { prefix, root: kept.root, ...(tour && typeof kept.drawn === "string" ? { drawn: kept.drawn } : {}) };
+    if (tour && kept.map === "bellwater640") return { prefix, map: kept.map, ...strokes };
+    if (tour && typeof kept.post?.id === "string" && Array.isArray(kept.post.tags)) return { prefix, post: kept.post, ...strokes };
   } catch {
     /* Nothing kept. */
   }
