@@ -209,7 +209,7 @@ export class Lasting {
     }
   }
   /** A layout from before, as Undo keeps it, with these steps of others in it. Nothing: it can't be told whose pieces it has. */
-  carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined {
+  carry(s: Studio | undefined, steps: readonly RecordStep[], placed = false): Studio | undefined {
     const r = { ...this.at, studio: s ?? studio() }, names = {} as Named;
     for (const sort of allSorts) {
       const all = listOf(r, sort).map((i) => this.names.of(i.piece));
@@ -218,11 +218,30 @@ export class Lasting {
     }
     const lists = copied(readWorld(r, names).lists);
     for (const step of steps) put(lists, step);
+    if (placed) for (const sort of allSorts) if (sort !== "stroke") this.inPlace(lists[sort], new Set(names[sort]), sort);
     try {
       const { recipe, names: now } = writeWorld({ lists, done: {} });
       for (const sort of allSorts) if (sort !== "stroke") this.names.put(recipe, sort, now[sort]);
       return recipe.studio;
     } catch { return; }
+  }
+  /**
+   * What isn't in the layout on screen goes where it stands in the world as it was told last: behind the same piece. At the end
+   * of the row it would have moved, and the person's next edit would write it down again as theirs, also where its maker takes it away.
+   */
+  private inPlace(all: Map<string, unknown>, shown: ReadonlySet<string>, sort: AnySort) {
+    if ([...all.keys()].every((n) => shown.has(n))) return;
+    const row = [...all.keys()].filter((n) => shown.has(n)), was = listOf(this.at, sort).map((i) => this.names.of(i.piece)!), here = new Set(row);
+    was.forEach((n, i) => {
+      if (here.has(n) || !all.has(n)) return;
+      let k = i - 1;
+      while (k >= 0 && !here.has(was[k]!)) k--;
+      row.splice(k < 0 ? 0 : row.indexOf(was[k]!) + 1, 0, n);
+      here.add(n);
+    });
+    const kept = [...new Set([...row, ...all.keys()])].map((n) => [n, all.get(n)] as const);
+    all.clear();
+    for (const [n, v] of kept) all.set(n, v);
   }
   again(from: Studio, to: Studio) {
     for (const sort of allSorts) if (sort !== "stroke") {
@@ -247,7 +266,7 @@ export class Lasting {
    */
   weave(was: Recipe, r: Recipe, steps: readonly RecordStep[]): Studio | undefined {
     if (was !== r) this.names.followAll(was, { ...r, edits: was.edits }, this.tag);
-    const s = this.carry(r.studio, steps);
+    const s = this.carry(r.studio, steps, true);
     if (s) this.woven.add(s);
     return s;
   }

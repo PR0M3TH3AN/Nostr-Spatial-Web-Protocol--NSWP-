@@ -2,7 +2,7 @@
 // of it can't be split, and what the feet do. Strokes come the way another device's do, at a press, so also where they stand. Nothing here is a
 // limit yet: it measures, and fails only where a stroke didn't land, nobody walked, or somebody ended up under the ground.
 // node --import tsx trials/forge-ground-arrives.mjs      (after building Forge; DIST=<folder> for another build)
-// ONLY=Small,Bellwater,"Palm Bay" picks worlds, MODE=building,trying what they do meanwhile, CASES="<name>;<name>", N=3 turns of each.
+// ONLY=Small,Bellwater,"Palm Bay","High lake" picks worlds, MODE=building,trying what they do meanwhile, CASES="<name>;<name>", N=3 turns of each.
 // SLOW=4 slows the page's processor four times. Sealed: every host but Forge is refused.
 // PROFILE=1 says for the longest picture of each case which functions filled it (build with NSWP_MINIFY=0, or the names are short).
 // The profile itself makes pictures a little longer: read its shares, and the times from a run without it.
@@ -20,7 +20,12 @@ const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "ut
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png", ".glb": "model/gltf-binary", ".ogg": "audio/ogg" };
 const MINUTES = Number(process.env.MINUTES ?? 25), N = Number(process.env.N ?? 3), SLOW = Number(process.env.SLOW ?? 1);
 setTimeout(() => { console.error("forge-ground-arrives: over " + MINUTES + " minutes"); process.exit(2); }, MINUTES * 60_000).unref();
+const T = 160000;
 const files = {
+  // Format 49: a lake 60 m up on a tall map.
+  "/high-lake.json": () => recipe({ seed: 4, boundsMm: [-T, -128000, -T, T, 384000, T], terrain: { baseMm: 60000, heightMm: 0 },
+    edits: [{ id: 1, op: "add", radiusMm: 64000, pointsMm: [[48000, 60000, 0]], profile: { curve: "linear", core: 0, height: 9600, noise: 0, scale: 8000, pitchMm: 1000 } }],
+    studio: { ...studio(), surface: "natural", marks: [{ kind: "pond", natural: true, joins: 2, after: 1, radius: 9000, depth: 2600, points: [[-20000, 0, 59935]] }] } }),
   "/flat.json": () => recipe({ seed: 4, terrain: { heightMm: 0 }, edits: [], studio: { ...studio(), surface: "natural" } }),
   "/bellwater.json": () => recipe(stressWorld640()), "/palm.json": () => recipe(palmBay()),
 };
@@ -240,6 +245,7 @@ async function measure(where, file, at) {
           + (strokes.length ? "\n     taken out again: longest picture " + turns.map((t) => r1(t.backLongest)).join(", ") + " ms, done after " + r1(of("backMs")) + " ms" : ""));
       }
     }
+    if (file === "/high-lake.json") check(where + ": it is still a world of format 49", await ev(() => window.__forge.it().recipe().format) === 49);
     check(where + ": every turn was made", rows.length > 0);
     check(where + ": no page errors", !errors.length, errors.length ? errors : undefined);
   } catch (e) { bad++; console.log("STOPPED", where, String(e).slice(0, 600)); } finally { await ctx.close(); }
@@ -247,7 +253,7 @@ async function measure(where, file, at) {
 const only = process.env.ONLY?.split(",");
 console.log("each " + N + " times" + (SLOW > 1 ? ", the processor " + SLOW + " times slower" : ""));
 // Palm Bay's middle is a flat top without a plant: there the feet say nothing. This is a slope among its palms, by the entrance.
-for (const [name, file, at] of [["Small", "/flat.json", [0, 14]], ["Bellwater", "/bellwater.json", [0, -58]], ["Palm Bay", "/palm.json", [120, -80]]]) if (!only || only.includes(name)) await measure(name, file, at);
+for (const [name, file, at] of [["Small", "/flat.json", [0, 14]], ["Bellwater", "/bellwater.json", [0, -58]], ["Palm Bay", "/palm.json", [120, -80]], ["High lake", "/high-lake.json", [-8, 8]]]) if (!only || only.includes(name)) await measure(name, file, at);
 await browser.close();
 console.log(bad ? "bad " + bad : "all good");
 process.exit(bad ? 1 : 0);

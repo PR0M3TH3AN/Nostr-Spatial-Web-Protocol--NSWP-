@@ -250,6 +250,7 @@ function woven(line: Stroke[], others?: readonly Stroke[]): Stroke[] {
   while (i < line.length) add(line[i++]!);
   return all;
 }
+const HIGH_UP = "Something stands high up on it. Take that away first.";
 const renumbered = new WeakMap<Stroke, Stroke>();
 const alike = (a: readonly Stroke[], b: readonly Stroke[]) => a.length === b.length && a.every((s, i) => s === b[i]);
 const atFeet = (s: Stroke, { x, z }: { x: number; z: number }) => { const b = strokeBox(s); return b[0] <= x * 1000 + NEAR && b[3] >= x * 1000 - NEAR && b[2] <= z * 1000 + NEAR && b[5] >= z * 1000 - NEAR; };
@@ -3243,7 +3244,8 @@ export class Forge {
     if(this.stream||this.team?.active||this.team?.blocked||this.published||this.builder||this.landing)return false;
     const words=(s?:Studio)=>s&&canonical(s),next=words(got.studio)===words(this.world().studio)?undefined:got.studio;
     // Something built that moves the ground at their feet: it waits as strokes do, and what else came goes in without it.
-    let waits=!!this.due?.steps||(!!next&&!this.mayStand(next,pressed));
+    // So does what stands higher than the ground on screen allows, until its mountain is there.
+    let waits=!!this.due?.steps||(!!next&&!(this.fits(next,this.recipe(),got)&&this.mayStand(next,pressed)));
     const text=recipeText(got),root=await sha256Hex(text),takes=()=>this.takes(swap,got,text,root,waits);
     try{
       let said=next&&!waits?await this.takeLayout(next,takes,pressed):undefined;
@@ -3344,7 +3346,16 @@ export class Forge {
   private wholeOf(r:Recipe,line:Stroke[]):Recipe{
     const {steps,others}=this.due!,all=steps&&this.carries!.weave(this.recipe(),r,steps);
     if(steps&&!all)throw Error("Somebody changed the world where you stand. Step aside first.");
-    return grounded(all?{...r,studio:all}:r,woven(line,others));
+    const whole=grounded(all?{...r,studio:all}:r,woven(line,others));
+    if(!this.fits(whole.studio,whole,r,this.due!.r))throw Error(HIGH_UP);
+    return whole;
+  }
+  /** Whether all of this layout lies within the heights of that world: only its tall strokes open those of a mountain. It is asked where the layout is from a taller one. */
+  private fits(s:Studio|undefined,{boundsMm:[,low,,half,high]}:Recipe,...from:Recipe[]):boolean{
+    if(!s||!from.some(f=>f.boundsMm[4]>high))return true;
+    const out=(y:number)=>y<low||y>high;
+    if((s.sea!==undefined&&out(s.sea))||s.marks?.some(m=>(m.facing||m.kind==="pond"||m.kind==="river")&&m.points.some(p=>out(p[2]))))return false;
+    try{layout(s,half,false);return true;}catch{return false;}
   }
   /**
    * Which strokes Undo goes through, now that others' are among them: the person's own, and those of the world as it was opened.
@@ -3401,19 +3412,23 @@ export class Forge {
       this.brings={pressed:pressed||!!this.brings?.pressed};
       await (this.pending??this.schedule(this.displayed.history));
     }
-    if(this.due?.steps&&this.ready&&!this.landing)await this.bringBuilt(pressed);
+    if(this.due?.steps&&this.ready&&!this.landing){
+      await this.bringBuilt(pressed);
+      // What was built there has gone, and now the ground under it can.
+      if(this.due&&this.mayCome(pressed)){this.brings={pressed};await (this.pending??this.schedule(this.displayed.history));}
+    }
     this.lookDue();
   }
   /** What they built, as far as it may stand now: each piece with all that was done to it, in turn. */
   private async bringBuilt(pressed:boolean){
-    const due=this.due!,steps=due.steps!,was=this.recipe(),may=(s?:Studio)=>!!s&&this.mayStand(s,pressed);
+    const due=this.due!,steps=due.steps!,was=this.recipe(),may=(s?:Studio)=>!!s&&this.fits(s,was,due.r)&&this.mayStand(s,pressed);
     const by=(go:(s:RecordStep)=>boolean)=>this.carries!.carry(was.studio,steps.filter(go)),name=(s:RecordStep)=>s[1]+" "+s[2];
     let go=new Set(steps.map(name)),to=due.r.studio;
     if(!may(to)){
       // What can change the ground stays behind, and of that, too, as much as may comes.
-      const cuts=[...new Set(steps.filter(s=>GROUND.has(s[1])).map(name))];
+      let cuts=[...new Set(steps.filter(s=>GROUND.has(s[1])).map(name))];
       for(const n of cuts)go.delete(n);
-      if(!may(to=by(s=>go.has(name(s))))){go=new Set();to=was.studio;}
+      if(!may(to=by(s=>go.has(name(s))))){cuts=[...go,...cuts];go=new Set();to=was.studio;}
       for(const n of cuts.slice(0,8)){
         const more=by(s=>go.has(name(s))||name(s)===n);
         if(may(more)){go.add(n);to=more;}
@@ -3463,7 +3478,7 @@ export class Forge {
   private mayCome(pressed:boolean):Stroke[]|undefined{
     const shown=this.displayed.others??[],to=this.due!.others,at=this.standing,line=this.line(),was=this.recipe();
     if(alike(shown,to))return;
-    const may=(others:Stroke[])=>!at||this.maySee(grounded(was,woven(line,others)),was,pressed);
+    const may=(others:Stroke[])=>{const r=grounded(was,woven(line,others));return this.fits(r.studio,r,was)&&(!at||this.maySee(r,was,pressed));};
     if(may(to))return to;
     const here=new Set(shown),there=new Set(to),cut=shown.filter(s=>!there.has(s)),all=[...cut,...to.filter(s=>!here.has(s))].sort((a,b)=>a.id-b.id);
     const go=new Set(all.filter(s=>!atFeet(s,at!))),as=()=>[...shown.filter(s=>there.has(s)||!go.has(s)),...to.filter(s=>go.has(s))].sort((a,b)=>a.id-b.id);
@@ -3792,6 +3807,7 @@ export class Forge {
           // The first landscape stroke (and its Undo) changes the canonical prefix, and the first one of a newer
           // kind the feature level after the edit array.
           r={...r,boundsMm};
+          if(!this.fits(r.studio,r,previous))throw Error(HIGH_UP);
           if(format)r.format=format;
           else delete r.format;
           frame=strokeFrame(r).frame;

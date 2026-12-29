@@ -11,7 +11,7 @@ vi.stubGlobal("localStorage", small.store);
 vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
 vi.stubGlobal("indexedDB", large.indexedDB);
 const { Forge } = await import("../src/forge.js"), { handed, land, wayAgain } = await import("../src/landing-job.js"), { streamed } = await import("../src/streamed.js");
-const { newRecipe, normalize, recipeText } = await import("../src/voxel/recipe.js"), { studio } = await import("../src/voxel/studio.js"), { prepareStroke } = await import("../src/voxel/stroke-job.js");
+const { landscapeBounds, newRecipe, normalize, recipeText } = await import("../src/voxel/recipe.js"), { studio } = await import("../src/voxel/studio.js"), { prepareStroke } = await import("../src/voxel/stroke-job.js");
 const { Writer } = await import("../src/stream-writer.js"), { Lasting, newest } = await import("../src/stream-open.js"), { deviceEdits } = await import("../src/stream-device.js"), { device } = await import("../src/device.js"), { landsOn } = await import("../src/stream-state.js");
 import type { Recipe, Stroke } from "../src/voxel/recipe.js";
 import type { Studio } from "../src/voxel/studio.js";
@@ -52,12 +52,12 @@ const drawn = (r: Recipe) => recipeText({ ...r, edits: r.edits.map((s, i) => ({ 
 type Inside = { drawing(s: Stroke[], commit?: boolean): Promise<void>; requested: number; lastStrokeId: number; finishStroke(st: object): Promise<void>; settled(): Promise<void> };
 
 /** A Forge with a world that is kept with its names, and a second device that has the same version. `before`: strokes that are in it. */
-async function pair({ headset = false, before = [hill(0, -20)], at = FEET as readonly [number, number] } = {}) {
+async function pair({ headset = false, before = [hill(0, -20)], at = FEET as readonly [number, number], side = 64 as 64 | 320 } = {}) {
   vi.stubGlobal("Worker", Workers);
   const pen: object = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : () => pen), set: () => true });
   vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
   const said: string[] = [], head = new THREE.Vector3(at[0], 1.6, at[1]), kit = { scene: new THREE.Scene(), head, sign: () => new THREE.Sprite(), controls: { say: (t: string) => said.push(t), add() {} }, sound() {}, note() {} } as object;
-  const start = normalize({ seed: 7, terrain: { heightMm: 0 }, boundsMm: newRecipe(7, 64).boundsMm, studio: { ...studio(), lights: [lamp(1000)] }, edits: before.map((s, i) => ({ ...s, id: i + 1 })) });
+  const start = normalize({ seed: 7, terrain: { heightMm: 0 }, boundsMm: newRecipe(7, side).boundsMm, studio: { ...studio(), lights: [lamp(1000)] }, edits: before.map((s, i) => ({ ...s, id: i + 1 })) });
   const f = new Forge(kit as never, start), inside = f as unknown as Inside;
   await f.build();
   f.view.active = false;
@@ -86,8 +86,12 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
   const tops = (r: Recipe, [x, z]: readonly [number, number]) => f.footing(r, x, z, 20)!;
   stood = f.groundOffset; jumps.length = 0;
   return { f, kit, jumps, inside, own, said, head, merged, elsewhere,
+    /** The last edit written down as this person's own. */
+    mine: async () => (await ours()).filter((e) => !edits.some((x) => x.n === e.n)).at(-1)!,
     /** The other device draws, or takes its last stroke back. */
     draws: (...s: Omit<Stroke, "id">[]) => elsewhere({ edits: [...far.edits, ...s.map((s, i) => ({ ...s, id: (far.edits.at(-1)?.id ?? 0) + 1 + i }))] }),
+    /** The other device opens what this one did. */
+    async hears() { const got = await merged(); theirs.take(far, got.recipe, got.made, got.edits); far = got.recipe; },
     undoes: () => elsewhere({ edits: far.edits.slice(0, -1) }),
     /** This person draws, by the way a finished stroke goes. */
     async draw(s: Omit<Stroke, "id">) {
@@ -387,6 +391,77 @@ it("a mountain of several strokes is still taken back and put back in one press 
   await f.undo();
   expect(f.recipe().edits.length).toBe(3);
 }, 30_000);
+
+const mountain = (x: number, z: number, height = 32_000) => ({ op: "add", radiusMm: 64_000, pointsMm: [[x * 1000, 4000, z * 1000]], profile: { curve: "linear", core: 0, height, noise: 0, scale: 8000, pitchMm: 1000 } }) as unknown as Omit<Stroke, "id">;
+const pond = (x: number, z: number, y: number) => ({ kind: "pond", natural: true, joins: 2, radius: 4000, depth: 1500, points: [[x * 1000, z * 1000, y]] }) as unknown as Marks[number];
+const high = (x: number, z: number) => [{ ...pond(x, z, 32_000), after: 2 }] as unknown as Marks;
+it.each([["far off", [-90, -90], 0], ["where they stand", FEET, 1]] as const)("a mountain with a pond and a lamp high up on it, from one arrival, %s", async (_, [x, z], waits) => {
+  const { f, elsewhere, takes, same, shown, all, said } = await pair({ headset: true, side: 320 });
+  const start = f.recipe().studio!, flat = shown(FEET), edits = [...f.recipe().edits, { ...mountain(x, z), id: 2 } as Stroke];
+  const up = { edits, boundsMm: landscapeBounds(f.recipe().boundsMm, edits), studio: { ...start, lights: [...start.lights, { ...lamp(x * 1000), y: 40_000, z: z * 1000 }, lamp(5000)], marks: high(x, z) } };
+  elsewhere(up);
+  expect(await takes()).toBeUndefined();
+  expect([f.world().format, f.holds, f.recipe().edits.length, f.recipe().studio!.marks?.length ?? 0, f.recipe().studio!.lights.length, shown(FEET) === flat]).toEqual([49, !!waits, 2 - waits, 1 - waits, 3 - waits, true]);
+  await same();
+  // The low lamp doesn't wait for the high one. Their own work meanwhile is written down in the same form.
+  await f.change({ ...f.recipe().studio!, lights: [...f.recipe().studio!.lights, lamp(9000)] });
+  await same();
+  await f.bring(true);
+  expect([f.recipe().format, f.recipe().studio!.lights.length, f.recipe().studio!.marks!.length]).toEqual([49, 4, 1]);
+  await same(); all();
+  // And all of it taken back again, from one arrival, too.
+  elsewhere({ edits: edits.slice(0, 1), boundsMm: landscapeBounds(up.boundsMm, edits.slice(0, 1)), studio: { ...start, marks: undefined } });
+  expect(await takes()).toBeUndefined();
+  expect(f.holds).toBe(!!waits);
+  await same();
+  await f.bring(true);
+  expect([f.holds, f.recipe().boundsMm[4], f.recipe().edits.length, f.recipe().studio!.lights.length]).toEqual([false, 24_000, 1, 2]);
+  expect(said.filter((t) => /unchanged/.test(t))).toEqual([]);
+  await same(); all();
+}, 60_000);
+
+it.each([["on screen", AWAY, false], ["waiting", FEET, true]] as const)("a mountain of their own stays under a pond that somebody made high up on it, %s", async (_, at, waits) => {
+  const { f, draw, elsewhere, hears, takes, same, said } = await pair({ headset: true, side: 320 });
+  await draw(mountain(...FEET));
+  await hears();
+  elsewhere({ studio: { ...f.recipe().studio!, marks: high(...at) } });
+  expect(await takes()).toBeUndefined();
+  expect([f.holds, f.world().format, f.world().edits.length]).toEqual([waits, 49, 2]);
+  await same();
+  await f.undo();
+  expect([f.recipe().edits.length, f.world().edits.length, f.holds]).toEqual([2, 2, waits]);
+  expect(said.at(-1)).toMatch(/high up on it/);
+  await same();
+  const words = (await device.body(f.prefix + device.getItem(f.prefix + "last")!))!;
+  expect(recipeText(normalize(JSON.parse(words)))).toBe(words);
+}, 60_000);
+
+// Six times: whose names come first in the row is a matter of chance.
+it.each([1, 2, 3, 4, 5, 6])("what waits isn't written down as theirs by what they do meanwhile, wherever it stands in the row (%s)", async () => {
+  const { f, elsewhere, takes, same, mine } = await pair({ headset: true, side: 320 });
+  const start = f.recipe().studio!, edits = [...f.recipe().edits, { ...mountain(...FEET), id: 2 } as Stroke];
+  elsewhere({ edits, boundsMm: landscapeBounds(f.recipe().boundsMm, edits), studio: { ...start, lights: [...start.lights, lamp(5000), { ...lamp(20_000), y: 40_000, z: 20_000 }, lamp(7000), { ...lamp(20_000), y: 41_000, z: 20_000 }], marks: high(...FEET) } });
+  expect(await takes()).toBeUndefined();
+  expect([f.holds, f.recipe().studio!.lights.length]).toEqual([true, 3]);
+  await f.change({ ...f.recipe().studio!, lights: [...f.recipe().studio!.lights, lamp(9000)] });
+  expect((await mine()).steps.map((s) => [s[0], s[1]])).toEqual([["add", "light"]]);
+  await same();
+  await f.change({ ...f.recipe().studio!, lights: f.recipe().studio!.lights.filter((l) => l.x !== 5000) });
+  expect((await mine()).steps.map((s) => [s[0], s[1]])).toEqual([["cut", "light"]]);
+  await same();
+}, 60_000);
+
+it("nor does Undo take the mountain from under what stands high up on it in a world that was just opened", async () => {
+  const { f, said } = await pair({ headset: true, side: 320 });
+  const start = f.recipe(), edits = [...start.edits, { ...mountain(...FEET), id: 2 } as Stroke];
+  await f.load(normalize({ ...start, edits, boundsMm: landscapeBounds(start.boundsMm, edits), studio: { ...start.studio!, lights: [{ ...lamp(FEET[0] * 1000), y: 40_000, z: FEET[1] * 1000 }] } }));
+  expect(f.recipe().edits.length).toBe(2);
+  await f.undo();
+  const words = recipeText(f.world());
+  expect(recipeText(normalize(JSON.parse(words)))).toBe(words);
+  expect([f.recipe().edits.length, f.recipe().boundsMm[4]]).toEqual([2, 384_000]);
+  expect(said.at(-1)).toMatch(/high up on it/);
+}, 60_000);
 
 it("it was taken back again before it landed: nothing is left that waits", async () => {
   const { f, draws, undoes, takes, same, shown, all } = await pair({ headset: true });
