@@ -1,7 +1,7 @@
 import * as T from "three";
 import { expect, it } from "vitest";
 import { createHeldLamps, type HeldLamp } from "nswp-sdk/three";
-import { aimTorch, Flashlight, wallAhead } from "../src/flashlight.js";
+import { aimTorch, Flashlight, spotAhead, wallAhead } from "../src/flashlight.js";
 import { torch, torchUniforms } from "../src/flashlight-shader.js";
 
 type Views = { getViewportCount(): number; getViewport(i: number): T.Vector4; getCamera(i: number): T.Camera; getFrustum(i: number): T.Frustum; getFrameExtents(): T.Vector2; updateMatrices(l: T.Light, c?: T.Camera): void };
@@ -128,4 +128,21 @@ it("ends another's light behind the wall it points at", () => {
   const reach = wallAhead({ obstructed: (a, b) => a.distanceTo(b) > 4 }, new T.Group())(lamp);
   expect(reach).toBeGreaterThan(4.3); expect(reach).toBeLessThan(5.6);
   expect(wallAhead({ obstructed: () => false }, new T.Group())(lamp)).toBe(torch.far);
+});
+
+it("glows in a puddle where the light meets the wall, and not while it is off", () => {
+  const { torchAt: { value: at }, torchWay: { value: way } } = torchUniforms, place = new T.Group();
+  place.position.set(10, 0, 0); place.updateMatrixWorld(true);
+  // The wall stands three metres ahead, in the place's own metres.
+  const find = spotAhead({ obstructed: (a, b) => a.z > -3 && b.z < -3 }, place);
+  at.set(11, 1, 0, 0); way.set(0, 0, -1, 0);
+  expect(find()).toBeUndefined();
+  at.w = 100;
+  const spot = find()!, near = spot.strength;
+  expect(spot.to.x).toBeCloseTo(1, 5); expect(spot.to.y).toBeCloseTo(1, 5); expect(spot.to.z).toBeCloseTo(-3, 1);
+  at.z = 4;
+  expect(find()!.strength).toBeLessThan(near / 3);
+  way.z = 1;
+  expect(find()).toBeUndefined();
+  at.w = 0;
 });

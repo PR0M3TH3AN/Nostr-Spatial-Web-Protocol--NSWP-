@@ -9,6 +9,7 @@ import * as T from "three";
 import { castingBodies, createLitReady, type HeldLamp, type HeldLamps } from "nswp-sdk/three";
 import { onComputer } from "./computer.js";
 import { OTHERS, OWN, torch, torchUniforms } from "./flashlight-shader.js";
+import type { Glow } from "./wet-floor.js";
 
 /** Which lamps shine: none, this visitor's own, or anybody's. Each has its set of programs. */
 type Kind = "own" | "all";
@@ -30,7 +31,7 @@ export function aimTorch(camera: T.Camera, at: T.Vector3, way: T.Vector3) {
 
 export class Flashlight {
   /** How bright, three's candela. Tuned by eye in the guard room at night. */
-  power = 46;
+  power = 150;
   private readonly own = this.light(OWN);
   private readonly others = [this.light(OTHERS), this.light(OTHERS)];
   private readonly eye = new T.PerspectiveCamera(2 * T.MathUtils.RAD2DEG * Math.atan(Math.tan(torch.half) * torch.margin), 1, torch.near, torch.far);
@@ -193,5 +194,22 @@ export function wallAhead(b: Pick<Around, "obstructed">, model: T.Object3D) {
     const reach = wall < 1 ? Math.min(torch.far, wall * torch.far * 1.25 + .3) : torch.far;
     known.set(lamp, { at: now, reach });
     return reach;
+  };
+}
+
+/** Where this visitor's own light meets a wall, as a thing that glows there: for water that shows the room (wet-floor.ts). Asked by who draws it. */
+export const torchSpot: { find?: () => Glow | undefined } = {};
+export function spotAhead(b: Pick<Around, "obstructed">, model: T.Object3D) {
+  const from = new T.Vector3(), way = new T.Vector3(), to = new T.Vector3(), glow = { from: to, to, thick: 0, color: new T.Color(.93, .95, 1), strength: 0 };
+  return () => {
+    const { torchAt: { value: at }, torchWay: { value: w } } = torchUniforms;
+    if (at.w <= 0) return undefined;
+    model.worldToLocal(from.set(at.x, at.y, at.z)); model.worldToLocal(way.set(at.x + w.x, at.y + w.y, at.z + w.z)).sub(from);
+    let free = 0, wall = torch.far;
+    if (!b.obstructed(from, to.copy(from).addScaledVector(way, wall))) return undefined;
+    for (let i = 0; i < 9; i++) { const half = (free + wall) / 2; if (b.obstructed(from, to.copy(from).addScaledVector(way, half))) wall = half; else free = half; }
+    to.copy(from).addScaledVector(way, wall);
+    glow.thick = Math.max(.02, wall * Math.tan(torch.half) * .55); glow.strength = at.w * .05 / (wall * wall + .8);
+    return glow;
   };
 }

@@ -13,6 +13,8 @@ export const OWN = -1, OTHERS = -2;
 const fine = onComputer(), wide = Math.tan(torch.half), f = (n: number) => n.toFixed(6);
 /** A shadow's edge: how many points of the tile lie between two looks, and how far off its surface a point is held, in points. */
 const taps = fine ? { step: 2.3, off: 3 } : { step: 1.9, off: 1.8 };
+/** Right before the lens it would burn out everything: a lens isn't a point. Square metres. */
+const near2 = ".8";
 const looks = (map: string) => fine
   ? `for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)seen+=texture(${map},vec3(q+vec2(i,j)*r,deep));\n  return seen/9.;`
   : `for(int i=0;i<2;i++)for(int j=0;j<2;j++)seen+=texture(${map},vec3(q+(vec2(i,j)-.5)*r,deep));\n  return seen*.25;`;
@@ -98,8 +100,18 @@ vec3 fgTorchOver(vec3 shown,vec3 air,float grain){
 }
 `;
 
+const shining = "NUM_SPOT_LIGHTS > 0 && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )";
+/**
+ * What a program goes without while a flashlight shines. A wall at night, without the sun's depth picture, has sixteen others, and
+ * the tile would be one too many. The mirror picture of the room somebody just left stays out: the new one then comes up by itself.
+ */
+export const beforeTorch = (part: string) => `
+  #if !( ${shining} )
+  ${part}
+  #endif
+`;
 export const torchPars = `
-#if NUM_SPOT_LIGHTS > 0 && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )
+#if ${shining}
 #define FG_TORCH
 ${shape}${rays("directionalShadowMap[0]", "viewMatrix[1].xyz", "viewMatrix[0].xyz")}
 void fgTorchLight(const in SpotLight lamp,vec3 at,vec3 face,out IncidentLight light){
@@ -112,7 +124,7 @@ void fgTorchLight(const in SpotLight lamp,vec3 at,vec3 face,out IncidentLight li
   float seen=lamp.decay>-1.5?fgTorchSeen(p,way,face):1.;
   if(seen<=0.)return;
   light.direction=-p*inversesqrt(far2);
-  light.color=lamp.color*fgTorchShape(r)*(fgTorchLeft(far2,lamp.distance)/(far2+.35)*smoothstep(${f(torch.starts[0])},${f(torch.starts[1])},z)*seen);
+  light.color=lamp.color*fgTorchShape(r)*(fgTorchLeft(far2,lamp.distance)/(far2+${near2})*smoothstep(${f(torch.starts[0])},${f(torch.starts[1])},z)*seen);
   light.visible=true;
 }
 // \`penumbraCos\` is free in a lamp of ours and says how thick the air is.
@@ -138,7 +150,7 @@ vec3 fgTorchPoint(vec3 world){
   float z=dot(p,torchWay.xyz),far2=dot(p,p);
   if(z<.15)return vec3(0.);
   float r=sqrt(max(0.,far2-z*z))/(z*${f(wide)});
-  return r<1.?fgTorchShape(r)*(torchAt.w*fgTorchLeft(far2,${f(torch.far)})/(far2+.35)):vec3(0.);
+  return r<1.?fgTorchShape(r)*(torchAt.w*fgTorchLeft(far2,${f(torch.far)})/(far2+${near2})):vec3(0.);
 }
 `;
 /** And for a surface, or the air in front of it. */

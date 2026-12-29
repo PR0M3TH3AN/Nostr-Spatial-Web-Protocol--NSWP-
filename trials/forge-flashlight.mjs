@@ -103,12 +103,14 @@ async function run(name, browser) {
     if (headset) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 20_000 }); }
     // Nothing may move between two pictures but the light.
     for (const [id, still] of [["fg-evening-flicker", "Steady"], ["fg-evening-dust", "Off"]]) for (let i = 0; i < 6 && !(await row(id))?.endsWith(still); i++) { await page.evaluate((id) => window.__nswpTest.controls.run(id), id); await page.waitForTimeout(100); }
-    await page.evaluate(() => { if (window.__xr) window.__xr.position.y = 1.5; window.__nswpTest.teleport(6.6, 6.4); window.__nswpTest.face(275, 0); });
+    await page.evaluate(() => { if (window.__xr) window.__xr.position.y = 1.5; window.__nswpTest.teleport(4.7, 6.4); window.__nswpTest.face(275, 0); });
     await page.waitForFunction(() => !!window.__forge.theForge().camera, undefined, { timeout: 10_000 });
     await page.evaluate(hands);
     await hand("stand");
-    await page.waitForTimeout(2500);
-    const before = await shot("before");
+    // A room still gets its fine grain and its reflections for a while. Begun once two pictures in a row are the same.
+    let before = await shot("before"), still = false;
+    for (let i = 0; i < 40 && !still; i++) { await page.waitForTimeout(500); const next = await shot("before"); still = !(await differ(before, next)); before = next; }
+    check(still, `${name}: the picture stands still before the lamp is taken`);
     await hand("hold"); await hand("aim", 0);
     await page.waitForFunction(() => window.__hand.ready(), undefined, { timeout: 40_000 });
     const off = await shot("off"), changed = await differ(before, off);

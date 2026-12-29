@@ -2,6 +2,7 @@ import { ShaderChunk } from "three";
 import { expect, it } from "vitest";
 import "../src/flashlight-shader.js";
 import { forgeLighting } from "../src/light-lod.js";
+import { roomProjection } from "../src/room-capture.js";
 
 /** A chunk as the program without a spotlight has it: what stands under `#if NUM_SPOT_LIGHTS > 0`, or needs FG_TORCH, taken out. */
 function without(text: string) {
@@ -31,4 +32,13 @@ it("is in the Forge's own lights as well, and leaves every other spotlight to th
 
 it("asks for no picture and no row of its own", () => {
   for (const chunk of [ShaderChunk.shadowmap_pars_fragment, ShaderChunk.dithering_fragment]) expect(chunk).not.toMatch(/uniform[^;]*torch/i);
+});
+
+it("frees the one picture it needs: a wall it lights doesn't fetch the room that was just left", () => {
+  // As the program has it: three writes the number of lights in the place of its name.
+  const lit = roomProjection.replace(/#if !\( NUM_SPOT_LIGHTS > 0[^\n]*\n[^#]*#endif/g, "");
+  expect(roomProjection).toContain("textureLod(roomPrior");
+  expect(lit).not.toContain("roomPrior");
+  expect(lit).toContain("return mix(sky,a,here.w*roomMix);");
+  expect(lit.split("{").length).toBe(lit.split("}").length);
 });

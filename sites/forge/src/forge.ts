@@ -99,7 +99,7 @@ import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
 import { EditorEye, viewCentre } from "./editor-eye.js";
-import { Flashlight, torchAir, wallAhead } from "./flashlight.js";
+import { Flashlight, spotAhead, torchAir, torchSpot, wallAhead } from "./flashlight.js";
 import { Overview } from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
@@ -1471,7 +1471,7 @@ export class Forge {
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
     this.torch = new Flashlight(kit.scene, this.blockout.roomSun, this.group);
-    this.torchEnds = wallAhead(this.blockout, this.group);
+    this.torchEnds = wallAhead(this.blockout, this.group); torchSpot.find = spotAhead(this.blockout, this.group);
     this.objects.receive=material=>this.blockout.coatings.shade.loose(material);
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
