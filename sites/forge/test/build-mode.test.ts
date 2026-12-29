@@ -1,0 +1,269 @@
+import {it,expect,vi} from "vitest";
+import {studio,layout,type Block} from "../src/voxel/studio.js";
+import {rotate,translate} from "../src/voxel/frame.js";
+import {patternAt,onFace,worldBasis} from "../src/voxel/skins.js";
+import {pull,Handles} from "../src/handles.js";
+import {newRecipe,recipeText,normalize} from "../src/voxel/recipe.js";
+import {anchorRoom} from "../src/build-anchor.js";
+import {buildMode,chooseMode,roomDrawn} from "../src/build-mode.js";
+import type {Forge} from "../src/forge.js";
+vi.hoisted(()=>vi.stubGlobal("__buildMode",true));
+const room=():Block=>({type:"room",x:1000,y:500,z:-4000,w:6000,h:3200,d:4000,thickness:200,finish:"gray",roof:true,
+  skins:[{on:"floor",finish:"rock",turn:20,x:-200,scale:150},{on:"-Z",side:"in",finish:"rock",cladding:"stone",y:50,x:80,turn:30}]});
+const sample=(b:Block,i:number,x=3000,y=1400,z=-2000)=>{
+  const k=b.skins![i];return patternAt(k,onFace(worldBasis(b,k.on,k.side),[x,y,z]));
+};
+const same=(a:number[],b:number[])=>a.forEach((v,i)=>expect(v).toBeCloseTo(b[i],3));
+it("keeps diagonal tiles in world space through a turn and saves only placement",()=>{
+  const a=room(),s={...studio(),blocks:[a]};rotate(s,0,9000);
+  const b=anchorRoom(a,s.blocks[0],"world");
+  for(const x of [3000,3750])same(sample(a,0,x),sample(b,0,x));
+  const r=normalize({...newRecipe(1),studio:{...s,blocks:[b]}});
+  expect(r.format).toBe(22);expect(recipeText(r)).not.toContain("anchor");
+  same(sample(a,0),sample(normalize(JSON.parse(recipeText(r))).studio!.blocks[0],r.studio!.blocks[0].skins!.findIndex(k=>k.on==="floor")));
+});
+it("keeps the same brick on the piece or at the same world point",()=>{
+  const a=room(),s={...studio(),blocks:[a]};translate(s,0,1000,250);
+  for(const i of [0,1]){
+    same(sample(a,i),sample(anchorRoom(a,s.blocks[0],"piece"),i,4000,1400,-1750));
+    same(sample(a,i),sample(anchorRoom(a,s.blocks[0],"world"),i));
+    for(const side of ["-X","+X"] as const)for(const mode of ["piece","world"] as const)
+      same(sample(a,i),sample(anchorRoom(a,pull(a,side,500),mode),i));
+  }
+});
+it("pull dots remain on move and rotate with Build on only",()=>{
+  const h=new Handles();
+  for(const tool of ["move","rotate"] as const){
+    h.show(room(),1,true,tool,[],false);expect(h.mesh.visible).toBe(false);
+    h.show(room(),1,true,tool,[],true);expect(h.mesh.count).toBe(5);expect(h.mesh.visible).toBe(true);
+  }
+});
+it("returns to the same selection and tool without changing the world",()=>{
+  const state=layout({...studio(),blocks:[room()]});
+  const b={state,pick:null as any,tool:null,highlight(){},get selectedBlock(){return this.pick?state.blocks[this.pick.index]:undefined}};
+  const f={panel:"terrain",mode:"dig",blockout:b,wrist:{open(){},home(){}},setMode(mode:any,tool:any){this.mode=mode;b.tool=tool;if(!tool)b.pick=null},closeStudio(){},refreshActions(){}} as unknown as Forge;
+  const original=JSON.stringify(state);
+  chooseMode(f,"Build");expect(b.tool).toBe("room");
+  b.pick={index:0,light:false};roomDrawn(f);
+  expect(b.tool).toBe("select");
+  chooseMode(f,"World");expect(f.mode).toBe("dig");
+  chooseMode(f,"Build");expect(buildMode(f).name).toBe("Build");
+  expect(b.selectedBlock).toBe(state.blocks[0]);expect(JSON.stringify(state)).toBe(original);
+});
+
+import {buildChoices} from "../src/build-choices.js";
+import {buildArmActions} from "../src/build-arm.js";
+import {armWorkspace} from "../src/arm-workspace.js";
+import {railGroups,topGroups} from "../src/workspace.js";
+import {partTool} from "../src/build-tools.js";
+import type {UiAction,UiSectionView} from "nswp-sdk/ui";
+function editor(){
+  const state=layout({...studio(),blocks:[room()]});
+  const b={state,building:true,pick:{index:0,light:false},tool:"select",alignment:{mode:"Magnet"},handles:{},
+    get selectedBlock(){return this.pick?state.blocks[this.pick.index]:undefined},highlight(){}};
+  const f={panel:"build",mode:"off",blockout:b,wrist:{open(){},home(){}},previewMode:{mode:"game"},editing:true,inXR:true,
+    view:{active:true},closeStudio(){},refreshActions(){},refuse(reason:string){throw Error(reason)}} as unknown as Forge;
+  buildMode(f).place="Build";return f;
+}
+it("uses a single room choice and keeps the new look for the next room",async()=>{
+  const f=editor(),b=f.blockout,actions:UiAction[]=[];
+  let count=0;
+  buildChoices(f,row=>actions.push(row),async edit=>{edit(b.state);count++;},()=>"+X");
+  const use=async(id:string)=>{
+    const row=actions.find(r=>r.id==="fg-room-card-"+id)!;
+    expect(row.hidden?.()).toBe(false);await row.act();expect(row.on?.()).toBe(true);
+  };
+  await use("look-timber");expect(b.profile).toBe("timber");expect(count).toBe(1);
+  await use("roof-hip");expect(b.selectedBlock?.roofStyle).toBe("hip");expect(count).toBe(2);
+  expect(layout(b.state).blocks[0].skins).toEqual(b.selectedBlock!.skins);
+  b.building=false;expect(actions.every(a=>a.hidden?.())).toBe(true);
+});
+it("shares mode, picture, view and fold targets on the wrist without overlap",()=>{
+  vi.stubGlobal("Path2D",class{});
+  const f=editor(),s=buildMode(f),actions=buildArmActions(f,()=>{},()=>{},()=>false);
+  const g=new Proxy({measureText:(s:string)=>({width:s.length*9})},{get:(o,k)=>Reflect.get(o,k)??(()=>{})}) as unknown as CanvasRenderingContext2D;
+  const ids=[...railGroups,...topGroups].flatMap(([,keys])=>keys.map(k=>"arm-"+k.toLowerCase()));
+  const section={items:[...actions,...[...ids,"fg-align","fg-free","fg-trace","fg-grip-move","fg-grip-rotate","fg-grip-scale","fg-room-card-look-timber"].map(id=>({id,label:id}))]} as unknown as UiSectionView;
+  for(const state of ["build","view","mode"]){
+    s.folded.clear();s.menu=state==="mode";s.view=state==="view";
+    const sheet=armWorkspace(f,false,"room"),{fixed,rows}=sheet.draw(g,section,"act:arm-b-mode",0,()=>({left:0,wide:1}));
+    expect(fixed.some(a=>a.id==="act:arm-b-mode")).toBe(true);
+    expect(fixed.some(a=>a.id==="act:arm-b-Studio")).toBe(s.menu);
+    expect(fixed.some(a=>a.id==="act:arm-b-Top")).toBe(s.view);
+    expect(rows.some(a=>a.id==="act:fg-room-card-look-timber")).toBe(true);
+    for(const [i,a] of fixed.entries()){
+      expect(a.x+a.w).toBeLessThanOrEqual(sheet.width);
+      expect(a.y+a.h).toBeLessThanOrEqual(sheet.height);
+      for(const b of fixed.slice(i+1))if(a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y)throw Error(a.id+" overlaps "+b.id);
+    }
+  }
+  const prior=JSON.stringify(f.blockout.state);
+  actions.find(a=>a.id==="arm-b-lock")!.act();
+  expect(s.anchor).toBe("world");expect(JSON.stringify(f.blockout.state)).toEqual(prior);
+  partTool(f,"Point");expect(f.blockout.handles.clip).toBe(f.blockout.selectedBlock);
+  partTool(f,"Object");expect(f.blockout.handles.clip).toBeUndefined();
+});
+
+it("keeps floor and ceiling registration through a move and turn in either order",()=>{
+  const a=room();
+  a.skins!.push({on:"ceiling",finish:"gray",x:120,y:35,turn:317,scale:95});
+  for(const angle of [1500,9000,18000,27000])for(const firstTurn of [true,false]){
+    const s={...studio(),blocks:[a]};
+    let before=a;
+    for(const [op,turn] of [firstTurn,!firstTurn].entries()){
+      if(turn)rotate(s,0,angle);else translate(s,0,500,-200);
+      const moved=anchorRoom(before,s.blocks[0],"world");
+      for(const i of [0,2])for(const x of [3000,3500]){
+        const origin=sample(a,i,x),previous=sample(before,i,x),next=sample(moved,i,x);
+        // Two offsets rounded independently to the nearest millimeter per operation.
+        // Bound displacement in physical space, including the tile's scale.
+        const mm=(from:number[])=>Math.hypot(...next.map((v,j)=>v-from[j]))*10*a.skins![i].scale!;
+        expect(mm(previous)).toBeLessThanOrEqual(Math.SQRT1_2+1e-8);
+        expect(mm(origin)).toBeLessThanOrEqual((op+1)*Math.SQRT1_2+1e-8);
+      }
+      s.blocks[0]=before=moved;
+    }
+  }
+});
+it("keeps a projection anchored to the same wall datum when lifted and turned",()=>{
+  const a=room(),s={...studio(),blocks:[a]};rotate(s,0,9000);
+  const moved=anchorRoom(a,{...s.blocks[0],y:900},"world");
+  same(sample(a,1,0,0,0),sample(moved,1,0,0,0));
+  same(sample(a,1,0,1500,0),sample(moved,1,0,1500,0));
+});
+it("does not retarget a missing room to the next one, and leaves a held tool alone",()=>{
+  const f=editor(),s=buildMode(f),b=f.blockout;
+  const mock=f as any;
+  mock.setMode=vi.fn((mode:string,tool:string)=>{mock.mode=mode;b.tool=tool as any;});
+  mock.closeStudio=vi.fn();
+  mock.busyDrawing=true;
+  expect(()=>chooseMode(f,"World")).toThrow("Finish");
+  expect(s.name).toBe("Build");expect(mock.setMode).not.toHaveBeenCalled();
+  mock.busyDrawing=false;
+  chooseMode(f,"World");
+  b.state.blocks[0]={...room(),x:14000};
+  chooseMode(f,"Build");
+  expect(b.pick).toBeNull();
+});
+it("opens the wrist switch on the first press and retains the page on return",()=>{
+  const f=editor(),s=buildMode(f),wrist=f.wrist as any;
+  wrist.at="skins";wrist.open=vi.fn();
+  (f as any).setMode=vi.fn();
+  const commands=buildArmActions(f,()=>{},()=>{},()=>false);
+  const press=(key:string)=>commands.find(r=>r.id==="arm-b-"+key)!.act();
+  s.pressed=s.menu=true;
+  press("mode");expect(s.menu).toBe(true);
+  press("World");expect(s.name).toBe("World");expect(s.menu).toBe(false);
+  press("mode");press("Build");expect(s.name).toBe("Build");
+  expect(wrist.open).toHaveBeenLastCalledWith("skins");
+});
+
+import {made} from "./workshop-page.js";
+it("gives the workshop the same world lock and a single undoable edit",async()=>{
+  const t=made(),add=await t.build("hall",[{do:"place",kind:"room",set:{x:0,z:0,y:5,w:6,d:5,roof:"gable",
+    surfaces:[{on:"floor",finish:"rock",x:.2,y:.15,scale:110,turn:20}]}}]);
+  expect(add.ok,add.error).toBe(true);
+  const [piece]=add.pieces,prior=recipeText(t.page.recipe()),a=t.state().blocks[0];
+  const move=await t.build("align",[{do:"change",piece,set:{x:1,z:1,turn:90,anchor:"world"}}]);
+  expect(move.ok,move.error).toBe(true);
+  const shifted=t.state().blocks[0];
+  same(sample(a,0),sample(shifted,0));
+  const text=recipeText(t.page.recipe());
+  expect(text).not.toContain("anchor");
+  t.undo();expect(recipeText(t.page.recipe())).toEqual(prior);
+  t.redo();expect(recipeText(t.page.recipe())).toEqual(text);
+  const bad=await t.build("unknown",[{do:"change",piece,set:{x:2,anchor:"other"}}]);
+  expect(bad.ok).toBe(false);
+  expect(recipeText(t.page.recipe())).toEqual(text);
+});
+
+import * as T from "three";
+import { Forge as Editor } from "../src/forge.js";
+import { lakeside } from "../src/lakeside.js";
+import { memory } from "./device-memory.js";
+import type { MeshAnswer,MeshJob } from "../src/voxel/worker.js";
+import type { WorldKit } from "../../shared/world.js";
+
+async function liveCabin(check:(f:Editor,scene:T.Scene,camera:T.PerspectiveCamera,jobs:ReturnType<typeof vi.fn>)=>void){
+  const jobs=vi.fn();
+  class Terrain {
+    constructor(url:URL){if(String(url).endsWith("plant-card-worker.js"))throw Error("No painter worker");}
+    onmessage!:(event:{data:MeshAnswer})=>void;
+    postMessage({job,keys}:MeshJob){
+      jobs();
+      for(const key of keys??[])queueMicrotask(()=>this.onmessage({data:{job,key,fieldMs:0,meshMs:0,digest:null,
+        mesh:{positions:new Float32Array([0,0,0,0,0,1,1,0,0]),normals:new Float32Array(9),
+          wear:new Uint8Array(3),paint:new Uint8Array(24),worn:false,indices:new Uint32Array([0,1,2])}}}));
+    }
+  }
+  const pen:object=new Proxy({},{get:(_,key)=>key==="measureText"?()=>({width:10}):()=>pen,set:()=>true});
+  vi.stubGlobal("document",{baseURI:"https://forge.test/",createElement:()=>({width:1,height:1,style:{},getContext:()=>pen})});
+  vi.stubGlobal("localStorage",memory().store);
+  vi.stubGlobal("Worker",Terrain);
+  try{
+    const scene=new T.Scene(),camera=new T.PerspectiveCamera(68,1.6,.05,800);
+    camera.position.set(-2,1.65,-2.5);camera.rotation.y=Math.PI/2;scene.add(camera);
+    const kit={scene,camera,head:camera.position.clone(),sign:()=>new T.Sprite(),audio:{context:{state:"suspended"}},
+      controls:{say(){},add(){},means:()=>({done(){}})},editView:(move:()=>void)=>move(),sound(){},note(){}} as unknown as WorldKit;
+    const f=new Editor(kit,lakeside());
+    expect(await f.build(false)).toBe(true);
+    Object.assign(f,{camera});
+    check(f,scene,camera,jobs);
+  }finally{vi.restoreAllMocks();vi.unstubAllGlobals();}
+}
+
+it("keeps the live cabin, neighbor, pond, terrain, light and camera through both switches",()=>liveCabin((f,scene,camera,jobs)=>{
+    const b=f.blockout,state=b.state,world=f.group,drawing=f.recipe(),water=b.water,sky=b.atmosphere;
+    const terrain=[...f["meshes"].values()],pond=world.getObjectByName("forge-water");
+    const lights=world.children.filter((child):child is T.Light=>child instanceof T.Light);
+    expect(terrain.length).toBeGreaterThan(0);expect(pond).toBeDefined();
+    expect(state.blocks.filter(p=>p.type==="room").length).toBeGreaterThanOrEqual(2);
+    expect(lights.some(l=>l instanceof T.DirectionalLight)).toBe(true);
+    expect(lights.some(l=>l instanceof T.PointLight)).toBe(true);
+    const load=vi.spyOn(f,"load"),apply=vi.spyOn(b,"apply"),studio=vi.fn(),turn=vi.spyOn(f,"toggleView");
+    for(const table of [false,true]){
+      Object.defineProperty(f,"inXR",{configurable:true,get:()=>table});
+      if(table)f.view.fit(camera,true,camera.position);
+      else f.view.active=false;
+      scene.updateMatrixWorld(true);
+      const pose=camera.matrixWorld.clone(),map=world.matrixWorld.clone();
+      const objects=world.children.slice(),surfaces=terrain.map(m=>m.geometry);
+      const boxes=b["boxes"],instances=boxes.instanceMatrix.array.slice(0,boxes.count*16);
+      expect(boxes.count).toBeGreaterThan(0);
+      const visible=pond!.visible,rooms=state.blocks.slice();
+      const lightState=()=>lights.map(l=>[l.visible,l.intensity,l.color.getHex(),...l.position.toArray()]);
+      const lit=lightState();
+      jobs.mockClear();
+      for(const name of ["Build","World"] as const){
+        chooseMode(f,name,studio);
+        scene.updateMatrixWorld(true);
+        expect(buildMode(f).name).toBe(name);
+        expect(f.editorCamera).toBe(camera);expect(camera.matrixWorld.equals(pose)).toBe(true);
+        expect(f.group).toBe(world);expect(world.parent).toBe(scene);expect(world.visible).toBe(true);
+        expect(f.view.active).toBe(table);expect(world.matrixWorld.equals(map)).toBe(true);
+        expect(f.recipe()).toBe(drawing);expect(f.blockout).toBe(b);expect(b.state).toBe(state);
+        expect(b.water).toBe(water);expect(world.getObjectByName("forge-water")).toBe(pond);expect(b.atmosphere).toBe(sky);
+        expect(objects.every(o=>o.parent===world&&world.children.includes(o))).toBe(true);
+        expect(terrain.every((m,i)=>m.geometry===surfaces[i])).toBe(true);
+        expect(b["boxes"]).toBe(boxes);
+        expect(boxes.instanceMatrix.array.slice(0,boxes.count*16)).toEqual(instances);
+        expect(pond!.visible).toBe(visible);
+        expect(rooms.every((p,i)=>b.state.blocks[i]===p)).toBe(true);
+        expect(lightState()).toEqual(lit);
+        for(const spy of [studio,turn,apply,load,jobs])expect(spy).not.toHaveBeenCalled();
+      }
+    }
+}));
+
+it("never requests a regional edit or full copy by switching to Build",()=>liveCabin(f=>{
+  const editStream=vi.fn(),tool=f.blockout.tool,scene=f.group;
+  Object.assign(f,{stream:{editing:false},editStream,refuse:vi.fn()});
+  for(const editing of [false,true]){
+    Object.assign(f.stream!,{editing});
+    chooseMode(f,"Build");
+    expect(editStream).not.toHaveBeenCalled();
+    expect(buildMode(f).name).toBe("World");
+    expect(f.group).toBe(scene);expect(f.blockout.tool).toBe(tool);
+    expect(f.refuse).toHaveBeenCalledWith(expect.stringContaining("full copy"));
+  }
+}));

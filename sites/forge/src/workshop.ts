@@ -1,3 +1,5 @@
+import {buildEnabled} from "./build-mode.js";
+import {anchorRoom} from "./build-anchor.js";
 import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
@@ -97,6 +99,7 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   finish: { on: solid, ...pick(["gray", "orange"], "One of the world's two building materials, for this piece only. `kinds` gives their colors now.") },
   color: { on: [...solid, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
   cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of this building piece only.") },
+  ...(buildEnabled?{anchor:{on:room,...pick(["piece","world"],"Keep face patterns on the piece or in world space during a transform.")}}:{}),
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
   door: { on: room, ...pick(faces, "The side with the room's entrance. Shared passages stay 1.5 by 2.2 m.") },
   doorWidth: { on: room, ...num("Entrance width, 1 to 6 m where it fits. 1.5 restores the standard width.") },
@@ -259,7 +262,7 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
   if (has("fittings"))setFittings(b,set.fittings as Fitting[]);
   if (has("openings")) { const cuts = (set.openings as Content[]).map((o) => ({ wall: o.wall, offset: mm(o.offset), width: mm(o.w), sill: mm(o.sill), height: mm(o.h) }) as Opening); put("openings", cuts.length ? cuts : undefined); }
   if (has("roof")) { put("roof", set.roof === "none" ? undefined : true); put("roofStyle", set.roof === "none" || set.roof === "by style" ? undefined : set.roof); if (!b.roofStyle) delete b.roofPitch; }
-  return b;
+  return buildEnabled&&old&&set.anchor==="world"?anchorRoom(old,b,"world"):b;
 }
 /** How far beside a floor's edge a foot still finds it, how far under one it is still lifted onto it (`groundBelow`), what counts as standing on it, and the highest a thing may hang (mm). */
 const FOOT = 230, STEP = 80, STANDS = 10, HIGHEST = 24000;

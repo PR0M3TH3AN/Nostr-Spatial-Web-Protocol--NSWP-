@@ -1,3 +1,4 @@
+import {buildEnabled} from "./build-mode.js";
 import { storeEnabled } from "./store-switch.js";
 // Desktop and XR use this order. World and Studio are one switch: people work in a level or in a model, not in both.
 export const topGroups = [
@@ -7,7 +8,7 @@ export const topGroups = [
 ] as const;
 export const railGroups = [
   ["Tools", ["Select", "Clear", ...(storeEnabled ? ["Store"] as const : [])]],
-  ["Build", ["Wall", "Room", "Floor", "Path"]],
+  buildEnabled?["Places",["Room","Path"]] as const:["Build", ["Wall", "Room", "Floor", "Path"]] as const,
   ["Terrain", ["Raise", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap"]],
   ["Finish", ["Surfaces", "Materials"]],
   ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Kits", "Particles", "Settings"]],

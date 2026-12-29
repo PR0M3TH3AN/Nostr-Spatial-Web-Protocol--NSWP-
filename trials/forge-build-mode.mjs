@@ -1,0 +1,209 @@
+// node trials/forge-build-mode.mjs <dist built with --build-mode> <out> desk|headset
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { chromium } from "playwright-core";
+import { SEALED, GRAPHICS } from "./lib.mjs";
+import { headset, origin, serveForge } from "./forge-seat-page.mjs";
+import { pressTool,roomPage } from "./forge-tools.mjs";
+
+const [dist,out,device]=process.argv.slice(2);
+assert.ok(dist&&out&&["desk","headset"].includes(device),"Give dist, out and desk or headset");
+mkdirSync(out,{recursive:true});
+const xr=device==="headset",start=Date.now(),result={device,errors:[],shots:[],elapsed:0,passed:false};
+const path=(name,ext="png")=>join(out,"build-mode-"+device+"-"+name+"."+ext);
+const browser=await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
+const timeout=setTimeout(()=>void browser.close(),186000);
+try{
+  const ctx=await browser.newContext({serviceWorkers:"block",viewport:{width:xr?1600:1440,height:900}});
+  await ctx.routeWebSocket(/^wss?:/,ws=>ws.close());
+  await serveForge(ctx,resolve(dist));
+  if(xr)await headset(ctx);
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(9000);
+  page.on("pageerror",e=>result.errors.push(e.message));
+  page.on("console",m=>{if(m.type()==="error"||/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text()))result.errors.push(m.text().slice(0,500));});
+  const settle=async()=>{
+    await page.waitForTimeout(300);
+    await page.waitForFunction(()=>{const f=window.__forge.theForge();return f.ready&&!f.refining&&!f.transitioning&&!f.pending&&!f.switching;},null,{timeout:20000});
+  };
+  const shot=async name=>{await settle();await page.screenshot({path:path(name)});result.shots.push(name);};
+  const dock=page.getByLabel("Forge workspace",{exact:true}),panel=page.getByLabel("Forge inspector",{exact:true});
+  const data=()=>page.evaluate(()=>{
+    const f=window.__forge.theForge(),b=f.blockout;
+    return {mode:f.panel==="studio"?"Studio":b.building?"Build":"World",selected:b.pick?.index,style:b.state.blocks[0].profile,
+      dots:b.handles.mesh.visible?b.handles.mesh.count:0,blocks:JSON.stringify(b.state.blocks),position:f.group.position.toArray(),
+      draws:f.renderer.info.render.calls,triangles:f.renderer.info.render.triangles};
+  });
+  await page.goto(origin+"/?example=cabin",{timeout:50000});
+  await page.waitForFunction(()=>window.__nswpTest?.state?.["forge-ready"],null,{timeout:50000});
+  await settle();
+  if(xr){
+    await page.evaluate(()=>window.__xr.position.set(0,1.6,0));
+    if(!await page.evaluate(()=>window.__nswpTest.state.xr==="presenting"))await pressTool(dock,"VR");
+    await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
+    await page.waitForTimeout(1400);
+  }
+  await page.evaluate(()=>{
+    window.__forge.theForge().groundOffset=.1;
+    window.__nswpTest.teleport(-2,-2.5);
+    window.__nswpTest.face(90,0);
+  });
+  await settle();
+  const wait = ms => page.waitForTimeout(ms);
+  const wrist = async up => {
+    await page.evaluate(up => {
+      const l = window.__xr.controllers.left;
+      if (up) { l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); }
+      else { l.position.set(-.25, 1.05, -.2); l.quaternion.set(0, 0, 0, 1); }
+    }, up);
+    await wait(1100);
+    if (!up) return;
+    for (let i = 0; i < 3; i++) {
+      if (await page.evaluate(() => window.__nswpTest.console.describe().open)) break;
+      await page.evaluate(() => window.__nswpTest.console.pressLabelled("Forge"));
+      await wait(1000);
+    }
+  };
+  const point = async target => {
+    const aimed = await page.evaluate(target => {
+      const f = window.__forge.theForge(), con = window.__nswpTest.console;
+      let top = con.group;
+      while (top.parent) top = top.parent;
+      let camera;
+      top.traverse(o => { if (!camera && o.isPerspectiveCamera && o.parent && o.parent !== top) camera = o; });
+      const rig = camera.parent;
+      rig.updateMatrixWorld(true);
+      const eyes = camera.getWorldPosition(camera.position.clone());
+      const at = Array.isArray(target) ? f.group.localToWorld(eyes.clone().set(...target)).toArray() : con.sheet.whereIs(target);
+      if (!at) return false;
+      const origin = rig.worldToLocal(eyes.clone().set(eyes.x+.2, eyes.y-.2, eyes.z-.1));
+      const direction = rig.worldToLocal(eyes.clone().set(...at)).sub(origin).normalize();
+      const q = camera.quaternion.clone().setFromUnitVectors(eyes.clone().set(0,0,-1), direction);
+      const r = window.__xr.controllers.right;
+      r.position.set(origin.x,origin.y,origin.z);
+      r.quaternion.set(q.x,q.y,q.z,q.w);
+      return true;
+    }, target);
+    assert.ok(aimed, "No ray target for " + target);
+    await wait(380);
+  };
+  const trigger=async value=>{await page.evaluate(v=>window.__xr.controllers.right.updateButtonValue("trigger",v),value);await wait(500);};
+  const press=async(label,desk)=>{
+    if(xr){await point(label);await trigger(1);await trigger(0);}
+    else if(desk)await desk();
+    else await dock.locator('[data-build="'+label+'"]:visible').first().click();
+    await settle();
+  };
+  const old=name=>press(name,()=>pressTool(dock,name));
+  const switchMode=async(from,to)=>{
+    await press(from+" ▾",()=>dock.locator(".mode-pick").click());
+    await press(to,()=>dock.locator('.bm.menu [data-build="'+to+'"]').click());
+    assert.equal((await data()).mode,to);
+  };
+  if(xr)await wrist(true);
+  await old("Select");
+  const wall=[-4.8,1.65,-2.5];
+  if(xr){await wrist(false);await press(wall);await wrist(true);}
+  else{
+    const xy=await page.evaluate(p=>{
+      const f=window.__forge.theForge(),r=f.renderer.domElement.getBoundingClientRect();
+      const v=f.group.localToWorld(f.camera.position.clone().set(...p)).project(f.camera);
+      return [r.left+(v.x+1)*r.width/2,r.top+(1-v.y)*r.height/2];
+    },wall);
+    await page.mouse.move(...xy);await wait(220);await page.mouse.click(...xy);await settle();
+  }
+  const before=await data();
+  assert.equal(before.selected,0);
+  // Keep the actual references in the page. A second cabin with identical
+  // recipe bytes or a fresh camera at the same coordinates must still fail.
+  const live=await page.evaluateHandle(()=>{
+    const f=window.__forge.theForge(),b=f.blockout,camera=f.editorCamera,world=f.group,scene=world.parent;
+    const drawing=f.recipe(),state=b.state,rooms=state.blocks.slice(),water=b.water,sky=b.atmosphere;
+    const pond=world.getObjectByName("forge-water"),boxes=b.boxes,land=[...f.meshes];
+    const lights=world.children.filter(o=>o.isLight),lamps=state.lights.slice();
+    if(!camera||!scene||!pond||!boxes?.count||!land.length||rooms.filter(r=>r.type==="room").length<2||
+       !lights.some(o=>o.isDirectionalLight)||!lights.some(o=>o.isPointLight))throw Error("Missing live cabin objects");
+    const pose=camera.matrixWorld.clone(),map=world.matrixWorld.clone(),table=f.view.active,session=f.headset;
+    const steady=(a,b)=>a.elements.every((v,i)=>Math.abs(v-b.elements[i])<1e-5);
+    return ()=>{
+      const same=window.__forge.theForge();
+      // The sun, waves and weather may animate. Check the light objects and
+      // their source settings, not transient values such as a flickering lamp.
+      const checks={
+        camera:same.editorCamera===camera&&steady(camera.matrixWorld,pose)&&same.headset===session,
+        world:same===f&&same.group===world&&world.parent===scene&&world.visible&&steady(world.matrixWorld,map)&&f.view.active===table,
+        drawing:same.recipe()===drawing&&same.blockout===b&&b.state===state&&!f.bench?.active,
+        buildings:b.boxes===boxes&&boxes.parent===world&&rooms.every((r,i)=>state.blocks[i]===r),
+        terrain:land.every(([key,m])=>f.meshes.get(key)===m&&m.parent===world),
+        water:b.water===water&&world.getObjectByName("forge-water")===pond,
+        light:b.atmosphere===sky&&lights.every(o=>o.parent===world)&&lamps.every((l,i)=>state.lights[i]===l),
+      };
+      const lost=Object.keys(checks).filter(key=>!checks[key]);
+      if(lost.length)throw Error("Changed during mode switch: "+lost.join(", "));
+      return {checks,lights:lights.length,tiles:land.length};
+    };
+  });
+  if(xr){await point("World ▾");await trigger(1);}
+  else{
+    const r=await dock.locator(".mode-pick").boundingBox();
+    await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();
+  }
+  await shot("01-menu");
+  if(xr){await point("Build");await trigger(0);}
+  else{
+    const r=await dock.locator('.bm.menu [data-build="Build"]').boundingBox();
+    await page.mouse.move(r.x+45,r.y+18,{steps:8});await page.mouse.up();
+  }
+  await settle();
+  const entered=await data();
+  assert.equal(entered.mode,"Build");assert.equal(entered.selected,0);
+  assert.deepEqual(entered.position,before.position);assert.equal(entered.blocks,before.blocks);
+  result.liveWorld=[await live.evaluate(check=>check())];
+  await switchMode("Build","World");
+  result.liveWorld.push(await live.evaluate(check=>check()));
+  await switchMode("World","Build");
+  result.liveWorld.push(await live.evaluate(check=>check()));
+  await live.dispose();
+  await press("Object");
+  if(!xr)await roomPage(panel,"Room");
+  await shot("02-room");
+  await press("Tower",()=>panel.locator('[data-id="fg-room-card-look-tower"]').click());
+  assert.equal((await data()).style,"tower");
+  await press("Rotate");
+  assert.ok((await data()).dots>=5);
+  await press("Stays on the piece");
+  await press("View ▾");
+  await press("Top");
+  await shot("03-turn");
+  await press("Face");
+  await shot("04-face");
+  await switchMode("Build","World");
+  await old("Undo");
+  assert.equal((await data()).blocks,before.blocks);
+  await old("Redo");
+  assert.equal((await data()).style,"tower");
+  await switchMode("World","Build");
+  assert.equal((await data()).selected,0);
+  await shot("05-return");
+  await switchMode("Build","Studio");
+  await page.waitForFunction(()=>window.__forge.theForge().bench?.active);
+  await shot("06-studio");
+  if(xr)await switchMode("Studio","Build");
+  else{await page.keyboard.press("Shift+2");await settle();}
+  const after=await data();
+  assert.equal(after.mode,"Build");assert.equal(after.style,"tower");
+  if(xr)assert.equal(await page.evaluate(()=>window.__nswpTest.state.xr),"presenting");
+  await shot("07-back");
+  result.cost=[before,entered,after].map(({mode,dots,draws,triangles})=>({mode,dots,draws,triangles}));
+  assert.deepEqual(result.errors,[]);
+  result.passed=true;
+}catch(e){
+  result.failure=String(e);throw e;
+}finally{
+  clearTimeout(timeout);
+  await browser.close();
+  result.elapsed=Date.now()-start;
+  writeFileSync(path("results","json"),JSON.stringify(result,null,2));
+  console.log(result);
+}

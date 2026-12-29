@@ -984,6 +984,7 @@ export class Blockout {
   finish: Finish = construction[0].settings.finish;
   light = { color: 0xffdda0, power: 55, range: 8000 };
   lightHeight = 2000;
+  building=false;
   pick: { light: boolean; index: number } | null = null;
   private startedOnSoil=false;
   private start: number[] | null = null;
@@ -1658,7 +1659,7 @@ export class Blockout {
   }
   private handleSetup() {
     const linked = this.state.joints?.some(pair => pair.includes(this.pick?.index ?? -1));
-    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked, this.grips, this.selectedBlock && isPath(this.selectedBlock) ? this.chosenPieces.map(index=>({index,block:this.state.blocks[index]})) : undefined);
+    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked, this.grips, this.selectedBlock && isPath(this.selectedBlock) ? this.chosenPieces.map(index=>({index,block:this.state.blocks[index]})) : undefined, this.building);
   }
   private flights:{b:Block;flight:ReturnType<typeof stairPlan>}[]=[];
   // A headset checks the whole line of a step before moving the head.
@@ -2031,7 +2032,7 @@ export class Blockout {
       // Pointed at, the whole piece is chosen. A room that is chosen already gives the wall one points at, and that wall gives the room again.
       const was = this.wallTarget;
       this.wallTarget = undefined;
-      if (again) this.chooseWall(this.wallAt(this.hover!.index, at), was);
+      if (again||this.building&&this.handles.focus==="Face"&&this.selectedBlock?.type==="room") this.chooseWall(this.wallAt(this.hover!.index, at), was);
       this.highlight();
       return false;
     }

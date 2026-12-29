@@ -1,3 +1,6 @@
+import { buildEnabled,buildMode } from "./build-mode.js";
+import { buildChoices,replaces,decalChoices } from "./build-choices.js";
+import { anchorTransform } from "./build-anchor.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {gripsFor,transformTools} from "./transform-handles.js";
 import {gripsNow,toolNames} from "./transform-toolbar.js";
@@ -192,6 +195,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   let section = "build";
   const add = (row: UiAction) => {
     const panel = section;
+    if(buildEnabled && replaces.test(row.id)){
+      const hide=row.hidden;
+      row={...row,hidden:()=>b.building||!!hide?.()};
+    }
     actions.push({ ...row, section: "forge", hidden: () => f.panel !== panel || !!row.hidden?.() });
   };
   const environment=appearance(f,add,change,()=>c.add());
@@ -299,6 +306,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     act: value => change(s => {
       if (!value?.trim() || !Number.isFinite(Number(value))) throw Error("Enter an angle in degrees.");
       rotate(s,b.pick!.index,Math.round(Number(value)*100));
+      if(buildEnabled && b.building)anchorTransform(b.state,s,buildMode(f).anchor);
     }),
   });
   add({
@@ -344,6 +352,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     const hit=b.materialTarget?.on;
     return w!==undefined&&hosts(p).includes(w)?w:hit!==undefined&&hit!=="floor"&&hit!=="ceiling"&&hosts(p).includes(hit)?hit:front(p);
   };
+  if(buildEnabled)buildChoices(f,add,change,wall);
   const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
   const cut=()=>chosenCut(cuts(),target()?.cut);
   const focusWall=(w:Host,which=0)=>{
@@ -674,6 +683,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           const i = b.pick!.index;
           if (isPath(s.blocks[i])) each(s, i, p => { p.h = mm; });
           else resize(s, i, { ...s.blocks[i], [axis]: mm });
+          if(buildEnabled && b.building)anchorTransform(b.state,s,buildMode(f).anchor);
         }),
     });
   }
@@ -1171,7 +1181,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   effectTools(f,c,add,change);
   const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
   add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
-  add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,
+  if(buildEnabled)decalChoices(f,add);
+  add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:()=>b.building||noDecal(),
     act(){stamp.kind=cycle(offered,stamp.kind);stamp.erase=false;c.add();}});
   for (const [key,label,max,step] of [["size","Decal width",49,100],["angle","Turn decal",359,1]] as const){
     const min=key==="size"?100:0;

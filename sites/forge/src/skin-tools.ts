@@ -1,3 +1,5 @@
+import {buildEnabled,buildMode} from "./build-mode.js";
+import {track} from "./build-tools.js";
 import {kinds,names,perRoom,stair,type Piece,type Placement} from "./voxel/placed.js";
 import {outlinePicture} from "./shape-guide.js";
 import { roomFittings } from "./new-kinds.js";
@@ -186,7 +188,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     add({ id:"fg-skin-look-"+label.toLowerCase().replace(" ","-"), label, hidden, kind:"tile",
       picture:()=>draw(look.tint, palette().finishes?.[look.finish]??{},palette().tile,false,false,look.pattern),
       on:()=>{const k=shown();return k.tint===look.tint && k.finish===look.finish && (k.cladding??"plain")===look.pattern && k.scale===look.scale;},
-      act:()=>apply(look) });
+      act:()=>{if(buildEnabled&&b.building){const s=buildMode(f);track(s.looks,label);s.revision++;}return apply(look);} });
   }
   for (const [label,tint] of Object.entries(colors)) {
     add({id:"fg-skin-color-"+label,label,kind:"swatch",color:"#"+tint.toString(16).padStart(6,"0"),hidden,

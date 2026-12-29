@@ -1,3 +1,5 @@
+import { buildEnabled, buildMode, resetBuild, roomDrawn } from "./build-mode.js";
+import { anchorTransform } from "./build-anchor.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {excavation,FloorCover} from "./floor-tools.js";
@@ -661,6 +663,7 @@ export class Forge {
         this.prefix = before;
         throw Error("Could not open. Kept the previous landscape.");
       }
+      if(buildEnabled)resetBuild(this);
       this.gameSession++;
       this.requested = this.strokes;
       this.setMode("off");
@@ -2387,7 +2390,10 @@ export class Forge {
         const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0, !!(this.recipe().edits.length || this.recipe().terrain.heightMm));
         if (next !== this.blockout.state) {
           const {aside}=this.blockout,n=this.refused.n;
+          const drawn=buildEnabled&&(this.blockout.tool==="room"||this.blockout.building&&(this.blockout.tool==="wall"||this.blockout.tool==="floor"))&&next.blocks.length>this.blockout.state.blocks.length;
+          if(buildEnabled&&this.blockout.building&&this.blockout.tool==="select")anchorTransform(this.blockout.state,next,buildMode(this).anchor);
           await this.change(next);
+          if(drawn&&this.refused.n===n&&this.blockout.state.blocks.length===next.blocks.length)roomDrawn(this);
           if(aside && this.refused.n===n)this.kit.controls.say(aside);
         }
         else if(this.blockout.pickedRock)this.kit.controls.add();
@@ -4719,7 +4725,7 @@ export class Forge {
     const release = (e: PointerEvent) => {
       if(handles.owns(e.pointerId)){
         this.syncHandles();
-        handles.end(e.pointerId,e.type==="pointercancel"||!!this.kit.editorCovered?.());
+        handles.end(e.pointerId,e.type==="pointercancel"||!!this.kit.editorCovered?.()||this.blockout.building&&document.elementFromPoint(e.clientX,e.clientY)!==this.renderer?.domElement);
       }
       this.bench?.release(e.pointerId,e.type==="pointercancel");
       // Touchscreens also capture ordinary taps implicitly. Only consume editor gestures.
@@ -4736,7 +4742,7 @@ export class Forge {
         release(e);
         if (this.hand !== "mouse") return;
         e.stopPropagation();
-        const over=this.blockout.penFace.drawing && document.elementFromPoint(e.clientX,e.clientY);
+        const over=(this.blockout.penFace.drawing||this.blockout.building) && document.elementFromPoint(e.clientX,e.clientY);
         if (this.kit.editorCovered?.() || (over && over!==this.renderer?.domElement)) this.cancel();
         else {
           if(this.blockout.penFace.drawing){const at=aim(e);if(at)this.extend(at);}
@@ -5045,7 +5051,7 @@ export class Forge {
         // or start a new one by dragging off a slider with the trigger down.
         this.handles.end(-1-i,true);
         if (this.hand === i) {
-          if (this.blockout.penFace.drawing) {if(!held)this.cancel();}
+          if (this.blockout.penFace.drawing||this.blockout.building) {if(!held)this.cancel();}
           else void this.end();
         }
         if(this.bench?.brushPointer===-1-i)this.bench.release(-1-i);
