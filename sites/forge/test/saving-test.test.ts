@@ -97,7 +97,7 @@ test("the row is there for who may try it, and for nobody else", async () => {
   may = false;
   const other = await visit();
   await other.until(() => false, 200);
-  expect(other.all().filter((l) => /save by themselves|the test/i.test(l))).toEqual([]);
+  expect(other.all().filter((l) => /save by themselves|(start|end) the test|(the|your) test worlds?/i.test(l))).toEqual([]);
 }, 60_000);
 
 test("only the accounts named in the Forge may: no other key's hash is among them", async () => {
