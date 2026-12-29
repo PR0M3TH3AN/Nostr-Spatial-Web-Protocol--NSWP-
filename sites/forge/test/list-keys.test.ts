@@ -50,3 +50,12 @@ it("leaves every key to a field somebody types in", () => {
   for (const tag of ["input", "textarea", "[role=textbox]"]) expect(forField(key(new El(tag), "KeyZ", { ctrlKey: true })), tag).toBe(true);
   expect(forField(key(new El("button"), "KeyB"))).toBe(false);
 });
+
+it("leaves letters to a pressed list where the browser can't tell whether it is open", () => {
+  const l = list(), is = l.matches.bind(l);
+  l.matches = (q) => { if (q === ":open") throw new SyntaxError(q); return is(q); };
+  l.dispatchEvent(new Event("pointerdown"));
+  expect(forField(key(l, "KeyI"))).toBe(true);
+  expect(forField(key(l, "KeyZ", { ctrlKey: true }))).toBe(false);
+  expect(l.gone).toBe(0);
+});

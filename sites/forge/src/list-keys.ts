@@ -21,16 +21,20 @@ export function keepsKeys(at: Element | null): string | undefined {
   return at && !pressed.has(at) ? (at as HTMLElement).dataset.id : undefined;
 }
 
-function open(list: Element) {
-  try { return list.matches(":open"); } catch { return false; }
+/** Undefined: this browser can't tell. */
+function open(list: Element): boolean | undefined {
+  try { return list.matches(":open"); } catch { return; }
 }
 /** Whether a key is meant for the field, list or text that it was pressed in, and not for the Forge's tools. */
 export function forField(e: KeyboardEvent): boolean {
   const at = e.composedPath()[0];
   if (!(at instanceof HTMLElement)) return false;
   if (!at.matches("select")) return at.isContentEditable || !!at.closest("textarea,input,[role=textbox]");
-  if (own.test(e.code) || open(at)) return true;
+  const shown = open(at);
+  if (own.test(e.code) || shown) return true;
   if (e.ctrlKey || e.metaKey) return false;
+  // Letters look for a choice in an open list. Where nobody can tell whether it is open, they stay its own.
+  if (shown === undefined) return true;
   // Opened by hand and shut again with the same choice, which no event tells.
   if (pressed.has(at)) { at.blur(); return false; }
   return true;
