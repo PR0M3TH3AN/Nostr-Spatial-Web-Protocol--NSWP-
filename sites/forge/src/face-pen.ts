@@ -86,7 +86,8 @@ export class FacePen {
     if(pending&&same(pending)){if(this.face?.b!==b)this.select(b!,room!,pending.index,undefined,pending.mode);return;}
     // A change that was refused leaves what was drawn or chosen as it is.
     if(pending&&!selection&&this.shape&&this.face?.b===b)return;
-    if(!same(selection))return this.cancel();
+    // Taken back: the tool stays in hand, to draw it again.
+    if(!same(selection))return b&&roundShapes.open&&this.kept?this.arm(this.kept):this.cancel();
     if(this.face?.b!==b)this.select(b!,room!,selection!.index,undefined,this.kept);
   }
   /** `mode`: the drawing tool that stays in hand beside the chosen shape. */

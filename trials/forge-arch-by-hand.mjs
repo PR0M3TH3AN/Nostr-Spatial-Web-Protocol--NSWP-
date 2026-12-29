@@ -120,7 +120,9 @@ try {
     else await panel.locator('[data-id="' + id + '"]')[phone ? "tap" : "click"]();
     await settle();
   };
-  const tool = async (name) => { if (vr) { await wrist(true); await point(name); await trigger(1); await trigger(0); } else if (phone) await dock.locator('[data-tool="' + name + '"]:visible, [data-build="' + name + '"]:visible').first().tap(); else await pressTool(dock, name); await settle(); };
+  /** A phone has no room for a panel and the wall. */
+  const shut = async () => { if (await panel.isVisible()) await panel.getByRole("button", { name: /^(Close|Done)$/ }).tap(); await settle(); };
+  const tool = async (name) => { if (vr) { await wrist(true); await point(name); await trigger(1); await trigger(0); } else if (phone) { await shut(); await dock.locator(".drawer-toggle").tap(); await dock.locator('.bm.rack [data-build="' + name + '"]').tap(); } else await pressTool(dock, name); await settle(); };
   const walk = async (ms) => {
     const at = () => page.evaluate(() => { const f = window.__forge.theForge(), v = f.camera.getWorldPosition(f.camera.position.clone()); f.group.worldToLocal(v); return v.z; });
     const from = await at(); await page.keyboard.down("w"); await wait(ms); await page.keyboard.up("w"); await wait(200);
@@ -128,7 +130,7 @@ try {
   };
   const build = async () => {
     if (vr) { await wrist(true); await press("World ▾"); await press("Build"); }
-    else if (phone) { await dock.locator(".mode-pick").tap(); await dock.locator('.bm.menu [data-build="Build"]').tap(); }
+    else if (phone) { await shut(); await dock.locator(".mode-pick").tap(); await dock.locator('.bm.menu [data-build="Build"]').tap(); }
     else await goTo(page, "Build");
     await settle();
   };
@@ -138,6 +140,7 @@ try {
     await tool("Select"); await choose(wall);
     if (await dock.locator('[data-build="Draw & pull"]:visible').count()) await tool("Draw & pull"); else await roomPage(panel, "Draw & pull", phone);
     await settle(); await shot("1-the-pictures"); await press("Arch", "fg-skin-draw-Arch");
+    if (phone) await shut();
     await clear();
   };
   // The line about the account comes once, and lies over the foot of the wall for 20 seconds.
@@ -157,6 +160,17 @@ try {
   console.log("one drag: " + JSON.stringify(made));
   assert.equal(made.length, 1);
   assert.equal(made[0].kind, "arch"); assert.equal(made[0].top, "round"); assert.equal(made[0].depth, -300);
+  if (!vr) { // One press takes it back. On a phone too, Undo stands in the bar without scrolling it.
+    if (phone) {
+      const undo = dock.locator("nav [data-tool=Undo]"), [bar, b] = await Promise.all([dock.locator("nav").boundingBox(), undo.boundingBox()]);
+      assert.ok(b && b.x >= bar.x && b.x + b.width <= bar.x + bar.width + 1, "Undo isn't in sight: " + JSON.stringify([bar, b]));
+      await undo.tap();
+    } else await page.keyboard.press("Control+z");
+    await settle();
+    assert.equal((await cuts()).length, 0);
+    await drag([-1, .15, -1.2], [.9, 2.5, -1.2]);
+    assert.deepEqual(await cuts(), made);
+  }
   await stand(-1.6, .3, -35, 10); await shot("4-the-inner-face");
   await stand(-.05, .9, 0);
   if (!vr) {
@@ -169,11 +183,11 @@ try {
     }
   }
   await open("/alley.json");
-  await stand(0, -2.4, 0, 0);
+  await stand(0, phone ? 0 : -2.4, 0, 0);
   await build();
-  await arch([1.2, 3.2, -5.7]);
+  await arch([phone ? 0 : 1.2, 3.2, -5.7]);
   await drag([-1, .15, -5.7], [1, 3, -5.7]);
-  await stand(0, 2.4, 180, 0);
+  await stand(0, phone ? 0 : 2.4, 180, 0);
   await drag([1, .15, 5.7], [-1, 3, 5.7]);
   const two = await cuts();
   console.log("the alley: " + JSON.stringify(two));

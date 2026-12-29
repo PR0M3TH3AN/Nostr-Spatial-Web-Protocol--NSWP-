@@ -155,6 +155,20 @@ it("an arch in steps is offered as a real one, once it is chosen", () => {
   expect(pen.selected?.index).toBe(0);
   expect(pen.meant).toBeUndefined();
 });
+it("after Undo the tool is still in hand, to draw it again", () => {
+  const { b, pen, go, cut } = wall("Arch");
+  const before = b.state;
+  go([2500, 0], [4500, 2600]);
+  const made = cut();
+  b.apply(before); b.highlight();
+  expect(pen.selected).toBeUndefined();
+  expect(pen.mode).toBe("Arch");
+  go([2500, 0], [4500, 2600]);
+  expect(cut()).toEqual(made);
+  // Not with a room that is gone.
+  b.pick = null; b.highlight();
+  expect(pen.mode).toBeUndefined();
+});
 it("a refused arch leaves the wall as it was and the tool in hand", () => {
   const { b, pen, go, aim } = wall("Arch");
   go([2500, 0], [4500, 2600]);
