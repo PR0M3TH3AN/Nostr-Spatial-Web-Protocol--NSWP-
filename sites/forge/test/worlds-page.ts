@@ -79,7 +79,8 @@ export async function open(start: Recipe, guest = false, offer = false, search =
     openSample() {}, mapNamed() {}, arrivePublished() {}, inspectEntrance() {}, explore() {}, setMode() {}, closeWorlds: undefined, warning: (text: string) => void warned.push(text), refuse: (text: string) => void warned.push(text),
   };
   // BitLogin's own row is the kit's: it is there, and asks them.
-  const controls = nothing({ run: (id: string) => id === "signer", add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
+  const told: ((name: string) => void)[] = [];
+  const controls = nothing({ onSignal: (f: (name: string) => void) => void told.push(f), signal: (name: string) => { for (const f of told) f(name); }, run: (id: string) => id === "signer", add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
   const kit: any = { controls, editMenu() {}, closeEditor() {} };
   myWorlds(kit, f, undefined, offer);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };

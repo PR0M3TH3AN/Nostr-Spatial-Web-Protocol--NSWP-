@@ -2926,7 +2926,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
   type Visit = {atlas:WorldAtlas;at:Address;seed:number;terrain:string};
   let visit:Visit|undefined;
+  /** How often the menu came up on this page. */
+  let menus = 0;
+  c.onSignal((name) => { if (name === "menuOpen") menus++; });
+  /** What is open as a landscape is asked for makes room for it once it stands. One opened since stays: pressing My Worlds then isn't for nothing. */
+  function menusNow() {
+    const was = menus, list = !!f.worldsShown?.();
+    return {
+      worlds() { if (list || !f.worldsShown?.()) f.closeWorlds?.(); },
+      menu() { if (menus === was && !kit.editingBlocked?.()) kit.closeEditor?.(); },
+    };
+  }
   function load(get: () => Promise<{ recipe: Recipe; made?: Made; edits?: EditRecord[]; lacks?: string; kept?: Base; shut?: string; apart?: true; tell?: string; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640"|"fern-falls", example:string|undefined=sample) {
+    const close = menusNow();
     return run("Opening landscape…", async () => {
       const owner = who, session = accountSession,
         root = f.root;
@@ -2956,7 +2968,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       f.wrist.home();
       f.panel = "terrain";
       browse.close();
-      f.closeWorlds?.();
+      close.worlds();
       // Its save may have reached the account while it was being opened.
       active = info && !copy && !stream ? rows.find((r) => r.event && key(r) === key(info)) ?? info : undefined;
       openGuest = undefined;
@@ -2989,7 +3001,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       heads=undefined;
       if(stream){
         f.arrivePublished();
-        if(!kit.editingBlocked?.())kit.closeEditor?.();
+        close.menu();
         if(!quietly)say("Streaming "+info!.name+(stream.spatial?" · Edit to sculpt locally. Save for all tools.":" · Edit loads a verified local copy."));
         return;
       }
@@ -3026,7 +3038,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       rows = merge(rows, local());
       if (play) f.arrivePublished();
       else f.inspectEntrance();
-      if (!kit.editingBlocked?.()) kit.closeEditor?.();
+      close.menu();
       // That the large store is silent says nothing of this world. The account is asked below, and a save asks again.
       const more = lacks === UNREAD ? tell : lacks ?? tell;
       if (openedAs !== "") say(why && !copy ? why : copy ? (active && library().has(active) ? (who ? "Opened a copy. It's only on this device so far: save it to your account." : "Opened a copy. It's only in this browser.") : "Opened a copy. This device couldn't keep it: save it to your account.") : openedAs ? openedAs + (more ? " " + more : "") : "Opened " + (active?.name ?? "new landscape") + (more ? ". " + more : ""));
