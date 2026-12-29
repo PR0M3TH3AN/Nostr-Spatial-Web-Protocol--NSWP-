@@ -1941,6 +1941,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** `into`: the world a copy goes to, instead of one of its own. */
   function snapshot(name?: string, into?: string): Document {
     if (f.team?.blocked) throw Error("Wait for the host to confirm changes.");
+    // What a builder has just put in is theirs, also in a version made before the device wrote it down.
+    f.tellBuilt?.();
     const { root, recipe, thumb } = f.snapshot();
     const copy = name !== undefined;
     // Nothing is saved over newer changes: what was drawn here becomes a world of its own.
@@ -2174,6 +2176,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (f.unwritten || writer.unkept.length || !lasting) return;
     const at = await versionHere(world);
     if (!at || !lasting || (f.unfinished && !f.waitsAside)) return;
+    f.tellBuilt?.();
     const recipe = f.world();
     await lookAfter(at.row, at.doc, { recipe, made: lasting.names.table(recipe) });
   }
