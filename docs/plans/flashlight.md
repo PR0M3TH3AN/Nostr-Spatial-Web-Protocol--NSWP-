@@ -82,10 +82,10 @@ are kept isn't known. The share a picture gets dearer is the only thing to carry
 
 | Graphics time the lit lamp adds to one frozen picture | computer, before | computer, now | headset, before | headset, now |
 |---|---|---|---|---|
-| Guard room | 2.1 ms | 1.9 ms | 1.7 ms | 1.8 ms |
+| Guard room | 2.1 ms | 1.8 ms | 1.7 ms | 1.8 ms |
 | Cabin at night | 1.3 ms | 1.7 ms | 1.1 ms | 1.2 ms |
 | Woodland at night | 4.6 ms | 3.7 ms | 4.2 ms | 2.4 ms |
-| Four characters on open ground at night | 1.4 ms | 1.1 ms | 0.9 ms | 0.7 ms |
+| Four characters on open ground at night | 1.4 ms | 0.9 ms | 0.9 ms | 0.7 ms |
 
 "Before" threw only the sun's own shadows, from the lens, in a cone of 45 degrees. "Now" everything solid throws one, in a cone of 68. The
 headset is a simulated one, on the laptop. The headset's columns are the middle of two rounds each, old, new, new, old; the computer's "now" was taken later the same
