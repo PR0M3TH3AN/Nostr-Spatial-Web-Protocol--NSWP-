@@ -246,6 +246,8 @@ class PlantGrid {
   }
 }
 
+/** How far before a wall a lamp stands that is pressed onto it, m. From 5 cm on the blocks go, at 10 none are left. */
+const offWall = .1;
 export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
@@ -1921,7 +1923,7 @@ export class Blockout {
       for (let i=group.start; i<group.end; i++) {
         const { box, index, floor, ceiling, detail } = this.colliders[i];
         if (detail || this.hiddenFloor(i) || (this.groundCutaway && this.colliders[i].upper) || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
-        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
+        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
           const n=this.faceNormal.set(0,0,0);
           let edge=Infinity;
           for(const axis of ["x","y","z"] as const)for(const side of ["min","max"] as const){
@@ -1938,7 +1940,7 @@ export class Blockout {
         hit = landing && !floor ? null : this.at.copy(this.tmp);
       }
     }
-    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"?this.faceNormal:undefined);
+    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light"?this.faceNormal:undefined);
     if (sketch) {
       best=o.distanceToSquared(this.at);
       this.hover={index:sketch.index,light:false};
@@ -2389,6 +2391,9 @@ export class Blockout {
     if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {
       this.target.copy(at).addScaledVector(up, this.lightHeight * 0.001);
+      // Pressed on a wall it stands before it. In the wall's own face it lights the wall in blocks: the stones and grooves
+      // drawn there lie a little behind that face, which then shades them, one step of its shadow map and not the next.
+      if (this.hover && Math.abs(this.faceNormal.y) < .5) this.target.addScaledVector(this.faceNormal, offWall);
       this.outline.visible=false;
       this.lightGuides.select(this.target,this.light,true);
       return;
