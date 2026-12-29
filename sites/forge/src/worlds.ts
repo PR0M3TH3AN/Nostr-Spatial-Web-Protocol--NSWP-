@@ -3055,7 +3055,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const stream=f.stream;
     if(!stream||busy||f.hydrating||!f.ready)return;
     if(!stream.spatial||stream.editing)return void fullCopy();
-    const owner=who,home=stream.home??f.prefix,key=stream.draftKey(home);
+    const owner=who,from=stream.home,home=from??f.prefix,key=stream.draftKey(home);
     f.hydrating=true;
     stream.cancel();
     return run("Getting your tools ready…",async()=>{
@@ -3064,7 +3064,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner);
       if(stream!==f.stream||!f.ready)throw Error("Landscape changed. Try again.");
       stream.home=home;
-      await f.startRegionalEdit(strokes);
+      try{await f.startRegionalEdit(strokes);}
+      // The tools didn't come out: next time it is asked anew whose strokes these are.
+      catch(e){stream.home=from;throw e;}
     }).finally(()=>{f.hydrating=false;});
   };
   const retrieve = (row: Entry, seen?: Recipe) => {

@@ -148,3 +148,17 @@ it("saved as a world of its own: only that leaves the place it stood in, and the
   expect(await page.until(() => !page.f.stream && at(guests).length === 0), page.line() + page.warned).toBe(true);
   expect([at(guests), at(accounts), page.f.prefix]).toEqual([[], [100], "forge:user:" + pubkey + ":"]);
 }, 30_000);
+
+it("the tools don't come out: whose strokes they are is asked anew", async () => {
+  const { page, stream } = await building();
+  const again = Object.assign(Object.create(Object.getPrototypeOf(stream)), stream, { home: undefined, editing: false, overlay: [] }), out = page.f.startRegionalEdit;
+  page.f.stream = again;
+  page.f.startRegionalEdit = async () => { throw Error("Not now."); };
+  await page.f.editStream();
+  expect([again.home, again.editing]).toEqual([undefined, false]);
+  page.signIn();
+  localStorage.setItem(accounts + "last", JSON.stringify([stroke(100, 1000)]));
+  page.f.startRegionalEdit = out;
+  expect(await page.until(() => { if (!again.editing && !page.f.hydrating) page.f.editStream(); return again.editing && !page.f.hydrating; }, 4000)).toBe(true);
+  expect(again.overlay.map((s: Stroke) => s.id)).toEqual([100]);
+}, 30_000);
