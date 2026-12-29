@@ -1149,3 +1149,14 @@ it.each([["another device", false], ["an agent", false], ["an agent", true]] as 
   }
   claude.leaves();
 }, 30_000);
+it("what the person chooses while an agent's change is being worked out stays chosen", async () => {
+  const it = await pair(), { f, same } = it, b = f.blockout;
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), lamp(3000), lamp(5000)] });
+  b.pick = { light: true, index: 1 };
+  // Other light, too: it goes in the usual way.
+  const building = f.workshopPage().take({ ...f.recipe().studio!, sky: 0x223344, lights: [lamp(3000), lamp(5000)] }, CLAUDE);
+  b.pick = { light: true, index: 2 };
+  expect(await building).toBeUndefined();
+  expect(b.selectedLight?.x).toBe(5000);
+  await same();
+}, 30_000);

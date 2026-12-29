@@ -516,7 +516,7 @@ export class Coop {
         // On foot, under a floor that its bank would lift them into: it goes in once they stand elsewhere.
         if (this.f.recipe() === now && !this.f.view.active) return;
       }
-      else if (!(await this.f.accept(result, () => !this.live))) return;
+      else if (!(await this.f.accept(result, () => !this.live, true))) return;
       this.kept.shift();
       this.left = this.f.root;
     } catch (e) {
@@ -632,7 +632,7 @@ export class Coop {
         root,
         edit: "stroke" in edit ? { stroke: result.edits.at(-1)! } : edit,
       };
-      if (!(await this.f.accept(result, valid))) throw Error("Could not apply this edit.");
+      if (!(await this.f.accept(result, valid, who === s.room.self.pubkey))) throw Error("Could not apply this edit.");
       if (!valid()) return;
       s.records.push(accepted);
       if (who === s.room.self.pubkey && s.pending?.request === accepted.request) {

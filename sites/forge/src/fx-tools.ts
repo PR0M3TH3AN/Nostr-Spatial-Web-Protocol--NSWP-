@@ -238,6 +238,7 @@ export function effectTools(
     b.highlight();
   };
   fx.propSelection=()=>tab==="Rigging"?propIndex:fx.poseIndex;
+  fx.propMoved=index=>{if(tab==="Rigging")propIndex=index;};
   row(
     "save-stamp",
     () => "Capture " + (cur().studioBody ? "physics" : cur().kind) + " in kit",

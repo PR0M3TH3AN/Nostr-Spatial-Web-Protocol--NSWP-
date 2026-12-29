@@ -279,12 +279,6 @@ function shared(a: readonly Stroke[], b: readonly Stroke[]) {
   while (n < a.length && a[n] === b[n]) n++;
   return n;
 }
-/** Where the piece at this place of one list is in another: -1 when it isn't there. Of several that are alike, the same one of them. */
-function again(was:readonly object[],at:number,now:readonly object[]):number{
-  if(at<0||!was[at]||was[at]===now[at])return was[at]?at:-1;
-  const it=canonical(was[at]),alike=(all:readonly object[])=>all.flatMap((o,i)=>canonical(o)===it?[i]:[]),same=alike(now);
-  return same[Math.min(alike(was).indexOf(at),same.length-1)]??-1;
-}
 /** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
 export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** `r`'s layout with these steps in it, where they aren't on screen. `was`: the one before it. */ weave(was: Recipe, r: Recipe, steps: readonly RecordStep[], by?: Author): Studio | undefined; /** The same layout made anew: its pieces have the names of these. */ again(from: Studio, to: Studio): void; /** Who made these. */ whose(list: readonly Stroke[], steps?: readonly RecordStep[]): string };
 export type Arrival = { x: number; z: number; land(): boolean };
@@ -3141,24 +3135,6 @@ export class Forge {
     const b=this.blockout,pose=this.fx.poseIndex<0?undefined:this.fx.pose;
     return [b.selectedBlock,b.pick?.light?b.state.lights[b.pick.index]:undefined,b.selectedPlant,b.state.signs?.find(s=>s.id===this.displays.selected),pose].filter(o=>!!o) as object[];
   }
-  /**
-   * Somebody else's change goes in. What this person has chosen is known by its place in a list, and the lists may be others
-   * now: the same piece stays chosen, or none is. Never the one that took its place, which the next Delete would take.
-   */
-  private keepsChoice(change:()=>void){
-    const b=this.blockout,{state:was,pick,pickedRock:rock}=b,at=this.fx.poseIndex,of=(s:Studio):object[]=>pick?.light?s.lights:s.blocks,things=(s:Studio)=>(s.models??[]).flatMap(m=>m.poses.map(p=>({...p,of:m.hash})));
-    change();
-    const now=b.state;
-    if(pick){
-      const index=again(of(was),pick.index,of(now));
-      if(index!==pick.index||!b.pick){b.pick=index<0?null:{...pick,index};b.wallTarget=undefined;b.highlight();}
-    }
-    if(rock){
-      const mark=again(was.marks??[],rock.mark,now.marks??[]);
-      b.pickedRock=mark<0?undefined:{...rock,mark};
-    }
-    if(at>=0)this.fx.poseIndex=again(things(was),at,things(now));
-  }
   /** The landing's way into this page. Made when a builder comes. */
   landingSite(theirs=false): Site<Prepared> {
     const b=this.blockout;
@@ -3262,7 +3238,7 @@ export class Forge {
   }
   /** A landing takes its place: first all that is stood on and walked into, together; then the rest, a step in a picture. */
   private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
-    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0;
+    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,again=this.holdChoice();
     // One built here while something waits near their feet.
     const by=branch?this.lands:undefined,whole=this.due&&!this.taken?this.wholeOf(r,this.line(),by):undefined;
     this.switching=true;
@@ -3276,7 +3252,7 @@ export class Forge {
         }
         this.stats.chunks=this.meshes.size;
       }
-      this.keepsChoice(()=>b.apply(s,!a.scene,cover??({contacts:a.contacts} as RegionCover),maps.structures));
+      b.apply(s,!a.scene,cover??({contacts:a.contacts} as RegionCover),maps.structures);
       if(a.scene){
         this.skybox.apply(r,s.atmosphere?b.water.sky:undefined);
         this.fx.apply(false);
@@ -3320,6 +3296,7 @@ export class Forge {
         if(this.changes.length>128)this.changes.shift();
         this.cursor=this.changes.length;
       }
+      again();
       this.seen?.(s,false,this.restoredLayout);
       if(this.lastHead)this.follow(this.lastHead,0);
       this.settleOnto(r);
@@ -3410,11 +3387,19 @@ export class Forge {
       watch:seen=>{this.seen=seen;},
     };
   }
+  /** In co-op: whose edit goes in now. */
+  private accepting?: "own" | "theirs";
+  /** Taken before an edit that isn't the person's own, to find what they chose again once it stands. */
+  private holdChoice(own=false){
+    const finds=[this.blockout.holdChoice(own),this.fx.holdChoice(own)];
+    return ()=>{for(const find of finds)find();};
+  }
   // One atomic swap after host approval and hash verification. Mesh only changed stroke bounds.
-  async accept(r: Recipe, valid: () => boolean) {
+  async accept(r: Recipe, valid: () => boolean, own = false) {
     // `r` was worked out from what is on screen: never over something that isn't there yet.
     if (this.stream || this.due || !this.ready || !this.view.active || !valid()) return false;
     this.switching = true;
+    this.accepting = own ? "own" : "theirs";
     try {
       const old = this.recipe().edits;
       const dirty = new Set<string>();
@@ -3430,6 +3415,7 @@ export class Forge {
       this.requested = this.historyLength = r.edits.length;
       return true;
     } finally {
+      this.accepting = undefined;
       this.switching = false;
       this.note();
     }
@@ -4265,6 +4251,7 @@ export class Forge {
       this.mechanics.ground([...chunkColumns(keys,half)].map(c=>{const x=c%n*COLUMN-half,z=Math.floor(c/n)*COLUMN-half;return [x,z,x+COLUMN,z+COLUMN];}));
     }
     this.blockout.maxHeightM=r.boundsMm[4]/1000;
+    const again=kind!=="load"&&(this.accepting||this.othersWork||this.builds)?this.holdChoice(this.accepting==="own"):undefined;
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
@@ -4275,14 +4262,14 @@ export class Forge {
         this.blockout.chosenWater=undefined;
         this.blockout.oneWater=false;
       }
-      const changes=()=>this.blockout.apply(r.studio ?? studio());
-      if(kind==="layout"&&(this.othersWork||this.builds))this.keepsChoice(changes);else changes();
+      this.blockout.apply(r.studio ?? studio());
       if (kind === "load") this.blockout.wind.reset(r.seed);
       this.skybox.apply(r,r.studio?.atmosphere?this.blockout.water.sky:undefined);
       this.terrainBatches.dirty=true;
       for (const worn of [false, true]) this.blockout.atmosphere.cloudGround(this.blockout.terrainMaterial(worn));
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
+    again?.();
     if(!interfaceOnly || previous.studio?.models!==r.studio?.models)this.objects.apply(r.studio?.models,(x,z,from)=>
       this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from),r.studio?.effects);
     const ms = performance.now() - start;
@@ -4423,9 +4410,7 @@ export class Forge {
     if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     // What is painted on the ground, and its effects, once more in a picture of their own.
     if(inTurn)await this.betweenPictures();
-    const {selected,list}=this.fx;
     this.fx.apply(kind==="load",false,touched);
-    if(kind==="layout"&&(this.othersWork||this.builds))this.fx.selected=again(list,selected,this.fx.list);
     this.displays.equipment(this.fx);
     await breathe?.();
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
