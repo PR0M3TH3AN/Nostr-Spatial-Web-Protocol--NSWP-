@@ -2,13 +2,13 @@
 // in and out of it. A pond brushed out over the sea lies at the sea's level, a river that stops at the shore reaches the water, and
 // a pond on a high hillside either lies at the ground there or is refused without digging anything.
 // node --import tsx trials/forge-waters-together.mjs   (after building Forge; DIST=<folder> for another build, SHOTS=<folder>)
-// OPEN=1 when the build writes format 49. BEFORE=1 only takes the pictures, from an older build. About three minutes.
+// CLOSED=1 for the release that reads format 49 and does not write it yet. BEFORE=1 only takes the pictures, from an older build. About three minutes.
 // Sealed: every host but Forge is refused.
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 import { pressTool } from "./forge-tools.mjs";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
-const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network", OPEN = !!process.env.OPEN, BEFORE = !!process.env.BEFORE;
+const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network", OPEN = !process.env.CLOSED, BEFORE = !!process.env.BEFORE;
 const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
 const recipes = await import(join(root, "sites/forge/src/voxel/recipe.ts")), { studio } = await import(join(root, "sites/forge/src/voxel/studio.ts"));
 const { original } = await import(join(root, "sites/forge/src/catalog.ts"));

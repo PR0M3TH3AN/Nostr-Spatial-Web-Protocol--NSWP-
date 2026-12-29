@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Ponds and rivers at any height.** On a large map water now lies at the ground where you draw it, up on a mountain or down in a deep valley. **Last lake level** and **Water level** go as high and as low as the map. A river of a generated landscape goes up with its ground when you raise it with the heightmap curve, instead of drying up at 24 meters.
+- **Waters that meet are one water.** A pond you draw into the sea, a lake or a river opens to it, without a bank or a ridge left standing between them. A river that ends in another river does the same. **Mend rivers and lakes** opens older ponds and rivers that stand behind a wall in other water, with one press and one Undo.
+- **A pond on a hillside has a slope behind it, not a wall.** On a steep hillside it lies on a low bank on its lower side, so less of the hill is dug away.
 - **Ponds and rivers no longer build a dam in the sea.** A pond you brush out over the sea or into a lake takes that water's level instead of keeping the height of the place where you started. A river that stops just short of lower water runs on into it, and comes down as a fall where you open its mouth with a pond. **Mend rivers and lakes** does the same for a river that already ends that way.
 - **A pond up on a mountain no longer digs a deep pit.** Water can lie up to 24 meters high for now. Above that, the Forge says so and leaves the ground alone.
 - **Swimming is on by default.** In deep water you float with your head above it and walk out again over the shore. Everywhere else you walk, jump and climb stairs as before. The first time you swim, one line says how to go up and down. If you turned swimming off in Settings, it stays off, and Woodland Dive is still walked on the bed.
