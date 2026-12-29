@@ -249,3 +249,51 @@ it("releases the last reference and charges distinct sources to the byte limit",
   history.release(rows[0] as never);
   expect(history.full).toBe(false);
 });
+
+it.each(["undo","back"])("keeps a default layout created by hand after %s removed the original",async action=>{
+  const t=await rehearsal(newRecipe(9));
+  await t.build("first",[snapshot]);
+  if(action==="undo")t.undo();else await t.back("first");
+  expect(t.page.recipe().studio).toBeUndefined();
+  t.adam(s=>{s.sun=55;});
+  t.adam(s=>{s.sun=studio().sun;});
+  const before=recipeText(t.page.recipe());
+  await t.build("second",[snapshot]);
+  expect(await t.back("second")).toMatchObject({ok:true,removed:1});
+  expect(recipeText(t.page.recipe())).toBe(before);
+});
+
+it("restores absence for the original job after Undo and Redo",async()=>{
+  const t=await rehearsal(newRecipe(9));
+  await t.build("first",[snapshot]);
+  t.undo();
+  t.redo();
+  expect(await t.back("first")).toMatchObject({ok:true,removed:1});
+  expect(t.page.recipe().studio).toBeUndefined();
+});
+
+it("uses a ready copy while the initial load of the same source is still pending",async()=>{
+  const jobs:Job[]=[];
+  class Job {
+    constructor(){jobs.push(this);}
+    terminate=vi.fn();
+    postMessage(){}
+    onmessage!:(m:{data:unknown})=>void;
+  }
+  vi.stubGlobal("document",{baseURI:"http://localhost/"});
+  vi.stubGlobal("Worker",Job);
+  const report=vi.fn(),sky=new Skybox(new Group(),report);
+  const r=normalize({...newRecipe(4),studio:{...studio(),backdrop:hills()}});
+  sky.apply(r);
+  sky.apply(r);
+  expect(jobs).toHaveLength(1);
+  const ready=sky.prepare(r.studio!.backdrop!.source);
+  const data={positions:new Float32Array([0,0,0,1,0,0,0,1,0]),normals:new Float32Array(9),colors:new Float32Array(9),indices:new Uint32Array([0,1,2])};
+  jobs[1].onmessage({data});
+  await ready;
+  sky.apply(r);
+  jobs[0].onmessage({data:{error:"Late reply"}});
+  expect(sky.triangles).toBe(1);
+  expect(jobs[0].terminate).toHaveBeenCalledOnce();
+  expect(report).not.toHaveBeenCalledWith("Late reply");
+});

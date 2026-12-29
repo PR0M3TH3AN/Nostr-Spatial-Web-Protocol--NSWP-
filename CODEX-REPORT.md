@@ -1,3 +1,11 @@
+# Far scenery · third pass · December 28
+
+[Reviewer regressions, wiring and checks](FAR-SCENERY-3.md). History waits for a working sky. Take back tracks the original layout. A prepared copy can replace a pending first load. Same switch and saved bytes.
+
+All 34 current reviewer checks and 93 focused local tests passed. The sites type check passed. Browser and headset checks remain with the Orchestrator.
+
+STATUS: ready for the browser
+
 # Far scenery · review round 1 · December 28
 
 All eight findings reproduced at `9c383bb9b25906ef18c9b30c6fcc0bdc314a8b18`. [MENDS-FAR-1.md](MENDS-FAR-1.md) has the failing cases, mends and checks. No commits. The first twelve review tests had ten failures before edits. All twenty expanded tests now pass.

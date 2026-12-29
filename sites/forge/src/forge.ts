@@ -130,6 +130,7 @@ import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.j
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
 type ElevationState=Pick<Recipe,"terrain"|"studio">;
+type DrawingEdit = {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | { at: number; before?: Studio; after: Studio | undefined };
 type Change = "layout" | "load" | "commit" | "undo" | "redo";
 
 // Requests can outpace the workers. Only the completed snapshot is public.
@@ -483,7 +484,7 @@ export class Forge {
     if(this.changes.length>128)this.changes.shift();
     this.cursor=this.changes.length;
   }
-  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio | undefined } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | DrawingEdit | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private turning = false;
@@ -2521,7 +2522,7 @@ export class Forge {
       else delete r.format;
       const history = branch ? r.edits : this.displayed.history;
       // Effects and sky use this path even with a builder. Keep a disposable rehearsal off the device here too.
-      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false, valid))) return false;
+      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false, valid, false, undefined, undefined, branch ? undefined : value))) return false;
       this.historyLength = history.length;
       return true;
     } finally {
@@ -2665,15 +2666,10 @@ export class Forge {
     }
   }
   private async wholly(r:Recipe,history:Stroke[],valid=()=>true){
-    if(!await this.replace(r,history,this.mapSide===64?candidateChunks(r).map(keyOf):[],"load",true,valid,true))return false;
+    // A whole drawing brings its own layout history, even inside the same world.
+    if(!await this.replace(r,history,this.mapSide===64?candidateChunks(r).map(keyOf):[],"load",true,valid,true,undefined,undefined,r.studio))return false;
     this.requested=this.strokes;
     return true;
-  }
-  /** Undo and Redo of such a step: the very strokes come back, and what could be redone after them. */
-  private async exchangeBack(to:Recipe,later:Stroke[]){
-    this.switching=true;
-    try{return await this.wholly(to,to.edits.concat(later));}
-    finally{this.switching=false;this.note();this.kit.controls.add();}
   }
 
   async resizeMap(side: MapSide, replay = false) {
@@ -2824,7 +2820,7 @@ export class Forge {
         for(const o of all)texts.add(canonical(o));
         return held.every(o=>texts.has(canonical(o)))?undefined:HELD;
       },
-      install:(r,a,answers,made,branch)=>this.installLanding(r,a,answers,made,branch),
+      install:(r,a,answers,made,branch,restored)=>this.installLanding(r,a,answers,made,branch,restored),
       write:async(root,text)=>{
         const at=this.displayed;
         // Somebody drew on it before it came to this: what they drew has it in it, and is the later one.
@@ -2848,7 +2844,7 @@ export class Forge {
     maps.dispose();
   }
   /** A landing takes its place: first all that is stood on and walked into, together; then the rest, a step in a picture. */
-  private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
+  private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean,restored?:Studio):Generator<string,void>{
     const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,{pick}=b;
     const of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks,chosen=pick&&was?canonical(of(was)[pick.index]):"";
     this.switching=true;
@@ -2907,7 +2903,7 @@ export class Forge {
         const at=of(s).findIndex(o=>canonical(o)===chosen);
         if(at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
       }
-      this.seen?.(s,false);
+      this.seen?.(s,false,restored);
       if(this.lastHead)this.follow(this.lastHead,0);
       this.settleOnto(r);
       const heat=hideHeat?.(this.fx.root);
@@ -3037,13 +3033,36 @@ export class Forge {
     }
   }
 
-  /** Undo and Redo of a layout: a little in each picture while a builder is there, else at once. */
-  private async stepLayout(to: Studio|undefined){
-    if(this.landing && (to || !this.far || this.landing.keeps)){
-      const said=await this.landing.place(to??studio(),false,undefined,true);
-      if(said!==false)return said===undefined||(this.refuse(said,{tool:"history"}),false);
+  /** Keep the current drawing until its replacement can be shown, including its sky. */
+  private async stepDrawing(edit: DrawingEdit, redo: boolean) {
+    const side = redo ? "after" : "before";
+    const to = "whole" in edit ? edit[side].studio : edit[side];
+    const source = this.far && to?.backdrop?.source;
+    let current: (() => boolean) | undefined;
+    if (source) {
+      const from = this.recipe(), key = JSON.stringify(source);
+      if (key !== JSON.stringify(from.studio?.backdrop?.source)) {
+        const cursor = this.cursor, at = this.requested, landing = this.landing, keeps = landing?.keeps;
+        current = () => this.recipe() === from && this.cursor === cursor && this.requested === at &&
+          this.changes[redo ? cursor : cursor - 1] === edit && this.landing === landing &&
+          landing?.keeps === keeps && !this.team?.active && this.skybox.prepared(key);
+        try { await this.skybox.prepare(source); }
+        catch (e) { this.refuse((e as Error).message, {tool:"history"}); return false; }
+        if (!this.ready || !current()) return false;
+      }
     }
-    return this.setLayout(to,false);
+    if ("whole" in edit) {
+      if (!redo) edit.later = this.displayed.history.slice(edit.at);
+      const r = edit[side];
+      this.switching = true;
+      try { return await this.wholly(r, r.edits.concat(redo ? edit.later ?? [] : []), current); }
+      finally { this.switching = false; this.note(); this.kit.controls.add(); }
+    }
+    if (this.landing && (to || !this.far || this.landing.keeps)) {
+      const said = await this.landing.place(to ?? studio(), false, undefined, true, false, current);
+      if (said !== false) return said === undefined || (this.refuse(said,{tool:"history"}),false);
+    }
+    return this.setLayout(to, false, current);
   }
   async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack()):this.stepBack(); }
   async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepOn()):this.stepOn(); }
@@ -3064,7 +3083,7 @@ export class Forge {
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
       if("rocks" in edit){if(this.ready){this.cursor--;edit.rocks(false);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepLayout(edit.before)))) this.cursor--;
+      if (this.ready && (await ("mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepDrawing(edit,false)))) this.cursor--;
       return;
     }
     if (this.building !== null) return;
@@ -3084,7 +3103,7 @@ export class Forge {
     const edit = this.changes[this.cursor];
     if (edit && this.requested === ("whole" in edit ? edit.from : edit.at)) {
       if("rocks" in edit){if(this.ready){this.cursor++;edit.rocks(true);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepLayout(edit.after)))) this.cursor++;
+      if (this.ready && (await ("mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepDrawing(edit,true)))) this.cursor++;
       return;
     }
     if (this.building !== null) return;
@@ -3207,7 +3226,7 @@ export class Forge {
       }
     }
   }
-  private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing): Promise<boolean> {
+  private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing,restored?:Studio): Promise<boolean> {
     const start = performance.now();
     if (kind !== "commit") this.ending = null;
     let preparedAt = start, meshedAt = start, kept = 0, made: MeshAnswer[] = [], opened: Opened | undefined;
@@ -3515,7 +3534,7 @@ export class Forge {
     if(kind==="load")this.playedOn=undefined;
     // An opened world is where it came from. One that was changed on the way in is only here.
     this.unkept = !saved && (kind!=="load" || (save && !this.stream && (r.edits.length>0 || !!r.studio)));
-    this.seen?.(r.studio, kind==="load" && !resizing);
+    this.seen?.(r.studio, kind==="load" && !resizing, restored);
     if(this.elevation.open)this.elevation.reset();
     if(interfaceOnly){
       if(previous.studio?.models!==r.studio?.models){

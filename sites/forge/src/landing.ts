@@ -46,7 +46,7 @@ export interface Site<M> {
   prepare(stage: RegionStage, r: Recipe, a: Landed, answers: MeshAnswer[], valid: () => boolean, time: Time): Promise<M | undefined>;
   drop(made: M): void;
   /** Puts it in place. The first step changes the ground, the building, what is solid and the recipe together. */
-  install(r: Recipe, a: Landed, answers: MeshAnswer[], made: M, branch: boolean): Generator<string, void>;
+  install(r: Recipe, a: Landed, answers: MeshAnswer[], made: M, branch: boolean, restored?: Studio): Generator<string, void>;
   /** Whether the device has it, once it stands. */
   write(root: string, text: string): Promise<void>;
   /** Words when they hold something this changes. */
@@ -161,7 +161,7 @@ export class Landing<M = unknown> {
     return one;
   }
   /** `firm`: the person's own step. It gives way to nobody, and isn't kept from what they hold or where they stand. */
-  async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false, removeLayout = false): Promise<string | false | undefined> {
+  async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false, removeLayout = false, current?: () => boolean): Promise<string | false | undefined> {
     const stops = this.stops, site = this.site, patient = { ms: this.rehearsal && !this.keeps ? 1 : LANDING_MS, finish: false, asleep: () => this.resting }, stage = site.stage(patient);
     let made: M | undefined;
     try {
@@ -205,6 +205,7 @@ export class Landing<M = unknown> {
         if (!firm && made && valid() && body && a.built && !(await this.post<boolean>({ way: { x: body.x, y: body.y, z: body.z } }))) return "That would close the person in. Leave them a way out: a door or a passage.";
         await stage.flush();
         if (made && valid() && site.ready()) {
+          if (current && !current()) return CHANGED;
           if (a.scene && (this.keeps || !this.rehearsal)) return STOPPED;
           if (!firm && (no = this.beforeSwap?.() ?? site.held(r.studio!))) return no;
           const at = firm ? undefined : site.body();
@@ -214,7 +215,7 @@ export class Landing<M = unknown> {
             made = undefined;
             // From here on it is finished also when no more pictures come: nothing stays half in place.
             patient.finish = true;
-            const install = this.time("install", site.install(r, a, answers, ready, branch));
+            const install = this.time("install", site.install(r, a, answers, ready, branch, branch ? undefined : next));
             // A rehearsal lands its floor, low plants, each model batch, then signs on separate pictures.
             // The site has already made its one history entry by the first yield.
             if (a.scene) {

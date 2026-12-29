@@ -1,5 +1,5 @@
 import type { Recipe } from "./voxel/recipe.js";
-import type { Backdrop } from "./voxel/studio.js";
+import type { Backdrop, Studio } from "./voxel/studio.js";
 import type { Content } from "./workshop-names.js";
 import type { EditRecord, RecordStep } from "./workshop-records.js";
 
@@ -20,6 +20,9 @@ function mapSteps(steps: RecordStep[], change: (v: Content) => Content): RecordS
 }
 
 export class FarHistory {
+  // Only descendants of the layout created by this record can restore absence.
+  // Undo can revisit an earlier layout even after a new one has been created.
+  readonly origins = new WeakMap<Studio, string>();
   private ids = new Map<string, number>();
   private pool = new Map<number, {json: string; size: number; uses: number}>();
   private last = 0;

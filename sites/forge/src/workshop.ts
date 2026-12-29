@@ -65,8 +65,9 @@ export interface Page {
   kept(): boolean;
   /** The state root of the saved version this session began from. Left out: none yet. */
   savedRoot?(): string;
-  /** Told of every layout once it is shown. `other`: another world was opened. */
-  watch(seen: (s: Studio | undefined, other: boolean) => void): void;
+  /** Told of every layout once it is shown. `other` marks a new world.
+   * `restored` identifies the original layout before history made a fresh copy. */
+  watch(seen: (s: Studio | undefined, other: boolean, restored?: Studio) => void): void;
 }
 export type Answer = { ok: boolean; error?: string } & Content;
 export type Schema = { type: string | string[]; description?: string; enum?: readonly unknown[]; properties?: Record<string, Schema>; required?: string[]; items?: Schema; maxItems?: number; minItems?: number; maxLength?: number; minimum?: number; maximum?: number; additionalProperties?: false };
@@ -483,9 +484,8 @@ export class AgentWorkshop {
   private shown: Studio;
   private now: State;
   /** Layouts shown since the last command, one after the other, so that each change by hand is matched on its own. */
-  private waiting: { s: Studio; other: boolean }[] = [];
+  private waiting: { s: Studio; other: boolean; restored?: Studio }[] = [];
   private log: EditRecord[] = [];
-  private layoutOrigin?: EditRecord;
   private sceneryHistory?: FarHistory;
   /** Jobs whose first records are no longer remembered. */
   private worn = new Set<string>();
@@ -530,7 +530,7 @@ export class AgentWorkshop {
     names.start(this.shown, this.before);
     if (from) this.goOn(from);
     this.now = read(this.shown, names);
-    page.watch((s = blank, other) => { if (other) this.opened++; if (other || s !== (this.waiting.at(-1)?.s ?? this.shown)) this.waiting.push({ s, other }); if (this.waiting.length > 128 && !this.landing) this.settle(); });
+    page.watch((s = blank, other, restored) => { if (other) this.opened++; if (other || s !== (this.waiting.at(-1)?.s ?? this.shown)) this.waiting.push({ s, other, restored }); if (this.waiting.length > 128 && !this.landing) this.settle(); });
   }
   /** Lets somebody in. The tag goes with each of their commands. */
   author(who: Author) { return this.names.author(who); }
@@ -622,16 +622,19 @@ export class AgentWorkshop {
   private settle() {
     const now = this.page.recipe().studio ?? blank, waiting = this.waiting.splice(0);
     if (now !== (waiting.at(-1)?.s ?? this.shown)) waiting.push({ s: now, other: false });
-    for (const { s, other } of waiting) {
+    for (const { s, other, restored } of waiting) {
       if (other) {
         this.scene = undefined;
         this.names.active = sorts;
         this.log = [];
-        this.layoutOrigin = undefined;
         this.sceneryHistory = undefined;
         this.worn.clear();
         this.names.start(s, this.before);
-      } else this.names.follow(this.shown, s, this.person);
+      } else {
+        this.names.follow(this.shown, s, this.person);
+        const origin = this.sceneryHistory?.origins.get(restored ?? this.shown);
+        if (origin && s !== blank) this.sceneryHistory?.origins.set(s, origin);
+      }
       this.shown = s;
     }
     if (waiting.length) this.now = read(this.shown, this.names, this.now.done);
@@ -768,6 +771,7 @@ export class AgentWorkshop {
     if (guard) return guard;
     if (d.preparedScenery && this.page.recipe() !== d.preparedScenery.destination) return "World changed. Choose the scenery again.";
     const createdLayout = this.sceneryHistory && this.shown === blank;
+    const origin = this.sceneryHistory?.origins.get(this.shown);
     this.landing = true;
     let why: string | undefined;
     try {
@@ -783,6 +787,7 @@ export class AgentWorkshop {
     await this.page.breathe?.();
     const { lists } = d.state, models = [...lists.model.keys()], things = [...lists.thing].sort(([, a], [, b]) => models.indexOf(a.hash as string) - models.indexOf(b.hash as string)).map(([name]) => name);
     this.names.carry(this.shown, this.names.active.flatMap((w) => (w === "thing" ? things : [...lists[w].keys()])), d.touched, first.s);
+    if (origin && first.s !== blank) this.sceneryHistory?.origins.set(first.s, origin);
     this.shown = first.s;
     await this.page.breathe?.();
     this.now = read(first.s, this.names, was.done);
@@ -794,7 +799,7 @@ export class AgentWorkshop {
     const steps = stepsBetween(was.lists, this.now.lists, d.touched);
     if (!steps.length) return;
     const record = structuredClone({ v: 1, n: this.names.next(by), by, at: Math.floor(Date.now() / 1000), on: this.page.savedRoot?.() ?? "", job, steps: this.sceneryHistory?.pack(steps) ?? steps } satisfies EditRecord);
-    if (createdLayout) this.layoutOrigin = record;
+    if (createdLayout && first.s !== blank) this.sceneryHistory?.origins.set(first.s, record.n);
     this.log.push(record);
     this.changes++;
     this.now = { ...this.now, done: { ...was.done, [by]: numberOf(record.n).n } };
@@ -802,7 +807,6 @@ export class AgentWorkshop {
       const old = this.log.shift()!;
       held -= old.steps.length;
       this.sceneryHistory?.release(old);
-      if (old === this.layoutOrigin) this.layoutOrigin = undefined;
       this.worn.add(old.by + " " + old.job);
     }
   }
@@ -952,7 +956,8 @@ export class AgentWorkshop {
     } catch (e) { return { ok: false, error: words(e), piece: at, nothingChanged: true }; }
     const real = done.filter((p) => p.what !== "joint"), answer = { ok: true, job: i.job, removed: real.filter((p) => !p.to).length, putBack: real.filter((p) => p.to).length, ...fit("stays", stays), ...(worn ? { tooLongAgo: "The first part of this job is no longer remembered." } : {}) };
     if (i.try) return { ...answer, try: true };
-    if (done.length) { const no = await this.land(d, tag, i.job as string, !!this.layoutOrigin); if (no) return { ok: false, error: no, nothingChanged: true }; }
+    const origin = this.sceneryHistory?.origins.get(this.shown);
+    if (done.length) { const no = await this.land(d, tag, i.job as string, !!origin && this.log.some(r => r.n === origin)); if (no) return { ok: false, error: no, nothingChanged: true }; }
     return { ...answer, holds: counted(this.now), kept: this.page.kept() };
   }
 }

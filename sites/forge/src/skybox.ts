@@ -132,6 +132,9 @@ export class Skybox {
       if (this.cancelStage === cancel) this.cancelStage = undefined;
     }
   }
+  prepared(key: string) {
+    return this.staged?.key === key || (this.key === key && this.triangles > 0);
+  }
   private install(source: Recipe, m: SceneryMesh) {
     const g = this.mesh.geometry;
     g.setAttribute("position", new THREE.BufferAttribute(m.positions, 3));
@@ -149,7 +152,8 @@ export class Skybox {
       this.place(r,v);
     }
     const key = v ? JSON.stringify(v.source) : "";
-    if (this.key === key) {
+    // A pending initial load has the key but no mesh. A ready copy wins.
+    if (this.key === key && (this.triangles || this.staged?.key !== key)) {
       if (v && this.triangles) countScenery(v.source, this.triangles);
       return;
     }
