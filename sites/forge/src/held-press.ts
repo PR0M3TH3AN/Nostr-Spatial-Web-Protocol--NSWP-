@@ -1,6 +1,6 @@
 /**
  * A button held down stays the same button until it is let go: a panel drawn anew meanwhile would take the press with it,
- * and it would reach nobody. `held()` says so; `redraw` is asked for once the press is over.
+ * and it would reach nobody. A slider too, for as long as it is dragged. `held()` says so; `redraw` is asked for once the press is over.
  */
 export function heldPress(panel: EventTarget, page: EventTarget, redraw: () => void) {
   let held = false, after: ReturnType<typeof setTimeout> | undefined;
@@ -12,7 +12,7 @@ export function heldPress(panel: EventTarget, page: EventTarget, redraw: () => v
   const letGo = () => { if (held) { clearTimeout(after); after = setTimeout(free, 100); } };
   panel.addEventListener("pointerdown", (e) => {
     clearTimeout(after);
-    held = !!(e.composedPath()[0] as Element).closest?.("button");
+    held = !!(e.composedPath()[0] as Element).closest?.("button,input[type=range]");
   });
   panel.addEventListener("click", free);
   page.addEventListener("pointerup", letGo, true);

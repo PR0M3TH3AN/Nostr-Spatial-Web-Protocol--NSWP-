@@ -17,7 +17,7 @@ export const duplicateKey = "KeyD";
 export const drawnPiece = (f: Pick<Forge, "blockout">) =>
   ["wall", "room", "floor", "path"].includes(f.blockout.tool ?? "") && !f.blockout.drawing && !!f.blockout.selectedBlock;
 /** The grips the chosen thing has, or undefined where nothing is chosen. */
-export const gripsNow = (f: Pick<Forge, "blockout" | "handles">) => f.handles.source?.axes ?? (drawnPiece(f) ? "xyzrs" : undefined);
+export const gripsNow = (f: Pick<Forge, "blockout" | "handles">) => f.handles.source?.heightDot ? undefined : f.handles.source?.axes ?? (drawnPiece(f) ? "xyzrs" : undefined);
 
 export const transformStyle = (wide: string) => `
     .grips{position:fixed;z-index:1;display:flex;gap:3px;padding:4px;box-sizing:border-box;pointer-events:auto;

@@ -14,7 +14,7 @@ const { furnitureModels } = await import("../src/furniture-models.js"), { assetI
 const models = Object.fromEntries(Object.entries(furnitureModels).map(([id, make]) => [id, make()])) as Record<string, Model>;
 for (const [id, model] of Object.entries(models)) shelf.push({ id, hash: assetId(model), title: id, tags: id });
 // Both Forges are one page here, so what one has read the other has too. trials/forge-coop-reload.mjs has two pages ("furniture-both").
-const { together } = await import("./two-forges.js"), { SAYS } = await import("../src/coop.js"), shelved = await import("../src/shelf-models.js");
+const { page, me, together } = await import("./two-forges.js"), { SAYS } = await import("../src/coop.js"), shelved = await import("../src/shelf-models.js");
 const { difference, applyEdit, readShelved, editBytes } = await import("../src/collaboration.js"), { studio } = await import("../src/voxel/studio.js"), { normalize } = await import("../src/voxel/recipe.js");
 
 beforeEach(() => {
@@ -22,6 +22,14 @@ beforeEach(() => {
 });
 const before = () => SAYS.filter((n) => n !== shelved.SHELVED);
 const placed = (model: Model) => ({ ...studio(), models: [{ hash: assetId(model), model, poses: [{ x: -31000, y: 4000, z: -20111, yaw: 100, scale: 100 }] }] });
+
+// First of all, while this page hasn't read either piece yet.
+it("reads a piece that waited when the page was closed, and what was built after it goes in too", async () => {
+  const e = await page(me, []), at = (id: string, x: number) => ({ patch: [["models", 0, 0, [{ hash: assetId(models[id]!), shelf: true, poses: [{ x, y: 4000, z: -20000, yaw: 0, scale: 100 }] }]]] });
+  localStorage.setItem("forge-coop-waits", JSON.stringify({ inTurn: true, root: e.f.root, edits: [at("stall", -20000), { patch: [["models", 1, 0, at("well", -10000).patch[0]![3]]] }] }));
+  for (let i = 0; i < 12; i++) { vi.advanceTimersByTime(1500); for (let k = 0; k < 15; k++) await new Promise((r) => setTimeout(r, 1)); }
+  expect([e.kinds(), e.said, e.f.team!.waits]).toEqual([[assetId(models.stall!), assetId(models.well!)], [], false]);
+});
 
 it.each(Object.keys(models))("sends %s in one change, and the other page reads the same piece from its own shelf", async (id) => {
   const base = normalize({ seed: 7, terrain: { heightMm: 0 } } as never), edit = difference(studio(), placed(models[id]!)), text = JSON.stringify(edit);

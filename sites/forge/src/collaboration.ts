@@ -220,6 +220,8 @@ type Sent = ReturnType<typeof packModel>;
 /** The pieces of the shelf that this edit only names. */
 const shelved = (edit: Edit) => ("patch" in edit ? edit.patch : []).flatMap((p) =>
   p[0] === "models" && p.length === 4 && Array.isArray(p[3]) ? (p[3] as Sent[]).filter((m) => m?.shelf) : []);
+/** Those of them that this page hasn't read yet. */
+export const unreadPieces = (edit: Edit) => shelved(edit).some((m) => !fromShelf(m.hash));
 /** They are read from this page's own address before such an edit is applied. */
 export const readShelved = async (edit: Edit) => { for (const m of shelved(edit)) await loadShelved(m.hash); };
 /** The same edit with all the parts in it, for a page without this shelf. Only the smaller pieces fit into one change. */

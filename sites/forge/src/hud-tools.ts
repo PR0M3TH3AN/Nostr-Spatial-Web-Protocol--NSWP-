@@ -1,3 +1,4 @@
+import { sameAgain } from "./held-choice.js";
 import { ruleTools } from "./rule-tools.js";
 import {inputRows} from "./input-tools.js";
 import {
@@ -135,6 +136,14 @@ export function hudTools(
     add({ id: "fg-hud-" + id, label, act, hidden: () => cards.open() || radio.show() || !when(), ...options });
   }
   const cards = ruleTools(studio, f.displays.signals.trace, add, change, () => c.add(), () => !radio.show() && !selected() && !pending);
+  f.openCards.push(cards.follow, (own) => {
+    const id = chosen, was = piece()?.rows, at = index;
+    return () => {
+      if (!was || chosen !== id) return;
+      index = sameAgain(was, piece()?.rows, at, own);
+      if (index !== at) c.add();
+    };
+  });
   const overview = (): boolean => !cards.open() && !selected() && !pending;
   const radio = rangerTools(kit, f, add, change, overview);
   for (const row of inputRows(f,true,()=>radio.show() || !overview())) add(row);
@@ -348,11 +357,11 @@ export function hudTools(
   );
   control(
     "row",
-    () => "Row " + (index + 1) + " / " + piece()?.rows?.length + " · " + row()?.label,
+    () => (row() ? "Row " + (index + 1) + " / " + piece()?.rows?.length + " · " + row()!.label : "Choose a row"),
     () => {
       index = (index + 1) % piece()!.rows!.length;
     },
-    hasRow,
+    () => menu() && !!piece()!.rows?.length,
   );
   control(
     "row-name",

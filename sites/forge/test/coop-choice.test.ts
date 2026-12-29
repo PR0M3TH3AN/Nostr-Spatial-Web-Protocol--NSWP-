@@ -254,3 +254,87 @@ it("a wall that a step takes out of the room's outline leaves Delete nothing",as
   await p.undo();
   expect([b.pick,p.row("forge-delete").hidden?.()]).toEqual([{light:false,index:0},true]);
 });
+/** The rules of a game: the card that is open, as its rows show it. */
+async function withRules(){
+  const rule=(channel:number)=>({when:"refill",channel,set:"on"}),p=await alone({rules:[1,2,3].map(rule)} as never),{b}=p;
+  const shown=()=>{const r=p.row("fg-hud-rule-channel");return r.hidden!()?undefined:1+r.slider!.value();},open=async(i:number)=>{await p.row("fg-hud-rule-open-"+i).act();};
+  p.f.panel="hud";await p.row("fg-hud-rules").act();
+  return {...p,open,shown,left:()=>b.state.rules?.map(r=>r.channel)??[]};
+}
+it("the open rule of a game stays the open one through one's own Undo and Redo, and Delete takes that one",async()=>{
+  const p=await withRules();
+  await p.change(s=>{s.rules!.shift();});
+  await p.open(1);
+  expect(p.shown()).toBe(3);
+  await p.undo();
+  expect(p.shown()).toBe(3);
+  await p.redo();
+  expect(p.shown()).toBe(3);
+  await p.undo();
+  await p.row("fg-hud-rule-remove").act();await p.settled();
+  expect(p.left()).toEqual([1,2]);
+});
+it("no rule is open once a step takes the open one away, also while another event is chosen for it",async()=>{
+  const p=await withRules();
+  await p.change(s=>{s.rules!.shift();});
+  await p.undo();
+  await p.open(0);
+  await p.row("fg-hud-rule-when").act();
+  await p.redo();
+  expect([p.shown(),p.row("fg-hud-rule-remove").hidden!(),p.row("fg-hud-rule-prompt").hidden!(),p.row("fg-hud-rule-open-0").hidden!()]).toEqual([undefined,true,true,false]);
+  // A rule that a step changes stays open.
+  await p.change(s=>{s.rules![1].set="off";});
+  await p.open(1);
+  await p.undo();
+  expect(p.shown()).toBe(3);
+});
+it("the open rule of a game stays the open one when a friend deletes an earlier one, and none is once they delete that",async()=>{
+  const p=await withRules();
+  Object.defineProperty(p.f.view,"active",{value:true,writable:true,configurable:true});
+  const theirs=async(edit:(s:Studio)=>void)=>{const s=structuredClone(p.b.state);edit(s);expect(await p.f.accept(normalize({...p.f.recipe(),studio:layout(s)}),()=>true)).toBe(true);};
+  await p.open(1);
+  await theirs(s=>{s.rules!.shift();});
+  expect(p.shown()).toBe(2);
+  await theirs(s=>{s.rules!.shift();});
+  expect(p.shown()).toBeUndefined();
+});
+it("the chosen row of the game's menu and the open reply of a conversation are followed the same way",async()=>{
+  const {gamePiece}=await import("nswp-sdk/ui"),{newRanger,stationActor}=await import("../src/ranger.js"),{stationGraph}=await import("../src/station-graph.js"),{previewFor}=await import("../src/hud-tools.js");
+  const menu={...gamePiece("menu"),rows:["One","Two","Three"].map(label=>({label,action:"map"}))};
+  const dialogue=stationGraph(),hello=dialogue[0].replies;hello.shift();dialogue.splice(3,1);hello.unshift({say:"Bye.",to:"end"});
+  const p=await alone({dive:1,game:{schema:"game-layout/1",pieces:[menu]},ranger:{...newRanger(),actor:{...stationActor("addecaf00103","addecaf00101"),dialogue}}} as never),{b,f}=p;
+  const words=(id:string)=>{const l=p.row(id).label;return typeof l==="string"?l:(l as ()=>string)();},rows=()=>b.state.game!.pieces[0].rows!.map(r=>r.label),replies=()=>b.state.ranger!.actor!.dialogue![0].replies.map(r=>r.say);
+  f.panel="hud";
+  await p.change(s=>{s.game!.pieces[0].rows!.shift();s.ranger!.actor!.dialogue![0].replies.shift();});
+  previewFor(f)!.select("menu");
+  await p.row("fg-hud-row").act();
+  expect(words("fg-hud-row")).toBe("Row 2 / 2 · Three");
+  await p.undo();
+  expect(words("fg-hud-row")).toBe("Row 3 / 3 · Three");
+  await p.row("fg-hud-row").act();
+  await p.redo();
+  expect([words("fg-hud-row"),p.row("fg-hud-row").hidden!(),p.row("fg-hud-delete-row").hidden!()]).toEqual(["Choose a row",false,true]);
+  expect(rows()).toEqual(["Two","Three"]);
+  await p.row("fg-hud-row").act();
+  expect(words("fg-hud-row")).toBe("Row 1 / 2 · Two");
+  previewFor(f)!.reset();
+  const [first,last]=replies();
+  await p.row("fg-hud-radio").act();await p.row("fg-hud-talk-open").act();await p.row("fg-hud-talk-node-0").act();await p.row("fg-hud-talk-edit-1").act();
+  expect(words("fg-hud-talk-said")).toBe("Player · "+last);
+  await p.undo();
+  expect(words("fg-hud-talk-said")).toBe("Player · "+last);
+  await p.row("fg-hud-talk-back").act();await p.row("fg-hud-talk-edit-0").act();
+  await p.redo();
+  expect([words("fg-hud-talk-back"),p.row("fg-hud-talk-missing").hidden!(),p.row("fg-hud-talk-remove").hidden!()]).toEqual(["‹ Greeting",false,true]);
+  expect(replies()).toEqual([first,last]);
+});
+it("the open rule is found again when the whole world is exchanged, too",async()=>{
+  const p=await withRules(),{f}=p,was=f.recipe();
+  await p.open(1);
+  const {rules,...rest}=was.studio!;
+  expect(await f.exchange(normalize({...was,studio:layout({...rest,rules:rules!.slice(1)})}))).toBe(true);
+  await p.settled();
+  expect([p.left(),p.shown()]).toEqual([[2,3],2]);
+  await p.undo();
+  expect([p.left(),p.shown()]).toEqual([[1,2,3],2]);
+});

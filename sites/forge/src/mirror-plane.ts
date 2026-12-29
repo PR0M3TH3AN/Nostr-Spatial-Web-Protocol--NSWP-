@@ -52,11 +52,21 @@ export class PlaneMirror {
   private fade=0;
   private switching=false;
   enabled=true;
+  /** Errors in a row, and when it may try again. A minute without one, and earlier ones no longer count. */
+  private errors=0;
+  private again=0;
+  /** Three more tries didn't help either: it stays off until somebody asks for it once more (`renew`). */
+  get broken(){return this.errors>3;}
+  renew(){this.errors=this.again=0;}
+  // What this picture of the water took. Three.js counts only the main one.
   calls=0;
+  triangles=0;
   frames=0;
   count=0;
   ms=0;
   observe?:(begin:boolean)=>void;
+  /** Called before the mirror draws, for whoever times the whole picture. */
+  starts?:(r:T.WebGLRenderer,eye:T.Camera)=>void;
   constructor(private u:Inputs){
     this.target.texture.name="Forge water mirror";
   }
@@ -70,17 +80,20 @@ export class PlaneMirror {
     return {width,height,reused:this.reused,skips:this.skips,unseen:this.unseen,bytes:(width*height+pixels)*4,share:this.fade,water:this.active?.surface?.id,eyes:this.count,calls:this.calls,frames:this.frames,ms:this.ms};
   }
   // A change of bank camera on the same lake isn't a change of water.
-  // On a real switch, fade through sky for 250 ms each
-  // way. There is only one target, even during a crossing.
+  // There is only one target, so a real change happens in one picture:
+  // the old water goes down to half its reflection, the new one takes it
+  // over there and comes up. At no moment does neither show anything.
   select(places:Bank[],eye:T.Vector3,dt:number,visible?:Visible){
     let next:Bank|undefined,nearest=12,aside=false;
+    // The water that has the reflection counts as nearer, or a head that sways between two of them changes it all the time.
+    const held=this.arriving?undefined:this.active?.surface!.id;
     for(const bank of places){
       const surface=bank.surface;
       if(!surface||eye.y<=bank.y-.09)continue;
       const edge=Math.max(0,Math.hypot(bank.x-eye.x,bank.z-eye.z)-bank.radius);
-      const distance=Math.hypot(edge,eye.y-bank.y);
-      if(distance>=(surface.id===this.active?.surface!.id?12:nearest))continue;
-      if(visible&&!visible(bank)){aside||=surface.id===this.active?.surface!.id;continue;}
+      const mine=surface.id===held,distance=Math.hypot(edge,eye.y-bank.y)-(mine?.5:0);
+      if(distance>=(mine?12:nearest))continue;
+      if(visible&&!visible(bank)){aside||=mine;continue;}
       if(distance<nearest){nearest=distance;next=bank;}
     }
     // The water in the first picture of a place has its reflection in that picture.
@@ -91,14 +104,20 @@ export class PlaneMirror {
     // The eye only looks elsewhere. Its water is as it was when it looks back.
     if(!next&&aside)return undefined;
     const step=Math.min(.05,dt);
-    if(this.active&&this.active.surface!.id!==next?.surface!.id){
-      this.switching=!!next;
-      this.fade=Math.max(0,this.fade-step*(next?4:2));
+    if(this.active&&!next){
+      this.fade=Math.max(0,this.fade-step*2);
       if(this.fade<1e-6){this.fade=0;this.active=undefined;}
     }else if(next){
-      this.active=next;
-      this.fade=Math.min(1,this.fade+step*(this.switching?4:2));
-      if(this.fade>1-1e-6){this.fade=1;this.switching=false;}
+      const other=!!this.active&&this.active.surface!.id!==next.surface!.id;
+      // Nobody sees the old one go where it is out of view.
+      if(other&&aside)this.fade=Math.min(this.fade,.5);
+      if(other&&this.fade>.5+1e-6)this.fade=Math.max(.5,this.fade-step*4);
+      else{
+        this.active=next;
+        if(other)this.switching=true;
+        else this.fade=Math.min(1,this.fade+step*(this.switching?4:2));
+        if(this.fade>1-1e-6){this.fade=1;this.switching=false;}
+      }
     }
     this.u.bankPlaneBlend.value.set(this.fade,this.active?.surface?.id===-1?2:this.active?.surface?.river?1:0);
     return this.active;
@@ -108,13 +127,17 @@ export class PlaneMirror {
     this.reused=false;
     this.u.bankPlaneArea.value.w=0;
     this.work=undefined;
-    this.calls=this.count=0;
+    this.calls=this.triangles=this.count=0;
   }
-  dispose(){
+  /** Gives the picture's memory back. The next water gets a new one. */
+  release(){
     this.clear();
     this.cached=this.active=undefined;this.fade=0;
-    this.restore?.();this.restore=undefined;
     this.target.setSize(1,1);this.target.dispose();this.u.bankPlane.value=null;
+  }
+  dispose(){
+    this.release();
+    this.restore?.();this.restore=undefined;
   }
   // At scene.onBeforeRender Three has just installed the current XR
   // matrices. A one-shot job cannot be replayed by a second render.
@@ -131,6 +154,7 @@ export class PlaneMirror {
             (r.xr.isPresenting?eye===r.xr.getCamera():!r.getRenderTarget())){
           const draw=self.work;
           self.work=undefined;
+          self.starts?.(r,eye);
           draw(eye);
         }
         prior.apply(this,args);
@@ -138,6 +162,7 @@ export class PlaneMirror {
       scene.onBeforeRender=hook;
       this.restore=()=>{if(scene.onBeforeRender===hook)scene.onBeforeRender=prior;};
     }
+    if(this.broken||performance.now()<this.again)return;
     this.work=view=>{
       const start=performance.now();
       let drawing=false;
@@ -190,15 +215,18 @@ export class PlaneMirror {
           u.bankPlaneVP.value[i].copy(this.vp[i]);
           u.bankPlaneEyes.value[i].setFromMatrixPosition(eyes[i].matrixWorld);
         }
-        this.calls=camera.plane(r,this.target,this.eyes.slice(0,this.count),bank,b,model,ground,this.measure!=="reference");
+        ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,this.eyes.slice(0,this.count),bank,b,model,ground,this.measure!=="reference"));
         this.cached=bank;
         this.frames++;
         u.bankPlane.value=this.target.texture;
         u.bankPlaneArea.value.set(area.x,level,area.z,area.radius);
         u.bankStereo.value=this.count>1;
+        if(this.errors&&start>this.again+60000)this.errors=0;
       }catch(error){
-        this.enabled=false;this.clear();
-        console.warn("Water mirror camera unavailable",error);
+        this.errors++;this.again=performance.now()+4000;
+        // It comes back as it does for somebody who walks up to the water.
+        this.clear();this.cached=undefined;this.fade=0;
+        console.warn(this.broken?"Water mirror camera unavailable":"Water mirror camera failed, trying again",error);
       }finally{
         this.ms=performance.now()-start;
         if(drawing)this.observe?.(false);
