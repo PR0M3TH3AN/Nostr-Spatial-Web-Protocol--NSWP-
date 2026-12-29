@@ -14,13 +14,13 @@ export function duplicateRow(f: Forge, say: (words: string) => void): UiAction {
     id: "forge-duplicate", section: "forge", label: "Duplicate model",
     hidden: () => !canDuplicate(f),
     act() {
-      const pose = b.selectedCopy, at = b.copy, asset = pose && b.state.models?.find((a) => a.hash === at!.hash);
-      if (!asset || f.transitioning || f.busyDrawing) return;
+      const at = b.selectedCopy && b.copy, asset = at && b.state.models?.find((a) => a.hash === at.hash), pose = asset?.poses[at!.copy];
+      if (!asset || !pose || f.transitioning || f.busyDrawing) return;
       const full = noRoom(b.state.models, asset.model, b.halfExtent);
       if (full) { f.refuse(full); return; }
       const loose = !!b.state.effects?.some((e) => e.studioBody?.hash === at!.hash && e.studioBody.copy === at!.copy);
       const hand = f.modelInHand ?? new ModelInHand(f);
-      if (hand.again(asset.model, pose!, loose)) say(inHandWords(f, titleOf(asset.model)));
+      if (hand.again(asset.model, pose, loose)) say(inHandWords(f, titleOf(asset.model)));
     },
   };
 }
