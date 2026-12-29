@@ -3548,12 +3548,13 @@ export class Forge {
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
-    // What stands on the ground and paints it, once more in a picture of its own.
+    // Lamps held above the ground go with it and its plants.
+    if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
+    // What is painted on the ground, and its effects, once more in a picture of their own.
     if(inTurn)await this.betweenPictures();
     this.fx.apply(kind==="load",false,touched);
     this.displays.equipment(this.fx);
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
-    if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     this.showEntrance();
     if (this.lastHead) this.follow(this.lastHead, 0);
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
