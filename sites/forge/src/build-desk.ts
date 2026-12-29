@@ -89,7 +89,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       :host([data-bm]) .steer{top:calc(var(--below) + 52px)}
       :host([data-bm]) [data-id=forge-building][data-apart]{top:calc(var(--below) + 106px)}
       .bm.plan{left:184px;top:calc(var(--below) + 112px)}
-      @media(max-width:1030px){.bm.bar{gap:0}.bm.bar button{padding:0 5px}.bm.bar button:is(:nth-child(5),:nth-child(8)){margin-left:3px}}
+      @media(max-width:1080px){.bm.bar [data-build^="Grid"] span{display:none}.bm.bar{gap:0}.bm.bar button{padding:0 5px}.bm.bar button:is(:nth-child(5),:nth-child(8)){margin-left:3px}}
     }
   `;
   function box(cls:string){
@@ -251,7 +251,10 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     }
     for(const part of parts)bar.append(button(part,()=>{setDrawer(false);partTool(f,part);},b.tool==="select"&&s.part===part));
     for(const tool of ["move","scale","rotate"] as const)bar.append(button(tool[0].toUpperCase()+tool.slice(1),()=>{setDrawer(false);f.setTransformTool(tool);},tool===f.gripTool));
-    const grid=button(gridName(b),()=>gridMenu(grid),!b.free);grid.setAttribute("aria-haspopup","true");bar.append(grid);
+    const grid=button(gridName(b),()=>gridMenu(grid),!b.free);grid.setAttribute("aria-haspopup","true");
+    // In a narrow window its size stands in the menu and in the line at the foot only, or View has no room.
+    const size=document.createElement("span");size.textContent=grid.textContent!.slice(4);
+    grid.setAttribute("aria-label",grid.textContent!);grid.replaceChildren("Grid",size);bar.append(grid);
     bar.append(button(f.view.active?"Stand inside":"On the table",()=>{setDrawer(false);buildView(f,f.view.active);}));
     const views=button("View ▾",()=>viewMenu(views));views.setAttribute("aria-haspopup","true");bar.append(views);
     const view=shownPlan();

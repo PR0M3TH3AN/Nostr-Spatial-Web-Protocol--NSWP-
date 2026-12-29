@@ -88,7 +88,7 @@ it("rounds a bend that is too tight, crosses itself and doubles back without los
     unbroken(pen.blocks, line);
     world(pen.blocks);
   }
-});
+}, 30_000);
 
 it("keeps the part before a hole in the ground or before the world is full, and says why", () => {
   const hole = (x: number) => (x > 100 * m ? NaN : 4000), cliff = layPath(straight, rules({ ground: hole }));

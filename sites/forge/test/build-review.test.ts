@@ -144,3 +144,22 @@ it("Escape puts the drawing tool away and keeps the piece",async()=>{
   p.key("Escape");
   expect([buildMode(f).name,b.tool,b.pick?.index]).toEqual(["Build","select",2]);
 });
+it("a finger that trembles takes the piece, also at the height of the eye, and a drag from a piece draws",async()=>{
+  const p=await inBuild(),{f,b}=p,wall=new Vector3(3,5.7,4),eye=new Vector3(6,5.7,4),before=b.state.blocks.length;
+  const aim=(from:Vector3,at:Vector3)=>b.aim(from,at.clone().sub(from).normalize(),null,false);
+  f.setMode("off","wall");
+  aim(eye,wall);b.hover={index:0,light:false};
+  f.begin(wall,"mouse");
+  // The ray lies in the plane one draws on, so what it hits there is the eye itself.
+  aim(eye,new Vector3(3,5.7,4.03));f.extend(eye);
+  await f.end();
+  expect([b.tool,b.pick?.index,b.state.blocks.length]).toEqual(["select",0,before]);
+  // A hand that slides along without turning means a wall.
+  f.setMode("off","wall");
+  const from=new Vector3(-8,6,-10),start=new Vector3(-10,4,-10),by=new Vector3(0,0,-3);
+  aim(from,start);b.hover={index:0,light:false};
+  f.begin(start,"mouse");
+  aim(from.clone().add(by),start.clone().add(by));f.extend(start.clone().add(by));
+  await f.end();await p.settled();
+  expect([b.tool,b.state.blocks.length]).toEqual(["wall",before+1]);
+});
