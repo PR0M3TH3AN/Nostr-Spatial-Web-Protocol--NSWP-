@@ -123,11 +123,15 @@ export class PlaneMirror {
     this.work=undefined;
     this.calls=this.triangles=this.count=0;
   }
-  dispose(){
+  /** Gives the picture's memory back. The next water gets a new one. */
+  release(){
     this.clear();
     this.cached=this.active=undefined;this.fade=0;
-    this.restore?.();this.restore=undefined;
     this.target.setSize(1,1);this.target.dispose();this.u.bankPlane.value=null;
+  }
+  dispose(){
+    this.release();
+    this.restore?.();this.restore=undefined;
   }
   // At scene.onBeforeRender Three has just installed the current XR
   // matrices. A one-shot job cannot be replayed by a second render.

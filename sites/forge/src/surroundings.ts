@@ -188,6 +188,8 @@ export class Surroundings {
   private boundsFor?:Picture;
   /** Whether the water shows trees and shore. Turned off, all of it is gone: the picture, its memory, its ground and its part of the water's programs. */
   private shore=false;
+  /** Seconds in a world without any water. */
+  private dry=0;
   get showing(){return this.shore;}
   show(on:boolean){
     if(!this.plane||on===this.shore)return;
@@ -381,6 +383,13 @@ export class Surroundings {
   // still get theirs, while ground streams in on a walk and during a stroke.
   private reflect(renderer:T.WebGLRenderer,ground:Iterable<T.Mesh>,eye:T.Vector3,dt:number){
     const {b,model,plane,revision}=this;
+    // The last pond is gone, or another world has none: a few seconds later so are the picture and the copies that were drawn into it.
+    // Water that is only far away keeps them, or they would be made anew with every walk past it.
+    if(this.seaLevel!==undefined||this.places.some(p=>p.surface))this.dry=0;
+    else if(plane&&this.dry<3&&(this.dry+=dt)>=3){
+      plane.release();
+      if(!mirrorThings){this.camera?.dispose();this.camera=undefined;}
+    }
     if(!this.enabled||!this.shore||!revision||!plane?.enabled||!b.water.visible||b.water.submerged||this.waterRoom.value||!this.pools.length)return;
     this.camera??=new BankCamera();
     plane.schedule(renderer,visible=>{

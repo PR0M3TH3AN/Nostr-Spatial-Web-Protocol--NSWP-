@@ -6,6 +6,9 @@ import {LocalReflection,reflectionGLSL,roomGroundGLSL} from "../src/local-reflec
 import {Surroundings} from "../src/surroundings.js";
 import {waterMirrorLight,seaMirrorPars,seaMirrorLight,seaSkyLight} from "../src/mirror-light.js";
 import {Blockout,groundMaterial} from "../src/blockout.js";
+import {mirrorScene} from "../src/mirror-scene.js";
+import {checked} from "../src/library.js";
+import type {BankCamera} from "../src/mirror-capture.js";
 
 const pictures=(text:string)=>[...text.matchAll(/uniform\s+(?:\w+\s+)?sampler\w+\s+([^;]+);/g)].flatMap(m=>m[1].split(",").map(s=>s.trim()));
 
@@ -67,4 +70,43 @@ it("leaves nothing of the mirror behind with the sky alone: no picture, no memor
   water.show(true);
   expect(has().every(v=>v!==undefined)).toBe(true);
   expect(()=>water.step(none,none,none,none,.01,false)).toThrow("work");
+});
+
+it("gives the picture and the copies back some seconds after the last pond is gone, not before, and not for water far away",()=>{
+  const recipe=checked(mirrorScene()),scene=new T.Scene(),group=new T.Group(),b=new Blockout(new T.Scene(),group,groundMaterial());
+  scene.add(group);
+  b.soil=b.bed=()=>4000;
+  b.apply(recipe.studio!);b.refreshPlants(true);
+  const water=new Surroundings(b,group,new LocalReflection()),plane=water.plane!;
+  const eye=new T.PerspectiveCamera(65,1,.1,120);
+  eye.position.set(-14,5.6,21);eye.lookAt(-14,3.9,13);eye.updateMatrixWorld();
+  const clear=new T.Color();
+  const renderer={autoClear:true,autoClearColor:true,autoClearDepth:true,xr:{enabled:true,isPresenting:false},shadowMap:{enabled:true},
+    info:{autoReset:true,render:{calls:2,triangles:9}},getRenderTarget:()=>null,setRenderTarget(){},getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+    getClearColor:(c:T.Color)=>c.copy(clear),getClearAlpha:()=>1,setClearColor(){},render(){},
+    getDrawingBufferSize:(v:T.Vector2)=>v.set(800,800)} as unknown as T.WebGLRenderer;
+  const seconds=(of:typeof recipe,s:number)=>{for(let i=0;i<20*s;i++){
+    water.step(renderer,[],of,eye.position,.05,false);
+    scene.onBeforeRender(renderer,scene,eye,new T.BufferGeometry(),new T.MeshBasicMaterial(),group);
+  }};
+  const held=()=>[plane.status.width>1,!!(water as unknown as {camera?:BankCamera}).camera];
+  seconds(recipe,1);
+  expect(plane.frames).toBeGreaterThan(0);
+  expect(held()).toEqual([true,true]);
+  // Forty meters on, with the pond still in the world.
+  eye.position.x=60;eye.updateMatrixWorld();
+  seconds(recipe,10);
+  expect(held()).toEqual([true,true]);
+  const dry=structuredClone(recipe);dry.studio!.marks=[];
+  seconds(dry,2);
+  expect(held()).toEqual([true,true]);
+  seconds(dry,2);
+  expect(held()).toEqual([false,false]);
+  // Undo: there again at once.
+  eye.position.x=-14;eye.updateMatrixWorld();
+  const frames=plane.frames;
+  seconds(recipe,1);
+  expect(held()).toEqual([true,true]);
+  expect(plane.frames).toBeGreaterThan(frames);
+  water.dispose();
 });
