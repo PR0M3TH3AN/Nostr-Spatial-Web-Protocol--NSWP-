@@ -1,4 +1,4 @@
-import { physicsLimitMm } from "./physics-bounds.js";
+import { physicsHeights, physicsLimitMm } from "./physics-bounds.js";
 import R from "@dimforge/rapier3d-compat";
 import { installSurfaces, type MovingSurface } from "./rigid-surfaces.js";
 import { Fractures } from "./fractures.js";
@@ -77,6 +77,8 @@ export class Dynamics {
   readonly fragments: Fractures;
   readonly contactTriangles: number;
   readonly halfExtent: number;
+  /** How far down a crate may fall before it breaks, in m. */
+  private readonly deepest: number;
   private readonly limit: number;
   private idle = false;
   private supportChanged = false;
@@ -138,6 +140,7 @@ export class Dynamics {
     private b: Blockout,
   ) {
     this.halfExtent = b.halfExtent ?? 32000;
+    this.deepest = physicsHeights(b.maxHeightM > 24)[0] / 1000;
     this.limit = physicsLimitMm(this.halfExtent) / 1000;
     this.world.gravity.y = -9.81 * (b.state?.motion?.gravity ?? 100) / 100;
     this.world.timestep = step;
@@ -204,7 +207,7 @@ export class Dynamics {
   /** The ground at one of the points it is known by, two metres apart (m). */
   private soil(x: number, z: number) {
     const y = this.b.soil?.(x * 2000 - this.halfExtent, z * 2000 - this.halfExtent);
-    return Number.isFinite(y) ? y! / 1000 : -8;
+    return Number.isFinite(y) ? y! / 1000 : this.b.maxHeightM > 24 ? -128 : -8;
   }
   private laid(n: number, heights: Float32Array) {
     return this.world.createCollider(R.ColliderDesc.heightfield(n, n, heights, { x: n*2, y: 1, z: n*2 }));
@@ -418,7 +421,7 @@ export class Dynamics {
         x.m.position.copy(x.body.translation());
         x.m.quaternion.copy(x.body.rotation());
         const f = this.fx.list[x.id].fracture;
-        if (x.m.position.y < -12 || Math.abs(x.m.position.x) > this.limit || Math.abs(x.m.position.z) > this.limit) this.break(x);
+        if (x.m.position.y < this.deepest || Math.abs(x.m.position.x) > this.limit || Math.abs(x.m.position.z) > this.limit) this.break(x);
         else if (f && x.old.distanceTo(x.body.linvel()) >= f) this.break(x, x.old);
       }
     }
@@ -447,7 +450,8 @@ export class Dynamics {
         : [
             ...x.m.position.toArray(),
             ...x.m.quaternion.toArray(),
-            ...x.old.copy(x.body.linvel()).toArray(),
+            // No faster than the others in the room accept: from high up on a tall map a crate falls faster than 100 m/s.
+            ...x.old.copy(x.body.linvel()).toArray().map((v) => T.MathUtils.clamp(v, -100, 100)),
             ...(x.burn ? [x.burn] : []),
           ].map((v) => Math.round(v * 1000)),
     );

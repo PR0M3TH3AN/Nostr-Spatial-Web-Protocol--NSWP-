@@ -97,7 +97,7 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
-import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
+import { comingNext, tooHigh, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
 import type { SelectCommand } from "./studio-select-commands.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
@@ -3285,6 +3285,8 @@ export class Forge {
     // In co-op it waits its turn (coop.ts), also while somebody else's is just going in.
     if (!this.ready&&!this.team?.active) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
+    const high = tooHigh(value, this.blockout.state, this.blockout.maxHeightM > 24);
+    if (high) return this.refuse(high);
     validateClearance(value, this.blockout.state);
     let remains=false;
     const dug=excavation(this.recipe(),value,()=>{remains=true;});
@@ -5683,8 +5685,8 @@ export class Forge {
         }
         const ground=b.soil!(x,z);
         if(floor===undefined)return ground;
-        const y=b.floor(x/1000,z/1000,(floor+25)/1000,-8);
-        return y!==null && y>-8 ? Math.round(y*1000) : ground;
+        const low=r.boundsMm[1]/1000,y=b.floor(x/1000,z/1000,(floor+25)/1000,low);
+        return y!==null && y>low ? Math.round(y*1000) : ground;
       },
       water:(x,z)=>waterHeight(b.plan,x,z),
       clear:(x,y,z)=>{
