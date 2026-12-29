@@ -18,6 +18,8 @@ import { pixelWork } from "./pixel-work.js";
 const half=T.DataUtils.toHalfFloat;
 const opacity=Uint16Array.from({length:256},(_,i)=>half(i/255));
 const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 255) / 32)));
+/** What a closed room keeps of the sky's light by itself, and what it gets while the light that was to fill it is missing. */
+const dark=.041, plainly=.8;
 export class Shade {
   readonly probes=new LightingProbes();
   readonly rooms = new RoomLight();
@@ -31,17 +33,19 @@ export class Shade {
   private side=256;
   private data = new Uint8Array(this.side * this.side * 4);
   private field = {value:new T.DataTexture(this.data, this.side, this.side)};
-  private amount = new T.Vector2(0.92, 0.68);
+  /** Indoors, under trees, and how much of the sky's light a closed room keeps. */
+  private amount = new T.Vector3(0.92, 0.68, dark);
   private any = { value: false };
   constructor() {
     this.field.value.magFilter = this.field.value.minFilter = T.LinearFilter;
     this.field.value.needsUpdate = true;
     this.rooms.carried = () => this.programs.shown.rooms;
+    this.rooms.plain = (share) => { this.amount.z = dark + (plainly - dark) * share; };
     this.rooms.switched = () => this.programs.touch();
   }
   set(s?: { indoor: number; trees: number; contact?: number }) {
     this.contacts.set((s?.contact ?? 85) / 100);
-    this.amount.set((s?.indoor ?? 92) / 100, (s?.trees ?? 68) / 100);
+    this.amount.set((s?.indoor ?? 92) / 100, (s?.trees ?? 68) / 100, this.amount.z);
     this.wood.amount(s?.trees);
   }
   private width={value:64};
@@ -127,7 +131,7 @@ export class Shade {
       fgRoomP=(instanceMatrix*vec4(position,1.)).xyz;
       fgRoomN=normalize(mat3(instanceMatrix)*normal);
       fgCeiling=step(normal.y,-.99);${roomShares?"\n      fgSharePlane(fgRoomP,fgRoomN);":""}`);
-    shader.fragmentShader = vary + lamps + roomLightPars + "uniform vec2 roomShade;\n" + roomRadiancePars + shader.fragmentShader
+    shader.fragmentShader = vary + lamps + roomLightPars + "uniform vec3 roomShade;\n" + roomRadiancePars + shader.fragmentShader
       .replace("#include <lights_fragment_begin>",roomLightChunk(forgeLighting))
       .replace("#include <aomap_fragment>",`
         if((fgRoomOn||fgRoomIndirect) && fgCeiling>.5){
@@ -242,7 +246,7 @@ export class Shade {
       .replace("directLight.color *= sunHere;", "directLight.color *= mix(sunHere,1.,fgRoomBeam);")
       .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
     shader.fragmentShader = (probes ? probeUniforms : "") + woodPars + (rooms ? lamps + roomLightPars : "") +
-      "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn,roomTall;\n" +
+      "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec3 roomShade;uniform bool roomOn,roomTall;\n" +
       (rooms ? roomRadiancePars : "") + shader.fragmentShader
         .replace(
           "#include <lights_fragment_begin>",
@@ -277,7 +281,7 @@ export class Shade {
          float skyAccess=1.-inside*roomShade.x;
          ${rooms ? "fgRoomCanopy=1.-field.a*roomShade.y;" : ""}
          daylight=skyAccess*skyAccess*(1.-field.a*roomShade.y);
-         bounce=mix(.041,1.,daylight)*(1.-field.a*roomShade.y*.15);
+         bounce=mix(roomShade.z,1.,daylight)*(1.-field.a*roomShade.y*.15);
        }
        ${rooms ? `
        // Undo the two normal offsets on a box. A traced wall already

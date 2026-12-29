@@ -12,7 +12,6 @@ export class RoomDaylightStop {
   readonly hint = "Watch the floor by the window and the ceiling above it.";
   private state: RoomDaylightState = "idle";
   private hour: RoomHour = "morning";
-  private until = 0;
   private original?: Blockout["state"];
   private prior: boolean | null = null;
   private reflect = false;
@@ -36,7 +35,7 @@ export class RoomDaylightStop {
     return this.hour === "morning" ? "Show 3:30 pm" : "Show 8:30 am";
   }
 
-  // One press per change. Held inputs cannot extend the wait or queue solves.
+  // One press per change. Held inputs cannot queue solves.
   toggle(): RoomDaylightState {
     if(this.state === "pending" || this.state === "fallback") return this.poll();
     const b = this.b, rooms = b.coatings.shade.rooms;
@@ -51,7 +50,6 @@ export class RoomDaylightStop {
     const s = this.original, sky = s.atmosphere;
     if(!sky || sky.space || !s.sun || !Number.isFinite(this.azimuth) ||
        !b.coatings.shade.contacts.sources.length) return this.fallback();
-    this.until = performance.now() + 2000;
     this.state = "pending";
     b.atmosphere.apply({...s, azimuth:this.azimuth,
       atmosphere:{...sky, minutes:roomHours[this.hour], clouds:Math.min(12,sky.clouds)}},
@@ -65,18 +63,18 @@ export class RoomDaylightStop {
     const b = this.b, rooms = b.coatings.shade.rooms;
     if(this.original && this.original !== b.state) return this.reset();
     if(this.state !== "pending" && this.state !== "ready") return this.state;
-    if(rooms.failed) return this.fallback();
-    if(this.state === "ready") return this.state;
-    if(performance.now() >= this.until) return this.fallback();
-    if(!rooms.preview(b)) return this.state;
+    // A slow device or a busy one can take many seconds, and a lost answer is asked for again. The room has plain light until then,
+    // and only what can't come at all is given up.
+    if(rooms.refused || (rooms.failed && !rooms.trying)) return this.fallback();
+    if(this.state === "ready" || !rooms.preview(b)) return this.state;
     const job = rooms.reflectionJob;
-    if(!job?.interior || !job.sun || !rooms.uniforms.fgRoomIndirect.value) return this.fallback();
-    return this.state = "ready";
+    if(job?.interior && job.sun && rooms.uniforms.fgRoomIndirect.value) this.state = "ready";
+    return this.state;
   }
 
   private fallback(): RoomDaylightState {
+    // The light stays asked for: with it switched off the room would stand black.
     const b = this.b;
-    b.coatings.shade.rooms.preview(b,false);
     if(this.state !== "idle") b.atmosphere.apply(b.state,b.water.sky,b.water.sunlight);
     return this.state = "fallback";
   }
