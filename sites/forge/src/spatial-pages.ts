@@ -79,7 +79,11 @@ export function partition(r:Recipe){
   // Broad height profiles are inexpensive at coarse spacing. Keep their real
   // silhouette on the horizon and interleave them by ID during refinement.
   let silhouettes=0;
+  // One coarse stroke says that the map is a tall one (landscapeBounds). On a page of its own it left a base from -8 to 24 m, where
+  // nothing that stands higher could be read.
+  const tall=r.edits.find(e=>e.profile?.pitchMm);
   const edits=r.edits.filter(e=>{
+    if(e===tall)return true;
     if(e.profile && e.radiusMm>=16000)return true;
     // Cap extra ridges so a dense sculpting history stays streamable.
     if(r.boundsMm[3]===320000 && e.profile && e.radiusMm>=8000 &&
