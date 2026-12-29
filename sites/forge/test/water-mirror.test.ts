@@ -76,6 +76,12 @@ it("reflects each off-axis eye about the drawing's own plane, even on a tilted t
     for(const point of [foot,top]){
       const expected=point.clone().setY(2*level-point.y).applyMatrix4(model.matrixWorld).project(eye);
       expect(point.clone().project(reflection).distanceTo(expected)).toBeLessThan(1e-10);
+      // The wider picture: this eye's own view, all four sides moved outward alike.
+      mirrorEye(eye,reflection,inverse,level,1.12);
+      const wider=point.clone().project(reflection);
+      expect(wider.x*1.12).toBeCloseTo(expected.x,10);
+      expect(wider.y*1.12).toBeCloseTo(expected.y,10);
+      mirrorEye(eye,reflection,inverse,level);
     }
   }
 });
@@ -113,6 +119,36 @@ it("packs immutable ground once, drops submerged tiles and refreshes after an ed
   expect(first[0].geometry.index!.getX(a.geometry.index!.count)).toBe(a.geometry.attributes.position.count);
   expect(ground.collect([a,b,low],center,0)[0]).toBe(first[0]);
   expect(ground.collect([a,tile(3),low],center,0)[0]).not.toBe(first[0]);
+  ground.dispose();
+});
+
+it("draws the whole hill behind the shore, its far part from the coarser cuts",()=>{
+  const ground=new MirrorGround(),center=new T.Vector3(0,0,0);
+  // 8 triangles in full, then 4 for the middle distance, then 2 far away.
+  const tile=(z:number,errors=[.01,.02])=>{
+    const n=8+4+2,pos=new Float32Array(9*n).map((_,i)=>i%3===2?z:i%3===1?1+i%5:i%4);
+    const g=new T.BufferGeometry();
+    g.setAttribute("position",new T.BufferAttribute(pos,3));
+    g.setAttribute("normal",new T.BufferAttribute(new Float32Array(9*n),3));
+    g.setIndex(Array.from({length:3*n},(_,i)=>i));
+    g.computeBoundingBox();
+    Object.assign(g.userData,{fullCount:24,horizon:36,errors});
+    return new T.Mesh(g);
+  };
+  const triangles=(...tiles:T.Mesh[])=>ground.collect(tiles,center,0).reduce((n,m)=>n+m.geometry.index!.count/3,0);
+  expect(triangles(tile(-20))).toBe(8);
+  expect(triangles(tile(-70))).toBe(2);
+  expect(triangles(tile(-500))).toBe(2);
+  // A rough hill keeps as much of its shape as the distance shows.
+  expect(triangles(tile(-70,[.05,.4]))).toBe(4);
+  expect(triangles(tile(-70,[.3,.9]))).toBe(8);
+  expect(triangles(tile(-20),tile(-70),tile(-90))).toBe(12);
+  // No swapping back and forth for one who stands on the edge of the near ring.
+  const edge=tile(-47);
+  expect(triangles(edge)).toBe(8);
+  center.z=5;expect(triangles(edge)).toBe(8);
+  center.z=12;expect(triangles(edge)).toBe(2);
+  center.z=5;expect(triangles(edge)).toBe(2);
   ground.dispose();
 });
 
@@ -161,9 +197,10 @@ it("draws both smaller eyes in one pass before the main visibility pass",()=>{
   plane.schedule(renderer,pool,camera,b,model,[tile]);
   const render=()=>scene.onBeforeRender(renderer,scene,pair,new T.BufferGeometry(),new T.MeshBasicMaterial(),new T.Group());
   render();render();
-  expect(seen).toEqual([[0,0,608,344]]);
+  expect(seen).toEqual([[0,0,688,384]]);
   expect(visits).toBe(2);
-  expect(plane.status).toMatchObject({eyes:2,frames:1,calls:7,width:608,height:344});
+  expect(plane.status).toMatchObject({eyes:2,frames:1,calls:7,width:688,height:384});
+  expect(u.bankPlaneWide.value).toBe(1.12);
   expect(renderer.getRenderTarget()).toBe(old);
   expect(renderer.xr.enabled&&renderer.shadowMap.enabled).toBe(true);
   expect(u.bankPlane.value).toBeTruthy();
@@ -468,6 +505,37 @@ it("picks up a newly glossy part without water, keeps its earlier hooks, and nev
   expect(probe.uniforms.roomCube.value).not.toBe(keep);
   expect(u.bankA.value).toBe(keep);
   probe.schedule(undefined,true);surround.dispose();
+});
+
+it("reflects from the first picture on: while trees wait for theirs, while ground arrives and during a stroke",()=>{
+  const {b,model,recipe,renderer}=setup();
+  const scene=new T.Scene();scene.add(model);
+  model.scale.setScalar(1);model.position.y=0;model.updateMatrixWorld();
+  const probe=new LocalReflection(),outside=new Surroundings(b,model,probe),u=probe.outside!;
+  const eye=new T.PerspectiveCamera(65,1,.1,120);
+  eye.position.set(-14,5.6,21);eye.lookAt(-14,3.9,13);eye.updateMatrixWorld();
+  Object.assign(renderer,{info:{autoReset:true,render:{calls:2}},getRenderTarget:()=>null,
+    getDrawingBufferSize:(v:T.Vector2)=>v.set(800,800)});
+  let taking=true;
+  Object.defineProperty(b.planting.cards,"taking",{get:()=>taking});
+  let blocked=false;
+  const draw=()=>{
+    outside.step(renderer,[],recipe,eye.position,1/72,blocked);
+    scene.onBeforeRender(renderer,scene,eye,new T.BufferGeometry(),new T.MeshBasicMaterial(),model);
+  };
+  // The renderer is only known from the second step on.
+  draw();draw();
+  expect(outside.plane!.frames).toBe(1);
+  expect(u.bankPlaneBlend.value.x).toBe(1);
+  for(let i=0;i<20;i++)draw();
+  expect(outside.plane!.frames).toBe(21);
+  expect(outside.status.faces).toBe(0);
+  taking=false;blocked=true;
+  for(let i=0;i<20;i++)draw();
+  expect(outside.plane!.frames).toBe(41);
+  expect(u.bankPlaneArea.value.w).toBeGreaterThan(0);
+  expect(outside.status.faces).toBe(0);
+  outside.dispose();
 });
 
 it("offers the rolling sea without a pond, at rest level only, and releases it on dry land",()=>{

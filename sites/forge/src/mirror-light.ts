@@ -15,7 +15,7 @@ export function surroundInputs(){
     bankA:{value:null as T.Texture|null},
     bankFromA:{value:new T.Vector4(0,0,0,0)},
     bankWallsA:{value:wallList()},bankWeather:{value:new T.Vector3()},
-    bankPlane:{value:null as T.Texture|null},bankPlaneBlend:{value:new T.Vector2()},bankPlaneArea:{value:new T.Vector4(0,0,0,0)},
+    bankPlane:{value:null as T.Texture|null},bankPlaneBlend:{value:new T.Vector2()},bankPlaneWide:{value:1},bankPlaneArea:{value:new T.Vector4(0,0,0,0)},
     bankSupports:{value:wallList()},bankPlaneVP:{value:[new T.Matrix4(),new T.Matrix4()]},
     bankPlaneEyes:{value:[new T.Vector3(),new T.Vector3()]},bankStereo:{value:false},
     bankStrength:{value:new T.Vector2()},bankEye:{value:new T.Vector3()},
@@ -95,6 +95,7 @@ uniform mat4 bankPlaneVP[2];
 uniform vec3 bankPlaneEyes[2];
 uniform bool bankStereo;
 uniform vec2 bankPlaneBlend;
+uniform float bankPlaneWide;
 float planeShare(vec3 p,float lift,float channel){
   if(bankPlaneArea.w<=0.||bankPlaneBlend.y>1.5)return 0.;
   float river=bankPlaneBlend.y;
@@ -107,8 +108,8 @@ vec4 planeRead(vec3 p,vec3 ray,float travel,float free,float wind,float current,
   int eyeIndex=bankStereo && distance(cameraPosition,bankPlaneEyes[1])<distance(cameraPosition,bankPlaneEyes[0])?1:0;
   mat4 vp=bankPlaneVP[eyeIndex];
   vec4 q=vp*vec4(p+ray*travel,1.);
-  // Never fold a downward ray into the bank. Treat a missed ray, a
-  // sample behind this eye and the border of the atlas as open sky.
+  // Never fold a downward ray into the bank. Treat a missed ray and a
+  // sample behind this eye as open sky.
   if(q.w<=.0001 || ray.y<=0.)return vec4(0.);
   vec2 uv=.5+.5*q.xy/q.w;
   vec2 size=vec2(textureSize(bankPlane,0));
@@ -117,7 +118,7 @@ vec4 planeRead(vec3 p,vec3 ray,float travel,float free,float wind,float current,
   float horizon=smoothstep(0.,.044,ray.y)*mix(1.,smoothstep(0.,.06,above),free);
   // Soften the tops, leaving the join at an object's foot alone.
   float height=free*smoothstep(.08,2.7,max(0.,above));
-  float scale=clamp(size.y/450.,.54,2.);
+  float scale=clamp(size.y/(450.*bankPlaneWide),.54,2.);
   float blur=free*(.16+rough*.58+wind*.46+current*.27)+height*.72;
   float span=(free*(.42+wind*1.5+current*.95)+height*3.8)*scale;
   // A thin rail must stay one line. Keep the taps no more than a
@@ -140,8 +141,13 @@ vec4 planeRead(vec3 p,vec3 ray,float travel,float free,float wind,float current,
   span=min(span,2.*max(1.,exp2(lod-1.)));
   vec2 up=vp[1].xy-vp[1].w*(q.xy/q.w);
   vec2 dy=up/max(.001,length(up))*span/size;
-  vec2 inside=min(uv,1.-uv)-abs(dy)-.5*exp2(ceil(lod))/size;
-  float edge=horizon*smoothstep(0.,.039,min(inside.x,inside.y));
+  // The picture is wider than the eye's view. The few rays that a steep
+  // wave bends past even that read its rim. Only another camera's view,
+  // far outside of this picture, has the sky.
+  vec2 room=.5-abs(dy)-.5*exp2(ceil(lod))/size;
+  vec2 past=abs(uv-.5)-room;
+  uv=.5+clamp(uv-.5,-room,room);
+  float edge=horizon*(1.-smoothstep(.03,.15,max(past.x,past.y)));
   if(edge<=0.)return vec4(0.);
   if(bankStereo){
     // Keep the whole filter footprint in this eye, even at coarse levels.

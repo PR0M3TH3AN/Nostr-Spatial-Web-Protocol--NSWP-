@@ -191,8 +191,8 @@ export class Surroundings {
     if(mirrorPlane)this.plane=new PlaneMirror(u);
     // All receivers keep the same uniform objects, even when they compile
     // before a picture is available or switch material variants later.
-    const {bankPlane,bankPlaneArea,bankPlaneVP,bankPlaneEyes,bankPlaneBlend,bankStereo,bankSupports,bankWeather}=u;
-    b.water.reflectSky({bankPlane,bankPlaneArea,bankPlaneVP,bankPlaneEyes,bankPlaneBlend,bankStereo,
+    const {bankPlane,bankPlaneArea,bankPlaneVP,bankPlaneEyes,bankPlaneBlend,bankPlaneWide,bankStereo,bankSupports,bankWeather}=u;
+    b.water.reflectSky({bankPlane,bankPlaneArea,bankPlaneVP,bankPlaneEyes,bankPlaneBlend,bankPlaneWide,bankStereo,
       bankSupports,bankWeather,...b.atmosphere.rain.mirror,rainBank:this.waterRoom});
     Object.assign(room.uniforms,b.atmosphere.rain.mirror);
     u.bankSky.value=b.water.sky;
@@ -352,6 +352,22 @@ export class Surroundings {
     this.scratch=previous?.target;
     this.request=undefined;this.published++;
   }
+  // The water shows what stands there now, in every picture: while the trees
+  // still get theirs, while ground streams in on a walk and during a stroke.
+  private reflect(renderer:T.WebGLRenderer,ground:Iterable<T.Mesh>,eye:T.Vector3,dt:number){
+    const {b,model,plane,revision}=this;
+    if(!this.enabled||!revision||!plane?.enabled||!b.water.visible||b.water.submerged||this.waterRoom.value||!this.pools.length)return;
+    this.camera??=new BankCamera();
+    plane.schedule(renderer,visible=>{
+      const pool=plane.select(this.pools,eye,dt,visible);
+      if(pool&&pool.surface!.id!==-1&&this.supportsFor!==pool){
+        const a=pool.surface!;
+        this.u.bankSupports.value=bankWalls(revision,{x:a.x,y:pool.y,z:a.z,radius:a.radius});
+        this.supportsFor=pool;
+      }
+      return pool;
+    },this.camera,b,model,ground);
+  }
   step(renderer:T.WebGLRenderer,ground:Iterable<T.Mesh>,recipe:Recipe,eye:T.Vector3,dt:number,blocked:boolean){
     const {b,model,room}=this;
     this.plane?.clear();
@@ -363,38 +379,31 @@ export class Surroundings {
       this.pendingRecipe=recipe;this.quiet=0;this.request=undefined;
     }
     // Forge sets its renderer and camera on the first actual scene draw.
-    if(!this.frame++||blocked||b.settling||!model.visible){
+    if(!this.frame++||!model.visible){
       this.quiet=0;this.request=undefined;return;
     }
     const weather=b.atmosphere.rain.uniforms.rainPatch.value;
     this.u.bankWeather.value.set(weather.z,Math.max(0,weather.w-1),b.wind.vector.value.z);
+    if(blocked||b.settling){
+      this.quiet=0;this.request=undefined;
+      return this.reflect(renderer,ground,eye,dt);
+    }
     const side=this.trialSide??(renderer.xr.isPresenting?256:512);
     if(side!==this.side){this.resetPictures();this.side=side;}
     this.quiet+=Math.min(.05,dt);
-    if(this.quiet<.16)return;
+    // The waters of a world that has just opened are known at once.
+    if(this.quiet<.16&&this.revision)return this.reflect(renderer,ground,eye,dt);
     this.choose(recipe,eye,b);
     this.bind(dt,b);
     this.u.bankFade.value=this.u.bankStrength.value.x;
     this.u.bankOpen.value=this.enabled&&this.u.bankFade.value>0;
     this.groundPicture(b,eye,room);
     this.waterRoom.value=this.film?.rainHalf.value.y?this.film.rainBank.value:null;
-    if(!this.enabled||b.planting.cards.taking||b.planting.generated.taking)return;
-    const plane=this.plane;
-    if(plane?.enabled&&b.water.visible&&!b.water.submerged&&!this.waterRoom.value&&this.pools.length){
-      this.camera??=new BankCamera();
-      // Only snapshot the iterator when the material cube also needs a face.
-      if(!this.failed&&(this.request||this.busy))ground=Array.from(ground);
-      plane.schedule(renderer,visible=>{
-        const pool=plane.select(this.pools,eye,dt,visible);
-        if(pool&&pool.surface!.id!==-1&&this.supportsFor!==pool){
-          const a=pool.surface!;
-          this.u.bankSupports.value=bankWalls(recipe,{x:a.x,y:pool.y,z:a.z,radius:a.radius});
-          this.supportsFor=pool;
-        }
-        return pool;
-      },this.camera,b,model,ground);
-    }
-    if(this.failed)return;
+    // Only snapshot the iterator when the material cube also needs a face.
+    if(!this.failed&&(this.request||this.busy))ground=Array.from(ground);
+    this.reflect(renderer,ground,eye,dt);
+    // A stored photograph is taken once, so it waits for every tree's picture.
+    if(!this.enabled||this.failed||this.quiet<.16||b.planting.cards.taking||b.planting.generated.taking)return;
     if(!this.request){
       this.request=this.wanted.find(w=>!this.saved(w));
       if(!this.request)return;

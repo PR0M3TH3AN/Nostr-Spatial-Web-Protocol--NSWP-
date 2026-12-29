@@ -9,12 +9,13 @@ type Inputs=ReturnType<typeof surroundInputs>;
 // Reflect in drawing space, where even a tilted model has level water.
 // Keep the eye's asymmetric frustum. The bank shader is two sided so the
 // reversal of handedness does not require reversing the winding.
-export function mirrorEye(eye:T.Camera,out:T.Camera,inverse:T.Matrix4,level:number){
+// `wide` opens both sides of each eye's own frustum by the same share.
+export function mirrorEye(eye:T.Camera,out:T.Camera,inverse:T.Matrix4,level:number,wide=1){
   out.matrixAutoUpdate=out.matrixWorldAutoUpdate=false;
   out.matrixWorld.makeScale(1,-1,1).setPosition(0,2*level,0).multiply(inverse).multiply(eye.matrixWorld);
   out.matrixWorldInverse.copy(out.matrixWorld).invert();
-  out.projectionMatrix.copy(eye.projectionMatrix);
-  out.projectionMatrixInverse.copy(eye.projectionMatrixInverse);
+  out.projectionMatrix.makeScale(1/wide,1/wide,1).multiply(eye.projectionMatrix);
+  out.projectionMatrixInverse.copy(out.projectionMatrix).invert();
 }
 
 export class PlaneMirror {
@@ -43,6 +44,10 @@ export class PlaneMirror {
   // Trial only. Leave the production path alone outside a timed comparison.
   measure?: "reference"|"culled"|"smaller";
 
+  // Waves bend the last rays at the rim past what the eye itself sees.
+  // The picture grows with it, so every texel stays as fine as before.
+  wide=1.12;
+  private arriving=true;
   private fade=0;
   private switching=false;
   enabled=true;
@@ -74,6 +79,11 @@ export class PlaneMirror {
       const edge=Math.max(0,Math.hypot(bank.x-eye.x,bank.z-eye.z)-bank.radius);
       const distance=Math.hypot(edge,eye.y-bank.y);
       if(distance<nearest&&(!visible||visible(bank))){nearest=distance;next=bank;}
+    }
+    // The water in the first picture of a world has its reflection in that picture.
+    if(this.arriving){
+      this.arriving=false;
+      if(next){this.active=next;this.fade=1;}
     }
     const step=Math.min(.05,dt);
     if(this.active&&this.active.surface!.id!==next?.surface!.id){
@@ -144,7 +154,7 @@ export class PlaneMirror {
         const xr=r.xr.isPresenting;
         const smaller=xr&&(!this.measure||this.measure==="smaller");
         // Align the atlas seam through all three filtered levels.
-        const dimension=(pixels:number)=>smaller?Math.max(8,8*Math.round(.38*pixels/8)):Math.max(1,Math.floor(pixels/2));
+        const dimension=(pixels:number)=>smaller?Math.max(8,8*Math.round(.38*this.wide*pixels/8)):Math.max(1,Math.floor(this.wide*pixels/2));
         const w=dimension(viewport?.z||this.size.x/this.count);
         const h=dimension(viewport?.w||this.size.y);
         const level=bank.y-.09;
@@ -153,7 +163,7 @@ export class PlaneMirror {
           this.target.width===w*this.count&&this.target.height===h&&u.bankStereo.value===(this.count>1);
         for(let i=0;i<this.count;i++){
           const cam=this.eyes[i],vp=this.vp[i];
-          mirrorEye(eyes[i],cam,u.bankInverse.value,level);
+          mirrorEye(eyes[i],cam,u.bankInverse.value,level,this.wide);
           vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
           if(reuse){
             const prior=u.bankPlaneVP.value[i].elements;
@@ -169,6 +179,7 @@ export class PlaneMirror {
         }
         this.observe?.(true);drawing=true;
         this.target.setSize(w*this.count,h);
+        u.bankPlaneWide.value=this.wide;
         for(let i=0;i<this.count;i++){
           u.bankPlaneVP.value[i].copy(this.vp[i]);
           u.bankPlaneEyes.value[i].setFromMatrixPosition(eyes[i].matrixWorld);

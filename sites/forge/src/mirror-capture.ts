@@ -214,7 +214,7 @@ export class BankCamera {
     }
     this.scene.children.push(copy);
   }
-  private collect(b:Blockout,model:T.Group,ground:Iterable<T.Mesh>){
+  private collect(b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,range:number){
     const u=this.light,s=b.roomSun,f=b.roomFill;
     u.toward.value.subVectors(s.position,s.target.position).normalize();
     u.day.value.copy(s.color).multiplyScalar(Math.min(.98,s.intensity/Math.PI));
@@ -224,7 +224,7 @@ export class BankCamera {
     u.grass.value.fromArray(palette.grass).multiplyScalar(.001);
     for(const m of ground){
       const box=m.geometry.boundingBox;
-      if(box&&box.distanceToPoint(this.camera.position)>48)continue;
+      if(box&&box.distanceToPoint(this.camera.position)>range)continue;
       this.include(m,"land",model);
     }
     for(const m of b.captureObjects())this.include(m,"solid",model);
@@ -236,12 +236,12 @@ export class BankCamera {
       this.include(m,surface.bankCard?"card":surface.map?"leaf":"solid",model);
     }
   }
-  private draw(r:T.WebGLRenderer,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,draw:()=>void){
+  private draw(r:T.WebGLRenderer,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,draw:()=>void,range=Infinity){
     const old=r.getRenderTarget(),face=r.getActiveCubeFace(),level=r.getActiveMipmapLevel();
     const xr=r.xr.enabled,shadows=r.shadowMap.enabled,alpha=r.getClearAlpha();
     r.getClearColor(this.clear);
     try{
-      this.collect(b,model,ground);
+      this.collect(b,model,ground,range);
       r.xr.enabled=r.shadowMap.enabled=false;
       r.setClearColor(0,0);
       draw();
@@ -262,7 +262,7 @@ export class BankCamera {
       r.setRenderTarget(target,index);
       if(!r.autoClear||!r.autoClearColor||!r.autoClearDepth)r.clear();
       r.render(this.scene,this.camera.children[index] as T.Camera);
-    });
+    },48);
   }
   // Render both eyes into one atlas with paired instances. Every
   // object gets both asymmetric projections on this very frame.

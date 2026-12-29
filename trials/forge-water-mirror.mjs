@@ -629,7 +629,21 @@ function install(){
     }
     return {ms,opened,texels:before.length/4,removed:!b.state.plants.some(p=>p.x===-11300),newPhotos:mirror.published-n};
   };
-  const cameraState=()=>plane&&{...plane.status,area:mirror.u.bankPlaneArea.value.toArray()};
+  // How far, in pixels of the eye, the picture on the water is from where this eye sees it now. A point of the
+  // water's own surface falls on the same place in both, so a picture made for an earlier head shows here.
+  const late=()=>{
+    if(!plane||!mirror.u.bankPlaneArea.value.w)return null;
+    const cameras=f.inXR?r.xr.getCamera().cameras:[f.camera],[x,y,z]=mirror.u.bankPlaneArea.value.toArray(),wide=plane.wide??1;
+    let worst=0;
+    for(const [i,cam] of cameras.entries())for(let a=-6;a<=6;a+=1.5)for(let b=-6;b<=6;b+=1.5){
+      const p=f.localEye.clone().set(x+a,y,z+b),seen=f.group.localToWorld(p.clone()).project(cam);
+      if(Math.abs(seen.x)>1||Math.abs(seen.y)>1||seen.z>1)continue;
+      const q=p.applyMatrix4(mirror.u.bankPlaneVP.value[i]);
+      worst=Math.max(worst,Math.hypot((q.x*wide-seen.x)*(cam.viewport?.z??innerWidth),(q.y*wide-seen.y)*(cam.viewport?.w??innerHeight))/2);
+    }
+    return worst;
+  };
+  const cameraState=()=>plane&&{...plane.status,late:late(),area:mirror.u.bankPlaneArea.value.toArray()};
   const waitCamera=async river=>{
     const t=performance.now();
     while(plane){
@@ -702,6 +716,30 @@ function install(){
       sibling.style.setProperty("visibility","hidden","important");
     layer=layer.parentElement;
   }
+}
+
+// On calm water the bank's image goes on to the picture's own edge: beside it the picture changes with the mirror
+// as much as a little further in. One value for each side of each eye.
+async function rims({png,other,eyes}){
+  const read=async data=>{
+    const image=await createImageBitmap(new Blob([Uint8Array.from(atob(data),v=>v.charCodeAt(0))],{type:"image/png"}));
+    const {width,height}=image,ctx=new OffscreenCanvas(width,height).getContext("2d");
+    ctx.drawImage(image,0,0);image.close();
+    return {width,height,data:ctx.getImageData(0,0,width,height).data};
+  };
+  const on=await read(png),off=await read(other),{width,height}=on,w=width/eyes;
+  const gain=(from,to)=>{
+    let sum=0,n=0;
+    for(let y=Math.round(height*.54);y<height*.66;y++)for(let x=Math.round(from);x<to;x++){
+      const i=4*(y*width+x);
+      sum+=Math.abs(on.data[i]-off.data[i])+Math.abs(on.data[i+1]-off.data[i+1])+Math.abs(on.data[i+2]-off.data[i+2]);n++;
+    }
+    return sum/n;
+  };
+  return Array.from({length:eyes},(_,e)=>[[0,.012,.05,.08],[.988,1,.92,.95]].map(([a,b,c,d])=>{
+    const inner=gain((e+c)*w,(e+d)*w);
+    return {inner,share:gain((e+a)*w,(e+b)*w)/inner};
+  }));
 }
 
 // Project the front of the post through each actual eye. Search the two
@@ -918,7 +956,10 @@ try{
       results.walk={frames,metres,end};
       check("walk along bank",Math.abs(metres-3)<.001&&frames>=count);
     }
-    if(cameras.length)check(prefix+" fresh camera",new Set(cameras.map(c=>c?.frames)).size===count);
+    // Two pictures may share one reflection where the head stood still between them. A reflection made for another
+    // place of the head may not be shown at all: in a headset it swims.
+    if(cameras.length)check(prefix+" belongs to this view",cameras.every(c=>c.late!==null&&c.late<.25));
+    if(walk)results.walk.late=Math.max(...cameras.map(c=>c.late));
     results.motion.push({mode,kind,at,files,eyes,cameras,tracked:walk?"camera":kind==="river"?"bridge":"tree"});
     check(prefix+" span",at.at(-1)>=1950&&at.at(-1)<=2250);
     // A puddle can show just sky. Keep the profile for inspection and
@@ -1148,8 +1189,13 @@ try{
         return {eye:f.localEye.toArray(),solar:w.sunlight.toArray(),waveMm:Math.round(u.swells.value[0].z*1000/.42),
           surface:fx,still:u.still.value,linked:u.bankPlane===f.surroundings.u.bankPlane};
       },{light,state});
-      await png(name);
+      const shot=await png(name);
       const camera=await cameraFor(name,"sea");
+      if(state==="calm"&&light==="noon"){
+        results.rims=await ev(rims,{png:shot,other:await skyReference(name+"-sky"),eyes:xr?2:1});
+        console.log("Beside the picture's edge",JSON.stringify(results.rims));
+        check(name+" reaches the edge",results.rims.flat().every(({inner,share})=>inner>20&&share>.75));
+      }
       results.sea.push({name,...info,camera,ms:Date.now()-start});
       check(name+" still level",info.linked&&Math.abs(camera.area[1]-info.still)<.001&&info.still===4);
       check(name+" waves",info.waveMm===({calm:15,usual:350,storm:600})[state]);
