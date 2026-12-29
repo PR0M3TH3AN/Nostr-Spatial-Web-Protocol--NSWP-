@@ -172,13 +172,14 @@ const surface = `
 
 /**
  * Light that is laid over a room's walls afterwards (light-pool.ts) lies exactly on them, where the lid is too, and under tiles. This
- * puts it a centimetre nearer in depth alone: it then falls on both, and stays where it was in the picture.
+ * puts it a centimetre nearer in depth alone, and by the same share of the distance as the tiles: it then falls on both, and stays where
+ * it was in the picture. Without the share the tiles caught up with it three metres away, and it flickered on them.
  */
 export function overDamage(m: T.ShaderMaterial) {
   const end = "gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);";
   if (!m.vertexShader.includes(end) || m.userData.overDamage) return;
   m.userData.overDamage = true;
-  m.vertexShader = m.vertexShader.replace(end, end + "vec4 over=projectionMatrix*modelViewMatrix*vec4(position+normal*.01,1.);if(over.w>.05)gl_Position.z=over.z/over.w*gl_Position.w;");
+  m.vertexShader = m.vertexShader.replace(end, end + "vec4 over=projectionMatrix*vec4((modelViewMatrix*vec4(position+normal*.01,1.)).xyz*.9993,1.);if(over.w>.05)gl_Position.z=over.z/over.w*gl_Position.w;");
   m.needsUpdate = true;
 }
 
@@ -186,7 +187,12 @@ export function overDamage(m: T.ShaderMaterial) {
  * Puts a vertex a hair nearer to the eye in depth alone, a share of its distance: a quarter of a millimetre at half a metre for .0005. An
  * offset of the polygon by itself can come to nothing for somebody who looks at a wall exactly straight on, and the wall then won over the lid.
  */
-const nearer = (view: string, share: number) => `{vec4 hair=projectionMatrix*vec4((${view}).xyz*${(1 - share).toFixed(5)},1.);if(hair.w>.01)gl_Position.z=hair.z/hair.w*gl_Position.w;}`;
+const nearer = (view: string, share: number, more = "") => `{vec4 hair=projectionMatrix*vec4((${view}).xyz*(${(1 - share).toFixed(5)}${more}),1.);if(hair.w>.01)gl_Position.z=hair.z/hair.w*gl_Position.w;}`;
+/**
+ * Three metres away all of a broken place lies flat in one plane, also a torn edge and the bricks it reaches over. So what lies deeper
+ * comes a little less near, and the edge stays in front: .2 mm at three metres. All of it stays nearer than the wall, and under the dust.
+ */
+const inOrder = "-clamp(dmgLift,-.04,0.)*.01";
 const lidMaterial = () => {
   const m = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer("mvPosition", .0005)); };
@@ -302,7 +308,7 @@ export class RoomDamage {
       const from = "roomP=position;\n       contactP=position+normal*.32;";
       if (!shader.vertexShader.includes(from)) throw Error("The shade's place on a surface has changed.");
       shader.vertexShader = vertexPars.replace("PLACES", String(this.places.length)) + shader.vertexShader
-        .replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer("mvPosition", .0007))
+        .replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer("mvPosition", .0007, inOrder))
         .replace(from, `roomP=position+dmgWall*max(0.,dmgLift);contactP=roomP+dmgWall*.32;${roomShares && carries(shader, "rooms") ? "fgSharePlane(position,dmgWall);" : ""}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           vDmgAmount=dmgDepth.x*(1.-smoothstep(dmgDepth.y,dmgDepth.z,distance((modelMatrix*vec4(position,1.)).xyz,cameraPosition)));

@@ -11,15 +11,19 @@ async function guardRecipe() {
   try { return JSON.parse(JSON.stringify(await previewLevel("bunker"))); } finally { [roomFittings.open, faceCuts.open] = was; }
 }
 
-export async function guardScene() {
+export async function guardScene() { return placeScene(await guardRecipe()); }
+
+/** Any room of the tour. `dress`: what the page puts in it that isn't saved with it. */
+export async function placeScene(recipe: unknown, dress?: import("./src/studio-instances.js").PlacedModels["previewDressing"]) {
   const page = globalThis as Record<string, unknown>, blank = { style: {}, addEventListener() {}, getContext: () => null };
   page.__questTour = true;
   if (!(page.location as { search?: string } | undefined)?.search) page.location = { pathname: "/", search: "?tour=guard", href: "https://forge.invalid/?tour=guard" };
   page.document ??= { baseURI: "file:///", createElement: () => blank, createElementNS: () => blank };
   const { Blockout, groundMaterial } = await import("./src/blockout.js"), { PlacedModels } = await import("./src/studio-instances.js"), { checked } = await import("./src/library.js");
-  const studio = checked(await guardRecipe()).studio!, scene = new T.Scene(), model = new T.Group();
+  const studio = checked(recipe).studio!, scene = new T.Scene(), model = new T.Group();
   scene.add(model);
   const b = new Blockout(scene, model, groundMaterial() as ConstructorParameters<typeof Blockout>[2]), models = new PlacedModels(model);
+  if (dress) models.previewDressing = dress;
   b.apply(studio);
   models.apply(studio.models as never, (_x: number, _z: number, from: number) => from - .08, studio.effects as never);
   return { studio, scene, model, b, models };

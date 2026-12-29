@@ -65,6 +65,7 @@ import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, t
 import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
 import { architecture, MAX_PARTS, type Part } from "./voxel/architecture.js";
+import { shownParts } from "./voxel/backed-trim.js";
 import { Handles, pull } from "./handles.js";
 import type { TransformTool } from "./transform-handles.js";
 import {sampleMaps,applyNormal} from "./packed-maps.js";
@@ -1411,6 +1412,7 @@ export class Blockout {
     if(!staged){this.sketches.reset();this.sketches.rows=rows;}
     const ports = sockets(s.blocks, s.joints);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
+    const made:(Part[]|undefined)[]=[], pieces=(j:number)=>made[j]??=architecture(s.blocks[j],ports[j]);
     let i = 0;
     for(const [index,b] of s.blocks.entries()){
       const bounds = new THREE.Box3(), plan = this.transform(b.frame);
@@ -1426,7 +1428,7 @@ export class Blockout {
       }
       let hasTrim=false;
       const dressed=rows&&b.skins?new RoomSkins(outer,rows):undefined;
-      for (const piece of architecture(b, ports[index])) {
+      for (const piece of shownParts(s.blocks, index, pieces, MAX_PARTS)) {
         const box = boxOf(piece);
         const sculpted = b.cuts?.some(c=>c.on==="ceiling");
         const ceiling = roofPart(b,piece);
