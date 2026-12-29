@@ -44,6 +44,7 @@ export class ChrLevel {
   private settling?:ChrAnchor;
   private ring?:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;
   private subject?:Subject;
+  private axes="";
   private grips?:readonly [ChrAnchor,number];
   private pressed?:ChrAnchor;
   private last?:ChrAnchor;
@@ -141,6 +142,8 @@ export class ChrLevel {
     }
     return this.list.length?"Choose a picture to place. Press a character to change it, or drag it.":"Choose a picture, then press the ground.";
   }
+  /** For the wrist: another number, other pictures on the shelf. */
+  get pictures(){return this.active?this.view?.revision??0:0;}
   /** What is chosen, for the one Delete of the Forge. */
   get chosen(){
     const a=this.active?this.current:undefined;
@@ -258,8 +261,13 @@ export class ChrLevel {
     const y=this.floor(a)??this.floor({...a,y:Math.round(this.f.blockout.terrain!(a.x,a.z))});
     return y===null?a:{...a,y:chrMm(y)};
   }
-  /** The arrows, the ring and the cube that every chosen thing has. */
+  /** The arrows, the ring and the cube that every chosen thing has. Move, Scale and Rotate come and go with them. */
   handles(blocked:boolean){
+    this.grip(blocked);
+    const axes=this.f.handles.source?.axes??"";
+    if(axes!==this.axes){this.axes=axes;this.refresh();}
+  }
+  private grip(blocked:boolean){
     const f=this.f,camera=f.editorCamera,a=this.current;
     if(!camera)return;
     if(blocked||!this.active||!a||this.dragging||this.settling){f.handles.show(undefined,camera,f.inXR);return;}

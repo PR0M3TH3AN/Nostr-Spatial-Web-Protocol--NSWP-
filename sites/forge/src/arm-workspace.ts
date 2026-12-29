@@ -80,6 +80,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       b.alignment.mode,
       deleting,
       page==="plants"?b.plantPictureRevision:0,
+      f.cast?.pictures,
     ]),
     draw(g, section, hot, offset, track) {
       const fixed: WorldButton[] = [],

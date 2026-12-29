@@ -299,6 +299,10 @@ it("keeps every picture and every choice within the wrist's visible area",()=>{
       ...actions.filter(a=>!a.hidden?.()).map(a=>({...a,label:typeof a.label==="function"?a.label():a.label,on:a.on?.()}))];
     return sheet.draw(context,{items} as unknown as UiSectionView,"",0,()=>({left:0,wide:1}));
   };
+  // The wrist is painted again when the pictures have come, which is after its first showing.
+  const view=(cast as unknown as {view:object}).view={revision:0,thumbnail:()=>null,browse(){},leaveShelf(){}},key=()=>armWorkspace(f,false).key;
+  const blank=key();view.revision++;expect(key()).not.toBe(blank);
+  delete (cast as unknown as {view?:object}).view;
   const {fixed,rows,viewport}=draw();
   expect(fixed.some(b=>b.id==="act:arm-characters")).toBe(true);
   for(const box of fixed)expect(box.y+box.h).toBeLessThan(sheet.height);

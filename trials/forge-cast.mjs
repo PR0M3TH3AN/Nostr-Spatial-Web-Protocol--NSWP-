@@ -236,7 +236,9 @@ try{
   await arm(false);await point(...await body(0));await press(true);await press(false);await arm(true);
   if(phone)await hit(panel.getByRole("button",{name:/^(Done|Close)/}).first());
   const home=[placed.x/1000,placed.z/1000];
-  await drag([home[0],home[1]+3],[home[0],home[1]+5]);
+  // On its far left, where no arrow lies over it.
+  const along=m=>[home[0]-m*Math.SQRT1_2,home[1]-m*Math.SQRT1_2];
+  await drag(along(3),along(5));
   await count(1);
   assert((await state()).characters[0].ring>4100,"the ring is wider");
   await shot("wider");

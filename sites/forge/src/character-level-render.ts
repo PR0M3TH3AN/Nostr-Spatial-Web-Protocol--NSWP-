@@ -116,8 +116,11 @@ export class ChrLevelRender {
   private clock=0;
   private cursor=0;
   private stale=true;
+  /** Goes up when the shelf has new pictures. The wrist is drawn again then, not for every step they take. */
+  revision=0;
   private queue:ChrPerson[]=[];
   private pending=0;
+  private drawn=false;
   constructor(private f:Forge,private refresh:()=>void,private warn:(message:string)=>void){this.session=f.gameSession;}
   private sync(){
     if(this.session!==this.f.gameSession){
@@ -195,8 +198,9 @@ export class ChrLevelRender {
       }finally{standing.dispose();}
       this.deck?.dispose();this.deck=undefined;
       this.slots=ready.map(who=>chrPeople.indexOf(who)).filter(i=>i<6);
-      this.moving=[];
+      this.moving=[];this.drawn=false;
       this.pictureCount=this.drafts.size;
+      this.revision++;
       this.refresh();
       return;
     }
@@ -210,11 +214,13 @@ export class ChrLevelRender {
       }
       this.refresh();
     }
+    const first=!this.drawn;
     this.deck.next();
     for(let j=0;j<this.slots.length;j++){
       const pic=this.deck.picture(j);
-      if(pic)this.moving[this.slots[j]].getContext("2d")!.drawImage(pic,0,0);
+      if(pic){this.moving[this.slots[j]].getContext("2d")!.drawImage(pic,0,0);this.drawn=true;}
     }
+    if(first&&this.drawn){this.revision++;this.refresh();}
   }
   private rebuild(){
     const r=this.f.recipe(), list=r.studio?.cast??[];
