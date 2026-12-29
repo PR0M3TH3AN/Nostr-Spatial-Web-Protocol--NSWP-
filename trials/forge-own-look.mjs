@@ -69,7 +69,7 @@ async function open(name, { dist = DIST, refused = false } = {}) {
 }
 try {
   if (!parts.length || parts.includes("see")) {
-    const d = await open("/seen.json"), kept = await d.ev(() => JSON.stringify(window.__forge.it().recipe()));
+    const d = await open("/seen.json"), kept = recipeText(await d.ev(() => window.__forge.it().recipe()));
     check("the world is kept as it was sent", kept === worlds["/seen.json"], kept === worlds["/seen.json"] ? undefined : kept.length);
     await d.above(-4, 6, 40); await d.pic("1-from-above");
     await d.stand(-3, 16, 0, -14); await d.pic("2-on-foot"); await d.stand(-4, 9.5, 20, -30); await d.pic("3-brick-close"); await d.stand(-15, -1, 0, -4); await d.pic("4-bent-wall"); await d.stand(18, 14, 0, 0); await d.pic("5-room"); await d.stand(18, 5.5, 60, 0); await d.pic("6-inside");
