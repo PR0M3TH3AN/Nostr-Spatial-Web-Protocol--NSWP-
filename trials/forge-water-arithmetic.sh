@@ -90,6 +90,7 @@ node --import tsx --input-type=module >"$tmp/glsl" <<'JS'
 globalThis.__waterMirror=true;
 const {waterMirrorPars,waterMirrorLight,seaScenery}=await import(process.env.MIRROR_TEST_SOURCE??"./sites/forge/src/mirror-light.ts");
 const shader=`#version 300 es
+#define FG_MIRROR
 precision highp float;
 uniform vec3 cameraPosition;
 uniform int testCase;
@@ -159,6 +160,7 @@ import {writeFileSync} from "node:fs";
 globalThis.__waterMirror=true;
 const {seaVertex,seaFragment}=await import("./sites/forge/src/sea-shader.ts");
 const common=`#version 300 es
+#define FG_MIRROR
 precision highp float;
 precision highp int;
 #define texture2D texture
