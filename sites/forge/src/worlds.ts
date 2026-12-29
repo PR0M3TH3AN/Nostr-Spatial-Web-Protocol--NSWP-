@@ -2908,7 +2908,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!sending) void sendNext(who!);
   }
   // Old drawings leave the small store while nothing else is going on.
-  const quiet = () => f.ready && !busy && !sending && !f.hydrating && !f.busyDrawing && !f.placing && !f.inXR && !f.playing && !document.hidden &&
+  const quiet = () => f.ready && !busy && !sending && !f.hydrating && !f.busyDrawing && !f.placing && !f.inXR && !f.playing && typeof document !== "undefined" && !document.hidden &&
     !isTestMap(f.performanceSample?.test) && !f.pen.speaking;
   const move = () => setTimeout(() => void (quiet() ? moveOld(quiet) : Promise.resolve(false)).then((done) => { if (!done) move(); }), 5000);
   move();
