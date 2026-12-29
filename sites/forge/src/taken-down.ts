@@ -1,4 +1,5 @@
 import { cleanName, DEFAULT_RELAYS, queryRelays, verifyEvent, type NostrEvent } from "@nswp/core";
+import { isTestMap, type TestMap } from "./test-maps.js";
 import { askOwn } from "../../../packages/sdk/src/relay-book.js";
 
 // A published world is a public post. Its maker takes it down with a deletion (NIP-09), and some relays keep the post all the
@@ -78,10 +79,12 @@ export async function makerName(author: string): Promise<string> {
 }
 /** What is kept beside somebody's strokes on a shared world, so that they find it again without any relay. */
 /** `home`: in whose place on this device the strokes are, where it isn't the one of who is signed in. */
-export interface From { root: string; name: string; post: NostrEvent; home?: string }
+/** `map`: one of the Forge's own landscapes, which has no post. */
+export interface From { root: string; name: string; post?: NostrEvent; map?: TestMap; home?: string }
 export function readFrom(root: string, text: string | null): From | undefined {
   try {
-    const { name, post } = JSON.parse(text ?? "null") as From;
+    const { name, post, map } = JSON.parse(text ?? "null") as From;
+    if (typeof name === "string" && !post && isTestMap(map)) return { root, name: name.slice(0, 80), map };
     if (typeof name === "string" && post?.tags.some((t) => t[0] === "x" && t[1] === root) && verifyEvent(post)) return { root, name: name.slice(0, 80), post };
   } catch {
     /* Damaged. */

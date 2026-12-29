@@ -257,7 +257,9 @@ export class Blockout {
   get roomFixtures():Studio["lights"] { return this.renderLamps; }
   get roomPoints():readonly {position:THREE.Vector3; visible:boolean}[] { return this.bulbs; }
   get roomFill(){ return this.fill; }
+  /** Whether the walls hide what is behind them. A finish of the visitor's own can have a picture with holes. */
   get solidRoomWalls(){
+    if(this.coatings.maps.cut)return false;
     const m=this.boxes, surface=m.material;
     const edge=this.near.mesh, finish=edge.material;
     if(edge.count && (!(finish instanceof THREE.MeshLambertMaterial) || !edge.visible || !edge.layers.isEnabled(0) || !finish.visible || !finish.depthWrite || finish.wireframe || finish.transparent))return false;

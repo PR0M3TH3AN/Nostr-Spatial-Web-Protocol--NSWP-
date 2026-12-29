@@ -231,6 +231,8 @@ export class BlossomTiles {
   postKept="";
   /** Whose place on this device the strokes on screen are kept in, from when the tools came out. Signing in alone doesn't change it. */
   home?:string;
+  /** What stands there, as this tab last read or wrote it. */
+  stands="[]";
   draftKey(prefix:string){return prefix+"regions:"+this.index.info.root+":";}
   get spatial(){return !!this.scene;}
   get nextId(){return this.scene?.next??0;}

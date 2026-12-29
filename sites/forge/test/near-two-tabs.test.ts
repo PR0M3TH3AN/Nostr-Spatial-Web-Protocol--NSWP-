@@ -127,3 +127,37 @@ it("the only copy on a page never takes away what another tab has written since"
   expect(JSON.parse(one.near.getItem(KEY)!)).toHaveLength(1);
   expect(await waiting()).toEqual(["Build 2"]);
 });
+/** Another tab finds room in the small store for a list that this page's only copy knows nothing of. */
+const bothWrite = async () => {
+  const one = await tab(), other = await tab();
+  await refusedThenRoom(one, 1);
+  full = false;
+  other.want(2); await other.near.done;
+  expect(small.raw.has(KEY)).toBe(true);
+  return one;
+};
+const names = (raw: string | null) => (JSON.parse(raw ?? "[]") as { info: { name: string } }[]).map((r) => r.info.name).sort();
+it("the only copy on a page stays there when another tab writes into the small store, and it says so", async () => {
+  const one = await bothWrite();
+  expect(names(one.near.getItem(KEY))).toEqual(["Build 1"]);
+  expect(one.near.lost).toBe(true);
+  // Nor does it go when there is room for the old drawings again.
+  await one.moveOld(() => true, async () => {}); await one.near.settle(); await one.near.done;
+  expect(names(one.near.getItem(KEY))).toEqual(["Build 1"]);
+  expect(one.near.lost).toBe(true);
+  expect(await waiting()).toEqual(["Build 2"]);
+});
+it("what is added to the only copy stays with it, and never goes over the other tab's list", async () => {
+  const one = await bothWrite();
+  one.want(3); await one.near.done;
+  expect(names(one.near.getItem(KEY))).toEqual(["Build 1", "Build 3"]);
+  expect(one.near.lost).toBe(true);
+  expect(await waiting()).toEqual(["Build 2"]);
+});
+it("the only copy is done with: the other tab's list still stands, and this page goes on from there", async () => {
+  const one = await bothWrite();
+  one.near.removeItem(KEY); await one.near.done;
+  expect(await waiting()).toEqual(["Build 2"]);
+  expect(names(one.near.getItem(KEY))).toEqual(["Build 2"]);
+  expect(one.near.lost).toBe(false);
+});

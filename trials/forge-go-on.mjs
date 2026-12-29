@@ -90,7 +90,7 @@ try {
   check("in a headset the row says the same", (await until(v.row)) === "Go on with Island", await v.row());
   // The menu on the wrist as it is drawn: its largest canvas.
   const menu = await v.ev(async () => {
-    const t = window.__nswpTest; t.console.setOpen(true); t.controls.signal("show:forge"); await new Promise((r) => setTimeout(r, 1500));
+    const t = window.__nswpTest; t.console.setOpen(true, "here"); t.controls.signal("show:forge"); await new Promise((r) => setTimeout(r, 1500));
     let best; t.console.group.traverse((o) => { for (const m of [o.material].flat()) { const c = m?.map?.image; if (o.visible && c?.toDataURL && (!best || c.width * c.height > best.width * best.height)) best = c; } });
     return best?.toDataURL("image/png");
   });

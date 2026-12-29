@@ -242,13 +242,30 @@ const parts = {
   async row() {
     open = "row"; may = "";
     const ctx = await person(), shows = (p, id) => p.evaluate((id) => { const a = window.__nswpTest.controls.view().sections.flatMap((s) => s.items ?? []).find((a) => a.id === id); return !a || (typeof a.hidden === "function" ? a.hidden() : a.hidden) ? "" : String(typeof a.label === "function" ? a.label() : a.label); }, id);
-    /** My Worlds with More open, down where the row stands. */
+    /** Down where the row stands: in Dev Worlds, or under More in a build without that page. */
     const more = async (p) => {
       await p.waitForTimeout(1500);
-      await p.locator("summary", { hasText: /^More/ }).first().click({ timeout: 5000 }).catch((e) => say("     More didn't open:", String(e).slice(0, 200)));
+      if (await shows(p, "fg-dev")) await row(p, "fg-dev")();
+      else if (!(await shows(p, "fg-tour-back"))) await p.locator("summary", { hasText: /^More/ }).first().click({ timeout: 5000 }).catch((e) => say("     More didn't open:", String(e).slice(0, 200)));
       await p.getByText(/Test: worlds (that )?save by themselves|Start the test/).last().scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
       await p.waitForTimeout(600);
     };
+    /** What the row says where it stands. A build with Dev Worlds has it there, under Games and tests. */
+    const rowSays = async (p, id = "fg-saving") => {
+      if (await shows(p, "fg-dev")) await row(p, "fg-dev")();
+      return shows(p, id);
+    };
+    const myWorlds = async (p) => { if (await shows(p, "fg-tour-back")) await row(p, "fg-tour-back")(); };
+    // How often the page asks who may, and how often it has its answer (saving-test.ts `mayTest`).
+    await ctx.addInitScript(() => {
+      const own = crypto.subtle.digest.bind(crypto.subtle), n = (window.__asked = { asked: 0, answered: 0 });
+      crypto.subtle.digest = (kind, data) => {
+        const got = own(kind, data);
+        if (!new TextDecoder().decode(data).startsWith("forge:saving-test:")) return got;
+        n.asked++;
+        return got.then((d) => (n.answered++, d));
+      };
+    });
     let p = await visit(ctx, "row");
     await signIn(ctx, p, async (win) => check("row: nobody is asked for a folder", !(await win.locator("#own-folder").isVisible())));
     await build(p, 1);
@@ -256,12 +273,28 @@ const parts = {
     await press(p, "save");
     await until(() => said(p), (s) => /^In your account/.test(s?.line ?? ""), 60_000);
     may = await p.evaluate(() => Object.keys(localStorage).map((k) => /^forge:user:([0-9a-f]{64}):/.exec(k)?.[1]).find(Boolean));
-    check("row: an account that isn't named doesn't see it", (await shows(p, "fg-saving")) === "" && /^[0-9a-f]{64}$/.test(may));
+    // With its list open on screen: only there does an answer draw all of it anew, and a page that asks without end stands still.
+    const soon = (p, f) => Promise.race([p.evaluate(f), new Promise((r) => setTimeout(() => r("no answer in 2 s"), 2000))]);
+    say("     with the list closed:", JSON.stringify(await soon(p, () => window.__asked)));
+    // Signing in brings the welcome back, and it lies over everything.
+    await p.getByRole("button", { name: /^(Start creating|Start new)$/ }).first().click({ timeout: 5000 }).catch(() => {});
+    const opened = await p.getByLabel("Forge workspace").locator("[data-tool=Worlds]").click({ timeout: 5000 }).then(() => true, (e) => String(e).slice(0, 200));
+    check("row: an account that isn't named opens My Worlds", opened === true, opened);
+    await new Promise((r) => setTimeout(r, 2000));
+    const asked = await soon(p, () => new Promise((r) => requestAnimationFrame(() => setTimeout(() => r({ ...window.__asked })))));
+    check("row: an account that isn't named has it open, and two seconds later the page answers", typeof asked === "object", asked);
+    if (typeof asked !== "object") throw Error("the page stands still");
+    check("row: it got its no, and asked once", asked.asked === 1 && asked.answered === 1, asked);
+    check("row: the list is on screen", await p.getByText("Your worlds", { exact: true }).first().isVisible());
+    check("row: and it doesn't see the row", (await rowSays(p)) === "" && /^[0-9a-f]{64}$/.test(may) && may !== "");
+    await new Promise((r) => setTimeout(r, 2000));
+    const there = await soon(p, () => new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(window.__asked.asked)))));
+    check("row: nor where the row stands, and there, too, the page answers and has asked no more", there === 1 && (await shows(p, "fg-saving")) === "", there);
     const before = [...held.values()].map((e) => e.id);
     await p.close();
     p = await visit(ctx, "row, named");
     await until(() => signedIn(p), Boolean, 60_000);
-    check("row: who may try it sees it", (await until(() => shows(p, "fg-saving"), Boolean, 20_000)) !== "", await shows(p, "fg-saving"));
+    check("row: who may try it sees it", (await until(() => rowSays(p), Boolean, 20_000)) !== "", await shows(p, "fg-saving"));
     await row(p, "fg-saving")();
     say("     it says:", await shows(p, "fg-saving-what"), await shows(p, "fg-saving-safe"));
     await p.getByRole("button", { name: /^(My )?Worlds$/ }).first().click({ timeout: 5000 }).catch((e) => say("     the panel didn't open:", String(e).slice(0, 200)));
@@ -296,7 +329,7 @@ const parts = {
     check("row: nobody is welcomed anew", !(await p.locator("#forge-welcome").isVisible()));
     await p.screenshot({ path: join(SHOTS, "row-world.png") });
     await p.getByRole("button", { name: /^(My )?Worlds$/ }).first().click({ timeout: 5000 }).catch((e) => say("     the panel didn't open:", String(e).slice(0, 200)));
-    await more(p);
+    await p.waitForTimeout(1500);
     await p.screenshot({ path: join(SHOTS, "row-on.png") });
     const stands = await store();
     check("row: what this browser kept stands as it was, letter for letter", stands.kept === stood.kept && stands.own > 0, [stood.n, stands.n, stands.own]);
@@ -308,13 +341,15 @@ const parts = {
     await p.reload();
     await p.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
     await until(() => signedIn(p), Boolean, 60_000);
-    check("row: the next visit is without it", (await until(() => shows(p, "fg-saving"), Boolean, 20_000)) !== "" && (await shows(p, "fg-saving-on")) === "");
+    check("row: the next visit is without it", (await until(() => rowSays(p), Boolean, 20_000)) !== "");
+    await myWorlds(p);
+    check("row: and doesn't say it is on", (await shows(p, "fg-saving-on")) === "");
     check("row: and has the world from before, alone", (await until(() => shows(p, "fg-tile-0"), Boolean, 30_000)) !== "" && (await shows(p, "fg-tile-1")) === "", [await shows(p, "fg-tile-0"), await shows(p, "fg-tile-1")]);
     await openFirst(p);
     check("row: just as it was", (await until(() => lights(p), (l) => l === upTo(1), 60_000)) === upTo(1), await lights(p));
     // What the test left can be taken away here, by BitLogin's own folder.
     // The row stands there again once the world has opened.
-    await until(() => shows(p, "fg-saving"), Boolean, 20_000);
+    await until(() => rowSays(p), Boolean, 20_000);
     await row(p, "fg-saving")();
     check("row: it finds what the test left", (await until(() => shows(p, "fg-saving-left"), Boolean, 40_000)) === "Delete the test world…", await shows(p, "fg-saving-left"));
     await row(p, "fg-saving-left")();
@@ -325,6 +360,7 @@ const parts = {
     await new Promise((r) => setTimeout(r, 6000));
     const tidy = await store();
     check("row: nothing of the test is left in the folder or in this browser", (await shows(p, "fg-saving-left")) === "" && !tidy.own && !tidy.names.some((n) => n.startsWith("forge-saving-test:")), [await shows(p, "fg-saving-left"), tidy.own, tidy.names]);
+    await myWorlds(p);
     check("row: and the world from before still stands", tidy.kept.includes("forge:user:" + may) && (await shows(p, "fg-tile-0")) !== "" && before.every((id) => [...held.values()].some((e) => e.id === id)));
     await ctx.close();
   },

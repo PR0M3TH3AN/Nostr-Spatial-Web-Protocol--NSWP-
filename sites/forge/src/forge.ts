@@ -35,10 +35,12 @@ import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {handsOff,heardPad,noteWorld,repliesUp,startingForm} from "nswp-sdk/three";
 import {SWIM_DEEP,VerticalMotion,motionOf} from "./motion.js";
 import {BedLine,Swimming,firstSwim} from "./swimming.js";
+import {keepStrokes} from "./stroke-place.js";
 import type { TerrainEditor } from "./terrain-editor.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { firstShaders, warmLights } from "./first-shaders.js";
-import { regionCover, regionTiles } from "./release.js";
+import { bedsAhead, regionCover, regionTiles } from "./release.js";
+import { newBeds } from "./beds-ahead.js";
 import { unpackPlants, type RegionCover, type WorkerCover } from "./region-cover.js";
 import type { CostPart } from "./costs.js";
 import type { ShadowPart } from "./shadow-test.js";
@@ -48,9 +50,11 @@ import { EditorPreview } from "./editor-preview.js";
 import { TerrainBatches, terrainMesh } from "./terrain-batches.js";
 import { HorizonRender } from "./horizon-render.js";
 import { Visibility } from "./visibility.js";
+import { RoomView } from "./room-view.js";
 import { detailReading } from "./performance.js";
 import { cornersCarry } from "./pixel-work.js";
 import { cantDraw } from "./cant-draw.js";
+import { openThings } from "./things-choice.js";
 import {FrameBudget} from "./frame-budget.js";
 import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
@@ -287,6 +291,7 @@ export class Forge {
   private readonly objects=new PlacedModels(this.group);
   readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
+  readonly roomView = new RoomView();
   readonly terrainStats={reduced:0,triangles:0,full:0};
   readonly frameBudget=new FrameBudget();
   private terrainLoad=0;
@@ -578,10 +583,14 @@ export class Forge {
   openWorlds?:()=>void;
   closeWorlds?: () => void;
   worldsShown?: () => boolean;
+  /** The list of worlds was opened on a page. */
+  worldsOpened?: () => void;
   exploring = false;
   published = false;
   /** Strokes on somebody's shared world stand in this browser for the first time. */
   builtIn?: () => void;
+  /** Another tab has built in this shared world too: theirs stays in this place, and what is on screen has one of its own. */
+  builtApart?: (stream: BlossomTiles, place: string) => void;
   hudInspect = false;
   inspectingComments = false;
   /** Something covers the panel of Comments, or somebody signed in from there: it opens again once nothing covers it. */
@@ -1235,7 +1244,7 @@ export class Forge {
   /** A preview of the stroke in the hand had to go: it is drawn anew as a whole. */
   private lost = false;
   private stroke: { s: Stroke; remaining:number; contacts?:number; ridge?:RidgeDrag; hand: number | "mouse"; surface?:BrushProfile; under?:boolean; over?:boolean; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean; } | null = null;
-  private readonly readerBeds = new BasinCache();
+  private readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
   private previewPlan?: Map<string,Tile>;
@@ -1530,7 +1539,13 @@ export class Forge {
     this.requested = recipe.edits.length;
     cornersCarry(kit.drawnWith?.renderer.capabilities.maxVaryings);
     this.blockout = new Blockout(kit.scene, this.group, this.material);
-    this.objects.receive=material=>this.blockout.coatings.shade.loose(material);
+    const {shade,fine}=this.blockout.coatings;
+    if(fine){openThings(fine);shade.things=()=>fine.thingsAsked;}
+    this.objects.receive=material=>{
+      shade.loose(material);
+      const part=material instanceof THREE.MeshStandardMaterial && fine?.studio(material);
+      if(part)shade.programs.own(material,part);
+    };
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
@@ -3296,7 +3311,7 @@ export class Forge {
   }
 
   /** Nobody waits for the end of this change: no further stroke, Undo or Redo stands behind it. */
-  private get mayWait() { return !!this.renderer && !this.stream && !this.playing && !this.commitQueued && this.requested === this.strokes; }
+  private get mayWait() { return !!this.renderer && !this.stream && !this.commitQueued && this.requested === this.strokes; }
   /** Lets one picture be drawn, so that a finished stroke doesn't hold it up with all it changes at once. */
   private async betweenPictures(): Promise<void> {
     if (!this.mayWait) return;
@@ -3519,7 +3534,10 @@ export class Forge {
       const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
         ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
       const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
-      const [answers, hash, read, cover, stood] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting]);
+      // The feet, the plants and the water ask for the rivers' beds in the very picture the ground comes in.
+      const cutting=prepared && inTurn && !this.stream && newBeds(previous,r,recut) ? bedsAhead(r) : undefined;
+      const [answers, hash, read, cover, stood, , beds] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting, cutting]);
+      if (beds) this.readerBeds = beds;
       shore = read;
       heights = stood;
       if (stood) this.tops.set(r, stood);
@@ -3681,11 +3699,7 @@ export class Forge {
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
       try{
-        const key=stream.draftKey(stream.home??this.prefix);
-        // With the first stroke the post is kept too: its maker may take it down, and the strokes are of no use without it.
-        const from=stream.post&&stream.postKept!==key?[[key+"from",JSON.stringify({name:stream.index.info.name,post:stream.post})] as [string,string]]:[];
-        await device.write(key,[[key+"last",JSON.stringify(stream.overlay)],...from]);
-        if(from.length){stream.postKept=key;this.builtIn?.();}
+        await this.keepIn(stream,this.prefix);
         saved=true;
       }catch{
         this.unwritten=true;
@@ -3764,10 +3778,13 @@ export class Forge {
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
-    this.fx.apply(kind==="load");
+    // Lamps held above the ground go with it and its plants.
+    if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
+    // What is painted on the ground, and its effects, once more in a picture of their own.
+    if(inTurn)await this.betweenPictures();
+    this.fx.apply(kind==="load",false,touched);
     this.displays.equipment(this.fx);
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
-    if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     this.showEntrance();
     if (this.lastHead) this.follow(this.lastHead, 0);
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
@@ -4009,13 +4026,19 @@ export class Forge {
       aside.moved = false;
     } finally { aside.waits = false; }
   }
+  /** Strokes in a shared world, in their place on this device. Where another tab has built there since, it is told, and these stand beside it. */
+  private async keepIn(stream: BlossomTiles, prefix: string, strokes?: Stroke[]) {
+    const { first, apart } = await keepStrokes(stream, prefix, strokes);
+    if (apart !== undefined) this.builtApart?.(stream, apart);
+    else if (first) this.builtIn?.();
+  }
   /** Written down as the open drawing before it lands. A save of what is there writes its own over it: then once more. */
   private async keepAlso(r: Recipe, aside: NonNullable<Forge["aside"]>) {
     try {
       if (this.stream) {
         if (!this.stream.editing) return;
-        const key = this.stream.draftKey(this.stream.home ?? aside.prefix), overlay = JSON.stringify(r.edits.filter((s) => s.id >= this.stream!.nextId));
-        if (aside.root !== overlay) await device.write(key, [[key + "last", overlay]]), aside.root = overlay;
+        const strokes = r.edits.filter((s) => s.id >= this.stream!.nextId), overlay = JSON.stringify(strokes);
+        if (aside.root !== overlay) await this.keepIn(this.stream, aside.prefix, strokes), aside.root = overlay;
         return;
       }
       const { prefix } = aside, from = this.prefix === prefix ? this.goesOnFrom?.() : aside.from, goes = (from?.world ?? "") + (from?.root ?? "");
@@ -4037,8 +4060,7 @@ export class Forge {
     if (!aside?.root) return;
     try {
       if (stream) {
-        const key = stream.draftKey(stream.home ?? aside.prefix), overlay = JSON.stringify(stream.overlay);
-        if (stream.editing && overlay !== aside.root) await device.write(key, [[key + "last", overlay]]);
+        if (stream.editing && JSON.stringify(stream.overlay) !== aside.root) await this.keepIn(stream, aside.prefix);
       } else if (this.root && this.root !== aside.root && device.getItem(aside.prefix + "last") === aside.root)
         await writeDrawing(device, aside.prefix, this.root, recipeText(this.recipe()), this.begun, this.prefix === aside.prefix ? this.goesOnFrom?.() : aside.from);
     } catch { this.notWritten(); }
@@ -4909,6 +4931,7 @@ export class Forge {
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
+      this.roomView.end();
       const xr=args[0].xr;
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.after(this);
       if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
@@ -4942,6 +4965,7 @@ export class Forge {
       if(this.pen.enabled) this.pen.capture(args[0]);
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
+      this.roomView.end();
       if(this.frameProbe && renderer.xr.enabled && camera===renderer.xr.getCamera() && !this.kit.editingBlocked?.(true) && !this.kit.crossingActive?.())
         this.frameProbe.begin(renderer.getContext(),performance.now());
       // A local test samples the main render's GPU time, four queries a second at most.
@@ -4976,6 +5000,8 @@ export class Forge {
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.before(this);
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
       this.blockout.coatings.shade.programs.follow({renderer,scene:this.kit.scene,camera},!this.blockout.coatings.fine?.preparing);
+      // Last of all, when captures and batches have had the whole world.
+      if(this.ready && this.group.visible && !preview && !this.view.active && !this.viewOnMap)this.roomView.begin(renderer,this.kit.scene,this.group,camera,this.blockout);
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
       const xr = this.inXR;

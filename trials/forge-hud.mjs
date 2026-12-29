@@ -480,7 +480,7 @@ async function profile(mode) {
       const version = await idle();
       await page.waitForTimeout(600);
       assert.equal(await idle(), version);
-      await page.evaluate(() => window.__nswpTest.controls.signal("show:game"));
+      await page.evaluate(() => { window.__nswpTest.console.setOpen(true, "here"); window.__nswpTest.controls.signal("show:game"); });
       await page.waitForFunction(
         () =>
           window.__nswpTest.console.section === "game" &&
@@ -519,7 +519,7 @@ async function profile(mode) {
       await trigger(1);
       await trigger(0);
       await page.waitForFunction(() => window.__nswpTest.talks()[0]?.says.includes("Each refill takes one filter."));
-      await page.evaluate(() => window.__nswpTest.controls.signal("show:game"));
+      await page.evaluate(() => { window.__nswpTest.console.setOpen(true, "here"); window.__nswpTest.controls.signal("show:game"); });
       await page.waitForFunction(() => !window.__nswpTest.talks()[0].open);
       await run("fg-explore");
       await page.waitForFunction(() => window.__nswpTest.talks().length === 0);

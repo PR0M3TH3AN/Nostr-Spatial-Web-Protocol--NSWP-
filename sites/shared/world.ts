@@ -3380,10 +3380,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   if (!state.vrSupported) offered = false;
 
-  addEventListener("resize", () => {
+  const fitWindow = () => {
+    // In a headset three.js leaves the page's canvas alone, and gives it the size of before as they leave.
+    if (renderer.xr.isPresenting) return;
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+  };
+  addEventListener("resize", fitWindow);
+  renderer.xr.addEventListener("sessionend", fitWindow);
+  // A page nobody sees may not be told of its new size until it is seen.
+  document.addEventListener("visibilitychange", () => {
+    const now = renderer.getSize(new THREE.Vector2());
+    if (!document.hidden && (now.x !== innerWidth || now.y !== innerHeight)) fitWindow();
   });
 
   // ------------------------------------------------------------- each frame

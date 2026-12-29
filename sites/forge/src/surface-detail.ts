@@ -8,7 +8,8 @@ import { NoSheets, sheetsBy, sheetWays, type SheetFault } from "./wall-sheets.js
 import { SurfaceCoats } from "./surface-coats.js";
 import { Refused, SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
-import { studioDetail } from "./surface-model.js";
+import { thingDetail } from "./surface-things.js";
+import { buildingLayer } from "./studio-finishes.js";
 import { figureSample, thinSample } from "./surface-samples.js";
 import { FrameBudget } from "./frame-budget.js";
 import { slots, textures, type Finishes, type FinishLayer } from "./environment.js";
@@ -140,32 +141,30 @@ export class FineWalls {
     };
   }
 
-  // Attach once to the final, shared material. Keep Studio's existing
-  // shader hooks and UVs. Disposing the model never disposes the sheet.
-  studio(material:T.MeshStandardMaterial,finish=material.name) {
-    if(this.users.has(material))return;
-    const restore=studioDetail(this,material,finish);
-    if(!restore)return;
-    this.users.add(material);
+  /** Whether painted and metal things show theirs too (things-choice.ts), and whether somebody chose that by a switch: then a headset under
+   *  strain gives up other things. */
+  things=false;
+  thingsHeld=false;
+  private readonly thingRange=new T.Vector2(3,1);
+  private readonly dressed=new WeakSet<T.Material>();
+  /** Whether their programs are wanted now. Not before the sheets are there. */
+  get thingsAsked() { return this.things && !!this.uniforms.fineSheet.value && (this.enabled || !this.manual); }
+
+  /** Attaches once to a thing's final, shared material, whose hooks and coordinates stay as they are. Answers which part its program is to
+   *  carry then (light-programs.ts), if it has any of this. Disposing the thing never disposes the sheets. */
+  studio(material:T.MeshStandardMaterial):"paint"|"metal"|undefined {
+    // A thing's nearer and farther shapes share one.
+    if(this.dressed.has(material))return;
+    const part=thingDetail(this.uniforms,this.thingRange,material,()=>buildingLayer("Painted steel"));
+    if(!part)return;
+    this.dressed.add(material);
     const render=material.onBeforeRender,owner=this;
-    material.onBeforeRender=function(renderer,scene,camera,geometry,object,group){
-      render.call(this,renderer,scene,camera,geometry,object,group);
-      if(!owner.uniforms.fineSheet.value)owner.prepare.remember(material,renderer,scene,camera,object);
-      owner.look(material,renderer);
-      owner.update(renderer);
+    material.onBeforeRender=function(renderer,...rest){
+      render.call(this,renderer,...rest);
+      // Where no wall is in view, the sheets come for a thing by itself.
+      if(owner.things)owner.update(renderer);
     };
-    const remove=()=>{
-      material.removeEventListener("dispose",remove);
-      this.users.delete(material);
-      this.unseen.delete(material);
-      this.prepare.forget(material);
-      material.onBeforeRender=render;
-      restore();
-      material.needsUpdate=true;
-    };
-    material.addEventListener("dispose",remove);
-    material.needsUpdate=true;
-    return remove;
+    return part;
   }
 
   // Only the fittings build installs this. Forge's budget covers play.
@@ -232,7 +231,8 @@ export class FineWalls {
     const play=xr ? this.pressure() : 0;
     if(play===undefined && !this.manual)this.editor.frame(now,renderer.xr.getSession()?.frameRate);
     else if(this.editor.pressure || this.editor.level)this.editor.reset();
-    const load=this.manual ? 0 : play ?? this.editor.pressure,pressure=this.kept ? 0 : load;
+    // Somebody who switches it on for things gets the sheets also while the headset is busy.
+    const load=this.manual ? 0 : play ?? this.editor.pressure,pressure=this.kept || this.thingsHeld && !this.uniforms.fineSheet.value ? 0 : load;
     this.coats.budget(xr,load);
     let gain=1-pressure;
     // Start the governor's fade from zero when the sheet is visible again.
@@ -244,6 +244,8 @@ export class FineWalls {
       gain=Math.min(gain,limit);
     }
     this.budget.set(xr ? 2.6 - pressure * 1.6 : 3,gain);
+    if(this.thingsHeld)this.thingRange.set(xr ? 2.6 : 3,1);
+    else this.thingRange.copy(this.budget);
     if(this.manual || this.failed)return;
     if(pressure>=1){
       if(this.on || this.preparing)this.change(false);

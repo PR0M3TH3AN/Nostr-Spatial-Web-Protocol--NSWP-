@@ -7,6 +7,19 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **A place keeps its menu where the page before it didn't load** (`packages/sdk/src/ui/port-below.ts`, `client-frame.ts`, `menu-above.ts`, NSWP-02 "The client has the menu"). Where a page in a client's
   frame loaded without a word and the next one came up, as after "Try again", the client could take the second page's load for another page and stand there with no menu for it. It now asks who is in
   the frame after such a load (`{ nswp: "here", ask: true }`), and a world on the kit answers and describes itself again. Nothing to do; both the client and the world need this kit.
+- **The headset's menu has its words from its first frame** (`packages/sdk/src/console.ts`). Opened as a visitor goes into VR, as the Forge's is, it stood before them as a blank white card for up to 0.3 seconds.
+- **Forge: inside a room, only what its openings show of the world outside is drawn** (`sites/forge/src/room-view.ts`). In every room with a roof and straight walls, the land, the plants, the water and the
+  sky are left out of the picture where no door, window, passage or cut shows them from where the visitor stands, and looks through several rooms in a row are followed. The picture stays the same for both
+  eyes. Openings count with room to spare on every side, a sliding door counts as open, and a wall changed by hand, by a friend or by an agent counts with the next picture. Shadows, light and reflections
+  still have the whole world. Whoever stands outside, right at a wall, in a doorway, at the table or in the overview gets all of it, as do rooms with traced walls or without a roof. With `outside=all` in the
+  address everything is drawn as before. `trials/forge-room-view.mjs` walks
+  through every such room of a world and holds the picture with and without this against each other.
+- **In a headset the menu stays with the arm** (`packages/sdk/src/console.ts`, `ON_THE_WRIST` in `arm-up.ts`). What a page opens while no wrist is up no longer
+  stands in the air: it waits at the wrist with the line "It's on your wrist.", and is there on its tab as a wrist comes up. That line comes before what is
+  being said, such as the note from arriving, which is back afterwards for the time it had left (`said-line.ts`). With a wrist up the menu is on that arm at
+  once. While a trigger is held on the menu, the menu stands still, a second at the most. An arm the
+  headset loses for a moment keeps its menu where it was; after half a second it is put away, as with an arm that goes down. Without any hand or controller nothing changes. Nothing to do for a
+  world; one that wants the menu in front of the eyes says `console.setOpen(true, "here")`.
 - **Forge: a wall asks its tables of numbers once a corner, not once a pixel** (`sites/forge/src/pixel-work.ts`, `coating-shader.ts`, `place-light.ts`). What a wall's finish is made of and which
   lamp lights its room are the same all over a piece of wall. They are read at its corners now and handed on, and a drawn tile's four points come in one read. A pixel of a wall reads these tables one
   or two times where it was seven to seventeen. Phones that can't hand on that many numbers read them as before. "What this room costs" ends its list with which of the two this device does. `trials/forge-pixel-work.mjs` holds the picture with and without each saving against each other.

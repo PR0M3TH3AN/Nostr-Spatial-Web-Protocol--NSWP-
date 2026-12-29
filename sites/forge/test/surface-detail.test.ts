@@ -76,6 +76,27 @@ function setup() {
   return FakeWorker.jobs;
 }
 
+it("fetches the sheets for things in a busy headset only where somebody asked, and doesn't take their detail away again",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const jobs=setup(),detail=new FineWalls(),wall=new T.MeshLambertMaterial();
+  detail.register(wall);
+  detail.automatic(()=>true,()=>1);
+  let frame=0;
+  const view=()=>(wall.onBeforeRender as Function)({xr:{isPresenting:true},getRenderTarget:()=>null,info:{render:{frame:frame++}}});
+  detail.things=true;
+  view();
+  expect(jobs).toHaveLength(0);
+  detail.thingsHeld=true;
+  view(); view();
+  expect(detail.preparing).toBe(true);
+  await answer(jobs[0]);
+  view(); view();
+  // The walls give theirs up, as before.
+  expect(detail.on).toBe(false);
+  expect(detail.thingsAsked).toBe(true);
+  expect((detail as unknown as {thingRange:T.Vector2}).thingRange.y).toBe(1);
+});
+
 it("cancels preparation, ignores a stale reply, recovers from failure and sheds work in XR",async()=>{
   const {FineWalls}=await import("../src/surface-detail.js");
   const jobs=setup(), detail=new FineWalls(), m=new T.MeshLambertMaterial();
@@ -494,32 +515,6 @@ it("keeps both original 128px sheets intact in their own mip chains",async()=>{
       .toEqual([t.wrapS,t.wrapT,t.minFilter,t.magFilter,t.generateMipmaps]);
   }
 });
-it("shares the building texture with projected Studio finishes and releases each hook",async()=>{
-  const {FineWalls}=await import("../src/surface-detail.js");
-  const jobs=setup(),fine=new FineWalls();
-  const stock=["Oak","Walnut","Steel","Cloth"].map(name=>new T.MeshStandardMaterial({name}));
-  const keys=stock.map(m=>m.customProgramCacheKey());
-  for(const material of stock){
-    fine.studio(material);
-    expect(fine.studio(material)).toBeUndefined();
-  }
-  expect(fine.studio(new T.MeshStandardMaterial({name:"Glass"}))).toBeUndefined();
-  fine.set(true);
-  await answer(jobs[0]);
-  stock.forEach((material,i)=>{
-    const shader={...T.ShaderLib.standard,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
-    material.onBeforeCompile(shader,{} as T.WebGLRenderer);
-    expect(shader.uniforms.fineSheet).toBe(fine.uniforms.fineSheet);
-    expect(shader.uniforms.stockScale.value.z).toBe([0,0,2,3][i]);
-    expect(shader.fragmentShader.match(/textureGrad\(fineSheet/g)).toHaveLength(1);
-    expect(material.customProgramCacheKey()).toBe(keys[i]+"-studio-fine");
-    material.dispose();
-    expect(material.customProgramCacheKey()).toBe(keys[i]);
-  });
-  expect(jobs.length).toBe(1);
-  expect(fine.on).toBe(true);
-});
-
 it("keeps the direct lamp study and the builder's lamp below white on plain plaster",async()=>{
   const {lakeside}=await import("../src/lakeside.js");
   const {roomLooks}=await import("../src/room-looks.js");

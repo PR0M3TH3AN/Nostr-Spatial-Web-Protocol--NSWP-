@@ -21,7 +21,9 @@ const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 25
 export class Shade {
   readonly probes=new LightingProbes();
   readonly rooms = new RoomLight();
-  readonly programs = new LightPrograms(()=>({rooms:this.rooms.needed,probes:this.probes.asked,...this.unused()}));
+  readonly programs = new LightPrograms(()=>({rooms:this.rooms.needed,probes:this.probes.asked,...this.unused(),...(this.things() && {paint:true,metal:true})}));
+  /** Whether painted and metal things are to show their fine detail (things-choice.ts). */
+  things:()=>boolean=()=>false;
   /** What the walls can go without just now. Whoever knows says so (coating-shader.ts). */
   unused:()=>Partial<Record<LightPart,boolean>>=()=>({});
   readonly contacts = new Contacts();

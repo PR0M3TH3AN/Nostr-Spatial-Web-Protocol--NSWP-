@@ -4,11 +4,12 @@
 import type { WorldKit } from "../../shared/world.js";
 import type { CloseStop } from "./close-room-stop.js";
 import type { Forge } from "./forge.js";
+import { thingsOpen } from "./things-choice.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 
 /** One thing that a row can change. `opens`: how a fresh page has it. */
 export type Switch = { now(): unknown; set(to: unknown): void; opens: unknown };
-const of = <T extends object, K extends keyof T>(from: T, key: K, opens: T[K]): Switch => ({ now: () => from[key], set: (to) => { from[key] = to as T[K]; }, opens });
+export const of = <T extends object, K extends keyof T>(from: T, key: K, opens: T[K]): Switch => ({ now: () => from[key], set: (to) => { from[key] = to as T[K]; }, opens });
 const all = <S extends object>(from: S, opens: Readonly<S>) => (Object.keys(opens) as (keyof S)[]).map((key) => of(from, key, opens[key]));
 
 export class RoomOpening {
@@ -23,6 +24,8 @@ export class RoomOpening {
     // What was switched a moment ago is newer than what was kept.
     for (const { s, own } of kept) if (s.now() === s.opens && own !== s.opens) s.set(own);
   }
+  /** Whether nothing was switched since. Only looks. */
+  holds() { return !(this.kept ?? []).some(({ s }) => s.now() !== s.opens); }
   /** Whether nothing was switched since. What was is set back, and is the visitor's choice for afterwards. */
   stands() {
     let all = true;
@@ -35,12 +38,13 @@ export class RoomOpening {
 export function guardOpening(kit: Pick<WorldKit, "monitor">, forge: Pick<Forge, "blockout" | "handButtons" | "inXR">, mood: () => AtmosphereStop | undefined, close: () => CloseStop | undefined) {
   const { rooms } = forge.blockout.coatings.shade, { enabled, bounce, baked, sharp, flicker } = rooms, lamps = { enabled, bounce, baked, sharp, flicker };
   return new RoomOpening(() => {
-    const m = mood(), c = close(), { planting, atmosphere } = forge.blockout, { monitor } = kit;
+    const { fine } = forge.blockout.coatings, m = mood(), c = close(), { planting, atmosphere } = forge.blockout, { monitor } = kit;
     return [
       // Whoever has switched the bulb's flicker off for their own sake isn't shown it by a test. It is one number, and costs nothing.
       ...(m ? [of(m, "on", true), ...all(m.setup, { ...m.comes, comfort: m.setup.comfort === "off" ? "off" : m.comes.comfort })] : []),
       ...(c ? [of(c, "on", true), ...all(c.setup, c.comes)] : []),
       // Kept on the device by their rows. Set here, they are not.
+      ...(fine ? [of(fine, "things", thingsOpen()), of(fine, "thingsHeld", false)] : []),
       ...(planting ? [of(planting, "lowPoly", false), of(planting, "middleLOD", true)] : []),
       ...(atmosphere ? [of(atmosphere, "shadowsHere", undefined)] : []),
       ...(forge.handButtons ? [of(forge.handButtons, "setting", "look")] : []),

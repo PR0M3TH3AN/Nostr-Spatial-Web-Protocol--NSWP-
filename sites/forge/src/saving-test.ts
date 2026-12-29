@@ -1,6 +1,6 @@
 /**
- * Worlds that save by themselves, tried on one device before anybody has it: My Worlds has a row for it, shown to the
- * accounts below and to nobody else. The press opens the Forge anew, and for that one visit `streamed.open` is on. A
+ * Worlds that save by themselves, tried on one device before anybody has it: Dev Worlds has a row for it under Games and tests,
+ * shown to the accounts below and to nobody else. The press opens the Forge anew, and for that one visit `streamed.open` is on. A
  * reload, or the next visit, is without it.
  *
  * That visit can't touch anything from before. Its page has one door to what this browser keeps, and behind it stands only
@@ -29,6 +29,26 @@ export function startTest(who: string, now = Date.now()) {
 }
 export const mayTest = async (who: string) => MAY.includes(await sha256Hex("forge:saving-test:" + who));
 
+/**
+ * What the menu knows about who may. It looks at every drawing, and an answer draws it anew: so an account is asked about once, and a no
+ * is an answer like a yes. A question that failed draws nothing, and is put again when the menu is next opened.
+ */
+export function askOnce(ask: (who: string) => Promise<boolean>, draw: () => void) {
+  let about: { who: string; may?: boolean; failed?: true } | undefined;
+  return {
+    may(who: string | null) {
+      if (!who) return false;
+      if (about?.who !== who) {
+        const mine: typeof about = about = { who };
+        // An answer about somebody who has gone meanwhile counts for nobody.
+        void ask(who).then((may) => { if (about === mine) mine.may = may, draw(); }, () => { mine.failed = true; });
+      }
+      return about.may === true;
+    },
+    opened() { if (about?.failed) about = undefined; },
+  };
+}
+
 /** What a file of the test says it needs to be read: far above every form there is. */
 const FAR = 1_000_000;
 export const needsOf = (form: number) => (savingTest.who ? FAR + form : form);
@@ -53,7 +73,7 @@ export const SAYS = {
   go: "Start the test", no: "Not now",
   on: "Test: worlds save by themselves here. Only worlds made in this test are shown. They stay in your files, and starting the test again shows them.",
   end: "End the test",
-  later: "Test worlds are deleted together, after the test: My Worlds, More, and there the test's row.",
+  later: "Test worlds are deleted together, after the test: My Worlds, Dev Worlds, and there the row under Games and tests.",
   remove: (n: number) => (n === 1 ? "Delete the test world…" : "Delete the " + n + " test worlds…"),
   sure: (n: number) => (n === 1 ? "Delete the test world?" : "Delete the " + n + " test worlds?") + " In your files they go to the bin. What the test kept on this device is gone for good. Your own worlds stay as they are.",
   yes: "Delete them", keep: "Keep them",

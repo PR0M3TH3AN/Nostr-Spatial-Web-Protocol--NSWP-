@@ -87,6 +87,23 @@ it("while they walk, whoever changed it", async () => {
   }
 });
 
+it.each([["building", false], ["trying the world", true]])("while the plants, the water and what is painted follow in pictures of their own, %s", async (_, playing) => {
+  // Only a large world comes in piece by piece.
+  await f.replace(normalize({ ...f.recipe(), boundsMm: newRecipe(7, 320).boundsMm }), [], [], "load");
+  f.groundOffset = top();
+  f.follow(at, 0.01);
+  const before = top(), edits = [stroke("add", 1200)], next = normalize({ ...f.recipe(), edits }), seen: number[][] = [];
+  const it = f as unknown as { betweenPictures(): Promise<void> };
+  Object.defineProperty(f, "playing", { value: playing });
+  it.betweenPictures = async () => {
+    for (let i = 0; i < 3; i++) { f.follow(at, 0.02); seen.push([f.groundOffset - f.footing(next, at.x, at.z, 20)!, f.groundOffset + f.group.position.y]); }
+  };
+  expect(await (f.replace as (...a: unknown[]) => Promise<boolean>)(next, edits, [], "commit", true, () => true, false, 0)).toBe(true);
+  expect(top()).toBeGreaterThan(before + 1);
+  expect(seen.length).toBeGreaterThanOrEqual(6);
+  for (const [over, scene] of seen) { expect(Math.abs(over!)).toBeLessThan(0.005); expect(Math.abs(scene!)).toBeLessThan(1e-6); }
+});
+
 it("an Undo that gives the ground back", async () => {
   await lands([stroke("dig", 1200)]);
   for (let i = 0; i < 200; i++) f.follow(at, 0.02);

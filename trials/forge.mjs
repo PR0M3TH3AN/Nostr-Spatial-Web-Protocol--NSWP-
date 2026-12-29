@@ -3090,7 +3090,7 @@ async function worldTrials() {
         await page.mouse.up();await verify(false,"releasing the physical button does not toggle");
       }
       if (vr) {
-        await ev(()=>window.__nswpTest.controls.signal("show:game"));
+        await ev(()=>{window.__nswpTest.console.setOpen(true,"here");window.__nswpTest.controls.signal("show:game");});
         check("VR opens objective console",await h.until(()=>ev(()=>window.__nswpTest.console.section==="game")));
         await ev(()=>window.__nswpTest.controls.run("game-menu"));
         const visible = id=>ev(key=>window.__nswpTest.controls.view().sections
