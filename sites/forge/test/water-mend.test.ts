@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { DRY, Landscape } from "../src/landscape.js";
-import { waterJoins } from "../src/new-kinds.js";
+import { openBanks, waterJoins } from "../src/new-kinds.js";
 import { adjustedStudio, fieldReader } from "../src/voxel/field.js";
 import { FORMAT, normalize, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 import { studio, type Mark } from "../src/voxel/studio.js";
@@ -103,4 +103,38 @@ it("leaves out a river that falls into the lake: nothing about it would change",
   const old = world([lake, falling, calm]), now = mended(old)!;
   expect(now.studio!.marks!.map((m) => m.joins)).toEqual([undefined, undefined, true]);
   expect(mendWords(old, now)).toMatch(/^1 river /);
+});
+
+// Land at 6 m, and a seabed west of x = 0 under a sea at 2 m.
+const shore = Array.from({ length: 6 }, (_, i): Stroke => ({ id: i + 1, op: "dig", radiusMm: 16000, pointsMm: [[-16000, 6000 - i * 1500, -30000], [-16000, 6000 - i * 1500, 30000]],
+  profile: { curve: "round", core: 40, height: 1500, noise: 0, scale: 8000 } }));
+const coastal = (marks: Mark[]) => normalize({ seed: 4, terrain: { baseMm: 6000, heightMm: 0 }, edits: shore, studio: { ...studio(), sea: 2000, marks } });
+
+it("runs an older river that stops just short of the sea on into it, in one press", () => {
+  const short: Mark = { kind: "river", joins: true, natural: true, after: 6, radius: 2000, depth: 700, points: [[16000, 0, 5935], [8000, 0, 5900], [500, 0, 5800]] };
+  const old = coastal([short]);
+  expect(canMend(old)).toBe(true);
+  const now = mended(old)!;
+  expect(now.studio!.marks![0]!.points.at(-1)![2]).toBeLessThan(2000);
+  expect(now.studio!.marks![0]!.points.slice(0, 3)).toEqual(short.points);
+  expect(normalize(now).format).toBe(17);
+  expect(mendWords(old, now)).toBe("1 river joined.");
+  expect(canMend(now)).toBe(false);
+  // One that ends inland, on purpose, is left alone.
+  expect(canMend(coastal([{ ...short, points: [[24000, 0, 5935], [14000, 0, 5900]] }]))).toBe(false);
+});
+
+it("opens an older pond that stands in the sea only once such ponds can be written", () => {
+  const dam = coastal([{ kind: "pond", natural: true, after: 6, radius: 5000, depth: 900, points: [[4000, 0, 5935], [-12000, 0, 5935]] }]);
+  expect(canMend(dam)).toBe(false);
+  expect(mended(dam)).toBeUndefined();
+  openBanks.open = true;
+  try {
+    const old = structuredClone(dam), now = mended(old)!;
+    expect(canMend(structuredClone(dam))).toBe(true);
+    expect(now.studio!.marks![0]!).toMatchObject({ joins: 2, points: [[4000, 0, 2000], [-12000, 0, 2000]] });
+    const a = fieldReader(old), b = fieldReader(normalize(now));
+    expect(a.top(-17500, 0)).toBeGreaterThan(5000);
+    expect(b.top(-17500, 0)).toBeLessThan(0);
+  } finally { openBanks.open = false; }
 });

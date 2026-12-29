@@ -3,12 +3,15 @@
  * that was painted out of or into a lake, or into the sea, at the height of the bed is laid at the water's own height.
  * A saved world opens as it was left, so this only ever happens on the builder's press.
  */
-import { DRY, Landscape } from "./landscape.js";
-import { channel, drop } from "./voxel/basins.js";
+import { CELL, DRY, Landscape } from "./landscape.js";
+import { channel, drop, resolveMouths } from "./voxel/basins.js";
+import { WaterPlan } from "./voxel/hydrology.js";
 import { adjustedStudio, fieldReader, follows, strokeBox } from "./voxel/field.js";
-import { flares, overPool } from "./voxel/mouths.js";
+import { flares, overPool, widest } from "./voxel/mouths.js";
 import type { Recipe, Stroke } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
+import { openBanks } from "./new-kinds.js";
+import { meantToReach, reachWater, reopened, standsIn, type Around } from "./water-lay.js";
 
 /** How far a channel's own shaping reaches beyond its water, in mm: more than any bank or rim. */
 const beside = 6000;
@@ -58,11 +61,48 @@ function relaid(r: Recipe, i: number): Mark {
     if (there[k] !== DRY && there[k] > ground) {
       level = there[k] === sea && old <= there[k] - depth ? old : Math.max(old, there[k]);
       trench = level > old;
-    } else if (trench &&= old === m.points[k - 1][2]) level = Math.max(old, ground - 65, there[k]); // DRY lies below all ground.
+    } else if (trench &&= old === m.points[k - 1][2]) level = Math.max(old, ground - 65, there[k] === DRY ? -Infinity : there[k]);
     h = Math.min(h, level);
     return [x, z, h] as [number, number, number];
   });
   return points.every((p, k) => p[2] === m.points[k][2]) ? m : { ...m, points };
+}
+
+/**
+ * The world without this water: its ground, and the water that stands beside it. Only what lies near `spots` is worked out,
+ * because this is asked of every river and lake before the row is shown.
+ */
+function around(r: Recipe, i: number, spots: Mark["points"], far: number): Around {
+  const xs = spots.map((p) => p[0]), zs = spots.map((p) => p[1]), low = [Math.min(...xs) - far, Math.min(...zs) - far], high = [Math.max(...xs) + far, Math.max(...zs) + far];
+  const near = resolveMouths((r.studio!.marks ?? []).filter((w, k) => k !== i && w.points.length && (channel(w) || w.kind === "drain")), r.studio!.sea).filter((w) => {
+    const d = w.radius * widest(w) + beside, x = w.points.map((p) => p[0]), z = w.points.map((p) => p[1]);
+    return Math.min(...x) - d <= high[0] && Math.max(...x) + d >= low[0] && Math.min(...z) - d <= high[1] && Math.max(...z) + d >= low[1];
+  });
+  const studio = { ...r.studio!, plants: [], marks: near.map(({ flare: _flare, ...m }) => m) }, before: Recipe = { ...r, studio };
+  const cells = Math.ceil(Math.max(high[0] - low[0], high[1] - low[1]) / CELL) + 1, x0 = Math.floor(low[0] / CELL) * CELL, z0 = Math.floor(low[1] / CELL) * CELL;
+  const plan = new WaterPlan(cells, x0, z0).waterField({ ...adjustedStudio(before)!, marks: near }, true), { top } = fieldReader(before);
+  return { ground: top, sea: r.studio!.sea, low: r.boundsMm[1], high: r.boundsMm[4], water(x, z) {
+    const a = Math.floor((x - x0) / CELL), b = Math.floor((z - z0) / CELL), y = a < 0 || b < 0 || a >= cells || b >= cells ? DRY : plan.levels[a + b * cells];
+    return y === DRY ? -Infinity : y;
+  } };
+}
+/** A river that stops just short of lower water runs on into it, and a pond that stands in other water opens to it. */
+function settled(r: Recipe, i: number): Mark {
+  const m = r.studio!.marks![i];
+  if (!channel(m) || m.facing || m.followBank !== undefined) return m;
+  if (m.kind === "pond") return openBanks.open && m.natural && !m.joins ? reopened(m, around(r, i, m.points, m.radius + 26000)) : m;
+  if (m.points.length < 2) return m;
+  const end = m.points.at(-1)!, far = meantToReach(m.radius) + m.radius + 1000, sea = r.studio!.sea;
+  // Nothing lower lies near: most rivers are done here.
+  if (!(sea !== undefined && sea < end[2]) && !r.studio!.marks!.some((w, k) => k !== i && channel(w) && w.points.some((p) => p[2] <= end[2]) &&
+    Math.min(...w.points.map((p) => p[0])) - w.radius <= end[0] + far && Math.max(...w.points.map((p) => p[0])) + w.radius >= end[0] - far &&
+    Math.min(...w.points.map((p) => p[1])) - w.radius <= end[1] + far && Math.max(...w.points.map((p) => p[1])) + w.radius >= end[1] - far)) return m;
+  const now = structuredClone(m);
+  const near = around(r, i, [end], far);
+  reachWater(now, near);
+  const open = openBanks.open && m.joins !== 2 && standsIn(now, near) && !r.studio!.marks!.some((w) => w.kind === "pond" && w.points.length && overPool(w, now.points.at(-1)!));
+  if (open) now.joins = 2;
+  return !open && now.points.length === m.points.length ? m : now;
 }
 
 const known = new WeakMap<Recipe, boolean>();
@@ -72,7 +112,8 @@ export function canMend(r: Recipe): boolean {
   if (can === undefined) {
     const pools = (r.studio?.marks ?? []).filter((m) => m.kind === "pond" && m.points.length);
     can = !!unjoined(r).length || !!r.studio?.marks?.some((m) => narrow(r, m)) || !!r.studio?.marks?.some((m) => m.kind === "river" && channel(m) && !m.facing && m.points.length > 1 &&
-      m.points.some((p, k) => (!k || p[2] < m.points[k - 1][2]) && pools.some((w) => p[2] < w.points[0][2] - 1 && overPool(w, p))));
+      m.points.some((p, k) => (!k || p[2] < m.points[k - 1][2]) && pools.some((w) => p[2] < w.points[0][2] - 1 && overPool(w, p)))) ||
+      !!r.studio?.marks?.some((m, i) => settled(r, i) !== m);
     known.set(r, can);
   }
   return can;
@@ -83,7 +124,8 @@ export function mended(r: Recipe): Recipe | undefined {
   const old = new Set(unjoined(r));
   let marks = r.studio?.marks;
   for (let i = 0; i < (marks?.length ?? 0); i++) {
-    const now = { ...r, studio: { ...r.studio!, marks } }, laid = relaid(now, i), m = narrow(now, laid) ? { ...laid, joins: true as const } : laid;
+    const now = { ...r, studio: { ...r.studio!, marks } }, first = relaid(now, i), laid = settled({ ...now, studio: { ...now.studio, marks: marks!.map((o, k) => k === i ? first : o) } }, i);
+    const m = narrow({ ...now, studio: { ...now.studio, marks: marks!.map((o, k) => k === i ? laid : o) } }, laid) ? { ...laid, joins: true as const } : laid;
     if (m !== marks![i]) marks = marks!.map((o, k) => k === i ? m : o);
   }
   if (!old.size && marks === r.studio?.marks) { known.set(r, false); return undefined; }
