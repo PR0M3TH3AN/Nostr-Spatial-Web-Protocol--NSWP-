@@ -72,7 +72,8 @@ const metal = (x: number, y: number, z: number, w: number, d: number, h: number,
 function structure(lined: boolean): Block[] {
   const out = [
     // The yard and the path at the way out, over the pits the brush leaves, and the walls that hold back the hill.
-    slab(-3800, -300, 8000, 12600, 5400, 300, 0x6a655a), slab(16500, -300, -15500, 5500, 4000, 300, 0x6a655a),
+    // The yard's edges end inside its walls: two faces in one plane flicker (same-plane.ts).
+    slab(-3790, -300, 8000, 12580, 5390, 300, 0x6a655a), slab(16500, -300, -15500, 5500, 4000, 300, 0x6a655a),
     wall(-3800, -300, 8000, 300, 5400, 3300), wall(8500, -300, 8000, 300, 5400, 3300),
     wall(-3800, -300, 7700, 1300, 300, 3300), wall(7500, -300, 7700, 1300, 300, 3300), wall(-3800, 2980, 7700, 12600, 300, 1200),
     wall(16500, -300, -15800, 4500, 300, 3000), wall(16500, -300, -11500, 4500, 300, 3000),
@@ -92,6 +93,8 @@ function structure(lined: boolean): Block[] {
 }
 /** A piece is at least 100 mm thick, so what should stand out by a few mm is sunk into its wall. */
 const PROUD = 12;
+/** Where a band of dirt ends beside a joined doorway: a little before the edge, so that its end isn't in one plane with the doorway's side. */
+const SHY = 5;
 /** The wall faces the water touches: along x or z, from, to, the face, and the side the room is on. */
 const wetWalls: ["x" | "z", from: number, to: number, face: number, side: 1 | -1][] = [
   // The passage, between its doorways.
@@ -106,17 +109,21 @@ const wetWalls: ["x" | "z", from: number, to: number, face: number, side: 1 | -1
 ];
 /** Where the water has stood: a dark band up to 11 cm over it, and in the passage a paler one from when it stood higher. */
 function waterline(): Block[] {
-  const band = ([along, from, to, face, side]: (typeof wetWalls)[number], bottom: number, h: number, proud: number, tint: number) => {
+  const band = ([along, a, b, face, side]: (typeof wetWalls)[number], bottom: number, h: number, proud: number, tint: number) => {
+    const from = along === "z" && a === -21750 ? a + SHY : a, to = along === "z" && b === -23250 ? b - SHY : b;
     const v = side > 0 ? face + proud - 100 : face - proud;
     return along === "x" ? metal(from, bottom, v, to - from, 100, h, tint) : metal(v, bottom, from, 100, to - from, h, tint);
   };
   return [...wetWalls.map((w) => band(w, LOW, 260, PROUD, 0x1f2a29)), ...wetWalls.slice(0, 4).map((w) => band(w, LOW + 260, 170, PROUD - 5, 0x465250))];
 }
-/** Painted steel round the two side doorways of the passage, with a sill the water stands against, and round the outer door and the lab's. */
+/**
+ * Painted steel round the two side doorways of the passage, with a sill the water stands against, and round the outer door and the lab's.
+ * It stands 5 mm into the opening on each side. Flush with the concrete, the two would flicker.
+ */
 function frames(): Block[] {
-  const out: Block[] = [
-    metal(-850, 0, 7940, 100, 100, 2300, ABOVE), metal(750, 0, 7940, 100, 100, 2300, ABOVE), metal(-750, 2200, 7940, 1500, 100, 100, ABOVE),
-    metal(1170, 0, -7900, 100, 100, 2260, ABOVE), metal(1170, 0, -9200, 100, 100, 2260, ABOVE), metal(1170, 2160, -9100, 100, 1200, 100, ABOVE),
+  const IN = 5, out: Block[] = [
+    metal(-850 + IN, 0, 7940, 100, 100, 2300, ABOVE), metal(750 - IN, 0, 7940, 100, 100, 2300, ABOVE), metal(-750, 2200 - IN, 7940, 1500, 100, 100, ABOVE),
+    metal(1170, 0, -7900 - IN, 100, 100, 2260, ABOVE), metal(1170, 0, -9200 + IN, 100, 100, 2260, ABOVE), metal(1170, 2160, -9100, 100, 1200, 100, ABOVE),
   ];
   for (const [x, z, sill] of [[7000, -23770, -24300], [7500, -21330, -21300]] as const) {
     out.push(metal(x - 660, LOW, z, 100, 100, 2260, BELOW), metal(x + 560, LOW, z, 100, 100, 2260, BELOW), metal(x - 560, LOW + 2160, z, 1120, 100, 100, BELOW), slab(x - 600, LOW, sill, 1200, 600, 200));
@@ -224,9 +231,9 @@ function flood(): Model {
 const models = {
   /** 2.4 m of two pipes with their brackets, along X. */
   pipes: model([["Main", "Lying", "Enamel", 0, 28, 0, 600, 36, 36], ["Branch", "Lying", "Enamel", 0, 74, 0, 600, 20, 20],
-    ["Bracket", "Box", "Enamel", -200, 48, 14, 10, 90, 8], ["Bracket", "Box", "Enamel", 200, 48, 14, 10, 90, 8]]),
+    ["Bracket", "Box", "Enamel", -200, 48, 15, 10, 90, 8], ["Bracket", "Box", "Enamel", 200, 48, 15, 10, 90, 8]]),
   /** The white underside takes the light of its lamp and is the brightest thing about it. Only the ends of the tube glow by themselves, so that a lamp too far off to shine is still seen. */
-  lamp: model([["Housing", "Box", "Enamel", 0, 38, 0, 600, 14, 90], ["Side", "Box", "Enamel", 0, 28, 42, 600, 10, 6], ["Side", "Box", "Enamel", 0, 28, -42, 600, 10, 6],
+  lamp: model([["Housing", "Box", "Enamel", 0, 38, 0, 600, 14, 90], ["Side", "Box", "Enamel", 0, 27, 42, 600, 8, 6], ["Side", "Box", "Enamel", 0, 27, -42, 600, 8, 6],
     ["Tube", "Box", "Porcelain", 0, 16, 0, 548, 20, 46], ["End", "Box", "Iron", -279, 18, 0, 10, 14, 40], ["End", "Box", "Iron", 279, 18, 0, 10, 14, 40]]),
   flood: flood(),
   bench: model([["Top", "Box", "Enamel", 0, 292, 0, 600, 16, 250], ["Carcass", "Box", "Enamel", 0, 142, -10, 580, 284, 210],

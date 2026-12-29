@@ -59,7 +59,7 @@ export async function innPlan(run,x,z) {
     for(const dx of [-2,-1,0,1,2])box(dx,dz,3.34,.16,3.18-Math.abs(dx)*.75,.24);
   }
   for(const dz of [-2.7,1.95,3.96]){
-    box(0,dz,3,8,.28,.24);
+    box(0,dz,3,7.9,.28,.24); // Its ends stay inside the walls, or they flicker on the outside.
     for(const side of [-1,1])box(3.78*side,dz,0,.24,3,.24);
   }
   for(const dx of [4.13,7.88])box(dx,2,0,.17,2.6,.25);
