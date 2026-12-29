@@ -12,8 +12,8 @@ type Page=Awaited<ReturnType<typeof buildPage>>;
 export type Builder=Page&{team:Coop;key:string;words:string[];after(ms:number):Promise<void>;act(id:string,value?:string):unknown};
 const FAR_MS=20;
 
-/** `lost`: whether a word on its way gets lost. `more`: how many guests. */
-export async function pages(world:Recipe,{lost=()=>false,guests=1}:{lost?:(name:string,from:string)=>boolean;guests?:number}={}){
+/** `lost`: whether a word on its way gets lost. `guests`: how many. `heard`: what arrives in its place, or nothing. */
+export async function pages(world:Recipe,{lost=()=>false,guests=1,heard=(_,v)=>v}:{lost?:(name:string,from:string)=>boolean;guests?:number;heard?:(name:string,value:any,from:string)=>unknown}={}){
   const lines=new Map<string,{events:Map<string,(...a:any[])=>void>;members:{pubkey:string;name:string}[]}>(),builders:Builder[]=[];
   const gates=new Map<string,{left:number;at:number}>(),dropped:string[]=[];
   // The room lets a few of one name in at once, then one a second.
@@ -37,7 +37,8 @@ export async function pages(world:Recipe,{lost=()=>false,guests=1}:{lost?:(name:
         if(lost(v.name,self))return;
         setTimeout(()=>{
           if(!passes(self+to+v.name)){dropped.push(v.name);return;}
-          lines.get(to!)?.events.get("value")?.({pubkey:self},v.name,v.value);
+          const value=heard(v.name,structuredClone(v.value),self);
+          if(value!==undefined)lines.get(to!)?.events.get("value")?.({pubkey:self},v.name,value);
         },FAR_MS);
       }};
   }) as never);

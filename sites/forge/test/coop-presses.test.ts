@@ -202,3 +202,21 @@ it("Undo right after a lamp doesn't take an older stroke instead",async()=>{
   await agree();
   expect([spots(guest),guest.f.recipe().edits.length,guest.words]).toEqual([[1000],1,["The others have that already. Take it away with Select and Delete."]]);
 },60000);
+it("a host on the page from before gives out one change a second and takes nothing from behind: a friend's presses go in once theirs has caught up",async()=>{
+  let last=0;
+  const {host,guest,agree}=await together({},{heard:(_,v,from)=>{
+    if(from[0]==="b"){delete v.more;return v;}
+    for(const seat of v.seats??[])delete seat.why;
+    if(!v.op)return v;
+    delete v.more;
+    if(Date.now()-last<1000)return;
+    last=Date.now();
+    return v;
+  }});
+  // It keeps no earlier worlds.
+  Object.defineProperty((host.team as any).live,"worlds",{value:{push(){}}});
+  inHand(host);inHand(guest);
+  for(const i of ten.slice(0,8)){press(host,i+1);press(guest,-i-1);await host.after(90);}
+  await agree(60000);
+  expect([spots(host).length,spots(guest).length,guest.words]).toEqual([16,16,[]]);
+},90000);

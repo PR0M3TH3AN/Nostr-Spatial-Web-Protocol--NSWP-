@@ -255,7 +255,9 @@ try {
     for (const v of [h, k]) {
       await v.ev((m) => window.__forge.theForge().placeModel(m, 0, 100), lantern());
       await until(() => v.ev(() => !!window.__forge.theForge().placing));
-      await v.ev(() => { window.__said = []; const f = window.__forge.theForge(), was = f.refuse.bind(f); f.refuse = (w, c) => { window.__said.push(w); return was(w, c); }; });
+      await v.ev(() => { window.__said = []; const f = window.__forge.theForge(), was = f.refuse.bind(f); f.refuse = (w, c) => { window.__said.push(w); return was(w, c); };
+        // The co-op says its own through its line of status.
+        const show = f.team.show.bind(f.team); f.team.show = (w) => { window.__said.push(w); return show(w); }; });
     }
     const spot = (v, i) => [v === h ? 480 + 40 * i : 500 + 40 * i, v === h ? 380 : 520], at = Date.now();
     await Promise.all([...Array(10).keys()].flatMap((i) => [h, k].map(async (v) => {

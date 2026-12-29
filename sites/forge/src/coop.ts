@@ -115,6 +115,8 @@ export class Coop {
   private working = false;
   /** How often the page couldn't put the next one in. */
   private tries = 0;
+  /** The host's change that has to be in here before anything more is sent. */
+  private behindUntil = 0;
   /** What goes in just now is one's own. */
   private ownGoesIn = false;
   private pulse = 0;
@@ -158,8 +160,11 @@ export class Coop {
         s.pending = s.made = undefined;
         const late = this.tooNew(this.said(edit));
         if (late) this.keep(edit, late);
-        // A host from before this one takes nothing that was made a moment too early: again, once that is in.
-        else if (!why && base < b.revision && made.late < 5) this.out.unshift({ edit, from: made.from, late: made.late + 1 });
+        // A host from before this one takes nothing that was made a moment too early: again, once all it has is in here too.
+        else if (!why && base < b.revision && made.late < 12) {
+          this.out.unshift({ edit, from: made.from, late: made.late + 1 });
+          this.behindUntil = b.revision;
+        }
         else this.show(why ? whyWords[why] : "Edit refused or overlapped another edit. Try again.");
       }
       if (current(s) === b.revision && b.head !== f.root && !this.working)
@@ -470,7 +475,7 @@ export class Coop {
     if (!s) return;
     // What the others never got goes into one's own copy.
     this.kept.push(...this.ownWaiting());
-    this.out.length = 0;
+    this.out.length = this.behindUntil = 0;
     this.owed.clear();
     clearTimeout(this.later);
     clearTimeout(this.retry);
@@ -733,7 +738,7 @@ export class Coop {
   private flush() {
     const s = this.live;
     if (!s || !this.out.length) return;
-    if (!s.joined || s.pending || this.working) return;
+    if (!s.joined || s.pending || this.working || current(s) < this.behindUntil) return;
     let sum: Edit | undefined, world = this.f.recipe(), late = 0;
     const now = world, small = (e: Edit) => new TextEncoder().encode(JSON.stringify(e)).length <= editBytes;
     while (this.out.length) {
