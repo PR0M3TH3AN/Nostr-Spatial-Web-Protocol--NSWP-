@@ -48,4 +48,6 @@ export class VerticalMotion {
     return next;
   }
   stop() { this.speed = 0; }
+  /** Into the water at this speed (m/s, up). */
+  enter(speed: number) { this.speed = speed; }
 }

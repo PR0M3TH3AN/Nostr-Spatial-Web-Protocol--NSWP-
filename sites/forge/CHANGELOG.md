@@ -5,6 +5,14 @@
 - **In a headset, the menu stays on your arm.** What the Forge opens while no arm is up waits at your wrist, and a line says so. Entering VR, the menu has its words from the first picture and is never a blank white card.
 - **A particle editor, still switched off.** The Forge now opens, draws and keeps worlds with effects of their own (world format 48). The large panel to make them comes with a later release: the effect plays on the left, and everything it is made of stands on the right. Older worlds and their fires look and save as they did.
 - **Particles is always in sight.** It stands at the foot of the tools, above Settings, also when the Scene group is folded.
+- **Moving on foot at a desk is quicker and does more.** You walk faster, and **Shift** sprints. **Alt** walks slowly. Jumps are higher, and you can jump while you build, too.
+  - **Ctrl** or **C** crouches, low enough for a passage a meter high, and you stay down until there is room to stand. **C** is the safe one: Ctrl with W closes the tab unless you are in full screen. The Forge says so once, the first time you crouch with Ctrl.
+  - While you build, Ctrl waits a moment before it crouches, so Ctrl+S and Ctrl+Z don't move you.
+  - Jump and crouch together to climb onto things up to 1.4 meters high. You fall off an edge now instead of being set down.
+  - Hold the **right mouse button** or **Z** to look closer. While you explore with the mouse looking, the left button does it, too, when there is nothing to use.
+  - **E** and **F** both use things. In games with a craft page, **X** opens it now, since C crouches.
+  - In deep water you swim. You go in with the speed you have, and the water brings you up again. **Space** goes up, and **C**, **Ctrl** or **Q** goes down. Hold **Space** at an edge to climb out, up to 1.4 meters over the water. Crouched where the water is shallow, your eyes stay above it.
+  - A game with its own gravity moves as its maker set it. Phones and headsets move as before.
 - **Painted steel, rust, steel, iron and brass look real from close by.** In the furnished rooms, a locker's paint is glossy with fine scratches and flakes with a sharp edge, rust is matte and pitted, and steel is brushed. A computer shows it by itself. A headset opens without it, as it takes too much of a picture's time there. In the guard room, **Fine detail on things** under Travel switches it, and your choice stays on the device.
 - **The logbook on the steel desk is bound in cloth.** A desk that already stands in a world stays as it is.
 - **A finished stroke holds up the picture less in a large world.** The shade of the woods, the rivers' beds and the spray of the falls were all worked out in the picture in which the new ground came. Now the shade follows within a moment, the beds are cut beside the page, and the spray is made anew only where the ground under it moved.
