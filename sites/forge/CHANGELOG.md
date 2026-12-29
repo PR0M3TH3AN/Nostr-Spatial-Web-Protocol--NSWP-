@@ -42,6 +42,7 @@
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
   - The fine detail comes from a small file now, sooner on a headset. If it doesn't come, the headset makes it itself, and after three tries the menu says "Couldn't be made here" and offers another one. **Fine grain · On** is said only once it is drawn.
   - The evening light on the tiles stays whole as you move your head close to the wall.
+- **Signing in keeps both versions.** If you sign in while you are building in a shared world, and the account has built there too, both stay on this device. My Worlds says so, and you can save what's on screen as a world of its own or open what the account built.
 - **"What this room costs" counts against 72 pictures a second in BitBrowser.** That browser doesn't tell a page how fast the headset shows pictures, so the result was judged against 60. It now uses the rate BitBrowser asks the headset for, and sends it with the result. And a jump in the graphics chip's clock reading no longer changes the order of the list.
 - **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
   - In a headset the results go to BitPulse in pieces while it runs. It says so before you start, or why nothing can be sent.

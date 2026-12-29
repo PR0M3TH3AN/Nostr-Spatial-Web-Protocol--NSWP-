@@ -17,21 +17,8 @@ export class PackedMaps {
     fgMaps: { value: null as T.DataArrayTexture | null },
     fgPack: { value: new T.Vector4(-1, 1, 0, 0) },
   };
-  // `discard` costs the chip its quick depth pass even where it never runs. Only an Opacity picture needs it.
+  /** An Opacity picture is on. `discard` costs the chip its quick depth pass even where it never runs, so only then the walls' programs have it (light-programs.ts). */
   cut = false;
-  private readonly users: T.Material[] = [];
-  use(m: T.Material) {
-    this.users.push(m);
-  }
-  private setCut(on: boolean) {
-    if (on === this.cut) return;
-    this.cut = on;
-    for (const m of this.users) {
-      const { FG_OPACITY: _, ...rest } = m.defines ?? {};
-      m.defines = on ? { ...rest, FG_OPACITY: 1 } : rest;
-      m.needsUpdate = true;
-    }
-  }
   set(p?: Pack) {
     const key = JSON.stringify(p ?? null);
     if (key === this.key) return;
@@ -40,7 +27,7 @@ export class PackedMaps {
     u.fgMaps.value = null;
     this.key = key;
     u.fgPack.value.x = -1;
-    this.setCut(!!p?.maps.Opacity);
+    this.cut = !!p?.maps.Opacity;
     if (!p) return;
     const tex = new Uint8Array(12288),
       maps = p.maps;
@@ -95,10 +82,14 @@ export const sampleMaps = `
    finishLight.w=1.;
    fgTS=mix(fgTS,nMap.xyz*2.-1.,paint);
  }`;
+// A program without pictures of its own has nothing to lay on (light-programs.ts).
 export const applyNormal = `
+ #ifndef FG_NO_MAPS
  if(float(coatSlot)==fgPack.x){
    vec3 du=rx*fgDX.x+ry*fgDY.x,dv=rx*fgDX.y+ry*fgDY.y;
    float factor=inversesqrt(max(1.e-14,max(dot(du,du),dot(dv,dv))));
    vec3 mapped=normal*fgTS.z+(du*fgTS.x+dv*fgTS.y)*factor;
    if(dot(mapped,mapped)>.000001)normal=normalize(mapped);
- }`;
+ }
+ #endif
+`;

@@ -20,7 +20,7 @@ import { LightPool } from "../src/light-pool.js";
 afterEach(() => { vi.unstubAllGlobals(); });
 
 // Which walls carry the light in rooms is light-programs.test.ts's.
-const programs = { own: <M,>(m: M) => m };
+const programs = { own: <M,>(m: M) => m, touch() {}, settled: true };
 
 it("makes the close sheets the same each time, without a seam, and neutral from afar", () => {
   const made = closeTiles();
