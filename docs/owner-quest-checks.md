@@ -83,7 +83,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
   BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
-- **113. The Forge's sculpting test, now with a crowded map after it** (about six minutes, in BitBrowser; live since 2026-12-25, Forge
+- **113. The Forge's sculpting test, now with a crowded map after it** (**No longer needed since Dev Worlds, 28 December.** about six minutes, in BitBrowser; live since 2026-12-25, Forge
   3da55e8d): My Worlds → Performance tests → **Sculpting · Lantern Tarn and a crowded map**. The speed test is done in both browsers.
   See 113 below.
 - **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21): sculpt over
@@ -121,9 +121,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   cave, and look into the jungle at Palm Bay. See 150 below.
 - **151. A comment from the Forge straight to an agent** (four minutes; live since 2026-12-25, Forge 3da55e8d): once at a desk, then in
   VR. See 151 below.
-- **153. The Forge: watch a house go up** (about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d): whether the
+- **153. The Forge: watch a house go up** (**No longer needed since Dev Worlds, 28 December.** about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d): whether the
   picture holds while something is built beside you. See 153 below.
-- **154. The Forge: what the sun's shadows cost** (about five minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d): it runs by
+- **154. The Forge: what the sun's shadows cost** (**No longer needed since Dev Worlds, 28 December.** about five minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d): it runs by
   itself. See 154 below.
 - **158. The Forge: into what you just built** (three minutes; live since 2026-12-25, Forge 5cea74ab): Explore puts you in front of what you
   built last, a stroke may begin just beside the map, and small strokes on much-shaped ground. See 158 below.
@@ -2323,7 +2323,7 @@ Send what you saw at 2 and 3, and the log lines.
 You never type an address on the Quest. Each check below starts from a door, a menu or a button.
 
 - **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test, open the Forge's menu
-  on your wrist and choose **My Worlds → Performance tests**. One press on a row starts it. No panel hangs in front of you any more.
+  on your wrist and choose **My Worlds → Dev Worlds**. The tests stand under **Games and tests**. One press on a row starts it. No panel hangs in front of you any more.
 - **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-22-hands build.
 - **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
   doesn't start at the first press, open the menu with the arch at the top right, press VR there, and say so.
@@ -2337,8 +2337,8 @@ see-through) while you edit, and a guide line shows only when you aim at a panel
 never through the empty middle of the palette. Tried only in a made-up headset (138 wrist checks, 329 stereo checks).
 In BitBrowser on the Quest:
 
-1. In the Forge, press **VR**. On the wrist, choose **Worlds → Performance tests → Lantern Tarn · Builders**. Walk or
-   move the map until the lake is in front of you.
+1. In the Forge, press **VR**. On the wrist, choose **My Worlds → Bellwater · Edit 640 m**. Walk or
+   move the map until the water is in front of you.
 2. Turn your left wrist and press **Forge**. Choose **Raise**. Point the right controller at the ground near the shore,
    then sweep the brush sphere out over the water and back. Crouch, stand, and turn your head while you do.
    - Expect: the translucent sphere is always drawn in front of the water, from every angle, with no flicker. Where
@@ -2403,6 +2403,8 @@ in Grid and Large help.
 
 ## 113. Setting the Forge's Quest target (the speed test is done; the sculpting test in BitBrowser, with a crowded map since 2026-12-25)
 
+**No longer needed since Dev Worlds, 28 December.** That is part B; part A is done.
+
 **Why:** you asked for a laptop target that puts the Quest near 72 frames a second. These runs are the Quest's half.
 
 **Done by you on 2026-12-22 (UTC), in the Quest's own browser: the speed test and the sculpting.** You said: "ok i ran both
@@ -2427,7 +2429,7 @@ result by themselves, if sharing is on.
 
 **A. Bellwater (about four minutes; done)**
 
-1. In the Forge, press **VR**. On your wrist choose **My Worlds → Performance tests → Speed test**.
+1. In the Forge, press **VR**. On your wrist choose **My Worlds → Dev Worlds → Speed test, Bellwater**.
 2. Look straight ahead and touch nothing. It begins by itself and moves you between nine views, with fades. Opening the menu stops
    it.
 3. It says when it's done and that the result was sent. You press nothing.
@@ -2603,7 +2605,7 @@ One small cube, and a load that grows in steps. It shows how much each browser c
 the Forge's own work in the way. It sends nothing. Do it on the same evening in BitBrowser and in the Quest's own browser.
 
 1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**.
-2. On your wrist open **My Worlds → Performance tests**.
+2. On your wrist open **My Worlds → Dev Worlds**.
 3. **Press Empty room** in that list. Look straight ahead and touch nothing until it says it's done.
    - Expect: it starts by itself after a few seconds and counts its steps. Opening a menu stops it.
 4. **When the result stands there, take a picture of the whole panel.** Then do the same in the other browser.
@@ -2699,12 +2701,12 @@ evening. In BitBrowser, first install the newest version: **Menu → Updates**. 
 off. **If BitBrowser doesn't open, don't uninstall it.** Use only the Quest's own browser, and say so.
 
 1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**.
-2. **First the old map, once:** on your wrist open **My Worlds → Performance tests** and press **Speed test**. Look straight ahead and
+2. **First the old map, once:** on your wrist open **My Worlds → Dev Worlds** and press **Speed test, Bellwater**. Look straight ahead and
    touch nothing. It begins by itself. We know this map already, so it shows whether today's run can be compared with earlier ones.
    - It speaks up when it's done. To read the whole result, look at your wrist and open **Forge**.
    - **Right:** it says that it's done and that the result was sent. **Wrong:** it says that it wasn't. It is kept then, and stands
      beside the tests with **Send again**.
-3. **Now the new one:** on your wrist, **Back to Forge**, then **My Worlds → Performance tests → Trees, land and sea**. You stand on a
+3. **Now the new one:** on your wrist, **Back to Forge**, then **My Worlds → Dev Worlds → Speed test, Palm Bay**. You stand on a
    beach and look out at the breakers. It begins by itself and moves you through nine places in about 90 seconds.
    - If you are back on a flat page, press **VR** again. Opening a menu stops the test; then choose **Run it again**.
 4. **Once more:** choose **Run it again**. Two runs show how much the numbers move by themselves.
@@ -2761,6 +2763,8 @@ Hold the right controller up close, about a hand's length from your eyes, so tha
 **Say:** which button or which way of the stick looked wrong, on which hand, and whether pressing should go deeper.
 
 ## 127. The Forge: how much does sharpness cost? (four minutes, in BitBrowser; live since 2026-12-23, Forge 8a6d9c05)
+
+**No longer needed since Dev Worlds, 28 December.**
 
 The steps are in point 5c of [the short list](owner-checklist.md). The same empty room is drawn three times for about 40 seconds
 each, the middle time with fewer pixels. If that saves a quarter or more of the drawing time, a picture that is sharp only where
@@ -2912,10 +2916,10 @@ fix" (23 December). Not tried on a Quest.
 - **Right:** it says how many versions would go and from which worlds, and nothing goes until you press. "Not now" is a fine answer.
 - **After the press:** your worlds open as before, and the next saves take the place of older ones by themselves.
 - **In the same Forge:** a world you have been in opens again without downloading its ground a second time.
-- **Since Forge 37bdea70:** worlds open with much shorter stops of the picture (measured on a laptop only). Open **My Worlds → Performance
-  tests → Trees, land and sea · Palm Bay 640 m**. Does the sea look right from the first moment, foam and waves too?
+- **Since Forge 37bdea70:** worlds open with much shorter stops of the picture (measured on a laptop only). Open **My Worlds → Dev
+  Worlds → Speed test, Palm Bay**. Does the sea look right from the first moment, foam and waves too?
 - **Since Forge 87d6087f:** a world shows only once its colors and light are ready (measured on a laptop only). Open **My Worlds →
-  Performance tests → Speed test** or **Smaller picture**, which open Bellwater. Does it stand still when it first shows? Is there ever
+  Dev Worlds → Speed test, Bellwater**. Does it stand still when it first shows? Is there ever
   a moment with sky but no ground?
 - **Also since 87d6087f:** aim just beside a tool, a tab or a setting in the Forge's menu and press: it should count. Do the same beside
   **Save** or **Delete**: that should do nothing. Only a press right on those counts.
@@ -3067,6 +3071,8 @@ with a real computer and not on a Quest. The orchestrator sends you the words to
 
 ## 153. The Forge: watch a house go up (about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d)
 
+**No longer needed since Dev Worlds, 28 December.**
+
 **Why:** you want agents to build in the world you are standing in. This shows whether the Quest holds its picture while that happens. No agent
 builds yet: the page does it by itself, in Bellwater, and never in a world of yours. Not tried on a Quest.
 
@@ -3080,6 +3086,8 @@ builds yet: the page does it by itself, in Bellwater, and never in a world of yo
 **Say:** whether you felt a stutter, whatever the line says, and whether you'd like to be standing there while an agent builds.
 
 ## 154. The Forge: what the sun's shadows cost (about five minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d)
+
+**No longer needed since Dev Worlds, 28 December.**
 
 **Why:** you said: "Switch them on in a new test when it's ready for me to run a test on the Quest." In a headset the sun's shadows start
 switched off, because nobody knows yet what they cost there.
@@ -3130,7 +3138,7 @@ out on open ground.
 
 ## 170. The new rooms in the Forge's preview (ten minutes; asked 2026-12-26)
 
-In BitBrowser, save your drawing first. Then **My Worlds → Performance tests → New rooms to try · House, bunker and models**. If the row isn't there yet, reload the Forge.
+In BitBrowser, save your drawing first. Then **My Worlds → Dev Worlds → Next for the Forge**, under **In the works**. If the row isn't there yet, reload the Forge.
 
 1. You should stay in VR and stand at the dining table. Walk down to the cellar and up to the bedroom.
 2. Change to the bunker. Is anything too dark, too large, too small?
@@ -3156,9 +3164,10 @@ In BitBrowser. If the Forge is already open, save and reload it first. From the 
 **Close-up detail** both on, in their cheaper kinds. Each row in **Travel** says how much of it is on. If the room opens bright and with a whole wall over the desk,
 that release isn't there yet.
 
-1. In the long bar at the top, press the small folder, right of **World** and **Studio**. **My Worlds** opens. Press **Quest tour** at its top right.
-2. Under **Rooms**, press **Guard quarters**. You stay in VR. Look round first: the wall over the desk is broken open to the bricks, light falls in at
-   the window, the bulb flickers and the lamp over the desk shines.
+1. In the long bar at the top, press the small folder, right of **World** and **Studio**. **My Worlds** opens. Press **Dev Worlds** at its top right. You stay in VR.
+2. Press **Guard quarters**, under **Rooms and models**. Or press **Walk through the halls** and go through its door there.
+   (Before Dev Worlds is live, the button is **Quest tour** and the room is under **Rooms**.)
+   You stay in VR. Look round first: the wall over the desk is broken open to the bricks, light falls in at the window, the bulb flickers and the lamp over the desk shines.
 3. Turn your left palm up and press the arch, the tile next to your hand. The menu opens on **Travel**.
 
 **What slows the room (about five minutes, the one that matters most, once the release has it):** press nothing else first. Stand about two steps back, with the

@@ -6,7 +6,8 @@ import type { Forge } from "./forge.js";
 import { closeNone, type CloseSetup, type CloseStop } from "./close-room-stop.js";
 import type { Setup } from "./room-atmosphere.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
-import type { Away, Part } from "./room-costs-plan.js";
+import { type Away, type Part } from "./room-costs-plan.js";
+import type { RoomOpening } from "./room-opening.js";
 import { drawnLight, type LampLight } from "./room-shadow-test.js";
 import { TerrainMesh } from "./visibility.js";
 
@@ -17,9 +18,10 @@ export interface CostRoom {
   /** Takes one part away, and puts back all that was away before. */ away(what: Away): void;
   /** Nothing is on its way any more. Cheap enough for every frame. */ ready(): boolean;
   /** Everything stands as `away` left it, also what was built since. */ inPlace(): boolean;
-  /** Whether it is as it opens, and the visitor's choices in one word. */ whole(): boolean; choices(): string;
+  /** Whether all of it could be made here, and what is measured in one word. */ whole(): boolean; choices(): string;
   lamps(): LampLight;
-  /** Nobody changes the room by its rows while it is measured. */ lend(on: boolean): void;
+  /** Which parts stand otherwise than in the room as it opens, each once. Missing where a stop can't tell. */ changed?(): Part[];
+  /** On: the room as it opens, which is what all of the above speaks of, and nobody changes it by its rows. Off: as the visitor had it. */ lend(on: boolean): void;
 }
 
 type Drawable = Object3D & { material?: unknown };
@@ -54,16 +56,21 @@ export class GuardCosts implements CostRoom {
   private furniture = new Set<string>();
   /** The run on its way began without the wall damage, or without the walls' own detail. */
   private without = false;
-  constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop) {}
+  constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop, private readonly opening: Pick<RoomOpening, "lend" | "stands">) {}
   /** The wall damage belongs here and couldn't be made: without it the walls are another picture. */
-  private get lost() { const { on, setup, room } = this.close; return on && setup.damage !== "off" && !!room?.why && !room.damage; }
+  private get lost() { const { room, comes } = this.close; return comes.damage !== "off" && !!room?.why && !room.damage; }
   /** The same for the fine grain, the holes and their shade. */
-  private get bare() { const { on, setup, room } = this.close; return on && (setup.grain || setup.depth || setup.relief) && !!room?.bare; }
-  choices() { return JSON.stringify([this.mood.on && this.mood.setup, this.close.on && this.close.setup, ...(this.lost ? ["no damage"] : []), ...(this.bare ? ["no fine grain"] : [])]); }
-  /** With an effect switched off it isn't the room as it opens, whatever the address says. */
-  whole() { return !this.lost && !this.bare && this.mood.beside === "whole" && this.close.beside === "whole"; }
+  private get bare() { return !!this.close.room?.bare; }
+  choices() { return JSON.stringify([this.mood.comes, this.close.comes, ...(this.lost ? ["no damage"] : []), ...(this.bare ? ["no fine grain"] : [])]); }
+  whole() { return !this.lost && !this.bare; }
+  /** A run always begins with the room as it opens. What is left is what this device couldn't make. */
+  changed(): Part[] { return [...(this.bare ? (["grain", "joints", "relief"] as const) : []), ...(this.lost ? (["damage"] as const) : [])]; }
   lamps() { return drawnLight(this.forge.blockout.coatings.shade.rooms); }
-  lend(on: boolean) { this.mood.lent = on; this.without = on && (this.lost || this.bare); }
+  lend(on: boolean) {
+    this.opening.lend(on);
+    this.mood.lent = on;
+    this.without = on && !this.whole();
+  }
   /** All that the Forge draws, and nothing of the menu or the hands. */
   private each(f: (o: Drawable) => void) {
     const draws = (o: Drawable) => { if (o.material) f(o); };
@@ -82,14 +89,14 @@ export class GuardCosts implements CostRoom {
     }
   }
   parts(): Part[] {
-    const { mood, close } = this, m = mood.setup, c = close.setup;
+    const m = this.mood.comes, c = this.close.comes;
     this.furniture = insideOnly(this.forge.group);
     const stands = (what: Part) => { let any = false; this.each((o) => { any ||= o.visible && this.hides(what, o); }); return any; };
     return [
-      ...(close.on ? ([!this.bare && c.grain && "grain", !this.bare && c.depth && "joints", !this.bare && c.relief && "relief", c.damage !== "off" && !this.lost && "damage", c.mirror !== "off" && "reflections"] as const) : []),
-      ...(mood.on ? ([m.window !== "off" && "window-light", m.tube !== "off" && "tube-light", m.spot !== "off" && "spotlight", m.dust !== "off" && [m.window, m.tube, m.spot].some((q) => q !== "off") && "dust"] as const) : []),
+      ...([!this.bare && c.grain && "grain", !this.bare && c.depth && "joints", !this.bare && c.relief && "relief", c.damage !== "off" && !this.lost && "damage", c.mirror !== "off" && "reflections"] as const),
+      ...([m.window !== "off" && "window-light", m.tube !== "off" && "tube-light", m.spot !== "off" && "spotlight", m.dust !== "off" && [m.window, m.tube, m.spot].some((q) => q !== "off") && "dust"] as const),
       ...(["marks", "contact-shadows", "furniture", "small-pieces", "outside"] as const).filter(stands),
-      ...(close.on ? (["close-up"] as const) : []), ...(mood.on ? (["evening"] as const) : []), "nothing" as const,
+      "close-up" as const, "evening" as const, "nothing" as const,
     ].filter((p): p is Part => !!p);
   }
   private closeFor(what: Away): CloseSetup | undefined {
@@ -136,7 +143,7 @@ export class GuardCosts implements CostRoom {
     return (!close.room || close.room.ready(wanted)) && mood.inPlace;
   }
   inPlace() {
-    let all = (this.now === "nothing") === (this.scene.background === this.dark);
+    let all = this.opening.stands() && (this.now === "nothing") === (this.scene.background === this.dark);
     this.each((o) => { if (this.hides(this.now, o) !== (this.masks.has(o) && o.layers.mask === 0)) all = false; });
     return all;
   }
