@@ -7,6 +7,7 @@ import { isSlot } from "./tree-slots.js";
 import type { Request, Result } from "./tree-worker.js";
 import type { Species } from "./flora.js";
 import { leafMarked } from "./leaf-mark.js";
+import { leafFragment, leafVertex } from "./leaf-size.js";
 import type { Growth } from "./growth.js";
 declare const __treeVersion:string;
 type Entry = {
@@ -174,13 +175,8 @@ export class TreeBatches {
     material.flatShading=false;
     material.onBeforeCompile=(shader,renderer)=>{
       this.base.onBeforeCompile(shader,renderer);
-      shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
-        bool blade = vMapUv.y < 0.;
-        vec2 tile = blade ? clamp(vec2(vMapUv.x,-.001-vMapUv.y),.002,.998) : fract(vMapUv);
-        tile.y = (blade ? .5 : 0.) + .5*clamp(tile.y,.002,.998);
-        // Gradients must be taken before wrapping, or each seam reads the coarsest mip.
-        diffuseColor *= textureGrad(map,tile,dFdx(vMapUv)*vec2(1.,.5),dFdy(vMapUv)*vec2(1.,.5));
-      `).replace("#include <normal_fragment_begin>",`
+      shader.vertexShader=shader.vertexShader.replace("#include <uv_vertex>","#include <uv_vertex>"+leafVertex);
+      shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",leafFragment).replace("#include <normal_fragment_begin>",`
         #include <normal_fragment_begin>
         if(blade && !gl_FrontFacing){normal=-normal;diffuseColor.rgb*=vec3(.84,.90,.68);}
       `);

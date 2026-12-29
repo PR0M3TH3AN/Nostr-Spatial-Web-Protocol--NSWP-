@@ -2,7 +2,8 @@
 // Keep whole connected patches. Sampling triangles individually punches
 // holes in the bark and leaves open wedges in folded blades.
 export type Shape={position:Float32Array;normal:Float32Array;uv:Float32Array;color:Float32Array;index:Uint16Array};
-export type MeshData=Shape & {flex:Float32Array};
+/** `wood`: so many of its indices are bark, and the rest leaves. */
+export type MeshData=Shape & {flex:Float32Array;wood:number};
 type Patch={start:number;end:number;cost:number;area:number};
 export function middlePlant(shape:Shape,flex:Float32Array,woodEnd:number,low:boolean):MeshData|undefined {
   const {position:p,index:ix}=shape;
@@ -57,6 +58,7 @@ export function middlePlant(shape:Shape,flex:Float32Array,woodEnd:number,low:boo
     wood.sort((a,b)=>b.area-a.area);
     for(const patch of wood)if(index.length/3+patch.cost<=allowance)append(patch);
   }
+  const bark=index.length;
   // Spread the retained sprays over the entire crown, thickening small
   // sprays to compensate for the lost projected area. Keep large fronds.
   if(leaves.length){
@@ -73,5 +75,5 @@ export function middlePlant(shape:Shape,flex:Float32Array,woodEnd:number,low:boo
   }
   if(!index.length)return;
   return {position:new Float32Array(position),normal:new Float32Array(normal),uv:new Float32Array(uv),
-    color:new Float32Array(color),flex:new Float32Array(bend),index:new Uint16Array(index)};
+    color:new Float32Array(color),flex:new Float32Array(bend),index:new Uint16Array(index),wood:bark};
 }

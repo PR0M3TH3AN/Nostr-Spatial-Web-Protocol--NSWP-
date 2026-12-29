@@ -10,6 +10,15 @@ import { createMeshLOD,planTreeLODs } from "../vendor/tree-gen/src/lod.js";
 import { leafWind } from "../vendor/tree-gen/src/leaf-wind.js";
 // @ts-expect-error Unmodified upstream JS.
 import { generateMaps } from "../vendor/tree-gen/src/maps.js";
+// @ts-expect-error Unmodified upstream JS.
+import { usesBranchCards } from "../vendor/tree-gen/src/plants/catalog.js";
+// @ts-expect-error Unmodified upstream JS.
+import { branchCardTiles } from "../vendor/tree-gen/src/plants/gum-spray.js";
+// @ts-expect-error Unmodified upstream JS.
+import { organShape } from "../vendor/tree-gen/src/designer.js";
+import { leafQuads,trueLeaves,type Twigs } from "./leaf-size.js";
+import { leafOnTwig } from "./leaf-on-twig.js";
+import { leafLength } from "./leaf-lengths.js";
 import { middlePlant } from "./tree-middle.js";
 import { takePictures } from "./plant-card.js";
 import { toBranchSketch } from "./tree-sketch.js";
@@ -21,8 +30,6 @@ import { fetchGrown,type Grown } from "./stand-pack.js";
 
 /** How a design that stands in for one of the oldest kinds is grown (old-plants.ts): lighter than one a maker chose, as there are whole woods of it. */
 export type Stand = {
-  /** So many small leaves on each twig's picture, in place of single large ones. */
-  twigs?:number;
   /** The size of its leaves beside the species' own. */
   leaf?:number;
   /** Its leaves' red, green and blue beside the species' own: some are much darker than a wood that has only them can bear. */
@@ -98,8 +105,10 @@ export function growPlant({kind, form,compact,stand}:Request):Grown&{sources?:So
       leafTwist:f.tilt,leafCurl:f.curl,leafFold:f.fold,organDensity:f.bloom})
       .filter(([,v])=>v!==undefined).map(([k,v])=>[k,v!/100])),
     ...(f.cut?{cutHeight:f.cut}:{}),
-    ...(stand?{leafSize:base.leafSize*(f.blade??100)/100*(stand.leaf??1),curveRes:.25,ringRes:.35,
-      ...(stand.twigs?{branchCards:"crossed",cardLeaves:stand.twigs}:{})}:{})});
+    ...(stand?{leafSize:base.leafSize*(f.blade??100)/100*(stand.leaf??1),curveRes:.25,ringRes:.35}:{}),
+    // Twigs as pictures: a tree has too many leaves to draw each, and fewer would have to be larger (leaf-size.ts). Plants that sit on its
+    // branches need the whole leaf picture for themselves.
+    ...(!low&&!f.epiphytes?{branchCards:"crossed"}:{})});
   const {wood,foliage,leaves}=grow(recipe);
   leafWind(foliage,leaves,recipe);
   const triangles=(wood.index.count+foliage.index.count)/3,limit=stand?.limit??maxTriangles(low,compact);
@@ -111,13 +120,15 @@ export function growPlant({kind, form,compact,stand}:Request):Grown&{sources?:So
   if((stand||!compact) && triangles>limit){
     const target=100*(limit-(low?80:520))/triangles;
     const {factor}=planTreeLODs(source,{count:1,system:"none",details:[target]}).levels[0];
-    pieces=createMeshLOD(source,factor).children;
+    // Down to this detail every twig's picture stays (lod.js, `cards`). What is left over went into wood as fine as a finger.
+    pieces=createMeshLOD(source,recipe.branchCards==="crossed"?Math.min(factor,.16):factor).children;
   }
   if(compact&&!stand)for(const factor of low?[.004,.0005]:[.028,.009,.003]){
     if(count(pieces)<=limit)break;
     pieces=createMeshLOD(source,factor).children;
   }
   const [bark,leaf]=pieces.map(m=>m.geometry);
+  const twigs=!low&&usesBranchCards(recipe)&&branchCardTiles(recipe,organShape(recipe)).length?twigsOf(recipe,bark,leaf,f,models[f.leafFrom??id][0]):undefined;
   const atlas=new Uint8Array(8*n*n);
   const sources=[];
   // One sampler for the whole instance. Keep bark and cutout leaves on separate halves.
@@ -183,10 +194,26 @@ export function growPlant({kind, form,compact,stand}:Request):Grown&{sources?:So
     }
     if(!i)woodIndices=indices.length;
   }
-  return {shape:{position:new Float32Array(positions),normal:new Float32Array(normals),color:new Float32Array(colors),index:new Uint16Array(indices),uv:new Float32Array(tex)},atlas,n,woodIndices,barkOffset,sources};
+  return {shape:{position:new Float32Array(positions),normal:new Float32Array(normals),color:new Float32Array(colors),index:new Uint16Array(indices),uv:new Float32Array(tex)},atlas,n,woodIndices,barkOffset,sources,twigs};
+}
+/** Chooses how many leaves a twig's picture has, so that the usual quad repeats it about twice. Fewer than 14 leave the crown thin. */
+function twigsOf(recipe:{cardLeaves:number;species:string},bark:T.BufferGeometry,leaf:T.BufferGeometry,f:Growth,species:string):Twigs {
+  for(const g of [bark,leaf])g.computeBoundingBox();
+  const top=Math.max(bark.boundingBox!.max.y,leaf.boundingBox!.max.y),h=10*(f.height??100)/100,wide=10*(f.spread??100)/100;
+  const tall:number[]=[],a=leaf.attributes;
+  leafQuads({position:a.position.array,uv:a.uv.array as Float32Array,index:leaf.index!.array},0,(_,along)=>tall.push(along));
+  tall.sort((x,y)=>x-y);
+  const length=leafLength(species)*(f.blade??100)/100, usual=(tall[tall.length>>1]??1)*(h+wide)/2/top;
+  let best=17,least=Infinity;
+  for(let count=14;count<=40;count++){
+    const miss=Math.abs(Math.log(usual*leafOnTwig({...recipe,cardLeaves:count})/length/2));
+    if(miss<least-1e-6){least=miss;best=count;}
+  }
+  recipe.cardLeaves=best;
+  return {twig:length/leafOnTwig(recipe),fields:branchCardTiles(recipe,organShape(recipe))};
 }
 /** The quick part, from a plant grown here or by the build: as tall, wide, leaning and tinted as asked, with its lighter shape and its pictures. */
-export function finishPlant({shape:{position:positions,normal:normals,color:colors,index:indices,uv:tex},atlas,n,woodIndices,barkOffset,sources}:Grown&{sources?:Source[]},{kind,form,compact,stand}:Request,starter=false) {
+export function finishPlant({shape:{position:positions,normal:normals,color:colors,index:indices,uv:tex},atlas,n,woodIndices,barkOffset,sources,twigs}:Grown&{sources?:Source[]},{kind,form,compact,stand}:Request,starter=false) {
   const f=growth(form??{},kind),low=isLow(kind),tint=new T.Color(),normal=new T.Vector3();
   let top=0;
   for(let i=1;i<positions.length;i+=3)top=Math.max(top,positions[i]);
@@ -225,9 +252,12 @@ export function finishPlant({shape:{position:positions,normal:normals,color:colo
   bakeSurface(f.surface,atlas,sources as never);
   const shape={normal:normals,position:positions,color:colors,index:indices,uv:tex};
   if(!Object.values(shape).every(a=>a.every(Number.isFinite)))throw Error("Invalid plant.");
+  const middle=middlePlant(shape,flex,woodIndices,low);
+  // Last of all, when every quad has its size.
+  if(twigs){trueLeaves(shape,woodIndices,twigs);if(middle)trueLeaves(middle,middle.wood,twigs);}
   const card=takePictures(shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},starter?(stand?(low?56:96):low?80:144):compact?(low?48:80):(low?80:160),
     {under:.63,fall:1,light:1.04},starter?32:compact?48:80,Infinity,false);
-  return {shape,flex,middle:middlePlant(shape,flex,woodIndices,low),atlas,card,woodIndices,barkOffset,mips:atlasMips(atlas)};
+  return {shape,flex,middle,atlas,card,woodIndices,barkOffset,mips:atlasMips(atlas)};
 }
 /** A design whose shape came with the build. In a world with many designs the smaller atlas will do, as for the rest. */
 async function ready(ask:Request){
@@ -243,7 +273,7 @@ if(typeof self!=="undefined" && typeof document==="undefined")self.onmessage=asy
       port.postMessage({card:result.card},[result.card.data.buffer]);
       return;
     }
-    const buffers=[...Object.values(result.shape),...Object.values(result.middle??{}),result.flex,result.atlas,result.card.data,...result.mips.map(m=>m.data)].map(a=>a.buffer);
+    const buffers=[...Object.values(result.shape),...Object.values(result.middle??{}).filter(a=>typeof a!=="number"),result.flex,result.atlas,result.card.data,...result.mips.map(m=>m.data)].map(a=>a.buffer);
     port.postMessage({key:data.key,result},buffers);
   }catch(e){port.postMessage({key:data.key,error:String(e)});}
 };

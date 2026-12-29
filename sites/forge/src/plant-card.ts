@@ -1,5 +1,6 @@
 // A far plant is a picture of the near one, so it can never look like a different plant. The pictures are taken from
 // eight sides at three heights and drawn on one upright card. No graphics card is needed to take them.
+import { leafAt, unpackLeaf } from "./leaf-size.js";
 export const sides = 8;
 /** Degrees above level: standing on the ground, on a hill, over the editor's table, and straight down on it. */
 export const heights = [6, 36, 68, 90] as const;
@@ -64,6 +65,7 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
       for (let t = 0; t < index.length; t += 3) {
         const i = index[t], j = index[t + 1], k = index[t + 2], wood = leaf?.treeAtlas && uv ? uv[i * 2 + 1] >= 0 : color[i * 3] > color[i * 3 + 1];
         if (crown && wood) continue;
+        const corners = leaf?.treeAtlas && uv && !wood ? [i, j, k].map((q) => unpackLeaf(uv[q * 2], uv[q * 2 + 1])) : [];
         const area = (x[j] - x[i]) * (y[k] - y[i]) - (x[k] - x[i]) * (y[j] - y[i]);
         if (Math.abs(area) < 1e-6) continue;
         const u0 = Math.max(0, Math.ceil(Math.min(x[i], x[j], x[k]) - 0.5)), u1 = Math.min(fine - 1, Math.floor(Math.max(x[i], x[j], x[k]) - 0.5));
@@ -85,13 +87,20 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
             if (d <= depth[at]) continue;
             let light = shade * gain;
             if (leaf && uv) {
-              let tu=a*uv[i*2]+b*uv[j*2]+c*uv[k*2];
-              let tv=a*uv[i*2+1]+b*uv[j*2+1]+c*uv[k*2+1];
+              let tu,tv;
+              if(leaf.treeAtlas&&!wood){
+                // The repeated twigs of leaf-size.ts, unpacked at the corners as the graphics chip does.
+                const l=corners[0],m=corners[1],o=corners[2];
+                [tu,tv]=leafAt(a*l.x+b*m.x+c*o.x,a*l.y+b*m.y+c*o.y,l.field);
+              }else{
+                tu=a*uv[i*2]+b*uv[j*2]+c*uv[k*2];
+                tv=a*uv[i*2+1]+b*uv[j*2+1]+c*uv[k*2+1];
+              }
               if(leaf.treeAtlas){
                 // Interpolate before repeating bark in both directions.
                 // Leaves stay in the second half even at a zero coordinate.
                 if(wood){tu-=Math.floor(tu);tv=(tv-Math.floor(tv))*.5;}
-                else tv=.5+.5*Math.max(0,Math.min(1,-.001-tv));
+                else tv=.5+.5*tv;
               }else tv=along(tv);
               const s = Math.min(leaf.width - 1, Math.max(0, Math.floor(tu*leaf.width)));
               const r = Math.min(leaf.height - 1, Math.max(0, Math.floor(tv*leaf.height)));

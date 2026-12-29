@@ -1,11 +1,12 @@
 import type {Shape} from "./tree-middle.js";
+import type {Twigs} from "./leaf-size.js";
 
 /**
  * A plant as it was grown, before anyone stretched, leaned or tinted it: what the build keeps ready for the designs that stand in for the
  * oldest kinds (tree-start.mjs), so that a headset needn't grow them. Positions to 1/65535 of the plant's box, normals and colours to a byte.
  */
-export type Grown = {shape:Shape;atlas:Uint8Array;n:number;woodIndices:number;barkOffset:number};
-type Head = {vertices:number;indices:number;n:number;wood:number;bark:number;low:number[];size:number[];tint:number;tex:number};
+export type Grown = {shape:Shape;atlas:Uint8Array;n:number;woodIndices:number;barkOffset:number;twigs?:Twigs};
+type Head = {vertices:number;indices:number;n:number;wood:number;bark:number;low:number[];size:number[];tint:number;tex:number;twigs?:Twigs};
 
 // Neighbours are alike, so their differences pack better. A plane at a time, for the same reason.
 function put(out:Uint8Array,at:number,a:ArrayLike<number>,step:number,bytes:number){
@@ -24,11 +25,11 @@ function take(from:Uint8Array,at:number,count:number,step:number,bytes:number){
   }
   return out;
 }
-export function packGrown({shape:s,atlas,n,woodIndices,barkOffset}:Grown):Uint8Array {
+export function packGrown({shape:s,atlas,n,woodIndices,barkOffset,twigs}:Grown):Uint8Array {
   const vertices=s.position.length/3,low=[0,1,2].map(k=>Infinity),high=[-Infinity,-Infinity,-Infinity];
   for(let i=0;i<s.position.length;i++){low[i%3]=Math.min(low[i%3],s.position[i]);high[i%3]=Math.max(high[i%3],s.position[i]);}
   const size=low.map((v,k)=>high[k]-v||1),tint=s.color.reduce((m,v)=>Math.max(m,v),1),tex=s.uv.reduce((m,v)=>Math.max(m,Math.abs(v)),1);
-  const head:Head={vertices,indices:s.index.length,n,wood:woodIndices,bark:barkOffset,low,size,tint,tex};
+  const head:Head={vertices,indices:s.index.length,n,wood:woodIndices,bark:barkOffset,low,size,tint,tex,twigs};
   const text=new TextEncoder().encode(JSON.stringify(head)+"\n");
   const out=new Uint8Array(text.length+vertices*16+s.index.length*2+atlas.length);
   out.set(text);
@@ -55,7 +56,7 @@ export function readGrown(bytes:Uint8Array):Grown {
   const color=Float32Array.from(next(h.vertices*3,3,1),v=>v/255*h.tint);
   const uv=Float32Array.from(next(h.vertices*2,2,2),v=>(v-32768)/32767*h.tex);
   const index=Uint16Array.from(next(h.indices,3,2)),atlas=Uint8Array.from(next(8*h.n*h.n,4,1));
-  return {shape:{position,normal,color,uv,index},atlas,n:h.n,woodIndices:h.wood,barkOffset:h.bark};
+  return {shape:{position,normal,color,uv,index},atlas,n:h.n,woodIndices:h.wood,barkOffset:h.bark,twigs:h.twigs};
 }
 export async function fetchGrown(url:URL):Promise<Grown> {
   const response=await fetch(url,{credentials:"omit"});

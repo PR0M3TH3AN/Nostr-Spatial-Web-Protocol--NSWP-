@@ -18,7 +18,7 @@ export type OldPlant = {
   size:number; height:number; spread:number;
   stand:Stand;
 };
-const twigs={twigs:20,leaf:.9,limit:4700}, needles={leaf:1.4,limit:4700,tint:[1.72,1.48,1.2] as const}, fronds={limit:900};
+const twigs={leaf:.9,limit:4700}, needles={leaf:1.4,limit:4700,tint:[1.72,1.48,1.2] as const}, fronds={limit:900};
 const tree=(name:string,model:number,height:number,spread:number,stand:Stand):OldPlant=>({name,kind:"treeA",model,size:.6,height,spread,stand});
 const low=(name:string,model:number,size:number,height:number,spread:number,stand:Stand=fronds):OldPlant=>({name,kind:"plantA",model,size,height,spread,stand});
 export const oldPlants = {

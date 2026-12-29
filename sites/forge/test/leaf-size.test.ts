@@ -1,0 +1,67 @@
+import { expect, it } from "vitest";
+import { leafLength } from "../src/leaf-lengths.js";
+import { leafOnTwig } from "../src/leaf-on-twig.js";
+import { leafAt, plainLeaves, unpackLeaf } from "../src/leaf-size.js";
+import { models } from "../src/tree-design.js";
+import { buildPlant, growPlant } from "../src/tree-worker.js";
+import { packGrown, readGrown } from "../src/stand-pack.js";
+import type { Growth } from "../src/growth.js";
+
+type Drawn = { position: Float32Array; uv: Float32Array; index: Uint16Array };
+/** The length in metres of the leaf on every quad as it is drawn: how much of the plant one turn of the twig's picture covers, times the leaf's share of it. */
+function drawn(mesh: Drawn, from: number, scale: number, share: number) {
+  const out: number[] = [];
+  for (let t = from; t < mesh.index.length; t += 6) {
+    const at = [...new Set(mesh.index.slice(t, t + 6))].map((i) => ({ i, ...unpackLeaf(mesh.uv[2 * i], mesh.uv[2 * i + 1], scale) }));
+    // One leaf alone on the quad, as it was before.
+    const whole = at[0].field < 0 ? 1 : share;
+    let best: number | undefined;
+    for (const a of at) for (const b of at) if (best === undefined && Math.abs(a.x - b.x) < 1e-3 && Math.abs(a.y - b.y) > .01)
+      best = scale * Math.hypot(...[0, 1, 2].map((k) => mesh.position[3 * a.i + k] - mesh.position[3 * b.i + k])) / Math.abs(a.y - b.y) * (at[0].field < 0 ? .5 : 1);
+    if (best) out.push(best * whole);
+  }
+  return out.sort((a, b) => a - b);
+}
+const kinds = ["English Oak", "Silver Birch", "Sugar Maple", "Indian Banyan", "European Beech", "Weeping Willow"];
+it("draws every leaf in its kind's true size: small tree or tall, placed small or large, near and at middle distance", () => {
+  for (const name of kinds) {
+    const model = models.findIndex((m) => m[0] === name), length = leafLength(name);
+    for (const [height, scales] of [[40, [1]], [100, [.6, 1, 2]], [180, [1, 2.5]]] as const) {
+      const ask = { key: name, kind: "treeA" as const, form: { model, height, spread: height } as Growth }, made = buildPlant(ask), twigs = growPlant(ask).twigs;
+      const share = twigs ? length / twigs.twig : 1;
+      for (const scale of scales) for (const [mesh, from] of [[made.shape, made.woodIndices], ...(made.middle ? [[made.middle, made.middle.wood]] : [])] as [Drawn, number][]) {
+        const sizes = drawn(mesh, from, scale, share), where = `${name}, ${height / 10 * scale} m`;
+        expect(sizes.length, where).toBeGreaterThan(50);
+        for (const at of [.05, .5, .95]) {
+          const size = sizes[Math.floor(sizes.length * at)] / length;
+          expect(size, where).toBeGreaterThan(.72);
+          expect(size, where).toBeLessThan(1.28);
+        }
+      }
+    }
+  }
+}, 120000);
+it("shows a leaf at the maker's own size where they chose one", () => {
+  const ask = (blade: number) => growPlant({ key: "", kind: "treeA", form: { model: 0, blade } }).twigs!, share = (t: { twig: number }) => t.twig;
+  // Another number of leaves may be on the picture, so compare what the picture stands for.
+  expect(share(ask(200))).toBeGreaterThan(share(ask(100)) * 1.3);
+}, 60000);
+it("never cuts a twig across its leaves, and unpacks a quad for other programs", () => {
+  for (const k of [1, 1.2, 1.49, 1.5, 1.9, 2.3, 7.4]) {
+    const code = Math.round(k * 16), end = unpackLeaf(2 * (1 + 2 + 4 * code) + 1, -(.001 + 2 * code + 1)), begin = unpackLeaf(2 * (1 + 2 + 4 * code), -(.001 + 2 * code));
+    expect(end.field).toBe(2);
+    expect(end.y % 1 < .21 || end.y % 1 > .99, String(k)).toBe(true);
+    expect(k / end.y).toBeGreaterThan(.72); expect(k / end.y).toBeLessThan(1.28);
+    // What is over is shared by both sides.
+    expect((begin.x + end.x) % 1).toBeCloseTo(0, 3);
+  }
+  const uv = Float32Array.from([2 * (1 + 3 + 4 * 40) + .25, -(.001 + 2 * 35 + .5)]);
+  plainLeaves(uv);
+  expect(uv[0]).toBeCloseTo(.625, 3); expect(uv[1]).toBeCloseTo(-.751, 3);
+  expect(leafAt(1.25, 0.5, 1)[0]).toBeCloseTo(.875, 3);
+});
+it("keeps the twig's size in a design the build made ready", () => {
+  const grown = growPlant({ key: "", kind: "treeA", form: { model: 0 }, stand: { limit: 4700 } });
+  expect(readGrown(packGrown(grown)).twigs).toEqual(grown.twigs);
+  expect(leafOnTwig({ species: "English Oak", cardLeaves: 17 })).toBeGreaterThan(.15);
+}, 60000);
