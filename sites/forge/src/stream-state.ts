@@ -6,6 +6,7 @@
 import type { Asset } from "./studio-assets.js";
 import { covers, holds, isWorld, MOST_FROM, namesIn, numberOf, runsOf, stampOf, type Made, type Named } from "./lasting-table.js";
 import { checked } from "./library.js";
+import { CameIn, type Back } from "./take-back.js";
 import { recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { studio, type Studio } from "./voxel/studio.js";
 import { allSorts, listed, listOf, Names, text, type AnySort, type Author, type Content } from "./workshop-names.js";
@@ -109,6 +110,8 @@ export class Lasting {
   private taken = new Map<string, Map<string, number>>();
   /** The version this goes on from. What it holds no edit names: whoever has that one has those. */
   private base: { on: string; r: Recipe; made?: Made };
+  /** What others did that came in while the world was open. */
+  private readonly came = new CameIn();
   private constructor(r: Recipe, made: Made | undefined, who: Author, stamp: string, private record: boolean, private world?: string) {
     this.at = r;
     this.from = [...(stamp ? [stamp] : []), ...(made?.from ?? [])].slice(0, MOST_FROM);
@@ -167,6 +170,8 @@ export class Lasting {
     for (const sort of allSorts) this.names.put(got, sort, all[sort]);
     this.at = got;
     this.told = this.state();
+    const had = this.knew();
+    for (const e of edits) if (e.by !== this.tag && numberOf(e.n).n > (had[e.by] ?? 0)) this.came.add(e, this.names.authors.get(e.by) ?? e.who ?? BEFORE);
     this.heard(edits);
     // What only changed its place in a list isn't theirs: with it a piece of the person's own would come back by their Undo.
     const touched = new Set<string>();
@@ -189,9 +194,19 @@ export class Lasting {
     for (const step of steps) put(lists, step);
     try { return writeWorld({ lists, done: {} }).recipe.studio; } catch { return; }
   }
+  /** What of the others' work can still go again, in the world as it stands. Nothing while a change is only being made. */
+  back(r: Recipe): Back | undefined { return this.came.any && r === this.at ? this.came.now(this.state().lists) : undefined; }
+  /** The layout without that, and whether it stood: only then it has been taken back. */
+  without(b: Back & { is: "goes" }): { studio: Studio | undefined; done(): void } {
+    const lists = copied(this.state().lists);
+    for (const step of b.steps) put(lists, step);
+    return { studio: writeWorld({ lists, done: {} }).recipe.studio, done: () => this.came.taken(b.key) };
+  }
   /** This version was kept under this stamp: the next one comes from it, and the next edits are made on it. */
   saved(on: string, r: Recipe, made: Made) {
     this.base = { on, r, made };
+    const has = holds(made);
+    this.came.kept((e) => covers(has, { [e.by]: numberOf(e.n).n }));
     this.world = made.world;
     this.from = [on, ...made.from].slice(0, MOST_FROM);
   }

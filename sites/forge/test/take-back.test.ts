@@ -1,0 +1,57 @@
+// Which of somebody's edits can go back (take-back.ts): only what still stands as they left it, and what nothing else holds on to.
+import { expect, it } from "vitest";
+import { goesBack, takeBackLabel, takeBackWords } from "../src/take-back.js";
+import { standing, pressWords, type Standing } from "../src/standing.js";
+import { copied, put, type EditRecord, type Lists, type RecordStep, whats } from "../src/workshop-records.js";
+import type { Content } from "../src/workshop-names.js";
+
+const none = () => Object.fromEntries(whats.map((w) => [w, new Map()])) as Lists;
+const c = (v: unknown) => v as Content;
+let n = 0;
+const edit = (...steps: RecordStep[]): EditRecord => ({ v: 1, n: "b-" + ++n, by: "b", at: 0, on: "", steps });
+const after = (l: Lists, steps: RecordStep[]) => { const out = copied(l); for (const s of steps) put(out, s); return out; };
+
+it("the person's paint on their crate: the crate stays, and what else they did goes", () => {
+  const crate = c({ kind: "Crate" }), lamp = c({ x: 1 }), theirs = [edit(["add", "effect", "b-1", crate], ["add", "light", "b-2", lamp])];
+  let now = after(none(), theirs[0]!.steps);
+  now = after(now, [["add", "effect", "a-1", c({ kind: "Paint", support: "b-1" })]]);
+  expect(goesBack(now, theirs)).toEqual({ steps: [["cut", "light", "b-2", lamp]], count: 1, stay: 1 });
+});
+it("their paint on their crate goes with it", () => {
+  const theirs = [edit(["add", "effect", "b-1", c({ kind: "Crate" })]), edit(["add", "effect", "b-2", c({ kind: "Paint", support: "b-1" })])];
+  const now = theirs.reduce((l, e) => after(l, e.steps), none()), back = goesBack(now, theirs);
+  expect([back.count, back.stay, after(now, back.steps).effect.size]).toEqual([2, 0, 0]);
+});
+it("paint they took off a crate that is gone by now stays off", () => {
+  const paint = c({ kind: "Paint", support: "a-1" });
+  expect(goesBack(none(), [edit(["cut", "effect", "a-2", paint])])).toEqual({ steps: [], count: 0, stay: 1 });
+});
+it("a room the person joined theirs to stays", () => {
+  const theirs = [edit(["add", "block", "b-1", c({ x: 0 })])];
+  const now = after(after(none(), theirs[0]!.steps), [["add", "block", "a-1", c({ x: 5 })], ["add", "joint", "a-1+b-1", c(["a-1", "b-1"])]]);
+  expect(goesBack(now, theirs)).toMatchObject({ count: 0, stay: 1 });
+});
+it("a thing they threw away comes back with its model", () => {
+  const model = c({ parts: [] }), pose = c({ hash: "h", x: 1 });
+  expect(goesBack(none(), [edit(["cut", "thing", "a-1", pose], ["cut", "model", "h", model])]).steps).toEqual([["add", "model", "h", model], ["add", "thing", "a-1", pose]]);
+});
+it("changed by the person between two of theirs: back to what the person had made of it", () => {
+  const theirs = [edit(["set", "rest", "sun", c({ is: 2 }), c({ is: 1 })]), edit(["set", "rest", "sun", c({ is: 4 }), c({ is: 3 })])];
+  expect(goesBack(after(none(), [["add", "rest", "sun", c({ is: 4 })]]), theirs).steps).toEqual([["set", "rest", "sun", c({ is: 3 }), c({ is: 4 })]]);
+});
+it("put there and taken away again: nothing to take back", () => {
+  const v = c({ x: 1 });
+  expect(goesBack(none(), [edit(["add", "light", "b-1", v]), edit(["cut", "light", "b-1", v])])).toEqual({ steps: [], count: 0, stay: 0 });
+});
+
+const base = { name: "Island", account: true, built: true, kept: true, self: { waits: false, at: 1 } } as Standing;
+it("says whose it is, how many go and why others stay, and has no dead button", () => {
+  const who = { name: "Claude", kind: "agent" as const }, goes = { who, key: "agent Claude", is: "goes" as const, count: 3, stay: 2, steps: [] };
+  expect(takeBackWords(goes)).toBe("Take back 3 changes by Claude. Undo brings them back. 2 stay, since they were changed or built on afterwards.");
+  const said = standing({ ...base, came: { ...goes, new: true } });
+  expect([said.line, said.presses.at(-1), pressWords("take-back", said)]).toEqual(["New from Claude", "take-back", "Take back what Claude did"]);
+  expect(takeBackLabel({ name: "You", kind: "person" })).toBe("Take back what your other device did");
+  expect(standing({ ...base, came: { who, key: "", is: "older" } }).presses).toEqual(["older"]);
+  // Where work may be lost, or a choice waits, that comes alone.
+  expect(standing({ ...base, kept: false, came: goes }).presses).not.toContain("take-back");
+});
