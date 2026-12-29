@@ -451,6 +451,47 @@ it.each([1, 2, 3, 4, 5, 6])("what waits isn't written down as theirs by what the
   await same();
 }, 60_000);
 
+it("somebody who tries the world goes on in the same game when others' ground comes, also what waited since before", async () => {
+  const { f, inside, draws, takes, all, shown } = await pair({ headset: true });
+  const { mechanics } = inside as unknown as { mechanics: { tick(...a: unknown[]): void; ground(boxes: number[][]): void } }, games: unknown[] = [], ground = vi.spyOn(mechanics, "ground");
+  const tick = vi.spyOn(mechanics, "tick").mockImplementation((...a) => { if (games.at(-1) !== a[2]) games.push(a[2]); });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(f.holds).toBe(true);
+  Object.assign(f, { exploring: true });
+  const turn = () => (inside as unknown as { updateEffects(dt: number): void }).updateEffects(0.01);
+  turn();
+  const flat = shown(FEET);
+  const drawn = vi.spyOn(f as unknown as { draw(): void }, "draw");
+  ground.mockImplementation(() => {});
+  const within = ([x, z]: readonly [number, number]) => ground.mock.calls.at(-1)![0].some(([a, b, c, d]) => a <= x * 1000 && c >= x * 1000 && b <= z * 1000 && d >= z * 1000);
+  await f.bring(true);
+  turn(); all();
+  expect([shown(FEET) > flat + 1, ground.mock.calls.length, drawn.mock.invocationCallOrder[0]! < ground.mock.invocationCallOrder[0]!, within(FEET)]).toEqual([true, 1, true, true]);
+  draws(hill(...AWAY));
+  expect(await takes()).toBeUndefined();
+  turn(); all();
+  expect([games.length, ground.mock.calls.length, tick.mock.calls.length, within(AWAY)]).toEqual([1, 2, 3, true]);
+}, 60_000);
+
+it("nor does the game begin again in the pictures between the ground that counts and the ground on screen", async () => {
+  const { f, inside, draws, takes, all } = await pair({ headset: true }), games = new Set<unknown>();
+  const { mechanics } = inside as unknown as { mechanics: { tick(...a: unknown[]): void; ground(): void } };
+  vi.spyOn(mechanics, "tick").mockImplementation((...a) => { games.add(a[2]); });
+  vi.spyOn(mechanics, "ground").mockImplementation(() => {});
+  Object.assign(f, { exploring: true });
+  const turn = () => (inside as unknown as { updateEffects(dt: number): void }).updateEffects(0.01), root = f.root;
+  turn();
+  // A picture at the moment it counts, before it is drawn.
+  const write = inside as unknown as { writeDue(all: object): Promise<void> }, was = write.writeDue.bind(f);
+  let between = false;
+  write.writeDue = async (due) => { between = f.root !== root; turn(); await was(due); };
+  draws(hill(...AWAY));
+  expect(await takes()).toBeUndefined();
+  turn(); all();
+  expect([between, games.size, f.root !== root]).toEqual([true, 1, true]);
+}, 60_000);
+
 it("nor does Undo take the mountain from under what stands high up on it in a world that was just opened", async () => {
   const { f, said } = await pair({ headset: true, side: 320 });
   const start = f.recipe(), edits = [...start.edits, { ...mountain(...FEET), id: 2 } as Stroke];

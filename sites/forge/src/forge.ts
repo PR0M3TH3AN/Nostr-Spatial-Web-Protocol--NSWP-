@@ -78,7 +78,7 @@ import {smoothTarget} from "./voxel/smooth.js";
 import {HOLLOW_MIN,clearOf,floorOf,mayHollow,overCave,reachDown,room,touched} from "./voxel/hollow.js";
 import {brushPatch} from "./voxel/skin-brush.js";
 import {foundations} from "./voxel/foundations.js";
-import { boxColumns, chunkColumns, shoreColumns, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
+import { boxColumns, chunkColumns, COLUMN, shoreColumns, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
 import {foundationChunks,liftedBox,strokeBox,STROKE_MARGIN_MM} from "./voxel/field.js";
 import {BasinCache,channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
 import { groundSample } from "./recent-ground.js";
@@ -3263,9 +3263,10 @@ export class Forge {
     if(!this.ready)return CHANGED;
     this.switching=true;
     try{
-      const no=takes();
+      const before=this.root,no=takes();
       if(no)return no;
       const all=this.due!;
+      if(this.playing)this.playedOn??=before;
       this.taken!();
       this.unkept=true;
       await this.writeDue(all);
@@ -3466,6 +3467,7 @@ export class Forge {
     if(!due)return;
     const unkept=this.unkept,next=this.mayCome(pressed),r=next&&grounded(d.recipe,woven(this.line(),next));
     if(!r)return;
+    if(this.playing)this.playedOn??=this.root;
     this.othersWork=true;
     try{
       if(!await this.replace(r,d.history,[],"redo",false,()=>this.due===due,false,shared(d.recipe.edits,r.edits),undefined,next))return;
@@ -4008,6 +4010,11 @@ export class Forge {
         tool:kind==="undo"||kind==="redo"?"history":"terrain",disposition:"failure"
       });
       return false;
+    }
+    // The game that is running goes on, and what stands there comes along.
+    if(prepared && this.playing && this.playedOn!==undefined){
+      const half=r.boundsMm[3],n=2*half/COLUMN;
+      this.mechanics.ground([...chunkColumns(keys,half)].map(c=>{const x=c%n*COLUMN-half,z=Math.floor(c/n)*COLUMN-half;return [x,z,x+COLUMN,z+COLUMN];}));
     }
     this.blockout.maxHeightM=r.boundsMm[4]/1000;
     if(interfaceOnly)this.blockout.state=r.studio!;

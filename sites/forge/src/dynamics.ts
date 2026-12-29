@@ -149,14 +149,9 @@ export class Dynamics {
       throw err;
     }
     if (b.state?.motion?.ground !== false) {
-      const half=b.halfExtent??32000, n = half/1000,
-        heights = new Float32Array((n + 1) ** 2);
-      for (let x = 0; x <= n; x++)
-        for (let z = 0; z <= n; z++) {
-          const y = b.soil?.(x * 2000 - half, z * 2000 - half);
-          heights[x * (n + 1) + z] = Number.isFinite(y) ? y! / 1000 : -8;
-        }
-      this.world.createCollider(R.ColliderDesc.heightfield(n, n, heights, { x: n*2, y: 1, z: n*2 }));
+      const half=b.halfExtent??32000, n = half/1000, heights = new Float32Array((n + 1) ** 2);
+      for (let x = 0; x <= n; x++) for (let z = 0; z <= n; z++) heights[x * (n + 1) + z] = this.soil(x, z);
+      this.land = { n, heights, collider: this.laid(n, heights) };
     }
     b.fixedShapes((p, s, q) => {
       if (Math.min(s.x, s.y, s.z) > 0)
@@ -204,6 +199,62 @@ export class Dynamics {
         b = this.boxes.find((x) => x.id + 1 === s.pinB);
       if (a || b) this.ropes.push({ route, a, b });
     }
+  }
+  private land?: { n: number; heights: Float32Array; collider: R.Collider };
+  /** The ground at one of the points it is known by, two metres apart (m). */
+  private soil(x: number, z: number) {
+    const y = this.b.soil?.(x * 2000 - this.halfExtent, z * 2000 - this.halfExtent);
+    return Number.isFinite(y) ? y! / 1000 : -8;
+  }
+  private laid(n: number, heights: Float32Array) {
+    return this.world.createCollider(R.ColliderDesc.heightfield(n, n, heights, { x: n*2, y: 1, z: n*2 }));
+  }
+  /**
+   * The ground changed within these rectangles (west, north, east, south in mm) and nothing else did: all goes on as it is.
+   * What the ground came up into stands on it, and what stood on that comes along. What lost its ground falls.
+   */
+  ground(boxes: readonly (readonly number[])[]) {
+    const land = this.land;
+    if (!land) return;
+    const { n, heights } = land, was = new Map<number, number>(), at = (v: number, up: boolean) => T.MathUtils.clamp(Math[up ? "ceil" : "floor"]((v + this.halfExtent) / 2000), 0, n);
+    for (const [x0, z0, x1, z1] of boxes) for (let x = at(x0, false); x <= at(x1, true); x++) for (let z = at(z0, false); z <= at(z1, true); z++) {
+      const i = x * (n + 1) + z, y = this.soil(x, z);
+      if (was.has(i) || heights[i] === Math.fround(y)) continue;
+      was.set(i, heights[i]);
+      heights[i] = y;
+    }
+    if (!was.size) return;
+    this.world.removeCollider(land.collider, false);
+    land.collider = this.laid(n, heights);
+    // The highest of the points round a box: it never begins inside a slope.
+    const top = (x: number, z: number, r: number) => {
+      let y = -Infinity, moved = false;
+      for (let i = at((x - r) * 1000, false); i <= at((x + r) * 1000, true); i++) for (let j = at((z - r) * 1000, false); j <= at((z + r) * 1000, true); j++) {
+        moved ||= was.has(i * (n + 1) + j);
+      }
+      if (moved) for (const [a, b] of [[0, 0], [-r, -r], [-r, r], [r, -r], [r, r]]) y = Math.max(y, this.between(x + a, z + b));
+      return { y, moved };
+    };
+    const raised: { x: number; z: number; r: number; top: number }[] = [];
+    for (const x of this.boxes.filter((b) => !b.broken).sort((a, b) => a.m.position.y - b.m.position.y)) {
+      const p = x.m.position, size = x.m.scale, r = Math.hypot(size.x, size.z) / 2, e = this.turning.makeRotationFromQuaternion(x.m.quaternion).elements;
+      const half = (Math.abs(e[1]) * size.x + Math.abs(e[5]) * size.y + Math.abs(e[9]) * size.z) / 2, { y, moved } = top(p.x, p.z, r / Math.SQRT2);
+      if (!moved) continue;
+      const under = Math.max(y, ...raised.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + r).map((o) => o.top)), up = under - (p.y - half);
+      if (up > 0 && Number.isFinite(up)) {
+        p.y += up + 0.01;
+        x.body.setTranslation(p, false);
+        raised.push({ x: p.x, z: p.z, r, top: p.y + half });
+      }
+      x.body.wakeUp();
+    }
+    this.supportChanged = true;
+  }
+  /** The height of its ground there, between the points. */
+  private between(x: number, z: number) {
+    const { n, heights } = this.land!, u = T.MathUtils.clamp(x / 2 + n / 2, 0, n - 1e-6), v = T.MathUtils.clamp(z / 2 + n / 2, 0, n - 1e-6), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+    const h = (k: number, l: number) => heights[k * (n + 1) + l];
+    return (1 - a) * ((1 - b) * h(i, j) + b * h(i, j + 1)) + a * ((1 - b) * h(i + 1, j) + b * h(i + 1, j + 1));
   }
   dispose() {
     for (const { route } of this.ropes) route.reel = 0;

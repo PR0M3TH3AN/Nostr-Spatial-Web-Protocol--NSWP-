@@ -49,14 +49,17 @@ const CASES = {
 };
 const wanted = process.env.CASES?.split(";"), PROFILE = process.env.PROFILE === "1";
 /** Which functions filled the time between two moments of the page's clock: with all they call, and by themselves. */
-function filled({ nodes, samples, timeDeltas, startTime }, from, to) {
+function filled({ nodes, samples, timeDeltas, startTime }, from, to, clock) {
   const by = new Map(nodes.map((n) => [n.id, n])), up = new Map(nodes.flatMap((n) => (n.children ?? []).map((c) => [c, n.id])));
   const at = (id) => { const f = by.get(id).callFrame; return (f.functionName || "nameless") + (f.url ? " " + f.url.split("/").pop().slice(0, 24) + ":" + (f.lineNumber + 1) : ""); };
   // The page spun in `__tick` at a moment it wrote down: that ties the two clocks together.
   let t = startTime, tick;
   const times = samples.map((id, i) => { t += timeDeltas[i]; if (tick === undefined && by.get(id).callFrame.functionName === "__tick") tick = t; return t; });
   return (began) => {
-    const off = tick - began * 1000, all = new Map(), own = new Map();
+    // Both clocks run on together for as long as the page is open: a turn in which the sampler missed that moment takes the one before.
+    if (tick !== undefined) clock.off = tick - began * 1000;
+    if (clock.off === undefined) return { all: "no moment to tie it to", own: "" };
+    const off = clock.off, all = new Map(), own = new Map();
     samples.forEach((id, i) => {
       const now = (times[i] - off) / 1000, ms = (times[i + 1] ?? times[i]) - times[i];
       if (now < from || now >= to) return;
@@ -84,7 +87,7 @@ async function measure(where, file, at) {
     if (extname(on) === ".js" && /groundHere: ?\(\) ?=>/.test(body)) body = opened(body.toString("utf8"));
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body });
   });
-  const page = await ctx.newPage(), errors = [], rows = [];
+  const page = await ctx.newPage(), errors = [], rows = [], clock = {};
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const ev = (f, a) => page.evaluate(f, a);
   const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(100)) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
@@ -162,7 +165,7 @@ async function measure(where, file, at) {
             const ticked = performance.now();
             (function __tick() { while (performance.now() < ticked + 4); })();
             const f = window.__forge.it(), m = window.__m, stick = window.__xr.controllers.left, wait = (ms) => new Promise((go) => setTimeout(go, ms));
-            const base = f.recipe().edits, began = f.settles;
+            const base = f.recipe().edits, began = f.settles, game = f.mechanics.room;
             Object.assign(m, { frames: [], parts: {}, on: true });
             stick.updateAxes("thumbstick", 0, -0.6);
             await wait(1200);
@@ -200,7 +203,7 @@ async function measure(where, file, at) {
             const worst = after.reduce((a, b) => (b.ms > a.ms ? b : a));
             const out = {
               ticked, worst: [worst.at - worst.ms, worst.at],
-              took, landedMs: landed - asked, climbed: Math.max(...before.map((s) => s.y)) - Math.min(...before.map((s) => s.y)), walked: Math.hypot(all.at(-1)[2] - all[0][2], all.at(-1)[3] - all[0][3]),
+              game: f.mechanics.room === game, took, landedMs: landed - asked, climbed: Math.max(...before.map((s) => s.y)) - Math.min(...before.map((s) => s.y)), walked: Math.hypot(all.at(-1)[2] - all[0][2], all.at(-1)[3] - all[0][3]),
               longest: Math.max(...after.map((s) => s.ms)), middle: after.map((s) => s.ms).sort((p, q) => p - q)[after.length >> 1], before: Math.max(...before.map((s) => s.ms)),
               up: Math.max(...after.map((s) => s.up)), down: Math.min(...after.map((s) => s.up)), fastest: Math.max(...after.map((s) => s.speed)),
               under: Math.min(0, ...off.map(([, d]) => d)), over: Math.max(0, ...off.map(([, d]) => d)), untilLevel: late ? late[0] : 0, end: off.at(-1)?.[1] ?? 0,
@@ -223,7 +226,7 @@ async function measure(where, file, at) {
             return out;
           }, strokes);
           if (cdp) {
-            const { profile } = await cdp.send("Profiler.stop"), of = filled(profile, ...turn.worst)(turn.ticked);
+            const { profile } = await cdp.send("Profiler.stop"), of = filled(profile, ...turn.worst, clock)(turn.ticked);
             console.log("     " + where + ", " + mode + ", " + name + ", its longest picture " + r1(turn.longest) + " ms\n       with what they call: " + of.all + "\n       by themselves: " + of.own);
             await cdp.detach();
           }
@@ -231,6 +234,7 @@ async function measure(where, file, at) {
         }
         const say = where + ", " + mode + ", " + name, of = (k) => middle(turns.map((t) => t[k])), most = (k) => Math.max(...turns.map((t) => Math.abs(t[k])));
         check(say + ": everything landed", turns.every((t) => t.took && t.back !== false), turns.map((t) => [t.took, t.back]));
+        check(say + ": the game they play goes on", turns.every((t) => t.game), turns.map((t) => t.game));
         check(say + ": they walked", turns.every((t) => t.walked > 0.5), turns.map((t) => r1(t.walked)));
         check(say + ": nobody ends up in the ground", turns.every((t) => t.end > -0.1), turns.map((t) => r3(t.end)));
         const jumps = turns.flatMap((t) => t.jumps);

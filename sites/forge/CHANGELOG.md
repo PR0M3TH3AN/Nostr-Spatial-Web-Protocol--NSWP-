@@ -85,6 +85,8 @@
   - What two devices built meanwhile is put together, and **Undo** takes that back.
   - What the other device shaped or built shows in the open world by itself, a little in each picture. Your own **Undo** still takes back only what you did.
   - In a headset, ground never changes under your feet or within their reach while you stand there. Only that spot waits. It shows once you stand somewhere else, or at a press on **Show it**, and then the picture goes dark for a moment and you stand on top.
+  - While you try a world, the game you are in goes on when the other device changes the ground. Crates there come up with it.
+  - A mountain stays for as long as something stands high up on it, and the Forge says so when you press **Undo**.
   - **Name this version** gives a version a name in your files.
 - **Plainer words for where a world is.** What only this device has is **Kept on this device**, since a browser may clear its storage. **Version history** is called **Earlier versions**. Two versions of one world say which device each is from, and the day.
 - **Building without an account:** the Forge says once more on your next visit, and for each world, that only this browser has it. It does on a phone, too.
