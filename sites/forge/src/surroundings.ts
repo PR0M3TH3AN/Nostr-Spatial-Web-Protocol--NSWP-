@@ -159,6 +159,8 @@ export class Surroundings {
   private supportsFor?:Bank;
   private waterRoom={value:null as T.Texture|null};
   private revision?:Recipe;
+  private stamped?:Recipe;
+  private sure=false;
   private pendingRecipe?:Recipe;
   private wanted:Wanted[]=[];
   private photos:Picture[]=[];
@@ -222,7 +224,9 @@ export class Surroundings {
     this.u.bankStrength.value.set(0,0);
     this.u.bankOpen.value=false;this.u.bankFade.value=0;this.boundsFor=undefined;
   }
-  private choose(r:Recipe,eye:T.Vector3,b:Blockout){
+  // `calm`: nothing moves any more. The waters are looked up before that as well, and once more then, at their settled
+  // heights. What a photograph is taken of is only decided in calm.
+  private choose(r:Recipe,eye:T.Vector3,b:Blockout,calm:boolean){
     const changed=r!==this.revision;
     if(changed){this.places=bankPlaces(r);this.revision=r;}
     const wet=b.atmosphere.rain.enabled;
@@ -230,9 +234,12 @@ export class Surroundings {
     const shore=b.water.coast,version=shore.texture.version,mask=shore.reach.texture.version;
     const steady=level===this.seaLevel&&(level===undefined||
       (this.shoreVersion===version&&this.reachVersion===mask&&shore.reach.turn.value>=1));
-    if(steady&&!changed&&wet===this.wet&&this.shiny===this.surfaces.active&&eye.distanceToSquared(this.last)<.64)return;
+    if(steady&&!changed&&wet===this.wet&&this.shiny===this.surfaces.active&&(this.sure||!calm)&&eye.distanceToSquared(this.last)<.64)return;
     this.shiny=this.surfaces.active;
     this.wet=wet;
+    this.sure=calm;
+    // One who jumps somewhere else finds the water there as it is, like one who has just come.
+    if(eye.distanceToSquared(this.last)>36)this.plane?.arrive();
     this.last.copy(eye);
     const near=this.places.filter(p=>distance(p,eye)<25);
     // Use the settled heights after a confluence or terrain edit.
@@ -249,6 +256,9 @@ export class Surroundings {
       const sea=seaBank(b,eye,level);
       if(sea)this.pools.push(sea);
     }
+    if(!calm)return;
+    const edited=r!==this.stamped;
+    this.stamped=r;
     // A plane never needs a cube to be captured first. Only materials
     // and wet ground can ask for a stored outdoor picture.
     const dry=this.shiny||Object.entries(b.state.paint?.finishes??{}).some(([slot,f])=>
@@ -284,7 +294,7 @@ export class Surroundings {
     const chosen=near.slice(0,1).map(p=>({...p}));
     this.wanted=chosen.map(from=>{
       const old=this.wanted.find(w=>same(w.from,from));
-      if(!changed&&old)return old;
+      if(!edited&&old)return old;
       const stamp=bankStamp(r,from);
       return old?.stamp===stamp&&old.from.surface===from.surface?old:{from,stamp};
     });
@@ -386,14 +396,15 @@ export class Surroundings {
     this.u.bankWeather.value.set(weather.z,Math.max(0,weather.w-1),b.wind.vector.value.z);
     if(blocked||b.settling){
       this.quiet=0;this.request=undefined;
+      this.choose(recipe,eye,b,false);
       return this.reflect(renderer,ground,eye,dt);
     }
     const side=this.trialSide??(renderer.xr.isPresenting?256:512);
     if(side!==this.side){this.resetPictures();this.side=side;}
     this.quiet+=Math.min(.05,dt);
-    // The waters of a world that has just opened are known at once.
-    if(this.quiet<.16&&this.revision)return this.reflect(renderer,ground,eye,dt);
-    this.choose(recipe,eye,b);
+    const calm=this.quiet>=.16;
+    this.choose(recipe,eye,b,calm);
+    if(!calm)return this.reflect(renderer,ground,eye,dt);
     this.bind(dt,b);
     this.u.bankFade.value=this.u.bankStrength.value.x;
     this.u.bankOpen.value=this.enabled&&this.u.bankFade.value>0;
@@ -403,7 +414,7 @@ export class Surroundings {
     if(!this.failed&&(this.request||this.busy))ground=Array.from(ground);
     this.reflect(renderer,ground,eye,dt);
     // A stored photograph is taken once, so it waits for every tree's picture.
-    if(!this.enabled||this.failed||this.quiet<.16||b.planting.cards.taking||b.planting.generated.taking)return;
+    if(!this.enabled||this.failed||b.planting.cards.taking||b.planting.generated.taking)return;
     if(!this.request){
       this.request=this.wanted.find(w=>!this.saved(w));
       if(!this.request)return;

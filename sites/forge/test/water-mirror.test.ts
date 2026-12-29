@@ -535,6 +535,19 @@ it("reflects from the first picture on: while trees wait for theirs, while groun
   expect(outside.plane!.frames).toBe(41);
   expect(u.bankPlaneArea.value.w).toBeGreaterThan(0);
   expect(outside.status.faces).toBe(0);
+  // A jump to the lake while its ground still streams in: there in the next picture, not half a second later.
+  eye.position.set(-15.3,5.6,-2.8);eye.lookAt(-16,3.9,-14);eye.updateMatrixWorld();
+  draw();
+  expect(outside.plane!.status.water).toBe(3);
+  expect(u.bankPlaneBlend.value.x).toBe(1);
+  // Looking up at the sky for a second and down again: still there.
+  eye.lookAt(-15.3,50,-2.9);eye.updateMatrixWorld();
+  for(let i=0;i<72;i++)draw();
+  expect(u.bankPlaneArea.value.w).toBe(0);
+  eye.lookAt(-16,3.9,-14);eye.updateMatrixWorld();
+  draw();
+  expect(u.bankPlaneArea.value.w).toBeGreaterThan(0);
+  expect(u.bankPlaneBlend.value.x).toBe(1);
   outside.dispose();
 });
 

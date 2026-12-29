@@ -48,6 +48,7 @@ export class PlaneMirror {
   // The picture grows with it, so every texel stays as fine as before.
   wide=1.12;
   private arriving=true;
+  arrive(){this.arriving=true;}
   private fade=0;
   private switching=false;
   enabled=true;
@@ -72,19 +73,23 @@ export class PlaneMirror {
   // On a real switch, fade through sky for 250 ms each
   // way. There is only one target, even during a crossing.
   select(places:Bank[],eye:T.Vector3,dt:number,visible?:Visible){
-    let next:Bank|undefined,nearest=12;
+    let next:Bank|undefined,nearest=12,aside=false;
     for(const bank of places){
       const surface=bank.surface;
       if(!surface||eye.y<=bank.y-.09)continue;
       const edge=Math.max(0,Math.hypot(bank.x-eye.x,bank.z-eye.z)-bank.radius);
       const distance=Math.hypot(edge,eye.y-bank.y);
-      if(distance<nearest&&(!visible||visible(bank))){nearest=distance;next=bank;}
+      if(distance>=(surface.id===this.active?.surface!.id?12:nearest))continue;
+      if(visible&&!visible(bank)){aside||=surface.id===this.active?.surface!.id;continue;}
+      if(distance<nearest){nearest=distance;next=bank;}
     }
-    // The water in the first picture of a world has its reflection in that picture.
+    // The water in the first picture of a place has its reflection in that picture.
     if(this.arriving){
       this.arriving=false;
-      if(next){this.active=next;this.fade=1;}
+      if(next){this.active=next;this.fade=1;this.switching=false;}
     }
+    // The eye only looks elsewhere. Its water is as it was when it looks back.
+    if(!next&&aside)return undefined;
     const step=Math.min(.05,dt);
     if(this.active&&this.active.surface!.id!==next?.surface!.id){
       this.switching=!!next;
