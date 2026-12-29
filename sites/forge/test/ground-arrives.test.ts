@@ -504,6 +504,35 @@ it("nor does Undo take the mountain from under what stands high up on it in a wo
   expect(said.at(-1)).toMatch(/high up on it/);
 }, 60_000);
 
+it.each([["on a screen", false], ["in a headset", true]] as const)("a second change and a stroke of their own while the first is still arriving, %s: all of it is there in the end, once", async (_, headset) => {
+  const { f, inside, draws, undoes, draw, takes, merged, same, all, shown } = await pair({ headset });
+  const flat = [shown(AWAY), shown([-20, 20]), shown([20, -20])], seen: string[] = [];
+  draws(hill(...AWAY));
+  const page = inside as unknown as { replace(...a: unknown[]): Promise<boolean> }, was = page.replace.bind(f);
+  let others: Promise<unknown>[] = [];
+  // The first one is being worked out and nothing of it is on screen: now the next ones come.
+  page.replace = async (...a) => {
+    if (!others.length) {
+      seen.push(shown(AWAY) === flat[0] ? "not there yet" : "there");
+      draws(hill(-20, 20)); others.push(takes());
+      others.push(draw(hill(20, -20)));
+      undoes(); draws(hill(-20, 20, 1800)); others.push(takes());
+    }
+    return was(...a);
+  };
+  expect(await takes()).toBeUndefined();
+  seen.push(...(await Promise.all(others)).map(String));
+  // As the page does it: what was refused because something else had changed meanwhile is asked for again.
+  for (let i = 0; i < 5 && recipeText(f.world()) !== recipeText((await merged()).recipe) && landsOn(f.world(), (await merged()).recipe); i++) seen.push("again " + await takes());
+  await soon(() => f.ready);
+  await f.bring(true);
+  expect([seen[0], f.world().edits.length, shown(AWAY) > flat[0] + 1, shown([-20, 20]) > flat[1] + 1.5, shown([20, -20]) > flat[2] + 1]).toEqual(["not there yet", 4, true, true, true]);
+  await same(); all();
+  await f.undo();
+  expect([f.world().edits.length, shown([20, -20])]).toEqual([3, flat[2]]);
+  await same();
+}, 60_000);
+
 it("it was taken back again before it landed: nothing is left that waits", async () => {
   const { f, draws, undoes, takes, same, shown, all } = await pair({ headset: true });
   const flat = shown(FEET);
