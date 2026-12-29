@@ -16,6 +16,7 @@ import { usesBranchCards } from "../vendor/tree-gen/src/plants/catalog.js";
 import { branchCardTiles } from "../vendor/tree-gen/src/plants/gum-spray.js";
 // @ts-expect-error Unmodified upstream JS.
 import { organShape } from "../vendor/tree-gen/src/designer.js";
+import { roundCrown } from "./crown-light.js";
 import { leafQuads,trueLeaves,type Twigs } from "./leaf-size.js";
 import { leafOnTwig } from "./leaf-on-twig.js";
 import { leafLength } from "./leaf-lengths.js";
@@ -252,6 +253,7 @@ export function finishPlant({shape:{position:positions,normal:normals,color:colo
   bakeSurface(f.surface,atlas,sources as never);
   const shape={normal:normals,position:positions,color:colors,index:indices,uv:tex};
   if(!Object.values(shape).every(a=>a.every(Number.isFinite)))throw Error("Invalid plant.");
+  if(twigs)roundCrown(shape,woodIndices);
   const middle=middlePlant(shape,flex,woodIndices,low);
   // Last of all, when every quad has its size.
   if(twigs){trueLeaves(shape,woodIndices,twigs);if(middle)trueLeaves(middle,middle.wood,twigs);}

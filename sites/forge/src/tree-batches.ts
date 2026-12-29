@@ -178,7 +178,7 @@ export class TreeBatches {
       shader.vertexShader=shader.vertexShader.replace("#include <uv_vertex>","#include <uv_vertex>"+leafVertex);
       shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",leafFragment).replace("#include <normal_fragment_begin>",`
         #include <normal_fragment_begin>
-        if(blade && !gl_FrontFacing){normal=-normal;diffuseColor.rgb*=vec3(.84,.90,.68);}
+        if(blade && !gl_FrontFacing){normal=-normal;if(oneLeaf)diffuseColor.rgb*=vec3(.84,.90,.68);}
       `);
       // Bark and leaves are told apart by the mesh, so an autumn crown is one, too.
       shader.fragmentShader=leafMarked(shader.fragmentShader,"float(blade)");

@@ -95,9 +95,9 @@ export const leafVertex = `
     vMapUv = vec2(leafIn.x * leafMany.x + (leafMany.x < 1. ? .5 - .5 * leafMany.x : 1. - .5 * fract(leafMany.x)) + 64. * (1. + mod(leafCode - 1., 4.)), -.001 - leafIn.y * leafMany.y);
   }
 `;
-/** In place of the map's own lookup: bark in the lower half of the atlas, leaves in the upper. */
+/** In place of the map's own lookup: bark in the lower half of the atlas, leaves in the upper. `oneLeaf`: no twig, so its back is a leaf's back. */
 export const leafFragment = `
-  bool blade = vMapUv.y < 0.;
+  bool blade = vMapUv.y < 0., oneLeaf = blade && vMapUv.x < 32.;
   vec2 tile, tileStep = vec2(1., .5);
   if (blade) {
     tile = vec2(vMapUv.x, -.001 - vMapUv.y);

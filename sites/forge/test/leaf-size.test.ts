@@ -73,3 +73,11 @@ it("knows the leaf of every tree we offer by name", () => {
   const without = models.filter((m) => m[1] === "tree" && !hasLength(m[0]) && !fronds.includes(rules({ species: m[0] }).shape)).map((m) => m[0]);
   expect(without).toEqual([]);
 });
+it("gives a crown a lit side and a dark side, though every twig lies flat", () => {
+  const { shape: s, woodIndices } = buildPlant({ key: "x", kind: "treeA", form: { model: models.findIndex((m) => m[0] === "English Oak") } });
+  const sun: number[] = [];
+  for (let t = woodIndices; t < s.index.length; t += 3) { const i = s.index[t] * 3; sun.push(s.normal[i] * .5 + s.normal[i + 1] * .75 + s.normal[i + 2] * .43); }
+  sun.sort((a, b) => a - b);
+  expect(sun[Math.floor(sun.length * .1)]).toBeLessThan(.1);
+  expect(sun[Math.floor(sun.length * .9)]).toBeGreaterThan(.8);
+});
