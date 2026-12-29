@@ -2,6 +2,12 @@
 
 ## Next
 
+- **Moving on foot at a desk is quicker and does more.** You walk faster, and **Shift** sprints. **Alt** walks slowly. Jumps are higher, and you can jump while you build, too.
+  - **Ctrl** or **C** crouches, low enough for a passage a meter high, and you stay down until there is room to stand. **C** is the safe one: Ctrl with W closes the tab unless you are in full screen.
+  - Jump and crouch together to climb onto things up to 1.4 meters high. You fall off an edge now instead of being set down.
+  - Hold the **right mouse button** or **Z** to look closer. While you explore with the mouse looking, the left button does it, too, when there is nothing to use.
+  - **E** and **F** both use things. In games with a craft page, **X** opens it now, since C crouches.
+  - A game with its own gravity or swimming moves as its maker set it. Phones and headsets move as before.
 - **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.

@@ -596,7 +596,7 @@ async function profile(mode) {
         await page.evaluate(() => {
           delete window.__nswpTest.state["forge-speech"];
         });
-        await use("Refill air", "C");
+        await use("Refill air", "X");
         await run("game-recipe");
         await page.waitForFunction(
           () =>

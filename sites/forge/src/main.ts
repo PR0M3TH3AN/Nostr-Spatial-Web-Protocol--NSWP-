@@ -547,7 +547,12 @@ void startWorld({
         return true;
       },
       doorPanels: () => forge?.volumes.panels(),
-      jumpEnabled: () => !!forge?.playing && !forge.usingPrimary && !forge.customMotion,
+      jumpEnabled: () => !!forge && (forge.playing || !!kit.briskBody?.()) && !forge.usingPrimary && !forge.customMotion,
+      // On foot at a desk, playing or building: the kit's livelier way of moving, over this landscape's own ground.
+      feel: () => forge?.brisk ? "brisk" : undefined,
+      get ground() { return forge?.ground; },
+      shortcuts: () => !forge?.playing,
+      leftFree: () => !forge?.pressMeant,
       xrEditor: () => stop?.id==="landforms" ? "tool" : visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
       editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge&&(forge.view.active||forge.transitioning)),
