@@ -1,6 +1,6 @@
 // A bullet (protocol/17-items.md, "A bullet"): where it strikes at every distance and however often the page draws, that
 // it flies through nothing, what is seen of it, and that everything else flies as before.
-import { buildItem, finalizeEvent, parseItem, parseShot, type Item, type ItemInput } from "@nswp/core";
+import { buildHit, buildItem, createRate, finalizeEvent, parseItem, parseShot, type Item, type ItemInput } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import * as THREE from "three";
@@ -16,6 +16,7 @@ vi.mock("../src/item-box.js", () => ({
   },
 }));
 const { allowScript, createPlay, BULLET_KICK } = await import("../src/play.js");
+const { PLAY_SAID } = await import("../src/room.js");
 const { createHeldLamps } = await import("../src/held-lamp.js");
 const { createLaserSeen, LASER, laserWait } = await import("../src/laser.js");
 const { createStrikes, dotAt, madeOf, STRIKES } = await import("../src/bullets.js");
@@ -243,6 +244,59 @@ describe("a bullet", () => {
       else expect(most).toBeGreaterThan(BULLET_KICK.climbs * 0.5);
       expect(most).toBeLessThanOrEqual(BULLET_KICK.climbs);
     }
+  });
+});
+
+describe("what the room is told of it", () => {
+  const said = { sounds: Object.fromEntries(["fire", "reload"].map((n, i) => [n, { url: `https://items.example/${H(String(i + 1))}.ogg`, sha256: H(String(i + 1)) }])), plays: { use: "fire", reload: "reload" }, clips: { use: "fire", reload: "reload", rounds: "pose#" } };
+  const talking = (): Item => ({ ...rifle(), ...said }) as Item;
+
+  it("leaves room for a reload and a hit after thirty shots as fast as anyone may send them", async () => {
+    const words: { at: number; said: string }[] = [];
+    const s = await shooter({ item: talking(), wall: 9, extra: { tell: (w: string) => void words.push({ at: now, said: w }) } });
+    // Eight at once and six a second after that: the most that is taken of anyone.
+    for (let i = 0; i < 30; i++) {
+      s.fire();
+      if (i >= 7 && i < 29) s.run(1 / 6 - 1e-6, 60);
+    }
+    const shots = new Set(words.filter((w) => w.said.startsWith("shot:")).map((w) => w.said));
+    expect(shots.size).toBe(30);
+    // The thirtieth begins its reload by itself; then something reaches them, and they say so.
+    words.push({ at: now, said: buildHit({ by: H("7"), id: 3, at: [0, 1, 0] })! }, { at: now, said: "st:health,4,5" });
+    // As a member of the room hears it: everything but a sound or a movement comes twice (`tellPlay`).
+    const gate = createRate(PLAY_SAID.burst, PLAY_SAID.perSecond);
+    const heard = words.flatMap((w) => (w.said.startsWith("did:") ? [w] : [w, { ...w, at: w.at + 90 }])).sort((a, b) => a.at - b.at).filter((w) => gate.take(w.at)).map((w) => w.said);
+    expect(new Set(heard.filter((w) => w.startsWith("shot:"))).size).toBe(30);
+    for (const w of ["did:sound,reload", "did:clip,reload", "did:clip,pose30", "st:health,4,5"]) expect(heard, w).toContain(w);
+    expect(heard.some((w) => w.startsWith("hit:"))).toBe(true);
+  });
+
+  it("is enough to count along: what somebody else has left is drawn by their shots, and put right by what they say", async () => {
+    const item = talking();
+    const names = ["fire", "reload", ...Array.from({ length: 31 }, (_, i) => `pose${i}`)];
+    const clips = names.map((name) => new THREE.AnimationClip(name, 0.1, []));
+    const them = { pubkey: H("7"), head: new THREE.Vector3(5, 1.6, 0), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: new THREE.Group() };
+    const items = { known: () => item, sent: async () => new THREE.Group(), clips: () => clips, sound: async () => null, script: async () => "", describe: async () => item };
+    const s = await shooter({ item, extra: { people: () => [them], items } });
+    const drawn: string[] = [];
+    const clipAction = THREE.AnimationMixer.prototype.clipAction;
+    const spy = vi.spyOn(THREE.AnimationMixer.prototype, "clipAction").mockImplementation(function (this: THREE.AnimationMixer, clip, ...more) {
+      if (this.getRoot() === them.held) drawn.push((clip as THREE.AnimationClip).name);
+      return clipAction.call(this, clip, ...more);
+    });
+    let id = 0;
+    const shot = (n = ++id) => (s.play.heard(H("7"), `shot:${n},tracer,5,1.5,0,0,0,-900,0.05`), s.run(0.2));
+    shot();
+    shot();
+    s.play.heard(H("7"), `shot:${id},tracer,5,1.5,0,0,0,-900,0.05`); // said a second time
+    expect(drawn).toEqual(["pose29", "pose28"]);
+    // One wasn't heard, or this visitor came in late: the next word of it puts that right.
+    s.play.heard(H("7"), "did:clip,pose11");
+    shot();
+    s.play.heard(H("7"), "did:clip,pose30");
+    shot();
+    expect(drawn).toEqual(["pose29", "pose28", "pose11", "pose10", "pose30", "pose29"]);
+    spy.mockRestore();
   });
 });
 

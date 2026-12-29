@@ -501,6 +501,8 @@ export function createPlay(o: PlayOptions): Play {
   const heardShots = new Map<string, number>();
   const rates = new Map<string, ReturnType<typeof createRate>>();
   const bars = new Map<string, { value: number; full: number; sprite: THREE.Sprite; until: number }>();
+  /** How many each of the others has left of what they hold, counted from what they send and say (`countSeen`). */
+  const countsOf = new Map<string, { item: string; left: number }>();
   /** Whose figure is blinking, to put it right again after. */
   const blinking = new Set<string>();
   const mixers = new Map<THREE.Object3D, THREE.AnimationMixer>();
@@ -1473,12 +1475,19 @@ export function createPlay(o: PlayOptions): Play {
       if (didWord && o.me()) o.tell(didWord);
     }
   };
-  /** A count's own clip (`["clip", "rounds", "pose#"]`), for so many left. */
-  const countClip = (left: number): void => {
+  /**
+   * A count's own clip (`["clip", "rounds", "pose#"]`), for so many left. Said to the room once a second at the most as
+   * they are sent (`always` for a reload's): whoever sees them sent counts along (`countsOf`), and a room hears only so
+   * many words of anyone. The one a second is for who came in since, and for a kit that doesn't count.
+   */
+  let countSaidAt = -1e9;
+  const countClip = (left: number, always = false): void => {
     const countClipName = item?.clips.rounds;
     if (!item || !countClipName) return;
     const clip = countClipName.replace("#", String(left));
     animate(item, model, clip);
+    if (!always && clock - countSaidAt < 1) return;
+    countSaidAt = clock;
     const didWord = buildDid({ kind: "clip", name: clip });
     if (didWord && o.me()) o.tell(didWord);
   };
@@ -1496,7 +1505,7 @@ export function createPlay(o: PlayOptions): Play {
       heldLoad.until = clock + (r.reload ?? 1);
       box?.tell("reloading");
       moment("reload");
-      countClip(r.count);
+      countClip(r.count, true);
       paintWords();
       return;
     }
@@ -1512,8 +1521,27 @@ export function createPlay(o: PlayOptions): Play {
       heldLoad.taking = 0;
       box?.tell("reloaded");
       moment("reloaded");
+      // Fewer were left to put in than it holds: said, since a reload is drawn as a full one.
+      if (heldLoad.left < r.count) countClip(heldLoad.left, true);
       paintWords();
     }
+  };
+
+  /** Somebody else sent one of what they hold: one fewer is drawn in it, where its note has a clip for each count. */
+  const countSeen = (person: PlayPerson, holding: Item, name: string): void => {
+    const r = holding.rounds.find((x) => x.of === name);
+    if (!r || !holding.clips.rounds) return;
+    const was = countsOf.get(person.pubkey);
+    const left = Math.max(0, (was?.item === holding.id ? was.left : r.count) - 1);
+    countsOf.set(person.pubkey, { item: holding.id, left });
+    animate(holding, person.held, holding.clips.rounds.replace("#", String(left)), person.pubkey);
+  };
+  /** They said a movement of it: where that is a count's own, it is how many they have. */
+  const countSaid = (from: string, holding: Item, clip: string): void => {
+    const [head, tail] = (holding.clips.rounds ?? "").split("#");
+    if (tail === undefined || !clip.startsWith(head!) || !clip.endsWith(tail)) return;
+    const left = clip.slice(head!.length, clip.length - tail.length);
+    if (/^\d{1,4}$/.test(left)) countsOf.set(from, { item: holding.id, left: Number(left) });
   };
 
   // ---------------------------------------------------------------- a world's own bodies (each page runs its own)
@@ -1783,9 +1811,9 @@ export function createPlay(o: PlayOptions): Play {
       const does = (holding: Item | null): void => {
         if (!holding) return;
         if (did?.kind === "sound") hear(holding, holding.sounds[did.name] ? did.name : undefined, person.head);
-        else if (did) animate(holding, person.held, did.name, from);
+        else if (did) countSaid(from, holding, did.name), animate(holding, person.held, did.name, from);
         // Only one of the things the item in their hand says it sends out.
-        else if (shot) void launch(from, holding, shot);
+        else if (shot) countSeen(person, holding, shot.name), void launch(from, holding, shot);
       };
       // What they hold may not have been read yet, where they have only just been seen: it is read first, then.
       const known = o.items.known(person.holding);
@@ -1807,6 +1835,7 @@ export function createPlay(o: PlayOptions): Play {
       bars.get(pubkey)?.sprite.removeFromParent();
       bars.delete(pubkey);
       rates.delete(pubkey);
+      countsOf.delete(pubkey);
       for (const key of heardShots.keys()) if (key.startsWith(`${pubkey}:`)) heardShots.delete(key);
     },
     update(frame) {

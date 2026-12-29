@@ -362,7 +362,7 @@ interface Peer {
 
 /** What may be said of an item in play, and how much of it one member may say. */
 const PLAY_WORD = /^(shot|hit|did|st|tint|lit):/;
-const PLAY_SAID = { burst: 40, perSecond: 30 } as const;
+export const PLAY_SAID = { burst: 40, perSecond: 30 } as const;
 /** What may be said of the room's jukebox (NSWP-18, "A jukebox"), and how much of it one member may say. */
 const JUKE_WORD = /^juke:(here|now|ping|pong):/;
 export const JUKE_SAID = { burst: 8, perSecond: 1, longest: 200 } as const;

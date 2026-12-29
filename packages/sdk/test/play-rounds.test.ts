@@ -131,15 +131,18 @@ describe("the kit keeping an item's rounds", () => {
     expect(box.told.at(-1)).toEqual(["reloading", undefined]);
   });
 
-  it("plays and says the moments its note ties to its sounds and clips: taken up, each send with its count's pose, a reload with the full pose", async () => {
-    const { send, did } = await holding(itemSaying({}));
+  it("plays and says the moments its note ties to its sounds and clips: taken up, a send with its count's pose once a second at most, a reload with the full pose", async () => {
+    const { send, did, pass } = await holding(itemSaying({}));
     expect(did()).toEqual(["did:sound,equip"]);
     send();
     expect(did().slice(1)).toEqual(["did:sound,fire", "did:clip,pose2"]);
     send();
     send();
-    // The last: fire and pose0, then a reload begins: its sound, its clip, and the full pose.
-    expect(did().slice(-5)).toEqual(["did:sound,fire", "did:clip,pose0", "did:sound,reload", "did:clip,reload", "did:clip,pose3"]);
+    // The others count along: no more poses said so soon. Then a reload begins: its sound, its clip, and the full pose.
+    expect(did().slice(3)).toEqual(["did:sound,fire", "did:sound,fire", "did:sound,reload", "did:clip,reload", "did:clip,pose3"]);
+    pass(1.1);
+    send();
+    expect(did().slice(-2)).toEqual(["did:sound,fire", "did:clip,pose2"]);
   });
 
   it("leaves an item whose note says none of it as it was: its script counts, and it flies as its script asks", async () => {
