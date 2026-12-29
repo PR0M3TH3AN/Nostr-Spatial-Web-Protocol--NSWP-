@@ -43,6 +43,9 @@ const fill = (l: Layer, burst?: Burst): FullLayer => ({ ...usualLayer(l.shape, b
 // Only the original, implicit Fire companions used the global random sequence.
 const implicit = new WeakSet<FullEffect>();
 export const legacyCompany = (style: FullEffect) => implicit.has(style);
+/** Layers of a built-in effect that has none of the editor's own: what an older world may hold. */
+const older = new WeakSet<FullLayer>();
+export const fromBefore = (l: FullLayer) => older.has(l);
 const company: Partial<Record<Burst, [Burst, number][]>> = { Fire: [["Embers", 8], ["Smoke", 16]] };
 
 const lit = (light?: LightSettings, haze?: HazeSettings) => ({ ...(light?.power ? { light } : {}), ...(haze?.strength ? { haze } : {}) });
@@ -60,6 +63,7 @@ function builtIn(kit: Effects | undefined, burst: Burst): FullEffect {
     burns: (r?.burns ?? Number(hot)) > 0, each: hot || !!also.length,
   };
   if (hot && !r?.also) implicit.add(style);
+  if (!r?.also) for (const l of style.layers) older.add(l);
   return style;
 }
 /** Only what belongs to the layer, without what belongs to the effect as a whole. */

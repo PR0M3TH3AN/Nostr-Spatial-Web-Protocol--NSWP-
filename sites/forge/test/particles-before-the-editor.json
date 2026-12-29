@@ -1,0 +1,50 @@
+{
+ "3 m away": {
+  "Fire": [4695,"28ff32356c1407bc"],
+  "Chips": [4265,"a7c3cc5cf820b149"],
+  "Dust": [5580,"9c4460197b2d6572"],
+  "Sparks": [4733,"5c1e9d8293fcc9ca"],
+  "Dirt": [4265,"718dffa3b2843cff"],
+  "Splash": [4265,"4a982369c8ee2cb4"],
+  "Smoke": [5580,"9c4460197b2d6572"],
+  "Embers": [4733,"92e223fd3bb441cf"],
+  "Steam": [5580,"45d97dfb012d0348"],
+  "Shards": [4265,"a7c3cc5cf820b149"]
+ },
+ "1 m away": {
+  "Fire": [4695,"980dc8efd424879c"],
+  "Chips": [3598,"78f255442080d761"],
+  "Dust": [4673,"e5062fea45bd6c6b"],
+  "Sparks": [4733,"6bc86f3d92165571"],
+  "Dirt": [3598,"494df8e9e9f2bf39"],
+  "Splash": [3598,"fc5a1c2398a7f6d3"],
+  "Smoke": [4673,"e5062fea45bd6c6b"],
+  "Embers": [4733,"73afb28f4a556239"],
+  "Steam": [4673,"29b874d380f9060c"],
+  "Shards": [3598,"78f255442080d761"]
+ },
+ "crowded, 1 m away": {
+  "Fire": [6728,"ab59591dd5f897a6"],
+  "Chips": [35647,"3d4c3654a5a0d370"],
+  "Dust": [7465,"c758e45f718b0677"],
+  "Sparks": [46993,"f9116af3fb2f1ceb"],
+  "Dirt": [35647,"31aeffced082edc0"],
+  "Splash": [35647,"752d5afa582ee4e7"],
+  "Smoke": [7465,"c758e45f718b0677"],
+  "Embers": [46993,"9adb17c0b9f82a2f"],
+  "Steam": [7465,"7e4a13bf33e7fc53"],
+  "Shards": [35647,"3d4c3654a5a0d370"]
+ },
+ "crowded, on a busy headset": {
+  "Fire": [37539,"6984b578902c24b2"],
+  "Chips": [33870,"8bfe1de4a888935d"],
+  "Dust": [24079,"f09323dd6aa0555a"],
+  "Sparks": [37641,"1901ddd1a12022e1"],
+  "Dirt": [33870,"4d5dad5fbbf5ab43"],
+  "Splash": [33870,"c49b2b6391ed4113"],
+  "Smoke": [24079,"f09323dd6aa0555a"],
+  "Embers": [37641,"918bfed46aa9f013"],
+  "Steam": [24079,"f34e04feeb9ec28c"],
+  "Shards": [33870,"8bfe1de4a888935d"]
+ }
+}

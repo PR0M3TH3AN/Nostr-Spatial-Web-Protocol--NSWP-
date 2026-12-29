@@ -3,7 +3,7 @@ import * as T from "three";
 import { spriteFootprint } from "./sprite-footprint.js";
 import { maxRate, type Burst, type Effects, type Response } from "./fx-data.js";
 import { looks } from "./effect-fields.js";
-import { flame as fireLook, inkOf, styleOf, type FullLayer } from "./effect-style.js";
+import { flame as fireLook, fromBefore, inkOf, styleOf, type FullLayer } from "./effect-style.js";
 import { looksGLSL } from "./effect-looks.js";
 import type { WorldKit } from "../../shared/world.js";
 
@@ -37,7 +37,7 @@ export function particleScale(fraction: number) {
 }
 
 /** How far a sprite reaches past its size, and how much of the view it covers, against a round one. */
-type Bulk = { reach: number; cover: number; trail?: number; wide?: number };
+type Bulk = { reach: number; cover: number; trail?: number; wide?: number; before?: boolean };
 const bulks = new WeakMap<FullLayer, Bulk>();
 export function bulkOf(f: FullLayer): Bulk {
   let bulk = bulks.get(f);
@@ -49,6 +49,8 @@ export function bulkOf(f: FullLayer): Bulk {
     bulk = f.look === "Flame"
       ? { reach: Math.hypot(.5*wide+.38*sway, .82*tall+.35*sway), cover: Math.max(3.9 * (wide / 1.51) * (tall / 2.16), .829*wide*(tall+.7*sway)) }
       : { reach: 0.72 * Math.max(wide, tall, 1), cover: wide * tall, trail: f.trail / 1000, wide };
+    // An older world's thick smoke or crowded fire is thinned as it always was, and by nothing more.
+    if (fromBefore(f) && plain(f)) bulk.before = true;
     bulks.set(f, bulk);
   }
   return bulk;
@@ -547,7 +549,7 @@ export class Particles {
     let n = 0, remaining = limit;
     for (let j = 0; j < eligible; j++) {
       const s = this.slots[this.candidates[j]];
-      if (s.priority >= fraction * (1 + band) || s.cost > remaining) continue;
+      if (s.priority >= fraction * (1 + band) || s.cost > remaining && !bulkOf(s.style).before) continue;
       remaining -= s.cost;
       const weight = band && s.priority > fraction * (1 - band) ?
         (fraction * (1 + band) - s.priority) / (2 * band * fraction) : 1;
