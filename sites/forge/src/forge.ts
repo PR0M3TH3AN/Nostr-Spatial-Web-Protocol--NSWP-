@@ -2233,7 +2233,8 @@ export class Forge {
       }
       else {
         if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
-        if(this.blockout.selectedBlock?.type!=="room")this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
+        if(buildEnabled&&this.blockout.building&&this.blockout.penFace.mode)this.refuse("Draw on an inside face of the chosen room.");
+        else if(this.blockout.selectedBlock?.type!=="room")this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
         this.kit.controls.add();
       }
       this.note();

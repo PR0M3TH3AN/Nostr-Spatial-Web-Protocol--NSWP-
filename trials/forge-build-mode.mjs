@@ -448,7 +448,8 @@ try{
     assert.ok(result.rack.across===4&&result.rack.bottom<812&&result.rack.tools===14,JSON.stringify(result.rack));
     await rack.locator('[data-build="Wall"]').click();
     await settle();
-    await dismiss();
+    // Nothing lies over the ground one is about to draw on.
+    assert.equal(await panel.isVisible(),false);
     assert.equal(await rack.isVisible(),false);
     const center=()=>page.evaluate(()=>{
       const f=window.__forge.theForge(),hit=document.elementFromPoint(187,406);
@@ -550,7 +551,8 @@ try{
     await dismiss();
     await drawer.click();
     await rack.locator('[data-build="Wall"]').click();
-    await settle();await dismiss();
+    await settle();
+    assert.equal(await panel.isVisible(),false);
     const start=await drawn();
     await page.mouse.move(100,600);await page.mouse.down();await wait(160);
     await page.mouse.move(280,640,{steps:8});await page.mouse.up();await settle();

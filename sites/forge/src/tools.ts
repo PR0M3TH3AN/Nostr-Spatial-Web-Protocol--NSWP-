@@ -361,15 +361,20 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   // Wall selection is editor state only. Every structural edit goes through
   // the same validation and undo boundary as a drag on the brush.
   const target=()=>b.wallTarget?.index===b.pick?.index?b.wallTarget:undefined;
-  const wall=():Host=>{
+  /** The wall that was pressed or taken from the list. */
+  const namedWall=():Host|undefined=>{
     const p=b.selectedBlock, w=target()?.wall;
-    if(!p)return "+Z";
+    if(!p)return;
     const hit=b.materialTarget?.on;
-    return w!==undefined&&hosts(p).includes(w)?w:hit!==undefined&&hit!=="floor"&&hit!=="ceiling"&&hosts(p).includes(hit)?hit:front(p);
+    return w!==undefined&&hosts(p).includes(w)?w:hit!==undefined&&hit!=="floor"&&hit!=="ceiling"&&hosts(p).includes(hit)?hit:undefined;
   };
+  const wall=():Host=>namedWall()??(b.selectedBlock?front(b.selectedBlock):"+Z");
+  /** The entrance's wall only stands in for a list to begin with. In Build nothing is changed on it unless it was chosen. */
+  const noneNamed=()=>buildEnabled&&(!!b.penFace?.selected||namedWall()===undefined);
+  const onNamed=(act:()=>void|Promise<void>)=>noneNamed()?f.refuse("Press a wall of this room first."):act();
   if(buildEnabled)buildChoices(f,add,change,wall);
   const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
-  const cut=()=>chosenCut(cuts(),target()?.cut);
+  const cut=()=>noneNamed()?undefined:chosenCut(cuts(),target()?.cut);
   const focusWall=(w:Host,which=0)=>{
     const hasOpening=b.selectedBlock?.openings?.some(o=>o.wall===w);
     b.wallTarget={index:b.pick!.index,wall:w,cut:buildEnabled&&!hasOpening?-1:which};
@@ -425,11 +430,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         ...new Set(p?.placed?.filter(q=>q.on===wall()).map(q=>placedNames[q.kind]))];
       return "Remove this wall"+(pieces?.length?" · Affects "+pieces.join(", "):"");
     },
-    act:async()=>{
+    act:()=>onNamed(async()=>{
       const w=wall();
       await change(s=>deleteWall(s,b.pick!.index,w));
       if(room())focusWall(w);
-    }});
+    })});
   add({id:"fg-room-wall-restore",icon:"room",hidden:()=>wallHidden()||!gone(),label:"Put a plain wall back",
     act:async()=>{
       const w=wall();
@@ -470,24 +475,24 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       if(room())focusWall(w);
     }});
   const skinAdd=b.coatings.fine?.coats.controls(b,add,environment.slider,wallHidden,()=>c.add(),s=>f.refuse(s));
-  skinTools(f,{add:skinAdd??add,change,environment,wall,hidden:wallHidden,refresh:()=>c.add()});
+  skinTools(f,{add:skinAdd??add,change,environment,wall,named:namedWall,hidden:wallHidden,refresh:()=>c.add()});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
   const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
   environment.slider("fg-room-wall-depth","New room depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
   add({id:"fg-room-wall-extend",icon:"room",hidden:wingHidden,label:"Add a room here",
-    act:()=>change(s=>{
+    act:()=>onNamed(()=>change(s=>{
       const w=wall();
       if(typeof w==="string")extendRoom(s,b.pick!.index,w,wingDepth);
-    })});
+    }))});
   const bayHidden=()=>noWall()||!canClip(b.selectedBlock,!!b.state.joints?.some(pair=>pair.includes(b.pick!.index)));
   environment.slider("fg-room-wall-span","Bay width",bayHidden,()=>bayWidth,async n=>{bayWidth=n;c.add();},12000,1500,metres);
   environment.slider("fg-room-wall-pull","Bay depth",bayHidden,()=>bayDepth,async n=>{bayDepth=n;c.add();},6000,500,metres);
   for(const [id,label,sign] of [["bay","Project bay",1],["recess","Inset bay",-1]] as const)
-    add({id:"fg-room-wall-"+id,icon:"size",hidden:bayHidden,label,act:async()=>{
+    add({id:"fg-room-wall-"+id,icon:"size",hidden:bayHidden,label,act:()=>onNamed(async()=>{
       const i=hosts(b.selectedBlock!).indexOf(wall()),prev=b.selectedBlock!;
       await change(s=>{s.blocks[b.pick!.index]=bay(prev,i,bayWidth,sign*bayDepth);});
       if(room()&&hosts(b.selectedBlock!).length===hosts(prev).length+4)focusWall(i+2);
-    }});
+    })});
   const neighbour = (side: number) => {
     if (!room() || b.selectedBlock?.sketch) return;
     const index = b.pick!.index;
