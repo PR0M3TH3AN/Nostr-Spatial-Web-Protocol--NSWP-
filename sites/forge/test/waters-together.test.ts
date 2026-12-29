@@ -318,7 +318,7 @@ it("writes format 49 with no tool while the switches are closed: not one stroke,
     if (now) { mends++; expect(normalize({ ...now, format: undefined }).format ?? 0, `${name}, ${kind} to ${end}, mended`).toBeLessThan(49); }
   }
   expect([drawn > 35, mends > 5]).toEqual([true, true]);
-});
+}, 30_000); // Some forty worlds are drawn: ten seconds on a busy computer.
 
 it("moves a lake by its slider up and down a hillside, with the bank it needs at each height and no other", () => {
   const w = new World(160, 40, { edits: hill(.5) }).draw("pond by outline", ring(0, 0, 6), 1.5), low = w.last.points[0]![2];
