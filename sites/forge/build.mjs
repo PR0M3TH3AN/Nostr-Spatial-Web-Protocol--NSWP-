@@ -107,9 +107,14 @@ if (!preview && process.argv.includes("--with-runner")) {
 } else writeFileSync(join(out, "forge-runner.json"), "null\n");
 const layers = process.argv.includes("--layers");
 const common = {
+  // Reflections of trees and shore on water. --water-mirror=off builds without them, for a comparison. Those in
+  // walls, glass, metal and puddles are only in a build with --thing-mirrors.
+  // Ripples round whoever wades, and sunlight on the bed: --water-ripples=off and --bed-light=off build without them.
   define: { __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
     __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __libraryShelf: JSON.stringify(libraryShelf),
-    __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")) },
+    __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")),
+    __waterMirror: JSON.stringify(!process.argv.includes("--water-mirror=off")),
+    __bedLight: JSON.stringify(!process.argv.includes("--bed-light=off")), __waterRipples: JSON.stringify(!process.argv.includes("--water-ripples=off")), __thingMirrors: JSON.stringify(process.argv.includes("--thing-mirrors")) },
   bundle: true,
   format: "esm",
   target: "es2022",

@@ -1,7 +1,7 @@
 import {Press,plain,type V,type BufferSet} from "./vehicle-skin.js";
 import {triangles} from "./mesh/inspect.js";
 import {type Mesh,add,sub,mul,length} from "./mesh/core.js";
-import {architecture} from "./voxel/architecture.js";
+import {architecture,isBox} from "./voxel/architecture.js";
 import {type Block} from "./voxel/studio.js";
 import {type Pane} from "./vehicle-glass.js";
 import {unwrap,form,bake} from "./vehicle-sheet.js";
@@ -59,7 +59,7 @@ export function windowStudy(inn:boolean){
     thickness:200,finish:inn?"orange":"gray",door:"+Z",trim:inn||undefined,
     openings:[{wall:inn?"+Z":"-Z",width,height,sill,offset}]};
   const p=new Press();
-  for(const a of architecture(block)){
+  for(const a of architecture(block).filter(isBox)){
     const x=a.x+a.w/2,y=a.y+a.h/2,z=(inn?1:-1)*(a.z+a.d/2);
     for(const s of [-1,1])p.stamp("plaster",[x,y,z+s*a.d/2],[s*a.w,0,0],[0,a.h,0],0,s>0?a.d:0,plain);
   }

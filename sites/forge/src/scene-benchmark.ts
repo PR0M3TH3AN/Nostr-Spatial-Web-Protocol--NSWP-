@@ -243,7 +243,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
           const { rows, more }=drawn.finish(first?[first.row,{...row,name:"Grass off"}]:[row]);
           const known=knownRate(hz,gaps,identity0.session);
           rows.forEach((r,i)=>{r.refreshes=refreshCounts(gaps[i],known.hz);});
-          const readout:Readout={...identity0,settings:settings.word,...known,eyes,rows};
+          const readout:Readout={...identity0,settings:settings.word,water:settings.water,...known,eyes,rows};
           log.result(readout);
           finish(mode,readout,more);
         }).catch(cancel);

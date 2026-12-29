@@ -52,6 +52,8 @@ export interface Site<M> {
   install(r: Recipe, a: Landed, answers: MeshAnswer[], made: M, branch: boolean): Generator<string, void>;
   /** Whether the device has it, once it stands. */
   write(root: string, text: string): Promise<void>;
+  /** It stands or has failed: nothing waits for it any more. */
+  stood?(): void;
   /** Words when they hold something this changes. */
   held(next: Studio): string | undefined;
 }
@@ -231,13 +233,15 @@ export class Landing<M = unknown> {
             const install = this.time("install", site.install(r, a, answers, ready, branch));
             // A rehearsal lands its floor, low plants, each model batch, then signs on separate pictures.
             // The site has already made its one history entry by the first yield.
-            if (a.scene) {
-              while (!install.next().done) await stage.flush();
-              if (branch && !firm) this.rehearsed?.(r);
-            } else await stage.assemble(install, () => true);
-            this.show?.clear();
-            await stage.flush();
-            await site.write(a.hash, a.text);
+            try {
+              if (a.scene) {
+                while (!install.next().done) await stage.flush();
+                if (branch && !firm) this.rehearsed?.(r);
+              } else await stage.assemble(install, () => true);
+              this.show?.clear();
+              await stage.flush();
+              await site.write(a.hash, a.text);
+            } finally { site.stood?.(); }
             return;
           }
         }

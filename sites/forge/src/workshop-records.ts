@@ -184,8 +184,9 @@ function insert(list: Map<string, Content>, by: Map<string, [string, Content][]>
  * The state after these records, in one go. An author's records come in the order of their numbers, so one that is in
  * already changes nothing. `without`: this author's are left out, and those of the others stay. A piece of theirs that
  * somebody else took away and put back is still theirs. `on`: the stamp of the version that `state` is.
+ * `told`: is given what each did here, with the numbers that their effects have here.
  */
-export function replay<S extends { lists: Lists; done: State["done"] }>(state: S, records: readonly EditRecord[], without?: string, on?: string): S {
+export function replay<S extends { lists: Lists; done: State["done"] }>(state: S, records: readonly EditRecord[], without?: string, on?: string, told?: (r: EditRecord, steps: RecordStep[]) => void): S {
   const lists = copied(state.lists), done = { ...state.done }, numbers = new Numbers(paintIn(lists), on);
   let waiting: { list: Map<string, Content>; by: Map<string, [string, Content][]> } | undefined;
   const settle = () => { if (waiting) insert(waiting.list, waiting.by); waiting = undefined; };
@@ -199,9 +200,18 @@ export function replay<S extends { lists: Lists; done: State["done"] }>(state: S
       for (const step of r.steps) if (isPaint(step)) numbers.paint(r, paints(step), paintIn(lists));
       continue;
     }
-    for (const told of r.steps) {
-      if (isPaint(told)) { settle(); paintNow(lists, numbers.paint(r, paints(told), paintIn(lists))); continue; }
-      const step = told[1] === "effect" && told[0] !== "cut" ? ([...told.slice(0, 3), numbers.placed(r, told[3]), ...told.slice(4)] as unknown as RecordStep) : told;
+    const here: RecordStep[] = [];
+    for (const made of r.steps) {
+      if (isPaint(made)) {
+        settle();
+        const was = paintIn(lists), is = numbers.paint(r, paints(made), was);
+        paintNow(lists, is);
+        if (is !== was) here.push(is ? (was ? ["set", "rest", "paint", { is }, { is: was }] : ["add", "rest", "paint", { is }]) : ["cut", "rest", "paint", { is: was }]);
+        continue;
+      }
+      // What it was and what it is, each with the number its effect has here.
+      const step = (made[1] === "effect" ? made.map((v, i) => (i === 3 || (i === 4 && made[0] === "set") ? numbers.placed(r, v as Content) : v)) : made) as RecordStep;
+      here.push(step);
       const [op, what, name, value, after] = step, list = lists[what];
       if (without && op === "add" && numberOf(name).tag === without && !state.lists[what].has(name)) continue;
       // Many put back between others, as by Undo: one pass over the list for all of them.
@@ -212,6 +222,7 @@ export function replay<S extends { lists: Lists; done: State["done"] }>(state: S
       } else put(lists, step);
     }
     settle();
+    told?.(r, here);
   }
   return { ...state, lists, done };
 }

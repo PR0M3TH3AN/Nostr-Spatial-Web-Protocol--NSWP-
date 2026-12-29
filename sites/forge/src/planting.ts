@@ -3,7 +3,7 @@ import { glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
 import { clumps, growClump, type ClumpName } from "./clump-recipe.js";
 import { growLow, lowRecipes, type LowName } from "./low-recipe.js";
 import { Grass, grassBlades, grassDetail, grassRange } from "./grass.js";
-import { leafLighting } from "./leaf-light.js";
+import { bladeLighting, leafLighting } from "./leaf-light.js";
 import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
 import { detailAt, type Detail } from "./detail.js";
@@ -881,7 +881,7 @@ export class Planting {
         }
         `);
       // Complementary coverage, opaque depth writes and no sorted alpha pass.
-      shader.fragmentShader=woodPars+shader.fragmentShader.replace("#include <lights_fragment_begin>",leafLighting);
+      shader.fragmentShader=woodPars+shader.fragmentShader.replace("#include <lights_fragment_begin>",blades?bladeLighting:leafLighting);
       if (blades) return;
       shader.fragmentShader="varying float vForgeFade;\n"+shader.fragmentShader.replace(
         "#include <clipping_planes_fragment>",`#include <clipping_planes_fragment>

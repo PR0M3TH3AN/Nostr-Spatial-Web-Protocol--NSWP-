@@ -1,5 +1,7 @@
 // Display only. The build tool and the inspection worker must stay out of the tour.
 import * as T from "three";
+import {mirrorThings} from "./mirror-light.js";
+import {reflectionGLSL} from "./local-reflection.js";
 import { fieldPartyAssets } from "./vehicle-tour-assets.js";
 
 type Part = keyof typeof fieldPartyAssets;
@@ -158,7 +160,7 @@ function tourGlass(impact: T.Texture) {
         st=vec2(2.*uv.x,uv.y);
         #include <fog_vertex>
       }`,
-    fragmentShader:`
+    fragmentShader:(mirrorThings?reflectionGLSL:"")+`
       #include <fog_pars_fragment>
       uniform sampler2D impact;
       varying vec3 eye, n, across;
@@ -173,7 +175,7 @@ function tourGlass(impact: T.Texture) {
         float rim=pow(1.-clamp(abs(dot(v,normal)),0.,1.),5.);
         float sky=smoothstep(-.08-f.a,.15+f.a,r.y);
         vec3 tint=mix(vec3(.035,.048,.039),vec3(.31,.41,.48),sky);
-        float flash=pow(max(0.,dot(r,normalize(vec3(.45,.66,.6)))),48.);
+        ${mirrorThings?"tint=localReflection(eye,normal,f.a,tint);":""}float flash=pow(max(0.,dot(r,normalize(vec3(.45,.66,.6)))),48.);
         gl_FragColor=vec4(tint*(.52+.48*rim)+vec3(.4*split+flash*(1.-f.a)),
           min(.94,.19+.38*f.b+.33*split+.55*rim));
         #include <tonemapping_fragment>
@@ -181,6 +183,7 @@ function tourGlass(impact: T.Texture) {
         #include <fog_fragment>
       }`,
   });
+  if(mirrorThings)m.name="forge-van-glass";
   m.forceSinglePass = true;
   return m;
 }

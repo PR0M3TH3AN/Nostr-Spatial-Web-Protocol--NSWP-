@@ -6,7 +6,8 @@ import { Coast, type ReadyShore } from "./coast.js";
 import { COLUMN, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
 import { Landscape, small, waterHeight } from "./landscape.js";
 import { plantHeight } from "./growth.js";
-import { architecture, type Part } from "./voxel/architecture.js";
+import { architecture, chipsOf, forShade, isBox, type BoxPart } from "./voxel/architecture.js";
+import { inWay } from "./voxel/shapes.js";
 import { sockets } from "./voxel/joints.js";
 import {original} from "./catalog.js";
 import {prepareRoots,type PreparedRoots} from "./prepared-roots.js";
@@ -74,7 +75,7 @@ export function* unpackPlants(cover:WorkerCover){
 
 // Use the same collision pieces as Blockout.clear, in recipe millimetres.
 // Traced architecture needs its sketch collider and stays on the editor path.
-function clearance(s:Studio,contacts?:Contacts):Clear{
+export function clearance(s:Studio,contacts?:Contacts):Clear{
   const ports=sockets(s.blocks,s.joints);
   const blocks=s.blocks.map((block,i)=>{
     const pieces=architecture(block,ports[i]).filter(p=>!p.detail);
@@ -86,19 +87,20 @@ function clearance(s:Studio,contacts?:Contacts):Clear{
         turn.setPosition(x-x*e[0]-z*e[8],0,z-x*e[2]-z*e[10]);
       }
       const rotation=new Quaternion().setFromRotationMatrix(turn);
-      for(const p of pieces){
+      for(const piece of pieces)for(const p of chipsOf(piece,forShade)){
         const box=new Box3(new Vector3(p.x,p.y,p.z).multiplyScalar(.001),
           new Vector3(p.x+p.w,p.y+p.h,p.z+p.d).multiplyScalar(.001));
-        contacts.add(box.getCenter(new Vector3()).applyMatrix4(turn),box.getSize(new Vector3()),rotation);
+        contacts.add(box.getCenter(new Vector3()).applyMatrix4(turn),box.getSize(new Vector3()),rotation,undefined,isBox(piece)?undefined:piece.shape);
       }
     }
     return {frame:block.frame,pieces};
   });
-  const overlaps=(b:Part,x:number,z:number)=>Math.max(0,b.x-x,x-b.x-b.w)**2+Math.max(0,b.z-z,z-b.z-b.d)**2<230**2;
+  const overlaps=(b:BoxPart,x:number,z:number)=>Math.max(0,b.x-x,x-b.x-b.w)**2+Math.max(0,b.z-z,z-b.z-b.d)**2<230**2;
   return (x,y,z,h)=>{
     for(const {frame,pieces} of blocks){
       const local=toPlan(frame,x*1000,z*1000,true);
-      for(const b of pieces)if(b.y<(y+h+.12)*1000 && b.y+b.h>y*1000+25 && overlaps(b,local.x,local.z))return false;
+      for(const b of pieces)if(isBox(b) ? b.y<(y+h+.12)*1000 && b.y+b.h>y*1000+25 && overlaps(b,local.x,local.z)
+        : inWay(b.shape,local.x,local.z,y*1000+25,(y+h+.12)*1000,230))return false;
     }
     return true;
   };
