@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from "vitest";
-import {chooseMode} from "../src/build-mode.js";
+import {buildMode,chooseMode} from "../src/build-mode.js";
 import {fitThrough} from "../src/build-openings.js";
 import {newRecipe,recipeText} from "../src/voxel/recipe.js";
 import {entrance} from "../src/voxel/openings.js";
@@ -136,4 +136,22 @@ it("says it after the entrance leaves the next room's opening, and names Undo on
   await vi.waitFor(()=>expect(team.propose).toHaveBeenCalled());
   await vi.waitFor(()=>expect(said).toHaveBeenCalledWith(apart));
   expect(said).not.toHaveBeenCalledWith(apart+undo);
+});
+
+it("Wall, Room and Floor asked for in World open Build with that tool in hand, and World comes back as it was",async()=>{
+  const p=await buildPage(),{f,b}=p;
+  for(const tool of ["wall","room","floor"] as const){
+    f.panel="terrain";f.setMode("dig");
+    await p.row("fg-build-"+tool).act();
+    expect([buildMode(f).name,b.building,b.tool]).toEqual(["Build",true,tool]);
+    chooseMode(f,"World");
+    expect([b.building,f.mode]).toEqual([false,"dig"]);
+    buildMode(f).spots={};
+  }
+  // A streamed world has no Build. There the tool asks for a full copy, as until today.
+  const copy=vi.fn();
+  Object.assign(f,{stream:{editing:false},editStream:copy});
+  await p.row("fg-build-room").act();
+  expect(copy).toHaveBeenCalledOnce();
+  expect(buildMode(f).name).toBe("World");
 });

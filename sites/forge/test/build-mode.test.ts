@@ -54,7 +54,7 @@ it("returns to the same selection and tool without changing the world",()=>{
 import {buildChoices} from "../src/build-choices.js";
 import {armBar,buildArmActions} from "../src/build-arm.js";
 import {armWorkspace} from "../src/arm-workspace.js";
-import {railGroups,topGroups} from "../src/workspace.js";
+import {railGroups,toolLabels,topGroups} from "../src/workspace.js";
 import {partTool} from "../src/build-tools.js";
 import type {UiAction,UiSectionView} from "nswp-sdk/ui";
 function editor(){
@@ -580,3 +580,8 @@ it("puts the live world on the table, carries it and lands inside facing the sel
   }
   expect(load).not.toHaveBeenCalled();expect(apply).not.toHaveBeenCalled();expect(jobs).not.toHaveBeenCalled();
 }));
+
+it("World names the way to walls and rooms in one row",()=>{
+  expect(railGroups).toContainEqual(["Places",["Room","Path"]]);
+  expect(toolLabels.Room).toBe("Walls and rooms");
+});

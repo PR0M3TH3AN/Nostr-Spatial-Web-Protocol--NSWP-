@@ -1,4 +1,5 @@
 import { buildEnabled } from "./build-mode.js";
+import { drawInBuild } from "./build-tools.js";
 import { buildDesk } from "./build-desk.js";
 import { desktop, frame } from "./panel-layout.js";
 import { storeEnabled } from "./store-switch.js";
@@ -7,7 +8,7 @@ import type { forgeWelcome } from "./welcome.js";
 import { currentForm, fullscreenState } from "nswp-sdk/three";
 import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
-import { topGroups } from "./workspace.js";
+import { toolLabels, topGroups } from "./workspace.js";
 import { railStyle, toolRail } from "./tool-rail.js";
 import { foldStyle, keepFolded } from "./top-fold.js";
 import { chosen } from "./delete-chosen.js";
@@ -291,6 +292,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     for (const update of states) update();
   };
   const tool = (t: Tool) => {
+    if (drawInBuild(f, t)) return;
     f.panel = t === "light" ? "lighting" : "build";
     c.run("fg-" + f.panel + "-" + t);
   };
@@ -591,6 +593,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   for(const el of nav.querySelectorAll("button")){
     if(["Select","Nature","Wall","Room","Path","Floor","Light"].includes(el.textContent??""))el.classList.add("other-tool");
   }
+  const walls = buttons.get("Room")!;
+  label(walls, walls.title = toolLabels.Room ?? "Room");
   const resume = document.createElement("div");
   resume.className = "resume";
   resume.hidden = true;
@@ -637,7 +641,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   });
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
   shadow.append(style, resume, nav, kept.box, kept.card, kept.told, meter, inspector, axes.canvas, grips.box, steer.box, views, legend, lightLegend);
-  const strip = [...nav.childNodes];
+  // With Build, one row leads to all three.
+  const strip = [...nav.childNodes].filter(el => !buildEnabled || el !== buttons.get("Wall") && el !== buttons.get("Floor"));
   const builder=buildEnabled?buildDesk(f,kit,host,shadow,wide,sheet,buttons):undefined;
   // What stands at the lower edge, for the notes above it (game.ts).
   const lower=new ResizeObserver(()=>{

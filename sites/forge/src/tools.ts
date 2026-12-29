@@ -1,6 +1,7 @@
 import { named } from "./voxel/skins.js";
 import { armFrame, fitThrough } from "./build-openings.js";
 import { buildEnabled,buildMode } from "./build-mode.js";
+import { drawInBuild } from "./build-tools.js";
 import { buildChoices,replaces,decalChoices } from "./build-choices.js";
 import { anchorTransform } from "./build-anchor.js";
 import { landscapeWriter } from "./landscape-writer.js";
@@ -228,6 +229,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       icon,
       on: () => b.tool === id,
       act: () => {
+        if (drawInBuild(f, id)) return;
         f.panel = sectionFor(id);
         f.setMode("off", b.tool === id ? null : id);
       },

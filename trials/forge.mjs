@@ -38,7 +38,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { GRAPHICS, SEALED, SOFTWARE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
-import { goTo, reveal, pressTool, openPart, roomPage, transform } from "./forge-tools.mjs";
+import { wristWay, goTo, reveal, pressTool, openPart, roomPage, transform } from "./forge-tools.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const LARGE=process.argv.includes("--stress640");
@@ -5039,7 +5039,7 @@ async function worldTrials() {
     const auto = await consoleState();
     check("Forge palette opens automatically on the wrist",auto.open && auto.section==="forge" && auto.mount==="wrist",auto);
     await frames(8);
-    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Room","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Particles",...(await ev(()=>!!window.__nswpTest.console.sheet.whereIs("World ▾"))?[]:["World","Studio","Wall","Floor"]),"Settings","Done"]);
+    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Particles",...(await ev(()=>!!window.__nswpTest.console.sheet.whereIs("World ▾"))?["Walls and rooms"]:["World","Studio","Wall","Room","Floor"]),"Settings","Done"]);
     check("wrist workspace: all fixed targets visible", !missing.length, missing);
     async function ray(label,drag=0) {
       const ok = await ev(label => {
@@ -5151,7 +5151,7 @@ async function worldTrials() {
     await ray("Texture");
     const textureRows = await wristRows();
     check("Wrist texture picker offers brick and planks",textureRows.includes("fg-mat-type-brick")&&textureRows.includes("fg-mat-type-planks"),textureRows);
-    await ray("Room");
+    for (const label of await wristWay(page, "Room")) await ray(label);
     check("direct Room", (await forge()).tool==="room", await consoleState());
     await ray("Wall height@0.5");
     const metres = await ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-tune-wall-height")?.slider?.text?.());

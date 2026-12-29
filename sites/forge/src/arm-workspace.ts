@@ -10,7 +10,7 @@ import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { EXACT_ROW, isExactRow } from "./slider-steps.js";
-import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
+import { railGroups, toolLabels, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
 import { toolIcons, toolNames } from "./transform-toolbar.js";
 import { transformTools } from "./transform-handles.js";
 import { particlePages } from "./particle-tool.js";
@@ -230,21 +230,23 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (y > 73) rect(leftX + 10, y, 194, 1, 0, "#484848");
         header(group, leftX + 17, y + 14);
         y += 23;
-        keys.forEach((key, i) => {
-          const label = key === "Clear" ? pan : key;
+        let i = 0;
+        for (const key of keys) {
+          const label = key === "Clear" ? pan : toolLabels[key] ?? key, wide = key==="Heightmap" || key==="Store" || !!toolLabels[key];
           button(
             id(key),
             label,
             leftX + 7 + (i % 2) * 101,
             y + Math.floor(i / 2) * pitch,
-            key==="Heightmap" || key==="Store" ? 200 : 99,
+            wide ? 200 : 99,
             pitch-2,
-            active === label,
-            label,
+            active === (key === "Clear" ? pan : key),
+            key === "Clear" ? pan : key,
             true,
           );
-        });
-        y += Math.ceil(keys.length / 2) * pitch + 2;
+          i += wide ? 2 : 1;
+        }
+        y += Math.ceil(i / 2) * pitch + 2;
       }
       // The open middle stays transparent. Controls live on small islands.
       const buildBar=build&&!previewOpen, offsetY=buildBar?57:0;

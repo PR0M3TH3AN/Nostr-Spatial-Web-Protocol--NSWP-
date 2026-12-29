@@ -1,4 +1,4 @@
-import { buildMode, type Part } from "./build-mode.js";
+import { buildEnabled, buildMode, chooseMode, type Part } from "./build-mode.js";
 import type { Forge } from "./forge.js";
 import type { ArmTool } from "./arm-workspace.js";
 import { roomLooks } from "./room-looks.js";
@@ -64,6 +64,15 @@ export function useTool(f:Forge,name:ToolName,native:(name:ArmTool)=>void){
       return s.show();
     default: native(name);
   }
+}
+/** Walls, rooms and floors are drawn in Build. Asked for in World they open it, with that tool in hand.
+ *  A streamed world has no Build: there the tool asks for a full copy first. */
+export function drawInBuild(f:Forge,tool:string|null){
+  const name=tool==="wall"?"Wall":tool==="room"?"Room":tool==="floor"?"Floor":undefined;
+  if(!buildEnabled||!name||f.blockout.building||f.stream)return false;
+  chooseMode(f,"Build");
+  if(buildMode(f).name==="Build")useTool(f,name,()=>{});
+  return true;
 }
 export function reuse(f:Forge,tab:Tab,label:string,native:(name:ArmTool)=>void,invoke:(id:string)=>void){
   if(!label||f.busyDrawing)return;

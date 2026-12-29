@@ -9,22 +9,39 @@ async function mode(dock, name) {
 }
 
 /** Opens the group of tools that holds this one, if it is shut. A phone has no groups, and neither has an older Forge.
- *  With a menu of modes, Wall and Floor stand in Build only, and what Build hasn't stands in World. */
+ *  With a menu of modes, World's row "Walls and rooms" leads to Wall, Room and Floor, and what Build hasn't stands in World.
+ *  True: the tool is in hand already. */
 export async function reveal(dock, name) {
   await dock.first().waitFor({ state: "attached" });
-  if (await dock.locator(".mode-pick").count() && !await dock.getByRole("button", { name, exact: true }).count()) {
-    const build = await dock.locator(".bm.rack").isVisible();
-    if (!build && ["Wall", "Floor"].includes(name)) await mode(dock, "Build");
-    else if (build && await dock.locator('.rail [data-tool="' + name + '"]').count()) await mode(dock, "World");
+  const pick = dock.locator(".mode-pick");
+  if (await pick.count() && !await dock.getByRole("button", { name, exact: true }).count()) {
+    const build = await pick.getAttribute("data-build") === "Build";
+    if (!build && ["Wall", "Room", "Floor"].includes(name)) {
+      await unfold(dock, "Room");
+      await dock.getByRole("button", { name: "Walls and rooms", exact: true }).click({ timeout: 5000 });
+      return name === "Room";
+    }
+    if (build && !await dock.locator('.bm.rack [data-build="' + name + '"]').count()) await mode(dock, "World");
   }
+  await unfold(dock, name);
+}
+
+async function unfold(dock, name) {
   const fold = dock.locator('.rail section[data-shut]:has([data-tool="' + name + '"]) .fold');
   if (await fold.count()) await fold.first().click({ timeout: 5000 });
 }
 
 /** Presses a tool, wherever it stands. */
 export async function pressTool(dock, name, options = { timeout: 5000 }) {
-  await reveal(dock, name);
+  if (await reveal(dock, name)) return;
   await dock.locator('[data-tool="' + name + '"]:visible, .bm.rack [data-build="' + name + '"]:visible').first().click(options);
+}
+
+/** The same on the wrist: the labels to press for a tool, one after the other. */
+export async function wristWay(page, name) {
+  const has = (label) => page.evaluate((label) => !!window.__nswpTest.console.sheet.whereIs(label), label);
+  if (["Wall", "Room", "Floor"].includes(name) && await has("Walls and rooms")) return name === "Room" ? ["Walls and rooms"] : ["Walls and rooms", name];
+  return !await has(name) && await has("Build ▾") ? ["Build ▾", "World", name] : [name];
 }
 
 /** To World or Studio at a desk: through the menu of the three modes where the build has one, else by its own button. */

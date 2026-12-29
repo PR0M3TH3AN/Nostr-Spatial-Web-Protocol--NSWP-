@@ -341,6 +341,19 @@ try{
   result.scale=await table.evaluate(check=>check(true));
   await switchMode("World","Build");
   await table.evaluate(check=>check(true));
+  // World keeps one row for what moved to Build. It leads here with the room tool in hand.
+  const byRow=async name=>{
+    const row=dock.getByRole("button",{name:"Walls and rooms",exact:true});
+    if(xr)await point("Walls and rooms");
+    else if(!await row.isVisible())await dock.locator('.rail section:has([data-tool="Room"]) .fold').click();
+    await shot(name);
+    await press("Walls and rooms",()=>row.click());
+    assert.deepEqual([(await data()).mode,await page.evaluate(()=>window.__forge.theForge().blockout.tool)],["Build","room"]);
+  };
+  const chosen=(await data()).selected;
+  await switchMode("Build","World");await byRow("06-world-row");
+  await press("Object");
+  assert.equal((await data()).selected,chosen);
   // Whoever came from the table comes back to it, and a tool in hand says how to reach a wall.
   await studioAndBack();
   assert.equal((await here()).table,true);
@@ -507,6 +520,9 @@ try{
     await settle();
     assert.equal(await plan.isVisible(),false);
     assert.equal(await page.evaluate(()=>localStorage.getItem("forge:phone-plan")),null);
+    await dock.locator(".mode-pick").click();await dock.locator('.bm.menu [data-build="World"]').click();await settle();
+    for(const name of ["Wall","Room","Floor"])assert.equal(await dock.getByRole("button",{name,exact:true}).count(),0,name);
+    await byRow("08-phone-world-row");
   }
   result.cost=[before,entered,after].map(({mode,dots,draws,triangles})=>({mode,dots,draws,triangles}));
   assert.deepEqual(result.errors,[]);
