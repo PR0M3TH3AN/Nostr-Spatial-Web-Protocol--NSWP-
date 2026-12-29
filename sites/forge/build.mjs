@@ -175,8 +175,8 @@ cpSync(join(dir, "src", "dictate.html"), join(out, "dictate.html"));
 await build({ ...common, entryPoints: [join(dir, "src", "dictate.ts")], outfile: join(out, "dictate.js") });
 // "Empty room", a Quest test: one cube with the Forge's three.js and settings, and none of the Forge (src/empty-room.ts).
 mkdirSync(join(out, "empty-room"));
-await build({ ...common, entryPoints: [join(dir, "src", "empty-room.ts")], outfile: join(out, "empty-room", "room.js") });
-writeFileSync(join(out, "empty-room", "index.html"), readFileSync(join(dir, "src", "empty-room.html"), "utf8")
+await build({ ...common, define: { ...common.define, __devWorld: JSON.stringify(doors && { halls: doors.halls, doors: [] }) }, entryPoints: [join(dir, "src", "empty-room.ts")], outfile: join(out, "empty-room", "room.js") });
+writeFileSync(join(out, "empty-room", "index.html"), roomPage(readFileSync(join(dir, "src", "empty-room.html"), "utf8"), !!doors)
   .replace("./room.js", "./room.js?v=" + createHash("sha256").update(readFileSync(join(out, "empty-room", "room.js"))).digest("hex").slice(0, 16)));
 // Only this opt-in build carries local character speech. These files are fetched on first use.
 const speech = "chimera/60ae9f9";

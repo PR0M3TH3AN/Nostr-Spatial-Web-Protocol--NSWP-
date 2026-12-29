@@ -8,7 +8,7 @@ import { crowdedReport, feels, sculptReport, type CrowdedReport, type Felt, type
 import { costPages, costsBefore, goneS } from "./costs.js";
 import { shadowPages, shadowsBefore } from "./shadow-test.js";
 import { drawFull, partsBefore, sizes } from "./size-test.js";
-import { asksNotToBeTracked, goesWhere, shareSwitch, sharing } from "./share-tests.js";
+import { asksNotToBeTracked, goesByItself, goesWhere, shareSwitch, sharing, told as shareTold } from "./share-tests.js";
 import { sessionOf } from "./test-readout.js";
 import { testMaps, type TestMap } from "./test-maps.js";
 
@@ -227,17 +227,21 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     const passed = last ? Math.min(now - last, 1000) : 0;
     last = now;
     if (!f.inXR) return now - since > carriedForMs ? giveUp("nobody was in VR for three minutes.") : undefined;
+    // Before the first one that begins by itself in this browser they see what is sent, with its switch. Closing that starts it.
+    const tell = !shareTold.before && goesByItself() && !inTheWay();
+    if (tell && !kit.editingBlocked?.()) c.signal("show:" + result);
+    if (tell && kit.editingBlocked?.()) shareTold.now();
     // Their own menu is no fault of the map's: the test waits for it as long as they like, and the menu says so.
     if (kit.editingBlocked?.()) {
       still = 0;
       return waits("The " + called(test) + " starts three seconds after you close this menu.");
     }
-    let what = inTheWay();
+    let what = inTheWay() || (tell ? "its menu to open" : "");
     if (!what) {
       if (!still) {
         still = now;
         waits("The " + called(test) + " starts now.");
-        c.say(fresh(test) + ask(test) + "The " + called(test) + " starts now. Opening the menu stops it.");
+        c.say(fresh(test) + ask(test) + "The " + called(test) + " starts now. Opening the menu stops it." + (goesByItself() ? " Its result goes to BitPulse." : ""));
       }
       if (now - still < (long(test) ? longBreathMs : breathMs)) return;
       if (test === "shadows" ? f.startTest?.(false, undefined, undefined, shadows) : test === "costs" ? f.startTest?.(false, undefined, costs) : test === "size" ? f.startTest?.(false, before) : f.startTest?.(test === "order")) return void (waiting = f.testWaits = undefined);

@@ -34,7 +34,8 @@ import { myWorlds } from "./worlds.js";
 import { sendKept } from "./outbox.js";
 import { deskTravel, tourAt, travelRows } from "./quest-tour.js";
 import { devWorld, doorRows } from "./dev-list.js";
-import { goThrough } from "./dev-menu.js";
+import { testNotes } from "./share-tests.js";
+import { goThrough, waysOut } from "./dev-menu.js";
 import type { QuestScene } from "./quest-stops.js";
 import { openForgePage, opening } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
@@ -46,8 +47,6 @@ import { doorAt, readLevel, visit } from "./doors.js";
 import { visitedCard } from "./comment-straight.js";
 import { testMapAt, testMaps } from "./test-maps.js";
 import { arrive } from "./carried-test.js";
-import { DEV_WORLD } from "./dev-way.js";
-import { backToForge } from "./room-and-back.js";
 import { roomLightRow } from "./room-light-row.js";
 import { costPages, costsBefore } from "./costs.js";
 import { drawSmall, partsBefore } from "./size-test.js";
@@ -140,11 +139,9 @@ void startWorld({
       const go = (path: Parameters<typeof openForgePage>[0]) => openForgePage(path, !!xr?.isPresenting);
       kit.controls.addSection({ id: "my-worlds", label: "Worlds", icon: "list", note: stop.detail });
       const { halls, doors } = devWorld();
-      kit.controls.add(...travelRows(stop, go, doorRows(halls, doors, door => goThrough(kit, door, !!xr?.isPresenting), () => kit.controls.add(), { section: "my-worlds", here: stop.id })),
-        { id: "back-to-dev", section: "travel", icon: "door", label: "Back to the dev world", act: () => go(DEV_WORLD) },
-        { id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge", act: () => go("/?tour=return") });
+      kit.controls.add(...travelRows(stop, go, doorRows(halls, doors, door => goThrough(kit, door, !!xr?.isPresenting), () => kit.controls.add(), { section: "my-worlds", here: stop.id, head: { tests: testNotes(kit, "my-worlds") } })), ...waysOut(go, () => "/?tour=return"));
       kit.controls.worldMenu({ name: "Worlds", icon: "list", tabs: ["my-worlds"] });
-    }
+    } else if (highlands || pump) kit.controls.add(...waysOut((path) => openForgePage(path, !!xr?.isPresenting)));
     const hands: (XRInputSource | null)[] = [null, null];
     if (xr) for (const i of [0, 1]) {
       const ray = xr.getController(i);
@@ -380,8 +377,6 @@ void startWorld({
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
           if (palmBay) forge.arrivePublished(true);
           kit.controls.setPlaying(true);
-          kit.controls.add({id:"back-to-dev",section:"travel",icon:"door",label:"Back to the dev world",act:()=>openForgePage(DEV_WORLD, forge!.inXR)},
-            {id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>openForgePage(backToForge(), forge!.inXR)});
         } else if (level) {
           if (level.spawn) forge.arrivePublished(true);
           // The kit places this gate before the asynchronous recipe is ready.

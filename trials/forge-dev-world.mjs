@@ -1,8 +1,9 @@
 // The dev world (/dev/) in the Forge's own build, walked. After a build:
-//   node --import tsx trials/forge-dev-world.mjs [desk|phone|headset] [halls|ways|away|menu|level]
-// Five parts, each well under 200 seconds; without a name all five run. `halls`: the entrance, each hall and the list.
+//   node --import tsx trials/forge-dev-world.mjs [desk|phone|headset] [halls|ways|away|menu|level|broken]
+// Six parts, each well under 200 seconds; without a name all six run. `halls`: the entrance, each hall and the list.
 // `ways`: through a door to a place of the Forge's, a test and the empty room, and back beside it. `away`: to worlds
 // elsewhere. `menu`: the "Dev world" page of My Worlds, and back to the drawing. `level`: the same with a streamed level.
+// `broken`: a test's page whose map doesn't come still has both ways out.
 // No server, and nothing leaves the browser: the Forge's address is answered from its build, with its own headers, and
 // every other door's by a page that only says where it was asked to go. DIST selects the build, SHOTS where pictures go.
 import assert from "node:assert/strict";
@@ -13,7 +14,7 @@ import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 import { ENTRY, FIRST, fromHall, SPACING, turnOf } from "../sites/forge/src/dev-plan.ts";
 
 const form = process.argv[2] ?? "desk", headset = form === "headset", phone = form === "phone";
-const parts = ["halls", "ways", "away", "menu", "level"], part = process.argv[3];
+const parts = ["halls", "ways", "away", "menu", "level", "broken"], part = process.argv[3];
 assert.ok(!part || parts.includes(part), "no part called " + part);
 const does = (name) => !part || part === name;
 const origin = "https://forge.bitblocks.network", dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), headers = siteRules(dist);
@@ -182,6 +183,25 @@ try {
     await wait(() => window.__nswpTest.state.xr === "presenting");
   };
   if (does("ways")) {
+  if (headset) {
+    // Recentered 1.8 m behind where they stood, on the far side of a doorway before them: they are put there, and go nowhere.
+    const door = doors.find((d) => d.id === "grove"), i = halls.indexOf(door.hall), k = of(door.hall).indexOf(door), side = k % 2 ? 1 : -1;
+    const at = fromHall(i, side * 0.4, -(FIRST + Math.floor(k / 2) * SPACING)), was = went.length;
+    await ev(() => { window.__xr.position.set(0, 1.6, 3); });
+    await page.waitForTimeout(300);
+    await ev(([x, z, yaw]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw); }, [...at, (-turnOf(i) * 180) / Math.PI - side * 90]);
+    await page.waitForTimeout(300);
+    await ev(([x, z]) => { const [a, b] = window.__nswpTest.where(); window.__nswpTest.teleport(2 * x - a, 2 * z - b); }, at);
+    await settled(i);
+    await page.waitForTimeout(1200);
+    const from = await ev(() => window.__nswpTest.where());
+    await ev(() => window.__xr.recenter());
+    await page.waitForTimeout(2000);
+    assert.ok(went.length === was && new URL(page.url()).pathname === "/dev/", "a recentered headset takes nobody through a door");
+    const to = await ev(() => window.__nswpTest.where());
+    assert.ok(Math.hypot(from[0] - to[0], from[1] - to[1]) > 1.5, "recentering moved them: " + from + " to " + to);
+    await anew();
+  }
   // From the entrance straight before a door they stood behind: it is walked through as any other. A jump across a door's
   // plane once left that door dead, and one through a doorway went through it (2026-12-28).
   await through("empty-room");
@@ -297,7 +317,15 @@ try {
     await page.getByLabel("Forge worlds", { exact: true }).locator('[data-id="dev-test-share"]').scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     await shot("menu-tests");
-    await page.getByLabel("Find a door", { exact: true }).fill("falls");
+    // No card is too small for its words, in any hall.
+    const over = await page.getByLabel("Forge worlds", { exact: true }).locator("main > button[data-id^=dev-door-]").evaluateAll((cards) => cards.filter((card) => {
+      const words = document.createRange(), box = card.getBoundingClientRect();
+      words.selectNodeContents(card);
+      return [...words.getClientRects()].some((r) => r.bottom > box.bottom || r.top < box.top || r.right > box.right || r.left < box.left);
+    }).map((card) => card.dataset.id));
+    assert.deepEqual(over, [], "words that leave their card");
+    // By its role: one field of that name at a time for whoever hears the page. The menu's own is put away with it.
+    await page.getByRole("textbox", { name: "Find a door", exact: true }).fill("falls");
     await page.keyboard.press("Enter");
   } else {
     await run("dev-find", "test");
@@ -340,6 +368,18 @@ try {
   await page.waitForURL((u) => u.search === "?tour=return");
   await streamed();
   assert.equal(await ev(() => window.__nswpTest.state.forge.root), level);
+  }
+
+  if (does("broken")) {
+  await page.route("**/bellwater640/**", (route) => route.abort());
+  await page.goto(origin + "/?example=stress640");
+  await wait(() => window.__nswpTest?.state["forge-error"]);
+  const out = await rows("back-to-");
+  assert.deepEqual(out, ["back-to-dev", "back-to-forge"]);
+  await run("back-to-dev");
+  await dev();
+  // The page said why it couldn't, as it should.
+  errors.length = 0;
   }
   assert.deepEqual(errors, []);
   console.log(seen.join("\n"));

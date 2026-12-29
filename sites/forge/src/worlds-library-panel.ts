@@ -3,7 +3,7 @@ import {moreOrder} from "./worlds-library.js";
 export const libraryStyle=`
 .library [data-id=fg-dev]{background:#203439;color:#9defde;border-color:#486469}
 .library [data-id=fg-dev]:hover{background:#304d4c}
-main.tour{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;align-content:start}
+main.tour{display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;align-content:start}
 main.tour form{grid-column:1/-1;margin:0;max-width:570px}
 main.tour p{grid-column:1/-1;margin:4px 0}
 main.tour p[data-id^=dev-hall-]{margin-top:8px;font-size:17px;font-weight:600;color:#eee}

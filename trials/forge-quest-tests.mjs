@@ -31,6 +31,8 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1200 }, serviceWorkers: "block" });
   // The smaller-picture test stands in BitBrowser's menu only. This one says it is BitBrowser, and that it can do nothing more.
   const costs = process.argv.includes("--costs"), shadows = process.argv.includes("--shadows"), size = process.argv.includes("--size") || costs || shadows; if (size) await ctx.addInitScript(() => { window.nswp = { can: () => false }; });
+  // They have seen what a test sends: the first one that begins by itself in a browser opens its menu for that (quest-tests.ts).
+  await ctx.addInitScript(() => { if (window === top) localStorage.setItem("forge:share-told", "1"); });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });
     { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => (window.__session = await ask(...a)); }`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());

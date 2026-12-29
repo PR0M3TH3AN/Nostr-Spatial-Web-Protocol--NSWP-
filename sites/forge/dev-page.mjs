@@ -58,3 +58,10 @@ export async function devPage({ dir, root, out, common, list }) {
 }
 /** After the rule for everything: said again whole, with one line more for search engines. */
 export const devHeaders = (rule) => ({ source: "/dev/(.*)", headers: [...rule.headers, { key: "X-Robots-Tag", value: "noindex, nofollow" }] });
+
+const TO_DEV = '<a href="/dev/">Back to the dev world</a> · ';
+/** The Empty room's page, in a build with the dev world or without. */
+export function roomPage(html, halls) {
+  if (!html.includes(TO_DEV)) throw Error("Empty room: no way to the dev world to keep or leave out");
+  return halls ? html : html.replace(TO_DEV, "");
+}

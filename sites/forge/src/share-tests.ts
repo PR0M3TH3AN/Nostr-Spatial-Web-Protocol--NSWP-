@@ -25,6 +25,24 @@ export function asksNotToBeTracked() {
   const n = globalThis.navigator as (Navigator & { globalPrivacyControl?: boolean }) | undefined;
   return !!n?.globalPrivacyControl || n?.doNotTrack === "1" || n?.doNotTrack === "yes";
 }
+const TOLD = "forge:share-told";
+let toldHere = false;
+/** Whether this browser has shown its person what a test sends, with the switch beside it, before one began by itself. */
+export const told = {
+  get before() {
+    if (toldHere) return true;
+    try { return localStorage.getItem(TOLD) === "1"; } catch { return false; }
+  },
+  now() {
+    toldHere = true;
+    try { localStorage.setItem(TOLD, "1"); } catch { /* The next page tells it again. */ }
+  },
+};
+/** Whether a result of this page would go anywhere by itself. */
+export const goesByItself = () => sharing.on && !asksNotToBeTracked();
+/** What is sent and its switch, above the doors that start a test. */
+export const testNotes = (kit: WorldKit, section: string): UiAction[] =>
+  [{ id: "dev-test-goes", section, kind: "line", label: goesWhere, act() {} }, shareSwitch(kit, "dev-test-share", section)];
 /** The one switch, wherever tests stand. */
 export const shareSwitch = (kit: WorldKit, id: string, section: string, hidden?: () => boolean): UiAction => ({
   id, section, hidden, label: "Share test results", on: () => sharing.on,

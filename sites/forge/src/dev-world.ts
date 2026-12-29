@@ -13,6 +13,7 @@ import { createDevHalls } from "./dev-halls.js";
 import { atDoor, ENTRY, FLOOR, RADIUS, turnOf } from "./dev-plan.js";
 import { devDoorLeft, noteDevDoor, openOwnPage } from "./dev-way.js";
 import { devWorld, doorRows } from "./dev-list.js";
+import { testNotes } from "./share-tests.js";
 
 const { halls, doors } = devWorld();
 const NIGHT = 0x03100a, TEXT = "#d8ffe6";
@@ -165,7 +166,7 @@ void startWorld({
     kit.useHall(hall, { section: false });
     const leave = (path: string) => { noteDevDoor(null); openOwnPage(path, !!renderer?.xr.isPresenting); };
     const toForge: UiAction = { id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge", hotbar: true, short: "Forge", act: () => leave("/?tour=return") };
-    controls.add(toForge, ...doorRows(halls, doors, (door) => kit.takeDoor?.(hall.asHallDoor(door)), () => controls.add(toForge)));
+    controls.add(toForge, ...doorRows(halls, doors, (door) => kit.takeDoor?.(hall.asHallDoor(door)), () => controls.add(toForge), { head: { tests: testNotes(kit, "travel") } }));
     kit.note("dev-doors", doors);
     let welcome: THREE.Sprite | undefined;
     if (back) controls.say("Back from " + back.name + ".");

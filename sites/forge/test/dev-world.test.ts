@@ -65,11 +65,12 @@ it("shows the same doors in My Worlds as in the dev world's own Travel list", ()
   expect(seen(menu as never)).toEqual(seen(travel as never));
   for (const d of doors) for (const rows of [travel, menu]) rows.find((r) => r.id === "dev-door-" + d.id)!.act();
   expect(went).toEqual(doors.flatMap((d) => [d.id, d.id]));
-  // The switch and the results stand at the foot of the tests, before the next hall.
+  // What a test sends and its switch stand over the tests' doors, and the results that wait at their foot.
   const ids = menu.map((r) => r.id), at = (id: string) => ids.indexOf(id);
-  expect(at("dev-test-goes")).toBe(at("dev-door-roller-coaster") + 1);
+  expect(at("dev-test-goes")).toBe(at("dev-hall-tests") + 1);
   expect(at("dev-test-share")).toBe(at("dev-test-goes") + 1);
-  expect(at("dev-test-out-send")).toBeGreaterThan(at("dev-test-share"));
+  expect(at("dev-door-camp")).toBe(at("dev-test-share") + 1);
+  expect(at("dev-test-out-send")).toBeGreaterThan(at("dev-door-roller-coaster"));
   expect(at("dev-test-out-forget")).toBeLessThan(at("dev-hall-works"));
   vi.stubGlobal("location", new URL("https://forge.bitblocks.network/"));
   expect(kitDoor(doors.find((d) => d.id === "ravine")! as never).destination).toEqual({ url: "https://forge.bitblocks.network/?tour=ravine" });

@@ -4,11 +4,17 @@
 
 - **A dev world, with a door to everything we have made.** **My Worlds → Dev world** opens one list of all our worlds, rooms, models, landscapes, games and tests, by hall, with **Find a door**. **Walk through the halls** on top opens the same as a place: a round room with five green halls, and a door for every entry of the list. It works in VR without leaving it.
   - Every place it leads to in the Forge has **Back to the dev world**, which puts you beside the door you took. **Back to Forge** is still there and opens the world you had open.
-  - That now holds for a large streamed level too. Before, you came back to an empty map.
+  - That now holds for a large streamed level too, with what you built on it. Before, you came back to an empty map.
+  - The Forge leaves only once it can open exactly this again. If it can't, it stays and says why. The way back lasts as long as you are away, and if a world doesn't open the first time, **Open what you left again** tries once more.
+  - If another tab built on the same landscape meanwhile, both are kept: yours comes back as a copy.
+  - The first test that begins by itself shows what it sends, with the switch. It starts when you close the menu.
+  - A test's page whose map doesn't load still has both ways out.
   - It stands where Quest tour stood. Links to the tour's places work as before.
 - **The tests have one place.** My Worlds has no list of performance tests any more. The ones still of use are doors in the dev world, under **Games and tests**, with **Share test results** and any result that couldn't go yet at the foot. With `?tests=all` in the address every test still stands in My Worlds.
   - **View** shows no test and no test sample outside a test map's own page. **Performance monitor** is there, once: the second switch in World Settings is gone, and so is **Baked ground (test)**.
   - The sign tool no longer makes a Quest test button. Signs that are one keep working.
+- **A menu you open while a landscape loads stays open.** It closed as soon as the landscape stood.
+- **Recentering a headset never takes you through a door.** You could end up in another world if a door was in between.
 - **A full copy leaves other tabs alone.** Making a full copy of a large landscape could throw away what you had just built there in a second tab. It now stays where it is.
 - **A test's result goes by itself, without a question.** No test asks which Quest you have any more. Where BitBrowser doesn't say, the result names a Quest 3S and says that this was assumed. **Headset · Quest 3S**, beside the tests, corrects it.
   - Tests send their results from the Forge inside BitPortal, too.

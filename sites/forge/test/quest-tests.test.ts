@@ -13,6 +13,8 @@ beforeEach(() => {
   vi.stubGlobal("sessionStorage", store());
   vi.stubGlobal("localStorage", store());
   vi.spyOn(performance, "now").mockReturnValue(0);
+  // They have seen what a test sends, in this browser.
+  localStorage.setItem("forge:share-told", "1");
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -81,6 +83,33 @@ it("begins a test by itself: in VR, on its own map, once the map is still, and w
   expect(w.kit.panel).not.toHaveBeenCalled();
   // This page has no editor: the Forge's own tile opens the test's tab.
   expect(w.kit.controls.worldMenu).toHaveBeenCalledWith(expect.objectContaining({ name: "Forge", tabs: ["forge-compare"] }));
+});
+
+it("shows what is sent, with its switch, before the first test that begins by itself", () => {
+  localStorage.removeItem("forge:share-told");
+  carry("speed");
+  const w = world("bellwater640");
+  w.forge.ready = false;
+  w.update(1);
+  expect(w.signals).toEqual([]);
+  w.forge.ready = true;
+  w.kit.controls.signal = (t: string) => { w.signals.push(t); w.kit.editingBlocked.mockReturnValue(true); };
+  pass(w, 1001, 200_001);
+  expect([w.signals, w.forge.startTest.mock.calls.length]).toEqual([["show:forge-compare"], 0]);
+  expect(w.forge.testWaits).toBe("The speed test starts three seconds after you close this menu.");
+  w.kit.editingBlocked.mockReturnValue(false);
+  pass(w, 201_001, 206_001);
+  expect([w.signals.length, w.forge.startTest.mock.calls.length]).toEqual([1, 1]);
+  expect(w.said.join()).toContain("Its result goes to BitPulse.");
+});
+it("starts at once where nothing would be sent", () => {
+  localStorage.removeItem("forge:share-told");
+  sharing.on = false;
+  carry("speed");
+  const w = world("bellwater640");
+  pass(w, 1, 5001);
+  expect([w.signals, w.forge.startTest.mock.calls.length]).toEqual([[], 1]);
+  expect(w.said.join()).not.toContain("BitPulse");
 });
 
 it("starts the drawing orders the same way, and tries again while it can't yet", () => {
@@ -248,9 +277,9 @@ it("says before each part of the smaller-picture test what to do, and that the m
 it("says before each part of what costs what what will be seen, and that the world goes away in the third", () => {
   const done = costPages.map((page) => ({ drawn: {}, visit: {}, steps: page.stops.flatMap((s) => s.steps.map((what) => ({ place: s.place, what }))) }));
   for (const [n, map, words] of [
-    [0, "bellwater640", /^If BitBrowser has been open for a while, .*first\. Four parts, about eight minutes in all\. .*look wrong on purpose\. .*The test of what costs what starts now\. Opening the menu stops it\.$/],
+    [0, "bellwater640", /^If BitBrowser has been open for a while, .*first\. Four parts, about eight minutes in all\. .*look wrong on purpose\. .*The test of what costs what starts now\. Opening the menu stops it\. Its result goes to BitPulse\.$/],
     [1, "bellwater640", /This part looks blurrier on purpose\. The test of what costs what, part 2 of 4, starts now\./],
-    [2, "bellwater640", /For about a minute the world goes away and you see only a plain color\. That's part of the test\. The test of what costs what, part 3 of 4, starts now\. Opening the menu stops it\.$/],
+    [2, "bellwater640", /For about a minute the world goes away and you see only a plain color\. That's part of the test\. The test of what costs what, part 3 of 4, starts now\. Opening the menu stops it\. Its result goes to BitPulse\.$/],
     [3, "palmbay640-2", /The picture will look wrong at times, on purpose\. The test of what costs what, part 4 of 4, starts now\./],
   ] as const) {
     carry("costs", undefined, undefined, done.slice(0, n));

@@ -18,6 +18,9 @@ declare const __devWorld: { halls: DevHall[]; doors: DevDoor[] } | null;
 /** Nothing in a build without the tour, whose stops most doors lead to. */
 export const devWorld = () => (typeof __devWorld === "undefined" ? null : __devWorld) ?? { halls: [], doors: [] };
 
+/** Whether this build has the page: no way leads there where it hasn't. */
+export const hasDevWorld = () => devWorld().halls.length > 0;
+
 /** A door as the kit's halls and its way out know it. */
 export function kitDoor(d: DevDoor): HallDoor {
   const { path, ...away } = d.to, picture = (sha: string) => ({ url: new URL("/previews/" + sha + ".webp", location.origin).href, sha256: sha });
@@ -38,9 +41,13 @@ export function found(halls: readonly DevHall[], doors: readonly DevDoor[], type
   });
 }
 
-/** `foot`: rows at the end of a hall's section, by its id. They step aside for a search. `here`: the door one has gone through. */
+/**
+ * `head`: rows right under a hall's name, in sight before any door of it is pressed; while something is searched for, as
+ * long as a door that starts a test is among what was found. `foot`: rows at its end, which step aside for a search.
+ * `here`: the door one has gone through.
+ */
 export function doorRows(halls: readonly DevHall[], doors: readonly DevDoor[], go: (door: DevDoor) => void, redraw: () => void,
-  { section = "travel", foot = {}, here }: { section?: string; foot?: Record<string, UiAction[]>; here?: string } = {}): UiAction[] {
+  { section = "travel", head = {}, foot = {}, here }: { section?: string; head?: Record<string, UiAction[]>; foot?: Record<string, UiAction[]>; here?: string } = {}): UiAction[] {
   let typed = "", shown = new Set(doors);
   const look = (text: string) => {
     typed = text.trim().slice(0, 60);
@@ -55,6 +62,7 @@ export function doorRows(halls: readonly DevHall[], doors: readonly DevDoor[], g
       const own = doors.filter((d) => d.hall === hall.id);
       return [
         { id: "dev-hall-" + hall.id, section, kind: "line", label: () => hall.name + " · " + own.filter((d) => shown.has(d)).length, hidden: () => !own.some((d) => shown.has(d)), act() {} },
+        ...(head[hall.id] ?? []).map((row): UiAction => ({ ...row, hidden: () => !own.some((d) => shown.has(d) && (!typed || d.test)) || !!row.hidden?.() })),
         ...own.map((door): UiAction => ({ id: "dev-door-" + door.id, section, icon: "door", label: door.name, short: door.name, detail: door.line, careful: false, ...(door.id === here ? { on: () => true } : {}), hidden: () => !shown.has(door), act: () => go(door) })),
         ...(foot[hall.id] ?? []).map((row): UiAction => ({ ...row, hidden: () => !!typed || !!row.hidden?.() })),
       ];

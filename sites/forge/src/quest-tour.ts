@@ -5,7 +5,8 @@ import { joinedStops } from "./quest-stops.js";
 import { defaultEntrance, type Spawn } from "./entities.js";
 import { fernRoot } from "./fern.js";
 import { testMaps } from "./test-maps.js";
-import { DEV_WORLD } from "./dev-way.js";
+import { hasDevWorld } from "./dev-list.js";
+import { DEV_WORLD, noteDevDoor } from "./dev-way.js";
 
 // These addresses come from the build, never from the address bar. opening()
 // checks recipe limits, disallows redirects and reports a failed read as a
@@ -95,13 +96,15 @@ function position(current: QuestStop, stops: readonly QuestStop[]) {
 export function travelRows(current: QuestStop, go: Travel, rows: UiAction[] = [], stops = tour): UiAction[] {
   const { previous, next, count } = position(current, stops);
   let all = false;
+  // "Back to the dev world" is beside the door of the place one is in, however one came there.
+  const on = (stop: QuestStop) => () => { noteDevDoor(stop.id); go(tourPath(stop), stop.name); };
   return [
     { id: "fg-tour-position", section, kind: "line", label: `${count} · ${current.name}`, act() {} },
     { id: "fg-tour-all", section, icon: "list", hidden: () => !rows.length, label: () => all ? "Close the list" : "All doors of the dev world", act() { all = !all; } },
-    { id: "fg-tour-dev", section, icon: "door", label: "Back to the dev world", act: () => go(DEV_WORLD, "Dev world") },
+    { id: "fg-tour-dev", section, icon: "door", label: "Back to the dev world", hidden: () => !hasDevWorld(), act: () => go(DEV_WORLD, "Dev world") },
     { id: "fg-tour-return", section, icon: "raise", label: "Back to Forge", act: () => go("/?tour=return", "Forge") },
-    { id: "fg-tour-next", section, icon: "forward", label: "Next · " + next.name, act: () => go(tourPath(next), next.name) },
-    { id: "fg-tour-previous", section, icon: "previous", label: "Previous · " + previous.name, act: () => go(tourPath(previous), previous.name) },
+    { id: "fg-tour-next", section, icon: "forward", label: "Next · " + next.name, act: on(next) },
+    { id: "fg-tour-previous", section, icon: "previous", label: "Previous · " + previous.name, act: on(previous) },
     ...rows.map(row => ({ ...row, hidden: () => !all || !!row.hidden?.() })),
   ];
 }
@@ -149,7 +152,7 @@ export function deskTravel(kit: WorldKit, stop: QuestStop) {
   const worlds = button("fg-tour-worlds", "Worlds · " + stop.name + " · " + count, "Worlds · " + count);
   worlds.append(Object.assign(document.createElement("small"), { textContent: stop.name }));
   button("fg-tour-next", "Next stop · " + next.name, "→");
-  button("fg-tour-dev", "Back to the dev world", "Dev world");
+  if (hasDevWorld()) button("fg-tour-dev", "Back to the dev world", "Dev world");
   button("fg-tour-return", "Back to Forge");
   document.body.append(host);
   return () => {

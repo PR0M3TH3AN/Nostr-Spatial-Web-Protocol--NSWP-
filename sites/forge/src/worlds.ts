@@ -45,7 +45,7 @@ import { Handing } from "./handing.js";
 import { tourAt } from "./quest-tour.js";
 import { departForTour } from "./quest-departure.js";
 import { devMenu, goThrough } from "./dev-menu.js";
-import { devWorld, type DevDoor } from "./dev-list.js";
+import { devWorld, hasDevWorld, type DevDoor } from "./dev-list.js";
 import { noteTourLeft, noteWorldLeft, tourIsBack, worldLeft, type Left } from "./room-and-back.js";
 import { DEV_WORLD, noteDevDoor } from "./dev-way.js";
 import { anyInTab, heldInTab, holdInTab, letGoInTab } from "./tab-shelf.js";
@@ -3797,7 +3797,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // One press runs a test and sends its result (quest-tests.ts, share-tests.ts). The ones still of use are doors of the dev
   // world, in its halls and on its menu page (dev-menu.ts). `?tests=all` in the address shows every test here, for whoever
   // works on what they measure.
-  const others = () => main() || params.get("tests") !== "all";
+  // A build without the dev world has them here: there is no other way to them.
+  const others = () => main() || (hasDevWorld() && params.get("tests") !== "all");
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: others, act() {} });
   add({ id: "fg-test-goes", kind: "line", label: "One press starts a test. " + goesWhere, hidden: others, act() {} });
   add({ id: "fg-test-why", kind: "line", label: () => unopened, hidden: () => main() || !unopened, act() {} });
@@ -4810,7 +4811,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // One directory for the desk and wrist. Never hide a decision about a
   // save or a lost account behind the directory.
   const available = () => !busy && !shutIn && !main() && !browse.active() && maker.page === "library";
-  const showingTour = () => tourOpen && available() && devWorld().halls.length > 0;
+  const showingTour = () => tourOpen && available() && hasDevWorld();
   /** Out of this drawing, once it is kept and the way back to it is written down: to the dev world's halls, or through one of its doors. */
   const depart = (name: string, go: () => void) => {
     if (!showingTour()) return;
@@ -4846,7 +4847,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   actions.push(
     // One way to everything we have made, as a list and as halls to walk (dev-menu.ts, dev-world.ts).
     { id: "fg-dev", section: "my-worlds", icon: "door", label: "Dev world",
-      hidden: () => tourOpen || !available() || !devWorld().halls.length, act() { tourOpen = true; } },
+      hidden: () => tourOpen || !available() || !hasDevWorld(), act() { tourOpen = true; } },
     ...devMenu(kit, { hidden: () => !showingTour(), go: throughDoor, back: closeDoors,
       halls: () => depart("Dev world", () => { noteDevDoor(null); openForgePage(DEV_WORLD, f.inXR); }) }),
   );

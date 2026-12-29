@@ -13,6 +13,7 @@ import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { openForgePage } from "./opening.js";
+import { hasDevWorld } from "./dev-list.js";
 import { DEV_WORLD } from "./dev-way.js";
 import { backToForge } from "./room-and-back.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
@@ -707,6 +708,7 @@ export function installBenchmark(
       act() {},
     },
     { id: "forge-route-waits", section: compare, kind: "line", hidden: () => running || !forge.testWaits, label: () => forge.testWaits ?? "", act() {} },
+    { id: "forge-route-goes", section: compare, kind: "line", hidden: () => running || !forge.testWaits, label: goesWhere, act() {} },
     row("verdict", () => lines?.verdict ?? ""),
     row("worst", () => lines?.worst ?? ""),
     ...share.rows(compare, "forge-route", unread),
@@ -736,7 +738,7 @@ export function installBenchmark(
       },
     },
     {
-      id: "forge-route-dev", section: compare, icon: "door", label: "Back to the dev world", hidden: () => running || !map(),
+      id: "forge-route-dev", section: compare, icon: "door", label: "Back to the dev world", hidden: () => running || !map() || !hasDevWorld(),
       act: () => openForgePage(DEV_WORLD, forge.inXR),
     },
     {
