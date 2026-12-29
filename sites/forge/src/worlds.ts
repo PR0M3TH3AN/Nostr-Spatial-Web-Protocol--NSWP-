@@ -3732,7 +3732,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let tester: string | undefined, explains = false;
   /** What earlier tests left in their files. Looked for when the row is pressed. */
   let tested: TestWorld[] = [], sureTested = false;
-  const lookTested = async () => { const at = who; const all = await testWorlds(signer.own).catch(() => []); if (at === who) tested = all, c.add(); };
+  // Just after a sign-in or a reload nobody has said yet whether the folder may be read: it looks again while the row stands open.
+  let lookingTested = 0;
+  const lookTested = async () => {
+    const at = who, look = ++lookingTested;
+    for (let i = 0; i < 40; i++) {
+      const all = await testWorlds(signer.own).catch(() => undefined);
+      if (at !== who || look !== lookingTested || !explains) return;
+      if (all) { tested = all; return c.add(); }
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  };
   const mayTry = () => {
     const at = signed() ? who : null;
     if (at && tester !== at && tester !== "asking " + at) {
@@ -3753,7 +3763,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-saving-sure", kind: "line", label: () => SAYS.sure(tested.length), hidden: () => !hasTested() || !sureTested, act() {} });
   add({ id: "fg-saving-keep", icon: "check", label: SAYS.keep, hidden: () => !hasTested() || !sureTested, act() { sureTested = false; c.add(); } });
   add({ id: "fg-saving-delete", icon: "close", tone: "warn", label: SAYS.yes, hidden: () => !hasTested() || !sureTested, act: () => run("Deleting the test worlds…", async () => {
-    try { await deleteTestWorlds(signer.own!, tested); } finally { sureTested = false; await lookTested(); }
+    try { await deleteTestWorlds(signer.own!, tested); tested = []; } finally { sureTested = false; void lookTested(); }
     say(SAYS.gone);
   }) });
   add({ id: "fg-saving-on", kind: "line", label: SAYS.on, hidden: () => main() || !savingTest.who, act() {} });

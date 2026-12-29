@@ -16,8 +16,9 @@ export type TestWorld = { world: string; files: string[] };
 type Folder = Pick<OwnFiles, "allowed" | "list" | "get" | "remove">;
 const silent = () => Error("Your files can't be read just now. Try again in a moment.");
 
+/** Not to be read, also while it isn't said yet whether they allowed it: it throws, so that nobody takes that for none. */
 export async function testWorlds(own: Folder | null | undefined): Promise<TestWorld[]> {
-  if (!own?.allowed) return [];
+  if (!own?.allowed) throw silent();
   const all = await own.list(), found: TestWorld[] = [];
   if (all.is !== "done") throw silent();
   for (const { key } of all.worlds.filter((w) => validId(w.key) && w.versions > 0)) {

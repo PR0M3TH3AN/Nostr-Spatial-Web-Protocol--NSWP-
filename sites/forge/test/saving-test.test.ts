@@ -251,7 +251,12 @@ test("once the test has ended, its worlds can be deleted from the row: theirs al
   page = await visit();
   expect(await page.until(() => page.label("fg-saving") === row)).toBe(true);
   const before = own();
+  // Just after a reload nobody has said yet whether the folder may be read: it goes on looking.
+  folder.yes = false;
   await page.press("fg-saving");
+  await page.until(() => false, 300);
+  expect(page.label("fg-saving-left")).toBe("");
+  folder.yes = true;
   expect(page.label("fg-saving-stays")).toMatch(/^What stays afterwards: the test worlds, .+one sealed record for each/);
   expect(await page.until(() => page.label("fg-saving-left") !== "")).toBe(true);
   expect(page.label("fg-saving-left")).toBe("Delete the test world…");
