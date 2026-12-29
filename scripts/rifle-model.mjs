@@ -29,7 +29,16 @@ export const SHOOTS = {
   perMinute: 700,
   count: 30,
   reload: 2.2,
-  /** Metres a second: the most anything may be sent at. */
+  /**
+   * As a bullet (protocol/17-items.md, "A bullet"): metres a second as it leaves; how much the air slows it; how far above
+   * the sight's line it is sent, in radians, so that it is on that line at 50 m, the barrel being 6.5 cm under it; and how
+   * far off its aim it may go, 3 cm at 100 m.
+   */
+  bullet: { speed: 920, slows: 0.03544, lift: 0.0016, spread: 0.0003 },
+  /**
+   * The numbers from here to `trail` are what an older kit flies it by, which knows nothing of bullets.
+   * Metres a second: the most anything but a bullet may be sent at.
+   */
   speed: 40,
   /** How far off its aim a shot may go, in radians either way. */
   spread: 0.004,
@@ -849,7 +858,7 @@ export const HELD = {
 };
 /** How it shoots, in the description's own words. */
 export const NOTE = {
-  flight: { speed: SHOOTS.speed, spread: SHOOTS.spread, lift: SHOOTS.lift, stick: SHOOTS.stick, trail: SHOOTS.trail },
+  flight: { speed: SHOOTS.speed, spread: SHOOTS.spread, lift: SHOOTS.lift, stick: SHOOTS.stick, trail: SHOOTS.trail, bullet: SHOOTS.bullet },
   rounds: [{ of: SHOOTS.sends, count: SHOOTS.count, reload: SHOOTS.reload, every: EVERY }],
   effects: [{ of: SHOOTS.sends, state: "health", take: SHOOTS.take }],
 };

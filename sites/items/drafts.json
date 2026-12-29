@@ -2,7 +2,7 @@
   {
     "d": "rifle",
     "title": "Rifle",
-    "summary": "A game rifle. 30 rounds, one shot for each press, then a reload. Its tracers leave a short streak of light.",
+    "summary": "A game rifle. 30 rounds, one shot for each press, then a reload. Every fourth round leaves a streak of light.",
     "model": {
       "url": "https://grove.bitblocks.network/items/a94d6310ca99715d410c15e81e8cdbf2d541e4383408985f0c829678b504d689.glb",
       "sha256": "a94d6310ca99715d410c15e81e8cdbf2d541e4383408985f0c829678b504d689"
@@ -84,7 +84,13 @@
         "spread": 0.004,
         "lift": 0.031,
         "stick": 0.05,
-        "trail": 0.12
+        "trail": 0.12,
+        "bullet": {
+          "speed": 920,
+          "slows": 0.03544,
+          "lift": 0.0016,
+          "spread": 0.0003
+        }
       }
     ],
     "rounds": [

@@ -1,0 +1,251 @@
+// A bullet (protocol/17-items.md, "A bullet"): where it strikes at every distance and however often the page draws, that
+// it flies through nothing, what is seen of it, and that everything else flies as before.
+import { buildItem, finalizeEvent, parseItem, parseShot, type Item, type ItemInput } from "@nswp/core";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { utf8ToBytes } from "@noble/hashes/utils.js";
+import * as THREE from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const kept = new Map<string, string>();
+vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+const boxes: { ask: (a: unknown) => void }[] = [];
+vi.mock("../src/item-box.js", () => ({
+  runInBox: async (_script: string, on: { ask: (a: unknown) => void }) => {
+    boxes.push({ ask: on.ask });
+    return { stop() {}, tell() {} };
+  },
+}));
+const { allowScript, createPlay, BULLET_KICK } = await import("../src/play.js");
+const { createStrikes, madeOf, STRIKES } = await import("../src/bullets.js");
+
+const H = (c: string) => c.repeat(64);
+const BULLET = { speed: 920, slows: 0.03544, lift: 0.0016, spread: 0 };
+const rifle = (o: Partial<ItemInput["sends"] extends (infer S)[] | undefined ? S : never> = {}, count = 30) =>
+  parseItem(
+    finalizeEvent(
+      buildItem({
+        d: "rifle",
+        title: "Rifle",
+        model: { url: `https://items.example/${H("a")}.glb`, sha256: H("a") },
+        size: [0.058, 0.275, 0.88],
+        behaviors: ["holdable"],
+        script: { url: `https://items.example/${H("c")}.js`, sha256: H("c") },
+        sends: [{ name: "tracer", model: { url: `https://items.example/${H("b")}.glb`, sha256: H("b") }, size: [0.01, 0.01, 0.03], speed: 40, lift: 0.031, stick: 0.05, bullet: BULLET, ...o }],
+        rounds: [{ of: "tracer", count, reload: 2.2 }],
+        does: { use: "Fire" },
+        muzzle: [0, 0.191, -0.44],
+        aim: { at: [0, 0.256, 0.1], zoom: 0.7 },
+        now: 1_800_000_000,
+        ...{},
+      } as ItemInput)!,
+      sha256(utf8ToBytes("nswp sdk bullets test maker")),
+    ),
+  )!;
+
+let now = 0;
+vi.spyOn(performance, "now").mockImplementation(() => now);
+afterEach(() => void (now += 60_000));
+
+/** A visitor at the middle, looking along -z, the barrel 6.5 cm under their eye; and what the room was told. */
+const shooter = async (o: { item?: Item; wall?: number; thick?: number; sighting?: boolean; extra?: object; at?: [number, number, number] } = {}) => {
+  allowScript(H("c"));
+  const scene = new THREE.Scene();
+  const rig = new THREE.Group();
+  const camera = new THREE.PerspectiveCamera(70, 1.6, 0.05, 3000);
+  camera.position.y = 1.6;
+  rig.add(camera);
+  scene.add(rig);
+  const model = new THREE.Group();
+  model.position.set(...(o.at ?? [0, -0.256, -0.4]));
+  camera.add(model);
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(60, 60, o.thick ?? 0.02), new THREE.MeshStandardMaterial());
+  wall.name = "wall";
+  wall.position.set(0, 0, -(o.wall ?? 20) - (o.thick ?? 0.02) / 2);
+  if (o.wall) scene.add(wall);
+  scene.updateMatrixWorld(true);
+  const told: string[] = [];
+  const landed: { at: [number, number, number]; on: string }[] = [];
+  const item = o.item ?? rifle();
+  const items = { known: (c: string): Item | null => (c === item.id ? item : null), sent: async () => new THREE.Group(), clips: () => [], sound: async () => null, script: async () => "// its logic", describe: async () => item } as unknown as Parameters<typeof createPlay>[0]["items"];
+  const play = createPlay({ scene, camera, rig, items, rule: () => "allowed", me: () => H("9"), people: () => [], itemsMuted: () => false, tell: (said) => void told.push(said), scripts: true, sighting: () => o.sighting ?? true, onLanded: (l) => void landed.push(l), ...o.extra });
+  await play.held(item, model);
+  const fire = () => boxes.at(-1)!.ask({ ask: "send", name: "tracer", speed: 40, stick: 0.05, lift: 0.031, spread: 0.004 });
+  /** So many seconds of it, at so many pictures a second. */
+  const run = (seconds: number, rate = 72) => {
+    for (let t = 0; t < seconds; t += 1 / rate) {
+      now += 1000 / rate;
+      play.update(1 / rate);
+    }
+  };
+  run(0.02);
+  return { scene, camera, rig, model, wall, play, told, landed, fire, run };
+};
+
+describe("a bullet", () => {
+  it("strikes where the table says at every distance, drawn 30, 72 or 90 times a second", async () => {
+    // Centimetres above (+) or below (-) the sight's line (RIFLE-REAL, 509).
+    for (const [far, over, near] of [[10, -4.9, 0.3], [50, 0, 0.3], [100, 3.2, 0.4], [200, -1.9, 0.8], [300, -26, 1.5], [500, -160, 6]] as const) {
+      const struck: number[] = [];
+      for (const rate of [30, 72, 90]) {
+        const s = await shooter({ wall: far + 0.84 });
+        s.fire();
+        s.run(1.2, rate);
+        expect(s.landed, `${far} m at ${rate}`).toHaveLength(1);
+        struck.push(100 * (s.landed[0]!.at[1] - 1.6));
+        expect(Math.abs(s.landed[0]!.at[0])).toBeLessThan(0.01);
+      }
+      for (const cm of struck) expect(Math.abs(cm - over), `${far} m: ${struck.join(", ")}`).toBeLessThan(near);
+      expect(Math.max(...struck) - Math.min(...struck)).toBeLessThan(0.5);
+    }
+  });
+
+  it("flies through nothing: a sheet of 2 mm at any distance, and someone three metres off", async () => {
+    for (const wall of [1, 1.7, 3, 7.77, 13, 26.9, 41]) {
+      const s = await shooter({ wall, thick: 0.002 });
+      s.fire();
+      s.run(0.2, 30);
+      expect([s.landed.length, s.landed[0]?.on, Math.round(-s.landed[0]!.at[2] * 100) / 100], `${wall} m`).toEqual([1, "world", wall]);
+    }
+    const head = new THREE.Object3D();
+    head.position.set(0.05, 1.6, -3);
+    const s = await shooter({ wall: 9 });
+    s.scene.add(head);
+    head.updateMatrixWorld(true);
+    s.play.bodyHolds({ id: "guard", head, held: null }, rifle());
+    s.fire();
+    s.run(0.1, 30);
+    expect(s.landed.map((l) => l.on)).toEqual(["guard"]);
+  });
+
+  it("is said at its own speed, and an item without the word still goes at 40", async () => {
+    const speed = (told: string[]) => Math.round(Math.hypot(...parseShot(told.find((t) => t.startsWith("shot:"))!, 1000)!.velocity));
+    const s = await shooter({ wall: 20 });
+    s.fire();
+    expect(speed(s.told)).toBe(920);
+    const old = await shooter({ wall: 20, item: rifle({ bullet: undefined }) });
+    old.fire();
+    expect(speed(old.told)).toBe(40);
+    old.run(0.2);
+    expect(old.landed).toHaveLength(0);
+  });
+
+  it("leaves nobody faster than their item: a dart said at 920 is flown at 40, a bullet at its own speed", async () => {
+    for (const [item, far] of [[rifle(), 80], [rifle({ bullet: undefined }), 4]] as const) {
+      const head = new THREE.Vector3(5, 1.6, 0);
+      const s = await shooter({ item, extra: { people: () => [{ pubkey: H("7"), head, body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: null }] } });
+      s.play.heard(H("7"), "shot:4,tracer,5,1.5,0,0,0,-5000,0.05");
+      await Promise.resolve();
+      s.run(0.1);
+      const at = s.play.info().things[0]!.at;
+      expect(-at[2]).toBeGreaterThan(far - 6);
+      expect(-at[2]).toBeLessThan(far + 20);
+    }
+  });
+
+  it("glows every fourth time and for the last three of a magazine, the same for everyone; a world may have all or none", async () => {
+    const glowing = async (tracers?: string) => {
+      const s = await shooter({ wall: 9, item: rifle({}, 12), extra: tracers ? { tracers } : {} });
+      const seen: number[] = [];
+      for (let i = 1; i <= 12; i++) {
+        s.fire();
+        s.run(1 / 72);
+        const streaks = s.scene.children.filter((c) => (c as THREE.Mesh).isMesh && c !== s.wall && (c as THREE.Mesh).geometry.getAttribute("color")?.count === 75 && c.visible);
+        if (streaks.length) seen.push(i);
+        s.run(0.3);
+      }
+      return { seen, ids: s.told.filter((t) => t.startsWith("shot:")).map((t) => parseShot(t)!.id % 4 === 0) };
+    };
+    const { seen, ids } = await glowing();
+    expect(seen).toEqual([4, 8, 10, 11, 12]);
+    expect(ids.flatMap((glows, i) => (glows ? [i + 1] : []))).toEqual(seen);
+    expect((await glowing("every")).seen).toHaveLength(12);
+    expect((await glowing("none")).seen).toHaveLength(0);
+  });
+
+  it("strikes the wall a barrel is put through, not what is behind it", async () => {
+    // The muzzle is 0.84 m before them, the wall 0.6 m.
+    const s = await shooter({ wall: 0.6, thick: 0.01 });
+    const behind = new THREE.Mesh(new THREE.BoxGeometry(9, 9, 0.1), new THREE.MeshStandardMaterial());
+    behind.position.z = -4;
+    s.scene.add(behind);
+    behind.updateMatrixWorld(true);
+    s.run(2);
+    s.fire();
+    s.run(0.1);
+    expect(-s.landed[0]!.at[2]).toBeCloseTo(0.6, 2);
+  });
+
+  it("goes to where the ring is when it isn't aimed, from beside the barrel, near and far", async () => {
+    for (const wall of [2, 9, 45]) {
+      const s = await shooter({ wall, sighting: false, at: [0.2, -0.4, -0.5] });
+      s.fire();
+      s.run(0.2);
+      const [x, y] = s.landed[0]!.at;
+      expect(Math.hypot(x, y - 1.6), `${wall} m`).toBeLessThan(0.012);
+    }
+  });
+
+  it("moves the view for a moment on a flat screen, and never in a headset", async () => {
+    for (const headset of [false, true]) {
+      const s = await shooter({ wall: 9, extra: { presenting: () => headset } });
+      s.camera.rotation.x = 0.2;
+      s.fire();
+      let most = 0;
+      for (let i = 0; i < 20; i++) {
+        s.run(1 / 73);
+        most = Math.max(most, s.camera.rotation.x - 0.2);
+        // The picture is drawn; and then the view is as it was, whatever steers it.
+        await Promise.resolve();
+        expect(s.camera.rotation.x).toBe(0.2);
+      }
+      if (headset) expect(most).toBe(0);
+      else expect(most).toBeGreaterThan(BULLET_KICK.climbs * 0.5);
+      expect(most).toBeLessThanOrEqual(BULLET_KICK.climbs);
+    }
+  });
+});
+
+describe("where it strikes", () => {
+  const hitOn = (mesh: THREE.Mesh) => {
+    mesh.updateMatrixWorld(true);
+    return new THREE.Raycaster(new THREE.Vector3(0, 0, 5), new THREE.Vector3(0, 0, -1)).intersectObject(mesh)[0]!;
+  };
+  const box = (material: THREE.Material, name = "") => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(), material), { name });
+
+  it("knows what it struck: as the thing says, else by its look and its name, else concrete", () => {
+    const plain = () => new THREE.MeshStandardMaterial();
+    expect(madeOf(hitOn(box(plain())))).toBe("concrete");
+    expect(madeOf(hitOn(box(new THREE.MeshStandardMaterial({ metalness: 0.9 }))))).toBe("metal");
+    expect(madeOf(hitOn(box(plain(), "Wooden crate")))).toBe("wood");
+    expect(madeOf(hitOn(box(new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 }))))).toBe("glass");
+    const said = box(plain(), "steel door");
+    said.userData.nswpMadeOf = "ground";
+    expect(madeOf(hitOn(said))).toBe("ground");
+    said.userData.nswpMadeOf = (hit: THREE.Intersection) => (hit.point.z > 0 ? "water" : "wood");
+    expect(madeOf(hitOn(said))).toBe("water");
+  });
+
+  it("keeps 32 marks, moves them with what they are on, and takes them away with it", () => {
+    const scene = new THREE.Scene();
+    const strikes = createStrikes(scene);
+    const door = box(new THREE.MeshStandardMaterial());
+    scene.add(door);
+    for (let i = 0; i < 40; i++) strikes.hit(hitOn(door), new THREE.Vector3(0, 0, -1));
+    expect(strikes.info.marks).toBe(STRIKES.marks);
+    const marks = scene.children.find((c) => (c as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh;
+    const at = new THREE.Matrix4();
+    marks.getMatrixAt(0, at);
+    expect(new THREE.Vector3().setFromMatrixPosition(at).z).toBeCloseTo(0.502, 5);
+    door.position.x = 3;
+    scene.updateMatrixWorld(true);
+    strikes.update(0.01);
+    marks.getMatrixAt(0, at);
+    expect(new THREE.Vector3().setFromMatrixPosition(at).x).toBeCloseTo(3, 5);
+    door.removeFromParent();
+    strikes.update(0.01);
+    marks.getMatrixAt(0, at);
+    expect(at.elements[0]).toBe(0);
+    strikes.dispose();
+    expect(scene.children).toHaveLength(0);
+  });
+});

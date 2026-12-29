@@ -163,7 +163,7 @@ describe("the rifle's description", () => {
   it("is one core takes whole, with nothing wrong and nothing to warn of", () => {
     expect(itemProblems(input)).toEqual({ errors: [], warnings: [] });
     expect(read.title).toBe("Rifle");
-    expect(read.sends[0]).toMatchObject({ name: "tracer", lands: "impact", strikes: "hit", tells: "tick", speed: SHOOTS.speed, spread: SHOOTS.spread, lift: SHOOTS.lift, stick: SHOOTS.stick, trail: SHOOTS.trail });
+    expect(read.sends[0]).toMatchObject({ name: "tracer", lands: "impact", strikes: "hit", tells: "tick", speed: SHOOTS.speed, spread: SHOOTS.spread, lift: SHOOTS.lift, stick: SHOOTS.stick, trail: SHOOTS.trail, bullet: SHOOTS.bullet });
     expect(read.effects).toEqual([{ of: "tracer", state: "health", take: 1 }]);
     expect(read.tints.map((t) => t.slot)).toEqual(["tracer"]);
   });

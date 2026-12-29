@@ -408,6 +408,8 @@ export interface WorldConfig {
    * things offered here, and a scene may name a thing in the world as one of them (`kit.offerItem`).
    */
   itemsOffered?: string[];
+  /** Which bullets glow as they fly in this world: `every` one, every `fourth` and a magazine's last three (left out), or `none`. */
+  tracers?: "every" | "fourth" | "none";
   /**
    * This world's own lists of the items it takes (`items_only` and `items_refused` in its world.json, which its
    * announcement says too): each an item's coordinate or a maker's key. An item they refuse isn't drawn on anyone,
@@ -2778,7 +2780,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
   /** Things for sale, to this visitor: made below, once their Bag is. */
   let selling: Selling | null = null;
-  const presence = (presenceNow = createPresence({ lamps: heldLamps, paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
+  const presence = (presenceNow = createPresence({ lamps: heldLamps, ...(cfg.tracers ? { tracers: cfg.tracers } : {}), paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
     for (const fn of [...landedFns]) fn(l);
     if(cfg.localImpact && l.on==="world" && l.object && l.how==="flown" && l.by===(meNow()??"") && activeRule()!=="none")
       cfg.localImpact(l.object,new THREE.Vector3(...l.at));

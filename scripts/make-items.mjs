@@ -455,7 +455,7 @@ const rifleSounds = Object.fromEntries(["equip", "unequip", "fire", "fire-2", "r
 const rifle = {
   d: "rifle",
   title: "Rifle",
-  summary: `A game rifle. ${SHOOTS.count} rounds, one shot for each press, then a reload. Its tracers leave a short streak of light.`,
+  summary: `A game rifle. ${SHOOTS.count} rounds, one shot for each press, then a reload. Every fourth round leaves a streak of light.`,
   model: keep(rifleGlb(), "glb"),
   size: RIFLE_SIZE,
   behaviors: ["holdable"],

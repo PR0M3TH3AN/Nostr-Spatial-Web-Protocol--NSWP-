@@ -2515,6 +2515,11 @@ addBagControls(controls, {
 - Things an item sends out stick to any mesh of your scene. Nothing of
   yours has to be an item. Give `solid` to say what isn't solid, and
   `onStruck` to be told what was struck and decide what that means.
+- A bullet (NSWP-17, "A bullet") leaves a mark and dust or sparks by what it
+  strikes. The kit goes by the look and the name of your meshes. Say it
+  yourself with `mesh.userData.nswpMadeOf = "wood"` (or `concrete`, `metal`,
+  `ground`, `water`, `glass`), on the mesh or anything it stands in, or a
+  function of the hit where one mesh is made of several things.
 - In a world that says nothing about items, the tab still shows the bag,
   says nothing carried works there, and offers nothing to hold.
 

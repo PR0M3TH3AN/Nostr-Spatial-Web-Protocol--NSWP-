@@ -229,7 +229,8 @@ What a thing is, is said once by its maker, in an addressable note
   40), `stick=` (seconds it stays stuck, up to 10), `spread=` (how far its
   aim may be thrown off at random, radians either way, up to 0.1) and
   `lift=` (radians above the aim, -0.5 to 0.5). Where said, these are what
-  it flies by, whatever its script asks. Four things at most. **A thing sent is drawn turned
+  it flies by, whatever its script asks. And `bullet=`, for one too fast to
+  be seen ("A bullet"). Four things at most. **A thing sent is drawn turned
   along its flight, its model's +z the way it goes:** the other way round
   from a held item, whose front is its -z.
 - **`rounds`** is how many of a thing it sends it holds, and how it is
@@ -495,7 +496,8 @@ the kit's, the same on every device.
 
 - **It flies on an arc.** Straight on from where it left, and falling at
   9.8 m/s². So it only goes so far, and has to be aimed higher to go
-  further (`shotAt`). 40 m/s is the fastest anything may leave.
+  further (`shotAt`). 40 m/s is the fastest anything but a bullet may
+  leave.
 - **It leaves from the carrier,** toward the middle of what they see; in a
   headset, from the hand that holds the item, the way it points.
 - **It sticks to whatever solid shape it meets.** Any mesh of the world: a
@@ -517,6 +519,48 @@ the kit's, the same on every device.
   code may raise the 48 (the kit's `flownMost`), never past 192
   (`flownTop`). The 48 is safe on a headset in a full room; the cost
   rises with the number (`trials/flown-cost.ts`).
+
+### A bullet
+
+A thing sent may be a bullet: `bullet=<speed>,<slows>,<lift>,<spread>`
+among the words of its `sends`, all four or none.
+
+- **`speed`** is how fast it leaves, up to 1,000 m/s.
+- **`slows`** is how much the air slows it, 0.001 to 1: each second its
+  speed falls by `slows` × speed^1.5. That is near what is measured
+  between 900 and 300 m/s, and it has an answer in one step, so every
+  device gets the same place at the same moment however often it draws.
+- **`lift`** is how far above its sight's line it is sent (radians, -0.05
+  to 0.05), so that it meets that line again some way off.
+- **`spread`** is as above, up to 0.1.
+
+With u₀ = 1/√speed and u = u₀ + slows × t / 2, after t seconds it has
+flown 2/slows × (1/u₀ − 1/u) metres along the way it was sent, has fallen
+4g/(3 slows²) × ((u² − u₀²)/2 + u₀³/u − u₀²) metres below it, and goes at
+1/u² (`bulletAt`, `shotAt`). It is gone after 2 s or 800 m.
+
+- **It strikes the first thing on its whole step,** however long that is:
+  30 m at thirty pictures a second. A reader tests all of it.
+- **A barrel put through a wall strikes the wall.** The sender asks from
+  the shoulder to the muzzle first.
+- **Its shape isn't drawn.** Where its number can be divided by four it is
+  a tracer: a streak a fiftieth of a second of its flight long. The sender
+  gives those numbers to every fourth round and to the last three of a
+  magazine. A world may show all of them, or none (`tracers`).
+- **Where it strikes** the reader draws a small mark (32 at most, the
+  oldest going first) and dust, sparks or a splash, by what the thing is
+  made of: `concrete`, `metal`, `wood`, `ground`, `water` or `glass`, as the
+  world says it (the kit's `object.userData.nswpMadeOf`), else by its look.
+  Never on a person.
+- **The view may climb a little with a shot on a flat screen, and never
+  moves in a headset.**
+- **How often one may be sent is as for anything else.**
+
+**A reader that doesn't know the word leaves it out** and flies the thing by
+`speed`, `lift` and `spread` beside it, or as its script asks: so an item
+with a bullet says those too. What it hears in a room, `shot:` at 920 m/s,
+it brings down to 40. A reader that knows it takes a speed over 40 only from
+someone whose item says `bullet`, and never over that item's own.
 
 What is said in a room, on the connection poses use, each once:
 

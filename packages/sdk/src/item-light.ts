@@ -100,6 +100,12 @@ export function takesItemLight(root: THREE.Object3D): void {
   });
 }
 
+/** How bright the light a world said is, all round: for dust and the like. Null where no world says any. */
+export function itemLightNow(): number | null {
+  if (!heldLitAsked || heldLitUniforms.nswpAirOn.value <= 0) return null;
+  return heldLitUniforms.nswpAir.value.reduce((sum, x) => sum + x, 0) / 18;
+}
+
 /** The page's one light for items: a world asks for it as it starts, before any item is drawn, and keeps it up to date. */
 export function itemLight(): ItemLight {
   heldLitAsked = true;
