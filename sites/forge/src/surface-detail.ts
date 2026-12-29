@@ -168,6 +168,20 @@ export class FineWalls {
     this.manual=this.failed=false;
   }
 
+  /** Somebody has asked for the walls' close-up detail by a switch of its own. A headset under strain gives up other things then: gone a
+   *  few seconds after it came, with the switch still on, it would look broken. */
+  kept=false;
+  private begun?:()=>void;
+  /** For a room that opens with them: made while it is still being built, so that no wall changes in view and none has its shader made twice.
+   *  Fulfilled once the walls have them, or can't. */
+  begin() {
+    if(this.on || this.failed)return Promise.resolve();
+    return new Promise<void>(done=>{
+      this.begun=done;
+      if(!this.preparing)this.change(true);
+    });
+  }
+
   // A comparison panel can be the only visible consumer of the array.
   // Share the main picture's clock without registering a wall for warmup.
   observe(renderer:T.WebGLRenderer) {
@@ -192,8 +206,8 @@ export class FineWalls {
     const play=xr ? this.pressure() : 0;
     if(play===undefined && !this.manual)this.editor.frame(now,renderer.xr.getSession()?.frameRate);
     else if(this.editor.pressure || this.editor.level)this.editor.reset();
-    const pressure=this.manual ? 0 : play ?? this.editor.pressure;
-    this.coats.budget(xr,pressure);
+    const load=this.manual ? 0 : play ?? this.editor.pressure,pressure=this.kept ? 0 : load;
+    this.coats.budget(xr,load);
     let gain=1-pressure;
     // Start the governor's fade from zero when the sheet is visible again.
     if(!xr || this.manual || this.failed)this.restoring=false;
@@ -251,6 +265,7 @@ export class FineWalls {
     const fail=()=>{
       this.failed=true;
       this.change(false);
+      this.begun?.();
     };
     try {
       const worker=this.pending=new Worker(new URL("./material-worker.js",document.baseURI),{type:"module"});
@@ -264,6 +279,7 @@ export class FineWalls {
         this.show(true);
         // Asked for while the fine ones were on their way.
         if(this.close.on)this.addClose();
+        this.begun?.();
       };
       const stage=this.prepare.available;
       worker.onerror=e=>{e.preventDefault();if(valid())fail();};

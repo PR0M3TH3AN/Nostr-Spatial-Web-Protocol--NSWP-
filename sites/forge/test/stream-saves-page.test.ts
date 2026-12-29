@@ -204,6 +204,30 @@ test("the folder doesn't answer: kept on this device, and the next visit sends i
   await shows(await elsewhere(), [1, 2], name);
 }, 90_000);
 
+test("closed while its file was on its way: the next visit sends it, and then says that all of it is saved", async () => {
+  // Opened before the file has arrived there, and after it.
+  for (const first of [true, false]) {
+    small.raw.clear(); large.raw.clear(); account.reset(); folder.reset(); folder.yes = true;
+    folder.instead = (what) => (what.startsWith("put:") ? { is: "unknown" } : undefined);
+    const page = await visit();
+    await draw(page, hills(1));
+    await draw(page, hills(1, 2));
+    expect(await page.until(() => said(page).line === "Kept on this device"), JSON.stringify([said(page), page.warned])).toBe(true);
+    const name = named();
+    await close();
+    if (!first) folder.instead = () => undefined;
+    const next = await visit();
+    if (!first) expect(await next.until(() => folder.puts.length === 1, 20_000), next.line()).toBe(true);
+    await shows(next, [1, 2], name);
+    folder.instead = () => undefined;
+    if (first) next.online();
+    expect(await next.until(() => folder.puts.length === 1, 20_000), next.line()).toBe(true);
+    expect(await next.until(() => /^All saved/.test(said(next).line), 20_000), JSON.stringify([first, said(next), Object.fromEntries([...small.raw].filter(([k]) => String(k).endsWith("by-itself")))])).toBe(true);
+    expect(folder.puts.length).toBe(1);
+    await close();
+  }
+}, 120_000);
+
 test("the day's files are used up: it says when it goes on", async () => {
   folder.instead = (what) => (what.startsWith("put:") ? { is: "refused", why: "too-many-today", after: 7200 } : undefined);
   const page = await visit();
@@ -215,6 +239,23 @@ test("the day's files are used up: it says when it goes on", async () => {
   expect(folder.asked.filter((a) => a.startsWith("put:")).length).toBe(n);
 }, 60_000);
 
+test("today's automatic saves are used up: said once by itself, with the time, and a press still saves", async () => {
+  const page = await visit(), { PACE } = await import("../src/stream-pace.js");
+  await draw(page, hills(1));
+  await all(page);
+  // Neither a record nor a file goes by itself any more today.
+  Object.assign(PACE, { daily: 0, dailySmall: 0 });
+  folder.today = { used: 179, of: 180 };
+  await page.f.keeping.press("save");
+  await draw(page, hills(1, 2));
+  expect(await page.until(() => /^Today's automatic saves are used up/.test(said(page).more)), JSON.stringify([said(page), folder.today])).toBe(true);
+  expect(said(page)).toMatchObject({ line: "Kept on this device", presses: ["save"] });
+  expect(rests(page)).toMatch(/^Kept on this device\. Today's automatic saves are used up\. They go on at .+\. Save still works\.$/);
+  expect(rests(page)).toBe("");
+  const n = folder.puts.length;
+  await page.f.keeping.press("save");
+  expect(await page.until(() => folder.puts.length > n), JSON.stringify(said(page))).toBe(true);
+}, 60_000);
 test("storage full: it says so, with the press that helps, and in a headset with words alone", async () => {
   folder.instead = (what) => (what.startsWith("put:") ? { is: "refused", why: "full", room: { used: 5e6, of: 5e6 } } : undefined);
   const page = await visit();

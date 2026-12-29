@@ -45,12 +45,14 @@ import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waterChoices, choices, construction, original, maxRegions } from "./catalog.js";
 import type { Tool } from "./blockout.js";
-import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
+import { distance, knots } from "./voxel/sketch.js";
 import { rotate } from "./voxel/frame.js";
 import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
 import { resize } from "./voxel/joints.js";
+import { boxOfPath, each, isPath, piecesOf, refit, widen } from "./voxel/long-path.js";
+import { sharedWords } from "./material-links.js";
 import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import { hasLayers } from "./terrain-rules.js";
@@ -260,7 +262,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({
     id:"fg-path-refit",label:"Fit path to terrain",hidden:()=>!b.selectedBlock?.sketch?.width,
-    act:()=>change(s=>{ if (b.terrain) fitTrail(s.blocks[b.pick!.index],b.terrain); }),
+    act:()=>change(s=>{ if (b.terrain) refit(s,piecesOf(s.blocks,b.pick!.index),b.terrain); }),
   });
   // A path that is chosen, also one just drawn with the path tool still in hand. Without one: the next path.
   const chosenPath=()=>b.tool==="select"||b.tool==="path"&&!b.drawing?b.selectedBlock?.sketch?.width:undefined;
@@ -275,9 +277,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       if (b.tool!=="select") b.pathWidth=width;
       if (!chosenPath()) return;
       return change(s=>{
-        const i=b.pick!.index, p=s.blocks[i];
-        s.blocks[i]=reshape(p,knots(p),width);
-        if (b.follow && b.terrain) fitTrail(s.blocks[i],b.terrain);
+        const i=widen(s,b.pick!.index,width,b.pathRules);
+        if (i!==b.pick!.index && !piecesOf(s.blocks,i).includes(b.pick!.index)) b.pick={index:i,light:false};
       });
     },
   });
@@ -606,6 +607,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden: () => !brushTool(),
     slot: () => b.finish,
     owner: () => (b.tool ? b.tool[0].toUpperCase() + b.tool.slice(1) : "Brush") + " tool",
+    words: (slot) => sharedWords(b.state, slot),
   });
   add({
     id: "fg-surface",
@@ -636,7 +638,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden: noBlock,
     label: () => {
       const p = b.selectedBlock;
-      return p ? p.type + " · " + [p.w, p.d, p.h].map(metres).join(" × ") + " · " + (p.cladding??p.finish) : "";
+      if (!p) return "";
+      const long = isPath(p), {w, d} = long ? boxOfPath(b.state.blocks, piecesOf(b.state.blocks, b.pick!.index)) : p;
+      return (long ? "path" : p.type) + " · " + [w, d, p.h].map(metres).join(" × ") + " · " + (p.cladding??p.finish);
     },
     act() {},
   });
@@ -647,9 +651,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden: noBlock,
     act: () =>
       change((s) => {
-        const p = s.blocks[b.pick!.index];
-        delete p.tint;
-        p.finish = p.finish === "gray" ? "orange" : "gray";
+        const finish = s.blocks[b.pick!.index].finish === "gray" ? "orange" : "gray";
+        each(s, b.pick!.index, p => { delete p.tint; p.finish = finish; });
       }),
   });
   for (const [axis, name] of [
@@ -669,15 +672,15 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           const mm = Math.round(Number(v) * 1000);
           if (!Number.isFinite(mm) || mm < 100) throw Error("Enter a dimension in metres.");
           const i = b.pick!.index;
-          resize(s, i, { ...s.blocks[i], [axis]: mm });
+          if (isPath(s.blocks[i])) each(s, i, p => { p.h = mm; });
+          else resize(s, i, { ...s.blocks[i], [axis]: mm });
         }),
     });
   }
   for(const finish of ["gray","orange","boards","stone","panels"] as const)add({
     id:"fg-coat-"+finish,label:finish[0].toUpperCase()+finish.slice(1),hidden:noBlock,
     on:()=>!!b.selectedBlock&&(b.selectedBlock.cladding??b.selectedBlock.finish)===finish,
-    act:()=>change(s=>{
-      const block=s.blocks[b.pick!.index];
+    act:()=>change(s=>each(s,b.pick!.index,block=>{
       delete block.tint;
       if(finish==="gray"||finish==="orange"){block.finish=finish;delete block.cladding}
       else {
@@ -685,16 +688,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         block.finish="gray";
         block.tint={boards:0xb78a61,stone:0xa59e93,panels:0x788795}[finish];
       }
-    })
+    }))
   });
   add({
     id:"fg-cladding",hidden:noBlock,
     label:()=>"Surface · "+(b.selectedBlock?.cladding ?? "Inherit"),
     act:()=>change(s=>{
-      const p=s.blocks[b.pick!.index];
-      const next=cycle(["boards","stone","panels",undefined] as const,p.cladding);
-      if(next)p.cladding=next;
-      else delete p.cladding;
+      const next=cycle(["boards","stone","panels",undefined] as const,s.blocks[b.pick!.index].cladding);
+      each(s,b.pick!.index,p=>{if(next)p.cladding=next;else delete p.cladding;});
     }),
   });
   add({
@@ -706,7 +707,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     },
     act:value=>{
       if(!value||!/^#?[0-9a-f]{6}$/i.test(value.trim()))return f.refuse("Enter #RRGGBB.");
-      return change(s=>{s.blocks[b.pick!.index].tint=parseInt(value.trim().replace("#",""),16)});
+      return change(s=>each(s,b.pick!.index,p=>{p.tint=parseInt(value.trim().replace("#",""),16);}));
     }
   });
   environment.link({
@@ -714,13 +715,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden: noBlock,
     slot: () => b.selectedBlock?.finish ?? "gray",
     owner: () => "selected " + (b.selectedBlock?.sketch?.width ? "path" : b.selectedBlock?.type ?? "brush"),
+    words: (slot) => sharedWords(b.state, slot),
     remove: {
       label: () => "Remove own " + [b.selectedBlock?.tint !== undefined && "color", b.selectedBlock?.cladding && b.selectedBlock.cladding].filter(Boolean).join(" and "),
       hidden: () => b.selectedBlock?.tint === undefined && !b.selectedBlock?.cladding,
       act: () => change(s => {
-        const p = s.blocks[b.pick!.index];
-        delete p.tint;
-        delete p.cladding;
+        each(s, b.pick!.index, p => { delete p.tint; delete p.cladding; });
       }),
     },
   });
@@ -729,9 +729,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden: noBlock,
     label: () => b.selectedBlock?.tint === undefined ? "Pin this color" : "Use kit color",
     act: () => change(s => {
-      const p = s.blocks[b.pick!.index];
-      if (p.tint === undefined) p.tint = s.paint?.finishes?.[p.finish]?.color ?? (s.paint ?? original)[p.finish];
-      else delete p.tint;
+      const p = s.blocks[b.pick!.index], tint = p.tint === undefined ? s.paint?.finishes?.[p.finish]?.color ?? (s.paint ?? original)[p.finish] : undefined;
+      each(s, b.pick!.index, q => { if (tint === undefined) delete q.tint; else q.tint = tint; });
     }),
   });
   transform(false);

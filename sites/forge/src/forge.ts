@@ -1645,7 +1645,8 @@ export class Forge {
   /** The first world is on its way in, or in place and waiting for its shaders. */
   private opening = false;
   /** The first world. It shows once it is whole and its shaders are made. Later ones take the place of what is on show. */
-  async build(save = true, adaptive = false): Promise<boolean> {
+  /** `dress`: what a place adds to itself once it stands, still out of sight, so that its shaders are made with the others. */
+  async build(save = true, adaptive = false, dress?: () => void | Promise<void>): Promise<boolean> {
     const shown = this.group.visible;
     let whole = false;
     this.opening = true;
@@ -1653,6 +1654,7 @@ export class Forge {
     try {
       whole = await this.first(save, adaptive);
       if (!whole) return false;
+      await dress?.();
       const { renderer, camera } = this;
       if (renderer && camera) {
         const stage = this.preparing = new RegionStage(this.kit.scene, renderer, true);

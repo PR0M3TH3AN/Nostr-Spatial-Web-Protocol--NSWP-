@@ -12,6 +12,8 @@ import { roomStride } from "./room-depth.js";
 /** Strong light is bent from here on, so that a wall beside a lamp keeps its colour. */
 export const placeSoft = .62;
 const wide = 256, slots = 256, bodies = 16, noSheet = 1e9;
+/** The book's first line, for each room or body: min, max, cells, first, lamp, moves, body, half, beside. */
+const tableWide = 16;
 
 /** For each corner of what is drawn: the wall's part of the picture, the piece of furniture, or else the air it is in. */
 export const placeVertex = `
@@ -88,11 +90,13 @@ flat varying vec4 fgPlaceA,fgPlaceB;
 uniform mediump sampler2DArray fgPlaceWalls;
 uniform mediump sampler3D fgPlacePieces,fgPlaceSky;
 uniform vec3 fgPlaceWide,fgPlacePiece,fgPlaceDeep;
-uniform vec4 fgPlaceMin[${placeRooms}],fgPlaceMax[${placeRooms}],fgPlaceCells[${placeRooms}],fgPlaceFirst[${placeRooms}];
-// The room's main lamp, and how bright it is just now.
-uniform vec4 fgPlaceLamp[${placeRooms}];
-uniform ivec2 fgPlaceMoves[${placeRooms}];
-uniform vec4 fgPlaceBody[${bodies}],fgPlaceHalf[${bodies}];
+// The rooms' numbers, in the first line of the book. As uniforms they took 128 of the 224 vectors a headset has for a whole fragment
+// program, and the walls' programs were refused there.
+uniform highp sampler2D fgPlaceBook;
+vec4 fgPlaceRow(int kind,int i){return texelFetch(fgPlaceBook,ivec2(kind*${tableWide}+i,0),0);}
+// The room's main lamp, and how bright it is just now. Beside it the strongest of the others.
+vec4 fgPlaceLamp(int room){return fgPlaceRow(4,room);}
+vec4 fgPlaceBeside(int room){return fgPlaceRow(8,room);}
 const float fgRoomSlab=0.;
 const int fgPaneCount=0;
 const vec3 fgRoomAxis=vec3(0.,1.,0.);
@@ -122,8 +126,8 @@ void fgPlaceRead(vec3 p,vec3 n){
     fgPlaceLight=fgPlaceOpen(seen.rgb);fgPlacePart=seen.a;
     return;
   }
-  vec4 cells=fgPlaceCells[fgPlaceRoom],first=fgPlaceFirst[fgPlaceRoom];
-  vec3 low=fgPlaceMin[fgPlaceRoom].xyz,q=clamp((p+n*.12-low)/(fgPlaceMax[fgPlaceRoom].xyz-low)*cells.xyz,vec3(.5),cells.xyz-.5)+first.xyz,axes=n*n;
+  vec4 cells=fgPlaceRow(2,fgPlaceRoom),first=fgPlaceRow(3,fgPlaceRoom);
+  vec3 low=fgPlaceRow(0,fgPlaceRoom).xyz,q=clamp((p+n*.12-low)/(fgPlaceRow(1,fgPlaceRoom).xyz-low)*cells.xyz,vec3(.5),cells.xyz-.5)+first.xyz,axes=n*n;
   float part=0.;
   for(int k=0;k<3;k++){
     if(axes[k]<.001)continue;
@@ -135,11 +139,10 @@ void fgPlaceRead(vec3 p,vec3 n){
 }
 // The line from the lamp to this point against each thing that moves in the room. Separating axes, so the edge has a true
 // distance: sharp where the thing stands, softer the further away it is.
-float fgPlaceMoving(vec3 bulb,vec3 p){
+float fgPlaceMoving(vec3 bulb,vec3 p,ivec2 list){
   float light=1.;
-  ivec2 list=fgPlaceMoves[fgPlaceRoom];
   for(int i=list.x;i<list.x+list.y;i++){
-    vec4 box=fgPlaceBody[i],extent=fgPlaceHalf[i];
+    vec4 box=fgPlaceRow(6,i),extent=fgPlaceRow(7,i);
     vec3 h=extent.xyz,o=bulb-box.xyz,d=p-bulb;
     mat2 turn=mat2(box.w,extent.w,-extent.w,box.w);
     o.xz=turn*o.xz;d.xz=turn*d.xz;
@@ -158,7 +161,7 @@ float fgPlaceMoving(vec3 bulb,vec3 p){
 /** After three's own lights, of which none is left indoors but the sky's: the picture, along the surface's own relief. */
 const placeWalls = `
 if(fgPlaceHit){
-  vec4 lamp=fgPlaceLamp[fgPlaceRoom];
+  vec4 lamp=fgPlaceLamp(fgPlaceRoom);
   vec3 way=lamp.xyz-fgRoomP;
   way/=max(length(way),.001);
   vec3 seenWay=normalize((viewMatrix*vec4(transpose(mat3(fgRoomInverse))*way,0.)).xyz);
@@ -166,7 +169,8 @@ if(fgPlaceHit){
   // Grooves and planks turn the light a little. Of the main lamp's part all of it, of the rest half.
   float relief=clamp(1.+(bent-facing)/max(facing,.35),.35,1.7),part=fgPlacePart;
   float now=lamp.w;
-  if(fgPlaceMoves[fgPlaceRoom].y>0&&part>.004)now*=fgPlaceMoving(lamp.xyz,fgRoomP);
+  ivec2 list=ivec2(fgPlaceRow(5,fgPlaceRoom).xy);
+  if(list.y>0&&part>.004)now*=fgPlaceMoving(lamp.xyz,fgRoomP,list);
   vec3 light=fgPlaceLight*(part*now*relief+(1.-part)*(.5+.5*relief));
   #ifdef STANDARD
   if(bent>0.&&part>.01)reflectedLight.directSpecular+=fgPlaceLight*(part*now*PI)*BRDF_GGX(seenWay,geometryViewDir,geometryNormal,material);
@@ -222,9 +226,9 @@ export function placeTables(book: PlaceBook) {
       for (const row of new Set([Math.round(q - .3), Math.round(q + .3)])) if (row >= 0 && row < span[s.room]!) { const at = base[s.room]! + s.dir * span[s.room]! + row; let l = lists.get(at); if (!l) lists.set(at, l = []); l.push([id, o]); }
     }
   });
-  const entries = [...lists.values()].reduce((n, l) => n + l.length, 0), first = 2 * book.sheets.length, last = first + entries;
+  const entries = [...lists.values()].reduce((n, l) => n + l.length, 0), sheets = wide, first = sheets + 2 * book.sheets.length, last = first + entries;
   const pages = new Float32Array(4 * wide * Math.ceil((last + 2 * slots) / wide)), index = new Uint16Array(2 * 512 * Math.ceil(rows / 512));
-  book.sheets.forEach((s, i) => pages.set([s.x, s.y, s.layer, 1 / book.rooms[s.room]!.pitch, s.u0, s.v0, s.w, s.h], 8 * i));
+  book.sheets.forEach((s, i) => pages.set([s.x, s.y, s.layer, 1 / book.rooms[s.room]!.pitch, s.u0, s.v0, s.w, s.h], 4 * (sheets + 2 * i)));
   let n = 0;
   for (const [row, list] of lists) { index[2 * row] = n; index[2 * row + 1] = list.length; for (const [id, o] of list) pages.set([id, o, book.sheets[id]!.turned ? 1 : 0, 0], 4 * (first + n++)); }
   const sort = sortPieces(book.pieces.map(p => p.origin));
@@ -232,11 +236,13 @@ export function placeTables(book: PlaceBook) {
     const room = Math.max(0, book.rooms.findIndex(r => p.min.every((v, k) => v + p.size[k]! * bodyPitch / 2 >= r.min[k]! && v + p.size[k]! * bodyPitch / 2 <= r.max[k]!)));
     pages.set([...p.origin, room + 1, ...p.min.map((v, k) => p.at[k]! - v / bodyPitch), 0], 4 * (last + 2 * slotOf(p.origin, sort.shift, sort.salt, sort.down)));
   }
-  return { base, span, rows: index, pages, at: [0, first, last] as [number, number, number], hash: sort ? [sort.shift, sort.salt, sort.down] as [number, number, number] : [0, 1, 0] as [number, number, number], entries };
+  return { base, span, rows: index, pages, at: [sheets, first, last] as [number, number, number], hash: sort ? [sort.shift, sort.salt, sort.down] as [number, number, number] : [0, 1, 0] as [number, number, number], entries };
 }
 
 const four = () => Array.from({ length: placeRooms }, () => new T.Vector4());
 export class PlaceLight {
+  /** Each room's strongest lamp beside its main one, for relief (close-lamps.ts): where it is and what it gives a metre away. */
+  readonly beside = four();
   readonly uniforms = {
     fgPlaceOn: { value: false },
     fgPlaceRows: { value: null as T.DataTexture | null }, fgPlaceBook: { value: null as T.DataTexture | null }, fgPlaceAt: { value: new T.Vector3() }, fgPlaceHash: { value: new T.Vector4() },
@@ -283,6 +289,7 @@ export class PlaceLight {
       u.fgPlaceLamp.value[i]!.set(...r.lamp, 1);
     }
     u.fgPlaceOn.value = true;
+    this.send();
     return true;
   }
   /** Whether the rooms that stand here are those of the picture. That it is up to date in full is for the build to say (place-light.test.ts). */
@@ -294,6 +301,21 @@ export class PlaceLight {
   /** How bright the lamp that hangs at a place is now, 1 as baked. Its light and its part of what comes back from the walls both follow, on everything. */
   level(at: { x: number; y: number; z: number }, bright: number) {
     this.shown?.book.rooms.forEach((r, i) => { if (r.main >= 0 && Math.hypot(r.lamp[0] - at.x, r.lamp[1] - at.y, r.lamp[2] - at.z) < .3) this.uniforms.fgPlaceLamp.value[i]!.w = bright; });
+  }
+
+  /** The rooms' numbers as the walls' programs read them. Goes to the graphics chip only when one has changed. */
+  send() {
+    const book = this.shown?.index;
+    if (!book) return;
+    const u = this.uniforms, data = book.image.data as unknown as Float32Array, moves = u.fgPlaceMoves.value;
+    let changed = false;
+    const put = (at: number, v: number) => { const n = Math.fround(v); if (data[at] !== n) { data[at] = n; changed = true; } };
+    [u.fgPlaceMin.value, u.fgPlaceMax.value, u.fgPlaceCells.value, u.fgPlaceFirst.value, u.fgPlaceLamp.value, undefined, u.fgPlaceBody.value, u.fgPlaceHalf.value, this.beside].forEach((list, row) => list?.forEach((v, i) => {
+      const at = 4 * (row * tableWide + i);
+      put(at, v.x); put(at + 1, v.y); put(at + 2, v.z); put(at + 3, v.w);
+    }));
+    for (let i = 0; i < placeRooms; i++) { const at = 4 * (5 * tableWide + i); put(at, moves[2 * i]!); put(at + 1, moves[2 * i + 1]!); }
+    if (changed) book.needsUpdate = true;
   }
 
   private readonly rowsNow: number[] = [];
@@ -319,6 +341,7 @@ export class PlaceLight {
       }
       u.fgPlaceMoves.value[2 * i] = from; u.fgPlaceMoves.value[2 * i + 1] = n - from;
     }
+    this.send();
   }
   private drop(m?: Mood) { if (m) for (const map of [m.walls, m.pieces, m.sky, m.rows, m.index]) map.dispose(); }
   dispose() {

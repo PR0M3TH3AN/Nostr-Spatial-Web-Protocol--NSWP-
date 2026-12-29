@@ -5,6 +5,7 @@ import type { Forge } from "./forge.js";
 import { corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
 import { removeBrush } from "./voxel/joints.js";
+import { piecesOf } from "./voxel/frame.js";
 import { chosenCut, hosts, readGone, type Host } from "./voxel/openings.js";
 import { dropSkins } from "./voxel/skins.js";
 import { contains, knots, nearest } from "./voxel/sketch.js";
@@ -35,9 +36,10 @@ function hangsOn(b: Block, p: Place, wall?: Host) {
 
 /** Takes a piece out, with the signs and decals on it. One that also touches a piece that stays, stays with it. */
 export function deletePiece(s: Studio, index: number) {
-  const gone = s.blocks[index];
-  removeBrush(s, index);
-  unhang(s, (p) => hangsOn(gone, p));
+  // A long path goes as one, with all its pieces.
+  const line = piecesOf(s.blocks, index).sort((a, b) => b - a), gone = line.map((i) => s.blocks[i]);
+  for (const i of line) removeBrush(s, i);
+  unhang(s, (p) => gone.some((b) => hangsOn(b, p)));
 }
 function unhang(s: Studio, hung: (p: Place) => boolean) {
   const stays = (p: Place) => !!p.soil || !hung(p) || s.blocks.some((b) => hangsOn(b, p));
