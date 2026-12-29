@@ -37,7 +37,7 @@ function world() {
       scene.onAfterRender(renderer, scene, camera, null as never, null as never, null as never);
     }
   };
-  return { scene, floor, head, veil, known, made, spots, lamps, light, frame, shadowMap, during: () => during };
+  return { scene, floor, head, veil, known, made, spots, lamps, light, frame, shadowMap, renderer, during: () => during };
 }
 
 it("puts nothing into a world where nobody holds a lamp, and no light where none is on", () => {
@@ -148,4 +148,17 @@ it("has the depths of each kind of thing drawn beforehand, with the lights as th
   // The first picture of the light finds the lights of the one before it. After that it finds its own.
   expect([...made].sort()).toEqual(["leaves with 1 lights, 0 shadows", "leaves with 2 lights, 1 shadows", "whole with 1 lights, 0 shadows", "whole with 2 lights, 1 shadows"]);
   expect([sunDrawn, seen]).toEqual([0, 0]);
+});
+
+it("uses every program once before it is ready, one in a picture: a driver finishes it only then", () => {
+  const w = world(), used: { program: unknown; picture: number }[] = [];
+  let picture = 0;
+  const own = [w.floor, w.head].map((m) => (w.known.get(m.material) as { currentProgram: { program?: object } }).currentProgram);
+  for (const p of own) p.program = {};
+  (w.renderer as unknown as { state: object }).state = { useProgram: (program: unknown) => void used.push({ program, picture }) };
+  w.lamps.hold("", lampOn().model);
+  for (; !w.light.ready && picture < 60; picture++) w.frame();
+  expect(w.light.ready).toBe(true);
+  expect(new Set(used.map((u) => u.program))).toEqual(new Set(own.map((p) => p.program)));
+  expect(new Set(used.map((u) => u.picture)).size).toBe(used.length);
 });

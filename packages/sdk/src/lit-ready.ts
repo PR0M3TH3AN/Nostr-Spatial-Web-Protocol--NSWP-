@@ -8,7 +8,7 @@
  */
 import * as THREE from "three";
 
-type Program = { isReady?: () => boolean; getUniforms?: () => unknown };
+type Program = { isReady?: () => boolean; getUniforms?: () => unknown; program?: WebGLProgram };
 type Drawn = THREE.Mesh & { isInstancedMesh?: boolean; instanceColor?: unknown; isSkinnedMesh?: boolean };
 
 const quiet = (): void => {};
@@ -194,7 +194,10 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       }
       // three's first look at a finished program takes a moment too.
       try { program.getUniforms?.(); } catch { /* as above */ }
-      if (performance.now() - from < SHARE_MS) continue;
+      // And the driver ends its own work on one only when it is first used: up to 14 ms each on a laptop, all of them in the first lit
+      // picture otherwise. That happens in the graphics process, where no clock of the page sees it, so each has a picture to itself.
+      // Through three's own state, which then knows that the next thing it draws needs its program back.
+      if (program.program) (renderer.state as THREE.WebGLState | undefined)?.useProgram(program.program);
       yield;
       from = performance.now();
     }
