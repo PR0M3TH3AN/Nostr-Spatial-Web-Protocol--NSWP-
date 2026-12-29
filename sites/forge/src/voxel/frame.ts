@@ -1,3 +1,4 @@
+import { carryLook, runOn } from "./look-moves.js";
 import type { Block, Studio } from "./studio.js";
 
 // A connected building shares a local work plane. Integers are millimetres,
@@ -92,10 +93,13 @@ export function rotate(s: Studio, index: number, hundredths: number) {
 export function shifted(b: Block, dx: number, dz: number): Block {
   const next = { ...b, x: b.x + dx, z: b.z + dz };
   if (b.frame) next.frame = { ...b.frame, x: b.frame.x + dx, z: b.frame.z + dz };
+  carryLook(next, dx, 0, dz);
   return next;
 }
 export function translate(s: Studio, index: number, dx: number, dz: number) {
-  for (const i of connected(s,index)) s.blocks[i] = shifted(s.blocks[i],dx,dz);
+  const all = connected(s,index);
+  for (const i of all) s.blocks[i] = shifted(s.blocks[i],dx,dz);
+  for (const i of all) runOn(s.blocks, i, all);
 }
 
 // A free line follows the stroke itself. Centering on the segment keeps

@@ -18,6 +18,19 @@ And the same afternoon, about a path in brick:
 4. **Wear, decals and plants on a path:** potholes, cracks, moss, grass and shrubs.
 5. **One tool.** The road brush goes into Path. The panel is designed whole before step 3 is built.
 
+## Writing a pattern of its own: built, and closed
+
+Built on 29 December 2026 on `claude/forge-own-look-writer`. Only a build with `--own-looks` has it (`ownLooks` in `new-kinds.ts`). With the
+release that opens it, `build.mjs` sets it for every build, and these words go into the Forge's changelog:
+
+> - **Brick on one path, wall or room, and on nothing else.** Choose a piece, open **Material** and press **Brick**, or pick another of twelve patterns from the list. The color, the color of the joints, the size, the turn and the place are the piece's own, and every other path and wall stays as it is. A path takes it over its whole length. In a room, **Brick** on a single wall is laid as real bricks, and **More** has the other patterns for one wall, the floor or the ceiling.
+>   - Move a wall or a path, and its pattern goes along. Move it up to one with the same pattern, and the pattern runs on.
+>   - Agents can do the same, one piece or one wall at a time.
+>   - Building together, everyone needs the newest Forge for it. If somebody's page is older, the Forge says so, and what you chose waits until they have reloaded.
+
+What it doesn't do: a room that is moved takes only the height of its pattern along, because its four walls would each need another
+place. Its single walls, with a pattern of their own, take all of it. A pattern that would lie over a kilometer off stays where it is.
+
 ## Before anything writes a pattern of its own (world format 47)
 
 - **A page from before it must not take such a piece in a shared session.** An edit between two people carries no format number. A page
@@ -26,7 +39,7 @@ And the same afternoon, about a path in brick:
   reload first" and places nothing. The test for it: with a page of the version before (`collaboration.ts` of `e10e4f46e`) as the host,
   `applyEdit(world, difference(before, after))` for one wall with a `look` must not go through. The person who drew it reads that line,
   and both worlds stay as they were.
-- **Moving a piece takes its pattern along** (`x` and `y` of the `look`), unless it goes on from a neighbor.
+- **Moving a piece takes its pattern along** (`x` and `y` of the `look`), unless it goes on from a neighbor (`voxel/look-moves.ts`).
 - **A world can need too many rows in the table of patterns:** `checkRows` in `voxel/skin-rows.ts` refuses it before it is taken. The tool
   shows that line and keeps what was drawn.
 - **Limits of the offset** are for what somebody enters. A face that took its pattern over from its room may lie further off.

@@ -20,6 +20,12 @@ export const waterJoins: { open: boolean } = { open: true };
 /** Format 22 has been read by the live Forge since 24 December 2026. */
 export const wallMaterials: { open: boolean } = { open: true };
 export const entranceSizes: { open: boolean } = { open: true };
+/**
+ * A pattern of its own on one piece or on one face of a room (format 47), read by the live Forge since 29 December 2026.
+ * Only a build with --own-looks makes them.
+ */
+declare const __ownLooks: boolean;
+export const ownLooks: { open: boolean } = { open: typeof __ownLooks !== "undefined" && __ownLooks };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;
 export const comingNext = "The new plants and the rolling sea are only in Palm Bay for now. They come to your own worlds with the next update.";
 

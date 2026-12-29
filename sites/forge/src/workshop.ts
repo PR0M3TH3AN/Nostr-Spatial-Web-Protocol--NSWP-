@@ -1,7 +1,7 @@
 import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
-import { roomFittings } from "./new-kinds.js";
+import { ownLooks, roomFittings } from "./new-kinds.js";
 import { setFittings,setPlaced } from "./room-pieces.js";
 import { fittings,type Fitting } from "./voxel/fittings.js";
 import { changeCut, putCut } from "./face-pen.js";
@@ -15,8 +15,9 @@ import type { FaceCut } from "./voxel/face-cuts.js";
  * The editor's own checks decide what may stand (`layout`, `validateClearance`, `checked`). This file only translates.
  */
 import { gridColors, construction, profiles } from "./catalog.js";
-import { finishFace, sizeEntrance, type FinishChange, type Target } from "./room-material.js";
-import { patternsOnWalls, wallSlots } from "./voxel/skins.js";
+import { finishFace, finishPiece, sizeEntrance, type FinishChange, type LookChange, type Target } from "./room-material.js";
+import { carryLook } from "./voxel/look-moves.js";
+import { patterns, patternsOnWalls, wallSlots } from "./voxel/skins.js";
 import { deletePiece } from "./delete-chosen.js";
 import { flora, footOf, isLow, realScale, species, type Species } from "./flora.js";
 import { checked, MAX_BYTES } from "./library.js";
@@ -97,6 +98,11 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   finish: { on: solid, ...pick(["gray", "orange"], "One of the world's two building materials, for this piece only. `kinds` gives their colors now.") },
   color: { on: [...solid, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
   cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of this building piece only.") },
+  pattern: { on: solid, ...object({
+    pattern: pick(["none", ...patterns], "none takes it off."), joint: { type: "string", description: "As #rrggbb: between the bricks or boards, or what shows through. \"none\": a darker shade of the color." },
+    x: num("To the right as seen from the front, metres."), y: num("Up, or away on a floor or path, metres."),
+    turn: { type: "integer", minimum: 0, maximum: 359, description: "Degrees counterclockwise." }, scale: { type: "integer", minimum: 10, maximum: 1000, description: "Percent. Brick begins at 50: a brick is then 25 cm wide and 12.5 high." },
+  }, [], "A pattern of its own on this building piece only, brick first of all, in the piece's color. Give only the settings that change. It takes the place of a cladding. For one wall of a room use surfaces.") },
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
   door: { on: room, ...pick(faces, "The side with the room's entrance. Shared passages stay 1.5 by 2.2 m.") },
   doorWidth: { on: room, ...num("Entrance width, 1 to 6 m where it fits. 1.5 restores the standard width.") },
@@ -114,7 +120,8 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   surfaces: { on: room, type: "array", minItems: 1, maxItems: 50, description: "Change only the listed faces, in order. Give only the settings that change.", items: object({
     on: { type: ["string", "integer"], description: "Wall +X, -X, +Z, -Z, zero-based traced edge, floor or ceiling." },
     side: pick(["in", "out", "both"], "Required for walls only."), finish: pick(wallSlots, "World material."), color: { type:"string", description:"Face tint as #rrggbb." },
-    pattern: pick(["plain", ...patternsOnWalls], "Pattern over the material."),
+    pattern: pick(["plain", ...patternsOnWalls, ...(ownLooks.open ? patterns : [])], "Pattern over the material."),
+    ...(ownLooks.open ? { joint: { type: "string", description: "As #rrggbb: the color between the bricks or boards. \"none\": a darker shade of the color." } as Schema } : {}),
     x: num("Across the face in metres."), y: num("Up the wall or along the floor or ceiling in metres."),
     turn: { type: "integer", minimum: 0, maximum: 359, description: "Degrees counterclockwise." },
     scale: { type: "integer", minimum: 10, maximum: 1000, description: "Percent." },
@@ -162,7 +169,7 @@ export const commands: { name: string; description: string; inputSchema: Schema 
     id: again, job: label("The work it belongs to, so that it can be taken back as a whole."), try: trying,
     steps: { type: "array", minItems: 1, maxItems: 256, items: object({
       do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove. A long path is several pieces with the same `path`: naming one of them changes or removes the whole path." },
-      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
+      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>k==="pattern"?ownLooks.open:["fittings","placed","above","below"].includes(k)?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
 ];
 
@@ -229,12 +236,19 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"], pat
       ...(c.openings ? { openings: c.openings.map((o) => ({ wall: o.wall, offset: m(o.offset), w: m(o.width), h: m(o.height), sill: m(o.sill) })) } : {}), ...(c.loft ? { upperFloor: true } : {}), ...Object.fromEntries((["steps", "base", "blend"] as const).flatMap((k) => (c[k] ? [[k, m(c[k]!)]] : []))) }) };
 }
 
+/** The pattern an agent asks for, in the measures of the world. */
+function asked(set: Content): LookChange {
+  const { x, y, joint, ...rest } = set.pattern as Content;
+  if (set.cladding !== undefined && set.cladding !== "none") throw Error("Choose a cladding or a pattern, not both.");
+  if (!Object.keys(set.pattern as Content).length) throw Error("Say what changes in the pattern.");
+  return { ...rest, ...(x === undefined ? {} : { x: mm(x) }), ...(y === undefined ? {} : { y: mm(y) }), ...(joint === undefined ? {} : { joint: joint === "none" ? joint : paintOf(joint) }) } as LookChange;
+}
 const usual = construction[0].settings;
 function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Content, y: number): Block {
   const has = (k: string) => set[k] !== undefined;
   let b: Block = old ? { ...old } : { type: kind, x: 0, z: 0, w: 0, d: 0, y, h: kind === "floor" ? usual.thickness : usual.height, thickness: usual.thickness, finish: usual.finish };
   if (b.sketch && ["from", "to", "w", "d", "thickness", "door"].some(has)) throw Error("That piece was traced by hand. Its outline can't be changed from here.");
-  if (has("y")) b.y = mm(set.y);
+  if (has("y")) { const was = b.y; b.y = mm(set.y); carryLook(b, 0, b.y - was, 0); }
   if (has("h")) b.h = mm(set.h);
   if (has("thickness")) b.thickness = mm(set.thickness);
   if (kind === "wall" && (has("from") || has("to") || has("thickness"))) {
@@ -251,6 +265,7 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
   const put = (k: keyof Block, v: unknown) => { if (v === undefined) delete b[k]; else Object.assign(b, { [k]: v }); };
   const some = (k: string, field: keyof Block, none: unknown, v = set[k]) => { if (has(k)) put(field, v === none ? undefined : v); };
   some("finish", "finish", null); some("cladding", "cladding", "none"); if (has("cladding")) delete b.look; some("style", "profile", "none"); some("door", "door", null); some("windows", "windows", false); some("trim", "trim", false); some("pitch", "roofPitch", null);
+  if (has("pattern")) finishPiece(b, asked(set));
   if (has("color")) put("tint", set.color === "none" ? undefined : paintOf(set.color));
   for (const k of ["steps", "base", "blend"] as const) if (has(k)) put(k, mm(set[k]) || undefined);
   if (has("gone")) put("gone", (set.gone as unknown[]).length ? set.gone : undefined);
@@ -348,8 +363,9 @@ export class Draft {
       const b: Block = { ...shifted(v as unknown as Block, dx, dz), y: next.y, h: next.h };
       // Each section keeps its own surface, but for what was asked for.
       if (rest.finish !== undefined) b.finish = next.finish;
-      for (const [asked, k] of [["color", "tint"], ["cladding", "cladding"]] as const) if (rest[asked] !== undefined) { if (next[k] === undefined) delete b[k]; else Object.assign(b, { [k]: next[k] }); }
       if (rest.cladding !== undefined) delete b.look;
+      if (rest.pattern !== undefined) finishPiece(b, asked(rest));
+      for (const [key, k] of [["color", "tint"], ["cladding", "cladding"]] as const) if (rest[key] !== undefined) { if (next[k] === undefined) delete b[k]; else Object.assign(b, { [k]: next[k] }); }
       return b;
     });
     if (turn !== undefined) rotate(s, names.indexOf(name), Math.round((turn as number) * 100));
@@ -412,8 +428,10 @@ export class Draft {
         above:set.above as typeof faces[number]|"auto"|undefined,
         below:set.below as typeof faces[number]|"auto"|undefined
       },s);
-      for (const { on, side, color, ...edit } of (set.surfaces ?? []) as (Target & FinishChange & {color?:string})[]) {
+      for (const { on, side, color, joint, ...given } of (set.surfaces ?? []) as (Target & FinishChange & {color?:string})[]) {
+        const edit: FinishChange = given;
         if(color!==undefined)edit.tint=paintOf(color);
+        if(joint!==undefined)edit.joint=joint==="none"?joint:paintOf(joint);
         if (!Object.keys(edit).length || edit.reset === false || edit.lineUp === false) throw Error("Say what changes on the surface.");
         if (edit.x !== undefined) edit.x = mm(edit.x);
         if (edit.y !== undefined) edit.y = mm(edit.y);

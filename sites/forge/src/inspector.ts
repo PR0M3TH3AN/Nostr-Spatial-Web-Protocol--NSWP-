@@ -392,7 +392,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           text(row.label);
           continue;
         }
-        if(row.id.startsWith("fg-fx-color-")||row.id==="fg-decal-tint"||row.id==="fg-sky"||row.id==="fg-coat-tint"||row.id==="fg-mat-color"||row.id==="fg-mat-tint"||row.id==="fg-mat-l-color"||row.id==="fg-studio-surface-l-color"){
+        if(row.id.startsWith("fg-fx-color-")||row.id==="fg-decal-tint"||row.id==="fg-sky"||row.id==="fg-coat-tint"||row.id==="fg-coat-joint"||row.id==="fg-skin-joint"||row.id==="fg-mat-color"||row.id==="fg-mat-tint"||row.id==="fg-mat-l-color"||row.id==="fg-studio-surface-l-color"){
           const input=document.createElement("input"),label=document.createElement("label");
           input.id=label.htmlFor=row.id;
           label.textContent=row.label;

@@ -7,6 +7,7 @@ import {specimenKey,type Plant,type Studio} from "./voxel/studio.js";
 import {connected,rotate,toPlan,translate} from "./voxel/frame.js";
 import {resize} from "./voxel/joints.js";
 import {settle} from "./voxel/skins.js";
+import {carryLook} from "./voxel/look-moves.js";
 import {knots,reshape} from "./voxel/sketch.js";
 import {boxOfPath,isPath,piecesOf,scalePath,type Rules} from "./voxel/long-path.js";
 import {plantHeight} from "./growth.js";
@@ -30,6 +31,7 @@ export function transformBlock(s:Studio,index:number,op:Operation,v:number,rules
     for(const i of connected(s,index)){
       const b=s.blocks[i];
       b.y+=v;
+      carryLook(b,0,v,0);
       if(b.base && (b.base+=v)<=b.thickness)delete b.base;
       if(b.steps && (b.steps+=v)<100)delete b.steps;
     }

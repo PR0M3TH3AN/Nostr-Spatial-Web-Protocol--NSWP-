@@ -1,3 +1,4 @@
+import { carryLook } from "./voxel/look-moves.js";
 import { checkArrival, defaultEntrance } from "./entities.js";
 import { isLow } from "./flora.js";
 import { Landscape, waterHeight } from "./landscape.js";
@@ -127,7 +128,7 @@ export function reviewGround(before: LayerView, ground: Ground, choices: Readonl
     if (requested) for (const j of group) heights.set("block:"+j,requested);
     if (!follow("Buildings","block:"+i)) return;
     const {x,z} = centre(b), dy = rise(x,z);
-    for (const j of group) s.blocks[j]!.y += dy;
+    for (const j of group) { s.blocks[j]!.y += dy; carryLook(s.blocks[j]!, 0, dy, 0); }
   });
   function shift(layer:LayerName,kind:string,list?: (Place & {y:number})[]) {
     list?.forEach((p,i)=>{ if (follow(layer,kind+":"+i)) p.y += rise(p.x,p.z); });

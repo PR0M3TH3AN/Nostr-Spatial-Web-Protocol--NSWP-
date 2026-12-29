@@ -10,13 +10,13 @@ import type { UiAction } from "nswp-sdk/ui";
 import { baseColor, type appearance } from "./appearance-tools.js";
 import { original } from "./catalog.js";
 import type { Forge } from "./forge.js";
-import { faceCuts, wallMaterials } from "./new-kinds.js";
-import { finishFace, neighbor, ownEntrance, sidesOf, sizeEntrance, type FinishChange, type Target } from "./room-material.js";
+import { faceCuts, ownLooks, wallMaterials } from "./new-kinds.js";
+import { brickStart, finishFace, neighbor, ownEntrance, shade, sidesOf, sizeEntrance, slideRange, type FinishChange, type Target } from "./room-material.js";
 import { sampleBall } from "./sample-ball.js";
 import { sliderStep } from "./slider-steps.js";
 import { entrance, front, hosts, standardDoor, widestDoor, type Host } from "./voxel/openings.js";
 import { MAX_KNOTS } from "./voxel/sketch.js";
-import { isFlat, named, ownSkin, patternsOnWalls, placingLimits, skinOf, type WallSlot } from "./voxel/skins.js";
+import { isFlat, named, ownSkin, patterns, patternsOnWalls, skinOf, type WallSlot } from "./voxel/skins.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
 const surfaces: Record<WallSlot, string> = {
@@ -181,14 +181,16 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     refresh();
   }});
   const sample = () => sampleBall(64, b.materialAtlas, refresh);
-  // Shown only: what a face has as a pattern of its own is chosen nowhere here yet, and none of the choices below is what it has.
+  // Its name stands on top: a pattern of its own is chosen under More, and one that came with a world shows here too.
   const pattern = () => hidden() ? undefined : shown().pattern;
   add({ id: "fg-skin-own", kind: "line", hidden: () => !pattern(), label: () => "Pattern · " + named(pattern()), act() {} });
-  for (const [label, look] of Object.entries(roomLooks)) {
+  for (const [label, made] of Object.entries(roomLooks)) {
+    // Brick is laid as bricks where this page can write them.
+    const real = label === "Brick" && ownLooks.open, look = real ? { ...made, ...brickStart, pattern: "brick" as const } : made;
     const draw = sample();
     add({ id:"fg-skin-look-"+label.toLowerCase().replace(" ","-"), label, hidden, kind:"tile",
-      picture:()=>draw(look.tint, palette().finishes?.[look.finish]??{},palette().tile,false,false,look.pattern),
-      on:()=>{const k=shown();return !k.pattern && k.tint===look.tint && k.finish===look.finish && (k.cladding??"plain")===look.pattern && k.scale===look.scale;},
+      picture:()=>look.pattern==="brick"?draw(look.joint,{pattern:"brick",tint:look.tint,mix:80},undefined,false,false,"plain"):draw(look.tint, palette().finishes?.[look.finish]??{},palette().tile,false,false,look.pattern),
+      on:()=>{const k=shown();return (real?k.pattern==="brick":!k.pattern) && k.tint===look.tint && k.finish===look.finish && (k.pattern??k.cladding??"plain")===look.pattern && k.scale===look.scale;},
       act:()=>apply(look) });
   }
   for (const [label,tint] of Object.entries(colors)) {
@@ -208,6 +210,21 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
       on: () => !shown().pattern && (shown().cladding ?? "plain") === pattern, act: () => apply({ pattern }),
     });
   }
+  const color = () => { const k = shown(); return k.tint ?? baseColor(palette(), k.finish); }, between = () => shown().joint ?? shade(color());
+  // Brick stands with the looks above.
+  for (const own of ownLooks.open ? patterns.filter(p => p !== "brick") : []) {
+    const draw = sample();
+    add({
+      id: "fg-skin-pattern-" + own, label: named(own), kind: "tile", hidden: () => hidden() || !more,
+      picture: () => draw(between(), { pattern: own, tint: color(), mix: 80 }, undefined, false, false, "plain"),
+      on: () => shown().pattern === own, act: () => apply({ pattern: own }),
+    });
+  }
+  const hex = () => "#" + between().toString(16).padStart(6, "0");
+  add({
+    id: "fg-skin-joint", kind: "field", fits: "color", hidden: () => !ownLooks.open || !pattern(), holds: hex, label: () => "Color between · " + hex(),
+    act: value => /^#?[0-9a-f]{6}$/i.test(value?.trim() ?? "") ? apply({ joint: parseInt(value!.trim().replace("#", ""), 16) }) : f.refuse("Enter #RRGGBB."),
+  });
   for (const finish of Object.keys(surfaces) as WallSlot[]) {
     const draw = sample();
     add({
@@ -216,7 +233,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
         const p = palette();
         return draw(baseColor(p, finish), p.finishes?.[finish] ?? {}, p.tile, false, false, shown().cladding ?? "plain");
       },
-      on: () => !shown().pattern && shown().finish === finish && shown().tint === undefined,
+      on: () => (ownLooks.open || !shown().pattern) && shown().finish === finish && shown().tint === undefined,
       act: () => apply({ finish }),
     });
   }
@@ -249,11 +266,10 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     ["turn", "Turn pattern", 0, 5, (n: number) => n + "°"], ["scale", "Pattern size", 0, 10, (n: number) => n + "%"],
   ] as const) {
     const id = "fg-skin-" + key, value = () => shown()[key] ?? (key === "scale" ? 100 : 0);
-    const [low, high] = placingLimits[key];
+    const { high, low } = slideRange(key, reach, value);
     sliderStep.set(id, step);
     environment.slider(id, label, hidden, value, n => apply({ [key]: n }),
-      () => (reach ? Math.min(high, Math.max(0, Math.ceil(value() / reach) * reach) + reach) : high),
-      () => (reach ? Math.max(low, Math.min(0, Math.floor(value() / reach) * reach) - reach) : low), words);
+      high, low, words);
   }
   add({ id: "fg-skin-reset", icon: "close", hidden: plain, label: "Use room finish", act: () => apply({ reset: true }) });
   add({ id: "fg-skin-link", hidden: plain, label: "Edit shared material…",

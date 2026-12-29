@@ -237,3 +237,11 @@ it('a path asked for a color gives it to every section and leaves each its patte
   expect((await w.build('boards',[{do:'change',piece:p[0].piece,set:{cladding:'boards'}}])).error).toBeUndefined();
   expect(w.state().blocks.map(b=>[b.cladding,b.look])).toEqual([['boards',undefined],['boards',undefined]]);
 });
+
+it('a build that makes no patterns offers an agent none',async()=>{
+  const {commands}=await import('../src/workshop.js');
+  expect(JSON.stringify(commands)).not.toContain('"joint"');
+  const w=made(scene(wall({look:undefined}))),p=await inspect(w);
+  expect((await w.build('no',[{do:'change',piece:p[0].piece,set:{pattern:{pattern:'brick'}}}])).error).toContain('Unknown field');
+  expect(w.state().blocks[0].look).toBeUndefined();
+});

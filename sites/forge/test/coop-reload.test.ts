@@ -154,3 +154,31 @@ it("on foot with no room for its bank: it stays kept, and goes in once they stan
   await e.beat(3); expect([e.world().studio!.marks, e.team.waits]).toEqual([undefined, true]);
   e.f.change = change; await e.beat(); expect([e.world().studio!.marks!.length, e.team.waits]).toEqual([1, false]);
 });
+
+// ---- a pattern of its own on one piece (format 47)
+const built = () => normalize({ ...mountain(), format: undefined, studio: { ...studio(), blocks: [{ type: "wall", x: 0, y: 60000, z: 0, w: 4000, d: 200, h: 3000, thickness: 200, finish: "orange" }] } } as unknown as Recipe);
+const bricks = (r: Recipe) => difference(r.studio!, { ...r.studio!, blocks: [{ ...r.studio!.blocks[0]!, tint: 0x9a4f3a, look: { pattern: "brick" as const, joint: 0xcfc6b8, scale: 50 } }] });
+
+it("puts no brick on a wall while somebody's page would leave it out without a word, and both worlds stay as they were", async () => {
+  const e = await editor(me, built()); await e.act("team-host");
+  const start = e.f.root;
+  e.hears(friend, "forge:join", { host: me, session: e.session(), token, start, seen: 0 }); await e.act("team-allow-0"); await e.settle(); e.said.length = 0;
+  e.team.propose(bricks(e.world())); await e.beat();
+  expect([e.said, e.world().studio!.blocks[0]!.look, e.f.root]).toEqual([[LINE], undefined, start]);
+  expect(e.told(friend).some((v) => v.name.startsWith("forge:op"))).toBe(false);
+  // Undo takes it back before it ever went in. Once they have reloaded, the next one goes in and out to them.
+  expect(e.team.takeBack()).toBe(true); expect(e.team.waits).toBe(false);
+  e.hears(friend, "forge:join", { host: me, session: e.session(), token: "3".repeat(24), start, seen: 0, reads: READS }); await e.act("team-allow-0"); await e.beat(4);
+  e.team.propose(bricks(e.world())); await e.beat();
+  expect([e.world().format, e.world().studio!.blocks[0]!.look?.pattern, e.team.waits]).toEqual([47, "brick", false]);
+  expect(e.told(friend).some((v) => v.name.startsWith("forge:op"))).toBe(true);
+});
+
+it("keeps a builder's own bricks to themselves while the host's page is from before the patterns", async () => {
+  const e = await editor(me, built()); await e.act("team-accept");
+  const mine = e.told(friend)[0]!.value as { token: string }, start = e.f.root;
+  e.hears(friend, "forge:host", { session, start, head: start, revision: 0, seats: [{ key: me, token: mine.token, from: 0, ack: 0, rejected: 0 }] }); await e.settle(); e.said.length = 0;
+  e.team.propose(bricks(e.world())); await e.beat();
+  expect([e.said, e.f.root, e.team.waits]).toEqual([[LINE], start, true]);
+  expect(e.told(friend).some((v) => /propos|op/.test(v.name) && JSON.stringify(v.value).includes("brick"))).toBe(false);
+});

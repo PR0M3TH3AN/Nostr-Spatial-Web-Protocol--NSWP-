@@ -1,4 +1,6 @@
-import { named } from "./voxel/skins.js";
+import { sampleBall } from "./sample-ball.js";
+import { named, patterns as ownPatterns } from "./voxel/skins.js";
+import { claddingColors, finishPiece, shade, slideRange, type LookChange } from "./room-material.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {gripsFor,transformTools} from "./transform-handles.js";
 import {gripsNow,toolNames} from "./transform-toolbar.js";
@@ -17,7 +19,7 @@ import { near } from "./device.js";
 import { whole } from "./day-names.js";
 import { dots, PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
-import { highWater,newKinds,roomFittings } from "./new-kinds.js";
+import { highWater,newKinds,ownLooks,roomFittings } from "./new-kinds.js";
 import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
@@ -25,7 +27,7 @@ import {plantTools,roadTools} from "./garden-tools.js";
 declare const __paintedModels: boolean;
 import {effectTools} from "./fx-tools.js";
 import {offered} from "./decal-data.js";
-import {appearance} from "./appearance-tools.js";
+import {appearance,baseColor} from "./appearance-tools.js";
 import { cloudShadowControl, skyEffectControls } from "./sky-controls.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
@@ -689,7 +691,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       else {
         block.cladding=finish;
         block.finish="gray";
-        block.tint={boards:0xb78a61,stone:0xa59e93,panels:0x788795}[finish];
+        block.tint=claddingColors[finish];
       }
     }))
   });
@@ -713,6 +715,37 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       return change(s=>each(s,b.pick!.index,p=>{p.tint=parseInt(value.trim().replace("#",""),16);}));
     }
   });
+  // A pattern of its own, for the chosen piece only. A long path takes it on every section, and it runs on from one to the next.
+  const look = () => b.selectedBlock?.look, noLook = () => noBlock() || !ownLooks.open || !look();
+  const own = () => b.selectedBlock?.tint ?? baseColor(b.state.paint ?? original, b.selectedBlock?.finish ?? "gray"), between = () => look()?.joint ?? shade(own());
+  const dress = (edit: LookChange) => change(s => each(s, b.pick!.index, p => finishPiece(p, edit)));
+  for (const pattern of ["none", "brick", ...ownPatterns.filter(p => p !== "brick")] as const) {
+    const draw = sampleBall(64);
+    add({
+      id: "fg-coat-pattern-" + pattern, kind: "tile", hidden: () => noBlock() || !ownLooks.open, label: pattern === "none" ? "No pattern" : named(pattern),
+      picture: () => {
+        const color = own();
+        return draw(pattern === "none" ? color : between(), pattern === "none" ? { mix: 0 } : { pattern, tint: color, mix: 80 }, undefined, false, false, "plain");
+      },
+      on: () => (look()?.pattern ?? "none") === pattern, act: () => dress({ pattern }),
+    });
+  }
+  add({
+    id: "fg-coat-joint", kind: "field", fits: "color", hidden: noLook, holds: () => hex(between()),
+    label: () => "Color between · " + hex(between()),
+    act: value => {
+      if (!value || !/^#?[0-9a-f]{6}$/i.test(value.trim())) return f.refuse("Enter #RRGGBB.");
+      return dress({ joint: parseInt(value.trim().replace("#", ""), 16) });
+    },
+  });
+  for (const [key, label, reach, step, words] of [
+    ["scale", "Pattern size", 0, 5, (n: number) => n + "%"], ["turn", "Turn pattern", 0, 5, (n: number) => n + "°"],
+    ["x", "Move across", 5000, 50, metres], ["y", "Move up or along", 5000, 50, metres],
+  ] as const) {
+    const id = "fg-coat-" + key, value = () => look()?.[key] ?? (key === "scale" ? 100 : 0), { high, low } = slideRange(key, reach, value);
+    sliderStep.set(id, step);
+    environment.slider(id, label, noLook, value, n => dress({ [key]: n }), high, low, words);
+  }
   environment.link({
     id: "fg-coat-link",
     hidden: noBlock,

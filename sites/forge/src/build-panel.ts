@@ -243,6 +243,8 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     grid(middle,named(/^fg-skin-color-/));
     middle.append(...named(/^fg-skin-more$/));
     grid(middle,named(/^fg-skin-pattern-/));
+    const joint=main.querySelector<HTMLInputElement>('input[data-id="fg-skin-joint"]');
+    if(joint)middle.append(...(joint.labels??[]),joint);
     grid(middle,named(/^fg-skin-use-/));
     for(const el of [...main.children])if(!el.matches("nav,.build-tabs"))right.append(el);
     main.append(columns);

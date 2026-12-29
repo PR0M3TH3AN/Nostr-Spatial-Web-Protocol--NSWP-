@@ -1,4 +1,6 @@
-import { named } from "./voxel/skins.js";
+import { named, patterns } from "./voxel/skins.js";
+import { claddingColors, brickStart, shade, slideRange } from "./room-material.js";
+import { ownLooks } from "./new-kinds.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Focus } from "./workspace.js";
@@ -37,7 +39,7 @@ const metres = (mm: number) => String(mm / 1000);
 export const sizeNote = (p: Pick<Block, "w" | "d" | "h">) => [p.w, p.d, p.h].map(metres).join(" × ") + " m";
 const css = (n: number) => "#" + n.toString(16).padStart(6, "0");
 const coats = [["gray", "Gray"], ["orange", "Orange"], ["boards", "Boards"], ["stone", "Stone"], ["panels", "Panels"]] as const;
-const coatColors: Record<string, number> = { boards: 0xb78a61, stone: 0xa59e93, panels: 0x788795 };
+const coatColors: Record<string, number> = claddingColors;
 const brushColor = (s: Studio, slot: "gray" | "orange") => css(s.paint?.finishes?.[slot]?.color ?? (s.paint ?? original)[slot]);
 
 export const pieceStyle = `
@@ -87,7 +89,7 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
     input.type = "number"; input.step = "any"; input.inputMode = "decimal";
     input.value = input.defaultValue = String(value);
     input.id = "pp-" + id; input.dataset.id = id;
-    input.setAttribute("aria-label", name + (unit === "°" ? ", degrees" : ", metres"));
+    input.setAttribute("aria-label", name + (unit === "°" ? ", degrees" : unit === "%" ? ", percent" : ", metres"));
     const done = () => { const v = input.valueAsNumber; if (Number.isFinite(v) && v !== value) commit(v); else input.value = String(value); };
     input.onchange = done;
     input.onkeydown = (e) => { if (e.code === "Enter" || e.code === "NumpadEnter") input.blur(); else if (e.code === "Escape") { input.value = String(value); input.blur(); e.stopPropagation(); } };
@@ -95,15 +97,16 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
     return { box, input };
   }
   /** A name at the left, its value at the right to type in, and its track under both. */
-  function value(o: { id: string; name: string; mm: number; min: number; max: number; step: number; set(mm: number): void }) {
+  function value(o: { id: string; name: string; mm: number; min: number; max: number; step: number; unit?: "m" | "°" | "%"; set(mm: number): void }) {
+    const { unit = "m" } = o, per = unit === "m" ? 1000 : 1, spoken = unit === "m" ? " metres" : unit === "°" ? " degrees" : " percent";
     const row = el("div", "val"), head = el("div", "line"), label = el("label", "", o.name), track = el("input"), top = Math.max(o.max, o.mm);
-    const { box, input } = number(o.id, o.name, o.mm / 1000, "m", (v) => o.set(Math.round(v * 1000)));
+    const { box, input } = number(o.id, o.name, o.mm / per, unit, (v) => o.set(Math.round(v * per)));
     label.htmlFor = input.id;
     track.type = "range"; track.min = String(o.min); track.max = String(top); track.step = String(o.step); track.value = String(o.mm);
     track.dataset.id = o.id + "-track";
     track.setAttribute("aria-label", o.name);
-    const said = () => { input.value = metres(track.valueAsNumber); track.setAttribute("aria-valuetext", input.value + " metres"); };
-    track.setAttribute("aria-valuetext", metres(o.mm) + " metres");
+    const said = () => { input.value = String(track.valueAsNumber / per); track.setAttribute("aria-valuetext", input.value + spoken); };
+    track.setAttribute("aria-valuetext", o.mm / per + spoken);
     track.oninput = said;
     track.onchange = () => o.set(track.valueAsNumber); // It keeps the keyboard, so the next arrow press goes on (inspector.ts).
     head.append(label, box);
@@ -184,17 +187,35 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
     body.append(grid);
     return box;
   }
+  function color(id: string, name: string, now: string) {
+    const row = el("div", "line"), label = el("label", "", name), pick = el("input");
+    pick.type = "color"; pick.id = "pp-" + id; pick.dataset.id = id; label.htmlFor = pick.id;
+    pick.value = now;
+    pick.onchange = () => { pick.blur(); run(id, pick.value); };
+    row.append(label, pick);
+    return row;
+  }
+  /** A pattern of its own on the chosen piece: which one, and how it lies. */
+  function pattern(p: Block): HTMLElement[] {
+    if (!ownLooks.open) return [];
+    const { look } = p, tint = p.tint ?? parseInt(brushColor(b.state, p.finish as "gray").slice(1), 16);
+    const which = choose("fg-coat-pattern", "Pattern", [["none", "None"], ["brick", "Brick"], ...patterns.filter((k) => k !== "brick").map((k) => [k, named(k)] as const)], look?.pattern ?? "none", (v) => run("fg-coat-pattern-" + v));
+    if (!look) return [which];
+    // The rows behind these are sliders that count from their lower end (appearance-tools.ts).
+    const lies = ([["scale", "Size", "%", 0, 5], ["turn", "Turn", "°", 0, 5], ["x", "Move across", "m", 5000, 50], ["y", at(p), "m", 5000, 50]] as const).map(([key, name, unit, reach, step]) => {
+      const mm = look[key] ?? (key === "scale" ? 100 : 0), { low, high } = slideRange(key, reach, () => mm);
+      // Most patterns are wanted between a tenth and four times their size. A larger one is typed.
+      return value({ id: "fg-coat-" + key, name, mm, unit, min: low(), max: key === "scale" ? 400 : high(), step, set: (n) => run("fg-coat-" + key, String(Math.min(high(), Math.max(low(), n)) - low())) });
+    });
+    return [which, color("fg-coat-joint", look.pattern === "brick" ? "Joint color" : "Second color", css(look.joint ?? shade(tint))), ...lies];
+  }
+  const at = (p: Block) => (p.type === "floor" ? "Move along" : "Move up");
   function material(at: Shown) {
     const p = at.chosen ? b.selectedBlock : undefined, s = b.state, now = p ? (p.look ? undefined : p.cladding ?? p.finish) : b.finish,
       { el: box, body } = section("Material", false, p?.look ? named(p.look.pattern) : coats.find(([k]) => k === now)?.[1] ?? "");
     if (p) {
-      body.append(chips(coats.map(([k, name]) => ({ id: "fg-coat-" + k, name, on: now === k, color: k === "gray" || k === "orange" ? brushColor(s, k) : css(coatColors[k]!), act: () => run("fg-coat-" + k) }))));
-      const row = el("div", "line"), label = el("label", "", "Color"), pick = el("input");
-      pick.type = "color"; pick.id = "pp-tint"; pick.dataset.id = "fg-coat-tint"; label.htmlFor = pick.id;
-      pick.value = p.tint === undefined ? brushColor(s, p.finish as "gray") : css(p.tint);
-      pick.onchange = () => { pick.blur(); run("fg-coat-tint", pick.value); };
-      row.append(label, pick);
-      body.append(row);
+      body.append(chips([...coats.map(([k, name]) => ({ id: "fg-coat-" + k, name, on: now === k, color: k === "gray" || k === "orange" ? brushColor(s, k) : css(coatColors[k]!), act: () => run("fg-coat-" + k) })), ...(ownLooks.open ? [{ id: "fg-coat-brick", name: "Brick", on: p.look?.pattern === "brick", color: css(brickStart.tint), act: () => run("fg-coat-pattern-brick") }] : [])]));
+      body.append(color("fg-coat-tint", "Color", p.tint === undefined ? brushColor(s, p.finish as "gray") : css(p.tint)), ...pattern(p));
       if (p.tint !== undefined && !p.cladding) body.append(link("fg-pin-tint", "Use the material’s own color", () => run("fg-pin-tint")));
       // Everything above changes this piece only. The material it shares with others is a press of its own that says so. Boards, stone
       // and panels are the piece's own.
