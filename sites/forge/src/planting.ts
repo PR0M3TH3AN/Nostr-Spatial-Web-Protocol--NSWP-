@@ -731,15 +731,28 @@ export class Planting {
    */
   swap(old:readonly Plant[],now:readonly Plant[],gone:ReadonlySet<Plant>,came:ReadonlySet<Plant>,heights:ReadonlyMap<number,number>,ground:Ground,paint:Paint,
     clear:(x:number,y:number,z:number,head:number)=>boolean,maxHeightM:number,widthM:number){
-    if(this.instances.length!==old.length||now.length!==old.length-gone.size+came.size)return false;
+    const steps=this.stageSwap(old,now,gone,came,ground,paint,clear,maxHeightM,widthM);
+    for(;;){const {done,value}=steps.next();if(done)return !!value?.(heights);}
+  }
+  /**
+   * The same in two parts: all lists and cells of what will stand, a piece at a time, with nothing changed that is drawn or walked into;
+   * then what it returns puts them in, at once. That says false, and does nothing, if other plants were put in meanwhile.
+   */
+  *stageSwap(old:readonly Plant[],now:readonly Plant[],gone:ReadonlySet<Plant>,came:ReadonlySet<Plant>,ground:Ground,paint:Paint,
+    clear:(x:number,y:number,z:number,head:number)=>boolean,maxHeightM:number,widthM:number):Generator<void,((heights:ReadonlyMap<number,number>)=>boolean)|undefined>{
+    const from=this.instances;
+    if(from.length!==old.length||now.length!==old.length-gone.size+came.size)return;
     const {rows,designs}=prepareRoots(now.filter(p=>came.has(p)),ground,clear,paint,maxHeightM);
-    if(rows.length!==came.size*rootStride)return false;
+    if(rows.length!==came.size*rootStride)return;
+    yield;
     const next:Instance[]=[],keys=new Set<string>(),out:Instance[]=[],here={open:1,height:0};
     let i=0,row=0;
     // Those that stay keep their order, so the next one that isn't gone is the next one that stays.
-    const leave=()=>{for(;i<old.length&&gone.has(old[i]);i++)out.push(this.instances[i]);};
+    const leave=()=>{for(;i<old.length&&gone.has(old[i]);i++)out.push(from[i]);};
+    let n=0;
     for(const p of now){
-      if(!came.has(p)){leave();next.push(this.instances[i++]);continue;}
+      if(++n%2048===0)yield;
+      if(!came.has(p)){leave();next.push(from[i++]);continue;}
       const instance=blank(designs[rows[row]]);
       this.place(instance,rows,row,designs,paint);
       // The shade of the wood it came into, until that wood's own is worked out with it.
@@ -749,22 +762,31 @@ export class Planting {
     }
     leave();
     const trunks=next.filter(p=>p.trunk),dense=trunks.length>160,cover=next.length-trunks.length>512;
-    if(dense!==this.dense||cover!==!!this.coverFade.value)return false;
-    this.restore();
-    for(const p of out){keys.add(p.key);this.fading.delete(p);p.previous=undefined;}
-    this.instances=next;this.pool=next.slice();this.trunks=trunks;
-    this.trunkCells=new Map();this.coverCells=new Map();
-    if(dense)for(const _ of this.indexTrunks(trunks,this.trunkCells));
-    if(cover)for(const _ of this.indexCover(next,this.coverCells));
+    if(dense!==this.dense||cover!==!!this.coverFade.value)return;
+    yield;
+    const trunkCells:typeof this.trunkCells=new Map(),coverCells:typeof this.coverCells=new Map();
+    if(dense)yield* this.indexTrunks(trunks,trunkCells);
+    if(cover)yield* this.indexCover(next,coverCells);
     const kinds=new Map<string,{key:string;kind:Plant["kind"];form?:Growth;count:number}>();
-    for(const {key,kind,form} of next){const d=kinds.get(key);if(d)d.count++;else kinds.set(key,{key,kind,form,count:1});}
-    this.count([...kinds.values()]);
-    this.part(out,next,keys,heights);
-    this.raise(heights,keys);
-    if(widthM&&[...out,...next].some(p=>p.trunk))this.shading=this.darken(widthM);
-    if (this.grass.on) this.refreshGrass();
-    this.redraw(keys);
-    return true;
+    for(const {key,kind,form} of next){
+      if(++n%2048===0)yield;
+      const d=kinds.get(key);if(d)d.count++;else kinds.set(key,{key,kind,form,count:1});
+    }
+    const pool=next.slice(),wooded=!!widthM&&(trunks.length>0||out.some(p=>p.trunk));
+    return heights=>{
+      if(this.instances!==from)return false;
+      this.restore();
+      for(const p of out){keys.add(p.key);this.fading.delete(p);p.previous=undefined;}
+      this.instances=next;this.pool=pool;this.trunks=trunks;
+      this.trunkCells=trunkCells;this.coverCells=coverCells;
+      this.count([...kinds.values()]);
+      this.part(out,next,keys,heights);
+      this.raise(heights,keys);
+      if(wooded)this.shading=this.darken(widthM);
+      if (this.grass.on) this.refreshGrass();
+      this.redraw(keys);
+      return true;
+    };
   }
   /** Trees that went with a stroke, still drawn for a moment: nothing else knows them. And those that came, until they are all there. */
   private going:Instance[]=[];

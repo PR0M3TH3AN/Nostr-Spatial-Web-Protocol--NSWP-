@@ -307,3 +307,27 @@ it("lets the shade of a wood go with its last tree, a little in each picture",()
   for(let i=0;i<200 && wood();i++)p.viewer(0,0,false);
   expect(wood()).toBeUndefined();
 });
+
+it("makes ready what will stand without touching what stands, and puts it in at once",()=>{
+  const half=320000,oak=(x:number,z:number)=>({kind:"oak" as const,x,z,scale:300}),old:Plant[]=Array.from({length:900},(_,i)=>oak((i%30)*2500,Math.floor(i/30)*2500));
+  for(let i=0;i<1400;i++)old.push({kind:"fern",x:-(i%40)*900-900,z:Math.floor(i/40)*900});
+  const gone=new Set([old[3]!,old[500]!,old[1200]!]),came=new Set([oak(-60000,-60000)]),now=[...old.filter(p=>!gone.has(p)),...came];
+  const make=()=>build({...studio(),plants:old},()=>4000,half).planting,args=[old,now,gone,came,()=>4000,original,()=>true,24,640] as const,heights=new Map([[oak(0,0).x*1048576,4600]]);
+  const a=make(),b=make(),c=make(),drawn=(p:typeof a)=>rows({planting:p} as unknown as Blockout);
+  const run=(p:typeof a,between=()=>{})=>{const steps=p.stageSwap(...args);for(;;){const {done,value}=steps.next();if(done)return value!;between();}};
+  for(const p of [a,b])p.viewer(0,0,false);
+  const before=drawn(a);let pieces=0;
+  const install=run(a,()=>{pieces++;a.viewer(0,0,false);expect(a.clear(7.5,4,0,1.65)).toBe(false);});
+  expect(pieces).toBeGreaterThan(10);
+  a.shade();a.viewer(0,0,false);
+  expect(drawn(a)).toEqual(before);
+  expect(install(heights)).toBe(true);
+  expect(b.swap(old,now,gone,came,heights,()=>4000,original,()=>true,24,640)).toBe(true);
+  for(const p of [a,b]){p.shade();p.viewer(0,0,false);}
+  expect(a.clear(7.5,4,0,1.65)).toBe(true);expect(a.clear(-60,4,-60,1.65)).toBe(false);
+  expect(drawn(a)).toEqual(drawn(b));
+  // Planted anew meanwhile: what was made ready is for plants that stand no longer.
+  const late=run(c),kept=(c.apply(old.slice(0,40),()=>4000,original,()=>true),drawn(c));
+  expect(late(heights)).toBe(false);
+  expect(drawn(c)).toEqual(kept);
+});
