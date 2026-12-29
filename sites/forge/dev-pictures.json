@@ -1,1 +1,194 @@
-{}
+{
+ "bellwater": {
+  "sha256": "f59a2ff4ac13afe8934f0540bf11f626933ab5402670fe156a164e2c60b3c599",
+  "soft": {
+   "sha256": "1a15638b37241c8e012d6562b1cce9c6bc006c3119300317dac733743a56ca58"
+  }
+ },
+ "bellwater640": {
+  "sha256": "34ea65fb2eec516f1b880d25b848ec544515b67dfb22c163ac1cb68cf6e4036c",
+  "soft": {
+   "sha256": "925f1a9806b74d1b60fce0f77b4e9b1ced57c338199b86b208a460f32b0a280f"
+  }
+ },
+ "bunker": {
+  "sha256": "81d491c47d7b8a4c767f31bb008d78dfdbf660c84419b85a34f225489a13bff2",
+  "soft": {
+   "sha256": "53a2d9a48fe948a6dda2c059b5c3ced4a9d3645fc8b3cf4d04bf22238dc4c2c0"
+  }
+ },
+ "cabin": {
+  "sha256": "a2ed1c673f796f5c913f72dc4216dafa245849e185e0e150b2d90676edf0e06b",
+  "soft": {
+   "sha256": "77554163eca0a6603631f5ab2d1c6c367bf07dc192797c247ae32d3bd61002b4"
+  }
+ },
+ "camp": {
+  "sha256": "88ea644adac09445fdf1fcccb9f9cae9f4f6d23b5f2789740a99d965235e68d8",
+  "soft": {
+   "sha256": "f283d1747b511d320fd4d6db4eca86449f662b3bb577262b491eb85abe5197f9"
+  }
+ },
+ "cast": {
+  "sha256": "3ea03bc4bf63fa99cf96e7af026cb2654257bbf224c53714ebaa1323fb4ae15e",
+  "soft": {
+   "sha256": "b00f1563afc9373e83e8ad9ba3a0ef2eb1195859a97bf6854d314a7053a428a7"
+  }
+ },
+ "crowded-1": {
+  "sha256": "8d3f309bf035a6f0f5291c775b20e41bece1690cc35a7d1f69782f7b383fc943",
+  "soft": {
+   "sha256": "17a72ea326e69ecc1d17d8fd8af407b77087ce6050127bb4bd7fa82c80df90c9"
+  }
+ },
+ "daylight": {
+  "sha256": "cf134d3cb117a7b390f8e1a1167369ed322654e396a907fdc4d0e840eb710603",
+  "soft": {
+   "sha256": "310256d7a17d79c6a8bac0dfd4454f2242cc856aa8f4736401abca4269e32b2c"
+  }
+ },
+ "fern-falls": {
+  "sha256": "0cee3ca08584abf6eadd6fd3b10c2035f04c68b3312a52e7ec549cd3f78ab6e3",
+  "soft": {
+   "sha256": "90eeb9dd40681b6666ac96a0f256bb7c8cd010ee187ab07500f5d00d20231e86"
+  }
+ },
+ "ferry": {
+  "sha256": "7792a4014b5e23ba096ac7b8239f88d5f1966dfd5efabe4f68da5b661cae8432",
+  "soft": {
+   "sha256": "eab71d2ea975285b1b5ad54977daa7222363f2c5d71c920ad50b3c72ef5745d2"
+  }
+ },
+ "furniture": {
+  "sha256": "d8a56acaa6debcaddc48c0cf540c296ec9da5974f11520af9395da3f823612eb",
+  "soft": {
+   "sha256": "c2f78cdd5bab067dd38229bcd1f524b257f2e778d38e3dc99763c988ecbddc0b"
+  }
+ },
+ "grass": {
+  "sha256": "03ea580aca1400601b3341242604d5b937caa471761b54911155b65bb7c0860e",
+  "soft": {
+   "sha256": "5895984aff31d7667dc38e59a181460db39b6833e9e94524fc53a7acfdda7be0"
+  }
+ },
+ "guard": {
+  "sha256": "98c84cc69dfed90100c3d20b17fbda093978165c16fcfe2f02cd47a155dffe6e",
+  "soft": {
+   "sha256": "b46ec85a4a09254e8e3f4fa3466d5b36ea71873657224974aa2c9a9841aa18e2"
+  }
+ },
+ "highlands": {
+  "sha256": "4d134c3be84a71ab9b67a8ee4c051979dcf9f83e178c0b7220788941197d2b3b",
+  "soft": {
+   "sha256": "31263dab7ee68bf189bd1a2c037ba2688fcbf4c5580d0c8701d7abc6e3782932"
+  }
+ },
+ "landforms": {
+  "sha256": "a047745ea1f263a4753b9dacce5beea568a27b3969f5c9905bf342fa3772a363",
+  "soft": {
+   "sha256": "244c0850f784748a7d6a6d04fb0c12af5da113b4606354a96a69e92f37d1e0f6"
+  }
+ },
+ "lantern": {
+  "sha256": "8c500d416d5c31a5687a641eaf9a4b9c2fe9af2de50bfefc4d5da3f77c2203e8",
+  "soft": {
+   "sha256": "e55a8cbe215b619c783033463cc3e86f15838f48f1b4cae0aa25cb9e7af1a4aa"
+  }
+ },
+ "lantern-tarn": {
+  "sha256": "c8c62255b67163683e1355ebc949388aebc18c3ddb593dd12cb1223dc8e7fc68",
+  "soft": {
+   "sha256": "a8e18513d9ec472e6655a0b49a64462f8bff9360c698eb70a91f14a41fa93f3a"
+  }
+ },
+ "layers": {
+  "sha256": "9990be5dffddfba26a511fda1d8d4dcc3bcd447c635d8b87100fb2de6fed5bb1",
+  "soft": {
+   "sha256": "0b78f7f28758d127bc66709e170b75df58940e74ca237359d030f73a71394291"
+  }
+ },
+ "movement": {
+  "sha256": "4dad62403c51b130ec2caa044f8d8a2a2bffba88245d69c0e485db9efcd59c5b",
+  "soft": {
+   "sha256": "c27f82d2e107ecc36cb07cba61dd512995c5e199ba00c3cbe2580e9bb17dd5a0"
+  }
+ },
+ "oak-grove": {
+  "sha256": "8adfa3ee1c59c93e2e261abbd5cb19b73a4a87e3766f2e9bed6cc71d75da1c50",
+  "soft": {
+   "sha256": "774243d786d7bab6d1dc33c827c20c7bd8c4cae814ecf0b1edc50ed62fe7e733"
+  }
+ },
+ "orchard": {
+  "sha256": "296912754e66f3053f9ce1fed543410c274956a70f00ed3748df5c3808148349",
+  "soft": {
+   "sha256": "7839e3f5fdd49b2b52ec72d69e256cef4af52debcbfba40c0633332763fffb9c"
+  }
+ },
+ "palmbay640-2": {
+  "sha256": "819eab791552dc9835b474910323e50698db4a37b834a5d77b45253d78f0a0ce",
+  "soft": {
+   "sha256": "1e6e1b923d75f449b12e28a1fd9494422858830287a3faa947efcbfcd373d515"
+  }
+ },
+ "pump-dusk": {
+  "sha256": "e6a22b86774609319809e7ca595aa991894cfe159235a71ee9e3acfface1110d",
+  "soft": {
+   "sha256": "d19b3e4efeb74c1193423b41c5ef5bbf154cbc0a1afcff3dca513e0d87724208"
+  }
+ },
+ "pump-house": {
+  "sha256": "a8b17b88c35bdc120f4a292447d76bbe4035d856e5d47bfc94fa97f086c4522f",
+  "soft": {
+   "sha256": "9d0769ad78d222dc649bf956bb1144ce6eac588a6b9ddb6e8dc55015d207db8a"
+  }
+ },
+ "ravine": {
+  "sha256": "e9da2d7f14c2c3d9a4e1789649431002d112336c84d8f6214fa6d6b008a01fa2",
+  "soft": {
+   "sha256": "f6e421ce09b51860b0d7e9f9c592bd91d79568e27887ae60e08d5d8dc9a5fd8f"
+  }
+ },
+ "split-falls": {
+  "sha256": "8c742edf77713bf6ea268db3316d5b33aa327d498b748023780036e184f3ad17",
+  "soft": {
+   "sha256": "2999cf659243c95232d8a93c15405744819cf50cbaacf444ed437063fdae58ff"
+  }
+ },
+ "surfaces": {
+  "sha256": "45c41db59e9db16c874c94d955090e45653d5aad2073b093bf9cb54903336160",
+  "soft": {
+   "sha256": "a30d1a7599bd5ef1007c5d9e598274812582a74d84598c1a551ac428acde264c"
+  }
+ },
+ "tidekeeper": {
+  "sha256": "29d89651ba9b0d1837205aca39b6eb15feda8ff2de30f5279f57006f0c1e8a8b",
+  "soft": {
+   "sha256": "a37eb89f4dd64dfa83b0e1f93da262b59f91b86f81db7b7714f9755b99fe0748"
+  }
+ },
+ "van": {
+  "sha256": "e9146c3302cc87408f11e960eb6f690def702f41eb235a5e23247459b3033ae1",
+  "soft": {
+   "sha256": "e50a04e3372e44b78e4ee4ec5ccd381841621cb4c962acdea81394b180a824a7"
+  }
+ },
+ "weather": {
+  "sha256": "a452abca050c62a4fe0721647fb03f2206a026f0453953202380e8014a46a19e",
+  "soft": {
+   "sha256": "a967e35537f1e290a852f0da89be444f10f0b6cfb263b99537295f23f5f32a25"
+  }
+ },
+ "woodland": {
+  "sha256": "2b0a6c5af599a79decc705edbd3a7882e7aa75773c6536be7155035475141c7e",
+  "soft": {
+   "sha256": "267cad8340933f398aade321912176494512291b8317528b89a8dc4e6e506a58"
+  }
+ },
+ "woodland-dive": {
+  "sha256": "62f8bb65034ea38516c58801e1ca66d08c2510f38f4e507c0974db42e4203d8a",
+  "soft": {
+   "sha256": "6d895b058b75953d6c8ee4ae47a41fd3b87cc4488ef44e5e283a92549927a7d2"
+  }
+ }
+}

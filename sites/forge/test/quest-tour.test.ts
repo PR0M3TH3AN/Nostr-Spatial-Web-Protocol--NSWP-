@@ -99,6 +99,7 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   Object.assign(location, { assign });
   back.f.inXR = true;
   tab.store.setItem("forge:dev-door", "ravine");
+  expect(await back.until(() => back.label("fg-dev"))).toBe(true);
   await back.press("fg-dev");
   expect(await back.until(() => assign.mock.calls.length === 2, 2000), back.line()).toBe(true);
   expect(assign).toHaveBeenLastCalledWith(buildArrivalUrl(origin + "/dev/", { immersive: true }));
