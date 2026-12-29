@@ -588,3 +588,30 @@ it("hides stale spray while a region commits and only rebuilds once for the late
   fx.updateSpray();
   expect(rebuild).toHaveBeenCalledTimes(2);
 });
+
+it("leaves the spray alone after a stroke that moved nothing under it, and else makes it anew in a picture of its own",()=>{
+  const { b, group } = build();
+  const fx=new Workshop(group,b,new Stickers(group),{context:{state:"suspended"}} as unknown as WorldKit["audio"]);
+  const rebuild=vi.spyOn(b.water.spray,"rebuild").mockImplementation((_,ground)=>void ground(20000,-8000,9000));
+  const hide=vi.spyOn(b.water.spray,"hide"),pictures=()=>{for(let i=0;i<4;i++)fx.updateSpray();};
+  const near=(x:number)=>(at:number,z:number)=>Math.hypot(at-x,z+8000)<1000;
+  fx.apply(true);
+  expect(rebuild).toHaveBeenCalledTimes(1);
+  // Far away from the fall.
+  fx.apply(false,false,near(60000));
+  pictures();
+  expect(rebuild).toHaveBeenCalledTimes(1);
+  // Under it, and where a rock beside it may stand.
+  for(const [i,x] of [20000,22500].entries()){
+    fx.apply(false,false,near(x));
+    expect(rebuild).toHaveBeenCalledTimes(1+i);
+    pictures();
+    expect(rebuild).toHaveBeenCalledTimes(2+i);
+  }
+  // Nobody knows what moved. A far stroke right after it doesn't call it off.
+  fx.apply(false);
+  fx.apply(false,false,near(60000));
+  pictures();
+  expect(rebuild).toHaveBeenCalledTimes(4);
+  expect(hide).not.toHaveBeenCalled();
+});
