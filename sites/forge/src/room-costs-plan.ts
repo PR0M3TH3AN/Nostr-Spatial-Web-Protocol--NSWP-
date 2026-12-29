@@ -1,0 +1,83 @@
+// "What this room costs": in which order the parts of a room are taken away, and what the figures say. No page and no room in
+// here (room-costs.ts runs it, room-costs-switches.ts takes the parts away).
+
+/** What can be away, by the names that BitPulse knows. It turns away a piece with any other name. */
+export const parts = {
+  grain: "Fine grain", joints: "Holes and brick joints", relief: "Relief shading", damage: "Wall damage", reflections: "Wet floor and glaze",
+  "window-light": "Window light", "tube-light": "Tube light", spotlight: "Spotlight", dust: "Dust",
+  marks: "Painted marks", "contact-shadows": "Contact shadows", furniture: "Furniture and the rifle", "small-pieces": "Pipes and other small pieces", outside: "Land, sky and plants",
+  "close-up": "All close-up detail", evening: "All of the evening", nothing: "Everything drawn",
+} as const;
+export type Part = keyof typeof parts;
+export type Away = Part | "full";
+/** One turn: what was away, and what the page counted. `gpuMs` and `MHz` only where a browser tells them. */
+export type CostTurn = {
+  name: Away; frames: number; seconds: number; longestMs: number; gpuMs: number | null; MHz: number | null; readings: number;
+  cpuMs: number | null; draws: number | null; triangles: number | null; programs: number | null;
+};
+
+/** Each part twice, there and back, so that a headset that warms up touches all alike. */
+export const thereAndBack = (each: readonly Part[]): Part[] => [...each, ...[...each].reverse()];
+const between = 4;
+/** The turns of a run: the full room first, after every four parts and last. Nothing to measure is no run. */
+export function turnsOf(sequence: readonly Part[]): Away[] {
+  if (!sequence.length) return [];
+  const all: Away[] = ["full"];
+  sequence.forEach((part, i) => { all.push(part); if ((i + 1) % between === 0 || i === sequence.length - 1) all.push("full"); });
+  return all;
+}
+/** How many of the first `n` turns stand between two full rooms: only those say something. */
+export function closedAt(order: readonly Away[], n: number) {
+  let at = Math.min(n, order.length);
+  while (at > 0 && order[at - 1] !== "full") at--;
+  return at > 1 ? at : 0;
+}
+/** The parts that are still to be measured after so many closed turns. */
+export const leftAfter = (order: readonly Away[], closed: number) => order.slice(closed).filter((name): name is Part => name !== "full");
+
+/** BitPulse's own measure: graphics time at the clock a Quest 3S runs at under load. With less to do a headset slows its chip, and time alone hides that. */
+const clock = 545, unevenPct = 5;
+const mean = (n: readonly number[]) => n.reduce((a, b) => a + b, 0) / n.length;
+const frameMs = (t: CostTurn) => (1000 * t.seconds) / t.frames;
+export type Measure = "graphics" | "frame";
+/** Graphics work where every turn has it, else the time from picture to picture. */
+function measureOf(turns: readonly CostTurn[]): { by: Measure; of: (t: CostTurn) => number } {
+  if (!turns.length || turns.some((t) => t.gpuMs === null)) return { by: "frame", of: frameMs };
+  return turns.every((t) => t.MHz) ? { by: "graphics", of: (t) => (t.gpuMs! * t.MHz!) / clock } : { by: "graphics", of: (t) => t.gpuMs! };
+}
+export type Cost = { part: Part; ms: number; percent: number };
+export type Said = { by: Measure; costs: Cost[]; uneven: boolean; holds: "graphics" | "processor" | "nothing" };
+
+/** What each part costs, the dearest first: every one against the nearest full room before it and the one after. A run that went on after a stop is another list of turns. */
+export function whatItCosts(runs: readonly (readonly CostTurn[])[], hz: number | null): Said {
+  const all = runs.flat(), { by, of } = measureOf(all), each = new Map<Part, { ms: number; base: number }[]>();
+  for (const turns of runs) turns.forEach((turn, i) => {
+    if (turn.name === "full") return;
+    const beside = [turns.slice(0, i).reverse(), turns.slice(i + 1)].flatMap((side) => side.find((t) => t.name === "full") ?? []);
+    if (!beside.length) return;
+    const base = mean(beside.map(of));
+    each.set(turn.name, [...(each.get(turn.name) ?? []), { ms: base - of(turn), base }]);
+  });
+  const costs = [...each].map(([part, found]): Cost => ({ part, ms: mean(found.map((f) => f.ms)), percent: (100 * mean(found.map((f) => f.ms))) / mean(found.map((f) => f.base)) }));
+  const full = all.filter((t) => t.name === "full"), values = full.map(of), most = Math.max(...values);
+  return { by, costs: costs.sort((a, b) => b.ms - a.ms), uneven: values.length > 1 && (100 * (most - Math.min(...values))) / most > unevenPct, holds: whatHolds(all, full, hz) };
+}
+function whatHolds(all: readonly CostTurn[], full: readonly CostTurn[], hz: number | null): Said["holds"] {
+  const due = 1000 / (hz || 60);
+  if (!full.length || mean(full.map(frameMs)) <= due * 1.03) return "nothing";
+  const cpu = full.flatMap((t) => t.cpuMs ?? []), gpu = full.flatMap((t) => t.gpuMs ?? []);
+  if (cpu.length && gpu.length) return mean(gpu) >= mean(cpu) ? "graphics" : "processor";
+  // Late with nothing to draw, it isn't the drawing.
+  const empty = all.filter((t) => t.name === "nothing");
+  return empty.length && mean(empty.map(frameMs)) > due * 1.1 ? "processor" : "graphics";
+}
+const holds: Record<Said["holds"], string> = {
+  graphics: "The graphics chip is what's slow here.", processor: "The processor is what's slow here.", nothing: "Nothing is slow here: it keeps up with the screen.",
+};
+/** What stands in the menu: a line for each part, and one sentence on what holds it back. */
+export function costLines(said: Said) {
+  return {
+    list: said.costs.map((c) => `${parts[c.part]} · ${Math.max(0, c.ms).toFixed(1)} ms · ${Math.max(0, Math.round(c.percent))}%`),
+    ends: [holds[said.holds], ...(said.uneven ? ["This run was uneven, please try it once more."] : []), ...(said.by === "frame" ? ["This browser doesn't tell graphics time, so this is the time from one picture to the next. A screen's own rate can hide small costs."] : [])],
+  };
+}
