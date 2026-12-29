@@ -92,7 +92,9 @@ nowhere:
   (`"rifle"`). The kit draws the item there from its own checked files,
   standing on the middle of its base with its front toward -z; turn `place`
   to lay it on its side. A press on it, or a hand that takes it in a
-  headset, holds it, in the hand that took it. While a visitor has it in
+  headset, holds it, in the hand that took it. Moving the intense way at a
+  desk, the press is a click or F with the middle dot on it, from within
+  2 m; the click that takes the mouse doesn't take it. While a visitor has it in
   hand their place is empty, and it lies there again once they put it away.
   Each visitor picks up their own. Where `items_offered` doesn't list the
   item it returns `null` and says nothing, so keep a stand-in and put it
