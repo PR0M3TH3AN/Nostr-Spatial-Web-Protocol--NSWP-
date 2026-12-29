@@ -441,6 +441,16 @@ export class Forge {
   readonly reflections?:WaterReflections;
   /** Set while Studio is open for somebody who came on foot (studio-return.ts). */
   afterStudio?:()=>void;
+  /** "Reflections in water" as it is set, or as this device can do it. */
+  private showWater(){
+    const {surroundings:water,reflections:shown}=this;
+    if(!water||!shown)return;
+    if(water.showing&&water.plane?.broken)shown.broken=true;
+    water.show(shown.shore);
+    // Only pictures with a reflection in them, and with nothing else on its way, tell how fast this device is for it.
+    if(water.plane?.count&&this.ready&&!this.settling&&!this.busyDrawing&&!document.hidden&&!this.frameBudget.holding)shown.drawn(performance.now());
+    else shown.rest();
+  }
   updateEffects(dt:number){
     this.dark.tick(dt);
     this.afterStudio?.();
@@ -454,13 +464,7 @@ export class Forge {
         (this.playing || this.previewMode.mode==="game") && (!this.bench?.active || rooms.testing))
       this.fx.roomCapture(this.renderer,dt);
     if(this.surroundings&&this.renderer&&this.camera&&this.built){
-      const {plane}=this.surroundings,shown=this.reflections;
-      if(shown){
-        this.surroundings.show(shown.shore);
-        // Only pictures with a reflection in them, and with nothing else on its way, tell how fast this device is for it.
-        if(plane?.count&&this.ready&&!this.settling&&!this.busyDrawing&&!document.hidden&&!this.frameBudget.holding)shown.drawn(performance.now());
-        else shown.rest();
-      }
+      this.showWater();
       this.surroundings.step(this.renderer,this.meshes.values(),
         this.recipe(),this.localEye,dt,!this.ready||this.busyDrawing||this.settling||!!this.fx.stroke||!!this.placing||
         !!this.kit.crossingActive?.()||!!this.bench?.active);
@@ -1900,6 +1904,7 @@ export class Forge {
         this.reflections=new WaterReflections(()=>this.inXR);
         // Before the first picture, so that no program is made for nothing.
         this.surroundings.show(this.reflections.shore);
+        this.surroundings.plane.starts=(r,camera)=>this.clockStarts(r,camera);
       }
     }
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
@@ -5899,6 +5904,22 @@ export class Forge {
     return this.group.visible && this.view.active && this.framedXR === xr;
   }
 
+  /** The clocks of a picture's graphics time. With trees in the water they start before the mirror is drawn; asked again by the main picture, they go on. */
+  private clockStarts(renderer:THREE.WebGLRenderer,camera:THREE.Camera){
+    if(this.frameProbe && renderer.xr.enabled && camera===renderer.xr.getCamera() && !this.kit.editingBlocked?.(true) && !this.kit.crossingActive?.())
+      this.frameProbe.begin(renderer.getContext(),performance.now());
+    // A local test samples the picture's GPU time, four queries a second at most.
+    if(this.sceneFrame ? (renderer.xr.isPresenting ? renderer.xr.enabled && camera===renderer.xr.getCamera() : !renderer.getRenderTarget()) :
+      this.benchmarkFrame && renderer.xr.enabled && camera===renderer.xr.getCamera())
+      this.testClock.gpu.begin(renderer.getContext(),performance.now());
+  }
+  /** What a speed test counts for one picture: the main one, and the one in the water that was drawn for it. */
+  private drawnIn(renderer:THREE.WebGLRenderer){
+    const {calls,triangles}=renderer.info.render,plane=this.surroundings?.plane;
+    this.testClock.saw(!!plane?.count);
+    return {calls:calls+(plane?.calls??0),triangles:triangles+(plane?.triangles??0)};
+  }
+
   /** The renderer and camera, as the frame is drawn (the kit hands them to the scene). */
   watch(blank: boolean): void {
     // Even on a very slow build, never reveal a partially loaded 1:1 landscape.
@@ -5915,12 +5936,12 @@ export class Forge {
       if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
         this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate);
       if(this.sceneFrame && (xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !args[0].getRenderTarget())) {
-        const {calls,triangles}=args[0].info.render, now=performance.now();
+        const {calls,triangles}=this.drawnIn(args[0]), now=performance.now();
         this.testClock.gpu.end();
         this.sceneFrame(this.testClock.started(now),calls,triangles,this.testClock.work(now));
       }
       if(this.benchmarkFrame && args[0].xr.enabled && args[2]===args[0].xr.getCamera()) {
-        const {calls,triangles}=args[0].info.render, now=performance.now();
+        const {calls,triangles}=this.drawnIn(args[0]), now=performance.now();
         this.testClock.gpu.end();
         this.benchmarkFrame(this.testClock.started(now),calls,triangles,this.testClock.work(now));
       }
@@ -5944,12 +5965,7 @@ export class Forge {
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
       this.roomView.end();
-      if(this.frameProbe && renderer.xr.enabled && camera===renderer.xr.getCamera() && !this.kit.editingBlocked?.(true) && !this.kit.crossingActive?.())
-        this.frameProbe.begin(renderer.getContext(),performance.now());
-      // A local test samples the main render's GPU time, four queries a second at most.
-      if(this.sceneFrame ? (renderer.xr.isPresenting ? renderer.xr.enabled && camera===renderer.xr.getCamera() : !renderer.getRenderTarget()) :
-        this.benchmarkFrame && renderer.xr.enabled && camera===renderer.xr.getCamera())
-        this.testClock.gpu.begin(renderer.getContext(),performance.now());
+      this.clockStarts(renderer,camera);
       // Ahead of the choice of what is in view: a shadow's cause can stand behind the viewer.
       if(this.ready && this.group.visible && (renderer.xr.isPresenting ? camera===renderer.xr.getCamera() : !renderer.getRenderTarget()))
         this.blockout.coatings.shade.rooms.sharpen(renderer,this.kit.scene,this.blockout,this.fx,this.localEye,this.group);

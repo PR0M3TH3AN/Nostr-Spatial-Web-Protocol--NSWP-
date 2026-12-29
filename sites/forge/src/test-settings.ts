@@ -24,7 +24,7 @@ function list(kit: Kit, f: Forge, middle = true): Listed[] {
     // A place whose lamps stand in a finished picture would be dark without it.
     ...(rooms && !b?.placeLit ? [{ name: "light that fills rooms", s: of(rooms, "enabled", false) }, { name: "bounced light", s: of(rooms, "bounce", false) }, { name: "live reflections", s: of(rooms, "reflections", false) }] : []),
     ...(handButtons ? [{ name: "button names", s: of(handButtons, "setting", "off") }] : []),
-    // As this kind of device opens: a headset with the sky alone, a computer with trees and shore.
+    // As this device opens: with trees and shore, and a phone that was too slow for them with the sky alone.
     ...(f.reflections ? [{ name: "reflections in water", s: f.reflections.lent() }] : []),
     // It hangs in front of the eyes, and only in VR.
     ...(monitor ? [{ name: "", s: { now: () => monitor.active, set: (to: unknown) => { if (monitor.active !== to && (!to || f.inXR)) monitor.toggle(); }, opens: false } }] : []),

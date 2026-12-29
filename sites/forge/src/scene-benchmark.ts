@@ -216,11 +216,13 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
         const row=run.frame(now,calls,triangles,work,gpu,f.settling || asking || growing);
         if (!measuring && run.measuring) {
           measuring=true;
+          f.testClock.takeMirrored();
           hz=rate();
           log.start("map");
           drawn.start(measuredS);
         }
         if (!row) return;
+        const mirrored=f.testClock.takeMirrored() ?? undefined;
         log.end("map");
         // Views actually rendered on the last frame (the kit's XR camera holds one per view).
         const eyes=xr?xrManager?.getCamera?.()?.cameras?.length||2:1;
@@ -243,7 +245,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
           const { rows, more }=drawn.finish(first?[first.row,{...row,name:"Grass off"}]:[row]);
           const known=knownRate(hz,gaps,identity0.session);
           rows.forEach((r,i)=>{r.refreshes=refreshCounts(gaps[i],known.hz);});
-          const readout:Readout={...identity0,settings:settings.word,water:settings.water,...known,eyes,rows};
+          const readout:Readout={...identity0,settings:settings.word,water:settings.water,mirrored,...known,eyes,rows};
           log.result(readout);
           finish(mode,readout,more);
         }).catch(cancel);

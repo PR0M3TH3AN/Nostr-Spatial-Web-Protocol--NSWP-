@@ -63,6 +63,8 @@ export type Readout = {
   settings?: "set" | "partly";
   /** What stood in the water's reflections (water-reflections.ts): only ever told here, on this device. */
   water?: WaterShows;
+  /** In how many of the measured pictures the water really had trees and shore in it, 0 to 1. Its drawing is then in their time and counts. */
+  mirrored?: number;
   rows: ReadoutRow[];
 };
 
@@ -184,8 +186,10 @@ export function timingLine(t: Pick<ReadoutRow, "fps" | "p95Ms" | "peakMs" | "wor
     .join(" · ");
 }
 
+const mirroredWords = (share?: number) => share === undefined ? "" : !share ? ", none in view" : share > 0.995 ? ", in every picture" : ", in " + Math.min(99, Math.max(1, Math.round(100 * share))) + " % of the pictures";
+
 /** "2 eyes · 72 Hz · level 0 held · build abcd1234 · map 1234abcd · xr" */
-export function identityLine(r: Pick<Readout, "eyes" | "hz" | "hzSource" | "level" | "build" | "map" | "session" | "water">) {
+export function identityLine(r: Pick<Readout, "eyes" | "hz" | "hzSource" | "level" | "build" | "map" | "session" | "water" | "mirrored">) {
   return [
     r.eyes === 1 ? "1 view" : r.eyes + " eyes",
     r.hz === null ? "refresh rate isn't known" : r.hzSource === "measured" ? "about " + r.hz + " Hz, from the frame times" : two(r.hz) + (r.hzSource === "declared" ? " Hz asked for by BitBrowser, not confirmed" : " Hz"),
@@ -193,7 +197,7 @@ export function identityLine(r: Pick<Readout, "eyes" | "hz" | "hzSource" | "leve
     "build " + (r.build ?? "?"),
     "map " + (r.map ?? "?"),
     r.session,
-    ...(r.water ? ["reflections in water: " + waterSaid[r.water].toLowerCase()] : []),
+    ...(r.water ? ["reflections in water: " + waterSaid[r.water].toLowerCase() + (r.water === "shore" ? mirroredWords(r.mirrored) : "")] : []),
   ].join(" · ");
 }
 
@@ -410,6 +414,19 @@ export class TestClock {
   /** Milliseconds of page work the added-load test puts into every frame, inside what counts as the app's own. */
   added = 0;
   private start = NaN;
+  private pictures = 0;
+  private mirrored = 0;
+  /** One picture of a test, and whether the water had trees and shore in it. */
+  saw(mirror: boolean) {
+    this.pictures++;
+    if (mirror) this.mirrored++;
+  }
+  /** The share of those pictures since the last take, or null without any. */
+  takeMirrored() {
+    const share = this.pictures ? this.mirrored / this.pictures : null;
+    this.pictures = this.mirrored = 0;
+    return share;
+  }
   frameStart(now: number) {
     this.start = now;
     if (this.added > 0) for (const until = performance.now() + this.added; performance.now() < until; );
