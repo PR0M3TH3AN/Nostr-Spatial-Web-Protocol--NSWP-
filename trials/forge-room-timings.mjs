@@ -47,6 +47,14 @@ try {
       await aim(at); await page.waitForTimeout(150);
       still = was && Math.hypot(...at.map((v, k) => v - was[k])) < .002 ? still + 1 : 0; was = at;
     }
+    // A row half under the menu's lower edge has a place but takes no ray: scroll on until the ray holds it.
+    const held = () => ev(() => window.__nswpTest.console.sheet?.state.forward?.startsWith("sheet:act:") ?? false);
+    for (let i = 0; i < 6 && words !== "Menu" && !(await held()); i++) {
+      await ev(() => window.__xr.controllers.right.updateAxes("thumbstick", 0, .6)); await page.waitForTimeout(200);
+      await ev(() => window.__xr.controllers.right.updateAxes("thumbstick", 0, 0)); await page.waitForTimeout(500);
+      const at = await spot(words); if (!at) return false;
+      await aim(at); await page.waitForTimeout(400);
+    }
     await pull(); return true;
   };
 

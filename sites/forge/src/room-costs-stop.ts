@@ -8,7 +8,7 @@ import { vrOf } from "./added-load.js";
 import type { CloseStop } from "./close-room-stop.js";
 import type { Forge } from "./forge.js";
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
-import { canSend, heldBack, keep, kept, ranAs, send, type Result } from "./outbox.js";
+import { has, heldBack, keep, kept, ranAs, send, sendAlone, type Result } from "./outbox.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
 import { freshHex, roomCosts, type RunHead } from "./room-costs-body.js";
@@ -19,9 +19,9 @@ import { drawnNow, pictureNow, type Drawn } from "./speed-report.js";
 import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
 
-const KEY = "forge:room-costs", DAY = 86_400_000;
+const KEY = "forge:room-costs", TOLD = "forge:room-costs-told", DAY = 86_400_000;
 /** The last run on this device. `left`: what it had still to measure, so that a stopped one can go on. `turns`: a list for each run that went into it. */
-type Last = { at: number; map: string; build: string | null; choices: string; hz: number | null; left: Part[]; turns: CostTurn[][]; why: string };
+type Last = { at: number; map: string; build: string | null; choices: string; /** Which kind of session, how large a picture and how fast: figures of another don't mix with these. */ session: string; picture: string; hz: number | null; left: Part[]; turns: CostTurn[][]; why: string };
 const known = (p: unknown): p is Part => typeof p === "string" && Object.hasOwn(names, p);
 function readLast(map: string): Last | undefined {
   try {
@@ -74,20 +74,24 @@ export class RoomCosts {
   list: string[] = [];
   private ends: string[] = [];
   private last?: Last;
+  /** The run on its way. It takes the last one's place, here and in this browser, once it has measured something. */
+  private fresh?: Last;
+  private told = false;
   private head?: RunHead;
   private sentTurns = 0;
   /** This run's pieces, the oldest first. */
   private results: Result[] = [];
-  private timer?: ReturnType<typeof setInterval>;
   constructor(private readonly kit: WorldKit, private readonly forge: Forge, private readonly room: CostRoom, private readonly busy: () => boolean = () => false, private readonly page = costPage(kit, forge), private readonly p: () => Pace = () => pace) {
     this.last = readLast(room.map);
     this.read();
   }
   get running() { return !!this.run?.running; }
-  /** What a stopped run left, if the same room of the same build is still there to go on with. */
+  private get hz() { return this.kit.editorXR?.()?.getSession()?.frameRate || null; }
+  /** What a stopped run left, if the same room of the same build is still there to go on with, seen the same way. */
   get left(): readonly Part[] {
     const l = this.last;
-    return l && !this.running && l.left.length && l.turns.some((t) => t.length) && l.build === (runningBuild() ?? null) && l.choices === this.room.choices() && Date.now() - l.at < DAY ? l.left : [];
+    return l && !this.running && l.left.length && l.build === (runningBuild() ?? null) && l.choices === this.room.choices() && Date.now() - l.at < DAY &&
+      l.session === sessionOf(this.forge.inXR) && l.picture === this.page.picture() && l.hz === this.hz ? l.left : [];
   }
   private sequence?: { of: string; at: number; parts: Part[] };
   /** What a whole run would measure. A menu asks often, and what stands in a room comes in bit by bit. */
@@ -104,20 +108,18 @@ export class RoomCosts {
     if (this.running) return this.run!.done;
     if (!forge.ready || forge.transitioning || forge.sceneFrame || forge.benchmarkFrame || !forge.group.visible || this.busy()) { c.say("Wait until the room is open, and stop any other test first."); return; }
     this.sequence = undefined;
-    const sequence = goOn ? [...this.left] : this.all, earlier = goOn ? this.last!.turns : [];
+    const sequence = goOn ? [...this.left] : this.all, earlier = goOn ? this.last?.turns ?? [] : [];
     if (!sequence.length) return;
     const xr = this.kit.editorXR?.(), session = sessionOf(forge.inXR), run = (this.run = new CostRun(this.room, this.page, sequence, () => this.turn(run), this.p()));
     this.results = []; this.sentTurns = 0; this.head = undefined; this.list = []; this.ends = [];
-    this.last = { at: Date.now(), map: this.room.map, build: runningBuild() ?? null, choices: this.room.choices(), hz: xr?.getSession()?.frameRate || null, left: sequence, turns: [...earlier, []], why: "" };
+    const fresh: Last = (this.fresh = { at: Date.now(), map: this.room.map, build: runningBuild() ?? null, choices: this.room.choices(), session, picture: this.page.picture(), hz: this.hz, left: sequence, turns: [...earlier, []], why: "" });
     if (forge.inXR && (session === "xr" || session === "xr-emulated")) {
-      const head: RunHead = (this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, hz: this.last.hz });
+      const head: RunHead = (this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, hz: fresh.hz });
       // How our own browser smooths edges: known long before the first piece goes.
       void pictureNow(xr).then((said: Drawn) => { if (!this.results.length) head.picture = said; });
     }
-    this.write();
-    this.timer = setInterval(() => run.watch(), 500);
-    const done = run.start();
-    void done.then((end) => this.end(run, end));
+    const timer = setInterval(() => run.watch(), 500), done = run.start();
+    void done.then((end) => { clearInterval(timer); return this.end(run, end); });
     c.add();
     c.say("Measuring this room, " + this.takes(sequence) + ". " + HOW);
     return done;
@@ -128,8 +130,9 @@ export class RoomCosts {
     this.kit.controls.add();
     const closed = closedAt(run.order, run.at);
     if (closed !== run.at) return;
-    this.last!.turns[this.last!.turns.length - 1] = [...run.closed];
-    this.last!.left = leftAfter(run.order, closed);
+    const last = (this.last = this.fresh!);
+    last.turns[last.turns.length - 1] = [...run.closed];
+    last.left = leftAfter(run.order, closed);
     this.write();
     const { head } = this;
     if (!head) return;
@@ -140,26 +143,20 @@ export class RoomCosts {
     const result: Result = { own: true, body, load: null, state: sharing.on ? "unconfirmed" : "off" };
     this.results.push(result);
     keep(result);
-    if (result.state === "unconfirmed") void this.deliver([result]);
-  }
-  private async deliver(results: readonly Result[]) {
-    for (const r of results) if (!["sent", "unconfirmed"].includes(await send(r, () => this.kit.controls.add()))) break;
+    if (result.state === "unconfirmed") void send(result, () => this.kit.controls.add());
   }
   private async end(run: CostRun, { why }: CostEnd) {
-    clearInterval(this.timer);
     if (run !== this.run) return;
-    const last = this.last!;
-    last.at = Date.now(); last.why = why;
-    // Nothing between two full rooms was measured: what stood here before is no worse.
-    last.turns = last.turns.filter((t) => t.length);
-    this.write(); this.read();
+    const { last } = this, measured = last === this.fresh;
+    // Nothing between two full rooms was measured: what stood here before stays as it is.
+    if (last && measured) { last.at = Date.now(); last.why = why; this.write(); }
+    this.read();
     const c = this.kit.controls;
     c.add();
-    if (why) c.say(why + (this.left.length ? " You can go on where it stopped." : ""));
+    if (why) c.say(why + (!measured && this.list.length ? " The last list still stands here." : measured && this.left.length ? " You can go on where it stopped." : ""));
     else { c.say("Done. " + (this.list[0] ? "Dearest here: " + (this.list.find((l) => !l.startsWith(names.nothing)) ?? this.list[0]) + ". " : "") + this.ends[0]); c.signal("show:" + SECTION); }
     // A piece that didn't arrive on the way gets one more try.
-    const open = this.results.filter((r) => r.state !== "sent" && canSend(r));
-    if (sharing.on && open.length) { await this.deliver(open); c.add(); }
+    await sendAlone(this.results, () => c.add());
   }
   private write() { try { localStorage.setItem(KEY, JSON.stringify(this.last)); } catch { /* Then it stands on this page only. */ } }
   private read() {
@@ -174,31 +171,44 @@ export class RoomCosts {
     if (!this.forge.inXR) return "On a screen the results only stand here. In a headset they go to BitPulse while it runs.";
     return "While it runs, the results go to BitPulse in pieces: the speed figures, your browser, your headset, how wide it draws the picture, and the day. No name, no account.";
   }
+  /** In a headset the figures go, and nobody here has seen that yet: it stands beside every start but the bar's. */
+  private get untold() {
+    if (this.told || !this.forge.inXR || !sharing.on || heldBack()) return false;
+    try { return localStorage.getItem(TOLD) !== "1"; } catch { return true; }
+  }
+  /** A press on a start. `bar`: it may have been the bar's, where nothing stands beside it. */
+  private press(bar: boolean, goOn = false) {
+    const { untold } = this;
+    if (untold) { this.told = true; try { localStorage.setItem(TOLD, "1"); } catch { /* On this page only, then. */ } }
+    if (!untold || !bar) return void this.start(goOn);
+    this.kit.controls.signal("show:" + SECTION);
+    this.kit.controls.say("Read first what is sent and where. Then press Start.");
+  }
   /** What became of the pieces. */
   private sent() {
-    const all = this.results, there = all.filter((r) => r.state === "sent").length;
+    const all = this.results, there = all.filter(has).length;
     if (!all.length) return "";
     if (there === all.length) return "BitPulse has all of it so far · " + (all[0]!.body as { run: string }).run.slice(0, 10);
     return `BitPulse has ${there} of ${all.length} pieces.` + (kept().some((r) => r.body.v === 16) ? " The rest is kept here." : "");
   }
   private when() {
     const l = this.last!, runs = l.turns.length;
-    return "Measured at " + clock(l.at) + (l.left.length ? " · not finished: " + l.why.replace(/\.$/, "").toLowerCase() : "") + (runs > 1 ? " · in " + runs + " goes" : "");
+    return "Measured at " + clock(l.at) + (l.left.length ? " · not finished: " + l.why.replace(/\.$/, "").toLowerCase() : "") + (l.left.length && l.session?.startsWith("xr") && !this.forge.inXR ? " · go on in VR" : "") + (runs > 1 ? " · in " + runs + " goes" : "");
   }
   progress() { return `${this.run!.at + 1} of ${this.run!.order.length}`; }
   /** `arrived`: they came by the address that is for this, so the button is at hand at once. */
   rows(arrived = false): UiAction[] {
-    const going = () => this.running, busy = () => going() || this.busy(), begin = () => { if (going()) this.stop(); else void this.start(); };
+    const going = () => this.running, busy = () => going() || this.busy(), press = (bar: boolean) => () => { if (going()) this.stop(); else this.press(bar); }, begin = press(false);
     const line = (id: string, label: () => string, hidden: () => boolean): UiAction => ({ id: "fg-costs-" + id, section: SECTION, kind: "line", label, hidden, act() {} });
     const none = () => going() || !this.list.length, start = () => (going() ? "Stop measuring · " + this.progress() : "What this room costs · " + this.takes());
-    const goOn = (id: string, section: string): UiAction => ({ id: "fg-costs-" + id, section, label: () => "Go on where it stopped · " + this.takes(this.left), hidden: () => busy() || !this.left.length, act: () => void this.start(true) });
+    const goOn = (id: string, section: string): UiAction => ({ id: "fg-costs-" + id, section, label: () => "Go on where it stopped · " + this.takes(this.left), hidden: () => busy() || !this.left.length, act: () => this.press(false, true) });
     return [
       { id: "fg-costs-how", section: "travel", kind: "line", label: HOW, hidden: busy, act() {} },
       { id: "fg-costs-goes", section: "travel", kind: "line", label: () => this.goes(), hidden: busy, act() {} },
       { id: "fg-costs", section: "travel", label: start, hidden: () => this.busy() && !going(), act: begin },
       goOn("go-on", "travel"),
       { id: "fg-costs-see", section: "travel", label: "See what this room costs", careful: false, hidden: none, act: () => this.kit.controls.signal("show:" + SECTION) },
-      ...(arrived ? [{ id: "fg-costs-now", section: SECTION, hotbar: true, lead: true, icon: "vr", short: () => (going() ? "Stop" : "Start"), label: start, hidden: () => this.busy() && !going(), act: begin } satisfies UiAction] : []),
+      ...(arrived ? [{ id: "fg-costs-now", section: SECTION, hotbar: true, lead: true, icon: "vr", short: () => (going() ? "Stop" : "Start"), label: start, hidden: () => this.busy() && !going(), act: press(true) } satisfies UiAction] : []),
       ...(arrived ? [] : [{ id: "fg-costs-again", section: SECTION, label: () => (going() || !this.list.length ? start() : "Measure again · " + this.takes()), hidden: () => this.busy() && !going(), act: begin } satisfies UiAction]),
       line("how-here", () => HOW, busy),
       line("goes-here", () => this.goes(), busy),

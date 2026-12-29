@@ -94,6 +94,12 @@ try {
   // One whole run.
   const start = Date.now();
   await run("fg-costs-now");
+  if (vr) {
+    // The first press from the bar shows what goes where. The next one starts.
+    assert.equal((await costs()).running, false, "Nothing starts before it was shown what is sent");
+    await page.waitForTimeout(1200); await shot("1-told");
+    await run("fg-costs-now");
+  }
   assert.ok((await rows()).some((l) => l.startsWith("Stop measuring")));
   await until((c) => c.phase === "count" && c.name === "furniture", "furniture away"); await shot("2-furniture-away");
   await until((c) => c.phase === "count" && c.name === "nothing", "nothing drawn"); const nothing = await shot("3-nothing");
@@ -147,6 +153,11 @@ try {
   await ev(() => window.__forge.theForge().group.userData.costs.room.away("full"));
   assert.equal(await room(), was, "The room as it was after nothing");
   await open(); await ready();
+  if (vr) {
+    const flat = await rows();
+    assert.ok(!flat.some((l) => l.startsWith("Go on where it stopped")) && flat.some((l) => l.endsWith(" · go on in VR")), "Outside VR it says where it can go on: " + JSON.stringify(flat));
+    await wear(); await page.waitForTimeout(1500);
+  }
   assert.ok((await rows()).some((l) => l.startsWith("Go on where it stopped")), "It can go on in another page");
   assert.deepEqual(errors, []);
   console.log("GREEN", mode, Math.round((Date.now() - from) / 1000), "s");

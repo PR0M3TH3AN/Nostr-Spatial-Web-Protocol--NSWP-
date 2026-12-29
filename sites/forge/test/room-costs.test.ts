@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Color, type Object3D } from "three";
 import { closeCheaper } from "../src/close-room-stop.js";
 import { eveningCheaper } from "../src/room-atmosphere.js";
-import { keep, kept, ranAs, type Result } from "../src/outbox.js";
+import { keep, kept, ranAs, sendKept, type Result } from "../src/outbox.js";
 import { CostRun, type CostPage } from "../src/room-costs.js";
 import { freshHex, roomCosts, type RunHead } from "../src/room-costs-body.js";
 import { closedAt, costLines, leftAfter, thereAndBack, turnsOf, whatItCosts, type Away, type CostTurn, type Part } from "../src/room-costs-plan.js";
@@ -162,14 +162,33 @@ it("begins a turn again when a shader was made while it counted, and names the p
   expect(turns.every((t) => t.frames === 50)).toBe(true);
 });
 
+it("does a turn again in which no picture came for a long time, and ends the second time", async () => {
+  const s = stage(), run = new CostRun(s.room, s.page, thereAndBack(every), () => {}), end = run.start();
+  /** Pictures up to a turn that counts, and then none for a while. */
+  const stall = async (r: CostRun) => { await s.until(() => r.at === 7 && (r as never as { phase: string }).phase === "count"); s.skip(5100); };
+  await stall(run);
+  await s.until(() => run.at === 8);
+  expect(run.turns.every((t) => t.longestMs === 100)).toBe(true);
+  run.stop();
+  expect((await end).why).toBe("Stopped.");
+  const two = new CostRun(s.room, s.page, thereAndBack(every), () => {}), over = two.start();
+  await stall(two);
+  await s.until(() => (two as never as { phase: string }).phase === "away");
+  await stall(two);
+  await s.until(() => !two.running);
+  expect((await over).why).toBe("It was interrupted twice in the same place.");
+  expect(two.closed).toHaveLength(6);
+});
+
 /** The stop's rows, on the stage above. */
-function stop(s = stage(), xr = true) {
-  const say = vi.fn(), signal = vi.fn(), session = { frameRate: 72, visibilityState: "visible", renderState: { layers: [{}] }, addEventListener() {}, removeEventListener() {} };
+function stop(s = stage(), xr = true, hz = 72, arrived = false) {
+  const say = vi.fn(), signal = vi.fn(), session = { frameRate: hz, visibilityState: "visible", renderState: { layers: [{}] }, addEventListener() {}, removeEventListener() {} };
   s.state.xr = xr;
   const kit = { controls: { say, signal, add: vi.fn() }, editorXR: () => ({ getSession: () => (xr ? session : null), getCamera: () => ({ cameras: [{ viewport: { z: 1680, w: 1760 } }] }) }) };
-  const costs = new RoomCosts(kit as never, { ready: true, inXR: xr, group: { visible: true } } as never, s.room, () => false, s.page), rows = costs.rows();
+  const costs = new RoomCosts(kit as never, { ready: true, inXR: xr, group: { visible: true } } as never, s.room, () => false, s.page), rows = costs.rows(arrived);
   const shown = () => rows.filter((r) => !r.hidden?.()).map((r) => (typeof r.label === "string" ? r.label : r.label()));
-  return { s, costs, say, signal, shown };
+  const press = (id: string) => rows.find((r) => r.id === id && !r.hidden?.())!.act();
+  return { s, costs, say, signal, shown, press };
 }
 
 it("sends eight pieces without a gap while it runs, and shows the list at the end", async () => {
@@ -265,6 +284,109 @@ it("keeps a whole run beside the five results of other tests, and tries once mor
   await good.s.until(() => !good.costs.running);
   await then; await soon(); await soon();
   expect(good.shown()).toContainEqual(expect.stringMatching(/^BitPulse has all of it so far/));
+});
+
+/** A run of 41 turns that is stopped when this many are closed. */
+async function stopped(at: number, w = stop()) {
+  const end = w.costs.start()!;
+  await w.s.until(() => w.costs.run!.at === at);
+  w.costs.stop();
+  await end; await soon();
+  return w;
+}
+
+it.each(["a visit that isn't counted", "a browser that asks not to be tracked"])("never sends the pieces from %s by itself, at the run's end or later", async (visit) => {
+  if (visit.startsWith("a visit")) stored.set("nswp:unseen", "1"); else page(ours, { doNotTrack: "1" });
+  const w = stop(), end = w.costs.start()!;
+  await w.s.until(() => w.costs.run!.at === 39);
+  // Back to a plain visit before the run is over: what was measured until then stays.
+  stored.delete("nswp:unseen"); page();
+  await w.s.until(() => !w.costs.running);
+  await end; await soon();
+  const last = sent().map((b) => b.first);
+  expect(last).toEqual([36]);
+  await sendKept(() => {});
+  expect(sent()).toHaveLength(1);
+  expect(kept()).toHaveLength(7);
+});
+
+it("asks again before each piece it tries once more, and leaves out what BitPulse refused", async () => {
+  answer = "none";
+  const w = stop(), end = w.costs.start()!;
+  await w.s.until(() => w.costs.run!.at === 39); await soon();
+  post.mockClear();
+  // The run's last piece and the first of the others go; sharing is switched off before that one is answered.
+  let free!: () => void;
+  post.mockImplementation(async () => { await new Promise<void>((done) => { free = done; }); return { status: 204 }; });
+  await w.s.until(() => !w.costs.running); await end; await soon();
+  expect(post).toHaveBeenCalledTimes(2);
+  sharing.on = false; free(); await soon(); await soon();
+  expect(post).toHaveBeenCalledTimes(2);
+  stored.clear(); sharing.on = true; answer = 400;
+  post.mockReset(); post.mockImplementation(async () => ({ status: 400 }));
+  await stopped(12);
+  expect([sent().length, new Set(sent().map((b) => b.nonce)).size]).toEqual([2, 2]);
+  post.mockImplementation(async () => { if (answer === "none") throw Error("offline"); return { status: answer as number }; });
+});
+
+it("keeps the last list and what was left until a new run has measured something", async () => {
+  const w = await stopped(8);
+  const { list, left } = stop().costs;
+  expect([list.length, left.length]).toEqual([4, 28]);
+  // Stopped while it warms up, in the first turns, or twice in one breath.
+  for (const at of [0, 3]) await stopped(at, w);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const one = w.costs.start()!; w.costs.stop(); const two = w.costs.start()!;
+  await one; expect(vi.getTimerCount()).toBe(1); w.costs.stop(); await two; expect(vi.getTimerCount()).toBe(0);
+  vi.useRealTimers();
+  for (const { costs } of [w, stop()]) expect([costs.list, costs.left]).toEqual([list, left]);
+  expect(w.say.mock.lastCall![0]).toBe("Stopped. The last list still stands here.");
+  // The page goes away in the first turns.
+  const gone = stop(); void gone.costs.start(); await gone.s.until(() => gone.costs.run!.at === 3);
+  expect(stop().costs.list).toEqual(list);
+  await stopped(6, w);
+  expect([w.costs.list.length, w.costs.left.length]).toEqual([4, 28]);
+});
+
+it("goes on only in the same kind of session, with the same picture and refresh rate", async () => {
+  const w = await stopped(6);
+  expect(w.costs.left).toHaveLength(28);
+  expect(stop(stage(), true, 90).costs.left).toEqual([]);
+  const smaller = stage(); smaller.state.picture = "1400";
+  expect(stop(smaller).costs.left).toEqual([]);
+  const flat = stop(stage(), false);
+  expect(flat.costs.left).toEqual([]);
+  // The list still stands, and says how to go on.
+  expect(flat.costs.list).toHaveLength(4);
+  expect(flat.shown()).toContainEqual(expect.stringMatching(/^Measured at .+ · not finished: stopped · go on in VR$/));
+  vi.stubGlobal("__xr", {});
+  expect(stop().costs.left).toEqual([]);
+});
+
+it("shows what goes where before the first start from the bar in a headset, and only then", async () => {
+  const w = stop(stage(), true, 72, true);
+  w.press("fg-costs-now");
+  expect([w.costs.running, w.signal.mock.lastCall, w.say.mock.lastCall]).toEqual([false, ["show:room-costs"], ["Read first what is sent and where. Then press Start."]]);
+  expect(w.shown()).toEqual(expect.arrayContaining([expect.stringMatching(/^While it runs, the results go to BitPulse in pieces/), "Share test results"]));
+  w.press("fg-costs-now");
+  expect(w.costs.running).toBe(true);
+  // Pressed again it stops, and from now on one press begins, on a later visit too.
+  w.press("fg-costs-now");
+  const later = stop(stage(), true, 72, true);
+  later.press("fg-costs-now");
+  expect(later.costs.running).toBe(true); later.costs.stop();
+  // Whoever started it from the menu had it beside the button.
+  stored.clear();
+  const menu = stop(stage(), true, 72, true);
+  menu.press("fg-costs"); menu.costs.stop(); menu.press("fg-costs-now");
+  expect(menu.costs.running).toBe(true); menu.costs.stop();
+  // Nothing goes, so there is nothing to read first.
+  stored.clear(); sharing.on = false;
+  const off = stop(stage(), true, 72, true);
+  off.press("fg-costs-now"); expect(off.costs.running).toBe(true); off.costs.stop();
+  sharing.on = true; stored.clear();
+  const desk = stop(stage(), false, 72, true);
+  desk.press("fg-costs-now"); expect(desk.costs.running).toBe(true); desk.costs.stop();
 });
 
 it("puts the real guard room back exactly after every part, and hides nothing that belongs to another", async () => {

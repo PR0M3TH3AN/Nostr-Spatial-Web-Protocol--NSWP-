@@ -3164,7 +3164,9 @@ that release isn't there yet.
 **What slows the room (about five minutes, the one that matters most, once the release has it):** press nothing else first. Stand about two steps back, with the
 broken wall, the desk and the window in view, scroll down in **Travel** and press **What this room costs · about 5 minutes**. Stand still. Parts of the room go away
 and come back, and twice in the middle the whole room goes dark for a few seconds: that belongs to it. At the end the menu opens on a list, dearest first. It sends itself while it runs.
-If the headset crashes, open the room again and press **Go on where it stopped**. `/?tour=guard&costs=1` opens the room with a **Start** button on the bar.
+If the headset crashes, open the room again and press **Go on where it stopped**. `/?tour=guard&costs=1` opens the room with a **Start** button on the bar. The first press on it shows what is
+sent and where; press **What this room costs** there, or **Start** once more, to begin. After that one press is enough. **Go on where it stopped** is there once you are in VR again,
+at the same refresh rate.
 
 **Both effects, if there is time for one more run:** press nothing else first. Stand about two steps back, with the broken wall, the desk and the
 window in view, scroll down and press **Time each effect · about 2 minutes**. Keep still until it says **Done**. The line **All, cheaper** is the evening the room opens with,

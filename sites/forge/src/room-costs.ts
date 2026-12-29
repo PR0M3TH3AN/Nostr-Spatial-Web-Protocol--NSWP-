@@ -19,7 +19,7 @@ export interface CostPage {
 export type Pace = { settleMs: number; countMs: number; warmMs: number };
 export const pace: Readonly<Pace> = { settleMs: 1000, countMs: 5000, warmMs: 350 };
 /** A turn that a picture still on its way spoils is begun again this often. */
-const tries = 4, patienceMs = 90_000, awayMs = 300_000;
+const tries = 4, patienceMs = 90_000, awayMs = 300_000, longestMs = 5000;
 /** How long all of it takes, ms: BitBrowser needs about 0.4 seconds to say how a turn went. */
 export const lasts = (planned: number, kinds: number, p: Pace = pace) => planned * (p.settleMs + p.countMs + 400) + kinds * p.warmMs;
 
@@ -155,6 +155,8 @@ export class CostRun {
   }
   private counting(now: number, draws: number, triangles: number, work: number) {
     const c = this.count!, gap = now - c.last;
+    // As good as gone for a while: BitPulse takes no such turn either.
+    if (gap > longestMs) return this.spoil(now);
     c.last = now; c.frames++; c.longest = Math.max(c.longest, gap); c.draws += draws; c.triangles += triangles;
     if (Number.isFinite(work)) { c.work += work; c.worked++; }
     if (!this.room.ready() || this.page.programs() !== c.programs) return this.again();

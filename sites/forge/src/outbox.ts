@@ -171,7 +171,7 @@ export async function send(r: Result, changed: () => void) {
   return state;
 }
 /** Whether BitPulse has said that it has it. */
-const has = (r: Result) => r.state === "sent" || arrived.has(r.body.nonce);
+export const has = (r: Result) => r.state === "sent" || arrived.has(r.body.nonce);
 /** What came of a result, as the person reads it. */
 export function status(r: Result) {
   if (has(r)) return "Done and sent. BitPulse has it · " + r.body.nonce.slice(0, 10);
@@ -203,6 +203,8 @@ async function sendAll(results: Result[], changed: () => void, may: (r: Result) 
 }
 /** Whether it may go without a press, now. One that somebody kept with sharing off waits for theirs, and one BitPulse refused isn't sent again. */
 const goesAlone = (r: Result) => sharing.on && !!r.goes && !r.again && ["unconfirmed", "sending"].includes(r.state) && canSend(r);
+/** One more try, without a press, for those of these that may still go by themselves. */
+export const sendAlone = async (results: Result[], changed: () => void) => void (await sendAll(results.filter(goesAlone), changed, goesAlone));
 /**
  * On arriving at the Forge: what couldn't go from the page it was measured on goes by itself, once.
  * One not reached because BitPulse didn't answer has its try the next time.
