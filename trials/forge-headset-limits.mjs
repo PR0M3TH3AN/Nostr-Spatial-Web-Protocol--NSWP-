@@ -64,7 +64,10 @@ async function open(place) {
   // The empty room is a page of its own, without the kit, and draws nothing until a headset is on.
   const plain = place === EMPTY, ctx = await context(headset || plain);
   try {
-    const page = await ctx.newPage(), name = place.replace(/\W+/g, "-") || "front";
+    const page = await ctx.newPage(), thrown = [];
+    page.on("pageerror", e => thrown.push(String(e.stack ?? e).slice(0, 400)));
+    faults.set(page, thrown);
+    const name = place.replace(/\W+/g, "-") || "front";
     await page.goto(origin + "/" + place, { waitUntil: "load" });
     if (plain) {
       await page.getByRole("button", { name: "Enter VR" }).click();
@@ -112,6 +115,8 @@ async function open(place) {
     await judge(page, place + ", everything on, and brick", name + "-and-brick", true);
   } catch (e) { failed++; console.log("FAIL " + place, String(e.message).split("\n")[0]); } finally { await ctx.close(); }
 }
+/** What each page threw. */
+const faults = new Map();
 /** A flashlight in a hand, and two in other people's (flashlight.ts), all on, once their programs are made. */
 async function shine(page) {
   const there = await page.evaluate(() => {
@@ -128,7 +133,15 @@ async function shine(page) {
   });
   if (!there) return;
   await page.waitForFunction(() => { let n = 0; window.__forge.it().kit.scene.traverseVisible((o) => { if (o.name === "forge-flashlight") n++; }); return n === 3; }, undefined, { timeout: 60000 }).catch(async () => {
-    throw Error("The flashlights never shone. " + await page.evaluate(() => { const f = window.__forge.it(), t = f.torch; return JSON.stringify({ own: t.programs.has("own"), all: t.programs.has("all"), parts: t.steps.length, ready: f.ready, playing: f.playing, preview: f.previewMode.mode, over: f.view.active }); }));
+    const now = await page.evaluate(async () => {
+      const f = window.__forge.it(), t = f.torch, step = t.programs.step;
+      let pictures = 0, steps = 0, off = 0; const rest = t.programs.rest, before = f.kit.scene.onBeforeRender;
+      f.kit.scene.onBeforeRender = function (...a) { pictures++; return before.apply(this, a); };
+      t.programs.step = (...a) => { steps++; return step(...a); }; t.programs.rest = () => { off++; return rest(); };
+      await new Promise(done => setTimeout(done, 2000));
+      return { own: t.programs.has("own"), all: t.programs.has("all"), shines: t.shines, sun: !!(t.kept ? t.kept.cast : t.sun.castShadow), in2s: { pictures, steps, off } };
+    });
+    throw Error("The flashlights never shone. " + JSON.stringify(now) + " " + [...new Set(faults.get(page))].slice(0, 3).join(" | ").replace(/\s+/g, " "));
   });
   await settled(page);
 }

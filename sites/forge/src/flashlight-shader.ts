@@ -94,9 +94,9 @@ vec3 fgTorchAir(vec3 o,vec3 way,vec3 color,float reach,bool shaded,float thick,v
   return color*sum*(part/off*thick);
 }
 float fgTorchGrain(){return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));}
-// Laid on in the numbers of the screen: the brighter what is behind, the less is added.
+// Laid on in the numbers of the screen: the brighter what is behind, the less is added. Never all of it, or thick fog would be a white hole.
 vec3 fgTorchOver(vec3 shown,vec3 air,float grain){
-  return shown+max(vec3(0.),1.-shown)*max(vec3(0.),1.-exp(-air)+(grain-.5)/255.);
+  return shown+max(vec3(0.),1.-shown)*max(vec3(0.),.7-.7*exp(-air/.7)+(grain-.5)/255.);
 }
 `;
 

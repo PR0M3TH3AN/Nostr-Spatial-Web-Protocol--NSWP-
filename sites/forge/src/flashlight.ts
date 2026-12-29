@@ -183,7 +183,7 @@ interface Around { weather: { fog: number }; water: { submerged: boolean }; obst
 /** Of clear air a beam is next to nothing. A computer shows that bit, a headset saves the work. */
 const clear = onComputer() ? .0015 : 0;
 /** How much of the light the air throws back, by the weather. */
-export const torchAir = (b: Pick<Around, "weather" | "water">) => b.water.submerged ? .2 : Math.min(.4, clear + b.weather.fog * 3);
+export const torchAir = (b: Pick<Around, "weather" | "water">) => b.water.submerged ? .012 : Math.min(.024, clear + b.weather.fog * .18);
 
 /** How far another's light goes: it has no shadows, so it may not shine through the wall it points at. Looked up five times a second. */
 export function wallAhead(b: Pick<Around, "obstructed">, model: T.Object3D) {

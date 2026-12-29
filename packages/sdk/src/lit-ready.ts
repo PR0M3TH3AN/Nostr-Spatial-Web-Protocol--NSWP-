@@ -21,6 +21,17 @@ export const isLit = (m: THREE.Material): boolean => {
 };
 const materialsOf = (m: THREE.Mesh): THREE.Material[] => (Array.isArray(m.material) ? m.material : [m.material]).filter(Boolean);
 
+/** Things with the same of this share a program for their depths: all that three looks at when it picks one. */
+const depthOf = (m: Drawn, material: THREE.Material): string => {
+  const { alphaMap, map, displacementMap } = material as THREE.MeshStandardMaterial, { morphAttributes: morph, attributes } = m.geometry;
+  const cut = material.alphaTest > 0 || material.alphaToCoverage;
+  return [
+    !!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, !!(m as THREE.Mesh & { isBatchedMesh?: boolean }).isBatchedMesh, m.customDepthMaterial?.uuid,
+    material.shadowSide ?? material.side, cut, !!alphaMap && alphaMap.channel, !!map && [map.channel, map.colorSpace], !!displacementMap,
+    Object.keys(morph).map((k) => k + morph[k as "position"]?.length), attributes.color?.itemSize, !!attributes.tangent,
+  ].join();
+};
+
 export interface LitReady<Kind extends string> {
   /** Whether the light of this kind can shine without anything being made for it. */
   has(kind: Kind): boolean;
@@ -130,12 +141,12 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       const m = o as Drawn;
       if (!m.isMesh) return;
       for (const material of materialsOf(m)) {
+        if (first && (m.castShadow || isLit(material))) depths.set(depthOf(m, material), m);
         if (!isLit(material)) continue;
         const way = [!!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, m.receiveShadow, Object.keys(m.geometry.attributes)].join();
         // Not what has had no picture yet: that is made as it is first drawn, as ever, and found here after it.
         const program = programOf(renderer, material);
         if (program && !made.has(program)) list.set(material.uuid + way, m);
-        if (first) depths.set([!!m.isInstancedMesh, !!m.isSkinnedMesh, m.customDepthMaterial?.uuid, material.side, material.alphaTest > 0, !!(material as THREE.MeshLambertMaterial).alphaMap].join(), m);
       }
     });
     if (first) {
