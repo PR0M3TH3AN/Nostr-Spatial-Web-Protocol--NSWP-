@@ -1,13 +1,14 @@
 # The guard room in the evening: a test
 
-> 28 December 2026: on this branch the evening stands on [light finished ahead of time](forge-place-light.md), so there is no bake and no wait. The effects are the same.
+> 28 December 2026: on this branch the evening stands on [light finished ahead of time](forge-place-light.md), so there is no bake and no wait. The effects are the same. The room fetches one of its two lights as it opens, and the other when somebody first changes the switch.
 
 28 December 2026. Branch `claude/forge-atmosphere-demo-4kf7bd`, joined with `claude/project-thread-cfyxal` at `5b1251ca0`. Nothing here is
 merged or released. The question: which of these effects can a room on a Quest afford?
 
 ## What there is
 
-In the tour's guard room only (`?tour=guard`), under **Menu → BitPortal → Travel → Evening atmosphere**. Off when one arrives. Everything is in modules of its own;
+In the tour's guard room only (`?tour=guard`), under **Menu → BitPortal → Travel → Evening atmosphere**. On when one arrives, in the cheaper kind in a headset's
+browser. `?tour=guard&extras=off` opens the room without. Everything is in modules of its own;
 no wall shader was changed. Switching it on also switches on the [new lamp shadows](forge-room-shadow-test.md): half a minute to a minute of baking in the
 background the first time, with the simpler light until then.
 

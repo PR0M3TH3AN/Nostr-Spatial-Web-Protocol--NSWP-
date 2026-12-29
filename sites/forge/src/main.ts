@@ -347,7 +347,7 @@ void startWorld({
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
         stage = "terrain";
-        if (!(await forge.build(!stop && !source && o.from !== "recovery" && o.from !== "new",highlands))) {
+        if (!(await forge.build(!stop && !source && o.from !== "recovery" && o.from !== "new",highlands,() => scene?.dress?.(kit, forge!)))) {
           if (forge.terrainUnavailable) stage = "terrain worker";
           throw Error("Initial terrain unavailable");
         }

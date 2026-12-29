@@ -3042,7 +3042,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // The strokes go from their own place only once this device has them in the copy.
       if(stream.editing&&library().has(active)){
         const key=stream.draftKey(prefix);
-        await device.write(key,[[key+"last","[]"]]).catch(()=>say("Copy saved. What you built is still in the shared world here, too."));
+        // What another tab built there since stays: this copy hasn't got it.
+        const ours=JSON.stringify(stream.overlay);
+        await device.write(key,[[key+"last",now=>now===null||now===ours?"[]":now]]).catch(()=>say("Copy saved. What you built is still in the shared world here, too."));
         await findBuilt();
         c.add();
       }
