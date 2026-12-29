@@ -502,7 +502,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     selected = undefined;
     removing = bin = loose = choosing = droppingGuests = false;
     leftOut.clear();
-    dropping = undefined;
+    dropping = droppingLeft = undefined;
     history = "";
     page = 0;
     clearParts();
@@ -1469,6 +1469,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let comingBack: "opening" | "failed" | undefined;
   /** What this owner left and never got back, from any trip (room-and-back.ts). */
   let envelopes: Envelope[] = [];
+  /** The one they are asked about, before it is removed for good, and since when. */
+  let droppingLeft: Envelope | undefined, askedAt = 0;
+  /** Tried on this page, and not open. */
+  const stayedShut = new Set<string>();
   const lookLeft = () => { envelopes = allLeft(localPrefix(who)); c.add(); };
   /** `all`: the account's list has come, or won't. */
   function goBack(all = !who) {
@@ -1502,8 +1506,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const back = await ("root" in left ? openDrawing(left, still) : openLevel(left, still, mine)).catch(() => false);
     if (back && mine()) await dropLeft(left.key);
     comingBack = back && mine() ? undefined : "failed";
-    if (!comingBack) tourLeft = undefined;
+    if (comingBack) stayedShut.add(left.key);
+    else tourLeft = undefined;
     lookLeft();
+    return !comingBack;
   }
   async function openDrawing(left: Envelope & { root: string; drawn: string }, still: () => boolean) {
     // The saved world, if that is what was on screen: with the edits beside it, and no other tab's.
@@ -3661,7 +3667,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     ...["fg-alone-in", "fg-alone-keep", "fg-alone-leave"].map((id): UiAction => ({ id, section: "my-worlds", label: () => (shutIn && aloneSays(shutIn).presses.find(([i]) => i === id)?.[1]) || "",
       hidden: () => !shutIn || !aloneSays(shutIn).presses.some(([i]) => i === id), act: () => { if (shutIn) aloneSays(shutIn).presses.find(([i]) => i === id)?.[2](); } })));
   const none = () => !selected || removing || !!taking,
-    main = () => makingRoom || !!taking || !!selected || !!history || bin || loose || choosing || !!confirm || !!reviewAfterLogin;
+    main = () => makingRoom || !!taking || !!selected || !!history || bin || loose || choosing || !!droppingLeft || !!confirm || !!reviewAfterLogin;
   const maker=newWorld({
     refresh:()=>c.add(), blocked:()=>busy||browse.active()||main()||!!shutIn, xr:()=>f.inXR,
     name:()=>nameNow()??"the current world",
@@ -3679,13 +3685,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** Nothing opens this one: its file isn't on this device any more, and the account never had it. */
   const closed = () => none() || (lost.has(selected!.root) && !selected!.event);
   /** A question that takes something away stands there: the question first, then its yes, then "Keep it". */
-  const takesAway = () => removing || !!dropping || !!taking || droppingGuests;
+  const takesAway = () => removing || !!dropping || !!taking || droppingGuests || !!droppingLeft;
   const back = () => {
     reviewAfterLogin = undefined;
     if (taking) return keepIt();
     if (removing) removing = false;
     else if (dropping) dropping = undefined;
     else if (droppingGuests) droppingGuests = false;
+    else if (droppingLeft) droppingLeft = undefined;
     else if (makingRoom) makingRoom = false;
     else if (selected) selected = undefined;
     else reset();
@@ -3875,7 +3882,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-login",
     icon: "key",
     label: () => "Sign in at " + (signer.host || "BitLogin"),
-    hidden: () => signed() || signer.device,
+    hidden: () => signed() || signer.device || !!droppingLeft,
     act() {
       if (account(signer) || signer.device) return;
       if (signer.guest) {
@@ -4107,7 +4114,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         : shown.length
         ? (history ? "Versions" : "Worlds") + " · " + (page + 1) + " / " + Math.ceil(shown.length / pageSize)
         : "Save a landscape to see it here.",
-    hidden: () => makingRoom || !!taking || !!selected || !!confirm || droppingGuests || !shown.length && !bin && !loose && !choosing && nothingHere(),
+    hidden: () => makingRoom || !!taking || !!selected || !!confirm || droppingGuests || !!droppingLeft || !shown.length && !bin && !loose && !choosing && nothingHere(),
     act() {},
   });
   add({ id: "fg-silent", kind: "line", label: ACCOUNT_SILENT, hidden: () => !who || !answer.silent || !!answer.events || main(), act() {} });
@@ -4158,7 +4165,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-prev",
     icon: "previous",
     label: "Previous",
-    hidden: () => makingRoom || !!selected || !!confirm || droppingGuests || page === 0,
+    hidden: () => makingRoom || !!selected || !!confirm || droppingGuests || !!droppingLeft || page === 0,
     act() {
       page--;
     },
@@ -4167,7 +4174,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-next",
     icon: "next",
     label: "Next",
-    hidden: () => makingRoom || !!selected || !!confirm || droppingGuests || (page + 1) * pageSize >= count(),
+    hidden: () => makingRoom || !!selected || !!confirm || droppingGuests || !!droppingLeft || (page + 1) * pageSize >= count(),
     act() {
       page++;
     },
@@ -4409,12 +4416,34 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-bin", icon: "rewind", label: () => "Deleted worlds · " + binned().length, hidden: () => main() || !binned().length,
     act() { bin = true; page = 0; void startDays().catch(() => { /* They begin the next time. */ }); } });
   // One for each trip that never came back. This tab's own opens by itself first.
+  const stillLeft = () => (comingBack === "opening" ? [] : envelopes.filter((e) => e.prefix === localPrefix(who) && (comingBack || e.key !== tourLeft?.key))), fullOfLeft = () => stillLeft().length >= mostLeft;
+  const leftName = (e?: Envelope) => e?.name ?? "Unsaved drawing", leftAt = (e?: Envelope) => when(e?.at ?? 0);
+  /** Tried, and not open: then nothing is promised of it. */
+  const wontOpen = (e?: Envelope) => !!e && (e.key === tourLeft?.key || stayedShut.has(e.key));
+  add({ id: "fg-again-line", kind: "line", icon: "repeat", hidden: () => main() || !fullOfLeft(), label: "These drawings are still waiting", act() {} });
   for (let i = 0; i < mostLeft; i++) {
-    const it = () => (comingBack === "opening" ? undefined : envelopes.filter((e) => e.prefix === localPrefix(who) && (comingBack || e.key !== tourLeft?.key))[i]);
-    add({ id: "fg-again" + (i ? "-" + i : ""), icon: "repeat", tone: "primary", label: () => "Open what you left again" + (it()?.name ? " · " + it()!.name : ""),
-      detail: () => (it()?.key === tourLeft?.key ? "It couldn't be opened just now. " : "You left it at " + clock(it()?.at ?? 0) + ". ") + "Nothing of it is lost.",
-      hidden: () => main() || !it(), act: () => { const left = it(); if (left) void openLeft(left); } });
+    const it = () => stillLeft()[i], id = "fg-again" + (i ? "-" + i : ""), hidden = () => main() || !it();
+    // Five of each stand in pairs, Open beside Remove.
+    add({ id, icon: "repeat", tone: () => (fullOfLeft() ? "normal" : "primary"), hidden, label: () => (fullOfLeft() ? "Open " + leftName(it()) : "Open what you left again · " + leftName(it())),
+      detail: () => "You left it on " + leftAt(it()) + ". " + (wontOpen(it()) ? "It couldn't be opened just now." : "Nothing of it is lost."), act: async () => {
+        const left = it();
+        if (left && !await openLeft(left) && left.prefix === localPrefix(who)) say(leftName(left) + " couldn't be opened. It still waits here.");
+      } });
+    // At the limit, and for one that couldn't be opened: it may never open again, and nobody is held up by that.
+    add({ id: id + "-remove", icon: "close", hidden: () => hidden() || !(fullOfLeft() || wontOpen(it())), label: () => "Remove " + leftName(it()), detail: () => "You left it on " + leftAt(it()) + ".",
+      act() { droppingLeft = it(); askedAt = performance.now(); c.add(); } });
   }
+  add({ id: "fg-again-ask", kind: "line", hidden: () => !droppingLeft, act() {},
+    label: () => "Remove " + leftName(droppingLeft) + ", which you left on " + leftAt(droppingLeft) + "? What you built there is gone for good, unless it is saved in My Worlds too." });
+  add({ id: "fg-again-sure", icon: "close", tone: "warn", hidden: () => !droppingLeft, label: () => "Remove " + leftName(droppingLeft), act() {
+    // It may stand where the hand just pressed.
+    const left = droppingLeft;
+    if (!left || left.prefix !== localPrefix(who) || performance.now() - askedAt < 500) return;
+    droppingLeft = undefined;
+    if (tourLeft?.key === left.key) tourLeft = comingBack = undefined;
+    void dropLeft(left.key).then(lookLeft);
+    lookLeft();
+  } });
   add({
     id: "fg-draft",
     icon: "rewind",
@@ -4863,7 +4892,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
             if (allLeft(f.prefix).length >= mostLeft) {
               // Their rows stand in My Worlds, under the list of doors.
               closeDoors();
-              throw Error("Five worlds you left are still waiting in My Worlds. Press Open what you left again on one of them before you leave.");
+              throw Error("Five drawings are still waiting in My Worlds. Open or remove one of them before you leave.");
             }
             const drawing = "root" in left ? worldText(f.recipe()) : undefined;
             key = noteTourLeft(f.prefix, left);

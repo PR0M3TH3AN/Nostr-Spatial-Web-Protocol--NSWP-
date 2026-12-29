@@ -172,13 +172,52 @@ it("says before the sixth trip that five still wait, and goes once one of them i
   await page.until(() => page.label("fg-again-4"), 4000);
   await page.draw(drawn(300, 7));
   expect(await trip(page)).toBe(false);
-  expect(page.warned.join()).toMatch(/^Five worlds you left are still waiting in My Worlds\./);
+  expect(page.warned.join()).toBe("Five drawings are still waiting in My Worlds. Open or remove one of them before you leave.");
   expect([page.root(), waiting().length]).toEqual([await stateRoot(drawn(300, 7)), 5]);
-  expect(page.label("fg-again")).toMatch(/Hills/);
+  expect(page.all()).toEqual(expect.arrayContaining(["These drawings are still waiting", "Open Hills", "Remove Hills"]));
+  expect(page.all().filter((label) => /^(Open|Remove) Hills$/.test(label))).toHaveLength(10);
   await page.press("fg-again");
   expect(await page.until(() => waiting().length === 4, 4000), page.line()).toBe(true);
   expect(await trip(page), page.warned.join()).toBe(true);
 }, 30000);
+
+it("goes again once one that can never be opened is removed, after one question", async () => {
+  source.read.mockReset().mockRejectedValue(Error("gone for good"));
+  for (let n = 0; n < 5; n++) left.noteTourLeft(home, { map: "bellwater640", strokes: JSON.stringify(drawn(n + 1).edits), name: "Hills " + n });
+  vi.stubGlobal("sessionStorage", memory().store);
+  const page = await comes(true, undefined, ""), all = () => waiting().map((e) => e.name).sort();
+  await page.until(() => page.label("fg-again-4-remove"), 4000);
+  await page.draw(drawn(300, 7));
+  const name = page.label("fg-again-2").replace("Open ", ""), others = all().filter((n) => n !== name);
+  await page.press("fg-again-2");
+  expect(await page.until(() => page.warned.length && page.label("fg-again-2"), 4000)).toBe(true);
+  expect(await page.until(() => page.said.join().includes(name + " couldn't be opened. It still waits here."), 2000), page.said.join()).toBe(true);
+  await page.press("fg-again-2-remove");
+  expect(page.label("fg-again-ask")).toMatch(new RegExp("^Remove " + name + ", which you left on .+\\? What you built there is gone for good"));
+  // Nothing else is asked or offered meanwhile; a second press of the same hand, and "Keep it", remove nothing.
+  expect([page.label("fg-again"), page.label("fg-dev")]).toEqual(["", ""]);
+  await page.press("fg-again-sure");
+  await page.press("fg-keep-it");
+  expect([all().length, page.label("fg-again-ask")]).toEqual([5, ""]);
+  await page.press("fg-again-2-remove");
+  await new Promise((r) => setTimeout(r, 520));
+  await page.press("fg-again-sure");
+  expect(all()).toEqual(others);
+  expect(page.root()).toBe(await stateRoot(drawn(300, 7)));
+  expect(await trip(page), page.warned.join()).toBe(true);
+}, 30000);
+
+it("offers to remove one only where it couldn't be opened, or five wait", async () => {
+  await leaves();
+  source.read.mockRejectedValueOnce(Error("offline"));
+  const page = await comes();
+  await over(page);
+  expect([page.label("fg-again-line"), page.label("fg-again-remove")]).toEqual(["", "Remove Hills"]);
+  vi.stubGlobal("sessionStorage", memory().store);
+  const other = await comes(true, undefined, "");
+  expect(await other.until(() => other.label("fg-again"), 4000)).toBe(true);
+  expect(other.label("fg-again-remove")).toBe("");
+}, 20000);
 
 it("lets go of a drawing that was opened again by another way", async () => {
   const page = await open(flat(), true), world = drawn(100, 5), root = await stateRoot(world);
