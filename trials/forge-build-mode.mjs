@@ -202,8 +202,12 @@ try{
     s.blocks.push({type:"room",x:-11000,y:100,z:-5600,w:6000,d:6200,h:3000,thickness:200,
       finish:"gray",roof:true,windows:true});
     await f.change(s);
-    window.__nswpTest.face(90,0);
   });
+  await settle();
+  // Studio leaves one at the table, where the roof covers the walls.
+  await press("Stand inside");
+  assert.equal(await page.evaluate(()=>window.__forge.theForge().view.active),false);
+  await page.evaluate(()=>window.__nswpTest.face(90,0));
   await settle();
   const plain=await data();
   assert.equal(plain.selected,0);

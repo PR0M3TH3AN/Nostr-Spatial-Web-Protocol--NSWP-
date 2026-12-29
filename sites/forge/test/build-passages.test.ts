@@ -6,7 +6,8 @@ import {lakeside} from "../src/lakeside.js";
 import {framing} from "../src/build-view.js";
 import {Blockout} from "../src/blockout.js";
 import {newRecipe,normalize,recipeText} from "../src/voxel/recipe.js";
-import {type Block,layout,studio} from "../src/voxel/studio.js";
+import {exactWords,type Host} from "../src/voxel/openings.js";
+import {type Block,layout,type Studio,studio} from "../src/voxel/studio.js";
 import {trace} from "../src/voxel/sketch.js";
 import {made} from "./workshop-page.js";
 vi.hoisted(()=>vi.stubGlobal("__buildMode",true));
@@ -53,7 +54,7 @@ it("leaves both rooms alone on bad second wall, ambiguity, partial span or uneve
   const s=pair();
   s.blocks[1].openings=[{...windowCut,wall:"-X",offset:-1500}];
   const before=JSON.stringify(s);
-  expect(()=>fitThrough(s,0,door)).toThrow(/opening|frame/i);
+  expect(()=>fitThrough(s,0,door)).toThrow(/next room/);
   expect(JSON.stringify(s)).toBe(before);
   const a=pair();a.blocks.push(room(6000));
   expect(()=>fitThrough(a,0,door)).toThrow(/more than one/i);
@@ -116,6 +117,48 @@ it("shows a snapped frame across both walls through automatic windows and repeat
   b.begin(hit);await Promise.resolve();
   expect(b.state.blocks.map(r=>r.openings?.length)).toEqual([2,2]);
   b.cancel();expect(b.fitOpening).toBeUndefined();
+});
+it("says what is in the way in words for somebody who stands there",()=>{
+  const b=new Blockout(new Scene(),new Group(),new MeshBasicMaterial());
+  const hint=(s:Studio,wall:Host,along:number,kind:"passage"|"window"="passage",index=0)=>{
+    b.apply(layout(s));b.tool="select";b.building=true;b.pick={index,light:false};b.fitOpening=undefined;
+    armFrame({ready:true,blockout:b,refuse(){}} as unknown as Forge,kind,async()=>{},()=>{});
+    const q=b.state.blocks[index],a=openingFrame(q,{...door,wall,offset:along});
+    b.fitOpening!.preview!(wall,new Vector3(a.x,q.y+1500,a.z).multiplyScalar(.001),b["opening"]);
+    expect(b["opening"].visible).toBe(true);
+    return b.fitOpening!.hint;
+  };
+  const cut=(openings:Block["openings"])=>({...studio(),blocks:[{...room(0),openings}]});
+  // The cabin's front wall near its corner, where the headset's ray came through.
+  const cabin=lakeside().studio!;
+  expect(hint(cabin,"+Z",-2400)).toBe("This doorway is too close to the corner of the room. Move it toward the middle of the wall.");
+  expect(hint(cut([{...door,wall:"+X",offset:0,sill:900,height:1200}]),"+X",1500)).toBe("This doorway and the window beside it are too close together. Leave 45 cm between them.");
+  expect(hint(cut([{...door,wall:"+X",offset:0}]),"+X",1300)).toBe("These two doorways are too close together. Leave 45 cm between them.");
+  expect(hint(cut(undefined),"+Z",1500,"window")).toBe("This window is too close to the entrance. Leave 45 cm between them, or choose another wall.");
+  // The wall in front is clear, the one behind it isn't.
+  const s=pair();s.blocks[1].openings=[{...windowCut,wall:"-X",offset:-1500}];
+  expect(hint(s,"+X",-500)).toBe("In the next room: This doorway and the window beside it are too close together. Leave 45 cm between them.");
+  // Agents still get the wall and the number.
+  let said:unknown;
+  try{fitThrough(cabin,0,{...door,wall:"+Z",offset:-2400});}catch(e){said=e;}
+  expect(exactWords(said)).toMatch(/^Opening \d on wall \+Z needs more room/);
+});
+it("names the way in from the table, where the roof covers the walls",()=>{
+  const b=new Blockout(new Scene(),new Group(),new MeshBasicMaterial());
+  b.apply(layout(pair()));b.tool="select";b.building=true;b.pick={index:0,light:false};
+  const view={active:true};
+  armFrame({ready:true,blockout:b,view} as unknown as Forge,"passage",async()=>{},()=>{});
+  const down=()=>b.aim(new Vector3(.1,20,3),new Vector3(0,-1,0),null,false);
+  down();
+  expect(b["opening"].visible).toBe(false);
+  expect(b.fitOpening!.hint).toBe("Point at a wall to fit the doorway, or press Stand inside");
+  view.active=false;down();
+  expect(b.fitOpening!.hint).toBe("Point at a wall to fit the doorway");
+});
+it("says to change the wall when a room shrinks under its entrance",()=>{
+  const small=(more:Partial<Block>)=>()=>layout({...studio(),blocks:[{...room(0),...more}]});
+  expect(small({w:5000,doorWidth:4500})).toThrow("This wall is too short for the entrance. Make the wall longer.");
+  expect(small({h:3000,doorHeight:3000})).toThrow("This wall is too low for the entrance. Make the wall higher.");
 });
 it("rejects an extra solid or a stair in the clear walking path",()=>{
   const s=pair();

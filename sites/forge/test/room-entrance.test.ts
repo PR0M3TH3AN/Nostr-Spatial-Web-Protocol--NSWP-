@@ -5,7 +5,7 @@ import { entranceSizes } from "../src/new-kinds.js";
 import { architecture, extendRoom, outside, toggleConnection, validateClearance } from "../src/voxel/architecture.js";
 import { toPlan } from "../src/voxel/frame.js";
 import { setLoft } from "../src/voxel/inn.js";
-import { entrance, placeOpening } from "../src/voxel/openings.js";
+import { entrance, exactWords, placeOpening } from "../src/voxel/openings.js";
 import { normalize, newRecipe, recipeText } from "../src/voxel/recipe.js";
 import { pathDoor, solids, type Point } from "../src/voxel/sketch.js";
 import { approach, faces, footprint, layout, studio, type Block, type Studio } from "../src/voxel/studio.js";
@@ -17,7 +17,8 @@ const traced = (more: Partial<Block> = {}) => room({ sketch: { points: plan, ent
 const lofted = (more: Partial<Block> = {}) => { const b = room({ w: 9000, d: 9000, h: 3000 }); setLoft(b, true); return { ...b, ...more }; };
 const build = (...blocks: Block[]) => layout({ ...studio(), blocks });
 const world = (...blocks: Block[]) => normalize({ ...newRecipe(1), studio: { ...studio(), blocks } });
-const no = (b: Block) => expect(() => build(b));
+/** In the words an agent gets. What the person reads is in build-passages.test.ts. */
+const no = (b: Block) => expect(() => { try { build(b); } catch (e) { throw Error(exactWords(e)); } });
 function model(s: Studio) {
   const b = new Blockout(new Scene(), new Group(), groundMaterial());
   b.apply(s);

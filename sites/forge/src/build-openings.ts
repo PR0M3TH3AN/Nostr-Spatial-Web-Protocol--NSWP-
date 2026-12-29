@@ -2,7 +2,7 @@
 // world millimeters. Rectangles count from +X/+Z, traces follow their rim.
 import { toPlan } from "./voxel/frame.js";
 import { corners } from "./voxel/face-edit.js";
-import { entrance, front, hosts, readOpenings, wallLength, type Host, type Opening } from "./voxel/openings.js";
+import { entrance, front, hosts, OpeningError, readOpenings, wallLength, type Host, type Opening } from "./voxel/openings.js";
 import { intersectRims, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { worldBasis } from "./voxel/skins.js";
 import { architecture, validateClearance } from "./voxel/architecture.js";
@@ -131,8 +131,14 @@ export function fitThrough(s:Studio,index:number,next?:Opening,replace=-1,previe
   const draft={...s,blocks},ports=sockets(blocks,s.joints);
   for(const i of changed){
     const room=blocks[i];
-    if(room.sketch)solids(room);
-    else architecture(room,ports[i]);
+    try{
+      if(room.sketch)solids(room);
+      else architecture(room,ports[i]);
+    }catch(e){
+      // The wall they point at is fine. What is in the way stands behind it.
+      if(i!==index&&e instanceof OpeningError)throw new OpeningError("In the next room: "+e.message,e.exact);
+      throw e;
+    }
   }
   if(next&&!next.sill)clearPath(draft,index,next,ports);
   if(!preview)validateClearance(draft,s);
@@ -198,13 +204,14 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
   };
   tool.id=kind;
   const noun=kind==="window"?"window":"doorway";
-  const hint="Point at a wall to fit the "+noun;
-  tool.hint=hint;
+  // On the table a roof can cover every wall.
+  const hint=()=>"Point at a wall to fit the "+noun+(f.view?.active?", or press Stand inside":"");
+  tool.hint=hint();
   tool.preview=(wall,at,box)=>{
-    if(pick!==b.pick||wall===undefined||!b.selectedBlock){box.visible=false;tool.hint=hint;return;}
+    if(pick!==b.pick||wall===undefined||!b.selectedBlock){box.visible=false;last=undefined;tool.hint=hint();return;}
     const room=b.selectedBlock,raw=pointedOpening(room,wall,at,kind==="passage");
     // Recheck only when crossing the 5 cm grid or changing the drawing.
-    if(state===b.state&&last&&same(last,raw)&&box.visible&&tool.hint!==hint)return;
+    if(state===b.state&&last&&same(last,raw)&&box.visible)return;
     const o=propose(room,raw);
     state=b.state;last=raw;depth=0;error="";
     try{

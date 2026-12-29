@@ -32,7 +32,7 @@ import { architecture, validateClearance } from "./voxel/architecture.js";
 import { canonical } from "./voxel/canonical.js";
 import { corners } from "./voxel/face-edit.js";
 import { angleFrame, freeWall, isPath, piecesOf, rotate, shifted, toPlan } from "./voxel/frame.js";
-import { entrance, front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
+import { entrance, exactWords as words, front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
@@ -464,7 +464,6 @@ export class Draft {
 
 const blank = studio(), rememberedIds = 256, rememberedSteps = 16_384, answerBytes = 40_000;
 const bytes = (v: unknown) => new TextEncoder().encode(typeof v === "string" ? v : JSON.stringify(v)).length;
-const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** As many as fit in one message, and how many there are when some don't. */
 function fit<T>(name: string, all: T[]): Content {
   let room = answerBytes, n = 0;
