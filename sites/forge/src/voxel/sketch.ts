@@ -55,11 +55,11 @@ export function intersectRims(a: Point[], b: Point[]) {
 
 // Keep the largest deviations first. Endpoints are never lost. A closed plan
 // uses the first point twice during simplification, once in storage.
-export function simplify(samples: Point[], closed: boolean, tolerance: number) {
+export function simplify(samples: Point[], closed: boolean, tolerance: number, most = MAX_KNOTS) {
   const line = closed ? [...samples, samples[0]] : samples;
   if (line.length < 3) return samples.slice();
   const ids = [0, line.length - 1];
-  while (ids.length < MAX_KNOTS + Number(closed)) {
+  while (ids.length < most + Number(closed)) {
     let best = tolerance,
       at = -1,
       insert = 0;

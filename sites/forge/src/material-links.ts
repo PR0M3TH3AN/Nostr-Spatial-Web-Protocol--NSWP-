@@ -1,6 +1,7 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { Finishes, Slot } from "./environment.js";
-import type { Studio } from "./voxel/studio.js";
+import { isPath, piecesOf } from "./voxel/frame.js";
+import type { Block, Studio } from "./voxel/studio.js";
 
 // One way into the shared material editor from everything that carries a
 // material: brushes, selected walls, rooms, floors and paths, roads,
@@ -11,12 +12,32 @@ export type MaterialEditor = { focus(slot: Slot, back?: MaterialBack, view?: "gr
 
 const plural = (n: number, one: string, many = one + "s") => n + " " + (n === 1 ? one : many);
 
+/** Every thing in the world that a person counts as one, a long path of several pieces too. */
+function things(blocks: Block[]) {
+  const seen = new Set<number>();
+  return blocks.filter((b, i) => {
+    if (seen.has(i)) return false;
+    if (isPath(b)) for (const k of piecesOf(blocks, i)) seen.add(k);
+    return true;
+  });
+}
+/** Whether a change of the shared material shows on this piece. One with its own surface and color keeps both. */
+const takes = (b: Block, slot: Slot) => (b.finish === slot && !(b.cladding && b.tint !== undefined)) || !!b.skins?.some((k) => k.finish === slot);
+type Sharing = Pick<Studio, "blocks" | "surface">;
+/** How many pieces a change of a shared material shows on, and whether the ground has it too. */
+export const sharedBy = (s: Sharing, slot: Slot) => ({ pieces: things(s.blocks).filter((b) => takes(b, slot)).length, ground: s.surface === slot });
+/** The press that changes a shared material, with how many pieces it changes: "Change all 6 orange pieces ›". */
+export function sharedWords(s: Sharing, slot: Slot) {
+  const { pieces: n, ground } = sharedBy(s, slot), also = ground ? " and the ground" : "";
+  return (n > 1 ? `Change all ${n} ${slot} pieces${also}` : n && ground ? `Change the ${slot} piece and the ground` : `Edit the ${slot} material`) + " ›";
+}
+
 /** Who uses a slot in this world, in plain words. */
 export function materialUsers(s: Studio, slot: Slot) {
   const parts: string[] = [];
   if (slot === "gray" || slot === "orange") {
     const count = { room: 0, wall: 0, floor: 0, path: 0 };
-    for (const b of s.blocks) if (b.finish === slot) count[b.sketch?.width ? "path" : b.type]++;
+    for (const b of things(s.blocks)) if (b.finish === slot) count[b.sketch?.width ? "path" : b.type]++;
     if (count.room) parts.push(plural(count.room, "room"));
     if (count.wall) parts.push(plural(count.wall, "wall"));
     if (count.floor) parts.push(plural(count.floor, "floor"));
@@ -59,6 +80,8 @@ type LinkOptions = {
   name: (slot: Slot) => string;
   color: (slot: Slot) => string;
   open: (slot: Slot, owner: string) => void;
+  /** For a building piece: the link's own words. It has its own choices right above, so there is no second row to the shared material. */
+  words?: (slot: Slot) => string;
   /** An optional way to take the material off this thing. */
   remove?: { label: string | (() => string); hidden: () => boolean; act: () => void | Promise<void> };
 };
@@ -66,7 +89,7 @@ export function materialLink(add: (a: UiAction) => void, o: LinkOptions) {
   add({
     id: o.id,
     kind: "swatch",
-    hidden: o.hidden,
+    hidden: () => !!o.words || o.hidden(),
     label: () => "Material · " + o.name(o.slot()),
     color: () => o.color(o.slot()),
     act: () => o.open(o.slot(), o.owner()),
@@ -74,7 +97,7 @@ export function materialLink(add: (a: UiAction) => void, o: LinkOptions) {
   add({
     id: o.id + "-edit",
     hidden: o.hidden,
-    label: "Edit in material editor ›",
+    label: () => o.words?.(o.slot()) ?? "Edit in material editor ›",
     act: () => o.open(o.slot(), o.owner()),
   });
   if (o.remove) {
