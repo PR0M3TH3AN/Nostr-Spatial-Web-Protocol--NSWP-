@@ -18,12 +18,12 @@ async function page() {
   return { ...p, aimAt, press };
 }
 
-it("offers the chosen model by its name, and nothing once a wall is chosen", async () => {
+it("offers the chosen model by its name, or its only part's where it has none, and nothing once a wall is chosen", async () => {
   const { f, b, aimAt, press } = await page();
   f.setMode("off", "select");
   expect(chosenModel(f)).toBeUndefined();
   press(aimAt(3));
-  expect(chosenModel(f)).toMatchObject({ asset: { hash: assetId(model) } });
+  expect(chosenModel(f)).toMatchObject({ name: "Reflector", asset: { hash: assetId(model) } });
   press(aimAt(1));
   expect(chosenModel(f)).toBeUndefined();
   expect(b.pick).toMatchObject({ index: 0 });
