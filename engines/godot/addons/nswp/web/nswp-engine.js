@@ -13336,6 +13336,7 @@ postMessage({ t: "started" });
   var menuHearer = null;
   var menuUnheard = [];
   var askHearer = null;
+  var answeredAsk = false;
   var met = false;
   var watchers = /* @__PURE__ */ new Set();
   var mouseWord = false;
@@ -13451,7 +13452,8 @@ postMessage({ t: "started" });
         return;
       }
       if (said3.nswp === "here" && said3.ask === true) {
-        if (saidHereAt === null) return;
+        if (saidHereAt === null || answeredAsk || typeof document !== "undefined" && document.readyState !== "complete") return;
+        answeredAsk = true;
         sayHere(true);
         if (lookSaid) say(JSON.parse(lookSaid));
         askHearer?.();

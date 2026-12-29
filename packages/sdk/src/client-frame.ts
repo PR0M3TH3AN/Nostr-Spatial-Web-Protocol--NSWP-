@@ -279,6 +279,8 @@ let menuHearer: ((word: unknown) => void) | null = null;
 let menuUnheard: unknown[] = [];
 /** Told as the page above asks whether this page is still there: it has forgotten all this page described. */
 let askHearer: (() => void) | null = null;
+/** This page has answered that question: a page loads once, so it is asked for once. */
+let answeredAsk = false;
 let met = false;
 const watchers = new Set<() => void>();
 /** Whether the page above asked, in its last word about the screen, for the mouse to be left free (mouse-free.ts). */
@@ -467,9 +469,11 @@ export function meetClient(): void {
       return;
     }
     // The page above let go of what it had of this frame at a load, and can't tell whether this page is the one it had.
-    // Before this page's own `here` there is nothing to repeat: that one is about to go.
+    // Answered once in this page's life, and only once it has loaded: that load is the only one of the frame's it can be
+    // asked for, so nothing asked before it or again after makes it say anything. Nor before its own `here` has gone.
     if (said.nswp === "here" && (said as { ask?: unknown }).ask === true) {
-      if (saidHereAt === null) return;
+      if (saidHereAt === null || answeredAsk || (typeof document !== "undefined" && document.readyState !== "complete")) return;
+      answeredAsk = true;
       sayHere(true);
       if (lookSaid) say(JSON.parse(lookSaid) as Record<string, unknown>);
       askHearer?.();
@@ -589,6 +593,7 @@ export function resetClientFrame(): void {
   menuPlace = null;
   menuHearer = null;
   askHearer = null;
+  answeredAsk = false;
   menuUnheard = [];
   watchers.clear();
   panelWatchers.clear();

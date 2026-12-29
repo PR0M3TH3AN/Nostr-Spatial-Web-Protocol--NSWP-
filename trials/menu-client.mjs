@@ -2012,8 +2012,13 @@ VISITS.again = async () => {
   await client(() => {
     const view = document.getElementById("view");
     window.__order = [];
+    window.__sizes = [];
     view.addEventListener("load", () => window.__order.push("load"));
-    addEventListener("message", (e) => e.source === view.contentWindow && e.data?.nswp === "here" && window.__order.push(e.data.again ? "here again" : "here"));
+    addEventListener("message", (e) => {
+      if (e.source !== view.contentWindow) return;
+      if (e.data?.nswp === "here") window.__order.push(e.data.again ? "here again" : "here");
+      if (e.data?.nswp === "menu" && e.data.world) window.__sizes.push(new TextEncoder().encode(JSON.stringify(e.data.world)).length);
+    });
   });
   const order = () => client(() => window.__order);
   await client((to) => (document.getElementById("view").src = to), `${PLAIN}/silent`);
@@ -2025,6 +2030,9 @@ VISITS.again = async () => {
   const kept = await until(() => client(() => window.__client.below.speaks && window.__client.below.world?.title === "The Gallery"), 5000);
   results["again: what the client heard, in order"] = await order();
   check("again: the world after it has its menu, once its own load is over too", !!kept, await order());
+  await page.waitForTimeout(1500);
+  check("again: it answered at most once for its one load", (await order()).filter((o) => o === "here again").length <= 1, await order());
+  results["again: how large each description was, in bytes"] = await client(() => window.__sizes);
   check("again: with its rows on the client's bar", !!(await until(() => client(() => window.__client.below.port.view().hotbar.some((i) => i.id.startsWith("world:"))), 5000)));
   check("again: and the world draws no menu of its own", (await world().evaluate(() => document.querySelectorAll("nswp-hud").length)) === 0);
   await page.screenshot({ path: join(SHOTS, "menu-client-16-again.png") });

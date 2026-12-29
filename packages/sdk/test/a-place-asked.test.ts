@@ -24,12 +24,21 @@ function client() {
   const up: unknown[] = [];
   const down: unknown[] = [];
   const asked: unknown[] = [];
+  /** What the page in the frame said of itself, by kind: `here`, and each whole description. */
+  const saidUp: string[] = [];
   const inFrame = { postMessage: (word: { nswp?: string; ask?: boolean }) => void (word.nswp === "here" ? (asked.push(word), down.push(word)) : down.push(word)) };
   let loaded = () => {};
   let hear: (e: MessageEvent) => void = () => {};
   /** The page in the frame that is made with the kit, once one is. */
   let page: ((e: unknown) => void) | null = null;
-  const above = { postMessage: (word: unknown) => void up.push(structuredClone(word)) };
+  const above = {
+    postMessage(word: { nswp?: string; again?: boolean; world?: unknown }) {
+      if (word.nswp === "here") saidUp.push(word.again ? "here again" : "here");
+      if (word.world) saidUp.push("world");
+      up.push(structuredClone(word));
+    },
+  };
+  const state = { readyState: "loading" };
   const below = portBelow({ contentWindow: inFrame, addEventListener: (_: string, fn: () => void) => void (loaded = fn), removeEventListener: () => {}, focus: () => {} } as unknown as HTMLIFrameElement, {
     controls: createControls({ title: "The client" }),
     origin: CLIENT,
@@ -45,7 +54,16 @@ function client() {
   return {
     below,
     asked,
-    load: () => loaded(),
+    saidUp,
+    load() {
+      state.readyState = "complete";
+      loaded();
+    },
+    /** The client asks, whether or not it has a reason to. */
+    ask: () => void down.push({ nswp: "here", ask: true }),
+    /** The page in the frame goes to another address of its own without a load, and says so. */
+    moved: (at: string) => above.postMessage({ nswp: "here", at, menu: 1, again: true } as never),
+    title: () => below.world?.title,
     /** Said and carried, and what waits a moment said too. */
     async settle(ms = 200) {
       await Promise.resolve();
@@ -59,6 +77,8 @@ function client() {
     async world(title = "The Gallery") {
       vi.stubGlobal("window", { parent: above, addEventListener: () => {}, removeEventListener: () => {} });
       vi.stubGlobal("location", { pathname: "/", search: "" });
+      state.readyState = "loading";
+      vi.stubGlobal("document", state);
       vi.stubGlobal("addEventListener", (type: string, fn: (e: unknown) => void) => void (type === "message" && (page = fn)));
       // A page's first files run in one turn, and its `here` goes after them all. Here each is loaded in a turn of its own.
       const after: (() => void)[] = [];
@@ -130,4 +150,67 @@ it("a world whose load was told before its word keeps the menu it has when it an
   c.load();
   await c.settle(1000);
   expect(c.below.speaks).toBe(false);
+});
+
+/** Every title the client's menu has had from here on, as it changes. */
+const titles = (c: ReturnType<typeof client>) => {
+  const seen: (string | undefined)[] = [];
+  c.below.port.subscribe(() => void seen.push(c.title()));
+  return seen;
+};
+
+it("`again` with no load since keeps what the client has; the same word after a load brings all of it back", async () => {
+  const c = client();
+  c.load();
+  const { port } = await c.world();
+  await c.settle();
+  // Without a question: another address of its own, and nothing goes for a moment.
+  const kept = titles(c);
+  c.moved("/other");
+  await c.settle();
+  expect(kept.length).toBeGreaterThan(0);
+  expect(kept.every((title) => title === "The Gallery")).toBe(true);
+  // Its load: let go of, asked, and whole again.
+  c.load();
+  expect(c.title()).toBeUndefined();
+  await c.settle();
+  expect(c.title()).toBe("The Gallery");
+  // And once more without a question, after the answer.
+  const after = titles(c);
+  c.moved("/third");
+  await c.settle();
+  expect(after.length).toBeGreaterThan(0);
+  expect(after.every((title) => title === "The Gallery")).toBe(true);
+  port.dispose();
+});
+
+it("a page that moves between the load and the question's coming is whole again all the same", async () => {
+  const c = client();
+  c.load();
+  const { port } = await c.world();
+  await c.settle();
+  c.load();
+  // Said before the question is carried to it: the client, having let go, takes it as a first `here`.
+  c.moved("/other");
+  await c.settle();
+  expect([c.below.speaks, c.title()]).toEqual([true, "The Gallery"]);
+  port.dispose();
+});
+
+it("answers once, and not before its own load, however often it is asked", async () => {
+  const c = client();
+  const { port } = await c.world();
+  await c.settle();
+  c.saidUp.length = 0;
+  for (let i = 0; i < 20; i++) c.ask();
+  await c.settle(1000);
+  expect(c.saidUp).toEqual([]);
+  c.load();
+  for (let i = 0; i < 20; i++) c.ask();
+  await c.settle(1000);
+  for (let i = 0; i < 20; i++) c.ask();
+  await c.settle(1000);
+  expect(c.saidUp).toEqual(["here again", "world"]);
+  expect(c.title()).toBe("The Gallery");
+  port.dispose();
 });
