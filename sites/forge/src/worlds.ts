@@ -15,7 +15,7 @@ import { exactPublicEvent, postAtlas } from "./cloud.js";
 import {openAtlasDevice} from "./atlas-device.js";
 import {WorldAtlas} from "./world-atlas.js";
 import {editDistrict,readDistrict,type AtlasHead,type Address} from "./atlas-editor.js";
-import {defaultMotion, type Motion} from "./motion.js";
+import {motionOf, type Motion} from "./motion.js";
 import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
@@ -3733,7 +3733,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // The sentence about a world that is gone is a row of its own, on top.
     // While a drawing waits for its account to come back, nothing of that account is told.
     note: () => shutIn || (maker.page!=="library" && !busy && !sendingNow && status===guestWords(0)) ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && question()].includes(status)) ? "" : status) });
-  const motion = () => f.blockout.state.motion ?? defaultMotion;
+  const motion = () => motionOf(f.blockout.state);
   const unavailable = () => f.playing || !!confirm;
   actions.push({
     id:"fg-access-issues",section:"world-settings",kind:"line",hidden:unavailable,
