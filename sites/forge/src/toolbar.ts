@@ -1,4 +1,5 @@
 import { desktop, frame } from "./panel-layout.js";
+import { libraryEnabled } from "./library-switch.js";
 import { storeEnabled } from "./store-switch.js";
 import { isSlot,title as treeName } from "./tree-design.js";
 import type { forgeWelcome } from "./welcome.js";
@@ -207,6 +208,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       hr{width:1px;border:0;border-left:1px solid var(--line);flex:none}
       button{min-width:52px;min-height:45px;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
       /* The tools that are away while one is in hand come back with this one. */
+      nav [data-tool=Library]{order:-2}
       :host([data-in-hand]) nav [data-tool=Clear]{order:-1;background:#eee;color:#181818;font-weight:650}
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
     }
@@ -285,8 +287,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     f.panel = t === "light" ? "lighting" : "build";
     c.run("fg-" + f.panel + "-" + t);
   };
+  if(libraryEnabled)button("Library",()=>{sheet.dismiss();c.run("fg-tab-library");});
   button("Worlds", () => typeof __forgePreview!=="undefined"&&__forgePreview ? f.openWorlds?.() : worlds.open(), () => worlds.shown);
-  if(storeEnabled)button("Store",()=>{sheet.dismiss();c.run("fg-tab-store");});
+  if(storeEnabled&&!libraryEnabled)button("Store",()=>{sheet.dismiss();c.run("fg-tab-store");});
   const full = button("Fullscreen", () => c.run("fullscreen"));
   const enterVR = button("VR", () => c.run("vr"));
   full.hidden = enterVR.hidden = true;
@@ -703,7 +706,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     } else {
       // The chosen thing hears the arrow keys, and M, S and R choose its widgets.
       const grip = e.shiftKey ? undefined : toolKeys[e.code], it = f.handles.source;
-      if (!gripsNow(f) || f.placing || f.store?.active) return;
+      if (!gripsNow(f) || f.placing || f.store?.active || f.library?.active) return;
       if (grip) { if (!e.repeat) f.setTransformTool(grip); }
       else {
         const doing = f.handles.usable, change = !f.bench?.active && it && doing && f.editorCamera ? keyStep(e.code, e.shiftKey, doing, it, screenRight(f.editorCamera, f.group)) : undefined;
@@ -727,6 +730,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
     const browsing = typeof __forgePreview!=="undefined"&&__forgePreview ? !!f.worldsShown?.() : worlds.update(covered, greeting);
+    if(f.library?.active && (f.library.onWrist!==f.inXR || f.playing || f.transitioning || f.guest?.building || (!f.inXR && (covered || greeting || browsing)))) f.library.close();
     if(f.store?.active && !f.inXR && (covered || greeting || browsing || f.playing || f.transitioning)) f.store.close();
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     if (f.fullPanel && (covered || greeting || browsing || f.inXR || f.playing || f.exploring)) f.fullPanel.close();

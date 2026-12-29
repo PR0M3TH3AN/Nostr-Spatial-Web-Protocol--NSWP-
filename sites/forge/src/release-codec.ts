@@ -1,3 +1,4 @@
+import { readVersions, writeVersions } from "./studio-limits.js";
 import { encodeOrder, restoreOrder } from "./page-order.js";
 import { bake, read as readHorizon } from "./horizon.js";
 import { detachSystems, restoreSystems, checkSystems, type System } from "./resident-systems.js";
@@ -35,7 +36,7 @@ export function readRelease(input: unknown): Release {
     encode(r).length > (tiled ? 32768 : MANIFEST_BYTES) ||
     !Array.isArray(r.parts) ||
     !r.parts.length ||
-    (tiled ? r.parts.length < 2 || r.parts.length > 33 : r.parts.length > 2)
+    (tiled ? r.parts.length < 2 || r.parts.length > 33 + (r.format===LAYERED ? readVersions-writeVersions : 0) : r.parts.length > 2)
   )
     throw Error("Unsupported game release.");
   const info = metadata(r.info);

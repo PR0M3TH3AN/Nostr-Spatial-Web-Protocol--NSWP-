@@ -85,7 +85,7 @@ export function toolRail(rail: HTMLElement, button: (key: Key) => HTMLElement, h
   // Whoever hasn't chosen yet sees as much as fits, in the order things are usually made.
   let wanted = remembered() ?? names, chosen: string | undefined;
   const draw = () => {
-    const fingers = matchMedia("(pointer:coarse)").matches, fixed = 3 + names.length;
+    const fingers = matchMedia("(pointer:coarse)").matches, fixed = railGroups[0][1].length + pinnedFoot.length + names.length;
     // 13 px between two parts, and 14 px of frame around them all.
     const open = openGroups(wanted, sizes, Math.floor((high() - 14 - 13 * (names.length + 1)) / (fingers ? FINGER_ROW : ROW)) - fixed);
     // The newest group opens in any case. On a low screen the long ones then stand a little closer, so that Settings stays in sight.

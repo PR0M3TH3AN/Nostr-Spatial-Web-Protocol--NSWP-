@@ -235,6 +235,8 @@ export class Forge {
       !!this.team?.blocked||!!this.stream||!!this.placing||this.view.landing||this.pen.enabled||this.elevation.open||
       (!this.inXR&&!!this.kit.editorCovered?.()));
   }
+  library?: import("./library-panel.js").Library;
+  visitLibraryExamples?: () => void;
   store?: import("./store-panel.js").Store;
   declare chrUpdate?: (dt: number) => void;
   /** The Studio branch says that its own tools are on the screen: the world's sheet then stays shut in Studio. */
@@ -1892,7 +1894,8 @@ export class Forge {
       }
       else {
         if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
-        if(this.blockout.selectedBlock?.type!=="room")this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
+        if(this.blockout.selectedBlock?.type==="room")void this.library?.applyToRoom();
+        else this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
         this.kit.controls.add();
       }
       this.note();
@@ -2393,6 +2396,7 @@ export class Forge {
         else if(this.blockout.pickedRock)this.kit.controls.add();
         // Pressed, not pulled: one wall of the room, or the room again.
         else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
+          if(this.library?.painting && await this.library.applyToRoom())return;
           if(this.inXR && this.blockout.penFace.hint)this.kit.controls.say(this.blockout.dimensions+" · "+this.blockout.penFace.hint.replace(" · Esc cancels",""));
           this.kit.controls.add();
         }
@@ -4302,6 +4306,7 @@ export class Forge {
     if(this.covers)this.covers.selected=undefined;
     this.blockout.clearRoad();
     this.elevation.close();
+    this.library?.reset();
     this.store?.reset();
     this.placing=undefined;
     this.closeStudio();

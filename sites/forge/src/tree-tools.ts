@@ -435,5 +435,6 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     if(/^fg-plant-(mix$|weight-|real$|replant$)/.test(id))return brushing()&&wood()&&!b.forestSow;
     return brushing()&&/^fg-(size-terrain|range-plant|plant-(erase$|pick$|pose$|pad-|ground$|rejoin$|area-))/.test(id);
   };
-  return {visible,group:()=>shaping()&&group};
+  return {visible,group:()=>shaping()&&group,
+    fromLibrary(p: Choice){ donor=undefined;adding=false;return choose(p); }};
 }

@@ -1,0 +1,69 @@
+# Library release 1 · December 28 · ready for browser review
+
+Use `node --import tsx sites/forge/build.mjs --library` for the ordinary Forge build. The optional `--tree-gen` adds the existing design picker. In the editor, choose **Library** right below Select and Clear. It is first on the phone strip and occupies the wide wrist row. Choose Plants → Oak, Materials → Brick or Lights → Light without a lamp. Each path takes three presses including Library, at a desk, on the phone strip and on the open wrist. On the initial All page these choices take two. Choosing a brush leaves the next tap or stroke for placement. Brick edits a selected room face or waits for a tap on a wall, floor or ceiling.
+
+## Verified offline · final pass
+
+- Four reader tests passed, including assembly of 32 real models with their hashed definitions through a layered release in memory. The final state root and models matched. Original world bytes and the old lantern hash matched. The wider editor, replacement and ninth placement were refused. The 32-model group unloaded cleanly.
+- Four Library panel tests passed. Wrist tests use real controls and Forge input with a simulated canvas, flat soil and a stub for the world change. They measured the wide key at 200 sheet units, reopened page two, placed a light with one change, tested Oak and Smoke, applied Brick on the first tap and changed to Fog. The workshop test used build and one Undo. The initial light fixture had no ground mesh and correctly refused placement. A flat soil callback now supplies that missing fixture.
+- Unchanged default-path tests also passed, 8 in arm-workspace.test.ts and 9 in studio-model.test.ts. In total 25 tests passed in four individual runs, one worker at a time through the specified lane.
+- Full `npx tsc -p sites --noEmit` exited 0. Both new test files also passed a strict TypeScript check with the repository's preview and meshopt declarations included. The initial standalone command omitted those declarations. Node syntax checks for the trial and build script and `git diff --check` passed. No browser, build, network, deployment or commits here.
+
+## Cost
+
+`node --import tsx sites/forge/library-cost.mjs` uses one stationary copy each of the first N existing shelf entries. A near view puts all of them at full detail. The far view asks the actual batches to choose detail from a distant eye. Both count the shared contact draw.
+
+| Versions | Near draws | Far draws | Near triangle budget | CPU buffer bytes | Near upload estimate, bytes | JSON bytes |
+|---:|---:|---:|---:|---:|---:|---:|
+|8|25|11|12,816|3,854,484|2,423,694|88,359|
+|16|51|23|20,684|6,466,428|4,145,920|167,270|
+|32|110|39|44,980|13,897,916|9,421,494|370,457|
+
+CPU counts unique typed-array backing buffers for source meshes, detail levels, instances, contacts and texture pixels. Near upload counts visible buffers and textures with estimated mipmaps. Neither includes JS objects, driver overhead, shadows, other room contents or shader compilation. These are calculations, no Quest frame times or measured VRAM. Repeating one model shares batches. Distance levels and regional loading lower the bill. Keep the authoring limit at eight while checking actual frame times. No new room shader, sampler or uniform. Library previews use existing plant portraits, real finish swatches, the emitter's simulated particle buffers, and CPU illustrations using the light settings and resolved sky colors. No extra scene or render loop.
+
+## Wiring
+
+Line numbers refer to this checkout with the changes applied. All paths below are in `sites/forge`.
+
+| File | Lines | Purpose |
+|---|---|---|
+| build.mjs | 106–108 | Keep the existing layers define. Supply the two opt-in switches to the page and workers together. |
+| src/tools.ts | 42 | Import the Library switch. |
+| src/tools.ts | 1346–1352 | Register fg-tab-library. Import only on demand, register its wrist rows once, pass the original actions, plant picker and optional visit callback, open or report failure. |
+| src/toolbar.ts | 2, 211 | Read the switch. Keep Library ahead of Clear in the narrow strip. |
+| src/toolbar.ts | 290, 292 | Dismiss the inspector and invoke the common action. Library takes the optional Store slot when both are requested. Store alone keeps its previous path. |
+| src/toolbar.ts | 709, 733 | Leave transform shortcuts alone while browsing. Close on device, editor or world transitions and when covered at a desk. |
+| src/wrist.ts | 95, 149, 253 | Display the Library sheet, route its wide key to the common action and close on Home. |
+| src/forge.ts | 238–239 | Hold the optional Library and the future visit callback. |
+| src/forge.ts | 1897–1898 | Offer the first room tap to a pending finish and leave other selection feedback intact. |
+| src/forge.ts | 2399 | A tap on an already selected room can resolve on release. Apply only while pending. |
+| src/forge.ts | 4309 | Cancel the pending finish and close when changing tools. |
+| src/voxel/recipe.ts | 78 | A ninth version alone also requires format 35, even with only original finishes. |
+
+## Files and behavior
+
+- `src/library-switch.ts`, `library-list.ts`, `library-panel.ts`, `library-views.ts`, `library-art.ts` hold the switches, catalog, preferences, actions, both views and samples. New categories come from the section list. The desktop shows 20 cards per page, the wrist eight. The first All page adds up to four Last used cards once there is history. Section, search, page and scroll persist locally on close or selection in `forge.library.1`. Choosing a section clears search. Search always spans sections.
+- `src/workspace.ts`, `tool-rail.ts`, `tool-icons.ts`, `arm-workspace.ts` place the key and allow for its extra row. `tree-tools.ts` hands design choices to the existing chooser. Classic species use the original plant buttons. No models or characters appear for placement.
+- `src/workshop.ts` exposes `library` with optional query and skip. A returned step goes to normal `build` after substituting the coordinates or room name and face. It keeps the same permissions, validation, history and Undo. Regular workshops can build classic plants, lights and finishes. Only disposable rehearsals currently support the existing use steps for effects, the spotlight, new plant designs and sky. Other workshops see that requirement. No extra agent write privileges.
+- `src/studio-limits.ts`, `studio-assets.ts`, `studio-model.ts`, `studio-cage.ts`, `studio-finishes.ts`, `studio-place.ts`, `manifest-tree.ts`, `release-codec.ts`, `spatial-pages.ts` separate read and write limits. The ordinary editor with Library reads format 35 pieces up to 4 m, including their meshes and finishes, and 32 distinct versions. New drafts keep the original 600 mm part limit, 64 parts and five finishes. New placements and workshop edits keep the eight-version ceiling. Existing explicit fittings builds retain their authoring tools. Copy, geometry, file size and hash checks still apply. No new saved field or format.
+- `test/library-panel.test.ts`, `test/library-reader.test.ts`, `library-cost.mjs` and repo-root `trials/forge-library.mjs` supply checks, calculation and browser walk.
+
+## Shelves to retire after acceptance
+
+| Today | What can go | What must stay |
+|---|---|---|
+| Plant library | Single-species result grids and their duplicate search | Keep the chooser and slot checks, forest mixes, donor selection, covers, brush, season, wind and design editing. Removing the whole panel would lose those paths. |
+| Surfaces | The wall-look grid | Keep its registered actions, previews, target selection, openings, color and pattern controls. |
+| Light | The duplicate button for a new point light | Keep placement, selection, power, color, height and range. |
+| Effects | Matching new emitter, paint and spotlight shortcuts | Keep their handlers, other kinds, recipe editing, physics, sound and timeline. |
+| Sky and weather | Duplicate time preset and weather rows | Keep their actions and all tuning, sky mode, clouds, wind and space controls. |
+
+## Open for the browser
+
+Use `node trials/forge-library.mjs <dist> <out> desk` and the same with `headset`. The desk walk also resizes to phone width. It measures cards and checks scroll restoration. The headset walk looks up visible sheet labels, presses them through the kit and submits the registered search field directly. It uses the simulated right trigger in the room. Both walks place a light, put Brick on a cabin wall, choose Fog, undo and redo it, resume the world and check the saved choices. Pictures and a per-device results JSON go into the output folder. It fails on page or console errors and has a 190-second cutoff. Native headset typing, physical reach, phone touch and device performance still need human checks.
+
+- The dev-world row needs both `--library-destination` and an integration-provided `Forge.visitLibraryExamples` before first open. Neither a destination nor a link is supplied. No public Store, account, purchase or visit.
+- Depth and parallax find existing masonry looks, flicker finds fire, rays find the spotlight, volumetric finds Fog. These are search words only. No extra depth, beam or flicker feature. Airless worlds omit weather. Streamed levels still require a full editable copy. No additional authoring format.
+- In an explicit design build, choosing a new plant design uses the old picker's garden save before planting. A stroke has its own Undo. No change to the older design workflow.
+
+STATUS: ready for the browser

@@ -75,7 +75,7 @@ const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"]
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   if(edits?.some(coarse))return 46;
   if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
-  if(studio?.models?.some(needsStudio35))return 35;
+  if(studio?.models && (studio.models.length > 8 || studio.models.some(needsStudio35)))return 35;
   if(studio?.blocks.some(b=>b.floors))return 34;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
   if(studio?.blocks.some(b=>b.cuts))return 32;
