@@ -16,23 +16,23 @@ function harness(axes = "xyzrs") {
   h.show(s, camera, false);
   const span = h.root.children[0]!.scale.x;
   const ray = (x: number, y: number) => new T.Ray(camera.position.clone(), new T.Vector3(x * span, y * span, 0).sub(camera.position).normalize());
-  /** Which grip answers at the arrow, at the cube and at the ring. */
-  const at = () => ([[.82, 0], [.59, .59], [1.22, 0]] as const).map(([x, y]) => { h.show(s, camera, false); return h.point(ray(x, y), 1) ? h.hovering : undefined; });
+  /** Which grip answers at the upright arrow, at the cube and at the ring. Seen from here the ring lies across the other arrows. */
+  const at = () => ([[0, .82], [.59, .59], [1.22, 0]] as const).map(([x, y]) => { h.show(s, camera, false); return h.point(ray(x, y), 1) ? h.hovering : undefined; });
   return { h, at, ray, s, camera, did };
 }
 
 it("shows one kind of widget at a time, and all of them where none was chosen", () => {
   const { h, at } = harness();
-  expect(at()).toEqual(["x", "size", "turn"]);
-  h.grip = "move"; expect(at()).toEqual(["x", undefined, undefined]);
+  expect(at()).toEqual(["y", "size", "turn"]);
+  h.grip = "move"; expect(at()).toEqual(["y", undefined, undefined]);
   h.grip = "scale"; expect(at()).toEqual([undefined, "size", undefined]);
   h.grip = "rotate"; expect(at()).toEqual([undefined, undefined, "turn"]);
-  h.grip = undefined; expect(at()).toEqual(["x", "size", "turn"]);
+  h.grip = undefined; expect(at()).toEqual(["y", "size", "turn"]);
 });
 it("falls back to a widget the chosen thing has", () => {
   const { h, at } = harness("xyz");
   h.grip = "rotate";
-  expect([h.usable, at()]).toEqual(["move", ["x", undefined, undefined]]);
+  expect([h.usable, at()]).toEqual(["move", ["y", undefined, undefined]]);
   expect([usableTool("s", "move"), usableTool("", "move"), gripsFor("xzr", "move")]).toEqual(["scale", undefined, "xz"]);
 });
 it("drops a drag when another widget is chosen, and changes nothing", () => {
