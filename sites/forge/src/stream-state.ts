@@ -87,7 +87,7 @@ export function landsAs(shown: Recipe, got: Recipe): Studio | undefined {
 
 /** A version with the edits after it. `without`: leave this author's out. */
 export function withEdits(r: Recipe, made: Made, edits: readonly EditRecord[], stamp: string, without?: string): { recipe: Recipe; made: Made } {
-  const world = replay(readWorld(r, namesIn(made), holds(made)), edits, without), { recipe, names } = writeWorld(world);
+  const world = replay(readWorld(r, namesIn(made), holds(made)), edits, without, stamp), { recipe, names } = writeWorld(world);
   const authors: Made["authors"] = made.authors.map(([tag, last, kind, name]) => [tag, Math.max(last, world.done[tag] ?? 0), kind, name]), known = new Set(authors.map((a) => a[0]));
   for (const e of edits) if (!known.has(e.by)) { known.add(e.by); authors.push([e.by, world.done[e.by] ?? 0, e.who?.kind === "agent" ? 1 : 0, Array.from(e.who?.name ?? "").slice(0, 32).join("")]); }
   return { recipe, made: { v: 1, world: made.world, from: [stamp, ...made.from].slice(0, MOST_FROM), authors, runs: runsOf(names, authors) } };
