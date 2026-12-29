@@ -1,0 +1,74 @@
+{
+ "Chips": {
+  "most": 15,
+  "hash": "1926d7b78b42a6a89aad017d2a06a1e5cb3cb59604c862332ecce49b2a6b02c6"
+ },
+ "Dust": {
+  "most": 38,
+  "hash": "cfb13a4cb744f58489df05260f1341df13fc498f7a56fa32994b20132ab8502a"
+ },
+ "Sparks": {
+  "most": 17,
+  "hash": "871852699ae1894e3a88b61928a60da2adf58a63794d408521f4c652d6fe2a69"
+ },
+ "Dirt": {
+  "most": 15,
+  "hash": "eb5abbedea1d489e06b35fb72336cfb6b2925b3663c065aee3096bb93c9cbd64"
+ },
+ "Splash": {
+  "most": 15,
+  "hash": "7d490ee82e3e79f07e0a8d082c0929413d210ac730c6e70c8287df46b8358d0b"
+ },
+ "Fire": {
+  "most": 198,
+  "hash": "fcc5602a3afdce930443fbacfac14bcec78ccb268da69a7801202d8b73250b0e"
+ },
+ "Smoke": {
+  "most": 38,
+  "hash": "cfb13a4cb744f58489df05260f1341df13fc498f7a56fa32994b20132ab8502a"
+ },
+ "Embers": {
+  "most": 17,
+  "hash": "216bfa59847b67ecb50acee6be95588aa295c09be4ec27f4a6fa0c535106d625"
+ },
+ "Steam": {
+  "most": 38,
+  "hash": "3aeb5dfe346d74a3291be5ea650574ca457d4ef76ee0a9aa7cb123db754c0984"
+ },
+ "Shards": {
+  "most": 15,
+  "hash": "1926d7b78b42a6a89aad017d2a06a1e5cb3cb59604c862332ecce49b2a6b02c6"
+ },
+ "Fire once": {
+  "most": 228,
+  "hash": "5f67faea2e32674fcfd668757cb786fac507e48ab13293a590902665ea4cc63b"
+ },
+ "Sparks once": {
+  "most": 18,
+  "hash": "55d95eafb2aecf3adb4c269c67b3cdcbf030943cd5a0540168eb545a0fe08ec4"
+ },
+ "Steam once": {
+  "most": 18,
+  "hash": "c6bb459dbec3f74882a442759e97668d591632492792bffe78f91b77560150fc"
+ },
+ "painted fire": {
+  "most": 331,
+  "hash": "069dbf3d123dc23fe2295e261d79d55b4fed8a4de067595ee1a92cf63e2b7f0b"
+ },
+ "painted steam": {
+  "most": 138,
+  "hash": "a94bfe52a5c78c6dbb7f404977da92bc3ec447eb44093a5795a22ecf8b4fc6bd"
+ },
+ "Pump House fire": {
+  "most": 109,
+  "hash": "4a3bfbb77bf9ed8893eb731af4de160a21a3527fb199dcec066e378d15db90ed"
+ },
+ "a fire someone changed": {
+  "most": 189,
+  "hash": "fe5acdf60c2711d88132840c4acc613bfee6d480a59e7c253076c91ae5180483"
+ },
+ "a box of dust": {
+  "most": 38,
+  "hash": "29061d3fdc06d5a2ad9fc86599ca2b60b21679edd6e36e89c1673f4df0d922e4"
+ }
+}
