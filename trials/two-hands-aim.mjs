@@ -181,7 +181,7 @@ try {
   };
 
   // ---- The menu: two of its tabs.
-  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
   await page.waitForTimeout(800);
   const tabs = await page.evaluate(() => {
     const c = window.__nswpTest.console;

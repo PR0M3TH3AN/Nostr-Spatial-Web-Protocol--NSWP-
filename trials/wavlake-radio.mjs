@@ -224,7 +224,7 @@ try {
     return null;
   };
   await page.evaluate(() => { for (const side of ["left", "right"]) window.__xr.controllers[side].position.y = 0.6; });
-  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
   await page.waitForTimeout(800);
   await press(await tabAt("Wavlake"));
   check("the same tab is in the headset's menu", (await page.evaluate(() => window.__nswpTest.console.describe().section)) === "wavlake", await page.evaluate(() => window.__nswpTest.console.describe()));
