@@ -145,6 +145,31 @@ it("packs immutable ground once, drops submerged tiles and refreshes after an ed
   ground.dispose();
 });
 
+it("lets go of the old world's hills in the first picture of another one, and of nothing where the same world is edited",()=>{
+  const ground=new MirrorGround(),center=new T.Vector3();
+  const world=(y:number)=>Array.from({length:6},(_,i)=>{
+    const g=new T.BoxGeometry().translate(40*i,y,0);
+    g.computeBoundingBox();
+    g.userData.fullCount=g.index!.count;
+    return new T.Mesh(g);
+  });
+  const height=(m:T.Mesh)=>m.geometry.boundingSphere!.center.y;
+  // As the Forge hands them over: they can be gone through only once.
+  const old=world(1),collect=(tiles:T.Mesh[])=>ground.collect(new Set(tiles).values(),center,0);
+  const before=collect(old);
+  expect(before.length).toBeGreaterThan(2);
+  expect(before.every(m=>height(m)===1)).toBe(true);
+  // A stroke replaces two tiles: the rest stays as it was packed, and one piece is renewed in each picture.
+  const edited=old.slice();
+  edited[0]=world(3)[0];edited[5]=world(3)[5];
+  const kept=collect(edited);
+  expect(kept.filter(m=>before.includes(m))).toHaveLength(before.length-1);
+  // Another world in the same page.
+  const next=collect(world(2));
+  expect(next.map(height)).toEqual(before.map(()=>2));
+  ground.dispose();
+});
+
 it("draws the whole hill behind the shore, its far part from the coarser cuts",()=>{
   const ground=new MirrorGround(),center=new T.Vector3(0,0,0);
   // 8 triangles in full, then 4 for the middle distance, then 2 far away.
