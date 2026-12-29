@@ -342,6 +342,8 @@ export class Coop {
     return this.start(invitation);
   }
   private async start(invite?: Invitation) {
+    // Both begin with all there is, also what still waits near this person's feet.
+    if (this.f.holds && !await this.f.allIn()) return this.show("Somebody changed the ground where you stand. Step aside and try again.");
     const root = this.f.root;
     if (this.live || this.connecting || this.f.stream || !root || !this.f.ready || !this.f.view.active)
       return this.show("Enter Overview and finish your current edit.");
@@ -516,7 +518,7 @@ export class Coop {
         // On foot, under a floor that its bank would lift them into: it goes in once they stand elsewhere.
         if (this.f.recipe() === now && !this.f.view.active) return;
       }
-      else if (!(await this.f.accept(result, () => !this.live))) return;
+      else if (!(await this.f.accept(result, () => !this.live, true))) return;
       this.kept.shift();
       this.left = this.f.root;
     } catch (e) {
@@ -632,7 +634,7 @@ export class Coop {
         root,
         edit: "stroke" in edit ? { stroke: result.edits.at(-1)! } : edit,
       };
-      if (!(await this.f.accept(result, valid))) throw Error("Could not apply this edit.");
+      if (!(await this.f.accept(result, valid, who === s.room.self.pubkey))) throw Error("Could not apply this edit.");
       if (!valid()) return;
       s.records.push(accepted);
       if (who === s.room.self.pubkey && s.pending?.request === accepted.request) {

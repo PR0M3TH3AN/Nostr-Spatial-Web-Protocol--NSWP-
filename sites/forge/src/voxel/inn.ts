@@ -1,4 +1,4 @@
-import { entrance, fitted, stairWidth, standardDoor } from "./openings.js";
+import { entrance, fitted, OpeningError, stairWidth, standardDoor } from "./openings.js";
 import { roomStyle } from "../catalog.js";
 import type { Part } from "./architecture.js";
 import type { Sockets } from "./joints.js";
@@ -33,7 +33,8 @@ export function readLoft(b:Block): Loft {
   const own=entrance(b).width;
   if (own!==standardDoor.width && widest>=1000) {
     // Without windows only the wall itself limits a door of its own width.
-    if (b.windows && own>widest) throw Error("doorWidth can be 1000 to "+Math.min(6000,widest)+" mm between these windows.");
+    if (b.windows && own>widest) throw new OpeningError("The entrance is too wide to stand between these windows. Make the windows narrower or the wall longer.",
+      "doorWidth can be 1000 to "+Math.min(6000,widest)+" mm between these windows.");
   } else if (widest<standardDoor.width)
     throw Error("Narrow the windows or widen the entrance wall.");
   return {rise:v.rise,side:v.side,bay:v.bay};

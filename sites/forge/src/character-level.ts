@@ -3,6 +3,7 @@ import { sliderText } from "./slider-steps.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+import { sameAgain } from "./held-choice.js";
 import type { Operation, Subject } from "./transform-handles.js";
 import { chrBehavior, chrHeight, chrLevelCards, chrLimit, chrPeople, chrRadius, chrWrites, type ChrAnchor, type ChrBehavior } from "./character-level-data.js";
 import { chrApply, ChrVisit, type ChrEdit } from "./character-level-edit.js";
@@ -32,6 +33,8 @@ export class ChrLevel {
   private readonly none:ChrAnchor[]=[];
   private choice?:ChrCard;
   private selected=0;
+  /** A change made here is on its way in. */
+  private changing=false;
   private tool:ChrTool="choose";
   private hit=0;
   /** What the pointer is on behind a character: a drag goes over the ground, not over its back. */
@@ -114,6 +117,18 @@ export class ChrLevel {
     else this.view?.leaveShelf();
     if(this.active)this.refresh();
   }
+  /**
+   * As with a chosen piece (blockout.ts): after somebody else's edit the same character stays chosen, or none. Its number alone
+   * doesn't say who it is, another one can have it by then. After a change of one's own it does.
+   */
+  holdChoice(own=false){
+    const b=this.f.blockout,was=b.state.cast,mine=own||this.changing;
+    return ()=>{
+      const id=this.selected,now=b.state.cast??[],at=(list:readonly ChrAnchor[]=[])=>list.findIndex(a=>a.id===id);
+      if(!id||mine&&at(now)>=0)return;
+      if(sameAgain(was,now,at(was))<0)this.select(0);
+    };
+  }
   // A Library card can arm the same gesture as a shelf tile.
   chooseCard(id:string){
     const card=chrLevelCards.find(item=>item.id===id);
@@ -180,10 +195,10 @@ export class ChrLevel {
     const c=this.choice;
     this.preview=point&&c?{id:0,who:c.who,mode:c.mode,x:chrMm(point.x),y:chrMm(point.y),z:chrMm(point.z),size:100,turn:0,ring:3000}:undefined;
   }
-  /** With Select in hand, a press on a character takes it, and its own tool opens. */
+  /** With Select in hand, a press on a character takes it, and its own tool opens. Not in Build: that is for the building. */
   taken(at:T.Vector3){
     const id=this.hit;
-    if(!id||!this.writable||this.f.stream||this.f.team?.active||this.f.published)return false;
+    if(!id||!this.writable||this.f.blockout.building||this.f.stream||this.f.team?.active||this.f.published)return false;
     this.open();
     if(!this.active)return false;
     this.under.copy(at);
@@ -231,7 +246,8 @@ export class ChrLevel {
   }
   private async apply(step:ChrEdit){
     if(step.character!==undefined)step.character=this.visit.handle(step.character);
-    const result=await chrApply(this.f.workshopPage(),[step]);
+    this.changing=true;
+    const result=await chrApply(this.f.workshopPage(),[step]).finally(()=>{this.changing=false;});
     if(!result.ok){this.say(result.error??"Choose another spot.");this.refresh();return;}
     if(this.active)this.select(this.list.find(a=>this.visit.handle(a.id)===(result.ids as number[])[0])?.id??0);
   }
@@ -343,7 +359,7 @@ export class ChrLevel {
     if(!this.writable)return;
     const closed=()=>!this.active,editing=()=>closed()||!this.current;
     const change=(values:Partial<ChrEdit>)=>this.apply({do:"change",character:this.selected,...values});
-    add({id:"fg-cast-open",label:"Characters",hidden:()=>this.active,act:()=>this.open()});
+    add({id:"fg-cast-open",label:"Characters",hidden:()=>this.active||!!this.f.blockout.building,act:()=>this.open()});
     add({id:"fg-cast-help",kind:"line",hidden:closed,label:()=>this.hint,act(){}});
     add({id:"fg-cast-back",label:"All characters",hidden:()=>!this.active||this.browsing,act:()=>this.select(0)});
     for(const card of chrShelf)add({id:"fg-cast-"+card.id,kind:"tile",label:card.title,

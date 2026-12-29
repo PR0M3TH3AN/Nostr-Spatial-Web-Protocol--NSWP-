@@ -5,6 +5,7 @@ import { closeCheaper, closeRows, CloseRoom, CloseStop } from "../src/close-room
 import { thingsOpen } from "../src/things-choice.js";
 import { eveningCheaper } from "../src/room-atmosphere.js";
 import { atmosphereRows, AtmosphereStop } from "../src/room-atmosphere-stop.js";
+import { settingsTaken } from "../src/test-settings.js";
 import { guardOpening } from "../src/room-opening.js";
 import { cornersCarry } from "../src/pixel-work.js";
 import { keep, kept, ranAs, sendKept, type Result } from "../src/outbox.js";
@@ -652,10 +653,11 @@ function opened() {
 }
 
 /** Runs one of the three tests to its end, and tells every picture that it counted, what was sent and whose the room is afterwards. */
-async function measured(test: "costs" | "parts" | "effects", changed: boolean, stopAt = Infinity) {
+async function measured(test: "costs" | "parts" | "effects", changed: boolean, stopAt = Infinity, first?: (w: ReturnType<typeof opened>) => void) {
   post.mockClear(); stored.clear();
   const w = opened(), seen: string[] = [], look = () => { const now = w.picture(); if (seen.at(-1) !== now) seen.push(now); };
   if (changed) w.change();
+  first?.(w);
   const was = w.own();
   let choices = "", list: readonly string[] = [];
   if (test === "costs") {
@@ -691,8 +693,28 @@ it.each(["costs", "parts", "effects"] as const)("measures the same room with eve
   expect(other).toEqual(fresh);
   expect(other.back).toBe(true);
   expect(other.pieces.every((p) => (p.room ?? p.beside) === "whole")).toBe(true);
+  // Whatever was switched before, the test had it as it wants it.
+  expect(other.pieces.map((p) => p.settings)).toEqual(other.pieces.map(() => "set"));
   // Stopped on the way, too.
   expect((await measured(test, true, 3)).back).toBe(true);
+});
+
+it.each(["costs", "parts", "effects"] as const)("says \"partly\" where somebody's bulb burns steadily for their own sake (%s)", async (test) => {
+  const words = async (first: (w: ReturnType<typeof opened>) => void) => { const { pieces } = await measured(test, false, Infinity, first); expect(pieces.length).toBeGreaterThan(0); return new Set(pieces.map((p) => p.settings)); };
+  expect(await words((w) => { w.mood.setup.comfort = "off"; })).toEqual(new Set(["partly"]));
+  expect(await words((w) => { w.kit.controls.theme.motion = false; })).toEqual(new Set(["partly"]));
+  // A choice the test may set for them doesn't count.
+  expect(await words((w) => { w.mood.setup.comfort = "full"; })).toEqual(new Set(["set"]));
+  settingsTaken.send = false;
+  try { expect(await words(() => {})).toEqual(new Set([undefined])); } finally { settingsTaken.send = true; }
+});
+
+it("keeps \"partly\" for the rest of a run once it was true, and says nothing for a room that can't tell", async () => {
+  let turnedDown = 0;
+  const { pieces } = await measured("costs", false, Infinity, (w) => { const tell = Object.getOwnPropertyDescriptor(GuardCosts.prototype, "settings")!.value; w.guard.settings = function (this: GuardCosts) { w.kit.controls.theme.motion = ++turnedDown !== 2; return tell.call(this); }; });
+  expect(pieces.length).toBeGreaterThan(2);
+  expect(pieces.map((p) => p.settings)).toEqual(pieces.map((_, i) => (i ? "partly" : "set")));
+  expect("settings" in roomCosts(head(), 0, [turn("full")], "b".repeat(32))!).toBe(false);
 });
 
 it("sets back what somebody switches during a run, and keeps it as their choice for afterwards", () => {

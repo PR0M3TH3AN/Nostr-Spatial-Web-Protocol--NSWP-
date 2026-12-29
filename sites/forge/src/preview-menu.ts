@@ -139,7 +139,7 @@ export function previewMenu(kit:WorldKit,f:Forge,showTour?:()=>void){
     await wait(()=>f.ready);
   }
   async function install(to:Level,recipe:Recipe,valid:()=>boolean){
-    const from=level,source=f.recipe(),restore=f.undoMark(),saved=copies.get(to);
+    const from=level,source=f.recipe(),all=f.world(),restore=f.undoMark(),saved=copies.get(to);
     const destination=prefix(to);
     let timedOut=false;
     // Forge checks validity after the workers answer, before installing.
@@ -173,7 +173,7 @@ export function previewMenu(kit:WorldKit,f:Forge,showTour?:()=>void){
     }finally{
       clearTimeout(timer);
       if(f.prefix===destination&&f.recipe()!==source){
-        copies.set(from,{recipe:source,restore});
+        copies.set(from,{recipe:all,restore});
         level=to;
         saved?.restore();
         copies.delete(level);
