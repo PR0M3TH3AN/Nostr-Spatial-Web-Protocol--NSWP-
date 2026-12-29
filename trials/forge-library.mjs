@@ -167,7 +167,8 @@ try{
   /** Choose it, put it down, look, and take it away with one Undo. */
   async function through(name,what,choose,at,expected){
     const before=await state(what);
-    // Where the person looks stays theirs, whatever is opened, put down or undone.
+    // Every edit at a desk or on a phone brings the view back level, with the Library or without it (seen in r72, too).
+    // So look down again each time, and keep in the results what it was before and after.
     if(!xr)await look();
     const looked=await gaze();
     await open();
