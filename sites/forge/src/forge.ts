@@ -33,6 +33,7 @@ import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {handsOff,heardPad,noteWorld,repliesUp,startingForm} from "nswp-sdk/three";
 import {VerticalMotion,motionOf} from "./motion.js";
 import {Swimming,firstSwim} from "./swimming.js";
+import {keepStrokes} from "./stroke-place.js";
 import type { TerrainEditor } from "./terrain-editor.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { firstShaders, warmLights } from "./first-shaders.js";
@@ -562,6 +563,8 @@ export class Forge {
   published = false;
   /** Strokes on somebody's shared world stand in this browser for the first time. */
   builtIn?: () => void;
+  /** Another tab has built in this shared world too: theirs stays in this place, and what is on screen has one of its own. */
+  builtApart?: (stream: BlossomTiles, place: string) => void;
   hudInspect = false;
   inspectingComments = false;
   /** Something covers the panel of Comments, or somebody signed in from there: it opens again once nothing covers it. */
@@ -3653,11 +3656,7 @@ export class Forge {
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
       try{
-        const key=stream.draftKey(stream.home??this.prefix);
-        // With the first stroke the post is kept too: its maker may take it down, and the strokes are of no use without it.
-        const from=stream.post&&stream.postKept!==key?[[key+"from",JSON.stringify({name:stream.index.info.name,post:stream.post})] as [string,string]]:[];
-        await device.write(key,[[key+"last",JSON.stringify(stream.overlay)],...from]);
-        if(from.length){stream.postKept=key;this.builtIn?.();}
+        await this.keepIn(stream,this.prefix);
         saved=true;
       }catch{
         this.unwritten=true;
@@ -3983,13 +3982,19 @@ export class Forge {
       aside.moved = false;
     } finally { aside.waits = false; }
   }
+  /** Strokes in a shared world, in their place on this device. Where another tab has built there since, it is told, and these stand beside it. */
+  private async keepIn(stream: BlossomTiles, prefix: string, strokes?: Stroke[]) {
+    const { first, apart } = await keepStrokes(stream, prefix, strokes);
+    if (apart !== undefined) this.builtApart?.(stream, apart);
+    else if (first) this.builtIn?.();
+  }
   /** Written down as the open drawing before it lands. A save of what is there writes its own over it: then once more. */
   private async keepAlso(r: Recipe, aside: NonNullable<Forge["aside"]>) {
     try {
       if (this.stream) {
         if (!this.stream.editing) return;
-        const key = this.stream.draftKey(this.stream.home ?? aside.prefix), overlay = JSON.stringify(r.edits.filter((s) => s.id >= this.stream!.nextId));
-        if (aside.root !== overlay) await device.write(key, [[key + "last", overlay]]), aside.root = overlay;
+        const strokes = r.edits.filter((s) => s.id >= this.stream!.nextId), overlay = JSON.stringify(strokes);
+        if (aside.root !== overlay) await this.keepIn(this.stream, aside.prefix, strokes), aside.root = overlay;
         return;
       }
       const { prefix } = aside, from = this.prefix === prefix ? this.goesOnFrom?.() : aside.from, goes = (from?.world ?? "") + (from?.root ?? "");
@@ -4011,8 +4016,7 @@ export class Forge {
     if (!aside?.root) return;
     try {
       if (stream) {
-        const key = stream.draftKey(stream.home ?? aside.prefix), overlay = JSON.stringify(stream.overlay);
-        if (stream.editing && overlay !== aside.root) await device.write(key, [[key + "last", overlay]]);
+        if (stream.editing && JSON.stringify(stream.overlay) !== aside.root) await this.keepIn(stream, aside.prefix);
       } else if (this.root && this.root !== aside.root && device.getItem(aside.prefix + "last") === aside.root)
         await writeDrawing(device, aside.prefix, this.root, recipeText(this.recipe()), this.begun, this.prefix === aside.prefix ? this.goesOnFrom?.() : aside.from);
     } catch { this.notWritten(); }
