@@ -21,6 +21,7 @@ export async function buildPage(recipe:Recipe={...newRecipe(7),studio:rooms()}){
   const el=():any=>stub({dataset:{},style:{},querySelector:el,attachShadow:el,getContext:()=>pen});
   vi.stubGlobal("document",stub({baseURI:"https://forge.test/",createElement:el,body:el(),elementFromPoint:()=>canvas}));
   vi.stubGlobal("window",stub());
+  vi.stubGlobal("HTMLElement",class{});
   vi.stubGlobal("location",new URL("https://forge.test/"));
   vi.stubGlobal("localStorage",memory().store);
   vi.stubGlobal("addEventListener",events.addEventListener.bind(events));
@@ -51,7 +52,8 @@ export async function buildPage(recipe:Recipe={...newRecipe(7),studio:rooms()}){
     Object.defineProperty(e,"target",{value:target});
     events.dispatchEvent(e);
   };
+  const key=(code:string)=>events.dispatchEvent(Object.assign(new Event("keydown",{cancelable:true}),{code,key:code}));
   const cuts=()=>f.blockout.state.blocks.map(b=>b.openings?.length??0);
   const settled=()=>vi.waitFor(()=>expect(f.ready).toBe(true));
-  return {f,b:f.blockout,controls,said,added,sections,row,look,send,cuts,settled};
+  return {f,b:f.blockout,controls,said,added,sections,row,look,send,key,cuts,settled};
 }

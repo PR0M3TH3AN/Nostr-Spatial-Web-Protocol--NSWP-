@@ -2109,6 +2109,7 @@ export class Blockout {
       this.highlight();
       return false;
     }
+    this.pressed = this.hover && !this.hover.light ? { index: this.hover.index, at: at.clone() } : undefined;
     this.pick = null;
     this.workPlane = undefined;
     this.sharedEdge = undefined;
@@ -2375,7 +2376,11 @@ export class Blockout {
     }
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError);
   }
+  /** The piece a drawing tool was pressed on, as long as the hand hasn't gone on from there. */
+  pressed?: { index: number; at: THREE.Vector3 };
   move(at: THREE.Vector3) {
+    // A hand is never quite still: as far as a light's reach on the table, 15 cm on foot.
+    if(this.pressed && this.pressed.at.distanceTo(at)>Math.max(.15,.012/this.model.scale.x))this.pressed=undefined;
     if(this.penFace.drawing)return this.penFace.move(at);
     if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){

@@ -44,8 +44,9 @@ async function somebody(account, again) {
   };
   if (again) return { ctx, visit };
   const v = await visit();
-  // Build goes back to Select after each room.
-  for (const x of [460, 640]) { const { tool, blocks: had } = await v.forge(); if (tool !== "room") { await pressTool(v.dock, "Room"); await v.page.waitForTimeout(250); } await v.page.mouse.move(x, 380); await v.page.mouse.down(); await v.page.mouse.move(x + 100, 460, { steps: 6 }); await v.page.waitForTimeout(100); await v.page.mouse.up(); await until(v.forge, (f) => f.ready && f.saved && f.blocks > had); }
+  // Two rooms in a row with one press of the tool.
+  await pressTool(v.dock, "Room"); await v.page.waitForTimeout(250);
+  for (const x of [460, 640]) { const had = (await v.forge()).blocks; await v.page.mouse.move(x, 380); await v.page.mouse.down(); await v.page.mouse.move(x + 100, 460, { steps: 6 }); await v.page.waitForTimeout(100); await v.page.mouse.up(); await until(v.forge, (f) => f.ready && f.saved && f.blocks > had); }
   await v.ev(() => window.__nswpTest.controls.run("fg-as", "Island"));
   await until(() => v.ev((account) => Object.entries(localStorage).some(([k, t]) => k.endsWith(account ? ":library" : "forge:library") && t.includes("Island") && (!account || /"event":"|[0-9a-f]{64}/.test(t))), account));
   await v.page.waitForTimeout(account ? 6000 : 500);

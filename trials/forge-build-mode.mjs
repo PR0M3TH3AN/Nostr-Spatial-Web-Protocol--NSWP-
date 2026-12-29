@@ -356,6 +356,16 @@ try{
   await switchMode("Build","World");await byRow("06-world-row");
   await press("Object");
   assert.equal((await data()).selected,chosen);
+  if(!xr){
+    // One switch for the grid: its size, and Off.
+    const grid=()=>page.evaluate(()=>{const b=window.__forge.theForge().blockout;return [b.free,b.snap];}),was=await grid();
+    const choose=async name=>{await dock.locator('.bm.bar [data-build^="Grid"]').click();await dock.locator('.bm.menu [data-build="'+name+'"]').click();await settle();};
+    assert.equal(await dock.getByRole("button",{name:/^(Snap|Free)$/}).count(),0);
+    await choose("Off");assert.equal((await grid())[0],true);
+    await choose("0.25 m");assert.deepEqual(await grid(),[false,250]);
+    assert.equal(await dock.locator('.bm.bar [data-build="Grid 0.25 m"]').count(),1);
+    await choose(was[1]/1000+" m");assert.deepEqual(await grid(),was);
+  }
   // Whoever came from the table comes back to it, and a tool in hand says how to reach a wall.
   await studioAndBack();
   assert.equal((await here()).table,true);
@@ -443,12 +453,17 @@ try{
     await page.mouse.down();
     await page.waitForTimeout(160);
     hits.push(await center());
-    await page.mouse.move(194,407,{steps:3});
-    await page.mouse.move(187,406);
+    const drawn=()=>page.evaluate(()=>{const b=window.__forge.theForge().blockout;return [b.state.blocks.length,b.tool];}),had=await drawn();
+    await page.mouse.move(280,430,{steps:6});
+    await page.mouse.move(187,406,{steps:2});
+    await page.mouse.move(280,430,{steps:6});
     hits.push(await center());
     await page.mouse.up();
     await settle();
-    result.portrait=hits;
+    const wall=await drawn();
+    result.portrait=[...hits,had,wall];
+    // Drawn or refused, the wall tool stays in hand.
+    assert.equal(wall[1],"wall");
     assert.deepEqual(hits,["canvas","canvas","canvas"]);
     await shot("09-drawing");
     await dock.locator('[data-build="View ▾"]').click();
@@ -459,7 +474,7 @@ try{
     await told.evaluate(el=>el.style.removeProperty("display"));
     assert.ok(result.seen[".told"]&&result.seen[".says:not(.sheet>*)"]&&result.seen[".bm.recent"],JSON.stringify(result.seen));
     // Two fingers move the view and cut nothing. One that taps cuts as it lets go.
-    await page.evaluate(()=>window.__forge.theForge().undo());
+    if(wall[0]>had[0])await page.evaluate(()=>window.__forge.theForge().undo());
     await settle();
     await page.evaluate(()=>{const f=window.__forge.theForge();f.setMode("off","select");f.blockout.pick={index:0,light:false};f.blockout.highlight();});
     await drawer.click();

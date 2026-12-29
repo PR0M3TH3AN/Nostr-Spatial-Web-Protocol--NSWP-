@@ -16,6 +16,7 @@ export const rack=[
 ] as const;
 export type ToolName=typeof rack[number][1][number];
 export const symbols:Partial<Record<ToolName,ArmTool>>={Pan:"Pan",Library:"Kits","Doors & windows":"Room","Draw & pull":"Trace",Material:"Surfaces",Decal:"Paint"};
+export const gridName=(b:{free:boolean;snap:number})=>"Grid "+(b.free?"off":b.snap/1000+" m");
 export const tabs=["Materials","Pieces","Decals"] as const;
 export type Tab=typeof tabs[number];
 export function track(list:string[],name:string){

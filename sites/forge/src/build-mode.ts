@@ -196,5 +196,10 @@ export function roomDrawn(f:Forge){
     s.place="Build";
   }
   b.building=true;
-  s.select("Object");
+  // The tool stays in hand for the next piece. The new one is chosen, and its dots wait for Select: there a drag pulls, here it draws.
+  s.part="Object";s.page=s.request=undefined;
+  if(b.handles)b.handles.focus="Object";
+  s.update();
 }
+/** Whether a drag in Build draws a wall, a room or a floor. */
+export const drawsPieces=(f:Forge)=>buildEnabled&&!!f.blockout.building&&["room","wall","floor"].includes(f.blockout.tool??"");

@@ -106,3 +106,41 @@ it("Delete with a face chosen says what to do",async()=>{
   expect(b.state.blocks).toHaveLength(2);
   b.pick=null;expect(row.hidden?.()).toBe(true);
 });
+/** One drag with the tool in hand, or a press where `to` is left out. */
+function draw(p:Awaited<ReturnType<typeof inBuild>>,from:[number,number],to=from){
+  const {f}=p;
+  f.begin(new Vector3(from[0],4,from[1]),"mouse");f.extend(new Vector3(to[0],4,to[1]));
+  return f.end();
+}
+it.each(["room","wall","floor"] as const)("two drags draw two pieces, with %s in hand all the while",async tool=>{
+  const p=await inBuild(),{f,b}=p;
+  f.setMode("off",tool);
+  await draw(p,[-10,-10],[-5,-5]);await p.settled();
+  expect([b.tool,b.building,b.pick?.index,b.handles.mesh.visible]).toEqual([tool,true,2,false]);
+  await draw(p,[-10,-20],[-5,-15]);await p.settled();
+  expect(b.state.blocks).toHaveLength(4);
+  expect([b.tool,b.pick?.index]).toEqual([tool,3]);
+  // The new piece is the chosen one.
+  expect(p.row("forge-delete").hidden?.()).toBe(false);
+  await p.row("forge-delete").act();await p.settled();
+  expect(b.state.blocks).toHaveLength(3);
+});
+it("a press on a piece takes it and ends drawing, a press on the ground doesn't",async()=>{
+  const p=await inBuild(),{f,b}=p,before=b.state;
+  f.setMode("off","wall");
+  p.look([3,20,4],[3,4,4.1]);p.send("pointermove",[3,7.2,4]);
+  await draw(p,[3,4]);
+  expect([b.tool,b.pick?.index,buildMode(f).part]).toEqual(["select",0,"Object"]);
+  f.setMode("off","room");
+  p.look([-20,20,4],[-20,4,4.1]);p.send("pointermove",[-20,4,4]);
+  await draw(p,[-20,4]);
+  expect(b.tool).toBe("room");
+  expect(b.state).toBe(before);
+});
+it("Escape puts the drawing tool away and keeps the piece",async()=>{
+  const p=await inBuild(),{f,b}=p;
+  f.setMode("off","room");
+  await draw(p,[-10,-10],[-5,-5]);await p.settled();
+  p.key("Escape");
+  expect([buildMode(f).name,b.tool,b.pick?.index]).toEqual(["Build","select",2]);
+});

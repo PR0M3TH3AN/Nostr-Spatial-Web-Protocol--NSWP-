@@ -31,12 +31,15 @@ it("keeps the same brick on the piece or at the same world point",()=>{
       same(sample(a,i),sample(anchorRoom(a,pull(a,side,500),mode),i));
   }
 });
-it("pull dots remain on move and rotate with Build on only",()=>{
+it("pull dots remain on move with Build on only, and go while something is turned",()=>{
   const h=new Handles();
-  for(const tool of ["move","rotate"] as const){
+  for(const tool of ["move"] as const){
     h.show(room(),1,true,tool,[],false);expect(h.mesh.visible).toBe(false);
     h.show(room(),1,true,tool,[],true);expect(h.mesh.count).toBe(5);expect(h.mesh.visible).toBe(true);
   }
+  h.show(room(),1,true,"rotate",[],true);expect(h.mesh.visible).toBe(false);
+  // The parts chosen on the bar are dots themselves.
+  h.focus="Edge";h.show(room(),1,true,"rotate",[],true);expect(h.mesh.visible).toBe(true);
 });
 it("returns to the same selection and tool without changing the world",()=>{
   const state=layout({...studio(),blocks:[room()]});
@@ -45,7 +48,7 @@ it("returns to the same selection and tool without changing the world",()=>{
   const original=JSON.stringify(state);
   chooseMode(f,"Build");expect(b.tool).toBe("room");
   b.pick={index:0,light:false};roomDrawn(f);
-  expect(b.tool).toBe("select");
+  expect(b.tool).toBe("room");
   chooseMode(f,"World");expect(f.mode).toBe("dig");
   chooseMode(f,"Build");expect(buildMode(f).name).toBe("Build");
   expect(b.selectedBlock).toBe(state.blocks[0]);expect(JSON.stringify(state)).toBe(original);

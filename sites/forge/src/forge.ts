@@ -1,7 +1,7 @@
 import { desktop } from "./panel-layout.js";
 import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
 import { ViewSteer, type Steer } from "./view-steer.js";
-import { buildEnabled, buildMode, leaveStudio, resetBuild, roomDrawn } from "./build-mode.js";
+import { buildEnabled, buildMode, drawsPieces, leaveStudio, resetBuild, roomDrawn } from "./build-mode.js";
 import { separated } from "./build-openings.js";
 import { anchorTransform } from "./build-anchor.js";
 import { GrassCovers } from "./grass-covers.js";
@@ -2655,6 +2655,14 @@ export class Forge {
           this.fx.stroke=undefined;
           if(this.fx.selected>=0)effects[this.fx.selected]=stroke;else effects.push(stroke);
           await this.change({...this.blockout.state,effects});return;
+        }
+        const {pressed}=this.blockout;
+        if(pressed&&drawsPieces(this)){
+          // Pressed, not drawn: they want that piece.
+          this.blockout.cancel();
+          this.blockout.pick={index:pressed.index,light:false};
+          buildMode(this).select("Object");
+          return;
         }
         const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0, !!(this.recipe().edits.length || this.recipe().terrain.heightMm));
         if (next !== this.blockout.state) {
@@ -5719,6 +5727,7 @@ export class Forge {
       if (e.code === "Escape" && !e.repeat && (this.editing || this.view.landing)) {
         e.preventDefault();
         if (this.placing && this.blockout.building && this.blockout.tool) this.placing = undefined;
+        else if (drawsPieces(this)) { this.cancel(); buildMode(this).select("Object"); }
         else this.setMode("off");
         this.kit.controls.add();
         return;
