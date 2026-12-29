@@ -39,7 +39,8 @@ import {keepStrokes} from "./stroke-place.js";
 import type { TerrainEditor } from "./terrain-editor.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { firstShaders, warmLights } from "./first-shaders.js";
-import { regionCover, regionTiles } from "./release.js";
+import { bedsAhead, regionCover, regionTiles } from "./release.js";
+import { newBeds } from "./beds-ahead.js";
 import { unpackPlants, type RegionCover, type WorkerCover } from "./region-cover.js";
 import type { CostPart } from "./costs.js";
 import type { ShadowPart } from "./shadow-test.js";
@@ -1243,7 +1244,7 @@ export class Forge {
   /** A preview of the stroke in the hand had to go: it is drawn anew as a whole. */
   private lost = false;
   private stroke: { s: Stroke; remaining:number; contacts?:number; ridge?:RidgeDrag; hand: number | "mouse"; surface?:BrushProfile; under?:boolean; over?:boolean; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean; } | null = null;
-  private readonly readerBeds = new BasinCache();
+  private readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
   private previewPlan?: Map<string,Tile>;
@@ -3310,7 +3311,7 @@ export class Forge {
   }
 
   /** Nobody waits for the end of this change: no further stroke, Undo or Redo stands behind it. */
-  private get mayWait() { return !!this.renderer && !this.stream && !this.playing && !this.commitQueued && this.requested === this.strokes; }
+  private get mayWait() { return !!this.renderer && !this.stream && !this.commitQueued && this.requested === this.strokes; }
   /** Lets one picture be drawn, so that a finished stroke doesn't hold it up with all it changes at once. */
   private async betweenPictures(): Promise<void> {
     if (!this.mayWait) return;
@@ -3533,7 +3534,10 @@ export class Forge {
       const covering=kind==="load" && !resizing && !crossing && wide && ground && (this.stream?.spatial || this.published)
         ? regionCover(r,true,reading && Promise.resolve(reading)).catch(()=>undefined) : undefined;
       const painting=kind==="load" ? this.blockout.planting.leaves.prepare(picturesFor(r.studio)) : undefined;
-      const [answers, hash, read, cover, stood] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting]);
+      // The feet, the plants and the water ask for the rivers' beds in the very picture the ground comes in.
+      const cutting=prepared && inTurn && !this.stream && newBeds(previous,r,recut) ? bedsAhead(r) : undefined;
+      const [answers, hash, read, cover, stood, , beds] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading, covering, standing, painting, cutting]);
+      if (beds) this.readerBeds = beds;
       shore = read;
       heights = stood;
       if (stood) this.tops.set(r, stood);
@@ -3774,10 +3778,13 @@ export class Forge {
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
-    this.fx.apply(kind==="load");
+    // Lamps held above the ground go with it and its plants.
+    if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
+    // What is painted on the ground, and its effects, once more in a picture of their own.
+    if(inTurn)await this.betweenPictures();
+    this.fx.apply(kind==="load",false,touched);
     this.displays.equipment(this.fx);
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
-    if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     this.showEntrance();
     if (this.lastHead) this.follow(this.lastHead, 0);
     prepared?.stamps?.push(performance.timeOrigin + performance.now());

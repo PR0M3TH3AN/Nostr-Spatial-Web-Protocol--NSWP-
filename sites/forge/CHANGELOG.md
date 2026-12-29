@@ -2,6 +2,10 @@
 
 ## Next
 
+- **Painted steel, rust, steel, iron and brass look real from close by.** In the furnished rooms, a locker's paint is glossy with fine scratches and flakes with a sharp edge, rust is matte and pitted, and steel is brushed. A computer shows it by itself. A headset opens without it, as it takes too much of a picture's time there. In the guard room, **Fine detail on things** under Travel switches it, and your choice stays on the device.
+- **The logbook on the steel desk is bound in cloth.** A desk that already stands in a world stays as it is.
+- **A finished stroke holds up the picture less in a large world.** The shade of the woods, the rivers' beds and the spray of the falls were all worked out in the picture in which the new ground came. Now the shade follows within a moment, the beds are cut beside the page, and the spray is made anew only where the ground under it moved.
+- **Furnished rooms are quicker to draw.** Inside a room, the Forge draws of the world outside only what its doors and windows show. The picture is the same.
 - **Ponds and rivers at any height.** On a large map water now lies at the ground where you draw it, up on a mountain or down in a deep valley. **Last lake level** and **Water level** go as high and as low as the map. A river of a generated landscape goes up with its ground when you raise it with the heightmap curve, instead of drying up at 24 meters.
 - **Waters that meet are one water.** A pond you draw into the sea, a lake or a river opens to it, without a bank or a ridge left standing between them. A river that ends in another river does the same. **Mend rivers and lakes** opens older ponds and rivers that stand behind a wall in other water, with one press and one Undo.
 - **A pond on a hillside has a slope behind it, not a wall.** On a steep hillside it lies on a low bank on its lower side, so less of the hill is dug away.
@@ -15,7 +19,6 @@
   - Two fingers sliding on a touchpad turn the view, and with Space held they move it. Spreading them still zooms, and beside the map it no longer enlarges the whole page. World Settings has a row to let them zoom instead.
   - A mouse works as it did.
 - **Ponds and rivers no longer build a dam in the sea.** A pond you brush out over the sea or into a lake takes that water's level instead of keeping the height of the place where you started. A river that stops just short of lower water runs on into it, and comes down as a fall where you open its mouth with a pond. **Mend rivers and lakes** does the same for a river that already ends that way.
-- **A pond up on a mountain no longer digs a deep pit.** Water can lie up to 24 meters high for now. Above that, the Forge says so and leaves the ground alone.
 - **Swimming is on by default.** In deep water you float with your head above it and walk out again over the shore. Everywhere else you walk, jump and climb stairs as before. The first time you swim, one line says how to go up and down. If you turned swimming off in Settings, it stays off, and Woodland Dive is still walked on the bed.
 - **Come as close as you like.** Every step of the wheel, and every pinch, brings what is under the pointer nearer by the same share, from the whole map down to 15 cm from a brick, and back the same way. The camera no longer stops wherever it happened to be.
   - Close by, turn the view as low as the ground, and look up from under a bridge. It doesn't go through the ground, a wall or a rock, and from above it stops at the water. Choose something under water and it goes down there.
@@ -101,8 +104,6 @@
 - **The rifle on the guard's desk is in one piece.** Its parts had slid out of place when it was laid on its side.
 - **The Pump House's front wall no longer shows jumping stripes.** They came from a reflection zone that ends right in the wall's face. This helps your own worlds with reflection zones as well.
 - **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
-- **Painted steel, rust, steel, iron and brass look real from close by.** In the furnished rooms, a locker's paint is glossy with fine scratches and flakes with a sharp edge, rust is matte and pitted, and steel is brushed. A computer shows it by itself. A headset opens without it, as it takes too much of a picture's time there. In the guard room, **Fine detail on things** under Travel switches it, and your choice stays on the device.
-- **The logbook on the steel desk is bound in cloth.** A desk that already stands in a world stays as it is.
 
 ## 28 December 2026
 

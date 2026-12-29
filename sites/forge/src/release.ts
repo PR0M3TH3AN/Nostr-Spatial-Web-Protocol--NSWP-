@@ -51,6 +51,14 @@ export async function regionTiles(recipe:Document["recipe"],focus:Focus,changed:
   return tiles;
 }
 
+import { bedsFrom } from "./beds-ahead.js";
+/** The beds of this world's water, cut off the page. Undefined where that doesn't work or takes too long: then the page cuts them itself. */
+export async function bedsAhead(recipe: Document["recipe"]) {
+  const late = new Promise<undefined>((done) => setTimeout(done, 1500));
+  const sent = await Promise.race([job<Parameters<typeof bedsFrom>[0] | undefined>({ beds: recipe }, async () => undefined), late]).catch(() => undefined);
+  return sent && bedsFrom(sent);
+}
+
 import { restoreBed } from "./voxel/field.js";
 import { Landscape } from "./landscape.js";
 import type { WorkerCover } from "./region-cover.js";
