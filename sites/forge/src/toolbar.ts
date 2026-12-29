@@ -41,6 +41,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const wide = matchMedia(desktop);
   const sheet=makeInspector(kit,f,host,wide);
   const axes = compass(), grips = transformToolbar(f), steer = viewButtons(f);
+  // On a phone the panel lies over the map.
+  f.clearMap=()=>{if(!wide.matches)sheet.dismiss();};
   f.openInspector=(palette,forTool=false)=>{
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
     else sheet.open(forTool,palette);

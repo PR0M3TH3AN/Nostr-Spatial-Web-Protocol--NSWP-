@@ -55,8 +55,6 @@ export class ChrLevel {
   private get list(){return this.f.recipe().studio?.cast??this.none;}
   private get current(){return this.list.find(a=>a.id===this.selected);}
   private get browsing(){return this.active&&!this.current;}
-  /** A picture is in hand, to be put down with the next press. */
-  get picked(){return !!this.choice;}
   floor(a:ChrAnchor){return chrLand(this.f,a).clear(a.x/1000,a.z/1000,a.y/1000);}
   get visit(){
     if(!this.local||this.session!==this.f.gameSession){
@@ -130,6 +128,7 @@ export class ChrLevel {
     if(this.list.length>=chrLimit){this.say("This level has 12 characters. Remove one first.");return;}
     this.select(0,"place");this.choice=card;
     this.view?.request(card.who,true);
+    this.f.clearMap?.();
     this.refresh();
   }
   get hint(){

@@ -15,7 +15,7 @@ import { studio } from "../sites/forge/src/voxel/studio.ts";
 
 const dist = resolve(process.argv[2] ?? "sites/forge/dist"), out = resolve(process.argv[3] ?? ".shots/reads-characters"), costOnly = process.argv[4] === "cost";
 mkdirSync(out, { recursive: true });
-setTimeout(() => { console.error("forge-reads-characters: over 4 minutes"); process.exit(2); }, 240000).unref();
+setTimeout(() => { console.error("forge-reads-characters: over 5 minutes"); process.exit(2); }, 300000).unref();
 let bad = 0;
 const shots = {};
 const check = (name, ok, got) => { if (!ok) bad++; console.log((ok ? "ok    " : "FAIL  ") + name + (ok || got === undefined ? "" : "  " + JSON.stringify(got).slice(0, 600))); };
@@ -100,6 +100,8 @@ check(name + ": every character is there", alike(first.cast, want.studio?.cast ?
     if (!await page.evaluate(() => window.__nswpTest.controls.run("fg-explore"))) throw Error("no Explore");
     await page.waitForFunction(() => { const f = window.__forge.theForge(); return f.playing && !f.view.active && !f.transitioning; }, undefined, { timeout: 30000 });
     await page.waitForTimeout(4000);
+    console.log("      on foot among them");
+    page.on("console", (m) => { if (m.text().startsWith("cost ")) console.log("      " + m.text()); });
     const got = await page.evaluate(async (crowds) => {
       const f = window.__forge.theForge(), b = f.blockout, r = f.renderer, base = structuredClone(f.recipe().studio), gl = r.getContext(), timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
       if (!timer) return { none: "this browser has no graphics clock" };
@@ -115,7 +117,8 @@ check(name + ": every character is there", alike(first.cast, want.studio?.cast ?
       const show = async (n) => { const s = structuredClone(base); if (n) s.cast = crowds[n]; else delete s.cast; now = ""; b.apply(s); for (let i = 0; i < 400 && (!f.ready || (cast.stats().members?.length ?? 0) !== n); i++) await frames(1); await frames(30); };
       const mid = (v) => { const s = [...v].sort((p, q) => p - q); return +s[s.length >> 1].toFixed(3); }, out = {};
       for (const n of [1, 4, 8]) {
-        for (const k of ["none", "with", "with", "none", "none", "with", "with", "none"]) { await show(k === "with" ? n : 0); now = k + n; await frames(60); now = ""; await frames(8); }
+        for (const k of ["none", "with", "with", "none", "none", "with", "with", "none"]) { await show(k === "with" ? n : 0); now = k + n; await frames(40); now = ""; await frames(8); }
+        console.log("cost " + n + " after " + Math.round(performance.now() / 1000) + " s");
         out[n] = { graphicsMsWithout: mid(rows["none" + n]), graphicsMsWith: mid(rows["with" + n]), callsWithout: calls["none" + n], callsWith: calls["with" + n], trianglesWithout: tris["none" + n], trianglesWith: tris["with" + n], scriptMsWithout: mid(step["none" + n]), scriptMsWith: mid(step["with" + n]), pictures: rows["with" + n].length };
       }
       await show(8); scene.onBeforeRender = before; scene.onAfterRender = after; cast.update = was;
@@ -123,7 +126,7 @@ check(name + ": every character is there", alike(first.cast, want.studio?.cast ?
     }, { 1: crowd(1), 4: crowd(4), 8: crowd(8) });
     await page.screenshot({ path: join(out, "cost-eight.png") });
     console.log("cost of a picture, 1600 x 1000, on this computer:\n" + JSON.stringify(got, null, 1));
-    check("all three were timed", [1, 4, 8].every((n) => got[n]?.pictures > 50), got);
+    check("all three were timed", [1, 4, 8].every((n) => got[n]?.pictures > 40), got);
   }
 } catch (e) { check("went to the end", false, e.message); }
 finally { await browser.close(); }

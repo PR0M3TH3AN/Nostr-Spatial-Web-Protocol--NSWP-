@@ -322,7 +322,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     footer.replaceChildren();
     if(focus==="Settings"){heading.textContent="World Settings";text(section.note);}
     if(focus==="Surfaces"&&!f.blockout.selectedBlock)text("Select a wall, floor, room or path to change its finish.");
-    if (!made && !build.active && !composing && !focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
+    if (!made && !(f.panel==="entities"&&f.cast?.active) && !build.active && !composing && !focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
     const studio = f.panel === "studio" && !focus;
     host.toggleAttribute("data-studio", studio);
     const draft = studio ? f.bench?.draft : undefined;
@@ -621,8 +621,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             const name=main.querySelector<HTMLInputElement>('input[data-id="fg-plant-mix-name"]');
             if(name)c.run("fg-plant-mix-name",name.value);
           }
-          // On a phone the panel lies over the map: with a character in hand it makes room.
-          if (c.run(row.id) && (["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id) || !wide.matches && f.cast?.picked && row.id.startsWith("fg-cast-character-")))
+          if (c.run(row.id) && ["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
             dismiss();
         };
         if(focus==="Heightmap" && /^fg-elevation-(discard|apply)$/.test(row.id)){

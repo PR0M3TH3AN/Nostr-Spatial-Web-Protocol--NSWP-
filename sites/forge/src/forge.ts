@@ -481,6 +481,8 @@ export class Forge {
     this.kit.controls.add();
   }
   /** Open the desktop inspector, optionally on one palette or as the current tool's properties. */
+  /** A thing is in hand to be put down: a panel that covers the map goes away. */
+  clearMap?:()=>void;
   openInspector?:(palette?:Palette,forTool?:boolean)=>void;
   /** Open the terrain material editor, on the whole world (0) or one of the painted areas. */
   terrain?: TerrainEditor;

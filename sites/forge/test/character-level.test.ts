@@ -211,6 +211,8 @@ it("uses the same actions from a hand, a pointer or the Workshop, with one save 
   expect(t.state().cast![0].ring).toBe(10000);
   t.undo();
   await act("mode-stay");
+  // Its walk is planned over several pictures. It can be pressed once it stands there.
+  await vi.waitFor(()=>{tool.update(.02);expect(tool.stats().members).toMatchObject([{planning:false}]);});
   // A press on it changes nothing and opens its choices. A drag moves it, one step of Undo.
   const at0=tool.stats().members![0],down=new Vector3(0,-1,0),press=(x:number,z:number)=>{const p=new Vector3(x,0,z),q=tool.aim(new Vector3(x,8,z),down,p)!;return tool.begin(q);};
   const kept=t.state().cast;
@@ -247,7 +249,9 @@ it("puts one down on a line through the middle of the map, a hair to its far sid
   f.recipe=t.page.recipe;
   Object.assign(f,{setMode:()=>{},gameSession:1,ready:true,workshopPage:()=>t.page,handles:{dragging:false,show(){}}});
   const tool=t.page.cast=new ChrLevel({controls:{say,add(){}},head:new Vector3(0,1.6,0)} as unknown as WorldKit,f);
+  f.clearMap=vi.fn();
   tool.chooseCard("character-moving-dog");
+  expect(f.clearMap).toHaveBeenCalledTimes(1); // a phone's panel lies over the ground
   await vi.waitFor(()=>{tool.update(.02);expect(tool.stats().ready).toBe(true);});
   expect(tool.begin(new Vector3(-2.147,0,-2.8e-7))).toBe(true);
   tool.extend(new Vector3(.853,0,-1.2e-6));await tool.end();
