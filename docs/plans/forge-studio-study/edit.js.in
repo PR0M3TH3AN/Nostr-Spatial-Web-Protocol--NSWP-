@@ -1,0 +1,155 @@
+const brush=byId('brush'),undo=byId('undo'),save=byId('save'),hint=byId('hint')
+const side=1024,historyLimit=12,strokes=[]
+const address=new Uint32Array(maps.model.length)
+const head=new Int32Array(maps.sheet.length).fill(-1),next=new Int32Array(maps.model.length)
+function indexProjection(){
+ const bytes=atob(data.projection)
+ let n=0
+ for(let i=0;i<maps.model.length;i++)if(maps.model[i]){
+   const j=bytes.charCodeAt(n++)+256*bytes.charCodeAt(n++)+65536*bytes.charCodeAt(n++)
+   address[i]=j
+   next[i]=head[j]
+   head[j]=i
+ }
+ if(n!==bytes.length)throw Error('Incomplete projection')
+}
+indexProjection()
+function layer(id){
+ const canvas=byId(id),ctx=canvas.getContext('2d')
+ const image=ctx.createImageData(canvas.width,canvas.height)
+ return {color:new Uint32Array(image.data.buffer),show(){ctx.putImageData(image,0,0)}}
+}
+const modelInk=layer('modelInk'),sheetInk=layer('sheetInk')
+let stroke=null,dirty=false
+function show(){
+ if(dirty)return
+ dirty=true
+ requestAnimationFrame(()=>{
+   dirty=false
+   sheetInk.show()
+   modelInk.show()
+   refreshCuts()
+ })
+}
+function dabPixel(i,color){
+ sheetInk.color[i]=color
+ for(let j=head[i];j!==-1;j=next[j])modelInk.color[j]=color
+}
+function dab(x,y){
+ const {chart,radius,color}=stroke,c=data.charts[chart-1],p=data.padding
+ const x0=c.x+p,x1=c.x+c.pw-p-1,y0=c.y+p,y1=c.y+c.ph-p-1
+ // Continue the paint through the padding at each edge of this rectangle only.
+ for(let v=Math.max(c.y,y-radius-p);v<=Math.min(c.y+c.ph-1,y+radius+p);v++){
+   for(let u=Math.max(c.x,x-radius-p);u<=Math.min(c.x+c.pw-1,x+radius+p);u++){
+     const dx=Math.max(x0,Math.min(x1,u))-x,dy=Math.max(y0,Math.min(y1,v))-y
+     if(dx*dx+dy*dy<=radius*radius)dabPixel(v*side+u,color)
+   }
+ }
+}
+function sample(canvas,key,e){
+ const r=canvas.getBoundingClientRect()
+ const x=Math.floor((e.clientX-r.left)*canvas.width/r.width),y=Math.floor((e.clientY-r.top)*canvas.height/r.height)
+ if(x<0||x>=canvas.width||y<0||y>=canvas.height)return null
+ const i=y*canvas.width+x,chart=maps[key][i],j=key==='model'?address[i]:i
+ return chart?{chart,x:j%side,y:Math.floor(j/side)}:null
+}
+function move(point){
+ if(!point||point.chart!==stroke.chart){stroke.last=null;return}
+ const a=stroke.last??point,dx=point.x-a.x,dy=point.y-a.y
+ const steps=Math.max(1,Math.abs(dx),Math.abs(dy))
+ // A strip can meet itself at the seam. Never bridge the full strip.
+ if(steps>Math.max(16,data.charts[point.chart-1].pw*.45))dab(point.x,point.y)
+ else for(let i=1;i<=steps;i++)dab(Math.round(a.x+i*dx/steps),Math.round(a.y+i*dy/steps))
+ stroke.last=point
+ show()
+}
+let earlier=false
+function finish(cancel){
+ if(!stroke)return
+ if(cancel){
+   sheetInk.color.set(stroke.before)
+   for(let i=0;i<maps.model.length;i++)if(maps.model[i])modelInk.color[i]=sheetInk.color[address[i]]
+   show()
+ }else{
+   strokes.push(stroke.before)
+   if(strokes.length>historyLimit){strokes.shift();earlier=true}
+ }
+ stroke=null
+ controls()
+}
+function controls(){
+ undo.disabled=!strokes.length||!!stroke
+ save.disabled=(!strokes.length&&!earlier)||!!stroke||!byId('paint').naturalWidth
+}
+for(const key of ['model','sheet']){
+ const canvas=byId(key)
+ canvas.onpointerdown=e=>{
+   if(!brush.checked||stroke||e.button!==0)return
+   const point=sample(canvas,key,e)
+   if(!point)return
+   e.preventDefault()
+   canvas.setPointerCapture(e.pointerId)
+   const rgb=byId('color').value.slice(1).match(/../g).map(v=>parseInt(v,16))
+   const color=new Uint32Array(new Uint8Array([...rgb,255]).buffer)[0]
+   stroke={pointer:e.pointerId,chart:point.chart,color,radius:Number(byId('size').value),before:sheetInk.color.slice()}
+   controls()
+   part.value=String(data.charts[point.chart-1].id)
+   update()
+   move(point)
+ }
+ canvas.onpointermove=e=>{if(stroke?.pointer===e.pointerId)move(sample(canvas,key,e))}
+ canvas.onpointerup=e=>{if(stroke?.pointer===e.pointerId)finish(false)}
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(stroke?.pointer===e.pointerId)finish(true)}
+}
+brush.onchange=()=>{
+ document.body.classList.toggle('painting',brush.checked)
+ hint.textContent=brush.checked?'Drag to paint one patch. You can undo the last 12 strokes. Save your model before closing.':'Pick a piece to see its three patches. Paint stays until you reload.'
+}
+undo.onclick=()=>{
+ if(stroke||!strokes.length)return
+ const before=strokes.pop()
+ for(let i=0;i<before.length;i++)if(before[i]!==sheetInk.color[i])dabPixel(i,before[i])
+ controls()
+ show()
+}
+// Keep the geometry, indices and UVs. Only replace the last buffer view, the PNG.
+function editedFile(png){
+ const geometry=Uint8Array.from(atob(data.geometry),s=>s.charCodeAt(0))
+ const g=JSON.parse(JSON.stringify(data.gltf)),last=g.bufferViews.at(-1)
+ last.byteLength=png.length
+ const pad=(4-png.length%4)%4
+ g.buffers[0].byteLength=geometry.length+png.length+pad
+ const json=new TextEncoder().encode(JSON.stringify(g)),length=Math.ceil(json.length/4)*4
+ const out=new Uint8Array(28+length+g.buffers[0].byteLength),dv=new DataView(out.buffer)
+ const word=(offset,v)=>dv.setUint32(offset,v,true)
+ word(0,0x46546c67);word(4,2);word(8,out.length);word(12,length);word(16,0x4e4f534a)
+ out.fill(32,20,20+length)
+ out.set(json,20)
+ word(20+length,g.buffers[0].byteLength);word(24+length,0x004e4942)
+ out.set(geometry,28+length)
+ out.set(png,28+length+geometry.length)
+ return out
+}
+save.onclick=async()=>{
+ try{
+   sheetInk.show()
+   const canvas=document.createElement('canvas')
+   canvas.width=canvas.height=side
+   const ctx=canvas.getContext('2d')
+   ctx.drawImage(byId('paint'),0,0)
+   ctx.drawImage(byId('sheetInk'),0,0)
+   const image=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+   const result=editedFile(new Uint8Array(await image.arrayBuffer()))
+   const link=document.createElement('a')
+   const url=URL.createObjectURL(new Blob([result],{type:'model/gltf-binary'}))
+   link.href=url
+   link.download='Tidekeeper-painted.glb'
+   document.body.append(link)
+   link.click()
+   link.remove()
+   setTimeout(()=>URL.revokeObjectURL(url),30000)
+   hint.textContent=result.length>2000000?'The file is over Forge’s 2 MB limit. Compress the texture before using it in Forge.':'Requested a new GLB download. The original is unchanged.'
+ }catch{
+   hint.textContent='Could not save this copy. Keep the page open to keep your strokes.'
+ }
+}

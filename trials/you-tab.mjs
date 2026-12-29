@@ -116,7 +116,7 @@ try {
           await page.waitForTimeout(800);
           await ev(() => { for (const side of ["left", "right"]) { const c = window.__xr.controllers[side]; c.position.set(side === "left" ? -0.25 : 0.25, 0.9, -0.2); c.quaternion.set(0, 0, 0, 1); } });
           await page.waitForTimeout(500);
-          await ev(() => window.__nswpTest.console.setOpen(true));
+          await ev(() => window.__nswpTest.console.setOpen(true, "here"));
           await page.waitForTimeout(900);
           await ev(() => window.__nswpTest.console.pressLabelled("You"));
           await page.waitForTimeout(1500);

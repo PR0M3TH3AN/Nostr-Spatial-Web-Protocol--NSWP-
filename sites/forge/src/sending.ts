@@ -1,5 +1,6 @@
 import { isHex64 } from "@nswp/core";
 import { metadata, validId, type Entry, type Revision } from "./library.js";
+import { stopWords, type Stop } from "./standing.js";
 
 /**
  * A save into the account that has begun and isn't finished: which version, and which of its pieces are there. Kept on
@@ -45,6 +46,10 @@ export class Stuck extends Unsure {}
 export class Unsigned extends Stuck {
   constructor() { super("Account save unavailable. Wait a minute and try again."); }
 }
+/** A version for their own folder waits. Its words say what for, and stand behind "Kept on this device." */
+export class Waits extends Late {
+  constructor(readonly stop: Stop, after: number, inXR = false) { super(stopWords(stop, inXR), after); }
+}
 /** The version this one goes over may have a table that isn't in it: see `withTable` in stream-open.ts. Nothing was written. */
 export class Untabled extends Late {
   constructor(readonly event: string) { super("The last version has to be read first."); }
@@ -85,6 +90,8 @@ export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\
 
 /** Another device saved this world meanwhile, from the same version before it: this save never takes its place. */
 export class Newer extends Error {}
+/** Another device's version is in their folder, and this one can go onto it: that one opens first, with what was built here on top. */
+export class Behind extends Newer {}
 /** Its world was deleted after this save was made (`at`): it never undoes that by itself. They are asked. */
 export class Since extends Newer {
   constructor(readonly at: number) { super("This world was deleted since."); }
@@ -261,10 +268,10 @@ export function notSent(here: Entry[], all: Entry[], going: Sending[]): Entry[] 
 }
 /** A save made here, while the account got a newer one of the same world from another device: it stays here, and that is said once. */
 export type Stayed = [world: string, root: string];
-export function readStayed(text: string | null): Stayed[] {
+export function readStayed(text: string | null, most = MOST): Stayed[] {
   try {
     const all: unknown = JSON.parse(text ?? "[]");
-    return Array.isArray(all) ? all.filter((s): s is Stayed => Array.isArray(s) && s.length === 2 && validId(s[0]) && isHex64(s[1])).slice(0, MOST) : [];
+    return Array.isArray(all) ? all.filter((s): s is Stayed => Array.isArray(s) && s.length === 2 && validId(s[0]) && isHex64(s[1])).slice(0, most) : [];
   } catch {
     return [];
   }

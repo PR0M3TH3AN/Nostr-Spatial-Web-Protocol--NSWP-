@@ -90,6 +90,8 @@ try {
   if (vr) await page.mouse.click(vr.x + vr.width / 2, vr.y + vr.height / 2);
   check("a real press starts a session in the made-up headset", !!(await until(() => page.evaluate(() => window.__nswpTest.state.xr === "presenting"), 30000)), null);
   await page.waitForTimeout(800);
+  // A tab says its section's name, but for the one that is called after its app.
+  const sectionOf = (label) => (label === "BitAgents" ? "agents" : label?.toLowerCase());
   const described = () => page.evaluate(() => window.__nswpTest.console.describe());
 
   // Looking down at the forearm, as one does: the head tipped 30 degrees; the right hand down at the side.
@@ -254,7 +256,7 @@ try {
   await release();
   await page.waitForTimeout(500);
   const pressed = await described();
-  check("2. the rolled right hand presses the tab: it is up, the menu still on the left arm", pressed.open && pressed.arm === "left" && pressed.section === tab?.label.toLowerCase(), pressed);
+  check("2. the rolled right hand presses the tab: it is up, the menu still on the left arm", pressed.open && pressed.arm === "left" && pressed.section === sectionOf(tab?.label), pressed);
   await shot("pressed");
   await lowerLeft();
   const seen = [];

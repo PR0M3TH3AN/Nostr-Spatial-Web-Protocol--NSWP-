@@ -1,3 +1,4 @@
+import { lakeside } from "../src/lakeside.js";
 import { expect, it, vi } from "vitest";
 import { Group, Vector3, PerspectiveCamera } from "three";
 import type { UiSectionView } from "nswp-sdk/ui";
@@ -153,4 +154,56 @@ it("tilts around the centre, levels after a turn, and leaves the viewer still", 
   expect(centre().distanceTo(before)).toBeLessThan(1e-6);
   expect(new Vector3(0, 1, 0).applyQuaternion(model.quaternion).y).toBeCloseTo(1);
   expect(camera.position.toArray()).toEqual([0.5, 1.6, 2]);
+});
+
+it("fits the cabin plan, drawing tools and eight room looks before scrolling", () => {
+  const state=lakeside().studio!;
+  const f = { panel: "build", editing: true, blockout: { tool: "select", alignment: { mode: "Magnet" },state,pick:{index:0},selectedBlock:state.blocks[0] }, view: { active: false }, previewMode: { mode: "game" } } as unknown as Forge;
+  const sheet = armWorkspace(f, false, "skins");
+  const ids = ["face-0","face-1","face-2","face-3","face-floor","face-ceiling","side-in","side-out","side-both",
+    "look-plaster","look-painted-wood","look-bare-wood","look-brick","look-concrete","look-tile","look-stone","look-metal"];
+  const items = ids.map(id => ({ id: "fg-skin-" + id, label: id, picture: /^look/.test(id) ? () => ({}) : undefined }));
+  items.unshift({id:"fg-wrist-room",label:"Room details ›",picture:undefined},{id:"fg-wrist-draw",label:"Draw & pull ›",picture:undefined},{id:"fg-wrist-pieces",label:"Pieces ›",picture:undefined});
+  const drawImage = vi.fn();
+  const g = new Proxy({ drawImage, measureText: () => ({ width: 10 }) },
+    { get: (o, k) => Reflect.get(o, k) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+  vi.stubGlobal("Path2D", class {});
+  try {
+    const { rows, viewport } = sheet.draw(g, { items } as unknown as UiSectionView, "", 0, () => ({ left: 0, wide: 1 }));
+    expect(rows).toHaveLength(items.length);
+    expect(drawImage).toHaveBeenCalledTimes(8);
+    for (const [i, a] of rows.entries()) {
+      expect(a.y + a.h).toBeLessThanOrEqual(viewport.y + viewport.h);
+      for (const b of rows.slice(i + 1)) expect(a.x + a.w <= b.x || a.y + a.h <= b.y || b.x+b.w<=a.x || b.y+b.h<=a.y).toBe(true);
+    }
+  } finally { vi.unstubAllGlobals(); }
+});
+it("fits both rows of placed piece pictures on the wrist with the four room fittings",()=>{
+  const f={panel:"build",editing:true,blockout:{tool:"select",alignment:{mode:"Magnet"}},view:{active:false},previewMode:{mode:"game"}} as unknown as Forge;
+  const ids=["skirting","cornice","frames","door",...["shelf","pipe","cable","lamp","vent","plate","edge","rail"].map(k=>"place-"+k)];
+  const items=ids.map(id=>({id:"fg-fitting-"+id,label:id,picture:()=>({})}));
+  const drawImage=vi.fn();
+  const g=new Proxy({drawImage,measureText:()=>({width:10})},{get:(o,k)=>Reflect.get(o,k)??(()=>{})}) as unknown as CanvasRenderingContext2D;
+  vi.stubGlobal("Path2D",class {});
+  try{
+    const {rows,viewport}=armWorkspace(f,false,"pieces").draw(g,{items} as unknown as UiSectionView,"",0,()=>({left:0,wide:1}));
+    expect(drawImage).toHaveBeenCalledTimes(12);
+    expect(rows).toHaveLength(12);
+    expect(new Set(rows.map(r=>r.y)).size).toBe(3);
+    expect(rows.every(r=>r.y+r.h<=viewport.y+viewport.h)).toBe(true);
+  }finally{vi.unstubAllGlobals();}
+});
+
+it("puts the model's name, what is kept and its saves first in the Studio, then finish, shape and Add part",()=>{
+  const f={panel:"studio",editing:true,blockout:{tool:null,alignment:{mode:"Magnet"}},view:{active:true},previewMode:{mode:"game"}} as unknown as Forge;
+  // As they are registered: the pages' own rows come before the Studio's.
+  const ids=["fg-wrist-shape","fg-wrist-finish","fg-wrist-groups","fg-studio-title","fg-studio-ruler","fg-studio-recenter","fg-studio-add","fg-studio-save","fg-studio-sync","fg-studio-load","fg-studio-name"];
+  const items=ids.map(id=>({id,label:id,kind:"button"}));
+  const g=new Proxy({measureText:()=>({width:10})},{get:(o,k)=>Reflect.get(o,k)??(()=>{})}) as unknown as CanvasRenderingContext2D;
+  vi.stubGlobal("Path2D",class {});
+  try{
+    const {rows}=armWorkspace(f,false).draw(g,{items} as unknown as UiSectionView,"",0,()=>({left:0,wide:1}));
+    const told=[...rows].sort((a,b)=>a.y-b.y).map(r=>r.id.replace("act:fg-",""));
+    expect(told).toEqual(["studio-title","studio-name","studio-save","studio-sync","wrist-finish","wrist-shape","studio-add","studio-ruler","studio-recenter","studio-load","wrist-groups"]);
+  }finally{vi.unstubAllGlobals();}
 });

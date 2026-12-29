@@ -3,6 +3,8 @@
 export const toolStroke = 1.65;
 export const toolbarInk = "#f4f4f4";
 export const toolPaths = {
+  Library:"M3 4h5v16H3zM8 6h5v14H8zM14 5l4-1 4 15-4 1zM3 9h5M8 16h5",
+  Store:"M3 10l2-6h14l2 6c0 4-6 4-6 0 0 4-6 4-6 0 0 4-6 4-6 0M5 13v7h14v-7M10 20v-5h4v5",
   Heightmap:"M3 3v18h18M5 17c4 0 6-3 7-6s3-6 9-6M10 11h4m-2-2v4",
   Sky:"M6 19a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8zM3 3l2 2m5-4v2M1 8h2",
   Settings:"M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z",
@@ -36,6 +38,7 @@ export const toolPaths = {
   Hints: "M3 16L16 3M5 4h4v4H5zM16 15h4v4h-4z",
   Signs: "M3 4h18v13H3zM12 17v5M7 8h10M12 8v5",
   Volumes: "M3 7l9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10",
+  Characters: "M10 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6M3 7l7 6 7-6M10 13v3l-5 5m5-5 5 5M20 12v6m-3-3h6",
   Entities: "M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 11h16m-8 0v5m-5 6 5-6 5 6",
   Left: "M4 11a8 8 0 1 1 3 8M4 4v7h7",
   Right: "M20 11a8 8 0 1 0-3 8m3-15v7h-7",
@@ -48,11 +51,21 @@ export const toolPaths = {
   Walk: "M12 22Q-2 3 12 3t0 19M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   Snap: "M4 4h16v16H4zM4 12h16M12 4v16",
   Connect: "M3 4h8v5m0 6v5H3zm18 0h-8v-5m0-6V4h8zM5 12h14",
+  World: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18",
   Studio: "M12 2l9 6-3 11-6 3-6-3L3 8zM3 8l9 4 9-4M12 12v10M6 19l6-17 6 17",
   Kits: "M3 7l9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5",
   Inside: "M3 11l9-7 9 7M5 12v8h14v-8M10 20v-6h4v6",
   Turn: "M4 18V5h11v13M9 18h12l-4-4m4 4-4 4",
   Pan: "M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4",
+  Zoom: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.3 15.3L21 21M10.5 7.7v5.6M7.7 10.5h5.6",
+  Orbit: "M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12M6.6 9.4C3.8 10 2 11 2 12.2c0 2.1 4.5 3.8 10 3.8M17.4 9.4c2.8.6 4.6 1.6 4.6 2.8 0 1.5-2.2 2.8-5.4 3.4M18.6 13.2l-2.4 2.4 2.7 2",
+  // A small box with an arrow each way, so that it isn't taken for Pan.
+  Move: "M9 9h6v6H9zM12 9V2m-2.5 2.5L12 2l2.5 2.5M12 15v7m-2.5-2.5L12 22l2.5-2.5M9 12H2m2.5-2.5L2 12l2.5 2.5M15 12h7m-2.5-2.5L22 12l-2.5 2.5",
+  // A box growing out of its corner, and a ring with two arrow heads.
+  Scale: "M4 12v8h8v-8zM4 12V4h16v16h-8M10 14l6-6M12 8h4v4",
+  Rotate: "M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3M18 2v5h-5M6 22v-5h5",
+  Particles: "M12 21c-4 0-6-2.6-6-5.5 0-4 4-5.5 4.5-9.5 3.5 2 7.5 5.5 7.5 9.5 0 3-2 5.5-6 5.5M4 6h.1M7 3h.1M18 3h.1M21 8h.1",
+  Done: "M4 12.5l5.5 5.5L20 6.5",
   Clear: "M5 5l14 14M19 5L5 19",
   XYZ: "M8 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 8v7l-3 6M8 15l3 6M3 13l5-4 5 4M18 4v13h5M18 17l-4 4",
   Fullscreen: "M3 3h6M3 3v6M3 3l7 7M21 21h-6M21 21v-6M21 21l-7-7M21 3h-6M21 3v6M21 3l-7 7M3 21h6M3 21v-6M3 21l7-7",

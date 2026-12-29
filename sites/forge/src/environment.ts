@@ -107,6 +107,11 @@ export type WaterFX = {
   bed?: Mineral;
   shore?: Mineral;
 };
+/**
+ * Whether a shared material is a real one: a pattern, a picture or a painted layer that shows. The measured lines are for planning, so
+ * they stand only on what is still plain. A color alone, or how rough and shiny it is, leaves it plain.
+ */
+export const isReal = (f?: FinishLayer) => !!f && ((f.pattern !== undefined && (f.mix !== 0 || f.bump !== 0)) || !!f.layers?.some((l) => !l.off && l.opacity));
 export type Finishes = { waterFX?: WaterFX; finishes?: Partial<Record<Slot, FinishLayer>>; tile?: string };
 export const noon = { minutes: 720, clouds: 48, scale: 65, speed: 35, haze: 30, shadows: false };
 export const skyBodies = ["None", "Moon", "Planet"] as const;

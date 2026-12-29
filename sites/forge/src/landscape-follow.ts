@@ -1,4 +1,5 @@
-import { middleLevel, riverLevel, riverNetwork } from "./landscape-rivers.js";
+import { highWater } from "./new-kinds.js";
+import { highestRiver, middleLevel, riverLevel, riverNetwork } from "./landscape-rivers.js";
 import { hillsHeight } from "./voxel/field.js";
 import { normalize, type Recipe } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
@@ -11,6 +12,16 @@ function sameChannel(a:Mark,b:Mark) {
     a.points.every(([x,z,h],i)=>x===b.points[i][0] && z===b.points[i][1] && h===b.points[i][2]);
 }
 
+const bankOf=(generated:Mark[])=>Math.round(generated.at(-1)!.radius*.15);
+// What this map's seed gives: as rivers are traced now, and as they were while no water lay above 24 m. A world made then
+// has those, and they follow their ground like any other.
+function* networks(base:Recipe) {
+  for(const tall of highWater.open ? [true,false] : [false]) {
+    const generated=riverNetwork(base,tall);
+    if(generated.length)yield generated;
+  }
+}
+
 // Only the original, ordered prefix can contain generated channels. Even
 // before the first sculpt, hand-painted water can have natural:true/after:0,
 // so require a complete match of geometry and level to the generator output.
@@ -19,16 +30,18 @@ function freeboards(base:Recipe,marks:Mark[]) {
   const banks=new Map<number,number>();
   for(const [i,m] of marks.entries())if(m.followBank!==undefined)banks.set(i,m.followBank);
   const prefix=marks.slice(0,6);
-  if(!prefix.some(m=>candidate(m) && m.followBank===undefined))return banks;
-  const generated=riverNetwork(base);
-  if(!generated.length)return banks;
-  const bank=Math.round(generated.at(-1)!.radius*.15);
-  for(const [i,m] of prefix.entries()) {
-    if(!candidate(m) || banks.has(i))continue;
-    const index=generated.findIndex(other=>sameChannel(m,other));
-    if(index<0)continue;
-    generated.splice(index,1);
-    banks.set(i,bank);
+  const left=()=>prefix.some((m,i)=>candidate(m) && !banks.has(i));
+  if(!left())return banks;
+  for(const generated of networks(base)) {
+    const bank=bankOf(generated);
+    for(const [i,m] of prefix.entries()) {
+      if(!candidate(m) || banks.has(i))continue;
+      const index=generated.findIndex(other=>sameChannel(m,other));
+      if(index<0)continue;
+      generated.splice(index,1);
+      banks.set(i,bank);
+    }
+    if(!left())break;
   }
   return banks;
 }
@@ -56,11 +69,11 @@ export function followLandscape(before:Recipe,after:Recipe):Recipe {
     if(bank===undefined)return m;
     if((m.points.length-1)%stride)throw Error("Incomplete generated reach.");
     const points:Mark["points"]=[];
-    let previous=24000;
+    let previous=highestRiver();
     for(let j=0;j<m.points.length;j+=stride) {
       const [x,z]=m.points[j];
       const k=key(x,z);
-      const level=Math.min(previous,shared.get(k)??24000,riverLevel(at(x,z),bank,sea));
+      const level=Math.min(previous,shared.get(k)??highestRiver(),riverLevel(at(x,z),bank,sea));
       shared.set(k,level);
       if(j && stride===2) {
         const [u,v]=m.points[j-1];
@@ -71,15 +84,14 @@ export function followLandscape(before:Recipe,after:Recipe):Recipe {
     }
     return {...m,points,followBank:bank};
   });
-  const generated=riverNetwork(base);
-  const newBank=generated.length ? Math.round(generated.at(-1)!.radius*.15) : undefined;
+  const seeds=[...networks(base)];
   for(const [i,bank] of banks) {
     const m=next[i];
     const last=m.points.at(-1)!;
     last[2]=shared.get(key(last[0],last[1]))!;
     // Drop the anchor exactly when this map's seed reproduces the same
     // channel. In particular reset restores the original recipe bytes.
-    if(bank===newBank && generated.some(other=>sameChannel(m,other)))delete m.followBank;
+    if(seeds.some(generated=>bank===bankOf(generated) && generated.some(other=>sameChannel(m,other))))delete m.followBank;
   }
   return normalize({...after,studio:{...after.studio,marks:next}});
 }

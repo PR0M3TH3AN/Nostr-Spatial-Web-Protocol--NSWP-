@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tidekeeper · Explore the paint</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:clamp(16px,3vw,48px);background:#0f161d;color:#edf2ee;font:16px/1.45 system-ui,sans-serif}
+main{max-width:1540px;margin:auto}header,nav,.top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+h1,h2,p,figure{margin:0}h1{font:normal clamp(33px,4vw,58px)/1.15 Georgia,serif}
+h2,.tag,figcaption{font:650 13px/1.4 system-ui;text-transform:uppercase;letter-spacing:.12em}
+.tag,output{color:#f8c376}p{color:#bed0d7;margin:10px 0 16px}nav{justify-content:flex-start;margin-bottom:18px}
+select,button,label{cursor:pointer;color:inherit;background:#22323e;border:1px solid #475a69;border-radius:9px;padding:10px 14px;font:inherit;min-height:48px;display:inline-flex;align-items:center;gap:8px}
+button:hover,label:hover,select:hover{background:#314552}
+button:disabled{opacity:.5;cursor:default}
+input[type=color]{padding:0;border:0;width:36px;height:26px}
+.painting .board{touch-action:none}
+input{accent-color:#e2af64;width:20px;height:20px}output{margin-left:auto}
+section{display:grid;grid-template-columns:1.375fr 1fr;gap:18px}
+article{min-width:0}figure{background:#19232d;border-radius:12px;overflow:hidden}
+.top{padding:12px 16px;color:#b8eade}.top small{font-variant-numeric:tabular-nums;color:#d0d5da}
+.board{display:grid;cursor:crosshair}.board>*{grid-area:1 / 1;width:100%;height:auto;display:block}
+[hidden]{display:none!important}
+#cuts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+figcaption{padding:10px;text-align:center;font-size:11px;color:#d3dfe5}
+#cuts canvas{display:block;width:100%;height:auto;background:#161d24}
+footer{font-size:14px;color:#9db4be;margin-top:18px}
+@media(max-width:850px){section{grid-template-columns:1fr}output{margin:0;display:block;width:100%}.top{padding:10px}}
+</style></head>
+<body><main>
+<header><div><div class="tag">Forge Studio study &nbsp; / &nbsp; 01</div><h1>Tidekeeper</h1></div>
+<div>29 parts &nbsp; · &nbsp; 1,998 triangles &nbsp; · &nbsp; 1 material</div></header>
+<p>Pick a piece in either view or on the paint sheet. Try the compass dial, then the turned oak case on the back.</p>
+<nav>
+<select aria-label="Part" id="part"><option value="-1">All parts</option></select>
+<button type="button" id="reset">Show all</button>
+<label><input type="checkbox" id="wire">Show triangles</label>
+<output id="count" aria-live="polite"></output>
+</nav>
+<nav aria-label="Paint">
+<label><input type="checkbox" id="brush">Paint</label>
+<label>Color <input type="color" id="color" value="#fff1a1"></label>
+<select id="size" aria-label="Brush size"><option value="1">Fine</option><option value="3" selected>Medium</option><option value="7">Broad</option></select>
+<button id="undo" disabled>Undo stroke</button>
+<button id="save" disabled>Save model</button>
+</nav>
+<p id="hint" role="status">Turn on Paint to draw on the model or the sheet. Each stroke stays on the patch where you began.</p>
+<section>
+<article><figure><div class="top"><h2>Model</h2><small>Front and back</small></div>
+<div class="board"><img width="1280" height="840" alt="Painted harbor compass on a stone base with red pennants" src="data:image/png;base64,@PREVIEW@"><canvas id="modelInk" width="1280" height="840"></canvas><canvas id="model" width="1280" height="840"></canvas></div></figure>
+<div id="cuts" hidden>
+<figure><canvas width="440" height="224"></canvas><figcaption>Front or top</figcaption></figure>
+<figure><canvas width="440" height="224"></canvas><figcaption>Back or base</figcaption></figure>
+<figure><canvas width="440" height="224"></canvas><figcaption>Opened side</figcaption></figure>
+</div></article>
+<article><figure><div class="top"><h2>Paint sheet</h2><small>1,024 × 1,024 px</small></div>
+<div class="board"><img id="paint" width="1024" height="1024" alt="All the colors and markings in one texture" src="data:image/png;base64,@PAINT@"><img hidden id="guide" width="1024" height="1024" alt="Triangle edges over the paint" src="data:image/png;base64,@GUIDE@"><canvas id="sheetInk" width="1024" height="1024"></canvas><canvas id="sheet" width="1024" height="1024"></canvas></div></figure></article>
+</section>
+<footer>Each piece has three separate patches of paint, called UV islands. The extra color around each patch keeps edges clean when the image is filtered. The small views include that extra paint. Both views are fixed. Fresh strokes show flat color. Save model downloads a new GLB with the edited texture. Unsaved strokes disappear on reload.</footer>
+</main><script>
+const data=@DATA@
+const byId=id=>document.getElementById(id)
+const part=byId('part'),wire=byId('wire'),cuts=byId('cuts')
+data.parts.forEach((p,i)=>part.add(new Option(p.name,i)))
+function decode(encoded,length){
+ const map=new Uint8Array(length),bytes=atob(encoded)
+ let n=0
+ for(let i=0;i<bytes.length;i+=2){
+   const end=n+bytes.charCodeAt(i)
+   map.fill(bytes.charCodeAt(i+1),n,end)
+   n=end
+ }
+ if(n!==length)throw Error('Incomplete hit map')
+ return map
+}
+const maps={}
+function board(key){
+ const canvas=byId(key),{width,height}=canvas,ctx=canvas.getContext('2d')
+ const map=maps[key]=decode(data[key],width*height)
+ canvas.onclick=e=>{
+   if(brush.checked)return
+   const r=canvas.getBoundingClientRect()
+   const x=Math.floor((e.clientX-r.left)*width/r.width),y=Math.floor((e.clientY-r.top)*height/r.height)
+   const id=data.charts[map[y*width+x]-1]?.id
+   part.value=String(id??-1)
+   update()
+ }
+ return id=>{
+   ctx.clearRect(0,0,width,height)
+   if(id<0)return
+   const tint=ctx.createImageData(width,height)
+   for(let i=0;i<map.length;i++){
+     if(!map[i]||data.charts[map[i]-1].id!==id)tint.data[4*i+3]=map[i]?181:127
+   }
+   ctx.putImageData(tint,0,0)
+ }
+}
+const boards=[board('model'),board('sheet')]
+function update(){
+ refreshCuts()
+ boards.forEach(draw=>draw(Number(part.value)))
+}
+function refreshCuts(){
+ const id=Number(part.value),p=data.parts[id],image=byId(wire.checked?'guide':'paint')
+ byId('guide').hidden=!wire.checked
+ byId('paint').hidden=wire.checked
+ byId('count').textContent=p?p.name+' · '+p.count+' triangles · 3 islands':'Whole model · 87 islands'
+
+ cuts.hidden=!p
+ if(!p||!image.naturalWidth)return
+ const charts=data.charts.filter(c=>c.id===id)
+ cuts.querySelectorAll('canvas').forEach((canvas,i)=>{
+   const {x,y,pw,ph}=charts.find(c=>c.where===['face','rear','band'][i])
+   const {width:w,height:h}=canvas,ctx=canvas.getContext('2d')
+   const scale=Math.min((w-12)/pw,(h-12)/ph)
+   ctx.clearRect(0,0,w,h)
+   ctx.imageSmoothingEnabled=scale<2
+   for(const layer of [image,byId("sheetInk")])ctx.drawImage(layer,x,y,pw,ph,(w-pw*scale)/2,(h-ph*scale)/2,pw*scale,ph*scale)
+ })
+}
+byId('paint').onload=byId('guide').onload=part.onchange=wire.onchange=update
+byId('reset').onclick=()=>{part.value='-1';update()}
+@EDIT@
+update()
+</script></body></html>

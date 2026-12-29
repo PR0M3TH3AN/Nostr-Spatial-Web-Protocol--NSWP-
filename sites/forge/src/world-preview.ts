@@ -4,10 +4,20 @@ import { isLow, tallness } from "./flora.js";
 import { resolveSky } from "./solar.js";
 import { original, waters } from "./catalog.js";
 import { pavements } from "./road-data.js";
+import { groundColor, hasLayers } from "./terrain-rules.js";
 import { adjustedStudio, fieldReader } from "./voxel/field.js";
 import { isStrip, knots, rail, worldPoint, type Point } from "./voxel/sketch.js";
 import { roofHeight } from "./voxel/studio.js";
 import type { Recipe } from "./voxel/recipe.js";
+
+import type { Part } from "./studio-model.js";
+
+export const previewTint: Record<Part["finish"], number> = {
+  Brass: 0xb4884e, Enamel: 0x32675d, Amber: 0xf4b15d, Iron: 0x32363a, Porcelain: 0xefe8d4,
+  Oak: 0x8b673e, Walnut: 0x563628, Plaster: 0xd6cabb, Steel: 0x79848b, Concrete: 0x898784,
+  Rust: 0x9a5132, Cloth: 0x73847b, Brick: 0x9b5943, "Painted steel": 0x52605d,
+  "Old brass": 0x694420, Glass: 0xb5cacc, Embers: 0xcd521d, Linen: 0xc8bca5,
+};
 
 const size = 192, n = 96;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -225,7 +235,7 @@ export function worldPreview(r: Recipe) {
       for(const part of asset.model.parts) {
         const q=p.scale/100;
         const [x,y]=project(col(p.x+part.x*q),j,p.y+(p.liftMm??0)+part.y*q);
-        g.fillStyle=shade(({Brass:0xb4884e,Enamel:0x32675d,Amber:0xf4b15d,Iron:0x32363a,Porcelain:0xefe8d4})[part.finish],light);
+        g.fillStyle=shade(previewTint[part.finish],light);
         const w=Math.max(1.5,part.width*q*units*width), h=Math.max(1.5,part.height*q*scale);
         g.fillRect(x-w*.5,y-h*.5,w,h);
       }
@@ -250,6 +260,7 @@ export function worldPreview(r: Recipe) {
       const slope=Math.sqrt(dx*dx+dz*dz);
       const normal=(.92+.64*dx+.37*dz)/Math.sqrt(1+slope*slope);
       const color=roads[k+3]>80 ? rgb(roads,k) : wet[a] ? water : ground[k+3]>80 ? rgb(ground,k)
+        : hasLayers(paint) && s?.surface==="natural" ? groundColor(paint,Math.atan(slope)*180/Math.PI,h)
         : h>(paint.geology?.snow??25000) ? 0xe6eef0 : slope>.6 ? colors.rock
         : s?.surface==="gray"||s?.surface==="orange" ? paint[s.surface] : colors.grass;
       const drop=Math.max(0,h-heights[j<n-1?a+n:a])*scale;

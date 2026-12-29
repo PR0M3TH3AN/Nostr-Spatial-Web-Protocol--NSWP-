@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
+import { reveal } from "./forge-tools.mjs";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.test";
 setTimeout(() => { console.error("forge-day-names: over 4 minutes"); process.exit(2); }, 240000).unref();
@@ -41,7 +42,7 @@ async function visit(when, q = "", on = ctx) {
   await page.goto(origin + "/" + q); await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 }); await page.waitForTimeout(500);
   const forge = () => ev(() => window.__nswpTest.state.forge);
   const rows = () => ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").items.map((i) => [i.id, i.label]));
-  const press = async (name) => { await page.getByLabel("Forge workspace").getByRole("button", { name, exact: true }).click(); await page.waitForTimeout(250); };
+  const press = async (name) => { await reveal(page.getByLabel("Forge workspace"), name); await page.getByLabel("Forge workspace").getByRole("button", { name, exact: true }).click(); await page.waitForTimeout(250); };
   const room = async (x) => {
     const had = (await forge()).blocks;
     await press("Room"); await page.mouse.move(x, 380); await page.mouse.down(); await page.mouse.move(x + 100, 460, { steps: 6 }); await page.waitForTimeout(100); await page.mouse.up();

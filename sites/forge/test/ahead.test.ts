@@ -104,6 +104,21 @@ it("a helper lets the hand's preview in between two finished pieces, and gives t
     expect(of(4)).toEqual(finished.map((a) => [a.key, a.mesh?.positions, a.mesh?.indices]));
     expect(of(6)).toEqual(shown.map((a) => [a.key, a.mesh?.positions, a.mesh?.indices]));
     expect(of(6)[0]![1]).toBeTruthy();
+
+    // Converting a stack of blocks for a tunnel must let the earlier stroke finish.
+    answers.length = 0;
+    const stack = [...keys, "2,0,0"];
+    const wide = { job: 8, revision: 4, keys: stack, tip: dug(5, 1000), preview: true, checkpoint: world.edits.length };
+    await Promise.all([
+      self.onmessage({ data: { job: 7, revision: 4, keys, patches } }),
+      self.onmessage({ data: wide }),
+    ]);
+    expect(answers.map(a=>a.job)).toEqual([...keys.map(()=>7), ...stack.map(()=>8)]);
+    expect(answers.filter(a=>a.error)).toEqual([]);
+    const together = of(8);
+    answers.length = 0;
+    await self.onmessage({data: wide});
+    expect(of(8)).toEqual(together);
   } finally { vi.unstubAllGlobals(); vi.resetModules(); }
 });
 
@@ -146,4 +161,72 @@ it("makes nothing ahead while it is off", () => {
     jobs.ahead(world, tiles);
     expect(all.map((w) => w.sent.length)).toEqual([0, 0]);
   } finally { groundAhead.open = true; vi.unstubAllGlobals(); }
+});
+
+it("aiming a 5 m tunnel at a surface warms the matching solid blocks, then stops when cutting or finishing", async () => {
+  (await import("../src/voxel/ahead.js")).groundAhead.open = true;
+  const { Forge } = await import("../src/forge.js");
+  const requests: (ReadonlyMap<string,Tile>|undefined)[] = [];
+  const f = {
+    lookedAhead:0, mode:"dig", radiusM:5, spherical:true, inXR:true, built:true,
+    brush:{visible:true}, elevation:{}, pen:{}, blockout:{}, editBase:()=>world, toMm:()=>[3000,4000,3000],
+    tiles:new Map([["surface",{...tiles.get("0,0,0")!,surface:true}]]),
+    resting:{x:3000,y:4000,z:3000,since:0}, calm:{recipe:world,since:0},
+    jobs:{ahead:(_:unknown, near?:ReadonlyMap<string,Tile>, most?:number)=>{
+      if(near) expect(most).toBe(1);
+      requests.push(near);
+    }},
+    stroke:false, pending:false,
+  };
+  const look = (now:number) => Forge.prototype["lookAhead"].call(f as unknown as Forge,now);
+  look(900);
+  expect(requests[0]?.get("0,0,0")).toMatchObject({cy:0,span:8});
+  expect([...requests[0]!.values()].every(tile=>!tile.surface)).toBe(true);
+  f.stroke=true;
+  look(1100);
+  f.stroke=false;
+  look(1300);
+  f.pending=true;
+  look(1500);
+  expect(requests.map(Boolean)).toEqual([true,false,true,false]);
+  f.pending=false;
+  f.toMm=()=>[3000,7000,3000];
+  look(1700);
+  expect(requests.at(-1)).toBeUndefined();
+  look(1900);
+  expect(requests.at(-1)?.size).toBeGreaterThan(0);
+});
+
+it("a tunnel batch needs no extra message turns when preloading is enabled", async () => {
+  vi.resetModules();
+  const posted: MeshAnswer[] = [];
+  const self = { onmessage: undefined as unknown as (e:{data:MeshJob})=>Promise<void>, postMessage(a:MeshAnswer){ posted.push(a); } };
+  vi.stubGlobal("self", self);
+  const channel = vi.fn();
+  const Channel = MessageChannel;
+  vi.stubGlobal("MessageChannel", class extends Channel { constructor() { super(); channel(); } });
+  try {
+    (await import("../src/voxel/ahead.js")).groundAhead.open = true;
+    await import("../src/voxel/worker.js");
+    const keys = [...tiles.keys(), "2,0,0"];
+    await self.onmessage({data:{job:1,recipe:world,keys,volumeCommit:true}});
+    expect(posted.map(a=>a.key)).toEqual(keys);
+    expect(posted.some(a=>a.error)).toBe(false);
+    expect(channel).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); vi.resetModules(); }
+});
+
+it("a preview that interrupts preparation leaves its block eligible at the next rest", () => {
+  try {
+    const { jobs, all }=helpers(1), worker=all[0]!;
+    jobs.ahead(world,tiles);
+    const first=worker.sent[0]!, key=first.keys[0]!;
+    jobs.ahead();
+    worker.onmessage({data:{...blank(first.job,key),interrupted:true}});
+    expect(worker.sent).toHaveLength(1);
+    jobs.ahead(world,tiles);
+    expect(worker.sent[1]?.keys).toEqual([key]);
+    worker.back();
+    expect(worker.sent[2]?.keys).not.toEqual([key]);
+  } finally { vi.unstubAllGlobals(); }
 });

@@ -23,10 +23,11 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldPublish, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor, pauseForStars, starsHeld, warmedInPieces, type Selling, stepAlong } from "nswp-sdk/three";
+import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldPublish, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallDoor, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor, pauseForStars, starsHeld, warmedInPieces, type Selling, stepAlong, createBrisk, tellOfCtrlW, BRISK, briskPace, type Brisk, type BriskBody, type BriskGround, type Feel } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
+import { stepHeld } from "./held-step.js";
 
 type V3 = [number, number, number];
 
@@ -87,6 +88,14 @@ export interface WorldKit {
   /** Every door standing now, the main place's among them, and the signs: for hanging something clear of them. */
   standing?(): { doors: readonly { group: THREE.Object3D; main: boolean }[]; signs: readonly THREE.Sprite[] };
   gamePosition?(): Readonly<THREE.Vector3>;
+  /** How the visitor's body is held while the world's `feel` has it: feet over the floor they left, eye over the feet. */
+  briskBody?(): Pick<BriskBody, "feet" | "tall" | "down" | "airborne" | "speed"> | null;
+  /** Crouch is held by somebody who swims (`swims`): they want to go down. */
+  crouchDives?(): boolean;
+  /** Before the world puts them somewhere else: a jump is over, and they stand where it had taken them (`ground.land`). */
+  plantBody?(): void;
+  /** How many times closer the view is just now (`feel`'s closer look), 1 as usual. */
+  closerLook?(): number;
   editMenu?(tab: string): void;
   closeEditor?(): void;
   visitWorld?(url: string | undefined, title: string, naddr: string, entryPoint?: string): void;
@@ -272,10 +281,13 @@ export interface WorldKit {
   /**
    * A hall of doors this world stands (`createDoorHall`): the page follows it (`followHall`). Its doorways are walked
    * into, aimed at and listed in a menu section of their own (`section`, "Doors here" unless named), as this world's
-   * own doors are; the visitor may walk along it however far it runs; and the page steps it each frame. The world
+   * own doors are; the visitor may walk along it however far it runs; and the page steps it each frame. `section:
+   * false` where the world lists its doors itself: then the menu gets none from here. The world
    * places it (`hall.group`) and adds it to its scene.
    */
-  useHall(hall: DoorHall, opts?: { section?: string }): void;
+  useHall(hall: DoorHall, opts?: { section?: string | false }): void;
+  /** Go through a hall's door from a list of the world's own (`useHall` with `section: false`), whether its doorway stands just now or not. */
+  takeDoor?(door: HallDoor): void;
   /**
    * Say a value of this world's own to everyone in the room, and to anyone who joins later (`presence.say`;
    * protocol/06-rooms.md, "A world's own values"): `name` is `<world>:<word>`, `value` JSON of 4096 bytes at most, and
@@ -303,9 +315,26 @@ export interface WorldHandle {
   freeCursor?(): boolean;
   /** Model editors own pointer motion and navigation while orbiting a tabletop. */
   editingCanvas?(): boolean;
+  /** What they stand on is being changed: no walk goes on meanwhile. The view, a crouch and the closer look stay theirs. */
+  holdsStep?(): boolean;
   /** Opt in only while authoring, never in a playable world. */
   xrEditor?(): "overview" | "tool" | "idle" | undefined;
+  /** In a headset, a stick turns something they hold just now: it doesn't turn or move them as well. */
+  stickBusy?(): boolean;
   jumpEnabled?(): boolean;
+  /**
+   * A livelier way of moving at a desk, asked for by name (nswp-sdk, brisk.ts). Asked every frame, so a world may want
+   * it here and not there. Never in a headset or on a phone, whatever is said. Left out, everyone moves the usual way.
+   */
+  feel?(): Feel | undefined;
+  /** With `feel`: this world's own floors and ceilings under and over the visitor. Left out, the floor is flat. */
+  ground?: BriskGround;
+  /** With `feel`: deep water has the visitor now, and this world moves them up and down in it. */
+  swims?(): boolean;
+  /** With `feel`: this world has Ctrl shortcuts of its own just now, so Ctrl alone waits a moment before it crouches. */
+  shortcuts?(): boolean;
+  /** With `feel`: the left button's press meant nothing here, so holding it may look closer. Left out, it may. */
+  leftFree?(): boolean;
   /** May a visitor stand here? Asked on top of the world's `reach`. */
   canStand?(x: number, z: number): boolean;
   /** Things to leave out of the preview picture, such as a score. */
@@ -451,6 +480,12 @@ export interface WorldConfig {
    * didn't open. Only told, as the page's last act: it can't hold them back.
    */
   onLeave?(to: string): void;
+  /**
+   * A hall's door somebody goes through, for a world whose halls lead to pages of its own site too: it says where the
+   * door leads, and that goes through the visitor's Airlock as any door does; or it opens its own page there and then
+   * and returns null. Left out, the doorway's own destination.
+   */
+  openDoor?(door: HallDoor, immersive: boolean): PortalDestination | null;
   build(kit: WorldKit): WorldHandle | void | Promise<WorldHandle | void>;
 }
 
@@ -602,6 +637,8 @@ type TestHooks = {
   keepOpen?: () => { holding: boolean; refusing: boolean } | null;
   /** The kit's crouch now: down, and how far the eye is down in metres. */
   crouch?: () => { down: boolean; drop: number };
+  /** How a brisk world's visitor is held now (nswp-sdk, brisk.ts), or null where the usual movement is on. */
+  brisk?: () => { feet: number; tall: number; down: boolean; airborne: boolean; zoom: number; slow: boolean } | null;
   /** Whether this page is drawing the chat's pane by itself, its client having the rest of the menu. */
   chatPane?: () => boolean;
   /** Where a named thing is on the page, in pixels, or null if it is behind the visitor. */
@@ -650,8 +687,8 @@ type TestHooks = {
   heading?: () => number;
   /** Where a named thing is: in the world, and in the space a headset's controllers are placed in. */
   thing?: (name: string) => { world: number[]; local: number[] } | null;
-  /** Capture this world's preview panorama (spec §5.8), as a base64 WebP. */
-  capturePreview?: (width?: number) => Promise<{ base64: string; width: number; height: number; bytes: number }>;
+  /** Capture this world's preview panorama (spec §5.8), as a base64 WebP. `here`: from the visitor's own eyes. */
+  capturePreview?: (width?: number, here?: boolean) => Promise<{ base64: string; width: number; height: number; bytes: number }>;
   teleport?: (x: number, z: number) => void;
   /** Turn the view: degrees to the left of -Z, and degrees up. */
   face?: (yaw: number, pitch?: number) => void;
@@ -916,7 +953,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.keepOpen = () => (kept ? { holding: kept.holding, refusing: true } : refusingHere ? { holding: false, refusing: true } : null);
   /** The kit's crouch: the view down and a slower walk while a world means crouch and it is held. */
   const crouch = createCrouch(controls);
-  hooks.crouch = () => ({ down: crouch.down, drop: crouch.drop });
+  /** The livelier way of moving, where this world asks for it (brisk.ts). Made further down, with what it stands on. */
+  let brisk: Brisk | null = null;
+  const crouched = () => (brisk?.on ? brisk.body.down : crouch.down);
+  hooks.crouch = () => (brisk?.on ? { down: brisk.body.down, drop: 1.6 - brisk.body.tall } : { down: crouch.down, drop: crouch.drop });
+  hooks.brisk = () => (brisk?.on ? { feet: brisk.body.feet, tall: brisk.body.tall, down: brisk.body.down, airborne: brisk.body.airborne, zoom: brisk.zoom, slow: brisk.slow } : null);
   hooks.chatPane = () => hud.chatPane;
   // The gate of a paid world, where this world is one. None here is: `on` is false in every world.json's reading,
   // so no gate is made and nothing of this runs. What it is entered by is read from the world's own manifest.
@@ -991,9 +1032,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let input: XrInput | null = null;
   const toHold = createEarlyGrabs();
   /** The halls of doors this world stands (`kit.useHall`), followed once the page can point at doors. */
-  const halls: { hall: DoorHall; section?: string }[] = [];
+  const halls: { hall: DoorHall; section?: string | false }[] = [];
   /** Once the page can point at doors: follows a hall stood after that. */
-  let followLater: ((h: { hall: DoorHall; section?: string }) => unknown) | null = null;
+  let followLater: ((h: { hall: DoorHall; section?: string | false }) => unknown) | null = null;
   let panels: Panels | null = null;
   const toHang: (() => void)[] = [];
   // Scores, for a world that names boards (protocol/15-scores.md). The world's own code records what a visitor
@@ -1159,6 +1200,16 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     crossingActive: () => crossing.state !== "none",
     standing: () => ({ doors: allGates().map((g) => ({ group: g.group, main: g === mainDoorGate })), signs }),
     gamePosition: () => rig.position,
+    briskBody: () => (brisk?.on ? brisk.body : null),
+    crouchDives: () => !!brisk?.dives,
+    closerLook: () => (brisk?.on ? brisk.zoom : 1),
+    plantBody: () => {
+      if (!brisk?.on) return;
+      brisk.endZoom();
+      brisk.plant();
+      rig.position.y = standingOn + brisk.body.raised - seatDrop;
+      camera.getWorldPosition(head);
+    },
     closeDialogue: () => {
       for (const talk of talks) if (talk.isOpen) { talk.close(); return true; }
       return false;
@@ -1340,7 +1391,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       };
     },
     useHall: (hall, opts = {}) => {
-      const h = { hall, ...(opts.section ? { section: opts.section } : {}) };
+      const h = { hall, ...(opts.section !== undefined ? { section: opts.section } : {}) };
       halls.push(h);
       followLater?.(h);
     },
@@ -1579,7 +1630,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   /** Which side of it they came from (`fromDoorway` as they went in): the side they are put back on. */
   let cameFrom = 1;
+  // It takes where they were and where they are now as one step. Whatever puts them somewhere else in one go calls
+  // `doorWalk.reset()` as it does: else a doorway on the way there is walked through, and a door whose front they were
+  // put before from behind it stays dead (the dev world, 2026-12-28).
   const doorWalk = createPortalWalk();
+  /** Frames in which the headset itself still puts the visitor somewhere: VR begins or ends, or they recentered it. */
+  let putByHeadset = 0;
   let attempt = 0, legacyWalk = false;
   const waitOn = (door: THREE.Object3D, contact?: Contact) => {
     waitingOn = door;
@@ -1635,11 +1691,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     await portal.go(g.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), ...watcher, card }).catch((error) => watcher.stayed(whyStayed(error)));
   };
   /** Through a hall's doorway: as through one of this world's own, named as its sign names it. */
-  const goHall = async (gate: PortalGate | undefined, how: "chosen" | "walked" = "chosen", contact?: Contact) => {
+  const goHall = async (gate: PortalGate | undefined, how: "chosen" | "walked" = "chosen", contact?: Contact, listed?: HallDoor) => {
     // The door to the main place goes as the Travel tab's first row does.
     if (gate && gate === mainDoorGate) return goMain(how, contact);
-    const door = gate ? hallOfGate.get(gate)?.doorOf(gate) : null;
-    if (!gate || !door || state.leaving) return;
+    const door = listed ?? (gate ? hallOfGate.get(gate)?.doorOf(gate) : null);
+    if (!door || state.leaving) return;
     state.leaving = true;
     state.left = how;
     if (wormhole && how === "walked") crossing.coverNow();
@@ -1650,12 +1706,24 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (how === "chosen") await crossing.leave({ title: door.label, address: door.destination.url ? host(door.destination.url) : "a world on Nostr" });
     document.body.classList.add("leaving");
     headedTo = "elsewhere";
-    const watcher = waitOn(gate.group, contact);
+    const id = attempt + 1;
+    const watcher = gate ? waitOn(gate.group, contact) : { stayed: (why: StayedWhy) => { if (attempt === id) letGo(why); } };
+    if (!gate) attempt = id;
+    let to: PortalDestination | null = gate?.destination ?? door.destination;
+    if (cfg.openDoor) {
+      try {
+        to = cfg.openDoor(door, renderer.xr.isPresenting);
+      } catch (error) {
+        return watcher.stayed(whyStayed(error));
+      }
+      if (!to) return;
+    }
     // A hall's door: its sign, the summary of its announcement where the kit checked it names this place, its picture,
     // and the announcement itself, for the browser to verify against the place's own site.
     const card = doorCard({ title: door.label, summary: checkHallDoor(door).world?.summary, image: door.picture, announcement: door.announcement });
-    await portal.go(gate.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), ...watcher, card }).catch((error) => watcher.stayed(whyStayed(error)));
+    await portal.go(to, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), ...watcher, card }).catch((error) => watcher.stayed(whyStayed(error)));
   };
+  kit.takeDoor = (door) => void goHall(undefined, "chosen", undefined, door);
   const direct = (go: (stayed: (why: StayedWhy) => void) => Promise<boolean>) => {
     const id = ++attempt;
     const stayed = (why: StayedWhy) => { if (id===attempt) letGo(why); };
@@ -1768,7 +1836,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     id: "help",
     label: "Help",
     icon: "help",
-    note: `${cfg.purpose} ${helpWords("world")}`,
+    note: () => `${cfg.purpose} ${helpWords("world", !!brisk?.on)}`,
   });
   // A row to type in, and the chat panel, ask for words on the headset's own keyboard (panels, below).
   const palette = (section: string) => section === "forge" && controls.menuOf === "world" && !!handle.xrEditor?.();
@@ -1885,6 +1953,37 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const pace = createStepPace();
   hooks.pace = pace;
   // On a flat screen a tap is a walk at the keys' pace, to a spot a few steps off at most (the kit's stroll).
+  const moveRig = (dx: number, dz: number) => {
+    rig.position.x += dx;
+    rig.position.z += dz;
+  };
+  const headFloor = (): [number, number] => {
+    camera.getWorldPosition(headAt);
+    return [headAt.x, headAt.z];
+  };
+  // The livelier way of moving at a desk, for a world that asks (nswp-sdk, brisk.ts). It has the keys' walk, the jump,
+  // the crouch and the closer look while it is on; everywhere else they are the kit's usual ones.
+  brisk = createBrisk({
+    controls,
+    dom: renderer.domElement,
+    camera,
+    eye: 1.6,
+    asked: () => handle.feel?.() === "brisk" && !renderer.xr.isPresenting && currentForm() !== "touch" && !handle.editingCanvas?.(),
+    covered: () => hud.open || !!panels?.keyboard.open || crossing.holding,
+    sight: () => ({ button: !!fps?.enabled && !!presence.play?.does, up: !!presence.sighting }),
+    shortcuts: () => !!handle.shortcuts?.(),
+    above: () => !!handle.editingCanvas?.(),
+    swims: () => !!handle.swims?.(),
+    onCtrlCrouch: () => tellOfCtrlW((words) => controls.say(words)),
+    // In the room between places the floor is that room's.
+    ground: () => (crossing.state === "none" ? handle.ground : undefined),
+    where: headFloor,
+    canStand,
+    move: moveRig,
+    onBlocked: () => sounds.bump(),
+    onJump: () => sounds.jumped(),
+    onLand: () => sounds.landed(),
+  });
   const stroll = createStroll({
     where: () => {
       camera.getWorldPosition(headAt);
@@ -1896,7 +1995,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       rig.position.z += dz;
     },
     onBlocked: () => sounds.bump(),
-    crouched: () => crouch.down,
+    crouched,
+    pace: (running) => (brisk!.afloat ? BRISK.swim : brisk!.on ? briskPace({ sprint: running, slow: brisk!.slow }, crouched()) : undefined),
+    get part() {
+      return brisk!.on ? BRISK.part : undefined;
+    },
   });
   const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const spotAt = new THREE.Vector3();
@@ -1949,6 +2052,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       if (gate.state === "shut" && cfg.gate!.past(headAt.x, headAt.z)) {
         const front = cfg.entryPoints["main-entrance"]!;
         stroll.stop();
+        doorWalk.reset();
         rig.position.x += front.position[0] - headAt.x;
         rig.position.z += front.position[2] - headAt.z;
         state.putBack = ((state.putBack as number | undefined) ?? 0) + 1;
@@ -2053,7 +2157,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // A drag looks round: sideways it turns them, up and down it tilts the view, within about sixty degrees, and the
   // view comes back level as they walk (stroll.ts, `createDragLook`). Moving the intense way or in a headset, the
   // view is the mouse's or the head's, and this leaves it alone.
-  const dragLook = createDragLook({ rig, camera, scale: lookScale });
+  const dragLook = createDragLook({ rig, camera, scale: () => lookScale() * (brisk!.on ? brisk!.look : 1) });
   let moved = 0;
   let downAt = 0;
   const setPointer = (e: PointerEvent) => pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -2065,25 +2169,32 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const gameControls = () => !!fps?.enabled && !renderer.xr.isPresenting;
   /** Which of the two ways the visitor is moving now, on the device they are using: it goes with them through a door. */
   movingNow = () => ((renderer.xr.isPresenting ? input?.intense : fps?.enabled) ? "intense" : "casual");
-  /** Use what the middle of the view points at: a panel, or a door. */
-  const use = () => {
+  /** Use what the middle of the view points at: a panel, or a door. Says whether there was anything to use. */
+  const use = (): boolean => {
     pointer.set(0, 0);
     raycaster.setFromCamera(pointer, camera);
     const onPanel = panels?.pick(raycaster);
     // The kit's one rule (`pressOf`): a panel, then someone's picture over their head, and nothing else. Moving the
     // intense way, a door is gone through by walking into it and no other way.
     const press = pressOf("use", { ...(onPanel ? { panel: true } : {}), ...(presence.personAt(raycaster) ? { person: true } : {}) });
-    if (press.does === "panel") return void panels!.press(onPanel!);
-    if (press.does === "person") return void presence.pressAt(raycaster);
+    if (press.does === "panel") return panels!.press(onPanel!), true;
+    if (press.does === "person") return presence.pressAt(raycaster), true;
     // The one item they followed a link to see, under the dot and in reach: its card says to press it, so a press takes
     // it this way of moving too, from anywhere it may stand by the arrival. Not while they hold it, nor while what they hold is used by the same press;
     // nor by the click that takes the mouse, which may be meant for nothing else: taking it signs their bag.
-    if (!cameToSee || takingMouse() || presence.holding === cameToSee || presence.play?.does?.use) return;
+    if (!cameToSee || takingMouse() || presence.holding === cameToSee || presence.play?.does?.use) return false;
     const meant = meantAt();
-    if (meant && meant.thing.name === "nswp-item-in-reach-thing" && farFromThing(meant.thing) <= 4) void pressOffered(cameToSee);
+    if (!meant || meant.thing.name !== "nswp-item-in-reach-thing" || farFromThing(meant.thing) > 4) return false;
+    void pressOffered(cameToSee);
+    return true;
+  };
+  /** F, E or a click, moving the intense way. In a brisk world a click on nothing, held, looks closer. */
+  const useOrLook = (by: "click" | "key") => {
+    const used = use();
+    if (by === "click" && !used && !takingMouse() && !presence.play?.does?.use && handle.leftFree?.() !== false) brisk!.left();
   };
   // Where this world's client draws the menu, the client asks how they move at a desk, once, and says the answer.
-  fps = createFps({ freeCursor: handle.freeCursor, mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse: use, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive, crouched: () => crouch.down });
+  fps = createFps({ freeCursor: handle.freeCursor, mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse: useOrLook, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive, crouched: () => crouch.down, brisk: () => (brisk!.on ? brisk : null) });
   hooks.fps = fps;
   /**
    * A thing a world said a meaning of (`controls.means`, `things`) under the pointer: the meaning, the world's words
@@ -2157,6 +2268,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       return;
     }
     if (moved > 6 || renderer.xr.isPresenting || gameControls() || e.target !== renderer.domElement) return;
+    // In a brisk world the right button looks closer, and never walks.
+    if (brisk!.on && e.button === 2) return;
     // Any other press puts aside a meaning they were walking to give.
     meaningAfterWalk = null;
     setPointer(e);
@@ -2500,7 +2613,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     onJump: () => { if (handle.jumpEnabled?.() !== false) jump.jump(); },
     // While a ray rests on the menu, a stick scrolls it and doesn't also walk or turn them.
-    sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview",
+    sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview" || !!handle.stickBusy?.(),
   });
   toHold.begin(input);
   hooks.input = () => input!.info();
@@ -2566,11 +2679,21 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // A touch screen's stick (touch-pad.ts): as far as it is pushed, and pushed right out, a run.
     const stick = touchPad?.up ? touchPad.stick : null;
     const pushed = !!stick && (stick.x !== 0 || stick.y !== 0);
+    if (brisk!.on && !forward && !strafe) {
+      // A tap's walk has them, or they come to a stop.
+      if (stroll.going) brisk!.halt();
+      else brisk!.walk(dt, {}, rig.rotation.y);
+      return;
+    }
     if (!forward && !strafe && !pushed) return;
     // A walk stands a sitter up (and is theirs once they are), and takes over from a walk to a seat.
     sitting.going = null;
     if (sitting.place) return sitting.standUp();
     stroll.stop(); // the keys take over from a walk a tap began
+    if (brisk!.on) {
+      const sprint = keys.has("ShiftLeft") || keys.has("ShiftRight");
+      return brisk!.walk(dt, { forward: forward > 0, back: forward < 0, left: strafe < 0, right: strafe > 0, sprint }, rig.rotation.y);
+    }
     // Shift runs, moving the casual way as it does the intense way. Crouched, a slower walk and no run (crouch.ts).
     const pace = 2.4 * (crouch.down ? CROUCH_PACE : keys.has("ShiftLeft") || keys.has("ShiftRight") || (pushed && stick!.run) ? RUN : 1);
     if (forward || strafe) stride.set(strafe, 0, -forward).normalize();
@@ -2642,6 +2765,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     }
     rig.updateMatrixWorld(true);
     camera.getWorldPosition(headAt);
+    doorWalk.reset();
     rig.position.x += x - headAt.x;
     rig.position.z += z - headAt.z;
   };
@@ -2735,7 +2859,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
   /** Things for sale, to this visitor: made below, once their Bag is. */
   let selling: Selling | null = null;
-  const presence = (presenceNow = createPresence({ paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
+  const presence = (presenceNow = createPresence({ paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, floor: () => standingOn, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => { const put = () => { doorWalk.reset(); fn(); }; if (input) input.jump(put); else put(); } }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
     for (const fn of [...landedFns]) fn(l);
     if(cfg.localImpact && l.on==="world" && l.object && l.how==="flown" && l.by===(meNow()??"") && activeRule()!=="none")
       cfg.localImpact(l.object,new THREE.Vector3(...l.at));
@@ -2827,7 +2951,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   doorRatings.onChange(paintRatings);
   // The halls of doors this world stands (`kit.useHall`): followed, their doorways walked into, aimed at and listed
   // as this world's own are, with what is said of each place only what the kit checked (follow-hall.ts).
-  const follow = (h: { hall: DoorHall; section?: string }) =>
+  const follow = (h: { hall: DoorHall; section?: string | false }) =>
     followHall(h.hall, {
       add: (gt) => {
         hallGates.push(gt);
@@ -2841,7 +2965,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         retarget();
       },
       travel: (gt) => void goHall(gt),
-      controls,
+      // A world that lists its doors itself: these rows go to a menu nobody draws.
+      controls: h.section === false ? createControls({ title: cfg.title, address: location.host }) : controls,
       ...(h.section ? { section: h.section } : {}),
       ratings: {
         me: () => (signedInHere() ? worldSigner().pubkey : null),
@@ -3006,7 +3131,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     });
   }
   // What is in their hand, pressed: on the bar, by the mouse and R at a desk, by the trigger in a headset.
-  itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting, swap: { holds: () => presence.holdsAnything, side: () => presence.heldSide, swap: () => presence.swapHands() } });
+  itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => {
+    // The sight measures the view's own width as it comes up.
+    if (on && brisk!.on) brisk!.endZoom();
+    presence.setSighting(on);
+  }, presenting: () => renderer.xr.isPresenting, swap: { holds: () => presence.holdsAnything, side: () => presence.heldSide, swap: () => presence.swapHands() } });
   hooks.thumbs = () => itemControls?.thumbs() ?? null;
   hooks.tilt = () => Math.round(THREE.MathUtils.radToDeg(dragLook.pitch) * 10) / 10;
   hooks.sight = (on) => presence.setSighting(on);
@@ -3151,6 +3280,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // A walk or a step under way ends: it would carry them off from where they were put.
     stroll.stop();
     landing = null;
+    doorWalk.reset();
     rig.position.x = x - camera.position.x;
     rig.position.z = z - camera.position.z;
   };
@@ -3272,14 +3402,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
 
   // ------------------------------------------------------------- preview
-  hooks.capturePreview = async (width = 2048) => {
+  hooks.capturePreview = async (width = 2048, here = false) => {
     const main = cfg.entryPoints["main-entrance"]!;
     // Left out: the sign of welcome, anything about one visitor, and the views
     // through the doors, since a preview that held another world's preview
     // would change every time either was retaken. And the main door, which is the visitor's client's and in every
     // world the same: a picture is of this one.
     const hide: THREE.Object3D[] = [welcome, ...(mainDoorGate ? [mainDoorGate.group] : []), ...(monitor.panel ? [monitor.panel] : []), ...(handle.hideFromPreview ?? []), ...gates.flatMap((g) => (g.window ? [g.window] : []))];
-    const blob = await capturePanorama(renderer, scene, new THREE.Vector3(main.position[0], 1.6, main.position[2]), { width, hide });
+    const blob = await capturePanorama(renderer, scene, here ? camera.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(main.position[0], 1.6, main.position[2]), { width, hide });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = "";
     for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -3351,10 +3481,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   if (!state.vrSupported) offered = false;
 
-  addEventListener("resize", () => {
+  const fitWindow = () => {
+    // In a headset three.js leaves the page's canvas alone, and gives it the size of before as they leave.
+    if (renderer.xr.isPresenting) return;
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+  };
+  addEventListener("resize", fitWindow);
+  renderer.xr.addEventListener("sessionend", fitWindow);
+  // A page nobody sees may not be told of its new size until it is seen.
+  document.addEventListener("visibilitychange", () => {
+    const now = renderer.getSize(new THREE.Vector2());
+    if (!document.hidden && (now.x !== innerWidth || now.y !== innerHeight)) fitWindow();
   });
 
   // ------------------------------------------------------------- each frame
@@ -3374,7 +3513,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // A jump, the same however they are moving: Space, the Jump control where there is no keyboard, A or X in a headset.
   const floorY = rig.position.y;
   standingOn = floorY;
-  const jump = addJump(controls, { enabled: () => handle.jumpEnabled?.() !== false, presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open });
+  const jump = addJump(controls, { enabled: () => handle.jumpEnabled?.() !== false, presenting: () => renderer.xr.isPresenting, sounds, hud, busy: () => !!panels?.keyboard.open, brisk: () => (brisk!.on ? brisk : null) });
   hooks.jump = jump;
   /** How the visitor plays now, told to the controls for a world's own code (`controls.moving()`). */
   const playingAs = (): ControlsMoving => (renderer.xr.isPresenting ? "headset" : currentForm() === "touch" ? "touch" : fps?.enabled ? "intense" : "casual");
@@ -3405,8 +3544,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   await warmPrograms(renderer, scene, camera);
   hooks.state.warmed = warmedInPieces();
   crossing.warm(renderer);
-  renderer.xr.addEventListener("sessionstart", () => doorWalk.reset());
-  renderer.xr.addEventListener("sessionend", () => doorWalk.reset());
+  // A headset recentered by its wearer moves them within the place in one go, as a jump does.
+  // three.js puts the camera there only as that frame is drawn: the doors see the move one frame after the event.
+  const recentered = () => renderer.xr.getReferenceSpace()?.addEventListener("reset", () => { putByHeadset = 2; });
+  if (renderer.xr.isPresenting) recentered();
+  renderer.xr.addEventListener("sessionstart", () => { putByHeadset = 2; recentered(); });
+  renderer.xr.addEventListener("sessionend", () => { putByHeadset = 2; });
   addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
     // The browser's own way back brought them here: they know, so nothing is said.
@@ -3440,13 +3583,21 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       camera.getWorldPosition(head);
       // Steps are made from how far the visitor was moved, not from how their head sways.
       // And not while they are in the air.
-      if (state.ready && !jump.airborne) sounds.moved(hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
+      if (state.ready && !jump.airborne && !brisk!.body.airborne) sounds.moved(hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
       movedFrom.copy(rig.position);
       // Crouched at a desk or on a phone, the eye goes down (crouch.ts); in a headset their own body does it. Seated,
       // the same (seats.md, part 3), eased as a crouch is.
       const seatedLow = !!sitting.place && !renderer.xr.isPresenting;
       seatDrop = seatedLow ? Math.min(SEATED_DROP, seatDrop + (SEATED_DROP * dt) / CROUCH_EASE_S) : Math.max(0, seatDrop - (SEATED_DROP * dt) / CROUCH_EASE_S);
-      rig.position.y = floorY + jump.update(dt) - crouch.update(dt, !renderer.xr.isPresenting) - seatDrop;
+      const raised = brisk!.update(dt);
+      if (raised === null) rig.position.y = floorY + jump.update(dt) - crouch.update(dt, !renderer.xr.isPresenting) - seatDrop - brisk!.stoop;
+      else {
+        jump.land();
+        crouch.update(dt, false);
+        rig.position.y = floorY + raised - seatDrop;
+        // The world's own step, further on, measures its ground from the head as it is now.
+        camera.getWorldPosition(head);
+      }
     });
     guard("seats", () => {
       // Walking to a seat: each leg of the way in turn, then seated. Given up where a leg was stopped short of its end
@@ -3632,10 +3783,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       guard("walking and looking", () => {
         // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
         const activeFps = fps!.update(dt);
-        if(handle.editingCanvas?.()){
-          stroll.stop();
-          keys.clear();
-          dragLook.update(dt,{walking:false,active:false});
+        if (stepHeld(handle, () => { stroll.stop(); keys.clear(); }, dragLook, dt)) {
+          // An editor is at work.
         } else if (activeFps) {
           pointer.set(0, 0);
           dragLook.update(dt, { walking: false, active: false });
@@ -3762,6 +3911,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (wormhole) guard("door plane", () => {
       // Reconcile the final rig and gates after the last hall change and before either eye draws.
       const allowed = !!state.ready && !state.leaving && !sitting.going && !sitting.place && crossing.state === "none";
+      if (putByHeadset) { putByHeadset--; doorWalk.reset(); }
       const { decision, index, active, surfaces: apertures } = doorWalk.update(surfaces, camera, renderer, rig, dt, allowed, handle.doorPanels?.());
       if (active >= 0 && active < surfaces.length) {
         const gate = surfaces[active]!;
