@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A livelier way of moving at a desk, for a world that asks for it** (`packages/sdk/src/brisk.ts`, docs/controls-kit.md "A brisk world"). `feel: () => "brisk"`
+  walks and sprints quicker, jumps higher, crouches lower, climbs onto things by crouching in the air, walks slowly with Alt and looks closer with the right
+  mouse button or Z. Every number is in one table, `BRISK`. A world with floors of its own gives them with `ground`. Nothing to do for a world: one that doesn't
+  ask, a phone and a headset move as before.
+
 ## 0.186.0
 
 - **The kit's plugin, cut for kit 0.186.0** (`plugins/bitportal-kit/`, version 0.186.0): changed since kit 0.185.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

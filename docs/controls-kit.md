@@ -1527,7 +1527,7 @@ jumps, F uses, R reloads and M is the menu.
 **Crouch is seen, at a desk and on a phone.** Where your world means
 crouch and it is held, the kit takes the visitor's eye down 0.45 m
 (`CROUCH_DROP`), eased over 0.15 s, and back up on release; walking is
-half a walk's pace (`CROUCH_PACE`), with no run. Never in a headset,
+half a walk's pace (`CROUCH_PACE`), with no run. (A brisk world, below, crouches lower and climbs with it.) Never in a headset,
 where the visitor crouches with their own body. It is the same in every
 world; you hear crouch as before (`means.is("crouch")`), and may do more
 with it.
@@ -4106,9 +4106,55 @@ of them.
 | Intense, in a headset | Press the moving stick in; it lasts until the stick is let go | A or X |
 | Casual, in a headset | Nothing to speed up: they move a step at a time, at the pace of a run | A or X |
 
+### A brisk world
+
+A world can ask for a livelier way of moving at a desk. It is one name, and
+every number behind it is in one table (`BRISK`, `packages/sdk/src/brisk.ts`).
+On the kit's world page:
+
+```ts
+return {
+  feel: () => "brisk",       // asked every frame: "brisk" here, undefined there
+  // Only for a world with floors and ceilings of its own (heights from the floor they last stood on):
+  ground: { floor: (feet) => …, fits: (feet, tall) => …, land: (feet) => … },
+  shortcuts: () => building, // Ctrl shortcuts of your own: Ctrl alone waits 0.35 s before it crouches
+  leftFree: () => !pressed,  // false where the left button's press meant something of yours
+};
+```
+
+| At a desk, casual or intense | Usual | Brisk |
+|---|---|---|
+| Walk | 2.4 m a second | 3.6 |
+| Run or sprint (Shift) | 4.2 | 6.5 |
+| Slow walk (Alt held) | none | 2.4 |
+| Crouched | half a walk | 1.2 |
+| Crouch (Ctrl or C) | where a world means it: the eye 0.45 m down | always: the eye 0.75 m over the feet, 0.4 s down, 0.2 s up |
+| Jump | 0.45 m | 0.75 m, 0.63 s in the air |
+| Crouch in the air | nothing | the feet come up 0.65 m more: onto things up to 1.4 m |
+| Look closer (right mouse button or Z, held) | none | 3.5 times, the mouse slowed with it |
+| Start and stop | at once | about a tenth of a second |
+| Use, moving the intense way | F or a click | E, F or a click; a click held on nothing looks closer |
+
+- It is never on in a headset or on a phone, whatever is asked. There, and in
+  every world that doesn't ask, moving is as the tables above say.
+- Under something low they stay crouched until there is room to stand up.
+  Landing counts from the feet, and they fall off an edge.
+- A step is made in parts of 0.1 m, so a sprint on a slow machine doesn't go
+  through a thin wall; a jump is as high and as long at any frame rate.
+- The closer look ends with the menu, a lost window or pointer, a headset and
+  `editingCanvas`. While what they hold uses the right button, it is the
+  item's sight. It changes only the camera's `fov`, never the visitor's
+  preference.
+- Before you put a visitor somewhere else, call `kit.plantBody()`: a jump is
+  over, and `ground.land` has told you the height. `kit.briskBody()` says how
+  they are held, or null while it isn't on.
+- Outside full screen no page can refuse Ctrl+W, so W pressed while crouched
+  on Ctrl closes the tab. C crouches as well, everywhere.
+
 ### Nobody outruns a run
 
-`TOP_SPEED` is the fastest anyone goes on foot: a run, 4.2 m a second. Every
+`TOP_SPEED` is the fastest anyone goes on foot: a run, 4.2 m a second (in a
+brisk world, above, someone at a desk sprints at 6.5). Every other
 way of moving the kit gives keeps to it, so nobody in a room has an edge
 from what they hold or wear ([NSWP-06](../protocol/06-rooms.md), "What a
 client owes the people in a room"). Two things in your own boot code keep it
