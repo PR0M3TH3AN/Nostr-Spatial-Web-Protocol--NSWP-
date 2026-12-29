@@ -9,6 +9,8 @@ import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 
 /** The one stop with a page of its own. */
 const EMPTY = "empty-room/?tour=empty-room";
+/** Doors of Dev Worlds that lead to another site, or to a test's page: no scene of the tour. The rest are the tour's stops. */
+const elsewhere = new Set(JSON.parse(readFileSync(join(ROOT, "sites/forge/dev-doors.json"), "utf8")).doors.map(d => d.id).filter(id => id !== "empty-room"));
 /** An Adreno 740: vectors of uniforms for each of the two stages, and pictures. Three.js counts a program's pictures over both. */
 const LIMITS = { f: 224, v: 256, t: 16 };
 const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode = "desk", ...only] = process.argv.slice(2);
@@ -86,7 +88,7 @@ async function tour() {
     const page = await ctx.newPage();
     await page.goto(origin + "/?tour=worlds", { waitUntil: "load" });
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 90000 });
-    const ids = await page.evaluate(() => { const t = window.__nswpTest; return t.controls.view().sections.flatMap(s => s.items).flatMap(i => /^dev-door-(.+)$/.exec(i.id)?.[1] ?? []); });
+    const ids = (await page.evaluate(() => { const t = window.__nswpTest; return t.controls.view().sections.flatMap(s => s.items).flatMap(i => /^dev-door-(.+)$/.exec(i.id)?.[1] ?? []); })).filter(id => !elsewhere.has(id));
     if (ids.length < 20) throw Error("The tour's list has only " + ids.length + " stops.");
     return ids;
   } finally { await ctx.close(); }
