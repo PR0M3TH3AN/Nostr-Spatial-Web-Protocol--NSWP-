@@ -77,7 +77,8 @@ export async function makerName(author: string): Promise<string> {
   return Promise.race([read, new Promise<string>((done) => setTimeout(() => done(""), 2000))]);
 }
 /** What is kept beside somebody's strokes on a shared world, so that they find it again without any relay. */
-export interface From { root: string; name: string; post: NostrEvent }
+/** `home`: in whose place on this device the strokes are, where it isn't the one of who is signed in. */
+export interface From { root: string; name: string; post: NostrEvent; home?: string }
 export function readFrom(root: string, text: string | null): From | undefined {
   try {
     const { name, post } = JSON.parse(text ?? "null") as From;

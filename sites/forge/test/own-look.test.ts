@@ -20,7 +20,7 @@ it("keeps a pattern of its own on every kind of piece and on one face of a room,
     wall(0, { look: brick, tint: 0x8a4b32 }), path([[-20000, 9000], [-8000, 12000], [4000, 9000]], { look: { pattern: "planks" } }), room({ look: { pattern: "cells", turn: 0, scale: 100 } as Look }),
     room({ x: 20000, skins: [{ on: "+Z", side: "out", finish: "orange", pattern: "brick", joint: 0, tint: 0x8a4b32, x: 5 }] }), wall(-9000),
   ));
-  expect([FORMAT, r.format, formatNeeded(r.studio)]).toEqual([47, 47, 47]);
+  expect([FORMAT >= 47, r.format, formatNeeded(r.studio)]).toEqual([true, 47, 47]);
   const b = r.studio!.blocks;
   expect(b[0].look).toEqual(brick);
   expect(b[2].look).toEqual({ pattern: "cells" });

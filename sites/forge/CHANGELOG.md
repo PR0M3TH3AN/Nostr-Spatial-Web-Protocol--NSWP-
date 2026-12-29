@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Ponds and rivers no longer build a dam in the sea.** A pond you brush out over the sea or into a lake takes that water's level instead of keeping the height of the place where you started. A river that stops just short of lower water runs on into it, and comes down as a fall where you open its mouth with a pond. **Mend rivers and lakes** does the same for a river that already ends that way.
+- **A pond up on a mountain no longer digs a deep pit.** Water can lie up to 24 meters high for now. Above that, the Forge says so and leaves the ground alone.
+- **Swimming is on by default.** In deep water you float with your head above it and walk out again over the shore. Everywhere else you walk, jump and climb stairs as before. The first time you swim, one line says how to go up and down. If you turned swimming off in Settings, it stays off, and Woodland Dive is still walked on the bed.
 - **Come as close as you like.** Every step of the wheel, and every pinch, brings what is under the pointer nearer by the same share, from the whole map down to 15 cm from a brick, and back the same way. The camera no longer stops wherever it happened to be.
   - Close by, turn the view as low as the ground, and look up from under a bridge. It doesn't go through the ground, a wall or a rock, and from above it stops at the water. Choose something under water and it goes down there.
   - Two fingers on a touchpad enlarge the world under the pointer, and never the page.
@@ -34,6 +37,7 @@
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
   - The fine detail comes from a small file now, sooner on a headset. If it doesn't come, the headset makes it itself, and after three tries the menu says "Couldn't be made here" and offers another one. **Fine grain · On** is said only once it is drawn.
   - The evening light on the tiles stays whole as you move your head close to the wall.
+- **Signing in keeps both versions.** If you sign in while you are building in a shared world, and the account has built there too, both stay on this device. My Worlds says so, and you can save what's on screen as a world of its own or open what the account built.
 - **"What this room costs" counts against 72 pictures a second in BitBrowser.** That browser doesn't tell a page how fast the headset shows pictures, so the result was judged against 60. It now uses the rate BitBrowser asks the headset for, and sends it with the result. And a jump in the graphics chip's clock reading no longer changes the order of the list.
 - **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
   - In a headset the results go to BitPulse in pieces while it runs. It says so before you start, or why nothing can be sent.

@@ -5,6 +5,7 @@ import { closeCheaper, closeRows, CloseRoom, CloseStop } from "../src/close-room
 import { eveningCheaper } from "../src/room-atmosphere.js";
 import { atmosphereRows, AtmosphereStop } from "../src/room-atmosphere-stop.js";
 import { guardOpening } from "../src/room-opening.js";
+import { cornersCarry } from "../src/pixel-work.js";
 import { keep, kept, ranAs, sendKept, type Result } from "../src/outbox.js";
 import { CostRun, type CostPage } from "../src/room-costs.js";
 import { freshHex, roomCosts, type RunHead } from "../src/room-costs-body.js";
@@ -209,6 +210,16 @@ function stop(s = stage(), xr = true, hz = 72, arrived = false, renderState: obj
   const press = (id: string) => rows.find((r) => r.id === id && !r.hidden?.())!.act();
   return { s, costs, say, signal, shown, press };
 }
+
+it("ends its list with the way this device's walls are read, for whoever holds it, and sends nothing of it", async () => {
+  const w = stop(), walls = () => w.shown().filter((l) => l.startsWith("Walls"));
+  expect(walls()).toEqual([]);
+  const end = w.costs.start()!;
+  await w.s.until(() => !w.costs.running); await end; await soon();
+  for (const [vectors, says] of [[31, "Walls · quick reading"], [28, "Walls · quick reading"], [27, "Walls · slow reading (27 of 28)"], [undefined, "Walls · slow reading (not known)"]] as const) { cornersCarry(vectors); expect(walls()).toEqual([says]); }
+  expect(sent().length).toBeGreaterThan(0);
+  expect(JSON.stringify(sent())).not.toMatch(/walls|reading|vector/i);
+});
 
 it("says the rate our own browser asks for where the headset doesn't tell it, the same in every piece", async () => {
   const w = stop(stage(), true, 0), end = w.costs.start()!;
@@ -517,7 +528,7 @@ it("puts the real guard room back exactly after every part, and hides nothing th
 }, 60_000);
 
 it("measures no wall damage that couldn't be made, and doesn't call that room whole", () => {
-  const blockout = { coatings: { shade: { contacts: { amount: { value: 1 } } }, fine: { on: true, close: { uniforms: { closeSheets: { value: true } } } } } };
+  const blockout = { coatings: { shade: { contacts: { amount: { value: 1 } }, programs: { settled: true } }, fine: { on: true, close: { uniforms: { closeSheets: { value: true } } } } } };
   const room = Object.assign(Object.create(CloseRoom.prototype), { b: blockout, why: "" }) as CloseRoom;
   const close = Object.assign(Object.create(CloseStop.prototype), { on: true, setup: { ...closeCheaper }, comes: closeCheaper, room }) as CloseStop;
   const mood = Object.assign(Object.create(AtmosphereStop.prototype), { on: true, setup: { ...eveningCheaper }, comes: eveningCheaper, effects: { settled: true } }) as AtmosphereStop;
@@ -538,7 +549,7 @@ it("measures no wall damage that couldn't be made, and doesn't call that room wh
 });
 
 it("measures no fine grain where the walls' pictures couldn't be made, and doesn't call that room whole", () => {
-  const fine = { on: false, state: "coming", close: { uniforms: { closeSheets: { value: false } } } }, blockout = { coatings: { shade: { contacts: { amount: { value: 1 } } }, fine, reflection: {} } };
+  const fine = { on: false, state: "coming", close: { uniforms: { closeSheets: { value: false } } } }, blockout = { coatings: { shade: { contacts: { amount: { value: 1 } }, programs: { settled: true } }, fine, reflection: {} } };
   const room = Object.assign(Object.create(CloseRoom.prototype), { b: blockout, why: "", damage: {} }) as CloseRoom;
   const close = Object.assign(Object.create(CloseStop.prototype), { on: true, setup: { ...closeCheaper }, comes: closeCheaper, room }) as CloseStop;
   const mood = Object.assign(Object.create(AtmosphereStop.prototype), { on: true, setup: { ...eveningCheaper }, comes: eveningCheaper, effects: { settled: true } }) as AtmosphereStop;
@@ -613,7 +624,7 @@ function opened() {
   const monitor = { active: false, toggle() { monitor.active = !monitor.active; } };
   const kit = { monitor, controls: { add: (...all: Row[]) => void rows.push(...all), say: vi.fn(), signal: vi.fn(), theme: { motion: true } }, editorXR: () => ({ getSession: () => session, getCamera: () => ({ cameras: [{ viewport: { z: 1680, w: 1760 } }] }) }) };
   const blockout = { planting: { lowPoly: false, middleLOD: true }, atmosphere: { shadowsHere: undefined as boolean | undefined, invalidate() {} },
-    coatings: { shade: { contacts: { amount: { value: 1 } }, rooms: { enabled: true, bounce: true, baked: false, sharp: false, flicker: "", mask: { ready: true, lighted: true }, place: { ready: true } } } } };
+    coatings: { shade: { programs: { declined: new Set() }, contacts: { amount: { value: 1 } }, rooms: { enabled: true, bounce: true, baked: false, sharp: false, flicker: "", mask: { ready: true, lighted: true }, place: { ready: true } } } } };
   const forge = { ready: true, inXR: true, handButtons: { setting: "look" }, group: { visible: true, userData: {} as Record<string, unknown>, traverse() {} }, frameBudget: { hold() {}, release() {} }, blockout };
   let close: ReturnType<typeof closeRows> | undefined;
   const mood = atmosphereRows(kit as never, forge as never, () => close, eveningCheaper);

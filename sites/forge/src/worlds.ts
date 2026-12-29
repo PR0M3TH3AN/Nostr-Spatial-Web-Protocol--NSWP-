@@ -15,7 +15,7 @@ import { exactPublicEvent, postAtlas } from "./cloud.js";
 import {openAtlasDevice} from "./atlas-device.js";
 import {WorldAtlas} from "./world-atlas.js";
 import {editDistrict,readDistrict,type AtlasHead,type Address} from "./atlas-editor.js";
-import {defaultMotion, type Motion} from "./motion.js";
+import {motionOf, type Motion} from "./motion.js";
 import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
@@ -3197,7 +3197,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     if(tooNew(f.recipe().studio))return f.refuse(comingNext);
     f.hydrating=true;
-    const owner=who, prefix=f.prefix;
+    const owner=who, prefix=stream.home??f.prefix;
     try{
       await load(async()=>{
         const recipe=await stream.editable();
@@ -3224,7 +3224,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const stream=f.stream;
     if(!stream||busy||f.hydrating||!f.ready)return;
     if(!stream.spatial||stream.editing)return void fullCopy();
-    const owner=who,session=accountSession,prefix=f.prefix,key=stream.draftKey(prefix);
+    const owner=who,session=accountSession,prefix=f.prefix,from=stream.home,home=from??prefix,key=stream.draftKey(home);
     const mine=()=>session===accountSession&&owner===who&&owner===account(signer)&&stream===f.stream&&prefix===f.prefix;
     f.hydrating=true;
     stream.cancel();
@@ -3234,7 +3234,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner,session);
       if(exactly!==undefined&&kept!==exactly)return;
       if(stream!==f.stream||!f.ready)throw Error("Landscape changed. Try again.");
-      await f.startRegionalEdit(strokes,mine);
+      stream.home=home;
+      try{await f.startRegionalEdit(strokes,mine);}
+      // The tools didn't come out: next time it is asked anew whose strokes these are.
+      catch(e){stream.home=from;throw e;}
     }).finally(()=>{f.hydrating=false;});
   }
   f.editStream=()=>editStream();
@@ -3358,8 +3361,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       () => resolveWorld(s, signer, latest || (s.startsWith("https://") && new URL(s).searchParams.get("latest") === "1")),
       true,
     );
-  const strokesOf = async (root: string): Promise<unknown[]> => {
-    const at = localPrefix(who) + "regions:" + root + ":";
+  const strokesOf = async (root: string, home = localPrefix(who)): Promise<unknown[]> => {
+    const at = home + "regions:" + root + ":";
     await device.prepare(at);
     try {
       const strokes: unknown = JSON.parse(device.getItem(at + "last") ?? "[]");
@@ -3369,20 +3372,68 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   };
   async function findBuilt() {
-    const owner = who, prefix = localPrefix(owner), found: From[] = [];
-    for (const root of await device.regions(prefix).catch(() => [])) {
-      const from = readFrom(root, await device.body(prefix + "regions:" + root + ":from").catch(() => null));
-      if (from && (await strokesOf(root)).length) found.push(from);
+    const owner = who, own = localPrefix(owner), found: From[] = [];
+    // Signed in, what was built on this device before that is there too, after their own.
+    for (const home of new Set([own, GUEST])) for (const root of await device.regions(home).catch(() => [])) {
+      const from = readFrom(root, await device.body(home + "regions:" + root + ":from").catch(() => null));
+      if (from && (await strokesOf(root, home)).length) found.push(home === own ? from : { ...from, home });
     }
     if (owner === who) built = found;
   }
+  const GUEST = localPrefix(null);
+  /** The shared world on screen where the account had built already when they signed in: what is on screen stays apart from that. */
+  let apartAt = "";
+  const builtApart = () => !!who && !!f.stream?.editing && f.stream.home === GUEST && apartAt === f.stream.index.info.root;
+  const isOnScreen = (b: From) => b.root === f.stream?.index.info.root && (b.home ?? localPrefix(who)) === (f.stream.home ?? localPrefix(who));
+  const beforeSignIn = (b: From) => (who && b.home === GUEST ? " before you signed in" : "");
+  /**
+   * They signed in with the tools out in a shared world. Where the account has built nothing there on this device, what is on
+   * screen becomes the account's. Where it has, nothing goes over anything: what is on screen goes on in its own place, both
+   * stay, and it is said.
+   */
+  async function carryStrokes() {
+    const stream = f.stream, owner = who;
+    if (!stream || !owner || stream.home !== GUEST) return;
+    const here = () => who === owner && f.stream === stream && stream.home === GUEST;
+    const from = stream.draftKey(GUEST), home = localPrefix(owner), to = stream.draftKey(home);
+    try {
+      await device.prepare(to);
+      for (let put = ""; await whenFree(() => f.ready && !f.hydrating, here, () => false, 200); ) {
+        if (!stream.editing) return;
+        const ours = JSON.stringify(stream.overlay);
+        let theirs = false;
+        await device.write(to, [
+          // Looked at in the same step it is written in: another tab may be building there.
+          [to + "last", (now) => ((theirs = !!now && now !== "[]" && now !== put && now !== ours) ? now! : ours)],
+          ...(stream.post ? [[to + "from", (now: string | null) => now ?? JSON.stringify({ name: stream.index.info.name, post: stream.post })] as [string, (now: string | null) => string]] : []),
+        ]);
+        if (!here()) return;
+        if (theirs) {
+          apartAt = stream.index.info.root;
+          await findBuilt();
+          say(apartWords());
+          return;
+        }
+        put = ours;
+        // A stroke came in meanwhile: that one has to stand there first.
+        if (JSON.stringify(stream.overlay) !== ours) continue;
+        stream.home = home;
+        if (stream.post) stream.postKept = to;
+        await device.write(from, [[from + "last", (now) => (now === null || now === ours ? "[]" : now)]]);
+        return void await findBuilt();
+      }
+    } catch { /* Not written: it goes on where it was, and is found there. */ } finally { c.add(); }
+  }
+  const ofAccount = () => built.find((b) => !b.home && b.root === apartAt);
+  const apartWords = () => (f.stream!.overlay.length ? "What you built in " + f.stream!.index.info.name + " before you signed in is on screen. This account has built here before, too. Both are kept"
+    : "This account has built in " + f.stream!.index.info.name + " before. That isn't on screen, and it is kept") + (ofAccount() ? "." : ": open this world again to see it.");
   /** Strokes from before a post was kept beside them: it is kept now, while a relay still has it. */
   async function keepPost(post: NostrEvent) {
     const root = getTagValue(post, "x") ?? "", at = localPrefix(who) + "regions:" + root + ":";
-    if (!isHex64(root) || built.some((b) => b.root === root) || !(await strokesOf(root)).length) return;
+    if (!isHex64(root) || built.some((b) => !b.home && b.root === root) || !(await strokesOf(root)).length) return;
     const from: From = { root, name: (await inspectPost(post)).info.name, post };
     await device.write(at, [[at + "from", JSON.stringify({ name: from.name, post })]]);
-    if (!built.some((b) => b.root === root)) built.push(from);
+    if (!built.some((b) => !b.home && b.root === root)) built.push(from);
   }
   /** The world itself comes from its files, and their strokes from this browser. */
   async function openBuilt(from: From) {
@@ -3404,7 +3455,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function openQuietly(from: From) {
     await load(async () => {
       const doc = await fromPost(from.post, "The files of this world can't be loaded right now. What you built is still in this browser.");
-      doc.stream.postKept = doc.stream.draftKey(localPrefix(who));
+      doc.stream.home = from.home ?? localPrefix(who);
+      doc.stream.postKept = doc.stream.draftKey(doc.stream.home);
       return doc;
     }, true);
     const here = () => f.stream?.post?.id === from.post.id;
@@ -3412,6 +3464,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!here() || !await whenFree(() => !busy && f.ready && !f.hydrating, here, () => false, 200)) return false;
     await f.editStream?.();
     if (f.exploring && f.stream?.editing) f.explore(false);
+    if (f.stream?.editing) void carryStrokes();
     return !!f.stream?.editing;
   }
   // ---- Taking a published world down (take-down.ts).
@@ -3733,7 +3786,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // The sentence about a world that is gone is a row of its own, on top.
     // While a drawing waits for its account to come back, nothing of that account is told.
     note: () => shutIn || (maker.page!=="library" && !busy && !sendingNow && status===guestWords(0)) ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && question()].includes(status)) ? "" : status) });
-  const motion = () => f.blockout.state.motion ?? defaultMotion;
+  const motion = () => motionOf(f.blockout.state);
   const unavailable = () => f.playing || !!confirm;
   actions.push({
     id:"fg-access-issues",section:"world-settings",kind:"line",hidden:unavailable,
@@ -3846,7 +3899,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (f.team?.active) throw Error("Leave co-op before " + doing + ".");
     if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before " + doing + ".");
     const stream = f.stream;
-    if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
+    if (stream?.editing && (device.getItem(stream.draftKey(stream.home ?? f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
       throw Error("Your last stroke here isn't kept yet. Save a full copy before leaving.");
     await preserveDraft(who, f.root);
     if (test) carry(test);
@@ -3954,11 +4007,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-taken-copy", icon: "folder", tone: "primary", label: () => "Open your copy · " + taken!.copy!.name, hidden: () => !taken?.copy || !!taken.mine || main(),
     act() { selected = taken!.copy; return open(); } });
   add({ id: "fg-taken-others", icon: "look", tone: () => taken?.copy ? "normal" : "primary", label: "See other worlds", hidden: () => !taken || !!taken.mine || main(), act: () => browse.show("Community") });
+  add({ id: "fg-guest-built", kind: "line", icon: "save", hidden: () => main() || !builtApart(), act() {}, label: apartWords });
+  add({ id: "fg-guest-built-copy", icon: "save", tone: "primary", hidden: () => main() || !builtApart() || !f.stream?.overlay.length, label: "Save what's on screen as a world of its own", act: () => fullCopy() });
+  add({ id: "fg-guest-built-open", icon: "folder", hidden: () => main() || !builtApart() || !ofAccount(), label: "Open what the account built", act: async () => {
+    const from = ofAccount()!;
+    if (await openBuilt(from)) say("What you built in " + from.name + ". Save a full copy to use every tool.");
+  } });
   for (let i = 0; i < 8; i++) {
-    const at = () => built.filter((b) => b.root !== f.stream?.index.info.root)[i];
-    add({ id: "fg-built-" + i, icon: "folder", label: () => "What you built in " + at()!.name, hidden: () => main() || !at(), act: async () => {
+    const at = () => built.filter((b) => !isOnScreen(b) && !(builtApart() && b === ofAccount()))[i];
+    add({ id: "fg-built-" + i, icon: "folder", label: () => "What you built in " + at()!.name + beforeSignIn(at()!), hidden: () => main() || !at(), act: async () => {
       const from = at()!;
-      if (await openBuilt(from)) say("What you built in " + from.name + ". Save a full copy to use every tool.");
+      if (await openBuilt(from)) say("What you built in " + from.name + beforeSignIn(from) + ". Save a full copy to use every tool.");
     } });
   }
   add({
@@ -4451,7 +4510,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const owner = who, session = accountSession, { stream, prefix } = f;
     let kept = false;
     await run("Keeping what is open…", () => departForTour(f, () => check(owner, session), saving, (at) => device.getItem(at), async () => {
-      if (stream) await device.prepare(stream.draftKey(prefix));
+      if (stream) await device.prepare(stream.draftKey(stream.home ?? prefix));
       await preserveDraft(owner, f.root, true);
     }, () => { kept = true; }));
     return kept;
@@ -5094,6 +5153,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
       if (busy) pendingRefresh = true;
       else void refreshNow();
+      void carryStrokes();
     }
   });
   // On a sign-in's own card, too: one yes for all worlds. Said only by a page that saves there.

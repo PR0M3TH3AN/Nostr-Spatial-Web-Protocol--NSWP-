@@ -1,3 +1,4 @@
+import { waterTurns } from "./landscape.js";
 import {slots} from "./environment.js";
 import {pavements,streets} from "./road-data.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
@@ -200,7 +201,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       terrainPressure,forgeLandOn:land.on,
       forgeShore:{value:shoreColor},forgeBottom:{value:bedColor},forgeStyle:{value:surfaceStyle},
       forgeKinds:{value:kind},forgeClimate:{value:climate},forgeBedrock:{value:geological},forgeSediment:{value:sediment},forgeCarpet:{value:carpet},forgeAccent:{value:accent},
-      forgeRoads:roads,forgeRoadOn:roadOn,forgeStreet: {value:streetColors},forgeLayers:map, forgePainted:enabled, forgeSand:{value:beach}, forgeDeep:{value:lake},
+      forgeRoads:roads,forgeRoadOn:roadOn,forgeStreet: {value:streetColors},forgeLayers:map,forgeTurns:waterTurns, forgePainted:enabled, forgeSand:{value:beach}, forgeDeep:{value:lake},
       forgeGrass: { value: grass },
       forgeRock: { value: rock },
       forgeSoil: { value: soil },
@@ -238,6 +239,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform vec4 forgeKinds,forgeClimate;
       uniform vec3 forgeBedrock,forgeSediment,forgeCarpet,forgeAccent;
       uniform sampler2D forgeLayers,forgeRoads;
+      uniform float forgeTurns;
       uniform bool forgeRoadOn;
       uniform vec3 forgeStreet[5];
       uniform vec3 forgeSand,forgeDeep,forgeShore,forgeBottom;
@@ -349,7 +351,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
             vec4 around=vec4(texelFetch(forgeLayers,at,0).a,texelFetch(forgeLayers,at+ivec2(1,0),0).a,
               texelFetch(forgeLayers,at+ivec2(0,1),0).a,texelFetch(forgeLayers,at+ivec2(1,1),0).a);
             float top=max(max(around.x,around.y),max(around.z,around.w)),low=min(min(around.x,around.y),min(around.z,around.w));
-            float ends=1.-smoothstep(-.9,-.65,low*31.875-8.-p.y);
+            float lies=low*31.875-8.-p.y;
+            lies-=forgeTurns*31.75*floor(lies/31.75+.5);
+            float ends=1.-smoothstep(-.9,-.65,lies);
             if(ends>0.&&top>.006){
               laid=1.-ends*(1.-smoothstep(.12,.8,(soft-low)/(top-low)+.5*fleck));
               mask.a=top;
@@ -364,6 +368,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
 
         if(mask.a>0.){
           float depth=mask.a*31.875-8.-p.y;
+          depth-=forgeTurns*31.75*floor(depth/31.75+.5);
           vec2 grit=mix(vec2(.68+.56*turf.r+.15*bed.g),vec2(.44+.8*bed.g+.25*seam.r),forgeStyle);
           vec3 silt=mix(forgeBottom*grit.y,forgeDeep,.21+.28*smoothstep(.6,3.,depth));
           vec3 bank=mix(forgeShore*grit.x,strata,.48*slope);

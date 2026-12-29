@@ -1,4 +1,5 @@
 import * as T from "three";
+import { without } from "./light-programs.js";
 import type { Site } from "./fx-data.js";
 
 import { RoomCapture,roomCaptureUniforms,roomProjection } from "./room-capture.js";
@@ -9,8 +10,7 @@ function roomShader(auto:boolean){return `
  ${auto?roomProjection:""}
  uniform mat4 roomInverse;
  uniform vec3 roomCentre,roomExtent;
- uniform bool roomReady;
- vec3 localReflection(vec3 eyeVec,vec3 norm,float rough,vec3 sky,vec3 fallback){
+ ${without("noMirrors","const bool roomReady=false;","uniform bool roomReady;")} vec3 localReflection(vec3 eyeVec,vec3 norm,float rough,vec3 sky,vec3 fallback){
    if(!roomReady${auto?" && !roomAuto":""})return sky;
    vec3 eyeWorld=cameraPosition-(vec4(eyeVec,0.)*viewMatrix).xyz;
    vec3 p=(roomInverse*vec4(eyeWorld,1.)).xyz;
@@ -69,6 +69,11 @@ export class LocalReflection {
     this.scene.add(this.fill, this.key);
   }
   auto?:RoomCapture;
+  /** Whether the walls' programs show reflections yet, and whom to tell when one is placed or taken away (coating-shader.ts). */
+  carried=()=>true;
+  switched=()=>{};
+  /** One that somebody placed, as against a room's own. */
+  get placed(){return !!this.site;}
   endRoom(){
     if(!this.auto)return;
     this.auto.dispose();
@@ -82,6 +87,8 @@ export class LocalReflection {
       this.endRoom();return;
     }
     if(!job&&!this.auto)return;
+    // The picture is taken once the walls can show it, and then comes up gently.
+    if(!this.carried())return;
     (this.auto??=new RoomCapture(this.uniforms)).step(renderer,b,model,job,dt,objects);
     if(this.uniforms.roomAuto.value)this.uniforms.roomReady.value=false;
   }
@@ -90,6 +97,7 @@ export class LocalReflection {
     this.job?.target.dispose();
     this.job = undefined;
     this.site = site;
+    this.switched();
     this.wait = site?.kind ? 0.45 : -1;
     this.error = false;
     if (!site || reset) {

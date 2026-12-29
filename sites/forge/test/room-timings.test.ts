@@ -207,7 +207,7 @@ it("says On only of fine grain that is drawn, tells a test why not, and offers a
   const add = vi.fn((...all: typeof rows) => void rows.push(...all));
   const fine = { state: "coming", why: "", tries: 1, get told() { const { state, why, tries } = this; return { state, why, tries }; }, again: vi.fn() };
   const kit = { controls: { add, say: vi.fn(), theme: { motion: true } }, note: (key: string, value: unknown) => void notes.push([key, value]) };
-  const forge = { inXR: true, group: { userData: {} }, frameBudget: { hold: vi.fn(), release: vi.fn() }, blockout: { coatings: { fine, shade: { rooms: { place: { ready: true } } } } } };
+  const forge = { inXR: true, group: { userData: {} }, frameBudget: { hold: vi.fn(), release: vi.fn() }, blockout: { coatings: { fine, shade: { programs: { declined: new Set() }, rooms: { place: { ready: true } } } } } };
   const stop = closeRows(kit as never, forge as never, () => undefined, closeCheaper);
   const says = () => ["grain", "depth", "relief"].map((id) => (rows.find((r) => r.id === "fg-close-" + id)!.label as () => string)()), again = rows.find((r) => r.id === "fg-close-again")!;
   stop.heard!();
@@ -246,7 +246,7 @@ it("holds both timings to ten things, and puts every other row of the two away w
   expect([Object.keys(closeTurns).length, Object.keys(effectTurns).length]).toEqual([10, 10]);
   const rows: { id: string; label: string | (() => string); hidden?: () => boolean; act(): void }[] = [];
   const kit = { controls: { add: (...all: typeof rows) => void rows.push(...all), say: vi.fn(), theme: { motion: true } } };
-  const forge = { inXR: true, group: { userData: {} as Record<string, unknown> }, frameBudget: { hold: vi.fn(), release: vi.fn() }, blockout: { coatings: { shade: { rooms: { place: { ready: true } } } } } };
+  const forge = { inXR: true, group: { userData: {} as Record<string, unknown> }, frameBudget: { hold: vi.fn(), release: vi.fn() }, blockout: { coatings: { shade: { programs: { declined: new Set() }, rooms: { place: { ready: true } } } } } };
   let close: ReturnType<typeof closeRows> | undefined;
   const mood = atmosphereRows(kit as never, forge as never, () => close);
   close = closeRows(kit as never, forge as never, () => mood);
@@ -265,7 +265,7 @@ it("holds both timings to ten things, and puts every other row of the two away w
 function rowsOf(...opens: [] | [typeof eveningCheaper, typeof closeCheaper]) {
   const rows: { id: string; label: string | (() => string); on?: () => boolean; hidden?: () => boolean; act(): void }[] = [];
   const kit = { controls: { add: (...all: typeof rows) => void rows.push(...all), say: vi.fn(), theme: { motion: true } } };
-  const forge = { inXR: true, group: { userData: {} as Record<string, unknown> }, frameBudget: { hold: vi.fn(), release: vi.fn() }, blockout: { coatings: { shade: { rooms: { place: { ready: true } } } } } };
+  const forge = { inXR: true, group: { userData: {} as Record<string, unknown> }, frameBudget: { hold: vi.fn(), release: vi.fn() }, blockout: { coatings: { shade: { programs: { declined: new Set() }, rooms: { place: { ready: true } } } } } };
   let close: ReturnType<typeof closeRows> | undefined;
   const mood = atmosphereRows(kit as never, forge as never, () => close, opens[0]);
   close = closeRows(kit as never, forge as never, () => mood, opens[1]);
