@@ -47,8 +47,8 @@ it("shows after a reload what wasn't sent, with the build it was run on, and sen
 });
 
 it("sends a test's own result to the address for those, and one an older Forge kept to the one it may have reached", async () => {
-  keep(result(1));
-  keep({ ...result(2), own: true });
+  keep(result(21));
+  keep({ ...result(22), own: true });
   const w = menu(204, 204);
   await w.press("Send again · 2 results");
   expect(w.post.mock.calls.map(([url]) => String(url).split("/").at(-1))).toEqual(["diagnostics", "automatic"]);
@@ -80,10 +80,10 @@ it("keeps the five newest, sends the oldest first, and stops when BitPulse doesn
 });
 
 it("a page that closed while sending leaves the result to send again, and one kept with sharing off waits for a press", async () => {
-  keep(result(1, "sending"));
+  keep(result(23, "sending"));
   expect(menu().shown()[0]).toBe(line("Couldn't reach BitPulse."));
   stored.clear();
-  keep(result(2, "off"));
+  keep(result(24, "off"));
   const w = menu(204);
   expect(w.shown().slice(0, 2)).toEqual(["Palm Bay 640 m · 2026-12-22 · build c59d5a9d. Sharing test results is off, so nothing was sent. Kept here.", "Send"]);
   await w.press("Send");
@@ -111,6 +111,7 @@ it("sends on the next arrival what an older Forge held back, once, the oldest fi
   keep(result(11, "unconfirmed"));
   const load = { seconds: 90 } as never, old = { browser: "bitbrowser", day: "2026-12-24", device: "unspecified", deviceFrom: null };
   keep({ ...result(12, "asks", { ran: old }), load });
+  vi.stubGlobal("navigator", { userAgent: bit });
   const w = await arrive(204, 204);
   // Whole now, with the headset it is taken for; the other as it was.
   expect(w.post.mock.calls.map(([, init]) => JSON.parse(String(init.body)))).toEqual([result(11).body, { ...result(12).body, ran: { ...old, device: "quest_3s" }, load }]);
