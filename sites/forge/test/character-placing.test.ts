@@ -61,6 +61,16 @@ it("whoever is put down looks at the person who does it, a drag or R turns them"
   expect(p.c.inHand).toBe(false);
   expect(p.c.turn(1)).toBe(false);
 });
+it("in a headset they look at the head, not at where the screen's camera was left",async()=>{
+  const p=await world();
+  p.eye(30,-20);
+  Object.defineProperty(p.f,"inXR",{get:()=>true,configurable:true});
+  (p.c as any).kit.head.copy(p.f.group.localToWorld(new T.Vector3(-30,2,10)));
+  p.c.chooseCard("mara");
+  p.c.update(.02);
+  p.c.hover(new T.Vector3(-10,0,10));
+  expect(p.c.stats().preview!.turn).toBe(270);
+});
 it("a size, and a copy that is like the first, each one Undo",async()=>{
   const p=await world([one(1,"robot",-20000)]);
   p.c.open();await vi.waitFor(()=>expect((p.c as any).view).toBeTruthy());

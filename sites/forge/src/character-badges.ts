@@ -30,6 +30,7 @@ export class ChrBadges {
   private readonly eye = new T.Vector3();
   private readonly up = new T.Vector3();
   private readonly turn = new T.Quaternion();
+  private readonly drawn = new T.Quaternion();
   private readonly at = new T.Vector3();
   constructor(private readonly group: T.Object3D) {}
   /** Whether it is so far away that it needs one. */
@@ -41,8 +42,10 @@ export class ChrBadges {
   update(list: readonly ChrPin[], camera?: T.Camera | null) {
     const gone = new Set(this.pins.keys());
     if (camera && list.length) {
-      this.group.worldToLocal(camera.getWorldPosition(this.eye));
-      this.group.getWorldQuaternion(this.turn).invert().multiply(camera.getWorldQuaternion(new T.Quaternion()));
+      // As it was drawn last. A headset writes nothing but this matrix, so asking the camera itself would lose it.
+      camera.matrixWorld.decompose(this.eye, this.drawn, this.at);
+      this.group.worldToLocal(this.eye);
+      this.group.getWorldQuaternion(this.turn).invert().multiply(this.drawn);
       this.up.set(0, 1, 0).applyQuaternion(this.turn);
       for (const p of list) {
         const size = p.picture ? this.size(p, camera) : 0;

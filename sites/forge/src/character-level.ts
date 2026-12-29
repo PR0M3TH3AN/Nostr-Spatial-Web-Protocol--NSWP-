@@ -228,7 +228,8 @@ export class ChrLevel {
   }
   /** Whoever is put down looks at the person who does it, turned by what they turned it. */
   private facing(point:T.Vector3){
-    const eye=this.f.editorCamera?this.f.group.worldToLocal(this.f.editorCamera.getWorldPosition(new T.Vector3())):this.eye;
+    // In a headset the eye is the head's.
+    const eye=this.f.editorCamera&&!this.f.inXR?this.f.group.worldToLocal(this.f.editorCamera.getWorldPosition(new T.Vector3())):this.eye;
     return chrAngle(15*Math.round(180*Math.atan2(eye.x-point.x,eye.z-point.z)/Math.PI/15)+this.extra);
   }
   /** The stick, a step for each push. The key pushes it once. */
@@ -409,7 +410,7 @@ export class ChrLevel {
     const map=this.writable&&this.f.view.active&&!this.f.playing;
     this.view.update(dt,this.eye,following,this.preview??this.settling,
       this.browsing?"moving":this.shown||map?"still":undefined,this.kit.drawnWith?.renderer);
-    if(map)(this.badges??=new ChrBadges(this.f.group)).update(this.view.pins(this.active?this.selected:0),this.f.editorCamera);
+    if(map)(this.badges??=new ChrBadges(this.f.group)).update(this.view.pins(this.active?this.selected:0),this.f.inXR?this.kit.drawnWith?.renderer.xr.getCamera():this.f.editorCamera);
     else this.badges?.update([]);
   }
   stats(){return {active:this.active,tool:this.tool,selected:this.selected,preview:this.preview,ready:this.choice&&this.view?.ready(this.choice.who),
