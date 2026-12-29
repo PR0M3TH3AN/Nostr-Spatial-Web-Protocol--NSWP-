@@ -82,3 +82,30 @@ describe("a landing", () => {
     expect(makes({ cues: { step: null } }, (s) => s.moved(2))).toBe(0);
   });
 });
+
+describe("a crowd of loud ones", () => {
+  it("sounds twelve at once at most: the quietest and oldest gives way, and one quieter than all of them isn't begun", () => {
+    const begun: { gain: number; stopped: boolean }[] = [];
+    const c = context();
+    const ctx = new Proxy(c.ctx, {
+      get: (t, k) => {
+        if (k !== "createBufferSource") return (t as unknown as Record<string | symbol, unknown>)[k];
+        return () => {
+          const one = { gain: 0, stopped: false };
+          return { playbackRate: {}, connect: () => {}, start: () => void begun.push(one), stop: () => void (one.stopped = true), one };
+        };
+      },
+    });
+    const sounds = createSounds({ context: ctx, theme: { music: null } } as never);
+    const loud = { buffer: {} as AudioBuffer, gain: 0.7 };
+    for (let i = 0; i < 12; i++) sounds.playForeign(loud, { distance: 5 }, { gain: i === 4 ? 0.3 : 0.6, crowd: true });
+    expect([begun.length, begun.filter((x) => x.stopped).length]).toEqual([12, 0]);
+    sounds.playForeign(loud, undefined, { crowd: true });
+    expect(begun.findIndex((x) => x.stopped)).toBe(4);
+    sounds.playForeign(loud, { distance: 200 }, { gain: 0.05, crowd: true });
+    expect([begun.length, begun.filter((x) => x.stopped).length]).toEqual([13, 1]);
+    // Those not of the crowd are never counted among them.
+    sounds.playForeign(loud);
+    expect([begun.length, begun.filter((x) => x.stopped).length]).toEqual([14, 1]);
+  });
+});

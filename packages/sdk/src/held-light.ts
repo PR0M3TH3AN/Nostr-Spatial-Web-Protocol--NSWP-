@@ -1,0 +1,228 @@
+/**
+ * The light of the lamps on held things (held-lamp.ts says which there are, and where): a cone of 45 degrees and 20
+ * metres, a bright middle, a faint ring and a soft edge, a cool white that is a little warm at its edge.
+ *
+ *   createHeldLight({ scene, lamps: kit.lamps });   // once: it follows the scene's drawing by itself
+ *
+ * - **This visitor's own** throws shadows of everything in the cone, the hands, the other visitors and the items as well,
+ *   though those throw none in the world's own light. Not of the thing it is on: that stands right at the lens.
+ * - **Other people's**: the nearest two light, without shadows. The rest show their lens only, which is held-lamp.ts's.
+ * - **Off it isn't there**: no light in the scene, no picture of depths, the programs the world had before.
+ * - **It is made ready when somebody takes a thing with a lamp**, a program in each picture (lit-ready.ts). Turned on
+ *   before that is done, it shines as soon as it is.
+ *
+ * A world's materials need nothing for it. A world that makes this light in a way of its own (the Forge does) leaves
+ * this out.
+ */
+import * as THREE from "three";
+import type { HeldLamp, HeldLamps } from "./held-lamp.js";
+import { createLitReady, isLit } from "./lit-ready.js";
+import { onSceneFrame, onSceneFrameEnd } from "./scene-frame.js";
+
+/** Metres and radians. */
+export const HELD_LIGHT = {
+  half: Math.PI / 8,
+  far: 20,
+  /** Nothing nearer to the lens than this throws a shadow. */
+  near: 0.1,
+  /** How many of other people's light. */
+  others: 2,
+  /** Points across the picture of depths: on a computer, and on anything else. */
+  depth: { fine: 1024, light: 512 },
+} as const;
+
+const step = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+/** How bright the light is, and its color, `r` of the way from the middle of the cone to its edge. */
+export function lampProfile(r: number): [number, number, number] {
+  const ring = (r - 0.76) * 18, light = (0.27 + 0.07 * Math.exp(-ring * ring)) * (1 - step(0.82, 1, r)) + 0.88 * Math.exp(-8 * r * r) * (1 - step(0.9, 1, r)), warm = step(0.45, 1, r);
+  return [light * (0.93 + 0.07 * warm), light * (0.97 - 0.02 * warm), light * (1 - 0.14 * warm)];
+}
+/** That, as the small picture three lays into a spotlight. */
+function lens(size = 128): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const rgb = lampProfile(Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)), at = 4 * (y * size + x);
+      // As a screen counts: a byte has room for the faint edge that way.
+      rgb.forEach((v, i) => (data[at + i] = Math.round(255 * Math.pow(Math.min(1, v / 1.15), 1 / 2.2))));
+      data[at + 3] = 255;
+    }
+  const t = new THREE.DataTexture(data, size, size);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+export interface CastingBodies {
+  /** Lets what throws no shadow throw one, and what a lamp is on throw none, until `back`. */
+  lend(lamps: readonly HeldLamp[]): void;
+  back(): void;
+}
+/**
+ * What stands in a scene without throwing a shadow of its own: hands, visitors, items. What is in `but` has been told whether it throws one
+ * (grass doesn't), and is left as it is. Only what has bones, a character, is lent one there too.
+ */
+export function castingBodies(scene: THREE.Scene, but?: THREE.Object3D): CastingBodies {
+  const lent: THREE.Object3D[] = [];
+  let bodies: THREE.Mesh[] = [];
+  let looked = -Infinity;
+  const look = (o: THREE.Object3D, told: boolean): void => {
+    told ||= o === but;
+    const m = o as THREE.SkinnedMesh;
+    if (m.isMesh && !m.castShadow && (!told || m.isSkinnedMesh) && (Array.isArray(m.material) ? m.material : [m.material]).every((x) => isLit(x) && !x.transparent && x.depthWrite)) bodies.push(m);
+    for (const c of o.children) look(c, told);
+  };
+  const turn = (o: THREE.Object3D): void => {
+    o.castShadow = !o.castShadow;
+    lent.push(o);
+  };
+  return {
+    lend(lamps) {
+      if (lent.length) return;
+      const now = performance.now();
+      if (now - looked > 500) {
+        looked = now;
+        bodies = [];
+        look(scene, false);
+      }
+      const held = new Set<THREE.Object3D>();
+      for (const lamp of lamps) if (lamp.own) lamp.model.traverse((o) => void held.add(o));
+      for (const o of held) if (o.castShadow) turn(o);
+      for (const o of bodies) if (!o.castShadow && !held.has(o)) turn(o);
+    },
+    back() {
+      for (const o of lent) o.castShadow = !o.castShadow;
+      lent.length = 0;
+    },
+  };
+}
+
+export interface HeldLight {
+  /** three's candela, at the middle of the cone. */
+  power: number;
+  /** Whether this visitor's own would shine at once. */
+  readonly ready: boolean;
+  dispose(): void;
+}
+export interface HeldLightOptions {
+  scene: THREE.Scene;
+  lamps: HeldLamps;
+  /** A computer: a finer picture of depths. */
+  fine?: boolean;
+}
+type Kind = "own" | "all";
+
+/** The lights themselves, made with the first lamp in anyone's hand: a world where nobody holds one has nothing of this. */
+function lights(scene: THREE.Scene, lamps: HeldLamps, fine: boolean) {
+  const map = lens();
+  const make = (own: boolean): THREE.SpotLight => {
+    const l = new THREE.SpotLight(0xffffff, 0, HELD_LIGHT.far, HELD_LIGHT.half, own ? 0.02 : 0.6, 2);
+    l.name = "held-light";
+    l.visible = false;
+    l.matrixAutoUpdate = l.target.matrixAutoUpdate = false;
+    // They are placed in the picture they are for, after three has worked out where everything is.
+    l.updateMatrixWorld = l.target.updateMatrixWorld = () => {};
+    if (own) {
+      l.map = map;
+      l.castShadow = true;
+      l.shadow.mapSize.setScalar(fine ? HELD_LIGHT.depth.fine : HELD_LIGHT.depth.light);
+      l.shadow.camera.near = HELD_LIGHT.near;
+      l.shadow.bias = -0.0004;
+      l.shadow.normalBias = 0.012;
+    }
+    scene.add(l);
+    return l;
+  };
+  const mine = make(true), others = Array.from({ length: HELD_LIGHT.others }, () => make(false)), bodies = castingBodies(scene);
+  const show = (kind: Kind | null): void => {
+    mine.visible = !!kind;
+    for (const l of others) l.visible = kind === "all";
+  };
+  // three asks for the view's bounds right before it draws it: from there on they cast, and not in the world's lights before it.
+  const { shadow } = mine, bounds = shadow.getFrustum;
+  shadow.getFrustum = function (this: THREE.SpotLightShadow) {
+    bodies.lend(lamps.lamps);
+    return bounds.call(this);
+  };
+  let renderer: THREE.WebGLRenderer | null = null;
+  const programs = createLitReady<Kind>(scene, (kind, run) => {
+    const { shadowMap } = renderer!, was = [mine.visible, others[0]!.visible, shadowMap.enabled] as const;
+    show(kind);
+    shadowMap.enabled = true;
+    try { run(); } finally {
+      show(was[0] ? (was[1] ? "all" : "own") : null);
+      shadowMap.enabled = was[2];
+    }
+  }, () => lamps.lamps.map((l) => l.model));
+  return {
+    mine, others, bodies, show, programs,
+    on: (r: THREE.WebGLRenderer) => void (renderer = r),
+    dispose() {
+      bodies.back();
+      programs.dispose();
+      for (const l of [mine, ...others]) { l.removeFromParent(); l.dispose(); }
+      map.dispose();
+    },
+  };
+}
+
+export function createHeldLight({ scene, lamps, fine = false }: HeldLightOptions): HeldLight {
+  let made: ReturnType<typeof lights> | null = null;
+  let gone = false;
+  let enabled: boolean | null = null;
+  const light: HeldLight = {
+    power: 90,
+    get ready() { return !!made?.programs.has("own"); },
+    dispose() {
+      gone = true;
+      made?.dispose();
+      made = null;
+    },
+  };
+  const place = (l: THREE.SpotLight, lamp: HeldLamp | undefined, power: number): void => {
+    l.intensity = lamp ? power : 0;
+    if (!lamp) return;
+    l.matrixWorld.setPosition(lamp.at);
+    l.target.matrixWorld.setPosition(lamp.at.x + lamp.way.x, lamp.at.y + lamp.way.y, lamp.at.z + lamp.way.z);
+  };
+  const from = new THREE.Vector3();
+  onSceneFrame(scene, (renderer, _scene, camera) => {
+    if (gone || (!made && !lamps.lamps.length)) return;
+    const { mine, others, bodies, show, programs, on } = (made ??= lights(scene, lamps, fine));
+    on(renderer);
+    bodies.back();
+    const { xr } = renderer;
+    // A picture for a mirror or a thumbnail takes what there is, and nothing is made in it.
+    const main = xr.isPresenting ? camera === xr.getCamera() : !renderer.getRenderTarget();
+    lamps.update();
+    const own = lamps.lamps.find((l) => l.own), theirs = lamps.lamps.filter((l) => !l.own);
+    if (!lamps.lamps.length) programs.rest();
+    // This visitor's first: another's may come and go.
+    else if (main) programs.step(renderer, camera, own && !programs.has("own") ? "own" : theirs.length ? "all" : "own");
+    const lit = theirs.filter((l) => l.on);
+    const kind: Kind | null = lit.length && programs.has("all") ? "all" : own?.on && programs.has("own") ? "own" : null;
+    show(kind);
+    if (!kind) return;
+    from.setFromMatrixPosition(camera.matrixWorld);
+    lit.sort((a, b) => a.at.distanceToSquared(from) - b.at.distanceToSquared(from));
+    // The brightest the small picture holds is 1.15.
+    place(mine, own?.on ? own : undefined, light.power * 1.15);
+    mine.shadow.autoUpdate = !!own?.on;
+    others.forEach((l, i) => place(l, lit[i], light.power * 0.32));
+    if (!renderer.shadowMap.enabled) {
+      enabled = false;
+      renderer.shadowMap.enabled = true;
+    }
+  });
+  onSceneFrameEnd(scene, (renderer) => {
+    made?.bodies.back();
+    if (enabled === null) return;
+    renderer.shadowMap.enabled = enabled;
+    enabled = null;
+  });
+  return light;
+}

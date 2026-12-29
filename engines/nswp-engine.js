@@ -5108,6 +5108,7 @@ var NSWP = (() => {
     /** The longest side of any picture a model's surfaces may use, in pixels. */
     texture: 1024
   };
+  var MODEL_CLIPS = 40;
   var glbU32 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
   function pictureSize(b) {
     if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
@@ -5212,7 +5213,7 @@ var NSWP = (() => {
       meshes: parts4,
       materials: materials.length,
       texture,
-      animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, 8),
+      animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, MODEL_CLIPS),
       materialNames: materials.map((m) => typeof m.name === "string" ? m.name : ""),
       joints: joints.size,
       morphs
@@ -62939,7 +62940,7 @@ void main() {
             });
             for (const o of extra) o.removeFromParent();
             if (!withinBudget(read6.scene)) return null;
-            clipsOf.set(key, (read6.animations ?? []).slice(0, 8));
+            clipsOf.set(key, (read6.animations ?? []).slice(0, MODEL_CLIPS));
             return fitToSize(read6.scene, named2.size);
           } catch {
             return null;

@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { guardDressing, onItsSide } from "../src/guard-dressing.js";
+import * as THREE from "three";
+import type { WorldKit } from "../../shared/world.js";
+import { guardDressing, onItsSide, rifleOnDesk } from "../src/guard-dressing.js";
 import { readModel } from "../src/studio-file.js";
 
 const file = readFileSync(new URL("../rifle-trial/rifle.forge-model.json", import.meta.url), "utf8");
@@ -28,4 +30,44 @@ it("lays the trial rifle on its side, whole and on the desk", () => {
   const show = guardDressing(file), once = show([]);
   expect(once).toHaveLength(1);
   expect(show(once)).toBe(once);
+});
+
+it("lays the item there in its place where the world offers it: on its left side, on the desk, pointing the same way", async () => {
+  const [item] = ["drafts.json", "items.json"].flatMap((f) => JSON.parse(readFileSync(new URL(`../../items/${f}`, import.meta.url), "utf8")) as { d: string; size: [number, number, number] }[]).filter((i) => i.d === "rifle");
+  const room = new THREE.Group();
+  const kit = {
+    layItem: (place: THREE.Object3D, named: string, o: { drawn?: (i: never) => void }) => {
+      expect(named).toBe("rifle");
+      // As the kit stands an item: on the middle of its base, its front toward -z.
+      const [w, h, d] = item!.size;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0));
+      const base = new THREE.Object3D();
+      const front = new THREE.Object3D();
+      front.position.set(0, 0, -d / 2);
+      [base.name, front.name] = ["base", "front"];
+      place.add(body, base, front);
+      queueMicrotask(() => o.drawn!(undefined as never));
+      return { item: "", there: true, remove() {} };
+    },
+  } as unknown as WorldKit;
+  const came = rifleOnDesk(kit, room);
+  expect(came).toBeInstanceOf(Promise);
+  await came;
+  room.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(room);
+  // Down on the desk's top, no higher than the rifle is wide, and as long as it is along the desk.
+  expect(box.min.y).toBeCloseTo(0.76, 3);
+  expect(box.max.y).toBeCloseTo(0.76 + item!.size[0], 3);
+  const at = (name: string) => room.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+  const mid = box.getCenter(new THREE.Vector3());
+  expect(Math.hypot(mid.x - 6.5, mid.z - 6.21)).toBeLessThan(0.07);
+  // It points as the one that is only looked at does, within some degrees: its muzzle keeps clear of the radio's knobs.
+  const way = at("front").sub(at("base")).normalize();
+  expect(way.dot(new THREE.Vector3(-Math.sin((186 * Math.PI) / 180), 0, -Math.cos((186 * Math.PI) / 180)))).toBeGreaterThan(0.99);
+});
+
+it("leaves the desk as it was where the world doesn't offer it", () => {
+  const room = new THREE.Group();
+  expect(rifleOnDesk({ layItem: () => null } as unknown as WorldKit, room)).toBeUndefined();
+  expect(room.children).toHaveLength(0);
 });

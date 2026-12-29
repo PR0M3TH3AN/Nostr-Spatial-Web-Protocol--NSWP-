@@ -1,5 +1,8 @@
 // What lies in the tour's guard quarters for show only: the trial rifle, on its side at the front of the desk
 // (docs/forge-rifle-trial.md). It is no part of the room's saved world, so its limits and its finished light stay as they are.
+// Where the world offers the rifle as an item, that one lies there in its place, to be picked up (`rifleOnDesk`).
+import * as THREE from "three";
+import type { WorldKit } from "../../shared/world.js";
 import { assetId, readAssets, type Asset } from "./studio-assets.js";
 import { readModel } from "./studio-file.js";
 
@@ -22,6 +25,28 @@ export function onItsSide(model: Model): Model {
       }) as typeof p.edits }),
     })),
   };
+}
+
+/** The desk's top, and where the rifle lies on it, in metres, and turned: a little off the desk's own line, its muzzle clear of the radio's knobs. */
+const DESK = { x: 6.49, top: 0.76, z: 6.21, yaw: 181 };
+/** The item's height, half its width and how far its middle is behind its Studio body's, in metres (scripts/rifle-model.mjs, `SIZE`). */
+const LAID = { high: 0.275, half: 0.029, back: 0.055 };
+
+/** The rifle as an item, on its left side on the desk, to press or take: told when it is there. Undefined where the world doesn't offer it. */
+export function rifleOnDesk(kit: Pick<WorldKit, "layItem">, room: THREE.Object3D): Promise<void> | undefined {
+  const desk = new THREE.Group(), place = new THREE.Group();
+  desk.name = "guard-desk-rifle";
+  desk.position.set(DESK.x, DESK.top, DESK.z);
+  desk.rotation.y = DESK.yaw * Math.PI / 180;
+  // An item is laid standing on its base. Turned a quarter about its barrel, its left side is down.
+  place.rotation.z = Math.PI / 2;
+  place.position.set(LAID.high / 2, LAID.half, -LAID.back);
+  desk.add(place);
+  let there!: () => void;
+  const came = new Promise<void>((done) => (there = done));
+  if (!kit.layItem(place, "rifle", { drawn: () => there() })) return undefined;
+  room.add(desk);
+  return came;
 }
 
 export function guardDressing(file: string) {

@@ -1,0 +1,455 @@
+// The rifle as an item (scripts/rifle-model.mjs), walked in a scripted Chrome before anybody has signed it.
+//
+//   desk     The Forge's guard quarters (?tour=guard): it lies on the desk; pressed, it is in hand and the desk is empty;
+//            fired, counted down, aimed, reloaded, emptied; put away, it lies there again.
+//   phone    The same on a phone: a tap on it, Fire and Reload there, and where it stands in the view.
+//   headset  The same in a made-up Quest 3 (iwer): taken off the desk with the left hand's grip, held in that hand, moved to
+//            the other by taking it, fired with the trigger, reloaded with B.
+//   doors    In the Bag, out of the Grove through its door, by way of the Airlock, to the Gallery and on through the Gallery's own door to the next
+//            world built here: in hand on the other side of each, and fired there.
+//   others   Two visitors in the Grove's room: what one sees of the other holding it, from the side, aimed and mid-reload;
+//            and a body of the world's own four metres off, struck by a shot, that fires one back.
+//
+// What is real: this checkout's Forge, Grove, Gallery and Workshop as built, their own content rules, the kit in them,
+// and the rifle's model, sounds and script from sites/items. `desk`, `phone` and `headset` try the unsigned description on
+// this machine (`__nswpTrial.trying`), as a maker would. That is never put in a bag or said to a room, so `doors` and `others`
+// use the same description signed by a key made for this run, never the publisher's, with a made-up bag.
+// Stand-ins: every relay (this script), the headset, and the sites' addresses: a door's real address is answered with
+// a page that goes on to the same place under .localhost, where a trial's bag is allowed. Nothing leaves this machine.
+//
+//   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour; node scripts/build-sites.mjs grove gallery workshop airlock
+//   npm run trial -- trials/rifle-item.mjs [desk phone headset doors others]
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { chromium } from "playwright-core";
+import { GRAPHICS, JOIN_ROOM, ROOT, SEALED, SHOTS, fulfill, siteRules } from "./lib.mjs";
+
+setTimeout(() => { console.error("rifle-item: gave up after 14 minutes"); process.exit(2); }, 14 * 60_000).unref();
+const PARTS = ["desk", "phone", "headset", "doors", "others"];
+const parts = process.argv.slice(2).filter((a) => PARTS.includes(a));
+const asked = parts.length ? parts : PARTS;
+const core = await import(`${ROOT}/packages/core/dist/index.js`);
+const { SHOOTS } = await import(`${ROOT}/scripts/rifle-model.mjs`);
+const ITEMS = join(ROOT, "sites", "items");
+const item = ["drafts.json", "items.json"].flatMap((f) => JSON.parse(readFileSync(join(ITEMS, f), "utf8"))).find((i) => i.d === "rifle");
+const TRIED = `37303:${"0".repeat(64)}:rifle`;
+const RIFLE = core.finalizeEvent(core.buildItem({ ...item, now: Math.floor(Date.now() / 1000) }), new Uint8Array(createHash("sha256").update("rifle-item stand-in maker").digest()));
+const COORD = `${RIFLE.kind}:${RIFLE.pubkey}:rifle`;
+const FULL = `${SHOOTS.count} / ${SHOOTS.count}`;
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wasm": "application/wasm" };
+const IWER = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
+const AIRLOCK = join(ROOT, "sites", "airlock", "dist");
+const shots = join(SHOTS, "rifle-item");
+mkdirSync(shots, { recursive: true });
+
+const results = {};
+const fail = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  console.log(`${ok ? "ok   " : "FAIL "}${name}${ok ? "" : `: ${JSON.stringify(got ?? null)}`}`);
+  if (!ok) fail.push(name);
+};
+const said = (name, what) => { results[name] = what; console.log(`     ${name}: ${JSON.stringify(what)}`); };
+
+const relay = [RIFLE];
+const subs = new Set();
+const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
+
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
+
+async function visit(url, { trial, headset = false, phone = false, quiet = false } = {}) {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 700 }, ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
+  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  await ctx.addInitScript((t) => {
+    if (location.hostname.endsWith(".localhost")) window.__nswpTrial = t;
+    if (!matchMedia("(pointer: coarse)").matches) { const media = window.matchMedia.bind(window); window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q)); }
+  }, trial);
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
+    let m;
+    try { m = JSON.parse(String(raw)); } catch { return; }
+    if (m[0] === "EVENT") {
+      if (!(m[1].kind >= 20000 && m[1].kind < 30000)) relay.push(m[1]);
+      ws.send(JSON.stringify(["OK", m[1].id, true, ""]));
+      for (const s of subs) if (s.filters.some((f) => matches(f, m[1]))) try { s.ws.send(JSON.stringify(["EVENT", s.id, m[1]])); } catch { /* gone */ }
+    } else if (m[0] === "REQ") {
+      const filters = m.slice(2);
+      for (const e of relay) if (filters.some((f) => matches(f, e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
+      ws.send(JSON.stringify(["EOSE", m[1]]));
+      subs.add({ ws, id: m[1], filters });
+    } else if (m[0] === "CLOSE") for (const s of subs) if (s.ws === ws && s.id === m[1]) subs.delete(s);
+  }));
+  await ctx.route("**/*", (route) => {
+    const at = new URL(route.request().url());
+    if (["data:", "blob:"].includes(at.protocol)) return route.continue();
+    const [, site, end] = /^([a-z]+)\.(localhost|bitblocks\.network)$/.exec(at.hostname) ?? [];
+    if (/^\/items\/[0-9a-f]{64}\.[a-z0-9]+$/.test(at.pathname)) {
+      const file = join(ITEMS, "models", at.pathname.slice(7));
+      return existsSync(file) ? fulfill(route, { status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: readFileSync(file) }) : fulfill(route, { status: 404, body: "" });
+    }
+    // The Airlock every door of ours goes through, as built; and a place's own file, which it reads before it says where a door leads.
+    if (at.origin === "https://portal.bitblocks.network" && at.pathname.startsWith("/go/")) {
+      const on = normalize(join(AIRLOCK, at.pathname === "/go/" ? "index.html" : at.pathname.slice(4)));
+      return on.startsWith(AIRLOCK) && existsSync(on) ? fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(AIRLOCK)(at.pathname), body: readFileSync(on) }) : fulfill(route, { status: 404, body: "" });
+    }
+    const wellKnown = site && end !== "localhost" && at.pathname.startsWith("/.well-known/") && join(ROOT, "sites", site, "dist", at.pathname);
+    if (wellKnown && existsSync(wellKnown)) return fulfill(route, { status: 200, contentType: TYPES[".json"], headers: { "access-control-allow-origin": "*" }, body: readFileSync(wellKnown) });
+    const dist = site && join(ROOT, "sites", site, "dist");
+    if (!dist || !existsSync(dist)) return route.abort();
+    if (end !== "localhost") return route.request().isNavigationRequest() ? fulfill(route, { status: 200, contentType: TYPES[".html"], body: `<!doctype html><script>location.replace("https://${site}.localhost" + location.pathname + location.search + location.hash)</script>` }) : route.abort();
+    const on = normalize(join(dist, at.pathname.endsWith("/") ? `${at.pathname}index.html` : at.pathname));
+    if (!on.startsWith(dist) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(dist)(at.pathname), body: readFileSync(on) });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
+  page.on("console", (m) => { if (/Shader Error|program not valid|part of the world stopped|^(Type|Reference|Range)Error/.test(m.text()) || (m.type() === "error" && /items\/|Content Security/.test(m.text()))) errors.push(m.text().replace(/\s+/g, " ").slice(0, 300)); });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const until = async (ask, ms = 20000, every = 100) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(every); } };
+  const v = {
+    ctx, page, errors, ev, until,
+    play: () => ev(() => window.__nswpTest.play()),
+    words: () => ev(() => window.__nswpTest.play()?.words ?? null),
+    shot: (name, clip) => page.screenshot({ path: join(shots, `${name}.png`), ...(clip ? { clip } : {}) }),
+    ready: () => until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none"), 120000),
+    pressKey: async (side, id, ms = 120) => { await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 1), [side, id]); await page.waitForTimeout(ms); await ev(([s, b]) => window.__xr.controllers[s].updateButtonValue(b, 0), [side, id]); await page.waitForTimeout(150); },
+    done: async (name) => { check(`${name}: no page errors`, errors.length === 0, errors); await ctx.close(); },
+  };
+  await page.goto(url, { waitUntil: "load", timeout: 120000 });
+  if (!quiet) check(`${url} opens`, !!(await v.ready()), errors);
+  return v;
+}
+
+/** One part of the trial. One that breaks off is said, and the next goes on. */
+const part = async (name, walk) => { if (asked.includes(name)) try { await walk(); } catch (e) { check(`${name}: walked to its end`, false, String(e.message).split("\n")[0]); } };
+const GUARD = "https://forge.localhost/?tour=guard";
+const trying = { gate: true, trying: [item], itemsOffered: [TRIED] };
+const running = (v) => v.until(async () => (await v.play())?.script === "running", 20000);
+const lies = (v) => v.ev(() => window.__nswpTest.thing("nswp-laid-rifle"));
+/** In the guard quarters, a step from the desk, looking down at the rifle. */
+const byTheDesk = async (v) => {
+  await v.until(() => v.ev(() => window.__nswpTest.state["forge-ready"]), 90000);
+  const there = await v.until(() => lies(v), 30000);
+  check("the item lies on the desk", !!there, there);
+  if (!there) return null;
+  said("where it lies", there.world);
+  const [x, , z] = there.world;
+  await v.ev(([x, z]) => { window.__nswpTest.teleport(x + 0.15, z + 0.95); window.__nswpTest.face(8, -38); }, [x, z]);
+  await v.page.waitForTimeout(1500);
+  return there.world;
+};
+/** Pressed on it: once to be told it runs its maker's code, once more to hold it. (A first click at a desk may only take the mouse.) */
+const onIt = async (v, press) => {
+  for (let i = 0; i < 3 && (await lies(v)); i++) { await press(); await v.page.waitForTimeout(1200); }
+};
+const fireAt = async (v, how) => { const was = (await v.play()).sent; await how(); return v.until(async () => (await v.play()).sent > was, 3000, 30); };
+/** Pictures at moments of its reload: the magazine down, away, the new one in, the bolt. */
+const reloading = async (v, name, press, clip) => {
+  await press();
+  const from = Date.now();
+  for (const at of [350, 800, 1250, 1800]) { await v.page.waitForTimeout(Math.max(0, at - (Date.now() - from))); await v.shot(`${name}-reload-${at}`, clip); }
+  const took = await v.until(async () => ((await v.words())?.startsWith(FULL) ? Date.now() - from : null), 8000, 40);
+  check(`${name}: reloaded in about ${SHOOTS.reload} s`, took >= SHOOTS.reload * 900 && took < SHOOTS.reload * 1000 + 1500, took);
+};
+
+await part("desk", async () => {
+  const v = await visit(GUARD, { trial: trying });
+  const at = await byTheDesk(v);
+  if (at) {
+    await v.shot("desk-1-lying");
+    // Played as a game is: a first press gives the page the mouse, the mouse turns the view, and a click presses what the
+    // dot in the middle is on. `look` is how far down it looks then, in degrees, by moving the mouse (0.0022 rad a pixel).
+    const click = async () => { await v.page.mouse.down(); await v.page.mouse.up(); };
+    let my = 350;
+    const look = async (down) => { my = 350 + (down * Math.PI) / 180 / 0.0022; await v.page.mouse.move(550, my, { steps: 4 }); await v.page.waitForTimeout(300); };
+    await v.page.mouse.move(550, my);
+    await v.ev(() => window.__nswpTest.face(120, 0));
+    await click();
+    await v.page.waitForTimeout(800);
+    check("desk: a first press gives the page the mouse", await v.ev(() => !!document.pointerLockElement), null);
+    await v.ev(() => window.__nswpTest.face(2, 0));
+    await look(38);
+    said("desk: the item's base on the screen, the dot at 550, 350", await v.ev(() => window.__nswpTest.screenOf("nswp-laid-rifle")));
+    await onIt(v, click);
+    check("desk: pressed on the desk, it is in hand and its script runs", !!(await running(v)), await v.play());
+    check("desk: and the desk is empty", (await lies(v)) === null, await lies(v));
+    await v.page.waitForTimeout(1200);
+    await v.shot("desk-2-desk-empty");
+    await v.ev(() => window.__nswpTest.face(60, 0));
+    await look(0);
+    await v.page.waitForTimeout(800);
+    await v.shot("desk-3-in-hand");
+    said("desk: where it is in the view (px of 1100 x 700)", await v.ev(() => window.__nswpTest.heldOnView()));
+    check("desk: thirty rounds", (await v.words()) === FULL, await v.words());
+    const seen = [];
+    for (let i = 0; i < 3; i++) { await click(); if (!i) await v.shot("desk-4-firing"); await v.page.waitForTimeout(220); seen.push(await v.words()); }
+    const shown = await v.play();
+    said("desk: what the shots struck, and what was heard", { strikes: shown.strikes, heard: shown.heard });
+    check("desk: heard: the shot, what it struck, its case", ["shot", "case"].every((x) => shown.heard.some((h) => h.startsWith(x))) && shown.heard.includes(shown.strikes?.last), shown.heard);
+    check("desk: each press fires one, counted", JSON.stringify(seen) === JSON.stringify([1, 2, 3].map((n) => `${SHOOTS.count - n} / ${SHOOTS.count}`)), seen);
+    await v.ev(() => window.__nswpTest.sight(true));
+    await v.page.waitForTimeout(900);
+    await v.shot("desk-5-aimed");
+    await fireAt(v, () => v.ev(() => window.__nswpTest.itemUse()));
+    await v.shot("desk-6-aimed-firing");
+    await v.ev(() => window.__nswpTest.sight(false));
+    await v.page.waitForTimeout(700);
+    // Its laser and its lamp, by their keys: the dot where the ring is, and over the last hit along the sights.
+    await v.page.keyboard.press("t");
+    await v.page.waitForTimeout(500);
+    check("desk: T turns the laser on, with its dot on what is ahead", (await v.ev(() => window.__nswpTest.lit())).laser && (await v.play()).lasers[0]?.lands === true, (await v.play()).lasers);
+    await v.shot("desk-6b-laser");
+    await v.ev(() => window.__nswpTest.sight(true));
+    await v.page.waitForTimeout(900);
+    await v.shot("desk-6c-laser-aimed");
+    await v.ev(() => window.__nswpTest.sight(false));
+    await v.page.keyboard.press("f");
+    await v.page.waitForTimeout(700);
+    const both = await v.ev(() => window.__nswpTest.lit());
+    check("desk: F turns the flashlight on, and the laser stays", both.lamp && both.laser, both);
+    await v.shot("desk-6d-both");
+    said("desk: ms a picture to find where the laser ends", (await v.play()).lasersTake);
+    await reloading(v, "desk", () => v.page.keyboard.press("r"));
+    // As fast as anybody can press: what the shared limits let through, and that no round is lost to a refused press.
+    const before = await v.play(), t0 = Date.now();
+    while (Date.now() - t0 < 5000) { await v.ev(() => window.__nswpTest.itemUse()); await v.page.waitForTimeout(25); }
+    const after = await v.play(), sent = after.sent - before.sent, left = parseInt(after.words);
+    said("desk: shots in 5 s of pressing as fast as this script can", { sent, words: after.words });
+    check("desk: a press past the limit takes no round", /Reload/.test(after.words) || left === SHOOTS.count - sent, { sent, words: after.words });
+    await v.until(async () => { if (/Reload/.test((await v.words()) ?? "")) return true; await v.ev(() => window.__nswpTest.itemUse()); return false; }, 30000, 60);
+    check("desk: empty, it reloads by itself", /Reload/.test((await v.words()) ?? ""), await v.words());
+    await v.ev(() => window.__nswpTest.hold(""));
+    check("desk: put away, its laser is gone", (await v.play()).lasers.length === 0, (await v.play()).lasers);
+    check("desk: put away, it lies on the desk again", !!(await v.until(() => lies(v), 5000)), await v.play());
+    await v.ev(() => window.__nswpTest.face(2, 0));
+    await look(38);
+    await v.page.waitForTimeout(700);
+    await v.shot("desk-7-back");
+  }
+  await v.done("desk");
+});
+
+await part("phone", async () => {
+  const v = await visit(GUARD, { trial: trying, phone: true });
+  if (await byTheDesk(v)) {
+    await v.shot("phone-1-lying");
+    // On its body, a little beside the middle of its base.
+    const [x, y] = await v.ev(() => window.__nswpTest.screenOf("nswp-laid-rifle"));
+    await onIt(v, () => v.page.touchscreen.tap(x + 80, y));
+    check("phone: tapped on the desk, it is in hand and its script runs", !!(await running(v)), await v.play());
+    await v.ev(() => window.__nswpTest.face(60, 0));
+    await v.page.waitForTimeout(1200);
+    await v.shot("phone-2-in-hand");
+    const box = await v.ev(() => window.__nswpTest.heldOnView());
+    said("phone: where it is in the view (px of 390 x 844)", box);
+    check("phone: it stands clear of the dot in the middle", box && (box.x > 199 || box.y > 426), box);
+    const fire = v.page.getByRole("button", { name: "Fire", exact: true }).first(), reload = v.page.getByRole("button", { name: "Reload", exact: true }).first();
+    check("phone: Fire and Reload are there", (await v.until(() => fire.isVisible(), 5000)) && (await reload.isVisible()), null);
+    await fire.tap();
+    await v.page.waitForTimeout(300);
+    check("phone: a tap fires one", (await v.words()) === `${SHOOTS.count - 1} / ${SHOOTS.count}`, await v.words());
+    const lamps = v.page.getByRole("button", { name: /^(Off|Light)$/ }).first();
+    check("phone: one button for its lamp and laser", !!(await v.until(() => lamps.isVisible(), 3000)), null);
+    await lamps.tap();
+    await v.page.waitForTimeout(400);
+    const lit = await v.ev(() => window.__nswpTest.lit());
+    check("phone: a tap on it turns the flashlight on first", lit.lamp && !lit.laser, lit);
+    await v.shot("phone-2b-lamp");
+    await reload.tap();
+    await v.page.waitForTimeout(800);
+    await v.shot("phone-3-reloading");
+    check("phone: reloaded", !!(await v.until(async () => (await v.words()) === FULL, 8000)), await v.words());
+    await v.page.setViewportSize({ width: 844, height: 390 });
+    await v.page.waitForTimeout(1500);
+    await v.shot("phone-4-on-its-side");
+  }
+  await v.done("phone");
+});
+
+/** Her hands before her as somebody holds a rifle: the one that holds it at the right (or left) of the chest, the other ahead of it. */
+const handsUp = (v, main) => v.ev((main) => {
+  const d = window.__xr, s = main === "right" ? 1 : -1, other = main === "right" ? "left" : "right";
+  d.controllers[main].position.set(0.1 * s, 1.36, -0.3);
+  d.controllers[main].quaternion.set(-0.087, 0, 0, 0.996);
+  d.controllers[other].position.set(0.02 * s, 1.35, -0.62);
+  d.controllers[other].quaternion.set(-0.087, 0, 0, 0.996);
+}, main);
+const intoHeadset = async (v) => {
+  await v.ev(() => window.__nswpTest.controls.run("vr"));
+  return v.until(() => v.ev(() => window.__nswpTest.state.xr === "presenting"), 30000);
+};
+
+await part("headset", async () => {
+  const v = await visit(GUARD, { trial: trying, headset: true });
+  const at = await byTheDesk(v);
+  if (at) {
+    check("headset: in the made-up headset", !!(await intoHeadset(v)), null);
+    await v.ev(() => window.__xr.position.set(0, 1.6, 0));
+    await v.ev(([x, z]) => { window.__nswpTest.teleport(x, z + 0.55); window.__nswpTest.face(0, 0); }, [at[0], at[2]]);
+    await v.page.waitForTimeout(1200);
+    await v.shot("headset-1-before-the-desk");
+    // The left hand goes to it, as the kit says where it is from where she stands.
+    const reach = async () => {
+      const local = (await lies(v))?.local;
+      if (!local) return false;
+      await v.ev((p) => { window.__xr.controllers.left.position.set(p[0], p[1] + 0.03, p[2]); window.__xr.controllers.left.quaternion.set(-0.38, 0, 0, 0.925); window.__xr.controllers.right.position.set(0.3, 0.9, 0.05); }, local);
+      await v.page.waitForTimeout(500);
+      await v.pressKey("left", "squeeze", 250);
+      await v.page.waitForTimeout(700);
+      return !(await lies(v));
+    };
+    for (let i = 0; i < 2 && !(await reach()); i++);
+    check("headset: taken off the desk by hand, its script runs", !!(await running(v)), await v.play());
+    check("headset: and the desk is empty", (await lies(v)) === null, await lies(v));
+    const side = () => v.ev(() => window.__nswpTest.ownHeld?.()?.hand ?? null);
+    said("headset: how it is held", await v.ev(() => window.__nswpTest.ownHeld?.() ?? null));
+    await v.ev(() => window.__nswpTest.face(60, 0));
+    await handsUp(v, "left");
+    await v.page.waitForTimeout(1500);
+    await v.shot("headset-2-in-the-left-hand");
+    said("headset: in the hand that took it", await side());
+    await handsUp(v, "right");
+    // The other hand takes it: at its grip.
+    await v.ev(() => { const d = window.__xr; d.controllers.right.position.copy ? d.controllers.right.position.copy(d.controllers.left.position) : d.controllers.right.position.set(-0.02, 1.35, -0.62); });
+    await v.page.waitForTimeout(400);
+    await v.pressKey("right", "squeeze", 250);
+    await handsUp(v, "right");
+    await v.page.waitForTimeout(1500);
+    said("headset: after the other hand took it", await v.ev(() => window.__nswpTest.ownHeld?.() ?? null));
+    await v.shot("headset-3-in-the-right-hand");
+    check("headset: the trigger fires one", !!(await fireAt(v, () => v.pressKey("right", "trigger"))), await v.play());
+    await v.shot("headset-4-fired");
+    // The free hand on its front grip: each press of that hand's trigger goes one round further.
+    const front = await v.ev(() => { const g = window.__nswpTest.thing("laser")?.local; if (g) window.__xr.controllers.left.position.set(g[0] - 0.03, g[1] - 0.05, g[2] + 0.19); return g; });
+    await v.page.waitForTimeout(500);
+    const round = [], sentWas = (await v.play()).sent;
+    for (let i = 0; i < 4; i++) { await v.pressKey("left", "trigger"); await v.page.waitForTimeout(250); const l = await v.ev(() => window.__nswpTest.lit()); round.push([l.lamp, l.laser].map(Number).join("")); if (i === 1) await v.shot("headset-4b-laser"); }
+    check("headset: the front hand's trigger goes round light, laser, both, off, and fires nothing", round.join() === "10,01,11,00" && (await v.play()).sent === sentWas, { round, front });
+    // Up to the eye, once its tag has gone: the eye on the sights' line, a hand's width ahead of the stock's end, and the free
+    // hand under the fore-end. The rifle is where the hand's ray says; its body's origin is read, and the hand moved by the rest.
+    await v.until(async () => (await v.ev(() => window.__nswpTest.heldTag()?.k ?? 0)) === 0, 30000);
+    await v.ev(() => { const d = window.__xr; d.controllers.right.position.set(0, 1.45, -0.35); d.controllers.right.quaternion.set(0, 0, 0, 1); d.controllers.left.quaternion.set(0, 0, 0.3827, 0.9239); });
+    await v.page.waitForTimeout(700);
+    const body = (await v.ev(() => window.__nswpTest.thing("gun")))?.local;
+    if (body) await v.ev(([x, y, z]) => {
+      const d = window.__xr, eye = [-0.0315, 1.6, 0], p = d.controllers.right.position;
+      // The body turns about the shoulder: 6.9 cm under the line of sight, and 9.5 cm behind the eye.
+      const by = [eye[0] - x, eye[1] - 0.069 - y, eye[2] + 0.095 - z];
+      p.set(p.x + by[0], p.y + by[1], p.z + by[2]);
+      d.controllers.left.position.set(eye[0] - 0.03, eye[1] - 0.15, eye[2] - 0.46);
+    }, body);
+    said("headset: its body's origin before it came up to the eye", body);
+    await v.page.waitForTimeout(900);
+    await v.shot("headset-5-up-to-the-eye");
+    await handsUp(v, "right");
+    await v.page.waitForTimeout(400);
+    await reloading(v, "headset", () => v.pressKey("right", "b-button"));
+  }
+  await v.done("headset");
+});
+
+const bagged = { gate: true, has: [COORD] };
+const takeUp = async (v) => {
+  for (let i = 0; i < 2 && !(await v.ev((c) => window.__nswpTest.hold(c), COORD))?.ok; i++);
+  return running(v);
+};
+
+await part("doors", async () => {
+  const v = await visit("https://grove.localhost/", { trial: bagged });
+  check("doors: held in the Grove, from the Bag", !!(await takeUp(v)), await v.play());
+  check("doors: fired in the Grove", !!(await fireAt(v, () => v.ev(() => window.__nswpTest.itemUse()))), await v.play());
+  await v.page.waitForTimeout(700);
+  await v.shot("doors-1-grove");
+  let was = "grove";
+  for (let i = 2; i < 4; i++) {
+    const doors = await v.ev(() => window.__nswpTest.doors().map((d) => d.to));
+    const n = doors.findIndex((to) => to !== was && to !== "grove" && existsSync(join(ROOT, "sites", to, "dist")));
+    check(`doors: a door on from ${was}`, n >= 0, doors);
+    if (n < 0) break;
+    const from = new URL(v.page.url()).hostname;
+    void v.ev((n) => void window.__nswpTest.goThrough(n), n).catch(() => {});
+    // The Airlock asks at the door, as on a first visit: Continue.
+    await v.until(async () => { if (new URL(v.page.url()).pathname !== "/go/") return new URL(v.page.url()).hostname !== from; const go = v.page.locator("#continue"); if (await go.isVisible()) { if (i === 2) await v.shot("doors-airlock"); await go.click(); return true; } return false; }, 40000);
+    const there = await v.until(() => { const h = new URL(v.page.url()).hostname; return h !== from && h.endsWith(".localhost") ? h : null; }, 40000);
+    await v.ready();
+    was = there?.split(".")[0];
+    check(`doors: through the door to ${doors[n]}`, was === doors[n], { there, doors, at: v.page.url().slice(0, 90) });
+    check(`doors: in hand in ${was}, its script running, unasked`, !!(await running(v)), await v.play());
+    await v.page.waitForTimeout(1200);
+    check(`doors: fired in ${was}`, !!(await fireAt(v, () => v.ev(() => window.__nswpTest.itemUse()))), await v.play());
+    said(`doors: its count in ${was}`, await v.words());
+    await v.page.waitForTimeout(600);
+    await v.shot(`doors-${i}-${was}`);
+    if (i === 3) {
+      check(`doors: put away in ${was}`, (await v.ev(() => window.__nswpTest.hold(""))) && (await v.until(async () => !(await v.play())?.item, 5000)) !== null, await v.play());
+      check(`doors: and taken out of the Bag again, fired`, !!(await takeUp(v)) && !!(await fireAt(v, () => v.ev(() => window.__nswpTest.itemUse()))), await v.play());
+    }
+  }
+  await v.done("doors");
+});
+
+await part("others", async () => {
+  const ada = await visit("https://grove.localhost/", { trial: bagged });
+  const ben = await visit("https://grove.localhost/", { trial: { gate: true } });
+  for (const v of [ada, ben]) await v.ev(JOIN_ROOM);
+  const me = await ada.until(() => ada.ev(() => window.__nswpTest.selfKey()), 30000);
+  check("others: both in the room", !!(await ben.until(async () => (await ben.ev(() => window.__nswpTest.roomInfo())).length === 1, 40000)), await ben.ev(() => window.__nswpTest.roomInfo()));
+  check("others: Ada holds it", !!(await takeUp(ada)), await ada.play());
+  const [sx, sz] = await ada.ev(() => window.__nswpTest.where());
+  await ada.ev(([x, z]) => { window.__nswpTest.teleport(x, z + 3.5); window.__nswpTest.face(0, 0); }, [sx, sz]);
+  await ada.page.waitForTimeout(500);
+  const [ax, az] = await ada.ev(() => window.__nswpTest.where());
+  const seen = await ben.until(() => ben.ev((k) => { const p = window.__nswpTest.roomInfo().find((p) => p.pubkey === k); return p?.holding || p?.held ? p : null; }, me), 40000);
+  said("others: Ada as Ben's page has her", seen && { holding: seen.holding, held: seen.held });
+  await ada.ev(() => window.__nswpTest.lit("", { laser: true, lamp: true }));
+  const other = await ben.until(() => ben.ev((k) => { const l = window.__nswpTest.lit(k); return l.laser && l.lamp ? window.__nswpTest.play().lasers : null; }, me), 8000);
+  check("others: Ben sees her laser and lamp on", other?.length === 1, other);
+  const look = async (dx, dz, yaw, pitch, name) => { await ben.ev(([x, z, a, p]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(a, p); }, [ax + dx, az + dz, yaw, pitch]); await ben.page.waitForTimeout(1500); await ben.shot(name); };
+  await look(1.7, -0.2, 90, -10, "others-1-from-the-right");
+  await look(-1.7, -0.2, 270, -10, "others-2-from-the-left");
+  await look(-0.9, -1.7, 208, -10, "others-3-from-the-front");
+  await ben.ev(([x, z]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(90, -10); }, [ax + 1.7, az - 0.2]);
+  await ada.ev(() => window.__nswpTest.itemUse());
+  await ben.page.waitForTimeout(700);
+  await ada.ev(() => window.__nswpTest.controls.run("item-second"));
+  await ben.page.waitForTimeout(900);
+  await ben.shot("others-4-reloading");
+  await ben.done("others: Ben");
+  // A body of the world's own, four metres ahead: it holds the same rifle.
+  const [bx, bz] = [ax + 0.5, az - 4];
+  const stood = await ada.ev(([c, x, z]) => window.__nswpTest.body("guard-1", [x, z], 180, c), [COORD, bx, bz]);
+  check("others: a body of the world's stands with it", stood?.ok === true, stood);
+  await ada.page.waitForTimeout(2500);
+  await ada.until(async () => (await ada.words())?.startsWith(FULL), 6000);
+  const middle = () => ada.ev(([a, p]) => window.__nswpTest.face(a, p), [(Math.atan2(-(bx - ax), 4) * 180) / Math.PI, (Math.atan2(1.15 - 1.6, 4) * 180) / Math.PI]);
+  await middle();
+  await ada.ev(() => window.__nswpTest.lit("guard-1", { laser: true }));
+  await ada.page.waitForTimeout(500);
+  said("others: the lasers Ada sees, hers and the body's", (await ada.play()).lasers);
+  await ada.shot("others-5-a-body-with-it");
+  const struck = async () => (await ada.play()).landings.filter((l) => l.on === "guard-1");
+  await ada.ev(() => window.__nswpTest.sight(true));
+  await ada.page.waitForTimeout(900);
+  await ada.ev(() => window.__nswpTest.itemUse());
+  check("others: her shot, aimed along the sights, strikes the body", !!(await ada.until(async () => (await struck()).length > 0, 4000, 30)), (await ada.play()).landings);
+  await ada.shot("others-6-struck");
+  await ada.ev(() => window.__nswpTest.sight(false));
+  await ada.page.waitForTimeout(600);
+  const health = (await ada.play()).health?.value;
+  await ada.ev(([x, z]) => window.__nswpTest.sendFor("guard-1", [x, 1.1, z]), [ax, az]);
+  await ada.page.waitForTimeout(30);
+  await ada.shot("others-7-it-fires-back");
+  const down = await ada.until(async () => { const h = (await ada.play()).health?.value; return h < health ? health - h : null; }, 5000, 30);
+  check("others: it fires back, and one shot takes one health, as a dart does", down === SHOOTS.take, { health, down });
+  // How fast a world's own body may go: the rifle's own rate, not the limit for people.
+  const t0 = Date.now();
+  let sent = 0;
+  while (Date.now() - t0 < 1500) { if (await ada.ev(([x, z]) => window.__nswpTest.sendFor("guard-1", [x, 0, z]), [bx, bz + 9])) sent++; await ada.page.waitForTimeout(5); }
+  said("others: shots in 1.5 s from the world's own body", sent);
+  await ada.done("others: Ada");
+});
+await browser.close();
+console.log(`pictures: ${shots}`);
+if (fail.length) { console.error(`rifle-item: ${fail.length} failed: ${fail.join("; ")}`); process.exit(1); }
+console.log("rifle-item: as expected");

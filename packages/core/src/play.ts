@@ -61,39 +61,87 @@ export interface Shot {
   velocity: [number, number, number];
   /** How long it stays where it lands, in seconds. */
   stick: number;
+  /**
+   * How much the air slows it, where its item says it is a bullet (`ItemSend.bullet`). Never said to a room: whoever
+   * draws it takes it from the item (`flownAs`). Left out, nothing slows it.
+   */
+  slows?: number;
 }
+
+/**
+ * What a bullet may be (`ItemSend.bullet`; protocol/17-items.md, "A bullet"): how fast, how much the air slows it, and
+ * when it is gone, in seconds and in metres of its way. How often one may be sent is as for anything else (`PLAY_LIMITS`).
+ */
+export const BULLET_LIMITS = { speed: 1000, slows: [0.001, 1], life: 2, way: 800 } as const;
 
 /**
  * A thing sent out, as it is said to a room. Null if it couldn't be: no name, a place or a speed that isn't a
  * number. Speed and stick are brought within their ceilings here, and again by whoever reads it.
  */
 export function buildShot(o: Shot): string | null {
-  const shot = cleanShot(o);
+  const shot = cleanShot(o, o?.slows ? BULLET_LIMITS.speed : PLAY_LIMITS.speed);
   return shot ? `shot:${shot.id},${shot.name},${[...shot.from, ...shot.velocity, shot.stick].map(num).join(",")}` : null;
 }
 
-function cleanShot(o: Shot): Shot | null {
+function cleanShot(o: Shot, most: number): Shot | null {
   if (!o || !Number.isInteger(o.id) || o.id < 0 || o.id > 0xffffffff || typeof o.name !== "string" || !NAME.test(o.name)) return null;
   if (!Array.isArray(o.from) || o.from.length !== 3 || !finite(o.from, PLAY_LIMITS.far)) return null;
   if (!Array.isArray(o.velocity) || o.velocity.length !== 3 || !finite(o.velocity, 1e6)) return null;
   const speed = hypot3(o.velocity[0], o.velocity[1], o.velocity[2]);
   if (speed < 0.01) return null;
-  const k = Math.min(1, PLAY_LIMITS.speed / speed);
+  const k = Math.min(1, most / speed);
   const stick = Number.isFinite(o.stick) ? Math.min(PLAY_LIMITS.stick, Math.max(0, o.stick)) : 0;
   return { id: o.id, name: o.name, from: [...o.from] as Shot["from"], velocity: o.velocity.map((v) => v * k) as Shot["velocity"], stick };
 }
 
-/** Read what a member said they sent out. Null for anything that isn't one. */
-export function parseShot(text: unknown): Shot | null {
+/**
+ * Read what a member said they sent out. Null for anything that isn't one. `most`: the fastest it may be, where the
+ * reader looks at the item afterwards (`flownAs`); left out, the fastest anything but a bullet may be.
+ */
+export function parseShot(text: unknown, most: number = PLAY_LIMITS.speed): Shot | null {
   if (typeof text !== "string" || !text.startsWith("shot:") || text.length > 200) return null;
   const parts = text.slice(5).split(",");
   if (parts.length !== 9) return null;
   const n = parts.slice(2).map(Number);
-  return cleanShot({ id: Number(parts[0]), name: parts[1]!, from: [n[0]!, n[1]!, n[2]!], velocity: [n[3]!, n[4]!, n[5]!], stick: n[6]! });
+  return cleanShot({ id: Number(parts[0]), name: parts[1]!, from: [n[0]!, n[1]!, n[2]!], velocity: [n[3]!, n[4]!, n[5]!], stick: n[6]! }, most);
 }
 
-/** Where a thing is, `t` seconds after it was sent out: straight on, and falling. */
-export function shotAt(shot: Pick<Shot, "from" | "velocity">, t: number): [number, number, number] {
+/** A thing sent as its own item lets it fly: a bullet up to its own speed, slowed by the air; anything else as ever. */
+export function flownAs(shot: Shot, bullet?: { speed: number; slows: number }): Shot {
+  const flown = cleanShot(shot, bullet ? Math.min(bullet.speed, BULLET_LIMITS.speed) : PLAY_LIMITS.speed) ?? shot;
+  return bullet ? { ...flown, slows: bullet.slows } : flown;
+}
+
+/**
+ * How far a bullet has flown along the way it was sent, how far it has fallen below it, and how fast it still goes,
+ * `t` seconds after it was sent at `speed`. The air slows it by `slows` times its speed to the power 1.5, which is near
+ * enough to what is measured from 900 to 300 metres a second, and has an answer in one step: so everyone gets the same,
+ * however often they draw. With u = 1 / √speed, u grows evenly with time.
+ */
+export function bulletAt(speed: number, slows: number, t: number): { way: number; fall: number; speed: number } {
+  const u0 = 1 / Math.sqrt(speed);
+  const u = u0 + (slows * t) / 2;
+  return {
+    way: (2 / slows) * (1 / u0 - 1 / u),
+    fall: ((4 * GRAVITY) / (3 * slows * slows)) * ((u * u - u0 * u0) / 2 + (u0 * u0 * u0) / u - u0 * u0),
+    speed: 1 / (u * u),
+  };
+}
+
+/** How long a bullet takes to fly so many metres of its way: endless where the air stops it before that. */
+export function bulletTakes(speed: number, slows: number, way: number): number {
+  const left = Math.sqrt(speed) - (way * slows) / 2;
+  return left > 0 ? (2 / slows) * (1 / left - 1 / Math.sqrt(speed)) : Infinity;
+}
+
+/** Where a thing is, `t` seconds after it was sent out: straight on, and falling; a bullet slower as it goes. */
+export function shotAt(shot: Pick<Shot, "from" | "velocity" | "slows">, t: number): [number, number, number] {
+  if (shot.slows) {
+    const speed = hypot3(shot.velocity[0], shot.velocity[1], shot.velocity[2]);
+    const { way, fall } = bulletAt(speed, shot.slows, t);
+    const k = way / speed;
+    return [shot.from[0] + shot.velocity[0] * k, shot.from[1] + shot.velocity[1] * k - fall, shot.from[2] + shot.velocity[2] * k];
+  }
   return [shot.from[0] + shot.velocity[0] * t, shot.from[1] + shot.velocity[1] * t - 0.5 * GRAVITY * t * t, shot.from[2] + shot.velocity[2] * t];
 }
 
@@ -198,6 +246,22 @@ export function parseTints(text: unknown): Record<string, string> | null {
   return out;
 }
 
+/** What is on, of a held thing's own lamp and laser (protocol/17-items.md, "A lamp and a laser"). */
+export interface Lit {
+  lamp: boolean;
+  laser: boolean;
+}
+/** As its holder says it to a room: "lit:lamp,laser", "lit:lamp", "lit:laser", and "lit:" for both off. */
+export function buildLit(lit: Lit): string {
+  return `lit:${[lit?.lamp ? "lamp" : "", lit?.laser ? "laser" : ""].filter(Boolean).join(",")}`;
+}
+/** Read it. Null for anything that isn't one of those four. */
+export function parseLit(text: unknown): Lit | null {
+  if (typeof text !== "string" || !/^lit:(lamp|laser|lamp,laser)?$/.test(text)) return null;
+  const on = text.slice(4).split(",");
+  return { lamp: on.includes("lamp"), laser: on.includes("laser") };
+}
+
 /**
  * What someone wears on their head, as they say it to a room (protocol/17-items.md, "Worn things"): the hat's
  * coordinate and the colours they chose for it, as a held thing's are said: "wear:37303:<maker>:party
@@ -282,6 +346,11 @@ export function meetsPerson(a: readonly number[], b: readonly number[], feet: re
   const hi = Math.max(lo, feet[1]! + height - radius);
   const d = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
   let best: number | null = null;
+  // Nowhere on its way over the floor as near as their width: passed by at once, however long the way (a bullet's step).
+  const flat = d[0]! * d[0]! + d[2]! * d[2]!;
+  const [ex, ez] = [feet[0]! - a[0]!, feet[2]! - a[2]!];
+  const near = flat > 0 ? Math.min(1, Math.max(0, (ex * d[0]! + ez * d[2]!) / flat)) : 0;
+  if ((ex - d[0]! * near) ** 2 + (ez - d[2]! * near) ** 2 > radius * radius * 1.000001) return null;
   // Walked in small steps: a dart's step in one frame is short, and this needs no more than that.
   const steps = Math.max(1, Math.ceil(hypot3(d[0]!, d[1]!, d[2]!) / (radius / 2)));
   for (let i = 0; i <= steps; i++) {

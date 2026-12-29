@@ -44,10 +44,11 @@ describe("a model file, read before anything draws it", () => {
       if (!read.ok) continue;
       expect(read.count.triangles).toBeGreaterThan(0);
       expect(read.count.triangles).toBeLessThanOrEqual(MODEL_BUDGET.triangles);
-      if (read.count.animations.length && !hatFiles.has(f)) {
+      // The rifle has its own test (rifle-item.test.ts), and as many poses as rounds.
+      if (read.count.animations.length && !hatFiles.has(f) && !read.count.materialNames.includes("tint:tracer")) {
         animated++;
         // Every blaster there has been has these two; the one with a magazine that empties has its poses too,
-        // and no more than the eight a model may bring.
+        // and no more than the eight every kit there has been keeps.
         expect(read.count.animations).toEqual(expect.arrayContaining(["reload", "fire"]));
         expect(read.count.animations.length).toBeLessThanOrEqual(8);
         if (read.count.animations.length > 2) expect(read.count.animations.filter((n) => n.startsWith("pose")).sort()).toEqual(["pose0", "pose1", "pose2", "pose3", "pose4", "pose5"]);

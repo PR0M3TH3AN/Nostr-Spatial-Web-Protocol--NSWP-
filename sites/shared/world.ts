@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
 import { createPerformanceMonitor, type CommentToolWorld, type PerformanceMonitor } from "nswp-sdk/three";
-import { createMenuAim, lastHit, MENU_AIM, noteHit, pointsTo, SAID_MORE, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
+import { createMenuAim, deviceForms, lastHit, MENU_AIM, noteHit, pointsTo, SAID_MORE, type Comfort, type MenuSeen, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
@@ -27,6 +27,7 @@ import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, war
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
+import { createHeldLamps, createHeldLight, createItemLayer, type HeldLamps, type LaidItem, type LayItemOptions, type Lit } from "nswp-sdk/three";
 
 type V3 = [number, number, number];
 
@@ -278,6 +279,23 @@ export interface WorldKit {
    */
   offerItem(thing: THREE.Object3D, item: string): boolean;
   /**
+   * Lay an item this world offers somewhere for visitors to pick up (sdk laid-item.ts): `place` is an object of your
+   * scene's, and the item stands on the middle of its base there, its front toward -z. It is drawn as itself; a press on
+   * it, or a hand that takes it in a headset, holds it as its tile in the Bag does; and its place is empty for a visitor
+   * who has it in hand, until they put it away. `item` is its coordinate, or its own name alone (`"rifle"`). Null, and
+   * nothing said, where this world's `itemsOffered` doesn't list it. `drawn` is told once its files have come and it is
+   * there: put away what stood in for it then. The page looks after it each frame; `remove()` takes it away for good.
+   */
+  layItem(place: THREE.Object3D, item: string, opts?: LayItemOptions): LaidItem | null;
+  /**
+   * The lamps and the lasers on what people here hold (sdk held-lamp.ts): whose each is, whether it is on, and where it
+   * is and which way it points, brought up to date each frame before this world's own `update`. The kit makes the lamps'
+   * light (sdk held-light.ts), and a world that makes it in its own way says `lampLight: false` and reads them here. The
+   * lasers' dots and beams are the kit's too (sdk laser.ts). One of this world's own bodies has them by its id:
+   * `kit.lamps.set("guard", { laser: true })`.
+   */
+  readonly lamps: HeldLamps;
+  /**
    * A hall of doors this world stands (`createDoorHall`): the page follows it (`followHall`). Its doorways are walked
    * into, aimed at and listed in a menu section of their own (`section`, "Doors here" unless named), as this world's
    * own doors are; the visitor may walk along it however far it runs; and the page steps it each frame. `section:
@@ -349,6 +367,8 @@ export interface WorldConfig {
    */
   sounds?: SoundTheme;
   manualMusic?: boolean;
+  /** False for a world that makes the light of the lamps on held things itself, from `kit.lamps`. */
+  lampLight?: false;
   /** Disable public and private room presence, including joins carried through doors. */
   roomPresence?: boolean;
   /** False for a world with comments of its own: no "Comment to an agent" from the kit (comment-tool.ts).
@@ -416,6 +436,8 @@ export interface WorldConfig {
    * things offered here, and a scene may name a thing in the world as one of them (`kit.offerItem`).
    */
   itemsOffered?: string[];
+  /** Which bullets glow as they fly in this world: `every` one, every `fourth` and a magazine's last three (left out), or `none`. */
+  tracers?: "every" | "fourth" | "none";
   /**
    * This world's own lists of the items it takes (`items_only` and `items_refused` in its world.json, which its
    * announcement says too): each an item's coordinate or a maker's key. An item they refuse isn't drawn on anyone,
@@ -576,6 +598,8 @@ type TestHooks = {
   /** How far the view is tilted by dragging, in degrees: up is positive. */
   tilt?: () => number;
   itemUse?: () => void;
+  /** What is on of the lamp and the laser someone holds ("": this visitor), once turned as said. */
+  lit?: (who?: string, lit?: Partial<Lit>) => Lit;
   /**
    * One of the world's own bodies, as a game's code would stand one (`Play.bodyHolds`): a Docent at a place, facing a
    * way, holding an item by its coordinate; and it firing at a point (`Play.sendFor`). For trials.
@@ -1098,6 +1122,23 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let cameToSee = "";
   let pressOffered: (item: string) => Promise<void> = async () => {};
   const offerItem = offerItemFor(controls, { offered: () => itemsHere, press: (item) => pressOffered(item) });
+  const laidItems = createItemLayer({
+    items,
+    offered: () => itemsHere,
+    holding: () => presenceNow?.holding ?? "",
+    press: (item) => pressOffered(item),
+    offerItem,
+    grabbable: (object, options) => toHold.grabbable(object, options),
+    letGo: (object) => toHold.letGo(object),
+    hands: {
+      side: () => presenceNow?.heldSide ?? "right",
+      of: (slot) => {
+        const hand = input?.info().slots[slot]?.hand;
+        return hand === "left" || hand === "right" ? hand : null;
+      },
+      swap: () => presenceNow?.swapHands(),
+    },
+  });
   const worldsPlay: WorldPlay | null = itemsRule === "play" ? worldPlay(() => playNow, { items, listen: (fn) => void landedFns.add(fn), me: () => meNow() }) : null;
   // What no one walks through, and where one may sit (docs/plans/seats.md): one list each for this page, which its
   // walking asks (`canStand`, below).
@@ -1160,7 +1201,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Whether the world's one mesh is built: a bench asked for after it is drawn into a mesh of its own.
   let builderBuilt = false;
   /** The room's presence, once it is made (after the world builds): `kit.say` and `kit.heard` go to it. */
-  let presenceNow: { say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
+  let presenceNow: { readonly holding: string; readonly heldSide: "left" | "right"; swapHands(): void; say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
   const heardLater: { name: string; fn: (k: string, v: unknown) => void; stop?: () => void; gone?: boolean }[] = [];
   let pendingLanding: (() => void) | undefined;
   /** Characters that talk (`kit.talk`), moved each frame; and the visitor's stories, in their saves, once asked for. */
@@ -1187,8 +1228,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     blocked: () => !!kit.editingBlocked?.(true) || !!kit.crossingActive?.(),
   });
   let frameAt = 0;
+  const heldLamps = createHeldLamps();
+  if (cfg.lampLight !== false) createHeldLight({ scene, lamps: heldLamps, fine: deviceForms().main === "desk" });
   const kit: WorldKit = {
     monitor,
+    lamps: heldLamps,
     gameArm: () => xrConsole.gameAnchor,
     gameHealth: () => playNow?.health,
     gameItems: () => activeRule() !== "none",
@@ -1374,6 +1418,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       };
     },
     offerItem: (thing, item) => offerItem(thing, item),
+    layItem: (place, item, opts) => laidItems.lay(place, item, opts),
     say: (name, value, options) => presenceNow?.say(name, value, options) ?? false,
     heard: (name, fn) => {
       if (presenceNow) return presenceNow.heard(name, fn);
@@ -2169,6 +2214,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     pointer.set(0, 0);
     raycaster.setFromCamera(pointer, camera);
     const onPanel = panels?.pick(raycaster);
+    // An item laid here to be picked up (`kit.layItem`), under the dot and in reach: taken, as a press takes it the
+    // casual way. Not under a panel or a person, not while what they hold is used by the same press, and not by the
+    // click that takes the mouse, which may be meant for nothing else: taking it signs their bag.
+    const laid = onPanel || takingMouse() || presence.play?.does?.use || presence.personAt(raycaster) ? null : meantAt();
+    if (laid?.meaning === "take" && laid.thing.name.startsWith("nswp-laid-") && farFromThing(laid.thing) <= MEAN_REACH) return controls.meanOn("take", laid.thing), true;
     // The kit's one rule (`pressOf`): a panel, then someone's picture over their head, and nothing else. Moving the
     // intense way, a door is gone through by walking into it and no other way.
     const press = pressOf("use", { ...(onPanel ? { panel: true } : {}), ...(presence.personAt(raycaster) ? { person: true } : {}) });
@@ -2539,6 +2589,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const button = on?.of === "menu" ? on.id : null;
       const onPanel = on?.of === "panel" ? on.id : null;
       if (!button && !onPanel && (capture === "ui" || toolActive() || paletteOpen())) return;
+      // The free hand on the front grip of what the other holds: its trigger goes round the lamp and the laser.
+      if (!on && !onPanel && presence.onFront(i) && itemControls?.lamps()) return void input?.pulse(i, 0.4, 25);
       // A thing the world said a meaning of, where this hand points ("Press the bell to start"): the trigger means it,
       // as a click does.
       const meant = on ? null : meantAt();
@@ -2854,7 +2906,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
   /** Things for sale, to this visitor: made below, once their Bag is. */
   let selling: Selling | null = null;
-  const presence = (presenceNow = createPresence({ paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, floor: () => standingOn, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => { const put = () => { doorWalk.reset(); fn(); }; if (input) input.jump(put); else put(); } }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
+  const presence = (presenceNow = createPresence({ lamps: heldLamps, ...(cfg.tracers ? { tracers: cfg.tracers } : {}), paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, floor: () => standingOn, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => { const put = () => { doorWalk.reset(); fn(); }; if (input) input.jump(put); else put(); } }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
     for (const fn of [...landedFns]) fn(l);
     if(cfg.localImpact && l.on==="world" && l.object && l.how==="flown" && l.by===(meNow()??"") && activeRule()!=="none")
       cfg.localImpact(l.object,new THREE.Vector3(...l.at));
@@ -2889,6 +2941,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       padMeanings(controls).give("reload", true);
     },
     crouch: (down) => padMeanings(controls).give("crouch", down),
+    light: () => void itemControls?.lamps(),
   });
   hooks.touchPad = () => touchPad?.info() ?? null;
   meNow = () => presence.session?.self.pubkey ?? null;
@@ -3130,7 +3183,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // The sight measures the view's own width as it comes up.
     if (on && brisk!.on) brisk!.endZoom();
     presence.setSighting(on);
-  }, presenting: () => renderer.xr.isPresenting, swap: { holds: () => presence.holdsAnything, side: () => presence.heldSide, swap: () => presence.swapHands() } });
+  }, presenting: () => renderer.xr.isPresenting, swap: { holds: () => presence.holdsAnything, side: () => presence.heldSide, swap: () => presence.swapHands() }, lamps: { has: () => presence.lamps.has(""), lit: () => presence.lamps.lit(""), set: (lit) => presence.setLit(lit), use: () => void (gameControls() && use()) } });
   hooks.thumbs = () => itemControls?.thumbs() ?? null;
   hooks.tilt = () => Math.round(THREE.MathUtils.radToDeg(dragLook.pitch) * 10) / 10;
   hooks.sight = (on) => presence.setSighting(on);
@@ -3138,6 +3191,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.view = () => ({ fov: Math.round(camera.fov * 10) / 10, sighting: presence.sighting });
   hooks.play = () => presence.play?.info() ?? null;
   hooks.itemUse = () => presence.play?.use();
+  hooks.lit = (who = "", lit) => {
+    if (lit) who ? heldLamps.set(who, lit) : presence.setLit(lit);
+    return heldLamps.lit(who);
+  };
   // A world's own code giving what a visitor carries (`play.supply`, `play.refill`): for a trial, as a game would.
   hooks.moving = () => controls.moving();
   // A headset's throw, for a trial: how the last thing let go was thrown, and a small box to throw.
@@ -3646,6 +3703,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         }
       }
       presence.update(dt);
+      laidItems.update();
     });
     guard("the place", () => {
       environment.update(t);
@@ -3847,8 +3905,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const meant = padMeanings(controls).meant();
       const does = presence.play?.does ?? null;
       const want = !handle.editingCanvas?.() && controls.pad && currentForm() === "touch" && !renderer.xr.isPresenting && !hud.open;
-      const buttons = want ? { fire: does?.use || (meant.includes("fire") ? "Fire" : ""), reload: does?.second || (meant.includes("reload") ? "Reload" : ""), crouch: meant.includes("crouch") ? "Crouch" : "" } : null;
-      const key = buttons ? `${buttons.fire}|${buttons.reload}|${buttons.crouch}|${controls.theme.accent}` : "";
+      const buttons = want ? { fire: does?.use || (meant.includes("fire") ? "Fire" : ""), reload: does?.second || (meant.includes("reload") ? "Reload" : ""), crouch: meant.includes("crouch") ? "Crouch" : "", light: itemControls?.lampWords() ?? "" } : null;
+      const key = buttons ? `${buttons.fire}|${buttons.reload}|${buttons.crouch}|${buttons.light}|${controls.theme.accent}` : "";
       if (key !== padShown) {
         padShown = key;
         touchPad?.show(buttons, controls.theme);

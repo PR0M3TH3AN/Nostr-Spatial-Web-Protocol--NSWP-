@@ -1,0 +1,239 @@
+// The flashlight on a thing in somebody's hand: this visitor's own with the shadows of all that stands in its cone, the nearest two
+// of other people's without. The kit says which lamps there are and where (nswp-sdk held-lamp.ts); what a pixel makes of them is in
+// flashlight-shader.ts.
+//
+// Off, none of it is there: its lights aren't in the scene, so the programs are the ones there always were. On, the sun's depth
+// picture has a tile beside it, which is the sun's second view for three's own shadow pass. The pass is cut to that tile, so the
+// sun keeps the picture it has. Where the sun throws no shadow the tile is all there is.
+import * as T from "three";
+import { castingBodies, createLitReady, type HeldLamp, type HeldLamps } from "nswp-sdk/three";
+import { onComputer } from "./computer.js";
+import { OTHERS, OWN, torch, torchUniforms } from "./flashlight-shader.js";
+import type { Glow } from "./wet-floor.js";
+
+/** Which lamps shine: none, this visitor's own, or anybody's. Each has its set of programs. */
+type Kind = "own" | "all";
+/** What three asks of a light's shadow, view by view. Its published types know less of it. */
+type Shadow = Pick<T.DirectionalLightShadow, "mapSize" | "map" | "needsUpdate" | "autoUpdate"> & {
+  getViewportCount(): number; getCamera(i: number): T.Camera; getFrustum(i?: number): T.Frustum; getViewport(i: number): T.Vector4; getFrameExtents(): T.Vector2; updateMatrices(light: T.Light, camera?: T.Camera): void;
+};
+
+const across = new T.Vector3(), over = new T.Vector3(), back = new T.Vector3(), upward = new T.Vector3(0, 1, 0), aside = new T.Vector3(1, 0, 0), turn = new T.Matrix4();
+const still = () => {};
+
+/** Turns a camera the way the shader reads the tile: by the lamp's direction alone, however the hand is rolled. */
+export function aimTorch(camera: T.Camera, at: T.Vector3, way: T.Vector3) {
+  across.crossVectors(way, Math.abs(way.y) > .92 ? aside : upward).normalize();
+  over.crossVectors(across, way);
+  camera.matrixWorld.makeBasis(across, over, back.copy(way).negate()).setPosition(at);
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+}
+
+export class Flashlight {
+  /** How bright, three's candela. Tuned by eye in the guard room at night. */
+  power = 55;
+  private readonly own = this.light(OWN);
+  private readonly others = [this.light(OTHERS), this.light(OTHERS)];
+  private readonly eye = new T.PerspectiveCamera(2 * T.MathUtils.RAD2DEG * Math.atan(Math.tan(torch.half) * torch.margin), 1, torch.near, torch.far);
+  private readonly cone = new T.Frustum();
+  private readonly tile = onComputer() ? torch.tile.computer : torch.tile.headset;
+  private readonly shadow: Shadow;
+  /** The sun's own depth picture while the wide one is in its place, and the wide one while it isn't. */
+  private plain: T.WebGLRenderTarget | null = null;
+  private wideOne: T.WebGLRenderTarget | null = null;
+  private widened = false;
+  /** Whether this picture's shadow pass draws the sun's part, and whether it draws the tile. */
+  private sunToo = false;
+  private tileToo = false;
+  private kept?: { cast: boolean; strength: number; enabled: boolean };
+  private readonly bodies;
+  private readonly programs;
+
+  constructor(private readonly scene: T.Scene, private readonly sun: T.DirectionalLight, /** What the sun's shadow is made of. Anything else in the scene (hands, visitors, items) casts in the flashlight's light alone. */ world: T.Object3D) {
+    const s = this.shadow = sun.shadow as unknown as Shadow, was = { count: s.getViewportCount, camera: s.getCamera, cone: s.getFrustum, port: s.getViewport, wide: s.getFrameExtents, aim: s.updateMatrices };
+    this.bodies = castingBodies(scene, world);
+    this.programs = createLitReady<Kind>(scene, (kind, run) => {
+      const { renderer } = this, was = [sun.castShadow, renderer?.shadowMap.enabled, this.own.visible, this.others[0]!.visible] as const;
+      for (const l of [this.own, ...this.others]) { if (l.parent !== scene) scene.add(l); l.visible = l === this.own || kind === "all"; }
+      sun.castShadow = true;
+      if (renderer) renderer.shadowMap.enabled = true;
+      try { run(); } finally {
+        sun.castShadow = was[0]; this.own.visible = was[2];
+        for (const l of this.others) l.visible = was[3];
+        if (renderer) renderer.shadowMap.enabled = !!was[1];
+      }
+    }, () => this.lamps.map(l => l.model));
+    const extents = new T.Vector2(1, 1), port = new T.Vector4();
+    const isTile = (i: number) => this.tileToo && i === (this.sunToo ? 1 : 0);
+    s.getFrameExtents = () => extents.set(this.widened ? 1 + this.tile / s.mapSize.x : 1, 1);
+    // Three asks for this before it asks for anything of a view, so what is drawn is settled here.
+    s.getViewportCount = () => {
+      this.sunToo = !this.tileToo || (s.needsUpdate && !!this.kept?.cast);
+      return this.tileToo && this.sunToo ? 2 : was.count.call(s);
+    };
+    s.getCamera = i => isTile(i) ? this.eye : was.camera.call(s, i);
+    s.getViewport = i => isTile(i) ? port.set(1, 0, this.tile / s.mapSize.x, this.tile / s.mapSize.y) : was.port.call(s, i);
+    // Three asks for this last, right before it draws the view.
+    s.getFrustum = (i = 0) => { if (isTile(i)) { this.bodies.lend(this.lamps); return this.cone; } return was.cone.call(s, i); };
+    s.updateMatrices = (light, camera) => {
+      if (this.sunToo) was.aim.call(s, light, camera);
+      const { map } = s;
+      if (!map || !this.widened) return;
+      // The pass empties what it is about to draw. Beside a sun that keeps its picture that may only be the tile.
+      map.scissorTest = this.tileToo && !this.sunToo && !!this.kept?.cast;
+      if (map.scissorTest) map.scissor.set(s.mapSize.x, 0, this.tile, map.height); else map.scissor.set(0, 0, map.width, map.height);
+    };
+  }
+
+  private light(kind: number) {
+    const l = new T.SpotLight(0xffffff, 0, torch.far, torch.half, 0, kind);
+    l.name = "forge-flashlight"; l.visible = l.castShadow = false; l.matrixAutoUpdate = l.target.matrixAutoUpdate = false;
+    l.updateMatrixWorld = l.target.updateMatrixWorld = still;
+    return l;
+  }
+  private place(l: T.SpotLight, { at, way }: Pick<HeldLamp, "at" | "way">, power: number, reach: number, air: number) {
+    if (l.parent !== this.scene) this.scene.add(l);
+    l.matrixWorld.setPosition(at); l.position.copy(at);
+    l.target.matrixWorld.setPosition(at.x + way.x, at.y + way.y, at.z + way.z);
+    l.intensity = power; l.distance = reach;
+    // A lamp of ours has a shape of its own, so this number is free to say how thick the air is.
+    l.penumbra = 1 - Math.acos(T.MathUtils.clamp(air, 0, 1)) / l.angle;
+  }
+
+  private renderer?: T.WebGLRenderer;
+  private lamps: readonly HeldLamp[] = [];
+  /** For a trial: what of making it ready took a millisecond or more. */
+  get steps() { return this.programs.slow; }
+  /** Whether the light on this visitor's own thing shines in this picture. */
+  get shines() { return this.tileToo; }
+  /** Whether a press would show at once. */
+  get prepared() { return this.programs.has("own"); }
+
+  /** First of all in a picture: the sun is as the last one found it. */
+  undo(renderer?: T.WebGLRenderer) {
+    this.bodies.back();
+    const { kept } = this;
+    if (!kept) return;
+    this.sun.castShadow = kept.cast; this.sun.shadow.intensity = kept.strength;
+    if (renderer) renderer.shadowMap.enabled = kept.enabled;
+    this.kept = undefined;
+  }
+
+  /**
+   * Once a picture, when the sun and its shadow are settled and before anything is drawn. `air`: how much the air throws back, 0 to 1.
+   * `main`: the visitor's own picture. `reach`: how far another's light goes before it meets a wall. `stands`: where this visitor's own is.
+   * Without them, everywhere, and at its lens.
+   */
+  before(renderer: T.WebGLRenderer, camera: T.Camera, held: HeldLamps | undefined, air: number, allowed: boolean, main: boolean, reach?: (lamp: HeldLamp) => number, stands?: (lamp: HeldLamp, eye: T.Vector3) => T.Vector3) {
+    // Where the hands are by now.
+    held?.update();
+    const lamps = allowed && held ? held.lamps : [], carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
+    this.renderer = renderer; this.lamps = lamps;
+    const mine = carried && { on: carried.on, way: carried.way, at: main && carried.on && stands?.(carried, across.setFromMatrixPosition(camera.matrixWorld)) || carried.at };
+    if (lamps.length && main) this.programs.step(renderer, camera, mine && !this.programs.has("own") ? "own" : theirs.length ? "all" : "own");
+    else if (!lamps.length) { this.programs.rest(); if (!this.widened) this.free(); }
+    const shining = theirs.filter(l => l.on), kind: Kind | undefined = shining.length && this.programs.has("all") ? "all" : mine?.on && this.programs.has("own") ? "own" : undefined;
+    // A picture for a mirror or a thumbnail keeps the programs, but it isn't lit: what it shows would outlast the light.
+    const own = main && !!kind && !!mine?.on;
+    this.own.visible = !!kind;
+    for (const l of this.others) l.visible = kind === "all";
+    if (kind) this.place(this.own, mine ?? shining[0]!, own ? this.power : 0, torch.far, own ? air : 0);
+    if (kind === "all") {
+      const from = across.setFromMatrixPosition(camera.matrixWorld).clone();
+      shining.sort((a, b) => a.at.distanceToSquared(from) - b.at.distanceToSquared(from));
+      this.others.forEach((l, i) => { const lamp = main ? shining[i] : undefined; this.place(l, lamp ?? shining[0]!, lamp ? this.power : 0, lamp ? Math.min(torch.far, reach?.(lamp) ?? torch.far) : torch.far, lamp ? air : 0); });
+    }
+    this.widen(!!kind);
+    this.tileToo = own;
+    this.shadow.autoUpdate = own;
+    torchUniforms.torchAt.value.w = own ? this.power : 0;
+    torchUniforms.torchMap.value = own ? (this.shadow.map as T.WebGLRenderTarget | null)?.depthTexture ?? null : null;
+    if (own) { torchUniforms.torchAt.value.set(mine.at.x, mine.at.y, mine.at.z, this.power); torchUniforms.torchWay.value.set(mine.way.x, mine.way.y, mine.way.z, air); }
+    if (!kind) return;
+    // The sampler is the sun's, so the sun has to have one, also at night. Without a shadow of its own it takes nothing from it.
+    const { sun } = this;
+    this.kept = { cast: sun.castShadow, strength: sun.shadow.intensity, enabled: renderer.shadowMap.enabled };
+    if (!sun.castShadow) { sun.castShadow = true; sun.shadow.intensity = 0; }
+    renderer.shadowMap.enabled = true;
+    if (mine) {
+      const { eye } = this;
+      aimTorch(eye, mine.at, mine.way);
+      this.cone.setFromProjectionMatrix(turn.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
+    }
+  }
+
+  private widen(on: boolean) {
+    const s = this.sun.shadow;
+    if (on === this.widened) return;
+    this.widened = on;
+    if (on) { this.plain = s.map as T.WebGLRenderTarget | null; s.map = this.wideOne; } else { this.wideOne = s.map as T.WebGLRenderTarget | null; s.map = this.plain; this.plain = null; }
+    s.needsUpdate = true;
+  }
+  private free() {
+    this.wideOne?.depthTexture?.dispose(); this.wideOne?.dispose(); this.wideOne = null;
+  }
+
+  dispose() {
+    this.undo();
+    if (this.widened) this.widen(false);
+    this.free(); this.programs.dispose();
+    for (const l of [this.own, ...this.others]) l.removeFromParent();
+  }
+}
+
+/** What of the Forge's world this reads. */
+interface Around { weather: { fog: number }; water: { submerged: boolean }; obstructed(a: T.Vector3, b: T.Vector3): boolean }
+/** Of clear air a beam is next to nothing. A computer shows that bit, a headset saves the work. */
+const clear = onComputer() ? .0015 : 0;
+/** How much of the light the air throws back, by the weather. */
+export const torchAir = (b: Pick<Around, "weather" | "water">) => b.water.submerged ? .012 : Math.min(.024, clear + b.weather.fog * .18);
+
+/** How far another's light goes: it has no shadows, so it may not shine through the wall it points at. Looked up five times a second. */
+export function wallAhead(b: Pick<Around, "obstructed">, model: T.Object3D) {
+  const known = new WeakMap<HeldLamp, { at: number; reach: number }>(), from = new T.Vector3(), to = new T.Vector3(), end = new T.Vector3();
+  return (lamp: HeldLamp) => {
+    const now = performance.now(), was = known.get(lamp);
+    if (was && now - was.at < 200) return was.reach;
+    model.worldToLocal(from.copy(lamp.at));
+    model.worldToLocal(to.copy(lamp.at).addScaledVector(lamp.way, torch.far));
+    let free = 0, wall = 1;
+    if (b.obstructed(from, to)) for (let i = 0; i < 7; i++) { const half = (free + wall) / 2; if (b.obstructed(from, end.lerpVectors(from, to, half))) wall = half; else free = half; }
+    const reach = wall < 1 ? Math.min(torch.far, wall * torch.far * 1.25 + .3) : torch.far;
+    known.set(lamp, { at: now, reach });
+    return reach;
+  };
+}
+
+/**
+ * Where this visitor's own light stands: at its lens, and with the front of the thing pushed into a wall, before that wall, on the line from
+ * the eye to the lens. Otherwise it would shine on the wall's other side and the room would go dark.
+ */
+export function beforeWall(b: Pick<Around, "obstructed">, model: T.Object3D) {
+  const room = .36, hand = new T.Vector3(), from = new T.Vector3(), to = new T.Vector3(), mid = new T.Vector3(), at = new T.Vector3();
+  return ({ at: lens, way }: Pick<HeldLamp, "at" | "way">, eye: T.Vector3) => {
+    model.worldToLocal(from.copy(eye)); model.worldToLocal(to.copy(lens));
+    // From about where the hand is, along the thing: a post between the eye and the lens is none of its business. And from the eye.
+    model.worldToLocal(hand.copy(lens).addScaledVector(way, -1)); model.worldToLocal(mid.copy(lens).addScaledVector(way, .06));
+    if (!b.obstructed(hand, mid) || !b.obstructed(from, to)) return lens;
+    let free = 0, wall = 1;
+    for (let i = 0; i < 7; i++) { const half = (free + wall) / 2; if (b.obstructed(from, mid.lerpVectors(from, to, half))) wall = half; else free = half; }
+    return at.copy(lens).sub(eye).multiplyScalar(Math.max(0, free - room / Math.max(room, lens.distanceTo(eye)))).add(eye);
+  };
+}
+
+/** Where this visitor's own light meets a wall, as a thing that glows there: for water that shows the room (wet-floor.ts). Asked by who draws it. */
+export const torchSpot: { find?: () => Glow | undefined } = {};
+export function spotAhead(b: Pick<Around, "obstructed">, model: T.Object3D) {
+  const from = new T.Vector3(), way = new T.Vector3(), to = new T.Vector3(), glow = { from: to, to, thick: 0, color: new T.Color(.93, .95, 1), strength: 0 };
+  return () => {
+    const { torchAt: { value: at }, torchWay: { value: w } } = torchUniforms;
+    if (at.w <= 0) return undefined;
+    model.worldToLocal(from.set(at.x, at.y, at.z)); model.worldToLocal(way.set(at.x + w.x, at.y + w.y, at.z + w.z)).sub(from);
+    let free = 0, wall = torch.far;
+    if (!b.obstructed(from, to.copy(from).addScaledVector(way, wall))) return undefined;
+    for (let i = 0; i < 9; i++) { const half = (free + wall) / 2; if (b.obstructed(from, to.copy(from).addScaledVector(way, half))) wall = half; else free = half; }
+    to.copy(from).addScaledVector(way, wall);
+    glow.thick = Math.max(.02, wall * Math.tan(torch.half) * .55); glow.strength = at.w * .14 / (wall * wall + 1.2);
+    return glow;
+  };
+}

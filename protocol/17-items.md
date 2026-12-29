@@ -197,7 +197,9 @@ What a thing is, is said once by its maker, in an addressable note
   asked for with none left, `away` as it is put away) to an animation in
   the file. And `rounds`, a count's own clip: a name with one `#`, which
   stands for how many are left (`["clip", "rounds", "pose#"]`: `pose5` full,
-  `pose0` empty). Sixteen at most.
+  `pose0` empty). Sixteen at most. Of the animations in the model's own file,
+  the first forty are kept (`MODEL_CLIPS`). A kit from before that kept eight:
+  put the ones that matter most first, and an older world still plays them.
 - **`plays`** ties a moment to one of its own sounds
   (`["plays", "use", "fire"]`), for whoever draws it without running its
   script: a world's own body holding it, or someone watching. Any moment but
@@ -227,7 +229,8 @@ What a thing is, is said once by its maker, in an addressable note
   40), `stick=` (seconds it stays stuck, up to 10), `spread=` (how far its
   aim may be thrown off at random, radians either way, up to 0.1) and
   `lift=` (radians above the aim, -0.5 to 0.5). Where said, these are what
-  it flies by, whatever its script asks. Four things at most. **A thing sent is drawn turned
+  it flies by, whatever its script asks. And `bullet=`, for one too fast to
+  be seen ("A bullet"). Four things at most. **A thing sent is drawn turned
   along its flight, its model's +z the way it goes:** the other way round
   from a held item, whose front is its -z.
 - **`rounds`** is how many of a thing it sends it holds, and how it is
@@ -256,6 +259,8 @@ What a thing is, is said once by its maker, in an addressable note
   material in the item's models named `tint:<name>` (or `tint_<name>`,
   for a tool that won't write a colon) takes that colour, and
   a part that glows, glows in it. See "A holder's own colours".
+- **A lamp and a laser** are parts of the model by name, with no tag. See
+  "A lamp and a laser".
 - **`grip`**, **`carry`** and **`muzzle`** say where it is held from, how
   it is carried, and where what it sends leaves it. See "Where it is held
   from".
@@ -491,7 +496,8 @@ the kit's, the same on every device.
 
 - **It flies on an arc.** Straight on from where it left, and falling at
   9.8 m/s². So it only goes so far, and has to be aimed higher to go
-  further (`shotAt`). 40 m/s is the fastest anything may leave.
+  further (`shotAt`). 40 m/s is the fastest anything but a bullet may
+  leave.
 - **It leaves from the carrier,** toward the middle of what they see; in a
   headset, from the hand that holds the item, the way it points.
 - **It sticks to whatever solid shape it meets.** Any mesh of the world: a
@@ -514,6 +520,54 @@ the kit's, the same on every device.
   (`flownTop`). The 48 is safe on a headset in a full room; the cost
   rises with the number (`trials/flown-cost.ts`).
 
+### A bullet
+
+A thing sent may be a bullet: `bullet=<speed>,<slows>,<lift>,<spread>`
+among the words of its `sends`, all four or none.
+
+- **`speed`** is how fast it leaves, up to 1,000 m/s.
+- **`slows`** is how much the air slows it, 0.001 to 1: each second its
+  speed falls by `slows` × speed^1.5. That is near what is measured
+  between 900 and 300 m/s, and it has an answer in one step, so every
+  device gets the same place at the same moment however often it draws.
+- **`lift`** is how far above its sight's line it is sent (radians, -0.05
+  to 0.05), so that it meets that line again some way off.
+- **`spread`** is as above, up to 0.1.
+
+With u₀ = 1/√speed and u = u₀ + slows × t / 2, after t seconds it has
+flown 2/slows × (1/u₀ − 1/u) metres along the way it was sent, has fallen
+4g/(3 slows²) × ((u² − u₀²)/2 + u₀³/u − u₀²) metres below it, and goes at
+1/u² (`bulletAt`, `shotAt`). It is gone after 2 s or 800 m.
+
+- **It strikes the first thing on its whole step,** however long that is:
+  30 m at thirty pictures a second. A reader tests all of it.
+- **A barrel put through a wall strikes the wall.** The sender asks from
+  the shoulder to the muzzle first.
+- **Its shape isn't drawn.** Where its number can be divided by four it is
+  a tracer: a streak a fiftieth of a second of its flight long. The sender
+  gives those numbers to every fourth round and to the last three of a
+  magazine. A world may show all of them, or none (`tracers`).
+- **Where it strikes** the reader draws a small mark (32 at most, the
+  oldest going first) and dust, sparks or a splash, by what the thing is
+  made of: `concrete`, `metal`, `wood`, `ground`, `water` or `glass`, as the
+  world says it (the kit's `object.userData.nswpMadeOf`), else by its look.
+  Never on a person.
+- **What is heard besides the item's own sounds is the reader's:** what it
+  strikes, the crack of one faster than sound that passes within 5 m of
+  one's head, the case that falls, and the shot from far off, which comes
+  as late as sound does (343 m/s), duller, with its thump left. At most
+  twelve such sounds at once. The item's own shot is the sound `plays` ties
+  to `use`.
+- **The view may climb a little with a shot on a flat screen, and never
+  moves in a headset.**
+- **How often one may be sent is as for anything else.**
+
+**A reader that doesn't know the word leaves it out** and flies the thing by
+`speed`, `lift` and `spread` beside it, or as its script asks: so an item
+with a bullet says those too. What it hears in a room, `shot:` at 920 m/s,
+it brings down to 40. A reader that knows it takes a speed over 40 only from
+someone whose item says `bullet`, and never over that item's own.
+
 What is said in a room, on the connection poses use, each once:
 
 | | |
@@ -523,6 +577,7 @@ What is said in a room, on the connection poses use, each once:
 | `did:sound,<name>` or `did:clip,<name>` | The item in their hand made one of its sounds, or played one of its animations |
 | `st:health,<value>,<full>` | How they are |
 | `tint:<name>=<rrggbb>,…` | The colours they chose for what they hold. Said when they take it up, when they change them, and to whoever comes in later |
+| `lit:lamp,laser`, `lit:lamp`, `lit:laser` or `lit:` | What is on of its lamp and its laser ("A lamp and a laser"). Said when they take it up, when they turn one on or off, and to whoever comes in later while one is on |
 
 A reader takes a thing sent out only from someone who holds an item that
 says it sends that thing, only if it starts where they stand, and no more
@@ -721,6 +776,28 @@ blaster's accent, and the colour of its darts.
 - **It is only ever a colour.** Nothing about how bright, how large or how
   loud anything is can be chosen this way.
 
+## A lamp and a laser
+
+A thing one holds may have a lamp, a laser, or both: parts of its own model,
+known by their names. No tag says so, and a kit that doesn't know them draws
+the thing with both off.
+
+- **`flashlight`** and **`laser`** are nodes of the model. The origin of each
+  is in the middle of its lens, and its front (-z, as the model's is) is the
+  way it shines.
+- **`flashlight-lit`** and **`laser-lit`** are the lenses as they glow. Their
+  maker makes them no size at all (a scale of 0); a renderer shows them full
+  size while the thing is on.
+- **Both begin off.** Turning them on is the holder's, by the kit's own keys
+  and buttons: the item's script is not asked and not told.
+- **What is on is said to the room** (`lit:`, above), and everyone draws it
+  from the part's own place.
+
+In the kit, `kit.lamps` (`packages/sdk/src/held-lamp.ts`) says each frame which
+held things have one, whether it is on, where it is and which way it points.
+`packages/sdk/src/held-light.ts` makes the lamp's light from that: this
+visitor's own with shadows, the nearest two of other people's without.
+
 ## A visitor's bag
 
 A person keeps a list of the items they have: ones they made, ones they
@@ -784,6 +861,8 @@ last, keeps everything else and signs (`bagAdd`; BitLogin's
   or on the thing in the world (`kit.offerItem`), holds it and adds it in
   the same press, where no client writes the bag. Under a client that does
   (BitPortal's shell), the client writes it as before.
+  `kit.layItem` lays an item a world offers somewhere in its scene, drawn
+  from its own files, to be picked up there with the same press or by hand.
 
 ### Guests
 

@@ -39,7 +39,8 @@ const THUMB_CSS = `
     button:active, button.down { background: rgba(var(--accent-rgb), 0.45); }
     button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
     .first { width: ${THUMB_FIRST}px; height: ${THUMB_FIRST}px; bottom: 0; background: rgba(var(--accent-rgb), 0.28); }
-    .second { width: ${THUMB_SECOND}px; height: ${THUMB_SECOND}px; top: 0; font-size: 12px; }
+    .second, .light { width: ${THUMB_SECOND}px; height: ${THUMB_SECOND}px; font-size: 12px; } .second { top: 0; } .light { bottom: 0; }
+    .right .light { left: -6px; } .left .light { right: -6px; }
     .right .first { right: 0; } .right .second { left: 0; }
     .left .first { left: 0; } .left .second { right: 0; }
     [hidden] { display: none !important; }
@@ -64,13 +65,13 @@ export function setThumbSide(side: ThumbSide): void {
 
 export interface ThumbPresses {
   /** Show them for these presses ("Fire", "Reload"; "" for none), on this side, in these colours; or hide them with null. */
-  show(does: { use: string; second: string } | null, side: ThumbSide, theme: UiTheme): void;
+  show(does: { use: string; second: string; light?: string } | null, side: ThumbSide, theme: UiTheme): void;
   /** What is showing, for tests: the two buttons' words and boxes, and whether the sight is up. */
   info(): { sight: boolean; side: ThumbSide | ""; buttons: { label: string; x: number; y: number; w: number; h: number }[] };
   dispose(): void;
 }
 
-export function createThumbPresses(o: { use(): void; second(): void }): ThumbPresses {
+export function createThumbPresses(o: { use(): void; second(): void; light?(): void }): ThumbPresses {
   if (typeof document === "undefined" || typeof document.createElement !== "function") return { show() {}, info: () => ({ sight: false, side: "", buttons: [] }), dispose() {} };
   const host = document.createElement("div");
   host.setAttribute("data-nswp", "thumb-presses");
@@ -90,12 +91,13 @@ export function createThumbPresses(o: { use(): void; second(): void }): ThumbPre
     root.appendChild(style);
   }
   const parts = document.createElement("div");
-  parts.innerHTML = `<div class="sight" part="sight"></div><div class="pad right"><button class="second" type="button"></button><button class="first" type="button"></button></div>`;
+  parts.innerHTML = `<div class="sight" part="sight"></div><div class="pad right"><button class="second" type="button"></button><button class="first" type="button"></button><button class="light" type="button" hidden></button></div>`;
   root.append(...parts.childNodes);
   const sightEl = root.querySelector(".sight") as HTMLElement;
   const pad = root.querySelector(".pad") as HTMLElement;
   const first = root.querySelector(".first") as HTMLButtonElement;
   const second = root.querySelector(".second") as HTMLButtonElement;
+  const light = root.querySelector(".light") as HTMLButtonElement;
   // Pressed as the finger goes down, so a press is felt at once; and the press is the button's alone: the view
   // behind it neither walks nor turns.
   const press = (button: HTMLButtonElement, act: () => void) => {
@@ -114,6 +116,7 @@ export function createThumbPresses(o: { use(): void; second(): void }): ThumbPre
   };
   press(first, () => o.use());
   press(second, () => o.second());
+  press(light, () => o.light?.());
   let showing: { side: ThumbSide | "" } = { side: "" };
   let attached = false;
   // Above the bars at the foot of the view, whoever draws them (the kit's own, or a client's menu over this world, which
@@ -143,6 +146,9 @@ export function createThumbPresses(o: { use(): void; second(): void }): ThumbPre
       second.textContent = does.second;
       second.hidden = !does.second;
       second.setAttribute("aria-label", does.second);
+      light.textContent = does.light ?? "";
+      light.hidden = !does.light;
+      light.setAttribute("aria-label", `Light and laser: ${does.light ?? ""}`);
       // The sight shows where the first press goes; with no first press there is nothing to aim.
       sightEl.hidden = !does.use;
       host.style.display = "block";
@@ -154,7 +160,7 @@ export function createThumbPresses(o: { use(): void; second(): void }): ThumbPre
         const r = b.getBoundingClientRect();
         return { label: b.textContent ?? "", x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
       };
-      return { sight: !sightEl.hidden, side: showing.side, buttons: [first, second].filter((b) => !b.hidden).map(box) };
+      return { sight: !sightEl.hidden, side: showing.side, buttons: [first, second, light].filter((b) => !b.hidden).map(box) };
     },
     dispose() {
       stopAbove();

@@ -1003,6 +1003,12 @@ export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.j
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions, type Worn } from "./items.js";
 export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { offerItemFor, worldBagAdd, type WorldBagAdd } from "./bag-add.js";
+export { createItemLayer, type ItemLayer, type ItemLayerOptions, type LaidItem, type LayItemOptions } from "./laid-item.js";
+export { itemLight, takesItemLight, type ItemLight } from "./item-light.js";
+export { createHeldLamps, lampsOn, nextLit, LAMP_PARTS, type HeldLamp, type HeldLamps, type Lit } from "./held-lamp.js";
+// The light those lamps make (own shadows), and the ready-making a page's own way of lighting uses too.
+export { castingBodies, createHeldLight, HELD_LIGHT, type CastingBodies, type HeldLight, type HeldLightOptions } from "./held-light.js";
+export { createLitReady, type LitReady } from "./lit-ready.js";
 export { FROM_YOUR_PHONE, ONE_MOMENT, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedForNow, refusedWords } from "./refused.js";
 export { itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
 export { createSelling, salePrice, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner } from "./selling.js";
