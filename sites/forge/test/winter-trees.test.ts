@@ -29,6 +29,18 @@ it("reads and keeps winter trees as world format 53, and no other world changes 
   expect(needsNewer({ format: 54 })).toBe(true);
   expect(READS).toContain(53);
 });
+it("reads low plants from a snowdrop's height to a hazel's, and draws them so", () => {
+  for (const height of [5, 12, 29, 181, 380, 400]) {
+    const r = world({ plantA: { model: 101, height } });
+    expect([r.format, r.studio!.paint!.garden!.plantA!.height]).toEqual([53, height]);
+    const p = buildPlant({ key: "x", kind: "plantA", form: { model: 101, height } }).shape.position;
+    let top = 0;
+    for (let i = 1; i < p.length; i += 3) top = Math.max(top, p[i]);
+    expect(top / height * 100).toBeCloseTo(1, 1);
+  }
+  for (const height of [30, 180]) expect(world({ plantA: { model: 101, height } }).format).toBe(25);
+  for (const [kind, height] of [["plantA", 4], ["plantA", 401], ["treeA", 29], ["treeA", 181], ["oak", 181]] as const) expect(() => growth({ height }, kind), kind + height).toThrow();
+});
 it("refuses what can't be drawn, and makes none from a file yet", () => {
   expect(() => growth({ model: 2, winterForm: 3 }, "treeA")).toThrow();
   expect(() => growth({ model: 275, splitStem: 40 }, "plantA")).toThrow();

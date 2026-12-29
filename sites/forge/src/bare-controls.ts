@@ -8,6 +8,13 @@ export const habit = { pole: 1, hinged: 2, fallen: 3, brush: 4 } as const;
 export const winterControls = { winterForm: [0, 4, 0], gnarled: [0, 100, 0], bare: [0, 100, 0], splitStem: [0, 100, 0], brokenTop: [0, 100, 0], hangingVines: [0, 100, 0] } as const;
 const keys = Object.keys(winterControls) as (keyof typeof winterControls)[];
 export const hasWinter = (f?: Growth) => !!f && keys.some((k) => !!f[k]);
+/**
+ * A low plant may be as small as a snowdrop or as high as a hazel (percent of a metre; the tools offer 30 to 180 until these worlds may be written).
+ * 53 as well, read and drawn only.
+ */
+export const lowHeight = [5, 400] as const;
+/** Needs world format 53. */
+export const needs53 = (f?: Growth) => hasWinter(f) || (f?.height ?? 100) < 30 || (f?.height ?? 100) > 180;
 /** Drawn as bare wood and twigs. The others keep their leaves, and are only bent or hung with vines. */
 export const winterCrown = (f?: Growth) => !!f?.winterForm || !!f?.splitStem || !!f?.brokenTop || (f?.bare ?? 0) >= 65;
 /** The two woody thickets that may be bare in the layer of low plants. */

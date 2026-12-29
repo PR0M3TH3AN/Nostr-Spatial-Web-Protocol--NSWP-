@@ -114,6 +114,6 @@ the trunk and keeps the limbs and a banyan's hanging roots, with fewer sides; a 
 
 ## Winter trees (world format 53)
 
-A design may say `gnarled`, `bare`, `splitStem`, `brokenTop`, `hangingVines` and `winterForm` (`src/bare-controls.ts`). This Forge reads, keeps and draws them. No tool, file or recipe makes one yet: the one that does has to come
+Low plants may be 5 to 400 % of a metre high there, 30 to 180 before: 848 of the low designs already come in within a quarter of their natural height, small spring flowers and tall shrubs need the wider range. A design may say `gnarled`, `bare`, `splitStem`, `brokenTop`, `hangingVines` and `winterForm` (`src/bare-controls.ts`). This Forge reads, keeps and draws them. No tool, file or recipe makes one yet: the one that does has to come
 at least a release later, so that nobody meets a world their page can't open. From 65 % bare on, or with a split trunk or a broken top, the tree is drawn from the axes of its wood down to its twigs (`bare-branches.ts`). Otherwise it
 keeps its leaves, in their true size; its vines use the quarter of the leaf picture that no twig shows.

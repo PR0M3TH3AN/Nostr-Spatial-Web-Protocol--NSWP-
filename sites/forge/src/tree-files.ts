@@ -1,12 +1,12 @@
-import { hasWinter } from "./bare-controls.js";
+import { needs53 } from "./bare-controls.js";
 import { garden, growth, type Garden,type Growth } from "./growth.js";
 import { isSlot,plants,trees,type Slot } from "./tree-slots.js";
 import { readSow,type Sow } from "./sown.js";
 
 export const plantFile=(kind:Slot,form:Growth)=>({v:1,type:"plant",layer:kind.startsWith("tree")?"tree":"plant",form:growth(form,kind)});
-/** Worlds with winter trees are read here, but this Forge makes none yet, not from a file either. */
+/** Worlds of format 53 are read here, but this Forge makes none yet, not from a file either. */
 function readOnly(f:Growth){
-  if(hasWinter(f))throw Error("This design comes with a newer Forge.");
+  if(needs53(f))throw Error("This design comes with a newer Forge.");
   return f;
 }
 function parse(text:string,type:"plant"|"wood"){

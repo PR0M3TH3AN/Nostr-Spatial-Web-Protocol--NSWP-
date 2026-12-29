@@ -6,7 +6,7 @@
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
-import { hasWinter } from "../bare-controls.js";
+import { needs53 } from "../bare-controls.js";
 import { readFurniture } from "../studio-limits.js";
 import { isIdentity, readCurve, readRegions } from "./elevation-curve.js";
 import { readErosion } from "./erosion-layer.js";
@@ -86,7 +86,7 @@ export { SCHEMA } from "./strokes.js";
  *      kept for rooms at any height. Every Forge that reads 52 reads all below it but 51, so it comes first.
  *  53: trees in winter: crooked, bare, split or broken, hung with vines, fallen or as a pile of brush (`winterForm`, `gnarled`,
  *      `bare`, `splitStem`, `brokenTop`, `hangingVines` in a design, bare-controls.ts), 2026-12-29. Read, kept and drawn; no tool here makes
- *      one yet. Every Forge that reads 53 reads all below it but 51.
+ *      one yet. A low plant may also be 5 to 400 % high (30 to 180 before). Every Forge that reads 53 reads all below it but 51.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
 // of them holds something this editor doesn't know. New features go on from 54, so that saying 46 never hides one of them.
@@ -102,7 +102,7 @@ export const wideModels = (studio?: Studio) => !!studio?.models && (studio.model
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   const inside=studio?.backdrop?.source.format??0;
-  if(inside===53 || Object.values(studio?.paint?.garden??{}).some(hasWinter) || studio?.plants?.some(p=>hasWinter(p.form)))return 53;
+  if(inside===53 || Object.values(studio?.paint?.garden??{}).some(needs53) || studio?.plants?.some(p=>needs53(p.form)))return 53;
   // 52 and 50 are read only by a Forge that reads everything below them, so they come first.
   if(inside===52 || studio?.blocks.some(b=>b.doorTop || b.openings?.some(o=>o.top) || b.cuts?.some(c=>c.v)))return 52;
   if(studio?.cast?.length || inside===50)return 50;
