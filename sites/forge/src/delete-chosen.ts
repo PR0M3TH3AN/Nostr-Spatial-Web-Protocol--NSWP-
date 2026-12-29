@@ -69,6 +69,7 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   const b = f.blockout;
   // With a model in hand a press on Delete would take what is behind it.
   if (f.playing || f.exploring || f.placing || f.panel === "studio" || f.panel === "comments" || f.panel === "hud") return;
+  if (f.cast?.active) return f.cast.chosen && { ...f.cast.chosen, row: "fg-cast-remove" };
   if (b.tool === "zone") return b.state.zones?.some((z) => z.id === b.zoneSelection) ? { name: "volume", row: "fg-zone-delete" } : undefined;
   if (b.tool === "sign") return f.displays.selected ? { name: "sign", row: "fg-sign-delete" } : undefined;
   if (b.tool === "effect") return f.fx.selected >= 0 ? { name: f.fx.current.studioBody ? "physics" : f.fx.current.kind.toLowerCase(), row: "fg-fx-remove" } : undefined;

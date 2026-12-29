@@ -38,6 +38,7 @@ export const toolPaths = {
   Hints: "M3 16L16 3M5 4h4v4H5zM16 15h4v4h-4z",
   Signs: "M3 4h18v13H3zM12 17v5M7 8h10M12 8v5",
   Volumes: "M3 7l9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10",
+  Characters: "M10 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6M3 7l7 6 7-6M10 13v3l-5 5m5-5 5 5M20 12v6m-3-3h6",
   Entities: "M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 11h16m-8 0v5m-5 6 5-6 5 6",
   Left: "M4 11a8 8 0 1 1 3 8M4 4v7h7",
   Right: "M20 11a8 8 0 1 0-3 8m3-15v7h-7",

@@ -184,6 +184,7 @@ export class Wrist {
         f.panel = "terrain";
         return invoke(({Raise:"forge-add",Dig:"forge-dig",Smooth:"fg-smooth",Erode:"fg-erode"})[name]);
       }
+      if (name === "Characters") { f.panel = "entities"; return invoke("fg-cast-open"); }
       if (name === "Light") { f.panel = "lighting"; return invoke("fg-lighting-light"); }
       if (name === "Entities" || name === "Signs" || name === "Volumes") {
         f.panel = "entities";
@@ -444,6 +445,7 @@ export class Wrist {
     if (id.startsWith("fg-agent-")) return this.root || f.panel === "comments";
     if (this.root) return false;
     if(id==="fg-hud-radio-keep"||id==="fg-hud-radio-drop")return true;
+    if(f.panel==="entities"&&f.cast?.active)return id.startsWith("fg-cast-");
     if(f.panel==="entities"&&f.blockout.tool==="effect")return id.startsWith("fg-fx");
     // Match the basic property panels without a trip through the advanced pages.
     if (!this.page && f.panel==="build" && f.blockout.tool && /^(fg-(guides|free|align|preset|finish|snap))$/.test(id)) return true;

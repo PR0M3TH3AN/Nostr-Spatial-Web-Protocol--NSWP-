@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Worlds with characters open here.** People, a dog and other animals that somebody puts into a level with the coming Forge stand and walk in this one, too, and stay in the world when you change it, copy it or send it. The tool to place your own comes with the next version.
 - **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
 - **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.
 - **The sculpting test and "Watch a house go up" say how the picture was drawn.** As the speed tests do: how wide and high for each eye, and how its edges were smoothed. So a result is compared only with others drawn the same way.

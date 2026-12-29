@@ -107,7 +107,7 @@ if (!preview && process.argv.includes("--with-runner")) {
 } else writeFileSync(join(out, "forge-runner.json"), "null\n");
 const layers = process.argv.includes("--layers");
 const common = {
-  define: { __forgeLayers: JSON.stringify(layers),
+  define: { __forgeLayers: JSON.stringify(layers), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
     __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __libraryShelf: JSON.stringify(libraryShelf),
     __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")) },
   bundle: true,
@@ -132,7 +132,7 @@ import(local ? "./vehicle-page.js" : "./app.js");`);
 await build({
   ...common,
   define: { ...common.define,__forgePreview:JSON.stringify(trialFittings)},
-  entryPoints: { ...(tour ? {"figure-worker":join(dir,"src","figure-worker.ts")} : {}), ...(layers ? {"layers-worker":join(dir,"src","layers-worker.ts")} : {}), "tree-worker":join(dir,"src","tree-worker.ts"), "light-worker": join(dir,"src","light-worker.ts"), "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "plant-card-worker": join(dir, "src", "plant-card-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  entryPoints: { "figure-worker":join(dir,"src","figure-worker.ts"), ...(layers ? {"layers-worker":join(dir,"src","layers-worker.ts")} : {}), "tree-worker":join(dir,"src","tree-worker.ts"), "light-worker": join(dir,"src","light-worker.ts"), "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "plant-card-worker": join(dir, "src", "plant-card-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
   outdir: out,
 });
 appendFileSync(join(out,"tree-worker.js.LEGAL.txt"),"\n"+readFileSync(join(dir,"vendor/tree-gen/LICENSE"),"utf8"));

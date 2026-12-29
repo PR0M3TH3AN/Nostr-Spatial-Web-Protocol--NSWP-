@@ -1,4 +1,5 @@
 import { libraryEnabled } from "./library-switch.js";
+import { chrWrites } from "./character-level-data.js";
 import {buildEnabled} from "./build-mode.js";
 import { storeEnabled } from "./store-switch.js";
 // Desktop and XR use this order. World and Studio are one switch: people work in a level or in a model, not in both.
@@ -8,7 +9,7 @@ export const topGroups = [
   ["Workspace", ["Comments", "Team", "HUD", "Preview", "Explore", "Jump", "Bag"]],
 ] as const;
 export const railGroups = [
-  ["Tools", ["Select", "Clear", ...(libraryEnabled ? ["Library"] as const : storeEnabled ? ["Store"] as const : [])]],
+  ["Tools", ["Select", "Clear", ...(chrWrites ? ["Characters"] as const : []), ...(libraryEnabled ? ["Library"] as const : storeEnabled ? ["Store"] as const : [])]],
   buildEnabled?["Places",["Room","Path"]] as const:["Build", ["Wall", "Room", "Floor", "Path"]] as const,
   ["Terrain", ["Raise", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap"]],
   ["Finish", ["Surfaces", "Materials"]],

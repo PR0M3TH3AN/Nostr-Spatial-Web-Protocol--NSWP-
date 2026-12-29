@@ -9,17 +9,20 @@ import { studio, type Studio } from "../src/voxel/studio.js";
 export function made(recipe: Recipe = newRecipe(7)) {
   let r = recipe, at = 0, seen: Parameters<Page["watch"]>[0] = () => {}, slow = Promise.resolve();
   const history: (Studio | undefined)[] = [r.studio];
+  const visits: (((redo:boolean)=>void)|undefined)[] = [undefined];
   const show = (s: Studio | undefined, restored?: Studio) => { r = checked({ ...r, studio: s }); seen(r.studio, false, restored); };
   const page: Page & { why?: string; stop?: string } = {
     recipe: () => r,
     ground: (x, z) => fieldReader(r).top(Math.round(x * 1000), Math.round(z * 1000)) / 1000,
     busy: () => page.stop,
-    async take(s, _by, guard) {
+    async take(s, _by, guard, visit) {
       if (page.why) return page.why;
       validateClearance(s, r.studio ?? studio());
       await slow;
       const stop = guard?.(); if (stop) return stop;
-      show(s);
+      if (!visit || s !== r.studio) show(s);
+      visits.splice(at + 1, Infinity, visit);
+      visit?.(true);
       history.splice(++at, Infinity, r.studio);
     },
     kept: () => true,
@@ -35,9 +38,9 @@ export function made(recipe: Recipe = newRecipe(7)) {
     build: (job: string, steps: object[], more: object = {}) => w.run(claude, "build", { id: "b" + ++id, job, steps, ...more }) as Promise<Answer & { pieces: string[] }>,
     back: (job: string, more: object = {}) => w.run(claude, "take_back", { id: "t" + ++id, job, ...more }),
     /** A change by hand: every piece is made anew, as in the Forge. */
-    adam: (edit: (s: Studio) => void) => { const s = structuredClone(r.studio ?? studio()); edit(s); show(s); history.splice(++at, Infinity, r.studio); },
-    undo: () => show(structuredClone(history[--at]), history[at]),
-    redo: () => show(structuredClone(history[++at]), history[at]),
+    adam: (edit: (s: Studio) => void) => { const s = structuredClone(r.studio ?? studio()); edit(s); show(s); visits.splice(at + 1, Infinity, undefined); history.splice(++at, Infinity, r.studio); },
+    undo: () => { show(structuredClone(history[--at]), history[at]); visits[at + 1]?.(false); },
+    redo: () => { show(structuredClone(history[++at]), history[at]); visits[at]?.(true); },
     open: (other: Recipe) => { r = other; seen(r.studio, true); },
   };
 }
