@@ -11,7 +11,7 @@ import { flares, overPool, widest } from "./voxel/mouths.js";
 import type { Recipe, Stroke } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
 import { openBanks } from "./new-kinds.js";
-import { meantToReach, reachWater, reopened, standsIn, type Around } from "./water-lay.js";
+import { endUnseen, meantToReach, reachWater, reopened, standsIn, type Around } from "./water-lay.js";
 
 /** How far a channel's own shaping reaches beyond its water, in mm: more than any bank or rim. */
 const beside = 6000;
@@ -81,7 +81,7 @@ function around(r: Recipe, i: number, spots: Mark["points"], far: number): Aroun
   const studio = { ...r.studio!, plants: [], marks: near.map(({ flare: _flare, ...m }) => m) }, before: Recipe = { ...r, studio };
   const cells = Math.ceil(Math.max(high[0] - low[0], high[1] - low[1]) / CELL) + 1, x0 = Math.floor(low[0] / CELL) * CELL, z0 = Math.floor(low[1] / CELL) * CELL;
   const plan = new WaterPlan(cells, x0, z0).waterField({ ...adjustedStudio(before)!, marks: near }, true), { top } = fieldReader(before);
-  return { ground: top, sea: r.studio!.sea, low: r.boundsMm[1], high: r.boundsMm[4], water(x, z) {
+  return { ground: top, sea: r.studio!.sea, half: r.boundsMm[3], low: r.boundsMm[1], high: r.boundsMm[4], water(x, z) {
     const a = Math.floor((x - x0) / CELL), b = Math.floor((z - z0) / CELL), y = a < 0 || b < 0 || a >= cells || b >= cells ? DRY : plan.levels[a + b * cells];
     return y === DRY ? -Infinity : y;
   } };
@@ -100,6 +100,7 @@ function settled(r: Recipe, i: number): Mark {
   const now = structuredClone(m);
   const near = around(r, i, [end], far);
   reachWater(now, near);
+  if (now.points.length > m.points.length) endUnseen(now, near);
   const open = openBanks.open && m.joins !== 2 && standsIn(now, near) && !r.studio!.marks!.some((w) => w.kind === "pond" && w.points.length && overPool(w, now.points.at(-1)!));
   if (open) now.joins = 2;
   return !open && now.points.length === m.points.length ? m : now;

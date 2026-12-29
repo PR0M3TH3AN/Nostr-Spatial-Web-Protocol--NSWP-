@@ -7,7 +7,7 @@ import type { Mark } from "./voxel/studio.js";
 
 type Height = (x: number, z: number) => number;
 /** The world around a stroke, in mm. `water` is -Infinity where there is none, and the sea's level lies under the land too. */
-export type Around = { ground: Height; water: Height; sea?: number; low: number; high: number };
+export type Around = { ground: Height; water: Height; sea?: number; half: number; low: number; high: number };
 
 /** A bank on the lower side of a painted or a hillside pond is at most this high. */
 const lowBank = 1500;
@@ -16,6 +16,14 @@ const plainBank = 1000;
 const farthest = 24000;
 /** A pond's own rim stands 180 mm over its level. */
 const rimUnder = 260;
+
+/** Under water a bed is followed down to here, where the default water no longer shows it. Below that nothing is dug, and nothing is built. */
+const unseen = 12000;
+/** How low and how high water may be written on this map. */
+const range = (a: Around): [number, number] => highWater.open ? [a.low, a.high] : [Math.max(-8000, a.low), Math.min(24000, a.high)];
+
+/** The lowest that a bed is written under water at this level. */
+const floorUnder = (a: Around, level: number) => Math.max(range(a)[0], highWater.open ? level - unseen : -Infinity);
 
 /** Water stands here, over the ground. */
 const standing = (a: Around, x: number, z: number) => {
@@ -36,10 +44,20 @@ const stepOf = (m: Mark) => Math.max(250, Math.round(m.radius / 8000) * 250 || 2
 
 /** Water can't be written up there yet. Nothing is dug: the stroke is left out. */
 export function refuseHeight(m: Mark, a: Around) {
-  const [low, high] = highWater.open ? [a.low, a.high] : [Math.max(-8000, a.low), Math.min(24000, a.high)];
+  const [low, high] = range(a);
   const top = Math.max(...m.points.map((p) => p[2])), bottom = Math.min(...m.points.map((p) => p[2]));
   if (top > high) throw Error(high === 24000 && a.high > 24000 ? "The ground is too high here. For now, ponds and rivers work up to 24 m." : "The ground is too high here for water.");
   if (bottom < low) throw Error(low === -8000 && a.low < -8000 ? "The ground is too low here. For now, ponds and rivers work down to 8 m below zero." : "The ground is too low here for water.");
+}
+
+/** A river's bed that goes down under other water ends where nobody sees it any more, and never below what may be written. */
+export function endUnseen(m: Mark, a: Around) {
+  let before = Infinity;
+  for (const p of m.points) {
+    const level = standing(a, p[0], p[1]);
+    if (level !== undefined && level >= range(a)[0]) p[2] = Math.min(before, Math.max(p[2], floorUnder(a, level)));
+    before = p[2];
+  }
 }
 
 /** The lowest water that already stands under a pond, or undefined. */
@@ -104,7 +122,7 @@ export function settlePond(m: Mark, a: Around) {
   if (!m.enclosed) set(brushedLevel(m, a));
   if (!openBanks.open) {
     // Until such a pond can say that it is open, it lies a hand under the sea: its rim stays below the water, and the sea covers both.
-    if (a.sea !== undefined && Math.abs(m.points[0]![2] - a.sea) < rimUnder && touched(m, a) === a.sea) set(a.sea - rimUnder);
+    if (a.sea !== undefined && Math.abs(m.points[0]![2] - a.sea) < rimUnder && touched(m, a) === a.sea) set(Math.max(range(a)[0], a.sea - rimUnder));
     return;
   }
   const other = touched({ ...m, radius: m.radius + 1500 }, a) !== undefined;
@@ -127,16 +145,17 @@ export function reachWater(m: Mark, a: Around) {
   // Which way it was going, over its last two metres or so.
   let k = m.points.length - 2;
   while (k > 0 && Math.hypot(x - m.points[k]![0], z - m.points[k]![1]) < 2000) k--;
+  const inMap = (p: readonly number[]) => Math.max(Math.abs(p[0]!), Math.abs(p[1]!)) <= a.half;
   const way = Math.atan2(z - m.points[k]![1], x - m.points[k]![0]), reach = meantToReach(m.radius);
   for (let away = 250; away <= reach; away += 250)
     for (const turn of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
       const go = (d: number): [number, number] => [Math.round(x + d * Math.cos(way + turn * Math.PI / 12)), Math.round(z + d * Math.sin(way + turn * Math.PI / 12))];
-      const shore = go(away), level = standing(a, ...shore);
+      const shore = go(away), level = inMap(shore) ? standing(a, ...shore) : undefined;
       if (level === undefined || level > y) continue;
       if (level !== a.sea) {
         m.points.push([...shore, level]);
         // On into the water, as far as it is the same water.
-        const inside = go(away + Math.max(1000, m.radius)), further = standing(a, ...inside);
+        const inside = go(away + Math.max(1000, m.radius)), further = inMap(inside) ? standing(a, ...inside) : undefined;
         if (further !== undefined && further <= level) m.points.push([...inside, further]);
         return;
       }
@@ -145,8 +164,10 @@ export function reachWater(m: Mark, a: Around) {
       let low = y;
       for (let k = 1; k <= parts; k++) {
         const at = go(far * k / parts), ground = a.ground(...at);
-        if (!Number.isFinite(ground)) break;
+        if (!inMap(at) || !Number.isFinite(ground)) break;
         m.points.push([...at, low = Math.min(low, Math.round(ground) - 65)]);
+        // Deep enough: nobody sees where it ends.
+        if (low <= floorUnder(a, level)) break;
       }
       return;
     }
@@ -194,6 +215,7 @@ export function settleWater(m: Mark, a: Around) {
   if (m.kind === "pond") settlePond(m, a);
   else if (m.kind === "river" && !m.falls?.layer) {
     reachWater(m, a);
+    endUnseen(m, a);
     if (openBanks.open && standsIn(m, a)) m.joins = 2;
   }
   refuseHeight(m, a);

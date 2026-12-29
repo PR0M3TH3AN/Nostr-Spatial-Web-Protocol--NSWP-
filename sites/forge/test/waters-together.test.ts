@@ -4,8 +4,11 @@ import { Blockout, groundMaterial } from "../src/blockout.js";
 import { DRY, Landscape } from "../src/landscape.js";
 import { highWater, openBanks } from "../src/new-kinds.js";
 import { adjustedStudio, fieldReader } from "../src/voxel/field.js";
-import { FORMAT, normalize, recipeText, type Recipe, type Stroke } from "../src/voxel/recipe.js";
+import { FORMAT, formatNeeded, normalize, recipeText, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 import { studio, type Mark } from "../src/voxel/studio.js";
+import { settleWater } from "../src/water-lay.js";
+import { paintedLevel } from "../src/water-level.js";
+import { mended } from "../src/water-mend.js";
 
 // Every kind of water, drawn by hand into every other, at every height and on every size of map. What must hold is written
 // once, as rules, and each case is measured on the ground and the water the Forge itself draws. All lengths in metres.
@@ -245,4 +248,71 @@ it("reads high water while the switches are closed, says format 49, and keeps ev
   const old = new World(160, 10, { marks: [{ kind: "pond", natural: true, after: 1, radius: 4000, depth: 900, points: [[0, 0, 9935]] }] });
   expect(old.r.format).toBe(5);
   expect([...old.plan.channels.values()].every((p) => p.levels instanceof Int16Array)).toBe(true);
+});
+
+/** A coast on a tall map: west of x = 0 the seabed goes down to `floor` within 2.4 m, or within 7.2 m for a wide one. */
+const deepSea = (sea = 0, floor = -12, base = 3, wide = false) => { const r = wide ? 48000 : 16000; return new World(160, base, { sea, edits: [
+  { op: "dig", radiusMm: r, pointsMm: [[-r, base * 1000, -30000], [-r, base * 1000, 30000]], profile: { curve: "linear", core: 85, height: Math.round((base - floor) * 1000), noise: 0, scale: 8000, pitchMm: 1000 } }] }); };
+
+it.each([[false, "out over the deep"], [false, "to just short of the shore"], [true, "out over the deep"], [true, "to just short of the shore"]])("lets a river into a sea that is 12 m deep: with high water %s, drawn %s", (open, how) => {
+  highWater.open = openBanks.open = open;
+  for (const wide of [true, false]) {
+    const was = deepSea(0, -12, 3, wide), a = look(was), w = deepSea(0, -12, 3, wide).draw("river", along(16, how.startsWith("out") ? -13 : 1), 2), b = look(w);
+    expect(was.top(-14, 0)).toBeLessThan(-11);
+    expect([(w.r.format ?? 0) < 49, w.last.points.every((p) => p[2] >= (open ? -128000 : -8000))]).toEqual([!open || w.last.joins !== 2, true]);
+    expect(rules.seam(w, -8, 14)).toEqual([]);
+    // It is the same river on land, whatever lies out there, and it runs on only as far as it is seen.
+    if (!how.startsWith("out")) expect(w.last.points.filter((p) => p[2] <= (open ? -12000 : -8000)).length).toBeLessThan(2);
+    // No wall stands in the sea (the bank at its mouth is a hand high, as ever), and with the new marks no ground is raised there at all.
+    expect(each(a, b, (p, q) => p.level > p.top + .1 && q.top > p.top + .1 && q.top > (open ? -Infinity : .35) && `raised from ${m(p.top)} to ${m(q.top)}`)).toEqual([]);
+  }
+});
+
+it("refuses only a river whose own water would lie too low, on dry ground", () => {
+  highWater.open = openBanks.open = false;
+  const w = new World(160, -20), before = recipeText(w.r);
+  for (const kind of kinds) expect(() => w.draw(kind, kind === "pond by outline" ? ring(0, 0, 6) : along(8, -8), 2), kind).toThrow("The ground is too low here. For now, ponds and rivers work down to 8 m below zero.");
+  expect(recipeText(w.r)).toBe(before);
+});
+
+it("draws nothing on beyond the edge of the map", () => {
+  const edge = 160000, m = (end: number): Mark => ({ kind: "river", natural: true, radius: 3500, depth: 700, points: [[end - 20000, 0, 1935], [end - 10000, 0, 1935], [end, 0, 1935]] });
+  for (const open of [true, false]) for (const sea of [0, undefined]) for (const end of [157000, 154000, 159900]) {
+    highWater.open = openBanks.open = open;
+    // The ground is asked beyond the map as well, and answers there.
+    const river = m(end), ground = (x: number) => x < end + 700 ? 2000 : -3000, water = (x: number) => x < end + 700 ? -Infinity : 0;
+    settleWater(river, { ground, water, sea, half: edge, low: -128000, high: 384000 });
+    expect(Math.max(...river.points.map((p) => p[0])), `${open} ${sea} ${end}`).toBeLessThanOrEqual(edge);
+    expect(river.points.every((p, i) => !i || p[2] <= river.points[i - 1]![2])).toBe(true);
+    if (end < 159000) expect(river.points.length).toBeGreaterThan(3);
+  }
+});
+
+it("writes format 49 with no tool while the switches are closed: not one stroke, in any water, at any height, nor a mend of it", () => {
+  highWater.open = openBanks.open = false;
+  const worlds: [string, () => World, number][] = [
+    ["a deep sea", () => deepSea(), 1], ["a steep, deep sea", () => deepSea(0, -30, 3, true), 1], ["a sea at the lowest level", () => deepSea(-8, -12, -6), 1],
+    ["a sea a hand above it", () => deepSea(-7.8, -20, -6), 1], ["the highest ground", () => new World(160, 24, { marks: partner("lake", 23935) }), -2], ["a hillside up to 40 m", () => new World(160, 10, { edits: hill(.5) }), -2],
+    ["a deep valley", () => new World(160, -7.9, { marks: partner("river", -7965) }), -2],
+  ];
+  let drawn = 0, mends = 0;
+  for (const [name, make, shore] of worlds) for (const kind of kinds) for (const end of [shore, -13]) {
+    let w = make();
+    const before = recipeText(w.r);
+    try { w = w.draw(kind, kind === "pond by outline" ? ring(end + 5, 0, 7) : along(16, end), 2.5); drawn++; }
+    catch (e) { expect(name, `${kind} to ${end}: ${e}`).not.toContain("sea"); expect(String(e), `${name}, ${kind}`).toMatch(/too (high|low) here/); expect(recipeText(w.r)).toBe(before); }
+    expect(formatNeeded(w.r.studio, w.r.edits, w.r.terrain, w.r.boundsMm[3]), `${name}, ${kind} to ${end}`).toBeLessThan(49);
+    // A river or a pond as an older Forge wrote it, along the same line: never below -8 m or above 24 m, and without the mark.
+    if (kind === "layered stream" || kind === "pond by outline") continue;
+    const at = make(), points: Mark["points"] = [];
+    for (const [x, z] of along(16, end)) {
+      const h = Math.min(24000, Math.max(-8000, paintedLevel(Math.round(at.top(x, z) * 1000), Math.max(-1e9, at.level(x, z) * 1000), at.r.studio!.sea, 700)));
+      points.push([Math.round(x * 1000), 0, Math.round(kind === "river" ? Math.min(h, points.at(-1)?.[2] ?? h) : points[0]?.[2] ?? h)]);
+    }
+    const old = normalize({ ...at.r, format: undefined, studio: { ...at.r.studio!, marks: [...at.r.studio!.marks ?? [], { kind: kind === "river" ? "river" : "pond", natural: true, after: 1, radius: 2500, depth: 700, points }] } });
+    expect(old.format ?? 0).toBeLessThan(49);
+    const now = mended(old);
+    if (now) { mends++; expect(normalize({ ...now, format: undefined }).format ?? 0, `${name}, ${kind} to ${end}, mended`).toBeLessThan(49); }
+  }
+  expect([drawn > 35, mends > 5]).toEqual([true, true]);
 });

@@ -147,3 +147,14 @@ it("doesn't look for water to mend again while somebody only digs", () => {
   const next = { ...old, edits: [...old.edits, new Proxy({ ...dig(20000), id: 7, joins: true as const }, { get: (s, k) => { if (k === "pointsMm" || k === "profile") throw Error("read again"); return Reflect.get(s, k); } })] };
   expect(canMend(next)).toBe(false);
 });
+
+it("mends a river at a steep, deep shore without writing a level that only a newer Forge reads", () => {
+  // On a tall map the seabed goes down two metres for each metre out, to 30 m under the sea.
+  const cliff: Stroke = { id: 1, op: "dig", radiusMm: 64000, pointsMm: [[-64000, 3000, -30000], [-64000, 3000, 30000]], profile: { curve: "linear", core: 74, height: 33000, noise: 0, scale: 8000, pitchMm: 1000 } };
+  const short: Mark = { kind: "river", joins: true, natural: true, after: 1, radius: 3500, depth: 700, points: [[20000, 0, 2935], [10000, 0, 2935], [1000, 0, 2935]] };
+  const old = normalize({ seed: 4, boundsMm: [-160000, -128000, -160000, 160000, 384000, 160000], terrain: { baseMm: 3000, heightMm: 0 }, edits: [cliff], studio: { ...studio(), sea: 0, marks: [short] } });
+  expect([old.format, canMend(old)]).toEqual([17, true]);
+  const now = normalize({ ...mended(old)!, format: undefined }), end = now.studio!.marks![0]!.points.at(-1)!;
+  expect([now.format, end[2]]).toEqual([17, -8000]);
+  expect(canMend(now)).toBe(false);
+});

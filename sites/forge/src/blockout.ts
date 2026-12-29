@@ -2780,7 +2780,7 @@ export class Blockout {
         mark.points=points.map(([x,z])=>[x,z,level]);
       }
       if(mark.kind==="pond" || mark.kind==="river"){
-        settleWater(mark,{ground,water,sea:s.sea,low:this.maxHeightM>24?-128000:-8000,high:this.maxHeightM*1000});
+        settleWater(mark,{ground,water,sea:s.sea,half:this.halfExtent,low:this.maxHeightM>24?-128000:-8000,high:this.maxHeightM*1000});
         mark.after=after;
       }
       if(mark.kind==="pond" && s.marks)s.marks=pourInto(s.marks,mark);
