@@ -122,7 +122,7 @@ it("loses none of several changes that come faster than the world can save them"
   await Promise.all([editor.set("rate", 40), editor.set("speed", 800), editor.set("tint", 0x7dff9a)]);
   expect(editor.mine[0]).toMatchObject({ rate: 40, speed: 800, tint: 0x7dff9a });
   b.undo();
-  expect(b.world.paint!.effects!.own![0]).toMatchObject({ rate: 40, speed: 800, tint: 0xffffff });
+  expect(b.world.paint!.effects!.own![0]).toMatchObject({ rate: 40, speed: 800, tint: empty.tint });
   // Also the first ones to a ready-made effect, which make it the world's own: one of it, not one for each.
   editor.open(starters[0]);
   await Promise.all([editor.set("tint", 0x40ff70), editor.set("rate", 12)]);
@@ -155,12 +155,12 @@ it("puts a ready-made effect in the world with its first change, and not by look
   expect(b.past).toHaveLength(0);
   editor.pick(1);
   await editor.set("opacity", 12);
-  expect(editor.name).toBe("Snow");
+  expect(editor.name).toBe("Snow 2");
   expect(editor.layer).toBe(1);
   expect(b.world.paint!.effects!.own).toHaveLength(1);
   editor.open(starters[1]);
   await editor.settle();
-  expect(editor.name).toBe("Snow 2");
+  expect(editor.name).toBe("Snow 3");
 });
 
 it("keeps what is placed playing when its effect is taken away", async () => {

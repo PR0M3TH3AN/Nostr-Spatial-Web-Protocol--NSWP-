@@ -49,7 +49,7 @@ export class ParticleTool {
     this.editor = new EffectEditor({ world: () => f.blockout.state, seen: () => this.seen(), inHand: () => f.fx.draft.own,
       // In co-op a change is in the world only once it came back from the host, and the next one starts from there.
       async change(apply) { await f.team?.settled(); await change(apply); await f.team?.settled(); },
-      joined: (from, name) => { if (this.shown) kit.controls.say(`Your change is kept in “${name}”. The ready-made ${from} stays as it was.`); } });
+      joined: (from, name, key) => { this.last = { key, name }; if (this.shown) kit.controls.say(`Your change is kept in “${name}”. The ready-made ${from} stays as it was.`); } });
   }
   watch(it: () => void) { this.watchers.push(it); }
   /** Shows what the settings say now, and tells the panel. */

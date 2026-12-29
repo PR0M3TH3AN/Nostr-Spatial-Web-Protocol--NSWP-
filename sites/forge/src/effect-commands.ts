@@ -65,7 +65,7 @@ export async function apply(from: Studio, steps: readonly EffectStep[], ground: 
   const s = structuredClone(from), names = new Map<Site, string>((s.effects ?? []).map((e, i) => [e, nameOf(from.effects![i])]));
   // Changed in one step, a ready-made effect is meant by its name in the steps after it too.
   const taken = new Map<string, number>();
-  const editor = new EffectEditor({ world: () => s, change: async (go) => go(s), seen() {}, inHand: () => inHand, joined: (from) => { taken.set(from.toLowerCase(), editor.key as number); } });
+  const editor = new EffectEditor({ world: () => s, change: async (go) => go(s), seen() {}, inHand: () => inHand, joined: (from, _, id) => { taken.set(from.toLowerCase(), id); } });
   const find = (words: string | undefined) => {
     const it = findIn(s, own, words), id = typeof it === "object" ? taken.get(it.name.toLowerCase()) : undefined;
     return id !== undefined && s.paint?.effects?.own?.some((e) => e.id === id) ? id : it;

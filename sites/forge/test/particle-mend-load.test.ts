@@ -27,7 +27,7 @@ function world(layers:any[],count=1){
   return {fx,frame};
 }
 it("J. The one-screen thinning budget must include the velocity extension of a trail",()=>{
-  const layer={...empty,shape:"Cone",area:0,life:1000,puff:1000,rate:576,start:40,end:40,wide:600,tall:10,trail:400,speed:8000,varySpeed:0};
+  const layer={...empty,shape:"Cone",area:0,life:1000,puff:1000,rate:576,start:40,end:40,wide:600,tall:10,trail:400,speed:8000,varySpeed:0,varySize:0,wander:0,lift:0,spread:0};
   const {fx,frame}=world(Array(6).fill(layer));
   frame();
   const g=fx.batch.mesh.geometry,attr=(key:string)=>g.getAttribute(key);

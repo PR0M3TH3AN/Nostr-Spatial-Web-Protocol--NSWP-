@@ -63,8 +63,8 @@ it("takes a ready-made effect into the world once, however often it is placed", 
   const b = bench();
   await b.effect({ do: "place", effect: "Snow", x: 0, z: 0 });
   await b.effect({ do: "place", effect: "snow", x: 4, z: 0 });
-  expect(b.state().paint!.effects!.own!.map((e) => e.name)).toEqual(["Snow"]);
-  expect(await b.run("effects", { effect: "Snow" })).toMatchObject({ ok: true, effect: "own-1", placed: 2, layers: [{ name: "Flakes" }, { name: "Fine snow" }], headset: { level: "Fine" } });
+  expect(b.state().paint!.effects!.own!.map((e) => e.name)).toEqual(["Snow 2"]);
+  expect(await b.run("effects", { effect: "Snow 2" })).toMatchObject({ ok: true, effect: "own-1", placed: 2, layers: [{ name: "Flakes" }, { name: "Fine snow" }], headset: { level: "Fine" } });
 });
 
 it("does all the steps or none, and says which one can't be done", async () => {

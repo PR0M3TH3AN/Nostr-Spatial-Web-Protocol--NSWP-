@@ -63,7 +63,7 @@ it("M. Escape cancels a preview drag even if the next open drawing reuses the sa
   expect(tool.editor.name).toBe("Blue");
   expect.soft(tool.editor.current.tint).toBe(0x0000ff);
   await tool.editor.set("life",3750);
-  expect(f.blockout.state.paint!.effects!.own![0]).toMatchObject({name:"Blue",life:3750,tint:0x0000ff,rate:10});
+  expect(f.blockout.state.paint!.effects!.own![0]).toMatchObject({name:"Blue",life:3750,tint:0x0000ff,rate:empty.rate});
 });
 it("N. A collaborator's tint change survives releasing my rate slider",async()=>{
   const {f,tool,root,settle}=setUp();
@@ -118,7 +118,7 @@ it("ignores late releases on another layer and preserves both fields of a compat
   tool.editor.pick(1);slide.press("onchange");await settle();
   expect(past).toHaveLength(0);
   f.blockout.state=ownWorld("Shared",0xff0000);
-  Object.assign(f,{team:{active:true}});
+  Object.assign(f,{team:{active:true,settled:async()=>{}}});
   tool.open(1);await settle();drag(root);
   f.blockout.state=ownWorld("Shared",255);await settle();slide.press("onchange");await settle();
   expect(tool.editor.current.tint).toBe(255);

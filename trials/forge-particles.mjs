@@ -59,9 +59,8 @@ try {
   await part("desk", browser, { viewport: { width: 1504, height: 1003 } }, async ({ page, shot }) => {
     const panel = panelOf(page);
     const { root: start, made: untouched } = await effects(page);
-    // Its group of the left menu is folded in until it is pressed, and stays open then.
     const inMenu = page.locator('aside[aria-label="Forge workspace"]').getByRole("button", { name: "Particles", exact: true });
-    if (!(await inMenu.isVisible())) await page.getByRole("button", { name: /^Scene/ }).first().click();
+    check("desk: Particles stands in the left menu, whatever is folded there", await inMenu.isVisible());
     await shot("desk-0-menu");
     await inMenu.click();
     check("desk: Particles in the left menu opens the panel", await until(() => panel.isVisible()));
@@ -91,7 +90,7 @@ try {
     check("desk: one more for the color", (await until(() => effects(page), (e) => e.made === untouched)).made === untouched);
 
     // An effect from nothing.
-    await panel.getByRole("button", { name: "New, empty effect" }).click();
+    await panel.getByRole("button", { name: "New effect" }).click();
     await until(() => effects(page), (e) => e.kit?.own?.length === 1);
     const name = panel.getByRole("textbox", { name: "Name of the effect" });
     await name.fill("Marsh light");
@@ -128,8 +127,13 @@ try {
     await page.waitForTimeout(2500);
     await shot("desk-5-patch");
 
-    // A placed one: chosen, edited, and what it is made of changed.
-    await page.getByRole("button", { name: /^Select placed effect/ }).first().click();
+    // A placed one: chosen with a press on it, edited, and what it is made of changed.
+    await forge(page, (f) => f.setMode("off", "select"));
+    await page.mouse.click(700, 625);
+    check("desk: a press on a placed effect chooses it", await until(() => forge(page, (f) => f.blockout.tool === "effect" && f.fx.selected === 0)));
+    check("desk: and moves nothing", (await effects(page)).made === two.made);
+    const inspector = page.getByRole("button", { name: /^All effect tools/ }).first();
+    check("desk: its own few settings come first", await until(() => inspector.isVisible()) && !(await page.getByRole("button", { name: "Lamp", exact: true }).isVisible()));
     const edit = page.getByRole("button", { name: /^Edit Marsh light/ }).first();
     check("desk: a chosen one offers to edit its effect", await until(() => edit.isVisible()));
     await shot("desk-6-chosen");
@@ -169,7 +173,7 @@ try {
     await panel.getByRole("button", { name: "Candle", exact: true }).tap();
     await type(panel, "First color as a number", "#40ff70");
     const green = await until(() => effects(page), (e) => e.kit?.own?.[0]?.tint === 0x40ff70);
-    check("phone: a ready-made effect becomes one's own with its first change", green.kit?.own?.[0]?.name === "Candle", green.kit);
+    check("phone: a ready-made effect becomes one's own with its first change", green.kit?.own?.[0]?.name === "Candle 2", green.kit);
     await page.waitForTimeout(1000);
     await shot("phone-2-changed");
     await panel.getByRole("button", { name: "Place in the world" }).tap();

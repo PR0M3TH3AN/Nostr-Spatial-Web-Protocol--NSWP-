@@ -128,8 +128,8 @@ export type Host = {
   seen(): void;
   /** The number of the effect that waits in the maker's hand to be placed. Undo may have taken it out of the world meanwhile. */
   inHand?(): number | undefined;
-  /** A ready-made effect became one of the world's own, under this name. */
-  joined?(from: string, name: string): void;
+  /** A ready-made effect is one of the world's own from here on, under this name and number. It is the same effect to look at. */
+  joined?(from: string, name: string, id: number): void;
 };
 
 export class EffectEditor {
@@ -308,10 +308,12 @@ export class EffectEditor {
     return this.keep(this.edited(id, value));
   }
   private async keep(r: Recipe) {
-    const { sample, layer, key } = this, { world } = this.host, was = world().paint?.effects;
+    const { sample, layer, key, kit: { own, recipes } } = this;
+    // What this change was made from: the one before it, though that isn't in the world yet, or the world.
+    const from = this.pending ?? (typeof key === "number" ? own?.find((e) => e.id === key) : recipes?.[key]);
     this.trying = r;
     try {
-      if (!sample) return await this.save((kit) => this.put(kit, key, besideTheirs(key, was, r, kit)));
+      if (!sample) return await this.save((kit) => this.put(kit, key, besideTheirs(key, from, r, kit)));
       if (this.taking?.of === sample) {
         const id = await this.taking.id;
         return id === undefined ? undefined : await this.save((kit) => this.put(kit, id, r));
@@ -322,8 +324,8 @@ export class EffectEditor {
         // Unless something else was opened meanwhile. A change that came after this one stays in sight.
         if (to !== undefined && this.sample === sample) {
           const { trying } = this;
+          this.host.joined?.(sample.name, this.mine.find((e) => e.id === to)!.name, to);
           this.open(to);
-          this.host.joined?.(sample.name, this.name);
           if (trying !== r) this.trying = trying;
           this.layer = layer;
         }
@@ -454,11 +456,10 @@ export class EffectEditor {
 }
 /**
  * A maker's change of an effect that somebody else may have changed since it was begun: what the maker didn't touch stays as it is
- * in the world now. `was` is the kit the change began from. Where one of them added, removed or moved a layer, the maker's layers hold.
+ * in the world now. `before` is what the change was made from. Where one of them added, removed or moved a layer, the maker's layers hold.
  */
-function besideTheirs(key: Key, was: Effects | undefined, mine: Recipe, now: Effects): Recipe {
-  const stored = (kit?: Effects) => (typeof key === "number" ? kit?.own?.find((e) => e.id === key) : kit?.recipes?.[key]);
-  const theirs = stored(now), before = stored(was);
+function besideTheirs(key: Key, before: Recipe | undefined, mine: Recipe, now: Effects): Recipe {
+  const theirs: Recipe | undefined = typeof key === "number" ? now.own?.find((e) => e.id === key) : now.recipes?.[key];
   if (!theirs || theirs === before) return mine;
   const usual = (): Recipe => styleRecipe(styleOf(undefined, key as Burst), key as Burst);
   const base = before ?? (typeof key === "number" ? undefined : usual());
