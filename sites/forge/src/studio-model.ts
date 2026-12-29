@@ -176,7 +176,7 @@ export function readDraft(raw: string) {
       Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);
   return { model: m as Model, meshes, needs35: version.needs35 };
 }
-type Snapshot = { model: Model; index: number; name: string; source: string; line: number };
+type Snapshot = { restoreEdit?: () => void; model: Model; index: number; name: string; source: string; line: number };
 export class Draft {
   model = lantern();
   index = 0;
@@ -264,16 +264,22 @@ export class Draft {
   get part() {
     return this.model.parts[this.index];
   }
-  private snapshot() {
-    return { model: this.model, index: this.index, name: this.name, source: this.source, line: this.line };
+  // Selection and display are local to the bench. Keep them with a history
+  // entry without putting anything into the model or its saved bytes.
+  captureEdit?: () => () => void;
+  rememberEdit() { this.step(); }
+  private snapshot(): Snapshot {
+    return { restoreEdit: this.captureEdit?.(), model: this.model, index: this.index, name: this.name, source: this.source, line: this.line };
   }
   history(redo = false) {
     const state = (redo ? this.future : this.past).pop();
     if (!state) return;
     (redo ? this.past : this.future).push(this.snapshot());
-    Object.assign(this, state);
+    const { restoreEdit, ...rest } = state;
+    Object.assign(this, rest);
     this.selection.marked = [];
     this.selection.extra = [];
+    restoreEdit?.();
   }
   change(edit: (model: Model, part: Part) => number | void) {
     const next = structuredClone(this.model);

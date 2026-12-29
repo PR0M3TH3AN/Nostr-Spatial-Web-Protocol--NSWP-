@@ -28,7 +28,7 @@ svg{width:17px;height:17px;flex:none}
 .bar i{width:1px;height:20px;background:#484848;margin:0 6px}
 .bar [aria-pressed=true]{background:#eee;color:#181818;font-weight:600}
 .bar button[aria-disabled=true]{color:#8a8a8a;cursor:default;background:none}
-.menu{position:fixed;pointer-events:auto;z-index:3;min-width:236px;padding:6px;background:#202020;border:1px solid #555;border-radius:8px;box-shadow:0 8px 24px #0006}
+.menu{max-height:calc(100vh - 110px);overflow:auto;position:fixed;pointer-events:auto;z-index:3;min-width:236px;padding:6px;background:#202020;border:1px solid #555;border-radius:8px;box-shadow:0 8px 24px #0006}
 .menu button{display:block;width:100%;min-height:32px;padding:4px 10px}
 .menu hr{border:0;border-top:1px solid #414141;margin:6px 4px}
 .shelf{top:var(--below);left:var(--edge);width:var(--shelf);max-height:calc(100dvh - var(--below) - var(--edge));overflow-y:auto;padding:4px 8px 10px;scrollbar-width:thin;scrollbar-color:#666 transparent}
@@ -188,7 +188,11 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
           const row = el("button", t.label);
           row.type = "button";
           row.dataset.id = t.id;
-          row.setAttribute("role", "menuitem");
+          if (t.item?.on != null) {
+            row.setAttribute("role","menuitemcheckbox");
+            row.setAttribute("aria-checked",String(t.item.on));
+            if (t.item.on) row.textContent="✓ "+t.label;
+          } else row.setAttribute("role", "menuitem");
           row.onclick = () => press(t.item!);
           return row;
         })]));
@@ -213,7 +217,7 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
       b.onclick = () => m.off ? c.say(ONLY_BOXES) : run(m.id);
       bar.append(b);
     }
-    bar.append(el("i"), opener(l.menus[1]));
+    bar.append(el("i"), ...l.menus.slice(1).map(opener));
   }
 
   function pick(row: Row, add: boolean) {

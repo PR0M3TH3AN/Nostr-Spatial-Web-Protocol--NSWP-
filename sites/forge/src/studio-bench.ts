@@ -1,3 +1,4 @@
+import { selecting } from "./studio-select.js";
 import { studioChoice, studioNumber } from "./studio-controls.js";
 import { StudioWrist } from "./studio-wrist.js";
 import { repeatEnabled, RepeatTool } from "./studio-repeat.js";
@@ -134,6 +135,7 @@ export class Workbench {
   private offset=new T.Vector2();
   private dimensions="";
   get selectionSize() {
+    if (this.edit.selectionLabel) return this.edit.selectionLabel;
     const h = this.mesh?.hands;
     return h?.committed ? h.name + " · " + h.committed.skin.index.length / 3 + " triangles" : this.dimensions;
   }
@@ -374,6 +376,7 @@ export class Workbench {
   }
   /** The arrows stand on a face, an edge or a point as they do on a part. */
   get canHandle(){
+    if (this.edit.choosing) return false;
     return this.canTransform || !!this.view && !this.mesh && this.edit.editing && !this.edit.dragging && !this.saving && !this.preview && !this.drag;
   }
   handleSubject():import("./transform-handles.js").Subject|undefined{
@@ -447,6 +450,19 @@ export class Workbench {
     if (this.mesh || this.preview || !this.view || this.edit.dragging || this.transform.active) return;
     this.view.parts.group.updateWorldMatrix(true,true);
     const parts = this.view.parts.meshes;
+    if (selecting && this.edit.editing) {
+      const mesh=parts[this.draft.index];
+      if (this.edit.beginBox(id,ray.ray,mesh,extend,id>=0?this.f.editorCamera??undefined:undefined)) return true;
+      const hit=ray.intersectObject(mesh,false).find(h=>this.edit.acceptsTriangle(h.faceIndex??0));
+      if (!hit) return;
+      const toggled=this.edit.select(mesh,hit,extend,ray.ray);
+      // Picking does not change the document. Keep the current part buffers,
+      // fitted view and surface instead of rebuilding the entire stand.
+      this.edit.draw(mesh);
+      this.kit.controls.add();
+      if (!toggled) this.edit.start(id,ray.ray,hit,mesh);
+      return true;
+    }
     const hit = ray.intersectObjects(parts, false)[0];
     if (!hit) return;
     const mesh = hit.object as (typeof parts)[number];
@@ -494,7 +510,7 @@ export class Workbench {
   }
   down(e: PointerEvent, ray: T.Raycaster, pan=e.button===1) {
     if (this.mesh) return this.mesh.down(e, ray.ray, pan);
-    if (!pan&&e.button === 0 && this.pick(ray,e.pointerId,e.ctrlKey||e.metaKey,e.shiftKey,e.detail===2)) return;
+    if (!pan&&e.button === 0 && this.pick(ray,e.pointerId,e.ctrlKey||e.metaKey||(selecting&&this.edit.editing&&e.shiftKey),e.shiftKey,e.detail===2)) return;
     if(this.edit.dragging)return;
     this.drag = { id: e.pointerId, x: e.clientX, y:e.clientY,yaw: this.yaw,pitch:this.pitch,pan,offset:this.offset.clone() };
   }
