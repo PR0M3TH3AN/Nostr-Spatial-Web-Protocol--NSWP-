@@ -62,7 +62,7 @@ it("takes wave timing, flow and ripple slope from water and adds no sampler",()=
   expect(m.uniforms.bedSun).toBe(water.bedLight!.uniforms.bedSun);
   expect(m.fragmentShader).toContain("rings.xy");
   expect(m.fragmentShader).toContain("bedNet(");
-  expect(m.fragmentShader.match(/uniform sampler2D \w+/g)?.map(s=>s.split(" ")[2]).sort()).toEqual(["grain","rippleMap","seaReach","shoreMap"]);
+  expect(m.fragmentShader.match(/uniform sampler2D \w+/g)?.map(s=>s.split(" ")[2]).sort()).toEqual(["grain","rippleMap","rippleRoof","seaReach","shoreMap"]);
   expect(m.fragmentShader).not.toMatch(/uniform float bedTime|uniform sampler\w* bed/);
 });
 
