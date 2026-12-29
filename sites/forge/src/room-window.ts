@@ -11,6 +11,8 @@ export type RoomWindow={
 
 type Panel={i:number;left:number;right:number;bottom:number;top:number;near:number;far:number};
 const close=(x:number,y:number)=>Math.abs(x-y)<.0006;
+// The wall's own edge, or a casing's: it leaves 5 mm of the wall bare.
+const rims=(back:number)=>back>-.0006 && back<.0056;
 
 // Fit one sunward rectangular opening. A side pair reaching the full
 // storey and two infills spanning exactly the gap describe its reveal.
@@ -56,10 +58,10 @@ export function roomWindow(boxes:Float32Array,count:number,r:RoomBounds,axis:Roo
       const y0=(p.near-near)*sy,y1=(p.far-near)*sy;
       const vertical=p.bottom<=bottom+.0006 && p.top>=top-.0006;
       const horizontal=p.left<=left+.0006 && p.right>=right-.0006;
-      if(vertical && close(p.right,left))clear[0]=Math.max(clear[0],left-Math.min(x0,x1));
-      else if(vertical && close(p.left,right))clear[2]=Math.min(clear[2],right-Math.max(x0,x1));
-      else if(horizontal && close(p.top,bottom))clear[1]=Math.max(clear[1],bottom-Math.min(y0,y1));
-      else if(horizontal && close(p.bottom,top))clear[3]=Math.min(clear[3],top-Math.max(y0,y1));
+      if(vertical && rims(left-p.right))clear[0]=Math.max(clear[0],p.right-Math.min(x0,x1));
+      else if(vertical && rims(p.left-right))clear[2]=Math.min(clear[2],p.left-Math.max(x0,x1));
+      else if(horizontal && rims(bottom-p.top))clear[1]=Math.max(clear[1],p.top-Math.min(y0,y1));
+      else if(horizontal && rims(p.bottom-top))clear[3]=Math.min(clear[3],p.bottom-Math.max(y0,y1));
       else if(vertical && p.left>left && p.right<right && bars[0]>bars[2]){
         bars[0]=p.left-Math.max(x0,x1);bars[2]=p.right-Math.min(x0,x1);
       }else if(horizontal && p.bottom>bottom && p.top<top && bars[1]>bars[3]){
