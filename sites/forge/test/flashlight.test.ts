@@ -1,7 +1,7 @@
 import * as T from "three";
 import { expect, it } from "vitest";
 import { createHeldLamps, type HeldLamp } from "nswp-sdk/three";
-import { aimTorch, beforeWall, Flashlight, spotAhead, wallAhead } from "../src/flashlight.js";
+import { aimTorch, beforeWall, Flashlight, spotAhead, torchAir, wallAhead } from "../src/flashlight.js";
 import { torch, torchUniforms } from "../src/flashlight-shader.js";
 
 type Views = { getViewportCount(): number; getViewport(i: number): T.Vector4; getCamera(i: number): T.Camera; getFrustum(i: number): T.Frustum; getFrameExtents(): T.Vector2; updateMatrices(l: T.Light, c?: T.Camera): void };
@@ -159,4 +159,12 @@ it("stands before a wall its front was pushed into, and at its lens everywhere e
   // Held out past a corner: the wall stands between the eye and the lens, and nothing in the thing's own way.
   const corner = { obstructed: (a: T.Vector3, b: T.Vector3) => a.x < 0 && b.x > 0 }, out = lamp(-1.5);
   expect(beforeWall(corner, new T.Group())(out, new T.Vector3(-.2, 1.2, -1.2))).toBe(out.at);
+});
+
+it("shows a beam in fog and under water, and hardly one in clear air", () => {
+  const air = (fog: number, submerged = false) => torchAir({ weather: { fog }, water: { submerged } });
+  expect(air(0)).toBeLessThanOrEqual(.0015);
+  // As thick as the weather goes. More than this and the beam hides what it shines on.
+  expect(air(.117)).toBeGreaterThan(.01); expect(air(.117)).toBeLessThanOrEqual(.024);
+  expect(air(0, true)).toBeGreaterThan(.005); expect(air(0, true)).toBeLessThanOrEqual(.024);
 });

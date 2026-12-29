@@ -3,6 +3,7 @@
 ## Next
 
 - **The rifle on the desk in the guard quarters can be picked up,** once its item is signed and the Forge offers it. Press it, or take it with either hand in a headset: it is yours to aim, fire, reload and carry into other worlds. The desk is empty while you have it, and it lies there again when you put it away. Until then the one you see there is only to look at, as before.
+- **The flashlight throws real shadows.** Turn it on with F, or the front hand's trigger in a headset, and everything in its light throws a hard shadow that slides over the walls as you turn: chairs, bed rails, trees, characters. Fog and rain show the beam. Push the front of the rifle into a wall and it lights the wall. Other people's flashlights light things too, without shadows.
 - **What you hold is lit by the room you stand in.** Steel shines where the lamp is, and a thing in your hand looks as it does lying on the desk. Before, it was nearly black indoors.
 - **Come as close as you like.** Every step of the wheel, and every pinch, brings what is under the pointer nearer by the same share, from the whole map down to 15 cm from a brick, and back the same way. The camera no longer stops wherever it happened to be.
   - Close by, turn the view as low as the ground, and look up from under a bridge. It doesn't go through the ground, a wall or a rock, and from above it stops at the water. Choose something under water and it goes down there.

@@ -66,6 +66,8 @@ async function open(place) {
   try {
     const page = await ctx.newPage(), thrown = [];
     page.on("pageerror", e => thrown.push(String(e.stack ?? e).slice(0, 400)));
+    // The kit goes on after a fault in a picture, and only says so.
+    page.on("console", m => { if (m.type() === "error") thrown.push(m.text().slice(0, 700)); });
     faults.set(page, thrown);
     const name = place.replace(/\W+/g, "-") || "front";
     await page.goto(origin + "/" + place, { waitUntil: "load" });
