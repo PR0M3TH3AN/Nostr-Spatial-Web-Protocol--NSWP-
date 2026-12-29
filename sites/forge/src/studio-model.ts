@@ -5,7 +5,7 @@ import { Selection, type Pose } from "./studio-group.js";
 import { solid, operations, type Solid, type Operation } from "./studio-solid.js";
 import { coatings, type FinishLayer } from "./environment.js";
 import { cage, type Cage, type Op } from "./studio-cage.js";
-import { furniture, readFurniture, playback, maxSide } from "./studio-limits.js";
+import { furniture, readFurniture, playback, maxFaces, maxPoints, maxSide } from "./studio-limits.js";
 export const forms = ["Box", "Cylinder", "Sphere", "Capsule", "Cone", "Plane", "Ring", "Shade"] as const;
 const reach = furniture ? 2000 : 400;
 const original = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
@@ -107,7 +107,7 @@ export function readDraft(raw: string, world = false) {
     Object.keys(m).length !== 3 + Number(m.grip !== undefined) + Number(m.glaze !== undefined)
   )
     bad();
-  const version = { needs35: raw.length > 12000 || m.parts.length > 64 };
+  const version: { needs35: boolean; dense?: boolean } = { needs35: raw.length > 12000 || m.parts.length > 64 };
   if (m.glaze !== undefined) coatings({ finishes: { gray: m.glaze } });
   const seen = new Set<number>();
   for (const p of m.parts) {
@@ -177,6 +177,7 @@ export function readDraft(raw: string, world = false) {
   if (m.grip !== undefined && !seen.has(m.grip)) bad();
   // A rotated board or a moved face can reach beyond the part's nominal
   // dimensions. Leave legacy drafts on exactly their original read path.
+  if (!wide && version.dense) throw Error("Use 1–" + maxFaces + " faces and up to " + maxPoints + " vertices per part.");
   if (!wide && version.needs35) bad();
   if (wide && m.parts.some((p: Part) => Math.max(p.width, p.height, p.depth) > 600 ||
       Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);

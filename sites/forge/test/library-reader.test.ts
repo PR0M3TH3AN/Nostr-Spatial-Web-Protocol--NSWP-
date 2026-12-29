@@ -33,6 +33,15 @@ function assets(n:number): Asset[] {
 }
 const world=(models:Asset[])=>normalize({...newRecipe(81,640),studio:{...studio(),models}});
 
+/** A slab with 130 faces and 132 points, which the reader knows and the editor doesn't. */
+const grid=()=>{
+  const w=10,d=5,points:number[][]=[],faces:number[][]=[],n=(i:number,j:number,k:number)=>k*(w+1)*(d+1)+j*(w+1)+i;
+  for(const y of [-500,500])for(let j=0;j<=d;j++)for(let i=0;i<=w;i++)points.push([i*100-500,y,j*200-500]);
+  for(let j=0;j<d;j++)for(let i=0;i<w;i++)faces.push([n(i,j,1),n(i,j+1,1),n(i+1,j+1,1),n(i+1,j,1)],[n(i,j,0),n(i+1,j,0),n(i+1,j+1,0),n(i,j+1,0)]);
+  for(let i=0;i<w;i++)faces.push([n(i,0,0),n(i,0,1),n(i+1,0,1),n(i+1,0,0)],[n(i,d,0),n(i+1,d,0),n(i+1,d,1),n(i,d,1)]);
+  for(let j=0;j<d;j++)faces.push([n(0,j,0),n(0,j+1,0),n(0,j+1,1),n(0,j,1)],[n(w,j,0),n(w,j,1),n(w,j+1,1),n(w,j+1,0)]);
+  return ["Mesh",points.length,...points.flat(),...faces.flat()] as never;
+};
 it("reads four meters, replays the mesh, keeps the editor and new placements at the previous limits",()=>{
   expect([dimensions.width[1],limit,finishes.length]).toEqual([600,64,5]);
   const model=lantern();
@@ -44,6 +53,10 @@ it("reads four meters, replays the mesh, keeps the editor and new placements at 
   batch.apply([],()=>0);
   expect(()=>decodeDraft(JSON.stringify(model))).toThrow();
   expect(()=>putModel(undefined,model,pose)).toThrow();
+  // A part with more faces than one can edit is refused by their number.
+  const dense=lantern();
+  dense.parts=[{...dense.parts[0],shape:"Box",finish:"Brass",edits:[grid()]}];
+  expect(()=>decodeDraft(JSON.stringify(dense))).toThrow("Use 1–96 faces and up to 128 vertices per part.");
   const old=assets(1);
   expect(()=>replaceModel({...studio(),models:old},old[0].hash,model)).toThrow();
   expect(buildingLayer("Steel")?.reflect).toBe(36);
@@ -62,7 +75,7 @@ it("keeps old bytes, derives 35 for a ninth distinct version, rejects 33 and sti
   expect(assetId(lantern())).toBe("5c435589fd17e4cdc09dcfa2eafd432168133d13826c837983f0969faa61dece");
   expect(world(assets(9)).format).toBe(35);
   expect(()=>putModel(assets(8),lantern(),pose)).toThrow(/eight/);
-  expect(()=>readAssets(assets(33))).toThrow(/32/);
+  expect(()=>readAssets(assets(33))).toThrow("Use up to eight Studio versions per world.");
   const many=assets(32);
   many[31]=many[0];
   expect(()=>readAssets(many)).toThrow(/mismatch/);
