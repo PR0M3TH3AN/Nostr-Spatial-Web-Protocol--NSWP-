@@ -173,7 +173,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden){restoreSky();stopVoice();f.pen.reviews.cancelSend();}});
   window.addEventListener("pagehide",stopVoice);
-  const fields = studioPanel(main, (id,value) => c.run(id,value), update);
+  const fields = studioPanel(main, (id,value) => c.run(id,value), update, (words) => c.say(words));
   function dismiss() {
     fields.stop();
     f.commentsBack = false;

@@ -177,7 +177,7 @@ function choice(row: UiItemView, choices: readonly string[], segments: boolean, 
 
 // The main sheet is redrawn by control notifications. Keep a held field
 // alive, and discard its preview if the sheet closes or the target changes.
-export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
+export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, say: (words: string) => void = () => {}) {
   let cancel: (() => void) | undefined;
   const stop = () => { cancel?.(); };
   window.addEventListener("blur", stop);
@@ -211,7 +211,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
     const box = document.createElement("div"), label = document.createElement("label"),
       input = document.createElement("input"), unit = document.createElement("small");
     const gesture = numberGesture(slider, raw => run(row.id,raw));
-    const {min,max} = gesture;
+    const {min,max,value:before} = gesture;
     const clay = row.id === "fg-studio-mesh-bench-size";
     const title = clay ? "Brush radius (% of longest side)" : row.label + (spec.unit ? " ("+spec.unit.trim()+")" : "");
     const axis = /^Position ([XYZ])$/.exec(row.label)?.[1];
@@ -297,18 +297,28 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
         if (range) range.value = input.value;
       }
     };
+    /** Takes what was typed. Past a limit it takes the limit and says so, for the old number back would look like a refusal. */
+    const typed = (keepFocus = false) => {
+      const n = input.valueAsNumber, none = !input.value || !Number.isFinite(n) || n === before;
+      if (!none) {
+        gesture.move(n);
+        if (n > max) say(max + " is the most");
+        else if (n < min) say(min + " is the least");
+      }
+      finish(none, keepFocus);
+    };
     input.onblur = () => {
-      if (cancel === abort && pointer === undefined) finish(!input.validity.valid || !input.value);
+      if (cancel === abort && pointer === undefined) typed();
     };
     input.onkeydown = e => {
       if (e.key === "Enter") {
         e.preventDefault();
-        if (!input.reportValidity()) return;
-        finish();
+        if (!input.value && !input.reportValidity()) return;
+        typed();
       }
     };
     input.onkeyup = e => {
-      if (e.key === "ArrowUp" || e.key === "ArrowDown") finish(!input.validity.valid, true);
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") typed(true);
     };
     for (const target of [label,input]) {
       target.onpointerdown = e => {

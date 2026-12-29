@@ -7,7 +7,7 @@ import { studioChoice } from "../src/studio-controls.js";
 afterEach(() => { vi.unstubAllGlobals(); });
 
 // Exercise the panel's actual event handlers, with a stand-in for the sheet.
-function sheet() {
+function sheet(say?: (words: string) => void) {
   const inputs: HTMLInputElement[] = [];
   class Field {
     dataset = {};
@@ -42,7 +42,7 @@ function sheet() {
     radius:()=>3,brush(){},reshape,
   });
   const panel = studioPanel(new Field() as unknown as HTMLElement,
-    (id,value)=>rows.get(id.slice("fg-studio-import-".length))!.act(value),()=>{});
+    (id,value)=>rows.get(id.slice("fg-studio-import-".length))!.act(value),()=>{},say);
   const draw = (id:string) => {
     const before = inputs.length;
     panel.draw(rows.get(id)! as UiItemView,()=>true);
@@ -164,4 +164,26 @@ it("gives the keyboard back after a finish chosen with the mouse, and keeps it i
     expect(page.activeElement).toBe(mouse ? undefined : el);
   }
   expect(now).toBe(0);
+});
+
+it("takes the limit for a number beyond it and says so, instead of putting the old number back", () => {
+  const said: string[] = [], { draw, turn } = sheet(w => { said.push(w); });
+  const type = (n: string, leave: boolean) => {
+    const [entry] = draw("orbit");
+    entry.value = n;
+    (entry.validity as { valid: boolean }).valid = !n || +n >= +entry.min && +n <= +entry.max;
+    entry.oninput!(new Event("input") as InputEvent);
+    if (leave) entry.onblur!({} as FocusEvent);
+    else entry.onkeydown!({ key: "Enter", preventDefault() {} } as KeyboardEvent);
+    return entry;
+  };
+  const { max, min } = type("30", true);
+  type("620", false); type("620", true);
+  type("-9", true);
+  expect(turn.mock.calls).toEqual([[+max], [+max], [+min]]);
+  expect(said).toEqual([max + " is the most", max + " is the most", min + " is the least"]);
+  // An empty field keeps what was there, and so does one that somebody only looked into.
+  type("", true); type("30", true);
+  expect(turn).toHaveBeenCalledTimes(3);
+  expect(said).toHaveLength(3);
 });

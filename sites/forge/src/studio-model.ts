@@ -327,9 +327,8 @@ export class Draft {
             y: 220,
             z: 0,
             yaw: 0,
-            width: 60,
-            height: 60,
-            depth: 60,
+            // As deep as its band is wide: a deeper one is stretched into a pipe.
+            ...(shape === "Ring" ? { width: 100, height: 100, depth: 5 } : { width: 60, height: 60, depth: 60 }),
           }
         : { ...p, x: p.x > reach - 40 ? p.x - 40 : p.x + 40 };
       const copy = structuredClone({ ...part, id: m.next++ });

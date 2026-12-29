@@ -136,7 +136,7 @@ export class Workbench {
   saving = false;
   private review?:{model:Draft["model"];name:string;who:string;made:Awaited<ReturnType<typeof import("./studio-export.js").prepareModel>>};
   private previous = true;
-  protected drag?: { id: number; x: number; y:number; yaw: number; pitch: number; pan:boolean; offset:T.Vector2 };
+  protected drag?: { id: number; x: number; y:number; yaw: number; pitch: number; pan:boolean; offset:T.Vector2; away?:boolean };
   private offset=new T.Vector2();
   private dimensions="";
   get selectionSize() {
@@ -449,12 +449,15 @@ export class Workbench {
   movePart(id:number,ray:T.Ray,fine:boolean){
     this.showTransform(this.transform.movePointer(id,ray,fine));
   }
+  /** The last press met no part. */
+  private missed=false;
   pick(ray: T.Raycaster, id: number, extend=false, fine=false, enter=false) {
+    this.missed=false;
     if (this.mesh || this.preview || !this.view || this.edit.dragging || this.transform.active) return;
     this.view.parts.group.updateWorldMatrix(true,true);
     const parts = this.view.parts.meshes;
     const hit = ray.intersectObjects(parts, false)[0];
-    if (!hit) return;
+    if (!hit) { this.missed=true; return; }
     const mesh = hit.object as (typeof parts)[number];
     const was = this.draft.index;
     this.draft.index = parts.indexOf(mesh);
@@ -502,11 +505,13 @@ export class Workbench {
     if (this.mesh) return this.mesh.down(e, ray.ray, pan);
     if (!pan&&e.button === 0 && this.pick(ray,e.pointerId,e.ctrlKey||e.metaKey,e.shiftKey,e.detail===2)) return;
     if(this.edit.dragging)return;
-    this.drag = { id: e.pointerId, x: e.clientX, y:e.clientY,yaw: this.yaw,pitch:this.pitch,pan,offset:this.offset.clone() };
+    this.drag = { id: e.pointerId, x: e.clientX, y:e.clientY,yaw: this.yaw,pitch:this.pitch,pan,offset:this.offset.clone(),
+      away:!pan&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&this.missed };
   }
   move(e: PointerEvent) {
     if (this.mesh) return this.mesh.move(e);
     if (this.drag?.id === e.pointerId) {
+      if(Math.hypot(e.clientX-this.drag.x,e.clientY-this.drag.y)>4)this.drag.away=false;
       if(this.drag.pan){
         const unit=1/(Math.max(1,Math.min(window.innerWidth,window.innerHeight))*1.9);
         this.offset.set(this.drag.offset.x+(e.clientX-this.drag.x)*unit,this.drag.offset.y-(e.clientY-this.drag.y)*unit);
@@ -522,9 +527,20 @@ export class Workbench {
     if(this.transform.mouse===id)this.finishTransform(cancel);
     this.edit.end(id,cancel);
     if (this.drag?.id === id) {
+      const away=this.drag.away&&!cancel;
       this.drag = undefined;
+      if(away)this.letGo();
       this.kit.controls.add();
     }
+  }
+  /** A press on empty space: no part is picked any more, and what the panel shows is the whole model. */
+  private letGo() {
+    const s=this.draft.selection;
+    if(this.edit.editing||this.stamp||this.repeat?.active||!s.depth)return;
+    s.depth=0;
+    s.extra=[];
+    this.lastPick=undefined;
+    this.update();
   }
   private turned = 0;
   /** From the buttons in the corner and a touchpad: as a drag of the mouse does it. */

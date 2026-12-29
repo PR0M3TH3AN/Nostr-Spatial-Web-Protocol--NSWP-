@@ -1,8 +1,11 @@
+/** In the Studio a row of the list and the title of a section are pressed as well. */
+export const pressable = "button,summary,[role=treeitem]";
+
 /**
  * A button held down stays the same button until it is let go: a panel drawn anew meanwhile would take the press with it,
- * and it would reach nobody. `held()` says so; `redraw` is asked for once the press is over.
+ * and it would reach nobody. `held()` says so; `redraw` is asked for once the press is over. `what`: what can be pressed there.
  */
-export function heldPress(panel: EventTarget, page: EventTarget, redraw: () => void) {
+export function heldPress(panel: EventTarget, page: EventTarget, redraw: () => void, what = "button") {
   let held = false, after: ReturnType<typeof setTimeout> | undefined;
   const free = () => {
     clearTimeout(after);
@@ -12,7 +15,7 @@ export function heldPress(panel: EventTarget, page: EventTarget, redraw: () => v
   const letGo = () => { if (held) { clearTimeout(after); after = setTimeout(free, 100); } };
   panel.addEventListener("pointerdown", (e) => {
     clearTimeout(after);
-    held = !!(e.composedPath()[0] as Element).closest?.("button");
+    held = !!(e.composedPath()[0] as Element).closest?.(what);
   });
   panel.addEventListener("click", free);
   page.addEventListener("pointerup", letGo, true);

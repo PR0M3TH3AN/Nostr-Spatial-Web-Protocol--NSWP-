@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { heldPress } from "../src/held-press.js";
+import { heldPress, pressable } from "../src/held-press.js";
 
 const from = (type: string, target: object) => {
   const e = new Event(type);
@@ -53,5 +53,18 @@ test("let go elsewhere, and a second press right after the first", async () => {
 
 test("what isn't a button holds nothing", () => {
   panel.dispatchEvent(from("pointerdown", field));
+  expect(held()).toBe(false);
+});
+
+test("in the Studio a row of the list is held, too, until its click", async () => {
+  const row = { closest: (what: string) => (what.includes("[role=treeitem]") ? row : null) };
+  held = heldPress(panel, page, redraw, pressable);
+  panel.dispatchEvent(from("pointerdown", row));
+  // The number field that had the keyboard takes its value now, and the list would be drawn anew.
+  page.dispatchEvent(from("blur", field));
+  await vi.advanceTimersByTimeAsync(500);
+  expect(held()).toBe(true);
+  page.dispatchEvent(from("pointerup", row));
+  panel.dispatchEvent(from("click", row));
   expect(held()).toBe(false);
 });
