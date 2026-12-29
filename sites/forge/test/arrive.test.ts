@@ -148,3 +148,81 @@ it("other ground doesn't land this way", async () => {
   expect(landsAs(f.recipe(), { ...got.recipe, edits: [{ id: 1, op: "dig", radiusMm: 1500, pointsMm: [[0, 0, 0]] }] })).toBeUndefined();
   expect(landsAs(f.recipe(), f.recipe())).toBeUndefined();
 });
+
+const more = (x: number) => (s: Studio) => ({ ...s, lights: [...s.lights, lamp(x)] }), sorted = (r: Recipe) => lights(r).sort((a, b) => a - b);
+it("a second arrival between Undo and Redo: the person's own Redo still brings back what is theirs", async () => {
+  const { f, own, elsewhere, takes, same } = await pair();
+  await f.change(more(9000)(f.blockout.state));
+  elsewhere(more(3000)); expect(await takes()).toBeUndefined();
+  await f.undo();
+  elsewhere(more(4000)); expect(await takes()).toBeUndefined();
+  expect(sorted(f.recipe())).toEqual([1000, 2000, 3000, 4000]);
+  await f.redo();
+  expect(sorted(f.recipe())).toEqual([1000, 2000, 3000, 4000, 9000]);
+  expect(own).toEqual([true, false, true, false, true]);
+  await same();
+});
+it("again and again, with an arrival after each Undo and each Redo", async () => {
+  const { f, elsewhere, takes, same } = await pair();
+  await f.change(more(9000)(f.blockout.state));
+  const others = [1000, 2000];
+  for (let i = 0; i < 4; i++) {
+    others.push(3000 + i * 1000);
+    elsewhere(more(3000 + i * 1000)); expect(await takes()).toBeUndefined();
+    await (i % 2 ? f.redo() : f.undo());
+    expect(sorted(f.recipe())).toEqual(i % 2 ? [...others, 9000] : others);
+  }
+  await same();
+});
+it("a whole world that was undone doesn't come back with a Redo, and the step before it stays the person's own", async () => {
+  const { f, elsewhere, takes, same } = await pair();
+  await f.change(more(9000)(f.blockout.state));
+  expect(await f.exchange(normalize({ ...f.recipe(), studio: more(7000)(f.blockout.state) }))).toBe(true);
+  await f.change(more(8000)(f.blockout.state));
+  await f.undo(); await f.undo();
+  expect(sorted(f.recipe())).toEqual([1000, 2000, 9000]);
+  elsewhere(more(3000)); expect(await takes()).toBeUndefined();
+  await f.redo();
+  expect(sorted(f.recipe())).toEqual([1000, 2000, 3000, 9000]);
+  await f.undo();
+  expect(sorted(f.recipe())).toEqual([1000, 2000, 3000]);
+  await f.redo();
+  expect(sorted(f.recipe())).toEqual([1000, 2000, 3000, 9000]);
+  await same();
+});
+it("one Redo brings back one change", async () => {
+  const { f, elsewhere, takes, same } = await pair();
+  for (const x of [7000, 8000, 9000]) await f.change(more(x)(f.blockout.state));
+  await f.undo(); await f.undo();
+  elsewhere(more(3000)); expect(await takes()).toBeUndefined();
+  expect(sorted(f.recipe())).toEqual([1000, 2000, 3000, 7000]);
+  await f.redo();
+  expect(sorted(f.recipe())).toEqual([1000, 2000, 3000, 7000, 8000]);
+  await f.redo();
+  expect(sorted(f.recipe())).toEqual([1000, 2000, 3000, 7000, 8000, 9000]);
+  await same();
+});
+
+const floor = (y: number) => ({ type: "floor", finish: "gray", x: 17000, z: 17000, w: 6000, d: 6000, h: 200, y, thickness: 200 }) as unknown as Studio["blocks"][number];
+it.each([["walking", false], ["trying the world", true]])("a step that comes under a low bridge waits until they are clear of it, %s", async (_, plays) => {
+  const { f, elsewhere, takes, same } = await pair(), y = Math.round(f.standing!.y * 1000), stood = f.groundOffset;
+  await f.change({ ...f.blockout.state, blocks: [floor(y + 1800)] });
+  f.exploring = plays;
+  elsewhere((s) => ({ ...s, blocks: [floor(y + 100)] }));
+  expect(await takes()).toMatch(/stands too near/);
+  expect([f.groundOffset, f.recipe().studio!.blocks.length]).toEqual([stood, 1]);
+  const aside = new THREE.Vector3(-20, 1.6, -20);
+  f.follow(aside, 0.02);
+  expect(await takes()).toBeUndefined();
+  expect(f.recipe().studio!.blocks).toHaveLength(2);
+  await same();
+}, 20_000);
+it("the same step under a bridge that leaves them room lands, and they stand on it", async () => {
+  const { f, elsewhere, takes } = await pair(), y = Math.round(f.standing!.y * 1000);
+  await f.change({ ...f.blockout.state, blocks: [floor(y + 2600)] });
+  elsewhere((s) => ({ ...s, blocks: [floor(y + 100)] }));
+  expect(await takes()).toBeUndefined();
+  for (let i = 0; i < 80; i++) f.follow(new THREE.Vector3(20, 1.6, 20), 0.02);
+  expect(f.groundOffset).toBeCloseTo((y + 300) / 1000, 2);
+  expect(f.blockout.bodyClear(20, f.groundOffset, 20, 1.6)).toBe(true);
+});
