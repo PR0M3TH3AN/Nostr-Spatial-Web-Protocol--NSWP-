@@ -4150,6 +4150,12 @@ return {
 | Start and stop | at once | about a tenth of a second |
 | Use, moving the intense way | F or a click | E, F or a click; a click held on nothing looks closer |
 
+- E gives every meaning F gives (`use`, `interact`, `take`, `throw`), so a
+  world that means one of them hears both keys.
+- A thing in hand with a flashlight has F, and its laser has T, in a brisk
+  world and in any other. E does all that F did then, also where E does nothing
+  otherwise. Its keys rest while `editingCanvas` is true, and when your own
+  listener took the press (`preventDefault`).
 - It is never on in a headset or on a phone, whatever is asked. There, and in
   every world that doesn't ask, moving is as the tables above say.
 - Under something low they stay crouched until there is room to stand up, also

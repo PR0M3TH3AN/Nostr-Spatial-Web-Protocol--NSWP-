@@ -7,7 +7,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The headset's menu has its words from its first frame** (`packages/sdk/src/console.ts`). Opened as a visitor goes into VR, as the Forge's is, it stood before them as a blank white card for up to 0.3 seconds.
 - **A livelier way of moving at a desk, for a world that asks for it** (`packages/sdk/src/brisk.ts`, docs/controls-kit.md "A brisk world"). `feel: () => "brisk"`
   walks and sprints quicker, jumps higher, crouches lower, climbs onto things by crouching in the air, walks slowly with Alt and looks closer with the right
-  mouse button or Z. Every number is in one table, `BRISK`. A world with floors of its own gives them with `ground`, and one with deep water says `swims` while it moves
+  mouse button or Z. E uses things as F does, and gives the same meanings. Every number is in one table, `BRISK`. A world with floors of its own gives them with `ground`, and one with deep water says `swims` while it moves
   them up and down in it. Nothing to do for a world: one that doesn't
   ask, a phone and a headset move as before.
 - **Nobody outruns a run, said more exactly** (NSWP-06). The kit's own pace stays 4.2 m a second at most. A world may set a faster one of its own for a flat
@@ -30,7 +30,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   Our own design, held in two hands: thirty rounds, one shot for each press, a small bright tracer, and a reload of 2.2 seconds you can see. The magazine shows
   what is left. Its rate, spread and rounds stand in one place (`SHOOTS`). No world offers it until its note is signed and `items_offered` names it.
 - **A held thing may have a lamp and a laser.** They are parts of its model named `flashlight` and `laser` (NSWP-17, "A lamp and a laser"). At a desk F and T
-  turn them, and E uses things while a thing with a lamp is in hand; on a phone one button goes round them; in a headset the trigger of the hand on the
+  turn them, and E does all that F does otherwise while a thing with a lamp is in hand; on a phone one button goes round them; in a headset the trigger of the hand on the
   front grip does. The lamp is offered only in a world that makes its light and says so (`lightsLamps: true`); elsewhere F stays as it was. The others in the room see what is on. `kit.lamps` says where each is and which way it points, for a world that makes the light. The kit
   draws the laser (`packages/sdk/src/laser.ts`): a red dot where the thing's bullet would strike, to 300 m (somebody else's to 60 m), and a beam that shows in fog.
   It is looked for a piece of its way a picture, so on a far thing the dot follows a quick turn a few pictures late. For rain or dust, say how
