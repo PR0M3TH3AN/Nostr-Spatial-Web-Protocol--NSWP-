@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a wall asks its tables of numbers once a corner, not once a pixel** (`sites/forge/src/pixel-work.ts`, `coating-shader.ts`, `place-light.ts`). What a wall's finish is made of and which
+  lamp lights its room are the same all over a piece of wall. They are read at its corners now and handed on, and a drawn tile's four points come in one read. A pixel of a wall reads these tables one
+  or two times where it was seven to seventeen. Phones that can't hand on that many numbers read them as before. `trials/forge-pixel-work.mjs` holds the picture with and without each saving against each other.
+
 ## 0.186.0
 
 - **The kit's plugin, cut for kit 0.186.0** (`plugins/bitportal-kit/`, version 0.186.0): changed since kit 0.185.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

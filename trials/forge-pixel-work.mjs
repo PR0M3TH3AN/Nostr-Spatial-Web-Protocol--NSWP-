@@ -49,11 +49,12 @@ try {
       r.render = function (scene, camera) {
         if (scene !== f.kit.scene || camera !== f.kit.drawnWith.camera) return draw.call(this, scene, camera);
         r.render = draw; clearTimeout(late);
-        const names = Object.keys(kinds), q = [], pics = {}, go = (n) => { use(kinds[n]); draw.call(r, scene, camera); };
+        let still = false; const names = Object.keys(kinds), q = [], pics = {}, go = (n) => { use(kinds[n]); draw.call(r, scene, camera); };
         try {
           for (const n of names) go(n);
           for (let i = 0; i < rounds; i++) for (const n of i % 2 ? [...names].reverse() : names) { use(kinds[n]); const one = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, one); draw.call(r, scene, camera); gl.endQuery(ext.TIME_ELAPSED_EXT); q.push([n, one]); if (i % 4 === 3) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
           for (const n of names) { go(n); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, d = new Uint8ClampedArray(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); pics[n] = d; }
+          { go(names[0]); const a = pics[names[0]], d = new Uint8ClampedArray(a.length); gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, d); let i = 0; while (i < a.length && a[i] === d[i]) i++; still = i === a.length; }
           use(keys); draw.call(r, scene, camera);
         } catch (e) { return fail(e); }
         const poll = () => { if (!gl.getQueryParameter(q.at(-1)[1], gl.QUERY_RESULT_AVAILABLE)) return setTimeout(poll, 30);
@@ -61,7 +62,7 @@ try {
           for (const n of names) { const l = q.filter(([m]) => m === n).map(([, one]) => gl.getQueryParameter(one, gl.QUERY_RESULT) / 1e6).sort((x, y) => x - y), b = pics[n]; let differ = 0, over = 0, most = 0;
             for (let i = 0; i < a.length; i += 4) { const m = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); if (m) differ++; if (m > 2) over++; if (m > most) most = m; }
             rep[n] = { ms: l[l.length >> 1], differ, over, most }; }
-          window.__kept = keep ? { w, pics } : undefined; done(rep); };
+          window.__kept = keep ? { w, pics } : undefined; done({ rep, still }); };
         setTimeout(poll, 100);
       }; });
     window.__png = async (n) => { const { w, pics } = window.__kept, d = pics[n], h = d.length / 4 / w, up = new Uint8ClampedArray(d.length); for (let y = 0; y < h; y++) up.set(d.subarray(4 * w * (h - 1 - y), 4 * w * (h - y)), 4 * w * y);
@@ -72,7 +73,10 @@ try {
   const names = Object.keys(kinds), sums = {};
   for (const [place, at] of Object.entries(places)) {
     if (at) { await page.evaluate(([x, y, z, yaw, pitch = 0]) => { const kit = window.__nswpTest, d = window.__xr, b = pitch * Math.PI / 360; d.position.y = y; d.quaternion.set(Math.sin(b), 0, 0, Math.cos(b)); kit.teleport(x, z); kit.face(yaw, 0); }, at); await page.waitForTimeout(1500); }
-    const rep = await page.evaluate(([k, r, keep]) => window.__work(k, r, keep), [kinds, ROUNDS, !!out]);
+    // Every draw moves the light in a room on a little until it has settled. Then two pictures differ without any saving, and it is tried again.
+    let rep, still = false;
+    for (let tries = 0; !still && tries < 4; tries++) { if (tries) await page.waitForTimeout(4000); ({ rep, still } = await page.evaluate(([k, r, keep]) => window.__work(k, r, keep), [kinds, ROUNDS, !!out])); }
+    if (!still) { bad++; console.log(place + ": the picture never came to rest, so nothing can be said of it"); }
     console.log(place.padEnd(15) + names.map((n) => { const q = rep[n]; (sums[n] ??= []).push(q.ms); if (q.most > allowed) bad++; return `${n} ${q.ms.toFixed(1)}${n === "none" ? "" : ` (${(q.ms - rep.none.ms).toFixed(1)}; ${q.differ ? `${q.differ} differ, ${q.over} by over 2, most ${q.most}` : "equal"})`}`; }).join(" · "));
     if (out) for (const n of ["none", "all"]) writeFileSync(`${resolve(out)}/${stop}-${place.replace(/\W+/g, "-")}-${n}.png`, Buffer.from(await page.evaluate((n) => window.__png(n), n), "base64"));
   }
