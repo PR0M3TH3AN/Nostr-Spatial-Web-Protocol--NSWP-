@@ -8,14 +8,8 @@ import * as THREE from "three";
 import { createDoorHall, HALL_DOORS_MOST, HALL_WALL_X, HALL_WALLS_PAST_END, setLabelText,
   type DoorHall, type HallDevice, type HallDoor } from "nswp-sdk/three";
 import { createGlowWalls, wireFrameGeometry } from "nswp-sdk/home";
+import { kitDoor, type DevDoor, type DevHall } from "./dev-list.js";
 import { BACK, DEEP, endOf, LOWER, FIRST, fromHall, hallAt, inHall, onEntrance, onHallFloor, RADIUS, shares, SIDE, signLevel, SPACING, turnOf } from "./dev-plan.js";
-
-export interface DevDoor {
-  id: string; hall: string; name: string; line: string;
-  to: { path?: string; url?: string; naddr?: string; entryPoint?: string };
-  picture?: string; soft?: string;
-}
-export interface DevHall { id: string; name: string; color: string }
 
 /** What a sign says: the name, and its line over at most two rows. Never an address. */
 export function signWords(name: string, line: string, most = 42): string {
@@ -36,19 +30,13 @@ export interface DevHalls extends DoorHall {
 export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly DevDoor[]; device(): HallDevice; motion(): boolean; text: string }): DevHalls {
   const group = new THREE.Group();
   group.name = "dev-halls";
-  const here = new URL("/dev/", location.origin).href, pictureAt = (sha: string) => new URL("/previews/" + sha + ".webp", location.origin).href;
+  const here = new URL("/dev/", location.origin).href;
   /** What the page is told of a door. Its own address is what its way in uses, never drawn. */
   const told = new Map<DevDoor, HallDoor>(), devOf = new Map<HallDoor, DevDoor>(), byWay = new Map<unknown, HallDoor>();
   /** What the kit's hall is given: the same, under an address of this page, so no doorway takes another shape or says where it is. */
   const fed = new Map<DevDoor, HallDoor>();
   for (const d of o.doors) {
-    const { path, ...away } = d.to, shows = {
-      label: d.name, why: d.line, pictureNow: true,
-      ...(d.picture ? { picture: { url: pictureAt(d.picture), sha256: d.picture } } : {}),
-      ...(d.soft ? { soft: { url: pictureAt(d.soft), sha256: d.soft } } : {}),
-    };
-    const page: HallDoor = { ...shows, destination: path ? { url: new URL(path, location.origin).href } : away };
-    const inside: HallDoor = { ...shows, destination: { url: here } };
+    const page = kitDoor(d), inside: HallDoor = { ...page, destination: { url: here } };
     told.set(d, page);
     devOf.set(page, d);
     fed.set(d, inside);

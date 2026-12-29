@@ -80,14 +80,15 @@ export async function open(start: Recipe, guest = false, offer = false, search =
   };
   // BitLogin's own row is the kit's: it is there, and asks them.
   const controls = nothing({ run: (id: string) => id === "signer", add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
-  myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f, undefined, offer);
+  const kit: any = { controls, editMenu() {}, closeEditor() {} };
+  myWorlds(kit, f, undefined, offer);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
   const page = {
     /** Every line and button the panel shows now. */
     all: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.()).map((a) => label(a.id)).filter(Boolean),
     /** The guest signs in with BitLogin while the page stays open. */
     signIn() { signer.guest = false; for (const f of heardOf) f(); },
-    said, warned, f, label, online: () => heard.online!(), /** The page is hidden, or closed. */ leaves: () => heard.pagehide!(), root: () => state.root,
+    said, warned, f, kit, label, online: () => heard.online!(), /** The page is hidden, or closed. */ leaves: () => heard.pagehide!(), root: () => state.root,
     /** The bright one of the panel's buttons, or several. */
     bright: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.() && (typeof a.tone === "function" ? a.tone() : a.tone) === "primary").map((a) => label(a.id)),
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),

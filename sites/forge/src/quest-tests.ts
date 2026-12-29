@@ -12,7 +12,7 @@ import { asksNotToBeTracked, goesWhere, shareSwitch, sharing } from "./share-tes
 import { sessionOf } from "./test-readout.js";
 import { testMaps, type TestMap } from "./test-maps.js";
 
-// What a press on a test under My Worlds → Performance tests leads to. The page of its map opens, and the test begins by
+// What a press on a test (a door of the dev world, or `?tests=all`) leads to. The page of its map opens, and the test begins by
 // itself once they are in VR and the map is still. Nothing hangs in the world: what there is to read stands in the menu.
 /** The map each walk stands on. */
 const on = { speed: "bellwater640", order: "bellwater640", size: "bellwater640", nature: "palmbay640-2", costs: "bellwater640", shadows: "bellwater640" } as const satisfies Record<Walk, TestMap>;
@@ -196,6 +196,8 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
   const long = (test?: Walk) => test === "size" || test === "costs" || test === "shadows";
   /** As it is said: the smaller-picture test is three pages long, and says which this is. */
   const called = (test: Walk) => names[test] + (long(test) && part > 1 ? ", part " + part + " of " + pages + "," : "");
+  /** Agents can stay open, hidden, for up to half an hour after its menu closes, and a message arriving there could cost a frame. */
+  const fresh = (test: Walk) => long(test) && part === 1 ? "If BitBrowser has been open for a while, close it completely and open it again first. " : "";
   /** What to do, before it starts. */
   const ask = (test: Walk) => test === "shadows" ? (part === 1 ? "Two parts, about five minutes in all. The sun's shadows go on and off by themselves. Bellwater is overcast, so you hardly see them there; in the second part you will. The picture may stand still for a moment. Don't open Agents until both are done. Look straight ahead and hold your head still in each view. "
     : "Look straight ahead and hold your head still again. ") : test === "costs" ? (part === 1 ? "Four parts, about eight minutes in all. Parts of the picture go missing or look wrong on purpose. Don't open Agents until all are done. Look straight ahead and hold your head still in each view. "
@@ -207,7 +209,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     waiting = next;
     since = performance.now();
     f.testWaits = "Press VR. The " + called(next) + " starts by itself when you're in.";
-    if (!f.inXR) c.say(f.testWaits);
+    if (!f.inXR) c.say(fresh(next) + f.testWaits);
   }
   /** What is still in the way of a test, in words, or nothing. */
   const inTheWay = () => !f.ready ? "the map to load" : f.transitioning || kit.crossingActive?.() ? "you to arrive" : "";
@@ -217,7 +219,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     waiting = f.testWaits = undefined;
     drawFull();
     c.add();
-    c.say("The test didn't start: " + why + " " + (size ? "Start it again under My Worlds." : "In VR, open the Forge menu and press Run the speed test."));
+    c.say("The test didn't start: " + why + " " + (size ? "Start it again from My Worlds → Dev world." : "In VR, open the Forge menu and press Run the speed test."));
   }
   /** Begins the test once all is still. Never a silent wait: it says what it waits for, and gives up in the end. */
   function begin(test: Walk, now: number) {
@@ -235,7 +237,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
       if (!still) {
         still = now;
         waits("The " + called(test) + " starts now.");
-        c.say(ask(test) + "The " + called(test) + " starts now. Opening the menu stops it.");
+        c.say(fresh(test) + ask(test) + "The " + called(test) + " starts now. Opening the menu stops it.");
       }
       if (now - still < (long(test) ? longBreathMs : breathMs)) return;
       if (test === "shadows" ? f.startTest?.(false, undefined, undefined, shadows) : test === "costs" ? f.startTest?.(false, undefined, costs) : test === "size" ? f.startTest?.(false, before) : f.startTest?.(test === "order")) return void (waiting = f.testWaits = undefined);

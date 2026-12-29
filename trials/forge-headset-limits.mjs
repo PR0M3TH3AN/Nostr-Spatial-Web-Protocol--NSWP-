@@ -74,7 +74,7 @@ async function tour() {
     const page = await ctx.newPage();
     await page.goto(origin + "/?tour=worlds", { waitUntil: "load" });
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 90000 });
-    const ids = await page.evaluate(() => { const t = window.__nswpTest; t.controls.run("fg-tour"); return t.controls.view().sections.flatMap(s => s.items).flatMap(i => /^fg-visit-(.+)$/.exec(i.id)?.[1] ?? []); });
+    const ids = await page.evaluate(() => { const t = window.__nswpTest; return t.controls.view().sections.flatMap(s => s.items).flatMap(i => /^dev-door-(.+)$/.exec(i.id)?.[1] ?? []); });
     if (ids.length < 20) throw Error("The tour's list has only " + ids.length + " stops.");
     return ids;
   } finally { await ctx.close(); }

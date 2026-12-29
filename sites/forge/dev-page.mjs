@@ -1,17 +1,19 @@
-// The dev world's page (/dev/), built beside the Forge: its doors read from the tour's own catalogue, its pictures checked
-// and copied, and a bundle of its own with none of the Forge in it. A page of ours that nobody announces: `noindex`.
+// The dev world (/dev/), built beside the Forge: its doors read from the tour's own catalogue, for its page and for the
+// menu page of the same name in My Worlds; its pictures checked and copied; and a bundle of its own with none of the Forge
+// in it. A page of ours that nobody announces: `noindex`.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
 import { devDoors } from "./dev-doors.mjs";
 
-/** `world`: the Forge's own door (door/world.json), for its picture. `tour`: whether this build has the joined stops. */
-export async function devPage({ dir, root, out, common, sites, world, tour }) {
-  const json = (file) => JSON.parse(readFileSync(file, "utf8"));
+const json = (file) => JSON.parse(readFileSync(file, "utf8"));
+
+/** For a build with the joined stops. `world`: the Forge's own door (door/world.json), for its picture. */
+export async function devList({ dir, root, out, common, sites, world }) {
   // The catalogue is the Forge's own code: run here once, for each stop's name, group and line.
   const file = join(out, "dev-stops.mjs");
-  await build({ ...common, minify: false, define: { ...common.define, __questTour: JSON.stringify(tour) }, platform: "node", loader: { ".bin": "binary" }, external: ["@nswp/core"], legalComments: "none", outfile: file,
+  await build({ ...common, minify: false, define: { ...common.define, __questTour: "true" }, platform: "node", loader: { ".bin": "binary" }, external: ["@nswp/core"], legalComments: "none", outfile: file,
     stdin: { resolveDir: dir, loader: "ts", contents: 'export { tour } from "./src/quest-tour.ts";' } });
   const { tour: catalogue } = await import(file);
   rmSync(file);
@@ -19,7 +21,9 @@ export async function devPage({ dir, root, out, common, sites, world, tour }) {
   const of = (type) => world.previews.find((p) => p.type === type);
   const own = json(join(dir, "dev-pictures.json"));
   const pictures = { ...json(join(root, "sites/previews/index.json")), forge: { ...of("pano"), soft: of("pano-soft") }, ...own };
-  const list = devDoors({ list: json(join(dir, "dev-doors.json")), sites, stops, pictures });
+  return devDoors({ list: json(join(dir, "dev-doors.json")), sites, stops, pictures });
+}
+export async function devPage({ dir, root, out, common, list }) {
   mkdirSync(join(out, "previews"), { recursive: true });
   for (const door of list.doors) for (const hash of [door.picture, door.soft].filter(Boolean)) {
     const from = [join(dir, "dev-previews"), join(root, "sites/previews"), join(dir, "door/previews")]
@@ -51,7 +55,6 @@ export async function devPage({ dir, root, out, common, sites, world, tour }) {
 </html>
 `);
   console.log("The dev world: " + list.doors.length + " doors in " + list.halls.length + " halls, " + list.doors.filter((d) => d.picture).length + " with a picture");
-  return list;
 }
 /** After the rule for everything: said again whole, with one line more for search engines. */
 export const devHeaders = (rule) => ({ source: "/dev/(.*)", headers: [...rule.headers, { key: "X-Robots-Tag", value: "noindex, nofollow" }] });

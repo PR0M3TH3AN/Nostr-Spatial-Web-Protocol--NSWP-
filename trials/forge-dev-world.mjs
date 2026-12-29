@@ -1,5 +1,8 @@
 // The dev world (/dev/) in the Forge's own build, walked. After a build:
-//   node --import tsx trials/forge-dev-world.mjs [desk|phone|headset]
+//   node --import tsx trials/forge-dev-world.mjs [desk|phone|headset] [halls|ways|away|menu|level]
+// Five parts, each well under 200 seconds; without a name all five run. `halls`: the entrance, each hall and the list.
+// `ways`: through a door to a place of the Forge's, a test and the empty room, and back beside it. `away`: to worlds
+// elsewhere. `menu`: the "Dev world" page of My Worlds, and back to the drawing. `level`: the same with a streamed level.
 // No server, and nothing leaves the browser: the Forge's address is answered from its build, with its own headers, and
 // every other door's by a page that only says where it was asked to go. DIST selects the build, SHOTS where pictures go.
 import assert from "node:assert/strict";
@@ -10,6 +13,9 @@ import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 import { ENTRY, FIRST, fromHall, SPACING, turnOf } from "../sites/forge/src/dev-plan.ts";
 
 const form = process.argv[2] ?? "desk", headset = form === "headset", phone = form === "phone";
+const parts = ["halls", "ways", "away", "menu", "level"], part = process.argv[3];
+assert.ok(!part || parts.includes(part), "no part called " + part);
+const does = (name) => !part || part === name;
 const origin = "https://forge.bitblocks.network", dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), headers = siteRules(dist);
 const shots = process.env.SHOTS ?? join(ROOT, "trials/.shots/dev-world");
 mkdirSync(shots, { recursive: true });
@@ -80,6 +86,7 @@ try {
     assert.ok(got.gates <= MOST, name + " stands " + got.gates + " doors");
     if (form !== "desk") assert.ok(got.pictures <= 4, name + " shows " + got.pictures + " pictures");
   };
+  if (does("halls")) {
   await count("entrance");
   await shot("entrance");
 
@@ -126,6 +133,7 @@ try {
   await page.waitForTimeout(1500);
   await shot("list");
   if (!phone && !headset) await page.keyboard.press("Escape");
+  }
 
   /** Up to a door from the middle of its hall and through it, as one walks: a door further in is walked to in the same hall. */
   const through = async (id) => {
@@ -156,15 +164,17 @@ try {
     await run("vr");
     await wait(() => window.__nswpTest.state.xr === "presenting");
   };
+  if (does("ways")) {
   // One of each kind. A place of the Forge's, and back by its own row.
   await through("orchard");
   await forge("/?tour=orchard");
   await run("back-to-dev");
   await backAt("orchard");
   await shot("return");
-  // A speed page, whose address has a query of its own.
+  // A test's door: its map opens with the test ready to begin.
   await through("speed-palmbay");
   await forge("/?example=palmbay640");
+  await wait(() => window.__nswpTest.controls.view().sections.some((s) => s.items.some((i) => /trees, land and sea test|^Stop /.test(i.label))));
   if (headset) assert.equal(await ev(() => window.__nswpTest.state.xr), "presenting");
   await run("back-to-dev");
   await backAt("speed-palmbay");
@@ -174,8 +184,11 @@ try {
   assert.equal(await page.locator('a[href="/dev/"]').count(), 1);
   await anew();
   await backAt("empty-room");
-  // A world of ours with its listing, one with only an address, and the main place: all by the visitor's Airlock.
-  for (const id of ["grove", "combatrig", "cyberspace", "preview-site"]) {
+  }
+  if (does("away")) {
+  // A world of ours with its listing, ones with only an address, another maker's page and the main place: all by the
+  // visitor's Airlock.
+  for (const id of ["grove", "combatrig", "cyberspace", "roller-coaster", "preview-site"]) {
     const to = doors.find((d) => d.id === id).to;
     await through(id);
     await page.waitForURL((u) => u.origin !== origin);
@@ -191,16 +204,15 @@ try {
   await run("dev-door-pump-together");
   await page.waitForURL((u) => u.search === "?example=pump-dusk");
   await wait(() => window.__nswpTest?.state.ready);
-  await page.goto(origin + "/");
-  await wait(() => window.__nswpTest?.state["forge-ready"]);
+  }
 
-  // The one row in My Worlds, a drawing kept on the way, and "Back to Forge" to that drawing.
-  const first = await ev(() => window.__nswpTest.state.forge.root);
-  await run("fg-tab-lighting");
-  await wait(() => window.__nswpTest.controls.run("fg-sky", "#102030"));
-  await wait((root) => window.__nswpTest.state.forge.ready && window.__nswpTest.state.forge.root !== root, first);
-  const drawing = await ev(() => window.__nswpTest.state.forge.root);
-  if (headset) {
+  /** The Forge itself, in VR where this is a headset, with the left hand up. */
+  const editor = async () => {
+    await page.goto(origin + "/");
+    await wait(() => window.__nswpTest?.state["forge-ready"]);
+  };
+  const enter = async () => {
+    if (!headset) return;
     await run("vr");
     await wait(() => window.__nswpTest.state.xr === "presenting");
     await ev(() => {
@@ -208,22 +220,94 @@ try {
       left.position.set(.17, 1.24, -.43);
       left.quaternion.set(-.270598, -.653281, .270598, .653281);
     });
-  }
-  await ev(() => window.__nswpTest.controls.signal("show:my-worlds"));
-  if (headset) await wait(() => window.__nswpTest.console.sheet.whereIs("Dev world"));
-  await page.waitForTimeout(1200);
+  };
+  const mine = () => ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").items.map((i) => ({ id: i.id, label: i.label, detail: i.detail })));
+  /** A row of My Worlds, as one presses it there. */
+  const press = async (id) => {
+    if (phone) return run(id);
+    if (!headset) return page.getByLabel("Forge worlds", { exact: true }).locator('[data-id="' + id + '"]').click();
+    const label = (await mine()).find((i) => i.id === id)?.label;
+    await wait((label) => window.__nswpTest.console.sheet.whereIs(label), label);
+    assert.ok(await ev((label) => window.__nswpTest.console.pressLabelled(label), label), id);
+  };
+  const openMenu = async () => {
+    await ev(() => window.__nswpTest.controls.signal("show:my-worlds"));
+    await wait(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").items.some((i) => i.id === "fg-dev"));
+    await page.waitForTimeout(1200);
+  };
+
+  if (does("menu")) {
+  await editor();
+  const first = await ev(() => window.__nswpTest.state.forge.root);
+  await run("fg-tab-lighting");
+  await wait(() => window.__nswpTest.controls.run("fg-sky", "#102030"));
+  await wait((root) => window.__nswpTest.state.forge.ready && window.__nswpTest.state.forge.root !== root, first);
+  const drawing = await ev(() => window.__nswpTest.state.forge.root);
+  await enter();
+  await openMenu();
   await shot("my-worlds");
-  if (headset) assert.ok(await ev(() => window.__nswpTest.console.pressLabelled("Dev world")));
-  else if (!phone) await page.getByLabel("Forge worlds", { exact: true }).locator('[data-id="fg-dev"]').click();
-  else await run("fg-dev");
-  await dev();
-  assert.equal(await ev(() => window.__nswpTest.state.dev.back), null, "from My Worlds they begin at the entrance");
+  // One row, and no test beside it.
+  const before = (await mine()).map((i) => i.id);
+  assert.deepEqual(before.filter((id) => /^(fg-test|fg-tour|dev-)/.test(id)), []);
+  assert.ok(!(await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "view")?.items.map((i) => i.id) ?? [])).some((id) => /^forge-(pulse|route|steps)/.test(id)), "no test in View");
+  await press("fg-dev");
+  await page.waitForTimeout(800);
+  await shot("menu");
+  const shown = await mine();
+  assert.deepEqual(shown.slice(0, 2).map((i) => i.label), ["Walk through the halls", "Back to My Worlds"]);
+  assert.deepEqual(shown.filter((i) => i.id.startsWith("dev-door-")).map((i) => [i.id, i.label, i.detail]), doors.map((d) => ["dev-door-" + d.id, d.name, d.line]));
+  // Down at the tests, with their switch at the foot.
+  if (!headset && !phone) {
+    await page.getByLabel("Forge worlds", { exact: true }).locator('[data-id="dev-test-share"]').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    await shot("menu-tests");
+    await page.getByLabel("Find a door", { exact: true }).fill("falls");
+    await page.keyboard.press("Enter");
+  } else {
+    await run("dev-find", "test");
+    await page.waitForTimeout(600);
+    await shot("menu-find");
+    await run("dev-find", "falls");
+  }
+  await page.waitForTimeout(500);
+  const falls = (await mine()).filter((i) => i.id.startsWith("dev-door-")).map((i) => i.id);
+  assert.ok(falls.includes("dev-door-fern-falls") && falls.length < 8, falls.join());
+  // Through a door of the list: "Back to the dev world" stands beside it, and "Back to Forge" has the drawing.
+  await press("dev-door-fern-falls");
+  await forge("/?tour=fern-falls");
+  await run("back-to-dev");
+  await backAt("fern-falls");
   await run("back-to-forge");
   await page.waitForURL((u) => u.search === "?tour=return");
   await wait((root) => window.__nswpTest?.state["forge-ready"] && window.__nswpTest.state.forge.root === root, drawing);
+  // And the halls themselves, from their entrance.
+  await openMenu();
+  await press("fg-dev");
+  await press("fg-dev-halls");
+  await dev();
+  assert.equal(await ev(() => window.__nswpTest.state.dev.back), null, "from My Worlds they begin at the entrance");
+  }
+
+  if (does("level")) {
+  // A large streamed level is open again after "Back to Forge", as it was opened.
+  await editor();
+  const streamed = () => wait(() => window.__nswpTest?.state["forge-ready"] && window.__nswpTest.state.forge.ready && !!window.__forge.adaptive()?.stream);
+  await run("fg-region640");
+  await streamed();
+  const level = await ev(() => window.__nswpTest.state.forge.root);
+  await enter();
+  await openMenu();
+  await press("fg-dev");
+  await run("dev-door-ravine");
+  await forge("/?tour=ravine");
+  await run("back-to-forge");
+  await page.waitForURL((u) => u.search === "?tour=return");
+  await streamed();
+  assert.equal(await ev(() => window.__nswpTest.state.forge.root), level);
+  }
   assert.deepEqual(errors, []);
   console.log(seen.join("\n"));
-  console.log("PASS · dev world, " + form + " · " + doors.length + " doors in " + halls.length + " halls, " + doors.filter((d) => d.picture).length + " with a picture");
+  console.log("PASS · dev world, " + form + (part ? ", " + part : "") + " · " + doors.length + " doors in " + halls.length + " halls, " + doors.filter((d) => d.picture).length + " with a picture");
 } finally {
   await browser.close();
 }

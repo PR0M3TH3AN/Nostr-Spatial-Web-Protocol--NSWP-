@@ -1,6 +1,31 @@
-/** Every door of the dev world in the menu's Travel tab: by hall, and by name for whoever would rather not walk. */
+/**
+ * Every door of the dev world, as the build wrote them down (dev-doors.mjs), and as one menu: by hall, and by name for
+ * whoever would rather not walk. The dev world's Travel tab and the "Dev world" page of My Worlds both draw these rows.
+ */
+import type { HallDoor } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
-import type { DevDoor, DevHall } from "./dev-halls.js";
+import type { Test } from "./carried-test.js";
+
+export interface DevDoor {
+  id: string; hall: string; name: string; line: string;
+  to: { path?: string; url?: string; naddr?: string; entryPoint?: string };
+  /** The test that begins by itself behind this door (carried-test.ts). */
+  test?: Test;
+  picture?: string; soft?: string;
+}
+export interface DevHall { id: string; name: string; color: string }
+declare const __devWorld: { halls: DevHall[]; doors: DevDoor[] } | null;
+/** Nothing in a build without the tour, whose stops most doors lead to. */
+export const devWorld = () => (typeof __devWorld === "undefined" ? null : __devWorld) ?? { halls: [], doors: [] };
+
+/** A door as the kit's halls and its way out know it. */
+export function kitDoor(d: DevDoor): HallDoor {
+  const { path, ...away } = d.to, picture = (sha: string) => ({ url: new URL("/previews/" + sha + ".webp", location.origin).href, sha256: sha });
+  return {
+    label: d.name, why: d.line, pictureNow: true, destination: path ? { url: new URL(path, location.origin).href } : away,
+    ...(d.picture ? { picture: picture(d.picture) } : {}), ...(d.soft ? { soft: picture(d.soft) } : {}),
+  };
+}
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[’']/g, "").toLowerCase();
 
@@ -13,9 +38,10 @@ export function found(halls: readonly DevHall[], doors: readonly DevDoor[], type
   });
 }
 
-export function doorRows(halls: readonly DevHall[], doors: readonly DevDoor[], go: (door: DevDoor) => void, redraw: () => void): UiAction[] {
+/** `foot`: rows at the end of a hall's section, by its id. They step aside for a search. `here`: the door one has gone through. */
+export function doorRows(halls: readonly DevHall[], doors: readonly DevDoor[], go: (door: DevDoor) => void, redraw: () => void,
+  { section = "travel", foot = {}, here }: { section?: string; foot?: Record<string, UiAction[]>; here?: string } = {}): UiAction[] {
   let typed = "", shown = new Set(doors);
-  const section = "travel";
   const look = (text: string) => {
     typed = text.trim().slice(0, 60);
     shown = new Set(found(halls, doors, typed));
@@ -29,7 +55,8 @@ export function doorRows(halls: readonly DevHall[], doors: readonly DevDoor[], g
       const own = doors.filter((d) => d.hall === hall.id);
       return [
         { id: "dev-hall-" + hall.id, section, kind: "line", label: () => hall.name + " · " + own.filter((d) => shown.has(d)).length, hidden: () => !own.some((d) => shown.has(d)), act() {} },
-        ...own.map((door): UiAction => ({ id: "dev-door-" + door.id, section, icon: "door", label: door.name, short: door.name, detail: door.line, careful: false, hidden: () => !shown.has(door), act: () => go(door) })),
+        ...own.map((door): UiAction => ({ id: "dev-door-" + door.id, section, icon: "door", label: door.name, short: door.name, detail: door.line, careful: false, ...(door.id === here ? { on: () => true } : {}), hidden: () => !shown.has(door), act: () => go(door) })),
+        ...(foot[hall.id] ?? []).map((row): UiAction => ({ ...row, hidden: () => !!typed || !!row.hidden?.() })),
       ];
     }),
   ];

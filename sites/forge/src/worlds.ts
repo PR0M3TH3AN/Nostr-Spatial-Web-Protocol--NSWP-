@@ -31,9 +31,7 @@ import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { asideName } from "./agent-guest.js";
 import { costsSomething, writes } from "./leaving.js";
 import { carry, type Test } from "./carried-test.js";
-import { goesWhere, shareSwitch } from "./share-tests.js";
-import { outboxRows } from "./outbox.js";
-import { inBitBrowser } from "./ran.js";
+import { goesWhere } from "./share-tests.js";
 import { outOfVr, refusedForNow, worldSigner, type Opened as Asking } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -44,8 +42,10 @@ import { beforeLeaving } from "../../../packages/sdk/src/leaving.js";
 import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.js";
 import { ASK_AGAIN, Caretaker } from "./copies.js";
 import { Handing } from "./handing.js";
-import { directory, tourAt, type TourPath } from "./quest-tour.js";
+import { tourAt } from "./quest-tour.js";
 import { departForTour } from "./quest-departure.js";
+import { devMenu, goThrough } from "./dev-menu.js";
+import { devWorld, type DevDoor } from "./dev-list.js";
 import { noteTourLeft, noteWorldLeft, worldLeft, type Left } from "./room-and-back.js";
 import { DEV_WORLD, noteDevDoor } from "./dev-way.js";
 import { anyInTab, heldInTab, holdInTab, letGoInTab } from "./tab-shelf.js";
@@ -3567,39 +3567,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // The sentence about a world that is gone is a row of its own, on top.
     // While a drawing waits for its account to come back, nothing of that account is told.
     note: () => shutIn || (maker.page!=="library" && !busy && !sendingNow && status===guestWords(0)) ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && question()].includes(status)) ? "" : status) });
-  actions.push({
-    id: "fg-performance", section: "world-settings", label: "Performance monitor",
-    hidden: () => !kit.monitor || !f.inXR || f.playing || !!confirm,
-    on: () => !!kit.monitor?.active,
-    act() {
-      kit.monitor?.toggle();
-      c.add();
-      kit.closeEditor?.();
-    },
-  });
-  // Baked ground, for comparing frame times on a headset. Local to this
-  // device and this visit; the world is unchanged.
-  actions.push({
-    id: "fg-access-baked", section: "world-settings",
-    hidden: () => !!confirm || f.blockout.state.surface !== "natural",
-    label: () => {
-      const p = f.bakeProgress;
-      return "Baked ground (test)" + (p ? " · " + p.baked + " of " + p.pages + " areas" : " · Off");
-    },
-    on: () => f.bakedGround,
-    act() {
-      f.bakedGround = !f.bakedGround;
-      c.add();
-    },
-  });
-  actions.push({
-    id: "fg-access-baked-note", section: "world-settings", kind: "line",
-    hidden: () => !!confirm || f.blockout.state.surface !== "natural",
-    label: () => f.bakedGround
-      ? "Flat ground reads the bake. Steep ground, caves and areas you just edited stay live until they bake again."
-      : "Compare frame times with BitPulse: one run live, one run baked. Not saved with the world.",
-    act() {},
-  });
   const motion = () => f.blockout.state.motion ?? defaultMotion;
   const unavailable = () => f.playing || !!confirm;
   actions.push({
@@ -3722,48 +3689,44 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // The station in the world starts it too, also where its row has stepped back.
   f.speedTest = () => void leaveFor("/?example=stress640", "Opening performance test…", "starting a performance test", "speed");
   f.leaveTest = () => void leaveFor("/", "Opening Forge…", "going back");
-  // One press runs a test and sends its result (quest-tests.ts, share-tests.ts). Only the tests a builder is asked for now
-  // stand here: `?tests=all` in the address brings the others back, for whoever works on what they measure.
-  const all = params.get("tests") === "all", others = () => main() || !all;
-  // Only BitBrowser times graphics well enough for the smaller picture. There it takes the speed test's place for now: it
-  // draws three of the same nine views at full size, twice.
-  const sizeTest = () => main() || !(all || inBitBrowser()), speedTest = () => main() || !all && inBitBrowser();
-  add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
-  add({ id: "fg-test-goes", kind: "line", label: "One press starts a test. " + goesWhere, hidden: main, act() {} });
+  // One press runs a test and sends its result (quest-tests.ts, share-tests.ts). The ones still of use are doors of the dev
+  // world, in its halls and on its menu page (dev-menu.ts). `?tests=all` in the address shows every test here, for whoever
+  // works on what they measure.
+  const others = () => main() || params.get("tests") !== "all";
+  add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: others, act() {} });
+  add({ id: "fg-test-goes", kind: "line", label: "One press starts a test. " + goesWhere, hidden: others, act() {} });
   add({ id: "fg-test-why", kind: "line", label: () => unopened, hidden: () => main() || !unopened, act() {} });
-  add({ ...shareSwitch(kit, "fg-test-share", "my-worlds"), hidden: main });
-  for (const row of outboxRows(kit, "fg-test-out", "my-worlds", main)) add(row);
-  const pages = (hidden: () => boolean, rows: readonly (readonly [id: string, example: "stress640" | "palmbay640", test: Test, label: string])[]) => {
+  const pages = (rows: readonly (readonly [id: string, example: "stress640" | "palmbay640", test: Test, label: string])[]) => {
     for (const [id, example, test, label] of rows) add({
-      id: "fg-test-" + id, icon: "play", label, hidden,
+      id: "fg-test-" + id, icon: "play", label, hidden: others,
       act: () => void leaveFor(`/?example=${example}`, "Opening performance test…", "starting a performance test", test),
     });
   };
   // Read before the press: closing BitBrowser later would end the test. Agents can stay open, hidden, for up to half an
   // hour after its menu closes, and a message arriving there could cost a frame. BitBrowser says when this line can go.
-  add({ id: "fg-test-size-first", kind: "line", label: "Before the smaller-picture test: Close BitBrowser completely and open it again first. Don't open Agents before the test.", hidden: sizeTest, act() {} });
-  pages(sizeTest, [["size", "stress640", "size", "Smaller picture · BitBrowser only"]]);
-  pages(speedTest, [["stress640", "stress640", "speed", "Speed test · Bellwater 640 m"]]);
-  pages(main, [
+  add({ id: "fg-test-size-first", kind: "line", label: "Before the smaller-picture test: Close BitBrowser completely and open it again first. Don't open Agents before the test.", hidden: others, act() {} });
+  pages([["size", "stress640", "size", "Smaller picture · BitBrowser only"]]);
+  pages([["stress640", "stress640", "speed", "Speed test · Bellwater 640 m"]]);
+  pages([
     ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
   ]);
   // Read before the press, like the line above.
-  add({ id: "fg-test-shadows-first", kind: "line", label: "Before Sun shadows: Close BitBrowser completely and open it again. Then headset on. It takes about 5 minutes, visits three places by itself, and switches the sun's shadows on and off for you. You see them best in the last one, where the sky is clear. Your own setting comes back afterwards. At the end the result goes to BitPulse, if sharing is on.", hidden: sizeTest, act() {} });
-  pages(sizeTest, [["shadows", "stress640", "shadows", "Sun shadows · BitBrowser only"]]);
-  add({ id: "fg-test-costs-first", kind: "line", label: "Before What costs what: Close BitBrowser completely and open it again. Then headset on, controllers in hand. It takes about 8 minutes, visits four places by itself, and the picture looks wrong on purpose. At the end the result goes to BitPulse, if sharing is on.", hidden: sizeTest, act() {} });
-  pages(sizeTest, [["costs", "stress640", "costs", "What costs what · BitBrowser only"]]);
-  add({ id: "fg-test-rooms", icon: "look", label: "New rooms to try · House, bunker and models", hidden: main, act: () => void leaveFor(newRooms, "Opening the new rooms…", "opening the new rooms") });
-  add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn and a crowded map", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
-  add({ id: "fg-test-house", icon: "raise", label: "Watch a house go up · Bellwater", hidden: () => main() || !f.houseTest, act: () => f.houseTest?.() });
+  add({ id: "fg-test-shadows-first", kind: "line", label: "Before Sun shadows: Close BitBrowser completely and open it again. Then headset on. It takes about 5 minutes, visits three places by itself, and switches the sun's shadows on and off for you. You see them best in the last one, where the sky is clear. Your own setting comes back afterwards. At the end the result goes to BitPulse, if sharing is on.", hidden: others, act() {} });
+  pages([["shadows", "stress640", "shadows", "Sun shadows · BitBrowser only"]]);
+  add({ id: "fg-test-costs-first", kind: "line", label: "Before What costs what: Close BitBrowser completely and open it again. Then headset on, controllers in hand. It takes about 8 minutes, visits four places by itself, and the picture looks wrong on purpose. At the end the result goes to BitPulse, if sharing is on.", hidden: others, act() {} });
+  pages([["costs", "stress640", "costs", "What costs what · BitBrowser only"]]);
+  add({ id: "fg-test-rooms", icon: "look", label: "New rooms to try · House, bunker and models", hidden: others, act: () => void leaveFor(newRooms, "Opening the new rooms…", "opening the new rooms") });
+  add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn and a crowded map", hidden: () => others() || !f.sculptTest, act: () => f.sculptTest?.() });
+  add({ id: "fg-test-house", icon: "raise", label: "Watch a house go up · Bellwater", hidden: () => others() || !f.houseTest, act: () => f.houseTest?.() });
   add({
-    id:"fg-test-fern",icon:"look",label:"Fern Falls · Open for LOD comparison",hidden:main,
+    id:"fg-test-fern",icon:"look",label:"Fern Falls · Open for LOD comparison",hidden:others,
     act:()=>void load(async()=>{
       const result=await opening(new URL("/?recipe=/examples/fern-falls.json",location.href));
       if(result.refused || await stateRoot(result.recipe)!==fernRoot)throw Error("Fern Falls could not be verified. Reopen Forge and try again.");
       return result;
     },false,true,"fern-falls"),
   });
-  pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
+  pages([["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
   add({
     id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared, sends nothing", hidden: others,
     act: () => void leaveFor("/empty-room/", "Opening the empty room…", "starting a performance test"),
@@ -4739,15 +4702,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // One directory for the desk and wrist. Never hide a decision about a
   // save or a lost account behind the directory.
   const available = () => !busy && !shutIn && !main() && !browse.active() && maker.page === "library";
-  const showingTour = () => tourOpen && available();
+  const showingTour = () => tourOpen && available() && devWorld().halls.length > 0;
   /** What "Back to Forge" opens again. Leaving a level with strokes that aren't in a full copy is refused before this. */
   const whatIsOpen = (): Left | null => {
     const { stream } = f, root = onScreen();
     if (stream) return stream.post ? { post: stream.post } : stream.bundled && f.performanceSample?.test === "bellwater640" ? { map: "bellwater640" } : null;
     return !root || untouched(f.recipe()) ? null : { root };
   };
-  const visitStop = (path: TourPath | typeof DEV_WORLD, name: string) => {
-    if (path === DEV_WORLD ? !available() : !showingTour()) return;
+  /** Out of this drawing, once it is kept: to the dev world's halls, or through one of its doors. */
+  const depart = (name: string, go: () => void) => {
+    if (!showingTour()) return;
     const owner = who, session = accountSession;
     void run("Opening " + name + "…", () => departForTour(
       f, () => check(owner, session),
@@ -4756,25 +4720,24 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       () => preserveDraft(owner, f.root, true),
       () => {
         noteTourLeft(f.prefix, whatIsOpen());
-        openForgePage(path, f.inXR);
+        go();
       },
     ));
   };
+  const closeDoors = () => { tourOpen = false; };
+  // The Forge's own door leads here.
+  const throughDoor = (door: DevDoor) => door.to.path === "/?tour=return" ? closeDoors() : depart(door.name, () => goThrough(kit, door, f.inXR));
   for (const action of actions) {
     if (action.section !== "my-worlds" || action.id === "fg-status") continue;
     const hidden = action.hidden;
     action.hidden = () => showingTour() || !!hidden?.();
   }
   actions.push(
-    // One way to everything we have made (dev-world.ts). From here they begin at its entrance.
+    // One way to everything we have made, as a list and as halls to walk (dev-menu.ts, dev-world.ts).
     { id: "fg-dev", section: "my-worlds", icon: "door", label: "Dev world",
-      hidden: () => tourOpen || !available() || (typeof __forgePreview !== "undefined" && __forgePreview),
-      act() { noteDevDoor(null); visitStop(DEV_WORLD, "Dev world"); } },
-    { id: "fg-tour-back", section: "my-worlds", icon: "previous", label: "Back to My Worlds",
-      hidden: () => !showingTour(), act() { tourOpen = false; } },
-    { id: "fg-tour-guide", section: "my-worlds", kind: "line", hidden: () => !showingTour(),
-      label: "Read-only visits. Open Worlds at any stop to travel or return to Forge. Your drawing stays in My Worlds.", act() {} },
-    ...directory(visitStop).map(row => ({ ...row, hidden: () => !showingTour() || !!row.hidden?.() })),
+      hidden: () => tourOpen || !available() || !devWorld().halls.length, act() { tourOpen = true; } },
+    ...devMenu(kit, { hidden: () => !showingTour(), go: throughDoor, back: closeDoors,
+      halls: () => depart("Dev world", () => { noteDevDoor(null); openForgePage(DEV_WORLD, f.inXR); }) }),
   );
   c.add(...actions.sort((a, b) => place(a) - place(b)).map((a) => shutRow(a, () => !!shutIn)));
   let messages = signer.more.includes("messages");

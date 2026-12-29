@@ -33,6 +33,8 @@ import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { sendKept } from "./outbox.js";
 import { deskTravel, tourAt, travelRows } from "./quest-tour.js";
+import { devWorld, doorRows } from "./dev-list.js";
+import { goThrough } from "./dev-menu.js";
 import type { QuestScene } from "./quest-stops.js";
 import { openForgePage, opening } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
@@ -96,7 +98,7 @@ void startWorld({
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: stop ? stop.detail + ". Open Worlds for the next stop or to return to Forge." : typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View to compare in VR." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: stop ? stop.detail + ". Open Worlds for the next stop or to return to Forge." : typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View in VR to run the speed test." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -137,7 +139,8 @@ void startWorld({
     if (stop) {
       const go = (path: Parameters<typeof openForgePage>[0]) => openForgePage(path, !!xr?.isPresenting);
       kit.controls.addSection({ id: "my-worlds", label: "Worlds", icon: "list", note: stop.detail });
-      kit.controls.add(...travelRows(stop, go),
+      const { halls, doors } = devWorld();
+      kit.controls.add(...travelRows(stop, go, doorRows(halls, doors, door => goThrough(kit, door, !!xr?.isPresenting), () => kit.controls.add(), { section: "my-worlds", here: stop.id })),
         { id: "back-to-dev", section: "travel", icon: "door", label: "Back to the dev world", act: () => go(DEV_WORLD) },
         { id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge", act: () => go("/?tour=return") });
       kit.controls.worldMenu({ name: "Worlds", icon: "list", tabs: ["my-worlds"] });
@@ -373,11 +376,6 @@ void startWorld({
             const monitor=kit.monitor;
             if(monitor){
               pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now(),testMap?640:320);
-              kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),hidden:()=>!!sharing?.aside(),
-                act:()=>{kit.controls.say(pulse!.label()+" · Local monitor");}});
-              kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",
-                hidden:()=>!!sharing?.aside(),
-                act:()=>{pulse!.reset();if(!monitor.active)monitor.toggle();kit.controls.add();}});
             }
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
           if (palmBay) forge.arrivePublished(true);
@@ -466,7 +464,7 @@ void startWorld({
               offered=false;
               if(visiting) openForgePage("/?example=stress640",current.inXR);
               else if(current.speedTest) current.speedTest();
-              else kit.controls.say("Open Bellwater 640 m from My Worlds.");
+              else kit.controls.say("Open the Bellwater speed test from My Worlds → Dev world.");
               kit.controls.add();
             }
           },{id:"fg-stay",section,hidden:()=>!offered,label:"Stay here",act(){

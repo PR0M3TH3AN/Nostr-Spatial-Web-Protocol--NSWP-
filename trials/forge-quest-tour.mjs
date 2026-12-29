@@ -40,7 +40,7 @@ try {
   const ready = () => wait(() => window.__nswpTest?.state["forge-ready"]);
   const run = async id => assert.ok(await page.evaluate(id => window.__nswpTest.controls.run(id), id), id);
   const panel = page.getByLabel("Forge worlds", { exact: true });
-  const strip = page.getByRole("navigation", { name: "Quest tour" });
+  const strip = page.getByRole("navigation", { name: "Dev world" });
   const button = (parent, id) => parent.locator('[data-id="' + id + '"]');
   const wrist = async () => {
     await wait(() => window.__nswpTest.state.xr === "presenting");
@@ -90,20 +90,19 @@ try {
     await run("vr");
     await wrist();
   }
-  // Its own list, open by its address; My Worlds' one row is the dev world's (trials/forge-dev-world.mjs).
+  // The "Dev world" page of My Worlds, open by its address.
   assert.ok(!reads.some(p => ["/pump-house.json", "/pump-dusk.json", "/woodland.json"].includes(p)));
-  await press("fg-filter-rooms");
+  // The menu page finds a door by name, on the wrist as at a desk.
+  if (!headset) {
+    await panel.getByLabel("Find a door", { exact: true }).fill("pump house");
+    await page.keyboard.press("Enter");
+  }
+  if (headset) assert.ok(await page.evaluate(() => window.__nswpTest.controls.run("dev-find", "pump house")));
   await wait(() => {
     const items = window.__nswpTest.controls.view().sections.find(s => s.id === "my-worlds")?.items ?? [];
-    return items.some(i => i.id === "fg-filter-rooms" && i.on) &&
-      !items.some(i => i.id === "fg-visit-ravine") && items.some(i => i.id === "fg-visit-pump-house");
+    return !items.some(i => i.id === "dev-door-ravine") && items.some(i => i.id === "dev-door-pump-house");
   });
-  // A joined catalogue may put rooms below the wrist fold. The directory
-  // and travel controls themselves must always be reachable without scrolling.
-  if (headset) {
-    await wait(() => window.__nswpTest.controls.view().sections.some(s => s.items.some(i => i.id === "fg-visit-pump-house")));
-    await run("fg-visit-pump-house");
-  } else await press("fg-visit-pump-house");
+  await press("dev-door-pump-house");
   await arrive("pump-house");
   assert.ok(reads.includes("/pump-house.json") && !reads.includes("/pump-dusk.json"));
   if (!headset) {
@@ -117,10 +116,10 @@ try {
   if (headset) await press("fg-tour-all");
   else {
     await button(strip, "fg-tour-worlds").click();
-    await page.getByRole("button", { name: /All tour stops/ }).click();
+    await page.getByRole("button", { name: /All doors of the dev world/ }).click();
   }
-  await wait(() => window.__nswpTest.controls.view().sections.some(s => s.items.some(i => i.id === "fg-visit-ravine")));
-  await run("fg-visit-ravine");
+  await wait(() => window.__nswpTest.controls.view().sections.some(s => s.items.some(i => i.id === "dev-door-ravine")));
+  await run("dev-door-ravine");
   await page.waitForURL(url => url.search === "?tour=ravine");
   await wait(() => window.__nswpTest?.state["forge-error"]);
   await run("back-to-forge");
@@ -128,7 +127,7 @@ try {
   await ready();
   await wait(root => window.__nswpTest.state.forge.root === root, drawing);
   assert.deepEqual(errors, []);
-  console.log("PASS · Quest tour", headset ? "stereo IWER" : "desk", "· both directions, failed stop, drawing restored");
+  console.log("PASS · The tour's stops", headset ? "stereo IWER" : "desk", "· both directions, failed stop, drawing restored");
 } finally {
   await browser.close();
 }

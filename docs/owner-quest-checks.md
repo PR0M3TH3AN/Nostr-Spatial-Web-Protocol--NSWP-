@@ -3155,7 +3155,7 @@ In BitBrowser: save first, then reload the Forge. Tried on a computer only.
 In BitBrowser. If the Forge is already open, save and reload it first.
 
 1. In the long bar at the top, press the small folder, right of **World** and **Studio**. **My Worlds** opens. Press **Dev world** at its top right. You stay in VR.
-2. Walk into the hall **Rooms and models** and through the door **Guard quarters**. Or open **Travel** in the menu and press its name there.
+2. Press **Guard quarters**, under **Rooms and models**. Or press **Walk through the halls** and go through its door there.
    (Before the dev world is live, the button is **Quest tour** and the room is under **Rooms**.)
 3. Turn your left palm up and press the arch, the tile next to your hand. The menu opens on **Travel**. Scroll down and press **Close-up detail**.
    The wall over the desk breaks open to the bricks.

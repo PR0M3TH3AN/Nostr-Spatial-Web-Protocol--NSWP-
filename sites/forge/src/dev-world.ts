@@ -8,13 +8,13 @@ import { configure } from "nswp-sdk";
 import { currentForm } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import { startWorld } from "../../shared/world.js";
-import { createDevHalls, type DevDoor, type DevHall } from "./dev-halls.js";
+import { carry } from "./carried-test.js";
+import { createDevHalls } from "./dev-halls.js";
 import { atDoor, ENTRY, FLOOR, RADIUS, turnOf } from "./dev-plan.js";
 import { devDoorLeft, noteDevDoor, openOwnPage } from "./dev-way.js";
-import { doorRows } from "./dev-list.js";
+import { devWorld, doorRows } from "./dev-list.js";
 
-declare const __devWorld: { halls: DevHall[]; doors: DevDoor[] };
-const { halls, doors } = __devWorld;
+const { halls, doors } = devWorld();
 const NIGHT = 0x03100a, TEXT = "#d8ffe6";
 const back = devDoorLeft(doors);
 
@@ -148,6 +148,7 @@ void startWorld({
     if (!dev) return door.destination;
     noteDevDoor(dev.id);
     if (!dev.to.path) return door.destination;
+    if (dev.test) carry(dev.test);
     openOwnPage(dev.to.path, immersive);
     return null;
   },

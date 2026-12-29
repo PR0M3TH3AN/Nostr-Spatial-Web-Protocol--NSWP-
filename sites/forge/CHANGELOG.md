@@ -2,10 +2,13 @@
 
 ## Next
 
-- **A dev world, with a door to everything we have made.** **My Worlds → Dev world** opens a round room with five green halls: our worlds, rooms and models, landscapes and weather, games and tests, and what is in the works. Walk through a door, or find one by name in **Travel**. It works in VR without leaving it.
+- **A dev world, with a door to everything we have made.** **My Worlds → Dev world** opens one list of all our worlds, rooms, models, landscapes, games and tests, by hall, with **Find a door**. **Walk through the halls** on top opens the same as a place: a round room with five green halls, and a door for every entry of the list. It works in VR without leaving it.
   - Every place it leads to in the Forge has **Back to the dev world**, which puts you beside the door you took. **Back to Forge** is still there and opens the world you had open.
   - That now holds for a large streamed level too. Before, you came back to an empty map.
-  - The list called Quest tour is gone from My Worlds: all its places have doors. Links to them work as before.
+  - It stands where Quest tour stood. Links to the tour's places work as before.
+- **The tests have one place.** My Worlds has no list of performance tests any more. The ones still of use are doors in the dev world, under **Games and tests**, with **Share test results** and any result that couldn't go yet at the foot. With `?tests=all` in the address every test still stands in My Worlds.
+  - **View** shows no test and no test sample outside a test map's own page. **Performance monitor** is there, once: the second switch in World Settings is gone, and so is **Baked ground (test)**.
+  - The sign tool no longer makes a Quest test button. Signs that are one keep working.
 - **A test's result goes by itself, without a question.** No test asks which Quest you have any more. Where BitBrowser doesn't say, the result names a Quest 3S and says that this was assumed. **Headset · Quest 3S**, beside the tests, corrects it.
   - Tests send their results from the Forge inside BitPortal, too.
   - A result that couldn't go is tried once more when you next come to the Forge, and the line beside it says the real reason.

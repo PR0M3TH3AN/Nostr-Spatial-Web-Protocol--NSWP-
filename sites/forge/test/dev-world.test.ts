@@ -6,7 +6,8 @@ import { decodeNaddr } from "@nswp/core";
 import { HALL_DOORS_MOST } from "nswp-sdk/three";
 import { devDoors } from "../dev-doors.mjs";
 import { atDoor, ENTRY, fromHall, HALLS, hallAt, inHall, onEntrance, onHallFloor, shares, signLevel, FULL, LOWER, SPACING } from "../src/dev-plan.js";
-import { found } from "../src/dev-list.js";
+import { doorRows, found, kitDoor } from "../src/dev-list.js";
+import { devMenu } from "../src/dev-menu.js";
 import { devDoorLeft, noteDevDoor, openOwnPage } from "../src/dev-way.js";
 import { signWords } from "../src/dev-halls.js";
 import { memory } from "./device-memory.js";
@@ -23,7 +24,9 @@ it("has a door for every tour stop and every world of ours, each with a name, a 
   expect(halls).toHaveLength(HALLS);
   expect(new Set(halls.map((h: { color: string }) => h.color)).size).toBe(HALLS);
   const count = (id: string) => doors.filter((d) => d.hall === id).length;
-  expect(["worlds", "rooms", "lands", "tests"].map(count)).toEqual([14, 15, 14, 7]);
+  expect(["worlds", "rooms", "lands", "tests"].map(count)).toEqual([14, 15, 14, 12]);
+  // Every hall can show all of its doors at once.
+  for (const h of halls) expect(count(h.id)).toBeLessThanOrEqual(16);
   expect(count("works")).toBeGreaterThan(0);
   for (const stop of tour) {
     const door = doors.find((d) => d.id === stop.id)!;
@@ -34,8 +37,42 @@ it("has a door for every tour stop and every world of ours, each with a name, a 
     // Signs are for people: no addresses, no build words, American spelling.
     expect(d.name + " " + d.line).not.toMatch(/https?:|\.network|\.app|localhost|--|coming soon|colour|harbour|centre|grey/i);
   }
-  const where = doors.map((d) => d.to.path ?? d.to.url);
+  // Two tests may walk one map.
+  const where = doors.map((d) => (d.to.path ?? d.to.url) + (d.test ?? ""));
   expect(new Set(where).size).toBe(doors.length);
+});
+
+it("keeps the tests in the order they are used in, and says what leaves our worlds", () => {
+  const { doors } = made(), tests = doors.filter((d) => d.hall === "tests");
+  expect(tests.map((d) => d.id)).toEqual(["camp", "woodland-dive", "room-costs", "speed-bellwater", "speed-palmbay", "costs", "empty-room", "crowded-1", "meter-check", "aframe-hello", "immersive-web-vr", "roller-coaster"]);
+  expect(tests.find((d) => d.id === "room-costs")!.to.path).toBe("/?tour=guard&costs=1");
+  expect(tests.filter((d) => d.test).map((d) => [d.id, d.test])).toEqual([["speed-bellwater", "speed"], ["speed-palmbay", "nature"], ["costs", "costs"]]);
+  for (const d of tests.slice(-3)) expect(d.line, d.id).toMatch(/^Another maker's page.* It leaves our worlds$/);
+});
+
+it("shows the same doors in My Worlds as in the dev world's own Travel list", () => {
+  const { halls, doors } = made();
+  vi.stubGlobal("__devWorld", { halls, doors });
+  vi.stubGlobal("localStorage", memory().store);
+  const kit = { controls: { add() {}, say() {} } } as never, seen = (rows: { id: string; label: unknown; detail?: unknown; hidden?: () => boolean }[]) => rows
+    .filter((r) => /^dev-(find|hall-|door-)/.test(r.id) && !r.hidden?.()).map((r) => [r.id, typeof r.label === "function" ? r.label() : r.label, r.detail]);
+  const went: string[] = [];
+  const travel = doorRows(halls, doors, (d) => went.push(d.id), () => {}), menu = devMenu(kit, { hidden: () => false, go: (d) => went.push(d.id), halls() {}, back() {} });
+  expect(menu.slice(0, 2).map((r) => r.label)).toEqual(["Walk through the halls", "Back to My Worlds"]);
+  expect(seen(menu as never)).toEqual(seen(travel as never));
+  expect(seen(menu as never)).toHaveLength(doors.length + halls.length + 1);
+  for (const rows of [travel, menu]) rows.find((r) => r.id === "dev-find")!.act("falls");
+  expect(seen(menu as never)).toEqual(seen(travel as never));
+  for (const d of doors) for (const rows of [travel, menu]) rows.find((r) => r.id === "dev-door-" + d.id)!.act();
+  expect(went).toEqual(doors.flatMap((d) => [d.id, d.id]));
+  // The switch and the results stand at the foot of the tests, before the next hall.
+  const ids = menu.map((r) => r.id), at = (id: string) => ids.indexOf(id);
+  expect(at("dev-test-goes")).toBe(at("dev-door-roller-coaster") + 1);
+  expect(at("dev-test-share")).toBe(at("dev-test-goes") + 1);
+  expect(at("dev-test-out-send")).toBeGreaterThan(at("dev-test-share"));
+  expect(at("dev-test-out-forget")).toBeLessThan(at("dev-hall-works"));
+  vi.stubGlobal("location", new URL("https://forge.bitblocks.network/"));
+  expect(kitDoor(doors.find((d) => d.id === "ravine")! as never).destination).toEqual({ url: "https://forge.bitblocks.network/?tour=ravine" });
 });
 
 it("says so when a stop has no hall, two doors lead to one place, or words are missing", () => {
@@ -48,6 +85,7 @@ it("says so when a stop has no hall, two doors lead to one place, or words are m
   expect(one({ id: "ferry" })).toThrow("two doors");
   const twice = { ...list, doors: [...list.doors, { id: "again", hall: "works", url: "https://www.combatrig.net", name: "Again", line: "The same place" }] };
   expect(() => devDoors({ list: twice, sites, stops: tour })).toThrow("two doors to");
+  expect(() => devDoors({ list: { ...list, doors: [...list.doors, { stop: "nowhere" }] }, sites, stops: tour })).toThrow("nowhere");
   expect(() => devDoors({ list: { ...list, doors: list.doors.filter((d: { id: string }) => d.id !== "grove") }, sites, stops: tour })).toThrow("grove");
 });
 
@@ -68,7 +106,7 @@ it("finds a door by any words of its sign or hall", () => {
 });
 
 it("never stands more doors than one hall may, and fills the one somebody is in", () => {
-  const counts = [14, 15, 14, 7, 2];
+  const counts = [14, 15, 14, 12, 2];
   for (const most of Object.values(HALL_DOORS_MOST)) for (let active = -1; active < HALLS; active++) {
     const got = shares(counts, most, active);
     expect(got.reduce((a, b) => a + b)).toBeLessThanOrEqual(most);

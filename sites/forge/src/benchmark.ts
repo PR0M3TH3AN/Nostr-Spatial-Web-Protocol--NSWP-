@@ -597,7 +597,7 @@ export function installBenchmark(
     controls.signal("show:" + compare);
   }
   if (forge.displays) forge.displays.comparison = (order) => (running ? undefined : open(false, order));
-  // A press on a test under My Worlds was the start. Here it begins with the first quiet moment on the map.
+  // A press on the test's door was the start. Here it begins with the first quiet moment on the map.
   forge.startTest = (order, size, costs, shadows) => {
     const was = [sizing, costing, shading] as const;
     sizing = size;
