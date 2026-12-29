@@ -1885,6 +1885,7 @@ export class Blockout {
   private readonly contact=new THREE.Vector3();
   readonly faceNormal=new THREE.Vector3();
   readonly aimDir=new THREE.Vector3();
+  private readonly aimFrom=new THREE.Vector3();
   get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
@@ -1904,6 +1905,7 @@ export class Blockout {
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
     this.aimDir.copy(d);
+    this.aimFrom.copy(o);
     this.faceNormal.set(0,1,0);
     this.hover = null;
     this.shapeHit=undefined;
@@ -2117,7 +2119,7 @@ export class Blockout {
       this.highlight();
       return false;
     }
-    this.pressed = this.hover && !this.hover.light ? { index: this.hover.index, at: at.clone() } : undefined;
+    this.pressed = this.hover && !this.hover.light ? { index: this.hover.index, at: at.clone(), from: this.aimFrom.clone() } : undefined;
     this.pick = null;
     this.workPlane = undefined;
     this.sharedEdge = undefined;
@@ -2385,10 +2387,12 @@ export class Blockout {
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError);
   }
   /** The piece a drawing tool was pressed on, as long as the hand hasn't gone on from there. */
-  pressed?: { index: number; at: THREE.Vector3 };
+  pressed?: { index: number; at: THREE.Vector3; from: THREE.Vector3 };
   move(at: THREE.Vector3) {
-    // A hand is never quite still: as far as a light's reach on the table, 15 cm on foot.
-    if(this.pressed && this.pressed.at.distanceTo(at)>Math.max(.15,.012/this.model.scale.x))this.pressed=undefined;
+    // A hand is never quite still. Far off or along the ray a tremble is metres, so what counts is also how far it looks from there.
+    const p=this.pressed;
+    if(p && p.at.distanceTo(at)>Math.max(.15,.012/this.model.scale.x) && at.distanceTo(p.from)>.05 &&
+      p.at.clone().sub(p.from).angleTo(at.clone().sub(p.from))>.012)this.pressed=undefined;
     if(this.penFace.drawing)return this.penFace.move(at);
     if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
