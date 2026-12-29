@@ -2,6 +2,15 @@
 
 ## Next
 
+- **Studio: what you choose is what changes, and the first press works.**
+  - A finish, or a coat of enamel, goes on everything you have chosen: several parts, a group or the whole model. The panel says on how many, and "Mixed" where they differ. One Undo takes it back.
+  - With a face, an edge or a point picked, the panel says that the finish is for the whole part.
+  - Bevel, Extrude and Inset show their distance before you press them, and it starts small enough for thin parts.
+  - A size past the limit becomes the limit, and a note says so: "600 is the most". A press on empty space lets go of the part, a press on the list right after typing counts, and a new ring looks like a ring.
+  - **Add fire or sparks** is the new name of "Paint particles on parts".
+- **Edit a model from where it stands.** Press it with Select, then **Edit copy**, or double-click it. It opens in the Studio, and the one in the world stays as it is.
+- **Decals no longer land behind a model.** They don't stick to models yet, and the Forge says so.
+- **Lists give the keyboard back.** Once you have chosen something with the mouse, Ctrl+Z and the tools' keys work at once. A list worked with the keyboard keeps its arrows.
 - **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
 - **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.
 - **The sculpting test and "Watch a house go up" say how the picture was drawn.** As the speed tests do: how wide and high for each eye, and how its edges were smoothed. So a result is compared only with others drawn the same way.
