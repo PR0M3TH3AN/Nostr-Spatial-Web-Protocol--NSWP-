@@ -113,6 +113,7 @@
   - The line beside the world's name says **All saved** only when nothing waits. Otherwise it says up to when it is saved, or what is needed to go on.
   - What two devices built meanwhile is put together, and **Undo** takes that back.
   - What the other device shaped or built shows in the open world by itself, a little in each picture. Your own **Undo** still takes back only what you did.
+  - One press takes back what your other device or an agent did, all of it in one step, and your **Undo** brings it back. What was changed or built on since stays, and the button says how much. Once it can't go by itself any more, **Earlier versions** stands there instead.
   - In a headset, ground never changes under your feet or within their reach while you stand there. Only that spot waits. It shows once you stand somewhere else, or at a press on **Show it**, and then the picture goes dark for a moment and you stand on top.
   - While you try a world, the game you are in goes on when the other device changes the ground. Crates there come up with it.
   - A mountain stays for as long as something stands high up on it, and the Forge says so when you press **Undo**.
