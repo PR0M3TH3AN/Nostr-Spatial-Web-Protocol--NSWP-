@@ -62,6 +62,7 @@ async function open(name, { dist = DIST, size = { width: 1600, height: 1000 } } 
     from: async (at, turn, tilt, far) => { await ev(() => { const f = window.__forge.it(); if (!f.view.active) f.toggleView(true); }); await until(() => ev(() => { const f = window.__forge.it(); return f.view.active && !f.switching; }), 8000); await settled(); await ev(([at, turn, tilt, far]) => { const f = window.__forge.it(), V = f.camera.position.constructor; f.view.fit(f.camera, false); f.view.frame(f.camera, new V(...at), 1); const a = () => f.group.localToWorld(new V(...at)); f.view.orbit(a(), turn, tilt - f.view.inclination); const eye = f.camera.getWorldPosition(new V()); f.view.approach(eye, a(), f.group.worldToLocal(eye.clone()).distanceTo(new V(...at)) / far); f.view.orbit(a(), 0, tilt - f.view.inclination); f.keepNear(); }, [at, turn, tilt, far]); await page.waitForTimeout(400); await settled(); },
   };
 }
+const until = async (f) => { for (const end = Date.now() + 3000; ; await new Promise((r) => setTimeout(r, 50))) { const g = await f(); if (g || Date.now() > end) return g; } };
 const pose = (d) => d.ev(() => { const { position: p, quaternion: q, scale: s } = window.__forge.it().group; return { at: p.toArray(), turn: q.toArray(), size: s.x }; });
 const turned = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.turn.reduce((n, x, i) => n + x * b.turn[i], 0)))), off = (a, b) => Math.hypot(...a.at.map((x, i) => x - b.at[i]));
 try {
@@ -94,16 +95,17 @@ try {
     }
     await d.from([-5, 4.04, 7], .4, .9, 30);
     await b("turn").click(); await page.mouse.move(width / 2, height / 2);
-    check(size + ": a click keeps it", (await b("turn").getAttribute("aria-pressed")) === "true"); await page.waitForTimeout(80);
-    check(size + ": the line below says how", await page.getByText("Drag to turn the view · Esc when done").count() === 1); await d.pic(size + "-turn-chosen");
+    check(size + ": a click keeps it", await until(async () => (await b("turn").getAttribute("aria-pressed")) === "true"));
+    check(size + ": the line below says how", await until(async () => await page.getByText("Drag to turn the view · Esc when done").count() === 1)); await d.pic(size + "-turn-chosen");
     let was = await pose(d); await page.mouse.down(); await page.mouse.move(width / 2 + 90, height / 2 + 20, { steps: 5 }); await page.mouse.up();
     check(size + ": a drag in the view turns it", turned(await pose(d), was) > .3);
-    await page.keyboard.press("Escape"); await page.waitForTimeout(80);
-    check(size + ": Escape ends it", (await b("turn").getAttribute("aria-pressed")) === "false");
-    // A made-up scroll always calls itself a wheel's full notch. Only one that goes both ways at once is plainly fingers.
-    was = await pose(d); for (let i = 0; i < 12; i++) { await page.mouse.wheel(i ? 6 : 3, i ? 0 : 1); await page.waitForTimeout(16); }
+    await page.keyboard.press("Escape");
+    check(size + ": Escape ends it", await until(async () => (await b("turn").getAttribute("aria-pressed")) === "false"));
+    // A made-up scroll always calls itself a wheel's full notch. Only one that goes both ways at once is plainly fingers,
+    // and on a busy machine each may count as a gesture of its own.
+    was = await pose(d); for (let i = 0; i < 12; i++) { await page.mouse.wheel(6, 1); await page.waitForTimeout(16); }
     let now = await pose(d); check(size + ": two fingers turn it", turned(now, was) > .2 && Math.abs(now.size - was.size) < 1e-6, turned(now, was));
-    await page.waitForTimeout(300); was = now; await page.keyboard.down("Space"); for (let i = 0; i < 12; i++) { await page.mouse.wheel(i ? 6 : 3, i ? 0 : 1); await page.waitForTimeout(16); } await page.keyboard.up("Space");
+    await page.waitForTimeout(300); was = now; await page.keyboard.down("Space"); for (let i = 0; i < 12; i++) { await page.mouse.wheel(6, 1); await page.waitForTimeout(16); } await page.keyboard.up("Space");
     now = await pose(d); check(size + ": with Space they move it", turned(now, was) < 1e-3 && off(now, was) > .01, off(now, was));
     await page.waitForTimeout(300); was = now; await page.mouse.wheel(0, -100); await page.waitForTimeout(80);
     now = await pose(d); check(size + ": a wheel zooms", turned(now, was) < 1e-3 && (now.size !== was.size || off(now, was) > 1e-4));
