@@ -3039,7 +3039,8 @@ export class Forge {
         if(!theirs)return CHANGED;
         this.carries=theirs.carry;
         // A step that puts a whole world back would take theirs along: it goes, and the ones before it.
-        const whole=this.changes.findLastIndex(e=>"whole" in e||"mend" in e)+1;
+        let whole=this.changes.length;
+        while(whole && !("whole" in this.changes[whole-1]! || "mend" in this.changes[whole-1]!))whole--;
         this.changes.splice(0,whole);
         this.cursor=Math.max(0,this.cursor-whole);
         for(const e of this.changes)if("after" in e&&!("elevation" in e||"resize" in e||"whole" in e||"mend" in e))e.theirs=[...e.theirs??[],...theirs.steps];

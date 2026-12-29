@@ -343,7 +343,7 @@ test("in a headset the other device's strokes wait for a press, also after drawi
 async function theirLamp(x: number) {
   const { world } = rows()[0]!, { Files } = await import("../src/stream-own.js"), { Lasting } = await import("../src/stream-state.js"), { packEdits, readEdits } = await import("../src/stream-edits.js"), { studio } = await import("../src/voxel/studio.js");
   const its = new Files(() => folder.own), was = await its.open((await its.newest(world))!), names = await Lasting.open(was.recipe, was.made, { name: "Ada", kind: "person" }, true);
-  const s = was.recipe.studio ?? studio(), lamp = { x, y: 6000, z: 0, color: "#ffffff", power: 40, range: 5 } as unknown as (typeof s)["lights"][number];
+  const s = was.recipe.studio ?? studio(), lamp = { x, y: 6000, z: 0, color: 0xffffff, power: 40, range: 5000 } as unknown as (typeof s)["lights"][number];
   const edit = names.change(normalize({ ...was.recipe, studio: { ...s, lights: [...s.lights, lamp] } }), names.on)!, slot = "fg-e-" + world, had = account.read(slot);
   account.write(slot, await packEdits(names.on, [...(had ? (await readEdits(had)).edits : []), edit]));
 }

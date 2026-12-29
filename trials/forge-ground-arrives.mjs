@@ -36,7 +36,7 @@ const CASES = {
   "one, 5 m ahead": [[0, 5, 800, 3000]],
   "raised under them": [[0, 1, 1200, 5000]],
   "dug under them": [[0, 1, -1200, 5000]],
-  "raised over their head": [[0, 0.5, 3500, 5000]],
+  "raised over their head": [[0, 0.5, 2000, 5000], [0, 0.5, 2000, 5000]],
   "ten around them": spread(10, 3000, 500),
   "64 around them": spread(64, 2000, 300),
 };

@@ -36,7 +36,7 @@ const world = "c".repeat(24), YOU = { name: "You", kind: "person" } as const;
 beforeEach(() => { small.raw.clear(); large.raw.clear(); large.refuse = () => false; streamed.open = true; });
 afterEach(() => { vi.restoreAllMocks(); streamed.open = false; });
 
-const lamp = (x: number, power = 40) => ({ x, y: 6000, z: 0, color: "#ffffff", power, range: 5 }) as unknown as Studio["lights"][number];
+const lamp = (x: number, power = 40) => ({ x, y: 6000, z: 0, color: 0xffffff, power, range: 5000 }) as unknown as Studio["lights"][number];
 const sign = (id: string, x: number, text = id) => ({ id, x: x * 1000, y: 6000, z: 0, yaw: 0, width: 800, text }) as unknown as NonNullable<Studio["signs"]>[number];
 const lights = (r: Recipe) => (r.studio?.lights ?? []).map((l) => l.x);
 
