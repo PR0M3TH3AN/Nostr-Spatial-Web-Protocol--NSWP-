@@ -3490,7 +3490,7 @@ export class Forge {
       const stream=this.stream;
       stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
       try{
-        const key=stream.draftKey(this.prefix);
+        const key=stream.draftKey(stream.home??this.prefix);
         // With the first stroke the post is kept too: its maker may take it down, and the strokes are of no use without it.
         const from=stream.post&&stream.postKept!==key?[[key+"from",JSON.stringify({name:stream.index.info.name,post:stream.post})] as [string,string]]:[];
         await device.write(key,[[key+"last",JSON.stringify(stream.overlay)],...from]);
