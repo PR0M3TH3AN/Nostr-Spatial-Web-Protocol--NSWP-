@@ -542,7 +542,8 @@ export class Particles {
         Math.min(1, shown),
       );
       this.radius.setXY(n, s.width, s.hard);
-      if (this.every) this.kin.setXY(n, this.row(f), s.priority);
+      // Kept for the small shader too: the big one may be taken between two frames.
+      this.kin.setXY(n, this.row(f), s.priority);
       if (turns(f)) {
         turning = true;
         this.motion.setXYZW(n, s.v.x, s.v.y, s.v.z,
@@ -553,7 +554,7 @@ export class Particles {
     this.mesh.visible = n > 0;
     this.count = this.geometry.instanceCount = n;
     if (n)
-      for (const a of [this.pos, this.rgba, this.radius, ...(this.every ? [this.kin] : []), ...(turning ? [this.motion] : [])]) {
+      for (const a of turning ? [this.pos, this.rgba, this.radius, this.kin, this.motion] : [this.pos, this.rgba, this.radius, this.kin]) {
         a.clearUpdateRanges();
         a.addUpdateRange(0, a.itemSize * n);
         a.needsUpdate = true;

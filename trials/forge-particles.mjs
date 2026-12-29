@@ -40,6 +40,8 @@ async function open(browser, options, xr = false) {
   if (!xr) await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).click({ timeout: 3000 }).catch(() => {});
   return { ctx, page, errors, shot: (name) => page.screenshot({ path: join(out, name + ".png") }) };
 }
+/** The last change has landed: until then Undo passes over a press, and the world's root is still the one before. */
+const landed = (page) => until(() => forge(page, (f) => f.ready && !f.refining));
 const panelOf = (page) => page.locator('aside[aria-label="Particle editor"]');
 /** Types into the box beside a slider. */
 const type = async (panel, name, value) => { const box = panel.getByRole("textbox", { name, exact: true }); await box.fill(String(value)); await box.press("Enter"); };
@@ -84,6 +86,7 @@ try {
     await shot("desk-2-blue-tall-fire");
     await page.keyboard.press("Control+z");
     check("desk: one Undo for the height", (await until(() => effects(page), (e) => e.made === blue.made)).made === blue.made);
+    await landed(page);
     await page.keyboard.press("Control+z");
     check("desk: one more for the color", (await until(() => effects(page), (e) => e.made === untouched)).made === untouched);
 
@@ -144,11 +147,13 @@ try {
     check("desk: Undo in the world takes that back", back.kit?.own?.[0]?.tint === 0x7dff9a && back.placed.length === 2);
 
     // Kept on this device, and opened again.
-    await until(() => page.evaluate(() => localStorage.getItem("forge:last")), (r) => r === back.root);
+    await landed(page);
+    const { root } = await effects(page);
+    await until(() => page.evaluate(() => localStorage.getItem("forge:last")), (r) => r === root);
     await page.goto(origin + "/?resume=1");
     await ready(page);
     const again = await effects(page), format = await forge(page, (f) => f.recipe().format);
-    check("desk: still there after a reload", again.root === back.root && again.placed.length === 2 && again.kit?.own?.[0]?.name === "Marsh light", again);
+    check("desk: still there after a reload", again.root === root && again.made === back.made && again.placed.length === 2 && again.kit?.own?.[0]?.name === "Marsh light", again);
     check("desk: the world says format 48", format === 48, format);
     await page.waitForTimeout(2500);
     await shot("desk-8-reloaded");
