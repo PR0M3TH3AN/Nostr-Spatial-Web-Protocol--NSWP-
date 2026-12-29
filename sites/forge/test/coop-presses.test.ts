@@ -2,6 +2,8 @@
 import * as T from "three";
 import {afterEach,expect,it,vi} from "vitest";
 import {pages,type Builder} from "./coop-pages.js";
+import {buildPage} from "./build-page.js";
+import {Coop} from "../src/coop.js";
 import {layout,studio} from "../src/voxel/studio.js";
 import {newRecipe,normalize} from "../src/voxel/recipe.js";
 import {lantern} from "../src/studio-model.js";
@@ -172,4 +174,31 @@ it("one that can't be worked out is told, and what was pressed after it goes in"
   press(guest,2);
   await agree();
   expect([spots(guest),guest.words.length]).toEqual([[2000],1]);
+},60000);
+it("co-op ends while three presses still wait: they are in one's own copy",async()=>{
+  const {host,guest}=await together();
+  inHand(guest);press(guest,1);press(guest,2);press(guest,3);
+  host.team.close();guest.team.close();
+  await vi.waitFor(()=>expect(spots(guest)).toEqual([1000,2000,3000]),{timeout:12000,interval:50});
+},60000);
+it("the page is closed while three presses still wait: they are there when the world is open again",async()=>{
+  // A world that no other page here has open.
+  const {guest}=await together(await lamps([-7000]));
+  inHand(guest);press(guest,1);press(guest,2);press(guest,3);
+  (guest.team as any).remember();
+  const {f}=guest,kept=localStorage.getItem("forge-coop-waits")!,again=await buildPage(f.recipe());
+  expect(JSON.parse(kept).root).toBe(again.f.root);
+  localStorage.setItem("forge-coop-waits",kept);
+  Object.defineProperty(again.f.view,"active",{value:true,writable:true,configurable:true});
+  again.f.team=new Coop({scene:new T.Scene(),controls:again.controls} as never,again.f);
+  await vi.waitFor(()=>expect(spots(again as never)).toEqual([-7000,1000,2000,3000]),{timeout:12000,interval:50});
+},60000);
+it("Undo right after a lamp doesn't take an older stroke instead",async()=>{
+  const {guest,agree}=await together();
+  guest.f.setMode("add");guest.f.begin(new T.Vector3(9,4,9),"mouse");void guest.f.end();
+  await agree();
+  inHand(guest);press(guest,1);
+  await guest.f.undo();
+  await agree();
+  expect([spots(guest),guest.f.recipe().edits.length,guest.words]).toEqual([[1000],1,["The others have that already. Take it away with Select and Delete."]]);
 },60000);

@@ -42,7 +42,7 @@ type Live = {
   joined: boolean;
   sent: number;
   pending?: Proposal;
-  /** The world that `pending` was made in, and how often it came too late. */
+  /** The world that `pending` fits, and how often it came too late. */
   made?: { from: Recipe; late: number };
   /** The host's: the world as it was before each edit, for one that was made in it. */
   worlds: Recipe[];
@@ -492,23 +492,37 @@ export class Coop {
     // Not for what goes in itself: a page closed at that moment would put it in a second time.
     if (from === this.left && !this.landing) this.left = to;
   }
-  private ownWaiting() { return this.waiting.filter((w) => !("remove" in w.edit)).map(({ edit, from }) => ({ edit, was: from.studio })); }
+  private ownWaiting() {
+    // One's own that is on screen already only has to be written down.
+    const there = this.ownGoesIn && this.f.onScreen !== this.f.recipe() ? this.live?.pending?.edit : undefined;
+    return this.waiting.filter((w) => !("remove" in w.edit) && w.edit !== there).map(({ edit, from }) => ({ edit, was: from.studio }));
+  }
   private remember() {
     const all = [...this.kept, ...this.ownWaiting()];
     if (!all.length) return;
     // As they would go in now: the world this is for is told by its root.
-    const now = this.f.recipe().studio, edits = all.map((k) => rebase(k.edit, k.was, now)).filter((e) => e);
-    try { localStorage.setItem(WAITS, JSON.stringify({ root: this.f.root === this.left && this.f.asideRoot || (this.live ? this.f.root : this.left), edits })); } catch { /* Nothing more can be done as a page closes. */ }
+    // One after the other: a later one may be about what an earlier one built.
+    let at = this.f.recipe();
+    const edits: Edit[] = [];
+    for (const k of all) try {
+      const e = onto(k.edit, { ...at, studio: k.was }, at, true), edit = typeof e === "string" ? rebase(k.edit, k.was, at.studio) : e;
+      if (edit) { at = applyEdit(at, edit); edits.push(edit); }
+    } catch { /* It wouldn't have gone in either. */ }
+    try { localStorage.setItem(WAITS, JSON.stringify({ inTurn: true, root: this.f.root === this.left && this.f.asideRoot || (this.live ? this.f.root : this.left), edits })); } catch { /* Nothing more can be done as a page closes. */ }
   }
   private forget() { try { localStorage.removeItem(WAITS); } catch { /* There is nothing to forget. */ } }
   /** What waited when this page was closed, once its world is open again. */
   private recall() {
     if (this.kept.length || !this.f.ready) return;
     try {
-      const saved = JSON.parse(localStorage.getItem(WAITS) ?? "null") as { root: string; edits: Edit[] } | null;
+      const saved = JSON.parse(localStorage.getItem(WAITS) ?? "null") as { root: string; edits: Edit[]; inTurn?: boolean } | null;
       if (!saved || saved.root !== this.f.root) return;
-      const was = this.f.recipe().studio;
-      this.kept = saved.edits.map((edit) => ({ edit, was }));
+      let at = this.f.recipe();
+      this.kept = saved.edits.map((edit) => {
+        const was = at.studio;
+        if (saved.inTurn) try { at = applyEdit(at, edit); } catch { /* Told when its turn comes. */ }
+        return { edit, was };
+      });
       this.left = saved.root;
     } catch { /* What can't be read is not theirs. */ }
     this.forget();
@@ -556,8 +570,10 @@ export class Coop {
   takeBack() {
     const last = this.out.at(-1);
     if (this.live?.joined && this.blocked && (!last || "undo" in last)) {
-      // It is with the others already: it goes once it is in.
-      this.out.push({ undo: true });
+      // It is with the others already: a stroke goes once it is in. Of the rest, an older stroke isn't taken instead.
+      const going = this.live.pending?.edit;
+      if (going && "patch" in going) this.show("The others have that already. Take it away with Select and Delete.");
+      else this.out.push({ undo: true });
       return true;
     }
     if (!this.out.pop() && !this.kept.pop()) return false;
@@ -870,7 +886,7 @@ export class Coop {
         this.show(why ? whyWords[why] : (e as Error).message);
       }
     } finally {
-      this.working = false;
+      this.working = this.ownGoesIn = false;
       if (this.live === s) {
         this.send();
         this.flush();
