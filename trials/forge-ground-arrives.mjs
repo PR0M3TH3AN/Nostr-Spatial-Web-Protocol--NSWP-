@@ -109,9 +109,11 @@ async function measure(where, file, at) {
         };
       };
       const b = f.blockout;
-      for (const [o, names] of [[f, ["draw", "settleOnto", "updateSign", "showEntrance"]], [f.jobs, ["prepare", "run", "shore", "heights"]], [f.terrainBatches, ["rebuild", "update"]], [f.renderer, ["render"]], [f.objects, ["apply"]], [f.fx, ["apply"]],
-        [f.stickers, ["apply"]], [f.volumes, ["apply"]], [f.displays, ["apply"]], [b, ["resolvedLand", "refreshStroke", "refreshPlants", "touchedBy", "plantPlaces", "followSoil"]], [b.water.coast, ["stage", "prepare", "update"]]])
-        for (const n of names) wrap(o, n, n);
+      const parts = { "": [f, ["draw", "settleOnto", "updateSign", "showEntrance", "makeMesh", "note"]], "workers ": [f.jobs, ["prepare", "run", "shore", "heights"]], "batches ": [f.terrainBatches, ["rebuild", "update"]], "picture ": [f.renderer, ["render"]],
+        "things ": [f.objects, ["apply"]], "effects ": [f.fx, ["apply", "rebuildStrokes", "bake"]], "stickers ": [f.stickers, ["apply"]], "zones ": [f.volumes, ["apply"]], "signs ": [f.displays, ["apply", "equipment"]],
+        "plants ": [b.planting, ["swap", "lift", "apply", "restore"]], "water ": [b.water, ["rebuild", "settle"]], "rocks in water ": [b.water.crags, ["rebuild", "unchanged"]], "streams ": [b.water.ribbons, ["rebuild"]], "shore ": [b.water.coast, ["stage", "prepare", "update", "goOn"]],
+        "land ": [b, ["resolvedLand", "refreshStroke", "refreshPlants", "touchedBy", "plantPlaces", "followSoil", "turned", "swapPlants", "bindLandscape"]] };
+      for (const [of, [o, names]] of Object.entries(parts)) for (const n of names) wrap(o, n, of + n);
       const was = f.updateEffects.bind(f);
       f.updateEffects = (dt) => {
         if (m.on) { const h = f.lastHead; m.frames.push([performance.now(), f.groundOffset, h?.x ?? 0, h?.z ?? 0, f.respawns]); }
@@ -204,7 +206,7 @@ async function measure(where, file, at) {
         check(say + ": everything landed", turns.every((t) => t.took && t.back !== false), turns.map((t) => [t.took, t.back]));
         check(say + ": they walked", turns.every((t) => t.walked > 0.5), turns.map((t) => r1(t.walked)));
         check(say + ": nobody ends up in the ground", turns.every((t) => t.end > -0.1), turns.map((t) => r3(t.end)));
-        const parts = Object.entries(turns.reduce((sum, t) => { for (const [k, v] of Object.entries(t.parts)) sum[k] = Math.max(sum[k] ?? 0, v); return sum; }, {})).filter(([, v]) => v > 1).sort((p, q) => q[1] - p[1]).slice(0, 6);
+        const parts = Object.entries(turns.reduce((sum, t) => { for (const [k, v] of Object.entries(t.parts)) sum[k] = Math.max(sum[k] ?? 0, v); return sum; }, {})).filter(([, v]) => v > 1).sort((p, q) => q[1] - p[1]).slice(0, 9);
         rows.push({ mode, name });
         console.log(say + "\n     longest picture " + turns.map((t) => r1(t.longest)).join(", ") + " ms (before: " + turns.map((t) => r1(t.before)).join(", ") + ", middle " + r1(of("middle")) + ") · landed after " + r1(of("landedMs")) + " ms"
           + "\n     walked " + turns.map((t) => r1(t.walked)).join(", ") + " m, " + r3(Math.max(...turns.map((t) => t.climbed))) + " m up or down · feet: most in one picture " + r3(most("up")) + " m up, " + r3(most("down")) + " m down, fastest " + r1(most("fastest")) + " m/s, " + r3(Math.min(...turns.map((t) => t.under))) + " m under, " + r3(Math.max(...turns.map((t) => t.over))) + " m over, level after "
