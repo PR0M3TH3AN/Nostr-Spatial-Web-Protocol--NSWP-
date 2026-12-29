@@ -37,11 +37,22 @@ const line = (a, b, n = 12) => Array.from({ length: n + 1 }, (_, i) => a.map((v,
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("engine not found in app.js"); return out; };
+const BED = "You're editing, so you walk on the bed. Choose Explore to swim.";
+// Standing in deep water in Edit: the line shows once, and what it names is there to press.
+async function bedLine(v, where, pic) {
+  await v.stand(-20, 0, 0, 90, -5);
+  const line = v.page.getByText(BED, { exact: true }).first();
+  check("in deep water in Edit, the line shows " + where, await v.until(() => line.isVisible(), 8000)); await v.pic(pic);
+  const button = v.page.getByRole("button", { name: "Explore", exact: true }).first();
+  check("and a button is called Explore " + where, await v.until(async () => { await button.scrollIntoViewIfNeeded({ timeout: 1000 }); return button.isVisible(); }, 5000));
+  check("one walks on the bed", !await v.swimming());
+  check("it counts as said once it stood there " + where, await v.until(() => v.ev(() => localStorage.getItem("forge-bed-told") === "1"), 6000));
+}
 let bad = 0;
 const check = (n, ok, got) => { if (BEFORE) return console.log("     ", n, ok ? "yes" : "no", got === undefined ? "" : JSON.stringify(got).slice(0, 300)); console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 500)); if (!ok) bad++; };
 const errors = [], shaders = [];
-async function open(headset) {
-  const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, serviceWorkers: "block" });
+async function open(headset, phone) {
+  const ctx = await browser.newContext({ ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1600, height: 1000 } }), serviceWorkers: "block" });
   if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
@@ -134,6 +145,7 @@ try {
     await d.load("/high-lake.json");
     check("a saved lake at 60 m is read and drawn where it lies", await d.water(-20, 0) === 59935 && await d.ground(-20, 0) < 57600, [await d.water(-20, 0), await d.ground(-20, 0)]);
     await pictures(d, "5-high-lake", [-20, 0], 34, [-6, 12, 2, 55, -10]);
+    if (OPEN) await bedLine(d, "at the desk", "10-bed-line-desk");
     await d.stand(-6, 0, 0, 90, -5); await d.run("fg-explore"); await page.waitForTimeout(1200); await ev(() => { document.activeElement?.blur(); window.__nswpTest.face(90, -5); });
     const shore = await d.feet();
     await page.keyboard.down("w");
@@ -150,6 +162,7 @@ try {
   await d.ctx.close();
 
   if (!BEFORE) {
+    if (OPEN) { const t = await open(false, true); await t.load("/high-lake.json"); await bedLine(t, "on a phone", "11-bed-line-phone"); await t.ctx.close(); }
     const v = await open(true);
     await v.load("/coast.json");
     await v.ev(() => { window.__xr.position.set(0, 1.6, 0); window.__xr.quaternion.set(-.19, 0, 0, .98); window.__nswpTest.controls.run("vr"); });
@@ -170,6 +183,11 @@ try {
     await v.page.waitForTimeout(400); await v.settled(); await v.page.waitForTimeout(1500);
     const p = (await v.marks()).at(-1);
     check("drawn with a hand, it lies at the sea's level too", p?.kind === "pond" && p.points.every((q) => q[2] === (OPEN ? SEA : SEA - 260)), p?.points[0]); await v.pic("7-vr-pond");
+    if (OPEN) {
+      const deep = await v.ev(() => { const f = window.__forge.it(); for (let x = -8; x > -28; x--) if (f.blockout.water.waterLevel(x * 1000, 0) - f.blockout.soil(x * 1000, 0) > 1600) return x; return null; });
+      await v.ev((x) => window.__nswpTest.teleport(x, 0), deep); await v.page.waitForTimeout(2600); await v.pic("12-bed-line-headset");
+      check("in deep water in Edit, the line counts as said in a headset", deep !== null && await v.until(() => v.ev(() => localStorage.getItem("forge-bed-told") === "1"), 8000), [deep, await v.feet()]);
+    }
     await wrist(true); await v.page.waitForTimeout(900);
     check("on the wrist: Explore", await press("Explore") && await v.until(() => v.ev(() => window.__nswpTest.state.forge.exploring), 5000)); await wrist(false); await v.page.waitForTimeout(1200);
     await v.ev(() => { window.__nswpTest.teleport(6, 0); window.__nswpTest.face(90, 0); }); await v.page.waitForTimeout(800);

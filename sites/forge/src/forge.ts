@@ -30,8 +30,8 @@ import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {handsOff,heardPad,noteWorld,repliesUp,startingForm} from "nswp-sdk/three";
-import {VerticalMotion,motionOf} from "./motion.js";
-import {Swimming,firstSwim} from "./swimming.js";
+import {SWIM_DEEP,VerticalMotion,motionOf} from "./motion.js";
+import {BedLine,Swimming,firstSwim} from "./swimming.js";
 import type { TerrainEditor } from "./terrain-editor.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { firstShaders, warmLights } from "./first-shaders.js";
@@ -1355,6 +1355,7 @@ export class Forge {
     this.rising = this.diving = this.tap = false;
   }
   private swimming?: Swimming;
+  private bedLine?: BedLine;
   /** Whether up and down are the visitor's own now: in deep water, and in a world with other gravity. */
   get customMotion() {
     return motionOf(this.recipe().studio).gravity !== 100 || !!this.swimming?.on;
@@ -1362,13 +1363,19 @@ export class Forge {
   /** Looks whether deep water takes the visitor, or lets go of them. Everywhere else they walk as ever. */
   private swims(r: Recipe, head: THREE.Vector3): boolean {
     const m = motionOf(r.studio), s = this.swimming ??= new Swimming(), feet = this.groundOffset;
-    const wet = this.playing && m.swim && m.ground && m.gravity === 100;
+    const able = m.swim && m.ground && m.gravity === 100, wet = this.playing && able;
+    // Nothing lies between them and the surface: a cellar isn't a lake.
+    const open = (level: number) => {
+      const top = this.footing(r, head.x, head.z, level + .05);
+      return top !== null && top < feet + .5;
+    };
+    if (this.kit) (this.bedLine ??= new BedLine()).look(performance.now(), this.kit.controls, () => {
+      const level = !this.playing && able ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
+      return level - feet >= SWIM_DEEP && open(level);
+    }, this.inXR ? this.renderer?.xr.getSession()?.visibilityState !== "hidden" : !globalThis.document?.hidden);
     s.look(head, this.kit?.gamePosition?.(), wet ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity, feet, this.walkingTarget === null, !!this.inXR);
     if (!wet) s.stop();
-    else if (!s.on && s.enters(m, feet, this.inXR, !!this.inXR && !!this.pressing(this.hands.find(h => h?.handedness === "left"))?.[4]?.pressed, () => {
-      const top = this.footing(r, head.x, head.z, s.level + .05);
-      return top !== null && top < feet + .5;
-    })) {
+    else if (!s.on && s.enters(m, feet, this.inXR, !!this.inXR && !!this.pressing(this.hands.find(h => h?.handedness === "left"))?.[4]?.pressed, () => open(s.level))) {
       s.on = true;
       this.vertical.reset();
       firstSwim(words => this.kit.controls.say(words), this.inXR ? "headset" : startingForm() === "touch" ? "touch" : "desk");
