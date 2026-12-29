@@ -25,7 +25,7 @@
 import { VISITOR_DEFAULTS } from "@nswp/core";
 import type * as THREE from "three";
 import { aimScale, lookScale } from "./desk.js";
-import { plainPress } from "./means.js";
+import { plainPress, usesThings } from "./means.js";
 import { briskPress, type Brisk } from "./brisk.js";
 import { startingForm } from "./form.js";
 import { headsetBrowser } from "./headset-browser.js";
@@ -424,7 +424,7 @@ export function createFps(o: FpsOptions): Fps {
       return;
     }
     const brisk = !!o.brisk?.();
-    if ((e.code === "KeyF" || (brisk && e.code === "KeyE")) && !e.repeat && (brisk ? briskPress(e) : plainPress(e))) o.onUse("key");
+    if (usesThings(e.code) && !e.repeat && (brisk ? briskPress(e) : plainPress(e))) o.onUse("key");
   };
   const onKeyUp = (e: KeyboardEvent) => {
     const which = heldKey(e.code);

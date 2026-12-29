@@ -177,7 +177,7 @@ it("stands before a wall its front was pushed into, and at its lens everywhere e
 
 it("shows a beam in fog and under water, and hardly one in clear air", () => {
   const air = (fog: number, submerged = false) => torchAir({ weather: { fog }, water: { submerged } });
-  expect(air(0)).toBeLessThanOrEqual(.0015);
+  expect(air(0)).toBeLessThanOrEqual(.0012);
   // As thick as the weather goes. More than this and the beam hides what it shines on.
   expect(air(.117)).toBeGreaterThan(.01); expect(air(.117)).toBeLessThanOrEqual(.024);
   expect(air(0, true)).toBeGreaterThan(.005); expect(air(0, true)).toBeLessThanOrEqual(.024);

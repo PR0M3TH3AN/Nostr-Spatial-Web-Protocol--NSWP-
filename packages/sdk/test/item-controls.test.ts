@@ -5,6 +5,7 @@ import { MEANING_TABLE } from "@nswp/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addItemControls, TAP_MS } from "../src/item-controls.js";
 import { resetForm } from "../src/form.js";
+import { usesThings } from "../src/means.js";
 import { DEFAULT_THEME } from "../src/ui/theme.js";
 import type { Play } from "../src/play.js";
 import type { Controls, UiAction } from "../src/ui/model.js";
@@ -247,34 +248,34 @@ describe("a thing in hand with a lamp and a laser", () => {
     vi.stubGlobal("removeEventListener", (_type: string, fn: (e: unknown) => void) => void keys.splice(keys.indexOf(fn), 1));
     const actions = new Map<string, UiAction>();
     const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, signal: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
-    let [lit, used] = [{ lamp: false, laser: false }, 0];
+    let lit = { lamp: false, laser: false };
     const play = { does: { use: "Fire", second: "Reload" }, use: () => {}, second: () => {} } as unknown as Play;
-    const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, lamps: { has: () => has, lit: () => lit, set: (l) => void (lit = { ...lit, ...l }), use: () => void used++ } });
-    /** Pressed: whether anyone after this one would hear it. */
+    const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, lamps: { has: () => has, lit: () => lit, set: (l) => void (lit = { ...lit, ...l }) } });
+    /** Pressed: whether anyone after this one would hear it. `uses`: whether it uses things then, for whoever does. */
     const key = (code: string) => {
       let goesOn = true;
       for (const fn of [...keys]) if (goesOn) fn({ code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null, stopImmediatePropagation: () => void (goesOn = false) });
       return goesOn;
     };
-    return { item, actions, key, lit: () => lit, used: () => used, keys };
+    return { item, actions, key, lit: () => lit, uses: () => usesThings("KeyE"), keys };
   };
 
   it("has them on F and T, and uses things with E", () => {
     const s = withLamps({ lamp: true, laser: true });
     expect([s.key("KeyF"), s.lit(), s.key("KeyT"), s.lit()]).toEqual([false, { lamp: true, laser: false }, false, { lamp: true, laser: true }]);
-    expect([s.key("KeyE"), s.used(), s.key("KeyF"), s.lit()]).toEqual([false, 1, false, { lamp: false, laser: true }]);
+    expect([s.key("KeyE"), s.uses(), s.key("KeyF"), s.lit()]).toEqual([true, true, false, { lamp: false, laser: true }]);
     s.item.dispose();
-    expect([s.keys.length, s.actions.has("item-lamp"), s.actions.has("item-laser")]).toEqual([0, false, false]);
+    expect([s.keys.length, s.uses(), s.actions.has("item-lamp"), s.actions.has("item-laser")]).toEqual([0, false, false, false]);
   });
   it("leaves F, T and E to everyone else where the thing has neither", () => {
     const s = withLamps({ lamp: false, laser: false });
-    expect([s.key("KeyF"), s.key("KeyT"), s.key("KeyE"), s.used(), s.item.lamps(), s.item.lampWords()]).toEqual([true, true, true, 0, false, ""]);
+    expect([s.key("KeyF"), s.key("KeyT"), s.key("KeyE"), s.uses(), s.item.lamps(), s.item.lampWords()]).toEqual([true, true, true, false, false, ""]);
     expect(s.actions.get("item-lamp")!.hidden!()).toBe(true);
   });
 
   it("leaves F and E to the world where no flashlight is lit there, and has only the laser's key, row and round", () => {
     const s = withLamps({ lamp: false, laser: true });
-    expect([s.key("KeyF"), s.key("KeyE"), s.used(), s.lit()]).toEqual([true, true, 0, { lamp: false, laser: false }]);
+    expect([s.key("KeyF"), s.key("KeyE"), s.uses(), s.lit()]).toEqual([true, true, false, { lamp: false, laser: false }]);
     expect([s.actions.get("item-lamp")!.hidden!(), s.actions.get("item-laser")!.hidden!()]).toEqual([true, false]);
     expect([1, 2, 3].map(() => (s.item.lamps(), s.lit()))).toEqual([{ lamp: false, laser: true }, { lamp: false, laser: false }, { lamp: false, laser: true }]);
     expect([s.key("KeyT"), s.lit()]).toEqual([false, { lamp: false, laser: false }]);

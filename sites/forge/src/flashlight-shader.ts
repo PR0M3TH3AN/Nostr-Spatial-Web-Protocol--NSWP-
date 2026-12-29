@@ -88,8 +88,8 @@ vec3 fgTorchAir(vec3 o,vec3 way,vec3 color,float reach,bool shaded,float thick,v
     float z=dot(p,way),far2=dot(p,p);
     if(z<.03)continue;
     float seen=shaded?texture(${map},fgTorchPlace(p,way,side,top,z)):1.;
-    // The part of 1/d² that the spacing doesn't have.
-    sum+=fgTorchShape(sqrt(max(0.,far2-z*z))/(z*${f(wide)}))*(seen*fgTorchLeft(far2,reach)*far2/(far2+.02));
+    // The part of 1/d² that the spacing doesn't have, less of it within a hand of the lens: a beam that is brightest there draws the eye away from what it lights.
+    sum+=fgTorchShape(sqrt(max(0.,far2-z*z))/(z*${f(wide)}))*(seen*fgTorchLeft(far2,reach)*far2/(far2+.06));
   }
   return color*sum*(part/off*thick);
 }

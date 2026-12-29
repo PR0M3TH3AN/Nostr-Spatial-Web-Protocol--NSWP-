@@ -184,7 +184,7 @@ export class Flashlight {
 /** What of the Forge's world this reads. */
 interface Around { weather: { fog: number }; water: { submerged: boolean }; obstructed(a: T.Vector3, b: T.Vector3): boolean }
 /** Of clear air a beam is next to nothing. A computer shows that bit, a headset saves the work. */
-const clear = onComputer() ? .0015 : 0;
+const clear = onComputer() ? .0012 : 0;
 /** How much of the light the air throws back, by the weather. */
 export const torchAir = (b: Pick<Around, "weather" | "water">) => b.water.submerged ? .012 : Math.min(.024, clear + b.weather.fog * .18);
 

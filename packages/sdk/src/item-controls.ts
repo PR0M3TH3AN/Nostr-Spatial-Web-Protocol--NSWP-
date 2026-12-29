@@ -36,11 +36,11 @@
 import type * as THREE from "three";
 import type { Play } from "./play.js";
 import { LAMP_KEYS, litWords, nextLit, type Lit } from "./held-lamp.js";
-import { plainPress } from "./means.js";
+import { plainAtAnyPace, useOnE } from "./means.js";
 import type { Controls } from "./ui/model.js";
 import { meaningBindings, PRESS } from "@nswp/core";
 import { currentForm } from "./form.js";
-import { repliesUp } from "./replies-up.js";
+import { repliesShown, repliesUp } from "./replies-up.js";
 import { createThumbPresses, setThumbSide, thumbSide } from "./thumb-presses.js";
 import { addViewCover } from "./view-covers.js";
 
@@ -62,9 +62,12 @@ export interface ItemControlsOptions {
   swap?: { holds(): boolean; side(): "left" | "right"; swap(): void };
   /**
    * The lamp and the laser of what is in hand: which it has, what is on, and turning them (`presence.lamps`, `setLit`).
-   * `use` is what F does with anything else in hand, which E does while this has F. Left out, none are offered.
+   * While it has a flashlight F is that, and E does all that F does with anything else in hand (means.ts, `useOnE`).
+   * Left out, none are offered.
    */
-  lamps?: { has(): Lit; lit(): Lit; set(lit: Partial<Lit>): void; use?(): void };
+  lamps?: { has(): Lit; lit(): Lit; set(lit: Partial<Lit>): void };
+  /** The desk's keys are the page's own just now (a world being built, seen from above): the held thing's rest. */
+  keysAway?(): boolean;
 }
 
 /** A press shorter than this is a tap; one held longer is the visitor walking, as it always was. */
@@ -246,17 +249,23 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   const onLock = () => {
     if (!document.pointerLockElement) sight(false);
   };
+  // A key the page took for itself is not this thing's too. One pressed with Ctrl or Alt is refused to the browser, which
+  // looks the same and means nothing here (keep-open.ts, brisk.ts).
+  const taken = (e: KeyboardEvent): boolean => !!o.keysAway?.() || (e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey);
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === desk.second?.code && !e.repeat && plainPress(e) && !typing(e) && does()?.second) o.play()?.second();
+    if (e.code === desk.second?.code && !e.repeat && plainAtAnyPace(e) && !typing(e) && !taken(e) && does()?.second) o.play()?.second();
   };
+  const eUses = {};
   // Before anyone else's: F is the lamp's while the thing in hand has one, and using things is E's then.
   const onLampKey = (e: KeyboardEvent) => {
-    if (e.repeat || !plainPress(e) || typing(e) || menuOpen || repliesUp() || o.presenting?.()) return;
     const has = hasLamps();
-    const which = e.code === LAMP_KEYS.lamp && has.lamp ? "lamp" : e.code === LAMP_KEYS.laser && has.laser ? "laser" : null;
-    if (which) o.lamps!.set({ [which]: !o.lamps!.lit()[which] });
-    else if (e.code === LAMP_KEYS.use && has.lamp && o.lamps!.use) o.lamps!.use();
-    else return;
+    const away = taken(e) || !!o.presenting?.();
+    useOnE(eUses, has.lamp && !away);
+    if (away || typing(e) || menuOpen || repliesUp()) return;
+    const which = e.code === LAMP_KEYS.lamp && has.lamp && !repliesShown() ? "lamp" : e.code === LAMP_KEYS.laser && has.laser ? "laser" : null;
+    if (!which || !plainAtAnyPace(e)) return;
+    // Held down, it is still this one's: it turns nothing twice, and is nobody else's either.
+    if (!e.repeat) o.lamps!.set({ [which]: !o.lamps!.lit()[which] });
     e.stopImmediatePropagation();
     refresh();
   };
@@ -287,6 +296,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     thumbs: () => thumbs.info(),
     dispose() {
       hush();
+      useOnE(eUses, false);
       if (o.lamps && typeof removeEventListener === "function") removeEventListener("keydown", onLampKey, true);
       controls.remove("item-lamp");
       controls.remove("item-laser");

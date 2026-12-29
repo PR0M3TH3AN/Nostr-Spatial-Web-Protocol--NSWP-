@@ -3208,7 +3208,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // The sight measures the view's own width as it comes up.
     if (on && brisk!.on) brisk!.endZoom();
     presence.setSighting(on);
-  }, presenting: () => renderer.xr.isPresenting, swap: { holds: () => presence.holdsAnything, side: () => presence.heldSide, swap: () => presence.swapHands() }, lamps: { has: () => presence.lamps.has(""), lit: () => presence.lamps.lit(""), set: (lit) => presence.setLit(lit), use: () => void (gameControls() && use()) } });
+  }, presenting: () => renderer.xr.isPresenting, swap: { holds: () => presence.holdsAnything, side: () => presence.heldSide, swap: () => presence.swapHands() }, lamps: { has: () => presence.lamps.has(""), lit: () => presence.lamps.lit(""), set: (lit) => presence.setLit(lit) }, keysAway: () => !!handle.editingCanvas?.() });
   hooks.thumbs = () => itemControls?.thumbs() ?? null;
   hooks.tilt = () => Math.round(THREE.MathUtils.radToDeg(dragLook.pitch) * 10) / 10;
   hooks.sight = (on) => presence.setSighting(on);
