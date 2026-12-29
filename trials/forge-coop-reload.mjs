@@ -262,6 +262,8 @@ try {
   check("the host's dog stands at both", await until(() => both('[["dog","roam",100]]')) && await same(h, k), [await cast(h), await cast(k)]);
   await place(k, "Mara", 800, 450);
   check("the friend's Mara stands at both", await until(() => both('[["dog","roam",100],["mara","stay",100]]')) && await same(h, k), [await cast(h), await cast(k)]);
+  // The host's yes comes a moment after she stands; only then she is chosen and the row is there to press.
+  check("and she is chosen, so her size is there to change", await until(() => k.ev(() => !!window.__forge.theForge().cast.stats().selected)));
   await k.act("fg-cast-size", "20");
   check("the friend makes her larger", await until(() => both('[["dog","roam",100],["mara","stay",150]]')) && await same(h, k), [await cast(h), await cast(k)]);
   await h.page.waitForTimeout(1500); await h.pic("14-placing-host"); await k.pic("15-placing-friend");
