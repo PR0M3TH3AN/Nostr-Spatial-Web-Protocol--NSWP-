@@ -21,14 +21,13 @@ async function level(cast: ChrAnchor[]) {
   const view = new ChrLevelRender(f, () => {}, () => {}), eye = new T.Vector3(0, 1.6, 30), parts = new Map<number, ChrPart>(), stood = new Map<number, number>(), inside = view as any;
   for (const { who } of cast) inside.drafts.set(who, chrExample(who === "tobin" ? "villager" : who as "robot", figure(who)));
   view.scenes = { part: (id) => parts.get(id), stood: (id) => stood.get(id) ?? 0 };
-  // How sharply they turn for a scene, up to and with the first step of the way on. Corners of the way are its own.
   let farthest = 0, sharpest = 0;
   const tick = (seconds: number, following = new Set<number>()) => { for (let i = 0; i < seconds * 72; i++) {
-    const was = inside.members.map((v: any) => ({ ...v.pos })), held = inside.members.map((v: any) => v.stands);
+    const was = inside.members.map((v: any) => ({ ...v.pos }));
     clock += 1 / 72;
     for (const id of parts.keys()) stood.set(id, (stood.get(id) ?? 0) + 1 / 72);
     view.update(1 / 72, eye, following, undefined, false);
-    inside.members.forEach((v: any, k: number) => { if (was[k] && inside.settled) { farthest = Math.max(farthest, Math.hypot(v.pos.x - was[k].x, v.pos.z - was[k].z)); if (parts.size || v.stands || v.a.mode === "stay" || held[k]) sharpest = Math.max(sharpest, Math.abs(degrees(v.pos.yaw - was[k].yaw))); } });
+    inside.members.forEach((v: any, k: number) => { if (was[k] && inside.settled) { farthest = Math.max(farthest, Math.hypot(v.pos.x - was[k].x, v.pos.z - was[k].z)); sharpest = Math.max(sharpest, Math.abs(degrees(v.pos.yaw - was[k].yaw))); } });
   } };
   return { view, eye, parts, stood, tick, at: (id: number) => inside.members.find((v: any) => v.a.id === id), settle() { tick(1); inside.settled = true; }, most: () => [farthest, sharpest] };
 }
