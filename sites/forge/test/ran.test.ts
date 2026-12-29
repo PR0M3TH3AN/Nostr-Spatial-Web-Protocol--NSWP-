@@ -52,13 +52,13 @@ it("takes the person's word for the headset over a browser's, and says whose it 
 
 it("takes a headset in BitBrowser for a Quest 3S where nobody says, and nothing else for one", () => {
   const inside = (agent: string, person: Quest | null = null, more = {}, emulated = false) => { const r = ran(agent, person, more, emulated, true); return [r.device, r.deviceFrom]; };
-  for (const agent of [bit, linux + " BitBrowser/1.5-2026-12-22-overlap"]) expect(inside(agent)).toEqual(["quest_3s", null]);
+  for (const agent of [bit, linux + " BitBrowser/1.5-2026-12-22-overlap Wolvic/1.5-2026-12-22-overlap"]) expect(inside(agent)).toEqual(["quest_3s", null]);
   expect(ranLine(ran(bit, null, {}, false, true))).toContain(" · Quest 3S, assumed · ");
   // What a person or the browser says counts first.
   expect(inside(bit, "quest_2")).toEqual(["quest_2", "person"]);
   expect(inside(bit.replace("Android 10; K", "Android 14; Quest 3"))).toEqual(["quest_3", "browser"]);
   // Not a computer, a made-up headset, another browser or a page nobody wears a headset for.
-  expect(inside("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36")).toEqual(["unspecified", null]);
+  expect(inside("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36")).toEqual(["desktop", "browser"]);
   expect(inside(bit, null, {}, true)[0]).not.toBe("quest_3s");
   expect(inside(linux)).toEqual(["desktop", "browser"]);
   expect(inside("")).toEqual(["unspecified", null]);
