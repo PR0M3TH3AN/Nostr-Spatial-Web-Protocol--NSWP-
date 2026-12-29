@@ -1,7 +1,8 @@
 // An early try, in the headset: act a wave, or hand something over, and see two characters of another size do it.
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
-import { ActArms, actAt, actAxes, actFilled, actHz, actMirrored, actSeconds, type ActFrame, type ActTake } from "./act-take.js";
+import { ActBody, actInPalm, actTurn } from "./act-body.js";
+import { actAt, actFilled, actHz, actMirrored, actSeconds, type ActFrame, type ActTake } from "./act-take.js";
 import { actFrame, actHands, actStart, type ActStart } from "./act-read.js";
 import { ChrActor } from "./character-course.js";
 import { ChrBatch } from "./character-draw.js";
@@ -17,7 +18,10 @@ const KEY = "forge:acting", COUNT = 3, LASTS = 4, REST = 1.2;
 const scenes = { wave: ["Wave", "Wave to them"], give: ["Hand it over", "Take the case, and hold it out to them"] } as const;
 type Scene = keyof typeof scenes;
 const people = [["tobin", -0.75], ["robot", 0.85]] as const;
-type Body = { actor: ChrActor; arms: ActArms; thing: T.Mesh; stand: T.Mesh };
+type P = { x: number; y: number; z: number };
+type Body = { body: ActBody; thing: T.Mesh; stand: T.Mesh; left: number };
+/** The case, in metres. */
+const THICK = 0.05;
 
 class Board {
   readonly mesh: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
@@ -44,28 +48,28 @@ class Board {
 }
 
 export async function actStop(): Promise<QuestScene> {
-  const worker = new Worker("/figure-worker.js", { type: "module" }), bodies: Body[] = [], group = new T.Group(), board = new Board();
-  const box = new T.BoxGeometry(0.2, 0.05, 0.14), post = new T.CylinderGeometry(0.09, 0.12, 1, 20), steel = new T.MeshStandardMaterial({ color: 0x8d99a3, roughness: 0.6 }), orange = new T.MeshStandardMaterial({ color: 0xe08a2c, roughness: 0.5 });
+  const worker = new Worker("/figure-worker.js", { type: "module" }), actors: ChrActor[] = [], group = new T.Group(), board = new Board();
+  const box = new T.BoxGeometry(0.2, THICK, 0.14), post = new T.CylinderGeometry(0.09, 0.12, 1, 20), steel = new T.MeshStandardMaterial({ color: 0x8d99a3, roughness: 0.6 }), orange = new T.MeshStandardMaterial({ color: 0xe08a2c, roughness: 0.5 });
   try {
     for (const [who, x] of people) {
       const actor = new ChrActor(chrExample(who === "tobin" ? "villager" : who, await chrRequest(worker, who)));
       actor.ground = chrFlat;
       Object.assign(actor.root, { x, y: 0, z: -1.2, yaw: 0 });
-      bodies.push({ actor, arms: new ActArms(), thing: new T.Mesh(box, orange), stand: new T.Mesh(post, steel) });
+      actors.push(actor);
     }
   } finally { worker.terminate(); }
-  const batch = new ChrBatch(bodies.map((b) => b.actor)), mine = new T.Mesh(box, orange), table = new T.Mesh(post, steel);
+  const batch = new ChrBatch(actors), bodies: Body[] = actors.map((a, i) => ({ body: new ActBody(a, batch.bindings[i]!), thing: new T.Mesh(box, orange), stand: new T.Mesh(post, steel), left: 0 })), mine = new T.Mesh(box, orange), table = new T.Mesh(post, steel);
   group.add(batch.group, board.mesh, mine, table, ...bodies.flatMap((b) => [b.thing, b.stand]));
   board.mesh.position.set(0, 2.45, -1.6);
   mine.position.set(0.42, 1.025, 0.9); table.position.set(0.42, 0.5, 0.9);
 
   let kit: WorldKit, forge: Forge, take: ActTake | undefined, clock = 0, elapsed = 0, headOnly = true;
-  let going: { scene: Scene; at: number; start?: ActStart; frames: ActFrame[]; held?: ActTake["held"]; carried?: T.Matrix4 } | undefined;
+  let going: { scene: Scene; at: number; start?: ActStart; frames: ActFrame[]; held?: ActTake["held"]; left?: number } | undefined;
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "null") as ActTake | null;
     if (kept && Array.isArray(kept.frames) && kept.frames.length > actHz && kept.hz === actHz) take = kept;
   } catch { /* Nothing kept. */ }
-  const head = new T.Matrix4(), base = new T.Matrix4(), inverse = new T.Matrix4(), m = new T.Matrix4(), old = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), axes = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
+  const head = new T.Matrix4(), base = new T.Matrix4(), inverse = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3();
   const xr = () => { const x = kit.editorXR?.(); return x?.isPresenting ? x : undefined; };
   const palm = (f: ActFrame, s: ActStart, h: 0 | 1) => {
     const hand = f.hands[h], c = Math.cos(s.yaw), n = Math.sin(s.yaw);
@@ -99,56 +103,37 @@ export async function actStop(): Promise<QuestScene> {
       const at = palm(f, s, h);
       if (at && f.hands[h]!.grip > 0.5 && at.distanceTo(mine.position) < 0.2) g.held = { hand: h, from: seconds, to: LASTS };
     }
-    if (!g.held || g.held.to < LASTS) return;
+    if (!g.held) return;
+    if (g.held.to < LASTS) return fall(mine, g.left!, seconds - g.held.to);
     const at = palm(f, s, g.held.hand);
     if (!at) return;
-    if (f.hands[g.held.hand]!.grip < 0.35) g.held.to = seconds; else mine.position.copy(at);
+    if (f.hands[g.held.hand]!.grip < 0.35) { g.held.to = seconds; g.left = mine.position.y; }
+    else actInPalm(mine, at, actTurn(f.hands[g.held.hand]!, s.yaw, q), g.held.hand, 0.02, THICK);
   }
-  function act(b: Body, i: number, f: ActFrame | undefined, eye: number, dt: number, seconds: number) {
-    const { actor, arms } = b, r = actor.root, binding = batch.bindings[i]!, { pose } = actor;
+  function act(own: Body, i: number, f: ActFrame | undefined, eye: number, dt: number, seconds: number) {
+    const { body: b, thing, stand } = own, { actor } = b, r = actor.root, { pose } = actor;
     if (f && headOnly) {
       const h = pose.joints[2]!.at, c = Math.cos(r.yaw), n = Math.sin(r.yaw);
       actor.input.look = { x: h.x + 2 * (c * f.look[0] + n * f.look[2]), y: h.y + 2 * f.look[1], z: h.z + 2 * (c * f.look[2] - n * f.look[0]) };
     } else actor.input.look = v.setFromMatrixPosition(head).clone();
     pose.step(r, dt, actor.ground, actor.input);
-    arms.pose(pose, r.yaw, f, eye, dt);
-    for (const h of [0, 1] as const) {
-      const l = pose.rig.arms[h];
-      if (l) pose.rig.bones.forEach((bone, k) => { if (bone.name.startsWith("finger") && under(pose.rig.bones, k, l.first + 2)) pose.joints[k]!.turn.x = (f?.hands[h]?.grip ?? 0) * 1.2; });
-    }
-    binding.solve(0);
-    for (const h of [0, 1] as const) {
-      const l = pose.rig.arms[h], hand = f?.hands[h];
-      if (!l || !hand) continue;
-      const wrist = l.first + 2, now = binding.matrices[wrist]!;
-      old.copy(now).invert();
-      const [x, y, z] = actAxes(hand, r.yaw);
-      m.makeBasis(axes[0]!.copy(x as T.Vector3), axes[1]!.copy(y as T.Vector3), axes[2]!.copy(z as T.Vector3));
-      now.extractRotation(now);
-      q.setFromRotationMatrix(now).slerp(new T.Quaternion().setFromRotationMatrix(m), arms.weight[h]!);
-      now.makeRotationFromQuaternion(q).setPosition(pose.joints[wrist]!.at as T.Vector3);
-      m.multiplyMatrices(now, old);
-      binding.matrices.forEach((g, k) => { if (k !== wrist && under(pose.rig.bones, k, wrist)) g.premultiply(m); });
-    }
+    b.pose(f, eye, dt);
     batch.draw(i, 0);
     const held = take?.held, give = !going && !!held;
-    b.thing.visible = b.stand.visible = give;
+    thing.visible = stand.visible = give;
     if (!give) return;
-    // It waits where this body's hand will take it.
-    const l = pose.rig.arms[held.hand]!, at = pose.joints[l.first + 2]!.at;
-    if (seconds >= held.from && seconds <= held.to && f) b.thing.position.set(at.x, at.y, at.z);
+    if (f && seconds >= held.from && seconds <= held.to) { b.hold(thing, held.hand, THICK); own.left = thing.position.y; }
+    else if (f && seconds > held.to) fall(thing, own.left, seconds - held.to);
     else if (seconds < held.from) {
-      const g = actAt(take!, held.from).hands[held.hand], u = pose.joints[l.first]!.at;
-      if (g) {
-        const probe = new ActArms();
-        probe.pose(pose, r.yaw, actAt(take!, held.from), eye, 0);
-        b.thing.position.set(u.x + probe.target[held.hand]!.x, u.y + probe.target[held.hand]!.y, u.z + probe.target[held.hand]!.z);
-        b.stand.position.set(b.thing.position.x, (b.thing.position.y - 0.03) / 2, b.thing.position.z);
-        b.stand.scale.y = Math.max(0.1, b.thing.position.y - 0.03);
-      }
+      // It waits where this body's hand will take it.
+      b.await(thing, actAt(take!, held.from), held.hand, eye, THICK);
+      const top = thing.position.y - THICK / 2;
+      stand.position.set(thing.position.x, top / 2, thing.position.z);
+      stand.scale.y = Math.max(0.1, top);
     }
   }
-  const under = (bones: ChrActor["pose"]["rig"]["bones"], k: number, top: number) => { while (k >= 0) { if (k === top) return true; k = bones[k]!.parent; } return false; };
+  /** Let go, and nobody takes it: it falls to the ground. */
+  const fall = (o: T.Object3D, from: number, seconds: number) => { o.position.y = Math.max(THICK / 2, from - 4.9 * seconds * seconds); };
 
   function frame(dt: number) {
     if (!forge || !(dt > 0)) return;
@@ -189,7 +174,7 @@ export async function actStop(): Promise<QuestScene> {
     elapsed += dt;
   }
   return {
-    recipe: normalize({ seed: 1227, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), surface: "natural", sky: 0xb7d8e7, azimuth: 132, elevation: 38, objects: [] } }),
+    recipe: normalize({ seed: 1227, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), surface: "natural", sky: 0xb7d8e7, azimuth: 132, elevation: 38, objects: [], entities: [{ id: "main-entrance", kind: "spawn", x: 0, z: 1300, yaw: 0 }] } }),
     enter(k, f) {
       kit = k; forge = f;
       const spaces = kit.editorXR?.();
@@ -204,8 +189,11 @@ export async function actStop(): Promise<QuestScene> {
       );
       if (navigator.webdriver) Object.assign(window, { __acting: {
         begin, take: () => take, going: () => !!going, elapsed: () => elapsed, play: (t: ActTake) => { take = t; clock = 0; },
-        /** The palms as they are drawn, from their own shoulders, and how far each arm falls short. */
-        palms: () => bodies.map(({ actor: { pose, root }, arms }) => pose.rig.arms.map((l, h) => { const u = pose.joints[l.first]!.at, p = pose.joints[l.first + 2]!.at; return { at: [p.x - u.x, p.y - u.y, p.z - u.z], length: l.upper + l.lower, yaw: root.yaw, weight: arms.weight[h], short: arms.short[h] }; })),
+        /** The palms as they are drawn, from their own shoulders, how high above the eyes of this body, and how far each arm falls short. */
+        palms: () => bodies.map(({ body: { actor: { pose, root }, arms, form } }, i) => pose.rig.arms.map((l, h) => {
+          const [u, e, w] = [0, 1, 2].map((n) => pose.joints[l.first + n]!.at) as [P, P, P], p = form.hands[h as 0 | 1], m = batch.bindings[i]!.matrices[l.first + 2]!, at = v.set(0, p.y, p.z).applyMatrix4(m);
+          return { at: [at.x - u.x, at.y - u.y, at.z - u.z], eyes: at.y - u.y - form.above, forearm: (w.y - e.y) / l.lower, drawn: m.elements.every(Number.isFinite), length: l.upper + l.lower, yaw: root.yaw, weight: arms.weight[h], short: arms.short[h] };
+        })),
         things: () => [mine, ...bodies.map((b) => b.thing)].map((t) => ({ on: t.visible, at: t.position.toArray() })),
         at: () => (take ? clock % (actSeconds(take) + REST) : 0),
       } });

@@ -4,7 +4,8 @@
  * Kept in the actor's own space: x to their left, y up, z the way they faced, metres, from the floor under their head as the take
  * began. The legs aren't kept: the character's own walk makes them.
  */
-import { chrClamp, chrPoint, chrSet, chrTwoBone, type ChrPoint, type ChrPose } from "../../../packages/sdk/src/characters/index.js";
+import { chrClamp, chrPoint, chrSet, chrTwoBone, type ChrPoint, type ChrPose, type ChrRig } from "../../../packages/sdk/src/characters/index.js";
+import type { ChrActor } from "./character-course.js";
 
 export type P3 = [number, number, number];
 /** The middle of the palm, which way the fingers go, which way the thumb goes, and how far the fingers are closed (0 to 1). */
@@ -47,8 +48,48 @@ const body = { shoulder: 0.874, out: 0.122, arm: 0.405, back: 0.05 };
 export const actShoulder = (f: ActFrame, eye: number, hand: 0 | 1): P3 =>
   [f.head[0] - f.look[0] * body.back * eye + (hand ? 1 : -1) * body.out * eye, f.head[1] - (1 - body.shoulder) * eye, f.head[2] - f.look[2] * body.back * eye];
 
+/** The middle of a hand from its wrist as it hangs (`y` down the fingers, `z` to the thumb), and from there to the skin of the palm. */
+export type ActPalm = { y: number; z: number; skin: number };
+/** What one body has of its own: how far its eyes are above its shoulders, and its hands. In metres. */
+export type ActForm = { above: number; hands: [ActPalm, ActPalm] };
+export function actForm({ pose: { rig }, figureData: f }: ChrActor): ActForm {
+  const palm = (h: 0 | 1): ActPalm => {
+    const l = rig.arms[h];
+    if (!l || !f) return { y: -0.08, z: 0.01, skin: 0.025 };
+    const wrist = rig.bones[l.first + 2]!, sign = f.forward === "-Z" ? -1 : 1, level = f.levels[0], joint = f.joints.findIndex((j) => j.name === wrist.name), all: P3[] = [];
+    for (let k = 0; k < level.joint.length; k++) if (level.joint[k] === joint && level.weight[k]! > 200) {
+      const i = 3 * (k >> 2);
+      all.push([sign * level.position[i]! - wrist.rest.x, level.position[i + 1]! - wrist.rest.y, sign * level.position[i + 2]! - wrist.rest.z]);
+    }
+    if (!all.length) return { y: -0.08, z: 0.01, skin: 0.025 };
+    const mean = (n: 1 | 2) => all.reduce((sum, p) => sum + p[n], 0) / all.length, y = mean(1), z = mean(2);
+    // Only what lies in the middle of the palm: a thumb stands further out.
+    const near = all.filter((p) => Math.hypot(p[1] - y, p[2] - z) < 0.035);
+    return { y, z, skin: Math.max(0, ...near.map((p) => (h ? -1 : 1) * p[0])) };
+  };
+  // Eyes are halfway up a head, whatever its size.
+  const head = rig.bones[2]!.rest.y, top = f?.height ?? head + 0.24;
+  return { above: (head + top) / 2 - (rig.bones[rig.arms[0]?.first ?? 2]?.rest.y ?? head), hands: [palm(0), palm(1)] };
+}
+/**
+ * From the shoulder to the wrist for a hand of the actor's, in this body's measures. Out and forward goes by the length of the arm. Up
+ * goes by where the head is, so a hand beside the actor's head is beside this one's too, large or small.
+ */
+export function actReach(form: ActForm, l: ChrRig["arms"][number], f: ActFrame, h: 0 | 1, eye: number, yaw: number, out = chrPoint()): ChrPoint {
+  const hand = f.hands[h]!, from = actShoulder(f, eye, h), palm = form.hands[h], arm = (l.upper + l.lower - palm.y) / (body.arm * eye), above = (1 - body.shoulder) * eye, up = hand.at[1] - from[1];
+  const high = up <= 0 ? up * arm : Math.min(up, above) * (form.above / above) + Math.max(0, up - above) * arm, c = Math.cos(yaw), s = Math.sin(yaw), x = (hand.at[0] - from[0]) * arm, z = (hand.at[2] - from[2]) * arm;
+  // It is the palm that is there: the wrist is as far behind it as this hand is long.
+  const [, along, thumb] = actAxes(hand, yaw);
+  chrSet(out, c * x + s * z - along.x * palm.y - thumb.x * palm.z, high - along.y * palm.y - thumb.y * palm.z, c * z - s * x - along.z * palm.y - thumb.z * palm.z);
+  // A child's arms are short beside its head: rather a little lower than with a straight arm where the actor's was bent.
+  const straight = Math.hypot(up, hand.at[0] - from[0], hand.at[2] - from[2]) / (body.arm * eye), most = (l.upper + l.lower) * chrClamp(straight, 0.93, 1), flat = out.x ** 2 + out.z ** 2;
+  if (out.y > 0 && flat + out.y ** 2 > most ** 2) out.y = Math.sqrt(Math.max(0, most ** 2 - flat));
+  return out;
+}
+
 /** How far each hand is the actor's (0 to 1), eased from call to call. */
 export class ActArms {
+  constructor(private readonly form: ActForm) {}
   readonly weight = [0, 0];
   readonly target = [chrPoint(), chrPoint()];
   /** Metres that the hand stays short of where it should be. */
@@ -63,10 +104,7 @@ export class ActArms {
       if (!l) continue;
       this.weight[h] = chrClamp(this.weight[h]! + (hand ? dt : -dt) / 0.3, 0, 1);
       const u = pose.joints[l.first]!.at, palm = pose.joints[l.first + 2]!.at, t = this.target[h]!;
-      if (hand && f) {
-        const from = actShoulder(f, eye, h), k = (l.upper + l.lower) / (body.arm * eye), x = (hand.at[0] - from[0]) * k, y = (hand.at[1] - from[1]) * k, z = (hand.at[2] - from[2]) * k;
-        chrSet(t, c * x + s * z, y, c * z - s * x);
-      }
+      if (hand && f) actReach(this.form, l, f, h, eye, yaw, t);
       if (!this.weight[h]) continue;
       const w = this.weight[h]! ** 2 * (3 - 2 * this.weight[h]!), p = l.pole;
       const goal = chrPoint(palm.x + (u.x + t.x - palm.x) * w, palm.y + (u.y + t.y - palm.y) * w, palm.z + (u.z + t.z - palm.z) * w);

@@ -1,7 +1,7 @@
 // Acting for a character: what a person's hands did, another body's hands do.
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { expect, it } from "vitest";
-import { ActArms, actAt, actAxes, actFilled, actMirrored, actShoulder, type ActFrame, type ActHand, type P3 } from "../src/act-take.js";
+import { ActArms, actForm, actAt, actAxes, actFilled, actMirrored, actShoulder, type ActFrame, type ActHand, type P3 } from "../src/act-take.js";
 import { actFrame, actStart } from "../src/act-read.js";
 import { ChrActor } from "../src/character-course.js";
 import { chrExample } from "../src/character-examples.js";
@@ -13,13 +13,20 @@ const up: P3 = [-0.45, 1.75, 0.2], out: P3 = [-0.15, 1.2, 0.48];
 
 for (const who of ["villager", "robot"] as const) it("a " + who + "'s palm goes where the actor's went, in its own arms, whichever way it faces", () => {
   for (const yaw of [0, 1.1, Math.PI]) for (const at of [up, out]) {
-    const a = new ChrActor(chrExample(who)), arms = new ActArms(), f = still(at), from = actShoulder(f, eye, 0);
+    // Held out, the fingers point ahead: with them up nobody's palm comes that far.
+    const turned: Partial<ActHand> = at === out ? { fingers: [0, 0, 1], thumb: [1, 0, 0] } : {};
+    const a = new ChrActor(chrExample(who)), form = actForm(a), arms = new ActArms(form), f: ActFrame = { ...still(null), hands: [hand(at, turned), null] }, from = actShoulder(f, eye, 0);
     a.ground = chrFlat; Object.assign(a.root, { x: 3, y: 0, z: -2, yaw });
     for (let i = 0; i < 72; i++) { a.pose.step(a.root, 1 / 72, a.ground, a.input); arms.pose(a.pose, yaw, f, eye, 1 / 72); }
-    const l = a.pose.rig.arms[0]!, u = a.pose.joints[l.first]!.at, p = a.pose.joints[l.first + 2]!.at, k = (l.upper + l.lower) / (0.405 * eye);
-    const x = p.x - u.x, z = p.z - u.z, c = Math.cos(yaw), s = Math.sin(yaw), got = [c * x - s * z, p.y - u.y, s * x + c * z];
-    got.forEach((v, i) => expect(v).toBeCloseTo((at[i]! - from[i]!) * k, 2));
-    expect([arms.short[0]! < 0.005, arms.weight[1]]).toEqual([true, 0]);
+    const l = a.pose.rig.arms[0]!, u = a.pose.joints[l.first]!.at, p = a.pose.joints[l.first + 2]!.at, own = form.hands[0], k = (l.upper + l.lower - own.y) / (0.405 * eye);
+    // The middle of the palm, that far from the wrist, along the hand as it is turned.
+    const [, y, z] = actAxes(f.hands[0]!, yaw), palm = { x: p.x + y.x * own.y + z.x * own.z, y: p.y + y.y * own.y + z.y * own.z, z: p.z + y.z * own.y + z.z * own.z };
+    const dx = palm.x - u.x, dz = palm.z - u.z, c = Math.cos(yaw), s = Math.sin(yaw);
+    expect(c * dx - s * dz).toBeCloseTo((at[0] - from[0]) * k, 2); expect(s * dx + c * dz).toBeCloseTo((at[2] - from[2]) * k, 2);
+    // Up it goes by the head: a hand at the height of the actor's eyes is at the height of these.
+    const above = 0.126 * eye, high = at[1] - from[1];
+    expect(palm.y - u.y).toBeCloseTo(high < 0 ? high * k : Math.min(high, above) * form.above / above + Math.max(0, high - above) * k, 2);
+    expect([arms.short[0]! < 0.01, arms.weight[1]]).toEqual([true, 0]);
     // The other arm hangs as before, and this one goes back once the take has ended.
     const other = a.pose.joints[a.pose.rig.arms[1]!.first + 2]!.at;
     expect(other.y).toBeLessThan(a.pose.joints[a.pose.rig.arms[1]!.first]!.at.y - 0.2);
