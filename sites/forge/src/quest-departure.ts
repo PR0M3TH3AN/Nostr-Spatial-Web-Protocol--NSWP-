@@ -19,7 +19,7 @@ export async function departForTour(
     if (f.pen.unsaved || f.pen.book?.draft) throw Error("Finish your comment before leaving for the tour.");
     if (f.bench && !f.bench.safeToRefresh) throw Error("Save your Studio model before leaving for the tour.");
     if (saving()) throw Error("Finish saving in My Worlds before leaving for the tour.");
-    if (stream?.editing && (f.unkept || (read(stream.draftKey(prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay)))
+    if (stream?.editing && (f.unkept || (read(stream.draftKey(stream.home ?? prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay)))
       throw Error("Save a full copy of the landscape before leaving for the tour.");
   }
   check();

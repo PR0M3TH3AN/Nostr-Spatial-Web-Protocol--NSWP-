@@ -223,8 +223,10 @@ export class BlossomTiles {
   readonly pressure=new StreamPressure();
   /** The post it was opened from, and whether that is kept beside the strokes. */
   post?:NostrEvent;
-  // Beside which strokes the post is kept: after signing in they go to the account's, and it has to stand there too.
+  // Beside which strokes the post is kept: after signing in they may go to the account's, and it has to stand there too.
   postKept="";
+  /** Whose place on this device the strokes on screen are kept in, from when the tools came out. Signing in alone doesn't change it. */
+  home?:string;
   draftKey(prefix:string){return prefix+"regions:"+this.index.info.root+":";}
   get spatial(){return !!this.scene;}
   get nextId(){return this.scene?.next??0;}
