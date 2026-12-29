@@ -1,7 +1,7 @@
 // The livelier way of moving at a desk (brisk.ts): the body, the pace, a step in parts and the closer look by themselves,
 // and that nothing of it reaches a world that doesn't ask.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BRISK, briskPace, briskWant, closerFov, createBrisk, createBriskBody, createBriskWalk, createBriskZoom, moveInParts, type BriskGround } from "../src/brisk.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BRISK, briskPace, briskWant, closerFov, createBrisk, createBriskBody, createBriskWalk, createBriskZoom, moveInParts, tellOfCtrlW, type BriskGround } from "../src/brisk.js";
 import { CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE } from "../src/crouch.js";
 import { JUMP_GRAVITY, JUMP_HEIGHT } from "../src/jump.js";
 import { RUN, TOP_SPEED, WALK_SPEED } from "../src/stroll.js";
@@ -285,17 +285,21 @@ describe("keys and camera", () => {
     Object.assign(g, target(page));
     g.document = { ...target(page), pointerLockElement: null };
   });
+  let made: (() => void)[] = [];
   afterEach(() => {
+    // A key still held at the end of one test is let go before the next.
+    for (const done of made.splice(0)) done();
     for (const k of ["addEventListener", "removeEventListener", "document"]) {
       if (k in before) g[k] = before[k];
       else delete g[k];
     }
   });
-  const make = (o: { shortcuts?: boolean; itemHasButton?: boolean } = {}) => {
+  const make = (o: { shortcuts?: boolean; itemHasButton?: boolean; ground?: BriskGround; canStand?: (x: number, z: number) => boolean } = {}) => {
     const controls = createControls({ title: "The Range" });
     controls.setMoving("intense");
     const camera = { fov: 60, updateProjectionMatrix() {} };
-    const now = { asked: true, covered: false };
+    const now = { asked: true, covered: false, above: false };
+    const told = vi.fn();
     const at = [0, 0];
     const brisk = createBrisk({
       controls,
@@ -306,16 +310,20 @@ describe("keys and camera", () => {
       covered: () => now.covered,
       sight: () => ({ button: !!o.itemHasButton, up: false }),
       shortcuts: () => !!o.shortcuts,
+      above: () => now.above,
+      onCtrlCrouch: told,
+      ground: () => o.ground,
       where: () => [at[0]!, at[1]!],
-      canStand: () => true,
+      canStand: o.canStand ?? (() => true),
       move: (x, z) => void ((at[0]! += x), (at[1]! += z)),
     });
+    made.push(() => brisk.dispose());
     const run = (s: number) => {
       for (let i = 0; i < Math.round(s * 100); i++) brisk.update(0.01);
       return camera.fov;
     };
     run(0.01);
-    return { brisk, camera, now, run, controls };
+    return { brisk, camera, now, run, controls, at, told };
   };
 
   it("stands down whole while it isn't asked for", () => {
@@ -430,5 +438,133 @@ describe("keys and camera", () => {
     expect(brisk.slow).toBe(true);
     send(page, "blur");
     expect(brisk.slow).toBe(false);
+  });
+
+  it("crouches with Alt held, on C and on Ctrl, and only here", () => {
+    const { brisk, run, controls } = make();
+    send(page, "keydown", { code: "AltLeft", altKey: true });
+    for (const [code, ctrlKey] of [["KeyC", false], ["ControlLeft", true]] as const) {
+      send(page, "keydown", { code, altKey: true, ctrlKey });
+      run(0.5);
+      expect(brisk.body.tall, code).toBeCloseTo(0.75, 6);
+      send(page, "keyup", { code, altKey: true });
+      run(0.5);
+      expect(brisk.body.tall, code).toBe(1.6);
+    }
+    // Any other world leaves Alt with a letter to the browser, as before.
+    brisk.dispose();
+    const means = controls.means([{ meaning: "crouch" }]);
+    send(page, "keydown", { code: "KeyC", altKey: true });
+    expect(means.is("crouch")).toBe(false);
+    means.done();
+  });
+
+  it("keeps the wait on Ctrl with a walking key too while building: Save neither dips the view nor takes a step", () => {
+    const { brisk, at, run } = make({ shortcuts: true });
+    const frames = (n: number, held = {}) => {
+      for (let i = 0; i < n; i++) {
+        brisk.update(1 / 60);
+        brisk.walk(1 / 60, held, 0);
+      }
+    };
+    send(page, "keydown", { code: "ControlLeft", ctrlKey: true });
+    frames(6);
+    send(page, "keydown", { code: "KeyS", ctrlKey: true });
+    frames(9, { back: true });
+    expect([brisk.body.tall, at]).toEqual([1.6, [0, 0]]);
+    // Held on, it is a crouch, and they walk.
+    frames(60, { back: true });
+    expect(brisk.body.tall).toBeCloseTo(0.75, 6);
+    expect(at[1]).toBeGreaterThan(0.5);
+    // Somebody walking already walks on through the wait.
+    send(page, "keyup", { code: "ControlLeft" });
+    run(0.5);
+    frames(30, { back: true });
+    const z = at[1]!;
+    send(page, "keydown", { code: "ControlLeft", ctrlKey: true });
+    frames(12, { back: true });
+    expect(brisk.body.tall).toBe(1.6);
+    expect(at[1]! - z).toBeGreaterThan(0.6);
+  });
+
+  it("doesn't crouch under an open menu", () => {
+    const { brisk, now, run } = make();
+    now.covered = true;
+    send(page, "keydown", { code: "KeyC" });
+    run(0.5);
+    expect([brisk.body.down, brisk.body.tall]).toEqual([false, 1.6]);
+  });
+
+  it("asks along the way, not only at the end of a long frame's step", () => {
+    const { brisk, at } = make({ canStand: (_x, z) => Math.abs(z + 1) > 0.06 });
+    for (let i = 0; i < 20; i++) {
+      brisk.update(0.1);
+      brisk.walk(0.1, { forward: true, sprint: true }, 0);
+    }
+    expect(at[1]).toBeGreaterThan(-1);
+    expect(at[1]).toBeLessThan(-0.7);
+  });
+
+  it("stays low when it ends under something low, until there is room, and never on a map from above", () => {
+    let roof = true;
+    const ground: BriskGround = { floor: () => 0, fits: (_feet, tall) => !roof || tall < 1, land() {} };
+    const { brisk, now, run } = make({ ground });
+    send(page, "keydown", { code: "KeyC" });
+    run(0.5);
+    now.asked = false;
+    run(1);
+    expect(brisk.stoop).toBeCloseTo(0.85, 6);
+    roof = false;
+    run(0.1);
+    expect(brisk.stoop).toBeGreaterThan(0.2);
+    expect(brisk.stoop).toBeLessThan(0.6);
+    run(0.2);
+    expect(brisk.stoop).toBe(0);
+    roof = now.asked = true;
+    run(0.01);
+    expect(brisk.body.tall).toBeCloseTo(0.75, 6);
+    now.asked = false;
+    now.above = true;
+    run(0.01);
+    expect(brisk.stoop).toBe(0);
+  });
+
+  it("tells of a crouch on Ctrl once each time, and never of one on C or of a shortcut", () => {
+    const { told, run } = make({ shortcuts: true });
+    send(page, "keydown", { code: "KeyC" });
+    run(0.5);
+    send(page, "keyup", { code: "KeyC" });
+    run(0.5);
+    send(page, "keydown", { code: "ControlLeft", ctrlKey: true });
+    run(0.1);
+    send(page, "keydown", { code: "KeyZ", ctrlKey: true });
+    run(1);
+    send(page, "keyup", { code: "ControlLeft" });
+    expect(told).not.toHaveBeenCalled();
+    run(0.1);
+    send(page, "keydown", { code: "ControlLeft", ctrlKey: true });
+    run(1);
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what Ctrl+W does, told once", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("says it once on a device, only outside full screen, and never where nothing is kept", () => {
+    const kept = new Map<string, string>();
+    const page = { fullscreenElement: {} as object | null };
+    vi.stubGlobal("document", page);
+    vi.stubGlobal("navigator", { platform: "Linux x86_64" });
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    const say = vi.fn();
+    tellOfCtrlW(say);
+    expect(say).not.toHaveBeenCalled();
+    page.fullscreenElement = null;
+    tellOfCtrlW(say);
+    tellOfCtrlW(say);
+    expect(say.mock.calls).toEqual([["C also crouches. Ctrl+W would close this tab."]]);
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("full"); } });
+    tellOfCtrlW(say);
+    expect(say).toHaveBeenCalledTimes(1);
   });
 });

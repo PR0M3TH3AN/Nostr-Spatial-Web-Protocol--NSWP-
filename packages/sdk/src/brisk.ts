@@ -10,7 +10,7 @@
  * falling, landing), the pace, a step made in parts, and the closer look. `createBrisk` puts them to keys and a camera.
  */
 import { heldMeaning, type Controls } from "./ui/model.js";
-import { crouchOnCtrl, plainPress, type Means } from "./means.js";
+import { crouchOnCtrl, plainPress, walkOnAlt, type Means } from "./means.js";
 
 /** What a world may ask for. */
 export type Feel = "brisk";
@@ -105,6 +105,8 @@ export function createBriskBody(o: { eye: number; ground?: () => BriskGround | u
   let low = 0;
   let tuck = 0;
   let down = false;
+  /** Put here by a page, from the map or another place: whether they can stand up here is asked once, before they do. */
+  let arrived = true;
   const feet = () => at + BRISK.tuck * smooth(tuck);
   const tall = () => o.eye - (o.eye - BRISK.crouchEye) * smooth(low);
   const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
@@ -169,6 +171,8 @@ export function createBriskBody(o: { eye: number; ground?: () => BriskGround | u
         airborne = true;
         at = speed = tuck = 0;
       }
+      if (arrived && !airborne && low === 0 && !ground().fits(0, o.eye) && ground().fits(0, BRISK.crouchEye)) low = 1;
+      arrived = false;
       for (let left = clean(dt); left > 1e-9; ) {
         const h = Math.min(left, 1 / 60);
         left -= h;
@@ -185,6 +189,7 @@ export function createBriskBody(o: { eye: number; ground?: () => BriskGround | u
       land(height);
       if (!was) low = 0;
       down = false;
+      arrived = true;
     },
     get feet() {
       return feet();
@@ -361,6 +366,10 @@ export interface BriskOptions {
   sight(): { button: boolean; up: boolean };
   /** The page has Ctrl shortcuts of its own just now (undo while building). */
   shortcuts?(): boolean;
+  /** Not on foot just now (a map seen from above): nobody is kept low there. */
+  above?(): boolean;
+  /** They crouched on Ctrl. The page may tell them once what else Ctrl does (`tellOfCtrlW`). */
+  onCtrlCrouch?(): void;
   ground?(): BriskGround | undefined;
   where(): readonly [number, number];
   canStand(x: number, z: number): boolean;
@@ -390,7 +399,25 @@ export interface Brisk {
   readonly zoom: number;
   readonly slow: boolean;
   readonly body: Pick<BriskBody, "feet" | "tall" | "raised" | "down" | "airborne">;
+  /** Ended under something low: how far the eye is still kept down, until there is room to stand up. Otherwise 0. */
+  readonly stoop: number;
   dispose(): void;
+}
+
+/** Said once on a device, the first time someone crouches on Ctrl where W with it closes the tab. */
+export const CTRL_W_WORDS = "C also crouches. Ctrl+W would close this tab.";
+const CTRL_W_KEY = "nswp:ctrl-w-told";
+/** Say it, unless it was said here before, the page is in full screen, or this is a Mac (its key for that is Cmd). */
+export function tellOfCtrlW(say: (words: string) => void): void {
+  try {
+    if (document.fullscreenElement || globalThis.matchMedia?.("(display-mode: fullscreen)").matches || /Mac/.test(globalThis.navigator?.platform ?? "")) return;
+    if (localStorage.getItem(CTRL_W_KEY)) return;
+    localStorage.setItem(CTRL_W_KEY, "1");
+  } catch {
+    // Where nothing can be kept it would be said at every crouch.
+    return;
+  }
+  say(CTRL_W_WORDS);
 }
 
 export function createBrisk(o: BriskOptions): Brisk {
@@ -404,6 +431,10 @@ export function createBrisk(o: BriskOptions): Brisk {
   /** How long Ctrl has been down, and whether a shortcut was made with it. */
   let ctrlFor = 0;
   let shortcut = false;
+  /** Whether they were walking already as Ctrl went down: a crouch then, more likely than a shortcut. */
+  let ctrlWalking = false;
+  let ctrlCrouched = false;
+  let stoop = 0;
   /** The view's own width, and the last one set here: any other that turns up is somebody else's, and is the new one. */
   let base = o.camera.fov;
   let set = o.camera.fov;
@@ -420,38 +451,48 @@ export function createBrisk(o: BriskOptions): Brisk {
     o.camera.fov = fov;
     o.camera.updateProjectionMatrix();
   };
+  const walkSlowly = (now: boolean) => {
+    slow = now;
+    walkOnAlt(pace, now);
+  };
   const letGo = () => {
     zoom.release();
-    slow = false;
+    walkSlowly(false);
     ctrlFor = 0;
     shortcut = false;
   };
   const crouching = (dt: number): boolean => {
     if (!crouchOnCtrl()) {
+      ctrlCrouched = false;
       ctrlFor = 0;
       shortcut = false;
       return heldMeaning(o.controls, "crouch");
     }
     ctrlFor += dt;
-    if (!o.shortcuts?.()) return heldMeaning(o.controls, "crouch");
-    return !shortcut && (walking || body.airborne || ctrlFor >= BRISK.ctrlWait);
+    if (o.shortcuts?.() ? shortcut || waiting() : !heldMeaning(o.controls, "crouch")) return false;
+    if (!ctrlCrouched) o.onCtrlCrouch?.();
+    ctrlCrouched = true;
+    return true;
   };
+  /** Ctrl is down, and may be the beginning of a shortcut. In the air it can only be a crouch. */
+  const waiting = () => !!o.shortcuts?.() && crouchOnCtrl() && !body.airborne && !body.down && ctrlFor < BRISK.ctrlWait;
 
   const onKey = (e: KeyboardEvent) => {
     if (!on || typing(e)) return;
     if (e.code === "AltLeft") {
-      slow = true;
+      walkSlowly(true);
       // A browser would go to its own menu as Alt is let go.
       return e.preventDefault();
     }
     if (e.altKey && !e.ctrlKey && !e.metaKey && ALT_KEYS.has(e.code)) e.preventDefault();
+    if ((e.code === "ControlLeft" || e.code === "ControlRight") && !e.repeat) ctrlWalking = walking;
     if ((e.ctrlKey || e.metaKey) && !WALKING.has(e.code) && !WITH_CROUCH.has(e.code)) shortcut = true;
     // Z with Ctrl is Undo.
     if (e.code === "KeyZ" && !e.repeat && !e.ctrlKey && !e.metaKey && !o.covered()) zoom.hold("key", true);
   };
   const onKeyUp = (e: KeyboardEvent) => {
     if (e.code === "AltLeft") {
-      slow = false;
+      walkSlowly(false);
       if (on && !typing(e)) e.preventDefault();
     }
     if (e.code === "KeyZ") zoom.hold("key", false);
@@ -494,6 +535,7 @@ export function createBrisk(o: BriskOptions): Brisk {
     on = now;
     pace.stop();
     letGo();
+    stoop = 0;
     if (on) {
       means = o.controls.means([{ meaning: "crouch" }]);
       return;
@@ -501,8 +543,11 @@ export function createBrisk(o: BriskOptions): Brisk {
     means?.done();
     means = null;
     show(zoom.step(0, false));
+    const low = body.airborne ? 0 : o.eye - body.tall;
     body.plant();
+    if (low > 0 && !roomToStand()) stoop = low;
   };
+  const roomToStand = () => !!o.above?.() || (o.ground?.()?.fits(0, o.eye) ?? true);
 
   return {
     get on() {
@@ -510,12 +555,15 @@ export function createBrisk(o: BriskOptions): Brisk {
     },
     update(dt) {
       setOn(o.asked());
-      if (!on) return null;
+      if (!on) {
+        if (stoop && roomToStand()) stoop = o.above?.() ? 0 : Math.max(0, stoop - ((o.eye - BRISK.crouchEye) * clean(dt)) / BRISK.crouchUp);
+        return null;
+      }
       const covered = o.covered();
       if (covered) {
         pace.stop();
         zoom.release();
-        slow = false;
+        walkSlowly(false);
       }
       body.step(dt, !covered && crouching(dt));
       if (zoom.held || zoom.times !== 1) show(zoom.step(dt, !o.sight().up));
@@ -523,7 +571,8 @@ export function createBrisk(o: BriskOptions): Brisk {
     },
     walk(dt, held, yaw) {
       walking = !!(held.forward || held.back || held.left || held.right);
-      const now = { ...held, slow };
+      // Ctrl with S or D may be a shortcut: no step is made of it until it is a crouch.
+      const now = { ...(waiting() && !ctrlWalking ? {} : held), slow };
       const [x, z] = briskWant(now, yaw, briskPace(now, body.down, body.airborne));
       const [dx, dz] = pace.step(dt, x, z, body.airborne);
       if (!moveInParts(o, dx, dz) && walking) o.onBlocked?.();
@@ -548,6 +597,9 @@ export function createBrisk(o: BriskOptions): Brisk {
       return slow;
     },
     body,
+    get stoop() {
+      return stoop;
+    },
     dispose() {
       setOn(false);
       removeEventListener("keydown", onKey, true);

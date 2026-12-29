@@ -8,6 +8,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   walks and sprints quicker, jumps higher, crouches lower, climbs onto things by crouching in the air, walks slowly with Alt and looks closer with the right
   mouse button or Z. Every number is in one table, `BRISK`. A world with floors of its own gives them with `ground`. Nothing to do for a world: one that doesn't
   ask, a phone and a headset move as before.
+- **Nobody outruns a run, said more exactly** (NSWP-06). The kit's own pace stays 4.2 m a second at most. A world may set a faster one of its own for a flat
+  screen, as a brisk world does (6.5). A headset's step keeps its price.
+- **Somebody crouched no longer sinks into the floor for others** (`createPresence({ floor })`). A world that says how high its floor is sees their feet stay on
+  it. The kit's world page does. No new word in the room.
 
 ## 0.186.0
 

@@ -3,7 +3,8 @@
 ## Next
 
 - **Moving on foot at a desk is quicker and does more.** You walk faster, and **Shift** sprints. **Alt** walks slowly. Jumps are higher, and you can jump while you build, too.
-  - **Ctrl** or **C** crouches, low enough for a passage a meter high, and you stay down until there is room to stand. **C** is the safe one: Ctrl with W closes the tab unless you are in full screen.
+  - **Ctrl** or **C** crouches, low enough for a passage a meter high, and you stay down until there is room to stand. **C** is the safe one: Ctrl with W closes the tab unless you are in full screen. The Forge says so once, the first time you crouch with Ctrl.
+  - While you build, Ctrl waits a moment before it crouches, so Ctrl+S and Ctrl+Z don't move you.
   - Jump and crouch together to climb onto things up to 1.4 meters high. You fall off an edge now instead of being set down.
   - Hold the **right mouse button** or **Z** to look closer. While you explore with the mouse looking, the left button does it, too, when there is nothing to use.
   - **E** and **F** both use things. In games with a craft page, **X** opens it now, since C crouches.

@@ -4117,7 +4117,7 @@ return {
   feel: () => "brisk",       // asked every frame: "brisk" here, undefined there
   // Only for a world with floors and ceilings of its own (heights from the floor they last stood on):
   ground: { floor: (feet) => …, fits: (feet, tall) => …, land: (feet) => … },
-  shortcuts: () => building, // Ctrl shortcuts of your own: Ctrl alone waits 0.35 s before it crouches
+  shortcuts: () => building, // Ctrl shortcuts of your own: Ctrl waits 0.35 s before it crouches, W/A/S/D or not
   leftFree: () => !pressed,  // false where the left button's press meant something of yours
 };
 ```
@@ -4137,7 +4137,8 @@ return {
 
 - It is never on in a headset or on a phone, whatever is asked. There, and in
   every world that doesn't ask, moving is as the tables above say.
-- Under something low they stay crouched until there is room to stand up.
+- Under something low they stay crouched until there is room to stand up, also
+  when they come back there from a map, and when brisk goes off there.
   Landing counts from the feet, and they fall off an edge.
 - A step is made in parts of 0.1 m, so a sprint on a slow machine doesn't go
   through a thin wall; a jump is as high and as long at any frame rate.
@@ -4149,12 +4150,19 @@ return {
   over, and `ground.land` has told you the height. `kit.briskBody()` says how
   they are held, or null while it isn't on.
 - Outside full screen no page can refuse Ctrl+W, so W pressed while crouched
-  on Ctrl closes the tab. C crouches as well, everywhere.
+  on Ctrl closes the tab. C crouches as well, everywhere. The kit's world page
+  says so in one line, the first time somebody crouches on Ctrl outside full
+  screen, once on a device (`tellOfCtrlW`).
+- The room is told only where a head is. `createPresence({ floor })` says how
+  high the floor is that everyone stands on, and the figure of somebody
+  crouched keeps its feet there instead of sinking in. To others they look as
+  if they stood.
 
 ### Nobody outruns a run
 
-`TOP_SPEED` is the fastest anyone goes on foot: a run, 4.2 m a second (in a
-brisk world, above, someone at a desk sprints at 6.5). Every other
+`TOP_SPEED` is the fastest anyone goes on foot at the kit's own pace: a run,
+4.2 m a second. A world may set a faster pace of its own for a flat screen: in
+a brisk world, above, someone at a desk sprints at 6.5. Every other
 way of moving the kit gives keeps to it, so nobody in a room has an edge
 from what they hold or wear ([NSWP-06](../protocol/06-rooms.md), "What a
 client owes the people in a room"). Two things in your own boot code keep it

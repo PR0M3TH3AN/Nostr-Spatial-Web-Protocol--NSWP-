@@ -6,12 +6,14 @@ import { Forge } from "../src/forge.js";
 import { defaultMotion } from "../src/motion.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
 import { newRecipe, normalize } from "../src/voxel/recipe.js";
-import { course, COURSE_GROUND } from "./desk-course.js";
+import { bunker } from "../src/bunker.js";
+import { at, course, COURSE_GROUND, yard, zone } from "./desk-course.js";
 
 class Workers {
   onmessage!: (event: { data: unknown }) => void;
   terminate() {}
   postMessage({ job, keys }: MeshJob) {
+    if (!keys) return;
     const points = new Float32Array([0, 0, 0, 0, 0, 1, 1, 0, 0]);
     for (const key of keys) queueMicrotask(() => this.onmessage({ data: { job, key, fieldMs: 0, meshMs: 0, digest: null,
       mesh: { positions: points.slice(), normals: points.slice(), wear: new Uint8Array(3), paint: new Uint8Array(24), worn: false, indices: new Uint32Array([0, 1, 2]) } } satisfies MeshAnswer }));
@@ -24,10 +26,10 @@ async function walker(x: number, z = 6, on = true, recipe = course()) {
   vi.stubGlobal("Worker", Workers);
   const pen: object = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : () => pen), set: () => true });
   vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
-  const head = new THREE.Vector3(x, 1.6, z);
+  const head = new THREE.Vector3(x, 1.6, z), now = { on };
   const body = createBriskBody({ eye: 1.6, ground: () => f.ground });
-  const kit = { scene: new THREE.Scene(), head, editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {},
-    briskBody: () => (on ? body : null), plantBody() { body.plant(); head.y = 1.6 + body.raised; } };
+  const kit = { scene: new THREE.Scene(), head, editView: (change: () => void, to?: [number, number]) => { change(); if (to && f.canStand(...to)) { head.x = to[0]; head.z = to[1]; } }, sign: () => new THREE.Sprite(), controls: { say() {}, add() {}, means: () => ({ on() {}, done() {}, is: () => false }) }, sound() {}, note() {},
+    briskBody: () => (now.on ? body : null), plantBody() { body.plant(); head.y = 1.6 + body.raised; } };
   const f = new Forge(kit as never, recipe);
   await f.build();
   f.view.active = false;
@@ -40,8 +42,10 @@ async function walker(x: number, z = 6, on = true, recipe = course()) {
     const dt = o.dt ?? 1 / 60;
     for (let t = 0; t < seconds - 1e-9; t += dt) {
       const eye = head.y + f.groundOffset;
-      body.step(dt, typeof o.crouch === "function" ? o.crouch(t) : !!o.crouch);
-      head.y = 1.6 + body.raised;
+      if (now.on) {
+        body.step(dt, typeof o.crouch === "function" ? o.crouch(t) : !!o.crouch);
+        head.y = 1.6 + body.raised;
+      }
       f.follow(head, dt);
       jolt = Math.max(jolt, Math.abs(head.y + f.groundOffset - eye) / dt);
       const [dx, dz] = pace.step(dt, o.x ?? 0, o.z ?? 0, body.airborne);
@@ -49,7 +53,43 @@ async function walker(x: number, z = 6, on = true, recipe = course()) {
     }
     return { x: head.x, z: head.z, up: Math.round((f.feet - COURSE_GROUND) * 1000) / 1000, eye: head.y + f.groundOffset - COURSE_GROUND };
   };
-  return { f, kit, body, head, go, get jolt() { return jolt; } };
+  /** Set down somewhere, `up` over the ground. */
+  const put = (x: number, z: number, up = 0) => {
+    kit.plantBody();
+    head.x = x; head.z = z;
+    f.groundOffset = COURSE_GROUND + up;
+    Object.assign(f, { lastFoot: null, walkingTarget: null, settle: null });
+    (f as unknown as { stood: THREE.Vector2 }).stood.set(NaN, NaN);
+    f.follow(head, 0);
+  };
+  /** Whether their body, as tall as it is, is in nothing. */
+  const free = () => f.volumes.clear(head.x, f.feet, head.z, body.tall) && f.blockout.bodyClear(head.x, f.feet, head.z, body.tall, head);
+  /** The furthest they get in any of eight directions, by a jump, crouched or not. */
+  const wayOut = () => {
+    const [x, z, up] = [head.x, head.z, f.groundOffset - COURSE_GROUND];
+    let far = 0;
+    for (const crouch of [false, true]) for (let i = 0; i < 8; i++) {
+      go(0.45, { crouch });
+      body.jump();
+      go(0.7, { x: 3.6 * Math.cos((i * Math.PI) / 4), z: 3.6 * Math.sin((i * Math.PI) / 4), crouch });
+      far = Math.max(far, Math.hypot(head.x - x, head.z - z));
+      go(1.2);
+      put(x, z, up);
+    }
+    return far;
+  };
+  return { f, kit, body, head, go, now, put, free, wayOut, get jolt() { return jolt; } };
+}
+
+/** Up on the thin wall of the course, which is no floor. */
+async function onWall() {
+  const w = await walker(12, 1.4);
+  w.body.jump();
+  w.go(0.25, { z: -3.6 });
+  for (let i = 0; i < 120 && w.head.z > 0.05; i++) w.go(1 / 60, { z: -3.6 });
+  expect(w.head.z).toBeLessThanOrEqual(0.05);
+  expect(w.go(0.8).up).toBeCloseTo(0.65, 1);
+  return w;
 }
 
 it.each([1 / 30, 1 / 60, 1 / 144, 0.1])("climbs a 0.7 m crate by a jump and a 1.3 m one with a crouch, never 1.6 m, with frames of %f s", async (dt) => {
@@ -89,10 +129,7 @@ it("goes under 1 m only crouched, stays low in there, and gets up behind it", as
 });
 
 it("stands on top of a thin wall, and sprints through none, at ten pictures a second", async () => {
-  const w = await walker(12, 1.4);
-  w.body.jump();
-  w.go(0.25, { z: -3.6 });
-  while (w.head.z > 0.05) w.go(1 / 60, { z: -3.6 });
+  const w = await onWall();
   expect(w.go(0.8).up).toBeCloseTo(0.65, 1);
   expect(w.go(0.5).up).toBeCloseTo(0.65, 1);
   const s = await walker(18);
@@ -137,4 +174,154 @@ it("is not on from above, nor in a game with its maker's own gravity, and the us
   w.f.view.active = false;
   await w.f.change({ ...w.f.blockout.state, motion: { ...defaultMotion, gravity: 16 } });
   expect(w.f.brisk).toBe(false);
+});
+
+it.each(["boundary", "door", "portal", "bitportal"] as const)("is stopped by a %s, stands on its top, and never gets into it from above", async (kind) => {
+  for (const dt of [1 / 60, 0.1]) {
+    const w = await walker(0, 2.2, true, yard([], [zone(kind, 0, 0, 4, 2, 0, 1)]));
+    expect(w.go(1, { z: -3.6, dt }).z).toBeGreaterThan(1.2);
+    w.body.jump();
+    w.go(0.6, { z: -3.6, crouch: true, dt });
+    expect(w.go(0.6, { dt }).up).toBeCloseTo(1, 2);
+    expect(w.free()).toBe(true);
+    expect(w.wayOut()).toBeGreaterThan(1);
+    // Off a balcony beside a taller one.
+    const b = await walker(0, 3.5, true, yard([at("floor", 0, 4, 4, 4, 2.8, 3)], [zone(kind, 0, 0, 8, 3, 0, 2.5)]));
+    b.put(0, 3.5, 3);
+    expect(b.go(0.3, { dt }).up).toBeCloseTo(3, 2);
+    b.go(1.5, { z: -1.2, dt });
+    b.go(1, { dt });
+    expect(b.free()).toBe(true);
+    expect(b.wayOut()).toBeGreaterThan(1);
+  }
+});
+
+it("never ends inside a bench or desk of the bunker", async () => {
+  const recipe = bunker(), solids = recipe.studio!.zones!.filter((q) => q.kind === "boundary");
+  expect(solids.length).toBeGreaterThan(0);
+  const w = await walker(0, 6, true, recipe);
+  let tried = 0;
+  for (const q of solids) for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    w.put(q.x / 1000 + sx * 1.6, q.z / 1000 + sz * 1.6, q.y / 1000 + 0.02 - COURSE_GROUND);
+    w.go(0.3);
+    if (!w.f.canStand(w.head.x, w.head.z)) continue;
+    tried++;
+    w.go(0.3, { x: -sx * 3.6, z: -sz * 3.6 });
+    w.body.jump();
+    w.go(0.45, { x: -sx * 3.6, z: -sz * 3.6, crouch: true });
+    w.go(0.8);
+    expect(w.free(), `${q.x} ${q.z} from ${sx} ${sz}`).toBe(true);
+  }
+  expect(tried).toBeGreaterThan(2);
+}, 30_000);
+
+it("is never trapped, among walls, floors and solid volumes thrown down anywhere", async () => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 8; k++) {
+    const blocks = Array.from({ length: 30 }, () => {
+      const wall = rnd() < 0.5, along = rnd() < 0.5, long = 0.3 + rnd() * 3, bottom = rnd() < 0.35 ? 0.4 + rnd() * 1.6 : 0;
+      return at(wall ? "wall" : "floor", Math.round(rnd() * 160 - 80) / 10, Math.round(rnd() * 160 - 80) / 10, wall && along ? 0.1 : long, wall && !along ? 0.1 : long, bottom, bottom + 0.1 + rnd() * 1.6);
+    });
+    const zones = Array.from({ length: 5 }, (_, i) => ({ ...zone("boundary", Math.round(rnd() * 14 - 7), Math.round(rnd() * 14 - 7), 1 + Math.round(rnd() * 2), 1, 0, 0.5 + Math.round(rnd() * 3) / 2), id: `12345678901${i}` }));
+    const w = await walker(0, 12, true, yard(blocks, zones)), dt = [1 / 30, 1 / 60, 1 / 144, 0.1][k % 4]!;
+    for (let s = 0; s < 30; s++) {
+      const way = rnd() * 6.283, speed = [1.2, 3.6, 6.5][Math.floor(rnd() * 3)]!, crouch = rnd() < 0.5, from = rnd() * 0.3;
+      if (rnd() < 0.6) w.body.jump();
+      w.go(0.5, { x: speed * Math.cos(way), z: speed * Math.sin(way), dt, crouch: (t) => crouch && t > from });
+      if (Math.abs(w.head.x) > 9 || w.head.z > 13 || w.head.z < -9) w.put(0, 12);
+      expect(w.f.feet).toBeGreaterThan(COURSE_GROUND - 0.01);
+    }
+    w.go(1.5);
+    expect(w.wayOut(), `yard ${k}`).toBeGreaterThan(0.3);
+  }
+}, 60_000);
+
+it("stays up on a wall while something is changed elsewhere, and comes down when the wall itself goes", async () => {
+  const w = await onWall(), s = w.f.blockout.state;
+  await w.f.change({ ...s, blocks: [...s.blocks, at("floor", -20, -10, 2, 2, 0, 0.3)] });
+  expect(w.go(2).up).toBeCloseTo(0.65, 1);
+  expect(w.free()).toBe(true);
+  expect(w.wayOut()).toBeGreaterThan(1);
+  await w.f.change({ ...s, blocks: s.blocks.filter((b) => b.type !== "wall") });
+  expect(w.go(1.5).up).toBeCloseTo(0, 2);
+});
+
+it("is set down beside the wall when the livelier way ends up there, with every way open", async () => {
+  const w = await onWall(), from = w.head.clone();
+  w.now.on = false;
+  w.head.y = 1.6;
+  expect(w.go(2).up).toBeCloseTo(0, 2);
+  expect(w.f.blockout.bodyClear(w.head.x, w.f.groundOffset, w.head.z, 1.6)).toBe(true);
+  expect(w.head.distanceTo(from)).toBeLessThan(1);
+  const z = w.head.z, off = Math.sign(z);
+  expect(Math.abs(w.go(1, { z: off * 2.4 }).z)).toBeGreaterThan(Math.abs(z) + 1);
+});
+
+it("falls when a gate they stand on opens, though they stand still", async () => {
+  const w = await walker(0, 0);
+  let shut = true;
+  vi.spyOn(w.f.fx, "clear").mockImplementation((x, y, z, h) => !(shut && Math.abs(x) < 1 && Math.abs(z) < 1 && y < COURSE_GROUND + 1.2 && y + h > COURSE_GROUND));
+  w.put(0, 0, 1.2);
+  w.go(0.3, { x: 0.3 });
+  expect(w.go(1).up).toBeCloseTo(1.2, 2);
+  shut = false;
+  expect(w.go(1).up).toBeCloseTo(0, 2);
+});
+
+it("leaves a jump alone when something is changed in the middle of it", async () => {
+  const w = await walker(0);
+  w.body.jump();
+  w.go(0.2);
+  const settles = w.f.settles, s = w.f.blockout.state;
+  await w.f.change({ ...s, blocks: [...s.blocks, at("floor", -20, -10, 2, 2, 0, 0.3)] });
+  expect(w.f.settles).toBe(settles);
+  expect((w.f as unknown as { settle: unknown }).settle).toBeNull();
+  expect(w.body.airborne).toBe(true);
+  expect(w.go(1).up).toBeCloseTo(0, 2);
+});
+
+it("comes back from the map crouched where there is no room to stand", async () => {
+  const w = await walker(6, 2.6);
+  w.go(0.5, { crouch: true });
+  expect(w.go(1.9, { z: -1.2, crouch: true }).z).toBeLessThan(1.6);
+  w.kit.plantBody();
+  w.now.on = false;
+  w.body.plant();
+  w.now.on = true;
+  expect(w.go(1 / 60).eye).toBeCloseTo(0.75, 2);
+  expect(w.go(1).eye).toBeCloseTo(0.75, 2);
+  w.go(4, { z: -1.2 });
+  expect(w.go(0.5).eye).toBeCloseTo(1.6, 2);
+});
+
+it("lets go of a jump as the map opens, as a world is entered, and as one is loaded", async () => {
+  const w = await walker(0);
+  w.f.camera = new THREE.PerspectiveCamera();
+  w.body.jump();
+  w.go(0.25);
+  w.f.toggleView(true);
+  expect(w.f.view.active).toBe(true);
+  expect([w.body.airborne, w.body.feet]).toEqual([false, 0]);
+  const v = await walker(0);
+  v.body.jump();
+  v.go(0.25);
+  (v.f as unknown as { land(s: unknown, c: unknown): void }).land({ x: 0, z: 0, yaw: 0 }, { spots: [{ x: 0, y: COURSE_GROUND * 1000, z: 0 }] });
+  expect([v.body.airborne, v.body.feet, v.f.groundOffset]).toEqual([false, 0, COURSE_GROUND]);
+  v.body.jump();
+  v.go(0.25);
+  const r = v.f.recipe();
+  await (v.f as unknown as { replace(...a: unknown[]): Promise<boolean> }).replace(r, r.edits, [], "load", false);
+  expect([v.body.airborne, v.body.feet]).toEqual([false, 0]);
+});
+
+it("sets off what their feet reach in a jump", async () => {
+  const w = await walker(0, 0, true, yard([], [zone("trigger", 0, 0, 2, 2, 1.9, 0.5)]));
+  vi.spyOn(w.f, "playing", "get").mockReturnValue(true);
+  const step = vi.spyOn(w.f.volumes, "step");
+  w.go(0.1);
+  expect(step.mock.lastCall![1]).toBeCloseTo(COURSE_GROUND, 3);
+  w.body.jump();
+  w.go(0.3);
+  expect(step.mock.lastCall![1]).toBeGreaterThan(COURSE_GROUND + 0.6);
 });

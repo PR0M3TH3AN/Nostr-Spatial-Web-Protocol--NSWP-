@@ -1364,8 +1364,9 @@ export class Forge {
   pressMeant = false;
   /** Keys held with a letter that leave it to the browser. Alt walks slowly in the livelier way, and Ctrl may crouch. */
   private heldAway(e: KeyboardEvent) { return this.lively ? !briskPress(e) : e.altKey || e.ctrlKey || e.metaKey; }
-  /** Where they stood when the floor under them was last looked for. */
+  /** Where they stood when the floor under them was last looked for, and whether what holds them there is no floor. */
   private readonly stood = new THREE.Vector2(NaN, NaN);
+  private perched = false;
   /** The floors and ceilings of this landscape, for the livelier way of moving: heights from `groundOffset`. */
   readonly ground: BriskGround = {
     floor: feet => {
@@ -1376,18 +1377,24 @@ export class Forge {
         const y = this.footing(r, x, z, at + AIR_SLOPE, at + AIR_STEP) ?? this.footing(r, x, z, at + STEP_UP, at + AIR_STEP);
         return y === null ? feet : Math.max(y, this.fx.platform(x, z, at + .2, null) ?? y) - this.groundOffset;
       }
-      // Standing still, on a floor being shaped or settling onto one: nothing drops them.
-      if (this.stroke || this.settle || this.stood.x === x && this.stood.y === z) return 0;
+      // Standing still, on a floor being shaped or settling onto one: nothing drops them, but a gate that opens under them.
+      if (this.stroke || this.settle) return 0;
+      const still = this.stood.x === x && this.stood.y === z;
+      if (still && (!this.perched || this.ground.holds!(-.05))) return 0;
       this.stood.set(x, z);
       const base = this.walkingTarget ?? this.groundOffset;
       if (this.blockout.stairHeight(this.lastFoot && { x: this.lastFoot.x, z: this.lastFoot.y }, base, x, z) !== undefined) return 0;
       const y = this.footing(r, x, z, base + 1.6, base + SLAB_STEP);
-      return y === null || y >= base - .5 || this.ground.holds!(base - this.groundOffset - .05) ? 0 : y - this.groundOffset;
+      this.perched = y !== null && y < base - .02 && this.ground.holds!(base - this.groundOffset - .05);
+      if (y === null || this.perched) return 0;
+      if (y < base - .5) return y - this.groundOffset;
+      if (still) this.walkingTarget = y;
+      return 0;
     },
     fits: (feet, tall) => this.roomFor(this.kit.head.x, this.groundOffset + feet, this.kit.head.z, tall),
     holds: feet => {
       const { x, z } = this.kit.head, y = this.groundOffset + feet;
-      return !this.blockout.bodyClear(x, y, z, 0) || !this.fx.clear(x, y, z, .1) || !this.displays.clear(x, y, z, .1) || !this.clearOfTrees(x, y, z, .1);
+      return !this.blockout.bodyClear(x, y, z, 0) || !this.fx.clear(x, y, z, .1) || !this.displays.clear(x, y, z, .1) || !this.volumes.clear(x, y, z, .1) || !this.clearOfTrees(x, y, z, .1);
     },
     land: feet => {
       if (!feet) return;
@@ -1402,10 +1409,26 @@ export class Forge {
       if (y !== null && y > this.groundOffset) this.walkingTarget = y;
     },
   };
-  /** Room for a body with its feet at `y` and its eye `tall` over them. */
-  private roomFor(x: number, y: number, z: number, tall: number) {
-    return this.clearOfTrees(x, y, z, tall, this.lastHead) && this.fx.clear(x, y, z, tall) && this.displays.clear(x, y, z, tall) &&
-      this.blockout.bodyClear(x, y, z, tall, this.lastHead) && this.eyeClear(this.recipe(), x, y + tall, z);
+  /** Room for a body with its feet at `y` and its eye `tall` over them, for somebody stepping there `from` beside it. */
+  private roomFor(x: number, y: number, z: number, tall: number, from: THREE.Vector3 | null | undefined = this.lastHead) {
+    return this.clearOfTrees(x, y, z, tall, from) && this.fx.clear(x, y, z, tall) && this.displays.clear(x, y, z, tall) &&
+      this.volumes.clear(x, y, z, tall) && this.blockout.bodyClear(x, y, z, tall, from) && this.eyeClear(this.recipe(), x, y + tall, z);
+  }
+  /** Down from the top of a wall, where the usual way of moving has no floor: onto the nearest free place beside it. */
+  private stepDown(r: Recipe, h: THREE.Vector3) {
+    const tall = h.y, up = this.groundOffset;
+    for (let far = .2; far < 6; far += .2) for (let i = 0; i < 16; i++) {
+      const x = h.x + far * Math.cos(i * Math.PI / 8), z = h.z + far * Math.sin(i * Math.PI / 8);
+      if (!withinWalkArea(x * 1000, z * 1000, r.boundsMm[3])) continue;
+      const y = this.footing(r, x, z, up + .1, up + .05);
+      if (y === null || !this.roomFor(x, y, z, tall, null)) continue;
+      this.kit.editView?.(() => {
+        this.groundOffset = y;
+        this.group.position.y = -y;
+        this.lastFoot = null;
+      }, [x, z]);
+      return;
+    }
   }
   private wasBrisk = false;
   /** The terrain's height at the visitor's feet (m, the recipe's frame): the group sits this far down. */
@@ -3789,13 +3812,20 @@ export class Forge {
    * After an edit (a stroke ended, an undo, a redo): a visitor standing still is settled onto the ground as it is now
    * under their feet, once, eased over SETTLE_S. One move for each edit, never the ground followed while they stand.
    */
-  private settleOnto(r: Recipe): void {
+  private settleOnto(r: Recipe, leaving = false): void {
     if (this.view.active) return;
     const h = this.lastHead;
     if (!h || this.lively?.airborne) return;
     this.settle = null;
     this.walkingTarget = null;
+    this.stood.set(NaN, NaN);
     const to = this.footing(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
+    // On the top of a wall, which is no floor: nothing they changed elsewhere takes them down into it.
+    if ((leaving || this.lively) && to !== null && to < this.groundOffset - .02 &&
+        (this.ground.holds!(-.05) || !this.roomFor(h.x, to, h.z, this.tall))) {
+      if (leaving && !this.customMotion) this.stepDown(r, h);
+      return;
+    }
     if (to === null || Math.abs(to - this.groundOffset) < 0.005) return;
     this.settle = { from: this.groundOffset, to, t: 0, ms: 0, frames: 0 };
     this.settles++;
@@ -3825,7 +3855,7 @@ export class Forge {
     const r = this.recipe();
     const body = this.lively;
     // A headset put on, or a maker's own way of moving begun, in the middle of a jump: down onto the ground.
-    if (this.wasBrisk && !body) this.settleOnto(r);
+    if (this.wasBrisk && !body) this.settleOnto(r, true);
     this.wasBrisk = !!body;
     const headY = head.y + this.groundOffset;
     if (this.previewField && !this.eyeClear(this.previewField, head.x, headY, head.z)) this.clearPreviews();
@@ -3944,7 +3974,7 @@ export class Forge {
     const from = air ? at : this.blockout.stairHeight(this.lastHead, at, x, z) ?? at;
     const floor = this.footing(r, x, z, from + (air ? AIR_SLOPE : STEP_UP), from + (air ? AIR_STEP : SLAB_STEP));
     if (floor === null) return false;
-    const free = (y: number) => this.roomFor(x, y, z, tall) && this.volumes.clear(x, y, z, tall);
+    const free = (y: number) => this.roomFor(x, y, z, tall);
     // In the air, stepping off an edge, or along the top of a wall, their feet stay as high as they are.
     if (air || floor < from - .5) return free(Math.max(floor, from));
     return free(floor) || floor < from - .02 && free(from);
