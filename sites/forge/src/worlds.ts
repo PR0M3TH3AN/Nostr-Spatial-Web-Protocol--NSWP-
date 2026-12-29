@@ -97,6 +97,7 @@ import { inOrder } from "./stream-edits.js";
 import { Outbox } from "./stream-outbox.js";
 import { dayEnds, PACE } from "./stream-pace.js";
 import { Saver, type Here } from "./stream-saver.js";
+import { landsAs } from "./stream-state.js";
 import { Writer } from "./stream-writer.js";
 import type { EditRecord } from "./workshop-records.js";
 import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
@@ -669,7 +670,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!streamed.open || !who || (active && !goes)) return beside;
     const world = active?.world ?? "";
     if (!beside) return void saver.changed(world);
-    return { entries: beside.entries, kept() { beside.kept(); saver.changed(world); } };
+    // What only came from the account isn't sent back there.
+    return { entries: beside.entries, kept() { beside.kept(); if (beside.own !== false || !landing) saver.changed(world); } };
   };
   async function refresh() {
     const owner = who;
@@ -2960,6 +2962,38 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return { ...got, info: got.shut ? row : await takeIn(filed, row) };
   }
   /** Whether the account has edits from another device, and first the table that may be `lack`ing here. The world is open already, and nobody waits for the answer. */
+  /** Others' work is just going into the open world. */
+  let landing = false;
+  /**
+   * What `got` has more than the open world goes into it as it stands, also under somebody who walks there. Only where both are
+   * the same version with changes after it, and those changed no ground. No: it takes opening the world again.
+   */
+  async function landHere(row: Entry, got: Opened, still: () => boolean): Promise<boolean> {
+    const owner = who, names = lasting?.world === row.world ? lasting.names : undefined, { made, edits, kept } = got;
+    if (!names || !made || !edits || !kept) return false;
+    const on = await stampOf(kept.recipe, kept.made), here = new Set((await deviceEdits(owner, row.world).catch(() => [])).map((e) => e.n));
+    const same = () => still() && lasting?.names === names && writer.on(owner, row.world) === on;
+    if (!same() || !(await whenFree(() => f.ready && !busy && !sending && !f.hydrating, same, () => false))) return false;
+    const next = landsAs(f.recipe(), got.recipe);
+    if (!next) return false;
+    landing = true;
+    try {
+      const said = await f.takeIn(next, () => {
+        const steps = same() && !busy && !sending ? names.take(f.recipe(), got.recipe, made, edits) : undefined;
+        if (!steps) return;
+        writer.arrived(edits, here);
+        return { steps, carry: (s, all) => names.carry(s, all) };
+      });
+      if (said !== undefined) return false;
+    } catch (e) {
+      console.warn("Forge: what another device placed couldn't land here.", e);
+      return false;
+    } finally { landing = false; }
+    if (arrived?.world === row.world) arrived = undefined;
+    joins.delete(row.world);
+    c.add();
+    return true;
+  }
   async function lookAfter(row: Entry, base: Base, shown: Base, lacks?: string) {
     const owner = who!, root = f.root, still = () => owner === who && active?.world === row.world;
     if (row.event && (lacks === UNREAD || lacks === UNREACHED)) {
@@ -3000,6 +3034,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const theirs = { ...numbersIn(base.made), ...(await slot.catch(() => undefined))?.upTo };
       if (!covers(theirs, numbersIn(shown.made))) joins.set(row.world, shown.recipe);
     }
+    if (streamed.open && !filed && !got.shut && await landHere(row, got, still)) return;
+    if (!still()) return;
     const inHand = () => f.playing || !!f.placing || f.unfinished || !!f.team?.active || !!f.team?.blocked || f.pen.unsaved;
     // Nobody in a headset has the world opened anew under them: there it waits for their press, or until they are out.
     if (streamed.open && !got.shut && f.inXR) arrived = { ...(arrived?.world === row.world ? arrived : { world: row.world }), root };
