@@ -25,44 +25,48 @@
     },
     "sounds": {
       "equip": {
-        "url": "https://grove.bitblocks.network/items/d2e1878cf0e7d3af0dd9d9bb8a23aab9cff4aae525b69a1d7e68d443b07fb6fd.ogg",
-        "sha256": "d2e1878cf0e7d3af0dd9d9bb8a23aab9cff4aae525b69a1d7e68d443b07fb6fd"
+        "url": "https://grove.bitblocks.network/items/9d908c822d96ca9acd1a67c0081c657aff800cbd503499e4167c342939503edc.ogg",
+        "sha256": "9d908c822d96ca9acd1a67c0081c657aff800cbd503499e4167c342939503edc"
       },
       "unequip": {
-        "url": "https://grove.bitblocks.network/items/1ace28730bdb2173167a808d35cce076c5a0eccf7db27a5f0af6c4951d40b11b.ogg",
-        "sha256": "1ace28730bdb2173167a808d35cce076c5a0eccf7db27a5f0af6c4951d40b11b"
+        "url": "https://grove.bitblocks.network/items/afd300da401beb181d14f9c8cdbb321dbbb67d01e0a28c71006a6fbed6babf0b.ogg",
+        "sha256": "afd300da401beb181d14f9c8cdbb321dbbb67d01e0a28c71006a6fbed6babf0b"
       },
       "fire": {
-        "url": "https://grove.bitblocks.network/items/5ccf659783a774c34a922ae75bbeb085046d91c1d83e771c0248fd5553cc1cb8.ogg",
-        "sha256": "5ccf659783a774c34a922ae75bbeb085046d91c1d83e771c0248fd5553cc1cb8"
+        "url": "https://grove.bitblocks.network/items/3f79e49d18463df25ea8bf9aa5cad5536d921b5543a375d1bb5c500a2f67449b.ogg",
+        "sha256": "3f79e49d18463df25ea8bf9aa5cad5536d921b5543a375d1bb5c500a2f67449b"
       },
       "fire-2": {
-        "url": "https://grove.bitblocks.network/items/ebf93222f8f2b20523c1ffcc76257cc9275dfc8725e314bfcbe8054ac5904f76.ogg",
-        "sha256": "ebf93222f8f2b20523c1ffcc76257cc9275dfc8725e314bfcbe8054ac5904f76"
+        "url": "https://grove.bitblocks.network/items/13bd3c35902357e53d0a1d7402ad0b919e16b3869f688b46fb31e763ed385a39.ogg",
+        "sha256": "13bd3c35902357e53d0a1d7402ad0b919e16b3869f688b46fb31e763ed385a39"
+      },
+      "fire-3": {
+        "url": "https://grove.bitblocks.network/items/fd5ed799898e5cd65e92ae0884ef70e1733dcec4fa7104a206dcbc03782381f2.ogg",
+        "sha256": "fd5ed799898e5cd65e92ae0884ef70e1733dcec4fa7104a206dcbc03782381f2"
+      },
+      "fire-4": {
+        "url": "https://grove.bitblocks.network/items/1a215d199b8ed2267b630074e8957ee35fe99c82c5f6f2e6c0730c849a6e4e84.ogg",
+        "sha256": "1a215d199b8ed2267b630074e8957ee35fe99c82c5f6f2e6c0730c849a6e4e84"
       },
       "reload": {
-        "url": "https://grove.bitblocks.network/items/f8e632c736ad980e3d61eb8369f8d6906ccb68eab345c74270ab66b0eac9b6f8.ogg",
-        "sha256": "f8e632c736ad980e3d61eb8369f8d6906ccb68eab345c74270ab66b0eac9b6f8"
+        "url": "https://grove.bitblocks.network/items/84812c930bd7d276fcb0b373559eebe064da1322950265ae6252db46bd00ab65.ogg",
+        "sha256": "84812c930bd7d276fcb0b373559eebe064da1322950265ae6252db46bd00ab65"
       },
       "dry": {
-        "url": "https://grove.bitblocks.network/items/6921e872f3875eb7561d40e20c9b33659d5779f81f7bd30c3173f18d23d8b989.ogg",
-        "sha256": "6921e872f3875eb7561d40e20c9b33659d5779f81f7bd30c3173f18d23d8b989"
+        "url": "https://grove.bitblocks.network/items/2165c41cb509d53feb532bcc8d55fc23cba37d8b42e22ded3160f3e3c00020eb.ogg",
+        "sha256": "2165c41cb509d53feb532bcc8d55fc23cba37d8b42e22ded3160f3e3c00020eb"
       },
       "impact": {
-        "url": "https://grove.bitblocks.network/items/4faeb4e55da7a2a05bf2fc980f8ff58e2d3aef616e869c8679d38d5f2dcef149.ogg",
-        "sha256": "4faeb4e55da7a2a05bf2fc980f8ff58e2d3aef616e869c8679d38d5f2dcef149"
-      },
-      "impact-2": {
-        "url": "https://grove.bitblocks.network/items/87e50dfa83c3b15249726f64ad1b67bb25880b3a3049257bec3d12ddc5e1545f.ogg",
-        "sha256": "87e50dfa83c3b15249726f64ad1b67bb25880b3a3049257bec3d12ddc5e1545f"
+        "url": "https://grove.bitblocks.network/items/1e8eab8094f7fc4b7c31786b6df7933a3c318c47b759feb3666d8d3ddc793473.ogg",
+        "sha256": "1e8eab8094f7fc4b7c31786b6df7933a3c318c47b759feb3666d8d3ddc793473"
       },
       "hit": {
-        "url": "https://grove.bitblocks.network/items/aa74345215b60718e8e53f5705a8ab0347a700d1c2aa39b517d6a87c68f32ce0.ogg",
-        "sha256": "aa74345215b60718e8e53f5705a8ab0347a700d1c2aa39b517d6a87c68f32ce0"
+        "url": "https://grove.bitblocks.network/items/cbf897b87b781af7f3b4f2737334d28d345dffaee9efa27876568458d79d22ec.ogg",
+        "sha256": "cbf897b87b781af7f3b4f2737334d28d345dffaee9efa27876568458d79d22ec"
       },
       "tick": {
-        "url": "https://grove.bitblocks.network/items/c3cafb9c46f7c4a6b778d4d4f6c1da2c2f46fbf4f063d4a3ec19f86ac0df63cd.ogg",
-        "sha256": "c3cafb9c46f7c4a6b778d4d4f6c1da2c2f46fbf4f063d4a3ec19f86ac0df63cd"
+        "url": "https://grove.bitblocks.network/items/fb82fd3bc67ac0c56aff59964a09956abdd2e105a8348bfcb252d78c5841cbb8.ogg",
+        "sha256": "fb82fd3bc67ac0c56aff59964a09956abdd2e105a8348bfcb252d78c5841cbb8"
       }
     },
     "sends": [

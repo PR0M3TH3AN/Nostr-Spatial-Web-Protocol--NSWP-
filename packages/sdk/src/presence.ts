@@ -2598,8 +2598,12 @@ export function createPresence(d: PresenceOptions): Presence {
     lamps,
     setLit(lit) {
       if (!mine) return;
+      const was = lamps.lit("");
       lamps.set("", lit);
-      wasLit.set(mine, lamps.lit(""));
+      const is = lamps.lit("");
+      if (is.lamp !== was.lamp) play?.clicked("switch");
+      if (is.laser !== was.laser) play?.clicked("laser");
+      wasLit.set(mine, is);
       sayLit();
       changed();
     },

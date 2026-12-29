@@ -552,6 +552,12 @@ flown 2/slows × (1/u₀ − 1/u) metres along the way it was sent, has fallen
   made of: `concrete`, `metal`, `wood`, `ground`, `water` or `glass`, as the
   world says it (the kit's `object.userData.nswpMadeOf`), else by its look.
   Never on a person.
+- **What is heard besides the item's own sounds is the reader's:** what it
+  strikes, the crack of one faster than sound that passes within 5 m of
+  one's head, the case that falls, and the shot from far off, which comes
+  as late as sound does (343 m/s), duller, with its thump left. At most
+  twelve such sounds at once. The item's own shot is the sound `plays` ties
+  to `use`.
 - **The view may climb a little with a shot on a flat screen, and never
   moves in a headset.**
 - **How often one may be sent is as for anything else.**

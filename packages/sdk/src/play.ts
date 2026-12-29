@@ -51,7 +51,8 @@ import {
   type Shot,
 } from "@nswp/core";
 import * as THREE from "three";
-import { BULLET_STREAK, createBulletStreak, createStrikes, type BulletStreak, type MadeOf, type Strikes, type Tracers } from "./bullets.js";
+import { createBulletHeard, PASSING, SHOT_CARRIES, SOUND_SPEED, type BulletHeard } from "./bullet-heard.js";
+import { BULLET_STREAK, createBulletStreak, createStrikes, madeOf, type BulletStreak, type MadeOf, type Strikes, type Tracers } from "./bullets.js";
 import { allowScript, mayHold, scriptAllowed } from "./hold.js";
 import { runInBox, type BoxAsk, type BoxRun, type ItemBoxOptions } from "./item-box.js";
 import { showsItems } from "./item-store.js";
@@ -236,6 +237,8 @@ export interface Play {
   supply(name: string, o: { carried: number; most: number } | null, body?: string): void;
   /** So many more carried (a pack picked up), up to the most; nothing where no supply was said. For a body, by its id. */
   refill(name: string, n: number, body?: string): void;
+  /** The switch of the lamp or the laser on what this visitor holds: heard by them. */
+  clicked(what: "switch" | "laser"): void;
   /** How many things a member of the room has sent out since this page began: for a world that counts what it gave. */
   sentBy(pubkey: string): number;
   /** For tests: what is in the air, stuck and lying, and what has happened. */
@@ -283,6 +286,8 @@ export interface PlayInfo {
   hits: { kept: number; dropped: number; late: number; again: number; away: number; muted: number; unknown: number };
   /** Marks left where bullets struck, bits thrown off, and what was struck last. Null before the first. */
   strikes: { marks: number; bits: number; last: MadeOf | null } | null;
+  /** The last sounds played of bullets, the kit's by their names and an item's own as "shot". */
+  heard: string[];
 }
 
 /** What there is to draw, with nothing of any renderer in it. Distances are metres; a turn is x, y, z, w. */
@@ -348,6 +353,8 @@ interface Thing {
   trailSeconds: number;
   /** A bullet's streak, where it glows. */
   streak: BulletStreak | null;
+  /** Whether this visitor heard it go past. */
+  passed: boolean;
   landedAt: number | null;
   /** The colours it was sent in. */
   tints: Record<string, string>;
@@ -605,9 +612,43 @@ export function createPlay(o: PlayOptions): Play {
     lastTake.set(`${item.id}:${name}`, chosen);
     return chosen;
   };
+  /** Where something happened, from their ears. */
+  const heardAt = (at: THREE.Vector3): { distance: number; pan: number } => {
+    const to = at.clone().sub(o.camera.getWorldPosition(new THREE.Vector3()));
+    const distance = to.length();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(o.camera.getWorldQuaternion(new THREE.Quaternion()));
+    return { distance, pan: distance < 0.01 ? 0 : THREE.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5) };
+  };
+  /** A bullet's own sounds: made once something that sends them is held by anyone here. */
+  let bulletHeard: BulletHeard | null = null;
+  const bulletEars = (): BulletHeard | null => (o.sounds?.context ? (bulletHeard ??= createBulletHeard(o.sounds)) : null);
+  const readyBullets = (holds: Item | null): void => {
+    if (holds?.sends.some((s) => s.bullet)) bulletEars()?.ready();
+  };
+  /** What is straight up or down from there, so many metres at most. */
+  const over = (at: THREE.Vector3, up: 1 | -1, far: number): THREE.Intersection | undefined => {
+    if (o.deferred) return undefined;
+    ray.set(at, new THREE.Vector3(0, up, 0));
+    ray.far = far;
+    return ray.intersectObjects(worldShapes(), false)[0];
+  };
+  /** A shot of something that sends bullets, from there; this visitor's own with null. */
+  const shotHeard = (item: Item, name: string, at: THREE.Vector3 | null): void => {
+    const ears = bulletEars();
+    if (!ears) return;
+    const from = at ? heardAt(at) : null;
+    if (from && from.distance > SHOT_CARRIES.shot) return;
+    const where = at?.clone() ?? o.camera.getWorldPosition(new THREE.Vector3());
+    const place = o.sounds?.room?.reverb ? null : over(where, 1, 14) ? "closed" : "open";
+    void soundOf(item, take(item, name)).then((sound) => sound && ears.shot(sound, from, place));
+    if (from && from.distance > SHOT_CARRIES.case) return;
+    const floor = over(where, -1, 4);
+    if (floor) ears.falls(madeOf(floor), from);
+  };
   /** Heard from where it happened: quieter and duller the further off, and not at all a long way away. */
   const hear = (item: Item, said: string | undefined, at: THREE.Vector3 | null): void => {
     if (!said || !o.sounds || !active()) return;
+    if (o.sounds.context && item.plays.use && said.replace(/-[2-4]$/, "") === item.plays.use && item.sends.some((s) => s.bullet)) return shotHeard(item, item.plays.use, at);
     const name = take(item, said);
     void soundOf(item, name).then((sound) => {
       if (!sound || !o.sounds) return;
@@ -802,7 +843,7 @@ export function createPlay(o: PlayOptions): Play {
     const trailSeconds = send.trail ?? 0;
     // Its trail is the colour of the tint that has the thing's own name: a dart's, for a dart.
     const trailColor = tints[send.name] ?? item.tints.find((t) => t.slot === send.name)?.color ?? "#ffffff";
-    const thing: Thing = { by, shot, send, item, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 && !send.bullet ? makeTrail(trailColor) : null, trailSeconds, streak: null, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false };
+    const thing: Thing = { by, shot, send, item, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 && !send.bullet ? makeTrail(trailColor) : null, trailSeconds, streak: null, passed: false, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false };
     if (send.bullet && (o.tracers === "every" || (o.tracers !== "none" && shot.id % 4 === 0))) o.scene.add((thing.streak = createBulletStreak(tints[send.name])).mesh);
     things.push(thing);
     pending.delete(`${by}:${shot.id}`);
@@ -955,8 +996,10 @@ export function createPlay(o: PlayOptions): Play {
         first = hit.distance / length;
         done = () => {
           stick(thing, hit.point, hit.object, "world");
-          if (thing.shot.slows) (strikes ??= createStrikes(o.scene)).hit(hit, step);
-          hear(thing.item, thing.send.lands, hit.point);
+          if (thing.shot.slows) {
+            const on = (strikes ??= createStrikes(o.scene)).hit(hit, step);
+            bulletEars()?.strikes(on, heardAt(hit.point));
+          } else hear(thing.item, thing.send.lands, hit.point);
           o.onStruck?.({ object: hit.object, point: hit.point.clone(), by: thing.by, name: thing.shot.name });
           toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: hit.point.toArray() as [number, number, number], on: "world", object: hit.object, part: null, how: "flown" });
         };
@@ -1009,6 +1052,16 @@ export function createPlay(o: PlayOptions): Play {
             o.onChange?.();
           }
         };
+      }
+    }
+    // Someone else's, faster than sound, close by their head: it cracks right there, before the shot itself is heard.
+    if (thing.shot.slows && !thing.passed && thing.by !== me && o.sounds && !muted(thing.by)) {
+      const ears = o.camera.getWorldPosition(new THREE.Vector3());
+      const f = THREE.MathUtils.clamp(ears.clone().sub(a).dot(step) / (length * length || 1), 0, Math.min(1, first));
+      const near = a.clone().addScaledVector(step, f);
+      if (f > 0 && f < 1 && near.distanceTo(ears) < PASSING.near && length / dt > SOUND_SPEED && ears.distanceTo(w.fromArray(thing.shot.from)) > PASSING.from) {
+        thing.passed = true;
+        bulletEars()?.passes(heardAt(near));
       }
     }
     const before = thing.t;
@@ -1435,6 +1488,7 @@ export function createPlay(o: PlayOptions): Play {
       // What it sends out and what it sounds like are fetched now, so the first one isn't late.
       for (const s of next.sends) void o.items.sent(next, s.name);
       for (const name of Object.keys(next.sounds)) void soundOf(next, name);
+      readyBullets(next);
       moment("held");
       if (next.rounds.length) paintWords();
       if (!next.script || !o.scripts || !scriptAllowed(next.script.sha256)) return;
@@ -1818,6 +1872,7 @@ export function createPlay(o: PlayOptions): Play {
         bodies: [...bodies.values()].map((e) => ({ id: e.body.id, item: e.item.id, left: e.load ? e.load.left : null, reloading: !!e.load?.until })),
         hits: { ...hitsSeen },
         strikes: strikes ? { ...strikes.info } : null,
+        heard: bulletHeard ? [...bulletHeard.said] : [],
       };
     },
     on(_event, fn) {
@@ -1839,6 +1894,9 @@ export function createPlay(o: PlayOptions): Play {
       stock.carried = Math.min(stock.most, stock.carried + Math.floor(n));
       paintWords();
     },
+    clicked(what) {
+      if (active()) bulletEars()?.clicks(what);
+    },
     sentBy(pubkey) {
       return sentCount.get(pubkey) ?? 0;
     },
@@ -1849,6 +1907,7 @@ export function createPlay(o: PlayOptions): Play {
       const e = { body, item: holding, load: r ? { left: r.count, until: 0, lastAt: -1e9, taking: 0 } : null };
       bodies.set(body.id, e);
       for (const s of holding.sends) void o.items.sent(holding, s.name);
+      readyBullets(holding);
       bodyMoment(e, "held");
     },
     sendFor(id, { at, name }) {
