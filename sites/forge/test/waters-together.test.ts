@@ -342,14 +342,14 @@ it("opens a pond that the release before laid in the sea, in one press, and then
   expect(mended(normalize({ ...now, format: undefined }))).toBeUndefined();
 });
 
-/** Each rock along the last river, and how far the highest corner of its foot hangs over the ground below it. */
+/** Each rock along the last river: how far a corner of its foot hangs over the ground, and its widest part over ground or water. */
 function rocks(w: World, marks: Mark[]) {
   const ground = (x: number, z: number) => w.top(x / 1000, z / 1000) * 1000;
   const { pieces, full, geometry } = new Crags(new Group()).prepare(marks, w.plan, ground), at = geometry!.attributes.position!;
   return pieces.map((p) => {
     const all = full.slice(p.start, p.end), first = Math.min(...all), count = Math.max(...all) - first + 1, step = count === 28 ? 4 : count === 66 ? 6 : 8;
-    const foot = Array.from({ length: count / step }, (_, j) => first + j * step);
-    return { id: p.stone.id, x: p.stone.x / 1000, air: Math.max(...foot.map((i) => at.getY(i) - w.top(at.getX(i), at.getZ(i)))) };
+    const over = (k: number, floor: (x: number, z: number) => number) => Math.max(...Array.from({ length: count / step }, (_, j) => first + j * step + k).map((i) => at.getY(i) - floor(at.getX(i), at.getZ(i))));
+    return { id: p.stone.id, x: p.stone.x / 1000, air: over(0, w.top), out: over(1, (x, z) => Math.max(w.top(x, z), w.level(x, z))) };
   });
 }
 it("hangs no rock in the air where a river falls into the sea or a lake", () => {
@@ -359,10 +359,11 @@ it("hangs no rock in the air where a river falls into the sea or a lake", () => 
     w.draw("river", along(14, name === "sea" ? 1 : -9), 1.5);
     expect(w.last.joins, name).toBe(2);
     const marks = adjustedStudio(w.r)!.marks!, now = rocks(w, marks);
-    expect(now.filter((r) => r.x < 1).length, name).toBeGreaterThan(8);
-    expect(now.filter((r) => r.air > .05), name).toEqual([]);
-    // A river from before keeps its rocks as they were left, ledges and all.
     const older = rocks(w, marks.map((q) => q.joins === 2 && q.kind === "river" ? { ...q, joins: true } : q));
+    expect(now.filter((r) => r.x < 1).length, name).toBeGreaterThan(8);
+    expect(now.filter((r) => r.air > .05 || r.out > .65), name).toEqual([]);
+    // A river from before keeps its rocks as they were left, ledges and all.
     expect(older.filter((r) => r.air > .05).length, name).toBeGreaterThan(3);
+    expect(Math.max(...older.map((r) => r.out)), name).toBeGreaterThan(.9);
   }
 });

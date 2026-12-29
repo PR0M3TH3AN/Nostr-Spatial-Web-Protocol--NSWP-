@@ -298,7 +298,7 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
     const wide=size*scale/100, tall=ledge*scale/100;
     let seated=h;
     if(plan){
-      const radius=wide*.62, shape=foot(wide,state,f.stone);
+      const radius=wide*(held?.85:.62), shape=foot(wide,state,f.stone), half=shape.half*(held?1.3:1);
       const rim=(angle:number,out:number)=>{
         const sample=bed(x+Math.cos(angle)*out,z+Math.sin(angle)*out,h+wide);
         return Number.isFinite(sample) ? Math.min(h,sample) : h;
@@ -310,13 +310,19 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
         // At a waterfall the ledges are meant to stand out over the drop, and a small stone sits well enough on three points.
         if(edit || !held && (p.slope>.6 || wide<450))break;
         around.push(yaw+Math.PI/2,yaw-Math.PI/2,yaw+Math.PI);
-        feet.push(rim(around[3],shape.half),rim(around[4],shape.half),rim(around[5],radius));
+        feet.push(rim(around[3],half),rim(around[4],half),rim(around[5],radius));
         // Where the ground beside it was dug lower than its foot reaches, it would hang in the air: it slides down to that
         // side, and where it finds no hold it is gone. A stone that was set by hand stays where it is.
-        const low=Math.min(...feet);
-        if(low>=seated-tall*shape.deep-hangs)break;
-        if(tries===(held?8:3)){seated=NaN;break;}
+        let low=Math.min(...feet);
         const down=around[feet.indexOf(low)];
+        // Down a fall it would stick out of the cliff with nothing under it but its middle. There it goes on down until it
+        // stands on level ground, or in the water at the foot.
+        if(held)low=Math.min(...feet.map((y,i)=>{
+          const out=i===3||i===4?half:radius,at=plan.level(Math.round(x+Math.cos(around[i])*out),Math.round(z+Math.sin(around[i])*out));
+          return at===DRY?y:Math.max(y,at);
+        }));
+        if(low>=seated-(held?tall*.25:tall*shape.deep+hangs))break;
+        if(tries===(held?12:3)){seated=NaN;break;}
         x=Math.round(x+Math.cos(down)*radius);z=Math.round(z+Math.sin(down)*radius);
         h=bed(x,z,h+wide);
         if(!Number.isFinite(h)){seated=NaN;break;}
