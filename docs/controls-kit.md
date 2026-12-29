@@ -2523,6 +2523,8 @@ addBagControls(controls, {
   yourself with `mesh.userData.nswpMadeOf = "wood"` (or `concrete`, `metal`,
   `ground`, `water`, `glass`), on the mesh or anything it stands in, or a
   function of the hit where one mesh is made of several things.
+- A visitor whose world has an older kit sees the same item send a slow dart
+  at 40 m/s. It falls sooner and lands elsewhere than the bullet you see.
 - In a world that says nothing about items, the tab still shows the bag,
   says nothing carried works there, and offers nothing to hold.
 
@@ -3986,6 +3988,11 @@ const fps = createFps({
   hidden, and takes the pointer at the first key or click. Leave the
   canvas's `cursor` alone while `fps.enabled`. W A S D and the arrows
   walk, Shift runs, F or a click uses, Escape brings up the menu.
+- **The white dot** in the middle of the view is always there, unless you pass
+  `middleDot: () => boolean` and it says no. The kit's worlds hide it while
+  the visitor aims through the sight of what they hold, and while the dot of
+  its laser can be seen (`play.laserDotSeen`). It stays if a press would use
+  what is under it (`middleDotWanted`, `nswp-sdk/three`).
 - **The first click counts.** The click that takes the pointer also calls
   `onUse`, so a press on the thing under the dot is never lost. On empty air
   it only takes the pointer. A doorway is still walked into, never clicked.

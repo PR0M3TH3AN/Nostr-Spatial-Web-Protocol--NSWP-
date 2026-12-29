@@ -145,14 +145,14 @@ const struckMaterial = (hit: Pick<THREE.Intersection, "object" | "face">): THREE
 /** At most this many marks, the oldest going first, and so many bits of dust and sparks in the air at once. */
 export const STRIKES = { marks: 32, bits: 128 } as const;
 
-/** For each kind: its mark's size and colour (none on water), and what flies off it. */
-const STRUCK: Record<MadeOf, { mark: number; ink: string; bits: { n: number; color: string; own?: boolean; glow?: number; size: number; speed: number; falls: number; life: number; wide: number }[] }> = {
-  concrete: { mark: 0.045, ink: "#1b1a19", bits: [{ n: 6, color: "#a8a198", own: true, size: 0.1, speed: 1.6, falls: 0.4, life: 0.75, wide: 0.5 }, { n: 5, color: "#8d867c", own: true, size: 0.007, speed: 4, falls: 9.8, life: 0.6, wide: 0.9 }] },
-  metal: { mark: 0.03, ink: "#2b2a29", bits: [{ n: 9, color: "#ffb35a", glow: 1, size: 0.004, speed: 7, falls: 9.8, life: 0.32, wide: 0.9 }, { n: 1, color: "#ffe2b0", glow: 1, size: 0.09, speed: 0, falls: 0, life: 0.06, wide: 0 }] },
-  wood: { mark: 0.032, ink: "#1a120b", bits: [{ n: 4, color: "#8f6d47", own: true, size: 0.07, speed: 1.2, falls: 0.4, life: 0.6, wide: 0.5 }, { n: 6, color: "#a9794a", size: 0.008, speed: 3.4, falls: 9.8, life: 0.7, wide: 0.9 }] },
-  ground: { mark: 0.07, ink: "#17120d", bits: [{ n: 7, color: "#7a6146", own: true, size: 0.14, speed: 2.2, falls: 2.5, life: 0.8, wide: 0.35 }, { n: 5, color: "#4d3b29", size: 0.012, speed: 4.2, falls: 9.8, life: 0.8, wide: 0.6 }] },
-  water: { mark: 0, ink: "#000000", bits: [{ n: 5, color: "#dfe9ee", size: 0.1, speed: 2.6, falls: 7, life: 0.55, wide: 0.15 }, { n: 8, color: "#eef5f8", size: 0.012, speed: 3.6, falls: 9.8, life: 0.7, wide: 0.45 }] },
-  glass: { mark: 0.05, ink: "#c9d8da", bits: [{ n: 8, color: "#e6f3f5", size: 0.007, speed: 3.2, falls: 9.8, life: 0.7, wide: 0.9 }, { n: 2, color: "#d9e6e8", size: 0.06, speed: 0.8, falls: 0.5, life: 0.4, wide: 0.6 }] },
+/** For each kind: how wide its mark is (none on water) and how much lighter, or darker, its rim is than what it is on; and what flies off it. */
+const STRUCK: Record<MadeOf, { mark: number; rim: readonly [number, number, number]; bits: { n: number; color: string; own?: boolean; glow?: number; size: number; speed: number; falls: number; life: number; wide: number }[] }> = {
+  concrete: { mark: 0.07, rim: [0.5, 0.48, 0.45], bits: [{ n: 6, color: "#a8a198", own: true, size: 0.1, speed: 1.6, falls: 0.4, life: 0.75, wide: 0.5 }, { n: 5, color: "#8d867c", own: true, size: 0.007, speed: 4, falls: 9.8, life: 0.6, wide: 0.9 }] },
+  metal: { mark: 0.045, rim: [0.95, 1, 1], bits: [{ n: 9, color: "#ffb35a", glow: 1, size: 0.004, speed: 7, falls: 9.8, life: 0.32, wide: 0.9 }, { n: 1, color: "#ffe2b0", glow: 1, size: 0.09, speed: 0, falls: 0, life: 0.06, wide: 0 }] },
+  wood: { mark: 0.05, rim: [0.65, 0.5, 0.35], bits: [{ n: 4, color: "#8f6d47", own: true, size: 0.07, speed: 1.2, falls: 0.4, life: 0.6, wide: 0.5 }, { n: 6, color: "#a9794a", size: 0.008, speed: 3.4, falls: 9.8, life: 0.7, wide: 0.9 }] },
+  ground: { mark: 0.085, rim: [-0.45, -0.45, -0.45], bits: [{ n: 7, color: "#7a6146", own: true, size: 0.14, speed: 2.2, falls: 2.5, life: 0.8, wide: 0.35 }, { n: 5, color: "#4d3b29", size: 0.012, speed: 4.2, falls: 9.8, life: 0.8, wide: 0.6 }] },
+  water: { mark: 0, rim: [0, 0, 0], bits: [{ n: 5, color: "#dfe9ee", size: 0.1, speed: 2.6, falls: 7, life: 0.55, wide: 0.15 }, { n: 8, color: "#eef5f8", size: 0.012, speed: 3.6, falls: 9.8, life: 0.7, wide: 0.45 }] },
+  glass: { mark: 0.07, rim: [0.9, 0.95, 1], bits: [{ n: 8, color: "#e6f3f5", size: 0.007, speed: 3.2, falls: 9.8, life: 0.7, wide: 0.9 }, { n: 2, color: "#d9e6e8", size: 0.06, speed: 0.8, falls: 0.5, life: 0.4, wide: 0.6 }] },
 };
 
 export interface Strikes {
@@ -163,38 +163,50 @@ export interface Strikes {
   dispose(): void;
 }
 
-const markPicture = (): THREE.Texture | null => {
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 64;
-  const g = canvas.getContext("2d");
-  if (!g) return null;
-  // A hole in the middle, and a chipped, uneven rim that fades out.
-  for (let i = 0; i < 26; i++) {
-    const a = i * 2.399;
-    const r = 9 + ((i * 7) % 11) * 1.25;
-    const spot = g.createRadialGradient(32 + Math.cos(a) * r, 32 + Math.sin(a) * r, 0, 32 + Math.cos(a) * r, 32 + Math.sin(a) * r, 5 + (i % 5));
-    spot.addColorStop(0, "rgba(255,255,255,.3)");
-    spot.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = spot;
-    g.fillRect(0, 0, 64, 64);
+/** A mark's two shares, dot by dot: how much of its chipped rim is there, and of the hole in its middle. */
+const markPicture = (): THREE.DataTexture => {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  const ease = THREE.MathUtils.smoothstep;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const [dx, dy] = [(x + 0.5) / 32 - 1, (y + 0.5) / 32 - 1];
+    const [far, a] = [Math.hypot(dx, dy), Math.atan2(dy, dx)];
+    // An uneven edge, with a few longer chips.
+    const edge = 0.66 + 0.11 * Math.sin(a * 3 + 1) + 0.09 * Math.sin(a * 5 + 4) + 0.08 * Math.sin(a * 11);
+    const grain = 0.75 + 0.25 * Math.sin(a * 17 + far * 21) * Math.sin(a * 7 - far * 33);
+    data.set([255 * (1 - ease(far, edge - 0.3, edge)) * grain, 255 * (1 - ease(far, 0.2, 0.36 + 0.04 * Math.sin(a * 4))), 0, 255], (y * size + x) * 4);
   }
-  const hole = g.createRadialGradient(32, 32, 5, 32, 32, 13);
-  hole.addColorStop(0, "rgba(255,255,255,1)");
-  hole.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = hole;
-  g.fillRect(0, 0, 64, 64);
-  const map = new THREE.CanvasTexture(canvas);
-  map.generateMipmaps = true;
+  const map = new THREE.DataTexture(data, size, size);
+  [map.magFilter, map.minFilter, map.generateMipmaps, map.needsUpdate] = [THREE.LinearFilter, THREE.LinearMipmapLinearFilter, true, true];
   return map;
+};
+/**
+ * A mark brightens or darkens what is already drawn there, by a share of it, and has no colour or light of its own: so
+ * it is right by day, by night and under any world's own lighting.
+ */
+const markInk = (): THREE.MeshBasicMaterial => {
+  const ink = new THREE.MeshBasicMaterial({
+    map: markPicture(), transparent: true, depthWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    // Twice this times what is there: a half leaves it as it is.
+    blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  });
+  ink.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <color_fragment>", "vec3 markRim=1.+diffuseColor.r*vColor.rgb; float markHole=1.-.94*diffuseColor.g;")
+      .replace("#include <opaque_fragment>", "gl_FragColor=vec4(.5*markRim*markHole,1.);")
+      .replace("#include <colorspace_fragment>", "");
+  };
+  ink.customProgramCacheKey = () => "nswp-mark";
+  return ink;
 };
 
 export function createStrikes(scene: THREE.Scene): Strikes {
-  const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: markPicture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), STRIKES.marks);
+  const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), markInk(), STRIKES.marks);
   // Where each is on what it struck, so that a door that opens takes its marks along.
   const put: ({ on: THREE.Object3D; at: THREE.Matrix4 } | null)[] = Array.from({ length: STRIKES.marks }, () => null);
   const nowhere = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < STRIKES.marks; i++) marks.setMatrixAt(i, nowhere);
+  marks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(STRIKES.marks * 3), 3);
   let nextMark = 0;
 
   const quad = new THREE.PlaneGeometry(1, 1);
@@ -299,7 +311,7 @@ void main(){
         const i = nextMark++ % STRIKES.marks;
         put[i] = { on: hit.object, at: new THREE.Matrix4().copy(hit.object.matrixWorld).invert().multiply(m) };
         marks.setMatrixAt(i, m);
-        marks.setColorAt(i, c.set(what.ink));
+        marks.instanceColor!.setXYZ(i, ...what.rim);
         marks.instanceMatrix.needsUpdate = true;
         marks.instanceColor!.needsUpdate = true;
         marks.visible = true;

@@ -36,7 +36,7 @@ export interface Heard {
 }
 
 export interface BulletHeard {
-  /** Get the kit's own sounds ready: somebody holds something that sends bullets. */
+  /** Get the kit's own sounds ready, a little at a time: somebody holds something that sends bullets. Until then they aren't heard. */
   ready(): void;
   /**
    * A shot: the item's own sound of it, from there, or this visitor's own with null. `place`: whether the sky is over
@@ -58,9 +58,11 @@ export function createBulletHeard(sounds: Pick<Sounds, "playForeign" | "context"
   const set = createBulletSounds(sounds.context);
   const said: string[] = [];
   const play = (name: BulletSound, from: Heard | null, how: { gain?: number; cutoff?: number; after?: number; rate?: number; crowd?: boolean }): void => {
+    const sound = set.get(name);
+    if (!sound) return;
     said.push(name);
     if (said.length > 24) said.shift();
-    sounds.playForeign(set.get(name), from ?? undefined, { rate: anyRate(), ...how });
+    sounds.playForeign(sound, from ?? undefined, { rate: anyRate(), ...how });
   };
   /** No two are quite the same: by chance up to 3 % higher or lower. */
   const anyRate = (): number => 1 + (random() * 2 - 1) * 0.03;

@@ -1,6 +1,6 @@
 // A bullet (protocol/17-items.md, "A bullet"): where it strikes at every distance and however often the page draws, that
 // it flies through nothing, what is seen of it, and that everything else flies as before.
-import { buildItem, finalizeEvent, parseItem, parseShot, type Item, type ItemInput } from "@nswp/core";
+import { buildHit, buildItem, createRate, finalizeEvent, parseItem, parseShot, PLAY_LIMITS, type Item, type ItemInput } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import * as THREE from "three";
@@ -16,7 +16,9 @@ vi.mock("../src/item-box.js", () => ({
   },
 }));
 const { allowScript, createPlay, BULLET_KICK } = await import("../src/play.js");
+const { PLAY_SAID } = await import("../src/room.js");
 const { createHeldLamps } = await import("../src/held-lamp.js");
+const { createLaserSeen, LASER, laserWait } = await import("../src/laser.js");
 const { createStrikes, dotAt, madeOf, STRIKES } = await import("../src/bullets.js");
 
 const H = (c: string) => c.repeat(64);
@@ -48,7 +50,7 @@ vi.spyOn(performance, "now").mockImplementation(() => now);
 afterEach(() => void (now += 60_000));
 
 /** A visitor at the middle, looking along -z, the barrel 6.5 cm under their eye; and what the room was told. */
-const shooter = async (o: { item?: Item; wall?: number; thick?: number; sighting?: boolean; extra?: object; at?: [number, number, number] } = {}) => {
+const shooter = async (o: { item?: Item; wall?: number; thick?: number; sighting?: boolean; extra?: object; also?: THREE.Object3D[]; at?: [number, number, number] } = {}) => {
   allowScript(H("c"));
   const scene = new THREE.Scene();
   const rig = new THREE.Group();
@@ -63,6 +65,7 @@ const shooter = async (o: { item?: Item; wall?: number; thick?: number; sighting
   wall.name = "wall";
   wall.position.set(0, 0, -(o.wall ?? 20) - (o.thick ?? 0.02) / 2);
   if (o.wall) scene.add(wall);
+  if (o.also) scene.add(...o.also);
   scene.updateMatrixWorld(true);
   const told: string[] = [];
   const landed: { at: [number, number, number]; on: string }[] = [];
@@ -143,6 +146,25 @@ describe("a bullet", () => {
     }
   });
 
+  it("isn't followed again and again for one who keeps saying it reached them", async () => {
+    const person = { pubkey: H("7"), head: new THREE.Vector3(40, 1.6, 0), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: "", held: null };
+    const s = await shooter({ extra: { people: () => [person] } });
+    s.fire();
+    s.run(0.1);
+    const id = s.play.info().things[0]!.id;
+    const looks = vi.spyOn(Math, "sqrt");
+    const say = (n: number) => {
+      looks.mockClear();
+      for (let i = 0; i < n; i++) s.play.heard(H("7"), `hit:${H("9")},${id},0,1,0`);
+      return looks.mock.calls.length;
+    };
+    const three = say(3);
+    expect(three).toBeGreaterThan(300);
+    expect(say(60)).toBeLessThan(three / 10);
+    looks.mockRestore();
+    expect(s.play.info().hits.dropped).toBe(63);
+  });
+
   it("glows every fourth time and for the last three of a magazine, the same for everyone; a world may have all or none", async () => {
     const glowing = async (tracers?: string) => {
       const s = await shooter({ wall: 9, item: rifle({}, 12), extra: tracers ? { tracers } : {} });
@@ -176,6 +198,26 @@ describe("a bullet", () => {
     expect(-s.landed[0]!.at[2]).toBeCloseTo(0.6, 2);
   });
 
+  it("reaches somebody nose to nose, whose shape the muzzle is past, and nobody through a wall between", async () => {
+    for (const sighting of [true, false])
+      for (const near of [0.3, 0.45, 0.6, 1.2]) for (const walled of [false, true]) {
+        const them = { pubkey: H("7"), head: new THREE.Vector3(0, 1.6, -near), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: "", held: null };
+        const s = await shooter({ wall: 9, sighting, extra: { people: () => [them] } });
+        if (walled) {
+          const between = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 0.002), new THREE.MeshStandardMaterial());
+          // Between the shoulder, 4 cm behind their eyes, and the other's shape, which begins 28 cm before their middle.
+          between.position.set(0, 1.5, 0.29 - near > 0 ? 0.035 : 0.3 - near);
+          s.scene.add(between);
+          between.updateMatrixWorld(true);
+          s.run(2);
+        }
+        s.fire();
+        s.run(0.05);
+        const on = s.play.info().things[0]?.on ?? s.landed[0]?.on;
+        expect(on, `${near} m, ${sighting ? "aimed" : "by the ring"}, ${walled ? "a wall between" : "nothing between"}`).toBe(walled ? "world" : H("7"));
+      }
+  });
+
   it("goes to where the ring is when it isn't aimed, from beside the barrel, near and far", async () => {
     for (const wall of [2, 9, 45]) {
       const s = await shooter({ wall, sighting: false, at: [0.2, -0.4, -0.5] });
@@ -206,13 +248,71 @@ describe("a bullet", () => {
   });
 });
 
+describe("what the room is told of it", () => {
+  const said = { sounds: Object.fromEntries(["fire", "reload"].map((n, i) => [n, { url: `https://items.example/${H(String(i + 1))}.ogg`, sha256: H(String(i + 1)) }])), plays: { use: "fire", reload: "reload" }, clips: { use: "fire", reload: "reload", rounds: "pose#" } };
+  const talking = (): Item => ({ ...rifle(), ...said }) as Item;
+
+  it("leaves room for a reload and a hit after thirty shots as fast as anyone may send them", async () => {
+    const words: { at: number; said: string }[] = [];
+    const s = await shooter({ item: talking(), wall: 9, extra: { tell: (w: string) => void words.push({ at: now, said: w }) } });
+    // Eight at once and six a second after that: the most that is taken of anyone.
+    for (let i = 0; i < 30; i++) {
+      s.fire();
+      if (i >= 7 && i < 29) s.run(1 / 6 - 1e-6, 60);
+    }
+    const shots = new Set(words.filter((w) => w.said.startsWith("shot:")).map((w) => w.said));
+    expect(shots.size).toBe(30);
+    // The thirtieth begins its reload by itself; then something reaches them, and they say so.
+    words.push({ at: now, said: buildHit({ by: H("7"), id: 3, at: [0, 1, 0] })! }, { at: now, said: "st:health,4,5" });
+    // As a member of the room hears it: everything but a sound or a movement comes twice (`tellPlay`).
+    const gate = createRate(PLAY_SAID.burst, PLAY_SAID.perSecond);
+    const heard = words.flatMap((w) => (w.said.startsWith("did:") ? [w] : [w, { ...w, at: w.at + 90 }])).sort((a, b) => a.at - b.at).filter((w) => gate.take(w.at)).map((w) => w.said);
+    expect(new Set(heard.filter((w) => w.startsWith("shot:"))).size).toBe(30);
+    for (const w of ["did:sound,reload", "did:clip,reload", "did:clip,pose30", "st:health,4,5"]) expect(heard, w).toContain(w);
+    expect(heard.some((w) => w.startsWith("hit:"))).toBe(true);
+  });
+
+  it("is enough to count along: what somebody else has left is drawn by their shots, and put right by what they say", async () => {
+    const item = talking();
+    const names = ["fire", "reload", ...Array.from({ length: 31 }, (_, i) => `pose${i}`)];
+    const clips = names.map((name) => new THREE.AnimationClip(name, 0.1, []));
+    const them = { pubkey: H("7"), head: new THREE.Vector3(5, 1.6, 0), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: new THREE.Group() };
+    const items = { known: () => item, sent: async () => new THREE.Group(), clips: () => clips, sound: async () => null, script: async () => "", describe: async () => item };
+    const s = await shooter({ item, extra: { people: () => [them], items } });
+    const drawn: string[] = [];
+    const clipAction = THREE.AnimationMixer.prototype.clipAction;
+    const spy = vi.spyOn(THREE.AnimationMixer.prototype, "clipAction").mockImplementation(function (this: THREE.AnimationMixer, clip, ...more) {
+      if (this.getRoot() === them.held) drawn.push((clip as THREE.AnimationClip).name);
+      return clipAction.call(this, clip, ...more);
+    });
+    let id = 0;
+    const shot = (n = ++id) => (s.play.heard(H("7"), `shot:${n},tracer,5,1.5,0,0,0,-900,0.05`), s.run(0.2));
+    shot();
+    shot();
+    s.play.heard(H("7"), `shot:${id},tracer,5,1.5,0,0,0,-900,0.05`); // said a second time
+    expect(drawn).toEqual(["pose29", "pose28"]);
+    // One wasn't heard, or this visitor came in late: the next word of it puts that right.
+    s.play.heard(H("7"), "did:clip,pose11");
+    shot();
+    s.play.heard(H("7"), "did:clip,pose30");
+    shot();
+    expect(drawn).toEqual(["pose29", "pose28", "pose11", "pose10", "pose30", "pose29"]);
+    spy.mockRestore();
+  });
+});
+
 describe("what is heard of it", () => {
   const sounds = () => ({ context: { sampleRate: 8000, createBuffer: () => ({ copyToChannel: () => {} }) }, playForeign: () => {}, decode: async () => null, room: { reverb: null } });
+
+  // The clock stands still here, so all of them are made in one turn.
+  const made = () => new Promise((done) => setTimeout(done, 60));
 
   it("is what it struck, by what that is; and someone else's as it goes past, but not one that goes by far off", async () => {
     const steel = new THREE.MeshStandardMaterial({ metalness: 1 });
     const s = await shooter({ wall: 9, extra: { sounds: sounds() } });
     s.wall.material = steel;
+    // The kit's own sounds are made after it is taken up, not when they are wanted.
+    await made();
     s.fire();
     s.run(0.1);
     expect(s.play.info().heard).toEqual(["metal"]);
@@ -220,12 +320,38 @@ describe("what is heard of it", () => {
       const item = rifle();
       const head = new THREE.Vector3(x, 1.6, -60);
       const near = await shooter({ item, extra: { sounds: sounds(), people: () => [{ pubkey: H("7"), head, body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: null }] } });
+      // Somebody else's is drawn here: what it needs is made then.
+      near.play.seen(item);
+      await made();
       near.play.heard(H("7"), `shot:5,tracer,${x},1.5,-60,0,0,920,0.05`);
       await Promise.resolve();
       near.run(0.2, 30);
       expect(near.play.info().heard.filter((h) => h === "past"), `${x} m`).toEqual(heard);
     }
   });
+});
+
+it("the sound of a shot said thirty times a second is heard each time, and looked up and down for as often as they may shoot", async () => {
+  const item = { ...rifle(), sounds: { fire: { url: `https://items.example/${H("1")}.ogg`, sha256: H("1") } }, plays: { use: "fire" } } as unknown as Item;
+  const played: unknown[] = [];
+  const buffer = { sampleRate: 8000, createBuffer: () => ({ copyToChannel: () => {} }) };
+  const items = { known: () => item, sent: async () => new THREE.Group(), clips: () => [], sound: async () => new Uint8Array(1), script: async () => "", describe: async () => item };
+  const them = { pubkey: H("7"), head: new THREE.Vector3(3, 1.6, 0), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: null };
+  const shot = { buffer: "the item's own" };
+  const s = await shooter({ item, wall: 9, extra: { items, people: () => [them], sounds: { context: buffer, playForeign: (x: unknown) => void (x === shot && played.push(x)), decode: async () => shot, room: { reverb: null } } } });
+  let looks = 0;
+  s.wall.raycast = () => void looks++;
+  s.run(2);
+  looks = 0;
+  for (let i = 0; i < 90; i++) {
+    s.play.heard(H("7"), "did:sound,fire");
+    s.run(1 / 30, 30);
+  }
+  await new Promise((done) => setTimeout(done));
+  expect(played).toHaveLength(90);
+  // Three seconds of it, two looks for each: the first second's at once, and then as they come.
+  expect(looks).toBeGreaterThan(20);
+  expect(looks).toBeLessThanOrEqual(2 * PLAY_LIMITS.perSecond * 4);
 });
 
 describe("the laser", () => {
@@ -250,7 +376,7 @@ describe("the laser", () => {
         s.run(0.05);
         expect(s.play.info().lasers).toEqual([]);
         lamps.set("", { laser: true });
-        s.run(0.05);
+        s.run(0.2);
         const [seen] = s.play.info().lasers;
         s.fire();
         s.run(0.5);
@@ -266,6 +392,165 @@ describe("the laser", () => {
       }
   });
 
+  it("freezes no page: of a bullet the air stops short, with somebody under where it falls, it is looked for no further than that goes", async () => {
+    for (const own of [true, false]) {
+      const { lamps, thing } = withLaser();
+      const item = rifle({ bullet: { speed: 300, slows: 0.7, lift: 0, spread: 0 } });
+      const held = new THREE.Group();
+      const someone = { pubkey: H("7"), head: new THREE.Vector3(0, 1.6, -1), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held };
+      // Where the air stops it, 49.5 m off.
+      const under = { pubkey: H("8"), head: new THREE.Vector3(0, 1.6, -50), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: "", held: null };
+      const s = await shooter({ item, extra: { lamps, people: () => [someone, under] } });
+      s.scene.add(held);
+      held.position.set(0, 1.2, -1.4);
+      thing(own ? s.model : held, own ? "" : H("7"));
+      lamps.set(own ? "" : H("7"), { laser: true });
+      const real = Math.max;
+      let counted = 0;
+      const max = vi.spyOn(Math, "max").mockImplementation((...a) => (++counted > 3e6 ? expect.fail("counted for ever") : real(...a)));
+      try {
+        s.run(1);
+      } finally {
+        max.mockRestore();
+      }
+      expect(s.play.info().lasers).toHaveLength(1);
+    }
+  });
+
+  it("costs no more turned on and off all the time, nor while the nearest of many change, than left on; and is drawn again once it is found", async () => {
+    // How often anything is asked of the wall in two seconds.
+    const looks = async (each: (i: number, s: Awaited<ReturnType<typeof shooter>>, lamps: ReturnType<typeof createHeldLamps>, people: { head: THREE.Vector3 }[]) => void, n = 1) => {
+      const { lamps, thing } = withLaser();
+      const item = rifle();
+      const people = Array.from({ length: n }, (_, i) => ({ pubkey: H(String(i + 1)), head: new THREE.Vector3(i * 2, 1.6, -1), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: new THREE.Group() }));
+      const s = await shooter({ item, wall: 20, extra: { lamps, people: () => people } });
+      for (const p of people) {
+        p.held.position.set(p.head.x, 1.2, -1.6);
+        s.scene.add(p.held);
+        thing(p.held, p.pubkey);
+        lamps.set(p.pubkey, { laser: true });
+      }
+      s.run(0.5);
+      const asked = vi.spyOn(s.wall, "raycast");
+      for (let i = 0; i < 120; i++) each(i, s, lamps, people), s.run(1e-3, 60);
+      return { asked: asked.mock.calls.length, s, lamps };
+    };
+    const steady = await looks(() => {});
+    expect(steady.asked).toBeGreaterThan(20);
+    for (const every of [1, 2, 3, 5]) {
+      const flapping = await looks((i, _, lamps) => void lamps.set(H("1"), { laser: Math.floor(i / every) % 2 > 0 }));
+      expect(flapping.asked, `on and off every ${every}`).toBeLessThanOrEqual(steady.asked);
+      flapping.lamps.set(H("1"), { laser: true });
+      flapping.s.run(0.2);
+      expect(flapping.s.play.info().lasers).toMatchObject([{ who: H("1"), lands: true }]);
+      flapping.lamps.set(H("1"), { laser: false });
+      flapping.s.run(1e-3);
+      expect(flapping.s.play.info().lasers).toEqual([]);
+    }
+    const many = await looks(() => {}, 5);
+    // Each picture another of the five is the farthest.
+    const changing = await looks((i, _s, _l, people) => people.forEach((p, k) => p.head.setX(k === i % 5 ? 50 : k)), 5);
+    expect(changing.asked).toBeLessThanOrEqual(many.asked);
+    expect(changing.s.play.info().lasers.length).toBeLessThanOrEqual(LASER.most);
+  });
+
+  it("is looked for one piece of its way a picture, of all of them together, somebody else's to 60 m only; its last dot stays meanwhile", async () => {
+    const { lamps, thing } = withLaser();
+    const item = rifle();
+    const people = [0, 1, 2].map((i) => ({ pubkey: H(String(i + 1)), head: new THREE.Vector3(3 + i * 2, 1.6, -1), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: new THREE.Group() }));
+    const s = await shooter({ item, wall: 200, sighting: false, extra: { lamps, people: () => people } });
+    for (const p of people) {
+      p.held.position.set(p.head.x, 1.2, -1.6);
+      s.scene.add(p.held);
+      thing(p.held, p.pubkey);
+      lamps.set(p.pubkey, { laser: true });
+    }
+    thing(s.model);
+    lamps.set("", { laser: true });
+    s.scene.updateMatrixWorld(true);
+    let [asked, farthest] = [0, 0];
+    const real = THREE.Mesh.prototype.raycast;
+    s.wall.raycast = function (ray, met) {
+      asked++;
+      farthest = Math.max(farthest, ray.far);
+      real.call(this, ray, met);
+    };
+    let [found, lost, most] = [false, 0, 0];
+    for (let i = 0; i < 240; i++) {
+      asked = 0;
+      s.run(1e-3, 60);
+      most = Math.max(most, asked);
+      const own = s.play.info().lasers.find((l) => l.who === "");
+      if (own?.lands && Math.round(own.at[2]) === -200) found = true;
+      else if (found) lost++;
+    }
+    expect([found, lost, most]).toEqual([true, 0, 1]);
+    expect(farthest).toBeLessThanOrEqual(LASER.far - 210 + 1);
+    // Theirs, held a little before them, ends short of the wall: a beam and no dot.
+    expect(s.play.info().lasers.filter((l) => l.who).map((l) => l.lands)).toEqual([false, false, false]);
+    s.wall.position.z = -59;
+    s.scene.updateMatrixWorld(true);
+    s.run(0.6);
+    expect(s.play.info().lasers.map((l) => [l.lands, Math.round(l.at[2])])).toEqual([[true, -59], [true, -59], [true, -59], [true, -59]]);
+  });
+
+  it("is found also where making the world's shapes ready takes a slow page longer than its list of them holds", async () => {
+    const { lamps, thing } = withLaser();
+    const also = Array.from({ length: 150 }, (_, i) => new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12).translate(0, 500 + i, 0), new THREE.MeshStandardMaterial()));
+    const clock = vi.mocked(performance.now);
+    let looked = 0;
+    // Each look at the clock is 0.4 ms later: two or three of them a picture, at twenty pictures a second.
+    clock.mockImplementation(() => now + 0.4 * looked++);
+    const s = await shooter({ item: rifle(), wall: 20, also, extra: { lamps } });
+    thing(s.model);
+    lamps.set("", { laser: true });
+    s.run(9, 20);
+    clock.mockImplementation(() => now);
+    expect(s.play.info().lasers).toMatchObject([{ who: "", lands: true }]);
+  });
+
+  it("leaves the air soon when they look up at the sky: as soon as their eyes meet nothing", async () => {
+    const { lamps, thing } = withLaser();
+    const s = await shooter({ wall: 20, sighting: false, extra: { lamps } });
+    thing(s.model);
+    lamps.set("", { laser: true });
+    s.run(0.5);
+    let most = 0;
+    for (let k = 0; k < 12; k++) {
+      s.camera.rotation.x = 0;
+      s.scene.updateMatrixWorld(true);
+      s.run(0.4 + k / 72);
+      expect(s.play.info().lasers).toMatchObject([{ lands: true }]);
+      s.camera.rotation.x = 1.2;
+      s.scene.updateMatrixWorld(true);
+      let n = 0;
+      while (s.play.info().lasers[0]!.lands && n < 40) s.run(1e-3), n++;
+      most = Math.max(most, n);
+    }
+    // The four pieces of their eyes' way, and what was left of the search before it and its rest.
+    expect(most).toBeLessThanOrEqual(LASER.pieces.length + 1 + LASER.looks);
+  });
+
+  it("is as thin where it passes close by as anywhere: one dot of the screen, not a band", async () => {
+    const seen = createLaserSeen(new THREE.Scene());
+    const camera = new THREE.PerspectiveCamera(70, 1.6, 0.05, 3000);
+    camera.position.set(0, 1.6, 0);
+    camera.updateMatrixWorld();
+    // From somebody 6 m off, past the eye at a metre, and on for 300 m.
+    seen.draw(new THREE.Vector3(1, 1.4, -6), new THREE.Vector3(1, 1.4, 294), false, camera, false, new THREE.Scene());
+    const at = seen.beam.geometry.attributes.position as THREE.BufferAttribute;
+    const point = (i: number) => new THREE.Vector3().fromBufferAttribute(at, i);
+    // How wide it is drawn where it passes: between the two sections on either side of there.
+    const wide = (z: number) => {
+      for (let i = 0; i + 5 < at.count; i += 3) {
+        const [a, b] = [point(i + 1).z, point(i + 4).z];
+        if (z >= a && z <= b && b > a) return THREE.MathUtils.lerp(point(i).distanceTo(point(i + 2)), point(i + 3).distanceTo(point(i + 5)), (z - a) / (b - a));
+      }
+      return NaN;
+    };
+    for (const z of [-5, -2, 0, 1, 3, 20]) expect(wide(z), `${z}`).toBeLessThan(2 * Math.max(LASER.beam, Math.hypot(1.02, z) * dotAt(camera, false) * 1.2) * 1.5);
+  });
+
   it("points nowhere at the open sky: a beam and no dot; and it isn't a thing a bullet meets", async () => {
     const { lamps, thing } = withLaser();
     const s = await shooter({ extra: { lamps } });
@@ -276,6 +561,75 @@ describe("the laser", () => {
     s.fire();
     s.run(0.5);
     expect(s.landed).toEqual([]);
+  });
+
+  it("says its dot can be seen only where it can: not at the sky, nor behind an edge, nor out of the view, nor once put away", async () => {
+    const { lamps, thing } = withLaser();
+    const s = await shooter({ wall: 20, extra: { lamps } });
+    thing(s.model);
+    s.run(0.2);
+    expect(s.play.laserDotSeen).toBe(false);
+    lamps.set("", { laser: true });
+    s.run(0.2);
+    expect(s.play.laserDotSeen).toBe(true);
+    // A board before their eyes that the laser, lower down, passes under.
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(2, 0.05, 0.02), new THREE.MeshStandardMaterial());
+    edge.position.set(0, 1.605, -0.9);
+    s.scene.add(edge);
+    s.scene.updateMatrixWorld(true);
+    s.run(1.8);
+    expect(s.play.info().lasers[0]!.at[2]).toBeCloseTo(-20, 0);
+    expect(s.play.laserDotSeen).toBe(false);
+    edge.position.x = 9;
+    s.scene.updateMatrixWorld(true);
+    s.run(0.2);
+    expect(s.play.laserDotSeen).toBe(true);
+    // They look up, before the next look for it.
+    s.camera.rotation.x = 1.2;
+    s.camera.updateMatrixWorld(true);
+    expect(s.play.laserDotSeen).toBe(false);
+    s.camera.rotation.x = 0;
+    s.scene.updateMatrixWorld(true);
+    s.run(0.2);
+    expect(s.play.laserDotSeen).toBe(true);
+    void s.play.held(null, null);
+    expect(s.play.laserDotSeen).toBe(false);
+    // By the ring: there while the laser's dot isn't, and gone from round it.
+    const hip = withLaser();
+    const r = await shooter({ wall: 20, sighting: false, extra: { lamps: hip.lamps } });
+    hip.thing(r.model);
+    const ring = () => (r.run(0.2), r.play.snapshot().own.cross);
+    expect(ring()).toBe(true);
+    hip.lamps.set("", { laser: true });
+    expect(ring()).toBe(false);
+    r.camera.rotation.x = 1.2;
+    r.scene.updateMatrixWorld(true);
+    expect(ring()).toBe(true);
+    const up = withLaser();
+    const sky = await shooter({ extra: { lamps: up.lamps } });
+    up.thing(sky.model);
+    up.lamps.set("", { laser: true });
+    sky.run(0.2);
+    expect(sky.play.info().lasers).toMatchObject([{ lands: false }]);
+    expect(sky.play.laserDotSeen).toBe(false);
+  });
+
+  it("never lands on the one who holds it, somebody else or a body of the world's, but on what is behind them", async () => {
+    const { lamps, thing } = withLaser();
+    const item = rifle();
+    // Held close to the chest, its lens within the width of the one who holds it.
+    const p = { pubkey: H("7"), head: new THREE.Vector3(2, 1.6, -1), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: new THREE.Group() };
+    p.held.position.set(2, 1.1, -0.7);
+    const guard = { id: "guard", head: new THREE.Object3D(), held: new THREE.Group() };
+    guard.head.position.set(-2, 1.6, -1);
+    guard.held.position.set(-2, 1.1, -0.7);
+    const s = await shooter({ item, wall: 9, extra: { lamps, people: () => [p] } });
+    s.scene.add(p.held, guard.head, guard.held);
+    s.scene.updateMatrixWorld(true);
+    s.play.bodyHolds(guard, item);
+    for (const [held, who] of [[p.held, p.pubkey], [guard.held, "guard"]] as const) thing(held, who), lamps.set(who, { laser: true });
+    s.run(0.3);
+    expect(s.play.info().lasers.map((l) => [l.who, l.lands, Math.round(l.at[2])])).toEqual([[H("7"), true, -9], ["guard", true, -9]]);
   });
 
   it("is seen on what someone else holds, along what is drawn of it, and not once they are muted; four of them at most", async () => {
@@ -345,5 +699,15 @@ describe("where it strikes", () => {
     expect(at.elements[0]).toBe(0);
     strikes.dispose();
     expect(scene.children).toHaveLength(0);
+  });
+
+  it("looks for a laser's dot less often in a world that is slow to search, and never more than a sixth of a second apart", () => {
+    // Quick to search: every third picture. Slow, at sixty and at ninety pictures a second: up to the limit.
+    expect([laserWait(0.2, 16.7), laserWait(0.75, 16.7)]).toEqual([3, 3]);
+    expect(laserWait(1.2, 16.7)).toBe(5);
+    expect([laserWait(30, 16.7), laserWait(30, 11.1)]).toEqual([10, 15]);
+    // Few pictures a second: the dot stays as true as it was.
+    expect(laserWait(30, 60)).toBe(3);
+    for (const every of [8, 11, 14, 17]) expect(laserWait(100, every) * every).toBeLessThanOrEqual(LASER.apart);
   });
 });

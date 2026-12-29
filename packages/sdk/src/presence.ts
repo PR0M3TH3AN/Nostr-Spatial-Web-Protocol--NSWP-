@@ -1558,6 +1558,7 @@ export function createPresence(d: PresenceOptions): Presence {
     // They may have said their colours while it was being fetched.
     if (a.tints) applyTints(model, described, a.tints);
     a.held = model;
+    play?.seen(described);
     lamps.hold(a.member.pubkey, model);
     if (a.lit) lamps.set(a.member.pubkey, a.lit);
     placeHeld(a);

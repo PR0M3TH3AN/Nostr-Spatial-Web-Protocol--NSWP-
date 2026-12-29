@@ -10,6 +10,10 @@
  * it shines. A node beside it named `flashlight-lit` or `laser-lit` is the lens as it glows: its maker makes it no size
  * at all, so that a kit that knows nothing of this shows the lens dark, and it is shown while the thing is on.
  *
+ * **A lamp counts only where something makes its light.** A list made without `lights` has no lamps in it, so nobody is
+ * offered a flashlight that lights nothing: its key, its row and its buttons are as with a thing that has none. The
+ * laser is always there.
+ *
  * The list is the same one all the time, and so are the things in it: nothing is made for a picture. `at` and `way` are
  * written over each time; keep a copy if you keep them.
  */
@@ -23,8 +27,9 @@ export const LAMP_PARTS = { lamp: "flashlight", laser: "laser", lit: "-lit" } as
 
 /** The keys of the two at a desk, while the thing in hand has one; F goes on using things with anything else in hand. */
 export const LAMP_KEYS = { lamp: "KeyF", laser: "KeyT", use: "KeyE" } as const;
-/** What a button says is on. */
-export const litWords = (lit: Lit): string => (lit.lamp && lit.laser ? "Both" : lit.lamp ? "Light" : lit.laser ? "Laser" : "Off");
+/** What the one button for them says: "Light: on", "Laser: on", "Both: on", and with nothing on the first it would turn on, "Light: off". */
+export const litWords = (lit: Lit, has: Lit): string =>
+  lit.lamp || lit.laser ? `${lit.lamp && lit.laser ? "Both" : lit.lamp ? "Light" : "Laser"}: on` : `${has.lamp ? "Light" : "Laser"}: off`;
 
 /** One lamp, or one laser, on something held. */
 export interface HeldLamp {
@@ -80,7 +85,8 @@ export function lampsOn(model: THREE.Object3D | null): Lit {
   return { lamp: !!model?.getObjectByName(LAMP_PARTS.lamp), laser: !!model?.getObjectByName(LAMP_PARTS.laser) };
 }
 
-export function createHeldLamps(): HeldLamps {
+/** `lights`: this world, or something in it, makes the lamps' light. Left out, none of them is offered or turned on. */
+export function createHeldLamps({ lights = false }: { lights?: boolean } = {}): HeldLamps {
   const lamps: OneLamp[] = [];
   const lasers: OneLamp[] = [];
   const told = new Set<() => void>();
@@ -124,7 +130,7 @@ export function createHeldLamps(): HeldLamps {
     lit: (who) => ({ lamp: !!of(lamps, who)?.on, laser: !!of(lasers, who)?.on }),
     hold(who, model) {
       const had = [lamps, lasers].map((list) => drop(list, who)).some(Boolean);
-      const has = !!model && [take(lamps, who, model, LAMP_PARTS.lamp), take(lasers, who, model, LAMP_PARTS.laser)].some(Boolean);
+      const has = !!model && [lights && take(lamps, who, model, LAMP_PARTS.lamp), take(lasers, who, model, LAMP_PARTS.laser)].some(Boolean);
       if (had || has) changed();
     },
     set(who, lit) {

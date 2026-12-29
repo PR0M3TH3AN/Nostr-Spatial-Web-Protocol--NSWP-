@@ -45,8 +45,8 @@ from the world:
 
 **What is said to the room**, and only this: a thing was sent (`shot:`), it
 reached someone (`hit:`), something was done (`did:`), how someone is
-(`st:`, health only), and an item's colours (`tint:`). The kit says the rest
-nowhere:
+(`st:`, health only), an item's colours (`tint:`), and whether the lamp and
+the laser on it are on (`lit:`). The kit says the rest nowhere:
 - where a thing landed;
 - a world's own bodies;
 - an item's supply;

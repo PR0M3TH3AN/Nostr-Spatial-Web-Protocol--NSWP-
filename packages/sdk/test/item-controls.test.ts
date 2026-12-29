@@ -270,11 +270,19 @@ describe("a thing in hand with a lamp and a laser", () => {
     const s = withLamps({ lamp: false, laser: false });
     expect([s.key("KeyF"), s.key("KeyT"), s.key("KeyE"), s.used(), s.item.lamps(), s.item.lampWords()]).toEqual([true, true, true, 0, false, ""]);
     expect(s.actions.get("item-lamp")!.hidden!()).toBe(true);
+  });
+
+  it("leaves F and E to the world where no flashlight is lit there, and has only the laser's key, row and round", () => {
+    const s = withLamps({ lamp: false, laser: true });
+    expect([s.key("KeyF"), s.key("KeyE"), s.used(), s.lit()]).toEqual([true, true, 0, { lamp: false, laser: false }]);
+    expect([s.actions.get("item-lamp")!.hidden!(), s.actions.get("item-laser")!.hidden!()]).toEqual([true, false]);
+    expect([1, 2, 3].map(() => (s.item.lamps(), s.lit()))).toEqual([{ lamp: false, laser: true }, { lamp: false, laser: false }, { lamp: false, laser: true }]);
+    expect([s.key("KeyT"), s.lit()]).toEqual([false, { lamp: false, laser: false }]);
     s.item.dispose();
   });
   it("goes round them by one press, and says which is on", () => {
     const s = withLamps({ lamp: true, laser: true });
-    expect([1, 2, 3, 4].map(() => (s.item.lamps(), s.item.lampWords()))).toEqual(["Light", "Laser", "Both", "Off"]);
+    expect([1, 2, 3, 4].map(() => (s.item.lamps(), s.item.lampWords()))).toEqual(["Light: on", "Laser: on", "Both: on", "Light: off"]);
     s.item.dispose();
   });
 });

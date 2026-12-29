@@ -281,6 +281,8 @@ export interface ForeignHow {
 }
 /** The most loud sounds of things sent at once, however many people send them. */
 export const CROWD = 12;
+/** All of them together come to no more than `at`, however many; `most` is the most that is reckoned with. */
+const CROWD_CEILING = { at: 0.45, most: 4 } as const;
 
 /** The one limiter everything passes on its way out (dB, ratio, seconds): a trial reads a mix through the same. */
 export const KIT_LIMITER = { threshold: -14, knee: 10, ratio: 12, attack: 0.003, release: 0.25 } as const;
@@ -526,7 +528,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   const lastVariant = new Map<Cue, number>();
   let foot = 0;
   /** Somewhere for one step to be heard through: softened, turned down and set a little to one side. */
-  const shaped = (shape: StepShape): AudioNode => {
+  const shaped = (shape: StepShape, into: AudioNode = effects): AudioNode => {
     const soft = ctx.createBiquadFilter();
     soft.type = "lowpass";
     soft.frequency.value = shape.cutoff;
@@ -538,11 +540,30 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
       const side = ctx.createStereoPanner();
       side.pan.value = shape.pan;
       level.connect(side);
-      side.connect(effects);
-    } else level.connect(effects);
+      side.connect(into);
+    } else level.connect(into);
     return soft;
   };
   let foreignPlayed = 0;
+  /**
+   * Where the loud ones go in: all of them together under a soft ceiling, since the limiter lets the first moment of a
+   * crack through. Straight up to two thirds of it, then bending toward it: what goes out stays a decibel under full.
+   */
+  let crowdBus: AudioNode | null = null;
+  const crowdIn = (): AudioNode => {
+    if (crowdBus || typeof ctx.createWaveShaper !== "function") return crowdBus ?? effects;
+    const into = ctx.createGain();
+    into.gain.value = 1 / CROWD_CEILING.most;
+    const ceiling = ctx.createWaveShaper();
+    ceiling.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+      const x = (i / 2048 - 1) * CROWD_CEILING.most;
+      const [a, k] = [Math.abs(x), CROWD_CEILING.at * 0.66];
+      return Math.sign(x) * (a < k ? a : k + (CROWD_CEILING.at - k) * Math.tanh((a - k) / (CROWD_CEILING.at - k)));
+    });
+    into.connect(ceiling);
+    ceiling.connect(effects);
+    return (crowdBus = into);
+  };
   const crowd = new Set<{ src: AudioBufferSourceNode; level: GainNode; loud: number; starts: number }>();
   const play = (cue: Cue, from?: SoundPlace) => {
     if (!VISITOR_DEFAULTS.notificationSounds && (cue === "arrive" || cue === "leave" || cue === "chat")) return;
@@ -1121,7 +1142,8 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
       src.connect(level);
       const placed = from ? heardFrom(from) : null;
       const shape = how && (from || how.cutoff) ? { gain: how.gain === undefined ? (placed?.gain ?? 1) : 1, cutoff: how.cutoff ?? placed?.cutoff ?? 20000, pan: placed?.pan ?? 0, rate: 1 } : placed;
-      level.connect(shape ? shaped(shape) : effects);
+      const into = how?.crowd ? crowdIn() : effects;
+      level.connect(shape ? shaped(shape, into) : into);
       if (how?.rate) src.playbackRate.value = how.rate;
       const starts = ctx.currentTime + Math.max(0, how?.after ?? 0);
       if (how?.crowd) {

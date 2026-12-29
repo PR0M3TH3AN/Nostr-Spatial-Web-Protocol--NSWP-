@@ -58,6 +58,41 @@ describe("someone saying a thing reached them", () => {
     // Someone sitting is shorter.
     expect(meetsPerson([0, 1.5, 3], [0, 1.5, -3], feet, 1.2, 0.28)).toBeNull();
   });
+
+  it("meets nobody on a way that has no length, and looks at a long one only where it passes them", () => {
+    // Every look reads where they stand: counted, so that a way without an end fails here instead of never ending.
+    let looks = 0;
+    const feet = new Proxy([0, 0, 0], { get: (at, k, r) => (k === "2" && ++looks > 5000 ? expect.fail("counted for ever") : Reflect.get(at, k, r)) });
+    for (const b of [[0, -Infinity, -60], [0, NaN, -3], [Infinity, 1, 0], [NaN, 1, -3]]) expect(meetsPerson([0, 1.2, 3], b, feet, 1.7, 0.28), String(b)).toBeNull();
+    looks = 0;
+    expect(meetsPerson([0.1, 1.2, 280], [0, 1.2, -20], feet, 1.7, 0.28)).toBeCloseTo(279.74 / 300, 3);
+    expect(looks).toBeLessThan(12);
+  });
+
+  it("says the same as when every step of the way was looked at", () => {
+    let seed = 3;
+    const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const every = (a: number[], b: number[], feet: number[], height: number, radius: number): number | null => {
+      const [lo, d] = [feet[1]! + radius, b.map((x, i) => x - a[i]!)];
+      const hi = Math.max(lo, feet[1]! + height - radius);
+      const steps = Math.max(1, Math.ceil(Math.hypot(...d) / (radius / 2)));
+      for (let i = 0; i <= steps; i++) {
+        const p = a.map((x, k) => x + d[k]! * (i / steps));
+        if (Math.hypot(p[0]! - feet[0]!, p[1]! - Math.min(hi, Math.max(lo, p[1]!)), p[2]! - feet[2]!) <= radius) return i / steps;
+      }
+      return null;
+    };
+    let met = 0;
+    for (let n = 0; n < 4000; n++) {
+      const long = n % 3 ? 3 : 40;
+      const a = [chance() * 4 - 2, chance() * 3, chance() * 4 - 2];
+      const b = n % 7 ? a.map((x) => x + (chance() - 0.5) * long) : [a[0]!, a[1]! - chance() * long, a[2]!];
+      const [ours, theirs] = [meetsPerson(a, b, [0.1, 0, -0.2], 1.7, 0.28), every(a, b, [0.1, 0, -0.2], 1.7, 0.28)];
+      expect(ours, `${a} ${b}`).toBe(theirs);
+      met += Number(ours !== null);
+    }
+    expect(met).toBeGreaterThan(80);
+  });
 });
 
 describe("what an item did, and what a person has", () => {

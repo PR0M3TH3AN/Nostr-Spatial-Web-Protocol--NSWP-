@@ -27,7 +27,7 @@ it("knows a lamp and a laser by the names of the model's own parts", () => {
 });
 
 it("says where each is and which way it points, wherever the hand that holds it is", () => {
-  const lamps = createHeldLamps();
+  const lamps = createHeldLamps({ lights: true });
   const hand = new THREE.Group();
   const model = thing(...BOTH);
   hand.add(model);
@@ -41,7 +41,7 @@ it("says where each is and which way it points, wherever the hand that holds it 
 });
 
 it("begins off, glows while it is on, and is dark again once put away", () => {
-  const lamps = createHeldLamps();
+  const lamps = createHeldLamps({ lights: true });
   const model = thing(...BOTH);
   const glow = model.getObjectByName("flashlight-lit")!;
   const seen = vi.fn();
@@ -56,7 +56,7 @@ it("begins off, glows while it is on, and is dark again once put away", () => {
 });
 
 it("turns on nothing a thing hasn't got", () => {
-  const lamps = createHeldLamps();
+  const lamps = createHeldLamps({ lights: true });
   lamps.hold("", thing("flashlight", "flashlight-lit"));
   lamps.set("", { lamp: true, laser: true });
   lamps.set("nobody", { lamp: true });
@@ -64,7 +64,7 @@ it("turns on nothing a thing hasn't got", () => {
 });
 
 it("keeps this visitor's own first, and the same list and vectors from picture to picture", () => {
-  const lamps = createHeldLamps();
+  const lamps = createHeldLamps({ lights: true });
   const list = lamps.lamps;
   lamps.hold("someone", thing(...BOTH));
   lamps.hold("", thing(...BOTH));
@@ -78,10 +78,22 @@ it("keeps this visitor's own first, and the same list and vectors from picture t
 it("goes round light, laser, both and off, leaving out what a thing hasn't got", () => {
   const round = (has: { lamp: boolean; laser: boolean }, n: number) => {
     let lit = { lamp: false, laser: false };
-    return Array.from({ length: n }, () => litWords((lit = nextLit(lit, has))));
+    return Array.from({ length: n }, () => litWords((lit = nextLit(lit, has)), has));
   };
-  expect(round({ lamp: true, laser: true }, 5)).toEqual(["Light", "Laser", "Both", "Off", "Light"]);
-  expect(round({ lamp: true, laser: false }, 3)).toEqual(["Light", "Off", "Light"]);
-  expect(round({ lamp: false, laser: true }, 3)).toEqual(["Laser", "Off", "Laser"]);
-  expect(round({ lamp: false, laser: false }, 2)).toEqual(["Off", "Off"]);
+  expect(round({ lamp: true, laser: true }, 5)).toEqual(["Light: on", "Laser: on", "Both: on", "Light: off", "Light: on"]);
+  expect(round({ lamp: true, laser: false }, 3)).toEqual(["Light: on", "Light: off", "Light: on"]);
+  expect(round({ lamp: false, laser: true }, 3)).toEqual(["Laser: on", "Laser: off", "Laser: on"]);
+});
+
+it("has no lamp where nobody makes its light: only the laser is offered, turned on and gone round", () => {
+  const lamps = createHeldLamps();
+  const model = thing(...BOTH);
+  lamps.hold("", model);
+  lamps.hold("someone", thing(...BOTH));
+  lamps.set("", { lamp: true });
+  lamps.set("someone", { lamp: true, laser: true });
+  expect([lamps.has(""), lamps.lit(""), lamps.lit("someone"), lamps.lamps.length]).toEqual([{ lamp: false, laser: true }, { lamp: false, laser: false }, { lamp: false, laser: true }, 0]);
+  expect(model.getObjectByName("flashlight-lit")!.scale.x).toBe(0);
+  const round = [1, 2, 3].map(() => (lamps.set("", nextLit(lamps.lit(""), lamps.has(""))), lamps.lit("")));
+  expect(round.map((l) => [l.lamp, l.laser])).toEqual([[false, true], [false, false], [false, true]]);
 });

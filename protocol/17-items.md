@@ -530,6 +530,8 @@ among the words of its `sends`, all four or none.
   speed falls by `slows` × speed^1.5. That is near what is measured
   between 900 and 300 m/s, and it has an answer in one step, so every
   device gets the same place at the same moment however often it draws.
+  It is for a shot sent near level, as nearly all are: one sent steeply up
+  or down is up to 2 m from its true place at the end of its way.
 - **`lift`** is how far above its sight's line it is sent (radians, -0.05
   to 0.05), so that it meets that line again some way off.
 - **`spread`** is as above, up to 0.1.
@@ -565,7 +567,10 @@ flown 2/slows × (1/u₀ − 1/u) metres along the way it was sent, has fallen
 **A reader that doesn't know the word leaves it out** and flies the thing by
 `speed`, `lift` and `spread` beside it, or as its script asks: so an item
 with a bullet says those too. What it hears in a room, `shot:` at 920 m/s,
-it brings down to 40. A reader that knows it takes a speed over 40 only from
+it brings down to 40. So someone on an older kit sees a slow dart where
+others see a bullet: it goes the same way at first, falls sooner and more,
+and may strike something else, or nothing. Whom it reached is still said by
+the one who was struck, by what their own kit flew. A reader that knows it takes a speed over 40 only from
 someone whose item says `bullet`, and never over that item's own.
 
 What is said in a room, on the connection poses use, each once:
@@ -574,7 +579,7 @@ What is said in a room, on the connection poses use, each once:
 |---|---|
 | `shot:<n>,<name>,<x>,<y>,<z>,<vx>,<vy>,<vz>,<stick>` | A thing sent out: its number, which of the item's things, where from, how fast in metres a second, and how long it sticks |
 | `hit:<sender>,<n>,<dx>,<dy>,<dz>` | "That thing reached me", said by the person it reached, with where on them, from their feet |
-| `did:sound,<name>` or `did:clip,<name>` | The item in their hand made one of its sounds, or played one of its animations |
+| `did:sound,<name>` or `did:clip,<name>` | The item in their hand made one of its sounds, or played one of its animations. A count's own clip (`rounds`) isn't said for every one sent: a reader counts the `shot:` words, and takes the number from the clip whenever one is said |
 | `st:health,<value>,<full>` | How they are |
 | `tint:<name>=<rrggbb>,…` | The colours they chose for what they hold. Said when they take it up, when they change them, and to whoever comes in later |
 | `lit:lamp,laser`, `lit:lamp`, `lit:laser` or `lit:` | What is on of its lamp and its laser ("A lamp and a laser"). Said when they take it up, when they turn one on or off, and to whoever comes in later while one is on |
@@ -795,8 +800,11 @@ the thing with both off.
 
 In the kit, `kit.lamps` (`packages/sdk/src/held-lamp.ts`) says each frame which
 held things have one, whether it is on, where it is and which way it points.
-`packages/sdk/src/held-light.ts` makes the lamp's light from that: this
-visitor's own with shadows, the nearest two of other people's without.
+The kit draws the laser, and makes a lamp's light
+(`packages/sdk/src/held-light.ts`): this visitor's own with shadows, the
+nearest two of other people's without. A world that makes the light in its own
+way says so (`lampLight: false` and `lightsLamps` in its setup). Where nobody
+makes it, no lamp is offered.
 
 ## A visitor's bag
 

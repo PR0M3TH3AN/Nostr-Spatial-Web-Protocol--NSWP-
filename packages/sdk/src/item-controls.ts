@@ -107,7 +107,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     refresh();
     return true;
   };
-  const lampWords = (): string => (hasLamps().lamp || hasLamps().laser ? litWords(o.lamps!.lit()) : "");
+  const lampWords = (): string => (hasLamps().lamp || hasLamps().laser ? litWords(o.lamps!.lit(), hasLamps()) : "");
   const thumbs = createThumbPresses({ use: () => useIt(), second: () => o.play()?.second(), light: () => void nextLamps() });
   /**
    * How what is held is pressed on a touch screen: under the thumb, and how they walk. With the kit's own stick and
@@ -186,16 +186,16 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   // Its lamp and its laser, in the Bag tab for everyone: how a visitor finds them, with the key at a desk beside them.
   if (o.lamps) {
     const lamps = o.lamps;
-    for (const [which, words, key] of [["lamp", "Flashlight", "F"], ["laser", "Laser", "T"]] as const)
-      controls.add({
-        id: `item-${which}`,
-        section: "bag",
-        icon: which,
-        hidden: () => !hasLamps()[which],
-        label: () => `${words}: ${lamps.lit()[which] ? "on" : "off"}${touch() || o.presenting?.() ? "" : ` (${key})`}`,
-        short: words,
-        act: () => (lamps.set({ [which]: !lamps.lit()[which] }), refresh()),
-      });
+    const row = (which: "lamp" | "laser", words: string, key: string) => ({
+      section: "bag",
+      icon: which,
+      hidden: () => !hasLamps()[which],
+      label: () => `${words}: ${lamps.lit()[which] ? "on" : "off"}${touch() || o.presenting?.() ? "" : ` (${key})`}`,
+      short: words,
+    });
+    const turn = (which: "lamp" | "laser") => (lamps.set({ [which]: !lamps.lit()[which] }), refresh());
+    controls.add({ id: "item-lamp", ...row("lamp", "Flashlight", "F"), act: () => turn("lamp") });
+    controls.add({ id: "item-laser", ...row("laser", "Laser", "T"), act: () => turn("laser") });
   }
   // Which thumb, for someone on a touch screen: in the Bag tab, beside what they hold.
   controls.add({
