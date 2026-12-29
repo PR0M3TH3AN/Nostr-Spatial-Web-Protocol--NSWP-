@@ -50,10 +50,12 @@ export class CostRun {
   private interruptions: number;
   constructor(private readonly room: CostRoom, private readonly page: CostPage, sequence: readonly Part[], /** A turn is closed. */ private readonly heard: (turns: readonly CostTurn[]) => void, private readonly p: Pace = pace) {
     this.order = turnsOf(sequence);
-    this.warm = ["full", ...new Set(sequence), "full"];
+    this.warm = this.states(sequence);
     this.done = new Promise((finished) => { this.finished = finished; });
     this.xr = page.inXR(); this.picture = page.picture(); this.interruptions = page.interruptions();
   }
+  /** What has to be shown once. Nothing is made for a picture of nothing, and it would only go dark once more. */
+  private states(names: readonly Away[]): Away[] { return ["full", ...new Set(names.filter((n) => n !== "full" && n !== "nothing")), "full"]; }
   get at() { return this.turns.length; }
   get running() { return !this.over; }
   start() {
@@ -101,7 +103,7 @@ export class CostRun {
       // Back, with the same picture. A new visit may have made new programs, so it warms up again.
       this.interruptions = this.page.interruptions();
       this.warm.length = 0;
-      this.warm.push("full", ...new Set(this.order.slice(this.at).filter((n) => n !== "full")), "full");
+      this.warm.push(...this.states(this.order.slice(this.at)));
       this.phase = "warm"; this.since = this.waited = undefined; this.begun = 0;
       return;
     }

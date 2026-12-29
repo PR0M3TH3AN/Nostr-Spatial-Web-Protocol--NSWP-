@@ -100,7 +100,9 @@ it("shows every state once before it counts, then counts each turn, and leaves t
   const { turns, why, order } = await end;
   expect(why).toBe("");
   expect(turns.map((t) => t.name)).toEqual(order);
-  expect(s.log.slice(0, 18)).toEqual(["full", "full", ...every]);
+  // Not the picture of nothing: the room goes dark twice, as is said before the start, and no third time.
+  expect(s.log.slice(0, 18)).toEqual(["full", "full", ...every.slice(0, -1), "full"]);
+  expect(s.log.filter((n) => n === "nothing")).toHaveLength(2);
   expect(turns[0]).toMatchObject({ frames: 50, seconds: 5, longestMs: 100, gpuMs: 22, MHz: 545, readings: 5, cpuMs: 6, draws: 400, triangles: 1e6, programs: 61 });
   expect([s.state.away, s.state.lent, s.state.held, s.heard, run.overlap]).toEqual(["full", false, false, false, true]);
 });
@@ -172,7 +174,7 @@ function stop(s = stage(), xr = true) {
 
 it("sends eight pieces without a gap while it runs, and shows the list at the end", async () => {
   const w = stop();
-  expect(w.shown().slice(0, 2)).toEqual([expect.stringMatching(/^While it runs, the results go to BitPulse in pieces/), "What this room costs · about 4 minutes"]);
+  expect(w.shown().slice(0, 3)).toEqual([expect.stringMatching(/Twice the whole room goes dark for a few seconds/), expect.stringMatching(/^While it runs, the results go to BitPulse in pieces/), "What this room costs · about 4 minutes"]);
   const end = w.costs.start()!;
   await w.s.until(() => w.costs.run!.at === 7);
   await soon();
@@ -224,15 +226,15 @@ it("offers to go on after a crash with only what is missing, under a new run num
 it("runs without sending where nothing may go, and says so before the start", async () => {
   page(ours, { doNotTrack: "1" });
   const w = stop();
-  expect(w.shown()[0]).toMatch(/^Your browser asks not to be tracked, so nothing is sent\./);
+  expect(w.shown()[1]).toMatch(/^Your browser asks not to be tracked, so nothing is sent\./);
   const end = w.costs.start()!;
   await w.s.until(() => !w.costs.running);
   await end;
   expect([post.mock.calls.length, w.costs.list.length]).toEqual([0, 16]);
   page(); vi.stubGlobal("window", { top: {} });
-  expect(stop().shown()[0]).toBe("Nothing can be sent from here to BitPulse, because the Forge is open inside another page. The list stands here either way.");
+  expect(stop().shown()[1]).toBe("Nothing can be sent from here to BitPulse, because the Forge is open inside another page. The list stands here either way.");
   page(); sharing.on = false;
-  expect(stop().shown()[0]).toMatch(/^Sharing test results is off/);
+  expect(stop().shown()[1]).toMatch(/^Sharing test results is off/);
   sharing.on = true;
   // On a screen nothing goes, whatever it measures.
   const desk = stop(stage(), false), over = desk.costs.start()!;

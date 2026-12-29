@@ -3164,7 +3164,7 @@ that release isn't there yet.
 
 **What slows the room (about five minutes, the one that matters most, once the release has it):** press nothing else first. Stand about two steps back, with the
 broken wall, the desk and the window in view, scroll down in **Travel** and press **What this room costs · about 5 minutes**. Stand still. Parts of the room go away
-and come back, and twice in the middle all of it is gone for a few seconds: that is right. At the end the menu opens on a list, dearest first. It sends itself while it runs.
+and come back, and twice in the middle the whole room goes dark for a few seconds: that belongs to it. At the end the menu opens on a list, dearest first. It sends itself while it runs.
 If the headset crashes, open the room again and press **Go on where it stopped**. `/?tour=guard&costs=1` opens the room with a **Start** button on the bar.
 
 **Both effects, if there is time for one more run:** press nothing else first. Stand about two steps back, with the broken wall, the desk and the

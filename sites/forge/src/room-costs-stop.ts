@@ -119,7 +119,7 @@ export class RoomCosts {
     const done = run.start();
     void done.then((end) => this.end(run, end));
     c.add();
-    c.say("Measuring this room, " + this.takes(sequence) + ". Stand still and keep looking at the desk. Things go away and come back. Now and then all of it is gone for a few seconds, and that is right.");
+    c.say("Measuring this room, " + this.takes(sequence) + ". " + HOW);
     return done;
   }
   stop() { this.run?.stop(); }
@@ -195,12 +195,14 @@ export class RoomCosts {
     const none = () => going() || !this.list.length, start = () => (going() ? "Stop measuring · " + this.progress() : "What this room costs · " + this.takes());
     const goOn = (id: string, section: string): UiAction => ({ id: "fg-costs-" + id, section, label: () => "Go on where it stopped · " + this.takes(this.left), hidden: () => busy() || !this.left.length, act: () => void this.start(true) });
     return [
+      { id: "fg-costs-how", section: "travel", kind: "line", label: HOW, hidden: busy, act() {} },
       { id: "fg-costs-goes", section: "travel", kind: "line", label: () => this.goes(), hidden: busy, act() {} },
       { id: "fg-costs", section: "travel", label: start, hidden: () => this.busy() && !going(), act: begin },
       goOn("go-on", "travel"),
       { id: "fg-costs-see", section: "travel", label: "See what this room costs", careful: false, hidden: none, act: () => this.kit.controls.signal("show:" + SECTION) },
       ...(arrived ? [{ id: "fg-costs-now", section: SECTION, hotbar: true, lead: true, icon: "vr", short: () => (going() ? "Stop" : "Start"), label: start, hidden: () => this.busy() && !going(), act: begin } satisfies UiAction] : []),
       ...(arrived ? [] : [{ id: "fg-costs-again", section: SECTION, label: () => (going() || !this.list.length ? start() : "Measure again · " + this.takes()), hidden: () => this.busy() && !going(), act: begin } satisfies UiAction]),
+      line("how-here", () => HOW, busy),
       line("goes-here", () => this.goes(), busy),
       shareSwitch(this.kit, "fg-costs-share", SECTION, busy),
       goOn("go-on-here", SECTION),
@@ -212,6 +214,7 @@ export class RoomCosts {
   }
 }
 export const SECTION = "room-costs";
+const HOW = "Stand still and keep looking at the desk. Parts of the room go away and come back. Twice the whole room goes dark for a few seconds: that belongs to it.";
 
 /** Ours alone: turns of a second for a trial, never in a real headset, whose figures count. */
 const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
