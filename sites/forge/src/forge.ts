@@ -3453,6 +3453,8 @@ export class Forge {
       prepared?.stamps?.push(performance.timeOrigin + performance.now());
     }
     let saved = false;
+    // The new ground is in the scene. The device writes it down now, and pictures are drawn meanwhile: the feet go by it already.
+    if(kind!=="load"){this.standsOn=r;this.settleOnto(r);}
     if(kind!=="load")this.unkept=true;
     else if(!resizing){this.unwritten=false;this.keptAt=undefined;}
     if(kind!=="load")this.begun??=Date.now();
@@ -3497,8 +3499,7 @@ export class Forge {
     this.inputBox.min.y=r.boundsMm[1]/1000;
     this.inputBox.max.y=r.boundsMm[4]/1000;
     this.displayed = { recipe: r, frame, work: prepared?.work, history, root, revision: this.displayed.revision + 1, saved, text };
-    // Before anything else may let a picture be drawn: the new ground is in the scene already.
-    if(kind!=="load")this.settleOnto(r);
+    this.standsOn=undefined;
     if(kind==="load")this.playedOn=undefined;
     // An opened world is where it came from. One that was changed on the way in is only here.
     this.unkept = !saved && (kind!=="load" || (save && !this.stream && (r.edits.length>0 || !!r.studio)));
@@ -3741,6 +3742,9 @@ export class Forge {
     return h ? this.footing(this.recipe(), h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP) : null;
   }
 
+  /** The ground in the scene, from the moment it is drawn until it is written down and `recipe()`. */
+  private standsOn?: Recipe;
+
   /** Out of rock at their eye, onto the first place above with room to stand. */
   private comeUp(r: Recipe, head: THREE.Vector3, headY: number) {
     this.lastRespawn = {
@@ -3773,7 +3777,7 @@ export class Forge {
     if (!this.lastHead) this.lastHead = head.clone();
     else this.lastHead.copy(head);
     if (!this.built) return;
-    const r = this.recipe();
+    const r = this.standsOn ?? this.recipe();
     const headY = head.y + this.groundOffset;
     if (this.previewField && !this.eyeClear(this.previewField, head.x, headY, head.z)) this.clearPreviews();
     // Rock at the eye, or nearer it than EYE_CLEAR (a stroke over them, a dig leaving a wall at their face): up out of it.
