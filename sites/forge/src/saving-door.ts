@@ -18,14 +18,14 @@ export function takeTest(store: Store, now = Date.now()): string | undefined {
 }
 /** Whether anything may be sent to us, and what that has said already. A choice made in the test holds after it, too. */
 const through = (key: string) => key === "nswp:unseen" || key === "forge:share-tests" || key.startsWith("bitpulse.");
-/** Turning in steps, a darker edge: read as it was, until something else is chosen in the test. */
-const asBefore = new Set(["nswp:comfort"]);
+/** Turning in steps, a darker edge, and that the welcome was read: as it was, until something else is chosen in the test. */
+const asBefore = (key: string) => key === "nswp:comfort" || key.startsWith("forge:welcome:");
 /** The browser's store as the test sees it: its own names, under one that nothing else uses. */
 export function ownDoor(store: Storage): Storage {
   const at = (key: string) => (through(key) ? key : OWN + key);
   const names = () => Array.from({ length: store.length }, (_, i) => store.key(i) ?? "").filter((k) => k.startsWith(OWN)).map((k) => k.slice(OWN.length));
   return {
-    getItem: (key: string) => store.getItem(at(key)) ?? (asBefore.has(key) ? store.getItem(key) : null),
+    getItem: (key: string) => store.getItem(at(key)) ?? (asBefore(key) ? store.getItem(key) : null),
     setItem: (key: string, value: string) => store.setItem(at(key), value),
     removeItem: (key: string) => store.removeItem(at(key)),
     key: (i: number) => names()[i] ?? null,

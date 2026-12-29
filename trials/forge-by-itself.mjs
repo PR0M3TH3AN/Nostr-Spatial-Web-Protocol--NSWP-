@@ -267,9 +267,12 @@ const parts = {
     await p.getByRole("button", { name: /^(My )?Worlds$/ }).first().click({ timeout: 5000 }).catch((e) => say("     the panel didn't open:", String(e).slice(0, 200)));
     await more(p);
     await p.screenshot({ path: join(SHOTS, "row-says.png") });
+    // Who tries it has read the welcome long ago.
+    await p.evaluate((id) => localStorage.setItem("forge:welcome:" + id, "1"), createHash("sha256").update("forge:welcome:" + may).digest("hex"));
     await Promise.all([p.waitForEvent("framenavigated", { timeout: 60_000 }), row(p, "fg-saving-go")()]);
     await p.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
     await until(() => signedIn(p), Boolean, 60_000);
+    // `kept` is written anew by every page: what the account itself says about older versions.
     // A frame of the same site has the browser's own store, which the test's page doesn't see.
     const store = () => p.evaluate(async () => {
       const w = document.body.appendChild(document.createElement("iframe")), { localStorage: all, indexedDB: large } = w.contentWindow;
@@ -279,7 +282,7 @@ const parts = {
       return { kept: JSON.stringify(kept), n: kept.length, names, own, seen: Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)) };
     });
     const stood = await store();
-    check("row: what this browser kept isn't there for the test", stood.kept.includes("forge:user:" + may) && !stood.seen.some((k) => k.startsWith("forge:user:" + may)), [stood.n, stood.seen]);
+    check("row: what this browser kept isn't there for the test", stood.kept.includes("forge:user:" + may) && !stood.seen.some((k) => k.startsWith("forge:user:" + may) && !k.endsWith(":kept")), [stood.n, stood.seen]);
     check("row: the test is on", /^Test: worlds save by themselves here/.test(await until(() => shows(p, "fg-saving-on"), Boolean, 20_000)));
     check("row: no world from before is there", (await shows(p, "fg-tile-0")) === "" && (await lights(p)) === "", [await shows(p, "fg-tile-0"), await lights(p)]);
     await build(p, 5);
@@ -290,6 +293,7 @@ const parts = {
     await build(p, 6);
     await until(() => records(), (n) => n > before.length, 30_000);
     check("row: and what comes after by itself", ALL.test((await saved(p, 60_000))?.line ?? ""), await said(p));
+    check("row: nobody is welcomed anew", !(await p.locator("#forge-welcome").isVisible()));
     await p.screenshot({ path: join(SHOTS, "row-world.png") });
     await p.getByRole("button", { name: /^(My )?Worlds$/ }).first().click({ timeout: 5000 }).catch((e) => say("     the panel didn't open:", String(e).slice(0, 200)));
     await more(p);

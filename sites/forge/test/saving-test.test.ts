@@ -214,6 +214,7 @@ test("nothing this browser kept before is there in the test, and nothing of it c
   small.store.setItem("nswp:bitrelay-owed", JSON.stringify({ [pubkey]: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [hex(i), [hex(i + 300), 1_700_000_000 + i, now + i]])) }));
   small.store.setItem("nswp:unseen", "1");
   small.store.setItem("nswp:comfort", '{"turn":"steps"}');
+  small.store.setItem("forge:welcome:" + "c".repeat(64), "1");
   small.store.setItem(mine + "sending", JSON.stringify([{ something: "waits" }]));
   large.raw.set("near:" + mine + "both", { value: "[1]", was: null });
   await start(await visit());
@@ -226,6 +227,8 @@ test("nothing this browser kept before is there in the test, and nothing of it c
   expect([shelf.shelf(), localStorage.getItem(draftKey), localStorage.getItem(names.namesKey), savesOwed(pubkey).size, near.getItem(mine + "sending"), near.getItem(mine + "both")]).toEqual([[], null, null, 0, null, null]);
   // Whether anything may be sent, and how they turn in a headset, still hold.
   expect([localStorage.getItem("nswp:unseen"), localStorage.getItem("nswp:comfort")]).toEqual(["1", '{"turn":"steps"}']);
+  // Who has read the welcome isn't welcomed again.
+  expect(localStorage.getItem("forge:welcome:" + "c".repeat(64))).toBe("1");
 
   Object.assign(signer, { canRelayPublish: true });
   shelf.saveShelf([{ name: "During", layer: { color: 0xabcd00 } }] as never);
