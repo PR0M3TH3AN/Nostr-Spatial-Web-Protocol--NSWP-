@@ -209,6 +209,21 @@ function stop(s = stage(), xr = true, hz = 72, arrived = false) {
   return { s, costs, say, signal, shown, press };
 }
 
+it("says the rate our own browser asks for where the headset doesn't tell it, the same in every piece", async () => {
+  const w = stop(stage(), true, 0), end = w.costs.start()!;
+  await w.s.until(() => !w.costs.running); await end; await soon();
+  expect(new Set(sent().map((b) => `${b.hz} ${b.refreshSource}`))).toEqual(new Set(["72 declared"]));
+});
+
+it("leaves the rate open in a browser that doesn't say", async () => {
+  page(ours.replace(/ BitBrowser\S+/, " OculusBrowser/41.0"));
+  const w = stop(stage(), true, 0), end = w.costs.start()!;
+  await w.s.until(() => !w.costs.running); await end; await soon();
+  const all = sent().length ? sent() : kept().map((r) => r.body as unknown as Record<string, unknown>);
+  expect(all.length).toBeGreaterThan(0);
+  expect(new Set(all.map((b) => `${b.hz} ${b.refreshSource}`))).toEqual(new Set(["null null"]));
+});
+
 it("sends eight pieces without a gap while it runs, and shows the list at the end", async () => {
   const w = stop();
   expect(w.shown().slice(0, 3)).toEqual([expect.stringMatching(/Twice the whole room goes dark for a few seconds/), expect.stringMatching(/^While it runs, the results go to BitPulse in pieces/), "What this room costs · about 4 minutes"]);

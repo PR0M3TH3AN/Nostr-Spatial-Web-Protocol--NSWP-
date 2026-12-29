@@ -10,7 +10,7 @@ import type { Ran } from "./ran.js";
 import { goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
-import { drawnNow, pictureNow, type Drawn } from "./speed-report.js";
+import { drawnNow, pictureNow, rateBefore, type Drawn } from "./speed-report.js";
 import { vrOf } from "./added-load.js";
 import type { LampLight } from "./room-shadow-test.js";
 
@@ -46,7 +46,7 @@ function rowOf(t: TimedTurn, tells: boolean) {
   return [t.frames, hundredths(t.seconds), hundredths(t.longestMs), gpu ? hundredths(t.gpuMs!) : null, MHz >= 1 && MHz <= 2000 ? MHz : null, gpu ? Math.min(10, Math.max(0, Math.round(t.readings))) : 0] as const;
 }
 /** What is sent: figures in the order the turns ran, never where somebody stood or looked. */
-export function roomReport(o: { test: RoomTest; beside: Beside; lamps: LampLight; picture: Drawn; ran: Ran; session: "xr" | "xr-emulated"; hz: number | null; turns: readonly TimedTurn[] }, build = runningBuild()) {
+export function roomReport(o: { test: RoomTest; beside: Beside; lamps: LampLight; picture: Drawn; ran: Ran; session: "xr" | "xr-emulated"; hz: number | null; hzSource?: "session" | "declared"; turns: readonly TimedTurn[] }, build = runningBuild()) {
   if (!build || !/^[0-9a-f]{32}$/.test(build) || o.turns.length !== TURNS || o.turns.some((t) => !t.frames)) return;
   const told = o.turns.map((t) => t.overlap).filter((v) => typeof v === "boolean"), overlap = told.length && told.every((v) => v === told[0]) ? told[0]! : null;
   const hz = o.hz !== null && Number.isFinite(o.hz) && o.hz > 0 && o.hz <= 500 ? Math.round(o.hz) : null;
@@ -64,7 +64,7 @@ export function roomReport(o: { test: RoomTest; beside: Beside; lamps: LampLight
     build,
     map: "guard" as const,
     hz,
-    refreshSource: hz === null ? null : ("session" as const),
+    refreshSource: hz === null ? null : o.hzSource ?? ("session" as const),
     beside: o.beside,
     lamps: o.lamps,
     picture: [o.picture.width, o.picture.height, o.picture.samples, o.picture.route, o.picture.resolve ?? null, overlap] as const,
@@ -140,7 +140,7 @@ export class RoomTiming implements Timekeeper {
     // Half in a headset and half on a screen says nothing of either.
     if (this.inXR && !this.forge.inXR) this.why ||= "VR was left";
     const why = this.inXR ? this.why : "";
-    const body = this.inXR && !why && this.around ? roomReport({ test: this.test, beside: this.beside, lamps: this.around.lamps, picture: this.picture!, ran: ranAs(session), session, hz: this.kit.editorXR?.()?.getSession()?.frameRate || null, turns }) : undefined;
+    const body = this.inXR && !why && this.around ? roomReport({ test: this.test, beside: this.beside, lamps: this.around.lamps, picture: this.picture!, ran: ranAs(session), session, ...rateBefore(this.kit.editorXR?.(), session), turns }) : undefined;
     this.result = body && { own: true, body, load: null, state: sharing.on ? "unconfirmed" : "off" };
     this.last = { at: Date.now(), beside: this.beside, ...(this.cheaper && { cheaper: true as const }), lines: [...lines], ...(body && { nonce: body.nonce }), ...(why && { why }) };
     this.write();

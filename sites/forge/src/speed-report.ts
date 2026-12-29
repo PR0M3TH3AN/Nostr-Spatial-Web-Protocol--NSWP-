@@ -275,6 +275,11 @@ export function knownRate(reported: number | null, gaps: ArrayLike<number>[], se
   if (seen !== null) return { hz: seen, hzSource: "measured" };
   return session === "xr" && inBitBrowser({ ...here(), agent }) && !/\bQuest (2|Pro)\b/.test(agent) ? { hz: 72, hzSource: "declared" } : { hz: null, hzSource: null };
 }
+/** The headset's rate before a room test begins. Its own pictures say nothing of it: a room at 24 a second shows no single refresh. */
+export function rateBefore(xr: XR | undefined, session: Readout["session"]) {
+  const { hz, hzSource } = knownRate(xr?.getSession()?.frameRate || null, [], session);
+  return { hz, hzSource: hzSource === "declared" ? hzSource : ("session" as const) };
+}
 
 const layers = { base: "base layer", projection: "projection layer" }, drivers = { opengles: "OpenGL ES", vulkan: "Vulkan", other: "another driver" };
 /** "base layer · 1680 × 1760 an eye · 4x smoothing · OpenGL ES", leaving out what nobody could tell. */
