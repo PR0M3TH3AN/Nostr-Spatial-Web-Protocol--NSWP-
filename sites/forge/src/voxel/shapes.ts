@@ -9,7 +9,8 @@ export type Box = { x: number; y: number; z: number; w: number; h: number; d: nu
 export type Side = { on: "face" | "edge"; rim: Spot[]; normal: Spot; soft?: Spot[]; lay?: Point[] };
 /** One convex piece of it: its planes as [nx, ny, nz, c], inside where n·p <= c, and its outline on the plan. */
 export type Solid = { box: Box; plan: Point[]; planes: [number, number, number, number][] };
-export type Shape = { box: Box; sides: Side[]; solids: Solid[] };
+/** `flush`: it fills the wall around a hole, level with it, so it casts no shade on that wall. */
+export type Shape = { box: Box; sides: Side[]; solids: Solid[]; flush?: true };
 
 /** An outline on a face, with the curve each of its edges belongs to (0: a straight line). */
 export type Rim = { points: Point[]; curve: number[] };
@@ -145,7 +146,7 @@ export function pushed({ points, curve }: Rim, place: Place, from: number, to: n
       soft: [a, b, b, a], lay: [[from, far[i]!], [from, far[i + 1]!], [to, far[i + 1]!], [to, far[i]!]],
     });
   });
-  return { box: boxOf([from, to].flatMap((d) => [place(u0, v0, d), place(u1, v1, d)])), sides, solids };
+  return { box: boxOf([from, to].flatMap((d) => [place(u0, v0, d), place(u1, v1, d)])), sides, solids, ...(around ? { flush: true } : {}) };
 }
 
 /** A frame `wide` broad that follows the curve of an outline on its outside, from `from` to `to`. */
@@ -171,7 +172,7 @@ export function scaled(s: Shape, k: number): Shape {
   const spot = (p: Spot): Spot => [p[0] * k, p[1] * k, p[2] * k], point = (p: Point): Point => [p[0] * k, p[1] * k];
   const box = (b: Box): Box => ({ x: b.x * k, y: b.y * k, z: b.z * k, w: b.w * k, h: b.h * k, d: b.d * k });
   return {
-    box: box(s.box), sides: s.sides.map((f) => ({ ...f, rim: f.rim.map(spot), ...(f.lay ? { lay: f.lay.map(point) } : {}) })),
+    ...(s.flush ? { flush: true } : {}), box: box(s.box), sides: s.sides.map((f) => ({ ...f, rim: f.rim.map(spot), ...(f.lay ? { lay: f.lay.map(point) } : {}) })),
     solids: s.solids.map((f) => ({ box: box(f.box), plan: f.plan.map(point), planes: f.planes.map(([x, y, z, c]) => [x, y, z, c * k]) })),
   };
 }
@@ -246,23 +247,32 @@ export function struck(s: Shape, o: Spot, way: Spot): { t: number; normal: Spot 
  * shade, the coarse room light, cables. Never for walking, shots or drawing.
  */
 export function chips(s: Shape, step: number): Box[] {
-  return s.solids.flatMap(({ box, plan, planes }) => {
+  // A piece in the floor or ceiling has a slanted outline, one in a wall slanted tops. All are slices of one shape, cut the same way.
+  let long: "x" | "z" | undefined;
+  for (const { plan, planes } of s.solids) {
     const steep = planes.find(([, y]) => Math.abs(y) > 1e-9 && Math.abs(y) < 1 - 1e-9);
-    // A flat piece on the floor or ceiling has a slanted outline, one in a wall slanted tops. It is cut across its straight ends.
-    const long = (steep ? Math.abs(steep[0]) > Math.abs(steep[2]) : plan.some((p, i) => p[0] === plan[(i + 1) % plan.length]![0])) ? "x" : "z", size = long === "x" ? "w" : "d";
-    const bent = plan.length !== 4 || plan.some((p, i) => { const q = plan[(i + 1) % 4]!; return p[0] !== q[0] && p[1] !== q[1]; });
-    if (!steep && !bent) return [box];
-    const cross = long === "x" ? "z" : "x", deep = long === "x" ? "d" : "w", n = Math.max(1, Math.ceil(box[size] / step));
-    return Array.from({ length: n }, (_, i): Box => {
-      const wide = box[size] / n, from = box[long] + i * wide, middle = from + wide / 2;
-      let a = box[cross], b = a + box[deep];
-      if (bent) {
-        const on: number[] = [], [k, j] = long === "x" ? [0, 1] : [1, 0];
-        plan.forEach((p, m) => { const q = plan[(m + 1) % plan.length]!; if ((p[k]! - middle) * (q[k]! - middle) <= 0 && p[k] !== q[k]) on.push(p[j]! + (q[j]! - p[j]!) * (middle - p[k]!) / (q[k]! - p[k]!)); });
-        a = Math.min(...on); b = Math.max(...on);
-      }
-      const { low, high } = column({ box, plan, planes }, long === "x" ? middle : (a + b) / 2, long === "x" ? (a + b) / 2 : middle);
-      return { ...box, [long]: from, [size]: wide, [cross]: a, [deep]: b - a, y: low, h: high - low } as Box;
-    }).filter((c) => c.h > 0 && c.w > 0 && c.d > 0);
-  });
+    if (steep) long = Math.abs(steep[0]) > Math.abs(steep[2]) ? "x" : "z";
+    else if (plan.some((p, i) => { const q = plan[(i + 1) % plan.length]!; return p[0] !== q[0] && p[1] !== q[1]; }))
+      long = plan.some((p, i) => p[0] === plan[(i + 1) % plan.length]![0]) ? "x" : "z";
+    if (long) break;
+  }
+  if (!long) return s.solids.map(({ box }) => box);
+  const [size, cross, deep, k, j] = long === "x" ? ["w", "z", "d", 0, 1] as const : ["d", "x", "w", 1, 0] as const;
+  const n = Math.max(1, Math.ceil(s.box[size] / step)), wide = s.box[size] / n, out: Box[] = [];
+  let last: Box[] = [];
+  for (let i = 0; i < n; i++) {
+    const from = s.box[long] + i * wide, middle = from + wide * .4999, here: Box[] = [];
+    for (const solid of s.solids) {
+      if (middle < solid.box[long] || middle >= solid.box[long] + solid.box[size]) continue;
+      const on: number[] = [];
+      solid.plan.forEach((p, m) => { const q = solid.plan[(m + 1) % solid.plan.length]!; if ((p[k] - middle) * (q[k] - middle) <= 0 && p[k] !== q[k]) on.push(p[j] + (q[j] - p[j]) * (middle - p[k]) / (q[k] - p[k])); });
+      const a = Math.min(...on), b = Math.max(...on), { low, high } = long === "x" ? column(solid, middle, (a + b) / 2) : column(solid, (a + b) / 2, middle);
+      if (!(high > low && b > a)) continue;
+      const before = last.find((c) => c.y === low && c.h === high - low && c[cross] === a && c[deep] === b - a);
+      if (before) { before[size] += wide; here.push(before); }
+      else { const c = { ...solid.box, [long]: from, [size]: wide, [cross]: a, [deep]: b - a, y: low, h: high - low }; here.push(c); out.push(c); }
+    }
+    last = here;
+  }
+  return out;
 }

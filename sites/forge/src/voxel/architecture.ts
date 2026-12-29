@@ -46,11 +46,13 @@ export const hulls = (p: Part): BoxPart[] => {
   const { shape, on: _, ...flags } = p;
   return shape.solids.map((s) => ({ ...flags, ...s.box }));
 };
+/** Contact shade reaches over a meter and needs no finer boxes than this, in mm. */
+export const forShade = 150;
 /** Boxes that follow a part to within a few centimeters: for contact shade, room light, cables and small pictures of a place. */
-export const chipsOf = (p: Part): BoxPart[] => {
+export const chipsOf = (p: Part, step = 60): BoxPart[] => {
   if (isBox(p)) return [p];
   const { shape, on: _, ...flags } = p;
-  return chips(shape, 60).map((c) => ({ ...flags, ...c }));
+  return chips(shape, step).map((c) => ({ ...flags, ...c }));
 };
 export const MAX_PARTS = 80;
 

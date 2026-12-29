@@ -6,7 +6,7 @@ import { Coast, type ReadyShore } from "./coast.js";
 import { COLUMN, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
 import { Landscape, small, waterHeight } from "./landscape.js";
 import { plantHeight } from "./growth.js";
-import { architecture, chipsOf, isBox, type BoxPart } from "./voxel/architecture.js";
+import { architecture, chipsOf, forShade, isBox, type BoxPart } from "./voxel/architecture.js";
 import { inWay } from "./voxel/shapes.js";
 import { sockets } from "./voxel/joints.js";
 import {original} from "./catalog.js";
@@ -87,10 +87,10 @@ export function clearance(s:Studio,contacts?:Contacts):Clear{
         turn.setPosition(x-x*e[0]-z*e[8],0,z-x*e[2]-z*e[10]);
       }
       const rotation=new Quaternion().setFromRotationMatrix(turn);
-      for(const p of pieces.flatMap(chipsOf)){
+      for(const piece of pieces)for(const p of chipsOf(piece,forShade)){
         const box=new Box3(new Vector3(p.x,p.y,p.z).multiplyScalar(.001),
           new Vector3(p.x+p.w,p.y+p.h,p.z+p.d).multiplyScalar(.001));
-        contacts.add(box.getCenter(new Vector3()).applyMatrix4(turn),box.getSize(new Vector3()),rotation);
+        contacts.add(box.getCenter(new Vector3()).applyMatrix4(turn),box.getSize(new Vector3()),rotation,undefined,isBox(piece)?undefined:piece.shape);
       }
     }
     return {frame:block.frame,pieces};

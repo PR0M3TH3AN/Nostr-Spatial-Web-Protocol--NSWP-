@@ -10,8 +10,9 @@ import { origin, serveForge } from "./forge-seat-page.mjs";
 import { normalize, recipeText } from "../sites/forge/src/voxel/recipe.ts";
 import { layout, studio } from "../sites/forge/src/voxel/studio.ts";
 
-const skins = [{ on: "sides", finish: "cobble" }];
-const room = { type: "room", x: -4000, y: 0, z: -4000, w: 8000, d: 8000, h: 3600, thickness: 300, finish: "gray", roof: true, roofStyle: "flat", trim: true, fittings: ["frames"],
+const skins = [{ on: "sides", finish: "orange" }];
+const room = { type: "room", x: -4000, y: 3500, z: -4000, w: 8000, d: 8000, h: 3600, thickness: 300, finish: "gray", trim: true, fittings: ["frames"], blend: 4000,
+  skins: [{ on: "-Z", side: "in", finish: "gray", cladding: "stone" }, { on: "-Z", side: "out", finish: "gray", cladding: "stone" }, { on: "-X", side: "in", finish: "gray", cladding: "boards" }],
   door: "+Z", doorTop: "round",
   openings: [{ wall: "+X", offset: -1800, width: 1400, sill: 900, height: 1400, top: "circle" }, { wall: "+X", offset: 1800, width: 1200, sill: 700, height: 2000, top: "pointed" }],
   cuts: [
@@ -21,8 +22,15 @@ const room = { type: "room", x: -4000, y: 0, z: -4000, w: 8000, d: 8000, h: 3600
     { on: "-X", kind: "circle", at: [1000, 700], size: [2000, 2000], sides: 48, depth: -150, v: 1, skins: [{ on: "front", finish: "orange" }] },
     { on: "-X", kind: "arch", at: [4500, 0], size: [2400, 2600], sides: 24, depth: 250, v: 1, top: "round", rise: 700 },
   ] };
-const world = recipeText(normalize({ seed: 8, studio: layout({ ...studio(), blocks: [room] }) }));
-assert.equal(JSON.parse(world).format, 52);
+const plain = { ...studio(), blocks: [room] };
+// The same room under a roof: by day the sun falls through its arches, at night one lamp lights it.
+const under = (minutes, lights) => ({ ...plain, surface: "natural", azimuth: 200, atmosphere: { minutes, clouds: 5, scale: 65, speed: 0, haze: 8, shadows: true }, lights, blocks: [{ ...room, y: 100, roof: true, roofStyle: "flat" }] });
+const worlds = {
+  "/shapes.json": normalize({ seed: 8, studio: layout(plain) }),
+  "/shapes-day.json": normalize({ seed: 17, terrain: { baseMm: 0, heightMm: 0 }, studio: layout(under(840, [])) }),
+  "/shapes-night.json": normalize({ seed: 17, terrain: { baseMm: 0, heightMm: 0 }, studio: layout(under(60, [{ x: 1000, y: 2400, z: 500, color: 0xffbf76, power: 33, range: 9000 }])) }),
+};
+for (const r of Object.values(worlds)) assert.equal(r.format, 52);
 
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist"));
 mkdirSync(SHOTS, { recursive: true });
@@ -32,7 +40,7 @@ try {
   const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 800 } });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await serveForge(ctx, dist);
-  await ctx.route((u) => u.pathname === "/shapes.json", (r) => r.fulfill({ contentType: "application/json", body: world }));
+  for (const [path, r] of Object.entries(worlds)) await ctx.route((u) => u.pathname === path, (route) => route.fulfill({ contentType: "application/json", body: recipeText(r) }));
   const page = await ctx.newPage();
   page.setDefaultTimeout(12000);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -41,24 +49,28 @@ try {
     await page.waitForTimeout(140);
     await page.waitForFunction(() => { const f = window.__forge.theForge(); return f.ready && !f.switching && !f.refining && !f.pending && !f.transitioning; }, null, { timeout: 60000 });
   };
-  await page.goto(origin + "/?recipe=/shapes.json", { timeout: 60000 });
-  await page.waitForFunction(() => window.__nswpTest?.state?.["forge-ready"] || window.__nswpTest?.state?.["forge-open"]?.refused, null, { timeout: 60000 });
-  assert.equal(await page.evaluate(() => window.__nswpTest.state["forge-open"]?.refused ?? null), null);
-  await settle();
-  await page.getByRole("button", { name: "Explore", exact: true }).first().click(); await settle();
+  const open = async (path) => {
+    await page.goto(origin + "/?recipe=" + path, { timeout: 60000 });
+    await page.waitForFunction(() => window.__nswpTest?.state?.["forge-ready"] || window.__nswpTest?.state?.["forge-open"]?.refused, null, { timeout: 60000 });
+    assert.equal(await page.evaluate(() => window.__nswpTest.state["forge-open"]?.refused ?? null), null);
+    await settle();
+    await page.getByRole("button", { name: "Explore", exact: true }).first().click(); await settle();
+  };
+  let floor = 3.6;
   const stand = async (x, z, yaw, pitch = 0) => {
-    await page.evaluate(([x, z, yaw, pitch]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw, pitch); }, [x, z, yaw, pitch]);
+    await page.evaluate(([x, z, yaw, pitch, floor]) => { window.__forge.theForge().groundOffset = floor; window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw, pitch); }, [x, z, yaw, pitch, floor]);
     await settle(); await page.waitForTimeout(400);
   };
   const at = () => page.evaluate(() => { const f = window.__forge.theForge(), v = f.camera.getWorldPosition(f.camera.position.clone()); f.group.worldToLocal(v); return [v.x, v.z]; });
   const walk = async (ms) => { await page.keyboard.down("w"); await page.waitForTimeout(ms); await page.keyboard.up("w"); await page.waitForTimeout(200); return at(); };
   const shot = (what) => page.screenshot({ path: join(SHOTS, "shapes-" + what + ".png") });
-  await stand(0, 2.5, 0); await shot("1-north-inside");
-  await stand(2.5, 0, 90); await shot("2-west-inside");
+  await open("/shapes.json");
+  await stand(0, 3, 0); await shot("1-north-inside");
+  await stand(3, 0, 90); await shot("2-west-inside");
   await stand(-2.5, 0, -90); await shot("3-east-inside");
-  await stand(-1.2, -2.2, 25, 10); await shot("4-close-at-the-curve");
-  await stand(1, -9, 180); await shot("5-north-outside");
-  await stand(0, 9, 0); await shot("6-door-outside");
+  await stand(-1.2, -2.4, 25, 25); await shot("4-close-at-the-curve");
+  await stand(1, -8, 180); await shot("5-north-outside");
+  await stand(0, 8, 0); await shot("6-door-outside");
   await stand(-2.4, -2, 0);
   const through = await walk(1800);
   console.log("through the arch to z " + through[1].toFixed(2));
@@ -67,6 +79,15 @@ try {
   const stopped = await walk(1800);
   console.log("between two arches the wall holds at z " + stopped[1].toFixed(2));
   assert.ok(stopped[1] > -3.75, "The wall between the arches let somebody through");
+  for (const time of ["day", "night"]) {
+    await open("/shapes-" + time + ".json");
+    floor = .2;
+    await page.waitForTimeout(6000); // The light of the room is worked out bit by bit.
+    await stand(0, 3, 0); await shot(time + "-1-north");
+    await stand(3, 0, 90); await shot(time + "-2-west");
+    await stand(-1.2, -2.4, 25, 25); await shot(time + "-3-curve");
+    await stand(-1, -8, 180); await shot(time + "-4-outside");
+  }
   assert.deepEqual(errors, []);
   console.log("forge-shapes ok");
 } finally {

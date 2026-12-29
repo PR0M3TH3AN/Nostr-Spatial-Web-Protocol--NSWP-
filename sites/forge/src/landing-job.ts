@@ -8,7 +8,8 @@ import { checked, MAX_BYTES } from "./library.js";
 import { packPlants, prepareCover, type WorkerCover } from "./region-cover.js";
 import { bodyBounds } from "./studio-assets.js";
 import { DRY, Landscape, waterTools } from "./landscape.js";
-import { architecture, chipsOf, hulls, validateClearance, type BoxPart } from "./voxel/architecture.js";
+import type { Shape } from "./voxel/shapes.js";
+import { architecture, chipsOf, curved, forShade, hulls, isBox, validateClearance, type BoxPart } from "./voxel/architecture.js";
 import { sha256Hex } from "./voxel/canonical.js";
 import { adjustedStudio, fieldReader, foundationChunks, keyOf, strokeBox } from "./voxel/field.js";
 import { foundations } from "./voxel/foundations.js";
@@ -46,7 +47,7 @@ export type Landed = {
   keys: string[]; plan?: ReturnType<typeof streamedPlan>;
   /** The water, or how deep it is somewhere, comes out different, or it can't be shown that it doesn't. */
   wet: boolean;
-  /** Something here was traced by hand: such geometry is made at once, on the page. */
+  /** Something here was traced by hand or isn't made of boxes: such geometry is made at once, on the page. */
   traced: boolean;
   /** A staged visit-only layout. Low plants have no trunk colliders. */
   scene?: boolean;
@@ -59,8 +60,8 @@ export type Landed = {
 };
 
 const FOOT = 0.23, CELL = 0.3125, SIDE = 256;
-type Box = { part: BoxPart; frame?: Frame };
-export const boxesOf = (s: Studio, as = hulls): Box[] => { const ports = sockets(s.blocks, s.joints); return s.blocks.flatMap((b, i) => architecture(b, ports[i]).filter((p) => !p.detail).flatMap(as).map((part) => ({ part, frame: b.frame }))); };
+type Box = { part: BoxPart; frame?: Frame; one?: Shape };
+export const boxesOf = (s: Studio, as = hulls): Box[] => { const ports = sockets(s.blocks, s.joints); return s.blocks.flatMap((b, i) => architecture(b, ports[i]).filter((p) => !p.detail).flatMap((p) => as(p).map((part) => ({ part, frame: b.frame, ...(isBox(p) ? {} : { one: p.shape }) })))); };
 
 /**
  * Whether somebody who walks can still get 40 m away from here, or round to where nothing is in the way. Walls count, doors
@@ -201,7 +202,7 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
   const dirty = solid ? [...new Set(foundationChunks(r, moved).map(keyOf))] : [];
   const plan = wide && solid && ask.focus ? streamedPlan(r, ask.focus, new Set(ask.tiles), dirty, false) : undefined, keys = plan?.keys ?? dirty;
   const wet = solid && wets(base, r, moved);
-  const built = !!(change.blocks || change.joints), traced = s.blocks.some((b) => b.sketch);
+  const built = !!(change.blocks || change.joints), traced = s.blocks.some((b) => b.sketch || curved(b));
   const grows = !!(s.plants?.length || s.marks?.some((m) => m.kind === "forest"));
   let cover: WorkerCover | undefined, contacts: Landed["contacts"];
   const scene = !!ask.rehearsal && !wet && !traced && solid &&
@@ -219,9 +220,9 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
   }
   if (built && !contacts && s.blocks.length) {
     const c = new Contacts(), turn = new Matrix4();
-    for (const { part: p, frame: f } of boxesOf(s, chipsOf)) {
+    for (const { part: p, frame: f, one } of boxesOf(s, (p) => chipsOf(p, forShade))) {
       const at = toPlan(f, p.x + p.w / 2, p.z + p.d / 2);
-      c.add(new Vector3(at.x, p.y + p.h / 2, at.z).multiplyScalar(0.001), new Vector3(p.w, p.h, p.d).multiplyScalar(0.001), new Quaternion().setFromRotationMatrix(turn.makeRotationY(-radians(f))));
+      c.add(new Vector3(at.x, p.y + p.h / 2, at.z).multiplyScalar(0.001), new Vector3(p.w, p.h, p.d).multiplyScalar(0.001), new Quaternion().setFromRotationMatrix(turn.makeRotationY(-radians(f))), undefined, one);
     }
     c.bake(s.effects);
     contacts = c.snapshot();

@@ -70,7 +70,7 @@ import { BEFORE_GROUND } from "./before-ground.js";
 import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, type Frame } from "./voxel/frame.js";
 import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
-import { architecture, chipsOf, curved, isBox, MAX_PARTS, type BoxPart, type Part, type ShapePart } from "./voxel/architecture.js";
+import { architecture, chipsOf, curved, forShade, isBox, MAX_PARTS, type BoxPart, type Part, type ShapePart } from "./voxel/architecture.js";
 import { chips, inWay, scaled, struck, touches, underfoot, type Shape, type Spot } from "./voxel/shapes.js";
 import { shownParts } from "./voxel/backed-trim.js";
 import { Handles, pull } from "./handles.js";
@@ -130,7 +130,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
         shader.fragmentShader = "#define FG_FINE_SKIN\nvarying float fineScale;\n" + shader.fragmentShader;
       }
     }
-    coat?.bind(shader,weatherTile(),traced ? "traced" : "building");
+    coat?.bind(shader,weatherTile(),traced ? "traced" : "building",traced&&skins?.laid);
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
     shader.uniforms.plainLook = plain;
@@ -1282,7 +1282,7 @@ export class Blockout {
     if (changed || this.wheelKey !== wheelKey) {
       const contacts = this.cladding.shade.contacts;
       contacts.clear();
-      this.fixedShapes(contacts.add);
+      this.fixedShapes(contacts.add,forShade);
       if(prepared?.contacts)contacts.install(prepared.contacts);
       else contacts.bake(wheels);
       this.wheelKey = wheelKey;
@@ -1825,7 +1825,7 @@ export class Blockout {
     return base;
   }
   /** The standing building as boxes. What isn't one comes as small boxes that follow it, unless whoever asks takes `sketches.facets` for it. */
-  fixedShapes(add:(center:THREE.Vector3,size:THREE.Vector3,rotation:THREE.Quaternion,tint:number)=>void,small=true){
+  fixedShapes(add:(center:THREE.Vector3,size:THREE.Vector3,rotation:THREE.Quaternion,tint:number,one?:Shape)=>void,small=60){
     const palette=this.palette(this.state);
     for(const group of this.ranges){
       const q=new THREE.Quaternion().setFromRotationMatrix(group.matrix);
@@ -1840,8 +1840,8 @@ export class Blockout {
       }
       if(small&&group.shapes){
         const host=this.state.blocks[this.ranges.indexOf(group)];
-        for(const {shape} of group.shapes)for(const c of chips(shape,.06))
-          add(new THREE.Vector3(c.x+c.w/2,c.y+c.h/2,c.z+c.d/2).applyMatrix4(group.matrix),new THREE.Vector3(c.w,c.h,c.d),q,host.tint??palette[host.finish]);
+        for(const {shape} of group.shapes)for(const c of chips(shape,small/1000))
+          add(new THREE.Vector3(c.x+c.w/2,c.y+c.h/2,c.z+c.d/2).applyMatrix4(group.matrix),new THREE.Vector3(c.w,c.h,c.d),q,host.tint??palette[host.finish],shape);
       }
     }
   }
@@ -2648,7 +2648,7 @@ export class Blockout {
           this.transform(b.frame,this.previewFrame);
           if(this.groundCutaway)parts=parts.filter(p=>!p.upper);
           // What isn't a box is followed by small ones while it is dragged.
-          const boxes=parts.flatMap(chipsOf).slice(0,this.ghost.instanceMatrix.count);
+          const boxes=parts.flatMap(p=>chipsOf(p)).slice(0,this.ghost.instanceMatrix.count);
           this.ghost.count = boxes.length;
           for (const [i, p] of boxes.entries()) {
             this.previewMatrix.makeScale(p.w / 1000, p.h / 1000, p.d / 1000)

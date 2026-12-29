@@ -80,8 +80,11 @@ export function fitRoom(b:Block,runs:Run[],parts:Part[],max:number){
       frame(a-casing,s,casing,h-s-rise,42);
       frame(end,s,casing,h-s-rise,42);
       if(!o.top)frame(a-casing,h,o.width+2*casing,casing,63);
-      else if(a-casing>=t&&end+casing<=span-t&&!interruptions.some(p=>p.from<end+casing&&p.to>a-casing&&p.lo<h+casing&&p.hi>h-rise))
-        parts.push({shape:band(toppedRim(o,a,s,o.width,h-s),faceOf(b,side),0,42,casing),on:side,accent:true,detail:true,fitting:"frames"});
+      else if(a-casing>=t&&end+casing<=span-t&&!interruptions.some(p=>p.from<end+casing&&p.to>a-casing&&p.lo<h+casing&&p.hi>h-rise)){
+        const rim=toppedRim(o,a,s,o.width,h-s),place=faceOf(b,side);
+        parts.push({shape:band(rim,place,0,42,casing),on:side,accent:true,detail:true,fitting:"frames"},
+          {shape:band(rim,place,42,54,casing-10),on:side,detail:true,fitting:"frames"});
+      }
       if(s&&o.top!=="circle")frame(a-casing,s-60,o.width+2*casing,60,112);
     }
     if(list.includes("door")&&front===side){

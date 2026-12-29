@@ -3,12 +3,13 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { Group, Box3, MeshBasicMaterial, Scene, Vector3 } from "three";
 import { Blockout } from "../src/blockout.js";
+import { Contacts } from "../src/contact.js";
 import { applyEdit, difference } from "../src/collaboration.js";
 import { boxesOf, wayOut } from "../src/landing-job.js";
 import { clearance } from "../src/region-cover.js";
 import { roomOpenings } from "../src/room-sight.js";
 import { surfaces } from "../src/room-atmosphere.js";
-import { architecture, chipsOf, hulls, isBox, type ShapePart } from "../src/voxel/architecture.js";
+import { architecture, chipsOf, forShade, hulls, isBox, type ShapePart } from "../src/voxel/architecture.js";
 import { rimOf, type FaceCut, type OutlineCut, type RoundCut } from "../src/voxel/face-cuts.js";
 import { formatNeeded, normalize, READS, recipeText, stateRoot } from "../src/voxel/recipe.js";
 import { Rows, askRows, rowsAtMost } from "../src/voxel/skin-rows.js";
@@ -84,7 +85,7 @@ it("a ball meets the slope of the curve, not a step", () => {
 it.each([0, 3000])("walls, shots and plants agree at a room turned by %i", (angle) => {
   const more = { cuts: [arch(), circle({ on: "+X", at: [1500, 900] })], ...(angle ? { frame: { angle, x: 3000, z: 2500 } } : {}) }, s = state(more), b = build(more), plants = clearance(s);
   const page: number[] = [], worker: number[] = [], row = (list: number[]) => (p: Vector3, q: Vector3) => { list.push(...p.toArray(), ...q.toArray()); };
-  b.fixedShapes(row(page));
+  b.fixedShapes(row(page), forShade);
   clearance(s, { add: row(worker) } as never);
   expect(worker).toHaveLength(page.length);
   worker.forEach((n, i) => { expect(n).toBeCloseTo(page[i]!, 9); });
@@ -143,8 +144,8 @@ it("doors and windows have round tops", () => {
 it("trim and inside frames follow the curve and stop nobody", () => {
   const more: Partial<Block> = { door: "-Z", doorTop: "pointed", trim: true, fittings: ["frames"], openings: [{ wall: "+X", offset: 0, width: 1200, sill: 900, height: 1200, top: "circle" }] };
   const all = shapes(more), trims = all.filter((p) => p.detail);
-  expect(trims.filter((p) => p.fitting)).toHaveLength(2);
-  expect(trims).toHaveLength(4);
+  expect(trims.filter((p) => p.fitting)).toHaveLength(4);
+  expect(trims).toHaveLength(6);
   const [round] = trims.filter((p) => p.on === "+X" && p.fitting), middle = [2500, 2500];
   for (const { rim } of round!.shape.sides) for (const [, y, z] of rim) {
     const off = Math.hypot(z - middle[0]!, y - middle[1]!);
@@ -192,24 +193,29 @@ it("the inner side of an arch, straight or round, shows its own material", () =>
   for (const cut of [arch({ skins }), square, arch({ depth: -100, skins: [...skins, { on: "front", finish: "orange", pattern: "brick" }] }), slanted({ depth: 400, skins: [...skins, { on: "front", finish: "orange" }] })]) {
     const b = room({ cuts: [cut] }), parts = architecture(b), marked = parts.filter(isBox).flatMap((p) => p.shown ?? []), rows = new Rows();
     if (cut !== square) expect(parts.some((p) => !isBox(p))).toBe(true);
-    // Jambs of the wall's own boxes: two sides and the top of a square hole, two of an arch.
-    if (cut.depth === -200) expect(marked.filter((k) => k.skin === "sides")).toHaveLength(cut === square ? 4 : 4);
+    // The wall's own boxes at the hole: beside it on both sides and above it.
+    if (cut.depth === -200) expect(marked.filter((k) => k.skin === "sides")).toHaveLength(3);
     askRows(b, rows);
     expect(rows.count).toBeGreaterThan(1);
     expect(rows.count).toBeLessThanOrEqual(1 + rowsAtMost(b));
   }
 });
 
+it("the material inside an arch stays off the floor and the walls beside it", () => {
+  for (const cut of [arch({ at: [200, 0], skins: [{ on: "sides", finish: "cobble" }] }), { on: "-Z", depth: -200, points: [[200, 0], [1800, 0], [1800, 2300], [200, 2300]], skins: [{ on: "sides", finish: "cobble" }], v: 1 } as OutlineCut])
+    for (const p of architecture(room({ cuts: [cut] })).filter(isBox)) if (p.shown) expect(p.d).toBeLessThanOrEqual(200);
+});
+
 // Every place that reads what stands in a room. One that takes a shape for the box around it fails here.
 const crown = [3000, 3200, 100] as const, shoulder = [2260, 3250, 100] as const;
 const boxed = (boxes: { x: number; y: number; z: number; w: number; h: number; d: number }[], [x, y, z]: readonly [number, number, number]) => boxes.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h && z > b.z && z < b.z + b.d);
 const readers: [string, (at: readonly [number, number, number]) => boolean][] = [
-  ["small boxes for shade and cables", (at) => boxed(architecture(room({ cuts: [arch()] })).filter((p) => !p.detail).flatMap(chipsOf), at)],
+  ["small boxes for shade and cables", (at) => boxed(architecture(room({ cuts: [arch()] })).filter((p) => !p.detail).flatMap((p) => chipsOf(p)), at)],
   ["boxes for keeping doors and stairs clear", (at) => boxed(architecture(room({ cuts: [arch()] })).filter((p) => !p.detail).flatMap(hulls), at)],
   ["the worker's boxes", (at) => boxed(boxesOf(state({ cuts: [arch()] })).map((b) => b.part), at)],
   ["contact shade and room light", (at) => { let hit = false; build({ cuts: [arch()] }).fixedShapes((p, s) => { hit ||= new Box3().setFromCenterAndSize(p, s).containsPoint(new Vector3(...at).divideScalar(1000)); }); return hit; }],
   ["thrown things", (at) => { let n = 0; const o = new Vector3(...at).divideScalar(1000), from = o.clone().setZ(2);
-    const b = build({ cuts: [arch()] }); b.sketches.facets((a, c, d) => { const u = c.clone().sub(a), v = d.clone().sub(a), m = u.clone().cross(v); if (Math.abs(m.z) < 1e-9) return; const t = m.dot(a.clone().sub(from)) / m.dot(north), q = from.clone().addScaledVector(north, t); if ([[a, c], [c, d], [d, a]].every(([k, l]) => l!.clone().sub(k!).cross(q.clone().sub(k!)).dot(m) >= 0)) n++; }); let box = false; b.fixedShapes((c, s) => { box ||= new Box3().setFromCenterAndSize(c, s).containsPoint(o); }, false); return n > 0 || box; }],
+    const b = build({ cuts: [arch()] }); b.sketches.facets((a, c, d) => { const u = c.clone().sub(a), v = d.clone().sub(a), m = u.clone().cross(v); if (Math.abs(m.z) < 1e-9) return; const t = m.dot(a.clone().sub(from)) / m.dot(north), q = from.clone().addScaledVector(north, t); if ([[a, c], [c, d], [d, a]].every(([k, l]) => l!.clone().sub(k!).cross(q.clone().sub(k!)).dot(m) >= 0)) n++; }); let box = false; b.fixedShapes((c, s) => { box ||= new Box3().setFromCenterAndSize(c, s).containsPoint(o); }, 0); return n > 0 || box; }],
   ["the view from inside a room", (at) => !roomOpenings(new Box3(new Vector3(.2, 1, .2), new Vector3(5.8, 4, 4.8)), build({ cuts: [arch()] }).roomGeometry).some((h) => h.axis === "z" && at[0] / 1000 > h.min.x + .1 && at[0] / 1000 < h.max.x - .1 && at[1] / 1000 < h.max.y - .1)],
   ["light shafts", (at) => { let hit = false; surfaces(build({ cuts: [arch()] }), undefined, new Box3(new Vector3(0, 0, -1), new Vector3(6, 5, 5)))((a, b, c) => { const box = new Box3().setFromPoints([a, b, c]); hit ||= box.expandByScalar(1e-4).containsPoint(new Vector3(at[0], at[1], 200).divideScalar(1000)); }); return hit; }],
 ];
@@ -226,6 +232,11 @@ it("every file that reads a room's parts or cuts has said what it does with a sh
   const src = join(import.meta.dirname, "../src"), found = (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && f !== "agent-guide.ts" && f !== "cost-switches.ts" && f !== "workshop-scene.ts" && f !== "forge.ts")
     .filter((f) => /\broomGeometry\b|\barchitecture\(|\.cuts\b/.test(readFileSync(join(src, f), "utf8")));
   expect(found.sort()).toEqual([...boxes, ...shapes].sort());
+});
+it("a wall around an arch isn't darker than the same wall around a square hole", () => {
+  const shade = (cut: FaceCut) => { const c = new Contacts(); build({ cuts: [cut] }).fixedShapes(c.add, forShade); c.bake(); const { data, origin, size } = c.snapshot(); return (x: number, y: number, z: number) => data[Math.floor((x - origin[0]!) / size[0]! * 128) + 128 * (Math.floor((y - origin[1]!) / size[1]! * 64) + 64 * Math.floor((z - origin[2]!) / size[2]! * 128))]!; };
+  const round = shade(arch()), square = shade({ on: "-Z", depth: -200, points: [[2200, 0], [3800, 0], [3800, 2300], [2200, 2300]] });
+  for (const [x, y] of [[2, 2], [2.1, 3], [3, 3.6], [4, 2.5], [4.5, 3]]) expect(round(x!, y!, .32)).toBeLessThanOrEqual(square(x!, y!, .32) + 45);
 });
 it("the way out of a room leads through its arch", () => {
   const closed = { gone: undefined, door: "+Z" as const };

@@ -47,7 +47,7 @@ export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:b
   const boxes:Box[]=[],walls:Box[]=[],supports:Box[]=[],objects:Box[]=[],solids:Box[]=[];
   const ports=sockets(s.blocks,s.joints);
   for(const [i,b] of s.blocks.entries()){
-    for(const p of architecture(b,ports[i]).flatMap(chipsOf)){
+    for(const p of architecture(b,ports[i]).flatMap(p=>chipsOf(p))){
       const tint=p.support?b.skins?.find(k=>k.on==="floor")?.tint:undefined;
       const box={...p,color:p.accent||p.fitting?0x563d28:tint??b.tint??0xbcb6a2};
       boxes.push(box);

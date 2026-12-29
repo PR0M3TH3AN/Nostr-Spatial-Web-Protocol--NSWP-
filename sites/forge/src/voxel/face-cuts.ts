@@ -221,7 +221,7 @@ export const frontOf=(b:Block,c:FaceCut)=>({right:measured(b,c,"u",flatFace(c.on
 function showCut(b:Block,cut:number,box:BoxPart,parts:BoxPart[]){
   const c=b.cuts![cut],out=c.depth>0;
   if(!c.skins)return;
-  const along=axes.map((_,k)=>(["u","v","d"] as const).find(way=>measured(b,c,way)[k])!);
+  const along=axes.map((_,k)=>(["u","v","d"] as const).find(way=>measured(b,c,way)[k])!),deep=axes[along.indexOf("d")][1];
   axes.forEach(([x,w],k)=>[1,-1].forEach(way=>{
     const front=along[k]==="d";
     if(front&&(measured(b,c,"d")[k]!==way||!out&&-c.depth===limits(b,c.on).thickness))return;
@@ -229,9 +229,9 @@ function showCut(b:Block,cut:number,box:BoxPart,parts:BoxPart[]){
       ...(front?frontOf(b,c):{right:measured(b,c,"d"),up:measured(b,c,along[k]==="u"?"v":"u")})};
     const show=(p:BoxPart)=>{p.shown=[...(p.shown??[]),side];};
     if(out)return show(box);
-    // The wall's own box beside or behind the hole looks into it.
+    // The wall's own box beside or behind the hole looks into it. The floor before it and the next wall are deeper.
     const at=way>0?box[x]:box[x]+box[w];
-    for(const p of parts)if(!p.detail&&(way>0?p[x]+p[w]:p[x])===at&&
+    for(const p of parts)if(!p.detail&&p[deep]<=limits(b,c.on).thickness&&(way>0?p[x]+p[w]:p[x])===at&&
       axes.every(([y,h],j)=>j===k||p[y]<box[y]+box[h]&&box[y]<p[y]+p[h]))show(p);
   }));
 }
