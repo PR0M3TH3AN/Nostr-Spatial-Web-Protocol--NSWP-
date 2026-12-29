@@ -67,7 +67,7 @@ export class ParticleStage {
     const tall = heightOf(style), wide = Math.max(0.42 * tall, ...style.layers.map((l) => (l.area / 1000) * (l.shape === "Box" ? 0.6 : 1.05)));
     if (again || !this.births) { this.batch.reset(); this.started = false; this.need = { tall, wide }; this.frame(1); }
     // A change shows at the size it was looked at. Only what would leave the picture takes the view back a little.
-    else { next.follow(this.births); this.need = { tall: Math.max(this.tall, tall / 1.1), wide: Math.max(this.wide, wide / 1.1) }; }
+    else { next.follow(this.births); const { need } = this; this.need = { tall: tall > need.tall * 1.03 ? tall : need.tall, wide: wide > need.wide * 1.03 ? wide : need.wide }; }
     this.births = next;
     if (warm) this.warm(style);
   }

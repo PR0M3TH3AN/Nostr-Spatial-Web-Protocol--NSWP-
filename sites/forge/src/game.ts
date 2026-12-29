@@ -46,9 +46,11 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door, tour = fals
           max-height:22dvh;overflow-y:auto;pointer-events:auto;
         }
       }
-      /* A phone or a small window with a panel of the Forge open: below it where it is upright, beside it where it lies down. */
+      /* A phone or a small window with a panel of the Forge open: below it where it is upright, beside it where it lies down.
+         One note at a time. A panel that fills the screen has them on its preview (full-panel.ts), or makes room at its foot. */
       @media(max-width:940px){
         :host([data-forge-panel]:not([data-bar])) .says:not(.sheet>*){bottom:max(12px,env(safe-area-inset-bottom))}
+        :host([data-forge-panel]) .says:not(.sheet>*) .say:not(:last-child){display:none}
       }
       @media(min-width:621px) and (max-width:940px){
         :host([data-forge-panel]:not([data-bar])) .says:not(.sheet>*){max-width:max(110px,calc(100vw - 510px))}

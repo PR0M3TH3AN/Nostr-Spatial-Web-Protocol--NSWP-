@@ -1,3 +1,4 @@
+import { addViewCover } from "nswp-sdk/three";
 import type { Forge } from "./forge.js";
 import { desktop, panelLayout } from "./panel-layout.js";
 
@@ -55,6 +56,19 @@ export interface FullPanel {
   open(): void; close(): void;
 }
 
+/**
+ * On a small screen a note would lie on a large panel's buttons. The kit is told of all from here to the screen's foot, and puts
+ * what it says above that: `edge` "top" for a panel that has the world above it, "bottom" for a preview with the rest below it.
+ * Where that would be near the top of the screen, the note stays at the foot, and the panel makes room (`--notice-space`).
+ */
+export function notesAbove(el: HTMLElement, edge: "top" | "bottom") {
+  const wide = matchMedia(desktop);
+  addViewCover(() => {
+    const r = el.getBoundingClientRect(), y = r[edge];
+    return wide.matches || !r.height ? [] : [{ x: r.x, y, width: r.width, height: innerHeight - y }];
+  }, "card");
+}
+
 /** Preview on the left, settings on the right, under the top bar and beside the tools. One at a time; Escape and Done close it. */
 export function fullPanel(f: Pick<Forge, "fullPanel" | "refreshActions">, o: { title: string; onClose?(): void }): FullPanel {
   const host = document.createElement("aside"), root = host.attachShadow({ mode: "open" }), style = document.createElement("style"),
@@ -94,6 +108,7 @@ export function fullPanel(f: Pick<Forge, "fullPanel" | "refreshActions">, o: { t
   header.append(title, done);
   root.append(style, header, preview, settings, footer);
   document.body.append(host);
+  notesAbove(preview, "bottom");
   const self: FullPanel = {
     preview, settings, footer,
     get shown() { return !host.hidden; },
