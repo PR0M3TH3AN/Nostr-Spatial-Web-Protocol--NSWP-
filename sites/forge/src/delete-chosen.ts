@@ -4,7 +4,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import { corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
-import { removeCopy } from "./fx-tools.js";
+import { removeCopy } from "./remove-copy.js";
 import { removeBrush } from "./voxel/joints.js";
 import { piecesOf } from "./voxel/frame.js";
 import { chosenCut, hosts, readGone, type Host } from "./voxel/openings.js";

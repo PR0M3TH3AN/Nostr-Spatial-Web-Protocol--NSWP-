@@ -112,7 +112,7 @@ it("keeps what lies on the other copies, and the same copy chosen, when one befo
   f.setMode("off","select");
   t.press(3,0);
   expect(b.copy?.copy).toBe(1);
-  const s:Studio=structuredClone(b.state),{removeCopy}=await import("../src/fx-tools.js");
+  const s:Studio=structuredClone(b.state),{removeCopy}=await import("../src/remove-copy.js");
   await f.change(removeCopy(s,assetId(seat),0));await t.idle();
   expect(b.state.effects![0]!.studioBody).toEqual({hash:assetId(seat),copy:0});
   expect(b.state.effects![0]!.x).toBeGreaterThan(2500);
