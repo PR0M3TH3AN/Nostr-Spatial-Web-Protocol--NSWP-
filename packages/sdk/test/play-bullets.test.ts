@@ -417,6 +417,49 @@ it("the sound of a shot said thirty times a second is heard each time, and looke
   expect(looks).toBeLessThanOrEqual(2 * PLAY_LIMITS.perSecond * 4);
 });
 
+describe("what one sends, as it is seen", () => {
+  const picture = (s: Awaited<ReturnType<typeof shooter>>) => {
+    s.scene.updateMatrixWorld(true);
+    (s.scene.onBeforeRender as (...a: unknown[]) => void)({ xr: { isPresenting: false }, getRenderTarget: () => null }, s.scene, s.camera, null);
+  };
+  /** The tail and the head of the streak, along its middle. */
+  const streakOf = (s: Awaited<ReturnType<typeof shooter>>) => {
+    const points = s.play.snapshot().trails[0]!.points;
+    return { tail: new THREE.Vector3(...points.at(-1)!.slice(0, 3)), head: new THREE.Vector3(...points[0]!.slice(0, 3)) };
+  };
+  const muzzleOf = (s: Awaited<ReturnType<typeof shooter>>) => s.model.localToWorld(new THREE.Vector3(0, 0.191, -0.44));
+
+  it("a tracer leaves the muzzle where that is in the very picture, at a sprint, and strikes where it would have", async () => {
+    const strikes: [number, number, number][] = [];
+    const heads: THREE.Vector3[] = [];
+    for (const moves of [0, 0.11]) {
+      const s = await shooter({ wall: 6, extra: { tracers: "every" } });
+      s.fire();
+      s.run(1 / 61, 60);
+      // On in the same picture, after `update`: 6.6 m/s at 60 pictures a second.
+      s.rig.position.x += moves;
+      picture(s);
+      const { tail, head } = streakOf(s);
+      expect(tail.distanceTo(muzzleOf(s)), `moved ${moves}`).toBeLessThan(1e-3);
+      expect(head.distanceTo(new THREE.Vector3(...s.landed[0]!.at)), "its head is where it struck").toBeLessThan(0.05);
+      heads.push(head);
+      strikes.push(s.landed[0]!.at);
+    }
+    expect(strikes[1]).toEqual(strikes[0]);
+    expect(heads[1]!.distanceTo(heads[0]!)).toBeLessThan(1e-3);
+  });
+
+  it("carried off in one step just then, it is seen where it was sent from", async () => {
+    const s = await shooter({ wall: 6, extra: { tracers: "every" } });
+    const from = muzzleOf(s);
+    s.fire();
+    s.run(1 / 61, 60);
+    s.rig.position.x += 5;
+    picture(s);
+    expect(streakOf(s).tail.distanceTo(from)).toBeLessThan(1e-3);
+  });
+});
+
 describe("the laser", () => {
   const withLaser = () => {
     const lamps = createHeldLamps();
@@ -498,6 +541,20 @@ describe("the laser", () => {
       const dot = s.scene.children.find((c) => (c as THREE.Mesh).isMesh && c.visible && c.position.distanceTo(new THREE.Vector3(...seen!.at)) < 0.01)!;
       expect(new THREE.Vector3().setFromMatrixPosition(dot.matrixWorld).distanceTo(dot.position)).toBeLessThan(1e-6);
     }
+  });
+
+  it("run up to a wall till that is nearer than the gun is long, no beam goes back to its dot", async () => {
+    const { lamps } = withLaser();
+    const s = await shooter({ wall: 1.4, sighting: false, extra: { lamps } });
+    withGun(lamps, s.model);
+    lamps.set("", { laser: true });
+    s.run(0.3);
+    const beams = () => s.scene.children.filter((c) => (c as THREE.Mesh).isMesh && c.visible && (c as THREE.Mesh).geometry.getAttribute("position").count === 18).length;
+    picture(s);
+    expect([s.play.info().lasers[0]!.lands, beams()]).toEqual([true, 1]);
+    s.rig.position.z -= 0.95;
+    picture(s);
+    expect([s.play.info().lasers[0]!.lands, beams()]).toEqual([true, 0]);
   });
 
   it("goes the way the gun points while a reload turns it in the hand, comes back with it, and has no jump on the way", async () => {

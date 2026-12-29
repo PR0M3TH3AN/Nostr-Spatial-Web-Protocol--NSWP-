@@ -373,6 +373,12 @@ interface Thing {
   trailSeconds: number;
   /** A bullet's streak, where it glows. */
   streak: BulletStreak | null;
+  /**
+   * One's own, from the muzzle of what they hold: where that was as it was sent, and how far it had moved on by the first
+   * picture it is seen in (null before that). It is seen to leave the muzzle; what it flies and strikes is `shot` alone.
+   */
+  muzzle: THREE.Vector3 | null;
+  lead: THREE.Vector3 | null;
   /** Whether this visitor heard it go past. */
   passed: boolean;
   landedAt: number | null;
@@ -393,6 +399,12 @@ interface Thing {
 }
 
 export { allowScript, mayHold, scriptAllowed };
+
+/**
+ * Something just sent is seen to leave the muzzle as that is drawn: how far on it is seen beside its way (metres, and
+ * seconds for something slow), and past how many metres the muzzle has not moved but gone elsewhere.
+ */
+const LEAD = { far: 8, seconds: 0.25, most: 0.6 } as const;
 
 /** How far the view climbs with a bullet's shot, in radians (0.6 degrees), and how soon it is back, in seconds. */
 export const BULLET_KICK = { climbs: 0.0105, seconds: 0.15 } as const;
@@ -803,12 +815,45 @@ export function createPlay(o: PlayOptions): Play {
     thing.trail = null;
   };
   const eye = new THREE.Vector3();
+  /**
+   * Where a point of its way is seen: beside the way itself by what the muzzle moved until it was drawn, all of it at the
+   * muzzle, and nothing where it strikes, or 8 m on (a quarter of a second for something slow).
+   */
+  const asideOf = (thing: Thing): ((at: THREE.Vector3) => void) | undefined => {
+    const { lead, shot } = thing;
+    if (!lead || lead.lengthSq() < 1e-8) return undefined;
+    const from = new THREE.Vector3().fromArray(shot.from);
+    const most = Math.min(LEAD.far, Math.hypot(...shot.velocity) * LEAD.seconds);
+    const over = thing.landedAt === null ? most : Math.min(most, from.distanceTo(w.fromArray(shotAt(shot, thing.landedAt))));
+    return (at) => void at.addScaledVector(lead, Math.max(0, 1 - at.distanceTo(from) / (over || 1)));
+  };
+  /** Right before a picture: what this visitor has just sent leaves the muzzle where that is in this very picture. */
+  const showSent = (): void => {
+    for (const thing of things) {
+      if (!thing.muzzle) continue;
+      if (!thing.lead) {
+        const now = thing.item === item ? muzzleNow() : null;
+        thing.lead = (now ?? thing.muzzle).clone().sub(thing.muzzle);
+        // Moved somewhere else in between, or put in another hand: it was sent from there, and is seen so.
+        if (thing.lead.length() > LEAD.most) thing.lead.set(0, 0, 0);
+      }
+      const aside = asideOf(thing);
+      if (!aside) {
+        thing.muzzle = null;
+        continue;
+      }
+      drawTrail(thing);
+      if (thing.state !== "flying") continue;
+      aside(thing.object.position.fromArray(shotAt(thing.shot, thing.t)));
+      thing.object.updateMatrixWorld();
+    }
+  };
   const drawTrail = (thing: Thing): void => {
     if (thing.streak) {
       const head = thing.landedAt ?? thing.t;
       const tail = Math.max(0, thing.t - BULLET_STREAK.seconds);
       thing.streak.mesh.visible = tail < head - 1e-5;
-      if (thing.streak.mesh.visible) thing.streak.draw(thing.shot, head, tail, o.camera, isPresenting(), o.scene.fog);
+      if (thing.streak.mesh.visible) thing.streak.draw(thing.shot, head, tail, o.camera, isPresenting(), o.scene.fog, asideOf(thing));
       else if (thing.landedAt !== null) dropTrail(thing);
       return;
     }
@@ -827,11 +872,14 @@ export function createPlay(o: PlayOptions): Play {
     const p = new THREE.Vector3();
     const q = new THREE.Vector3();
     const side = new THREE.Vector3();
+    const aside = asideOf(thing);
     for (let i = 0; i <= TRAIL_STEPS; i++) {
       const f = i / TRAIL_STEPS;
       const t = head - (head - tail) * f;
       p.fromArray(shotAt(thing.shot, t));
       q.fromArray(shotAt(thing.shot, Math.max(0, t - 0.01)));
+      aside?.(p);
+      aside?.(q);
       side.copy(p).sub(q).cross(w.copy(eye).sub(p)).normalize().multiplyScalar((TRAIL_WIDTH / 2) * (1 - f * 0.85));
       position.setXYZ(i * 2, p.x + side.x, p.y + side.y, p.z + side.z);
       position.setXYZ(i * 2 + 1, p.x - side.x, p.y - side.y, p.z - side.z);
@@ -857,7 +905,7 @@ export function createPlay(o: PlayOptions): Play {
       for (const [key, g] of goneThings) if (goneThings.size > 64 || clock - g.at > 10) goneThings.delete(key);
     }
   };
-  const launch = async (by: string, item: Item, asSaid: Shot): Promise<void> => {
+  const launch = async (by: string, item: Item, asSaid: Shot, muzzle: THREE.Vector3 | null = null): Promise<void> => {
     const send = item.sends.find((s) => s.name === asSaid.name);
     if (!send || !active()) return;
     // As fast as its item lets it, whatever was said: a bullet, or anything else.
@@ -886,7 +934,7 @@ export function createPlay(o: PlayOptions): Play {
     const trailSeconds = send.trail ?? 0;
     // Its trail is the colour of the tint that has the thing's own name: a dart's, for a dart.
     const trailColor = tints[send.name] ?? item.tints.find((t) => t.slot === send.name)?.color ?? "#ffffff";
-    const thing: Thing = { by, shot, send, item, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 && !send.bullet ? makeTrail(trailColor) : null, trailSeconds, streak: null, passed: false, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false, refused: new Map() };
+    const thing: Thing = { by, shot, send, item, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 && !send.bullet ? makeTrail(trailColor) : null, trailSeconds, streak: null, muzzle: o.deferred ? null : muzzle, lead: null, passed: false, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false, refused: new Map() };
     if (send.bullet && (o.tracers === "every" || (o.tracers !== "none" && shot.id % 4 === 0))) o.scene.add((thing.streak = createBulletStreak(tints[send.name])).mesh);
     things.push(thing);
     pending.delete(`${by}:${shot.id}`);
@@ -1442,17 +1490,24 @@ export function createPlay(o: PlayOptions): Play {
       if (!one) continue;
       turnLaser(x, one);
       // Not drawn before it is found.
-      one.seen?.draw(x.at, one.to.copy(laserAlong(laserLine(x, lampThing(x)), one.flat, one.far)).add(one.off), one.lands, o.camera, isPresenting(), o.scene);
+      if (!one.seen) continue;
+      one.seen.draw(x.at, one.to.copy(laserAlong(laserLine(x, lampThing(x)), one.flat, one.far)).add(one.off), one.lands, o.camera, isPresenting(), o.scene);
+      // Up against a wall, what is under the ring is beside the gun or behind its lens: the dot is there, and no beam goes
+      // to it out of the gun's side.
+      const ahead = one.to.clone().sub(x.at);
+      if (ahead.dot(LEVEL.clone().applyQuaternion(x.turned).applyQuaternion(x.model.getWorldQuaternion(new THREE.Quaternion()))) < ahead.length() * LASER.aside) one.seen.beam.visible = false;
     }
   };
-  let lasersGone = false;
+  let playGone = false;
   // Once more right before each picture: whatever holds them (the visitor, a walk's sway, another's hand) has moved since
-  // `update`, and a beam drawn from where its lens was then stands beside the gun.
-  if (o.lamps && !o.deferred)
+  // `update`, and a beam or a tracer drawn from where the gun was then stands beside it.
+  if (!o.deferred)
     onSceneFrame(o.scene, (renderer, _scene, camera) => {
-      if (lasersGone || !lasersNear.length) return;
+      if (playGone || !(lasersNear.length || things.length)) return;
       // Not for a mirror's picture, nor a thumbnail's: it takes them as they are.
       if (renderer.xr.isPresenting ? camera !== renderer.xr.getCamera() : renderer.getRenderTarget()) return;
+      showSent();
+      if (!lasersNear.length) return;
       o.lamps!.update();
       showLasers();
     });
@@ -1606,7 +1661,7 @@ export function createPlay(o: PlayOptions): Play {
     sent++;
     if (bullet) kickedAt = clock;
     // Flown here from the same words everyone else gets, so everyone sees the same flight.
-    void launch(o.me() ?? "", item, read);
+    void launch(o.me() ?? "", item, read, muzzleNow());
     if (o.me()) o.tell(said);
     moment("use");
     countSent(o.me() ?? "");
@@ -2338,7 +2393,7 @@ export function createPlay(o: PlayOptions): Play {
       for (const thing of [...things]) gone(thing);
       for (const b of bars.values()) b.sprite.removeFromParent();
       strikes?.dispose();
-      lasersGone = true;
+      playGone = true;
       lasersSeen.forEach(hideLaser);
       for (const seen of lasersSpare.splice(0)) seen.dispose();
       lasersSeen.clear();

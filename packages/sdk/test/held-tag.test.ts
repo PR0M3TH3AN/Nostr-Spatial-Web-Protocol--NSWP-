@@ -86,4 +86,19 @@ describe("the headset's bar while something is held", () => {
     const v = view([key("travel", "1"), key("leave", "2")]);
     expect(headsetBar(v)).toBe(v);
   });
+
+  it("is over the hand as that is drawn, also when the world carries the visitor after it was put there", () => {
+    const scene = new THREE.Scene();
+    const [rig, grip, eye, tag] = [new THREE.Group(), new THREE.Object3D(), new THREE.PerspectiveCamera(), createHeldTag()];
+    grip.position.set(0.25, 1.1, -0.3);
+    eye.position.y = 1.6;
+    rig.add(grip, eye);
+    scene.add(rig, tag.group);
+    for (let i = 0; i < 20; i++) tag.update(1 / 72, { grip, side: "right", does: blaster, touching: false, camera: eye });
+    rig.position.y += 0.4;
+    scene.updateMatrixWorld(true);
+    tag.place();
+    const at = new THREE.Vector3().setFromMatrixPosition(tag.group.matrixWorld);
+    expect(at.distanceTo(new THREE.Vector3(0.25, 1.1 + 0.4 + HELD_TAG.above, -0.3))).toBeLessThan(1e-6);
+  });
 });

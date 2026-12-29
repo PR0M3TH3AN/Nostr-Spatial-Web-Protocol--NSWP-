@@ -41,8 +41,8 @@ const STREAK_EDGE = new THREE.Color(1, 0.24, 0.05);
 
 export interface BulletStreak {
   readonly mesh: THREE.Mesh;
-  /** Draw it from `head` back to `tail`, in seconds of the flight. */
-  draw(shot: Shot, head: number, tail: number, camera: THREE.PerspectiveCamera, presenting: boolean, fog: THREE.Scene["fog"]): void;
+  /** Draw it from `head` back to `tail`, in seconds of the flight. `aside` moves each point of it to where it is seen. */
+  draw(shot: Shot, head: number, tail: number, camera: THREE.PerspectiveCamera, presenting: boolean, fog: THREE.Scene["fog"], aside?: (at: THREE.Vector3) => void): void;
   /** Its middle, each point with how bright it is there: for a world drawn by another engine. */
   points(): [number, number, number, number][];
   width: number;
@@ -72,7 +72,7 @@ export function createBulletStreak(chosen?: string): BulletStreak {
   const streak: BulletStreak = {
     mesh,
     width: BULLET_STREAK.width,
-    draw(shot, head, tail, camera, presenting, fog) {
+    draw(shot, head, tail, camera, presenting, fog, aside) {
       camera.getWorldPosition(eye);
       const dot = dotAt(camera, presenting) * BULLET_STREAK.dots;
       for (let i = 0; i <= STREAK_STEPS; i++) {
@@ -80,6 +80,7 @@ export function createBulletStreak(chosen?: string): BulletStreak {
         const t = head - (head - tail) * f;
         p.fromArray(shotAt(shot, t));
         q.fromArray(shotAt(shot, t + 1e-4)).sub(p);
+        aside?.(p);
         const far = p.distanceTo(eye);
         side.copy(eye).sub(p).cross(q).normalize().multiplyScalar(Math.max(BULLET_STREAK.width, far * dot) / 2);
         // Brightest at its head, and gone at its tail.

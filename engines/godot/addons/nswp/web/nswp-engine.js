@@ -66925,6 +66925,17 @@ void main() {
     let drawn2 = "";
     const at = new Vector3();
     const eye = new Vector3();
+    let over = null;
+    const place = () => {
+      if (!group.visible || !over) return;
+      over.grip.getWorldPosition(at);
+      at.y += HELD_TAG.above;
+      if (group.parent) group.parent.worldToLocal(group.position.copy(at));
+      else group.position.copy(at);
+      over.camera.getWorldPosition(eye);
+      group.lookAt(eye);
+      group.updateMatrixWorld();
+    };
     const draw = (accent) => {
       const sig = JSON.stringify([lines, accent]);
       if (!canvas || !texture || sig === drawn2) return;
@@ -66974,17 +66985,15 @@ void main() {
         group.visible = state.k > 1e-3 && !!o.grip;
         if (!group.visible || !o.grip) return;
         draw(o.accent ?? "#ffb65c");
-        o.grip.getWorldPosition(at);
-        at.y += HELD_TAG.above;
-        if (group.parent) group.parent.worldToLocal(group.position.copy(at));
-        else group.position.copy(at);
-        o.camera.getWorldPosition(eye);
-        group.lookAt(eye);
+        over = { grip: o.grip, camera: o.camera };
+        place();
       },
+      place,
       get shown() {
         return { lines: state.k > 0 ? lines : [], side: state.k > 0 ? side : null, k: Math.round(state.k * 1e3) / 1e3 };
       },
       dispose() {
+        over = null;
         group.removeFromParent();
         plane.geometry.dispose();
         material.dispose();
@@ -67703,7 +67712,7 @@ void main() {
     const streak = {
       mesh,
       width: BULLET_STREAK.width,
-      draw(shot, head, tail, camera, presenting, fog) {
+      draw(shot, head, tail, camera, presenting, fog, aside) {
         camera.getWorldPosition(eye);
         const dot = dotAt(camera, presenting) * BULLET_STREAK.dots;
         for (let i = 0; i <= STREAK_STEPS; i++) {
@@ -67711,6 +67720,7 @@ void main() {
           const t = head - (head - tail) * f;
           p.fromArray(shotAt(shot, t));
           q2.fromArray(shotAt(shot, t + 1e-4)).sub(p);
+          aside?.(p);
           const far = p.distanceTo(eye);
           side.copy(eye).sub(p).cross(q2).normalize().multiplyScalar(Math.max(BULLET_STREAK.width, far * dot) / 2);
           const bright = (1 - f) ** 1.4 * throughFog(fog, far);
@@ -67986,7 +67996,7 @@ void main(){
   }
 
   // packages/sdk/src/laser.ts
-  var LASER = { dot: 3e-3, least: 1.5, beam: 16e-4, far: 300, others: 60, pieces: [60, 130, 210], clear: 0.02, most: 4, looks: 3, cost: 0.25, apart: 170 };
+  var LASER = { dot: 3e-3, least: 1.5, beam: 16e-4, far: 300, others: 60, pieces: [60, 130, 210], clear: 0.02, most: 4, looks: 3, cost: 0.25, apart: 170, aside: 0.87 };
   var laserWait = (search, picture2) => Math.max(LASER.looks, Math.min(Math.ceil(search / LASER.cost), Math.floor(LASER.apart / Math.max(1, picture2))));
   var laserTurn = (off) => MathUtils.smoothstep(MathUtils.radToDeg(off), 2, 8);
   var ROUND = 16;
@@ -68460,6 +68470,7 @@ void main(){
   // packages/sdk/src/play.ts
   var HEAD_BALL = { radius: 0.14, back: 0.06, up: 0.04 };
   var HIT_MARGIN = { metres: 1, seconds: 0.5 };
+  var LEAD = { far: 8, seconds: 0.25, most: 0.6 };
   var BULLET_KICK = { climbs: 0.0105, seconds: 0.15 };
   function drawn(width, height, paint2) {
     if (typeof document === "undefined") {
@@ -68800,12 +68811,39 @@ void main(){
       thing.trail = null;
     };
     const eye = new Vector3();
+    const asideOf = (thing) => {
+      const { lead, shot } = thing;
+      if (!lead || lead.lengthSq() < 1e-8) return void 0;
+      const from = new Vector3().fromArray(shot.from);
+      const most = Math.min(LEAD.far, Math.hypot(...shot.velocity) * LEAD.seconds);
+      const over2 = thing.landedAt === null ? most : Math.min(most, from.distanceTo(w.fromArray(shotAt(shot, thing.landedAt))));
+      return (at) => void at.addScaledVector(lead, Math.max(0, 1 - at.distanceTo(from) / (over2 || 1)));
+    };
+    const showSent = () => {
+      for (const thing of things) {
+        if (!thing.muzzle) continue;
+        if (!thing.lead) {
+          const now = thing.item === item ? muzzleNow() : null;
+          thing.lead = (now ?? thing.muzzle).clone().sub(thing.muzzle);
+          if (thing.lead.length() > LEAD.most) thing.lead.set(0, 0, 0);
+        }
+        const aside = asideOf(thing);
+        if (!aside) {
+          thing.muzzle = null;
+          continue;
+        }
+        drawTrail(thing);
+        if (thing.state !== "flying") continue;
+        aside(thing.object.position.fromArray(shotAt(thing.shot, thing.t)));
+        thing.object.updateMatrixWorld();
+      }
+    };
     const drawTrail = (thing) => {
       if (thing.streak) {
         const head2 = thing.landedAt ?? thing.t;
         const tail2 = Math.max(0, thing.t - BULLET_STREAK.seconds);
         thing.streak.mesh.visible = tail2 < head2 - 1e-5;
-        if (thing.streak.mesh.visible) thing.streak.draw(thing.shot, head2, tail2, o.camera, isPresenting(), o.scene.fog);
+        if (thing.streak.mesh.visible) thing.streak.draw(thing.shot, head2, tail2, o.camera, isPresenting(), o.scene.fog, asideOf(thing));
         else if (thing.landedAt !== null) dropTrail(thing);
         return;
       }
@@ -68823,11 +68861,14 @@ void main(){
       const p = new Vector3();
       const q2 = new Vector3();
       const side = new Vector3();
+      const aside = asideOf(thing);
       for (let i = 0; i <= TRAIL_STEPS; i++) {
         const f = i / TRAIL_STEPS;
         const t = head - (head - tail) * f;
         p.fromArray(shotAt(thing.shot, t));
         q2.fromArray(shotAt(thing.shot, Math.max(0, t - 0.01)));
+        aside?.(p);
+        aside?.(q2);
         side.copy(p).sub(q2).cross(w.copy(eye).sub(p)).normalize().multiplyScalar(TRAIL_WIDTH / 2 * (1 - f * 0.85));
         position.setXYZ(i * 2, p.x + side.x, p.y + side.y, p.z + side.z);
         position.setXYZ(i * 2 + 1, p.x - side.x, p.y - side.y, p.z - side.z);
@@ -68849,7 +68890,7 @@ void main(){
         for (const [key, g] of goneThings) if (goneThings.size > 64 || clock - g.at > 10) goneThings.delete(key);
       }
     };
-    const launch = async (by, item2, asSaid) => {
+    const launch = async (by, item2, asSaid, muzzle = null) => {
       const send = item2.sends.find((s) => s.name === asSaid.name);
       if (!send || !active()) return;
       const shot = flownAs(asSaid, send.bullet);
@@ -68871,7 +68912,7 @@ void main(){
       while (things.length >= ceiling) gone(things[0]);
       const trailSeconds = send.trail ?? 0;
       const trailColor = tints[send.name] ?? item2.tints.find((t) => t.slot === send.name)?.color ?? "#ffffff";
-      const thing = { by, shot, send, item: item2, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 && !send.bullet ? makeTrail(trailColor) : null, trailSeconds, streak: null, passed: false, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false, refused: /* @__PURE__ */ new Map() };
+      const thing = { by, shot, send, item: item2, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 && !send.bullet ? makeTrail(trailColor) : null, trailSeconds, streak: null, muzzle: o.deferred ? null : muzzle, lead: null, passed: false, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false, refused: /* @__PURE__ */ new Map() };
       if (send.bullet && (o.tracers === "every" || o.tracers !== "none" && shot.id % 4 === 0)) o.scene.add((thing.streak = createBulletStreak(tints[send.name])).mesh);
       things.push(thing);
       pending.delete(`${by}:${shot.id}`);
@@ -69268,14 +69309,19 @@ void main(){
         const one = lasersSeen.get(x.who);
         if (!one) continue;
         turnLaser(x, one);
-        one.seen?.draw(x.at, one.to.copy(laserAlong(laserLine(x, lampThing(x)), one.flat, one.far)).add(one.off), one.lands, o.camera, isPresenting(), o.scene);
+        if (!one.seen) continue;
+        one.seen.draw(x.at, one.to.copy(laserAlong(laserLine(x, lampThing(x)), one.flat, one.far)).add(one.off), one.lands, o.camera, isPresenting(), o.scene);
+        const ahead = one.to.clone().sub(x.at);
+        if (ahead.dot(LEVEL.clone().applyQuaternion(x.turned).applyQuaternion(x.model.getWorldQuaternion(new Quaternion()))) < ahead.length() * LASER.aside) one.seen.beam.visible = false;
       }
     };
-    let lasersGone = false;
-    if (o.lamps && !o.deferred)
+    let playGone = false;
+    if (!o.deferred)
       onSceneFrame(o.scene, (renderer, _scene, camera) => {
-        if (lasersGone || !lasersNear.length) return;
+        if (playGone || !(lasersNear.length || things.length)) return;
         if (renderer.xr.isPresenting ? camera !== renderer.xr.getCamera() : renderer.getRenderTarget()) return;
+        showSent();
+        if (!lasersNear.length) return;
         o.lamps.update();
         showLasers();
       });
@@ -69409,7 +69455,7 @@ void main(){
       if (!said3 || !read6) return;
       sent++;
       if (bullet) kickedAt = clock;
-      void launch(o.me() ?? "", item, read6);
+      void launch(o.me() ?? "", item, read6, muzzleNow());
       if (o.me()) o.tell(said3);
       moment("use");
       countSent(o.me() ?? "");
@@ -70059,7 +70105,7 @@ void main(){
         for (const thing of [...things]) gone(thing);
         for (const b of bars.values()) b.sprite.removeFromParent();
         strikes?.dispose();
-        lasersGone = true;
+        playGone = true;
         lasersSeen.forEach(hideLaser);
         for (const seen2 of lasersSpare.splice(0)) seen2.dispose();
         lasersSeen.clear();
@@ -70757,6 +70803,9 @@ void main(){
     const stepToward = new Vector3();
     const heldTag = createHeldTag();
     d.scene.add(heldTag.group);
+    onSceneFrame(d.scene, (renderer, _scene, camera) => {
+      if (renderer.xr.isPresenting && camera === renderer.xr.getCamera()) heldTag.place();
+    });
     const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
     const gripOf = (side) => ownGrips.of(side);
     const badges = [];

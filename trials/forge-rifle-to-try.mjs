@@ -29,6 +29,7 @@ const dist = resolve(distArg), out = resolve(outArg), plain = resolve(plainArg),
 const folder = readdirSync(dist).find((n) => existsSync(join(dist, n, "beside.js"))), at = /(https:\/\/[a-z0-9.-]+)\/[a-z0-9-]+\/(?=items\/[0-9a-f]{64}\.glb)/;
 const code = ["app.js", ...readdirSync(join(dist, folder, "chunks")).map((n) => "chunks/" + n)].map((n) => readFileSync(join(dist, folder, n), "utf8")).find((c) => at.test(c)) ?? "";
 const model = at.exec(code)?.[1], maker = /pubkey:\s*"([0-9a-f]{64})"/.exec(code)?.[1];
+const muzzleAt = JSON.parse(readFileSync(join(ROOT, "sites/items/drafts.json"), "utf8")).find((i) => i.d === "rifle").muzzle;
 const reloadSound = JSON.parse(readFileSync(join(ROOT, "sites/items/drafts.json"), "utf8")).find((i) => i.d === "rifle").sounds.reload.sha256;
 if (!model || !maker) throw Error("This build carries no rifle to try.");
 mkdirSync(out, { recursive: true });
@@ -71,7 +72,7 @@ async function beside(page, a, b, file, upper = 1) {
 }
 async function run(name) {
   const headset = name.includes("headset"), origin = name === "elsewhere" ? "https://forge.bitblocks.network" : model;
-  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: name.startsWith("light") || name.startsWith("lamp") ? { width: 1280, height: 800 } : { width: 1100, height: 700 }, ...(headset && { userAgent: QUEST }) }), told = [], faults = [], top = new Set(), got = new Set();
+  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: name.startsWith("light") || name.startsWith("lamp") ? { width: 1280, height: 800 } : name === "touch" ? { width: 390, height: 844 } : { width: 1100, height: 700 }, ...(name === "touch" && { hasTouch: true, isMobile: true }), ...(headset && { userAgent: QUEST }) }), told = [], faults = [], top = new Set(), got = new Set();
   if (headset) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
   await ctx.addInitScript(() => { if (!matchMedia("(pointer: coarse)").matches) { const media = window.matchMedia.bind(window); window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q)); } });
   // Somebody signed in, with a bag of their own on the relays: one thing in it, which isn't the rifle.
@@ -196,6 +197,9 @@ async function run(name) {
           await ev((p) => { const c = window.__xr.controllers; c.right.position.set(p[0], p[1] + .03, p[2]); c.right.quaternion.set(-.38, 0, 0, .925); c.left.position.set(-.3, .9, .05); }, (await lies()).local);
           await wait(500); await button("right", "squeeze", 250); await wait(1200);
         }
+      } else if (name === "touch") {
+        await ev(([x, , z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(8, -38); }, at); await wait(1500);
+        for (; presses < 4 && (await lies()); presses++) { const [x, y] = await ev(() => window.__nswpTest.screenOf("nswp-laid-rifle")); await page.touchscreen.tap(x + 80, y); await wait(1200); }
       } else {
         await ev(([x, , z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(2, 0); }, at);
         await page.mouse.move(550, 350 + 38 * Math.PI / 180 / .0022, { steps: 4 }); await wait(900);
@@ -230,7 +234,7 @@ async function run(name) {
       if (!(await ev(() => window.__nswpTest.state.xr === "presenting"))) await ev(() => window.__nswpTest.controls.run("vr"));
       check(await until(() => ev(() => window.__nswpTest.state.xr === "presenting")), "headset: in the made-up headset");
       await ev(() => window.__xr.position.set(0, 1.6, 0));
-    } else {
+    } else if (name !== "touch") {
       await ev(() => window.__nswpTest.face(120, 0)); await page.mouse.move(550, 350); await page.mouse.down(); await page.mouse.up(); await wait(800);
     }
     check(await take(), `${name}: taken off the desk it is in hand, its script runs and the desk is empty (${presses} presses)`, await play());
@@ -291,39 +295,150 @@ async function run(name) {
       check(told.some((m) => m.startsWith('["REQ"') && m.includes(pubkey) && m.includes(`${core.BAG_KIND}`)), `${name}: their bag was looked for on the next page, so the made-up relays were heard`);
       return;
     }
-    if (name === "laser") {
-      await ready(); await ev(() => { window.__nswpTest.teleport(4.9, 7.2); window.__nswpTest.face(16, -8); }); await page.keyboard.press("t"); await wait(2500); await shot("1-still");
-      check((await lit()).laser, "laser: it is on");
-      // In each picture, as it was drawn: how far the beam's first point is from the lens, on the screen and in the world, and the beam's way against the gun's.
-      await ev(() => {
+    if (name.startsWith("laser")) {
+      const headsetGrip = {};
+      // In each picture, as it was drawn: how far the beam's first point is from the lens of the gun, on the screen and in
+      // the world, the beam's way against the gun's, and where a tracer begins against the muzzle.
+      const record = () => ev((muzzleAt) => {
         const f = window.__forge.theForge(); let scene = f.group; while (scene.parent) scene = scene.parent;
-        const before = scene.onAfterRender, seen = (window.__beam = []);
+        const before = scene.onAfterRender, seen = (window.__beam = []), streaks = (window.__streaks = []);
+        window.__whose = true;
         scene.onAfterRender = function (renderer, s, camera, ...more) {
           before.call(this, renderer, s, camera, ...more);
           if (renderer.getRenderTarget() && !renderer.xr.isPresenting) return;
-          const lamp = f.kit.lamps.lasers.find((l) => l.own), beam = s.children.find((c) => c.isMesh && c.visible && c.geometry.getAttribute("position")?.count === 18), lens = lamp?.model.getObjectByName("laser");
-          if (!lens || !beam) return void seen.push(null);
-          const at = beam.geometry.getAttribute("position"), V = camera.position.constructor, from = new V().fromBufferAttribute(at, 1), to = new V().fromBufferAttribute(at, 16), here = new V().setFromMatrixPosition(lens.matrixWorld);
-          const e = lens.matrixWorld.elements, way = new V(-e[8], -e[9], -e[10]).normalize(), eye = new V().setFromMatrixPosition(camera.matrixWorld), a = from.clone().project(camera), b = here.clone().project(camera);
-          seen.push({ off: from.distanceTo(here), px: Math.hypot((a.x - b.x) * innerWidth, (a.y - b.y) * innerHeight) / 2, turn: (to.sub(from).normalize().angleTo(way) * 180) / Math.PI, eye: eye.toArray(), way: way.toArray() });
+          const eyeCamera = camera.cameras?.[0] ?? camera, V = eyeCamera.position.constructor;
+          const px = (a, b) => { const [p, q] = [a, b].map((v) => v.clone().project(eyeCamera)); return Math.hypot((p.x - q.x) * innerWidth, (p.y - q.y) * innerHeight) / 2; };
+          const lamp = f.kit.lamps.lasers.find((l) => l.own === window.__whose), lens = lamp?.model.getObjectByName("laser");
+          if (lens) for (const c of s.children) if (c.isMesh && c.visible && c.geometry.getAttribute("color")?.count === 75 && !c.userData.trialSeen) {
+            // Its middle line, from its tail to its head; the muzzle on that line, and beside it.
+            c.userData.trialSeen = true;
+            const at = c.geometry.getAttribute("position"), ends = [new V().fromBufferAttribute(at, 2), new V().fromBufferAttribute(at, 72)], muzzle = lamp.model.localToWorld(new V(...muzzleAt));
+            ends.sort((a, b) => a.distanceTo(muzzle) - b.distanceTo(muzzle));
+            const way = ends[1].clone().sub(ends[0]).normalize(), on = ends[0].clone().addScaledVector(way, muzzle.clone().sub(ends[0]).dot(way));
+            streaks.push({ first: ends[0].distanceTo(muzzle), beside: on.distanceTo(muzzle), px: px(on, muzzle), long: ends[0].distanceTo(ends[1]) });
+          }
+          const beams = s.children.filter((c) => c.isMesh && c.visible && c.geometry.getAttribute("position")?.count === 18);
+          // Up against a wall there is a dot and no beam; that is for the eye to judge, and counted.
+          const dotSeen = s.children.some((c) => c.isMesh && c.visible && c.renderOrder === 6 && c.geometry.getAttribute("color")?.count === 80);
+          if (lens && !beams.length && dotSeen) return void seen.push("no beam");
+          if (!lens || !beams.length) return void seen.push(null);
+          const here = new V().setFromMatrixPosition(lens.matrixWorld), lines = beams.map((m) => { const at = m.geometry.getAttribute("position"); return [new V().fromBufferAttribute(at, 1), new V().fromBufferAttribute(at, 16)]; });
+          const [from, to] = lines.sort((a, b) => a[0].distanceTo(here) - b[0].distanceTo(here))[0];
+          const e = lens.matrixWorld.elements, way = new V(-e[8], -e[9], -e[10]).normalize(), eye = new V().setFromMatrixPosition(eyeCamera.matrixWorld), dot = to.clone().project(eyeCamera);
+          seen.push({ off: from.distanceTo(here), px: px(from, here), turn: (to.clone().sub(from).normalize().angleTo(way) * 180) / Math.PI, eye: eye.toArray(), way: way.toArray(), dot: Math.hypot(dot.x * innerWidth, dot.y * innerHeight) / 2 });
         };
-      });
+      }, muzzleAt);
+      const angle = (a, b) => (Math.acos(Math.min(1, a.reduce((s, v, i) => s + v * b[i], 0))) * 180) / Math.PI;
       const measured = async (what, more = () => true) => {
-        const all = (await ev(() => window.__beam.splice(0))), got = all.filter(Boolean), most = (k) => Math.max(...got.map((x) => x[k]));
-        const walked = got.length ? Math.hypot(...got[0].eye.map((x, i) => x - got.at(-1).eye[i])) : 0;
-        check(got.length > 5 && got.length === all.length && most("off") < 1e-3 && most("px") < .5 && more(got, walked), `laser: ${what}, its beam begins at its lens in all ${got.length} pictures (${(most("off") * 1000).toFixed(2)} mm, ${most("px").toFixed(2)} px off at the most; ${walked.toFixed(1)} m walked)`, { of: all.length });
+        const every = await ev(() => window.__beam.splice(0)), all = every.filter((x) => x !== "no beam"), got = all.filter(Boolean), most = (k) => Math.max(0, ...got.map((x) => x[k]));
+        const walked = got.length ? Math.max(...got.map((x) => Math.hypot(x.eye[0] - got[0].eye[0], x.eye[2] - got[0].eye[2]))) : 0, rose = got.length ? Math.max(...got.map((x) => x.eye[1])) - Math.min(...got.map((x) => x.eye[1])) : 0;
+        check(got.length > 5 && got.length === all.length && most("off") < 1e-3 && most("px") < .5 && most("turn") < 31 && more(got, walked, rose), `${name}: ${what}, the beam begins at its lens in all ${got.length} pictures (${(most("off") * 1000).toFixed(2)} mm, ${most("px").toFixed(2)} px off at the most; ${walked.toFixed(1)} m along, ${rose.toFixed(2)} m up and down, at most ${most("turn").toFixed(1)} degrees off the barrel${every.length > all.length ? `; ${every.length - all.length} more with a wall too near for a beam` : ""})`, { of: all.length, drawn: got.length, mm: most("off") * 1000, px: most("px"), walked, rose });
         return got;
       };
-      await wait(500); await measured("standing");
-      await page.keyboard.down("KeyS"); await wait(500); await shot("2-walking"); await wait(400); await page.keyboard.up("KeyS"); await page.keyboard.down("KeyD"); await wait(700); await shot("3-walking-aside"); await page.keyboard.up("KeyD");
-      await measured("walking", (_, walked) => walked > .5);
-      for (let i = 0; i < 14; i++) { await page.mouse.move(550 + (i % 2 ? 160 : -160), 350, { steps: 5 }); if (i === 7) await shot("4-turning"); }
-      await measured("turning about", (got) => got.some((x) => Math.hypot(...x.way.map((v, i) => v - got[0].way[i])) > .1));
-      await page.mouse.move(550, 350, { steps: 5 }); await fire(); await wait(400); await measured("firing");
-      await page.keyboard.press("r"); await wait(500); await shot("5-reloading"); await wait(500); await shot("6-reloading"); await wait(500); await shot("7-reloading"); await wait(1500);
-      const got = await measured("reloading"), level = got[0].way, tipped = got.filter((x) => Math.acos(Math.min(1, x.way.reduce((s, v, i) => s + v * level[i], 0))) * 180 / Math.PI > 8);
+      /** A tracer or more, sent while `moving`: each begins on the line of the muzzle it left. */
+      const tracers = async (what) => {
+        const got = await ev(() => window.__streaks.splice(0)), most = (k) => Math.max(0, ...got.map((x) => x[k]));
+        check(got.length > 0 && most("beside") < .005, `${name}: ${what}, ${got.length} tracers leave the muzzle as it is drawn (${(most("beside") * 1000).toFixed(1)} mm, ${most("px").toFixed(1)} px beside it at the most)`, got);
+      };
+      if (headset) {
+        // How large it is in the hand and how it lies there, to a tenth of a millimetre: said, for one build to be held against another.
+        const lying = () => ev(() => {
+          const f = window.__forge.theForge(), model = f.kit.lamps.lasers.find((l) => l.own)?.model, h = window.__nswpTest.ownHeld?.();
+          if (!model || !h) return null;
+          const V = model.position.constructor, corners = [[0, 0, 0], [0, .191, -.44], [0, .256, .1], [.1, 0, 0]].map((p) => model.localToWorld(new V(...p)).toArray().map((x) => +x.toFixed(4)));
+          return { side: h.side, scale: +model.getWorldScale(new V()).x.toFixed(4), corners, gripOff: h.gripOff, tilt: h.tilt, roll: h.roll };
+        });
+        await ev(() => { window.__nswpTest.teleport(4.9, 7.2); window.__nswpTest.face(16, 0); window.__nswpTest.lit("", { laser: true }); });
+        const hands = (main, both, dy = 0, turn = 0) => ev(([main, both, dy, turn]) => {
+          const c = window.__xr.controllers, s = main === "right" ? 1 : -1, other = main === "right" ? "left" : "right", q = [-.087 * Math.cos(turn / 2), Math.sin(turn / 2), 0, .996 * Math.cos(turn / 2)];
+          c[main].position.set(.1 * s, 1.36 + dy, -.3); c[main].quaternion.set(...q);
+          if (both) { c[other].position.set(.02 * s, 1.35 + dy, -.62); c[other].quaternion.set(-.087, 0, 0, .996); } else { c[other].position.set(-.35 * s, .9, .05); c[other].quaternion.set(0, 0, 0, 1); }
+        }, [main, both, dy, turn]);
+        const stick = (side, x, y) => ev(([side, x, y]) => window.__xr.controllers[side].updateAxes("thumbstick", x, y), [side, x, y]);
+        await record();
+        for (const main of ["right", "left"]) {
+          if ((await ev(() => window.__nswpTest.ownHeld?.()?.side)) !== main) await ev(() => window.__nswpTest.controls.run("item-swap-hands"));
+          for (const both of [true, false]) {
+            const how = `${main} hand${both ? ", the other in front" : " alone"}`;
+            await hands(main, both); await wait(1200);
+            headsetGrip[how] = await lying(); await ev(() => void window.__beam.splice(0)); await wait(300);
+            check((await ev(() => window.__nswpTest.ownHeld?.()?.side)) === main, `${name}: it is in the ${how}`);
+            await shot(`${main}-${both ? "both" : "alone"}`);
+            for (let i = 0; i < 24; i++) { await hands(main, both, .06 * Math.sin(i), .25 * Math.sin(i / 2)); await wait(16); }
+            await measured(`${how}, moved about`, (got) => Math.max(...got.map((x) => x.turn)) < 1.5);
+            await hands(main, both); await stick("left", 0, -1); await wait(700); await stick("left", 0, 1); await wait(700); await stick("left", 0, 0);
+            await measured(`${how}, walking by the stick`, (_, walked) => walked > .3);
+          }
+          await hands(main, true); await wait(400); await button(main, main === "right" ? "b-button" : "y-button"); await wait(1200); await shot(`${main}-reloading`); await wait(1500); await measured(`${main} hand, reloading`);
+        }
+        console.log(`     ${name}: as it lies in the hand: ${JSON.stringify(headsetGrip)}`);
+        writeFileSync(join(out, "grip.json"), JSON.stringify(headsetGrip, null, 1));
+        // What its pictures cost: the same view with them and without, by turns, as the graphics card times them.
+        const cost = await ev(async () => {
+          const f = window.__forge.theForge(); let scene = f.group; while (scene.parent) scene = scene.parent;
+          const model = f.kit.lamps.lasers.find((l) => l.own).model, worn = new Set(); model.traverse((o) => { for (const m of [o.material].flat()) if (m?.map && m.normalMap) worn.add(m); });
+          if (!worn.size) return "it wears no pictures";
+          const kept = [...worn].map((m) => [m, { map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap }]), sums = { with: [], without: [] };
+          let gl, ext, query = null, side = "with", n = 0; const waiting = [], before = scene.onBeforeRender, after = scene.onAfterRender;
+          scene.onBeforeRender = function (r, ...a) { before.call(this, r, ...a); gl ??= r.getContext(); ext ??= gl.getExtension("EXT_disjoint_timer_query_webgl2"); if (!ext || r.getRenderTarget() && !r.xr.isPresenting || gl.getQuery(ext.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) return; query = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, query); };
+          scene.onAfterRender = function (r, ...a) { if (query) { gl.endQuery(ext.TIME_ELAPSED_EXT); if (n > 8) waiting.push([side, query]); n++; query = null; } after.call(this, r, ...a); };
+          for (let i = 0; i < 12; i++) { side = i % 2 ? "without" : "with"; n = 0; for (const [m, maps] of kept) { Object.assign(m, i % 2 ? { map: null, normalMap: null, roughnessMap: null, metalnessMap: null } : maps); m.needsUpdate = true; } await new Promise((d) => setTimeout(d, 900)); }
+          for (const [m, maps] of kept) { Object.assign(m, maps); m.needsUpdate = true; }
+          scene.onBeforeRender = before; scene.onAfterRender = after; await new Promise((d) => setTimeout(d, 400));
+          for (const [s, q] of waiting) if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) sums[s].push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+          const mid = (a) => +(a.sort((x, y) => x - y)[a.length >> 1] ?? NaN).toFixed(3);
+          return { with: mid(sums.with), without: mid(sums.without), pictures: [sums.with.length, sums.without.length], timed: !!ext };
+        });
+        console.log(`     ${name}: the graphics card's time for a picture, in ms, with the rifle's wear and without: ${JSON.stringify(cost)}`);
+        return;
+      }
+      await ready(); await ev(() => { window.__nswpTest.teleport(4.9, 7.2); window.__nswpTest.face(16, -8); }); await page.keyboard.press("t"); await wait(2500); await shot("1-still");
+      check((await lit()).laser, "laser: it is on");
+      await record();
+      const held = async (keys, ms, picture) => { for (const k of keys) await page.keyboard.down(k); await wait(ms / 2); if (picture) await shot(picture); await wait(ms / 2); for (const k of keys) await page.keyboard.up(k); };
+      const still = async () => { await page.mouse.move(550, 350, { steps: 5 }); await wait(700); await ev(() => { window.__beam.splice(0); window.__streaks.splice(0); }); };
+      const home = async () => { await ev(() => { window.__nswpTest.teleport(4.9, 7.2); window.__nswpTest.face(16, -8); }); await still(); };
+      await wait(500); const rest = await measured("standing", (got) => Math.max(...got.map((x) => x.dot)) < 6);
+      console.log(`     laser: with the gun at rest its dot is ${Math.max(...rest.map((x) => x.dot)).toFixed(1)} px from the middle at the most`);
+      await held(["KeyS"], 900, "2-walking"); await held(["KeyD"], 700, "3-walking-aside"); await measured("walking", (_, walked) => walked > .5);
+      await home(); await held(["ShiftLeft", "KeyS"], 700, "9-sprinting"); await held(["ShiftLeft", "KeyW"], 700); await measured("sprinting", (_, walked) => walked > .8);
+      await home(); for (let i = 0; i < 14; i++) { await page.mouse.move(550 + (i % 2 ? 160 : -160), 350, { steps: 5 }); if (i === 7) await shot("4-turning"); }
+      await measured("turning about", (got) => got.some((x) => angle(x.way, got[0].way) > 6));
+      await home(); for (let i = 0; i < 8; i++) { await page.mouse.move(550 + (i % 2 ? 420 : -420), 350); await wait(40); } await measured("turning fast", (got) => got.some((x) => angle(x.way, got[0].way) > 20));
+      await home(); await held(["KeyC"], 900, "10-crouching"); await wait(500); await measured("crouching", (_, __, rose) => rose > .2);
+      await home(); await page.keyboard.press("Space"); await wait(250); await shot("11-jumping"); await wait(900); await measured("jumping", (_, __, rose) => rose > .15);
+      await home(); for (let i = 0; i < 6; i++) { await ev((i) => window.__nswpTest.teleport(i % 2 ? 4.9 : 5.4, i % 2 ? 7.2 : 6.6), i); await wait(120); } await measured("moved in one step, six times", (_, walked) => walked > .5);
+      await home(); for (let i = 0; i < 6; i++) { await fire(); await wait(130); } await wait(300); await measured("firing, with its recoil"); await tracers("standing");
+      await home(); for (const k of ["ShiftLeft", "KeyS"]) await page.keyboard.down(k); await wait(200); for (let i = 0; i < 6; i++) { if (i === 3) { await page.keyboard.up("KeyS"); await page.keyboard.down("KeyW"); } await fire(); await wait(110); } for (const k of ["ShiftLeft", "KeyW"]) await page.keyboard.up(k);
+      await measured("firing at a run", (_, walked) => walked > .4); await tracers("fired at a run");
+      await home(); await ev(() => window.__nswpTest.sight(true)); await wait(1200); await shot("12-sight-raised"); const aimed = await measured("its sight raised"); await ev(() => window.__nswpTest.sight(false)); await wait(600);
+      console.log(`     laser: along the sights its dot is ${aimed.at(-1)?.dot.toFixed(1)} px from the middle`);
+      await home(); await page.keyboard.press("r"); await wait(500); await shot("5-reloading"); await wait(500); await shot("6-reloading"); await wait(500); await shot("7-reloading"); await wait(1500);
+      const got = await measured("reloading"), level = got[0].way, tipped = got.filter((x) => angle(x.way, level) > 8);
       check(tipped.length > 5 && Math.max(...tipped.map((x) => x.turn)) < 1, `laser: while the gun is tipped up, the beam goes the way it points (${Math.max(...tipped.map((x) => x.turn)).toFixed(1)} degrees off at the most, in ${tipped.length} pictures)`);
       await shot("8-reloaded");
+      // Somebody else with the same rifle, walking by.
+      const with_ = await ev(([c]) => window.__nswpTest.body("trial-guard", [4.4, 5.2], 100, c), [`37303:${maker}:rifle`]);
+      const lit2 = await until(() => ev(() => { window.__nswpTest.lit("trial-guard", { laser: true }); return window.__forge.theForge().kit.lamps.lasers.some((l) => !l.own); }), 8000);
+      check(with_?.ok === true && lit2, "laser: somebody else stands there with one, its laser on", with_);
+      if (lit2) {
+        await wait(1500); await ev(() => { window.__whose = false; window.__beam.splice(0); });
+        await ev(() => new Promise((done) => {
+          const f = window.__forge.theForge(); let scene = f.group; while (scene.parent) scene = scene.parent;
+          let body = f.kit.lamps.lasers.find((l) => !l.own).model; while (body.parent !== scene) body = body.parent;
+          let n = 0; const step = () => { body.position.x += .02; body.rotation.y += .01; if (++n < 60) requestAnimationFrame(step); else done(); }; step();
+        }));
+        await shot("13-somebody-else"); await measured("somebody else's, as they walk and turn");
+      }
+      return;
+    }
+    if (name === "touch") {
+      const box = async (n) => { await wait(1500); await shot(n); const b = await ev(() => window.__nswpTest.heldOnView()), v = page.viewportSize(); console.log(`     touch: ${n}, where it is in the view of ${v.width} x ${v.height}: ${JSON.stringify(b)}`); check(b && b.x + b.width > v.width * .6 && (b.x > v.width / 2 || b.y > v.height / 2), `touch: ${n}, it is at the lower right, clear of the middle`, b); };
+      await ev(() => { window.__nswpTest.teleport(4.9, 7.2); window.__nswpTest.face(16, -8); }); await box("1-upright");
+      const press = (n) => page.getByRole("button", { name: n, exact: typeof n === "string" }).first();
+      const sent = (await play()).sent; await press("Fire").tap(); check(await until(async () => (await play()).sent > sent, 3000), "touch: a tap on Fire fires one");
+      for (let i = 0; i < 3 && !(await lit()).laser; i++) { await press(/^(Light|Laser|Both): (on|off)$/).tap(); await wait(400); } check((await lit()).laser, "touch: its laser is on by its button"); await shot("2-upright-laser");
+      await page.setViewportSize({ width: 844, height: 390 }); await box("3-on-its-side"); await press("Reload").tap(); await wait(900); await shot("4-on-its-side-reloading");
       return;
     }
     // By the bunk, looking at it.

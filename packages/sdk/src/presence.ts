@@ -20,6 +20,7 @@ import { holdInHand, howHeld, mirroredGrip, palmOnGrip, type HowHeld } from "./h
 import { heldModelOn, type HeldModel } from "./held-hands.js";
 import { createRoomSay } from "./room-say.js";
 import { createHeldTag } from "./held-tag.js";
+import { onSceneFrame } from "./scene-frame.js";
 import { atShoulder, clearParts, HELD_HOLD, HELD_HOLD_SHOULDER, heldCounter, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 import { drawnOver } from "./held-over.js";
 import { viewCovers } from "./view-covers.js";
@@ -1009,6 +1010,10 @@ export function createPresence(d: PresenceOptions): Presence {
   // Which button does what, over the hand that holds a thing that does something, in a headset (held-tag.ts).
   const heldTag = createHeldTag();
   d.scene.add(heldTag.group);
+  // The world may lift or carry the visitor after `update`: it is over the hand as that is drawn.
+  onSceneFrame(d.scene, (renderer, _scene, camera) => {
+    if (renderer.xr.isPresenting && camera === renderer.xr.getCamera()) heldTag.place();
+  });
   const ownGrips = createOwnGrips({ renderer: d.renderer as OwnGripsOptions["renderer"], controllers: d.controllers, rig: d.rig, ...(d.grips ? { grips: d.grips } : {}) });
   const gripOf = (side: "left" | "right"): THREE.Object3D | null => ownGrips.of(side);
 
