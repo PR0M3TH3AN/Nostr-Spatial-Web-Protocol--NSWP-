@@ -161,7 +161,8 @@ try {
     await v.page.waitForTimeout(400); await v.settled(); await v.page.waitForTimeout(1500);
     const p = (await v.marks()).at(-1);
     check("drawn with a hand, it lies at the sea's level too", p?.kind === "pond" && p.points.every((q) => q[2] === (OPEN ? SEA : SEA - 260)), p?.points[0]); await v.pic("7-vr-pond");
-    await v.ev(() => { window.__nswpTest.controls.run("fg-explore"); }); await v.settled(); await v.page.waitForTimeout(1200);
+    await wrist(true); await v.page.waitForTimeout(900);
+    check("on the wrist: Explore", await press("Explore") && await v.until(() => v.ev(() => window.__nswpTest.state.forge.exploring), 5000)); await wrist(false); await v.page.waitForTimeout(1200);
     await v.ev(() => { window.__nswpTest.teleport(6, 0); window.__nswpTest.face(90, 0); }); await v.page.waitForTimeout(800);
     const stick = (y) => v.ev((y) => window.__xr.controllers.left.updateAxes("thumbstick", 0, y), y);
     await stick(-1);
