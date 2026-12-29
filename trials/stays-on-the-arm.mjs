@@ -286,7 +286,9 @@ try {
       while (top.parent) top = top.parent;
       const bare = [];
       top.traverse((o) => {
-        if (o.jointName === "wrist" && o.parent.visible) bare.push(o.getWorldPosition(o.position.clone()).toArray());
+        // three.js keeps a hand's joints by name on the hand; a joint itself doesn't know its name.
+        const joint = o.visible ? o.joints?.wrist : null;
+        if (joint?.visible) bare.push(joint.getWorldPosition(joint.position.clone()).toArray());
       });
       const near = Math.min(...bare.map((w) => Math.hypot(w[0] - e[12], w[1] - e[13], w[2] - e[14])));
       return { open: d.open, mount: d.mount, shows: d.open ? [] : d.buttons, says: c.saying, hands: bare.length, fromWrist: bare.length ? near : null };
@@ -294,8 +296,7 @@ try {
   const OUT = [0.3, -0.7, 0.1];
   await wrist("left", [-0.3, -0.7, 0.1], DOWN);
   await wrist("right", OUT, DOWN);
-  // The headset takes a few frames to go over to hands, and a busy machine's first frames are slow: asked of only once
-  // both are there. Without a hand or a controller there is no arch either in the first seconds, and that proves nothing.
+  // Asked of only once both hands are there: without any, there is no arch in the first seconds either, and that proves nothing.
   const since = Date.now();
   await h.until(async () => (await armNow()).hands === 2, 20000);
   console.log(`G. both bare hands there after ${((Date.now() - since) / 1000).toFixed(1)} s`);
@@ -309,7 +310,7 @@ try {
   await h.page.waitForTimeout(500);
   const bareArch = await armNow();
   await h.shot("g-bare-hand-arch");
-  check("G. the left palm turned up: the arch is on that wrist", bareArch.shows.includes("Menu") && bareArch.fromWrist < 0.12, bareArch);
+  check("G. the left palm turned up: the arch is on that wrist", bareArch.shows.includes("Menu") && bareArch.hands === 2 && bareArch.fromWrist < 0.12, bareArch);
   await h.ev(() => window.__nswpTest.console.press("open"));
   await h.page.waitForTimeout(1500);
   const bareMenu = await armNow();
