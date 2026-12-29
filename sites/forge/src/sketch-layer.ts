@@ -237,7 +237,7 @@ export class SketchLayer {
       bounds = new T.Box3();
     const first = this.indices;
     if (this.rows && this.capacity && !this.geometry.hasAttribute("skinRow")) this.reserveRows(this.capacity);
-    const skins = this.rows && block.skins ? new RoomSkins(block, this.rows) : undefined;
+    const skins = this.rows && (block.skins || block.look) ? new RoomSkins(block, this.rows) : undefined;
     let trim: number | undefined, roof: number | undefined;
     const strip = isStrip(block),
       list = solids(block);
@@ -314,7 +314,7 @@ export class SketchLayer {
           .set(q[1] - p[1], 0, p[0] - q[0])
           .normalize()
           .multiplyScalar(clockwise ? -1 : 1);
-        this.row = skins?.side(solid, normal.x, normal.z) ?? 0;
+        this.row = skins?.side(solid, normal.x, normal.z, solid.rim[i], solid.rim[(i + 1) % n]) ?? 0;
         const edge = (r: Point, k: number) => {
           if (strip && !(i % 2)) {
             const other = rim[3 - k];

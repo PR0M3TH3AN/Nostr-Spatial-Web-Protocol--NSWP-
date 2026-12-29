@@ -2,7 +2,7 @@ import { corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
 import { seam } from "./voxel/joints.js";
 import { front, hosts, type Host } from "./voxel/openings.js";
-import { basis, beside, isFlat, ownSkin, placing, putSkin, skinOf, type Flat, type Placing, type Side, type Skin } from "./voxel/skins.js";
+import { basis, beside, isFlat, ownSkin, placing, placingLimits, putSkin, skinOf, type Flat, type Placing, type Side, type Skin } from "./voxel/skins.js";
 import type { Block, Studio } from "./voxel/studio.js";
 import { entranceSizes, wallMaterials } from "./new-kinds.js";
 
@@ -35,7 +35,7 @@ export function sidesOf({ on, side }: Target): (Side | undefined)[] {
 export function neighbor(s: Studio, index: number, on: Surface, side?: Side) {
   const all = beside(s, index, on, side), now = skinOf(s.blocks[index], on, side);
   if (!all.length) return;
-  const match = now ? all.findIndex(n => JSON.stringify(placing(now)) === JSON.stringify(n.placing)) : -1;
+  const match = now ? all.findIndex(n => JSON.stringify(placing(now, true)) === JSON.stringify(n.placing)) : -1;
   return all[(match + 1) % all.length];
 }
 
@@ -49,6 +49,8 @@ export function finishFace(s: Studio, index: number, target: Target, edit: Finis
   } else if (!hosts(b).includes(on) || b.gone?.includes(on) || !side) throw Error("Choose a standing wall and a side.");
   if (edit.reset && Object.keys(edit).length > 1) throw Error("Reset a surface on its own.");
   if (edit.lineUp && Object.keys(edit).length > 1) throw Error("Line up a surface on its own.");
+  // What somebody asks for keeps to the limits. What a face has from its room may lie further off, and stays there.
+  placing(edit);
   let changed = false;
   for (const which of sidesOf(target)) {
     let k = ownSkin(b, on, which);
@@ -59,9 +61,15 @@ export function finishFace(s: Studio, index: number, target: Target, edit: Finis
       k = { ...look, on, ...(which ? { side: which } : {}), ...next.placing };
     } else {
       const { x, y, turn, scale, ...look } = k;
-      k = { ...look, ...placing({ x, y, turn, scale, ...edit }) };
+      k = { ...look, ...placing({ x, y, turn, scale, ...edit }, true) };
       if (edit.finish) { k.finish = edit.finish; delete k.tint; }
       if (edit.tint !== undefined) k.tint = edit.tint;
+      if (edit.pattern) {
+        delete k.pattern;
+        delete k.joint;
+        // Another material, so there is nothing to go on from: it begins at the face's own corner.
+        if (Math.max(Math.abs(k.x ?? 0), Math.abs(k.y ?? 0)) > placingLimits.x[1]) { delete k.x; delete k.y; }
+      }
       if (edit.pattern === "plain") delete k.cladding;
       else if (edit.pattern) k.cladding = edit.pattern;
     }

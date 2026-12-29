@@ -132,6 +132,10 @@ export async function graphicsFigures(seconds: number, emulated = emulatedXR()) 
     MHz: whole(said.gpuMHz, 2000, 1), busy: whole(said.gpuPct, 100), seconds: whole(said.seconds, 60),
   };
 }
+/** Whether this browser times graphics at all. One that does can still have nothing to say: a panel was up, or another reading was open. */
+export const timesGraphics = () => (globalThis as { nswp?: { can?: (what: string) => unknown } }).nswp?.can?.("gpuTime") === true;
+/** So many seconds always hold the two whole readings that an answer needs. Two seconds hardly ever do. */
+export const askS = 4;
 export const graphicsTime = async (seconds: number, emulated = emulatedXR()) => (await graphicsFigures(seconds, emulated))?.gpuMs ?? null;
 
 /**

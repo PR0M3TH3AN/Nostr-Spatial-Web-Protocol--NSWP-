@@ -172,6 +172,8 @@ export async function send(r: Result, changed: () => void) {
 }
 /** Whether BitPulse has said that it has it. */
 export const has = (r: Result) => r.state === "sent" || arrived.has(r.body.nonce);
+/** Whether a result of this page would go by itself. */
+export const goesByItself = () => sharing.on && !heldBack();
 /** What came of a result, as the person reads it. */
 export function status(r: Result) {
   if (has(r)) return "Done and sent. BitPulse has it · " + r.body.nonce.slice(0, 10);

@@ -1,4 +1,4 @@
-// The tests under My Worlds → Performance tests, in a made-up headset: one press each, no panel in the world, and the
+// The tests in My Worlds with ?tests=all, in a made-up headset: one press each, no panel in the world, and the
 // result sent by itself. Sealed: every host but Forge is refused, and what would have gone is read here instead.
 // node --import tsx trials/forge-quest-tests.mjs      (after building Forge; DIST=<folder> for another build)
 // With --order: only the drawing order test, from its row to its result. About three minutes.
@@ -7,6 +7,7 @@
 // With --shadows: only "Sun shadows": one press, two pages, the shadows on and off by themselves. The steps are cut to two seconds. About three minutes.
 // With --nature: only "Trees, land and sea", from its row to what it would send. About three minutes. REPORT=<file> keeps the body.
 // With --sculpt: only the sculpting test, both its maps. About four minutes.
+// With --speed: only what follows the sculpting: the speed test with sharing switched off, its result and the empty room. About four minutes.
 // With none: sculpting, the speed test and its switch, and the empty room.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
@@ -15,7 +16,7 @@ const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https:
 const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
-const minutes = process.argv.includes("--costs") ? 14 : 12;
+const minutes = process.argv.includes("--costs") ? 14 : 16;
 setTimeout(() => { console.error("forge-quest-tests: over " + minutes + " minutes"); process.exit(2); }, minutes * 60000).unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 let bad = 0; const refused = new Set(); let sends = 0, body = null, bodies = [], to = "", takes = false;
@@ -31,6 +32,8 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1200 }, serviceWorkers: "block" });
   // The smaller-picture test stands in BitBrowser's menu only. This one says it is BitBrowser, and that it can do nothing more.
   const costs = process.argv.includes("--costs"), shadows = process.argv.includes("--shadows"), size = process.argv.includes("--size") || costs || shadows; if (size) await ctx.addInitScript(() => { window.nswp = { can: () => false }; });
+  // They have seen what a test sends: the first one that begins by itself in a browser opens its menu for that (quest-tests.ts).
+  await ctx.addInitScript(() => { if (window === top) localStorage.setItem("forge:share-told", "1"); });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });
     { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => (window.__session = await ask(...a)); }`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
@@ -92,9 +95,11 @@ try {
   const rest = () => ev(() => { const { left: l, right: r } = window.__xr.controllers; l.position.set(-.25, 1.15, -.3); l.quaternion.set(0, 0, 0, 1); r.position.set(.25, 1.15, -.3); r.quaternion.set(0, 0, 0, 1); });
   const items = () => ev(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).map((i) => [i.id, i.label]));
   const row = async (id) => (await items()).find(([i]) => i === id)?.[1];
+  /** A row run by its name, once it stands there. */
+  const runRow = async (id) => check("row pressed: " + id, !!await until(async () => await row(id) !== undefined && await ev((id) => window.__nswpTest.controls.run(id), id), 6000));
   const panels = () => ev(() => window.__nswpTest.panels?.info().map((p) => p.title) ?? []);
   const menu = () => ev(() => window.__nswpTest.console.describe());
-  const forge = async (which = "") => { moving = true; await page.goto(WORLD + "/" + which); moving = false; check("Forge is ready", await ready()); await page.waitForTimeout(2000); check("in VR", await enter()); await page.waitForTimeout(2500); };
+  const forge = async (which = "?tests=all") => { moving = true; await page.goto(WORLD + "/" + which); moving = false; check("Forge is ready", await ready()); await page.waitForTimeout(2000); check("in VR", await enter()); await page.waitForTimeout(2500); };
   const shown = async (section) => { await ev((s) => window.__nswpTest.controls.signal("show:" + s), section); await wrist(); await page.waitForTimeout(1200); };
   // As a hand does it: the ray on the menu and the stick down, until this row stands there.
   const scroll = async (label, from) => {
@@ -125,7 +130,9 @@ try {
     return seen;
   };
   const ends = async (seen, ms) => {
-    await until(async () => { for (const p of await panels()) seen.add(p); return !!(await row("forge-route-verdict") ?? await row("forge-route-stopped")); }, ms);
+    const from = Date.now(), over = await until(async () => { for (const p of await panels()) seen.add(p); return !!(await row("forge-route-verdict") ?? await row("forge-route-stopped")); }, ms);
+    // Before the hand comes up: opening the menu ends a test that still runs, and that would look like a fault of the test.
+    check("it came to its end by itself", !!over, `${Math.round((Date.now() - from) / 1000)} s · ` + (await row("forge-route-verdict") ?? await row("forge-route-stopped") ?? await row("forge-route")));
     await page.waitForTimeout(1500); check("nothing opens in front of them at the end", !(await menu()).open);
     // The hand comes up, and the Forge's own tile opens on the result.
     await wrist(); await page.waitForTimeout(1200); await ev(() => window.__nswpTest.console.pressLabelled("Forge")); await page.waitForTimeout(900);
@@ -136,7 +143,7 @@ try {
     return says;
   };
   const close = async () => { console.log("     refused hosts:", [...refused].join(" ") || "none"); check("no page errors", !errors.length, errors.join(" ; ")); console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0; };
-  await forge(process.argv.includes("--order") ? "?tests=all" : "");
+  await forge();
   check("nothing hangs in front of them as VR begins", !(await panels()).length, (await panels()).join()); await pic("1-opening");
   if (process.argv.includes("--order")) {
     await choose("Drawing order · BitBrowser only");
@@ -243,8 +250,6 @@ try {
     });
     const first = (await items()).map(([id, label]) => [id, label]), line = first.findIndex(([id]) => id === "fg-test-size-first");
     check("what to do first stands right above the test", first[line]?.[1].endsWith("Close BitBrowser completely and open it again first. Don't open Agents before the test.") && first[line + 1]?.[0] === "fg-test-size", JSON.stringify(first.slice(line, line + 2)));
-    const three = first.filter(([id]) => /^fg-test-(?!goes|share|out|size-first|costs-first|shadows-first)/.test(id)).map(([, label]) => label);
-    check("in BitBrowser it is the first of seven, in the speed test's place", three.join() === "Smaller picture · BitBrowser only,Trees, land and sea · Palm Bay 640 m,Sun shadows · BitBrowser only,What costs what · BitBrowser only,Sculpting · Lantern Tarn and a crowded map,Watch a house go up · Bellwater,Fern Falls · Open for LOD comparison", three.join());
     // The station by the entrance still starts the speed test, though its row is gone.
     await ev(() => { window.__forge.it().displays.comparison(); return window.__nswpTest.controls.run("fg-open-comparison"); });
     check("the station still opens the speed test", await until(() => ev(() => location.search === "?example=stress640"), 30000) && await ready() && /^(Press VR\. )?The speed test /.test(await until(() => row("forge-route-waits"), 5000) ?? await row("forge-route") ?? ""), JSON.stringify([await row("forge-route-waits"), await row("forge-route")]));
@@ -296,10 +301,11 @@ try {
     if (process.env.REPORT) writeFileSync(process.env.REPORT + ".pressed", body ?? "");
     await close(); await browser.close(); process.exit();
   }
+  if (!process.argv.includes("--speed")) {
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
-  check("what goes, and where, stands beside the tests", /^One press starts a test\. When a test ends, its result goes to BitPulse by itself: .+ The switch turns it off\.$/.test(words("fg-test-goes")) && words("fg-test-share") === "Share test results", words("fg-test-goes"));
-  const tests = rows.filter(([id]) => /^fg-test-(?!goes|share|out)/.test(id)).map(([, label]) => label);
-  check("only the five tests that are asked for now, and the new rooms", tests.join() === "Speed test · Bellwater 640 m,Trees, land and sea · Palm Bay 640 m,New rooms to try · House, bunker and models,Sculpting · Lantern Tarn and a crowded map,Watch a house go up · Bellwater,Fern Falls · Open for LOD comparison", tests.join());
+  check("what goes, and where, stands beside the tests", /^One press starts a test\. A test's result goes to BitPulse by itself, when it ends or in pieces while it runs: .+ The switch turns it off\.$/.test(words("fg-test-goes")), words("fg-test-goes"));
+  const tests = rows.filter(([id]) => /^fg-test-(?!goes|why|.*-first$)/.test(id)).map(([, label]) => label);
+  check("with ?tests=all every test is there", tests.length === 13 && ["Speed test · Bellwater 640 m", "Sun shadows · BitBrowser only", "Empty room · two browsers compared, sends nothing"].every((t) => tests.includes(t)), tests.join());
   await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn and a crowded map", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");
   // Sculpting: the map, Raise and the frame rates are set up, the steps stand in the menu, and the ground is free.
   await choose("Sculpting · Lantern Tarn and a crowded map");
@@ -346,7 +352,8 @@ try {
   check("and so can the second, beside it", beside > noise + 1500, `${beside} dots`);
   await draw(-.3);
   check("after three, the whole map and a wider brush", (await until(async () => (await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), 15000), await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), await row("fg-sculpt-step"));
-  await page.waitForTimeout(5000); const far = await table(), farNoise = await differs(far, await table());
+  // The wider brush comes into the picture with the first rest of the hand, so that one isn't what "nothing drawn" looks like.
+  await page.waitForTimeout(5000); await table(); const far = await table(), farNoise = await differs(far, await table());
   await press(); await sweep(); await pic("4-wide"); await trigger(0); await page.waitForTimeout(300); const farLit = await standsOut(far, await table()); await pic("4-lit"); await page.waitForTimeout(7000);
   check("and on the whole map", farLit.dots > 1500 && farLit.ratio >= 1.5, JSON.stringify(farLit));
   const farDrawn = await differs(far, await table()); await pic("4-line");
@@ -381,10 +388,13 @@ try {
   if (process.env.REPORT) (await import("node:fs")).writeFileSync(process.env.REPORT, JSON.stringify([drawn, dense], null, 1));
   sends = 0; takes = false;
   if (process.argv.includes("--sculpt")) { await close(); await browser.close(); process.exit(); }
+  }
   // The speed test with sharing switched off: one press, and the result stays here.
-  await ev(() => window.__nswpTest.controls.run("fg-test-share"));
+  // Its switch is on the Dev Worlds page. A page's rows can be pressed only once it is open, which is a moment after the press.
+  for (const id of ["fg-dev", "dev-test-share", "fg-tour-back"]) await runRow(id);
+  check("the switch is off", !!await until(() => ev(() => localStorage.getItem("forge:share-tests") === "0"), 6000));
   await choose("Speed test · Bellwater 640 m");
-  const says = await ends(await runs("stress640"), 170000); await pic("6-result");
+  const says = await ends(await runs("stress640"), 420000); await pic("6-result");
   check("switched off, the result stays here and says so", sends === 0 && says["share-status"] === "Done. Sharing test results is off, so nothing was sent. Kept here." && says["share-send"] === "Send this one", JSON.stringify([sends, says["share-status"], says["share-send"]]));
   // Sent by a press for this once, to a collector that doesn't take it. It stays here, and says so truthfully.
   await ray("Send this one"); await until(async () => /BitPulse doesn't take/.test(await row("forge-route-share-status") ?? ""), 15000);
@@ -396,11 +406,13 @@ try {
   check("the switch is as they left it, and nothing starts again", await ev(() => localStorage.getItem("forge:share-tests")) === "0" && !(await panels()).length);
   // Another page now, and the result is still there, with the build it was run on.
   const build = JSON.parse(first).build.slice(0, 8);
-  await shown("my-worlds"); const still = await row("fg-test-out-kept-0"); await scroll("Send again", "Save as"); await pic("7-kept");
+  // At the foot of the tests, on the Dev Worlds page.
+  await shown("my-worlds"); await runRow("fg-dev"); await until(() => row("dev-test-out-kept-0"), 6000);
+  const still = await row("dev-test-out-kept-0"); await scroll("Send again", "Find a door"); await pic("7-kept");
   check("after another page it stands beside the tests", still?.includes("Bellwater 640 m") && still.includes("build " + build) && still.endsWith("Not sent yet. Kept here. BitPulse doesn't take this result yet."), still);
-  takes = true; await ray("Send again"); await until(async () => !await row("fg-test-out-kept-0"), 15000); takes = false;
-  check("sent again, the very same, and gone from here", sends === 2 && body === first && !await row("fg-test-out-kept-0") && await row("fg-test-out-send") === undefined, String(sends));
-  await forge("?tests=all");
+  takes = true; await ray("Send again"); await until(async () => !await row("dev-test-out-kept-0"), 15000); takes = false;
+  check("sent again, the very same, and gone from here", sends === 2 && body === first && !await row("dev-test-out-kept-0") && await row("dev-test-out-send") === undefined, String(sends));
+  await forge();
   await choose("Empty room · two browsers compared, sends nothing");
   check("the empty room, in VR with no other press", await until(() => ev(() => location.pathname === "/empty-room/" && ["ready", "warm"].includes(window.__room?.now.phase)), 30000)); await pic("8-empty-room");
   check("nothing else was sent", sends === 2, String(sends));

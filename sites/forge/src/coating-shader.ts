@@ -240,3 +240,40 @@ const normalBasis = `
 const normalResult = "  normal=normalize(normal-grad/max(abs(det),1.e-10));";
 export const normalGLSL = normalBasis + normalResult + `
 `;
+
+/** The mean of each pattern, in their order: what is left of it where its lines are finer than the picture's points. */
+const means = [.5, .22, .5, .56, .5, .36, .5, .5, .55, .5, .7, .55];
+/**
+ * Building programs of a world where a piece or a face has a pattern of its own (format 47): `ownLook` holds the color of its joints
+ * and which pattern, plus one. The patterns are drawn by the same lines as the shared materials', only with a strength that shows both
+ * colors as they were chosen. No picture is read that wasn't before.
+ */
+export function ownPattern(shader: T.WebGLProgramParametersWithUniforms) {
+  let code = shader.fragmentShader;
+  const put = (from: string, to: string) => {
+    if (code.split(from).length !== 2) throw Error("The material shader changed: " + from);
+    code = code.replace(from, () => to);
+  };
+  put("vec4 m=coatRow(2,slotId);", "vec4 m=ownLook.w>.5?vec4(1.,0.,0.,0.):coatRow(2,slotId);");
+  put("vec2 freq=coatRow(4,slotId).xy;", "vec2 freq=ownLook.w>.5?vec2(1.,0.):coatRow(4,slotId).xy;");
+  put("if(footprint>=.32)return 0.;", "ownNear=1.-smoothstep(.045,.32,footprint);\n       if(footprint>=.32)return 0.;");
+  put("  if(coatOn){\n    vec4 k=coatRow(0,coatSlot);\n    finishLight=coatRow(1,coatSlot);", `  bool ownOne=ownLook.w>.5;
+  if(coatOn||ownOne){
+    vec4 k=ownOne?vec4(floor(ownLook.w-.5),1.,1.,.0054):coatRow(0,coatSlot);
+    finishLight=ownOne?vec4(.68,.12,0.,1.):coatRow(1,coatSlot);
+    if(ownOne)stackWeight=0.;`);
+  put("diffuseColor.rgb=mix(diffuseColor.rgb,tint.rgb,tint.w*coatWeight*clamp(.5+detail,0.,1.)*k.z);\n    diffuseColor.rgb*=1.+detail*k.z;", `if(ownOne){
+      float mean=ownMeans[int(k.x+.5)];
+      diffuseColor.rgb=mix(ownLook.rgb,diffuseColor.rgb,min(1.,1.25*(.5+detail+(1.-ownNear)*(mean-.5))));
+    }else{
+      diffuseColor.rgb=mix(diffuseColor.rgb,tint.rgb,tint.w*coatWeight*clamp(.5+detail,0.,1.)*k.z);
+      diffuseColor.rgb*=1.+detail*k.z;
+    }`);
+  put("if(coatReady[coatSlot]>.5){", "if(!ownOne&&coatReady[coatSlot]>.5){");
+  put('if(styleId>6.5)coatSlot=-2;', "if(styleId>6.5||ownOne)coatSlot=-2;");
+  code = code.replaceAll("if(coatOn||fgPack.x>=0.", "if(coatOn||ownLook.w>.5||fgPack.x>=0.").replaceAll("if(coatOn || fgPack.x>=0.", "if(coatOn || ownLook.w>.5 || fgPack.x>=0.");
+  shader.fragmentShader = `varying vec4 ownLook;
+float ownNear=0.;
+const float ownMeans[${means.length}]=float[${means.length}](${means.map((v) => v.toFixed(2)).join(",")});
+` + code;
+}
