@@ -3080,21 +3080,28 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     },
     name: row => labels.name(row), image, use: skybox,
   };
-  function skybox(row = selected!) {
-    const owner = who, session = accountSession, root = f.root;
+  function skybox(row = selected!, current = () => selected === row) {
+    const owner = who, session = accountSession, root = f.root, destination = f.recipe();
     return run("Preparing scenery…", async () => {
-      if (f.far) {
+      const valid = () => owner === who && owner === account(signer) && session === accountSession &&
+        f.recipe() === destination && f.root === root && current() && living(rows,marks).includes(row) &&
+        !f.playing && !f.team?.active && !f.team?.blocked && !f.stream;
+      const verify = () => {
         check(owner,session);
-        if (!living(rows,marks).includes(row) || root !== f.root || f.playing) throw Error("World changed. Choose it again.");
-        if (f.team?.active || f.stream) throw Error("Use a full copy outside co-op to change scenery.");
-      }
-      if (!f.ready) throw Error("Finish the current edit first.");
+        if (f.far && (f.team?.active || f.team?.blocked || f.stream)) throw Error("Use a full copy outside co-op to change scenery.");
+        if (!f.ready || f.root !== root || (f.far && !valid())) throw Error("World changed. Choose it again.");
+      };
+      verify();
       const { recipe } = await retrieve(row);
-      check(owner,session);
-      if (f.far && (f.playing || f.stream || f.team?.active || !living(rows,marks).includes(row))) throw Error("World changed. Choose it again.");
-      if (!f.ready || f.root !== root) throw Error("Landscape changed. Try again.");
-      await f.change({ ...f.blockout.state, backdrop: asBackdrop(recipe) });
+      verify();
+      const backdrop = asBackdrop(recipe);
+      if (f.far) {
+        await f.skybox.prepare(backdrop.source);
+        verify();
+      }
+      await f.change({ ...f.blockout.state, backdrop }, f.far ? valid : undefined);
       if (!f.blockout.state.backdrop || root === f.root) return;
+      check(owner,session);
       reset();
       f.panel = "lighting";
       if (f.far) {

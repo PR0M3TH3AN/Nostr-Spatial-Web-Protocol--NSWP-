@@ -1,3 +1,6 @@
+import { FarHistory, expand, type Snapshots } from "./far-history.js";
+import { farScenery } from "./far-switch.js";
+import { countScenery, sceneryCount } from "./far-cost.js";
 import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
@@ -46,13 +49,14 @@ export interface Page {
   selectedEffect?(): number;
   standing?(): { x: number; z: number } | undefined;
   recipe(): Recipe;
+  prepareScenery?(source: Recipe): Promise<number>;
   /** The top of the bare ground, in metres. Not a number where there is none. */
   ground(x: number, z: number): number;
   water?(x: number, z: number): number;
   /** Why nothing can be built at this moment. */
   busy(): string | undefined;
   /** Takes up a layout like a change by hand: checked, drawn, written to the device, one step of Undo. Words when refused. `by`: who has it built. */
-  take(s: Studio, by?: Author, beforeSwap?: () => string | undefined): Promise<string | undefined>;
+  take(s: Studio, by?: Author, beforeSwap?: () => string | undefined, removeLayout?: boolean): Promise<string | undefined>;
   /** Whether a layout may stand, worked out off the page: words when not. Left out, or nothing: the workshop asks the checks itself. */
   check?(s: Studio): Promise<string | undefined> | undefined;
   /** Lets a picture through between two pieces of work. */
@@ -309,6 +313,7 @@ export class Draft {
   readonly notes: string[] = [];
   readonly state: State;
   readonly touched = new Set<string>();
+  preparedScenery?: { destination: Recipe; count: number };
   constructor(from: State, readonly page: Page, private may: MayTouch, readonly fresh: () => string, private scene?: Scene) { this.state = { ...from, lists: copied(from.lists) }; }
   get lists() { return this.state.lists; }
   put(...step: RecordStep) {
@@ -472,7 +477,7 @@ function history(records: EditRecord[]) {
  * What another page needs to go on with this world as it stands: who built, how each piece is called, and what the jobs did.
  * `names`: in the order of the world's own lists. Good only for exactly the layout it was written for.
  */
-export interface Memory { by: [tag: string, who: Author, last: number][]; names: [Sort, string[]][]; log: EditRecord[]; worn?: string[] }
+export interface Memory { by: [tag: string, who: Author, last: number][]; names: [Sort, string[]][]; log: EditRecord[]; snapshots?: Snapshots; worn?: string[] }
 
 export class AgentWorkshop {
   private shown: Studio;
@@ -480,6 +485,8 @@ export class AgentWorkshop {
   /** Layouts shown since the last command, one after the other, so that each change by hand is matched on its own. */
   private waiting: { s: Studio; other: boolean }[] = [];
   private log: EditRecord[] = [];
+  private layoutOrigin?: EditRecord;
+  private sceneryHistory?: FarHistory;
   /** Jobs whose first records are no longer remembered. */
   private worn = new Set<string>();
   /** How many changes builders have made here on this visit, taking back included. */
@@ -510,6 +517,7 @@ export class AgentWorkshop {
     this.settle();
     if(!this.page.rehearsing?.()||initial!==this.opened||this.changes||this.log.length||this.landing)throw Error("The rehearsal changed while loading.");
     this.scene=preview;
+    if (farScenery) this.sceneryHistory = new FarHistory();
     this.page.startPreview?.(this.scene);
     this.names.active = sceneSorts;
     for (const { piece } of items(this.shown, ["effect", "mark"])) this.names.call(piece, this.names.next(this.before));
@@ -534,16 +542,18 @@ export class AgentWorkshop {
       by: [...this.names.authors].map(([tag, who]) => [tag, who, this.names.last(tag)]),
       names: this.names.active.map((sort) => [sort, all.filter((i) => i.sort === sort).map((i) => this.names.of(i.piece)!)]),
       log: structuredClone(this.log),
+      ...(this.sceneryHistory ? { snapshots: this.sceneryHistory.snapshots() } : {}),
       ...(this.worn.size ? { worn: [...this.worn] } : {}),
     };
   }
   /** Taken up where it fits what stands here. Where it doesn't, every piece is one from before this visit. */
-  private goOn({ by, names, log, worn }: Memory) {
+  private goOn({ by, names, log, snapshots, worn }: Memory) {
     const all = items(this.shown, this.names.active), lists = names.map(([sort, own]) => [all.filter((i) => i.sort === sort), own] as const);
     if (lists.some(([there, own]) => there.length !== own.length) || lists.reduce((n, [there]) => n + there.length, 0) !== all.length) return;
     for (const [tag, who, last] of by) this.names.known(tag, who, last);
     for (const [there, own] of lists) there.forEach((i, at) => this.names.call(i.piece, own[at]));
-    this.log = structuredClone(log);
+    const sources = new Map(snapshots);
+    this.log = structuredClone(snapshots ? expand(log,id => sources.get(id)!) : log);
     this.worn = new Set(worn);
   }
   /** The jobs of one builder in this world, oldest first. */
@@ -551,7 +561,7 @@ export class AgentWorkshop {
   /** Whether the beginning of a job of this builder's is no longer remembered: then it can't be taken back whole. */
   partly(tag: string): boolean { return [...this.worn].some((key) => key.startsWith(tag + " ")); }
   /** What each building command did in this world, oldest first: the last ones, up to 16,384 steps. Changes by hand make none. */
-  records(): EditRecord[] { return structuredClone(this.log); }
+  records(): EditRecord[] { return structuredClone(this.sceneryHistory?.expand(this.log) ?? this.log); }
   /** What stands now, by names: what records are applied to. */
   standing(): State { this.settle(); return this.now; }
 
@@ -617,6 +627,8 @@ export class AgentWorkshop {
         this.scene = undefined;
         this.names.active = sorts;
         this.log = [];
+        this.layoutOrigin = undefined;
+        this.sceneryHistory = undefined;
         this.worn.clear();
         this.names.start(s, this.before);
       } else this.names.follow(this.shown, s, this.person);
@@ -727,6 +739,15 @@ export class AgentWorkshop {
       const guard = this.scene?.guard(d, this.now);
       if (guard) return guard;
       const draft = write(d.state);
+      if (farScenery && d.touched.has("backdrop") && draft.backdrop) {
+        const source = draft.backdrop.source, old = r.studio?.backdrop?.source;
+        if (source !== old && text(source) !== text(old)) {
+          if (!this.page.prepareScenery) return "Cannot prepare far scenery here.";
+          const count = countScenery(source, await this.page.prepareScenery(source));
+          d.preparedScenery = {destination:r, count};
+          if (this.page.recipe() !== r || !this.page.rehearsing?.()) return "World changed. Choose the scenery again.";
+        }
+      }
       if (this.scene && excavation(r, draft)) return "Excavation is unavailable in a disposable rehearsal.";
       const asked = this.page.check?.(draft);
       if (asked) return await asked;
@@ -738,18 +759,21 @@ export class AgentWorkshop {
   }
   private draft(fresh?: () => string) { let n = 0; return new Draft(this.now, this.page, this.mayTouch, fresh ?? (() => "try-" + ++n), this.scene); }
   /** Has the page take it up, names what stands there then, and writes the record. Words when the page didn't. */
-  private async land(d: Draft, by: string, job: string): Promise<string | undefined> {
+  private async land(d: Draft, by: string, job: string, restoreAbsent = false): Promise<string | undefined> {
     await this.page.breathe?.();
     // What was worked out stands on the world as it was then.
     if ((this.page.recipe().studio ?? blank) !== this.shown) return CHANGED;
     if (this.scene && !this.page.rehearsing?.()) return STOPPED;
     const guard = this.scene?.guard(d, this.now);
     if (guard) return guard;
+    if (d.preparedScenery && this.page.recipe() !== d.preparedScenery.destination) return "World changed. Choose the scenery again.";
+    const createdLayout = this.sceneryHistory && this.shown === blank;
     this.landing = true;
     let why: string | undefined;
     try {
       const beforeSwap = this.scene ? () => this.page.rehearsing?.() ? this.scene?.guard(d, this.now) : STOPPED : undefined;
-      why = await this.page.take(write(d.state), this.names.authors.get(by), beforeSwap);
+      const next = write(d.state);
+      why = await this.page.take(next, this.names.authors.get(by), beforeSwap, restoreAbsent && text(next) === text(blank));
     } catch (e) { why = words(e); } finally { this.landing = false; }
     // What is shown now may be a change of the person's own, made meanwhile.
     if (why) return why;
@@ -762,15 +786,25 @@ export class AgentWorkshop {
     this.shown = first.s;
     await this.page.breathe?.();
     this.now = read(first.s, this.names, was.done);
+    const source = first.s.backdrop?.source, previous = was.rest.backdrop?.source;
+    const count = d.preparedScenery?.count ?? (previous && sceneryCount(previous));
+    if (farScenery && source && count !== undefined) countScenery(source, count);
     await this.page.breathe?.();
     // From what the recipe holds now, not from what was asked for.
     const steps = stepsBetween(was.lists, this.now.lists, d.touched);
     if (!steps.length) return;
-    const record = structuredClone({ v: 1, n: this.names.next(by), by, at: Math.floor(Date.now() / 1000), on: this.page.savedRoot?.() ?? "", job, steps } satisfies EditRecord);
+    const record = structuredClone({ v: 1, n: this.names.next(by), by, at: Math.floor(Date.now() / 1000), on: this.page.savedRoot?.() ?? "", job, steps: this.sceneryHistory?.pack(steps) ?? steps } satisfies EditRecord);
+    if (createdLayout) this.layoutOrigin = record;
     this.log.push(record);
     this.changes++;
     this.now = { ...this.now, done: { ...was.done, [by]: numberOf(record.n).n } };
-    for (let held = this.log.reduce((n, r) => n + r.steps.length, 0); held > rememberedSteps && this.log.length > 1; ) { const old = this.log.shift()!; held -= old.steps.length; this.worn.add(old.by + " " + old.job); }
+    for (let held = this.log.reduce((n, r) => n + r.steps.length, 0); (held > rememberedSteps || this.sceneryHistory?.full) && this.log.length > 1; ) {
+      const old = this.log.shift()!;
+      held -= old.steps.length;
+      this.sceneryHistory?.release(old);
+      if (old === this.layoutOrigin) this.layoutOrigin = undefined;
+      this.worn.add(old.by + " " + old.job);
+    }
   }
 
   /** What the editor's own words leave out: the numbers of this step that are too small or too large, and where an opening would fit. */
@@ -860,7 +894,9 @@ export class AgentWorkshop {
       }
     }
     await this.page.breathe?.();
-    const { d, pieces } = stage(steps.length, () => this.names.next(tag)), why = await this.land(d, tag, i.job as string);
+    const { d, pieces } = stage(steps.length, () => this.names.next(tag));
+    d.preparedScenery = trial.preparedScenery;
+    const why = await this.land(d, tag, i.job as string);
     if (why) return { ok: false, error: why, nothingChanged: true };
     const actual=budget?.suggest(this.now,this.shown,where,own(d));
     if(actual)say(actual.report.line);
@@ -874,11 +910,13 @@ export class AgentWorkshop {
     if (!records.length) return { ok: false, error: worn ? "That job is too long ago to take back." : "There is no such job of yours in this world." };
     const plan: { name: string; what: What; to?: Content; is?: Content }[] = [];
     for (const [name, { what, versions }] of history(records)) {
-      const is = this.now.lists[what].get(name), key = is ? text(is) : "", v = versions.filter((o) => o.key === key).at(-1), first = versions[0];
+      const is = this.now.lists[what].get(name);
+      const pool = what === "rest" && name === "backdrop" ? this.sceneryHistory : undefined;
+      const key = is ? text(pool ? pool.lookup(is) : is) : "", v = versions.filter((o) => o.key === key).at(-1), first = versions[0];
       let to = v;
       while (to?.mine) to = to.from;
       if (key !== first.key && to !== first) stays.push({ piece: name, why: !is ? "somebody else removed it" : to && to !== v ? "back to how somebody else had changed it" : "somebody else changed it afterwards" });
-      if (to && to.key !== key) plan.push({ name, what, to: to.value, is });
+      if (to && to.key !== key) plan.push({ name, what, to: pool && to.value ? pool.restore(to.value) : to.value, is });
     }
     // What goes, first: it may stand where something comes back. Passages last: they need their rooms.
     const rank = (p: (typeof plan)[number]) => (p.what === "joint" ? 2 : p.to ? 1 : 0);
@@ -914,7 +952,7 @@ export class AgentWorkshop {
     } catch (e) { return { ok: false, error: words(e), piece: at, nothingChanged: true }; }
     const real = done.filter((p) => p.what !== "joint"), answer = { ok: true, job: i.job, removed: real.filter((p) => !p.to).length, putBack: real.filter((p) => p.to).length, ...fit("stays", stays), ...(worn ? { tooLongAgo: "The first part of this job is no longer remembered." } : {}) };
     if (i.try) return { ...answer, try: true };
-    if (done.length) { const no = await this.land(d, tag, i.job as string); if (no) return { ok: false, error: no, nothingChanged: true }; }
+    if (done.length) { const no = await this.land(d, tag, i.job as string, !!this.layoutOrigin); if (no) return { ok: false, error: no, nothingChanged: true }; }
     return { ...answer, holds: counted(this.now), kept: this.page.kept() };
   }
 }

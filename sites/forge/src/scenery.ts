@@ -1,3 +1,4 @@
+import { countScenery, triangleLimit } from "./far-cost.js";
 import { tallness } from "./flora.js";
 import { Color, ShapeUtils, Vector2 } from "three";
 import { adjustedStudio, candidateChunks, chunkField, fieldReader, hillsHeight } from "./voxel/field.js";
@@ -22,7 +23,7 @@ export function asBackdrop(recipe: Recipe): Backdrop {
   return { source, scale: 8, x: 0, z: 0, y: Math.min(24000, Math.max(-8000, hillsHeight(source, 0, 0) + 300)), yaw: 0 };
 }
 
-export const triangleLimit = 32000;
+export { triangleLimit };
 export function sceneryMesh(source: Recipe) {
   const s = adjustedStudio(source);
   const paint = s?.paint ?? original,
@@ -138,6 +139,7 @@ export function sceneryMesh(source: Recipe) {
     prism(ring(115*size), y - 800, y + 1270*size, 0x65523c);
     prism(ring((pine ? 780 : 1150)*size), y + 720*size, y + (pine ? 3800 : 2800)*size, pine ? 0x32594c : 0x688047, pine ? 0.04 : 0.65);
   }
+  countScenery(source, indices.length/3);
   return {
     groundTriangles,
     positions: Float32Array.from(positions),

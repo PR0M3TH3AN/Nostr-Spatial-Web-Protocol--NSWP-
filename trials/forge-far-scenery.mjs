@@ -1,4 +1,4 @@
-// node --import tsx trials/forge-far-scenery.mjs <dist> <out> desk|headset
+// node --import tsx trials/forge-far-scenery.mjs <dist> <out> desk|headset [--speed-tests]
 // Only this sealed fixture supplies the next release's field or changes Y separately.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -177,12 +177,34 @@ try {
       });
     }
   }
-  const id="fg-access-test-map-scenery";
-  await press(id);
-  await page.waitForFunction(()=>!!window.__forge.theForge().sceneFrame && !window.__forge.theForge().skybox.mesh.visible);
-  await press(id);
-  await page.waitForFunction(()=>!window.__forge.theForge().sceneFrame && window.__forge.theForge().skybox.mesh.visible);
-  results.push({speedStop:true});
+  // The dedicated screen belongs to the joined build. Standalone scenery
+  // has no alternative entry in Settings, Travel, or My Worlds.
+  const visibleRows=()=>page.evaluate(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items.map(r=>r.id)));
+  assert.deepEqual((await visibleRows()).filter(id=>id?.endsWith("-scenery")),[]);
+  await page.goto(origin+"/?speed=1",{timeout:20000});
+  await ready();
+  const joined=await page.evaluate(()=>typeof window.__forge.theForge().speedCommand==="function");
+  if(process.argv.includes("--speed-tests"))assert.ok(joined,"Missing joined Speed tests screen");
+  if(joined){
+    await page.waitForFunction(()=>window.__forge.theForge().speedExtras?.());
+    const r=base(64);
+    r.studio.backdrop=backdrop;
+    await load(r);
+    if(xr){
+      await page.evaluate(()=>window.__xr.position.set(0,1.6,0));
+      if(!await page.evaluate(()=>window.__nswpTest.state.xr==="presenting"))await press("vr");
+      await page.waitForFunction(()=>window.__forge.theForge().inXR);
+    }
+    await page.waitForFunction(()=>window.__forge.theForge().skybox.mesh.visible);
+    const id="fg-speed-here-scenery";
+    await has(id);
+    assert.deepEqual((await visibleRows()).filter(id=>id?.endsWith("-scenery")),[id]);
+    await press(id);
+    await page.waitForFunction(()=>!!window.__forge.theForge().sceneFrame && !window.__forge.theForge().skybox.mesh.visible);
+    await press(id);
+    await page.waitForFunction(()=>!window.__forge.theForge().sceneFrame && window.__forge.theForge().skybox.mesh.visible);
+    results.push({speedStop:true});
+  }else results.push({speedStop:"Requires the joined Speed tests screen"});
   assert.deepEqual(errors,[]);
 } finally {
   writeFileSync(out("results.json"),JSON.stringify({mode,elapsedMs:Date.now()-start,results,errors},null,2));

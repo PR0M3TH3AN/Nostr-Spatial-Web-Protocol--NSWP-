@@ -483,7 +483,7 @@ export class Forge {
     if(this.changes.length>128)this.changes.shift();
     this.cursor=this.changes.length;
   }
-  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio | undefined } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private turning = false;
@@ -2510,7 +2510,7 @@ export class Forge {
   }
 
   // Watercourses and graded room footprints can also recut the terrain.
-  private async setLayout(value: Studio | undefined, branch: boolean) {
+  private async setLayout(value: Studio | undefined, branch: boolean, valid?: () => boolean) {
     this.switching = true;
     try {
       const r = { ...this.recipe() };
@@ -2521,7 +2521,7 @@ export class Forge {
       else delete r.format;
       const history = branch ? r.edits : this.displayed.history;
       // Effects and sky use this path even with a builder. Keep a disposable rehearsal off the device here too.
-      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false))) return false;
+      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false, valid))) return false;
       this.historyLength = history.length;
       return true;
     } finally {
@@ -2711,7 +2711,7 @@ export class Forge {
     }
   }
 
-  async change(value: Studio) {
+  async change(value: Studio, valid?: () => boolean) {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
     if (!this.ready) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
@@ -2733,7 +2733,7 @@ export class Forge {
     }
     if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
     const before = this.recipe().studio;
-    if (await this.setLayout(value, true)) {
+    if (await this.setLayout(value, true, valid)) {
       warn();
       this.changes.splice(this.cursor);
       this.changes.push({ at: this.strokes, before, after: this.recipe().studio! });
@@ -2976,15 +2976,26 @@ export class Forge {
         this.published ? "This is somebody's published world." : this.playing && !this.landing ? "The world is being tried out." : !this.ready || this.busyDrawing ? "The person is in the middle of a change." : undefined,
       check:s=>this.landing?.check(s),
       breathe:()=>this.landing&&this.renderer?new Promise(done=>this.breathing.push(done)):undefined,
-      take:async (s,by,beforeSwap)=>{
+      prepareScenery:source=>this.skybox.prepare(source),
+      take:async (s,by,beforeSwap,removeLayout)=>{
         if(this.landing&&!excavation(this.recipe(),s)){
           this.lands=by;
           const landing=this.landing;
           landing.beforeSwap=beforeSwap;
-          const said=await landing.land(s,true).finally(()=>{this.lands=undefined;landing.beforeSwap=undefined;});
+          const said=await landing.land(s,true,removeLayout).finally(()=>{this.lands=undefined;landing.beforeSwap=undefined;});
           if(said!==false)return said;
           const stop=beforeSwap?.();if(stop)return stop;
           if(this.playing)this.playedOn??=this.root;
+        }
+        if (removeLayout) {
+          const before = this.recipe().studio;
+          const current = () => !!this.far && this.landing?.keeps === false && !beforeSwap?.() && this.recipe().studio === before;
+          if (!current() || !await this.setLayout(undefined,true,current)) return "The rehearsal changed. Try again.";
+          this.changes.splice(this.cursor);
+          this.changes.push({at:this.strokes,before,after:undefined});
+          if(this.changes.length>128)this.changes.shift();
+          this.cursor=this.changes.length;
+          return;
         }
         // What is chosen by hand is known by its place in the list. It stays chosen, or nothing is.
         const {pick}=b, of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks, at=pick ? of(s).indexOf(of(b.state)[pick.index]) : -1;
@@ -3028,7 +3039,7 @@ export class Forge {
 
   /** Undo and Redo of a layout: a little in each picture while a builder is there, else at once. */
   private async stepLayout(to: Studio|undefined){
-    if(this.landing){
+    if(this.landing && (to || !this.far || this.landing.keeps)){
       const said=await this.landing.place(to??studio(),false,undefined,true);
       if(said!==false)return said===undefined||(this.refuse(said,{tool:"history"}),false);
     }

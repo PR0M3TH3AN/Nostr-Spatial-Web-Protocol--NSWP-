@@ -144,9 +144,9 @@ export class Landing<M = unknown> {
   }.bind(this) as Time;
 
   /** Puts a layout in place. Words when it can't be; `false` when it has to go the usual way. `branch`: a new step of Undo. */
-  land(next: Studio, branch: boolean): Promise<string | false | undefined> {
+  land(next: Studio, branch: boolean, removeLayout = false): Promise<string | false | undefined> {
     // It was made from the world as it is at this moment, also when it has to wait.
-    const stops = this.stops, was = this.site.recipe().studio, { firm } = this, one = this.line.then(() => (stops === this.stops || firm ? this.place(next, branch, was, firm) : this.halted ? STOPPED : CHANGED));
+    const stops = this.stops, was = this.site.recipe().studio, { firm } = this, one = this.line.then(() => (stops === this.stops || firm ? this.place(next, branch, was, firm, removeLayout) : this.halted ? STOPPED : CHANGED));
     this.line = one.catch(() => {});
     return one;
   }
@@ -161,7 +161,7 @@ export class Landing<M = unknown> {
     return one;
   }
   /** `firm`: the person's own step. It gives way to nobody, and isn't kept from what they hold or where they stand. */
-  async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false): Promise<string | false | undefined> {
+  async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false, removeLayout = false): Promise<string | false | undefined> {
     const stops = this.stops, site = this.site, patient = { ms: this.rehearsal && !this.keeps ? 1 : LANDING_MS, finish: false, asleep: () => this.resting }, stage = site.stage(patient);
     let made: M | undefined;
     try {
@@ -179,7 +179,9 @@ export class Landing<M = unknown> {
         let no = firm ? undefined : await this.near(a.rows, stage, valid);
         if (no) return no;
         if (!valid()) { if (this.ended || stage.idle >= AWAY_MS) break; continue; }
-        if (a.wet || a.traced || (!a.scene && [...Object.keys(a.change), ...a.gone].some((k) => !lists.has(k)))) {
+        // A missing layout must be hashed and installed as absent. The
+        // incremental installer always constructs a Studio, even when empty.
+        if (removeLayout || a.wet || a.traced || (!a.scene && [...Object.keys(a.change), ...a.gone].some((k) => !lists.has(k)))) {
           no = firm ? undefined : site.held(next);
           return no ?? false;
         }

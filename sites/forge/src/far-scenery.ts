@@ -10,7 +10,7 @@ type Shelf = {
   rows(): Entry[];
   name(row: Entry): string;
   image(row: Entry): HTMLCanvasElement;
-  use(row: Entry): Promise<void>;
+  use(row: Entry, current: () => boolean): Promise<void>;
 };
 const count = 3;
 
@@ -103,7 +103,8 @@ export class FarScenery {
       act:async()=>{
         const row=tile(i);
         if (!row || !this.shelf) return;
-        await this.shelf.use(row);
+        const page = this.page;
+        await this.shelf.use(row, () => this.page === page && tile(i) === row);
       } });
     for (const back of [true,false]) add({id:back?"fg-far-back":"fg-far-more",label:back?"Previous worlds":"More worlds",
       hidden:()=>!this.page || (back?this.start===0:this.start+count>=list().length),

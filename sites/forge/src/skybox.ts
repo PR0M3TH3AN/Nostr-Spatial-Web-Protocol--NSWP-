@@ -1,9 +1,13 @@
+import { countScenery } from "./far-cost.js";
+import { normalize } from "./voxel/recipe.js";
 import { farScenery } from "./far-switch.js";
 import { fitShader } from "./far-render.js";
 import type { Backdrop } from "./voxel/studio.js";
 import * as THREE from "three";
 import type { Recipe } from "./voxel/recipe.js";
 import type { sceneryMesh } from "./scenery.js";
+
+type SceneryMesh = ReturnType<typeof sceneryMesh>;
 
 // One opaque, unpickable mesh. Scene lighting and background belong to the playable world.
 export class Skybox {
@@ -14,6 +18,8 @@ export class Skybox {
   private readonly turn = new THREE.Vector2();
   private key = "";
   private worker?: Worker;
+  private staged?: { key: string; data: SceneryMesh };
+  private cancelStage?: () => void;
   private readonly lift = { value: 0 };
   private readonly sky = { value: new THREE.Color() };
   constructor(
@@ -29,6 +35,8 @@ export class Skybox {
       shader.uniforms.skyOrigin = { value: this.anchor };
       shader.uniforms.originHeight = this.lift;
       shader.uniforms.haze = this.sky;
+      // An unfitted program can leave its uniform map on a fitted cache hit.
+      if (farScenery) shader.uniforms.farTurn = { value: this.turn };
       if (farScenery && this.fitted) return fitShader(shader, this.turn);
       shader.vertexShader =
         "varying vec2 horizon; uniform vec3 skyOrigin; uniform float originHeight;\n" +
@@ -61,16 +69,22 @@ export class Skybox {
   }
   private hiddenForTest = false;
   holdTest() {
-    const geometry = this.mesh.geometry;
+    const geometry = this.mesh.geometry, after = this.mesh.onAfterRender;
+    let drawn = false;
+    this.mesh.onAfterRender = function(renderer, scene, camera, geometry, material, group) {
+      if (renderer.xr.isPresenting ? renderer.xr.enabled : !renderer.getRenderTarget()) drawn = true;
+      after.call(this,renderer,scene,camera,geometry,material,group);
+    };
     return {
       ready: Promise.resolve(),
       same: () => geometry === this.mesh.geometry && this.triangles > 0,
-      show: (on: boolean) => { this.hiddenForTest = !on; },
-      release: () => { this.hiddenForTest = false; },
+      drawn: () => drawn,
+      show: (on: boolean) => { drawn = false; this.hiddenForTest = !on; },
+      release: () => { this.mesh.onAfterRender = after; this.hiddenForTest = false; },
     };
   }
-  show(overview: boolean) {
-    this.mesh.visible = !this.hiddenForTest && (farScenery || !overview) && this.triangles > 0;
+  show(overview: boolean, editing = false) {
+    this.mesh.visible = !this.hiddenForTest && (!overview || farScenery && (this.fitted || editing)) && this.triangles > 0;
   }
   // Dragging never hashes, clones, or meshes the source.
   place(r: Recipe, v: Backdrop) {
@@ -90,6 +104,44 @@ export class Skybox {
     this.mesh.position.set(v.x, v.y, v.z).multiplyScalar(-scale / 1000).applyQuaternion(this.mesh.quaternion);
     this.mesh.position.y += r.terrain.baseMm / 1000;
   }
+  // A candidate never touches the displayed source, including its pending
+  // load. Keep at most one transferred mesh until the verified layout lands.
+  async prepare(source: Recipe): Promise<number> {
+    const checked = normalize(source), key = JSON.stringify(checked);
+    this.cancelStage?.();
+    if (this.key === key && this.triangles) return countScenery(source, this.triangles);
+    if (this.staged?.key === key) return countScenery(source, this.staged.data.indices.length / 3);
+    this.staged = undefined;
+    const job = new Worker(new URL("./sky-worker.js", document.baseURI), { type: "module" });
+    let cancel: (() => void) | undefined;
+    try {
+      const data = await new Promise<SceneryMesh>((resolve, reject) => {
+        this.cancelStage = cancel = () => reject(Error("Scenery changed. Choose it again."));
+        job.onerror = job.onmessageerror = () => reject(Error("Could not prepare far scenery."));
+        job.onmessage = ({data}: MessageEvent<SceneryMesh | {error:string}>) => {
+          if ("error" in data) reject(Error(data.error));
+          else if (!data.indices.length) reject(Error("This world has no scenery to show."));
+          else resolve(data);
+        };
+        job.postMessage(checked);
+      });
+      this.staged = { key, data };
+      return countScenery(source, data.indices.length / 3);
+    } finally {
+      job.terminate();
+      if (this.cancelStage === cancel) this.cancelStage = undefined;
+    }
+  }
+  private install(source: Recipe, m: SceneryMesh) {
+    const g = this.mesh.geometry;
+    g.setAttribute("position", new THREE.BufferAttribute(m.positions, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(m.normals, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(m.colors, 3));
+    g.setIndex(new THREE.BufferAttribute(m.indices, 1));
+    g.computeBoundingSphere();
+    countScenery(source, this.triangles);
+    this.report();
+  }
   apply(r: Recipe, horizon?:THREE.Color) {
     const v = r.studio?.backdrop;
     if (v) {
@@ -97,7 +149,13 @@ export class Skybox {
       this.place(r,v);
     }
     const key = v ? JSON.stringify(v.source) : "";
-    if (this.key === key) return;
+    if (this.key === key) {
+      if (v && this.triangles) countScenery(v.source, this.triangles);
+      return;
+    }
+    this.cancelStage?.();
+    const staged = this.staged;
+    this.staged = undefined;
     this.key = key;
     this.worker?.terminate();
     this.worker = undefined;
@@ -105,6 +163,7 @@ export class Skybox {
     this.mesh.geometry = new THREE.BufferGeometry();
     this.mesh.visible = false;
     if (!v) return;
+    if (staged?.key === key) return this.install(v.source, staged.data);
     const fail = (why: string) => {
       this.key = "";
       this.worker?.terminate();
@@ -121,13 +180,7 @@ export class Skybox {
         if ("error" in m) return fail(m.error);
         job.terminate();
         this.worker = undefined;
-        const g = this.mesh.geometry;
-        g.setAttribute("position", new THREE.BufferAttribute(m.positions, 3));
-        g.setAttribute("normal", new THREE.BufferAttribute(m.normals, 3));
-        g.setAttribute("color", new THREE.BufferAttribute(m.colors, 3));
-        g.setIndex(new THREE.BufferAttribute(m.indices, 1));
-        g.computeBoundingSphere();
-        this.report();
+        this.install(v.source, m);
       };
       job.postMessage(v.source);
     } catch {

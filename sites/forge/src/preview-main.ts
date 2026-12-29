@@ -98,7 +98,7 @@ void startWorld({
         if(!f)return;
         f.testClock.frameStart(kit.frameAt||performance.now());
         f.bench?.frame();
-        f.skybox.show(f.view.active);
+        f.skybox.show(f.view.active,f.far?.moving);
         f.headsetFrame(dt);
         f.buttonNames(dt);
         f.follow(kit.head,dt);

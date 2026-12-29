@@ -110,7 +110,7 @@ it("never rewrites a source or opts into fit from the slider or the shelf",async
   await rows.get("fg-far-use")!.act();
   await rows.get("fg-far-more")!.act();
   await rows.get("fg-far-tile-0")!.act();
-  expect(use).toHaveBeenCalledWith(entries[3]);
+  expect(use).toHaveBeenCalledWith(entries[3],expect.any(Function));
   for(const t of ["-1","23","abc","3","4"])await rows.get("fg-far-size")!.act(t);
   expect(change).toHaveBeenCalledTimes(1);
   expect(change.mock.calls[0][0].backdrop).toEqual({...old,scale:8});
@@ -124,7 +124,7 @@ it("never rewrites a source or opts into fit from the slider or the shelf",async
 it("checks the shader after a fitted/old swap, square cuts, per-eye depth and overview",()=>{
   const {skybox:sky,r,old}=table();
   sky.mesh.geometry.setIndex([0,1,2]);
-  sky.show(true);
+  sky.show(true,true);
   expect(sky.mesh.visible).toBe(true);
   const compile=()=>{
     const s={...THREE.ShaderLib.lambert,uniforms:{}} as THREE.WebGLProgramParametersWithUniforms;
@@ -181,21 +181,23 @@ it("Workshop can place a snapshot of the open 64 m scene, adjust it, undo, and r
 
 it("measures only the ring, including in a world without atmosphere, then restores it",async()=>{
   vi.stubGlobal("document",Object.assign(new EventTarget(),{hidden:false}));
+  vi.stubGlobal("location",new URL("http://localhost/?speed=1"));
   const {f,skybox,old}=table();
   skybox.mesh.geometry.setIndex([0,1,2]);
   const release=vi.fn();
   Object.assign(f,{frameBudget:{hold:()=>0,release},testClock:new TestClock(),previewMode:{mode:"game",lighting:"off"}});
   Object.assign(f.blockout,{water:{},planting:{},atmosphere:{}});
   const kit={controls:{add:vi.fn(),say:vi.fn()}} as unknown as WorldKit;
-  const speed=skySpeed(kit,f,true), rows=speed.rows("test","test",()=>false);
-  expect(rows[0].id).toBe("test-scenery");
+  const speed=skySpeed(kit,f,true), rows=speed.rows("forge-speed","fg-speed-here",()=>false);
+  expect(rows[0].id).toBe("fg-speed-here-scenery");
   expect(rows[0].hidden!()).toBe(false);
   await rows[0].act();
   await new Promise(resolve=>setTimeout(resolve));
   let now=0;
   for(const on of [false,true,true,false]){
-    skybox.show(true);
+    skybox.show(true,true);
     expect(skybox.mesh.visible).toBe(on);
+    if(on)skybox.mesh.onAfterRender({xr:{isPresenting:false},getRenderTarget:()=>null} as never);
     for(let i=0;i<=750;i++) {
       f.sceneFrame!(now,20+Number(on),600,on?4:2);
       now+=10;
@@ -203,13 +205,13 @@ it("measures only the ring, including in a world without atmosphere, then restor
   }
   expect(f.sceneFrame).toBeUndefined();
   expect(release).toHaveBeenCalledOnce();
-  skybox.show(true);
+  skybox.show(true,true);
   expect(skybox.mesh.visible).toBe(true);
   expect(f.blockout.state.backdrop).toBe(old);
   expect((rows[2].label as ()=>string)()).toContain("21 draws");
   await rows[0].act();
   await rows[0].act();
-  skybox.show(true);
+  skybox.show(true,true);
   expect(skybox.mesh.visible).toBe(true);
   vi.unstubAllGlobals();
 });

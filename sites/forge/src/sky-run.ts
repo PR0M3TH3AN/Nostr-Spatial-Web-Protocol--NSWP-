@@ -41,9 +41,14 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
     c.say("Choose cloud cover, mist or a storm first.");
     return;
   }
+  if(scenery && !play && mode!=="game"){
+    c.say("Choose Game lighting to test far scenery.");
+    return;
+  }
   const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail());
   const effects=scenery ? undefined : a.holdSkyTest();
-  const sky=effects ?? f.skybox.holdTest(), gpu=f.testClock.gpu;
+  const ring=scenery ? f.skybox.holdTest() : undefined;
+  const sky=effects ?? ring!, gpu=f.testClock.gpu;
   const name=scenery?"Far scenery":"Sky";
   const label=effects ? [effects.weather && "One air",effects.shade && "Cloud shadows",effects.banks && "Banks",effects.towers && "Towers",
     effects.mist && "Mist",effects.storm && "Storm overhead"].filter(Boolean).join(" + ") : name;
@@ -93,6 +98,7 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
       first??=now;
       if(start===undefined){
         if(now-first<warmup)return;
+        if(ring && ring.drawn()!==order[phase])return finish("Scenery test interrupted. Face the scenery in Game lighting.");
         hz=rate();
         start=prev=now;
         gpu.stop();

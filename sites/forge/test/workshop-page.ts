@@ -1,3 +1,4 @@
+import { sceneryMesh } from "../src/scenery.js";
 // The page as the workshop sees it, without a browser: the editor's own checks, a history like the Forge's, and Adam's hands.
 import { checked } from "../src/library.js";
 import { AgentWorkshop, type Answer, type Page } from "../src/workshop.js";
@@ -14,11 +15,12 @@ export function made(recipe: Recipe = newRecipe(7)) {
     recipe: () => r,
     ground: (x, z) => fieldReader(r).top(Math.round(x * 1000), Math.round(z * 1000)) / 1000,
     busy: () => page.stop,
-    async take(s) {
+    async prepareScenery(source) { return sceneryMesh(source).indices.length / 3; },
+    async take(s, _by, _beforeSwap, removeLayout) {
       if (page.why) return page.why;
       validateClearance(s, r.studio ?? studio());
       await slow;
-      show(s);
+      show(removeLayout ? undefined : s);
       history.splice(++at, Infinity, r.studio);
     },
     kept: () => true,

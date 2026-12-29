@@ -1,3 +1,35 @@
+# Far scenery · review round 1 · December 28
+
+All eight findings reproduced at `9c383bb9b25906ef18c9b30c6fcc0bdc314a8b18`. [MENDS-FAR-1.md](MENDS-FAR-1.md) has the failing cases, mends and checks. No commits. The first twelve review tests had ten failures before edits. All twenty expanded tests now pass.
+
+A replacement is checked before it can take the place of a working miniature. Old scenery stays hidden in overview until Move on the table. The comparison requires the dedicated Speed tests screen, Game lighting while editing and actual warmup draws. Workshop keeps the exact absence of a layout after Take back and charges the ring to both eyes. No new saved fields. Fit remains read only behind `--far-scenery`.
+
+## Wiring
+
+Paths below are relative to `sites/forge/src`.
+
+- `worlds.ts` 3083–3104 validates account, row, selection and destination around retrieval, mesh preparation and the final swap. `far-scenery.ts` supplies the live tile check.
+- `forge.ts` 486 allows Redo to restore absence. Lines 2513, 2524, 2714 and 2736 pass an optional validity check to the final layout swap. Lines 2979–2980, 2985 and 2990–2999 connect preparation and absent-layout rehearsal history. Line 3042 preserves absent layouts during rehearsal Undo and Redo.
+- `main.ts` 603 and `preview-main.ts` 101 pass the active move tool to `skybox.ts`. That mesh owns the candidate worker and the temporary draw observation.
+- `sky-speed.ts` and `sky-run.ts` guard the comparison. The joined screen already passes the required section and prefix at 42f4e8d83. No second screen here.
+- `workshop.ts`, `landing.ts` and new `far-history.ts` stage snapshots, restore absent layouts and bound rehearsal history. New `far-cost.ts`, `scenery.ts` and `agent-budget.ts` share the mesh count. `drafts.ts` uses the reader's supported levels.
+
+## Cost and handoff
+
+One candidate worker and at most one staged mesh in addition to the displayed mesh. A turn keeps a pose and an id for each end instead of two complete source recipes. Rehearsal history caps serialized steps plus distinct sources at 4 MiB and 16,384 steps, keeping at least the newest record. Rendering is still one draw per eye and at most 32,000 triangles per eye. No extra pass or sampler. No change to the authored source or old recipe format.
+
+On joining the close-camera work, keep heightDot priority and its screen-facing height drag. Exclude it from the camera's frame-selection checks so F cannot frame its zero extent. The camera branch is outside this checkout. On joining sun-on-land, keep both sets of Workshop changes, including the compact version lookup for scenery and chronological guest history for shade.
+
+## Checks
+
+New `sites/forge/test/far-review.test.ts` covers all eight findings. New `far-landing.test.ts` checks actual Forge and Builder with simulated workers, one preparation for the selected snapshot, exact roots through Take back, Undo and Redo, and unchanged saved device entry. The fixture in `workshop-page.ts` runs the real scenery mesher and can remove a layout. Updated `far-scenery.test.ts` uses the dedicated route and simulates a main-view draw.
+
+The updated `trials/forge-far-scenery.mjs` checks the ordinary editor for leakage and visits `/?speed=1`. Standalone builds lack the dedicated screen and record that fact. For joined builds append `--speed-tests` after `desk` or `headset` to require the screen and verify `fg-speed-here-scenery` on a loaded copy. Run the full comparison on Quest to measure its cost. Browser, build, headset and joined-camera checks remain with the Orchestrator.
+
+All 138 tests passed in ten files, counting each file once. The counts were far-review 20, far-landing 1, far-scenery 15, far-scenery-off 1, sky-speed 2, drafts 12, landing 20, workshop-forge 26, workshop-scene 14 and workshop 27. The sites type check (`npx tsc -p sites --noEmit`) passed. Tests and types ran offline through the designated lock, at nice 19, one file and one worker at a time. The build script and browser trial passed `node --check`. `git diff --check` passed.
+
+STATUS: ready for the browser
+
 # Far scenery · Step A
 
 Started on codex/far-scenery-1 at 6c4613d3e after checking the clean handoff at a6cebe97a. No changes to that cloud branch.
