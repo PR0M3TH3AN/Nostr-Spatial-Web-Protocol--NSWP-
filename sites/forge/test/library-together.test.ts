@@ -123,6 +123,34 @@ it("says who has to reload where a page doesn't know such a model yet, and place
   expect(b.kinds()).toEqual(a.kinds());
 });
 
+it.each(["they reload", "co-op ends"])("puts in all three copies of a new model that waited, each with its paint and its physics, once %s", async (how) => {
+  let reads: number[] | undefined = [47, 48, 49];
+  const { a, b, beat } = await together(() => reads), loose = blank(), painted = blank();
+  loose.parts[0]!.name = "Loose block";
+  loose.parts[0]!.stamp = painted.parts[0]!.stamp = [bursts[0], 0, 500, 0, -1];
+  // The table is new to them; so is the painted one, which brings its paint along, and the block one can push.
+  const table = await pieces().find((p) => p.id === "table")!.load(), press = (m: Model, x: number) => { a.f.placeModel(m, 0, 100, m === loose); a.f.begin(new T.Vector3(x, 4, 0), "mouse"); a.f.placing = undefined; };
+  for (const [i, m] of [table, painted, loose].entries()) for (const x of [0, 2, 4]) { press(m, x + 10 * (i - 1)); await beat(1); }
+  expect([a.kinds(), a.f.team!.waits]).toEqual([[], true]);
+  if (how === "they reload") reads = SAYS; else a.act("team-leave");
+  await beat(24);
+  const s = a.f.blockout.state;
+  expect(s.models!.map((m) => [m.hash, m.poses.map((p) => p.x)])).toEqual([[assetId(table), [-10000, -8000, -6000]], [assetId(painted), [0, 2000, 4000]], [assetId(loose), [10000, 12000, 14000]]]);
+  const on = (m: Model, what: "studioFace" | "studioBody") => s.effects!.flatMap((e) => (e[what]?.hash === assetId(m) ? [e[what]!.copy] : []));
+  expect([on(painted, "studioFace"), on(loose, "studioFace"), on(loose, "studioBody"), s.effects!.length]).toEqual([[0, 1, 2], [0, 1, 2], [0, 1, 2], 9]);
+  expect(a.f.team!.waits).toBe(false);
+  if (how === "they reload") expect(b.f.root).toBe(a.f.root);
+});
+
+it("says that there are too many copies, not that the model is too large, once they no longer fit in one change", async () => {
+  const { a, beat } = await together(), seat = await pieces()[0]!.load(), hash = assetId(seat);
+  const row = (n: number) => ({ ...a.f.blockout.state, models: [{ hash, model: seat, poses: Array.from({ length: n }, (_, i) => ({ x: -31000 + 900 * i, y: 4000, z: -20111, yaw: 100, scale: 100 })) }] });
+  await a.f.change(row(1)); await beat(5);
+  await a.f.change(row(64)); await beat(2);
+  expect(a.said.at(-1)).toBe("There are too many of this model to change while you build together. End co-op first.");
+  expect(a.f.blockout.state.models![0]!.poses).toHaveLength(1);
+});
+
 it("names the host where the older page is theirs", async () => {
   const { b, beat } = await together(() => undefined, true);
   b.put(await pieces()[0]!.load(), 230); await beat();

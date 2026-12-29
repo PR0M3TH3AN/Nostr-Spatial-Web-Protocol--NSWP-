@@ -66,6 +66,13 @@ const validBoard = (b: Board) =>
 const reading = (x: unknown) => Array.isArray(x) && x.length <= 64 ? x.filter(count) : [];
 /** All this page says that it reads: world formats, and words of co-op itself. */
 export const SAYS = [...READS, COATED];
+/** Why an edit doesn't fit. A model everybody has is sent as its copies alone, so there it is their number. */
+const tooLong = (edit: Edit) => {
+  const models = "patch" in edit ? edit.patch.find((q) => q[0] === "models" && q.length === 4) : undefined;
+  return !models ? "Try a shorter edit in co-op." : (models[3] as { parts?: unknown }[]).some((m) => m.parts) ?
+    "This model is too large to place while you build together. End co-op to place it." :
+    "There are too many of this model to change while you build together. End co-op first.";
+};
 const needReload = (who: string[]) => (who.length ? who.join(" and ") : "Everyone here") + (who.length === 1 ? " needs" : who.length ? " need" : " needs") + " to reload first.";
 /** What an edit puts something else in place of, or undefined where it only adds. */
 const touches = (e: Edit) => {
@@ -590,7 +597,7 @@ export class Coop {
     if (!s || this.blocked) return this.show("Wait for the host to confirm the current edit.");
     if (current(s) >= 128) return this.show("Save and start another session after 128 edits.");
     const fits = (e: Edit) => new TextEncoder().encode(JSON.stringify(e)).length <= editBytes, words = this.said(edit);
-    if (!fits(edit)) return this.show("patch" in edit && edit.patch.some((q) => q[0] === "models") ? "This model is too large to place while you build together. End co-op to place it." : "Try a shorter edit in co-op.");
+    if (!fits(edit)) return this.show(tooLong(edit));
     const late = this.tooNew(words);
     if (late) return this.keep(edit, late);
     if (!fits(words)) return this.show(soloEffect);

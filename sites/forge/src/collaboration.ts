@@ -226,7 +226,7 @@ const ownOf = (s: Studio) => s.paint?.effects?.own ?? [];
 /** An edit that waited while others went on: the same change in the lists as they are now. Undefined where what it changed has gone. */
 export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio()): Edit | undefined {
   if (!("patch" in edit)) return edit;
-  const patch: Patch[] = [], numbers = new Map<number, number>();
+  const patch: Patch[] = [], numbers = new Map<number, number>(), copies = new Map<string, number>();
   for (const p of edit.patch) {
     if (p.length === 3) {
       if (p[1] === "recipe") { patch.push(p); continue; }
@@ -255,11 +255,25 @@ export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio(
       continue;
     }
     const [field, at, gone, added] = p, a = (was[field] ?? []) as unknown[], b = (now[field] ?? []) as unknown[];
+    // The same new model came in meanwhile, or one of it waited before this: this one stands there as one more copy.
+    if (field === "models" && !gone && added.length === 1) {
+      const mine = added[0] as Asset, i = (now.models ?? []).findIndex((m) => m.hash === mine.hash), there = now.models?.[i];
+      if (there) {
+        copies.set(mine.hash, there.poses.length);
+        patch.push([field, i, 1, [{ hash: mine.hash, poses: [...there.poses, ...mine.poses] }]]);
+        continue;
+      }
+    }
     const old = a.slice(at, at + gone);
     const to = equal(a, b) ? at : gone ? b.findIndex((_, i) => equal(b.slice(i, i + gone), old)) : b.length;
     if (to < 0) return;
     patch.push([field, to, gone, added]);
   }
+  // The paint on it and its physics go to the copy it has become.
+  const shifted = <R extends { hash: string; copy: number }>(ref: R): R => ({ ...ref, copy: ref.copy + (copies.get(ref.hash) ?? 0) });
+  if (copies.size) for (const [i, p] of patch.entries()) if (p.length === 4 && p[0] === "effects")
+    patch[i] = ["effects", p[1], p[2], (p[3] as Site[]).map((e) => ({ ...e, ...(e.studioFace ? { studioFace: shifted(e.studioFace) } : {}),
+      ...(e.studioBody ? { studioBody: shifted(e.studioBody) } : {}) }))];
   // What it places plays the effect under its new number.
   if (numbers.size) for (const [i, p] of patch.entries()) if (p.length === 4 && p[0] === "effects")
     patch[i] = ["effects", p[1], p[2], (p[3] as Site[]).map((e) => (e.own && numbers.has(e.own) ? { ...e, own: numbers.get(e.own)! } : e))];
