@@ -308,7 +308,10 @@ export class Forge {
     return this.inXR && this.displays.inputs.vr === "A" &&
       !!this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
   }
+  /** Set while Studio is open for somebody who came on foot (studio-return.ts). */
+  afterStudio?:()=>void;
   updateEffects(dt:number){
+    this.afterStudio?.();
     this.builder?.update(dt);
     this.guest?.update();
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
@@ -586,7 +589,7 @@ export class Forge {
     if (this.switching) return;
     if(!on && this.stream && !this.stream.editing)return this.editStream?.();
     const returning=this.exploring&&!on;
-    if(on&&!this.exploring)this.returnAbove=this.view.active;
+    if(on&&!this.exploring)this.returnAbove=this.view.active&&!this.afterStudio;
     if(on&&!this.ready)return this.refuse("Finish editing before exploring.");
     this.resetMotion();
     this.exploring = on;
@@ -4033,7 +4036,7 @@ export class Forge {
   /** Whether anything was built in this visit. */
   get worked() { return this.changes.length > 0 || this.strokes > this.openedWith; }
   /** Where Explore puts them down (arriving.ts), or nothing where there is no ground at all. */
-  private arriveBy(h: THREE.Vector3, explore: boolean) {
+  private arriveBy(h: THREE.Vector3, explore: boolean, floor = false) {
     const r = this.recipe(), high = r.boundsMm[4] / 1000, head = this.lastHead?.y ?? 1.6;
     const last = explore ? lastBuilt(r, this.changes.slice(0, this.cursor), this.openedWith) : undefined;
     const built = last && last.mark !== this.lookedAt ? last : undefined;
@@ -4044,6 +4047,10 @@ export class Forge {
       const clear = (y: number) => y > r.boundsMm[1] / 1000 && this.clearOfTrees(x, y, z, head) && this.fx.clear(x, y, z, head) && this.volumes.clear(x, y, z, head) &&
         this.displays.clear(x, y, z, head) && this.blockout.bodyClear(x, y, z, head) && this.eyeClear(r, x, y + head, z);
       if (same !== null && Math.abs(same - this.groundOffset) < 0.05 && clear(same)) return { y: same, good: 2 as const };
+      if (floor) {
+        const y = this.footing(r, x, z, this.groundOffset + 0.4);
+        if (y !== null && Math.abs(y - this.groundOffset) < 0.25 && clear(y) && withinWalkArea(x * 1000, z * 1000, r.boundsMm[3])) return { y, good: 2 as const };
+      }
       const y = this.footing(r, x, z, high);
       if (y === null || !clear(y)) return { y: 0, good: 0 as const };
       const level = ([[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]] as const).every(([dx, dz]) => {
@@ -4058,23 +4065,25 @@ export class Forge {
         const u = x + (built.x - x) * way, v = z + (built.z - z) * way;
         return this.sample(r, Math.round(u * 1000), Math.round((y + head) * 1000), Math.round(v * 1000)) >= 0 && this.blockout.clear(u, y + head - 0.1, v, 0);
       });
-      return { y, good: level && open && sees && withinWalkArea(x * 1000, z * 1000, r.boundsMm[3]) ? 2 as const : 1 as const };
+      return { y, good: !floor && level && open && sees && withinWalkArea(x * 1000, z * 1000, r.boundsMm[3]) ? 2 as const : 1 as const };
     };
-    const at = standAt(h, built, r.boundsMm[3] / 1000 - 0.6, look, this.inXR ? LOOK_MS.headset : LOOK_MS.page);
+    const at = standAt(h, built, r.boundsMm[3] / 1000 - 0.6, look, this.inXR && !floor ? LOOK_MS.headset : LOOK_MS.page);
     if (at && last) this.lookedAt = last.mark;
     return at && { ...at, moved: at.x !== h.x || at.z !== h.z, yaw: built && facing(at, built) };
   }
 
   toggleView(fit = false, point?: THREE.Vector3, explore = false, afterChange?: () => void,
-    building?:{table?:import("./overview.js").TableBounds;yaw?:number}) {
+    building?:{table?:import("./overview.js").TableBounds;yaw?:number;back?:"same"|"near"}) {
     if(this.stream&&!this.stream.editing)return this.editStream?.();
+    this.afterStudio=undefined;
     this.closeStudio();
     if (!this.camera || !this.ready) return this.refuse("Wait for the ground to finish.");
     const enter = fit || (!this.view.active && building?.yaw===undefined);
     if (!enter && this.team?.active) return this.refuse("End co-op to walk the landscape.");
     const h = point ?? this.lastHead;
     let level = this.groundOffset;
-    const by = !enter && h && !point ? this.arriveBy(h, explore) : undefined;
+    const by = enter || !h || point ? undefined : building?.back==="same" ? { x: h.x, y: this.groundOffset, z: h.z, moved: false, yaw: undefined }
+      : this.arriveBy(h, explore, !!building?.back);
     if (by) level = by.y;
     else if (!enter && h) {
       const r = this.recipe(),
@@ -4135,7 +4144,7 @@ export class Forge {
       this.kit.controls.add();
       afterChange?.();
     };
-    if (this.kit.editView) this.kit.editView(change, point ? [point.x, point.z] : by?.moved || by?.yaw !== undefined ? [by.x, by.z] : undefined, building?.yaw??by?.yaw);
+    if (this.kit.editView) this.kit.editView(change, point ? [point.x, point.z] : by && (by.moved || by.yaw !== undefined || building?.back) ? [by.x, by.z] : undefined, building?.yaw??by?.yaw);
     else change();
   }
   private markers?: ArrivalMarkers;
@@ -4290,6 +4299,7 @@ export class Forge {
     this.note();
   }
   walkHere() {
+    this.afterStudio=undefined;
     this.closeStudio();
     if (this.team?.active) return this.refuse("End co-op to walk the landscape.");
     if (!this.view.active || !this.ready) return;

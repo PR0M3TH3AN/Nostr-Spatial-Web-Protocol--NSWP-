@@ -463,6 +463,59 @@ it("opens Studio from Build on foot, once the view has faded over to the map",()
   await vi.waitFor(()=>expect(s.name).toBe("Studio"));
 }));
 
+it("puts people back where they stood after Studio, looking the same way, whichever way they leave",()=>liveCabin(async(f,scene,camera)=>{
+  const kit=(f as unknown as {kit:Kit}).kit,controls=createControls({title:"Forge"});
+  vi.stubGlobal("window",new EventTarget());
+  Object.assign(document,{addEventListener(){}});
+  const moved=vi.fn();
+  // As in the kit: the head goes to the place, turned that way.
+  Object.assign(kit,{controls,editView:(change:()=>void,at?:[number,number],yaw?:number)=>{
+    change();moved(at,yaw);
+    if(at){camera.position.x=at[0];camera.position.z=at[1];}
+    if(yaw!==undefined)camera.rotation.y=yaw*Math.PI/180;
+  }});
+  // The wrist presses the row itself, whichever page is open.
+  const add=vi.spyOn(controls,"add");
+  authoring(kit,f,[]);
+  const row=add.mock.calls.flat().find(r=>r.id==="fg-tab-studio")!;
+  const b=f.blockout,s=buildMode(f),studio=()=>{void row.act();};
+  const frame=()=>{camera.updateMatrixWorld(true);if(!f.view.active)f.follow(camera.position,.016);f.afterStudio?.();};
+  const enter=async()=>{chooseMode(f,"Studio",studio);await vi.waitFor(()=>expect(s.name).toBe("Studio"));expect(f.view.active).toBe(true);frame();expect(f.view.active).toBe(true);};
+  f.groundOffset=.1;
+  const ways:[string,()=>void][]=[["the menu",()=>chooseMode(f,"Build")],["its own way back",()=>f.closeStudio()],["World",()=>chooseMode(f,"World")]];
+  for(const xr of [false,true]){
+    Object.defineProperty(f,"inXR",{configurable:true,get:()=>xr});
+    for(const [name,leave] of ways){
+      chooseMode(f,"Build");f.setMode("off","select");b.pick={light:false,index:0};frame();
+      const pose=camera.position.clone(),turn=camera.rotation.y,offset=f.groundOffset;
+      await enter();
+      // In a headset people walk round the table.
+      camera.position.x+=.4;camera.rotation.y+=.7;
+      leave();frame();
+      expect(f.view.active,name).toBe(false);expect(f.group.scale.x).toBe(1);
+      expect(camera.position.distanceTo(pose)).toBeLessThan(1e-6);expect(camera.rotation.y).toBeCloseTo(turn);
+      expect(f.groundOffset).toBe(offset);
+      if(name==="the menu"){expect(b.pick?.index).toBe(0);expect(b.tool).toBe("select");}
+    }
+  }
+  // From the table one comes back to the table.
+  chooseMode(f,"Build");f.toggleView(true);
+  await enter();chooseMode(f,"Build");frame();
+  expect(f.view.active).toBe(true);
+  f.toggleView();expect(f.view.active).toBe(false);frame();
+  // A wall stands there now: the nearest free place on the same floor.
+  const from=camera.position.clone(),floor=f.groundOffset;
+  await enter();
+  const clear=b.bodyClear.bind(b);
+  vi.spyOn(b,"bodyClear").mockImplementation((x,y,z,...more)=>Math.hypot(x-from.x,z-from.z)>.3&&clear(x,y,z,...more));
+  const now=f.recipe();vi.spyOn(f,"recipe").mockReturnValue({...now});
+  chooseMode(f,"Build");frame();
+  expect(f.view.active).toBe(false);
+  const away=Math.hypot(camera.position.x-from.x,camera.position.z-from.z);
+  expect(away).toBeGreaterThan(.3);expect(away).toBeLessThan(1.6);
+  expect(Math.abs(f.groundOffset-floor)).toBeLessThan(.25);
+}));
+
 import {buildView} from "../src/build-view.js";
 it("puts the live world on the table, carries it and lands inside facing the selected wall",()=>liveCabin((f,scene,camera,jobs)=>{
   const b=f.blockout,world=f.group,pond=world.getObjectByName("forge-water"),drawing=f.recipe();

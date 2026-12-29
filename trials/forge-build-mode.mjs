@@ -186,11 +186,28 @@ try{
   await switchMode("World","Build");
   assert.equal((await data()).selected,0);
   await shot("05-return");
-  await switchMode("Build","Studio");
-  await page.waitForFunction(()=>window.__forge.theForge().bench?.active);
-  await shot("06-studio");
-  if(xr)await switchMode("Studio","Build");
-  else{await page.keyboard.press("Shift+2");await settle();}
+  // Studio works over the map. Nobody is moved by it.
+  const here=()=>page.evaluate(()=>{
+    const f=window.__forge.theForge(),d=f.editorCamera.getWorldDirection(f.localEye.clone());
+    const {x,y,z}=f.standing??{};
+    return {table:f.view.active,at:[x,y,z],look:[d.x,d.y,d.z]};
+  });
+  const studioAndBack=async()=>{
+    await switchMode("Build","Studio");
+    await page.waitForFunction(()=>window.__forge.theForge().bench?.active);
+    await shot("06-studio");
+    assert.equal((await here()).table,true);
+    if(xr)await switchMode("Studio","Build");
+    else{await page.keyboard.press("Shift+2");await settle();}
+    await wait(600);await settle();
+  };
+  const stood=await here();
+  assert.equal(stood.table,false);
+  await studioAndBack();
+  const back=await here();
+  assert.equal(back.table,false,"Studio left them at the table");
+  for(const key of ["at","look"])back[key].forEach((v,i)=>assert.ok(Math.abs(v-stood[key][i])<.02,key+" "+JSON.stringify([stood,back])));
+  result.stood=[stood,back];
   const after=await data();
   assert.equal(after.mode,"Build");assert.equal(after.style,"tower");
   if(xr)assert.equal(await page.evaluate(()=>window.__nswpTest.state.xr),"presenting");
@@ -203,11 +220,6 @@ try{
       finish:"gray",roof:true,windows:true});
     await f.change(s);
   });
-  await settle();
-  // Studio leaves one at the table, where the roof covers the walls.
-  await press("Stand inside");
-  assert.equal(await page.evaluate(()=>window.__forge.theForge().view.active),false);
-  await page.evaluate(()=>window.__nswpTest.face(90,0));
   await settle();
   const plain=await data();
   assert.equal(plain.selected,0);
@@ -271,6 +283,14 @@ try{
   result.scale=await table.evaluate(check=>check(true));
   await switchMode("World","Build");
   await table.evaluate(check=>check(true));
+  // Whoever came from the table comes back to it, and a tool in hand says how to reach a wall.
+  await studioAndBack();
+  assert.equal((await here()).table,true);
+  await press("Doors & windows");
+  await press("Doorway",()=>panel.locator('[data-id="fg-room-wall-passage"]').click());
+  assert.match(await page.evaluate(()=>window.__forge.theForge().blockout.fitOpening?.hint),/press Stand inside$/);
+  await press("Doorway",()=>panel.locator('[data-id="fg-room-wall-passage"]').click());
+  await press("Object");
   await press("Stand inside");
   assert.equal(await table.evaluate(check=>check(false)),1);
   await table.dispose();

@@ -11,6 +11,7 @@ import {floorTools} from "./floor-tools.js";
 import {names as placedNames} from "./voxel/placed.js";
 import {labels as fittingNames} from "./room-pieces.js";
 import { wallName, openingPicture, pointedOpening } from "./room-plan.js";
+import { fromFoot } from "./studio-return.js";
 import { MAX_KNOTS } from "./voxel/sketch.js";
 import {treeTools} from "./tree-tools.js";
 import {isSlot} from "./tree-slots.js";
@@ -170,7 +171,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       act() {
         if (panel === "studio") {
           if (!f.ready) return f.refuse("Finish editing the ground first.");
+          const back = fromFoot(f);
           const enter = () => {
+            if (back) f.afterStudio = back;
             f.setMode("off");
             f.panel = panel;
             if (!f.bench) void openStudio();

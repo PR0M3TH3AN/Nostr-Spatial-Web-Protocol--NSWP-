@@ -3,6 +3,7 @@ import { buildMode } from "./build-mode.js";
 import { neighbors } from "./build-openings.js";
 import { defaultEntrance } from "./entities.js";
 import type { Forge } from "./forge.js";
+import { inHand } from "./studio-return.js";
 import { corners } from "./voxel/face-edit.js";
 import { connected, toPlan } from "./voxel/frame.js";
 import { front } from "./voxel/openings.js";
@@ -60,12 +61,6 @@ export function buildView(f:Forge,inside:boolean,index=f.blockout.pick?.light?un
     const [x,z]=worldBasis(room,wall,"out").out;
     yaw=Math.atan2(-x,-z)*180/Math.PI;
   }
-  const {pick,wallTarget,materialTarget,chosenFace,fitOpening}=b,pen=b.penFace.bookmark(),state=b.state;
-  f.toggleView(!inside,point,false,()=>{
-    if(state!==b.state||!b.building)return;
-    b.pick=pick;b.wallTarget=wallTarget;b.restoreFace(materialTarget,chosenFace);
-    if(pick&&b.selectedBlock)pen?.(b.selectedBlock,pick.index);
-    b.fitOpening=fitOpening;
-    b.highlight();s.update();
-  },{table:!inside&&room?framing(state,index!):undefined,yaw});
+  const again=inHand(f);
+  f.toggleView(!inside,point,false,()=>{if(b.building)again();},{table:!inside&&room?framing(b.state,index!):undefined,yaw});
 }
