@@ -3171,3 +3171,16 @@ The wall depth stays on the whole time. The line **All, with dust** is everythin
 A new run replaces the lines of the last one, so take the picture first.
 
 **Say:** whether the broken wall has real depth when you move your head, and whether anything stuttered or flickered.
+
+## 175. The menu stays on your arm (three minutes; once a kit release has it)
+
+You said on 2026-12-28 that you like the large panel on your arm, "and not floating in space". This is the kit's own menu; the BitAgents window
+that BitBrowser opens over a world comes later and still stands in the air.
+
+1. In the Forge, hold both arms down and press something in the world that opens the menu. Nothing opens in the air. A line says "It's on your wrist."
+2. Look at your wrist. The menu is there, already open on the right tab.
+3. Open the menu, press a few rows and tabs, and move the arm with the menu a little while you press. The button should stay under your pointer until you
+   let go.
+4. Go to the Grove and to Cyberspace and open the menu there too.
+
+**Say:** whether it was on your arm in all three, whether the line came when you didn't need it, and whether the menu jumped as you let go.

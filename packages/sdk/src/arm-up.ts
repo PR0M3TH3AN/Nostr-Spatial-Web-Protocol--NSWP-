@@ -74,6 +74,14 @@ export const ARM_TILE = { width: 0.031, gap: 0.01, press: 0.045 } as const;
 export const ARM_MENU = { scale: 0.26, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 } as const;
 
 /**
+ * The menu stays with the arm (the owner, 2026-12-28: "i like when the large panel is open connected to the arm and not
+ * floating in space"). Something that opens it while no wrist is up waits there for one: `line` says so once it has waited
+ * `sayAfterS`, so never to somebody whose arm is just coming up, and after `forS` seconds nothing waits any more. On the
+ * arm, the menu stands still from the pull of the other hand's trigger to its release, `stillS` at the most.
+ */
+export const ON_THE_WRIST = { line: "It's on your wrist.", sayAfterS: 0.6, forS: 20, stillS: 1 } as const;
+
+/**
  * The forearm, from a hand's grip (docs/backlog/headset-menu-on-the-arm.md, "Where it sits, from the owner's Quest").
  * In WebXR's grip space, which the artist's hands are authored in (packages/sdk/assets/hands): x runs across the palm,
  * out of the left palm and into the right; the fingers close round z, and -z is the way the thumb points, as a sword
@@ -313,7 +321,7 @@ export function rayHand(from: Vec3, hands: readonly { side: "left" | "right"; at
  * The arch's arm from frame to frame: up a moment and it comes, to the other hand if that one is turned up a moment,
  * down a moment and it goes. `dropped` is true the frame it went: a menu opened on that arm is put away with it.
  */
-export function createArmKeeper(): { frame(dt: number, nowUp: "left" | "right" | ""): { arm: "left" | "right" | ""; dropped: boolean }; readonly arm: "left" | "right" | ""; drop(): void; reset(): void } {
+export function createArmKeeper(): { frame(dt: number, nowUp: "left" | "right" | ""): { arm: "left" | "right" | ""; dropped: boolean }; readonly arm: "left" | "right" | ""; take(side: "left" | "right"): void; drop(): void; reset(): void } {
   let arm: "left" | "right" | "" = "";
   let upHand: "left" | "right" | "" = "";
   let upFor = 0;
@@ -336,6 +344,10 @@ export function createArmKeeper(): { frame(dt: number, nowUp: "left" | "right" |
         dropped = true;
       }
       return { arm, dropped };
+    },
+    /** This arm at once, with no moment to wait: for a menu that stays on an arm whether or not it is up. */
+    take(side) {
+      arm = side;
     },
     /** No arm now (its hand is gone, or the session ended), the timers left as they are. */
     drop() {

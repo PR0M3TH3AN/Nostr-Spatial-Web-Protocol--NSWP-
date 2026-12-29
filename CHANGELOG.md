@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset the menu stays with the arm** (`packages/sdk/src/console.ts`, `ON_THE_WRIST` in `arm-up.ts`). What a page opens while no wrist is up no longer
+  stands in the air: it waits at the wrist with the line "It's on your wrist.", and is there on its tab as a wrist comes up. With a wrist up it is on that arm at
+  once. While a trigger is held on the menu, the menu stands still, a second at the most. Without any hand or controller nothing changes. Nothing to do for a
+  world; one that wants the menu in front of the eyes says `console.setOpen(true, "here")`.
+
 ## 0.186.0
 
 - **The kit's plugin, cut for kit 0.186.0** (`plugins/bitportal-kit/`, version 0.186.0): changed since kit 0.185.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

@@ -252,3 +252,16 @@
 - **Trial:** `trials/godot-arm.mjs`, made-up hands with grips in the Godot example.
 - **Not yet:** where no hand is tracked at all, the floating arch (a Three.js world has it); and in a Godot world BitPortal's
   console shows the world's tabs beside its own, where a Three.js world shows them only from the world's tile.
+
+## Nothing opens in the air any more (the owner, 2026-12-28)
+
+- **Asked:** "an opening up the bit portals bit agents panel seems to work differently in depending on which world i'm in and or i like when the
+  large panel is open connected to the arm and not floating in space".
+- **Why it differed:** in BitPortal's own rooms BitAgents is drawn in the kit's menu, on the arm. In other worlds, in BitBrowser, it is a window of the
+  browser's over the world, which a world can't place. And the kit's menu itself opened 45 cm ahead when something opened it with no wrist up.
+- **The kit's part** (`ON_THE_WRIST`, `console.ts`): what opens with no wrist up waits at the wrist with the line "It's on your wrist."; with one up it is on
+  that arm at once; under a held trigger the menu stands still, a second at the most. Trial: `trials/stays-on-the-arm.mjs`. Quest check 175.
+- **Still in front of the eyes, on purpose:** without any hand or controller; the first-time note about moving, which the owner asked to float up
+  (2026-12-11); a field being written in, which goes home to the arm afterwards; "Menu on your arm: off"; and a world with its own HUD that calls the menu.
+- **Later:** BitBrowser's window on the forearm (BitBrowser's part); "Leave it here", a button beside Close; the same standing still in an engine's world,
+  where the engine places the menu.
