@@ -7,8 +7,11 @@ import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
 import type { Asset, Pose } from "./studio-assets.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
+import { BEFORE_WALLS } from "./before-ground.js";
 
 const turnScale = new T.Vector3();
+/** Metres from the eye to the nearest side of a piece, up to which its kind is drawn before the walls. */
+const nearby = 5;
 type Copy = {
   slot: number;
   turn?: number;
@@ -163,7 +166,25 @@ class Batch {
     }
     if (dirty) this.draw();
   }
+  /** Solid pieces near the eye first, then the walls they hide. Only the turn changes, never what is drawn. */
+  private order(eye: T.Vector3) {
+    const near = [false, false, false, false];
+    for (const c of this.copies)
+      if (!c.hidden && c.center.distanceToSquared(eye) < (nearby + c.radius) ** 2) near[this.miniature ? 3 : c.detail] = true;
+    this.levels.forEach((level, i) => {
+      for (const draw of level) {
+        if ([draw.material].flat().some(m => m.transparent)) continue;
+        // Any other turn is the drawing order test's (ground-order.ts).
+        if (near[i]) draw.renderOrder = BEFORE_WALLS;
+        else if (draw.renderOrder === BEFORE_WALLS) draw.renderOrder = 0;
+      }
+    });
+  }
   viewer(eye: T.Vector3) {
+    this.detailFor(eye);
+    this.order(eye);
+  }
+  private detailFor(eye: T.Vector3) {
     const curved = !!this.levels[0].length;
     if (!curved && !this.levels[3]) return;
     // Only switch when every copy qualifies. Mixing the two would add
