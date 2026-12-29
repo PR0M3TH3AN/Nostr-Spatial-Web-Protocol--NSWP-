@@ -172,7 +172,7 @@ export function createHeldLight({ scene, lamps, fine = false }: HeldLightOptions
   let gone = false;
   let enabled: boolean | null = null;
   const light: HeldLight = {
-    power: 60,
+    power: 90,
     get ready() { return !!made?.programs.has("own"); },
     dispose() {
       gone = true;
@@ -209,7 +209,7 @@ export function createHeldLight({ scene, lamps, fine = false }: HeldLightOptions
     // The brightest the small picture holds is 1.15.
     place(mine, own?.on ? own : undefined, light.power * 1.15);
     mine.shadow.autoUpdate = !!own?.on;
-    others.forEach((l, i) => place(l, lit[i], light.power * 0.5));
+    others.forEach((l, i) => place(l, lit[i], light.power * 0.32));
     if (!renderer.shadowMap.enabled) {
       enabled = false;
       renderer.shadowMap.enabled = true;
