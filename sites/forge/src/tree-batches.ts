@@ -166,7 +166,7 @@ export class TreeBatches {
       worker.postMessage(ask);
     } catch {stop();}
   }
-  add(key:string,{shape,atlas,flex,card,mips,middle}:Result){
+  add(key:string,{shape,atlas,flex,card,mips,middle,bare}:Result){
     this.lost.delete(key);
     this.pending.delete(key);
     this.forget(key);
@@ -182,8 +182,10 @@ export class TreeBatches {
         if(blade && !gl_FrontFacing){normal=-normal;if(oneLeaf)diffuseColor.rgb*=vec3(.84,.90,.68);}
       `);
       // Bark and leaves are told apart by the mesh, so an autumn crown is one, too.
-      shader.fragmentShader=leafMarked(shader.fragmentShader,"float(blade)");
+      // Winter twigs are wood on the leaves' half of the picture.
+      shader.fragmentShader=leafMarked(shader.fragmentShader,bare?"0.":"float(blade)");
     };
+    if(bare)material.customProgramCacheKey=()=>material.onBeforeCompile.toString()+"-bare";
     const n=Math.sqrt(atlas.length/8);
     material.map=new T.DataTexture(atlas,n,n*2);
     material.map.wrapS=T.RepeatWrapping;
@@ -204,7 +206,7 @@ export class TreeBatches {
     const solid=geometry(shape,flex);
     // A hand-painted design key may span thousands of characters. Append
     // the batch suffix once per design rather than once per instance.
-    this.ready.set(key,{midKey:key+"@middle",middle:middle&&geometry(middle,middle.flex),shapeKey:key+"@shape",pictureKey:key+"@picture",solid,material,far:{card,material:cardMaterial(card,this.base,redLeaves(atlas))}});
+    this.ready.set(key,{midKey:key+"@middle",middle:middle&&geometry(middle,middle.flex),shapeKey:key+"@shape",pictureKey:key+"@picture",solid,material,far:{card,material:cardMaterial(card,this.base,!bare&&redLeaves(atlas))}});
     this.arrived.add(key);
   }
 }

@@ -17,6 +17,9 @@ import { branchCardTiles } from "../vendor/tree-gen/src/plants/gum-spray.js";
 // @ts-expect-error Unmodified upstream JS.
 import { organShape } from "../vendor/tree-gen/src/designer.js";
 import { joinLeaves,joinWood,tubesOf } from "./tree-wood.js";
+import { hasWinter,winterCrown } from "./bare-controls.js";
+import { weatherLeafy,winterShape } from "./bare-branches.js";
+import { sprays } from "./bare-sprays.js";
 import { roundCrown } from "./crown-light.js";
 import { leafQuads,trueLeaves,type Twigs } from "./leaf-size.js";
 import { leafOnTwig } from "./leaf-on-twig.js";
@@ -75,9 +78,35 @@ function siteOptions(f:Growth){
   };
 }
 type Source={normal:Uint8Array;orm:Uint8Array};
-export const buildPlant=(ask:Request,starter=false)=>finishPlant(growPlant(ask),ask,starter);
+export const buildPlant=(ask:Request,starter=false):ReturnType<typeof finishPlant>&{bare?:true}=>winterPlant(ask,starter)??finishPlant(growPlant(ask),ask,starter);
+/** A tree in winter: drawn from the axes of the grown wood down to its twigs, which no leaf hides here (bare-branches.ts). */
+function winterPlant({kind,form,compact}:Request,starter:boolean){
+  const f=growth(form??{},kind),low=isLow(kind);
+  if(!winterCrown(f))return;
+  const {recipe,wood,n}=growWood({key:"",kind,form,compact});
+  if(!wood.lodGrids?.length)return;
+  const {sleeve,...result}=winterShape(wood,f,recipe.height,maxTriangles(low,compact),low);
+  const atlas=new Uint8Array(8*n*n),tint=new T.Color();
+  atlas.set(generateMaps(recipe,"bark").albedo.image.data);
+  // The grain and its lichen stay, the fine speckle doesn't: it flickers on thin wood.
+  for(let j=0;j<4*n*n;j+=4){
+    const tone=(atlas[j]+atlas[j+1]+atlas[j+2])/3;
+    for(let c=0;c<3;c++)atlas[j+c]=Math.min(255,.43*atlas[j+c]+.23*tone+73-c*3);
+  }
+  sprays(atlas,n,f.seed??359,false,sleeve);
+  for(let i=0;i<atlas.length;i+=4){
+    const turn=i<4*n*n?f.barkHue:f.hue;
+    if(turn){tint.setRGB(atlas[i]/255,atlas[i+1]/255,atlas[i+2]/255).offsetHSL(turn/360,0,0);atlas[i]=255*tint.r;atlas[i+1]=255*tint.g;atlas[i+2]=255*tint.b;}
+  }
+  bakeSurface(f.surface,atlas,[] as never);
+  // Clear pixels beside a fine shoot must not blur black into it.
+  for(let j=4*n*n;j<atlas.length;j+=4)if(!atlas[j+3]){atlas[j]=157;atlas[j+1]=142;atlas[j+2]=148;}
+  const card=takePictures(result.shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},starter?(low?80:144):compact?(low?64:96):(low?96:192),{under:.8,fall:1,light:1.04},starter?32:compact?48:80,Infinity,false);
+  return {...result,atlas,card,barkOffset:0,mips:atlasMips(atlas),bare:true as const};
+}
 /** The slow part: its branches, leaves and pictures, as the design has them. */
-export function growPlant({kind, form,compact,stand}:Request):Grown&{sources?:Source[]} {
+/** The generator's own wood and leaves for a design, before anything is thinned. */
+function growWood({kind, form,compact,stand}:Request) {
   const f=growth(form??{},kind), low=isLow(kind), id=idOf(kind,f), species=models[id][0];
   const variant=variants(id)[f.variant??0];
   const base=rules({species,...(low?{variant}:{habit:variant}),seed:f.seed??359,
@@ -99,19 +128,23 @@ export function growPlant({kind, form,compact,stand}:Request):Grown&{sources?:So
     ...(!compact && (["flower","fern"].includes(models[id][1]) || low && stand)?{detail:"closeup",patchCards:"on"}:{}),
     branches:Math.min(20,f.limbs??base.branches),forks:Math.min(6,f.divisions??base.forks),
     radius:base.radius*(f.girth??100)/100,
-    density:Math.min(.95,base.density)*(f.foliage??100)/100,
+    density:winterCrown(f)?0:Math.min(.95,base.density)*(f.foliage??100)/100*(1-(f.bare??0)/100),
     leafSize:base.leafSize*(f.blade??100)/100,organSize:base.organSize*(f.bloomSize??100)/100,
     ...Object.fromEntries(Object.entries({lift:f.lift,start:f.startAt,flare:f.flare,irregularity:f.rough,
       scars:f.scars,lichen:f.lichen,grainLean:f.grain,grooveDepth:f.grooves,peelAmount:f.peel,
       leafCup:f.cup,leafAge:f.age,leafSpacing:f.spacing,trunkNoise:f.noise,bend:f.bendBy,droop:f.hang,autumn:f.autumn,surfaceRoots:f.roots,
       leafTwist:f.tilt,leafCurl:f.curl,leafFold:f.fold,organDensity:f.bloom})
       .filter(([,v])=>v!==undefined).map(([k,v])=>[k,v!/100])),
+    ...(f.bare?{autumn:Math.max((f.autumn??0)/100,Math.min(1,f.bare/70))}:{}),
     ...(f.cut?{cutHeight:f.cut}:{}),
     ...(stand?{leafSize:base.leafSize*(f.blade??100)/100*(stand.leaf??1),curveRes:.25,ringRes:.35}:{}),
     // Twigs as pictures: a tree has too many leaves to draw each, and fewer would have to be larger (leaf-size.ts). Plants that sit on its
     // branches need the whole leaf picture for themselves.
-    ...(!low&&!f.epiphytes?{branchCards:"crossed"}:{})});
-  const {wood,foliage,leaves}=grow(recipe);
+    ...(!low&&!f.epiphytes&&!winterCrown(f)?{branchCards:"crossed"}:{})});
+  return {f,low,id,n,recipe,...grow(recipe) as {wood:any;foliage:any;leaves:number}};
+}
+export function growPlant(ask:Request):Grown&{sources?:Source[]} {
+  const {kind,compact,stand}=ask,{f,low,id,n,recipe,wood,foliage,leaves}=growWood(ask);
   leafWind(foliage,leaves,recipe);
   const triangles=(wood.index.count+foliage.index.count)/3,limit=stand?.limit??maxTriangles(low,compact);
   const source={recipe,children:[new T.Mesh(wood),new T.Mesh(foliage)],stats:{leaves,triangles}};
@@ -184,7 +217,7 @@ export function growPlant({kind, form,compact,stand}:Request):Grown&{sources?:So
     }
   }
   let woodIndices=0;
-  const budget=limit-4-indices.length/3,woodCost=(bark.index!.count-skip)/3;
+  const budget=limit-4-4*Math.ceil((f.hangingVines??0)*.23)-indices.length/3,woodCost=(bark.index!.count-skip)/3;
   const keepWood=woodCost<=budget*.9;
   for(const [i,g] of [bark,leaf].entries()){
     const ix=g.index!,vertex=writer(g,i===1),start=i?0:skip;
@@ -196,6 +229,8 @@ export function growPlant({kind, form,compact,stand}:Request):Grown&{sources?:So
     }
     if(!i)woodIndices=indices.length;
   }
+  // Before the wood is joined: bends and vines.
+  if(hasWinter(f))weatherLeafy({position:positions,normal:normals,color:colors,uv:tex,index:indices},wood,f,recipe.height,Math.ceil((f.hangingVines??0)*.23),atlas,n);
   // Leaves on twigs, and nothing thinner than that: here a foot can be put back where it grew (tree-wood.ts).
   if(twigs){
     const pieces:Set<number>[]=[];

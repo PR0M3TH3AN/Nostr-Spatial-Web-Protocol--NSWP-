@@ -1,0 +1,53 @@
+import { expect, it } from "vitest";
+import { normalize, newRecipe, needsNewer, READS } from "../src/voxel/recipe.js";
+import { original } from "../src/catalog.js";
+import { growth, type Garden, type Growth } from "../src/growth.js";
+import { openPlant } from "../src/tree-files.js";
+import { buildPlant, maxTriangles } from "../src/tree-worker.js";
+
+const forms: Record<string, [kind: "treeA" | "plantA", Growth]> = {
+  dormant: ["treeA", { model: 0, seed: 214, height: 169, bare: 100, gnarled: 21, limbs: 12, divisions: 4 }],
+  snapped: ["treeA", { model: 0, seed: 421, height: 66, brokenTop: 72, bare: 100, gnarled: 46, stubs: 4, stubLength: 12 }],
+  vines: ["treeA", { model: 4, seed: 945, height: 158, bare: 96, gnarled: 53, hangingVines: 87, limbs: 9 }],
+  split: ["treeA", { model: 0, seed: 275, height: 164, splitStem: 74, bare: 100 }],
+  hinged: ["treeA", { model: 0, seed: 942, height: 53, winterForm: 2, brokenTop: 68, bare: 100 }],
+  fallen: ["plantA", { model: 275, seed: 412, height: 75, winterForm: 3, spread: 178 }],
+  brush: ["plantA", { model: 1668, seed: 628, height: 93, winterForm: 4, spread: 132 }],
+  "leafy with vines": ["treeA", { model: 2, seed: 71, hangingVines: 60, gnarled: 40 }],
+};
+const world = (garden: Garden) => normalize({ ...newRecipe(5, 64), studio: { blocks: [], lights: [], sky: 0x637184, fill: 115, sun: 195, azimuth: 45, elevation: 50, surface: "natural", plants: Object.keys(garden).map((kind, i) => ({ kind, x: i * 1000, z: 0 })), paint: { ...original, garden } } });
+it("reads and keeps winter trees as world format 53, and no other world changes its number", () => {
+  for (const [name, [kind, form]] of Object.entries(forms)) {
+    const r = world({ [kind]: form });
+    expect(r.format, name).toBe(53);
+    expect(r.studio!.paint!.garden![kind], name).toEqual(growth(form, kind));
+    // Opening and saving again changes no byte.
+    expect(JSON.stringify(normalize(JSON.parse(JSON.stringify(r)))), name).toBe(JSON.stringify(r));
+  }
+  expect(world({ treeA: { model: 2, foliage: 0 } }).format).toBe(25);
+  expect(needsNewer({ format: 53 })).toBe(false);
+  expect(needsNewer({ format: 54 })).toBe(true);
+  expect(READS).toContain(53);
+});
+it("refuses what can't be drawn, and makes none from a file yet", () => {
+  expect(() => growth({ model: 2, winterForm: 3 }, "treeA")).toThrow();
+  expect(() => growth({ model: 275, splitStem: 40 }, "plantA")).toThrow();
+  expect(() => growth({ model: 101, bare: 90 }, "plantA")).toThrow();
+  expect(() => growth({ bare: 101, model: 2 }, "treeA")).toThrow();
+  expect(() => openPlant(JSON.stringify({ v: 1, type: "plant", layer: "tree", form: forms.vines[1] }), "treeA")).toThrow(/newer Forge/);
+});
+it("draws each of them within the budget, as high as asked and standing on the ground", () => {
+  for (const [name, [kind, form]] of Object.entries(forms)) {
+    const low = kind === "plantA", plant = buildPlant({ key: "x", kind, form }), p = plant.shape.position;
+    expect(plant.shape.index.length / 3, name).toBeLessThanOrEqual(maxTriangles(low));
+    expect(plant.shape.index.length / 3, name).toBeGreaterThan(100);
+    let top = 0, bottom = Infinity;
+    for (let i = 1; i < p.length; i += 3) { top = Math.max(top, p[i]); bottom = Math.min(bottom, p[i]); }
+    expect(top, name).toBeCloseTo((low ? 1 : 10) * (form.height ?? 100) / 100, 0);
+    expect(bottom, name).toBeGreaterThan(-.6);
+    if (plant.middle) expect(plant.middle.index.length / 3, name).toBeLessThanOrEqual(1750);
+    expect(!!plant.bare, name).toBe(name !== "leafy with vines");
+    // The same tree every time.
+    expect(buildPlant({ key: "x", kind, form }).shape.position, name).toEqual(p);
+  }
+});

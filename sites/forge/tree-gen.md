@@ -111,3 +111,9 @@ per piece (`plainLeaves`), because other programs don't know the packing, so its
 
 Thinning straightens a limb, so what grew on its curve would hover beside it. `tree-wood.ts` puts every branch and every twig back on what carries it, near and at middle distance. The middle shape (`middleTree`) saves on
 the trunk and keeps the limbs and a banyan's hanging roots, with fewer sides; a twig nothing reaches is left out there. `crown-light.ts` gives a crown its lit side and its dark side.
+
+## Winter trees (world format 53)
+
+A design may say `gnarled`, `bare`, `splitStem`, `brokenTop`, `hangingVines` and `winterForm` (`src/bare-controls.ts`). This Forge reads, keeps and draws them. No tool, file or recipe makes one yet: the one that does has to come
+at least a release later, so that nobody meets a world their page can't open. From 65 % bare on, or with a split trunk or a broken top, the tree is drawn from the axes of its wood down to its twigs (`bare-branches.ts`). Otherwise it
+keeps its leaves, in their true size; its vines use the quarter of the leaf picture that no twig shows.
