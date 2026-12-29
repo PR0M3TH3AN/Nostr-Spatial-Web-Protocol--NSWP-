@@ -92,6 +92,8 @@
 - **The rifle on the guard's desk is in one piece.** Its parts had slid out of place when it was laid on its side.
 - **The Pump House's front wall no longer shows jumping stripes.** They came from a reflection zone that ends right in the wall's face. This helps your own worlds with reflection zones as well.
 - **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
+- **Painted steel, rust, steel, iron and brass look real from close by.** In the furnished rooms, a locker's paint is glossy with fine scratches and flakes with a sharp edge, rust is matte and pitted, and steel is brushed. A computer shows it by itself. A headset opens without it, as it takes too much of a picture's time there. In the guard room, **Fine detail on things** under Travel switches it, and your choice stays on the device.
+- **The logbook on the steel desk is bound in cloth.** A desk that already stands in a world stays as it is.
 
 ## 28 December 2026
 

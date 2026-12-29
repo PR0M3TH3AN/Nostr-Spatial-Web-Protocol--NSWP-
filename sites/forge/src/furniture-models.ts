@@ -155,11 +155,11 @@ export function desk() {
       for (const s of sides) box("Pull post", "Steel", 2, 402 + s * 68, y + h / 2 - 82, 345, 16, 18, 40);
       box("Pull", "Steel", 5, 402, y + h / 2 - 82, 368, 152, 20, 18);
     }
-    // A shift log left at the far corner.
+    // A shift log left at the far corner, bound in cloth.
     group();
-    box("Log cover", "Iron", 2, -416, 763, -112, 230, 6, 296).yaw = 351;
+    box("Log cover", "Cloth", 2, -416, 763, -112, 230, 6, 296).yaw = 351;
     box("Pages", "Plaster", 2, -416, 775, -112, 220, 18, 284).yaw = 351;
-    box("Log cover", "Iron", 2, -416, 787, -112, 230, 6, 296).yaw = 351;
+    box("Log cover", "Cloth", 2, -416, 787, -112, 230, 6, 296).yaw = 351;
     box("Log label", "Plaster", 0, -409, 791, -154, 108, 2, 50).yaw = 351;
   });
 }
