@@ -449,7 +449,8 @@ export class Dynamics {
         : [
             ...x.m.position.toArray(),
             ...x.m.quaternion.toArray(),
-            ...x.old.copy(x.body.linvel()).toArray(),
+            // No faster than the others in the room accept: from high up on a tall map a crate falls faster than 100 m/s.
+            ...x.old.copy(x.body.linvel()).toArray().map((v) => T.MathUtils.clamp(v, -100, 100)),
             ...(x.burn ? [x.burn] : []),
           ].map((v) => Math.round(v * 1000)),
     );

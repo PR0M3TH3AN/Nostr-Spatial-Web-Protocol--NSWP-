@@ -99,7 +99,8 @@ export const wideModels = (studio?: Studio) => !!studio?.models && (studio.model
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   const inside=studio?.backdrop?.source.format??0;
-  if(beyondUsual(studio))return 51;
+  // Before all others: a miniature that holds such things keeps a Forge from before 51 out, whatever else is in the world around it.
+  if(beyondUsual(studio)||inside===51)return 51;
   // 50 is read only by a Forge that reads 47 to 49 as well, so it comes before them.
   if(studio?.cast?.length || inside===50)return 50;
   if(inside===48 || editedEffects(studio?.paint?.effects) || studio?.effects?.some(e=>e.own!==undefined))return 48;

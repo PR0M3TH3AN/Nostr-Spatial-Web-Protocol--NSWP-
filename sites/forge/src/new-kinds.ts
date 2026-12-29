@@ -43,10 +43,13 @@ export const openBanks: { open: boolean } = { open: true };
 declare const __anyHeight: boolean;
 export const anyHeight = { open: typeof __anyHeight !== "undefined" && __anyHeight };
 const can = { model: "Models can stand", effect: "Effects can stand", decal: "Decals can be", sign: "Signs and buttons can hang", volume: "Doors and volumes can reach", entrance: "The entrance can be" };
-/** Why a change that puts something so high or so low waits for the next release. A world that has such things already takes more of them. */
-export function tooHigh(next: Studio, was?: Studio): string | undefined {
-  const there = anyHeight.open || beyondUsual(was) ? undefined : beyondUsual(next);
-  return there && can[there.what] + (there.low ? " no lower than -8 m for now." : " up to 24 m high for now.");
+/**
+ * Why a change that puts something so high or so low waits for the next release. A world that has such things already takes more of
+ * them. On a map that isn't tall nothing waits: that is as high as things ever stand there.
+ */
+export function tooHigh(next: Studio, was: Studio | undefined, tall: boolean): string | undefined {
+  const there = tall && (anyHeight.open || beyondUsual(was)) ? undefined : beyondUsual(next);
+  return there && can[there.what] + (there.low ? " no lower than -8 m" : " up to 24 m high") + (tall ? " for now." : ".");
 }
 /** Between which heights the tools offer to put things in this world. */
 export const heightsFor = (tall: boolean, s?: Studio): Heights => tall && (anyHeight.open || beyondUsual(s)) ? onTallMaps : usual;

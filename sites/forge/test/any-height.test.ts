@@ -1,7 +1,7 @@
 // World format 51: everything stands at any height the ground of a tall map has. One of each kind of thing is put on ground at 200 m
 // and at -60 m. Until 29 December 2026 only building pieces, lamps, water and outcrops could stand there.
 import { describe, expect, it } from "vitest";
-import { normalize, recipeText, type Recipe } from "../src/voxel/recipe.js";
+import { formatNeeded, normalize, recipeText, type Recipe } from "../src/voxel/recipe.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
 import { site, type Site } from "../src/fx-data.js";
 import { assetId } from "../src/studio-assets.js";
@@ -65,6 +65,14 @@ it("says 51 also where something else in the world has a number of its own", () 
   expect(normalize(tall(200000, s)).format).toBe(51);
 });
 
+it("says 51 for a miniature that needs it, whatever else in the world has a number of its own", () => {
+  const backdrop = { source: { format: 51 } };
+  for (const more of [{}, { sea: 200000 }, { effects: [{ ...site("Emitter"), own: 1 }] }])
+    expect(formatNeeded({ ...studio(), ...more, backdrop } as unknown as Studio)).toBe(51);
+  // What a miniature needed before keeps its number.
+  expect(formatNeeded({ ...studio(), sea: 200000, backdrop: { source: { format: 48 } } } as unknown as Studio)).toBe(48);
+});
+
 it("keeps to the ends of a tall map, and to 24 m on every other one", () => {
   for (const put of Object.values(now)) {
     expect(() => normalize(tall(0, put(384001)))).toThrow();
@@ -75,7 +83,9 @@ it("keeps to the ends of a tall map, and to 24 m on every other one", () => {
   }
 });
 
-it("doesn't open a world with characters: 50 is theirs, and this Forge would lose them", () => {
-  expect(() => normalize({ ...tall(0), format: 50 } as Recipe)).toThrow();
-  expect(normalize({ ...tall(200000, model(200000)), format: 51 } as Recipe).format).toBe(51);
+it("a world with characters says 50, and 51 where something stands as high as only that lets it", () => {
+  const cast = [{ id: 1, who: "dog", mode: "stay", x: 0, y: 200000, z: 0, turn: 0, size: 100, ring: 3000 }];
+  expect(normalize(tall(200000, { cast })).format).toBe(50);
+  expect(normalize(tall(200000, { cast, ...model(200000) })).format).toBe(51);
+  for (const format of [50, 51]) expect(formatNeeded({ ...studio(), cast, backdrop: { source: { format } } } as unknown as Studio)).toBe(format);
 });

@@ -136,7 +136,8 @@ export function effectTools(
   /** High up, the slider goes from 8 m under the ground there to 24 m over it, as it does on low ground. */
   const heights = (): Heights => {
     const all = heightsFor(b.maxHeightM > 24, b.state);
-    if (all === usual) return all;
+    // On a crate, a gate or a lift Y counts from there, not from the ground.
+    if (all === usual || cur().support) return usual;
     const { x, y, z } = cur(), soil = b.soil?.(x, z), ground = soil !== undefined && Number.isFinite(soil) ? Math.round(soil / 1000) * 1000 : 0;
     return { low: Math.max(all.low, Math.min(y, ground + usual.low)), high: Math.min(all.high, Math.max(y, ground + usual.high)) };
   };

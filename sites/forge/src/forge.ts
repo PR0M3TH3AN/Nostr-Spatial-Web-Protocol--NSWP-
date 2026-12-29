@@ -3177,7 +3177,7 @@ export class Forge {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
     if (!this.ready) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
-    const high = tooHigh(value, this.blockout.state);
+    const high = tooHigh(value, this.blockout.state, this.blockout.maxHeightM > 24);
     if (high) return this.refuse(high);
     validateClearance(value, this.blockout.state);
     let remains=false;

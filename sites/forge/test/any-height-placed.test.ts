@@ -76,10 +76,33 @@ it("while it is shut, says plainly how high each thing can stand for now, and ch
 it("takes more of them where a world has some already, and offers the tools the same heights", () => {
   anyHeight.open = false;
   const low = studio(), high = { ...studio(), ...things(200000).Signs } as Studio;
-  expect([tooHigh(high, low) !== undefined, tooHigh(high, high), tooHigh(low, high)]).toEqual([true, undefined, undefined]);
+  expect([tooHigh(high, low, true) !== undefined, tooHigh(high, high, true), tooHigh(low, high, true)]).toEqual([true, undefined, undefined]);
   expect([heightsFor(true, low), heightsFor(true, high), heightsFor(false, high)]).toEqual([usual, onTallMaps, usual]);
   anyHeight.open = true;
   expect([heightsFor(true, low), heightsFor(false, low)]).toEqual([onTallMaps, usual]);
+});
+
+it("says nothing of the next release where a map isn't tall: things never stand higher there", async () => {
+  for (const open of [false, true]) {
+    anyHeight.open = open;
+    expect(tooHigh({ ...studio(), ...things(30000).Effects } as Studio, studio(), false)).toBe("Effects can stand up to 24 m high.");
+    expect(tooHigh({ ...studio(), ...things(-9000).Signs } as Studio, studio(), false)).toBe("Signs and buttons can hang no lower than -8 m.");
+  }
+  const flat = made();
+  expect(await flat.build("a", [{ do: "place", kind: "sign", set: { x: 0, z: 0, y: 30, text: "Up" } }])).toMatchObject({ ok: false, error: expect.not.stringContaining("for now") });
+});
+
+it("answers a trial of an effect as it answers the effect", async () => {
+  anyHeight.open = false;
+  const t = made(mountain(200)), steps = [{ do: "place", effect: "Smoke", x: 0, z: 0 }];
+  let n = 0;
+  const effect = (more = {}) => t.run("effect", { id: "e" + ++n, steps, ...more });
+  const no = { ok: false, nothingChanged: true, error: "Effects can stand up to 24 m high for now." };
+  expect(await effect({ try: true })).toMatchObject(no);
+  expect(await effect()).toMatchObject(no);
+  anyHeight.open = true;
+  expect(await effect({ try: true })).toMatchObject({ ok: true, try: true });
+  expect(t.state().effects ?? []).toHaveLength(0);
 });
 
 it.each([200, -60])("lets people arrive on a floor that stands on ground at %i m", async (ground) => {
