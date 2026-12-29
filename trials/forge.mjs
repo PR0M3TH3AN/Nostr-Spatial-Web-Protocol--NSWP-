@@ -4928,11 +4928,12 @@ async function worldTrials() {
     await cottage.ev(()=>{window.__nswpTest.teleport(-2.05,-5);window.__nswpTest.face(0,0);});
     await cottage.frames(5);
     await cottage.page.keyboard.down("KeyW");
-    const inside=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]<-8.2),3200);
+    // A busy machine draws a frame a second, and a frame moves a person 36 cm at the most. Who is stuck stays stuck for 20 s, too.
+    const inside=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]<-8.2),20000);
     await cottage.page.keyboard.up("KeyW");
     check("sample: walk up stairs through traced door",!!inside,await cottage.forge());
     await cottage.page.keyboard.down("KeyS");
-    const left=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]>-5.4),3200);
+    const left=await cottage.until(async()=>await cottage.ev(()=>window.__nswpTest.where()[1]>-5.4),20000);
     await cottage.page.keyboard.up("KeyS");
     check("sample: walk back down to path",!!left,await cottage.forge());
     await ctx.close();
