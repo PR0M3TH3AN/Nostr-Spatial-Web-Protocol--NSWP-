@@ -257,7 +257,14 @@ export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereSto
   const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing || !!mood()?.lent, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });
   // All three come with the same pictures. "On" is said only of what is drawn.
-  const { fine } = forge.blockout.coatings, words: Record<FineState, string> = { drawn: "On", coming: "Coming", off: "Coming", failed: "Couldn't be made here" };
+  const { fine, shade } = forge.blockout.coatings;
+  // Turned down by this device's graphics chip (cant-draw.ts): the rows say what is drawn.
+  shade.programs.declined.add((parts) => {
+    if (parts.includes("noMirrors") && s.mirror === "full") s.mirror = "off";
+    if (parts.includes("cheapClose")) { s.cheaper = true; stop.comes = { ...stop.comes, cheaper: true }; }
+    kit.controls.add();
+  });
+  const words: Record<FineState, string> = { drawn: "On", coming: "Coming", off: "Coming", failed: "Couldn't be made here" };
   const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? words[fine?.state ?? "drawn"] : "Off"}`, () => { s[id] = !s[id]; });
   let told = "";
   stop.heard = () => {

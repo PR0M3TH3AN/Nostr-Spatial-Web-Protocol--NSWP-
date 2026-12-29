@@ -47,6 +47,7 @@ import { HorizonRender } from "./horizon-render.js";
 import { Visibility } from "./visibility.js";
 import { detailReading } from "./performance.js";
 import { cornersCarry } from "./pixel-work.js";
+import { cantDraw } from "./cant-draw.js";
 import {FrameBudget} from "./frame-budget.js";
 import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
@@ -1483,6 +1484,7 @@ export class Forge {
     cornersCarry(kit.drawnWith?.renderer.capabilities.maxVaryings);
     this.blockout = new Blockout(kit.scene, this.group, this.material);
     this.objects.receive=material=>this.blockout.coatings.shade.loose(material);
+    cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);

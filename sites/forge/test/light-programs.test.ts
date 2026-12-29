@@ -122,6 +122,107 @@ function stage() {
   };
   return { want, programs, scene, compiled, wall, picture, view, renderer, lit: (m: T.Material) => m.defines?.FG_ROOMS === 1 };
 }
+/** The stage above on a chip that turns down every program with one of these parts, or takes for ever over it. */
+function strict(...names: string[]) {
+  const s = stage(), over = (m: T.Material) => names.some((n) => m.defines?.[n] !== undefined), chip = { slow: false, lost: false };
+  const compile = s.renderer.compileAsync.bind(s.renderer), had = s.renderer.properties.get as (m: T.Material) => object, made = new Map<T.Material, object>();
+  Object.assign(s.renderer, {
+    getContext: () => ({ LINK_STATUS: 1, ACTIVE_UNIFORMS: 2, ACTIVE_ATTRIBUTES: 3, getProgramParameter: (p: { m: T.Material }, what: number) => (what === 1 ? !chip.lost && !over(p.m) : 0), getProgramInfoLog() {}, isContextLost: () => chip.lost }),
+    properties: { get: (m: T.Material) => made.get(m) ?? had(m) },
+    compileAsync: async (o: T.Mesh) => {
+      await compile(o as never, s.view.camera);
+      if (chip.slow) await new Promise(() => {});
+      made.set(o.material as T.Material, { currentProgram: { program: { m: o.material }, usedTimes: 1, getUniforms() {} } });
+    },
+  });
+  return { ...s, chip };
+}
+
+it("keeps what is drawn when the chip turns the other program down, says what it can't, and doesn't ask for that again", async () => {
+  const s = strict("FG_ROOMS"), a = s.wall(), heard: string[][] = [];
+  s.programs.declined.add((parts) => { heard.push([...parts]); });
+  s.programs.compiled();
+  s.want.rooms = true;
+  await s.picture(1);
+  const late = s.wall(false);
+  await s.picture(30);
+  expect([s.lit(a), s.lit(late), a.version, s.programs.shown.rooms, s.programs.preparing]).toEqual([false, false, 0, false, false]);
+  // It isn't what was asked for, so whoever waits for that to measure it goes on waiting.
+  expect([s.programs.settled, heard, s.compiled.length]).toEqual([false, [["rooms"]], 1]);
+  // Its row went off, and is pressed again.
+  s.want.rooms = false; await s.picture(2);
+  expect(s.programs.settled).toBe(true);
+  s.want.rooms = true; await s.picture(30);
+  expect([s.lit(a), heard.length, s.compiled.length]).toEqual([false, 2, 1]);
+  // Nor with more besides. What it can do comes all the same.
+  s.want.probes = true;
+  const probed = s.programs.own(new T.MeshLambertMaterial(), "rooms", "probes");
+  s.scene.add(new T.Mesh(new T.BoxGeometry(), probed)); await s.renderer.compileAsync(new T.Mesh(undefined, probed), s.view.camera);
+  await s.picture(30);
+  expect([probed.defines, s.lit(a), s.programs.shown]).toEqual([{ FG_PROBES: 1 }, false, { rooms: false, probes: true }]);
+});
+
+it("asks again for a part alone that was turned down together with another", async () => {
+  const want: Record<string, boolean> = { rooms: false, probes: false, noMirrors: true, cheapClose: true }, programs = new LightPrograms(() => ({ rooms: false, probes: false, ...want }));
+  const m = programs.own(new T.MeshLambertMaterial(), "noMirrors", "cheapClose"), t = strict();
+  Object.assign(t.renderer, { getContext: () => ({ LINK_STATUS: 1, getProgramParameter: (p: { m: T.Material }, what: number) => (what === 1 ? !!(p.m.defines?.FG_NO_MIRRORS || p.m.defines?.FG_CHEAP_CLOSE) : 0), getProgramInfoLog() {} }) });
+  t.scene.add(new T.Mesh(new T.BoxGeometry(), m)); await t.renderer.compileAsync(new T.Mesh(undefined, m), t.view.camera);
+  const frames: (() => void)[] = []; vi.stubGlobal("window", { requestAnimationFrame: (f: () => void) => frames.push(f) });
+  const picture = async (n: number) => { for (; n--;) { programs.follow(t.view, true); for (const f of frames.splice(0)) f(); for (let i = 0; i < 8; i++) await Promise.resolve(); } };
+  programs.compiled();
+  Object.assign(want, { noMirrors: false, cheapClose: false }); await picture(30);
+  expect(m.defines).toEqual({ FG_NO_MIRRORS: 1, FG_CHEAP_CLOSE: 1 });
+  want.noMirrors = true; await picture(30);
+  expect([m.defines, programs.settled]).toEqual([{ FG_NO_MIRRORS: 1 }, true]);
+});
+
+it("goes on drawing what it has for as long as a chip takes over the other program", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+  try {
+    const s = strict(), a = s.wall();
+    s.chip.slow = true;
+    s.programs.compiled();
+    s.want.rooms = true;
+    await s.picture(3);
+    for (let i = 0; i < 300; i++) { vi.advanceTimersByTime(500); await s.picture(1); }
+    expect([s.lit(a), a.version, s.programs.preparing, s.compiled.length]).toEqual([false, 0, true, 1]);
+  } finally { vi.useRealTimers(); }
+});
+
+it("keeps what is drawn while the graphics are interrupted, and asks once more after a while", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+  try {
+    const s = strict(), a = s.wall();
+    s.chip.lost = true;
+    s.programs.compiled();
+    s.want.rooms = true;
+    await s.picture(30);
+    expect([s.lit(a), s.programs.preparing, s.compiled.length]).toEqual([false, false, 1]);
+    s.chip.lost = false;
+    vi.advanceTimersByTime(5100);
+    await s.picture(30);
+    expect([s.lit(a), s.compiled.length]).toEqual([true, 2]);
+  } finally { vi.useRealTimers(); }
+});
+
+it("makes one other program, beside the picture, for a finish whose picture has holes", async () => {
+  const { coatings, walls: [boxes], programs } = furnished(), s = stage();
+  const look = () => [boxes!.version, boxes!.defines?.FG_NO_MAPS, boxes!.defines?.FG_OPACITY];
+  s.scene.add(new T.Mesh(new T.BoxGeometry(), boxes)); await s.renderer.compileAsync(new T.Mesh(undefined, boxes), s.view.camera);
+  s.compiled.length = 0;
+  programs.compiled();
+  const picture = async (n: number) => { for (; n--;) { programs.follow(s.view, true); await s.picture(1); } }, [version] = look() as [number];
+  const maps = { Color: btoa("\x80".repeat(3072)), Opacity: btoa("\x80".repeat(1024)) };
+  coatings.maps.set({ slot: "gray", repeat: 1000, mix: 100, maps } as never); programs.touch();
+  // Not marked before its program is there: marked now it would be made within a picture, and then once more.
+  expect(look()).toEqual([version, 1, undefined]);
+  await picture(30);
+  expect([look(), s.compiled.length]).toEqual([[version + 1, undefined, 1], 1]);
+  coatings.maps.set(); programs.touch();
+  expect(look()).toEqual([version + 1, undefined, 1]);
+  await picture(30);
+  expect([look(), s.compiled.length]).toEqual([[version + 2, 1, undefined], 2]);
+});
 
 it("makes what is on screen ready beforehand and changes it all over in one picture, also what came meanwhile", async () => {
   const s = stage(), a = s.wall(), b = s.wall(), hidden = s.wall();

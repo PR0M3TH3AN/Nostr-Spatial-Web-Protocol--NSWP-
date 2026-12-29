@@ -39,7 +39,7 @@ it("hands a wall its finish and its room's lamp from the corners, and leaves the
 }, 20000);
 
 it("leaves it to the pixels where a device can't hand that much from the corners", () => {
-  for (const [vectors, so] of [[undefined, false], [15, false], [16, false], [30, true], [31, true]] as const) { cornersCarry(vectors); expect([pixelWork.finishRows, pixelWork.lampRows]).toEqual([so, so]); }
+  for (const [vectors, so] of [[undefined, false], [15, false], [16, false], [27, false], [28, true], [30, true], [31, true]] as const) { cornersCarry(vectors); expect([pixelWork.finishRows, pixelWork.lampRows]).toEqual([so, so]); }
 });
 
 it("finds the four points of a drawn tile around a pixel in one read, in all three sizes", () => {
@@ -57,3 +57,29 @@ it("finds the four points of a drawn tile around a pixel in one read, in all thr
     }
   }
 });
+
+/** The number a stage of a program ends up with for a surface, by its own lines up to where a finish is first read. */
+function slotOf(glsl: string, until: string, surfaceKind: number) {
+  const from = glsl.indexOf("int coatSlot="), to = glsl.indexOf(until, from), lines = [...glsl.slice(from, to).replace(/\/\/.*$/gm, "").matchAll(/(?:int |if\([^;{}]*\))?coatSlot-?=[^;{}]+;/g)].map(([line]) => line);
+  expect([from >= 0, to > from, lines.length > 0]).toEqual([true, true, true]);
+  const js = lines.join("").replace(/\bint coatSlot/g, "let coatSlot").replace(/\bint\(/g, "Math.trunc(").replace(/\bmod\(([^,()]+),([^()]+?)\)/g, "(($1)%($2))");
+  return new Function("surfaceKind", "styleId", js + "return coatSlot;")(surfaceKind, surfaceKind % 8) as number;
+}
+it("reads the finish at a corner that the pixel would read, for every kind of piece, door leaves too", async () => {
+  vi.stubGlobal("__roomFittings", true);
+  const { Blockout } = await import("../src/blockout.js"), { wallSlots } = await import("../src/voxel/skins.js"), b = new Blockout(new T.Scene(), new T.Group(), new T.MeshBasicMaterial());
+  const walls = [(b as unknown as { boxes: T.Mesh<T.BoxGeometry, T.Material> }).boxes.material, b.sketches.mesh.material as T.Material];
+  for (const [on, own, kinds] of [[false, false, 16], [true, false, 8 * wallSlots.length], [true, true, 8 * wallSlots.length]] as const) {
+    Object.assign(b.skins, { on, own });
+    for (const m of walls) {
+      cornersCarry(15);
+      const pixels = program(m).f;
+      cornersCarry(30);
+      const corners = program(m).v, all = Array.from({ length: kinds }, (_, kind) => kind);
+      const at = all.map((kind) => slotOf(corners, "coatKnobs=texelFetch", kind));
+      // The pixel's first reading of a finish. A leaf loses its slot only after that.
+      expect(at).toEqual(all.map((kind) => slotOf(pixels, "vec4 k=", kind)));
+      expect([at[7], at[15]]).toEqual([7, 8]);
+    }
+  }
+}, 20000);

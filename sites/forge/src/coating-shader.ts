@@ -63,6 +63,7 @@ export class CoatingShader {
       noMirrors:pixelWork.mirrorsOut && !this.shade.rooms.mirrors && !this.mirror?.placed,
       noMaps:pixelWork.mapsOut && this.maps.uniforms.fgPack.value.x<0,
       noLines:pixelWork.linesOut && !lines(),
+      cut:this.maps.cut,
       cheapClose:pixelWork.cheapOut && !!this.fine?.close.uniforms.closeCheap.value,
     });
   }
@@ -150,8 +151,6 @@ export class CoatingShader {
     if (!shader.vertexShader.includes(at)) throw Error("A wall's corners can't be given their finish.");
     shader.vertexShader = "uniform highp sampler2D coatTable;\nflat varying vec4 coatKnobs,coatLight,coatPattern,coatTint;flat varying vec2 coatFreq;\n" + shader.vertexShader.replace(at, `{
         ${slot}
-        // A door leaf has none of its own.
-        if(mod(surfaceKind,8.)>6.5)coatSlot=0;
         coatKnobs=texelFetch(coatTable,ivec2(coatSlot,0),0);coatLight=texelFetch(coatTable,ivec2(coatSlot,1),0);
         coatPattern=texelFetch(coatTable,ivec2(coatSlot,2),0);coatTint=texelFetch(coatTable,ivec2(coatSlot,3),0);coatFreq=texelFetch(coatTable,ivec2(coatSlot,4),0).xy;
       }

@@ -15,7 +15,10 @@ export const pixelWork = {
   /** Where a room's light was finished ahead of time, nobody asks the map of roofs how far inside a pixel is. */ fieldSkip: true,
 };
 
-/** What a wall's corners bring along with both, at most 18 vectors, and some to spare. */
-const needs = 24;
-/** A Quest or a computer hands about thirty vectors from corners to pixels, some phones fifteen. Those read in every pixel, as before. */
+/**
+ * What a wall's corners bring along with both, and some to spare. A driver may give every name a vector of its own: 25 in the guard room with all of
+ * it on and a pattern of its own, 18 if it packs them. trials/forge-headset-limits.mjs counts them at every stop of the tour and fails above this.
+ */
+export const needs = 28;
+/** A Quest or a computer hands about thirty vectors from corners to pixels, some phones fifteen. Those with fewer read in every pixel, as before. */
 export function cornersCarry(vectors: number | undefined) { pixelWork.finishRows = pixelWork.lampRows = (vectors ?? 0) >= needs; }

@@ -201,13 +201,12 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
     preview?.coats.bind(this,shader);
     if(fine?.close.on)fine.close.lean(shader);
   };
-  coat?.maps.use(mat);
-  coat?.shade.programs.own(mat,"rooms","probes","noMirrors","noMaps","noLines","cheapClose");
+  coat?.shade.programs.own(mat,"rooms","probes","noMirrors","noMaps","noLines","cheapClose","cut");
   shade?.programs.own(mat,"probes");
   skins?.users.push(mat);
   mat.customProgramCacheKey = function() {
     return (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid")
-      + (coat?.maps.cut ? "-cut" : "") + (skins?.own ? "-own" : skins?.on ? "-skins" : "")
+      + (skins?.own ? "-own" : skins?.on ? "-skins" : "")
       + (preview?.active(this) ? preview.close.on ? "-fine-close" : "-fine" : "") + (preview?.coats.key(this) ?? "");
   };
   return mat;

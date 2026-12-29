@@ -94,16 +94,17 @@ it("puts `discard` in blocks and sketches only while the pack has an Opacity pic
   expect(plain.map(([key, define]) => [key, define])).toEqual([["building-grid", undefined], ["trace-grid", undefined]]);
   const pack: Pack = { slot: "gray", mix: 100, repeat: 1500, maps };
   paint(pack);
-  expect(look()).toEqual(plain.map(([key, , version]) => [key + "-cut", 1, (version as number) + 1]));
+  expect(look()).toEqual(plain.map(([key, , version]) => [key, 1, (version as number) + 1]));
   // The same kind of pack again makes no new program.
   paint({ ...pack, mix: 50 });
-  expect(look()).toEqual(plain.map(([key, , version]) => [key + "-cut", 1, (version as number) + 1]));
-  // Without any picture the walls' programs drop all of the reading too (light-programs.ts): marked once more, and still made only once.
+  expect(look()).toEqual(plain.map(([key, , version]) => [key, 1, (version as number) + 1]));
+  // Without any picture the walls' programs drop all of the reading too (light-programs.ts), in the same change. Nothing was drawn yet, so all of
+  // this only marks them. What happens to walls that were drawn stands in light-programs.test.ts.
   const reads = () => coated().map(m => m.defines?.FG_NO_MAPS === undefined);
   expect(reads()).toEqual([true, true]);
   paint();
   expect(reads()).toEqual([false, false]);
-  expect(look()).toEqual(plain.map(([key, , version]) => [key, undefined, (version as number) + 3]));
+  expect(look()).toEqual(plain.map(([key, , version]) => [key, undefined, (version as number) + 2]));
   // Every `discard` stands inside the #ifdef, and nothing else does.
   const [, guarded] = sampleMaps.match(/#ifdef FG_OPACITY\n([\s\S]*?)#endif/)!;
   expect(guarded.trim()).toBe("if(mix(1.,c.a,paint)<.5)discard;");

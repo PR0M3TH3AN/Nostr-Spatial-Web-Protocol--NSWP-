@@ -17,21 +17,8 @@ export class PackedMaps {
     fgMaps: { value: null as T.DataArrayTexture | null },
     fgPack: { value: new T.Vector4(-1, 1, 0, 0) },
   };
-  // `discard` costs the chip its quick depth pass even where it never runs. Only an Opacity picture needs it.
+  /** An Opacity picture is on. `discard` costs the chip its quick depth pass even where it never runs, so only then the walls' programs have it (light-programs.ts). */
   cut = false;
-  private readonly users: T.Material[] = [];
-  use(m: T.Material) {
-    this.users.push(m);
-  }
-  private setCut(on: boolean) {
-    if (on === this.cut) return;
-    this.cut = on;
-    for (const m of this.users) {
-      const { FG_OPACITY: _, ...rest } = m.defines ?? {};
-      m.defines = on ? { ...rest, FG_OPACITY: 1 } : rest;
-      m.needsUpdate = true;
-    }
-  }
   set(p?: Pack) {
     const key = JSON.stringify(p ?? null);
     if (key === this.key) return;
@@ -40,7 +27,7 @@ export class PackedMaps {
     u.fgMaps.value = null;
     this.key = key;
     u.fgPack.value.x = -1;
-    this.setCut(!!p?.maps.Opacity);
+    this.cut = !!p?.maps.Opacity;
     if (!p) return;
     const tex = new Uint8Array(12288),
       maps = p.maps;

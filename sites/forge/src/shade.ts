@@ -5,7 +5,7 @@ import { forgeLighting } from "./light-lod.js";
 import { RoomLight, roomLightChunk, roomLightPars, roomShares } from "./room-light.js";
 import { Contacts } from "./contact.js";
 import { inWood, WoodShade, woodPars, woodVertex } from "./wood-shade.js";
-import { LightPrograms, carries } from "./light-programs.js";
+import { LightPrograms, carries, type LightPart } from "./light-programs.js";
 import * as T from "three";
 import {contains,type Point} from "./voxel/sketch.js";
 import { pixelWork } from "./pixel-work.js";
@@ -23,7 +23,7 @@ export class Shade {
   readonly rooms = new RoomLight();
   readonly programs = new LightPrograms(()=>({rooms:this.rooms.needed,probes:this.probes.asked,...this.unused()}));
   /** What the walls can go without just now. Whoever knows says so (coating-shader.ts). */
-  unused:()=>{noMirrors?:boolean;noMaps?:boolean;noLines?:boolean;cheapClose?:boolean}=()=>({});
+  unused:()=>Partial<Record<LightPart,boolean>>=()=>({});
   readonly contacts = new Contacts();
   readonly wood = new WoodShade();
   private side=256;
