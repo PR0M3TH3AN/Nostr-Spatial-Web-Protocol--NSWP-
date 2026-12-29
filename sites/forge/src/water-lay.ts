@@ -1,6 +1,7 @@
 // Where a finished stroke of water lies: at the ground it was drawn on, open to the water it touches, and never as a dam.
 import { highWater, openBanks } from "./new-kinds.js";
 import { bankRise, steepBank } from "./voxel/basins.js";
+import { overPool } from "./voxel/mouths.js";
 import { inPond, overPond } from "./voxel/pond.js";
 import type { Mark } from "./voxel/studio.js";
 
@@ -13,6 +14,8 @@ const lowBank = 1500;
 /** The bank of a water that was cut before this: up to here it is no wall. */
 const plainBank = 1000;
 const farthest = 24000;
+/** A pond's own rim stands 180 mm over its level. */
+const rimUnder = 260;
 
 /** Water stands here, over the ground. */
 const standing = (a: Around, x: number, z: number) => {
@@ -99,7 +102,11 @@ function hillside(m: Mark, a: Around) {
 export function settlePond(m: Mark, a: Around) {
   const set = (y: number) => { for (const p of m.points) p[2] = y; };
   if (!m.enclosed) set(brushedLevel(m, a));
-  if (!openBanks.open) return;
+  if (!openBanks.open) {
+    // Until such a pond can say that it is open, it lies a hand under the sea: its rim stays below the water, and the sea covers both.
+    if (a.sea !== undefined && Math.abs(m.points[0]![2] - a.sea) < rimUnder && touched(m, a) === a.sea) set(a.sea - rimUnder);
+    return;
+  }
   const other = touched({ ...m, radius: m.radius + 1500 }, a) !== undefined;
   if (!other && m.enclosed) set(raised(m, a));
   const bank = hillside(m, a);
@@ -155,6 +162,25 @@ export function reopened(old: Mark, a: Around): Mark {
   m.joins = 2;
   if (bank > plainBank + 500) m.bank = bank;
   return m;
+}
+
+/** A river that ends in a pond laid lower than it, or runs through it to lower water, comes down at the pond's edge instead of hanging over it. */
+export function pourInto(marks: Mark[], pond: Mark) {
+  const level = pond.points[0]![2], over = (p: readonly number[]) => overPool(pond, p);
+  return marks.map((m) => {
+    const p = m.points;
+    if (m.kind !== "river" || m.falls?.layer || p.length < 2 || p.length > 94 || p.at(-1)![2] > level && !over(p.at(-1)!)) return m;
+    const first = p.findIndex((q) => q[2] > level && over(q));
+    if (first < 1) return m;
+    const [x, z, y] = p[first - 1]!, [u, v, w] = p[first]!, at = (t: number): Mark["points"][number] => [Math.round(x + (u - x) * t), Math.round(z + (v - z) * t), Math.round(y + (w - y) * t)];
+    let out = 0, inside = 1;
+    for (let k = 0; k < 10; k++) { const t = (out + inside) / 2; if (over(at(t))) inside = t; else out = t; }
+    const brink = at(out), rest = p.slice(first).filter((q) => Math.hypot(q[0] - brink[0], q[1] - brink[1]) > 1500);
+    // It lands a metre and a half inside, and runs on level.
+    const [a, b] = rest[0] ?? p.at(-1)!, far = Math.hypot(a - brink[0], b - brink[1]), t = far ? Math.min(1, 1500 / far) : 0;
+    const foot: Mark["points"][number] = [Math.round(brink[0] + (a - brink[0]) * t), Math.round(brink[1] + (b - brink[1]) * t), level];
+    return { ...m, points: [...p.slice(0, first), ...(out ? [brink] : []), foot, ...rest.map((q): Mark["points"][number] => [q[0], q[1], Math.min(q[2], level)])] };
+  });
 }
 
 /** Whether a river's end would leave a bank in other water: in another river, or in the sea after a fall. */

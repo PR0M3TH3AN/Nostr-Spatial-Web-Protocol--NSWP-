@@ -83,7 +83,7 @@ try {
   const bed = await d.ground(-12, 0);
   await draw(line([4, 0], [-9, 0]));
   let m = (await d.marks()).at(-1);
-  check("a pond brushed out over the sea lies at the sea's level", m?.kind === "pond" && m.points.every((p) => p[2] === SEA), m?.points[0]);
+  check("a pond brushed out over the sea lies at the sea's level", m?.kind === "pond" && m.points.every((p) => p[2] === (OPEN ? SEA : SEA - 260)), m?.points[0]);
   const wall = await ev(() => { let top = -1e9; for (let x = -16; x <= -4; x += .5) for (let z = -8; z <= 8; z += .5) top = Math.max(top, window.__forge.it().blockout.soil(x * 1000, z * 1000)); return top; });
   check("and no wall stands over the sea around it", wall < SEA, { wall, bed });
   await pictures(d, "1-pond-into-sea", [-4, 0], 26, [6, 12, 2, 40, -14]);
@@ -141,7 +141,7 @@ try {
     await aim(path[0]); await v.page.waitForTimeout(300); await trigger(1); await v.page.waitForTimeout(200); for (const p of path.slice(1)) await aim(p); await trigger(0);
     await v.page.waitForTimeout(400); await v.settled(); await v.page.waitForTimeout(1500);
     const p = (await v.marks()).at(-1);
-    check("drawn with a hand, it lies at the sea's level too", p?.kind === "pond" && p.points.every((q) => q[2] === SEA), p?.points[0]); await v.pic("7-vr-pond");
+    check("drawn with a hand, it lies at the sea's level too", p?.kind === "pond" && p.points.every((q) => q[2] === (OPEN ? SEA : SEA - 260)), p?.points[0]); await v.pic("7-vr-pond");
     await v.ev(() => { window.__nswpTest.controls.run("fg-explore"); }); await v.settled(); await v.page.waitForTimeout(1200);
     await v.ev(() => { window.__nswpTest.teleport(6, 0); window.__nswpTest.face(90, 0); }); await v.page.waitForTimeout(800);
     const stick = (y) => v.ev((y) => window.__xr.controllers.left.updateAxes("thumbstick", 0, y), y);

@@ -34,7 +34,7 @@ import { surfaces3D,highland } from "./geology.js";
 import {waterTurns, Landscape, N, small, waterHeight, type Tried } from "./landscape.js";
 import { paintedLevel } from "./water-level.js";
 import { waterJoins } from "./new-kinds.js";
-import { settleWater } from "./water-lay.js";
+import { pourInto, settleWater } from "./water-lay.js";
 import { waysKey } from "./own-bodies.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
@@ -2783,6 +2783,7 @@ export class Blockout {
         settleWater(mark,{ground,water,sea:s.sea,low:this.maxHeightM>24?-128000:-8000,high:this.maxHeightM*1000});
         mark.after=after;
       }
+      if(mark.kind==="pond" && s.marks)s.marks=pourInto(s.marks,mark);
       if(waterJoins.open && mark.kind==="river" && !mark.falls?.layer) mark.joins??=true;
       (s.marks??=[]).push(mark);
       if(mark.kind==="pond")this.aside=fillPond(s,mark,ground,water);

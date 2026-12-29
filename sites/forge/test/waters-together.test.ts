@@ -173,6 +173,21 @@ it("draws a river that stops just short of lower water on into it, and leaves on
   expect(far.last.points.at(-1)![2]).toBeGreaterThan(5000);
 });
 
+it.each([[true, 3], [false, 3], [true, -1], [false, -1]])("lets a river come down where a pond opens its mouth to the sea, with the new marks: %s, for a river that ends at %d m", (open, end) => {
+  highWater.open = openBanks.open = open;
+  const w = new World(32, 6, { sea: SEA, edits: coast(6, -2) }).draw("river", along(16, end), 2), upstream = w.r.studio!.marks![0]!.points.slice(0, 5);
+  const was = look(w);
+  w.draw("pond by brush", along(5, -12), 4);
+  const now = look(w), river = w.r.studio!.marks![0]!;
+  expect(river.points.slice(0, 5)).toEqual(upstream);
+  expect(river.points.at(-1)![2]).toBeLessThanOrEqual(SEA * 1000);
+  expect(rules.seam(w, -16, 14)).toEqual([]);
+  // Nowhere does water hang in the air: over the pond it is the sea's, but for the fall at its edge.
+  expect(each(now, now, (p) => p.x < 6 && Math.abs(p.z) < 3 && p.level > SEA + .05 && `water at ${m(p.level)} over ground at ${m(p.top)}`)).toEqual([]);
+  // Beside the pond no wall stands over the sea.
+  expect(each(was, now, (p, q) => p.level > p.top + .1 && q.top > p.level && `a wall to ${m(q.top)} in water at ${m(p.level)}`)).toEqual([]);
+});
+
 it("keeps a pond behind the beach a pond, at its own level, with its bank whole", () => {
   const world = () => new World(32, 6, { sea: SEA, edits: coast(6, -2) }), was = world(), a = look(was), w = world().draw("pond by outline", ring(9, 0, 5), 1.5), b = look(w);
   expect(levels(w)[0]).toBeGreaterThan(5);
@@ -206,7 +221,10 @@ it("writes nothing new while the switches are closed, and never a level above th
   highWater.open = openBanks.open = false;
   for (const kind of ["pond by outline", "pond by brush"] as const) {
     const w = new World(32, 6, { sea: SEA, edits: coast(6, -2) }).draw(kind, kind === "pond by outline" ? ring(-4, 0, 7) : along(6, -13), 3);
-    expect([levels(w)[1], w.last.joins, w.last.bank, (w.r.format ?? 0) < 49]).toEqual([SEA, undefined, undefined, true]);
+    expect([levels(w)[1], w.last.joins, w.last.bank, (w.r.format ?? 0) < 49]).toEqual([SEA - .26, undefined, undefined, true]);
+    // The rim it still has stays under the sea.
+    const was = new World(32, 6, { sea: SEA, edits: coast(6, -2) });
+    expect(each(look(was), look(w), (p, q) => p.level > p.top + .1 && q.top > SEA && `a wall to ${m(q.top)}`)).toEqual([]);
   }
 });
 
