@@ -1,7 +1,7 @@
 import {afterEach,expect,it,vi} from "vitest";
 import {chooseMode} from "../src/build-mode.js";
 import {fitThrough} from "../src/build-openings.js";
-import {newRecipe} from "../src/voxel/recipe.js";
+import {newRecipe,recipeText} from "../src/voxel/recipe.js";
 import {entrance} from "../src/voxel/openings.js";
 import {layout} from "../src/voxel/studio.js";
 import {selection} from "../src/transform-selection.js";
@@ -123,4 +123,23 @@ it("says it after the entrance leaves the next room's opening, and names Undo on
   await vi.waitFor(()=>expect(team.propose).toHaveBeenCalled());
   await vi.waitFor(()=>expect(said).toHaveBeenCalledWith(apart));
   expect(said).not.toHaveBeenCalledWith(apart+undo);
+});
+it("opens trim, more floors and a cellar for the chosen room, each one Undo, and none of the rest behind that switch",async()=>{
+  const {roomFittings}=await import("../src/new-kinds.js");
+  const p=await buildPage(),{f,b,row}=p;
+  chooseMode(f,"Build");f.setMode("off","select");b.pick={index:0,light:false};
+  const first=recipeText(f.recipe()),room=()=>b.state.blocks[0];
+  const shown=(id:string)=>{const h=row(id).hidden;return !(typeof h==="function"?h():h);};
+  for(const [id,made,format] of [
+    ["fg-fitting-skirting",()=>expect(room().fittings).toEqual(["skirting"]),33],
+    ["fg-room-floor-above",()=>expect(room().floors?.above).toBeTruthy(),34],
+    ["fg-room-floor-below",()=>expect(room().floors?.below).toBeTruthy(),34],
+  ] as const){
+    expect(shown(id),id).toBe(true);
+    await row(id).act();
+    made();expect(f.recipe().format).toBe(format);
+    await f.undo();
+    expect(recipeText(f.recipe()),id).toBe(first);
+  }
+  expect(roomFittings.open).toBe(false);
 });

@@ -4,7 +4,7 @@ import {anchorRoom} from "./build-anchor.js";
 import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
-import { roomFittings } from "./new-kinds.js";
+import { roomParts } from "./new-kinds.js";
 import { setFittings,setPlaced } from "./room-pieces.js";
 import { fittings,type Fitting } from "./voxel/fittings.js";
 import { changeCut, putCut } from "./face-pen.js";
@@ -175,7 +175,7 @@ export const commands: { name: string; description: string; inputSchema: Schema 
     id: again, job: label("The work it belongs to, so that it can be taken back as a whole."), try: trying,
     steps: { type: "array", minItems: 1, maxItems: 256, items: object({
       do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove. A long path is several pieces with the same `path`: naming one of them changes or removes the whole path." },
-      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
+      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomParts.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
   ...(particleEditor.open ? effectCommands : []),
 ];

@@ -28,6 +28,10 @@ export const faceCuts: { open: boolean } = { open: true };
 /** Formats 33 and 34 are read everywhere. Only --fittings enables new pieces. */
 declare const __roomFittings:boolean;
 export const roomFittings={open:typeof __roomFittings!=="undefined"&&__roomFittings};
+declare const __buildMode:boolean;
+const inBuild=typeof __buildMode!=="undefined"&&__buildMode;
+/** A room's own share of it, its trim, pieces and floors, is open in Build too. The examples, furniture and store aren't. */
+export const roomParts={get open(){return roomFittings.open||inBuild;}};
 /**
  * Water at the height of the ground on tall maps, above 24 m or below -8 m (format 49). It stayed closed for one release, so
  * that the Forge we would go back to reads it.

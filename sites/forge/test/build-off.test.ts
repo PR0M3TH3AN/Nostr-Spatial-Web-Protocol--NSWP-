@@ -13,6 +13,8 @@ it("adds no row or button and saves the same world",async()=>{
   expect(ids.filter(id=>/^(arm-b-|fg-(new|room|decal)-card-|fg-room-title-|fg-room-wall-entrance$|fg-skin-stay-)/.test(id))).toEqual([]);
   expect(railGroups).toContainEqual(["Build",["Wall","Room","Floor","Path"]]);
   expect(topGroups.flatMap(([,keys])=>[...keys])).toContain("World");
+  b.pick={index:0,light:false};f.setMode("off","select");b.pick={index:0,light:false};
+  for(const id of ["fg-fitting-skirting","fg-fitting-place-shelf","fg-room-floor-above","fg-room-floor-below"])expect((row(id).hidden as ()=>boolean)(),id).toBe(true);
   // A doorway in one wall, a turn, a new width, and the doorway taken out again.
   f.setMode("off","select");b.pick={index:0,light:false};
   const wall=[5.8,5.2,4];look([2,5.5,4],wall);
