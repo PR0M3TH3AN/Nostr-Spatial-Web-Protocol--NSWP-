@@ -1,3 +1,5 @@
+import {buildEnabled,buildMode} from "./build-mode.js";
+import {track} from "./build-tools.js";
 import {kinds,names,perRoom,stair,type Piece,type Placement} from "./voxel/placed.js";
 import {outlinePicture} from "./shape-guide.js";
 import { roomFittings } from "./new-kinds.js";
@@ -55,12 +57,14 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
       lastWall = b.wallTarget;
       choice = lastWall && lastWall.wall !== lastHit?.on ? undefined : lastHit;
     }
+    if(buildEnabled)choice=b.chosenFace??(lastWall && lastWall.wall!==lastHit?.on?undefined:lastHit);
     if (choice && (isFlat(choice.on) ? choice.on === "floor" || room().roof : perimeter().includes(choice.on))) return choice;
     return { on: wall(), side: "in" };
   }
   function choose(next: Target) {
     b.penFace.cancel();
     b.fitOpening=undefined;
+    if(buildEnabled)b.chooseFace(next);
     choice = next;
     refresh();
   }
@@ -189,7 +193,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     add({ id:"fg-skin-look-"+label.toLowerCase().replace(" ","-"), label, hidden, kind:"tile",
       picture:()=>draw(look.tint, palette().finishes?.[look.finish]??{},palette().tile,false,false,look.pattern),
       on:()=>{const k=shown();return !k.pattern && k.tint===look.tint && k.finish===look.finish && (k.cladding??"plain")===look.pattern && k.scale===look.scale;},
-      act:()=>apply(look) });
+      act:()=>{if(buildEnabled&&b.building){const s=buildMode(f);track(s.looks,label);s.revision++;}return apply(look);} });
   }
   for (const [label,tint] of Object.entries(colors)) {
     add({id:"fg-skin-color-"+label,label,kind:"swatch",color:"#"+tint.toString(16).padStart(6,"0"),hidden,
@@ -220,6 +224,10 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
       act: () => apply({ finish }),
     });
   }
+  if (buildEnabled) for (const [anchor, label] of [["world", "Stays in the world"], ["piece", "Stays on the piece"]] as const) add({
+    id: "fg-skin-stay-" + anchor, label, hidden: () => hidden() || !b.building,
+    on: () => buildMode(f).anchor === anchor, act: () => { buildMode(f).anchor = anchor; refresh(); },
+  });
   // Looking around the room can involve every other building. Do it once per target and revision.
   let source: { state: Studio; index: number; target: Target; label: string } | undefined;
   function lineLabel() {
