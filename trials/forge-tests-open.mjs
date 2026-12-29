@@ -1,4 +1,4 @@
-// Do the tests under My Worlds → Performance tests open, and the way back, from a large world that isn't saved, signed in, and
+// Do the tests in My Worlds with ?tests=all open, and the way back, from a large world that isn't saved, signed in, and
 // while a large save is on its way? A made-up account, no outside network. In a headset nobody may see the browser's own
 // "Leave site?", so any question fails this, and is answered the way an unseen one is: the page stays.
 // node --import tsx trials/forge-tests-open.mjs      (after building Forge; DIST=<folder> for another build, SHOTS=<folder>)
@@ -50,7 +50,7 @@ try {
   /** A press of a real mouse first: a browser asks only where somebody has touched the page. */
   async function world() {
     moving = true;
-    await page.goto(origin + "/?recipe=/large-world.json");
+    await page.goto(origin + "/?tests=all&recipe=/large-world.json");
     moving = false;
     await ready();
     const start = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });

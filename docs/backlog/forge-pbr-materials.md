@@ -8,6 +8,8 @@
   and the layer editor stays the main way to make either.
 - **Who:** the Forge session.
 - **State (2026-12-26):** building. The wall preview is saved on `codex/forge-features` at `0b0bd60ae`. Round three runs in a session of its own on `codex/forge-materials`. The general layer editor request remains open.
+- **Beside it (2026-12-28):** the close-up layer, moved up by the owner on 2026-12-27, works on today's materials and needs no PBR
+  ([the close-up test](../forge-close-up-test.md)).
 - **Related:** [forge-lights](forge-lights.md), [ground layer regions](../plans/forge-material-regions.md),
   [forge-engine-areas](forge-engine-areas.md), [forge-parallax-depth](forge-parallax-depth.md).
 
@@ -47,7 +49,7 @@ today's materials for terrain, plants and the distance.
 
 ## Wall preview follow-up · 26 December 2026
 
-Adam asked that the fleet carries this on. Forge materials owns the surface code. The store session owns its Studio integration. The trial controls belong to Forge. No client changes are expected.
+The owner asked that the fleet carries this on. Forge materials owns the surface code. The store session owns its Studio integration. The trial controls belong to Forge. No client changes are expected.
 
 **Resume from the saved second round.** The Orchestrator ran the detail and coat comparisons at a desk and in simulated XR. All four finished, using at most 13 texture units. Close wood and concrete are readable and the 4 m comparison held still. See the Orchestrator's `materials-third.md` and `pictures-2/` under `forge-engine-features-2026-12-26`. The figures below describe that run.
 

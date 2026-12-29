@@ -1,23 +1,32 @@
 // Local, editable object recipe. All lengths in mm, yaw in degrees, pivot at the floor.
+import { bodyBounds } from "./studio-bounds.js";
 import { bursts, type Burst } from "./fx-data.js";
 import { Selection, type Pose } from "./studio-group.js";
 import { solid, operations, type Solid, type Operation } from "./studio-solid.js";
 import { coatings, type FinishLayer } from "./environment.js";
-import { cage, type Op } from "./studio-cage.js";
+import { cage, type Cage, type Op } from "./studio-cage.js";
+import { furniture, readFurniture, playback, maxFaces, maxPoints, maxSide } from "./studio-limits.js";
 export const forms = ["Box", "Cylinder", "Sphere", "Capsule", "Cone", "Plane", "Ring", "Shade"] as const;
-export const finishes = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
-export const dimensions = {
-  x: [-400, 400],
-  y: [0, 800],
-  z: [-400, 400],
-  width: [1, 600],
-  height: [1, 600],
-  depth: [1, 600],
+const reach = furniture ? 2000 : 400;
+const original = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
+export const building = ["Oak", "Walnut", "Plaster", "Steel", "Concrete", "Rust", "Cloth", "Brick", "Painted steel"] as const;
+const special = ["Old brass", "Glass", "Embers", "Linen"] as const;
+type Finish = (typeof original)[number] | (typeof building)[number] | (typeof special)[number];
+const allFinishes = [...original, ...building, ...special];
+export const finishes: readonly Finish[] = furniture ? allFinishes : original;
+function ranges(reach: number, maxSide: number) { return {
+  x: [-reach, reach],
+  y: [0, 2 * reach],
+  z: [-reach, reach],
+  width: [1, maxSide],
+  height: [1, maxSide],
+  depth: [1, maxSide],
   yaw: [0, 359],
-} as const;
+} as const; }
+export const dimensions = ranges(reach,maxSide);
+const worldRanges = ranges(2000,playback.maxSide);
 export type Field = keyof typeof dimensions;
 type Shape = (typeof forms)[number];
-type Finish = (typeof finishes)[number];
 export type Part = Record<Field, number> & {
   id: number;
   name: string;
@@ -29,7 +38,7 @@ export type Part = Record<Field, number> & {
   stamp?: [Burst, number, number, number, number];
 };
 export type Model = { version: 1; parts: Part[]; next: number; grip?: number; glaze?: FinishLayer };
-export const limit = 64;
+export const limit = furniture ? 128 : 64;
 export const draftKey = "forge/studio/lantern/1";
 export function lantern(): Model {
   const parts: Part[] = [];
@@ -72,10 +81,19 @@ export function lantern(): Model {
   return { version: 1, parts, next: parts.length + 1 };
 }
 export function decodeDraft(raw: string): Model {
+  return readDraft(raw).model;
+}
+
+// Reuse exactly this read's checked edits for the size and triangle budgets.
+// Never keep cages between reads. An editor can mutate a part in place.
+export function readDraft(raw: string, world = false) {
+  const wide = world ? readFurniture : furniture;
+  const maxDraft = wide ? playback.maxDraft : 12000;
+  const meshes = new Map<Part, Cage>();
   const bad = () => {
     throw Error("Invalid Studio draft.");
   };
-  if (raw.length > 12000) throw Error("Studio draft exceeds 12,000 characters. Simplify some parts or layer recipes.");
+  if (raw.length > maxDraft) throw Error("Studio draft exceeds " + maxDraft + " characters. Simplify some parts or layer recipes.");
   const m = JSON.parse(raw);
   if (
     !m ||
@@ -85,10 +103,11 @@ export function decodeDraft(raw: string): Model {
     m.next > 1e8 ||
     !Array.isArray(m.parts) ||
     !m.parts.length ||
-    m.parts.length > limit ||
+    m.parts.length > (wide ? 128 : limit) ||
     Object.keys(m).length !== 3 + Number(m.grip !== undefined) + Number(m.glaze !== undefined)
   )
     bad();
+  const version: { needs35: boolean; dense?: boolean } = { needs35: raw.length > 12000 || m.parts.length > 64 };
   if (m.glaze !== undefined) coatings({ finishes: { gray: m.glaze } });
   const seen = new Set<number>();
   for (const p of m.parts) {
@@ -101,7 +120,7 @@ export function decodeDraft(raw: string): Model {
       typeof p.name !== "string" ||
       !/^[A-Za-z0-9 -]{1,28}$/.test(p.name) ||
       !forms.includes(p.shape) ||
-      !finishes.includes(p.finish) ||
+      !(wide ? allFinishes : finishes).includes(p.finish) ||
       Object.keys(p).length !==
         11 +
           Number(p.edits !== undefined) +
@@ -110,11 +129,13 @@ export function decodeDraft(raw: string): Model {
           Number(p.stamp !== undefined)
     )
       bad();
-    for (const [key, [low, high]] of Object.entries(dimensions))
+    for (const [key, [low, high]] of Object.entries(wide ? worldRanges : dimensions))
       if (!Number.isInteger(p[key]) || p[key] < low || p[key] > high) bad();
+    if (!original.includes(p.finish) || Math.max(p.width,p.height,p.depth) > 600 ||
+        Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800) version.needs35 = true;
     if (p.edits !== undefined) {
       if (!p.edits?.length) bad();
-      cage(p.shape, p.edits);
+      meshes.set(p, cage(p.shape, p.edits, version));
     }
     if (
       p.stamp !== undefined &&
@@ -148,20 +169,31 @@ export function decodeDraft(raw: string): Model {
         p.edits[0][0] !== "Mesh"
       )
         bad();
-      decodeDraft(JSON.stringify({ version: 1, next: m.next, parts: p.recipe.slice(1) }));
+      if (readDraft(JSON.stringify({ version: 1, next: m.next, parts: p.recipe.slice(1) }), world).needs35) version.needs35 = true;
     }
     seen.add(p.id);
   }
   if (m.parts.filter((p: Part) => p.stamp).length > 8) throw Error("Use up to eight particle stamps per model.");
   if (m.grip !== undefined && !seen.has(m.grip)) bad();
-  return m;
+  // A rotated board or a moved face can reach beyond the part's nominal
+  // dimensions. Leave legacy drafts on exactly their original read path.
+  if (!wide && version.dense) throw Error("Use 1–" + maxFaces + " faces and up to " + maxPoints + " vertices per part.");
+  if (!wide && version.needs35) bad();
+  if (wide && m.parts.some((p: Part) => Math.max(p.width, p.height, p.depth) > 600 ||
+      Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);
+  return { model: m as Model, meshes, needs35: version.needs35 };
 }
-type Snapshot = { model: Model; index: number; name: string };
+type Snapshot = { model: Model; index: number; name: string; source: string; line: number };
 export class Draft {
   model = lantern();
   index = 0;
   /** What the thing is called; "" until somebody names it. It is no part of the model (studio-names.ts). */
   name = "";
+  /** The version in the world this one is a change of, by its hash; "" for one of its own. Undo gives it back with the model. */
+  source = "";
+  /** Which model it is, however much it is edited: a new or opened one gets the next number, and undo gives the old one back. */
+  line = 0;
+  private lines = 0;
   readonly selection = new Selection();
   get members() {
     return this.selection.members(this.model, this.part);
@@ -197,6 +229,7 @@ export class Draft {
     });
     this.selection.depth = 9;
     this.selection.marked = [];
+    this.selection.extra = [];
   }
   recombine(kind: Operation) {
     this.change((m, p) => {
@@ -239,7 +272,7 @@ export class Draft {
     return this.model.parts[this.index];
   }
   private snapshot() {
-    return { model: this.model, index: this.index, name: this.name };
+    return { model: this.model, index: this.index, name: this.name, source: this.source, line: this.line };
   }
   history(redo = false) {
     const state = (redo ? this.future : this.past).pop();
@@ -247,6 +280,7 @@ export class Draft {
     (redo ? this.past : this.future).push(this.snapshot());
     Object.assign(this, state);
     this.selection.marked = [];
+    this.selection.extra = [];
   }
   change(edit: (model: Model, part: Part) => number | void) {
     const next = structuredClone(this.model);
@@ -257,6 +291,12 @@ export class Draft {
     this.step();
     this.model = checked;
     this.index = i ?? this.index;
+  }
+  /** A change to the change just made: one undo takes back both. */
+  amend(edit: (model: Model, part: Part) => number | void) {
+    const past = this.past;
+    this.past = [];
+    try { this.change(edit); } finally { this.past = past; }
   }
   private step() {
     this.past.push(this.snapshot());
@@ -271,7 +311,7 @@ export class Draft {
   }
   add(shape?: Shape) {
     if (this.model.next >= 1e8) throw Error("No more part IDs available.");
-    if (this.model.parts.length >= limit) throw Error("All 64 parts in use.");
+    if (this.model.parts.length >= limit) throw Error("All " + limit + " parts in use.");
     this.change((m, p) => {
       const part = shape
         ? {
@@ -286,7 +326,7 @@ export class Draft {
             height: 60,
             depth: 60,
           }
-        : { ...p, x: p.x > 360 ? p.x - 40 : p.x + 40 };
+        : { ...p, x: p.x > reach - 40 ? p.x - 40 : p.x + 40 };
       const copy = structuredClone({ ...part, id: m.next++ });
       if ("recipe" in copy && copy.recipe) copy.recipe[1].id = copy.id;
       return m.parts.push(copy) - 1;
@@ -302,7 +342,7 @@ export class Draft {
     });
   }
   /** `name`: what that one is called. Another thing's name never stays on it. */
-  restore(raw: string, name = "") {
+  restore(raw: string, name = "", source = "") {
     const next = decodeDraft(raw);
     this.change((m) => {
       delete m.grip;
@@ -312,7 +352,10 @@ export class Draft {
     });
     // One undo brings back the thing that was here and its name together.
     this.name = name;
+    this.source = source;
+    this.line = ++this.lines;
     this.selection.depth = 0;
     this.selection.marked = [];
+    this.selection.extra = [];
   }
 }

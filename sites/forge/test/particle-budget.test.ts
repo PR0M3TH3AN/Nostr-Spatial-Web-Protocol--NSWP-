@@ -1,9 +1,10 @@
 import * as T from "three";
 import { it, expect } from "vitest";
 import { capacity, Particles, birthFraction, particleFade, particleScale } from "../src/particles.js";
-import { maxRate, preset, readEffects, site, sites } from "../src/fx-data.js";
+import { bursts, maxRate, preset, readEffects, site, sites } from "../src/fx-data.js";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { FireSurfaces } from "../src/fire-surfaces.js";
+import { styleOf } from "../src/effect-style.js";
 import { Workshop } from "../src/fx.js";
 import { Stickers } from "../src/decals.js";
 import { layout, studio } from "../src/voxel/studio.js";
@@ -143,4 +144,24 @@ it("reserves sparse sprites and restores a pressured plume without changing its 
   batch.tick(0,0,0);
   expect(batch.count).toBe(count);
   expect(positions.array.slice(0,count*3)).toEqual(selected);
+});
+
+it("draws what the engine always had with the small shader, and takes the big one only for a look that needs it", () => {
+  const batch = new Particles(), small = batch.mesh.material as T.ShaderMaterial, at = new T.Vector3();
+  for (const burst of bursts) for (const layer of styleOf({}, burst).layers) batch.add(layer, at);
+  batch.tick(.001, 0, 0);
+  expect(batch.mesh.material).toBe(small);
+  expect(small.defines?.EVERY_LOOK).toBeUndefined();
+  const fire = styleOf({}, "Fire").layers[0];
+  for (const change of [{ look: "Star" }, { wide: 160 }, { ragged: 40 }, { spin: 90 }, { heartTint: 0x2040ff }] as const) {
+    batch.reset();
+    expect(batch.mesh.material).toBe(small);
+    batch.add({ ...fire, ...change }, at);
+    expect((batch.mesh.material as T.ShaderMaterial).defines).toEqual({ EVERY_LOOK: "" });
+  }
+  // A new color, speed or lifetime is no new look.
+  batch.reset();
+  batch.add({ ...fire, from: 0x2040ff, speed: 3000, life: 2000 }, at);
+  expect(batch.mesh.material).toBe(small);
+  batch.dispose();
 });

@@ -215,7 +215,7 @@ try {
       check(n("no window opens"), popups.length === 0, popups.map((p) => p.url()));
       check(n("the card is asked for once"), heard.filter((h) => h.t === "allow").length === 1, heard.map((h) => h.t));
       // With the menu away the question waits at the wrist until it is opened (ui/vr-way.ts).
-      await ev(() => window.__nswpTest.console?.setOpen(true));
+      await ev(() => window.__nswpTest.console?.setOpen(true, "here"));
       await page.waitForTimeout(1200);
       const both = await ev(() => [window.__nswpTest.console?.sheet?.whereIs("Allow") ?? null, window.__nswpTest.console?.sheet?.whereIs("Not now") ?? null]);
       check(n("its Allow and Not now are in the headset's menu"), both.every(Array.isArray), both);

@@ -100,7 +100,7 @@ export class PartTransform {
     const size = T.MathUtils.clamp(
       1 + (ratio - 1) * factor,
       1 / Math.min(start.width, start.height, start.depth),
-      600 / Math.max(start.width, start.height, start.depth),
+      dimensions.width[1] / Math.max(start.width, start.height, start.depth),
     );
     for (const k of ["width", "height", "depth"] as const) next[k] = grid(start[k] * size, k, 1);
     const step = this.rotateSnap && !fine ? 15 : 1;

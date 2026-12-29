@@ -184,6 +184,16 @@ export class ViewInstances extends T.InstancedMesh {
     this.original = -1;
   }
   resetView() { this.selected = -1; }
+  /** Whether this holds for the bounds of any copy, in the batch's own frame. */
+  some(test:(bound:T.Sphere)=>boolean) {
+    if (!this.boundingSphere || this.boundCount !== this.count || this.boundVersion !== this.instanceMatrix.version) this.computeBoundingSphere();
+    for (let i = 0; i < this.count; i++) {
+      this.sphere.center.fromArray(this.bounds, i * 4);
+      this.sphere.radius = this.bounds[i * 4 + 3]!;
+      if (test(this.sphere)) return true;
+    }
+    return false;
+  }
 }
 
 function swap(attr: T.InstancedBufferAttribute, a: number, b: number) {

@@ -64,7 +64,7 @@ const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick:
 menus.update(dt, camera, hands, { ray: (hand) => rayOf(hand), world: (hand) => whatOfMine(hand) });
 // on selectstart, before anything of your own: a key of the keyboard is typed as the trigger goes down
 if (menus.down(raycaster, hand)) return;
-// on select: that press was the keyboard's; else the menus', and then yours
+// on select: that press was the keyboard's, or nobody's (below); else the menus', and then yours
 if (menus.up(raycaster, hand)) return;
 const on = menus.pick(raycaster);
 if (on) return menus.press(on);
@@ -73,6 +73,11 @@ menus.drop(hand);
 // out of the headset
 menus.hide();
 ```
+
+**Letting go presses only what was there at the pull.** After `down`, `up` also answers true where the hand is now on a menu, a page of it,
+a row or a panel that came up while the trigger was held: that release presses nothing, and the next pull counts. A row whose words changed is the
+same row. The kit's console says which page is up by itself. A menu or a panel of your own with several pages says it with `onPage`, any text that differs from page
+to page. Hand over the same object for a panel each time: a new one counts as a panel that has just come. A menu just opened takes no ray before its first `update`.
 
 `world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
 line hangs low in view, in front of the room, so More gives way to a door, a button or a thing behind it: say those with `what`,
@@ -214,6 +219,13 @@ microphone the browser doesn't give back is said, one press away. Don't
 copy the steps: they change with the room. Whoever they had chosen in People is
 chosen again once in sight, and who the room sees isn't said over what came of
 a press they signed in for (`signInFirst`).
+
+**Going from one room to another** is one call, `presence.join(name)`: it leaves
+the room they are in by itself. Don't call `presence.leave()` first: `leave`
+means they are in no room, so Mic and Chat go from the bar. While the join is on
+its way `presence.joining` is true, and the bar's keys keep their places and
+numbers; Mic and Chat are dimmed, and pressed they say the room is still being
+joined. Where the join fails, they go. Nothing for a page to do.
 
 **Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
 given the arrival (`addRoomControls(controls, presence, { arrived: context })`),
@@ -435,6 +447,9 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
 | Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.26 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts), and on the side toward the hand that presses slid toward the arm's own hand, so that its bar is not before the arch (`FOREARM.aside`, settled as it opens); on the world's tile, the world's menu. Each tile is drawn 3.1 cm wide and can be pressed 4.5 cm wide (`ARM_TILE`). What the kit says while that menu is open lies below the tiles. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." It waits while they read a board and comes when they look away, or over the board after half a minute; somebody who opens the menu first never hears it (`reading`, below). Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all: then the arch floats low in front. Pressed in a session's first seconds (`ARM_MENU.waitS`), or once a hand or controller has been seen, the menu opens at the arm's size, `ARM_MENU.ahead` in front, and goes on to the forearm when one turns up: the hands' poses come a moment after a crossing, and it was full size a metre ahead until 2026-12-16. With no hand or controller past that, it is the floating menu, full size |
+| Has something open the menu while no wrist is up (`controls.signal("show:<tab>")`, or the console's `setOpen(true)`) | It waits at the wrist, never in the air: a line says "It's on your wrist.", and as a wrist comes up the menu is there on that tab, with no press on the arch. The line comes before whatever is being said, and that is back afterwards for the time it had left. After 20 seconds nothing waits (`ON_THE_WRIST`). With a wrist up it is on that arm at once and nothing is said. Bare hands at rest, which a headset doesn't see, count as there. Without any hand or controller it opens in front of the eyes. The kit's own first-time note about moving still floats up by itself. A page that means "in front of them" says `setOpen(true, "here")`. A menu open in front of them stays there as they put the controllers down; a bare hand takes it onto its arm with the palm turned up, not by pointing |
+| Holds the trigger on the menu that is on their arm | The menu stands still until it is let go, a second at the most, so a button doesn't slide away under the press |
+| Has the menu on an arm the headset loses (the other hand over it, a controller put down) | The menu keeps its place for half a second, then it is put away, as with an arm that goes down |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick
@@ -1529,7 +1544,7 @@ jumps, F uses, R reloads and M is the menu.
 **Crouch is seen, at a desk and on a phone.** Where your world means
 crouch and it is held, the kit takes the visitor's eye down 0.45 m
 (`CROUCH_DROP`), eased over 0.15 s, and back up on release; walking is
-half a walk's pace (`CROUCH_PACE`), with no run. Never in a headset,
+half a walk's pace (`CROUCH_PACE`), with no run. (A brisk world, below, crouches lower and climbs with it.) Never in a headset,
 where the visitor crouches with their own body. It is the same in every
 world; you hear crouch as before (`means.is("crouch")`), and may do more
 with it.
@@ -2935,6 +2950,7 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   answers what the kept menu's `cover()` does, whoever draws it, and zeros
   where no menu is drawn. `controls.onCover(fn)` (the `cover` event) is told
   when it changes, measured a moment after the bars change, never each frame.
+  A bar that isn't laid out yet covers nothing: you are told again once it is.
   And the same four are on the page's root as CSS variables, kept current:
   `--nswp-cover-top`, `--nswp-cover-bottom`, `--nswp-cover-left`,
   `--nswp-cover-right`, so your own words keep clear with no script:
@@ -3002,6 +3018,10 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   touch pad stand above every bar at the foot (`barsAtFoot`), the client's
   included. `heldClearOf` and `heldHold` on `createPresence` are for a trial
   only.
+- **VR's place on the bar is held** while the browser is still finding out
+  whether a headset can be used: where it said yes on this device last time,
+  and in a headset's own browser. The key is dimmed meanwhile and says so when
+  pressed, and no key after it moves (`addViewControls`).
 - **The bar's one order:** the place's own keys first (the main place, Home,
   joining the room: `BAR_FIRST`), then what is in hand does (Fire, Reload),
   then the rest, then what the visitor keeps there. The same under a
@@ -4103,9 +4123,69 @@ of them.
 | Intense, in a headset | Press the moving stick in; it lasts until the stick is let go | A or X |
 | Casual, in a headset | Nothing to speed up: they move a step at a time, at the pace of a run | A or X |
 
+### A brisk world
+
+A world can ask for a livelier way of moving at a desk. It is one name, and
+every number behind it is in one table (`BRISK`, `packages/sdk/src/brisk.ts`).
+On the kit's world page:
+
+```ts
+return {
+  feel: () => "brisk",       // asked every frame: "brisk" here, undefined there
+  // Only for a world with floors and ceilings of its own (heights from the floor they last stood on):
+  ground: { floor: (feet) => …, fits: (feet, tall) => …, land: (feet) => … },
+  shortcuts: () => building, // Ctrl shortcuts of your own: Ctrl waits 0.35 s before it crouches, W/A/S/D or not
+  leftFree: () => !pressed,  // false where the left button's press meant something of yours
+};
+```
+
+| At a desk, casual or intense | Usual | Brisk |
+|---|---|---|
+| Walk | 2.4 m a second | 3.6 |
+| Run or sprint (Shift) | 4.2 | 6.5 |
+| Slow walk (Alt held) | none | 2.4 |
+| Crouched | half a walk | 1.2 |
+| Crouch (Ctrl or C) | where a world means it: the eye 0.45 m down | always: the eye 0.75 m over the feet, 0.4 s down, 0.2 s up |
+| Jump | 0.45 m | 0.75 m, 0.63 s in the air |
+| Crouch in the air | nothing | the feet come up 0.65 m more: onto things up to 1.4 m |
+| Look closer (right mouse button or Z, held) | none | 3.5 times, the mouse slowed with it |
+| Start and stop | at once | about a tenth of a second |
+| Use, moving the intense way | F or a click | E, F or a click; a click held on nothing looks closer |
+
+- It is never on in a headset or on a phone, whatever is asked. There, and in
+  every world that doesn't ask, moving is as the tables above say.
+- Under something low they stay crouched until there is room to stand up, also
+  when they come back there from a map, and when brisk goes off there.
+  Landing counts from the feet, and they fall off an edge.
+- A step is made in parts of 0.1 m, so a sprint on a slow machine doesn't go
+  through a thin wall; a jump is as high and as long at any frame rate.
+- The closer look ends with the menu, a lost window or pointer, a headset and
+  `editingCanvas`. While what they hold uses the right button, it is the
+  item's sight. It changes only the camera's `fov`, never the visitor's
+  preference.
+- Water is your world's own. While `swims: () => true` you move them up and
+  down: brisk jumps, falls, lands and crouches nobody then, and they go 2.4 m a
+  second with or without Shift and Alt. `kit.briskBody().speed` says how fast
+  they came down, and `kit.crouchDives()` that C or Ctrl was pressed in the
+  water to go down. `ground.lowest()` keeps the eye of somebody who wades
+  crouched over the water: the least height over the feet.
+- Before you put a visitor somewhere else, call `kit.plantBody()`: a jump is
+  over, and `ground.land` has told you the height. `kit.briskBody()` says how
+  they are held, or null while it isn't on.
+- Outside full screen no page can refuse Ctrl+W, so W pressed while crouched
+  on Ctrl closes the tab. C crouches as well, everywhere. The kit's world page
+  says so in one line, the first time somebody crouches on Ctrl outside full
+  screen, once on a device (`tellOfCtrlW`).
+- The room is told only where a head is. `createPresence({ floor })` says how
+  high the floor is that everyone stands on, and the figure of somebody
+  crouched keeps its feet there instead of sinking in. To others they look as
+  if they stood.
+
 ### Nobody outruns a run
 
-`TOP_SPEED` is the fastest anyone goes on foot: a run, 4.2 m a second. Every
+`TOP_SPEED` is the fastest anyone goes on foot at the kit's own pace: a run,
+4.2 m a second. A world may set a faster pace of its own for a flat screen: in
+a brisk world, above, someone at a desk sprints at 6.5. Every other
 way of moving the kit gives keeps to it, so nobody in a room has an edge
 from what they hold or wear ([NSWP-06](../protocol/06-rooms.md), "What a
 client owes the people in a room"). Two things in your own boot code keep it

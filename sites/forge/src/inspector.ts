@@ -1,10 +1,16 @@
+import { buildEnabled, drawsPieces } from "./build-mode.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import { panelLayout } from "./panel-layout.js";
+import { notesAbove } from "./full-panel.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
+import { studioPanel, studioGroups, studioButton, studioStyle, studioJump } from "./studio-panel.js";
+import { buildPanel, buildStyle } from "./build-panel.js";
+import { piecePanel, pieceStyle } from "./piece-panel.js";
+import { foldHeadings } from "./full-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
 import { heldPress } from "./held-press.js";
 import { previewSky } from "./sky-controls.js";
-import { isStepRow, sliderStep, sliderText, stepped } from "./slider-steps.js";
+import { isExactRow, showing, sliderRow, sliderStep, sliderStyle } from "./slider-steps.js";
 import { materialStyles, organizeMaterial } from "./material-panel.js";
 import { palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
 import { influence } from "./voxel/field.js";
@@ -13,6 +19,8 @@ import { commentVoice } from "./comment-voice.js";
 import { commentLook, kitColours } from "./comment-look.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+
+const radiusEntry = /^fg-range-(land|sculpt)-entry$/;
 
 // Same registered actions as the wrist. Account, files and travel stay in the kit.
 export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide: MediaQueryList) {
@@ -70,7 +78,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
  @media ${wide.media}{
    :host{bottom:120px;height:fit-content;border-radius:10px;font-size:13px;background:#202020;box-shadow:0 3px 10px #0002}
-   header{padding:9px 12px;gap:8px}header b{font-size:10px;color:#aaa}header button{min-height:28px}
+   header{padding:6px 8px 6px 14px;gap:8px}header b{display:none}header strong{font-size:14px;font-weight:620}header button{min-height:28px}
    main{padding:6px 10px 10px}
    nav{gap:4px}nav button{min-height:28px;font-size:11px;padding:4px 7px}
    main>button,form{margin:3px 0}
@@ -80,13 +88,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
      padding:12px 3px 4px;margin:10px 0 3px;border-top:1px solid #444}
    main h3:first-of-type{margin-top:0;border:0;padding-top:4px}
    form button{padding-inline:6px}
-   input[type=range][data-id^=fg-studio-]{display:block;min-height:16px;margin:0 0 8px;padding:0}
    main button:is([data-id^=fg-fx-tab-],[data-id^=fg-fx-new-]){display:inline-block;vertical-align:middle;width:48%;margin:2px 1%;padding:6px;text-align:center}
    main button:is([data-id^=fg-plant-group],[data-id^=fg-plant-area],[data-id^=fg-plant-style],[data-id^=fg-plant-section]){display:inline-block;width:48%;margin:2px 1%;padding:5px 2px;text-align:center;font-size:12px}
-   main button:is([data-id*="-pad-"]:not([data-id$="-precision"]),[data-id^=fg-plant-season-]){display:inline-flex;align-items:center;justify-content:center;width:48%;margin:2px 1%;padding:6px 2px;font-size:12px}
-   main button:is([data-id*="-pad-x-"],[data-id^=fg-buildx-],[data-id^=fg-lightingx-]){border-left:3px solid #f4837d}
-   main button:is([data-id*="-pad-y-"],[data-id^=fg-buildy-],[data-id^=fg-lightingy-]){border-left:3px solid #90c987}
-   main button:is([data-id*="-pad-z-"],[data-id^=fg-buildz-],[data-id^=fg-lightingz-]){border-left:3px solid #7bb1fa}
+   main button[data-id^=fg-plant-season-]{display:inline-flex;align-items:center;justify-content:center;width:48%;margin:2px 1%;padding:6px 2px;font-size:12px}
    main button[data-id^=fg-plant-group],main button[data-id^=fg-plant-filter],main button[data-id^=fg-plant-library]{display:inline-block;width:32%;margin:2px .66%;padding:6px 1px;text-align:center;font-size:12px;vertical-align:middle}
    main input[type=range]{padding:0;min-height:18px}
    .profile{margin:5px 0 8px}
@@ -102,7 +106,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    }
  }
  `;
-  style.textContent += materialStyles + commentLook + plantStyle + panelLayout;
+  style.textContent += materialStyles + commentLook + plantStyle + buildStyle + studioStyle + panelLayout + sliderStyle + pieceStyle;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
     heading = document.createElement("strong"),
@@ -113,8 +117,10 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   close.textContent = "Done";
   close.setAttribute("aria-label", "Close");
   header.append(brand, heading, close);
+  const jump = studioJump(main,close);
   root.append(style, header, main, footer);
   document.body.append(host);
+  notesAbove(host, "top");
   // Reserve only the room occupied by live feedback. Keep messages readable
   // without covering the last row of plants or the material controls.
   const messages=document.querySelector("nswp-hud")?.shadowRoot?.querySelector(".says");
@@ -166,17 +172,23 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden){restoreSky();stopVoice();f.pen.reviews.cancelSend();}});
   window.addEventListener("pagehide",stopVoice);
+  const fields = studioPanel(main, (id,value) => c.run(id,value), update);
   function dismiss() {
+    fields.stop();
     f.commentsBack = false;
     restoreSky();
     if(f.elevation.open)f.elevation.close();
-    f.closeStudio();
+    // With Build its own panel comes back, so that goes last.
+    const studio=buildEnabled&&f.panel==="studio";
+    if(!studio)f.closeStudio();
     f.materialsOpen=false;
     stopVoice();
     host.hidden = true;
     document.querySelector("nswp-hud")?.removeAttribute("data-forge-expanded");
+    document.querySelector("nswp-hud")?.removeAttribute("data-forge-building");
     f.pen.reviews.cancelSend();
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
+    if(studio)f.closeStudio();
   }
   close.onclick = dismiss;
   const text = (s: string) => {
@@ -208,29 +220,23 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     };
     draw(f.profile.core);
     function slider(key:"core"|"height"|"noise"|"scale", name:string, min:number,max:number,step:number) {
-      const input = document.createElement("input"), label=document.createElement("label"), out=document.createElement("output");
+      const input = document.createElement("input"), label=document.createElement("label");
       label.textContent=name;
-      label.htmlFor=input.id="brush-"+key;
+      label.htmlFor=input.id=input.dataset.id="brush-"+key;
       input.type="range";
       input.min=String(min); input.max=String(max); input.step=String(step);
       input.value=String(f.profile[key]);
       input.setAttribute("aria-label",name);
-      const preview = () => {
-        const v = input.valueAsNumber;
-        out.value = key==="scale" ? f.brushFeature(v)/1000+" m" : key==="height" ? v/1000+" m" : v+"%";
-        input.setAttribute("aria-valuetext",out.value);
-        if (key==="core") draw(v);
-      };
-      input.oninput=preview;
+      if (key==="core") input.addEventListener("input",()=>draw(input.valueAsNumber));
       input.onchange=()=>{
         f.profile[key]=input.valueAsNumber;
         f.note();
         c.add();
       };
-      input.onblur=()=>queueMicrotask(update);
-      preview();
-      label.append(out);
-      box.append(label,stepped(input,name));
+      const row=sliderRow({label,range:input,name,
+        show:v=>key==="scale" ? f.brushFeature(v)/1000+" m" : key==="height" ? v/1000+" m" : v+"%"});
+      row.el.addEventListener("focusout",()=>queueMicrotask(update));
+      box.append(row.el);
     }
     slider("core","Inner radius",0,85,5);
     if (f.mode!=="smooth" && f.curve!=="level") {
@@ -241,15 +247,18 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     main.append(box);
   }
   /** Where a thing made in the Studio gets its name. */
-  const nameField = () => main.querySelector<HTMLInputElement>('input[data-id="fg-studio-name"]');
+  const nameField = () => main.querySelector<HTMLInputElement>('input[data-id="fg-studio-name"],input[data-id="fg-studio-import-name"]');
   let talkPage="";
   let shelf="",shelfScroll=0;
   main.addEventListener("scroll",()=>{
     if(host.dataset.plants==="library"&&shelf===previous)shelfScroll=main.scrollTop;
   });
   const panelKey=()=>(focus??"")+talkPage+f.panel+":"+f.mode+":"+f.blockout.tool+
+    (f.panel==="studio" && f.bench?.importedHistory ? ":import" : "")+
     (f.blockout.tool==="land"&&f.blockout.layer==="river"?":"+f.blockout.riverMode:"")+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id+(f.pen.choosing?":who":""):"");
+  const build = buildPanel(f, host, main, heading, render, () => wide.matches), piece = piecePanel(kit, f, host);
   function render() {
+    fields.stop();
     restoreSky();
     const section = c.view().sections.find((s) => s.id === (focus==="Settings"?"world-settings":"forge"));
     if (!section) return;
@@ -279,6 +288,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     heading.textContent =
       f.panel === "comments" && f.pen.reviews.open ? "Private reviews" :
       f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
+    if(f.panel==="entities"&&f.cast?.active)heading.textContent="Characters";
     const compact = plants || wide.matches && contextual;
     brand.textContent = compact ? "TOOL" : "FORGE";
     const current = f.blockout.tool ?? (f.mode === "add" ? "Raise" : f.mode);
@@ -301,17 +311,35 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     if(workbench)heading.textContent="Material editor";
     if(topic)heading.textContent=topic.id==="fg-hud-message-back"?"Station responses":"Dialogue";
     main.replaceChildren(tabs);
-    close.textContent=focus==="Heightmap"?"Close":"Done";
+    build.begin(focus, samePanel);
+    // The Build tools have a panel of their own (piece-panel.ts). A room's pages keep their tabs on a phone.
+    const made = composing || build.active && !build.side ? undefined : piece.at(focus);
+    piece.mark(made, wide.matches);
+    if (made) {
+      heading.textContent = made.piece === "room" && f.blockout.floorName || piece.title(made);
+      if (wide.matches) { tabs.hidden = true; tabs.style.display = "none"; }
+      main.append(piece.top(made));
+    }
+    const pageStart = main.childNodes.length;
+    document.querySelector("nswp-hud")?.toggleAttribute("data-forge-building",build.active && !host.hidden);
+    close.textContent=focus==="Heightmap"?"Close":made?"×":"Done";
     footer.replaceChildren();
     if(focus==="Settings"){heading.textContent="World Settings";text(section.note);}
     if(focus==="Surfaces"&&!f.blockout.selectedBlock)text("Select a wall, floor, room or path to change its finish.");
-    if (!composing && !focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
+    if (!made && !(f.panel==="entities"&&f.cast?.active) && !build.active && !composing && !focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
+    const studio = f.panel === "studio" && !focus;
+    host.toggleAttribute("data-studio", studio);
+    const draft = studio ? f.bench?.draft : undefined;
+    const part = draft?.part.id, depth = draft?.selection.depth;
+    const sameTarget = () => !host.hidden && f.panel === "studio" && draft?.part.id === part && draft?.selection.depth === depth;
     const buckets = new Map<string, typeof section.items>();
-    for (const item of section.items) {
+    if (!studio) for (const item of section.items) {
       const id = item.id;
+      if (made && !(id.startsWith("fg-tab-") || build.side && (build.page !== "Room" || /^fg-(room-|join-|turn$|cutaway$)/.test(id)))) continue;
       if(id==="fg-plant-open"||plants&&!/^fg-(plant-|range-plant|size-terrain)/.test(id))continue;
+      if(f.panel==="entities"&&f.cast?.active&&!id.startsWith("fg-cast-"))continue;
       if(current==="effect"&&f.panel==="entities"&&!id.startsWith("fg-fx"))continue;
-      if(focus&&!palettes[focus].test(id))continue;
+      if(!build.show(id) || (!build.active && focus && !palettes[focus].test(id)))continue;
       if(compact&&f.panel==="terrain"&&(current==="plant"||current==="land")&&!/^fg-(plant-|size-terrain|range-plant)/.test(id))continue;
       if(current==="plant"&&/^forge-(smaller|bigger)$/.test(id))continue;
       if(focus==="Surfaces"&&f.blockout.selectedBlock&&(id==="fg-finish"||id==="fg-surface"))continue;
@@ -323,24 +351,23 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       // The brush profile editor under the curve row already has these four.
       if (compact && f.panel === "terrain" && /^fg-tune-(core|height|noise|scale)$/.test(id)) continue;
       if (!plants && browsing && /^fg-(?:plant-(?:climate|wind-|season-|group-|pick|studio)|range-plant|size-terrain)/.test(id)) continue;
-      if (isStepRow(id)) continue;
+      if (isExactRow(id) || id.startsWith("fg-grip-")) continue;
       // Its own button stands beside Undo on every screen.
-      if (id === "forge-delete") continue;
+      if (id === "forge-delete" || /^fg-(build|lighting)-delete$/.test(id)) continue;
       if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-newer|fg-continue.*|fg-blank)$/.test(id)) continue;
       if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant" && current!=="land") continue;
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
       if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
       if (compact && !focus && f.panel === "lighting" && palettes.Sky.test(id)) continue;
-      const title = focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-group-")?"Groups":id.startsWith("fg-studio-solid-")?"Solids":id.startsWith("fg-studio-surface-")?"Materials & FX":id.startsWith("fg-studio-mesh-")?"Mesh":id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(held|handle|grip)$/.test(id)?"Hand grip":/^fg-studio-(save|load|export|cost|name|public|review|cancel)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(physics|place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
-        /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
+      const title = id.startsWith("fg-cast-pick-") ? "In this level" : id.startsWith("fg-cast-")||id.startsWith("fg-skin-") ? "" : focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : !compact ? "" :
+        /^fg-(angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-room-wall-/.test(id) ? "Walls & openings" :
-        /^fg-skin-/.test(id) ? "Wall material" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
         /^(forge-(smaller|bigger)|fg-(range-|tune-resolution|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
         /^fg-(coat-|mat-|cladding|repaint|pin-tint|surface|road-(walk-)?mat|paint-mat|water-mat)/.test(id) ? "Materials" :
         /^fg-(day-|sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
-        /^fg-plant-(group|garden|groves|wood-|fern-falls|ingredients|sow$|library|pick|pose|pad-|ground)/.test(id) ? "Species" :
+        /^fg-plant-(group|garden|groves|wood-|fern-falls|ingredients|sow$|library|pick|ground)/.test(id) ? "Species" :
         /^fg-plant-(climate|season-|wind-)/.test(id) ? "Environment" :
         /^fg-plant-/.test(id) ? "Plants" : "Settings";
       if (!buckets.has(title)) buckets.set(title, []);
@@ -348,13 +375,21 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     }
     const materialOpen=section.items.some(r=>r.id==="fg-mat-slot");
     const order = focus==="Sky" ? skyGroups : focus==="Water" ? [riverGroup,pondGroup,"Brush","","Waves & banks"] : focus ? ["Roads","","Use controls","Selected finish","Brush","Waves & banks","Wind","Material editor","Terrain rules","Weather"] : f.panel==="studio" ? ["","Mesh","Hand grip","Placement","Transform","Files","Account"] : [...(materialOpen?["Materials"]:[]),"Species", "Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
-    for (const [title, items] of [...buckets].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
+    const grouped = studio ? studioGroups(section.items) : [...buckets].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
+    for (const [title, items] of grouped) {
       if (title&&!plants) {
         const h = document.createElement("h3");
         h.textContent = title;
         main.append(h);
+        if (studio && title === "Transform") {
+          const help = document.createElement("p");
+          help.className = "studio-help";
+          help.textContent = "Drag ↔ or type a value. Shift for fine steps.";
+          main.append(help);
+        }
       }
       for (const row of items) {
+        if (studio && fields.draw(row,sameTarget)) continue;
         // It stands in the line that every panel has.
         if (row.id === "fg-agent-stop") continue;
         if (f.panel==="comments" && !/^(fg-comment-|fg-agent-|fg-release$|forge-view$)/.test(row.id)) continue;
@@ -379,7 +414,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           const button=document.createElement("button"),input=document.createElement("input");
           button.textContent=row.label;
           button.dataset.id=row.id;
-          input.type="file";input.accept=row.id.startsWith("fg-plant-")?".json,application/json":"image/png";
+          input.type="file";input.accept=row.id==="fg-studio-import"?".glb,model/gltf-binary":row.id.startsWith("fg-plant-")?".json,application/json":"image/png";
           input.onchange=()=>{if(input.files?.[0])c.run(row.id,undefined,input.files[0])};
           button.onclick=()=>input.click();
           main.append(button);
@@ -387,50 +422,41 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         }
         if (row.kind === "slider" && row.slider) {
           const label=document.createElement("label"), control=document.createElement("input");
-          label.textContent=row.label;
+          const sample=row.id==="fg-hud-preview", name=sample?"Sample":row.label;
+          label.textContent=name;
+          label.htmlFor=control.id=row.id;
           control.type="range";
           control.min="0";control.max=String(row.slider.max());control.value=String(row.slider.value());
-          control.dataset.id=row.id;control.setAttribute("aria-label","Preview value");control.style.width="100%";
+          control.dataset.id=row.id;control.setAttribute("aria-label",sample?"Preview value":name);
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
-          control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
-          control.onchange=()=>{control.blur();update()};
-          const preview=sliderText.get(row.id);
-          if(preview||/^fg-(hud-rule|hud-talk|fx|studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
-            const suffix=row.slider.text?.()??"";
-            const clock=suffix.includes(":");
-            const unit=row.id.startsWith("fg-road-")?.1:row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
-            const delta=clock?0:parseFloat(suffix)-row.slider.value()*unit;
-            label.textContent=row.label+" · "+suffix;
-            control.setAttribute("aria-label",row.label);
-            control.oninput=()=>{
-              if(preview){label.textContent=row.label+" · "+preview(Number(control.value));return;}
-              const n=Number((Number(control.value)*unit+delta).toFixed(4));
-              label.textContent=row.label+" · "+(clock?String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"):n+suffix.replace(/^-?\d+(\.\d+)?/,""));
-            };
-            const live=row.id.startsWith("fg-range-")||row.id==="fg-road-width"||row.id==="fg-fx-scrub";
-            if (row.id.startsWith("fg-day-")) {
-              control.setAttribute("aria-valuetext", suffix);
-              if (clock) {
-                const stops = clockStops.map(([at, color]) => color + " " + at * 100 + "%");
-                control.style.background = "linear-gradient(to right," + stops.join() + ") center / 100% 7px no-repeat";
-              }
-              control.addEventListener("input", () => {
-                control.setAttribute("aria-valuetext", label.textContent ?? "");
-                if (!f.view.active || !f.ready) return;
-                const b = f.blockout;
-                const preview = previewSky(b.state, row.id, Number(control.value));
-                if (!preview) return;
-                previewingSky = true;
-                b.atmosphere.apply(preview, b.water.sky, b.water.sunlight);
-              });
-              control.onblur = control.onpointercancel = restoreSky;
+          const show=showing(row.id,row.slider);
+          const box=sliderRow({label,range:control,name,show,step:sliderStep.get(row.id),
+            ...(radiusEntry.test(row.id+"-entry")?{beyond:(typed:number)=>{c.run(row.id+"-entry",String(typed));update();}}:{})});
+          const live=sample||row.id.startsWith("fg-range-")||row.id==="fg-road-width"||row.id==="fg-fx-scrub";
+          if (row.id.startsWith("fg-day-")) {
+            if (row.id==="fg-day-time") {
+              const stops = clockStops.map(([at, color]) => color + " " + at * 100 + "%");
+              control.style.background = "linear-gradient(to right," + stops.join() + ") center / 100% 7px no-repeat";
             }
-            control.addEventListener("input",()=>{if(live)c.run(row.id,control.value)});
-            control.onchange=()=>{control.blur();if(!live)c.run(row.id,control.value);update()};
+            control.addEventListener("input", () => {
+              if (!f.view.active || !f.ready) return;
+              const b = f.blockout;
+              const preview = previewSky(b.state, row.id, Number(control.value));
+              if (!preview) return;
+              previewingSky = true;
+              b.atmosphere.apply(preview, b.water.sky, b.water.sunlight);
+            });
+            control.onblur = control.onpointercancel = restoreSky;
           }
-          main.append(label,stepped(control,row.label,sliderStep.get(row.id)));
+          control.addEventListener("input",()=>{if(live)c.run(row.id,control.value)});
+          control.onchange=()=>{if(!live)c.run(row.id,control.value);update()};
+          // While a number is being typed the panel stands still. It is drawn again once that is done.
+          box.el.addEventListener("focusout",()=>queueMicrotask(update));
+          main.append(box.el);
           continue;
         }
+        // The number beside the slider takes it already.
+        if (radiusEntry.test(row.id)) continue;
         if (row.kind === "field") {
           const form = document.createElement("form"),
             label = document.createElement("label"),
@@ -445,11 +471,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             input.value=samePanel&&key===row.id?old.get(row.id)??input.defaultValue:input.defaultValue;
           }
           input.autocomplete = "off";
-          const naming = row.id === "fg-studio-name";
+          const naming = row.id === "fg-studio-name" || row.id === "fg-studio-import-name";
           if (naming) {
             // The name stands in its field; half-typed words stay in it, through a new drawing too.
             input.defaultValue = row.holds ?? "";
-            input.value = (samePanel ? typed : undefined) ?? input.defaultValue;
+            input.value = (samePanel && field?.dataset.id === row.id ? typed : undefined) ?? input.defaultValue;
             input.placeholder = "e.g. Reading lamp";
             input.maxLength = 60;
           }
@@ -503,11 +529,13 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         if (riverChoice(row.id)) b.style.cssText="display:inline-block;width:31%;padding:5px 1px;text-align:center;margin:2px 1%;font-size:12px";
         if(row.id.startsWith("fg-day-preset-"))b.style.cssText="display:inline-block;width:24%;margin:2px .5%;padding:5px 1px;text-align:center;font-size:12px";
         if(/^fg-day-(weather|orbit-body)-/.test(row.id))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%";
+        if(row.id.startsWith("fg-cast-mode-"))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%;font-size:12px";
+        if(row.id.startsWith("fg-cast-character-"))b.style.cssText="display:inline-flex;vertical-align:top;align-items:center;justify-content:center;flex-direction:column;width:31%;margin:3px 1%;min-height:104px;padding:4px;gap:4px;font-size:12px;white-space:normal";
         if(row.id.startsWith("fg-mat-type-"))b.style.cssText="display:inline-flex;align-items:center;flex-direction:column;width:48%;margin:2px 1%;padding:4px;gap:2px;";
         if (row.kind === "tile" && row.picture) {
           const pic = row.picture();
           if (pic) {
-            if(plants&&pic instanceof HTMLCanvasElement){
+            if((plants||row.id.startsWith("fg-cast-character-"))&&pic instanceof HTMLCanvasElement){
               b.title=row.detail??"";
               b.append(pic);
             }else{
@@ -539,7 +567,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           const w=/channel-|add$|copy$|remove$|up$|down$|show$/.test(row.id)?31:48;
           b.style.cssText="display:inline-block;text-align:center;vertical-align:middle;font-size:11px;padding:4px 1px;margin:2px 1%;width:"+w+"%;";
         }
-        if(row.id.startsWith("fg-mat-starter-")||row.id.startsWith("fg-mat-pick-")||row.id.startsWith("fg-mat-ground-band-")||(/^fg-(road-|coat-link|paint-mat|water-mat)/.test(row.id)&&row.kind==="swatch")){
+        if(row.id.startsWith("fg-skin-color-")||row.id.startsWith("fg-mat-starter-")||row.id.startsWith("fg-mat-pick-")||row.id.startsWith("fg-mat-ground-band-")||(/^fg-(road-|coat-link|paint-mat|water-mat)/.test(row.id)&&row.kind==="swatch")){
           const swatch=document.createElement("span");
           swatch.style.cssText="display:inline-block;width:24px;height:16px;vertical-align:middle;border-radius:3px;margin-right:9px;box-shadow:inset 0 0 0 1px #fff3";
           swatch.style.backgroundColor=row.color;
@@ -550,8 +578,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           swatch.style.cssText="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:9px;background:#"+f.pen.color.toString(16).padStart(6,"0");
           b.append(swatch);
         }
-        if(/^fg-studio-(prev|next|copy|delete|shape|add|save|load|mesh-(Face|Edge|Object|Vertex|plus|minus|Extrude|Inset|Bevel|flip))$/.test(row.id))
-          b.style.cssText="display:inline-block;text-align:center;padding-inline:2px;width:48%;margin:2px 1%;font-size:12px";
+        if (studio) studioButton(b,row);
         if (row.id.startsWith("fg-hud-talk-node-")) {
           const line = f.blockout.state.ranger?.actor?.dialogue?.[Number(row.id.split("-").at(-1))];
           const [name,...words] = row.label.split(" · ");
@@ -584,9 +611,16 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           // A name typed and not yet entered counts for whatever is pressed next. The rows run in the order they are asked to, a
           // moment later, so what was typed is known here and not yet to the Studio.
           const naming = row.id.startsWith("fg-studio-") ? nameField() : null;
-          if (naming?.value.trim() && naming.value !== naming.defaultValue) {
-            if (c.run(naming.dataset.id!, naming.value)) naming.defaultValue = naming.value;
+          const imported = naming?.dataset.id === "fg-studio-import-name";
+          if (naming && (imported || naming.value.trim()) && naming.value !== naming.defaultValue) {
+            if (!c.run(naming.dataset.id!, naming.value)) return;
+            naming.defaultValue = naming.value;
           } else if (row.id === "fg-studio-public" && f.bench?.unnamed) queueMicrotask(() => nameField()?.focus());
+          if (row.id === "fg-studio-import-publish" && !naming?.value.trim()) {
+            c.say("Name this item first.");
+            queueMicrotask(() => nameField()?.focus());
+            return;
+          }
           if(row.id==="fg-plant-mix-save"||row.id==="fg-plant-mix-use"){
             const name=main.querySelector<HTMLInputElement>('input[data-id="fg-plant-mix-name"]');
             if(name)c.run("fg-plant-mix-name",name.value);
@@ -601,8 +635,13 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         if (compact && row.id === "fg-sculpt-curve" && !f.spherical) profileEditor();
       }
     }
+    jump(studio);
     if(plants)layoutPlants(main,page);
-    if (compact&&!plants) {
+    if (build.side) main.append(build.sides(pageStart));
+    else build.arrange();
+    if (made) main.append(piece.foot(made));
+    else if (!studio && !focus && !plants) foldHeadings(main, ["Transform", "Materials"]);
+    if (compact && !made && !plants && !build.compactPage) {
       const more = document.createElement("button");
       more.textContent = "All editor settings ›";
       more.onclick = () => { contextual = false; previous = ""; render(); };
@@ -610,7 +649,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     }
     const stackVisible=section.items.some(r=>r.id.startsWith("fg-mat-l-"));
     if(workbench)organizeMaterial(main,stackVisible,shared,scrollPanel);
-    main.scrollTop = materialOpen!==materialsVisible||stackVisible!==host.hasAttribute("data-layers")?0:scroll;
+    main.scrollTop = build.resetScroll||materialOpen!==materialsVisible||stackVisible!==host.hasAttribute("data-layers")?0:scroll;
     host.toggleAttribute("data-layers",stackVisible);
     materialsVisible=materialOpen;
     if (key) root.querySelector<HTMLElement>('[data-id="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
@@ -618,7 +657,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   const held = heldPress(host, window, () => update());
   function update() {
-    if (held()) return;
+    if (held() || (fields.busy() && !host.hidden && previous === panelKey())) return;
     if(!host.hidden && dirty && draggingElevation(main)){dirty=false;return;}
     if (
       !host.hidden &&
@@ -626,6 +665,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       !(
         root.activeElement instanceof HTMLInputElement &&
         !root.activeElement.id.startsWith("fg-elevation-") &&
+        !(root.activeElement.type === "range" && root.activeElement.closest(".pp,.slider-row")) &&
+        !root.activeElement.closest(".studio-number") &&
         root.activeElement.value &&
         previous === panelKey()
       )
@@ -640,7 +681,17 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   addEventListener(
     "keydown",
     (e) => {
-      if (host.hidden || e.code !== "Escape" || e.defaultPrevented) return;
+      if (host.hidden || e.code !== "Escape" || e.defaultPrevented || drawsPieces(f) && !fields.busy()) return;
+      if (fields.busy()) {
+        e.stopPropagation();
+        e.preventDefault();
+        fields.stop();
+        return;
+      }
+      if(f.blockout.penFace.mode||f.blockout.fitOpening){
+        f.cancel();f.blockout.penFace.cancel();f.blockout.fitOpening=undefined;c.add();
+        e.stopPropagation();e.preventDefault();return;
+      }
       e.stopPropagation();
       e.preventDefault();
       dismiss();
@@ -648,7 +699,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     true,
   );
   return {
-    host, header, dismiss,
+    host, header, dismiss, buildHint:()=>build.hint,
     focus:()=>host.hidden?undefined:focus,
     open(forTool = false, palette?:Focus) {
       if(palette!=="Materials")f.materialsOpen=false;
@@ -662,7 +713,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     },
     update(covered: boolean) {
       if (contextual && !host.hidden && !f.editing) dismiss();
-      if (covered && !host.hidden) { f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-expanded"); f.pen.reviews.cancelSend(); }
+      if (covered && !host.hidden) { fields.stop(); f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-expanded"); document.querySelector("nswp-hud")?.removeAttribute("data-forge-building"); f.pen.reviews.cancelSend(); }
       if (f.commentsBack && !covered && host.hidden) {
         f.commentsBack = false;
         if (f.panel === "comments" && f.pen.enabled && !f.inXR) this.open();

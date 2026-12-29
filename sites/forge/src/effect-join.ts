@@ -1,0 +1,129 @@
+/**
+ * The paint of a world when two changed it without knowing of each other: in a room (collaboration.ts `rebase`), and in the saved
+ * edits (workshop-records.ts `replay`). One rule for both. What each of them changed stays, setting by setting. An effect of the
+ * world's own goes by its number, and what is placed plays the effect with that number: where two made one each and gave them the
+ * same, the later one gets another, and what was placed with it goes along.
+ */
+import { original, type Paint } from "./catalog.js";
+import { maxOwn } from "./effect-fields.js";
+import type { Effects, OwnEffect } from "./fx-data.js";
+import { numberOf } from "./lasting-table.js";
+import { text, type Content } from "./workshop-names.js";
+
+type Bag = Record<string, unknown>;
+const alike = (a: unknown, b: unknown) => a === b || text(a) === text(b);
+/** `now` with what changed from `was` to `is`. */
+function each(was: object = {}, is: object = {}, now: object = {}): Bag {
+  const a = was as Bag, b = is as Bag, out = { ...now } as Bag;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!alike(a[k], b[k])) { if (b[k] === undefined) delete out[k]; else out[k] = b[k]; }
+  return out;
+}
+export const ownOf = (p?: Paint): OwnEffect[] => p?.effects?.own ?? [];
+
+/** A number that isn't used, the first from `at` on. */
+export function freeNumber(used: ReadonlySet<number>, at = 1) {
+  for (let i = 0; i < 9999; i++) { const id = ((at - 1 + i) % 9999) + 1; if (!used.has(id)) return id; }
+  throw Error("No free effect number.");
+}
+/**
+ * `now` with what somebody changed from `was` to `is`. `of`: which number here one of theirs is, and for an effect that they made
+ * the one it gets. `most`: a world with that many doesn't take another, and what plays it goes on with the built-in one nearest to it.
+ */
+export function joinPaint(was: Paint | undefined, is: Paint | undefined, now: Paint | undefined, of: (id: number, made: boolean) => number, most = Infinity): Paint | undefined {
+  const before = new Map(ownOf(was).map((e) => [e.id, e])), after = new Map(ownOf(is).map((e) => [e.id, e])), numbers = new Map<number, number>();
+  for (const id of new Set([...before.keys(), ...after.keys()])) numbers.set(id, of(id, !before.has(id)));
+  // Nobody else changed anything: theirs as it is.
+  if (alike(was, now) && [...numbers].every(([a, b]) => a === b)) return is;
+  const own = new Map(ownOf(now).map((e) => [e.id, e]));
+  for (const [id, to] of numbers) {
+    const a = before.get(id), b = after.get(id);
+    if (!b) own.delete(to);
+    // One that somebody took away isn't brought back by changing it.
+    else if (a ? own.has(to) && !alike(a, b) : own.has(to) || own.size < most) own.set(to, { ...b, id: to });
+  }
+  const parts = (p: Paint = original, mine = false) => {
+    const { effects: { own: _, recipes, stamp, ...kit } = {} as Effects, ...rest } = p;
+    return { rest, recipes, kit: { ...kit, ...(stamp ? { stamp: mine && stamp.own ? { ...stamp, own: numbers.get(stamp.own) ?? of(stamp.own, false) } : stamp } : {}) } };
+  };
+  const a = parts(was, true), b = parts(is, true), c = parts(now), recipes = each(a.recipes, b.recipes, c.recipes);
+  const effects = { ...each(a.kit, b.kit, c.kit), ...(Object.keys(recipes).length ? { recipes } : {}), ...(own.size ? { own: [...own.values()] } : {}) };
+  const out = { ...each(a.rest, b.rest, c.rest), ...(Object.keys(effects).length ? { effects } : {}) } as Paint;
+  // The first who paints writes down all the colours there are. Taken back, they go again.
+  return !is && alike(out, original) ? undefined : out;
+}
+
+type Step = { is: Paint | undefined; was: Paint | undefined };
+/** What a page wrote down of its author's, as far as it matters here. */
+type Edit = { n: string; by: string; on: string; prev?: number; knew?: Record<string, number> };
+/**
+ * The numbers of the effects while saved edits are put on, one after the other. A number in an edit means what it meant on the page
+ * that made it: of several effects with one number, the first of those it knew of. The others have another there as well, the
+ * same everywhere, since it follows from the edit that made them.
+ */
+export class Numbers {
+  /** Every effect that an edit made, in their order: the number it was given (`as`), and the one it has here. */
+  private readonly made: { by: string; n: number; as: number; id: number }[] = [];
+  private readonly heard = new Map<string, Record<string, number>>();
+  private readonly base: ReadonlySet<number>;
+  /** `now`: what the version has that the edits are put on, and `on` its stamp. */
+  constructor(now: Paint | undefined, private readonly on?: string) { this.base = new Set(ownOf(now).map((e) => e.id)); }
+  /** The page that made this edit knew these of the others'. */
+  next(e: Edit) {
+    const all = this.heard.get(e.by) ?? {};
+    for (const [by, n] of Object.entries(e.knew ?? {})) all[by] = Math.max(all[by] ?? 0, n);
+    this.heard.set(e.by, all);
+  }
+  /** Which one the page that made this edit called by this number: it had put on those that it knew of, as here. */
+  private known(e: Edit, id: number): number | undefined {
+    // Without `prev` it is one of a single page, which knows them all.
+    const all = this.heard.get(e.by) ?? {}, page = e.prev === undefined, base = !!this.on && e.on === this.on;
+    if (base && this.base.has(id)) return id;
+    const taken = new Set(base ? this.base : []);
+    for (const m of this.made) if (page || m.by === e.by || m.n <= (all[m.by] ?? 0)) {
+      const called = taken.has(m.as) ? m.id : m.as;
+      if (called === id) return m.id;
+      taken.add(called);
+    }
+  }
+  /** Which effect of the world an edit means. */
+  of(e: Edit, id: number) { return this.known(e, id) ?? id; }
+  /** What is placed, with the number its effect has here. */
+  placed(e: Edit, value: Content): Content {
+    const own = value.own as number | undefined, id = own && this.of(e, own);
+    return id === own ? value : { ...value, own: id };
+  }
+  /** The paint after this edit. */
+  paint(e: Edit, { was, is }: Step, now: Paint | undefined): Paint | undefined {
+    const used = new Set([...ownOf(now).map((o) => o.id), ...this.made.map((m) => m.id)]);
+    return joinPaint(was, is, now, (id, made) => {
+      const known = this.known(e, id);
+      // Taken away and put back, as by Undo: the same one.
+      if (!made || known !== undefined) return known ?? id;
+      let to = id;
+      if (used.has(id)) { let at = id; for (const c of e.n) at = (at * 31 + c.charCodeAt(0)) % 9999; to = freeNumber(used, at + 1); }
+      used.add(to);
+      this.made.push({ by: e.by, n: numberOf(e.n).n, as: id, id: to });
+      return to;
+      // Refused as a whole, the edits would leave the world shut.
+    }, maxOwn);
+  }
+}
+
+/**
+ * The same for a layout from before, as Undo keeps it, when others' work came into the world since: an effect of the person's
+ * that has another number by now has it there, too. `placed`: what stands in that layout.
+ */
+export function laterPaint({ was, is }: Step, now: Paint | undefined, placed: Map<string, Content>): Paint | undefined {
+  const after = new Map(ownOf(is).map((e) => [e.id, e])), before = new Set(ownOf(was).map((e) => e.id)), moved = new Map<number, number>();
+  const plain = (e?: OwnEffect) => e && { ...e, id: 0 };
+  for (const e of ownOf(was)) {
+    if (alike(e, after.get(e.id))) continue;
+    const to = [...after.values()].find((o) => !before.has(o.id) && ![...moved.values()].includes(o.id) && alike(plain(e), plain(o)));
+    if (to) moved.set(e.id, to.id);
+  }
+  if (!moved.size) return joinPaint(was, is, now, (id) => id);
+  const own = <T extends { own?: number }>(e: T): T => (e.own && moved.has(e.own) ? { ...e, own: moved.get(e.own) } : e);
+  const under = (p?: Paint) => p?.effects && { ...p, effects: { ...p.effects, ...(p.effects.own ? { own: p.effects.own.map((e) => ({ ...e, id: moved.get(e.id) ?? e.id })) } : {}), ...(p.effects.stamp ? { stamp: own(p.effects.stamp) } : {}) } };
+  for (const [name, e] of placed) placed.set(name, own(e as { own?: number }) as Content);
+  return joinPaint(under(was) ?? was, is, under(now) ?? now, (id) => id);
+}
