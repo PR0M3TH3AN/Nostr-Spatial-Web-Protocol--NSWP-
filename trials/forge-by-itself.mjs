@@ -4,6 +4,7 @@
 //
 // The switch in sites/forge/src/streamed.ts is opened in the served copy alone, and the waits in stream-pace.ts are shorter
 // there (`QUICK`). All else is the build as it is.
+// `row` is the exception: there the switch is shut, as built, and opened for one visit by the row in My Worlds.
 //
 //   npm run -s build -w @nswp/core && node sites/forge/build.mjs
 //   BITLOGIN=<checkout> [ONLY=yes,no,out,phone,bare,row,pages,closed] [SHOTS=<folder>] node --import tsx trials/forge-by-itself.mjs
