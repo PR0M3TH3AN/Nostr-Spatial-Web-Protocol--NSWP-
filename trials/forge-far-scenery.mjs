@@ -79,7 +79,11 @@ try {
   if(!xr)await page.locator('[data-id="fg-far-tile-0"]').first().scrollIntoViewIfNeeded();
   await shot("picker");
   await click("fg-far-tile-0");
-  await page.waitForFunction(()=>window.__forge.theForge().skybox.triangles>0);
+  // Its mesh is ready before the world has it. What Undo goes back to is the world with it.
+  await page.waitForFunction(()=>{
+    const f=window.__forge.theForge();
+    return f.ready && f.skybox.triangles>0 && f.recipe().studio?.backdrop;
+  });
   const initial=await root();
   const backdrop=await page.evaluate(()=>window.__forge.recipe().studio.backdrop);
   assert.equal(backdrop.fit,undefined);
@@ -96,7 +100,10 @@ try {
   async function drag(lift) {
     await grips();
     const ends=await page.evaluate(([xr,lift])=>{
-      const f=window.__forge.theForge(), h=f.handles, span=h.root.children[0].scale.x;
+      // As the Forge does before each press and in each picture of the headset: the grips of what stands there now.
+      const f=window.__forge.theForge(), h=f.handles;
+      f.syncHandles();
+      const span=h.root.children[0].scale.x;
       const point=v=>f.group.localToWorld(v.multiplyScalar(span).add(h.source.center));
       // The ring lies flat round the upright axis: from its right side a quarter turn on. The dot goes up the screen.
       const side=h.right.clone().setY(0).normalize(), on=side.clone().set(side.z,0,-side.x);

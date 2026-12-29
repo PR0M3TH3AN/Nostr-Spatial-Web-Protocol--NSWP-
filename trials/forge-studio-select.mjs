@@ -138,6 +138,8 @@ try {
   await shot("04-joined");
   await aim([-.24,.24,.65]);
   await hold(true);
+  // On the face itself, and not on a grip that lies over it: that would be a change of its own.
+  assert.deepEqual(await ev(()=>{const f=window.__forge.theForge();return [f.handles.dragging,f.bench.edit.dragging];}),[false,true]);
   await aim([-.24,.35,.65]);
   await page.screenshot({path:join(out,mode+"-05-measure.png")});
   await hold(false);
