@@ -18,7 +18,7 @@ const SLICE = 30_000;
 const smooth = (t: number) => { const v = Math.min(1, Math.max(0, t)); return v * v * (3 - 2 * v); };
 
 /** What the shore knows: the water's level at every point and how deep it is, in mm. */
-export type Depths = { side: number; step: number; levels: Int16Array; depth(k: number): number };
+export type Depths = { side: number; step: number; levels: Int16Array | Int32Array; depth(k: number): number };
 
 /**
  * For every metre of the map, whether water stands above the sea there: 1 a little, 2 more. A stream narrower than a metre

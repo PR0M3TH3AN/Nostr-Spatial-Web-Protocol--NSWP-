@@ -2,18 +2,19 @@
 // None of the kit's scene or Forge's runs here, which is the point: what two browsers do differently with this page is
 // their own. It sends nothing, and its own content rules let it ask no address for anything.
 import * as T from "three";
-import { arrivalParam, buildArrivalUrl, stripArrivalParam } from "@nswp/core";
+import { arrivalParam } from "@nswp/core";
+import { arrival, configure } from "nswp-sdk";
+import sites from "../../sites.json";
 import { sessionInit } from "../../../packages/sdk/src/arrive.js";
+import { hasDevWorld } from "./dev-list.js";
+import { DEV_WORLD, openOwnPage } from "./dev-way.js";
 import { HeadsetLoad } from "./headset-load.js";
 import { ranLine, whatRan } from "./ran.js";
 import { countMs, large, nextStep, rateOf, read, rest, settleMs, stepWords, type Done, type Part, type Step } from "./room-steps.js";
 
 const onTour = location.search === "?tour=empty-room";
 const back = onTour ? "/?tour=return" : "/";
-if (onTour) {
-  const link = document.querySelector<HTMLAnchorElement>('a[href="/"]')!;
-  link.href = back;
-}
+if (onTour) document.querySelector<HTMLAnchorElement>('a[href="/"]')!.href = back;
 const el = (id: string) => document.getElementById(id)!;
 const enter = el("enter") as HTMLButtonElement, status = el("status"), shown = el("result"), all = el("steps");
 
@@ -243,10 +244,9 @@ function flat(big: string[], small: string[], steps: string[] = []) {
   shown.replaceChildren(...big.map((t) => Object.assign(document.createElement("h2"), { textContent: t })), ...small.map((t) => Object.assign(document.createElement("p"), { textContent: t })));
   all.replaceChildren(...steps.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
 }
-const buttons: Button[] = [{ label: "Again", act: begin }, {
-  label: "Back to Forge", quiet: true,
-  act: () => location.assign(buildArrivalUrl(new URL(back, location.origin).href, { immersive: true })),
-}];
+// What this visit has goes along: their client's main place and where they sign in.
+const leave = (label: string, to: string): Button => ({ label, quiet: true, act: () => openOwnPage(to, true) });
+const buttons: Button[] = [{ label: "Again", act: begin }, ...(hasDevWorld() ? [leave("Dev Worlds", DEV_WORLD)] : []), leave("Back to Forge", back)];
 function end(big: string[], small: string[], steps: string[] = []) {
   phase = "over";
   run++;
@@ -376,13 +376,18 @@ function ask() {
     if (onTour) {
       phase = "over";
       panel.say(["Empty room"], ["A two-minute graphics test. Stand still and look straight ahead. Nothing is sent."],
-        [{ label: "Start test", act: begin }, buttons[1]]);
+        [{ label: "Start test", act: begin }, ...buttons.slice(1)]);
       place = 5;
       for (const line of hands) line.visible = true;
     } else begin();
   }).catch(() => { status.textContent = "Press Enter VR."; }).finally(() => { asking = null; });
 }
 enter.addEventListener("click", ask);
+// Whose word an arrival is believed for, as on every page of ours (sites/shared/world.ts).
+configure({ defaultAirlock: sites.airlock, defaultSigner: sites.signer, trustedClients: sites.trustedClients });
+/** Read first, and gone from the address. */
+const inVr = !!arrivalParam(location.hash);
+arrival.read();
 async function open() {
   try {
     const last = JSON.parse(localStorage.getItem(before) ?? "null") as { big: string[]; small: string[] } | null;
@@ -392,10 +397,7 @@ async function open() {
   enter.hidden = false;
   // A browser that carries VR from page to page says so with this event, or lets a page that was reached in VR ask.
   navigator.xr!.addEventListener("sessiongranted" as "devicechange", ask);
-  if (arrivalParam(location.hash)) {
-    history.replaceState(null, "", location.pathname + location.search + stripArrivalParam(location.hash));
-    ask();
-  }
+  if (inVr) ask();
 }
 void open();
 // For the trial alone: what the layers draw, looked at from outside.

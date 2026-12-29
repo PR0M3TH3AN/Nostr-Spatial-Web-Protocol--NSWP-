@@ -8,18 +8,20 @@ import { vrOf } from "./added-load.js";
 import type { CloseStop } from "./close-room-stop.js";
 import type { Forge } from "./forge.js";
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
-import { has, heldBack, keep, kept, ranAs, send, sendAlone, type Result } from "./outbox.js";
+import { goesByItself, has, heldBack, keep, kept, ranAs, send, sendAlone, type Result } from "./outbox.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
-import { freshHex, roomCosts, type RunHead } from "./room-costs-body.js";
+import { freshHex, roomCosts, tellsChanges, type RunHead } from "./room-costs-body.js";
 import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
+import { wallsRead } from "./pixel-work.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
-import { shareSwitch, sharing } from "./share-tests.js";
-import { drawnNow, pictureNow, type Drawn } from "./speed-report.js";
+import { guardOpening } from "./room-opening.js";
+import { goesWhere, shareSwitch, sharing, told } from "./share-tests.js";
+import { drawnNow, pictureSaid, rateBefore } from "./speed-report.js";
 import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
 
-const KEY = "forge:room-costs", TOLD = "forge:room-costs-told", DAY = 86_400_000;
+const KEY = "forge:room-costs", DAY = 86_400_000;
 /** The last run on this device. `left`: what it had still to measure, so that a stopped one can go on. `turns`: a list for each run that went into it. */
 type Last = { at: number; map: string; build: string | null; choices: string; /** Which kind of session, how large a picture and how fast: figures of another don't mix with these. */ session: string; picture: string; hz: number | null; left: Part[]; turns: CostTurn[][]; why: string };
 const known = (p: unknown): p is Part => typeof p === "string" && Object.hasOwn(names, p);
@@ -59,11 +61,12 @@ export function costPage(kit: WorldKit, forge: Forge): CostPage {
     },
     hold: (on) => { if (on) forge.frameBudget.hold(); else forge.frameBudget.release(); },
     graphics: () => forge.testClock.gpu.take(),
-    load() {
+    load(words) {
       if (!forge.inXR || !tellsLoad()) return undefined;
       const load = new HeadsetLoad();
       load.start();
-      return { end: async () => ({ load: await load.end(), overlap: vrOf(load.vr)?.overlapFrames ?? null }) };
+      const told = words ? pictureSaid() : null;
+      return { end: async () => ({ load: await load.end(), overlap: vrOf(load.vr)?.overlapFrames ?? null, told: await told }) };
     },
   };
 }
@@ -76,7 +79,6 @@ export class RoomCosts {
   private last?: Last;
   /** The run on its way. It takes the last one's place, here and in this browser, once it has measured something. */
   private fresh?: Last;
-  private told = false;
   private head?: RunHead;
   private sentTurns = 0;
   /** This run's pieces, the oldest first. */
@@ -88,7 +90,8 @@ export class RoomCosts {
     this.read();
   }
   get running() { return !!this.run?.running; }
-  private get hz() { return this.kit.editorXR?.()?.getSession()?.frameRate || null; }
+  private get rate() { return rateBefore(this.kit.editorXR?.(), sessionOf(this.forge.inXR)); }
+  private get hz() { return this.rate.hz; }
   /** What a stopped run left, if the same room of the same build is still there to go on with, seen the same way. */
   get left(): readonly Part[] {
     const l = this.last;
@@ -116,14 +119,12 @@ export class RoomCosts {
     this.results = []; this.unstored = []; this.sentTurns = 0; this.head = undefined; this.list = []; this.ends = [];
     const fresh: Last = (this.fresh = { at: Date.now(), map: this.room.map, build: runningBuild() ?? null, choices: this.room.choices(), session, picture: this.page.picture(), hz: this.hz, left: sequence, turns: [...earlier, []], why: "" });
     if (forge.inXR && (session === "xr" || session === "xr-emulated")) {
-      const head: RunHead = (this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, hz: fresh.hz });
-      // How our own browser smooths edges: known long before the first piece goes.
-      void pictureNow(xr).then((said: Drawn) => { if (!this.results.length) head.picture = said; });
+      this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), changed: this.room.changed?.(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, ...this.rate };
     }
     const timer = setInterval(() => run.watch(), 500), done = run.start();
     void done.then((end) => { clearInterval(timer); return this.end(run, end); });
     c.add();
-    c.say("Measuring this room, " + this.takes(sequence) + ". " + HOW);
+    c.say("Measuring this room as it opens, " + this.takes(sequence) + ". " + HOW + (this.head && goesByItself() ? " Its result goes to BitPulse." : ""));
     return done;
   }
   stop() { this.run?.stop(); }
@@ -138,7 +139,7 @@ export class RoomCosts {
     this.write();
     const { head } = this;
     if (!head) return;
-    if (!this.results.length) head.overlap = run.overlap;
+    if (!this.results.length) { head.overlap = run.overlap; head.picture = { ...head.picture, ...run.told }; }
     const body = roomCosts(head, this.sentTurns, run.turns.slice(this.sentTurns, closed));
     if (!body) { this.head = undefined; return; }
     this.sentTurns = closed;
@@ -171,17 +172,14 @@ export class RoomCosts {
     if (!sharing.on) return "Sharing test results is off, so nothing is sent. " + only;
     if (heldBack()) return heldBack() + " " + only;
     if (!this.forge.inXR) return "On a screen the results only stand here. In a headset they go to BitPulse while it runs.";
-    return "While it runs, the results go to BitPulse in pieces: the speed figures, your browser, your headset, how wide it draws the picture, and the day. No name, no account.";
+    return goesWhere + (tellsChanges ? " It also says which part of the room your headset couldn't make." : "");
   }
   /** In a headset the figures go, and nobody here has seen that yet: it stands beside every start but the bar's. */
-  private get untold() {
-    if (this.told || !this.forge.inXR || !sharing.on || heldBack()) return false;
-    try { return localStorage.getItem(TOLD) !== "1"; } catch { return true; }
-  }
+  private get untold() { return this.forge.inXR && goesByItself() && !told.before; }
   /** A press on a start. `bar`: it may have been the bar's, where nothing stands beside it. */
   private press(bar: boolean, goOn = false) {
     const { untold } = this;
-    if (untold) { this.told = true; try { localStorage.setItem(TOLD, "1"); } catch { /* On this page only, then. */ } }
+    if (untold) told.now();
     if (!untold || !bar) return void this.start(goOn);
     this.kit.controls.signal("show:" + SECTION);
     this.kit.controls.say("Read first what is sent and where. Then press Start.");
@@ -219,6 +217,8 @@ export class RoomCosts {
       line("when", () => (this.last ? this.when() : ""), none),
       ...Array.from({ length: Object.keys(names).length }, (_, i) => line("line-" + i, () => this.list[i] ?? "", () => none() || !this.list[i])),
       ...Array.from({ length: 3 }, (_, i) => line("end-" + i, () => this.ends[i] ?? "", () => none() || !this.ends[i])),
+      // Of this device, and it stands here only: BitPulse isn't told.
+      line("walls", wallsRead, none),
       line("sent", () => this.sent(), () => !this.sent()),
     ];
   }
@@ -229,7 +229,7 @@ const HOW = "Stand still and keep looking at the desk. Parts of the room go away
 /** Ours alone: turns of a second for a trial, never in a real headset, whose figures count. */
 const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
 export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = location.search) {
-  const quick = search === "?tour=guard&costs=short", costs = new RoomCosts(kit, forge, new GuardCosts(forge, kit.scene, mood, close), () => mood.timing || close.timing, undefined,
+  const quick = search === "?tour=guard&costs=short", costs = new RoomCosts(kit, forge, new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close)), () => mood.timing || close.timing, undefined,
     () => (quick && !(forge.inXR && sessionOf(true) === "xr") ? short : pace));
   kit.controls.addSection?.({ id: SECTION, label: "What this room costs", icon: "vr" });
   kit.controls.add(...costs.rows(/&costs=/.test(search)));

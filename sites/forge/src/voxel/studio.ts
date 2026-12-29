@@ -7,7 +7,8 @@ import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
 import {entrance,readEntrance,readGone,readOpenings,stairWidth,type Host,type Opening} from "./openings.js";
 import {architecture} from "./architecture.js";
-import {readSkins,type Skin} from "./skins.js";
+import {checkRows} from "./skin-rows.js";
+import {readLook,readSkins,type Look,type Skin} from "./skins.js";
 import {readLoft,type Loft} from "./inn.js";
 import { pondBounds } from "./pond.js";
 import {largeLimits,checkRegions} from "../regional-budget.js";
@@ -50,6 +51,8 @@ export interface Block {
   gone?: Host[];
   /** Materials of single walls, the floor or the ceiling (see `readSkins`). */
   skins?: Skin[];
+  /** A pattern of its own on the whole piece (see `readLook`). */
+  look?: Look;
   fittings?: Fitting[];
   placed?: Placement[];
   cuts?: FaceCut[];
@@ -174,8 +177,11 @@ export type Mark = {
   formation?:Formation;
   /** Generated channel freeboard in mm when the route differs from its seed. */
   followBank?:number;
-  /** A river that opens where it meets a lake or the sea (format 17). One without it keeps the width it was painted with. */
-  joins?:true;
+  /** A river that opens where it meets a lake or the sea (format 17). One without it keeps the width it was painted with.
+   * 2: a pond that opens into the water it touches, and builds no bank there (format 49). */
+  joins?:true|2;
+  /** How far such a pond's bank may slope up into the hillside, in mm. */
+  bank?:number;
   /** A wood of any plants, grown from a rule (format 21). `scale` is then in percent of a real plant. */
   sow?:Sow;
   /** Where it opens, worked out from the other water each time. Never saved. */
@@ -196,12 +202,13 @@ function marks(input:Mark[]|undefined,half:number){
       mix=[n(m.mix[0],0,100),n(m.mix[1],0,100),n(m.mix[2],0,100),n(m.mix[3],0,100)];
       if(!mix.some(Boolean))throw Error("A forest needs at least one species.");
     }
-    if(m.joins!==undefined && (m.joins!==true || m.kind!=="river"))throw Error("Unexpected river setting.");
+    if(m.joins!==undefined && !(m.joins===true && m.kind==="river" || m.joins===2 && (m.kind==="river" || m.kind==="pond" && m.natural)))throw Error("Unexpected river setting.");
+    if(m.bank!==undefined && !(m.joins===2 && m.kind==="pond"))throw Error("Unexpected bank.");
     const falls=readFalls(m,half);
     const radius=n(m.radius,250,1_000_000);
     const points=m.points.map((p):[number,number,number]=>{
       if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
-      const widePaint=(m.facing!==undefined||m.kind==="outcrop") && half>=160000;
+      const widePaint=(m.facing!==undefined||m.kind==="outcrop"||m.kind==="pond"||m.kind==="river") && half>=160000;
       return [n(p[0],-half,half),n(p[1],-half,half),widePaint?n(p[2],-128000,384000):n(p[2],-8000,24000)];
     });
     if(m.kind==="outcrop" || m.formation!==undefined){
@@ -248,7 +255,7 @@ function marks(input:Mark[]|undefined,half:number){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(m.joins&&m.kind==="river"?{joins:true as const}:{}),...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{}),...(m.sow===undefined?{}:{sow:readSow(m.sow)})}:{})};
+    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(m.joins?{joins:m.joins}:{}),...(m.bank===undefined?{}:{bank:n(m.bank,500,24000)}),...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{}),...(m.sow===undefined?{}:{sow:readSow(m.sow)})}:{})};
   });
   if(list.reduce((sum,m)=>sum+(m.sow?places(m):0),0)>placesLimit)throw Error("Too much planted at once. Paint a smaller area, or fewer grasses.");
   return list.length?list:undefined;
@@ -377,7 +384,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       const z = across ? p.z+d/2-wide/2 : p.z + (side === "+Z" ? d : -run);
       if ((!b.sketch && !boundsOK(frame,x,z,across ? run : wide,across ? wide : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
-    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b), cuts=readCuts(b), fittings=readFittings(b), placed=readPlaced(b);
+    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b), look=readLook(b), cuts=readCuts(b), fittings=readFittings(b), placed=readPlaced(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
@@ -390,6 +397,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(placed ? { placed } : {}),
       ...(cuts ? { cuts } : {}),
       ...(skins ? { skins } : {}),
+      ...(look ? { look } : {}),
       ...(frame ? { frame } : {}),
       ...(b.openingProfile ? {openingProfile:b.openingProfile} : {}),
       ...(b.profile ? { profile: b.profile } : {}),
@@ -405,6 +413,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}),
       ...doorway };
   });
+  checkRows(blocks);
   const joints = links(blocks, s.joints);
   const combined=[...lights,...compileDetails(blocks,joints).lamps];
   if(combined.length>(large?largeLimits.lights:REGION_LIGHTS))throw Error("Light limit reached. Remove a lamp first.");
@@ -474,7 +483,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),
     ...(s.ocean?{ocean:true as const}:{}),
-    ...(s.sea!==undefined ? {sea:n(s.sea,-8000,24000)} : {}),
+    ...(s.sea!==undefined ? {sea:n(s.sea,half>=160000?-128000:-8000,half>=160000?384000:24000)} : {}),
     ...(waters ? {waters} : {}),
     ...(strokes ? {marks:strokes} : {}),
     ...(planting ? {plants:planting} : {}),

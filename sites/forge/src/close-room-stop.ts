@@ -16,6 +16,7 @@ import { evening, eveningCheaper, type RoomAtmosphere } from "./room-atmosphere.
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { besideOf, loadOfTurn, newTurn, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
 import { drawnLight } from "./room-shadow-test.js";
+import { guardOpening } from "./room-opening.js";
 import { WetFloor, wetModes, type WetMode } from "./wet-floor.js";
 
 export type CloseSetup = {
@@ -79,7 +80,7 @@ export class CloseRoom {
   /** Nothing left to be worked out for this setup. */
   ready(s: CloseSetup) {
     const fine = this.b.coatings.fine!, probe = this.b.coatings.reflection!;
-    return (s.damage === "off" || !!this.damage || !!this.why) && (!(s.grain || s.depth || s.relief) || this.bare || (fine.on && fine.close.uniforms.closeSheets.value)) &&
+    return this.b.coatings.shade.programs.settled && (s.damage === "off" || !!this.damage || !!this.why) && (!(s.grain || s.depth || s.relief) || this.bare || (fine.on && fine.close.uniforms.closeSheets.value)) &&
       (s.mirror !== "full" || (probe.uniforms.roomAuto.value && probe.uniforms.roomMix.value >= 1));
   }
   apply(s: CloseSetup) {
@@ -87,6 +88,7 @@ export class CloseRoom {
     this.b.coatings.fine!.closeUp((this.b.coatings.fine!.kept = s.grain || s.depth || s.relief));
     close.set("micro", +s.grain); close.set("depth", +s.depth); close.set("lean", +s.relief);
     close.uniforms.closeCheap.value = s.cheaper;
+    this.b.coatings.shade.programs.touch();
     if (rooms.place?.ready && this.lampsOf !== rooms.place.mood) {
       this.lampsOf = rooms.place.mood;
       closeLamps(rooms.place.beside, rooms.place.uniforms, this.b, this.lampsOf === eveningMood.name ? eveningMood : undefined);
@@ -178,7 +180,7 @@ export class CloseStop {
     this.at = 0;
     this.budget?.hold();
     this.keeper?.begin();
-    this.say("Timing each part, about two minutes. Stand an arm's length from the broken wall over the desk and look at it.");
+    this.say("Timing each part in the room as it opens, about two minutes. Stand an arm's length from the broken wall over the desk and look at it.");
   }
   private stop(why: string) {
     void this.load?.end();
@@ -248,14 +250,21 @@ const mirrorNames: Record<WetMode, string> = { full: "Room and lamps", light: "L
 export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined, opens?: Readonly<CloseSetup>, shapes?: typeof shapesBeside, comes = opens ?? closeFull) {
   const kept = new RoomTiming(kit, forge, "room-parts", { name: "Evening atmosphere", now: () => mood()?.beside ?? "off",
     cheaper: () => besideOf(true, mood()?.setup ?? evening, eveningCheaper) === "whole",
-    choices: () => { const m = mood(); return m?.on ? JSON.stringify(m.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
-  const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout, shapes), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget, kept);
+    choices: () => { const m = mood(); return m?.on ? JSON.stringify(m.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms), guardOpening(kit, forge, mood, () => stop));
+  const stop: CloseStop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout, shapes), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget, kept);
   stop.comes = comes;
   if (opens) { stop.on = true; Object.assign(stop.setup, opens); }
   const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing || !!mood()?.lent, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });
   // All three come with the same pictures. "On" is said only of what is drawn.
-  const { fine } = forge.blockout.coatings, words: Record<FineState, string> = { drawn: "On", coming: "Coming", off: "Coming", failed: "Couldn't be made here" };
+  const { fine, shade } = forge.blockout.coatings;
+  // Turned down by this device's graphics chip (cant-draw.ts): the rows say what is drawn.
+  shade.programs.declined.add((parts) => {
+    if (parts.includes("noMirrors") && s.mirror === "full") s.mirror = "off";
+    if (parts.includes("cheapClose")) { s.cheaper = true; stop.comes = { ...stop.comes, cheaper: true }; }
+    kit.controls.add();
+  });
+  const words: Record<FineState, string> = { drawn: "On", coming: "Coming", off: "Coming", failed: "Couldn't be made here" };
   const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? words[fine?.state ?? "drawn"] : "Off"}`, () => { s[id] = !s[id]; });
   let told = "";
   stop.heard = () => {

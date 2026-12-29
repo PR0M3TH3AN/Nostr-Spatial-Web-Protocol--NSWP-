@@ -3,6 +3,7 @@
 import type { Load } from "./headset-load.js";
 import { closedAt, turnsOf, type Away, type CostTurn, type Part } from "./room-costs-plan.js";
 import type { CostRoom } from "./room-costs-switches.js";
+import type { Drawn } from "./speed-report.js";
 
 /** What a run needs of the page. */
 export interface CostPage {
@@ -14,7 +15,7 @@ export interface CostPage {
   /** Every main picture from here on, by when its frame began: draws, triangles and the page's own work in ms. */ listen(frame?: (now: number, draws: number, triangles: number, work: number) => void): void;
   /** A headset under strain gives up nothing by itself in between. */ hold(on: boolean): void;
   /** The page's own reading of the graphics chip since the last one, ms. */ graphics(): number | null;
-  /** Our own browser's reading of the headset, where it has one. */ load(): { end(): Promise<{ load: Load | null; overlap: boolean | null }> } | undefined;
+  /** Our own browser's reading of the headset, where it has one. `words`: ask it about the picture too, as a turn goes by. */ load(words: boolean): { end(): Promise<{ load: Load | null; overlap: boolean | null; told?: Partial<Drawn> | null }> } | undefined;
 }
 export type Pace = { settleMs: number; countMs: number; warmMs: number };
 export const pace: Readonly<Pace> = { settleMs: 1000, countMs: 5000, warmMs: 350 };
@@ -33,6 +34,8 @@ export class CostRun {
   /** Kept for whoever waits for the end, however it comes. */
   readonly done: Promise<CostEnd>;
   overlap: boolean | null = null;
+  /** What our own browser said of the picture, with the first turn it answered in. */
+  told: Partial<Drawn> | null = null;
   private over = false;
   private finished!: (end: CostEnd) => void;
   private phase: "warm" | "settle" | "count" | "read" | "away" = "warm";
@@ -144,7 +147,7 @@ export class CostRun {
     if (!this.room.inPlace()) return this.again();
     this.phase = "count";
     this.page.graphics();
-    this.count = { from: now, last: now, frames: 0, longest: 0, work: 0, worked: 0, draws: 0, triangles: 0, programs, load: this.page.load() };
+    this.count = { from: now, last: now, frames: 0, longest: 0, work: 0, worked: 0, draws: 0, triangles: 0, programs, load: this.page.load(!this.told) };
   }
   /** Something came or went in between. */
   private again() {
@@ -172,6 +175,7 @@ export class CostRun {
     if (this.broken()) return this.spoil(c.last);
     const load = said?.load, own = load?.gpuMs ? load.gpuMs[0] / 100 : null;
     this.overlap ??= said?.overlap ?? null;
+    this.told ??= said?.told ?? null;
     this.turns.push({
       name: this.order[this.at]!, frames: c.frames, seconds: (c.last - c.from) / 1000, longestMs: c.longest,
       gpuMs: own ?? page, MHz: own === null ? null : load!.gpuMHz?.[1] ?? null, readings: own === null ? 0 : load!.seconds ?? 0,

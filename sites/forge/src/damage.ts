@@ -368,7 +368,7 @@ export class RoomDamage {
         #include <opaque_fragment>`);
     };
     // It carries the light in rooms whenever the wall round it does.
-    return coat.shade.programs.own(m, "rooms", "probes");
+    return coat.shade.programs.own(m, "rooms", "probes", "noMirrors", "cheapClose");
   }
 
   /** Dust and dirt round about: twice what is there, times this. Half is nothing. In the picture's own numbers, not in light. */

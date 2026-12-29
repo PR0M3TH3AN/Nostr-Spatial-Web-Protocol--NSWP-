@@ -1,5 +1,5 @@
 /**
- * "Watch a house go up", under My Worlds → Performance tests: 20 seconds without building, 20 with a house going up, three
+ * "Watch a house go up", under My Worlds with `?tests=all`: 20 seconds without building, 20 with a house going up, three
  * times each, and what that did to the pictures. It runs in Bellwater, a large world of ours: never in one of the person's,
  * and nothing it builds goes to the device. The result stands on the panel and goes to BitPulse like the other tests'.
  */

@@ -1,16 +1,18 @@
 // "What this room costs": the order of its turns, the pieces that go, what a stop or somebody leaving does, and going on after a crash.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Color, type Object3D } from "three";
-import { closeCheaper, CloseRoom, CloseStop } from "../src/close-room-stop.js";
+import { closeCheaper, closeRows, CloseRoom, CloseStop } from "../src/close-room-stop.js";
 import { eveningCheaper } from "../src/room-atmosphere.js";
-import { AtmosphereStop } from "../src/room-atmosphere-stop.js";
+import { atmosphereRows, AtmosphereStop } from "../src/room-atmosphere-stop.js";
+import { guardOpening } from "../src/room-opening.js";
+import { cornersCarry } from "../src/pixel-work.js";
 import { keep, kept, ranAs, sendKept, type Result } from "../src/outbox.js";
 import { CostRun, type CostPage } from "../src/room-costs.js";
 import { freshHex, roomCosts, type RunHead } from "../src/room-costs-body.js";
 import { closedAt, costLines, doneSays, leftAfter, thereAndBack, turnsOf, whatItCosts, type Away, type CostTurn, type Part } from "../src/room-costs-plan.js";
 import { RoomCosts } from "../src/room-costs-stop.js";
 import { GuardCosts, type CostRoom } from "../src/room-costs-switches.js";
-import { sharing } from "../src/share-tests.js";
+import { goesWhere, sharing, told } from "../src/share-tests.js";
 
 vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), runningBuild: () => "b".repeat(32) }));
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
@@ -68,7 +70,7 @@ it("puts a full room between two turns alike, so that it is never dark for two i
 });
 
 it("holds each part against the full rooms beside it, at one clock, dearest first", () => {
-  const said = whatItCosts([[turn("full", 20), turn("window-light", 18), turn("furniture", 30, { MHz: 272.5 }), turn("full", 20.4)]], 72);
+  const said = whatItCosts([([["full", 40], ["window-light", 36], ["furniture", 30], ["full", 40.8]] as const).map(([name, ms]) => turn(name, ms, { MHz: 272.5 }))], 72);
   expect(said.costs.map((c) => [c.part, +c.ms.toFixed(2), Math.round(c.percent)])).toEqual([["furniture", 5.2, 26], ["window-light", 2.2, 11]]);
   expect(costLines(said)).toEqual({ list: ["Furniture and the rifle, without their shadows · 5.2 ms · 26%", "Window light · 2.2 ms · 11%"], ends: ["The graphics chip is what's slow here."] });
   expect(costLines(whatItCosts([[turn("full", 20), turn("dust", 20), turn("full", 21.2)]], 72)).ends).toContain("This run was uneven, please try it once more.");
@@ -199,8 +201,8 @@ it("does a turn again in which no picture came for a long time, and ends the sec
 });
 
 /** The stop's rows, on the stage above. */
-function stop(s = stage(), xr = true, hz = 72, arrived = false) {
-  const say = vi.fn(), signal = vi.fn(), session = { frameRate: hz, visibilityState: "visible", renderState: { layers: [{}] }, addEventListener() {}, removeEventListener() {} };
+function stop(s = stage(), xr = true, hz = 72, arrived = false, renderState: object = { layers: [{}] }) {
+  const say = vi.fn(), signal = vi.fn(), session = { frameRate: hz, visibilityState: "visible", renderState, addEventListener() {}, removeEventListener() {} };
   s.state.xr = xr;
   const kit = { controls: { say, signal, add: vi.fn() }, editorXR: () => ({ getSession: () => (xr ? session : null), getCamera: () => ({ cameras: [{ viewport: { z: 1680, w: 1760 } }] }) }) };
   const costs = new RoomCosts(kit as never, { ready: true, inXR: xr, group: { visible: true } } as never, s.room, () => false, s.page), rows = costs.rows(arrived);
@@ -209,9 +211,44 @@ function stop(s = stage(), xr = true, hz = 72, arrived = false) {
   return { s, costs, say, signal, shown, press };
 }
 
+it("ends its list with the way this device's walls are read, for whoever holds it, and sends nothing of it", async () => {
+  const w = stop(), walls = () => w.shown().filter((l) => l.startsWith("Walls"));
+  expect(walls()).toEqual([]);
+  const end = w.costs.start()!;
+  await w.s.until(() => !w.costs.running); await end; await soon();
+  for (const [vectors, says] of [[31, "Walls · quick reading"], [28, "Walls · quick reading"], [27, "Walls · slow reading (27 of 28)"], [undefined, "Walls · slow reading (not known)"]] as const) { cornersCarry(vectors); expect(walls()).toEqual([says]); }
+  expect(sent().length).toBeGreaterThan(0);
+  expect(JSON.stringify(sent())).not.toMatch(/walls|reading|vector/i);
+});
+
+it("says the rate our own browser asks for where the headset doesn't tell it, the same in every piece", async () => {
+  const w = stop(stage(), true, 0), end = w.costs.start()!;
+  await w.s.until(() => !w.costs.running); await end; await soon();
+  expect(new Set(sent().map((b) => `${b.hz} ${b.refreshSource}`))).toEqual(new Set(["72 declared"]));
+});
+
+it("asks the browser about the picture with its turns until it answers, and every piece says it", async () => {
+  const s = stage(), plain = s.page.load, asked: boolean[] = [];
+  s.page.load = (words) => { const nth = asked.push(words), own = plain(words)!; return { end: async () => ({ ...(await own.end()), told: words && nth > 2 ? { samples: 4, resolve: "copy", backend: "opengles" } : null }) }; };
+  const w = stop(s, true, 72, false, { baseLayer: {} }), end = w.costs.start()!;
+  await w.s.until(() => !w.costs.running); await end; await soon();
+  expect(asked.slice(0, 5)).toEqual([true, true, true, false, false]);
+  expect(sent()).toHaveLength(8);
+  expect(new Set(sent().map((b) => JSON.stringify(b.picture)))).toEqual(new Set([JSON.stringify([1680, 1760, 4, "base", "copy", true])]));
+});
+
+it("leaves the rate open in a browser that doesn't say", async () => {
+  page(ours.replace(/ BitBrowser\S+/, " OculusBrowser/41.0"));
+  const w = stop(stage(), true, 0), end = w.costs.start()!;
+  await w.s.until(() => !w.costs.running); await end; await soon();
+  const all = sent().length ? sent() : kept().map((r) => r.body as unknown as Record<string, unknown>);
+  expect(all.length).toBeGreaterThan(0);
+  expect(new Set(all.map((b) => `${b.hz} ${b.refreshSource}`))).toEqual(new Set(["null null"]));
+});
+
 it("sends eight pieces without a gap while it runs, and shows the list at the end", async () => {
   const w = stop();
-  expect(w.shown().slice(0, 3)).toEqual([expect.stringMatching(/Twice the whole room goes dark for a few seconds/), expect.stringMatching(/^While it runs, the results go to BitPulse in pieces/), "What this room costs · about 4 minutes"]);
+  expect(w.shown().slice(0, 3)).toEqual([expect.stringMatching(/Twice the whole room goes dark for a few seconds/), goesWhere, "What this room costs · about 4 minutes"]);
   const end = w.costs.start()!;
   await w.s.until(() => w.costs.run!.at === 7);
   await soon();
@@ -405,7 +442,7 @@ it("shows what goes where before the first start from the bar in a headset, and 
   const w = stop(stage(), true, 72, true);
   w.press("fg-costs-now");
   expect([w.costs.running, w.signal.mock.lastCall, w.say.mock.lastCall]).toEqual([false, ["show:room-costs"], ["Read first what is sent and where. Then press Start."]]);
-  expect(w.shown()).toEqual(expect.arrayContaining([expect.stringMatching(/^While it runs, the results go to BitPulse in pieces/), "Share test results"]));
+  expect(w.shown()).toEqual(expect.arrayContaining([goesWhere, "Share test results"]));
   w.press("fg-costs-now");
   expect(w.costs.running).toBe(true);
   // Pressed again it stops, and from now on one press begins, on a later visit too.
@@ -427,17 +464,41 @@ it("shows what goes where before the first start from the bar in a headset, and 
   desk.press("fg-costs-now"); expect(desk.costs.running).toBe(true); desk.costs.stop();
 });
 
+it("is one notice with the tests that begin by themselves: whoever has seen either isn't shown it again", () => {
+  told.now();
+  const w = stop(stage(), true, 72, true);
+  w.press("fg-costs-now");
+  expect([w.costs.running, w.signal.mock.calls]).toEqual([true, []]);
+  expect(w.say.mock.lastCall![0]).toMatch(/ Its result goes to BitPulse\.$/);
+  w.costs.stop();
+  // And the other way round.
+  stored.clear();
+  const bar = stop(stage(), true, 72, true);
+  expect(told.before).toBe(false);
+  bar.press("fg-costs-now");
+  expect([told.before, bar.costs.running]).toEqual([true, false]);
+  // Inside another site nothing goes: nothing to show, and nothing said of BitPulse.
+  stored.clear(); vi.stubGlobal("window", { top: {} });
+  const away = stop(stage(), true, 72, true);
+  away.press("fg-costs-now");
+  expect([away.costs.running, told.before]).toEqual([true, false]);
+  expect(away.say.mock.lastCall![0]).not.toContain("BitPulse");
+  away.costs.stop();
+});
+
+/** Nobody switches anything. */
+const still = { lend() {}, stands: () => true };
+
 it("puts the real guard room back exactly after every part, and hides nothing that belongs to another", async () => {
   const { guardScene } = await import("../bake-place-scene.js"), { scene, model, b } = await guardScene();
   model.name = "";
-  const mood = { on: true, setup: { ...eveningCheaper }, inPlace: true, beside: "whole" } as never as { held?: unknown; lent?: boolean; beside: string }, close = { on: true, setup: { ...closeCheaper }, beside: "whole" } as { held?: unknown };
-  const costs = new GuardCosts({ group: model, blockout: b } as never, scene, mood as never, close as never), contacts = b.coatings.shade.contacts;
+  const mood = { on: true, setup: { ...eveningCheaper }, comes: eveningCheaper, inPlace: true, beside: "whole" } as never as { held?: unknown; lent?: boolean; beside: string }, close = { on: true, setup: { ...closeCheaper }, comes: closeCheaper, beside: "whole" } as { held?: unknown };
+  const costs = new GuardCosts({ group: model, blockout: b } as never, scene, mood as never, close as never, still), contacts = b.coatings.shade.contacts;
   const state = () => { const all: unknown[] = [scene.background, contacts.amount.value, mood.held, close.held]; scene.traverse((o: Object3D) => all.push(o.layers.mask, o.visible)); return all; };
   const was = state(), found = costs.parts();
   expect(contacts.amount.value).toBeGreaterThan(0);
   expect(found).toEqual(expect.arrayContaining(["grain", "joints", "relief", "damage", "window-light", "tube-light", "spotlight", "dust", "contact-shadows", "furniture", "small-pieces", "close-up", "evening", "nothing"]));
   expect(costs.whole()).toBe(true);
-  mood.beside = "changed"; expect(costs.whole()).toBe(false); mood.beside = "whole";
   const gone = (what: Part) => { costs.away(what); const names: string[] = []; model.traverse((o) => { if (o.layers.mask === 0 && o.visible) names.push(o.name); }); expect(costs.inPlace(), what).toBe(true); return names; };
   for (const part of every) { gone(part); costs.away("full"); expect(state(), part).toEqual(was); }
   // Straight from one part to the next, too.
@@ -467,11 +528,11 @@ it("puts the real guard room back exactly after every part, and hides nothing th
 }, 60_000);
 
 it("measures no wall damage that couldn't be made, and doesn't call that room whole", () => {
-  const blockout = { coatings: { shade: { contacts: { amount: { value: 1 } } }, fine: { on: true, close: { uniforms: { closeSheets: { value: true } } } } } };
+  const blockout = { coatings: { shade: { contacts: { amount: { value: 1 } }, programs: { settled: true } }, fine: { on: true, close: { uniforms: { closeSheets: { value: true } } } } } };
   const room = Object.assign(Object.create(CloseRoom.prototype), { b: blockout, why: "" }) as CloseRoom;
   const close = Object.assign(Object.create(CloseStop.prototype), { on: true, setup: { ...closeCheaper }, comes: closeCheaper, room }) as CloseStop;
   const mood = Object.assign(Object.create(AtmosphereStop.prototype), { on: true, setup: { ...eveningCheaper }, comes: eveningCheaper, effects: { settled: true } }) as AtmosphereStop;
-  const costs = new GuardCosts({ group: { traverse() {} }, blockout } as never, { children: [] } as never, mood, close), now = () => [costs.whole(), costs.parts().includes("damage"), costs.ready()];
+  const costs = new GuardCosts({ group: { traverse() {} }, blockout } as never, { children: [] } as never, mood, close, still), now = () => [costs.whole(), costs.parts().includes("damage"), costs.ready()];
   // Still on its way: a run waits for it.
   expect(now()).toEqual([true, true, false]);
   const before = costs.choices();
@@ -485,17 +546,14 @@ it("measures no wall damage that couldn't be made, and doesn't call that room wh
   expect(costs.choices()).not.toBe(before);
   costs.lend(true);
   expect(costs.ready()).toBe(true);
-  // Switched off, it is no part of the room, and there is nothing to miss.
-  costs.lend(false); close.setup.damage = "off";
-  expect([costs.ready(), costs.parts().includes("damage")]).toEqual([true, false]);
 });
 
 it("measures no fine grain where the walls' pictures couldn't be made, and doesn't call that room whole", () => {
-  const fine = { on: false, state: "coming", close: { uniforms: { closeSheets: { value: false } } } }, blockout = { coatings: { shade: { contacts: { amount: { value: 1 } } }, fine, reflection: {} } };
+  const fine = { on: false, state: "coming", close: { uniforms: { closeSheets: { value: false } } } }, blockout = { coatings: { shade: { contacts: { amount: { value: 1 } }, programs: { settled: true } }, fine, reflection: {} } };
   const room = Object.assign(Object.create(CloseRoom.prototype), { b: blockout, why: "", damage: {} }) as CloseRoom;
   const close = Object.assign(Object.create(CloseStop.prototype), { on: true, setup: { ...closeCheaper }, comes: closeCheaper, room }) as CloseStop;
   const mood = Object.assign(Object.create(AtmosphereStop.prototype), { on: true, setup: { ...eveningCheaper }, comes: eveningCheaper, effects: { settled: true } }) as AtmosphereStop;
-  const costs = new GuardCosts({ group: { traverse() {} }, blockout } as never, { children: [] } as never, mood, close), now = () => [costs.whole(), costs.parts().includes("grain"), costs.parts().includes("damage"), costs.ready()];
+  const costs = new GuardCosts({ group: { traverse() {} }, blockout } as never, { children: [] } as never, mood, close, still), now = () => [costs.whole(), costs.parts().includes("grain"), costs.parts().includes("damage"), costs.ready()];
   expect(now()).toEqual([true, true, true, false]);
   const before = costs.choices();
   fine.state = "failed";
@@ -511,6 +569,35 @@ it("names no dearest part after an uneven run", () => {
   expect(says(30)).toBe("Done. This run was uneven, please try it once more.");
 });
 
+it("doesn't take a jumping clock reading for an uneven run, nor let it bend the order", () => {
+  // Made up in the shape of a real run: the full rooms hardly differ, one reading stands high and one low.
+  const clocks = [650, 600, 600, 600, 600, 600, 500, 600, 600], ms: [Away, number][] = [["full", 31], ["damage", 29], ["close-up", 26], ["evening", 28.5], ["full", 30.6], ["evening", 28.2], ["full", 30.2], ["close-up", 25.4], ["full", 30.4]];
+  const run = ms.map(([name, m], i) => turn(name, m, { MHz: clocks[i] })), said = whatItCosts([run], 72);
+  expect([said.uneven, said.speed, said.costs.map((c) => c.part)]).toEqual([false, false, ["close-up", "evening", "damage"]]);
+  expect(costLines(said).list[0]).toContain("5.3 ms");
+  // A turn without a reading changes nothing: the others say how fast the headset ran.
+  expect(whatItCosts([run.map((t, i) => (i === 3 ? { ...t, MHz: null } : t))], 72).costs).toEqual(said.costs);
+  // Gone on with later, on a headset that ran at half the speed: each go counts at its own clock.
+  const later = run.map((t) => ({ ...t, gpuMs: t.gpuMs! * 2, MHz: 300 }));
+  whatItCosts([run, later], 72).costs.forEach((c) => expect(c.ms).toBeCloseTo(said.costs.find((o) => o.part === c.part)!.ms, 6));
+});
+
+it("says so where the headset's own speed made the run uneven", () => {
+  const said = whatItCosts([[turn("full", 20), turn("damage", 15), turn("full", 20), turn("damage", 30, { MHz: 272.5 }), turn("full", 20)]], 72);
+  expect([said.uneven, said.speed]).toEqual([true, true]);
+  expect(costLines(said).ends.slice(1)).toEqual(["This run was uneven, please try it once more.", "The headset's speed may have changed during the run."]);
+  expect(whatItCosts([[turn("full", 20), turn("damage", 15), turn("full", 20), turn("damage", 20), turn("full", 20)]], 72).speed).toBe(false);
+  // One turn without a reading, and nobody can say that.
+  const unread = whatItCosts([[turn("full", 20), turn("damage", 15), turn("full", 20, { MHz: null }), turn("damage", 30, { MHz: 272.5 }), turn("full", 20)]], 72);
+  expect([unread.uneven, unread.speed]).toEqual([true, false]);
+});
+
+it("counts plain graphics time for every go where one of them has no clock at all", () => {
+  const slow = [turn("full", 40, { MHz: 272.5 }), turn("damage", 30, { MHz: 272.5 }), turn("full", 40, { MHz: 272.5 })], none = [turn("full", 22, { MHz: null }), turn("dust", 21, { MHz: null }), turn("full", 22, { MHz: null })];
+  expect(whatItCosts([slow], 72).costs.map((c) => c.ms)).toEqual([5]);
+  expect(whatItCosts([slow, none], 72).costs.map((c) => [c.part, c.ms])).toEqual([["damage", 10], ["dust", 1]]);
+});
+
 it("calls a run uneven where the dearest differ there and back, not where the headset only warms up", () => {
   const run = (...ms: [Away, number][]) => whatItCosts([ms.map(([name, m]) => turn(name, m))], 72);
   // Every turn a little slower than the one before, 12% in all: the same answer both ways.
@@ -518,4 +605,118 @@ it("calls a run uneven where the dearest differ there and back, not where the he
   expect([warm.uneven, warm.costs[0].part]).toEqual([false, "damage"]);
   // The dearest at a quarter one way and at nothing the other.
   expect(run(["full", 20], ["damage", 15], ["full", 20], ["damage", 20], ["full", 20]).uneven).toBe(true);
+});
+
+it("names the parts that this device couldn't make, and nothing else", () => {
+  const w = opened(), now = () => [w.guard.whole(), w.guard.changed()];
+  for (const row of w.switches()) w.row(row).act();
+  expect(now()).toEqual([true, []]);
+  w.room.why = "The damage could not be worked out."; w.room.damage = undefined;
+  expect(now()).toEqual([false, ["damage"]]);
+  w.room.bare = true;
+  expect(now()).toEqual([false, ["grain", "joints", "relief", "damage"]]);
+});
+
+/** The guard room's rows as a headset opens it, with a pretend room behind them that tells what it draws. */
+function opened() {
+  type Row = { id: string; label: string | (() => string); hidden?: () => boolean; act(typed?: string): void };
+  const s = stage(), rows: Row[] = [], session = { frameRate: 72, visibilityState: "visible", renderState: { layers: [{}] }, addEventListener() {}, removeEventListener() {} };
+  const monitor = { active: false, toggle() { monitor.active = !monitor.active; } };
+  const kit = { monitor, controls: { add: (...all: Row[]) => void rows.push(...all), say: vi.fn(), signal: vi.fn(), theme: { motion: true } }, editorXR: () => ({ getSession: () => session, getCamera: () => ({ cameras: [{ viewport: { z: 1680, w: 1760 } }] }) }) };
+  const blockout = { planting: { lowPoly: false, middleLOD: true }, atmosphere: { shadowsHere: undefined as boolean | undefined, invalidate() {} },
+    coatings: { shade: { programs: { declined: new Set() }, contacts: { amount: { value: 1 } }, rooms: { enabled: true, bounce: true, baked: false, sharp: false, flicker: "", mask: { ready: true, lighted: true }, place: { ready: true } } } } };
+  const forge = { ready: true, inXR: true, handButtons: { setting: "look" }, group: { visible: true, userData: {} as Record<string, unknown>, traverse() {} }, frameBudget: { hold() {}, release() {} }, blockout };
+  let close: ReturnType<typeof closeRows> | undefined;
+  const mood = atmosphereRows(kit as never, forge as never, () => close, eveningCheaper);
+  close = closeRows(kit as never, forge as never, () => mood, closeCheaper);
+  const drawn = { walls: {}, evening: {} }, room = { why: "", damage: {} as object | undefined, bare: false, ready: () => true, apply: (what: object) => { drawn.walls = { ...what }; }, under() {}, frame() {} };
+  close.room = room as never;
+  mood.effects = { setup: {}, settled: true, frame() { drawn.evening = { ...mood.effects!.setup }; } } as never;
+  /** All that makes the picture what it is. */
+  const picture = () => { const { mask: _, place: __, ...lamps } = blockout.coatings.shade.rooms; return JSON.stringify([drawn, blockout.planting, blockout.atmosphere.shadowsHere ?? "as it comes", lamps, forge.handButtons, monitor.active]); };
+  const guard = new GuardCosts(forge as never, { children: [] } as never, mood, close, guardOpening(kit as never, forge as never, () => mood, () => close));
+  const row = (id: string) => rows.find((r) => r.id === id)!;
+  return { s, kit, forge, blockout, monitor, mood, close, room, guard, row, picture,
+    /** Every row that changes something, the two whole halves last: their own rows are gone after that. */
+    switches: () => [...rows.filter((r) => /^fg-(evening|close)-/.test(r.id) && !/-(time|share|goes|send|when|status|again|typed|shafts-bar|line-\d)$/.test(r.id)).map((r) => r.id), "fg-evening", "fg-close"],
+    /** Every one of them, and the rows that aren't the room's own. */
+    change() {
+      for (const id of this.switches()) row(id).act();
+      Object.assign(blockout.planting, { lowPoly: true, middleLOD: false }); blockout.atmosphere.shadowsHere = true; forge.handButtons.setting = "always"; monitor.active = true;
+      Object.assign(blockout.coatings.shade.rooms, { enabled: false, bounce: false, baked: true, sharp: true, flicker: "am" });
+    },
+    own: () => JSON.stringify([mood.on, mood.setup, close!.on, close!.setup, blockout.planting, blockout.atmosphere.shadowsHere, { ...blockout.coatings.shade.rooms }, forge.handButtons, monitor.active]),
+  };
+}
+
+/** Runs one of the three tests to its end, and tells every picture that it counted, what was sent and whose the room is afterwards. */
+async function measured(test: "costs" | "parts" | "effects", changed: boolean, stopAt = Infinity) {
+  post.mockClear(); stored.clear();
+  const w = opened(), seen: string[] = [], look = () => { const now = w.picture(); if (seen.at(-1) !== now) seen.push(now); };
+  if (changed) w.change();
+  const was = w.own();
+  let choices = "", list: readonly string[] = [];
+  if (test === "costs") {
+    // Its graphics time comes from what is drawn, so that another picture is another result.
+    const weigh = () => { w.mood.frame(); w.close.frame(); look(); return 1500 + [...w.picture()].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7); };
+    w.s.page.load = () => ({ end: async () => ({ load: { gpuMs: [weigh(), 3000], gpuMHz: [545, 545], seconds: 5 } as never, overlap: true }) });
+    const costs = new RoomCosts(w.kit as never, w.forge as never, w.guard, () => false, w.s.page), end = costs.start()!;
+    expect(w.kit.controls.say.mock.lastCall![0]).toMatch(/^Measuring this room as it opens, /);
+    await w.s.until(() => !costs.running || costs.run!.at >= stopAt);
+    costs.stop(); await end; await soon();
+    choices = JSON.parse(stored.get("forge:room-costs") ?? "{}").choices; list = costs.list;
+  } else {
+    const it = test === "parts" ? w.close : w.mood;
+    let now = performance.now(), n = 0;
+    it.time();
+    while (it.timing && n++ < 20000) { w.mood.frame(now += 50); w.close.frame(now); look(); await Promise.resolve(); if (n >= stopAt) it.time(); }
+    await soon();
+    list = it.lines.map((l) => l.replace(/[\d.]+ (?=frames)/, ""));
+  }
+  const pieces = sent().map(({ nonce, run, ...b }) => ({ ...b, turns: b.turns.map((t: number[]) => (test === "costs" ? t : t.slice(0, 2))) }));
+  return { seen, choices, list, pieces, back: w.own() === was };
+}
+
+it.each(["costs", "parts", "effects"] as const)("measures the same room with every row changed before as on a fresh page, and gives all of it back (%s)", async (test) => {
+  // A row that changes nothing would prove nothing.
+  const w = opened();
+  for (const id of w.switches()) { const before = w.own(); w.row(id).act(); expect(w.own(), id).not.toBe(before); }
+  expect(w.switches().length).toBeGreaterThan(17);
+  const fresh = await measured(test, false), other = await measured(test, true);
+  expect(fresh.seen.length).toBeGreaterThan(9);
+  expect(fresh.pieces.length).toBe(test === "costs" ? fresh.pieces.length : 1);
+  expect(fresh.pieces.length).toBeGreaterThan(0);
+  expect(other).toEqual(fresh);
+  expect(other.back).toBe(true);
+  expect(other.pieces.every((p) => (p.room ?? p.beside) === "whole")).toBe(true);
+  // Stopped on the way, too.
+  expect((await measured(test, true, 3)).back).toBe(true);
+});
+
+it("sets back what somebody switches during a run, and keeps it as their choice for afterwards", () => {
+  const w = opened(), { guard } = w;
+  guard.lend(true);
+  expect(guard.inPlace()).toBe(true);
+  w.blockout.planting.lowPoly = true; w.monitor.active = true;
+  expect([guard.inPlace(), w.blockout.planting.lowPoly, w.monitor.active, guard.inPlace()]).toEqual([false, false, false, true]);
+  guard.lend(false);
+  expect([w.blockout.planting.lowPoly, w.monitor.active]).toEqual([true, true]);
+});
+
+it("shows nobody a flicker that they have switched off for themselves", () => {
+  const w = opened();
+  w.mood.setup.comfort = "off";
+  w.guard.lend(true); expect(w.mood.setup.comfort).toBe("off"); w.guard.lend(false);
+  w.mood.setup.comfort = "full";
+  w.guard.lend(true); expect(w.mood.setup.comfort).toBe("gentle"); w.guard.lend(false);
+  expect(w.mood.setup.comfort).toBe("full");
+});
+
+it("sends which parts were changed only in a build that may, and leaves out what isn't known", () => {
+  const body = (changed?: Part[], ...tells: boolean[]) => roomCosts({ ...head(), whole: !changed?.length, changed }, 0, [turn("full")], "b".repeat(32), ...tells)!;
+  expect(Object.keys(body(["grain"]))).toEqual(Object.keys(body()));
+  expect("changed" in body(["grain"])).toBe(false);
+  expect(body(["grain", "evening"], true)).toMatchObject({ room: "changed", changed: ["grain", "evening"] });
+  expect(body([], true)).toMatchObject({ room: "whole", changed: [] });
+  expect("changed" in body(undefined, true)).toBe(false);
 });

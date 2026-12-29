@@ -2,6 +2,7 @@ import * as T from "three";
 import { figureDetail } from "./surface-figure.js";
 import { plasterGLSL } from "./surface-plaster.js";
 import { CloseUp } from "./surface-close.js";
+import { pixelWork } from "./pixel-work.js";
 import { sheetBytes } from "./close-tiles.js";
 import { NoSheets, sheetsBy, sheetWays, type SheetFault } from "./wall-sheets.js";
 import { SurfaceCoats } from "./surface-coats.js";
@@ -73,7 +74,9 @@ export class FineWalls {
   readonly base = fineBase;
   get pars() { return this.close.on ? finePars + CloseUp.pars : finePars; }
   readonly vertex = fineVertex;
-  get coordinates() { return fineCoordinates.replace("/*close*/",this.close.on ? CloseUp.relief : ""); }
+  get coordinates() { return (this.oneFrame ? fineCoordinates.replace(fineSlopes,"#define fineX (sheetX*scaleToMetres)\n  #define fineY (sheetY*scaleToMetres)") : fineCoordinates).replace("/*close*/",this.close.on ? CloseUp.relief : ""); }
+  /** Close up, a wall works its frame out once (pixel-work.ts), and its new normal comes from that. */
+  get oneFrame() { return this.close.on && pixelWork.oneFrame; }
   get sample() { return fineSample.replace("/*close*/",this.close.on ? CloseUp.sample : ""); }
   /** Another shader, so that a wall without it pays nothing at all. */
   closeUp(on:boolean) {
@@ -482,6 +485,7 @@ const fineBase = `
 
 // Derivatives precede both the opacity cut and the per-piece random offset.
 // Otherwise a different tile phase on the next brick forces the coarsest mip.
+const fineSlopes = "vec2 fineX=sheetX*scaleToMetres,fineY=sheetY*scaleToMetres;";
 const fineCoordinates = `
   #ifdef FG_FINE_SKIN
   fineUV *= fineScale;
@@ -491,7 +495,7 @@ const fineCoordinates = `
   vec2 sheetUV=plaster ? plasterUV(fineUV) : fineUV*2.;
   vec2 sheetX=dFdx(sheetUV),sheetY=dFdy(sheetUV);
   float scaleToMetres=plaster ? 1./plasterScale : .5;
-  vec2 fineX=sheetX*scaleToMetres,fineY=sheetY*scaleToMetres;
+  ${fineSlopes}
   /*close*/
 `;
 const fineSample = `

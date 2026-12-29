@@ -2,6 +2,7 @@ import {roomWindowPars,type RoomWindow} from "./room-window.js";
 import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
 import * as T from "three";
+import { without } from "./light-programs.js";
 import {radians,toPlan} from "./voxel/frame.js";
 import {RoomMask,roomMaskPars,roomShareVertex,maskDark,maskLive} from "./room-mask.js";
 import {RoomNear} from "./room-near.js";
@@ -43,8 +44,8 @@ uniform vec4 fgRoomGain;
 #endif
 uniform vec4 fgRoomBulbs[${roomSlots}];
 uniform vec3 fgRoomU,fgRoomV,fgRoomAxis,fgRoomCentre;
-uniform bool fgRoomOn,fgRoomDay,fgRoomCapture;
-uniform float fgRoomFade;
+uniform bool fgRoomOn,fgRoomDay;
+${without("noMirrors","const bool fgRoomCapture=false;","uniform bool fgRoomCapture;")}uniform float fgRoomFade;
 // Red/green give distance along the sampled ray. Solar blue/alpha give the
 // horizontal components of the inward normal, with two codes for ±Y.
 vec3 fgRoomNormal(vec2 ba) {
@@ -443,6 +444,8 @@ export class RoomLight {
   }
   private reflect=false;
   get reflections(){return this.testing?!!this.experiment && this.reflectTest:this.reflect;}
+  /** Whether the walls are to be able to show them. A comparison keeps that through both its sides. */
+  get mirrors(){return this.reflect || this.testing;}
   set reflections(on:boolean){
     this.reflect=on;
     this.switched();

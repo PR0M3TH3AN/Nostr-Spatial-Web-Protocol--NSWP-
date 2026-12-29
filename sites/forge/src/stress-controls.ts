@@ -142,7 +142,8 @@ export function installSharing(
     );
   };
 
-  const section = "view";
+  // View has nothing of this but on a stress map's own page (the owner, decision 487).
+  const section = pulse ? "view" : "travel";
   const report = "forge-report";
   const open = () => {
     if (!share.busy) share.review();
@@ -167,7 +168,7 @@ export function installSharing(
     () =>
       "One virtual position, mode, preview and scale at the slowest frame. Peak app CPU time, sampled GPU time and JS heap when available.",
     () => "Cloudflare sees your IP. Encrypted for 167 hours plus up to 30 days in backups. No identity or route.",
-    () => "Review before sending. Open View to stop or discard.",
+    () => "Review before sending. Open Report to stop or discard.",
   ];
   controls.addSection?.({ id: report, label: "Report", icon: "vr" });
   const entry = (id: string, section: string) => ({
@@ -214,10 +215,10 @@ export function installSharing(
   const leave = () => {
     share.cancel();
     controls.add();
-    controls.signal("show:view");
+    controls.signal("show:" + section);
   };
   controls.add(
-    entry("forge-pulse-share", section),
+    ...(pulse ? [entry("forge-pulse-share", section)] : []),
     entry("forge-pulse-quick", "travel"),
     ...(!forge?.published ? [entry("forge-pulse-settings", "world-settings")] : []),
     ...disclosure.map((label, i) => ({
@@ -250,7 +251,7 @@ export function installSharing(
         share.start();
         controls.add();
         kit.closeEditor?.();
-        controls.say("Recording locally. Return to View to review or discard.");
+        controls.say("Recording locally. Open Report to review or discard.");
       },
     },
     ...Array.from({ length: 14 }, (_, i) => ({
@@ -269,7 +270,7 @@ export function installSharing(
       act() {
         void share.confirm();
         controls.add();
-        controls.signal("show:view");
+        controls.signal("show:" + section);
       },
     },
     {
@@ -386,6 +387,5 @@ export function installSharing(
   }
   if(forge && diagnostics?.sideM===640 && forge.published)
     benchmark=installBenchmark(kit,forge,()=>share.busy,saveJSON);
-  share.aside=()=>share.busy || !!benchmark?.showing();
   return share;
 }
