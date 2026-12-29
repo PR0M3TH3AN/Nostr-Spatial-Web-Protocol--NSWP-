@@ -86,21 +86,44 @@ it("reflects each off-axis eye about the drawing's own plane, even on a tilted t
   }
 });
 
-it("changes water through the sky in half a second and skips a steep reach",()=>{
+it("changes water in a quarter of a second, never through a picture without a reflection, and skips a steep reach",()=>{
   const recipe=mirrorScene(),places=bankPlaces(recipe);
   const pond=places[0],lake=places.find(p=>p.z<0)!;
   const plane=new PlaneMirror(surroundInputs()),eye=new T.Vector3(pond.x,5,pond.z);
   for(let i=0;i<10;i++)expect(plane.select([pond,lake],eye,.05)).toBe(pond);
   expect(plane.status.share).toBeCloseTo(1);
   eye.set(lake.x,5,lake.z);
-  for(let i=1;i<=10;i++){
-    const at=plane.select([pond,lake],eye,.05);
-    if(i!==5)expect(at).toBe(i<5?pond:lake);
-    expect(plane.status.share).toBeCloseTo(Math.abs(5-i)/5);
-  }
+  // Down to half with the old one, taken over there, and up again with the new one.
+  const seen=Array.from({length:7},()=>[plane.select([pond,lake],eye,.05),+plane.status.share.toFixed(3)]);
+  expect(seen).toEqual([[pond,.8],[pond,.6],[pond,.5],[lake,.5],[lake,.7],[lake,.9],[lake,1]]);
   const river=recipe.studio!.marks.find(m=>m.kind==="river")!;
   river.points=[[1000,1000,8500],[11000,1000,3950]];
   expect(bankPlaces(recipe).filter(p=>p.x>0).every(p=>!p.surface)).toBe(true);
+  plane.dispose();
+});
+
+it("keeps its water while an eye sways midway between two ponds, and changes it once for somebody who walks over",()=>{
+  const pool=(id:number,x:number)=>({x,y:4,z:0,radius:2,surface:{id,x,z:0,radius:2,river:false}}) as unknown as ReturnType<typeof bankPlaces>[number];
+  const a=pool(1,-5),b=pool(2,5),plane=new PlaneMirror(surroundInputs()),eye=new T.Vector3(-.03,5.6,0);
+  let changes=0,least=1,at=plane.select([a,b],eye,1/72);
+  const look=(x:number)=>{
+    eye.x=x;
+    const now=plane.select([a,b],eye,1/72);
+    if(now!==at)changes++;
+    at=now;least=Math.min(least,plane.status.share);
+  };
+  // Ten seconds of a head that isn't quite still.
+  for(let i=0;i<720;i++)look(.03*Math.sin(i*2*Math.PI/72));
+  expect([changes,least]).toEqual([0,1]);
+  for(let x=0;x<3;x+=1.4/72)look(x);
+  expect([changes,at===b]).toEqual([1,true]);
+  expect(least).toBeCloseTo(.5);
+  expect(plane.status.share).toBe(1);
+  // Out of reach of both it goes by itself, and a step back and forth there doesn't take it either.
+  for(let i=0;i<720;i++)look(18.7+.2*Math.sin(i*2*Math.PI/72));
+  expect([changes,plane.status.share]).toEqual([1,1]);
+  for(let i=0;i<72;i++)look(21);
+  expect([at,plane.status.share]).toEqual([undefined,0]);
   plane.dispose();
 });
 

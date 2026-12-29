@@ -70,17 +70,20 @@ export class PlaneMirror {
     return {width,height,reused:this.reused,skips:this.skips,unseen:this.unseen,bytes:(width*height+pixels)*4,share:this.fade,water:this.active?.surface?.id,eyes:this.count,calls:this.calls,frames:this.frames,ms:this.ms};
   }
   // A change of bank camera on the same lake isn't a change of water.
-  // On a real switch, fade through sky for 250 ms each
-  // way. There is only one target, even during a crossing.
+  // There is only one target, so a real change happens in one picture:
+  // the old water goes down to half its reflection, the new one takes it
+  // over there and comes up. At no moment does neither show anything.
   select(places:Bank[],eye:T.Vector3,dt:number,visible?:Visible){
     let next:Bank|undefined,nearest=12,aside=false;
+    // The water that has the reflection counts as nearer, or a head that sways between two of them changes it all the time.
+    const held=this.arriving?undefined:this.active?.surface!.id;
     for(const bank of places){
       const surface=bank.surface;
       if(!surface||eye.y<=bank.y-.09)continue;
       const edge=Math.max(0,Math.hypot(bank.x-eye.x,bank.z-eye.z)-bank.radius);
-      const distance=Math.hypot(edge,eye.y-bank.y);
-      if(distance>=(surface.id===this.active?.surface!.id?12:nearest))continue;
-      if(visible&&!visible(bank)){aside||=surface.id===this.active?.surface!.id;continue;}
+      const mine=surface.id===held,distance=Math.hypot(edge,eye.y-bank.y)-(mine?.5:0);
+      if(distance>=(mine?12:nearest))continue;
+      if(visible&&!visible(bank)){aside||=mine;continue;}
       if(distance<nearest){nearest=distance;next=bank;}
     }
     // The water in the first picture of a place has its reflection in that picture.
@@ -91,14 +94,20 @@ export class PlaneMirror {
     // The eye only looks elsewhere. Its water is as it was when it looks back.
     if(!next&&aside)return undefined;
     const step=Math.min(.05,dt);
-    if(this.active&&this.active.surface!.id!==next?.surface!.id){
-      this.switching=!!next;
-      this.fade=Math.max(0,this.fade-step*(next?4:2));
+    if(this.active&&!next){
+      this.fade=Math.max(0,this.fade-step*2);
       if(this.fade<1e-6){this.fade=0;this.active=undefined;}
     }else if(next){
-      this.active=next;
-      this.fade=Math.min(1,this.fade+step*(this.switching?4:2));
-      if(this.fade>1-1e-6){this.fade=1;this.switching=false;}
+      const other=!!this.active&&this.active.surface!.id!==next.surface!.id;
+      // Nobody sees the old one go where it is out of view.
+      if(other&&aside)this.fade=Math.min(this.fade,.5);
+      if(other&&this.fade>.5+1e-6)this.fade=Math.max(.5,this.fade-step*4);
+      else{
+        this.active=next;
+        if(other)this.switching=true;
+        else this.fade=Math.min(1,this.fade+step*(this.switching?4:2));
+        if(this.fade>1-1e-6){this.fade=1;this.switching=false;}
+      }
     }
     this.u.bankPlaneBlend.value.set(this.fade,this.active?.surface?.id===-1?2:this.active?.surface?.river?1:0);
     return this.active;
