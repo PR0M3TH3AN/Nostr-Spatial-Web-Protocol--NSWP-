@@ -15,6 +15,14 @@ export async function pressTool(dock, name, options = { timeout: 5000 }) {
   await dock.locator('[data-tool="' + name + '"]').click(options);
 }
 
+/** To World or Studio at a desk: through the menu of the three modes where the build has one, else by its own button. */
+export async function goTo(page, name) {
+  const dock = page.getByLabel("Forge workspace", { exact: true }), menu = dock.locator(".mode-pick");
+  if (!await menu.count()) return page.getByRole("button", { name, exact: true }).first().click({ timeout: 5000 });
+  await menu.click({ timeout: 5000 });
+  await dock.locator('.bm.menu [data-build="' + name + '"]').click({ timeout: 5000 });
+}
+
 /** Opens a dropdown of the Build tools' panel: "Size and angle", "Material" or "Drawing aids". */
 export async function openPart(panel, title) {
   const part = panel.locator('details[data-section="' + title + '"]');

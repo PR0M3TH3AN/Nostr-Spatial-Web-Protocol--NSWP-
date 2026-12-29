@@ -38,7 +38,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { GRAPHICS, SEALED, SOFTWARE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
-import { reveal, pressTool, openPart, roomPage, transform } from "./forge-tools.mjs";
+import { goTo, reveal, pressTool, openPart, roomPage, transform } from "./forge-tools.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const LARGE=process.argv.includes("--stress640");
@@ -482,7 +482,7 @@ async function studioTrial() {
       const profile=await context(false,false,true);
       const laptop=await open(profile);
       await dismissWelcome(laptop);
-      await laptop.page.getByRole("button",{name:"Studio",exact:true}).click({timeout:5000});
+      await goTo(laptop.page,"Studio");
       await laptop.frames(4);
       await laptop.page.getByRole("button",{name:"Open from my account",exact:true}).click({timeout:5000});
       const opened=await laptop.until(async()=>(await status(laptop))?.startsWith("Opened ·"),12000);
@@ -516,7 +516,7 @@ async function studioTrial() {
       check("lean leaves turntable fixed", JSON.stringify((await scene()).pose) === JSON.stringify(start.pose), await scene());
       await run("fg-wrist-back");
     } else {
-      await click("Studio");
+      await goTo(page,"Studio");
       const start = await scene();
       check("desktop opens turntable", start.visible && !start.terrain, start);
       const measure=()=>page.getByLabel("Forge workspace").locator("output strong").textContent({timeout:5000});
@@ -643,7 +643,7 @@ async function studioTrial() {
       await run("fg-studio-place");
       check("wrist starts placement", (await forge()).placing, await forge());
     } else {
-      await click("Studio");
+      await goTo(page,"Studio");
       await click("Placement · Fixed");
       await click("Place in world");
       const {width,height}=page.viewportSize();
@@ -3482,7 +3482,7 @@ async function worldTrials() {
         await ev(()=>window.__xr.position.set(0,1.6,0));
         await frames(12);
         await run("fg-tab-studio");
-      }else await page.getByRole("button",{name:"Studio",exact:true}).click();
+      }else await goTo(page,"Studio");
       // The workbench is loaded at the first opening. Until then the panel says "Opening Studio…".
       if(!await h.until(()=>ev(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-studio-save")))))throw Error("Studio didn't open");
       await frames(6);
@@ -5039,7 +5039,7 @@ async function worldTrials() {
     const auto = await consoleState();
     check("Forge palette opens automatically on the wrist",auto.open && auto.section==="forge" && auto.mount==="wrist",auto);
     await frames(8);
-    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Particles","World","Studio","Settings","Done"]);
+    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Particles",...(await ev(()=>!!window.__nswpTest.console.sheet.whereIs("World ▾"))?[]:["World","Studio"]),"Settings","Done"]);
     check("wrist workspace: all fixed targets visible", !missing.length, missing);
     async function ray(label,drag=0) {
       const ok = await ev(label => {

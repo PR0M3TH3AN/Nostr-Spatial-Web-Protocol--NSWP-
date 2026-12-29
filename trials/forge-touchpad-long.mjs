@@ -2,6 +2,7 @@
 // Nothing may be drawn, placed or moved on the way, whatever tool is in hand, and a mouse has to do exactly what it did in an older Forge.
 // node --import tsx trials/forge-touchpad-long.mjs [reach] [tools] [edges] [mouse]     (after building Forge; mouse wants OLDER=<folder of an older build>)
 // DIST=<folder> another build, SHOTS=<folder> pictures. Each part takes about a minute. Sealed.
+import { goTo } from "./forge-tools.mjs";
 import { browser, check, errors, open, pose, shaders, turned, off, until, bad } from "./forge-touchpad-page.mjs";
 
 const parts = process.argv.slice(2), wanted = (p) => !parts.length || parts.includes(p), OLDER = process.env.OLDER;
@@ -208,7 +209,7 @@ try {
       await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
       for (let i = 0; i < 14; i++) await wheel(100); await note("all the way out");
       await d.settled(); await page.mouse.move(X, Y + 200); shots.push(await page.screenshot({ path: `${process.env.SHOTS ?? ".shots"}/touch-mouse-${name}-2.png` }));
-      await page.getByRole("button", { name: "Studio", exact: true }).first().click(); await page.locator('aside[aria-label="Studio"] .shelf').waitFor(); await page.waitForTimeout(700);
+      await goTo(page, "Studio"); await page.locator('aside[aria-label="Studio"] .shelf').waitFor(); await page.waitForTimeout(700);
       const bench = async (step) => out.push([step, ...await d.ev(() => { const { yaw, pitch, zoom, offset } = window.__forge.it().bench; return [yaw, pitch, zoom, ...offset.toArray()]; })]);
       await page.mouse.move(X, Y); await wheel(-100); await wheel(-100); await wheel(100); await bench("Studio, wheel"); await drag(page, [X - 250, Y - 150], [X - 150, Y - 120]); await bench("Studio, drag"); await drag(page, [X, Y], [X + 60, Y + 30], { button: "right" }); await bench("Studio, right drag"); await drag(page, [X, Y], [X + 60, Y + 30], { button: "middle" }); await bench("Studio, middle drag");
       runs.push({ out, shots }); if (name === "older") {

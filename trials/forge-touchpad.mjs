@@ -2,6 +2,7 @@
 // The buttons may cover nothing and be covered by nothing, a held one follows the pointer off the button, and a wheel zooms as ever.
 // node --import tsx trials/forge-touchpad.mjs [small] [large]     (after building Forge; without a word both sizes)
 // DIST=<folder> another build, SHOTS=<folder> pictures. About a minute and a half. Sealed.
+import { goTo } from "./forge-tools.mjs";
 import { bad, browser, check, errors, open, pose, shaders, turned, off, until } from "./forge-touchpad-page.mjs";
 
 const parts = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -75,7 +76,7 @@ try {
     await free("an agent at work"); await d.pic(size + "-agent");
     await d.ev(() => { window.__forge.it().guest = undefined; }); await page.waitForTimeout(300);
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Studio", exact: true }).first().click(); await page.locator('aside[aria-label="Studio"] .shelf').waitFor(); await page.waitForTimeout(700);
+    await goTo(page, "Studio"); await page.locator('aside[aria-label="Studio"] .shelf').waitFor(); await page.waitForTimeout(700);
     await free("Studio"); await d.pic(size + "-studio");
     const bench = () => d.ev(() => { const { yaw, pitch, zoom, offset } = window.__forge.it().bench; return { yaw, pitch, zoom, x: offset.x }; });
     was = await bench(); const r = await b("turn").boundingBox(); await page.mouse.move(r.x + 18, r.y + 18); await page.mouse.down(); await page.mouse.move(r.x - 82, r.y + 58, { steps: 5 }); await page.mouse.up();
