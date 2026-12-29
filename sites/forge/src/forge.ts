@@ -45,6 +45,7 @@ import { TerrainBatches, terrainMesh } from "./terrain-batches.js";
 import { HorizonRender } from "./horizon-render.js";
 import { Visibility } from "./visibility.js";
 import { detailReading } from "./performance.js";
+import { cornersCarry } from "./pixel-work.js";
 import {FrameBudget} from "./frame-budget.js";
 import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
@@ -1460,6 +1461,7 @@ export class Forge {
     });
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;
+    cornersCarry(kit.drawnWith?.renderer.capabilities.maxVaryings);
     this.blockout = new Blockout(kit.scene, this.group, this.material);
     this.objects.receive=material=>this.blockout.coatings.shade.loose(material);
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
