@@ -13,6 +13,7 @@ vi.stubGlobal("indexedDB", large.indexedDB);
 const { Forge } = await import("../src/forge.js"), { handed, land, wayAgain } = await import("../src/landing-job.js"), { streamed } = await import("../src/streamed.js");
 const { landscapeBounds, newRecipe, normalize, recipeText } = await import("../src/voxel/recipe.js"), { studio } = await import("../src/voxel/studio.js"), { prepareStroke } = await import("../src/voxel/stroke-job.js");
 const { Writer } = await import("../src/stream-writer.js"), { Lasting, newest } = await import("../src/stream-open.js"), { deviceEdits } = await import("../src/stream-device.js"), { device } = await import("../src/device.js"), { landsOn } = await import("../src/stream-state.js");
+const { Landing } = await import("../src/landing.js"), { site } = await import("../src/fx-data.js"), { defaultEntrance } = await import("../src/entities.js"), { countWork, SCULPT_BUDGET } = await import("../src/library.js"), { sha256Hex } = await import("../src/voxel/canonical.js");
 import type { Recipe, Stroke } from "../src/voxel/recipe.js";
 import type { Studio } from "../src/voxel/studio.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
@@ -21,12 +22,14 @@ import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
 class Workers {
   onmessage!: (event: { data: unknown }) => void;
   private kept?: Recipe;
+  /** As the real one: it knows no world but the one it was sent itself. */
+  private told = false;
   constructor(private url: URL) {}
   terminate() {}
   postMessage(job: never) {
     if (String(this.url).includes("release-worker")) {
       const { n, land: ask, way } = structuredClone(job) as { n: number; land?: Parameters<typeof land>[0]; way?: Parameters<typeof wayAgain>[0] };
-      void (async () => { const value = ask ? await land(ask) : wayAgain(way!); this.onmessage({ data: structuredClone({ n, value }, { transfer: ask ? handed(value as object) : [] }) }); })();
+      void (async () => { this.told ||= !!ask?.text; const value = !this.told ? { why: "The world to change is missing." } : ask ? await land(ask) : wayAgain(way!); this.onmessage({ data: structuredClone({ n, value }, { transfer: ask ? handed(value as object) : [] }) }); })();
       return;
     }
     const { job: at, keys, prepare, recipe } = job as MeshJob, points = new Float32Array([0, 0, 0, 0, 0, 1, 1, 0, 0]);
@@ -49,14 +52,14 @@ const hill = (x: number, z: number, height = 1200, op: "add" | "dig" = "add") =>
 const lamp = (x: number) => ({ x, y: 6000, z: 0, color: 0xffffff, power: 40, range: 5000 }) as unknown as Studio["lights"][number];
 /** Without the strokes' numbers: those are given anew wherever one is missing between two others, and change no ground. */
 const drawn = (r: Recipe) => recipeText({ ...r, edits: r.edits.map((s, i) => ({ ...s, id: i + 1 })) });
-type Inside = { drawing(s: Stroke[], commit?: boolean): Promise<void>; requested: number; lastStrokeId: number; finishStroke(st: object): Promise<void>; settled(): Promise<void> };
+type Inside = { drawing(s: Stroke[], commit?: boolean): Promise<void>; requested: number; lastStrokeId: number; finishStroke(st: object): Promise<void>; settled(): Promise<void>; displayed: { history: Stroke[] } };
 
 /** A Forge with a world that is kept with its names, and a second device that has the same version. `before`: strokes that are in it. */
 async function pair({ headset = false, before = [hill(0, -20)], at = FEET as readonly [number, number], side = 64 as 64 | 320 } = {}) {
   vi.stubGlobal("Worker", Workers);
   const pen: object = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : () => pen), set: () => true });
   vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
-  const said: string[] = [], head = new THREE.Vector3(at[0], 1.6, at[1]), kit = { scene: new THREE.Scene(), head, sign: () => new THREE.Sprite(), controls: { say: (t: string) => said.push(t), add() {} }, sound() {}, note() {} } as object;
+  const said: string[] = [], head = new THREE.Vector3(at[0], 1.6, at[1]), kit = { scene: new THREE.Scene(), head, sign: () => new THREE.Sprite(), controls: { say: (t: string) => said.push(t), add() {}, means() {} }, sound() {}, note() {} } as object;
   const start = normalize({ seed: 7, terrain: { heightMm: 0 }, boundsMm: newRecipe(7, side).boundsMm, studio: { ...studio(), lights: [lamp(1000)] }, edits: before.map((s, i) => ({ ...s, id: i + 1 })) });
   const f = new Forge(kit as never, start), inside = f as unknown as Inside;
   await f.build();
@@ -85,7 +88,7 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
   const elsewhere = (r: object) => { far = normalize({ ...far, ...r }); edits.push(theirs.change(far, theirs.on)!); };
   const tops = (r: Recipe, [x, z]: readonly [number, number]) => f.footing(r, x, z, 20)!;
   stood = f.groundOffset; jumps.length = 0;
-  return { f, kit, jumps, inside, own, said, head, merged, elsewhere,
+  return { f, kit, jumps, inside, own, said, head, merged, elsewhere, made, on: names.on,
     /** The last edit written down as this person's own. */
     mine: async () => (await ours()).filter((e) => !edits.some((x) => x.n === e.n)).at(-1)!,
     /** The other device draws, or takes its last stroke back. */
@@ -95,7 +98,7 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
     undoes: () => elsewhere({ edits: far.edits.slice(0, -1) }),
     /** This person draws, by the way a finished stroke goes. */
     async draw(s: Omit<Stroke, "id">) {
-      const id = Math.max(0, ...f.world().edits.map((e) => e.id), inside.lastStrokeId) + 1;
+      const id = Math.max(0, ...f.world().edits.map((e) => e.id), ...inside.displayed.history.map((e) => e.id), inside.lastStrokeId) + 1;
       inside.lastStrokeId = id;
       await inside.finishStroke({ s: { ...s, id }, remaining: 1e9, hand: "mouse", pull: 1 });
     },
@@ -627,5 +630,314 @@ it("standing still with a menu open, it comes while the picture is dark", async 
   await soon(() => shown(FEET) > flat + 1);
   await soon(() => f.dark.alpha === 0);
   expect(jumps.map((j) => j.dark)).toEqual([1]);
+  await same(); all();
+}, 30_000);
+
+/** Something of their own that takes longer than what comes meanwhile: the ground's workers answer late. */
+const slowly = async <T>(f: object, start: () => T): Promise<T> => {
+  const { jobs } = f as unknown as { jobs: { run(...a: unknown[]): Promise<unknown> } }, was = jobs.run.bind(jobs);
+  jobs.run = async (...a) => { const got = await was(...a); await new Promise((go) => setTimeout(go, 400)); return got; };
+  const begun = start();
+  jobs.run = was;
+  return begun;
+};
+it.each([["a hill that comes with a lamp", AWAY, false], ["the hill at their feet that they ask for", FEET, true]] as const)("a river of their own is being cut: %s isn't lost under it, here or for anybody", async (_, at, pressed) => {
+  const { f, inside, elsewhere, draws, takes, merged, same, all, shown, mine } = await pair({ headset: true });
+  const flat = shown(at), start = f.recipe().studio!;
+  let own: Promise<void> | undefined;
+  const cuts = () => { own ??= slowly(f, () => f.change({ ...f.recipe().studio!, marks: [river(-20, 20)] as unknown as Marks })) as unknown as Promise<void>; };
+  draws(hill(...at));
+  if (pressed) {
+    expect(await takes()).toBeUndefined();
+    cuts();
+    await f.bring(true);
+  } else {
+    elsewhere({ studio: { ...start, lights: [lamp(1000), lamp(3000)] } });
+    const page = inside as unknown as { bringNow(pressed: boolean): Promise<void> }, was = page.bringNow.bind(f);
+    page.bringNow = (p) => { cuts(); return was(p); };
+    expect(await takes()).toBeUndefined();
+  }
+  await own;
+  await soon(() => f.ready);
+  expect([(await merged()).recipe.edits.length, f.world().edits.length, f.recipe().studio!.marks?.length]).toEqual([2, 2, 1]);
+  expect((await mine()).steps.map((s) => [s[0], s[1]])).toEqual([["add", "mark"]]);
+  await soon(() => !f.holds && shown(at) > flat + 1);
+  await same(); all();
+}, 30_000);
+
+it("under a roof, their own stroke waits until they step aside; a second one there where others' ground waits, too, waits behind it and nothing freezes", async () => {
+  const { f, draws, draw, takes, walk, same, all, said, shown } = await pair({ headset: true });
+  const s = f.recipe().studio!, top = Math.round(shown(FEET) * 1000);
+  await f.change({ ...s, blocks: [{ type: "floor", finish: "gray", x: FEET[0] * 1000, y: top + 2700, z: FEET[1] * 1000, w: 6000, d: 6000, h: 200, thickness: 200 }] as unknown as Studio["blocks"] });
+  expect(f.recipe().studio!.blocks).toHaveLength(1);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(f.holds).toBe(true);
+  void draw(hill(...FEET));
+  await soon(() => f.waitsAside);
+  void draw(hill(...FEET));
+  await new Promise((go) => setTimeout(go, 400));
+  expect([f.transitioning, f.waitsAside]).toEqual([false, true]);
+  expect(said.some((t) => /Step aside/.test(t))).toBe(true);
+  walk(AWAY);
+  await soon(() => f.ready && !f.holds);
+  expect(f.recipe().edits).toHaveLength(4);
+  await same(); all();
+  await f.undo(); await f.undo();
+  expect(f.recipe().edits).toHaveLength(2);
+  await same();
+}, 30_000);
+
+it("own work that was begun without them never takes others' strokes away, however it comes to overlap", async () => {
+  const { f, inside, draws, takes, merged, same, said } = await pair({ headset: true });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  const own = slowly(f, () => f.change({ ...f.recipe().studio!, marks: [river(-20, 20)] as unknown as Marks }));
+  const page = inside as unknown as { brings?: object; schedule(history: Stroke[]): Promise<void>; displayed: { history: Stroke[] } };
+  page.brings = { pressed: true };
+  await page.schedule(page.displayed.history);
+  await own;
+  expect([(await merged()).recipe.edits.length, f.recipe().edits.length, f.recipe().studio!.marks?.length ?? 0]).toEqual([2, 2, 0]);
+  expect(said.at(-1)).toBe("The world changed meanwhile. Try again.");
+  await same();
+}, 30_000);
+
+it("both drew at the same moment and one hill waits: what is built elsewhere still comes in, with nothing opened again", async () => {
+  const { f, elsewhere, draws, draw, takes, same } = await pair({ headset: true });
+  await draw(hill(-20, 20));
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(f.holds).toBe(true);
+  for (const x of [3000, 5000]) {
+    elsewhere({ studio: { ...f.recipe().studio, lights: [lamp(1000), lamp(x)] } });
+    expect(await takes()).toBeUndefined();
+    expect(f.recipe().studio!.lights.map((l) => l.x)).toEqual([1000, x]);
+    await same();
+    await draw(hill(-20, x / 1000));
+    await same();
+  }
+}, 30_000);
+
+it("an arrival that fails in the middle leaves what waited before it", async () => {
+  const { f, elsewhere, draws, takes, same } = await pair({ headset: true });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  const root = f.root, words = recipeText(f.world());
+  elsewhere({ studio: { ...f.recipe().studio, lights: [lamp(1000), lamp(3000)] } });
+  vi.spyOn(f.blockout, "apply").mockImplementationOnce(() => { throw Error("No more memory."); });
+  await expect(takes()).rejects.toThrow("No more memory.");
+  expect([f.holds, f.root, recipeText(f.world()) === words]).toEqual([true, root, true]);
+  expect(device.getItem(f.prefix + "last")).toBe(root);
+  void same;
+}, 30_000);
+
+it("one line of what waits, however often more arrives, and the moment in a menu still brings it", async () => {
+  const { f, kit, said, draws, takes, shown, all } = await pair({ headset: true });
+  const flat = shown(FEET);
+  let open = false;
+  Object.assign(kit, { editingBlocked: () => open });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  const more = async (n: number) => { for (let i = 0; i < n; i++) { await new Promise((go) => setTimeout(go, 600)); if (!f.holds) return; draws(hill(-20 + i, -20 + 4 * (n % 3), 100)); expect(await takes()).toBeUndefined(); } };
+  await more(6);
+  expect([shown(FEET), said.filter((t) => /changed the ground here/.test(t)).length]).toEqual([flat, 1]);
+  open = true;
+  await more(5);
+  expect(shown(FEET)).toBeGreaterThan(flat + 1);
+  all();
+}, 30_000);
+
+it("Show it says why when it can't: under a roof, and while an agent builds, and then it comes by itself", async () => {
+  const { f, elsewhere, draws, undoes, takes, said, shown, walk, all } = await pair({ headset: true });
+  const s = f.recipe().studio!, top = Math.round(shown(FEET) * 1000);
+  await f.change({ ...s, blocks: [{ type: "floor", finish: "gray", x: FEET[0] * 1000, y: top + 2700, z: FEET[1] * 1000, w: 6000, d: 6000, h: 200, thickness: 200 }] as unknown as Studio["blocks"] });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  await f.show();
+  expect([f.holds, said.at(-1)]).toEqual([true, "The ground would push you into what is above you. Step aside and it shows."]);
+  undoes();
+  expect(await takes()).toBeUndefined();
+  expect(f.holds).toBe(false);
+  elsewhere({ studio: { ...s, marks: [river(...FEET)] as unknown as Marks } });
+  expect(await takes()).toBeUndefined();
+  f.landing = new Landing(f.landingSite()) as never;
+  await f.show();
+  expect([f.holds, said.at(-1)]).toEqual([true, "Something is being built for you here. This shows once that is done."]);
+  walk([20, -5]);
+  await new Promise((go) => setTimeout(go, 700));
+  expect(f.holds).toBe(true);
+  f.landing!.end(); f.landing = undefined;
+  await soon(() => !f.holds);
+  all();
+}, 30_000);
+
+it("once others' strokes are written down, leaving costs nothing", async () => {
+  const { f, draws, takes } = await pair({ headset: true });
+  f.unkept = false;
+  draws(hill(...FEET), hill(...AWAY));
+  expect(await takes()).toBeUndefined();
+  expect([f.holds, f.unkept]).toEqual([true, false]);
+}, 30_000);
+
+it("what a test builds isn't written down either while something waits, and goes again with it", async () => {
+  const { f, own, draws, takes, same } = await pair({ headset: true });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  const root = f.root, last = () => device.getItem(f.prefix + "last"), was = f.recipe().studio!, wrote = own.length;
+  const landing = f.landing = new Landing(f.landingSite()) as never as InstanceType<typeof Landing>;
+  landing.keeps = false;
+  expect(await landing.land({ ...was, lights: [...was.lights, lamp(3000)] }, true)).toBeUndefined();
+  expect([f.recipe().studio!.lights.length, f.world().edits.length, last(), own.length]).toEqual([2, 2, root, wrote]);
+  await f.undo();
+  expect(f.recipe().studio!.lights).toHaveLength(1);
+  landing.end(); f.landing = undefined;
+  await same();
+  expect(f.root).toBe(root);
+}, 30_000);
+
+it("the headset is taken off as it gets dark: no black pictures when it is on again", async () => {
+  const { f, draws, takes, all } = await pair({ headset: true });
+  draws(hill(...FEET, 2000));
+  expect(await takes()).toBeUndefined();
+  const began = vi.spyOn(f.dark, "begin"), tick = vi.spyOn(f.dark, "tick").mockImplementation(() => {});
+  await f.bring(true);
+  expect(began).toHaveBeenCalledTimes(1);
+  tick.mockRestore();
+  const seen: number[] = [];
+  for (let i = 0; i < 20; i++) { f.dark.tick(0.03); seen.push(f.dark.alpha); }
+  expect(Math.max(...seen)).toBe(0);
+  all();
+}, 30_000);
+
+it("an agent builds while something waits: nothing can be saved under a hash of another world", async () => {
+  const { f, draws, takes, same } = await pair({ headset: true });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  const was = f.recipe().studio!, saves: [string, string][] = [];
+  const landing = f.landing = new Landing(f.landingSite()) as never as InstanceType<typeof Landing>;
+  let looks = true;
+  const look = () => { if (f.ready) { const { root, recipe } = f.snapshot(); if (saves.at(-1)?.[0] !== root || saves.at(-1)![1] !== recipeText(recipe)) saves.push([root, recipeText(recipe)]); } if (looks) setImmediate(look); };
+  look();
+  expect(await landing.land({ ...was, lights: [...was.lights, lamp(3000)] }, true)).toBeUndefined();
+  await new Promise((go) => setTimeout(go, 50));
+  looks = false;
+  expect(saves).toHaveLength(2);
+  for (const [root, text] of saves) expect(root).toBe(await sha256Hex(text));
+  landing.end(); f.landing = undefined;
+  await same();
+}, 30_000);
+
+it.each(["a stroke", "a lamp", "a lamp of an agent"])("%s that fits on screen but not with what waits is refused, and the world still opens", async (what) => {
+  const { f, draws, draw, takes, same, said } = await pair({ headset: true });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  const real = TextEncoder.prototype.encode, words = recipeText(f.world()), was = f.recipe().studio!;
+  // As if the world with all of it were just over 1 MiB, and without what waits just below.
+  const full = vi.spyOn(TextEncoder.prototype, "encode").mockImplementation(function (this: TextEncoder, t?: string) {
+    const got = real.call(this, t);
+    return t && t.length > words.length && t.includes(`[${FEET[0] * 1000},4000,${FEET[1] * 1000}]`) ? { length: 1024 * 1024 } as never : got;
+  });
+  let why: unknown;
+  if (what === "a stroke") await draw(hill(-20, 20));
+  else if (what === "a lamp") await f.change({ ...was, lights: [...was.lights, lamp(3000)] });
+  else {
+    const landing = new Landing(f.landingSite());
+    f.landing = landing as never;
+    why = await landing.land({ ...was, lights: [...was.lights, lamp(3000)] }, true);
+    landing.end(); f.landing = undefined;
+  }
+  full.mockRestore();
+  expect(why ?? said.at(-1)).toMatch(/below 1 MiB/);
+  expect(recipeText(f.world())).toBe(words);
+  await same();
+}, 30_000);
+
+it("a stroke counts what waits against the sculpting there is room for, and the sign at the edge counts every stroke", async () => {
+  const { f, kit, draws, takes } = await pair({ headset: true });
+  draws(hill(...FEET), hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  const signs: string[] = [];
+  Object.assign(kit, { sign: (_: string, words: string) => (signs.push(words), new THREE.Sprite()) });
+  f.updateSign();
+  expect(signs.at(-1)).toMatch(/\(3 strokes\)$/);
+  f.setMode("add");
+  expect(f.begin(new THREE.Vector3(-20, 4, 20), "mouse" as never)).toBe(true);
+  const { stroke } = f as unknown as { stroke: { remaining: number } };
+  expect(stroke.remaining).toBe(SCULPT_BUDGET - countWork(f.world()));
+}, 30_000);
+
+it.each(["an effect", "a place to arrive"])("%s of their own, put where a hill waits: it stays through the hill, and Undo takes back only that", async (what) => {
+  const { f, draws, takes, same, shown, all } = await pair({ headset: true });
+  const flat = shown(FEET), was = f.recipe().studio!;
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  const x = FEET[0] * 1000, z = FEET[1] * 1000, own = what === "an effect" ? { effects: [{ ...site("Emitter"), x, y: Math.round(flat * 1000), z }] } : { entities: [{ ...defaultEntrance, x, z }] };
+  await f.change({ ...was, ...own } as Studio);
+  const has = () => (what === "an effect" ? f.recipe().studio!.effects?.length ?? 0 : f.recipe().studio!.entities?.some((e) => e.x === x) ? 1 : 0);
+  expect([has(), f.holds]).toEqual([1, true]);
+  await same();
+  await f.bring(true);
+  expect([has(), shown(FEET) > flat + 1]).toEqual([1, true]);
+  await same(); all();
+  await f.undo();
+  expect([has(), f.recipe().edits.length, shown(FEET) > flat + 1]).toEqual([0, 2, true]);
+  await same();
+  await f.redo();
+  expect(has()).toBe(1);
+  await same(); all();
+}, 30_000);
+
+it("two tabs of one world: what waits in the first is in the second, and what either does is kept", async () => {
+  const { f, kit, draws, draw, takes, merged, shown, walk, made, on } = await pair({ headset: true });
+  const flat = shown(FEET);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  // The second tab opens it from this device, as My Worlds does.
+  const got = await merged(), second = new Forge({ ...kit, scene: new THREE.Scene(), head: new THREE.Vector3(AWAY[0], 1.6, AWAY[1]) } as never, got.recipe), other = second as unknown as Inside, writer = new Writer();
+  await second.build();
+  const names = await Lasting.open(got.recipe, got.made, YOU, true);
+  writer.goOn(names, null, world, on, made, got.edits, new Set(got.edits.map((e) => e.n)));
+  second.beside = (r, by) => writer.change(r, null, world, by);
+  expect(second.recipe().edits).toHaveLength(2);
+  const draws2 = async (s: Omit<Stroke, "id">) => { const id = second.world().edits.at(-1)!.id + 1; other.lastStrokeId = id; await other.finishStroke({ s: { ...s, id }, remaining: 1e9, hand: "mouse", pull: 1 }); };
+  await draws2(hill(20, -20));
+  expect((await merged()).recipe.edits).toHaveLength(3);
+  const last = device.getItem(second.prefix + "last");
+  // It lands in the first: that is no change of the world, and what the second wrote last stays the last.
+  walk([20, 0]);
+  await soon(() => shown(FEET) > flat + 1);
+  expect(device.getItem(f.prefix + "last")).toBe(last);
+  // Both go on.
+  await Promise.all([draw(hill(-20, 20)), draws2(hill(-20, 0))]);
+  expect((await merged()).recipe.edits).toHaveLength(5);
+  // And each takes in what the other did.
+  while (landsOn(f.world(), (await merged()).recipe)) expect(await takes()).toBeUndefined();
+  expect(f.world().edits).toHaveLength(5);
+  await f.undo();
+  expect((await merged()).recipe.edits).toHaveLength(4);
+  expect(f.world().edits.some((s) => s.pointsMm[0]![0] === -20000 && s.pointsMm[0]![2] === 0)).toBe(true);
+}, 60_000);
+
+it("nor does it freeze where the first of the two begins to wait only while the second is being finished", async () => {
+  const { f, draws, draw, takes, walk, same, all, shown } = await pair({ headset: true, at: AWAY });
+  const s = f.recipe().studio!, top = Math.round(shown(FEET) * 1000);
+  await f.change({ ...s, blocks: [{ type: "floor", finish: "gray", x: FEET[0] * 1000, y: top + 2700, z: FEET[1] * 1000, w: 6000, d: 6000, h: 200, thickness: 200 }] as unknown as Studio["blocks"] });
+  await draw(hill(-20, 20)); await draw(hill(...FEET));
+  await f.undo(); await f.undo();
+  walk(FEET);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(f.holds).toBe(true);
+  // Redo of the far one takes a while. The one at their feet stands behind it, and now they draw there.
+  const { jobs } = f as unknown as { jobs: { prepare(...a: unknown[]): Promise<unknown> } }, was = jobs.prepare.bind(jobs);
+  vi.spyOn(jobs, "prepare").mockImplementationOnce(async (...a) => { const got = await was(...a); await new Promise((go) => setTimeout(go, 200)); return got; });
+  void f.redo(); void f.redo();
+  void draw(hill(FEET[0], FEET[1], 600));
+  await soon(() => f.waitsAside);
+  await new Promise((go) => setTimeout(go, 300));
+  expect([f.transitioning, f.waitsAside]).toEqual([false, true]);
+  walk(AWAY);
+  await soon(() => f.ready && !f.holds);
+  expect(f.recipe().edits).toHaveLength(5);
   await same(); all();
 }, 30_000);

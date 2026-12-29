@@ -25,6 +25,11 @@ export class DarkMoment {
     if (this.sheet.parent !== on) on.add(this.sheet);
     return new Promise((go) => { this.waiting.push(go); });
   }
+  /** No pictures come: it isn't dark for this any more, nor in the first ones that come again. */
+  drop() {
+    this.waiting.length = this.alpha = 0;
+    if (this.sheet) this.sheet.visible = false;
+  }
   /** Before each picture. */
   tick(dt: number) {
     if (!this.sheet || (!this.waiting.length && !this.alpha)) return;

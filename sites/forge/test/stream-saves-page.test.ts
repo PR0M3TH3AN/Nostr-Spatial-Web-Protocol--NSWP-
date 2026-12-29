@@ -404,7 +404,7 @@ test("ground another device changed under somebody in a headset: it counts at on
     landed++;
     f.groundWaits = "Your other device changed the ground here";
   };
-  f.bring = async (press?: boolean) => { if (press) pressed++, shown = f.world(), f.groundWaits = undefined; };
+  f.show = async () => { pressed++; shown = f.world(); f.groundWaits = undefined; };
   await theirLamp(3000);
   await draw(page, hills(1, 2));
   expect(await page.until(() => landed === 1), JSON.stringify([landed, page.warned, said(page), page.said])).toBe(true);

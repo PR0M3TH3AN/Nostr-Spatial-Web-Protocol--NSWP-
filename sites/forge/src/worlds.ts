@@ -1300,7 +1300,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (p === "by-itself") return saveItself();
       if (p === "not-now") return notThisWorld();
       if (p === "go-on") return void soon(() => save());
-      if (p === "show-ground") return void f.bring(true).then(() => c.add());
+      if (p === "show-ground") return void f.show().then(() => c.add());
       if (p === "show-newer") {
         if (!arrived) return;
         const { world, root } = arrived;

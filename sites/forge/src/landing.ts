@@ -67,7 +67,8 @@ export class Landing<M = unknown> {
   private worker?: Worker;
   private asked = new Map<number, { done(v: unknown): void; fail(e: Error): void }>();
   private n = 0;
-  private sent: string | null = null;
+  /** Which world the worker has. One without a hash is sent each time: two of those needn't be the same. */
+  private sent?: string | null;
   private ended = false;
   /** Off for a test: nothing of what it builds goes to the device. */
   keeps = true;
@@ -98,7 +99,7 @@ export class Landing<M = unknown> {
   private fail(why: string) {
     this.worker?.terminate();
     this.worker = undefined;
-    this.sent = null;
+    this.sent = undefined;
     for (const { fail } of this.asked.values()) fail(Error(why));
     this.asked.clear();
   }
@@ -121,7 +122,7 @@ export class Landing<M = unknown> {
     if (!text) return Promise.reject(Error("The world isn't ready yet."));
     const body = this.site.body(), tiles = this.site.tiles();
     const land: LandAsk = { ...(this.rehearsal && !this.keeps ? {rehearsal:true} : {}), change: Object.fromEntries(Object.keys(now).filter((k) => !alike(was[k], now[k])).map((k) => [k, now[k]])), gone: Object.keys(was).filter((k) => was[k] !== undefined && now[k] === undefined),
-      ...(only ? { only } : { body: body && { x: body.x, y: body.y, z: body.z }, focus: this.site.focus(), tiles: tiles && [...tiles.keys()] }), ...(this.sent === root ? {} : { text }) };
+      ...(only ? { only } : { body: body && { x: body.x, y: body.y, z: body.z }, focus: this.site.focus(), tiles: tiles && [...tiles.keys()] }), ...(root && this.sent === root ? {} : { text }) };
     const answer = this.post<T>({ land });
     this.sent = root;
     return answer;
