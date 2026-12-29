@@ -128,7 +128,8 @@ export class MeshEdit {
     return this.selected.size > 1 ? ["Move", ...delta, ...slots] : [this.mode as Mode, this.index, ...delta];
   }
   private enter(mode: Pick) {
-    if(mode!=="Object")this.d.selection.depth=9;
+    // Faces and points belong to one part, so whatever else was chosen is let go.
+    if(mode!=="Object"){this.d.selection.depth=9;this.d.selection.extra=[];}
     this.partId = this.d.part.id;
     this.mode = mode;
     this.adding = false;

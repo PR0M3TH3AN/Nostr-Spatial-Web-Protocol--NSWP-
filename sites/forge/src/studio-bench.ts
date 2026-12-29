@@ -802,7 +802,9 @@ export class Workbench {
     // In a headset all of them at once, on a page of their own (wrist.ts). It stays open: one looks at the part and tries the next.
     for (const [i, name] of finishes.entries()) add({ id: "fg-studio-finish-" + i, label: name, hidden: () => !wrist(),
       on: () => d.finish === name, act: () => { finish(i); this.update(); } });
-    add(studioChoice({id:"fg-studio-pick-finish", label:()=>finishTitle(d.members.length), hidden:wrist},
+    add(studioChoice({id:"fg-studio-pick-finish", label:()=>
+      // Faces have no finish of their own yet.
+      this.edit.editing ? "Finish of the whole " + d.part.shape.toLowerCase() : finishTitle(d.members.length), hidden:wrist},
       finishes, () => finishes.indexOf(d.finish as Finish), i => { finish(i); this.update(); }));
     add(studioChoice({id:"fg-studio-pick-shape", label:"Shape", hidden:wrist},
       forms, () => this.shape, i => { this.shape = i; c.add(); }));

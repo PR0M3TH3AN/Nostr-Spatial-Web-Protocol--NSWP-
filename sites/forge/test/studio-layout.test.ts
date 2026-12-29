@@ -96,6 +96,22 @@ it("gives a finish to everything chosen, in one step, and says for how many", ()
   expect(fold().title).toBe("Finish");
 });
 
+it("says in the face, edge and point modes that a finish is for the whole part, and changes no other", () => {
+  const { look, run, d } = fixture(), fold = () => look().folds.find(f => f.key === "finish")!.title;
+  run("new-Sphere"); run("new-Box");
+  const [ball, box] = d.model.parts.slice(-2).map(p => p.id), row = (id: number) => rows(d.model, d.name).find(r => r.kind === "part" && r.members[0] === id)!;
+  choose(d, row(ball)); also(d, row(box));
+  expect(fold()).toBe("Finish of 2 parts");
+  for (const mode of ["Face", "Edge", "Vertex"]) {
+    run("mesh-" + mode);
+    expect(fold(), mode).toBe("Finish of the whole box");
+  }
+  run("pick-finish", String(finishes.indexOf("Iron")));
+  expect(d.model.parts.slice(-2).map(p => p.finish)).toEqual(["Brass", "Iron"]);
+  run("mesh-Object");
+  expect(fold()).toBe("Finish");
+});
+
 it("draws each tool with an icon of its own", () => {
   const { look, run } = fixture();
   run("new-Box");
