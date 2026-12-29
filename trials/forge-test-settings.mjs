@@ -18,7 +18,7 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, serviceWorkers: "block" });
   await headset(ctx);
   // What their rows keep on the device.
-  await ctx.addInitScript(() => { if (window === top && !localStorage.length) for (const [k, v] of [["forge.lowPolyTrees", "1"], ["forge.middlePlants", "0"], ["forge.buttonNames", "always"], ["forge:share-told", "1"]]) localStorage.setItem(k, v); });
+  await ctx.addInitScript(() => { if (window === top && !localStorage.length) for (const [k, v] of [["forge.lowPolyTrees", "1"], ["forge.middlePlants", "0"], ["forge.buttonNames", "always"], ["forge.waterReflectionsVR", "0"], ["forge:share-told", "1"]]) localStorage.setItem(k, v); });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await serveForge(ctx, resolve(distArg));
   // What the page would send. It is turned away here: no trial reaches the real collector.
@@ -32,10 +32,10 @@ try {
   const press = (id) => ev((id) => window.__nswpTest.controls.run(id), id);
   const now = () => ev(() => {
     const f = window.__forge.theForge(), b = f.blockout, r = b.coatings.shade.rooms;
-    return { lowPoly: b.planting.lowPoly, middle: b.planting.middleLOD, baked: f.bakedGround, rooms: r.enabled, bounce: r.bounce, mirrors: r.reflections, names: f.handButtons.setting, sun: b.atmosphere.shadowsHere ?? "as the map asks" };
+    return { lowPoly: b.planting.lowPoly, middle: b.planting.middleLOD, baked: f.bakedGround, rooms: r.enabled, bounce: r.bounce, mirrors: r.reflections, names: f.handButtons.setting, water: f.reflections.shows, drawn: f.surroundings.showing, sun: b.atmosphere.shadowsHere ?? "as the map asks" };
   });
-  const stored = () => ev(() => JSON.stringify(Object.fromEntries(["forge.lowPolyTrees", "forge.middlePlants", "forge.buttonNames", "forge.sunShadows", "nswp:comfort"].map((k) => [k, localStorage.getItem(k)]))));
-  const wanted = { lowPoly: false, middle: true, baked: false, rooms: false, bounce: false, mirrors: false, names: "off", sun: "as the map asks" }, theirs = { lowPoly: true, middle: false, baked: true, rooms: true, bounce: true, mirrors: true, names: "always", sun: true };
+  const stored = () => ev(() => JSON.stringify(Object.fromEntries(["forge.lowPolyTrees", "forge.middlePlants", "forge.buttonNames", "forge.waterReflectionsVR", "forge.sunShadows", "nswp:comfort"].map((k) => [k, localStorage.getItem(k)]))));
+  const wanted = { lowPoly: false, middle: true, baked: false, rooms: false, bounce: false, mirrors: false, names: "off", water: "shore", drawn: false, sun: "as the map asks" }, theirs = { lowPoly: true, middle: false, baked: true, rooms: true, bounce: true, mirrors: true, names: "always", water: "sky", drawn: true, sun: true };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), test = "fg-access-test-map";
   const open = async () => {
     await page.goto(origin + "/?recipe=/lantern-tarn.json");
@@ -47,7 +47,7 @@ try {
   const switchAll = () => ev(() => { const f = window.__forge.theForge(), b = f.blockout, r = b.coatings.shade.rooms; f.bakedGround = r.enabled = r.bounce = r.reflections = b.atmosphere.shadowsHere = true; });
   await open();
   const fresh = await now();
-  check("what their rows kept is as they left it", fresh.lowPoly && !fresh.middle && fresh.names === "always", fresh);
+  check("what their rows kept is as they left it", fresh.lowPoly && !fresh.middle && fresh.names === "always" && fresh.water === "sky" && fresh.drawn, fresh);
   await switchAll();
   const kept = await stored();
   await page.screenshot({ path: join(out, "theirs.png") });
@@ -68,6 +68,7 @@ try {
   await press(test);
   check("it comes to its end by itself", await until(async () => !!(await row(test + "-verdict")), 90000), [await row(test + "-result"), await now()]);
   console.log("    ", await row(test + "-verdict"), "|", await row(test + "-result"), "|", await row(test + "-local"));
+  check("its result says what the water showed", /reflections in water: trees and shore/i.test(await ev(() => JSON.stringify(window.__nswpTest.controls.view()))), await row(test + "-result"));
   check("theirs again after its end", same(await now(), theirs), await now());
   await page.waitForTimeout(1500);
   check("one result is on its way, and says the test's own settings were on", sends >= 1 && told.every((b) => b?.v === 4 && b.settings === "set"), [sends, told.map((b) => b && [b.v, b.settings]), await row(test + "-local")]);

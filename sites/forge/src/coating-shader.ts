@@ -1,3 +1,4 @@
+import {mirrorThings} from "./mirror-light.js";
 import {roomDisplay} from "./studio-limits.js";
 import {Shade} from "./shade.js";
 import {applyNormal,PackedMaps} from "./packed-maps.js";
@@ -136,7 +137,7 @@ export class CoatingShader {
     Object.assign(shader.uniforms,this.reflection.uniforms,{gateFinish:{value:this.light[slots.indexOf("orange")]}});
     shader.fragmentShader=reflectionGLSL+"uniform vec4 gateFinish;\n"+shader.fragmentShader.replace(
       "#include <opaque_fragment>", `
-        if(roomAuto && gateFinish.z>0.){
+        if(${mirrorThings?"(roomAuto||roomReady||bankOpen)":"roomAuto"} && gateFinish.z>0.){
           float rim=1.-abs(dot(normalize(vViewPosition),normal));
           vec3 env=localReflection(vViewPosition,normal,gateFinish.x,outgoingLight);
           float gain=gateFinish.z*openness*(.32+.56*rim*rim)*(1.-.78*gateFinish.x);
@@ -238,7 +239,7 @@ export class CoatingShader {
      if(finishLight.w>.5){
        vec3 v=normalize(vViewPosition);
        float rim=pow(clamp(1.-abs(dot(v,normal)),0.,1.),3.);
-       ${preview ? "if(finishLight.z>0.)" : ""}outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky,outgoingLight)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
+       ${preview||mirrorThings ? "if(finishLight.z>0.)" : ""}outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky,outgoingLight)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
        #if NUM_DIR_LIGHTS > 0
        vec3 halfV=normalize(v+directionalLights[0].direction);
        float shine=pow(max(dot(halfV,normal),0.),mix(136.,6.,finishLight.x));
