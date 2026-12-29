@@ -3,6 +3,7 @@
 ## Next
 
 - **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
+- **Less work in every furnished room.** Furniture near you is drawn before the walls behind it, so what it hides is no longer painted first. Nothing looks different.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
   - The fine detail comes from a small file now, sooner on a headset. If it doesn't come, the headset makes it itself, and after three tries the menu says "Couldn't be made here" and offers another one. **Fine grain · On** is said only once it is drawn.
