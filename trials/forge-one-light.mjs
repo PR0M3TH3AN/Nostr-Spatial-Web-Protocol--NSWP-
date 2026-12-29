@@ -4,9 +4,10 @@
 //   node --import tsx trials/forge-one-light.mjs pictures <dist> <out> [level …]    probes and sun shadows off, then on
 //   node --import tsx trials/forge-one-light.mjs garage <dist> <out>                "Garage at night" (forge-garage-scene.mjs)
 //   node --import tsx trials/forge-one-light.mjs walk <dist> <out> [level …]         does the bounced light ever jump, walking and as it comes
+//   node --import tsx trials/forge-one-light.mjs bunk <dist> <out>                  a lamp's shadow behind a bunk, along each of the paths a room can be lit by
 //   node --import tsx trials/forge-one-light.mjs table <dist> <out> [stop …]        what lights what in each level, and how strongly
 // HEADSET=1: the page takes itself for a Quest's own browser (flat). HOURS=720,1050,0. TIME=1 also times A,B,B,A. PART=probes|shadows|both.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { GRAPHICS, ROOT, SEALED } from "./lib.mjs";
@@ -98,7 +99,7 @@ const inside = () => {
       return Object.fromEntries(Object.entries(kinds).map(([n, k]) => [n, { ...k, names: [...k.names].slice(0, 12) }]));
     },
     level() { const s = b.state, e = s.effects ?? [], rooms = b.coatings.shade.rooms, p = b.coatings.shade.probes, { light, atmosphere, climate, sun, fill, azimuth, elevation, sky } = s;
-      return { wide: b.halfExtent / 500, lamps: b.lampTotal, slots: b.lights.length, spots: e.filter(x => x.kind === "Lamp").length, fires: e.filter(x => x.kind === "Fire").length, rooms: s.blocks.filter(x => x.type === "room").length, roomLight: rooms.enabled, roomBounce: rooms.bounce, finished: !!b.placeLit, probes: p.drawn ?? +(f.previewMode.lighting !== "off"), sunShadow: b.roomSun.castShadow, reading: b.atmosphere.reading(), studio: { light, atmosphere, climate, sun, fill, azimuth, elevation, sky } }; },
+      return { wide: b.halfExtent / 500, lamps: b.lampTotal, slots: b.lights.length, spots: e.filter(x => x.kind === "Lamp").length, fires: e.filter(x => x.kind === "Fire").length, rooms: s.blocks.filter(x => x.type === "room").length, roomLight: rooms.enabled, roomBounce: rooms.bounce, finished: !!b.placeLit, path: b.placeLit ? "finished place light" : rooms.enabled ? "live lamps with shadows (old way)" : "live lamps without shadows", probes: p.drawn ?? +(f.previewMode.lighting !== "off"), sunShadow: b.roomSun.castShadow, reading: b.atmosphere.reading(), studio: { light, atmosphere, climate, sun, fill, azimuth, elevation, sky } }; },
     busy() { const p = b.planting, rooms = b.coatings.shade.rooms; return Object.entries({ ground: !f.ready, landing: f.switching, refining: f.refining, crossing: f.kit.crossingActive?.(), fine: b.settling, cards: p.cards.taking, trees: p.generated.taking || p.generated.arrived.size, fading: p.fading.size, mirror: f.surroundings?.busy, room: rooms.running && !rooms.ready, programs: !b.coatings.shade.programs.settled }).filter(([, on]) => !!on).map(([n]) => n); },
   };
 };
@@ -169,6 +170,24 @@ try {
     console.log(name, JSON.stringify(report[name]), l.errors.slice(0, 3));
     await l.ctx.close();
   }
+  if (what === "bunk") for (const [path, address] of [["finished", "/?tour=guard"], ["live", "/?example=pump-dusk"]]) {
+    // The same room as a world of somebody's own: the finished light belongs to the tour's address only.
+    const l = await openLevel(address, path === "live" ? { recipe: JSON.parse(readFileSync(join(site, "tour-guard.json"), "utf8")) } : {}), views = { bunk: from([4.7, 7.3], [4.2, 4.9], -4), wall: from([3.2, 6.6], [4.8, 4.9], -8) };
+    const ways = path === "finished" ? { "": {} } : { "room-field": { probes: false, bounce: true }, both: { probes: true, bounce: true }, probes: { probes: true, bounce: false }, neither: { probes: false, bounce: false }, "as-opened": { probes: true, bounce: false, shadows: false } };
+    report[path] = { level: await l.ev(() => { const { studio, ...rest } = window.__one.level(); return rest; }) };
+    for (const [view, at] of Object.entries(views)) {
+      await l.ev((at) => window.__one.look(at), at);
+      for (const [name, way] of Object.entries(ways)) {
+        const { png, light, state } = await l.ev(async (way) => { const f = window.__forge.theForge(), { rooms, probes } = f.blockout.coatings.shade;
+          if ("bounce" in way) { probes.here = way.probes; rooms.enabled = way.shadows !== false; rooms.bounce = way.bounce; if (rooms.running) rooms.warm(f.blockout); await window.__one.wait(6000); }
+          return { ...await window.__one.shot(), state: { mode: probes.uniforms.fgProbeEye.value.w, roomOn: rooms.uniforms.fgRoomOn.value, roomField: rooms.uniforms.fgRoomIndirect.value, fade: rooms.uniforms.fgRoomFade.value } }; }, way);
+        const file = [path, name, view].filter(Boolean).join("-"); writeFileSync(join(out, file + ".png"), Buffer.from(png, "base64"));
+        report[path][file] = { light, state }; console.log(file, JSON.stringify(report[path][file]));
+      }
+    }
+    console.log(path, JSON.stringify(report[path].level), l.errors.slice(0, 3));
+    await l.ctx.close();
+  }
   if (what === "table") {
     const first = await openLevel("/?tour=worlds"), ids = only.length ? only : await first.ev(() => window.__nswpTest.controls.view().sections.flatMap(s => s.items).flatMap(i => /^dev-door-(.+)$/.exec(i.id)?.[1] ?? []));
     await first.ctx.close();
@@ -179,7 +198,7 @@ try {
         if (at !== id) { await l.ctx.close(); continue; }
         const level = await l.ev(() => window.__one.level()), kinds = await l.ev(() => window.__one.kinds());
         report[id] = { ...level, casts: castsShadows(level.studio), hours: Object.fromEntries([720, 1050, 0].map(m => [clock(m), sky(level.studio, m)])), kinds };
-        console.log([id, level.wide + " m", level.lamps + (level.spots ? "+" + level.spots + " spot" : "") + (level.fires ? "+" + level.fires + " fire" : ""), level.finished ? "finished" : level.roomLight ? "room" : "plain", ...Object.entries(kinds).map(([k, v]) => `${k} ${v.lamps ? v.lampShadow ? "lamps+shadow" : "lamps" : "no lamps"}${v.bounce ? "+bounce" : ""}`), ...Object.entries(report[id].hours).map(([h, v]) => `${h} ${n(v.sun)}/${n(v.fill)}`)].join(" | "));
+        console.log([id, level.wide + " m", level.lamps + (level.spots ? "+" + level.spots + " spot" : "") + (level.fires ? "+" + level.fires + " fire" : ""), level.path + (level.probes ? " + probes" : ""), ...Object.entries(kinds).map(([k, v]) => `${k} ${v.lamps ? v.lampShadow ? "lamps+shadow" : "lamps" : "no lamps"}${v.bounce ? "+bounce" : ""}`), ...Object.entries(report[id].hours).map(([h, v]) => `${h} ${n(v.sun)}/${n(v.fill)}`)].join(" | "));
         await l.ctx.close();
       } catch (e) { console.log(id, "FAIL", String(e.message).split("\n")[0]); }
     }
