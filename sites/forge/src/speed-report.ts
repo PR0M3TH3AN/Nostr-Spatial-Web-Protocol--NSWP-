@@ -168,10 +168,17 @@ function toldOf(said: NonNullable<Said>): Drawn {
     ...(resolve && samples !== 1 && { resolve }),
   };
 }
-/** The picture as it is drawn now, once: what the browser says over the next second goes before what the page can tell. */
+/** Only seconds wholly inside the call count, and under two of them the browser says null: one second alone was never answered. */
+const wordSeconds = 4;
+/** What the browser itself says of the picture over the next four seconds, or null. It has one such reading open at a time. */
+export async function pictureSaid(emulated = emulatedXR()): Promise<Partial<Drawn> | null> {
+  const said = emulated ? null : await soon(ask(wordSeconds), wordSeconds * 1000 + 3000);
+  return said && known(toldOf(said));
+}
+/** The picture as it is drawn now, once: what the browser says of it goes before what the page can tell. */
 export async function pictureNow(xr?: XR, emulated = emulatedXR()): Promise<Drawn> {
-  const page = drawnNow(xr), said = page.route && !emulated ? await soon(ask(1)) : null;
-  return { ...page, ...(said && known(toldOf(said))) };
+  const page = drawnNow(xr), said = page.route ? await pictureSaid(emulated) : null;
+  return { ...page, ...said };
 }
 
 /** Gathers what drew a run, view by view. A picture that changes size or layer half way makes it two tests, so it stops. */
