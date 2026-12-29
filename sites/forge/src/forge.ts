@@ -303,7 +303,7 @@ export class Forge {
   get steering(){
     return this.steers??=new ViewSteer({
       group:this.group,
-      free:()=>(this.view.active||!!this.bench?.active)&&!!this.camera&&!this.inXR&&!this.playing&&!this.switching,
+      free:()=>(this.view.active||!!this.bench?.active)&&!!this.camera&&!this.inXR&&!this.playing&&!this.shut,
       camera:()=>this.camera as THREE.PerspectiveCamera,
       studio:()=>this.bench?.active?this.bench:undefined,
       chosen:()=>{this.syncHandles();return this.handles.source?.center;},
@@ -336,7 +336,7 @@ export class Forge {
       !!this.team?.active||!!this.stream||this.view.landing||(!this.inXR&&!!this.kit.editorCovered?.()));
     if(!this.handles.source&&!this.bench?.active&&(this.playing||!b.tool||
       (b.tool==="land"&&!b.rockMode&&b.layer!=="road")))return;
-    this.handles.sync(this,this.playing||this.switching&&!this.goesIn||!this.built||!!this.opening||!!this.pending||
+    this.handles.sync(this,this.playing||this.shut||!this.built||!!this.opening||!!this.pending||
       !!this.team?.outside||!!this.stream||!!this.placing||this.view.landing||this.pen.enabled||this.elevation.open||
       (!this.inXR&&!!this.kit.editorCovered?.()));
   }
@@ -534,7 +534,7 @@ export class Forge {
   placing?:{model:Model;yaw:number;scale:number;loose:boolean;back?:()=>void};
   /** `onFoot`: also at a person's own size, where they stand. Whoever asks for that says how it is put down. */
   placeModel(model:Model,yaw:number,scale:number,loose=false,onFoot=false){
-    if(!(this.view.active||onFoot)||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
+    if(!(this.view.active||onFoot)||!this.ready&&!this.goesIn)return this.refuse("Open the overview and finish the current edit first.");
     // In Studio nothing was in hand. What was before it comes back, and waits behind the thing to place.
     const studio=buildEnabled&&this.panel==="studio",back=studio||!buildEnabled||!this.blockout.building?undefined:this.placing?.back??this.toolInHand();
     if(studio)this.closeStudio();
@@ -783,6 +783,8 @@ export class Forge {
   get ready() { return !this.pending && this.still; }
   /** In co-op an edit is just going in, one's own or somebody else's. */
   private get goesIn() { return !!this.team?.active && !!this.accepting; }
+  /** Nothing is pressed or looked round now. In co-op it is, while a change goes in. */
+  private get shut() { return this.switching && !this.goesIn; }
   /** That world. Its things are on screen a moment before it is the open one, while the device writes it down. */
   private going?: Recipe;
   /** The world whose things are on screen: what a press now is meant for. */
@@ -6050,7 +6052,7 @@ export class Forge {
     },true);
     const editorPointers = new Set<number>();
     const mine = (e: Event) =>
-      !this.switching && !this.kit.editorCovered?.() && (this.editing || this.view.active) && !this.renderer?.xr.isPresenting && e.target === this.renderer?.domElement;
+      !this.shut && !this.kit.editorCovered?.() && (this.editing || this.view.active) && !this.renderer?.xr.isPresenting && e.target === this.renderer?.domElement;
     // The click that gives the view the mouse uses what was under the dot as it was pressed, as every click after it does.
     const middle = new THREE.Vector2();
     let first: { target?: THREE.Object3D; at: number } | undefined;
@@ -6510,7 +6512,7 @@ export class Forge {
       if (!this.kit.editorPaletteOpen?.()) this.kit.controls.signal("show:forge");
     }
     const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused;
-    const blocked = this.playing || this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);
+    const blocked = this.playing || this.shut || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);
     if (blocked) this.view.reset();
     const movingPart=!this.handles.dragging && this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
       !!this.pressing(this.hands[0])?.[0]?.pressed||!!this.pressing(this.hands[1])?.[0]?.pressed,!!blocked);

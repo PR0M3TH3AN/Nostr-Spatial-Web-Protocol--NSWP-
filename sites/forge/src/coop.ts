@@ -113,6 +113,8 @@ export class Coop {
   private retry?: ReturnType<typeof setTimeout>;
   private pale?: ReturnType<typeof setTimeout>;
   private working = false;
+  /** How often the page couldn't put the next one in. */
+  private tries = 0;
   /** What goes in just now is one's own. */
   private ownGoesIn = false;
   private pulse = 0;
@@ -680,8 +682,8 @@ export class Coop {
     if (this.after.length) this.refresh();
   }
   /** Again in a moment: a hand is still drawing here, or something is just going in. */
-  private soon() {
-    this.retry ??= setTimeout(() => { this.retry = undefined; void this.drain(); this.flush(); }, 40);
+  private soon(ms = 40) {
+    this.retry ??= setTimeout(() => { this.retry = undefined; void this.drain(); this.flush(); }, ms);
   }
   /** `from`: the world it was made in. Whether it is on its way, or waits until it can go. */
   propose(edit: Edit, from: Recipe = this.f.recipe()): boolean {
@@ -729,7 +731,15 @@ export class Coop {
         break;
       }
       if (sum && !("patch" in w.edit)) break;
-      const edit = onto(w.edit, w.from, world);
+      let edit: Edit | Why;
+      try { edit = onto(w.edit, w.from, world); }
+      catch (e) {
+        if (sum) break;
+        // Never in the way of what was pressed after it.
+        this.out.shift();
+        this.show((e as Error).message);
+        continue;
+      }
       if (typeof edit === "string") {
         // Too large together with the ones before it: alone.
         if (sum) break;
@@ -782,6 +792,7 @@ export class Coop {
     if (host ? !first : !received) return;
     if (!this.f.ready) return this.soon();
     this.working = true;
+    let waits = 0;
     const who = host ? first![0] : received!.by;
     const p = host ? first![1] : undefined;
     const seat = s.seats.find((x) => x.key === who);
@@ -827,7 +838,18 @@ export class Coop {
       // One that no line can carry would leave the others waiting for good.
       if (host && !valueJson({ session: s.session, token: s.token, op: accepted })) throw Error("Edit too large.");
       this.ownGoesIn = who === s.room.self.pubkey;
-      if (!(await this.f.accept(result, valid, who === s.room.self.pubkey))) throw Error("Could not apply this edit.");
+      if (!(await this.f.accept(result, valid, who === s.room.self.pubkey))) {
+        if (!valid()) return;
+        // They began to draw in that very moment, or there is no room just now: nothing has changed, and it goes in a little later.
+        const drawing = !this.f.ready;
+        this.tries = drawing ? this.tries : this.tries + 1;
+        if (!drawing && this.tries > 4) throw Error("Could not apply this edit.");
+        if (host) this.queue = new Map([[who, p!], ...this.queue]);
+        else this.inbox.set(received!.seq, received!);
+        waits = drawing ? 40 : 700;
+        return;
+      }
+      this.tries = 0;
       if (!valid()) return;
       s.records.push(accepted);
       if (host) s.worlds.push(was);
@@ -837,6 +859,7 @@ export class Coop {
       this.status = "Revision " + current(s) + " · " + (who === s.room.self.pubkey ? "You" : this.name(who));
     } catch (e) {
       if (!valid()) return;
+      this.tries = 0;
       if (!host) return this.stop("Update rejected. Reopen the host’s save.");
       const why = e instanceof Refused ? e.why : undefined;
       if (seat) {
@@ -852,7 +875,7 @@ export class Coop {
         this.send();
         this.flush();
         this.refresh();
-        void this.drain();
+        if (waits) this.soon(waits); else void this.drain();
       }
     }
   }
