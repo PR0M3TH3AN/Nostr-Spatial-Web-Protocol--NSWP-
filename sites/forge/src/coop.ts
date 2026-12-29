@@ -2,9 +2,10 @@ import { room as channels, type RoomSession } from "nswp-sdk";
 import { valueJson, valueWord, VALUE_EVERY_MS } from "../../../packages/sdk/src/room-values.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { editBytes, applyEdit, compatible, COATED, newWords, plainWords, rebase, soloEffect, undoStroke, wordsIn, type Edit, type RecordOfEdit } from "./collaboration.js";
+import { editBytes, applyEdit, compatible, COATED, newWords, plainWords, readShelved, rebase, soloEffect, undoStroke, wholePieces, wordsIn, type Edit, type RecordOfEdit } from "./collaboration.js";
 import { READS, stateRoot, wideModels } from "./voxel/recipe.js";
 import type { Studio } from "./voxel/studio.js";
+import { SHELVED } from "./shelf-models.js";
 
 const offer = "forge:host",
   request = "forge:join",
@@ -65,7 +66,7 @@ const validBoard = (b: Board) =>
 /** The new formats a page says it reads. One that says nothing is from before pages said so. */
 const reading = (x: unknown) => Array.isArray(x) && x.length <= 64 ? x.filter(count) : [];
 /** All this page says that it reads: world formats, and words of co-op itself. */
-export const SAYS = [...READS, COATED];
+export const SAYS = [...READS, COATED, ...(SHELVED ? [SHELVED] : [])];
 /** Why an edit doesn't fit. A model everybody has is sent as its copies alone, so there it is their number. */
 const tooLong = (edit: Edit) => {
   const models = "patch" in edit ? edit.patch.find((q) => q[0] === "models" && q.length === 4) : undefined;
@@ -96,6 +97,8 @@ export class Coop {
   private queue = new Map<string, Proposal>();
   private inbox = new Map<string, RecordOfEdit>();
   private working = false;
+  /** How often a piece of furniture couldn't be read, one time after the other. */
+  private unread = 0;
   private pulse = 0;
   /** What each builder's page reads, by key. */
   private reads = new Map<string, number[]>();
@@ -485,7 +488,8 @@ export class Coop {
     const s = this.live;
     if (!s) return [];
     // A host that says nothing about it is on an older page itself.
-    const told = this.board?.behind, who = this.hosting ? this.behind(needs) : Array.isArray(told) ? told.filter(hex).slice(0, 3) : [s.host];
+    // One that says so and names nobody lacks it itself: everybody reads all that it knows of.
+    const told = this.board?.behind, who = this.hosting ? this.behind(needs) : Array.isArray(told) && told.length ? told.filter(hex).slice(0, 3) : [s.host];
     return who.filter((k) => k !== s.room.self.pubkey).map((k) => this.name(k));
   }
   /** What this change needs that somebody's page here can't read, or would make the world need. */
@@ -501,6 +505,7 @@ export class Coop {
   }
   /** An edit as every page here knows it. */
   private said(edit: Edit) {
+    if (SHELVED && !this.everyone().includes(SHELVED)) edit = wholePieces(edit);
     if (!newWords(edit) || this.everyone().includes(48)) return edit;
     try { return plainWords(edit, this.f.recipe().studio); } catch { return edit; } // Refused where it is applied, in its own words.
   }
@@ -536,6 +541,10 @@ export class Coop {
     try {
       const now = this.f.recipe(), edit = this.f.root === this.left ? rebase(next.edit, next.was, now.studio) : undefined;
       if (!edit) throw Error("What you drew last couldn't go in. Draw it again.");
+      // Without a connection for a moment it waits on, like anything else here.
+      try { await readShelved(edit); } catch (e) { if (++this.unread > 5) throw e; return; }
+      this.unread = 0;
+      if (this.live || this.f.recipe() !== now) return;
       const result = applyEdit(now, edit);
       if ("patch" in edit) {
         await this.f.change(result.studio!);
@@ -646,6 +655,13 @@ export class Coop {
       if ("remove" in edit && (host || !s.offset) && undoStroke(s.records, who) !== edit.remove)
         throw Error("Only your independent strokes can be undone.");
       if (JSON.stringify(edit).length > editBytes) throw Error("Edit too large.");
+      try { await readShelved(edit); } catch (e) {
+        // A guest asks again: the change is in the level already, and only this page hasn't got the piece yet.
+        if (host || ++this.unread > 5) throw e;
+        return;
+      }
+      this.unread = 0;
+      if (!valid()) return;
       const result = applyEdit(this.f.recipe(), edit);
       const late = p && this.tooNew(edit);
       if (late) throw Error(needReload(this.late(late)));

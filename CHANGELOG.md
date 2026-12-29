@@ -7,6 +7,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
   of plants go in for everyone, and whoever has to reload first is named.
+- **Our furniture is in the Forge's Library** (`--library-furniture`, one release after `--library`): 42 pieces, from a loaf to a market stall, as large as the
+  real thing. Building together, a page with the same shelf is only told which piece it is, since most are far too large for one change; whoever is still on
+  the release before gets the five smallest at once, and is asked to reload for the others. A level with one opens in the release before, too.
 - **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
