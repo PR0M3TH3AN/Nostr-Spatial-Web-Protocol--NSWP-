@@ -52,11 +52,15 @@ export class PlaneMirror {
   private fade=0;
   private switching=false;
   enabled=true;
+  // What this picture of the water took. Three.js counts only the main one.
   calls=0;
+  triangles=0;
   frames=0;
   count=0;
   ms=0;
   observe?:(begin:boolean)=>void;
+  /** Called before the mirror draws, for whoever times the whole picture. */
+  starts?:(r:T.WebGLRenderer,eye:T.Camera)=>void;
   constructor(private u:Inputs){
     this.target.texture.name="Forge water mirror";
   }
@@ -117,7 +121,7 @@ export class PlaneMirror {
     this.reused=false;
     this.u.bankPlaneArea.value.w=0;
     this.work=undefined;
-    this.calls=this.count=0;
+    this.calls=this.triangles=this.count=0;
   }
   dispose(){
     this.clear();
@@ -140,6 +144,7 @@ export class PlaneMirror {
             (r.xr.isPresenting?eye===r.xr.getCamera():!r.getRenderTarget())){
           const draw=self.work;
           self.work=undefined;
+          self.starts?.(r,eye);
           draw(eye);
         }
         prior.apply(this,args);
@@ -199,7 +204,7 @@ export class PlaneMirror {
           u.bankPlaneVP.value[i].copy(this.vp[i]);
           u.bankPlaneEyes.value[i].setFromMatrixPosition(eyes[i].matrixWorld);
         }
-        this.calls=camera.plane(r,this.target,this.eyes.slice(0,this.count),bank,b,model,ground,this.measure!=="reference");
+        ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,this.eyes.slice(0,this.count),bank,b,model,ground,this.measure!=="reference"));
         this.cached=bank;
         this.frames++;
         u.bankPlane.value=this.target.texture;

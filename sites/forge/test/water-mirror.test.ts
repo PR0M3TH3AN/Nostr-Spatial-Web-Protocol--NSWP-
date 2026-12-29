@@ -13,6 +13,8 @@ import {Blockout,groundMaterial} from "../src/blockout.js";
 import {checked} from "../src/library.js";
 import {fieldReader} from "../src/voxel/field.js";
 import {recipeText} from "../src/voxel/recipe.js";
+import {TestClock} from "../src/test-readout.js";
+import {Forge} from "../src/forge.js";
 
 function setup(){
   const recipe=checked(mirrorScene());
@@ -127,6 +129,24 @@ it("keeps its water while an eye sways midway between two ponds, and changes it 
   plane.dispose();
 });
 
+it("counts the mirror into a speed test: its draws and triangles, its graphics time, and whether it was there",()=>{
+  type Inside={clockStarts(r:unknown,c:unknown):void;drawnIn(r:unknown):{calls:number;triangles:number}};
+  const clock=new TestClock(),begin=vi.spyOn(clock.gpu,"begin").mockImplementation(()=>{});
+  const plane={calls:7,triangles:900,count:1},f=Object.assign(Object.create(Forge.prototype),{testClock:clock,surroundings:{plane}}) as unknown as Inside;
+  const r={info:{render:{calls:100,triangles:5000}},xr:{isPresenting:false,enabled:true},getRenderTarget:()=>null,getContext:()=>({})};
+  expect(f.drawnIn(r)).toEqual({calls:107,triangles:5900});
+  // Kept from the picture before: there, but nothing was drawn for it.
+  Object.assign(plane,{calls:0,triangles:0});
+  expect(f.drawnIn(r)).toEqual({calls:100,triangles:5000});
+  plane.count=0;f.drawnIn(r);f.drawnIn(r);
+  expect([clock.takeMirrored(),clock.takeMirrored()]).toEqual([.5,null]);
+  f.clockStarts(r,{});
+  expect(begin).not.toHaveBeenCalled();
+  Object.assign(f,{sceneFrame(){}});
+  f.clockStarts(r,{});
+  expect(begin).toHaveBeenCalledTimes(1);
+});
+
 it("packs immutable ground once, drops submerged tiles and refreshes after an edit",()=>{
   const ground=new MirrorGround(),center=new T.Vector3();
   const tile=(y:number)=>{
@@ -233,7 +253,7 @@ it("draws both smaller eyes in one pass before the main visibility pass",()=>{
   });
   const pair=new T.ArrayCamera(eyes);
   Object.assign(renderer.xr,{isPresenting:true,getCamera:()=>pair});
-  Object.assign(renderer,{info:{autoReset:true,render:{calls:0}},getDrawingBufferSize:(v:T.Vector2)=>v.set(1600,900)});
+  Object.assign(renderer,{info:{autoReset:true,render:{calls:0,triangles:0}},getDrawingBufferSize:(v:T.Vector2)=>v.set(1600,900)});
   let visits=0;
   const prior=scene.onBeforeRender=()=>{visits++;};
   const seen:number[][]=[];
@@ -255,12 +275,18 @@ it("draws both smaller eyes in one pass before the main visibility pass",()=>{
     }
     expect(tree.instanceMatrix.meshPerAttribute).toBe(1);
     seen.push(target.viewport.toArray());
-    renderer.info.render.calls=7;
+    renderer.info.render.calls=7;renderer.info.render.triangles=900;
+    times.push("mirror");
   };
+  // The clock of a speed test runs before the mirror draws, and before the main picture asks for it.
+  const times:string[]=[];
+  plane.starts=(r,eye)=>{expect(r===renderer&&eye===pair).toBe(true);times.push("clock");};
   plane.schedule(renderer,pool,camera,b,model,[tile]);
   const render=()=>scene.onBeforeRender(renderer,scene,pair,new T.BufferGeometry(),new T.MeshBasicMaterial(),new T.Group());
   render();render();
   expect(seen).toEqual([[0,0,688,384]]);
+  expect(times).toEqual(["clock","mirror"]);
+  expect(plane.triangles).toBe(900);
   expect(visits).toBe(2);
   expect(plane.status).toMatchObject({eyes:2,frames:1,calls:7,width:688,height:384});
   expect(u.bankPlaneWide.value).toBe(1.12);
@@ -275,6 +301,7 @@ it("draws both smaller eyes in one pass before the main visibility pass",()=>{
   };
   frame();
   expect(plane.status).toMatchObject({frames:1,calls:0,reused:true});
+  expect(plane.triangles).toBe(0);
   expect(u.bankPlaneArea.value.w).toBeGreaterThan(0);
   frame();
   expect(plane.status.frames).toBe(2);
