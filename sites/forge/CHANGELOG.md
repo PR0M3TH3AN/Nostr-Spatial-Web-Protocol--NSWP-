@@ -2,6 +2,7 @@
 
 ## Next
 
+- **What is in the works has doors of its own.** In Dev Worlds, the hall **In the works** now leads to 21 things that aren't released yet, each by its own door: landscapes and weather, rooms and models, tools and a first game rule. They stand on the Forge's preview site. **Back to Dev Worlds** there brings you back beside the door you took. They replace the one door **Next for the Forge**.
 - **Come as close as you like.** Every step of the wheel, and every pinch, brings what is under the pointer nearer by the same share, from the whole map down to 15 cm from a brick, and back the same way. The camera no longer stops wherever it happened to be.
   - Close by, turn the view as low as the ground, and look up from under a bridge. It doesn't go through the ground, a wall or a rock, and from above it stops at the water. Choose something under water and it goes down there.
   - Two fingers on a touchpad enlarge the world under the pointer, and never the page.

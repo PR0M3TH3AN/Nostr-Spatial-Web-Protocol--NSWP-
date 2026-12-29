@@ -1,8 +1,9 @@
 // The dev world (/dev/) in the Forge's own build, walked. After a build:
-//   node --import tsx trials/forge-dev-world.mjs [desk|phone|headset] [halls|ways|away|menu|level|broken]
-// Six parts, each well under 200 seconds; without a name all six run. `halls`: the entrance, each hall and the list.
+//   node --import tsx trials/forge-dev-world.mjs [desk|phone|headset] [halls|ways|away|menu|level|broken|works]
+// Seven parts, each well under 200 seconds; without a name all run. `halls`: the entrance, each hall and the list.
 // `ways`: through a door to a place of the Forge's, a test and the empty room, and back beside it. `away`: to worlds
 // elsewhere. `menu`: the "Dev Worlds" page of My Worlds, and back to the drawing. `level`: the same with a streamed level.
+// `works`: to what isn't released yet, on the Forge's preview site, and back beside the door; only with NEXT, that site's build.
 // `broken`: a test's page whose map doesn't come still has both ways out; and the door to what the guard room costs.
 // No server, and nothing leaves the browser: the Forge's address is answered from its build, with its own headers, and
 // every other door's by a page that only says where it was asked to go. DIST selects the build, SHOTS where pictures go.
@@ -11,13 +12,17 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
+import { buildArrivalUrl } from "../packages/core/dist/index.js";
 import { ENTRY, FIRST, fromHall, SPACING, turnOf } from "../sites/forge/src/dev-plan.ts";
 
 const form = process.argv[2] ?? "desk", headset = form === "headset", phone = form === "phone";
-const parts = ["halls", "ways", "away", "menu", "level", "broken"], part = process.argv[3];
+const parts = ["halls", "ways", "away", "menu", "level", "broken", "works"], part = process.argv[3];
 assert.ok(!part || parts.includes(part), "no part called " + part);
-const does = (name) => !part || part === name;
+const preview = "https://nswp-forge-preview.vercel.app", next = process.env.NEXT ? resolve(process.env.NEXT) : null;
+assert.ok(part !== "works" || next, "works needs NEXT, the build of the preview site");
+const does = (name) => (!part || part === name) && (name !== "works" || !!next);
 const origin = "https://forge.bitblocks.network", dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), headers = siteRules(dist);
+const sites = new Map([[origin, { dist, headers }], ...(next ? [[preview, { dist: next, headers: siteRules(next) }]] : [])]);
 const shots = process.env.SHOTS ?? join(ROOT, "trials/.shots/dev-world");
 mkdirSync(shots, { recursive: true });
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png",
@@ -41,14 +46,15 @@ try {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (["blob:", "data:"].includes(url.protocol)) return route.continue();
-    if (url.origin !== origin) {
+    const site = sites.get(url.origin);
+    if (!site) {
       if (!route.request().isNavigationRequest()) return route.abort();
       went.push(url.href);
       return fulfill(route, { contentType: "text/html", body: "<title>Elsewhere</title>" });
     }
-    const file = resolve(dist, "." + url.pathname + (url.pathname.endsWith("/") ? "index.html" : ""));
-    if (!file.startsWith(dist + sep) || !existsSync(file)) return route.abort();
-    return fulfill(route, { headers: headers(url.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+    const file = resolve(site.dist, "." + url.pathname + (url.pathname.endsWith("/") ? "index.html" : ""));
+    if (!file.startsWith(site.dist + sep) || !existsSync(file)) return route.abort();
+    return fulfill(route, { headers: site.headers(url.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(60000);
@@ -120,7 +126,7 @@ try {
     await ev(([x, z]) => window.__nswpTest.teleport(x, z), [fx, fz]);
     await page.waitForTimeout(2500);
     await count(hall + ", far end");
-    if (i === 1) await shot("hall-" + hall + "-end");
+    if (i === 1 || hall === "works") await shot("hall-" + hall + "-end");
     // Part of the way in, where the signs of the doors further on must not stand on one another.
     if (of(hall).length > 8) {
       await ev(([x, z]) => window.__nswpTest.teleport(x, z), fromHall(i, 0, -FIRST - SPACING * 1.4));
@@ -132,7 +138,7 @@ try {
   // The list: every door by hall, and by name.
   assert.equal((await rows("dev-door-")).length, doors.length);
   await run("dev-find", "palm");
-  assert.deepEqual(await rows("dev-door-"), ["dev-door-palmbay640-2", "dev-door-speed-palmbay"]);
+  assert.deepEqual(await rows("dev-door-"), ["dev-door-palmbay640-2", "dev-door-speed-palmbay", "dev-door-next-bay"]);
   await run("dev-find", "zzz");
   assert.deepEqual([await rows("dev-door-"), await rows("dev-none")], [[], ["dev-none"]]);
   await run("dev-all");
@@ -234,7 +240,7 @@ try {
   if (does("away")) {
   // A world of ours with its listing, ones with only an address, another maker's page and the main place: all by the
   // visitor's Airlock.
-  for (const id of ["grove", "combatrig", "cyberspace", "roller-coaster", "preview-site"]) {
+  for (const id of ["grove", "combatrig", "cyberspace", "roller-coaster", "next-valley"]) {
     const to = doors.find((d) => d.id === id).to;
     await through(id);
     await page.waitForURL((u) => u.origin !== origin);
@@ -377,6 +383,28 @@ try {
   await streamed();
   assert.equal(await ev(() => window.__nswpTest.state.forge.root), level);
   await settledLeft();
+  }
+
+  if (does("works")) {
+  const works = of("works").filter((d) => d.to.url?.startsWith(preview + "/?tour="));
+  assert.ok(works.length > 0, "doors to what is in the works");
+  // The first and the last of them, a room, and one that is the editor itself.
+  for (const id of new Set([works[0].id, "next-lamps", "next-build", works.at(-1).id])) {
+    const { url } = works.find((d) => d.id === id).to;
+    await through(id);
+    await page.waitForURL((u) => ![origin, preview].includes(u.origin));
+    assert.ok(decodeURIComponent(decodeURIComponent(page.url())).includes(url), id + " went to " + page.url());
+    // The Airlock isn't here to send them on: this goes where it was told to, as it would.
+    await page.goto(headset ? buildArrivalUrl(url, { immersive: true }) : url);
+    await wait(() => window.__nswpTest?.state["forge-ready"]);
+    if (headset) await wait(() => window.__nswpTest.state.xr === "presenting");
+    assert.equal(await ev(() => window.__nswpTest.state["forge-tour"]), id);
+    await page.waitForTimeout(1500);
+    await shot("works-" + id);
+    await run("back-to-forge");
+    await backAt(id);
+    await shot("works-" + id + "-back");
+  }
   }
 
   if (does("broken")) {
