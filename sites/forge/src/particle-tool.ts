@@ -34,6 +34,7 @@ export class ParticleTool {
   readonly editor: EffectEditor;
   private stage?: ParticleStage;
   private watchers: (() => void)[] = [];
+  private last?: { key: Key; name: string };
   private kit;
   /** Opened in a headset: its rows are on the wrist, and nothing lies over a screen. */
   inXR = false;
@@ -48,7 +49,10 @@ export class ParticleTool {
   /** Shows what the settings say now, and tells the panel. */
   seen(quiet = false) {
     if (!this.shown) return;
-    this.view.play(this.editor.shown);
+    // Another effect starts clean, without the smoke of the last one. A ready-made one that became one's own is the same effect.
+    const { key, name } = this.editor, was = this.last;
+    this.last = { key, name };
+    this.view.play(this.editor.shown, !!was && was.key !== key && was.name !== name);
     if (!quiet) for (const it of this.watchers) it();
     if (!quiet && this.f.inXR) this.kit.controls.add();
   }

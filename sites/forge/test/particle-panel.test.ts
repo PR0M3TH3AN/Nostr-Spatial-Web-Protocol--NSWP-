@@ -185,3 +185,24 @@ it("stands still in the headset where it was opened, at its true size", async ()
   expect(tool.view.root.position).toEqual(at);
   expect(styleOf(undefined, "Fire").layers).toHaveLength(3);
 });
+
+it("starts a new effect without the last one's smoke, and flies on when only a setting changes", async () => {
+  const { tool, root, settle } = setUp();
+  tool.open();
+  await settle();
+  const before = tool.view.batch.live;
+  expect(before).toBeGreaterThan(50);
+  await tool.editor.set("rate", 40);
+  await settle();
+  expect(tool.view.batch.live).toBe(before);
+  root.find("New, empty effect").press();
+  await settle();
+  expect(tool.view.batch.live).toBe(0);
+  tool.choose(tool.choices.find((c) => c.name === "Candle")!.key);
+  const candle = tool.view.batch.live;
+  expect(candle).toBeGreaterThan(0);
+  await tool.editor.set("speed", 900);
+  await settle();
+  expect(typeof tool.editor.key).toBe("number");
+  expect(tool.view.batch.live).toBe(candle);
+});
