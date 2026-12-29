@@ -19,6 +19,7 @@ import { commentVoice } from "./comment-voice.js";
 import { commentLook, kitColours } from "./comment-look.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+import { ownPresses } from "./own-presses.js";
 
 const radiusEntry = /^fg-range-(land|sculpt)-entry$/;
 
@@ -30,6 +31,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   host.hidden = true;
   let focus:Focus|undefined;
   let contextual = false;
+  const own = ownPresses(host);
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
@@ -705,6 +707,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if(palette!=="Materials")f.materialsOpen=false;
       if(palette!=="Heightmap" && f.elevation.open)f.elevation.close();
       focus=palette;
+      if (host.hidden) own.opened();
       contextual = forTool && wide.matches;
       host.hidden = false;
       workspace.hidden = !wide.matches;
