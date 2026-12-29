@@ -4,7 +4,7 @@ import { runningBuild } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { canSend, keep, kept, ranAs, send, status, type Result } from "./outbox.js";
+import { canSend, keep, kept, ranAs, send, status, wasTried, type Result } from "./outbox.js";
 import type { Load } from "./headset-load.js";
 import type { Ran } from "./ran.js";
 import { goesWhere, shareSwitch, sharing } from "./share-tests.js";
@@ -189,7 +189,7 @@ export class RoomTiming implements Timekeeper {
       line("-when", () => (this.last ? this.head() : "")),
       ...Array.from({ length: LINES }, (_, i) => line("-line-" + i, () => this.last?.lines[i] ?? "")),
       line("-status", () => this.status(), () => none() || !this.status()),
-      { id: id + "-send", section, label: () => (this.result?.state === "off" ? "Send this one" : "Send again"), hidden: () => none() || !this.result || !canSend(this.result), act: () => void this.deliver() },
+      { id: id + "-send", section, label: () => (this.result && !wasTried(this.result) ? "Send this one" : "Send again"), hidden: () => none() || !this.result || !canSend(this.result), act: () => void this.deliver() },
     ];
   }
 }
