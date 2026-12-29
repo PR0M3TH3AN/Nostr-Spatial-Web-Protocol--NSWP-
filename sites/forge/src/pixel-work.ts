@@ -21,4 +21,8 @@ export const pixelWork = {
  */
 export const needs = 28;
 /** A Quest or a computer hands about thirty vectors from corners to pixels, some phones fifteen. Those with fewer read in every pixel, as before. */
-export function cornersCarry(vectors: number | undefined) { pixelWork.finishRows = pixelWork.lampRows = (vectors ?? 0) >= needs; }
+export function cornersCarry(vectors: number | undefined) { device = vectors; pixelWork.finishRows = pixelWork.lampRows = (vectors ?? 0) >= needs; }
+/** What the device said it hands on. */
+let device: number | undefined;
+/** Which of the two ways this device's walls go, for whoever measures it: nobody can see it in the picture. */
+export const wallsRead = () => ((device ?? 0) >= needs ? "Walls · quick reading" : `Walls · slow reading (${device === undefined ? "not known" : device + " of " + needs})`);
