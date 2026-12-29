@@ -342,6 +342,8 @@ export class Coop {
     return this.start(invitation);
   }
   private async start(invite?: Invitation) {
+    // Both begin with all there is, also what still waits near this person's feet.
+    if (this.f.holds && !await this.f.allIn()) return this.show("Somebody changed the ground where you stand. Step aside and try again.");
     const root = this.f.root;
     if (this.live || this.connecting || this.f.stream || !root || !this.f.ready || !this.f.view.active)
       return this.show("Enter Overview and finish your current edit.");

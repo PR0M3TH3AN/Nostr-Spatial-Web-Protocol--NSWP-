@@ -79,10 +79,13 @@ export function writeWorld({ lists: l }: World): { recipe: Recipe; names: Named 
   return { recipe, names };
 }
 
-/** The layout of `got`, where that is all that differs from what is shown. Nothing: other ground, another size, or nothing new. */
-export function landsAs(shown: Recipe, got: Recipe): Studio | undefined {
-  const rest = ({ studio: _, format: __, ...r }: Recipe) => text(r);
-  return got.studio && text(shown.studio) !== text(got.studio) && rest(shown) === rest(got) ? got.studio : undefined;
+/** Whether `got` can come into the open world as it stands: the same landscape and size, with other strokes, another layout or both. */
+export function landsOn(shown: Recipe, got: Recipe): boolean {
+  const side = ([x, , z, x2, , z2]: Recipe["boundsMm"]) => [x, z, x2, z2], rest = ({ studio: _, format: __, edits: ___, boundsMm, ...r }: Recipe) => text({ ...r, side: side(boundsMm) });
+  if (rest(shown) !== rest(got) || (!got.studio && !!shown.studio)) return false;
+  // The numbers of the strokes aren't the ground: they are given anew wherever one is missing between two others.
+  const drawn = (r: Recipe) => text(r.edits.map(({ id: _, ...s }) => s));
+  return text(shown.studio) !== text(got.studio) || drawn(shown) !== drawn(got);
 }
 
 /** A version with the edits after it. `without`: leave this author's out. */
@@ -93,6 +96,8 @@ export function withEdits(r: Recipe, made: Made, edits: readonly EditRecord[], s
   return { recipe, made: { v: 1, world: made.world, from: [stamp, ...made.from].slice(0, MOST_FROM), authors, runs: runsOf(names, authors) } };
 }
 
+/** What the person did themself, on another device of theirs. */
+export const ELSEWHERE = "Your other device";
 const BEFORE: Author = { name: "Here before", kind: "person" };
 /** The names of one open world, from its opening on. */
 export class Lasting {
@@ -144,7 +149,14 @@ export class Lasting {
     return all;
   }
   private state() { return readWorld(this.at, (p) => this.names.of(p)!); }
-  private follow(r: Recipe, by = this.tag) { if (r !== this.at) { this.names.followAll(this.at, r, by); this.at = r; } }
+  private follow(r: Recipe, by = this.tag) {
+    if (r === this.at) return;
+    // Its pieces have their names from `weave`. The strokes are told as always.
+    if (r.studio && this.woven.has(r.studio)) this.names.followStrokes(this.at, r, by);
+    else this.names.followAll(this.at, r, by);
+    this.at = r;
+  }
+  private woven = new WeakSet<Studio>();
   /** Edits that are in what is shown: whatever is done from now on comes after them. */
   heard(edits: readonly EditRecord[]) {
     for (const e of edits) {
@@ -177,12 +189,16 @@ export class Lasting {
     }
     return stepsBetween(was.lists, this.told.lists, touched);
   }
+  /** These strokes as they stand in the world now, by their names: another number, or gone. */
+  now(strokes: readonly Stroke[]): (Stroke | undefined)[] {
+    const all = new Map(this.at.edits.map((s) => [this.names.of(s), s]));
+    return strokes.map((s) => { const name = this.names.of(s); return name === undefined ? undefined : all.get(name); });
+  }
   /**
    * Layouts the person's own steps were made with before the world had names: their pieces get them now, each layout from the one
-   * after it, beginning with `from`, which has them. A piece that is in no later one is the person's own.
+   * after it, beginning with `from`, which has them since `take`. A piece that is in no later one is the person's own.
    */
   name(from: Recipe, layouts: readonly (Studio | undefined)[]) {
-    this.follow(from);
     for (const s of layouts) {
       const r = { ...from, studio: s ?? studio() }, pieces = allSorts.flatMap((sort) => listOf(r, sort).map((i) => i.piece)), had = pieces.map((p) => this.names.of(p));
       if (had.includes(undefined)) {
@@ -193,7 +209,7 @@ export class Lasting {
     }
   }
   /** A layout from before, as Undo keeps it, with these steps of others in it. Nothing: it can't be told whose pieces it has. */
-  carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined {
+  carry(s: Studio | undefined, steps: readonly RecordStep[], placed = false): Studio | undefined {
     const r = { ...this.at, studio: s ?? studio() }, names = {} as Named;
     for (const sort of allSorts) {
       const all = listOf(r, sort).map((i) => this.names.of(i.piece));
@@ -202,7 +218,57 @@ export class Lasting {
     }
     const lists = copied(readWorld(r, names).lists);
     for (const step of steps) put(lists, step);
-    try { return writeWorld({ lists, done: {} }).recipe.studio; } catch { return; }
+    if (placed) for (const sort of allSorts) if (sort !== "stroke") this.inPlace(lists[sort], new Set(names[sort]), sort);
+    try {
+      const { recipe, names: now } = writeWorld({ lists, done: {} });
+      for (const sort of allSorts) if (sort !== "stroke") this.names.put(recipe, sort, now[sort]);
+      return recipe.studio;
+    } catch { return; }
+  }
+  /**
+   * What isn't in the layout on screen goes where it stands in the world as it was told last: behind the same piece. At the end
+   * of the row it would have moved, and the person's next edit would write it down again as theirs, also where its maker takes it away.
+   */
+  private inPlace(all: Map<string, unknown>, shown: ReadonlySet<string>, sort: AnySort) {
+    if ([...all.keys()].every((n) => shown.has(n))) return;
+    const row = [...all.keys()].filter((n) => shown.has(n)), was = listOf(this.at, sort).map((i) => this.names.of(i.piece)!), here = new Set(row);
+    was.forEach((n, i) => {
+      if (here.has(n) || !all.has(n)) return;
+      let k = i - 1;
+      while (k >= 0 && !here.has(was[k]!)) k--;
+      row.splice(k < 0 ? 0 : row.indexOf(was[k]!) + 1, 0, n);
+      here.add(n);
+    });
+    const kept = [...new Set([...row, ...all.keys()])].map((n) => [n, all.get(n)] as const);
+    all.clear();
+    for (const [n, v] of kept) all.set(n, v);
+  }
+  again(from: Studio, to: Studio) {
+    for (const sort of allSorts) if (sort !== "stroke") {
+      const a = listOf({ ...this.at, studio: from }, sort), b = listOf({ ...this.at, studio: to }, sort);
+      if (a.length === b.length) b.forEach((i, n) => { const name = this.names.of(a[n].piece); if (name) this.names.call(i.piece, name); });
+    }
+  }
+  /** What the page asks once `take` said yes: `shown` is the world it was taken into. */
+  toPage(shown: Recipe, steps: RecordStep[]) {
+    return { steps, name: (all: readonly (Studio | undefined)[]) => this.name(shown, all), carry: (s: Studio | undefined, all: readonly RecordStep[]) => this.carry(s, all),
+      weave: (was: Recipe, r: Recipe, all: readonly RecordStep[]) => this.weave(was, r, all), again: (from: Studio, to: Studio) => this.again(from, to),
+      strokes: (list: readonly Stroke[]) => this.now(list), whose: (list: readonly Stroke[], built?: readonly RecordStep[]) => this.whose(list, built) };
+  }
+  /** Who made these strokes: an agent by its name, and a person by where they did. */
+  private whose(list: readonly Stroke[], steps: readonly RecordStep[] = []) {
+    const all = new Set([...list.map((s) => this.names.of(s)), ...steps.flatMap(([op, , name]) => (op === "add" ? [name] : []))].flatMap((n) => { const who = n && this.names.authors.get(numberOf(n).tag); return who ? [who.kind === "agent" ? who.name : ELSEWHERE] : []; }));
+    return all.size ? [...all].slice(0, 2).join(" and ") : ELSEWHERE;
+  }
+  /**
+   * The layout that counts while some of the others' steps aren't on screen: `r`'s with them in it. `was` is the one that was on
+   * screen before `r` and has its names. What is new in `r` is the person's own, and has the same name in both from now on.
+   */
+  weave(was: Recipe, r: Recipe, steps: readonly RecordStep[]): Studio | undefined {
+    if (was !== r) this.names.followAll(was, { ...r, edits: was.edits }, this.tag);
+    const s = this.carry(r.studio, steps, true);
+    if (s) this.woven.add(s);
+    return s;
   }
   /** This version was kept under this stamp: the next one comes from it, and the next edits are made on it. */
   saved(on: string, r: Recipe, made: Made) {
