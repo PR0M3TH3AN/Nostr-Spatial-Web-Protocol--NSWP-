@@ -56,9 +56,9 @@ function watch({ limits, refuse }) {
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 const seen = [];
 let failed = 0;
-async function context() {
+async function context(worn = headset) {
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: "block" });
-  if (headset) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
+  if (worn) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
   await ctx.addInitScript(watch, { limits: LIMITS, refuse: !!process.env.REFUSE });
   await ctx.route("**/*", route => {
     const url = new URL(route.request().url());
@@ -86,12 +86,17 @@ async function settled(page) {
   for (let same = 0, last = -1, t = 0; same < 5 && t < 45; t++) { await page.waitForTimeout(1000); const n = await page.evaluate(() => window.__limits().length); same = n === last ? same + 1 : 0; last = n; }
 }
 async function open(place) {
-  const ctx = await context();
+  // The empty room is a page of its own, without the kit, and draws nothing until a headset is on.
+  const plain = place === EMPTY, ctx = await context(headset || plain);
   try {
     const page = await ctx.newPage(), name = place.replace(/\W+/g, "-") || "front";
     await page.goto(origin + "/" + place, { waitUntil: "load" });
-    // The empty room is a page of its own, without the kit. Its shaders are few and the same in a headset.
-    const plain = place === EMPTY;
+    if (plain) {
+      await page.getByRole("button", { name: "Enter VR" }).click();
+      await page.waitForFunction(() => window.__room?.now.phase === "over", undefined, { timeout: 60000 });
+      // The layers its test lays over each other, too.
+      await page.evaluate(() => window.__room.layersOn(4));
+    }
     await page.waitForFunction(plain => plain ? window.__limits().length > 0 : window.__nswpTest?.state["forge-ready"], plain, { timeout: 90000 });
     // A stop this build doesn't have leaves the empty Forge standing, and that fits any headset.
     const asked = plain ? null : new URLSearchParams(place.split("?")[1] ?? "").get("tour"), said = await page.evaluate(() => ({ stop: window.__nswpTest?.state["forge-tour"], error: window.__nswpTest?.state["forge-error"] }));
