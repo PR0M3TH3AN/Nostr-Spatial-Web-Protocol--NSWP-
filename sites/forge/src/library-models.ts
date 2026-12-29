@@ -2,6 +2,7 @@ import { counter, hearth, table } from "./agent-tavern.js";
 import { seat, stone } from "./agent-camp.js";
 import { assetId } from "./studio-assets.js";
 import { lantern, type Model } from "./studio-model.js";
+import { nameOf } from "./studio-names.js";
 import { onShelf } from "./studio-limits.js";
 
 /** Ready pieces for the Library, all in the page itself. `scale` in percent: as large as the real thing. */
@@ -35,6 +36,9 @@ const shelved = (): Piece[] => onShelf.map(({ id, hash, title, tags }) => ({
 
 // With the real furniture there, the plain table, seat, fireplace, counter and lantern would be second-best twins.
 export const pieces = (): Piece[] => onShelf.length ? [...shelved(), ...small.filter((p) => p.id === "rock" || p.id === "hearth")] : small;
+
+/** What a placed model is called: the name it got in the Studio, or the one it has in the Library. */
+export const titleOf = (model: Model) => nameOf(model) || small.find((p) => assetId(p.load() as Model) === assetId(model))?.title || "Model";
 
 /** Why a level can't take one more of this, or nothing. */
 export function noRoom(models: readonly { hash: string; poses: readonly unknown[] }[] | undefined, model: Model): string | undefined {

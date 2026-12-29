@@ -1,3 +1,5 @@
+import type { PlacedModels } from "./studio-instances.js";
+import { canonical } from "./voxel/canonical.js";
 import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
@@ -1046,6 +1048,28 @@ export class Blockout {
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
   hover: typeof this.pick = null;
+  /** The placed models, for a press with Select. */
+  models?: Pick<PlacedModels, "pick" | "frame">;
+  private hoverCopy?: { hash: string; copy: number };
+  /** The placed model that is chosen: its version and which copy of it. */
+  copy?: { hash: string; copy: number };
+  /** Whether a press here would choose a placed model. */
+  get overModel() { return !!this.hoverCopy; }
+  /** The pose of the chosen model, while Select is in hand. */
+  get selectedCopy() {
+    const c = this.tool === "select" ? this.copy : undefined;
+    return c && this.state.models?.find((a) => a.hash === c.hash)?.poses[c.copy];
+  }
+  /** After an edit the same copy stays chosen, though another one went out of the list or came back into it. */
+  private keepCopy(before: Studio, now: Studio) {
+    const c = this.copy;
+    if (!c) return;
+    const was = before.models?.find((a) => a.hash === c.hash)?.poses ?? [], poses = now.models?.find((a) => a.hash === c.hash)?.poses ?? [];
+    if (was === poses) return;
+    const same = canonical(was[c.copy] ?? null), alike = (p?: object) => canonical(p ?? null) === same;
+    const at = alike(poses[c.copy]) ? c.copy : poses.findIndex(alike);
+    this.copy = at >= 0 ? { ...c, copy: at } : poses.length === was.length ? { ...c } : undefined;
+  }
   private lastScale = 0;
   constructor(
     private scene: THREE.Scene,
@@ -1195,6 +1219,7 @@ export class Blockout {
     if(slice)this.showLevel();
     this.near.restore();
     this.detailSample.invalidate();
+    this.keepCopy(this.state, s);
     this.state = s;
     this.flights=[];
     for(const b of s.blocks)for(const dir of ["above","below"] as const)
@@ -1329,6 +1354,7 @@ export class Blockout {
   }
   viewer(eye:THREE.Vector3, overview = false, editor = overview,dt=1/60) {
     this.settle();
+    this.frameCopy();
     if(this.slice&&(!overview||this.pick?.index!==this.slice.index||this.pick.light))this.showLevel();
     if(this.doors.length&&!overview)this.slideDoors(eye,dt);
     this.lightGuides.group.visible=editor;
@@ -1895,6 +1921,7 @@ export class Blockout {
     this.aimDir.copy(d);
     this.faceNormal.set(0,1,0);
     this.hover = null;
+    this.hoverCopy = undefined;
     this.shapeHit=undefined;
     if(!landing && this.penFace.editing){
       const hit=this.penFace.project(this.ray,this.at);
@@ -1965,6 +1992,14 @@ export class Blockout {
           }
         }
       }
+      const model = this.penFace.mode || this.fitOpening ? undefined : this.models?.pick(this.ray, Math.sqrt(best));
+      if (model) {
+        best = o.distanceToSquared(model.at);
+        this.hoverCopy = { hash: model.hash, copy: model.copy };
+        this.hover = null;
+        this.shapeHit = undefined;
+        hit = this.at.copy(model.at);
+      }
       // The editor icons have a fixed screen size even at tabletop scale.
       const radius=Math.max(hit ? .115 : .3,Math.min(4,.012/this.model.scale.x));
       for (let i = 0; i < this.state.lights.length; i++) {
@@ -1974,6 +2009,7 @@ export class Blockout {
         if (dist < best && this.ray.distanceSqToPoint(p) < radius*radius) {
           best = dist;
           this.hover = { index: i, light: true };
+          this.hoverCopy = undefined;
           hit = this.at.copy(p);
         }
       }
@@ -2047,6 +2083,7 @@ export class Blockout {
     }
     if (this.tool === "select") {
       if(this.shapeHit&&!this.hover?.light){
+        this.copy=undefined;
         const {room,index}=this.shapeHit;
         this.pick={index:room,light:false};
         this.wallTarget=this.contactFace=undefined;
@@ -2078,6 +2115,7 @@ export class Blockout {
         this.pending = this.selectedBlock;
         return true;
       }
+      this.copy = this.hoverCopy;
       const again = !!this.hover && !this.hover.light && !this.pick?.light && this.pick?.index === this.hover.index;
       this.pick = this.hover;
       // Pointed at, the whole piece is chosen. A room that is chosen already gives the wall one points at, and that wall gives the room again.
@@ -2546,6 +2584,20 @@ export class Blockout {
       this.orientOutline(b);
       this.outline.scale.set(Math.max(0.02, b.w * 0.001), b.h * 0.001, Math.max(0.02, b.d * 0.001));
     }
+    this.outline.visible = true;
+  }
+  private framed = false;
+  /** The frame round the chosen model, where it is now. */
+  private frameCopy() {
+    const c = this.selectedCopy && this.copy, box = c && this.models?.frame(c.hash, c.copy);
+    if (!box) {
+      if (this.framed) { this.framed = false; this.highlight(); }
+      return;
+    }
+    this.framed = true;
+    this.outline.position.copy(box.center);
+    this.outline.rotation.y = box.yaw;
+    this.outline.scale.copy(box.size).clampScalar(0.02, Infinity);
     this.outline.visible = true;
   }
   private orientOutline(b: Block) {

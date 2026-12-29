@@ -53,19 +53,22 @@ export function removeFixture(list: Site[], index: number) {
   list.splice(0, list.length, ...keep);
 }
 
-// Studio only appends or removes the last copy of a version. Copies of
-// other versions can move in the list, but their hash and slot stay put.
-export function removeLastCopy(world: Studio, asset: Asset) {
+// Copies of other versions can move in the list, but their hash and slot stay put.
+export const removeLastCopy = (world: Studio, asset: Asset) => removeCopy(world, asset.hash, asset.poses.length - 1);
+/** Takes one copy out, with the paint and the physics on it. The later copies move up one place, and so does what is on them. */
+export function removeCopy(world: Studio, hash: string, copy: number) {
   const next = { ...world };
   next.models = world.models!
-    .map(v => v.hash === asset.hash ? { ...v, poses: v.poses.slice(0,-1) } : v)
+    .map(v => v.hash === hash ? { ...v, poses: v.poses.filter((_, i) => i !== copy) } : v)
     .filter(v => v.poses.length);
   if (!next.models.length) delete next.models;
   if (world.effects) {
     const effects = structuredClone(world.effects);
     for (let i = effects.length - 1; i >= 0; i--) {
       const ref = effects[i].studioFace ?? effects[i].studioBody;
-      if (ref?.hash === asset.hash && ref.copy === asset.poses.length - 1) removeFixture(effects, i);
+      if (ref?.hash !== hash) continue;
+      if (ref.copy === copy) removeFixture(effects, i);
+      else if (ref.copy > copy) ref.copy--;
     }
     if (effects.length) next.effects = effects;
     else delete next.effects;

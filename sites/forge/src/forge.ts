@@ -120,6 +120,7 @@ import { stalePages, volumePages } from "./bake-plan.js";
 import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
+import { titleOf } from "./library-models.js";
 import { looseProp } from "./fx-data.js";
 import { resizedMap, type MapSide } from "./map-size.js";
 import { putModel, assetId, studioStamps } from "./studio-assets.js";
@@ -304,7 +305,7 @@ export class Forge {
   }
   team?: Coop;
   readonly group = new THREE.Group();
-  private readonly objects=new PlacedModels(this.group);
+  readonly objects=new PlacedModels(this.group);
   readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
   readonly roomView = new RoomView();
@@ -1704,6 +1705,7 @@ export class Forge {
     this.requested = recipe.edits.length;
     cornersCarry(kit.drawnWith?.renderer.capabilities.maxVaryings);
     this.blockout = new Blockout(kit.scene, this.group, this.material);
+    this.blockout.models=this.objects;
     const {shade,fine}=this.blockout.coatings;
     if(fine){openThings(fine);shade.things=()=>fine.thingsAsked;}
     this.objects.receive=material=>{
@@ -2078,7 +2080,8 @@ export class Forge {
     if (!fx.choose || !this.ready || this.stream || this.team?.blocked || this.placing || this.pen.enabled || this.elevation.open || this.view.landing || this.treePen?.enabled()) return false;
     const o = this.group.worldToLocal(this.pointed.origin.clone()), d = this.pointed.direction.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
     const found = fx.pick(new THREE.Ray(o, d), at);
-    if (found < 0) return false;
+    // A picture on a model is part of it: a press there takes the model.
+    if (found < 0 || (b.tool === "select" && b.overModel && fx.list[found]?.studioFace)) return false;
     fx.choose(found);
     if (!this.inXR && matchMedia(desktop).matches) this.openInspector?.(undefined, true);
     return true;
@@ -2161,9 +2164,10 @@ export class Forge {
         this.building = hand;
       }
       else {
+        if (this.blockout.selectedCopy) this.panel = "build";
         if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
         if(this.blockout.selectedBlock?.type==="room")void this.library?.applyToRoom();
-        else this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
+        else this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : (this.blockout.copy && titleOf(this.blockout.state.models!.find(a=>a.hash===this.blockout.copy!.hash)!.model)) ?? "Selection cleared"));
         this.kit.controls.add();
       }
       this.note();
@@ -3028,10 +3032,17 @@ export class Forge {
     if(this.view.active||!h)return;
     return Object.assign(this.here,{x:h.x,y:this.feet,z:h.z,head:h.y+this.groundOffset-this.feet});
   }
+  /** The height in meters something stands at that is moved here from the height `from`: on a step of up to 60 cm, else on the ground, else below. */
+  restsAt(x: number, z: number, from: number): number | undefined {
+    const r = this.recipe(), soil = r.studio?.motion?.ground === false ? undefined : this.blockout.soil?.(Math.round(x * 1000), Math.round(z * 1000));
+    const near = this.groundBelow(r, x, z, from + .6);
+    if (near !== null) return near;
+    return soil !== undefined && Number.isFinite(soil) ? soil / 1000 : undefined;
+  }
   /** The pieces they have in hand or selected. */
   held(): object[] {
     const b=this.blockout,pose=this.fx.poseIndex<0?undefined:this.fx.pose;
-    return [b.selectedBlock,b.pick?.light?b.state.lights[b.pick.index]:undefined,b.selectedPlant,b.state.signs?.find(s=>s.id===this.displays.selected),pose].filter(o=>!!o) as object[];
+    return [b.selectedBlock,b.pick?.light?b.state.lights[b.pick.index]:undefined,b.selectedPlant,b.selectedCopy,b.state.signs?.find(s=>s.id===this.displays.selected),pose].filter(o=>!!o) as object[];
   }
   /** The landing's way into this page. Made when a builder comes. */
   landingSite(): Site<Prepared> {
@@ -5094,6 +5105,7 @@ export class Forge {
     this.lastCoating=this.captureCoating();
     if(tool!=="plant"){this.blockout.pickPlant=false;this.blockout.specimen=undefined;}
     if(tool!=="land" || this.blockout.layer!=="river")this.blockout.pickedRock=undefined;
+    if(tool!=="select")this.blockout.copy=undefined;
     this.blockout.tool = tool;
     this.volumes.showSounds(tool==="zone");
     this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
