@@ -156,11 +156,11 @@ const roll = () => { dice = (Math.imul(dice, 1664525) + 1013904223) >>> 0; retur
 const srgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 /**
  * What lies under each finish, as it is on a screen: the bare stuff, how it shines (rough, metal), the light rim its paint has where it is
- * broken, how easily it goes, and how it was itself. Rubber and plastic have no metal under them: they are scuffed pale and dull.
+ * broken, how easily it goes, and how it was itself. Bare metal is said less metal than it is: a room without a sky to mirror would show it black. Rubber and plastic have no metal under them: they are scuffed pale and dull.
  */
 const UNDER = {
-  paint: { bare: "#8b8e92", rough: 0.4, metal: 0.75, rim: "#7f8068", eager: 1, own: [0.62, 0] },
-  iron: { bare: "#85888e", rough: 0.32, metal: 0.8, rim: "#55575e", eager: 0.95, own: [0.46, 0.7] },
+  paint: { bare: "#a9acae", rough: 0.42, metal: 0.45, rim: "#8a8b72", eager: 1, own: [0.62, 0] },
+  iron: { bare: "#9c9fa5", rough: 0.36, metal: 0.5, rim: "#5c5e65", eager: 0.95, own: [0.46, 0.7] },
   steel: { bare: "#b4b7bc", rough: 0.28, metal: 0.85, rim: "#a0a3a8", eager: 0.6, own: [0.4, 0.75] },
   plastic: { bare: "#48494d", rough: 0.88, metal: 0, rim: "#3a3b3f", eager: 0.6, own: [0.6, 0] },
   wood: { bare: "#b98a5e", rough: 0.82, metal: 0, rim: "#94623c", eager: 0.8, own: [0.55, 0] },
@@ -270,7 +270,7 @@ export function wear(parts, laid, light) {
         const by = edge(p);
         // An edge goes first, in stretches; a flat only where something caught it.
         const stretch = cloud(p, 24, 8, 3);
-        const gone = by * (0.47 + 0.55 * handled + 1.25 * (stretch - 0.5)) + (ragged - 0.5) * 0.62 * (0.15 + by) + (fine - 0.5) * 0.14 * (0.2 + by);
+        const gone = by * (0.52 + 0.6 * handled + 1.25 * (stretch - 0.5)) + (ragged - 0.5) * 0.62 * (0.15 + by) + (fine - 0.5) * 0.14 * (0.2 + by);
         const flat = smooth(cloud([p[0] * 0.55, p[1], p[2]], 13, 4, 4) + 0.12 * handled, 0.9, 0.96) * smooth(fine + ragged, 0.7, 1.1);
         let chip = Math.max(smooth(gone, 0.47, 0.55), flat * 0.9) * smooth(what.eager, 0, 0.4);
         const broken = Math.max(smooth(gone, 0.36, 0.46), flat) * smooth(what.eager, 0, 0.4);
