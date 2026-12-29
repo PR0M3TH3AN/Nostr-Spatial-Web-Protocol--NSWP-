@@ -2,7 +2,7 @@
 // The buttons may cover nothing and be covered by nothing, a held one follows the pointer off the button, and a wheel zooms as ever.
 // node --import tsx trials/forge-touchpad.mjs [small] [large]     (after building Forge; without a word both sizes)
 // DIST=<folder> another build, SHOTS=<folder> pictures. About a minute and a half. Sealed.
-import { goTo, pressTool } from "./forge-tools.mjs";
+import { goTo, pressTool, reveal } from "./forge-tools.mjs";
 import { bad, browser, check, errors, open, pose, shaders, turned, off, until } from "./forge-touchpad-page.mjs";
 
 const parts = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -62,11 +62,12 @@ try {
     await free("Raise in hand"); await d.pic(size + "-raise");
     // Every tool of the menu, each with its panel.
     for (const name of ["Room", "Floor", "Path", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap", "Surfaces", "Materials", "Sky", "Settings"]) {
-      const at = page.locator(`[data-tool="${name}"]`).first();
+      const inHand = await reveal(dock, name), at = page.locator(`[data-tool="${name}"]:visible, .bm.rack [data-build="${name}"]:visible`).first();
       // Finish and Scene are folded shut on a low screen.
       if (!await at.isVisible()) for (const head of ["Finish", "Scene"]) { const h = page.getByRole("button", { name: new RegExp("^" + head) }).first(); if (!await at.isVisible() && await h.isVisible()) { await h.click(); await page.waitForTimeout(200); } }
       if (!await at.isVisible()) { console.log("     not in the menu at this size: " + name); continue; }
-      await at.click(); await d.settled();
+      if (!inHand) await at.click();
+      await d.settled();
       // The library and the material editor cover the whole view: then there is nothing to move, and no buttons either.
       if (await d.ev(() => document.elementFromPoint(innerWidth * .6, innerHeight * .5)?.tagName !== "CANVAS")) check(size + ", " + name + " covers the view: no buttons", !await b("turn").isVisible()); else await free(name);
       if (["Water", "Nature", "Heightmap", "Plant", "Materials", "Sky", "Settings"].includes(name)) await d.pic(size + "-" + name.toLowerCase());

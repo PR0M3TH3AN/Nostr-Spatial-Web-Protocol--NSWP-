@@ -2,7 +2,7 @@
 // Nothing may be drawn, placed or moved on the way, whatever tool is in hand, and a mouse has to do exactly what it did in an older Forge.
 // node --import tsx trials/forge-touchpad-long.mjs [reach] [tools] [edges] [mouse]     (after building Forge; mouse wants OLDER=<folder of an older build>)
 // DIST=<folder> another build, SHOTS=<folder> pictures. Each part takes about a minute. Sealed.
-import { goTo } from "./forge-tools.mjs";
+import { goTo, reveal } from "./forge-tools.mjs";
 import { browser, check, errors, open, pose, shaders, turned, off, until, bad } from "./forge-touchpad-page.mjs";
 
 const parts = process.argv.slice(2), wanted = (p) => !parts.length || parts.includes(p), OLDER = process.env.OLDER;
@@ -111,8 +111,9 @@ try {
     const d = await open("/near.json", { size }), { page } = d, b = (k) => page.locator(`[data-steer=${k}]`);
     for (const tool of ["Raise", "Dig", "Smooth", "Erode", "Paint", "Wall", "Room", "Floor", "Path", "Water", "Nature", "Select"]) {
       await d.from([-5, 4.04, 7], .4, .9, 30);
-      const at = page.locator(`[data-tool="${tool}"]`).first(); if (!await at.isVisible()) { console.log("     not in the menu: " + tool); continue; }
-      await at.click(); await d.settled();
+      const inHand = await reveal(page.getByLabel("Forge workspace", { exact: true }), tool), at = page.locator(`[data-tool="${tool}"]:visible, .bm.rack [data-build="${tool}"]:visible`).first(); if (!inHand && !await at.isVisible()) { console.log("     not in the menu: " + tool); continue; }
+      if (!inHand) await at.click();
+      await d.settled();
       if (tool === "Select") { await d.ev(() => { const f = window.__forge.it(); f.blockout.tool = "select"; f.blockout.pick = { light: false, index: 3 }; f.blockout.highlight(); f.kit.controls.add(); }); await d.settled(); }
       const before = await kept(d), start = await pose(d); await page.mouse.move(X, Y);
       await slide(d, 60, 30); await slide(d, 0, -20, { ctrl: true });
