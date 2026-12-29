@@ -234,11 +234,11 @@ export class Lasting {
   toPage(shown: Recipe, steps: RecordStep[]) {
     return { steps, name: (all: readonly (Studio | undefined)[]) => this.name(shown, all), carry: (s: Studio | undefined, all: readonly RecordStep[]) => this.carry(s, all),
       weave: (was: Recipe, r: Recipe, all: readonly RecordStep[]) => this.weave(was, r, all), again: (from: Studio, to: Studio) => this.again(from, to),
-      strokes: (list: readonly Stroke[]) => this.now(list), whose: (list: readonly Stroke[]) => this.whose(list) };
+      strokes: (list: readonly Stroke[]) => this.now(list), whose: (list: readonly Stroke[], built?: readonly RecordStep[]) => this.whose(list, built) };
   }
   /** Who made these strokes: an agent by its name, and a person by where they did. */
-  private whose(list: readonly Stroke[]) {
-    const all = new Set(list.map((s) => this.names.of(s)).flatMap((n) => { const who = n && this.names.authors.get(numberOf(n).tag); return who ? [who.kind === "agent" ? who.name : ELSEWHERE] : []; }));
+  private whose(list: readonly Stroke[], steps: readonly RecordStep[] = []) {
+    const all = new Set([...list.map((s) => this.names.of(s)), ...steps.flatMap(([op, , name]) => (op === "add" ? [name] : []))].flatMap((n) => { const who = n && this.names.authors.get(numberOf(n).tag); return who ? [who.kind === "agent" ? who.name : ELSEWHERE] : []; }));
     return all.size ? [...all].slice(0, 2).join(" and ") : ELSEWHERE;
   }
   /**

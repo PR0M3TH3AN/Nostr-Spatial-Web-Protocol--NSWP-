@@ -150,6 +150,9 @@ test("another device's strokes: they wait for a press in a headset, and putting 
   // Once pressed it isn't offered again.
   expect(say({ saved: part, arrived: "opens", inXR: true })).toMatchObject({ line: "Opening the newer strokes", presses: [], where: "look" });
   expect(say({ saved: part, arrived: "walking", inXR: true })).toMatchObject({ more: "They open when you are back in the editor.", presses: [], where: "look" });
+  // Ground at their feet: one line, one press, and it goes before the rest that only came from elsewhere.
+  expect(say({ saved: part, arrived: "waits", ground: "Claude changed the ground here", inXR: true })).toMatchObject({ line: "Claude changed the ground here", presses: ["show-ground"], where: "look" });
+  expect(PRESSES["show-ground"]).toBe("Show it");
   expect(say({ saved: part, joined: true })).toMatchObject({ line: "Put together from both devices", presses: ["undo-joined"], where: "look" });
 });
 test("saving by itself hides nothing that somebody has to know or choose", () => {

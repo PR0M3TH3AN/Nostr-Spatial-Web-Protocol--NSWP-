@@ -23,6 +23,7 @@ export const CHANGED = "The world changed meanwhile.";
 /** The person pressed Stop before it stood. */
 export const STOPPED = "The person pressed Stop. Nothing of this was changed. Send it again once it goes on.";
 export const STEP_BACK = "Step back a little, please.";
+export const TOO_NEAR = "The person stands too near, and didn't step back. Nothing was changed. Send it again later, or build somewhere else.", CLOSED_IN = "That would close the person in. Leave them a way out: a door or a passage.";
 /** The lists a builder's commands change. Another change goes the usual way, at once. */
 const lists = new Set(["blocks", "joints", "lights", "plants", "signs", "models", "decals"]);
 
@@ -185,7 +186,7 @@ export class Landing<M = unknown> {
         if (a.why) return a.why;
         this.rows = a.rows;
         if (!valid()) { if (this.ended || stage.idle >= AWAY_MS) break; continue; }
-        if (a.closed && !firm) return "That would close the person in. Leave them a way out: a door or a passage.";
+        if (a.closed && !firm) return CLOSED_IN;
         let no = firm ? undefined : await this.near(a.rows, stage, valid);
         if (no) return no;
         if (!valid()) { if (this.ended || stage.idle >= AWAY_MS) break; continue; }
@@ -210,7 +211,7 @@ export class Landing<M = unknown> {
         // They may have moved since: looked at once more, right before it stands.
         if (!firm && made && valid() && (no = await this.near(a.rows, stage, valid))) return no;
         const body = site.body();
-        if (!firm && made && valid() && body && a.built && !(await this.post<boolean>({ way: { x: body.x, y: body.y, z: body.z } }))) return "That would close the person in. Leave them a way out: a door or a passage.";
+        if (!firm && made && valid() && body && a.built && !(await this.post<boolean>({ way: { x: body.x, y: body.y, z: body.z } }))) return CLOSED_IN;
         await stage.flush();
         if (made && valid() && site.ready()) {
           if (a.scene && (this.keeps || !this.rehearsal)) return STOPPED;
@@ -257,7 +258,7 @@ export class Landing<M = unknown> {
         if (!body || !tooNear(rows, body, this.site.room)) { if (asked) this.show?.say(""); return; }
         if (!asked) { asked = true; this.show?.say(STEP_BACK); }
       }
-      if (waited > NEAR_WAIT_MS) { this.show?.say(""); return "The person stands too near, and didn't step back. Nothing was changed. Send it again later, or build somewhere else."; }
+      if (waited > NEAR_WAIT_MS) { this.show?.say(""); return TOO_NEAR; }
       const s = performance.now();
       await stage.flush();
       waited += Math.min(1000, performance.now() - s);

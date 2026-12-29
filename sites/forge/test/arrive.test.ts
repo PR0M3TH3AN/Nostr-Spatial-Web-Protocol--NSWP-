@@ -212,14 +212,16 @@ it.each([["walking", false], ["trying the world", true]])("a step that comes und
   await f.change({ ...f.blockout.state, blocks: [floor(y + 1800)] });
   f.exploring = plays;
   elsewhere((s) => ({ ...s, blocks: [floor(y + 100)] }));
-  expect(await takes()).toMatch(/stands too near/);
-  expect([f.groundOffset, f.recipe().studio!.blocks.length]).toEqual([stood, 1]);
+  // It is part of the world, and waits for them alone.
+  expect(await takes()).toBeUndefined();
+  expect([f.groundOffset, f.recipe().studio!.blocks.length, f.world().studio!.blocks.length]).toEqual([stood, 1, 2]);
+  await same();
   const aside = new THREE.Vector3(-20, 1.6, -20);
   f.follow(aside, 0.02);
-  expect(await takes()).toBeUndefined();
+  await f.bring();
   expect(f.recipe().studio!.blocks).toHaveLength(2);
   await same();
-}, 20_000);
+}, 40_000);
 it("the same step under a bridge that leaves them room lands, and they stand on it", async () => {
   const { f, elsewhere, takes } = await pair(), y = Math.round(f.standing!.y * 1000);
   await f.change({ ...f.blockout.state, blocks: [floor(y + 2600)] });

@@ -374,3 +374,34 @@ it("more comes while a river waits at their feet, also a change of that river: a
   expect(f.groundOffset).toBeCloseTo(shown(FEET), 2);
   await same(); all();
 }, 30_000);
+
+it("nothing is said of ground that is held for a second; after that one line with a name, once, until it is there", async () => {
+  const { f, said, draws, takes, walk, shown } = await pair({ headset: true });
+  const flat = shown(FEET);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect([f.groundWaits, said]).toEqual([undefined, []]);
+  await soon(() => !!f.groundWaits);
+  expect(f.groundWaits).toBe("Your other device changed the ground here");
+  await soon(() => said.length > 0);
+  await new Promise((go) => setTimeout(go, 600));
+  expect(said).toEqual(["Your other device changed the ground here. It shows once you stand somewhere else, or when you press Show it."]);
+  walk(AWAY);
+  await soon(() => shown(FEET) > flat + 1);
+  expect([f.groundWaits, said.length]).toEqual([undefined, 1]);
+}, 30_000);
+
+it("standing still with a menu open, it comes while the picture is dark", async () => {
+  const { f, kit, draws, takes, shown, same, all } = await pair({ headset: true });
+  const flat = shown(FEET);
+  let open = false, dark = 0;
+  Object.assign(kit, { editingBlocked: () => open, comfort: { fade: true }, editView: (go: () => void) => { dark++; go(); } });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  await new Promise((go) => setTimeout(go, 2600));
+  expect([shown(FEET), dark]).toEqual([flat, 0]);
+  open = true;
+  await soon(() => shown(FEET) > flat + 1);
+  expect(dark).toBe(1);
+  await same(); all();
+}, 30_000);
