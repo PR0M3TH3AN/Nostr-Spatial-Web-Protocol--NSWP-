@@ -1,3 +1,4 @@
+import { grip } from "./story-grip.js";
 import { buildEnabled, drawsPieces } from "./build-mode.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import { panelLayout } from "./panel-layout.js";
@@ -257,7 +258,10 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     (f.panel==="studio" && f.bench?.importedHistory ? ":import" : "")+
     (f.blockout.tool==="land"&&f.blockout.layer==="river"?":"+f.blockout.riverMode:"")+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id+(f.pen.choosing?":who":""):"");
   const build = buildPanel(f, host, main, heading, render, () => wide.matches), piece = piecePanel(kit, f, host);
+  let dragging = false;
   function render() {
+    // A row in somebody's hand stays there.
+    if (dragging) return;
     fields.stop();
     restoreSky();
     const section = c.view().sections.find((s) => s.id === (focus==="Settings"?"world-settings":"forge"));
@@ -282,6 +286,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     previous = panel;
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
+    const saying = new Map([...main.querySelectorAll<HTMLInputElement>("input[data-about]")].map((i) => [i.dataset.about! + i.defaultValue, i.value]));
     const field = nameField(), typed = field && field.value !== field.defaultValue ? field.value : undefined;
     host.toggleAttribute("data-layout", !composing && f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
     kitColours(host, f.panel === "comments", c.theme);
@@ -479,6 +484,29 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             input.placeholder = "e.g. Reading lamp";
             input.maxLength = 60;
           }
+          let count: HTMLElement | undefined;
+          // What a character says, and its name: they stand in their fields, and half-typed words stay there for the same line.
+          if (row.id.startsWith("fg-cast-say-")) {
+            input.defaultValue = row.holds ?? "";
+            input.dataset.about = row.about ?? row.id;
+            input.value = (samePanel ? saying.get(input.dataset.about + input.defaultValue) : undefined) ?? input.defaultValue;
+            if (row.id === "fg-cast-say-name") input.maxLength = 24;
+            else {
+              count = document.createElement("p");
+              count.setAttribute("role", "status");
+              count.style.cssText = "margin:4px 2px 8px;font-size:12px;opacity:.85";
+              const tell = () => {
+                const t = f.cast?.says?.typing(input.value);
+                if (!t) return;
+                input.maxLength = t.most;
+                count!.textContent = t.note;
+                count!.toggleAttribute("data-full", t.full);
+              };
+              input.addEventListener("input", tell);
+              tell();
+              if (!samePanel || key !== row.id) queueMicrotask(() => input.focus({ preventScroll: true }));
+            }
+          }
           if (row.id === "fg-comment-save") {
             input.placeholder = "What should change here?";
             input.maxLength = 500;
@@ -493,13 +521,14 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
               stopVoice();
               input.blur();
               c.run(row.id,input.value);
-            }else if(plants){input.blur();c.run(row.id,input.value);}
+            }else if(plants||row.id.startsWith("fg-cast-say-")){input.blur();c.run(row.id,input.value);}
             else if (naming) {
               if (input.value === input.defaultValue || c.run(row.id, input.value)) input.blur();
             }else if (c.run(row.id, input.value)) input.value = "";
           };
           form.append(label, input, apply);
           main.append(form);
+          if (count) main.append(count);
           if(row.id==="fg-comment-save"){
             if(!voice){
               voice=commentVoice();
@@ -529,6 +558,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         if (riverChoice(row.id)) b.style.cssText="display:inline-block;width:31%;padding:5px 1px;text-align:center;margin:2px 1%;font-size:12px";
         if(row.id.startsWith("fg-day-preset-"))b.style.cssText="display:inline-block;width:24%;margin:2px .5%;padding:5px 1px;text-align:center;font-size:12px";
         if(/^fg-day-(weather|orbit-body)-/.test(row.id))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%";
+        if(/^fg-cast-say-(voice|by|to)-/.test(row.id))b.style.cssText="display:inline-flex;justify-content:center;width:48%;padding-inline:4px;margin:2px 1%;font-size:12px";
         if(row.id.startsWith("fg-cast-mode-"))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%;font-size:12px";
         if(row.id.startsWith("fg-cast-character-"))b.style.cssText="display:inline-flex;vertical-align:top;align-items:center;justify-content:center;flex-direction:column;width:31%;margin:3px 1%;min-height:104px;padding:4px;gap:4px;font-size:12px;white-space:normal";
         if(row.id.startsWith("fg-mat-type-"))b.style.cssText="display:inline-flex;align-items:center;flex-direction:column;width:48%;margin:2px 1%;padding:4px;gap:2px;";
@@ -632,6 +662,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           b.textContent=row.id.endsWith("apply")?"Apply":"Discard";
           footer.prepend(b);
         }else (row.id.startsWith("fg-tab-") ? tabs : main).append(b);
+        if (row.id.startsWith("fg-cast-say-row-") && items.filter((v) => v.id.startsWith("fg-cast-say-row-")).length > 1) {
+          b.style.cssText = "display:flex;align-items:center;text-align:left";
+          grip(b, () => [...main.querySelectorAll<HTMLElement>("[data-id^=fg-cast-say-row-]")], main,
+            (from, after) => { void f.cast?.says?.drop(from, after); }, (on) => { dragging = on; if (!on) render(); });
+        }
         if (compact && row.id === "fg-sculpt-curve" && !f.spherical) profileEditor();
       }
     }
