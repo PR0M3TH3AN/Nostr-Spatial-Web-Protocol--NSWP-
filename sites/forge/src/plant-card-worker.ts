@@ -23,7 +23,7 @@ const broad: Shade = { under: 0.35, fall: 1.2 }, needled: Shade = { under: 0.42,
 /** Grows the near plant and takes its pictures. */
 export function pictures({ kind, form }: Omit<CardAsk, "key" | "tile">, tile?: number, above?: number) {
   const g = template(kind, form, 2);
-  return takePictures({ position: g.getAttribute("position").array, color: g.getAttribute("color").array, uv: g.getAttribute("uv")?.array, index: g.index!.array }, leaf(kind, form), tile, isGrown(kind) ? { ...frond, light: ({ ...recipes, ...clumps } as Record<string, { far: number }>)[kind].far } : kind === "pine" ? needled : form?.style === 3 ? broad : undefined, above, kind === "oak" ? oakNear : undefined, !isLow(kind));
+  return takePictures({ position: g.getAttribute("position").array, color: g.getAttribute("color").array, uv: g.getAttribute("uv")?.array, index: g.index!.array }, leaf(kind, form), tile, isGrown(kind) ? { ...frond, light: ({ ...recipes, ...clumps } as Record<string, { far: number } | undefined>)[kind]?.far } : kind === "pine" ? needled : form?.style === 3 ? broad : undefined, above, kind === "oak" ? oakNear : undefined, !isLow(kind));
 }
 if (typeof document === "undefined" && typeof self !== "undefined") self.onmessage = ({ data }: MessageEvent<CardAsk | { paint: LeafPicture }>) => {
   if ("paint" in data) {

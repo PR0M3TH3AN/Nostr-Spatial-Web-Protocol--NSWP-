@@ -18,6 +18,9 @@
  *  - No controller button opens it: every face button is the world's. Where no
  *    hand or controller is tracked at all (gaze and pinch), a small arch floats
  *    low in front instead, as it did before: nothing else opens it there.
+ *  - What a page opens ("show:<section>") while no wrist is up waits at the wrist, with a line that says so, and is there
+ *    as one comes up (`ON_THE_WRIST`). With a wrist up it is on that arm at once.
+ *  - While the other hand holds its trigger on the menu, the menu stands still, a second at the most.
  *
  * Hands are never covered: the menu is drawn before them (`MENU_ORDER`). A
  * world can't cover or take the arch. The first time in a headset, a line says
@@ -40,13 +43,14 @@ import { createInFront } from "./in-front.js";
 import { setKeyLookOfPage } from "./key-sheet.js";
 import type { AskWords } from "./menu-press.js";
 import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
-import { archSwaps, type Controls, type UiView } from "./ui/model.js";
+import { archSwaps, KIT_QUESTION_TABS, type Controls, type UiView } from "./ui/model.js";
 import { createSaidLine, SAID_MORE } from "./said-line.js";
+import { worldSigner } from "./ui/identity.js";
 import { VR_ASKS_TAB } from "./ui/row-now.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
-import { ARM_MENU, ARM_TILE, ARM_UP, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
+import { ARM_MENU, ARM_TILE, ARM_UP, armGripFromWrist, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, ON_THE_WRIST, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 import { noteHit } from "./press-pointer.js";
 import type { PressBoard } from "./press-boxes.js";
 import { createArmHint } from "./arm-hint.js";
@@ -65,7 +69,15 @@ export interface XrConsole {
   readonly open: boolean;
   /** The section it shows while open (its id: "your-look", say), or "" while it is put away. */
   readonly section: string;
-  setOpen(open: boolean): void;
+  /** Which menu is up, BitPortal's or the world's, on which section, and which question of BitLogin's; "" while it is put away (menu-aim.ts). */
+  readonly onPage: string;
+  /**
+   * Opened, it is on the arm that is up, or waits at the wrist for one (`ON_THE_WRIST`). With `"here"` it opens in front of
+   * the eyes where no arm is up: for a trial, or a world that means that. It stays there until it is put away or a wrist is
+   * turned up for it (a bare hand's with its palm: one that points shows its back). A section that stays on an arm up or down
+   * (`keepWrist`, as the Forge's tools do) is on the arm either way, `"here"` or not.
+   */
+  setOpen(open: boolean, where?: "here"): void;
   /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
   pick(raycaster: THREE.Raycaster): string | null;
   /**
@@ -289,20 +301,74 @@ export function createConsole(
   };
 
   // ----------------------------------------------------------- the hands
+  /** The menu on the arm, held where it was for them as a trigger was pulled on it: by which hand, for how long, and where. */
+  let still: { by: "left" | "right" | ""; s: number; at: THREE.Vector3; turn: THREE.Quaternion } | null = null;
+  /** The last frame each hand's ray was on the open menu. */
+  const onMenuAt = { left: -9, right: -9 };
+  let frameNo = 0;
+  const holdStill = (by: "left" | "right" | "") => {
+    if (!by || by === arm || !open || !placed || mount !== "wrist" || sm.writing || frameNo - onMenuAt[by] > 1) return;
+    // Kept where it is for THEM, not for the room: they may be walking.
+    opts.rig.updateWorldMatrix(true, false);
+    const from = opts.rig.getWorldQuaternion(new THREE.Quaternion()).invert();
+    still = { by, s: 0, at: opts.rig.worldToLocal(group.position.clone()), turn: from.multiply(group.quaternion) };
+  };
   // The grip spaces move with a tracked controller or hand. Which hand each is arrives when it connects.
+  // `held` is the controller's grip, or for a bare hand the one a controller would have on the same forearm (`bareGrips`).
   const grips = [0, 1].map((i) => {
     const grip = opts.renderer.xr.getControllerGrip(i);
-    const info = { grip, hand: "" as "left" | "right" | "" };
-    grip.addEventListener("connected", ((e: { data?: { handedness?: string } }) => {
+    const bare = new THREE.Object3D();
+    bare.name = "nswp-bare-forearm";
+    bare.visible = false;
+    const info = { held: grip as THREE.Object3D, bare, wrist: null as XRJointSpace | null, hand: "" as "left" | "right" | "" };
+    grip.addEventListener("connected", ((e: { data?: Partial<XRInputSource> }) => {
       const h = e.data?.handedness;
       info.hand = h === "left" || h === "right" ? h : "";
+      info.wrist = e.data?.hand?.get?.("wrist") ?? null;
+      info.held = info.wrist ? bare : grip;
+      bare.visible = false;
     }) as never);
     grip.addEventListener("disconnected", (() => {
+      if (still?.by === info.hand) still = null;
       info.hand = "";
+      info.wrist = null;
+      info.held = grip;
+      bare.visible = false;
     }) as never);
-    opts.rig.add(grip);
+    // The pull of a trigger on the menu, and its release, which is told after the press itself: the menu stands still between.
+    grip.addEventListener("selectstart", (() => holdStill(info.hand)) as never);
+    grip.addEventListener("selectend", (() => {
+      if (still?.by === info.hand) still = null;
+    }) as never);
+    opts.rig.add(grip, bare);
     return info;
   });
+  /**
+   * The bare hands' forearms this frame, from their wrist joints. three.js reads a tracked hand's grip only where nobody
+   * draws its joints, and the kit does; and that grip isn't turned to the forearm as a controller's is (`armGripFromWrist`).
+   */
+  const bareGrips = () => {
+    const frame = opts.renderer.xr.getFrame?.() ?? null;
+    const space = opts.renderer.xr.getReferenceSpace?.() ?? null;
+    for (const g of grips) {
+      if (!g.wrist) continue;
+      let pose: XRJointPose | undefined;
+      try {
+        pose = frame && space && g.hand ? frame.getJointPose?.(g.wrist, space) : undefined;
+      } catch {
+        pose = undefined;
+      }
+      g.bare.visible = !!pose;
+      if (!pose || !g.hand) continue;
+      const m = pose.transform.matrix;
+      const own = armGripFromWrist({ at: [m[12]!, m[13]!, m[14]!], y: [m[4]!, m[5]!, m[6]!], z: [m[8]!, m[9]!, m[10]!] }, g.hand);
+      gripZ.set(...own.z);
+      palm.set(...own.palm).multiplyScalar(g.hand === "left" ? 1 : -1);
+      g.bare.position.set(...own.at);
+      g.bare.quaternion.setFromRotationMatrix(basis.makeBasis(palm, across.crossVectors(gripZ, palm), gripZ));
+      g.bare.updateMatrixWorld(true);
+    }
+  };
 
   const head = new THREE.Vector3();
   const facing = new THREE.Vector3();
@@ -382,7 +448,8 @@ export function createConsole(
     // A said line with the rest behind More, low in view or under the open menu: More, pressed by a ray.
     if (said.hit(raycaster)) return SAID_MORE;
     const tile = tileOn(raycaster);
-    if (open) {
+    // Just opened, it stands where the last frame left the group, at another size: no ray is on it before its own first frame.
+    if (open && placed) {
       const onSheet = sm.pick(raycaster);
       // On the arm the arch and the world's tile stand off the skin, a little nearer the eyes than the menu beside them:
       // a ray that meets one as it is drawn, before the menu, is on it. The unseen room round it is never the menu's.
@@ -413,7 +480,7 @@ export function createConsole(
   /** The hand a ray on the console comes from: the tracked grip it starts nearest. */
   const pointedBy = (raycaster: THREE.Raycaster) => {
     const o = raycaster.ray.origin;
-    const hands = grips.filter((g) => g.hand && g.grip.visible).map((g) => ({ side: g.hand as "left" | "right", at: g.grip.getWorldPosition(rayGrip).toArray() as [number, number, number] }));
+    const hands = grips.filter((g) => g.hand && g.held.visible).map((g) => ({ side: g.hand as "left" | "right", at: g.held.getWorldPosition(rayGrip).toArray() as [number, number, number] }));
     return rayHand([o.x, o.y, o.z], hands);
   };
 
@@ -422,11 +489,15 @@ export function createConsole(
   controls.onSignal((name) => {
     // Put away again by what brought it up ("hide:<section>": the first-time note, gone by itself), if it is still there.
     if (name.startsWith("hide:")) {
+      if (panelWaits?.section === name.slice(5)) panelAtWrist(null);
       if (open && sm.section === name.slice(5)) setOpen(false, mount);
       return;
     }
     // Something pressed in the menu that needs the room clear (comment-tool.ts).
-    if (name === "closeMenu") return void (open && setOpen(false, mount));
+    if (name === "closeMenu") {
+      panelAtWrist(null);
+      return void (open && setOpen(false, mount));
+    }
     // The question they were shown is over: back to where they were, unless they have gone to another tab since.
     if (name === `away:${VR_ASKS_TAB}`) {
       asksAtWrist(false);
@@ -449,9 +520,11 @@ export function createConsole(
         return;
       }
     }
-    const tab = controls.view().sections.find((x) => x.id === name.slice(5));
-    controls.menuOf = tab?.world ? "world" : "kit";
-    sm.section = name.slice(5);
+    const section = name.slice(5);
+    const of = controls.view().sections.find((x) => x.id === section)?.world ? "world" : "kit";
+    controls.menuOf = of;
+    if (!open && waitsForArm(section)) return;
+    sm.section = section;
     setOpen(true, arm ? "wrist" : "floating");
   });
   /** Where they were as a question came up in the menu (ui/vr-way.ts). */
@@ -459,11 +532,43 @@ export function createConsole(
   /** A question waits for the wrist to be turned up, and a line says so. */
   let askWaits = false;
   const asksAtWrist = (next: boolean) => {
+    if (next) panelAtWrist(null);
     askWaits = next;
     if (controls.rowsNow) controls.rowsNow.waits = next ? "BitLogin is asking. Look at your wrist." : "";
   };
+  /** What a page opened while no wrist was up: there as soon as one is. */
+  let panelWaits: { section: string; of: "kit" | "world"; s: number } | null = null;
+  const panelAtWrist = (next: typeof panelWaits) => {
+    // Only its own line is taken back: a question's stays.
+    if (panelWaits && controls.rowsNow?.waits === ON_THE_WRIST.line) controls.rowsNow.waits = "";
+    panelWaits = next;
+  };
+  /** Seconds since a hand or controller was last tracked. */
+  let lostFor = 0;
+  /** The last hands tracked were bare ones. At rest a headset doesn't see them, however long: they are still there. */
+  let bareHands = false;
+  /** Whether they have hands or controllers to turn a wrist up with, tracked now or a moment ago. */
+  const wristNear = () => controls.theme.wrist !== "off" && controls.presence !== "hidden" && controls.hud !== "own" && handsCame && (bareHands || lostFor < ARM_MENU.waitS);
+  /**
+   * This section waits for a wrist, where none is up and they have one. One that stays on an arm up or down doesn't wait, nor
+   * does the kit's first-time note: it floats up by itself, as the owner asked (2026-12-11), for somebody who may not know
+   * of the wrist yet.
+   */
+  const waitsForArm = (section: string): boolean => {
+    if (arm || !wristNear() || KIT_QUESTION_TABS.includes(section) || opts.keepWrist?.(section)) return false;
+    // A question of BitLogin's goes first, and this is what they come back to after it.
+    if (askWaits) cameBy = { open: true, section, at: 0 };
+    else panelAtWrist({ section, of: controls.menuOf, s: 0 });
+    return true;
+  };
   /** Opened some other way than by the wrist turned up, with no tab named: what waits there is what it opens on. */
   const toWhatWaits = (): boolean => {
+    if (!askWaits && panelWaits) {
+      const { section, of } = panelWaits;
+      controls.menuOf = of;
+      sm.section = section;
+      return true;
+    }
     if (!askWaits) return false;
     asksAtWrist(false);
     controls.menuOf = "kit";
@@ -479,7 +584,9 @@ export function createConsole(
     setOpen(false, mount);
   };
   const setOpen = (next: boolean, where: "wrist" | "floating" = "floating") => {
+    panelAtWrist(null);
     if (open === next && mount === where) return;
+    still = null;
     if (!next) sm.away();
     if (open !== next) controls.signal(next ? "menuOpen" : "menuClose");
     open = next;
@@ -607,6 +714,12 @@ export function createConsole(
     get section() {
       return open ? sm.section : "";
     },
+    get onPage() {
+      if (!open) return "";
+      // BitLogin's questions share one tab and its buttons: each question is a page of its own.
+      const asked = sm.section === VR_ASKS_TAB ? (worldSigner().confirming?.confirm ?? "") : "";
+      return `${controls.menuOf}:${sm.section}:${asked}`;
+    },
     get saying() {
       return said.showing;
     },
@@ -620,8 +733,8 @@ export function createConsole(
         return sm.state;
       },
     },
-    setOpen(next) {
-      if (next && !open) toWhatWaits();
+    setOpen(next, where) {
+      if (next && !open && !(askWaits && toWhatWaits()) && where !== "here" && waitsForArm(sm.section)) return;
       setOpen(next, arm ? "wrist" : "floating");
     },
     pick(raycaster) {
@@ -631,6 +744,7 @@ export function createConsole(
       if (hit && hit !== SAID_MORE) {
         const side = pointedBy(raycaster);
         if (side) inUse.use(side);
+        if (side && open && hit !== "open" && hit !== "world") onMenuAt[side] = frameNo;
       }
       return hit;
     },
@@ -638,7 +752,7 @@ export function createConsole(
       const side = open ? pointedBy(raycaster) : "";
       // A hand that comes from elsewhere may be the wrist being looked at, and a palm turned up asks for the menu: those get it.
       if (!side || !inUse.busy(side)) return;
-      const grip = grips.find((g) => g.hand === side)?.grip;
+      const grip = grips.find((g) => g.hand === side)?.held;
       if (grip && palmOf(grip, side, palm).y <= ARM_UP.up) inUse.use(side);
     },
     aim(hit) {
@@ -657,7 +771,7 @@ export function createConsole(
       return [
         ...(line ? [line] : []),
         ...tiles.map(([id, tile]) => ({ surface: tile.pad, width: 1, height: 1, boxes: [{ id, x: 0, y: 0, w: 1, h: 1 }], menu: false })),
-        ...(open ? sm.boards(mount === "wrist" && arm && !sm.writing ? arm : undefined) : []),
+        ...(open && placed ? sm.boards(mount === "wrist" && arm && !sm.writing ? arm : undefined) : []),
       ];
     },
     press(hit) {
@@ -672,7 +786,11 @@ export function createConsole(
     },
     update(dt, camera, presenting) {
       inUse.frame(dt);
+      frameNo++;
       if (!presenting) {
+        panelAtWrist(null);
+        still = null;
+        lostFor = 0;
         said.update(dt, head, facing, group, false);
         armHint.away();
         readBoard = lineBy = null;
@@ -683,7 +801,7 @@ export function createConsole(
           setOpen(false);
         }
         presentFor = 0;
-        handsCame = false;
+        handsCame = bareHands = false;
         return;
       }
       presentFor += dt;
@@ -698,19 +816,26 @@ export function createConsole(
       // so does a HUD of the world's own, until the world calls it.
       const own = controls.hud === "own";
       const armsOn = t.wrist !== "off" && presence !== "hidden" && !own;
-      const tracked = grips.filter((g) => g.hand && g.grip.visible);
+      bareGrips();
+      const tracked = grips.filter((g) => g.hand && g.held.visible);
+      if (tracked.length) bareHands = tracked.some((g) => g.wrist);
       if (grips.some((g) => g.hand)) handsCame = true;
+      lostFor = tracked.length ? 0 : lostFor + dt;
       // A visitor with hands or controllers, whose poses may not be tracked yet: their menu is the arm's, and its size.
       // Nothing tracked for the first seconds after a crossing is a Quest's hands still on their way, not a visitor
       // without hands (the owner's Quest, 2026-12-16: the menu opened then came up full size, 1 m ahead, and stayed).
       armVisitor = armsOn && (handsCame || presentFor < ARM_MENU.waitS);
       let nowUp: "left" | "right" | "" = "";
       if (armsOn) {
+        // The menu open in front of the eyes, and a bare hand pointing: it shows its back, as a watch looked at does, and took the
+        // menu to its own wrist, where it can't press it. There a bare hand takes it with its palm turned up, and no other way.
+        const inFrontOfThem = open && mount === "floating";
         const seen: ArmHand[] = tracked.map((g) => {
           const side = g.hand as "left" | "right";
-          g.grip.getWorldPosition(hand);
-          palmOf(g.grip, side, palm);
-          return { side, at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], busy: handBusy(side) };
+          g.held.getWorldPosition(hand);
+          palmOf(g.held, side, palm);
+          const points = inFrontOfThem && !!g.wrist && palm.y <= ARM_UP.up;
+          return { side, at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], busy: handBusy(side) || points };
         });
         nowUp = palmUpNow(seen, [head.x, head.y, head.z], [facing.x, facing.y, facing.z], arm);
       }
@@ -723,20 +848,31 @@ export function createConsole(
       }
       const step = armKeeper.frame(dt, nowUp);
       arm = step.arm;
+      // Such a workspace never stands in the air first, for the moment a wrist turned up is waited for.
+      if (pinned && nowUp && !arm) {
+        armKeeper.take(nowUp);
+        arm = nowUp;
+      }
       if (step.dropped && open && mount === "wrist" && !sm.writing) {
         // An arm that goes down answers nothing: the question is there again as it comes up.
         if (sm.section === VR_ASKS_TAB && !pinned) asksAtWrist(true);
         setOpen(!!pinned, pinned ? "floating" : "wrist");
       }
-      const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : undefined;
-      if (arm && !armGrip) {
+      const armGrip = arm ? tracked.find((g) => g.hand === arm)?.held : undefined;
+      // The arm that wears the menu lost for a moment (the other hand over it, a controller put down): the menu keeps its
+      // place, and goes as an arm that went down does (`ARM_UP.hideAfter`), never up into the air. While a window of the
+      // browser's has the hands ("visible-blurred"), it waits in front, as before.
+      const session = opts.renderer.xr.getSession();
+      const armLost = !!arm && !armGrip && open && placed && mount === "wrist" && !pinned && !sm.writing && (session?.visibilityState ?? "visible") === "visible";
+      if (arm && !armGrip && !armLost) {
         if (pinned && !sm.writing) setOpen(true, "floating");
         armKeeper.drop();
         arm = "";
       }
 
       // Nothing tracked at all (gaze and pinch): the arch floats low in front, the one way to the menu there.
-      const floats = tracked.length === 0 && presence !== "hidden" && !own;
+      // Bare hands at rest are out of the headset's sight: they come up with the arch on their wrist, and none floats meanwhile.
+      const floats = tracked.length === 0 && !bareHands && presence !== "hidden" && !own;
       const showTiles = !!armGrip || (floats && !open);
       arch.mesh.visible = showTiles;
       // A toggle has no tile beside the arch: the arch wears it while BitPortal's menu is open.
@@ -750,6 +886,17 @@ export function createConsole(
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
       gameAnchor.visible = !!onForearm && !open;
       if (onForearm && !open && toWhatWaits()) setOpen(true, "wrist");
+      if (panelWaits) {
+        panelWaits.s += dt;
+        const { section, of, s } = panelWaits;
+        if (!wristNear()) {
+          // No hands after all: where it opens without them.
+          controls.menuOf = of;
+          sm.section = section;
+          setOpen(true, "floating");
+        } else if (s > ON_THE_WRIST.forS) panelAtWrist(null);
+        else if (s > ON_THE_WRIST.sayAfterS && controls.rowsNow && !controls.rowsNow.waits) controls.rowsNow.waits = ON_THE_WRIST.line;
+      }
       // Opened before a forearm was there to hold it, at the arm's size: once one turns up, it goes on to it.
       const typing = open && sm.writing;
       if (open && mount === "floating" && armVisitor && onForearm && !typing) setOpen(true, "wrist");
@@ -773,15 +920,22 @@ export function createConsole(
         want.set(...m.foot).addScaledVector(menuUp, -menuFoot() * ARM_MENU.scale);
         basis.makeBasis(new THREE.Vector3(...m.right), menuUp, new THREE.Vector3(...m.face));
         menuTurn.setFromRotationMatrix(basis);
+        if (still && (still.s += dt) > ON_THE_WRIST.stillS) still = null;
         if (!placed) {
           group.position.copy(want);
           group.quaternion.copy(menuTurn);
+        } else if (still) {
+          // Under a held trigger: a button never slides away between the pull and the release.
+          group.position.copy(opts.rig.localToWorld(want.copy(still.at)));
+          opts.rig.getWorldQuaternion(group.quaternion).multiply(still.turn);
         } else {
           group.position.lerp(want, Math.min(1, dt * 14));
           group.quaternion.slerp(menuTurn, Math.min(1, dt * 14));
         }
         placed = true;
         group.scale.setScalar(ARM_MENU.scale);
+      } else if (armLost) {
+        // Where it was.
       } else if (!open && armGrip) {
         // Put away on the arm: the group is where the arch is, and the arch is placed from it.
         armGrip.getWorldPosition(hand);
@@ -850,6 +1004,9 @@ export function createConsole(
       }
       // Floating, the arch steps aside while the menu is open.
       if (open && !armGrip) arch.mesh.visible = false;
+      // Opened before the headset's first frame, the menu has nothing on it yet: nothing is painted while the group is hidden,
+      // and it stood there blank and white until it was next looked over. So it is painted in the frame it comes up in.
+      if (!group.visible) sinceRead = 1;
       group.visible = true;
       said.update(dt, head, facing, group, true, besideMenu(onForearm) ?? besideBoard());
 

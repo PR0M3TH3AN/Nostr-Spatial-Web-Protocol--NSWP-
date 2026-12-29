@@ -1,6 +1,6 @@
 import type { UiItemView,WorldButton,WorldSheet } from "nswp-sdk/ui";
 import { exampleRow,moreOrder } from "./worlds-library.js";
-import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
+import { EXACT_ROW, isExactRow } from "./slider-steps.js";
 import { OPEN_NOW } from "./standing.js";
 
 // Match the editor's logical sheet and return every hit box to the kit.
@@ -47,7 +47,8 @@ export function worldsSheet(key:string):WorldSheet {
     }
     rect(1,1,width-2,height-2,"#1d2022","#53585a");
     tab("tab:forge","Editor",16,98);tab("tab:world-settings","World Settings",124,179);
-    text(editor||gallery?"New world":"My Worlds",329,37,260,ink,24);
+    const tour=items.has("fg-tour-back");
+    text(tour?"Dev Worlds":editor||gallery?"New world":"My Worlds",329,37,260,ink,24);
     tab("close","Done",1074,98);
     function pinned(id:string,x:number,y:number,w:number,h=49){
       const i=items.get(id);if(!i)return;
@@ -59,6 +60,22 @@ export function worldsSheet(key:string):WorldSheet {
       }else button(box,i.label+(i.holds?" · "+i.holds:""),false,i.tone==="primary");
     }
     const library=items.has("fg-flat");
+    pinned("fg-dev",661,13,195);
+    pinned("fg-tour-back",828,13,230);
+    if(tour){
+      // Keep the way into the halls and the search reachable while scrolling through the doors.
+      pinned("fg-dev-halls",16,73,300,50);
+      const find=items.get("dev-find");
+      if(find){
+        const box={id:"act:dev-find",label:find.label,x:330,y:73,w:items.has("dev-all")?500:842,h:50};
+        fixed.push(box);items.delete("dev-find");
+        rect(box.x,box.y,box.w,box.h,"#16191a",box.id===hot?mint:"#475150");
+        text(find.label+(find.holds?" · "+find.holds:"")+"  ✎",box.x+14,box.y+26,box.w-28,muted);
+      }
+      pinned("dev-all",844,73,328,50);
+      viewport.y+=60;
+      viewport.h-=60;
+    }
     if(items.has("fg-tile-0"))pinned("fg-flat",873,13,186);
     pinned("fg-worlds-home",873,13,186);
     if(editor){
@@ -91,7 +108,7 @@ export function worldsSheet(key:string):WorldSheet {
       y+=6;
     }
     const expanded=items.get("fg-worlds-more")?.on;
-    const list=Array.from(items.values()).filter(i=>!isStepRow(i.id) && (!library || expanded || !moreOrder(i.id)));
+    const list=Array.from(items.values()).filter(i=>!isExactRow(i.id) && (!library || expanded || !moreOrder(i.id)));
     if(editor){
       // The terrain and gradient come first. Put view adjustments and
       // finer handle controls lower down, never ahead of the landscape.
@@ -99,7 +116,7 @@ export function worldsSheet(key:string):WorldSheet {
         /^fg-new-elevation-/.test(id)?4:/^fg-(spin|tilt|reset-all)/.test(id)?5:1;
       list.sort((a,b)=>priority(a.id)-priority(b.id));
     }else if(library){
-      const priority=(id:string)=>/^fg-(status|undelete|since|undone|taken|down|waits|lost|agent|retry)/.test(id)?0:
+      const priority=(id:string)=>/^fg-(status|undelete|since|undone|taken|down|waits|lost|agent|retry|saving-on|saving-end)/.test(id)?0:
         id==="fg-sort"||id==="fg-flat"?1:/^fg-(count|tile-|prev$|next$)/.test(id)?2:
         id.startsWith("fg-browse-")?4:id==="fg-worlds-more"?5:moreOrder(id)?5+moreOrder(id):3;
       list.sort((a,b)=>priority(a.id)-priority(b.id));
@@ -124,6 +141,20 @@ export function worldsSheet(key:string):WorldSheet {
     }
     for(let k=0;k<list.length;k++){
       const i=list[k],id=i.id;
+      if(tour && id.startsWith("dev-door-")){
+        const cell=w/3,row:UiItemView[]=[i];
+        while(row.length<3 && list[k+1]?.id.startsWith("dev-door-"))row.push(list[++k]);
+        const said=row.map(item=>lines(item.detail??"",cell-39)),h=43+22*Math.max(...said.map(s=>s.length));
+        row.forEach((item,col)=>{
+          const b=slot(item,x+cell*col,y,cell-9,h);
+          draw.push(()=>{
+            rect(b.x,b.y,b.w,b.h,hot===b.id?"#304d4c":"#263336",hot===b.id?mint:"#415254");
+            text(item.label,b.x+15,b.y+23,b.w-30,mint,21);
+            said[col].forEach((s,n)=>text(s,b.x+15,b.y+50+n*22,b.w-30,muted,17));
+          });
+        });
+        y+=h+9;continue;
+      }
       if(id==="fg-flat"){
         const b=slot(i,x,y,w,144);
         draw.push(()=>{
@@ -140,7 +171,7 @@ export function worldsSheet(key:string):WorldSheet {
         y+=61;continue;
       }
       if(!saves && library && /^(fg-login|fg-secure|fg-save|fg-as)$/.test(id)){note("Open world");saves=true;}
-      if(!examples && exampleRow(id)){note("Demo maps and performance tests");examples=true;}
+      if(!examples && exampleRow(id)){note("Demo maps");examples=true;}
       if(!explore && id.startsWith("fg-browse-")){note("Explore");explore=true;}
       if(i.kind==="line"){note(i.label);continue;}
       if(i.kind==="tile" && i.picture){
@@ -222,13 +253,13 @@ export function worldsSheet(key:string):WorldSheet {
         draw.push(()=>button(box,"↺"));
       }
       if(i.slider){
-        const slider=i.slider,down=items.get(id+STEP_DOWN),up=items.get(id+STEP_UP);
-        const arrow=down&&up?61:0;
-        if(down&&up){
-          const a=slot(down,x,y,54,54),b=slot(up,x+span-54,y,54,54);
-          draw.push(()=>{button(a," −");button(b," +");});
+        const slider=i.slider,exact=items.get(id+EXACT_ROW),side=exact?64:0;
+        // The number keys, for a value that a held-out hand can't hit.
+        if(exact){
+          const keys=slot(exact,x+span-57,y,57,54);
+          draw.push(()=>button(keys,"123"));
         }
-        const box=slot(i,x+arrow,y,span-2*arrow,54);
+        const box=slot(i,x,y,span-side,54);
         draw.push(()=>{
           const value=slider.text?.()??"",t=track(box,value);
           const end=t.left+t.wide*slider.value()/Math.max(1,slider.max());

@@ -15,8 +15,8 @@ function headset(handedness = "right", more: object = {}) {
   const f = { hand: undefined as number | undefined, begin: vi.fn((_at: unknown, i: number) => { f.hand = i; }), end: vi.fn(() => { f.hand = undefined; }),
     extend: vi.fn(), cancel: vi.fn(() => { f.hand = undefined; }), undo: vi.fn(), resize: vi.fn(), showBrush: vi.fn() };
   const own = {
-    ...f, hands: [right, null], renderer: { xr }, offeredPalette: true, grabbing: false, ready: true, switching: false, playing: false, editing: true, mode: "add",
-    kit: { head: new Vector3(), controls: { theme: { motion: 1 } } }, view: { active: false, reset() {}, stopArrival() {} }, wrist: {}, blockout: {}, pen: { enabled: false }, elevation: {}, spherical: true, canUndo: true,
+    ...f, hands: [right, null], renderer: { xr }, group: new Group(), offeredPalette: true, grabbing: false, ready: true, switching: false, playing: false, editing: true, mode: "add",
+    kit: { head: new Vector3(), controls: { theme: { motion: 1 } } }, view: { active: false, reset() {}, stopArrival() {} }, wrist: {}, blockout: {penFace:{drawing:false}}, fx: { current: { kind: "Emitter" }, selected: -1 }, pen: { enabled: false }, elevation: {}, spherical: true, canUndo: true,
     displays: { offer: () => undefined, inputs: {} }, handButtons: new HandButtons({} as never),
     aimOrigin: new Vector3(), aimRotation: new Quaternion(), aimDirection: new Vector3(), grips: [new Vector3(), new Vector3()], thumb: new Vector3(),
     repeatSize: [0, 0], triggerWas: [false, false], late: new LatePress(), upper: [false, false], hit: () => new Vector3(), ...more,

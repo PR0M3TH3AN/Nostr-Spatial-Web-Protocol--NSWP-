@@ -2,7 +2,7 @@
 // the browser reserves space for its horizontal scrollbar.
 export const desktop = "(min-width:941px)";
 export const frame = `
-  :host{--edge:12px;--rail:132px;--side:clamp(232px,21vw,310px);
+  :host{--edge:12px;--rail:164px;--side:clamp(232px,21vw,310px);
     --below:calc(var(--edge) + var(--top-height,46px) + var(--edge));
     --beside:calc(var(--edge) + var(--rail) + var(--edge))}
 `;

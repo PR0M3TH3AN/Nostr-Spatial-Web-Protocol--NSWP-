@@ -19,6 +19,8 @@ export type List = {
   from: string[];
   /** Up to which edit of each author it holds. */
   holds: Record<string, number>;
+  /** What a reader has to know to open what is in the parts: a number of whoever packs them. */
+  needs?: number;
   /** The other files it needs: hash and length. `file` 1 is the first of them. */
   files: [hash: string, size: number][];
   /** In the order of their names. In file 0, `start` counts from the end of the list; elsewhere from the start of the file. */
@@ -59,7 +61,7 @@ const plain = (b: Uint8Array, most: number) => through(b, new DecompressionStrea
  * more than ten files, and never files that are mostly out of use: then every part goes into the new one.
  * `seal`: closes a part that has a key of its own.
  */
-export async function packVersion(pieces: readonly Piece[], about: Pick<List, "is" | "from" | "holds">, before?: Written, seal?: (bytes: Uint8Array, key: string) => Promise<Uint8Array>): Promise<{ file: Uint8Array } & Written> {
+export async function packVersion(pieces: readonly Piece[], about: Pick<List, "is" | "from" | "holds" | "needs">, before?: Written, seal?: (bytes: Uint8Array, key: string) => Promise<Uint8Array>): Promise<{ file: Uint8Array } & Written> {
   const sorted = [...pieces].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)), hashes = await Promise.all(sorted.map((p) => hashOf(p.bytes)));
   if (sorted.some((p, i) => i > 0 && p.name === sorted[i - 1].name)) throw Error("Two parts have one name.");
   const id = (hash: string, key?: string) => hash + (key ?? "");
@@ -93,7 +95,7 @@ export async function packVersion(pieces: readonly Piece[], about: Pick<List, "i
   let got = await build(true);
   if (got.files.length >= MOST_FILES || got.live < got.held / 2) got = await build(false);
   const sortedHolds = Object.fromEntries(Object.entries(about.holds).sort(([a], [b]) => (a < b ? -1 : 1)));
-  const list: List = { is: about.is, from: [...about.from], holds: sortedHolds, files: got.files.map((f) => [f, sizes.get(f)!]), parts: got.parts };
+  const list: List = { is: about.is, from: [...about.from], holds: sortedHolds, ...(about.needs === undefined ? {} : { needs: about.needs }), files: got.files.map((f) => [f, sizes.get(f)!]), parts: got.parts };
   const head = await packed(new TextEncoder().encode(JSON.stringify(list))), front = new Uint8Array(FRONT);
   front.set(MAGIC);
   front[4] = FORM;
@@ -111,8 +113,8 @@ export async function readList(file: Uint8Array): Promise<Written> {
   if (body > file.length) throw damaged("it ends too early");
   let list: List;
   try { list = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await plain(file.subarray(FRONT, body), LIST_BYTES))); } catch { throw damaged("its list can't be read"); }
-  const { is, from, holds, files, parts } = list ?? {};
-  if (!hex(is) || !Array.isArray(from) || !from.every(hex) || !holds || typeof holds !== "object" || !Object.values(holds).every(count) || !Array.isArray(files) || files.length >= MOST_FILES || !Array.isArray(parts)) throw damaged("its list can't be read");
+  const { is, from, holds, needs, files, parts } = list ?? {};
+  if (!hex(is) || !Array.isArray(from) || !from.every(hex) || !holds || typeof holds !== "object" || !Object.values(holds).every(count) || (needs !== undefined && !count(needs)) || !Array.isArray(files) || files.length >= MOST_FILES || !Array.isArray(parts)) throw damaged("its list can't be read");
   if (!files.every((f) => Array.isArray(f) && hex(f[0]) && count(f[1])) || new Set(files.map((f) => f[0])).size !== files.length) throw damaged("its files");
   let last = "";
   for (const p of parts) {

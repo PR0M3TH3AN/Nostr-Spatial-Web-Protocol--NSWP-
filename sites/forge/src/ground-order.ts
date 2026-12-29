@@ -21,8 +21,12 @@ export const waysS = 8;
 /** Of those eight seconds: the browser reads the chip once a second, and the first or last reading may fall outside. */
 const waysReadings = 6;
 
-/** Solid plants and placed things in their two simpler forms. See-through things keep their order: it shows in the picture. */
+/**
+ * Solid plants and placed things in their two simpler forms. See-through things keep their order: it shows in the picture. So do
+ * things near by, which are drawn before the walls whatever the test asks (studio-instances.ts).
+ */
 const farPlant = (o: Object3D) => {
+  if (o.renderOrder < 0) return false;
   const { detail } = o.userData, material = (o as Mesh).material as Material | Material[] | undefined;
   return (detail === 0 || detail === 1) && !!material && ![material].flat().some((m) => m.transparent);
 };

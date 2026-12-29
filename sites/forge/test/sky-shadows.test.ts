@@ -162,7 +162,7 @@ it("aligns the sun on the dome, the eye and each receiver across negative coordi
 
 function compile(material: T.Material) {
   const { vertexShader, fragmentShader } = T.ShaderLib.lambert;
-  const shader = { vertexShader, fragmentShader, uniforms: {} } as T.WebGLProgramParametersWithUniforms;
+  const shader = { vertexShader, fragmentShader, uniforms: {}, defines: material.defines } as T.WebGLProgramParametersWithUniforms;
   material.onBeforeCompile(shader, renderer());
   return shader;
 }
@@ -178,8 +178,11 @@ it("adds no sampler to the real ground, walls, roofs or later trees and dims sun
   model.add(land);
   const wall = model.children.find(o => o instanceof T.InstancedMesh && o.receiveShadow && o.geometry.hasAttribute("planCenter")) as T.InstancedMesh;
   const materials = [ground, wall.material as T.Material, b.roofs.cap.material, b.sketches.mesh.material as T.Material];
+  const { shade } = b.coatings;
+  shade.rooms.enabled = shade.probes.asked = true;
+  shade.programs.touch();
   const before = materials.map(compile);
-  expect(before.map(s => slots(s.fragmentShader).length)).toEqual([13,9,0,9]);
+  expect(before.map(s => slots(s.fragmentShader).length)).toEqual([13,12,2,12]);
   await b.atmosphere.setCloudShadows(true);
   for (const [i, material] of materials.entries()) {
     const after = compile(material);

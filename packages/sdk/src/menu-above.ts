@@ -14,7 +14,7 @@
  * This file is not the menu and doesn't load it. It is small, and is what lets a framed world never fetch the menu.
  */
 import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, MENU_TURNING_HZ, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown, type MenuCovers, type MenuKey, type MenuState } from "@nswp/core";
-import { framed, hearClientMenu, heardClientHas, heardClientLog, heardClientMic, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
+import { framed, hearClientAsk, hearClientMenu, heardClientHas, heardClientLog, heardClientMic, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
 import { barWheel, overWorld } from "./ui/bar-wheel.js";
 import { startingForm } from "./form.js";
 import { plainPress } from "./means.js";
@@ -27,6 +27,7 @@ import { OFFER_ROW } from "./offer.js";
 export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
 import { isSummons } from "./ui/summon.js";
+import { coverMayHaveChanged } from "./ui/bar-cover.js";
 import { addViewCover, viewCovers } from "./view-covers.js";
 import { createLentTab, LENT } from "./ui/lent-tab.js";
 
@@ -95,7 +96,7 @@ export interface MenuAboveOptions {
    */
   playing?: (on: boolean) => void;
   /** For tests and other carriers: the page above. By default the one this page is framed by (client-frame.ts). */
-  above?: { framed(): boolean; sinceHere(): number | null; say(word: Record<string, unknown>): void; hear(fn: ((word: unknown) => void) | null): void };
+  above?: { framed(): boolean; sinceHere(): number | null; say(word: Record<string, unknown>): void; hear(fn: ((word: unknown) => void) | null): void; asked?(fn: (() => void) | null): void };
   /** For tests: the size of this page's view, in pixels. By default the window's own. */
   view?: () => { w: number; h: number };
   /** For tests: where the visitor's keys are heard. By default this page's window. */
@@ -276,7 +277,7 @@ const rowsOf = (world: Record<string, unknown>): Named =>
  * now does.
  */
 export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): MenuAbove {
-  const above = opts.above ?? { framed, sinceHere, say: sayToClient, hear: hearClientMenu };
+  const above = opts.above ?? { framed, sinceHere, say: sayToClient, hear: hearClientMenu, asked: hearClientAsk };
   const keys = opts.keys ?? (typeof window === "undefined" ? null : window);
   const watchers = new Set<(has: boolean) => void>();
   let has = false;
@@ -534,6 +535,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   const lent = createLentTab(controls, (word) => has && above.say(word));
   // What the client last said its menu covers of this page. Forgotten whenever who has the menu changes.
   let covers: MenuCovers | null = null;
+  /** The menu this makes, once it is made: whoever keeps it hears of each such word (`onCoverChange`). */
+  let coversOf: object | null = null;
   const viewSize = (): { w: number; h: number } => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
   above.hear((data) => {
     const word = readMenuWordDown(data);
@@ -552,7 +555,10 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (word.what === "settings") return void takeSettings(word.settings);
     if (word.what === "playing") return void hearPlaying(word.playing);
     // What of this page the client's menu covers. Kept, and answered when the world asks (`menu.cover`, `menu.bounds`).
-    if (word.what === "covers") return void (covers = word.covers);
+    if (word.what === "covers") {
+      covers = word.covers;
+      return coverMayHaveChanged(coversOf);
+    }
     // The client's answer to this page's asking for the microphone (client-frame.ts, `askClientForMic`).
     if (word.what === "mic") return void heardClientMic(word.mic);
     // The fault log: the client's part of it, where this page asked, or that the visitor cleared it (world-log.ts).
@@ -593,6 +599,16 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       // Asked once. The client takes them home itself within `LEAVE_MS` if this page hasn't gone.
       leaving = setTimeout(() => (leaving = null), LEAVE_MS);
     }
+  });
+
+  // The page above lost what it had of this page at a load, and asked who is here: all of it is said again, the
+  // pictures too. Nothing changes in this page, where the client has had the menu all along.
+  above.asked?.(() => {
+    if (!has) return;
+    if (waiting) clearTimeout(waiting);
+    last = "";
+    said.clear();
+    describe();
   });
 
   // The few keys that are the visitor's, heard before the world's own code hears anything, and said upward:
@@ -719,6 +735,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       stopAsking();
       stopSay();
       above.hear(null);
+      above.asked?.(null);
       setSaver(null);
       hearPlaying(false);
       keys?.removeEventListener("wheel", wheel as EventListener);
@@ -737,5 +754,6 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   // kit's own, so what the visitor holds keeps clear of it with nothing for the page to pass (view-covers.ts). Read
   // afresh each time, so the bar growing (Fire and Reload joining it) is there at once.
   const stopCover = addViewCover(() => made.menu.bounds(), "bar");
+  coversOf = made.menu;
   return made;
 }

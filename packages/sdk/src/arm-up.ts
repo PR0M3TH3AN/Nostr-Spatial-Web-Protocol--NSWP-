@@ -74,6 +74,14 @@ export const ARM_TILE = { width: 0.031, gap: 0.01, press: 0.045 } as const;
 export const ARM_MENU = { scale: 0.26, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 } as const;
 
 /**
+ * The menu stays with the arm (the owner, 2026-12-28: "i like when the large panel is open connected to the arm and not
+ * floating in space"). Something that opens it while no wrist is up waits there for one: `line` says so once it has waited
+ * `sayAfterS`, so never to somebody whose arm is just coming up, and after `forS` seconds nothing waits any more. On the
+ * arm, the menu stands still from the pull of the other hand's trigger to its release, `stillS` at the most.
+ */
+export const ON_THE_WRIST = { line: "It's on your wrist.", sayAfterS: 0.6, forS: 20, stillS: 1 } as const;
+
+/**
  * The forearm, from a hand's grip (docs/backlog/headset-menu-on-the-arm.md, "Where it sits, from the owner's Quest").
  * In WebXR's grip space, which the artist's hands are authored in (packages/sdk/assets/hands): x runs across the palm,
  * out of the left palm and into the right; the fingers close round z, and -z is the way the thumb points, as a sword
@@ -242,6 +250,50 @@ export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?
   return { wrist, elbow, top, seen, out, edge, aside, tiles, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
 }
 
+/**
+ * A bare hand's wrist, as WebXR's hand tracking gives it (the joint `wrist`): where it is, and its own y and z axes (unit).
+ * Its z points up the forearm, away from the fingers; its y out of the back of the hand; its x toward the thumb on a left
+ * hand, and away from it on a right one.
+ */
+export interface ArmWrist {
+  at: Vec3;
+  y: Vec3;
+  z: Vec3;
+}
+
+/**
+ * From a bare hand's wrist joint to the point on the forearm's middle that `armPlace` measures from: metres up the forearm,
+ * toward the back of the hand, and toward the thumb. COMPUTED, NOT MEASURED, and to be set on a headset. The joint is the
+ * middle of the wrist, so nothing to either side; and that point is 5.6 mm farther up the forearm than the wrist of the
+ * artist's hand on a controller (`FOREARM`: both in the grip's own space, their distance along `elbow`).
+ */
+export const WRIST_JOINT = { up: 0.0056, back: 0, thumb: 0 } as const;
+
+/**
+ * The grip a controller would have on the forearm of this bare hand, for `armPlace` and `palmUpNow`. A bare hand's own grip
+ * won't do: a controller's is turned 45° from the forearm it is held by, and a bare hand's isn't (iwer's hands, recorded on
+ * a Quest: placed by it, everything on the arm is 45° off the forearm, toward the little finger). The joint turns with the
+ * hand, so a bent wrist turns what is on the arm a little too, as it does with a controller.
+ */
+export function armGripFromWrist(wrist: ArmWrist, side: "left" | "right"): ArmGrip {
+  const elbow = armNorm(wrist.z, [0, 0, 1]);
+  const back = armAcross(wrist.y, elbow, [0, 1, 0]);
+  const x = armCross(back, elbow);
+  const thumb: Vec3 = side === "left" ? x : [-x[0], -x[1], -x[2]];
+  // The forearm's three ways in the grip's own space (against the palm, along y, along z), as `armPlace` finds them.
+  const e = FOREARM.elbow;
+  const whole = hypot3(e.back, e.y, e.z);
+  const [eb, ey, ez] = [e.back / whole, e.y / whole, e.z / whole];
+  const b = Math.sqrt(1 - eb * eb);
+  /** A way of the grip's, from its shares against the palm, along y and along z, in the room. */
+  const inRoom = (gb: number, gy: number, gz: number) =>
+    armOff(armOff(armOff([0, 0, 0], elbow, gb * eb + gy * ey + gz * ez), back, gb * b - ((gy * ey + gz * ez) * eb) / b), thumb, (gy * ez - gz * ey) / b);
+  const o = WRIST_JOINT;
+  const from = armOff(armOff(armOff(wrist.at, elbow, o.up), back, o.back), thumb, o.thumb);
+  const w = FOREARM.wrist;
+  return { at: armOff(from, inRoom(w.back, w.y, w.z), -1), palm: inRoom(-1, 0, 0), z: inRoom(0, 0, 1) };
+}
+
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */
 export const FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 /** Where it is kept that it was said, so it is said once. */
@@ -313,7 +365,7 @@ export function rayHand(from: Vec3, hands: readonly { side: "left" | "right"; at
  * The arch's arm from frame to frame: up a moment and it comes, to the other hand if that one is turned up a moment,
  * down a moment and it goes. `dropped` is true the frame it went: a menu opened on that arm is put away with it.
  */
-export function createArmKeeper(): { frame(dt: number, nowUp: "left" | "right" | ""): { arm: "left" | "right" | ""; dropped: boolean }; readonly arm: "left" | "right" | ""; drop(): void; reset(): void } {
+export function createArmKeeper(): { frame(dt: number, nowUp: "left" | "right" | ""): { arm: "left" | "right" | ""; dropped: boolean }; readonly arm: "left" | "right" | ""; take(side: "left" | "right"): void; drop(): void; reset(): void } {
   let arm: "left" | "right" | "" = "";
   let upHand: "left" | "right" | "" = "";
   let upFor = 0;
@@ -336,6 +388,10 @@ export function createArmKeeper(): { frame(dt: number, nowUp: "left" | "right" |
         dropped = true;
       }
       return { arm, dropped };
+    },
+    /** This arm at once, with no moment to wait: for a menu that stays on an arm whether or not it is up. */
+    take(side) {
+      arm = side;
     },
     /** No arm now (its hand is gone, or the session ended), the timers left as they are. */
     drop() {

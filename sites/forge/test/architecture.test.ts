@@ -282,7 +282,7 @@ it("keeps multiple fitted cuts, collision and the entrance when swapping kits or
   const clipped=clipCorner(p,0,500);
   expect(model([clipped]).clear(5.9,4.05,2.5,1.7)).toBe(true);
   p.openings![0].offset=0;
-  expect(()=>layout(s)).toThrow(/Opening/);
+  expect(()=>layout(s)).toThrow(/too close to the entrance/);
 });
 
 it("projects and insets a brush face without losing its neighbouring entrance or fitted windows",()=>{
