@@ -48,7 +48,7 @@ export function worldsSheet(key:string):WorldSheet {
     rect(1,1,width-2,height-2,"#1d2022","#53585a");
     tab("tab:forge","Editor",16,98);tab("tab:world-settings","World Settings",124,179);
     const tour=items.has("fg-tour-back");
-    text(tour?"Quest tour":editor||gallery?"New world":"My Worlds",329,37,260,ink,24);
+    text(tour?"Dev Worlds":editor||gallery?"New world":"My Worlds",329,37,260,ink,24);
     tab("close","Done",1074,98);
     function pinned(id:string,x:number,y:number,w:number,h=49){
       const i=items.get(id);if(!i)return;
@@ -60,18 +60,19 @@ export function worldsSheet(key:string):WorldSheet {
       }else button(box,i.label+(i.holds?" · "+i.holds:""),false,i.tone==="primary");
     }
     const library=items.has("fg-flat");
-    pinned("fg-tour",661,13,195);
+    pinned("fg-dev",661,13,195);
     pinned("fg-tour-back",828,13,230);
     if(tour){
-      // Keep the category controls reachable while scrolling through the maps.
-      const filters=Array.from(items.values()).filter(i=>i.id.startsWith("fg-filter-"));
-      const step=(width-32)/filters.length;
-      filters.forEach((item,index)=>{
-        const box={id:"act:"+item.id,label:item.label,x:16+index*step,y:73,w:step-7,h:50};
-        fixed.push(box);
-        items.delete(item.id);
-        button(box,item.label,!!item.on);
-      });
+      // Keep the way into the halls and the search reachable while scrolling through the doors.
+      pinned("fg-dev-halls",16,73,300,50);
+      const find=items.get("dev-find");
+      if(find){
+        const box={id:"act:dev-find",label:find.label,x:330,y:73,w:items.has("dev-all")?500:842,h:50};
+        fixed.push(box);items.delete("dev-find");
+        rect(box.x,box.y,box.w,box.h,"#16191a",box.id===hot?mint:"#475150");
+        text(find.label+(find.holds?" · "+find.holds:"")+"  ✎",box.x+14,box.y+26,box.w-28,muted);
+      }
+      pinned("dev-all",844,73,328,50);
       viewport.y+=60;
       viewport.h-=60;
     }
@@ -140,19 +141,19 @@ export function worldsSheet(key:string):WorldSheet {
     }
     for(let k=0;k<list.length;k++){
       const i=list[k],id=i.id;
-      if(tour && id.startsWith("fg-visit-")){
-        const cell=w/3;
-        for(let col=0;col<3;col++){
-          const item=list[k],b=slot(item,x+cell*col,y,cell-9,75);
+      if(tour && id.startsWith("dev-door-")){
+        const cell=w/3,row:UiItemView[]=[i];
+        while(row.length<3 && list[k+1]?.id.startsWith("dev-door-"))row.push(list[++k]);
+        const said=row.map(item=>lines(item.detail??"",cell-39)),h=43+22*Math.max(...said.map(s=>s.length));
+        row.forEach((item,col)=>{
+          const b=slot(item,x+cell*col,y,cell-9,h);
           draw.push(()=>{
             rect(b.x,b.y,b.w,b.h,hot===b.id?"#304d4c":"#263336",hot===b.id?mint:"#415254");
             text(item.label,b.x+15,b.y+23,b.w-30,mint,21);
-            text(item.detail??"",b.x+15,b.y+51,b.w-30,muted,17);
+            said[col].forEach((s,n)=>text(s,b.x+15,b.y+50+n*22,b.w-30,muted,17));
           });
-          if(col===2 || !list[k+1]?.id.startsWith("fg-visit-"))break;
-          k++;
-        }
-        y+=84;continue;
+        });
+        y+=h+9;continue;
       }
       if(id==="fg-flat"){
         const b=slot(i,x,y,w,144);
@@ -170,7 +171,7 @@ export function worldsSheet(key:string):WorldSheet {
         y+=61;continue;
       }
       if(!saves && library && /^(fg-login|fg-secure|fg-save|fg-as)$/.test(id)){note("Open world");saves=true;}
-      if(!examples && exampleRow(id)){note("Demo maps and performance tests");examples=true;}
+      if(!examples && exampleRow(id)){note("Demo maps");examples=true;}
       if(!explore && id.startsWith("fg-browse-")){note("Explore");explore=true;}
       if(i.kind==="line"){note(i.label);continue;}
       if(i.kind==="tile" && i.picture){

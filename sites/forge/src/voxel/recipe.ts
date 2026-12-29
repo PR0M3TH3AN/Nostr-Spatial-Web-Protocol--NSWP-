@@ -66,13 +66,19 @@ export { SCHEMA } from "./strokes.js";
  *  36: ground materials by slope and height (`layers` in the paint and in a painted area).
  *  46: strokes as coarse as the ground was drawn (strokes.ts `coarse`): a lift for narrower brushes and for Erode, 2026-12-28.
  *      Read, kept and drawn; no tool here makes one yet. A Smooth that coarse isn't among them: it gets a number of its own.
+ *  47: a pattern of its own on one piece (`look`) or on one face of a room (`pattern`, `joint` on a skin), 2026-12-28. Read, kept and
+ *      drawn; no tool here makes one yet.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
-// of them holds something this editor doesn't know. New features go on from 47, so that saying 46 never hides one of them.
-export const FORMAT = 46;
+// of them holds something this editor doesn't know. New features go on from 48, so that saying 46 never hides one of them.
+export const FORMAT = 47;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > FORMAT;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(studio?.blocks.some(b=>b.look||b.skins?.some(k=>k.pattern)))return 47;
+  // A miniature is a world of its own. From 47 on what it needs is said outside too, so that an older Forge says so before it opens it.
+  const inside=studio?.backdrop?.source.format??0;
+  if(inside>=47)return inside;
   if(edits?.some(coarse))return 46;
   if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
   if(studio?.models?.some(needsStudio35))return 35;

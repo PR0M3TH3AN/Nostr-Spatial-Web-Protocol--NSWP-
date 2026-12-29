@@ -3,6 +3,7 @@ import { buildArrivalUrl } from "@nswp/core";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import {woodlandDive} from "./dive.js";
 import type { TourPath } from "./quest-tour.js";
+import { sameVisit, type DEV_WORLD } from "./dev-way.js";
 import { device } from "./device.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { needsNewer, newerWords, stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
@@ -15,9 +16,10 @@ export const newRooms = "https://nswp-forge-preview.vercel.app/";
 // The kit consumes the arrival fragment before the 320 m reporting eligibility check.
 // Whoever presses this meant to leave, so the browser isn't to ask "Leave site?": in a headset that question may never be
 // seen. What was drawn is kept on the device before this is called.
-export function openForgePage(path: TourPath | "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/" | typeof newRooms, immersive: boolean) {
-  const target = new URL(path, location.origin).href;
-  const to = immersive ? buildArrivalUrl(target, { immersive: true }) : target;
+export function openForgePage(path: TourPath | typeof DEV_WORLD | "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/" | typeof newRooms, immersive: boolean) {
+  const page = new URL(path, location.origin), target = page.href;
+  // What this visit has is for our own pages alone: another site, ours too, learns only that they came in a headset.
+  const to = immersive ? buildArrivalUrl(target, { ...(page.origin === location.origin ? sameVisit() : {}), immersive: true }) : target;
   leavingOnPurpose();
   // Where this page's own address is asked for, only the fragment would change, and the browser would load nothing.
   if (location.pathname + location.search !== path) return location.assign(to);
@@ -30,6 +32,9 @@ export interface Opening {
   from: "new" | "root" | "last" | "recipe" | "seed" | "recovery";
   refused?: string;
 }
+
+/** A world of a later format: what to do is said, and nothing of it is touched. */
+const madeLater = (): Opening => ({ recipe: newRecipe(1), from: "recovery", refused: newerWords(1) + " Showing a temporary landscape." });
 
 /** Both explicit and last-used roots must match. A recovery view must not replace the last good save. */
 export async function opening(location: URL): Promise<Opening> {
@@ -58,7 +63,9 @@ export async function opening(location: URL): Promise<Opening> {
         if (!response.ok) throw Error("Missing recipe");
         const bytes = await response.arrayBuffer();
         if (bytes.byteLength > MAX_BYTES) throw Error("Too large");
-        const recipe = checked(JSON.parse(new TextDecoder().decode(bytes)));
+        const sent = JSON.parse(new TextDecoder().decode(bytes));
+        if (needsNewer(sent)) return madeLater();
+        const recipe = checked(sent);
         if (dive) woodlandDive(recipe.studio!);
         return { recipe: dive ? checked(recipe) : recipe, from: "recipe" };
       }
@@ -75,7 +82,7 @@ export async function opening(location: URL): Promise<Opening> {
     const text = await device.body(`forge:${root}`);
     if (!text) throw Error("Missing save");
     const kept = JSON.parse(text);
-    if (needsNewer(kept)) return { recipe: newRecipe(1), from: "recovery", refused: newerWords(1) + " Showing a temporary landscape." };
+    if (needsNewer(kept)) return madeLater();
     const recipe = checked(kept);
     if ((await stateRoot(recipe)) !== root) throw Error("Hash mismatch");
     return { recipe, from: q.has("root") ? "root" : "last" };

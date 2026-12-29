@@ -148,7 +148,7 @@ try {
     await page.waitForFunction(()=>window.__nswpTest.console.sheet.whereIs("All tour stops"));
     assert.ok(await page.evaluate(()=>window.__nswpTest.console.pressLabelled("All tour stops")));
   } else {
-    await page.getByRole("navigation",{name:"Quest tour"}).locator("[data-id=fg-tour-worlds]").click();
+    await page.getByRole("navigation",{name:"Dev Worlds"}).locator("[data-id=fg-tour-worlds]").click();
     await page.getByRole("button",{name:/All tour stops/}).click();
   }
   // The destination can be below the fold. Use the same action as its row.

@@ -136,7 +136,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
     heading.textContent = doorPanel?"Publish a door":"My Worlds";
     const tour=items.some(i=>i.id==="fg-tour-back");
     main.className=tour?"tour":gallery?"gallery":editor?"maker":"";
-    if(tour)heading.textContent="Quest tour";
+    if(tour)heading.textContent="Dev Worlds";
     heading.textContent=editor||gallery?"New world":heading.textContent;
     // Keep the live model and its ancestors connected through control
     // changes and worker replies, including the interval before a drag.
@@ -195,7 +195,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
           if(value===input.maxLength+" characters")input.placeholder=value;
           else input.defaultValue=value;
         }
-        if(row.id==="fg-rename")input.defaultValue=row.holds??"";
+        if(row.id==="fg-rename"||row.id==="dev-find")input.defaultValue=row.holds??"";
         input.value = (samePanel ? old.get(row.id) : undefined) ?? input.defaultValue;
         if(row.id==="fg-seed"){
           input.inputMode="numeric";
@@ -210,7 +210,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
         form.onsubmit = (e) => {
           e.preventDefault();
           if (c.run(row.id, input.value)) {
-            if(doorField||row.id==="fg-seed"||row.id==="fg-rename")input.defaultValue=input.value;
+            if(doorField||row.id==="fg-seed"||row.id==="fg-rename"||row.id==="dev-find")input.defaultValue=input.value;
             else input.value="";
           }
         };
@@ -296,13 +296,6 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
         c.run(row.id);
       };
       main.append(b);
-    }
-    if(tour){
-      const filters=document.createElement("nav");
-      filters.setAttribute("aria-label","Filter tour stops");
-      const choices=main.querySelectorAll("button[data-id^=fg-filter-]");
-      choices[0]?.before(filters);
-      filters.append(...choices);
     }
     if(library)arrangeLibrary(main,expanded,items.find(i=>i.id==="fg-flat")?.picture);
     if(items.some(i=>i.id==="fg-details") && items.some(i=>i.id==="fg-rename"))arrangeDetails(main);
