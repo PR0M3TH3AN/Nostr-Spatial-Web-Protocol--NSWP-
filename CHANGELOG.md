@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A place keeps its menu where the page before it didn't load** (`packages/sdk/src/ui/port-below.ts`, `client-frame.ts`, `menu-above.ts`, NSWP-02 "The client has the menu"). Where a page in a client's
+  frame loaded without a word and the next one came up, as after "Try again", the client could take the second page's load for another page and stand there with no menu for it. It now asks who is in
+  the frame after such a load (`{ nswp: "here", ask: true }`), and a world on the kit answers and describes itself again. Nothing to do; both the client and the world need this kit.
 - **Forge: a wall asks its tables of numbers once a corner, not once a pixel** (`sites/forge/src/pixel-work.ts`, `coating-shader.ts`, `place-light.ts`). What a wall's finish is made of and which
   lamp lights its room are the same all over a piece of wall. They are read at its corners now and handed on, and a drawn tile's four points come in one read. A pixel of a wall reads these tables one
   or two times where it was seven to seventeen. Phones that can't hand on that many numbers read them as before. "What this room costs" ends its list with which of the two this device does. `trials/forge-pixel-work.mjs` holds the picture with and without each saving against each other.

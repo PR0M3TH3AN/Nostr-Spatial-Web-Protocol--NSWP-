@@ -13335,6 +13335,7 @@ postMessage({ t: "started" });
   var saidHereAt = null;
   var menuHearer = null;
   var menuUnheard = [];
+  var askHearer = null;
   var met = false;
   var watchers = /* @__PURE__ */ new Set();
   var mouseWord = false;
@@ -13378,6 +13379,9 @@ postMessage({ t: "started" });
     menuUnheard = [];
     for (const word of waiting3) fn(word);
   }
+  function hearClientAsk(fn) {
+    askHearer = fn;
+  }
   function sayToClient(word) {
     if (framed()) say({ ...word, nswp: "menu" });
   }
@@ -13412,6 +13416,14 @@ postMessage({ t: "started" });
       return null;
     }
   };
+  var sayHere = (again = false) => {
+    let at = "/";
+    try {
+      at = `${location.pathname}${location.search}`.slice(0, 300);
+    } catch {
+    }
+    say({ nswp: "here", at, ...menuSpoken ? { menu: menuSpoken } : {}, ...again ? { again: true } : {} });
+  };
   function meetClient() {
     if (met || !framed()) return;
     met = true;
@@ -13438,6 +13450,13 @@ postMessage({ t: "started" });
         if (failed2) for (const fn of watchers) fn();
         return;
       }
+      if (said3.nswp === "here" && said3.ask === true) {
+        if (saidHereAt === null) return;
+        sayHere(true);
+        if (lookSaid) say(JSON.parse(lookSaid));
+        askHearer?.();
+        return;
+      }
       if (said3.nswp !== "screen" || typeof said3.holds !== "boolean") return;
       const was = `${holds}${filled}${signInAt}`;
       screenSpoken = true;
@@ -13450,14 +13469,9 @@ postMessage({ t: "started" });
       mouseWord = free;
       for (const fn of mouseWatchers) fn();
     });
-    let at = "/";
-    try {
-      at = `${location.pathname}${location.search}`.slice(0, 300);
-    } catch {
-    }
     const hello = () => {
       saidHereAt = performance.now();
-      say({ nswp: "here", at, ...menuSpoken ? { menu: menuSpoken } : {} });
+      sayHere();
       if (lookWaiting) {
         const waiting3 = lookWaiting;
         lookWaiting = null;
@@ -71822,7 +71836,7 @@ void main() {
     [...world2.sections.flatMap((s) => s.rows), ...world2.hand ?? []].map((r) => [r.id, { kind: r.kind, accept: r.accept ?? [] }])
   );
   function portAbove(controls2, opts = {}) {
-    const above2 = opts.above ?? { framed, sinceHere, say: sayToClient, hear: hearClientMenu };
+    const above2 = opts.above ?? { framed, sinceHere, say: sayToClient, hear: hearClientMenu, asked: hearClientAsk };
     const keys = opts.keys ?? (typeof window === "undefined" ? null : window);
     const watchers10 = /* @__PURE__ */ new Set();
     let has = false;
@@ -72072,6 +72086,13 @@ void main() {
         leaving3 = setTimeout(() => leaving3 = null, LEAVE_MS);
       }
     });
+    above2.asked?.(() => {
+      if (!has) return;
+      if (waiting3) clearTimeout(waiting3);
+      last = "";
+      said3.clear();
+      describe();
+    });
     const tell2 = (key) => above2.say({ key });
     const typing = (e) => {
       const at = e.composedPath?.()[0];
@@ -72183,6 +72204,7 @@ void main() {
         stopAsking();
         stopSay();
         above2.hear(null);
+        above2.asked?.(null);
         setSaver(null);
         hearPlaying(false);
         keys?.removeEventListener("wheel", wheel);

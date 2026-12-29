@@ -671,6 +671,15 @@ pages, and a world takes them only from the page directly above it.
   from the page the console is drawn for, on the same origin, with no load
   of the frame since; otherwise, and by a client that doesn't know the
   word, it is taken as a new page's `here`.
+- the client, after a load of the frame at which it let go of the console it
+  drew: `{ nswp: "here", ask: true }`, to whichever page is there. Nothing
+  tells it which page a `here` came from, so where one page loaded without a
+  word, the next one's `here` can be taken for that load, and its own load
+  then drops it. A page that has said its `here` answers with it again
+  (`again: true`), says its colours again, and describes itself whole as if
+  for the first time. A page that hasn't said it yet doesn't answer: its own
+  is still to come. The question holds nothing of the visitor, and a page
+  takes it only from the page directly above it.
 - the client, in answer: `{ nswp: "menu", has: true, v: 1, settings }`,
   and, in this first word only, `room: { joined: true, mic: true }` where
   its own record says the visitor came with their microphone on ("Staying
