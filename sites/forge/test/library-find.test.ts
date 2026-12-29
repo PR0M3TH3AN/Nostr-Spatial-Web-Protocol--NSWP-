@@ -60,7 +60,7 @@ it("has models that every Forge can read, and says when a level is full",async()
   expect(titles(search(cards,"Models",""))).toEqual(["Trestle table","Oak seat","Stone fireplace","Lantern","Oak counter","River rock"]);
   for(const p of pieces())expect(()=>void checkPlacement(p.load() as never),p.id).not.toThrow();
   const model=await pieces()[0]!.load();
-  const level=(n:number,each=1)=>Array.from({length:n},(_,i)=>({hash:String(i),poses:Array(each).fill(0)})) as unknown as Asset[];
+  const level=(n:number,each=1)=>Array.from({length:n},(_,i)=>({hash:String(i),model,poses:Array(each).fill({x:0,z:0})})) as unknown as Asset[];
   expect(noRoom(undefined,model)).toBeUndefined();
   expect(noRoom(level(7),model)).toBeUndefined();
   expect(noRoom(level(8),model)).toMatch(/eight different/);

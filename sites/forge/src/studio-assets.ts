@@ -35,6 +35,8 @@ export function needsStudio35(asset: Asset) {
   return levels.get(asset) ?? readDraft(JSON.stringify(asset.model), true).needs35;
 }
 
+/** The most triangles all the models of a world may have together. */
+export const modelBudget = 160000;
 // A manifest preflight uses placeholder coordinates. The real poses are
 // validated by layout() on each regional composition and the full revision.
 export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
@@ -52,7 +54,7 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
     if (hash !== a.hash || seen.has(hash)) throw Error("Studio version mismatch.");
     seen.add(hash);
     triangles += modelTriangles(model, meshes) * a.poses.length;
-    if (triangles > 160000) throw Error("Studio geometry budget reached. Simplify the model or use fewer copies.");
+    if (triangles > modelBudget) throw Error("Studio geometry budget reached. Simplify the model or use fewer copies.");
     const poses = a.poses.map((p) => ({
       ...(p.track?{track:track(p.track),channel:integer(p.channel??0,0,16)}:{}),
       ...(p.solid!==undefined ? {solid:integer(p.solid,0,1)}:{}),

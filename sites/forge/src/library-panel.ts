@@ -151,7 +151,7 @@ export class Library {
       if(c.piece){
         const model=await c.piece.load();
         if(!this.active)return;
-        const full=noRoom(b.state.models,model);
+        const full=noRoom(b.state.models,model,b.halfExtent);
         if(full)return f.refuse(full);
         // Taking it in hand puts every other tool away, and this panel with it.
         if(!this.hand.take(model,c.piece.scale,true))return;

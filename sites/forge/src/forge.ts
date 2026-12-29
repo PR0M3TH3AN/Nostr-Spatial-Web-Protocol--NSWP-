@@ -120,7 +120,7 @@ import { stalePages, volumePages } from "./bake-plan.js";
 import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
-import { titleOf } from "./library-models.js";
+import { noRoom, titleOf } from "./library-models.js";
 import { looseProp } from "./fx-data.js";
 import { resizedMap, type MapSide } from "./map-size.js";
 import { putModel, assetId, studioStamps } from "./studio-assets.js";
@@ -2101,6 +2101,9 @@ export class Forge {
       try{
         const {model,yaw,scale,loose}=this.placing;
         const state=this.blockout.state;
+        // Asked at each press: what fitted as it was taken in hand may be one too many by now.
+        const full=noRoom(state.models,model,this.blockout.halfExtent,{x:at.x*1000,z:at.z*1000});
+        if(full)return (this.refuse(full),false);
         const models=putModel(state.models,model,{x:Math.round(at.x*1000),y:Math.round(at.y*1000),z:Math.round(at.z*1000),yaw,scale});
         const next = {...state,models};
         if(loose){

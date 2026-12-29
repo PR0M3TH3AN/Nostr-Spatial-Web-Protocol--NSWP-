@@ -148,3 +148,25 @@ it("says so when a model can't be larger, and changes nothing",async()=>{
   expect(b.state).toBe(before);
   expect(f.refused.why).toBe("This model can't be larger.");
 });
+
+it("says at the press why no more models go in, by the size of the map and by how much detail there is",async()=>{
+  const many=(model:Model,n:number,x=(i:number)=>i%20)=>({hash:assetId(model),model,poses:Array.from({length:n},(_,i)=>({x:1000*x(i),y:4000,z:0,yaw:0,scale:100}))});
+  const full=async(models:object[],model:Model,recipe:object={},at=new T.Vector3(0,4,5))=>{
+    const {f,b,idle}=await forge({...recipe,studio:{...studio(),models} as never});
+    f.placeModel(model,0,100,false,true);
+    const before=b.state,n=f.refused.n;
+    f.begin(at,"mouse");await idle();
+    return f.refused.n===n?b.state!==before&&"placed":f.refused.why;
+  };
+  // The 64th goes in, the 65th doesn't.
+  expect(await full([many(seat,63)],seat)).toBe("placed");
+  expect(await full([many(seat,64)],seat)).toBe("This level holds 64 models already. Remove one first.");
+  // The largest map holds more, but not more of one, nor more in one place.
+  const largest={boundsMm:[-320000,-8000,-320000,320000,24000,320000]},two=[many(seat,40),many(lantern(),24)];
+  expect(await full([many(seat,64)],seat,largest)).toBe("This level holds 64 of this model already. Choose another one, or remove one of them first.");
+  expect(await full(two,seat,largest)).toBe("There are 64 models around here already. Place this one farther away, or remove one first.");
+  expect(await full(two,seat,largest,new T.Vector3(200,4,200))).toBe("placed");
+  // 480 triangles a capsule: 6 in each of 55 copies are all it holds.
+  const round:Model={version:1,next:7,parts:Array.from({length:6},(_,i)=>({id:i+1,name:"Bead",shape:"Capsule",finish:"Brass",x:0,y:100*i+50,z:0,width:80,height:90,depth:80,yaw:0}))} as never;
+  expect(await full([many(round,55)],round)).toBe("The models in this level have as much detail as it can hold. Remove one first, or choose a simpler one.");
+},60000);
