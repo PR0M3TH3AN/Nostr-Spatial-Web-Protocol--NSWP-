@@ -97,5 +97,5 @@ it("still refuses by name what it doesn't read", () => {
     expect(needsNewer({ format })).toBe(true);
     expect(() => normalize({ ...flat, format, edits: [] })).toThrow(/needs a newer Forge/);
   }
-  for (const format of [1, 25, 36, 46, 47]) expect(needsNewer({ format })).toBe(false);
+  for (const format of [1, 25, 36, 46, 47, 49]) expect(needsNewer({ format })).toBe(false);
 });

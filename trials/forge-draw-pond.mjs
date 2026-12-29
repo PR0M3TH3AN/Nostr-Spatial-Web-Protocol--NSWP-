@@ -69,7 +69,7 @@ try {
   const rows = await d.rows(), row = (id) => rows.find((r) => r.id === id);
   check("the outline comes first and is chosen, the brush second", row("fg-water-outline")?.label === "Draw the outline" && row("fg-water-outline").on === true && row("fg-water-brush")?.label === "Brush" && row("fg-water-brush").on === false && rows.indexOf(row("fg-water-outline")) < rows.indexOf(row("fg-water-brush")), rows.slice(0, 12));
   check("one line says what to do", row("fg-water-pond-help")?.label === "Draw around it and let go.", row("fg-water-pond-help"));
-  const top = await page.getByLabel("Forge inspector", { exact: true }).locator('[data-id="fg-water-outline"]').boundingBox();
+  const top = await d.until(() => page.getByLabel("Forge inspector", { exact: true }).locator('[data-id="fg-water-outline"]').boundingBox(), 5000); // The panel may just be drawn again.
   check("and both stand at the top of the panel", top && top.y > 100 && top.y < 300, top);
   const stand = async (x, z, pitch) => { await ev(([x, z, pitch]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(0, pitch); }, [x, z, pitch]); await page.waitForTimeout(900); };
   await stand(2, 19, -20);
