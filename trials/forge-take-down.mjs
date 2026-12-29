@@ -113,7 +113,7 @@ async function visit(what, browser) {
     await page.waitForTimeout(1500);
   };
   const island = async () => {
-    if (xr) { await enter(); await ev(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:my-worlds"); }); }
+    if (xr) { await enter(); await ev(() => { window.__nswpTest.console.setOpen(true, "here"); window.__nswpTest.controls.signal("show:my-worlds"); }); }
     else { const b = page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }); await (mode === "phone" ? b.tap() : b.click()); }
     await until(note, (s) => /(?:versions?|Nothing) in your account/.test(s));
     await until(async () => await label("fg-details") || (await label("fg-tile-0")).startsWith("Island"));

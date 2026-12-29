@@ -244,7 +244,7 @@ try {
   check("17 the wrist has the sentence as a row", v.has(s, "fg-taken-line")?.label === GONE && v.has(s, "fg-taken-others")?.tone === "primary" && !v.has(s, "fg-save") && !s.note.includes(GONE), s);
   const wrist = await v.page.evaluate(async () => {
     const t = window.__nswpTest;
-    t.console.setOpen(true); t.controls.signal("show:my-worlds");
+    t.console.setOpen(true, "here"); t.controls.signal("show:my-worlds");
     await new Promise((r) => setTimeout(r, 1500));
     let best = null;
     t.console.group.traverse((o) => { const c = o.material?.map?.image; if (c?.toDataURL && (!best || c.width * c.height > best.width * best.height)) best = c; });

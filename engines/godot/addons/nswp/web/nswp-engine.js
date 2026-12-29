@@ -26114,6 +26114,10 @@ ${e.o.says}`;
         }
         return { arm, dropped };
       },
+      /** This arm at once, with no moment to wait: for a menu that stays on an arm whether or not it is up. */
+      take(side) {
+        arm = side;
+      },
       /** No arm now (its hand is gone, or the session ended), the timers left as they are. */
       drop() {
         arm = "";
