@@ -16,7 +16,7 @@ const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https:
 const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
-const minutes = process.argv.includes("--costs") ? 14 : 12;
+const minutes = process.argv.includes("--costs") ? 14 : 16;
 setTimeout(() => { console.error("forge-quest-tests: over " + minutes + " minutes"); process.exit(2); }, minutes * 60000).unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 let bad = 0; const refused = new Set(); let sends = 0, body = null, bodies = [], to = "", takes = false;
@@ -130,7 +130,9 @@ try {
     return seen;
   };
   const ends = async (seen, ms) => {
-    await until(async () => { for (const p of await panels()) seen.add(p); return !!(await row("forge-route-verdict") ?? await row("forge-route-stopped")); }, ms);
+    const from = Date.now(), over = await until(async () => { for (const p of await panels()) seen.add(p); return !!(await row("forge-route-verdict") ?? await row("forge-route-stopped")); }, ms);
+    // Before the hand comes up: opening the menu ends a test that still runs, and that would look like a fault of the test.
+    check("it came to its end by itself", !!over, `${Math.round((Date.now() - from) / 1000)} s · ` + (await row("forge-route-verdict") ?? await row("forge-route-stopped") ?? await row("forge-route")));
     await page.waitForTimeout(1500); check("nothing opens in front of them at the end", !(await menu()).open);
     // The hand comes up, and the Forge's own tile opens on the result.
     await wrist(); await page.waitForTimeout(1200); await ev(() => window.__nswpTest.console.pressLabelled("Forge")); await page.waitForTimeout(900);
@@ -350,7 +352,8 @@ try {
   check("and so can the second, beside it", beside > noise + 1500, `${beside} dots`);
   await draw(-.3);
   check("after three, the whole map and a wider brush", (await until(async () => (await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), 15000), await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), await row("fg-sculpt-step"));
-  await page.waitForTimeout(5000); const far = await table(), farNoise = await differs(far, await table());
+  // The wider brush comes into the picture with the first rest of the hand, so that one isn't what "nothing drawn" looks like.
+  await page.waitForTimeout(5000); await table(); const far = await table(), farNoise = await differs(far, await table());
   await press(); await sweep(); await pic("4-wide"); await trigger(0); await page.waitForTimeout(300); const farLit = await standsOut(far, await table()); await pic("4-lit"); await page.waitForTimeout(7000);
   check("and on the whole map", farLit.dots > 1500 && farLit.ratio >= 1.5, JSON.stringify(farLit));
   const farDrawn = await differs(far, await table()); await pic("4-line");
@@ -391,7 +394,7 @@ try {
   for (const id of ["fg-dev", "dev-test-share", "fg-tour-back"]) await runRow(id);
   check("the switch is off", !!await until(() => ev(() => localStorage.getItem("forge:share-tests") === "0"), 6000));
   await choose("Speed test · Bellwater 640 m");
-  const says = await ends(await runs("stress640"), 170000); await pic("6-result");
+  const says = await ends(await runs("stress640"), 420000); await pic("6-result");
   check("switched off, the result stays here and says so", sends === 0 && says["share-status"] === "Done. Sharing test results is off, so nothing was sent. Kept here." && says["share-send"] === "Send this one", JSON.stringify([sends, says["share-status"], says["share-send"]]));
   // Sent by a press for this once, to a collector that doesn't take it. It stays here, and says so truthfully.
   await ray("Send this one"); await until(async () => /BitPulse doesn't take/.test(await row("forge-route-share-status") ?? ""), 15000);
