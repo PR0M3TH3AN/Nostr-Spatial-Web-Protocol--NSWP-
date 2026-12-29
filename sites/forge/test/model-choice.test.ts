@@ -5,7 +5,7 @@ import { newRecipe } from "../src/voxel/recipe.js";
 import { layout } from "../src/voxel/studio.js";
 import { assetId, putModel } from "../src/studio-assets.js";
 import { lantern } from "../src/studio-model.js";
-import { NO_MARKS } from "../src/model-choice.js";
+import { editAtDesk, NO_MARKS } from "../src/model-choice.js";
 
 // The ground here is at 2.7 m and the room's floor at 4: a box tall enough to stand before the wall.
 const model = { ...lantern(), parts: [{ ...lantern().parts[0], shape: "Box" as const, x: 0, y: 300, z: 0, width: 300, height: 600, depth: 300 }] };
@@ -85,4 +85,13 @@ it("puts no mark on a model, nor on the wall behind it", async () => {
   f.stickers.erase = true;
   press(aimAt(3));
   expect(refuse).not.toHaveBeenCalledWith(NO_MARKS);
+});
+
+it.each([[true, ["sheet shut", "Studio"]], [false, ["sheet shut", "Studio", "sheet open"]]])("shuts Select's sheet before the Studio opens (wide screen %s)", async (studioShell, order) => {
+  const did: string[] = [];
+  const f = { inXR: false, ready: true, studioShell, panel: "build", editModel() { did.push("Studio"); f.panel = "studio"; } };
+  editAtDesk(f as never, { dismiss: () => did.push("sheet shut"), open: () => did.push("sheet open") });
+  (f.editModel as (asset?: unknown) => void)();
+  await Promise.resolve();
+  expect(did).toEqual(order);
 });

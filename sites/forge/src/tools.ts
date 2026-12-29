@@ -1364,7 +1364,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   f.editModel = (asset) => {
     if (f.transitioning || f.busyDrawing) return;
     intoStudio(asset);
-    if (f.inXR) f.wrist.open(); else kit.closeEditor?.();
+    if (f.inXR) f.wrist.open();
   };
   async function openStudio(asset?: Asset) {
     try {

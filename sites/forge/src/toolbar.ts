@@ -12,6 +12,7 @@ import { toolLabels, topGroups } from "./workspace.js";
 import { railStyle, toolRail } from "./tool-rail.js";
 import { foldStyle, keepFolded } from "./top-fold.js";
 import { onlyFace, chosen } from "./delete-chosen.js";
+import { editAtDesk } from "./model-choice.js";
 import { forField } from "./list-keys.js";
 import { belowTools } from "./below-tools.js";
 import { fingerWords } from "./finger-words.js";
@@ -561,6 +562,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (f.studioShell) sheet.dismiss(); else queueMicrotask(() => sheet.open());
   }, () => f.panel === "studio");
   studio.title = "Work on a model";
+  editAtDesk(f, sheet);
   const effects = button("Particles", () => {
     if (f.openParticles) { sheet.dismiss(); return f.openParticles(); }
     f.panel = "entities";
@@ -949,7 +951,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
         f.handles.usable==="scale" ? "Gold pulls a side · Mint sets the height · The cube scales it all" : f.handles.usable==="rotate" ? "Drag the ring to turn · Shift for single degrees" :
         "Drag it, or an arrow · Shift for fine steps") :
-      tool === "select" ? (b.pick ? "Drag a widget · Shift for fine steps" : f.chosenModel?.name ? f.chosenModel.name + " · Edit copy" + (touch ? "" : ", or a double-click,") + " opens it in the Studio" : "Pick a brush or a light.") :
+      tool === "select" ? (b.pick ? "Drag a widget · Shift for fine steps" : f.chosenModel?.name ? f.chosenModel.name + " · Edit copy" + (touch ? "" : ", or a double-click,") + " opens it in the Studio" : "Pick a brush, a light or a model.") :
       tool === "water" ? "Tap a lake, a river or the sea to give it settings of its own" :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :

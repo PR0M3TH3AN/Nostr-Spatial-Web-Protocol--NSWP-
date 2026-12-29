@@ -88,3 +88,15 @@ export class ModelChoice {
     this.frame.matrixWorldNeedsUpdate = true;
   }
 }
+
+/** At a desk Select has a small sheet open, and that one closes the Studio when it goes. So it goes first. */
+export function editAtDesk(f: Pick<Forge, "editModel" | "inXR" | "ready" | "studioShell" | "panel">, sheet: { dismiss(): void; open(): void }) {
+  const edit = f.editModel;
+  if (!edit) return;
+  f.editModel = (asset) => {
+    if (!f.inXR && f.ready) sheet.dismiss();
+    edit(asset);
+    // A phone has the Studio's rows in the sheet.
+    if (!f.inXR && !f.studioShell && f.panel === "studio") queueMicrotask(() => sheet.open());
+  };
+}
