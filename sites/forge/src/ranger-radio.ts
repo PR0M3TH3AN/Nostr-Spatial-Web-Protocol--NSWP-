@@ -77,6 +77,16 @@ function createRadio(kit: WorldKit, f: Forge) {
   }
   return {
     say,
+    /** For whoever else speaks here (story-show.ts): one voice at a time, whoever it is. */
+    lent: {
+      speak(...line: Parameters<typeof player.speak>) {
+        serial++;
+        active = positional = preview = false;
+        return player.speak(...line);
+      },
+      stop: () => player.stop(),
+      get speaking() { return player.speaking; },
+    },
     stopActor() {
       if (positional) stop();
     },

@@ -83,6 +83,12 @@ export class Displays {
   private caps?: T.InstancedMesh;
   private machines = new Map<T.Object3D, { channel: number; kind: string }>();
   private focus?: T.Object3D;
+  /** Whom one can press here, each with `userData.person`: what it does, and `userData.use`. Not to be seen: nobody to press now. */
+  private people: readonly T.Object3D[] = [];
+  greet(people: readonly T.Object3D[]) {
+    this.people = people;
+    this.bind();
+  }
   private prompt?: HTMLButtonElement;
   private badge?: UseBadge;
   readonly device = new DeviceInputs();
@@ -188,7 +194,7 @@ export class Displays {
   }
 
   get interactive() {
-    return !!(this.targets.length || this.machines.size);
+    return !!(this.targets.length || this.machines.size || this.people.length);
   }
   private workshop?: Workshop;
   private travelRevision = -1;
@@ -213,7 +219,8 @@ export class Displays {
     }
     this.bind();
   }
-  private title(t: T.Object3D) {
+  private title(t: T.Object3D): string {
+    if (t.userData.person) return t.userData.person;
     const m = this.machines.get(t);
     if (m) {
       if (m.kind === "Crate")
@@ -233,6 +240,7 @@ export class Displays {
   /** `order`: the test of three drawing orders, not the nine views. */
   comparison?: (order?: boolean) => void;
   private travel(t: T.Object3D) {
+    if (t.userData.person) return;
     if (this.panel(t)?.action === "benchmark") return;
     const ch = this.machines.get(t)?.channel ?? this.list[t.userData.index]?.channel;
     return this.playing && ch && this.list[t.userData.index]?.action !== "level"
@@ -241,7 +249,7 @@ export class Displays {
   }
   private held?: { target: T.Object3D; key: string };
   private panel(t: T.Object3D) {
-    return this.machines.has(t) ? undefined : this.list[t.userData.index];
+    return this.machines.has(t) || t.userData.person ? undefined : this.list[t.userData.index];
   }
   private binding(t: T.Object3D) {
     const slot = this.panel(t)?.input;
@@ -261,6 +269,10 @@ export class Displays {
       return;
     }
     if (!this.all.includes(t)) return;
+    if (t.userData.person) {
+      if (this.reachable(t)) t.userData.use();
+      return;
+    }
     const panel = this.panel(t);
     if (panel?.hold && !key) return;
     if (!this.reachable(t)) {
@@ -318,12 +330,13 @@ export class Displays {
     return { word: action?.name ?? this.title(t), on: action?.vr ?? this.inputs.vr ?? "Trigger" };
   }
   private reachable(t: T.Object3D) {
-    if (t.userData.crate !== undefined && !t.visible) return false;
+    const person = !!t.userData.person;
+    if ((t.userData.crate !== undefined || person) && !t.visible) return false;
     t.getWorldPosition(this.point);
     this.group.worldToLocal(this.point);
     this.delta.subVectors(this.point, this.eye);
-    if (this.delta.x ** 2 + this.delta.z ** 2 > 4.1 || Math.abs(this.delta.y) > 2) return false;
-    if (!this.machines.has(t) && this.normal.set(0, 0, 1).applyQuaternion(t.quaternion).dot(this.delta) >= 0)
+    if (this.delta.x ** 2 + this.delta.z ** 2 > (person ? 9 : 4.1) || Math.abs(this.delta.y) > 2) return false;
+    if (!person && !this.machines.has(t) && this.normal.set(0, 0, 1).applyQuaternion(t.quaternion).dot(this.delta) >= 0)
       return false;
     return !this.b.obstructed(this.eye, this.point);
   }
@@ -346,6 +359,8 @@ export class Displays {
       } else camera!.getWorldDirection(this.forward);
       let score = ray ? 0.97 : 0.78;
       for (const t of this.all) {
+        // What stands in front of somebody is pressed before them (`greet` puts them last).
+        if (t.userData.person && this.focus && !this.focus.userData.person) break;
         if (this.carrying?.held !== undefined) {
           if (t.userData.crate === this.carrying.held) this.focus = t;
           continue;
@@ -497,7 +512,7 @@ export class Displays {
     this.badge?.hide();
     if (this.prompt) this.prompt.hidden = true;
     this.itemUse = !!this.kit.itemUsesPress?.();
-    this.all = [...this.targets, ...this.machines.keys()];
+    this.all = [...this.targets, ...this.machines.keys(), ...this.people];
     if (!this.playing || !this.all.length) return;
     // A 'use' ray takes precedence over firing and can even walk toward
     // an out-of-reach crate. Keep keyboard, touch prompt and grip separate.
@@ -509,7 +524,8 @@ export class Displays {
       clickable.map((t) => ({
         meaning: "use",
         says:
-          t.userData.crate !== undefined
+          t.userData.person ? "Talk to somebody"
+          : t.userData.crate !== undefined
             ? (t.userData.studioProp ? "Pick up or drop prop" : "Pick up or drop crate")
             : this.machines.has(t)
               ? this.machines.get(t)?.kind === "Valve"

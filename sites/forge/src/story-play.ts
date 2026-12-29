@@ -31,9 +31,11 @@ export class StoryPlay implements Stage {
   constructor(
     readonly scenes: readonly Scene[],
     speakers: Studio["speakers"],
-    private readonly at: (character: number) => Point | "with" | undefined,
+    private readonly at: (character: number) => Point | undefined,
     /** Where the others' eyes are. */
     private readonly others: () => Iterable<readonly [string, Point]> = () => [],
+    /** One that may go along with one visitor. Only their page knows where, so its scene goes on. */
+    private readonly goes: (character: number) => boolean = () => false,
   ) {
     const pace = new Map((speakers ?? []).flatMap((v) => { const p = speakerOf(v); return p ? [[p.id, p.voice.pace] as const] : []; }));
     this.who = scenes.map(inScene);
@@ -84,10 +86,10 @@ export class StoryPlay implements Stage {
   }
   private gap(id: number, eye: Point) {
     const p = this.at(id);
-    return p === "with" ? 0 : p ? Math.hypot(p.x - eye.x, p.z - eye.z) : Infinity;
+    return p ? Math.hypot(p.x - eye.x, p.z - eye.z) : Infinity;
   }
   private somebody(i: number, eyes: Point[], reach: number) {
-    return eyes.some((e) => [...this.who[i]!].some((id) => this.gap(id, e) <= reach));
+    return eyes.some((e) => [...this.who[i]!].some((id) => this.goes(id) || this.gap(id, e) <= reach));
   }
   step(dt: number, eye: Point) {
     if (!this.running.size) return;

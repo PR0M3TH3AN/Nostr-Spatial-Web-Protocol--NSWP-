@@ -15,6 +15,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
 - **Forge: a world with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
+- **Forge: a world in which characters talk opens, and they do.** They stand, turn to each other and to the visitor, and each line is shown and spoken at
+  the same time for everybody there. Writing such lines follows in a later release. Our worlds' kit has `others()`: where everybody else has their head.
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
 - **Forge: putting something down leaves the view where it was.**

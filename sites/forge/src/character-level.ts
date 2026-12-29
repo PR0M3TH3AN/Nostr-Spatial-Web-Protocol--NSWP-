@@ -72,6 +72,10 @@ export class ChrLevel {
   private get browsing(){return this.active&&!this.current;}
   /** Somebody to put down is at the pointer, and turns there like a model in hand (model-in-hand.ts). */
   get inHand(){return !!this.choice;}
+  /** Whoever plays scenes with them (story-show.ts). */
+  scenes?:ChrLevelRender["scenes"];
+  /** Where one is now, at its feet. Nowhere before it is drawn, or where it has no room. */
+  where(id:number){return this.view?.at(id);}
   /** The Library shows our characters: their pictures are drawn while it does. */
   private shown=false;
   get showing(){return this.shown;}
@@ -408,6 +412,7 @@ export class ChrLevel {
     this.f.group.worldToLocal(this.eye.copy(this.kit.head));
     this.showRing();
     const map=this.writable&&this.f.view.active&&!this.f.playing;
+    this.view.scenes=this.scenes;
     this.view.update(dt,this.eye,following,this.preview??this.settling,
       this.browsing?"moving":this.shown||map?"still":undefined,this.kit.drawnWith?.renderer);
     if(map)(this.badges??=new ChrBadges(this.f.group)).update(this.view.pins(this.active?this.selected:0),this.f.editorCamera);

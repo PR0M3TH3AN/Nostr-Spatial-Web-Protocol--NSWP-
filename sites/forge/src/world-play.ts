@@ -18,6 +18,8 @@ export interface Cue {
   at(): Point | "with" | undefined;
   /** Metres. */
   reach?: number;
+  /** It may go along with one visitor, and only their page knows where it is. */
+  goes?: boolean;
   /** It begins the round again, in place of anything of its own. */
   restarts?: boolean;
 }
@@ -121,10 +123,14 @@ export class WorldPlay {
   private ask(i: number, seconds: number) {
     this.asks.set(i, { runs: this.runs[i]!, until: this.time + seconds });
   }
-  /** Somebody pressed it here. One that begins by itself can be pressed once it has been. False: nothing comes of it. */
-  press(i: number): boolean {
+  /** Whether pressing it does anything now. One that begins by itself can be pressed once it has been. */
+  pressable(i: number): boolean {
     const c = this.cues[i];
-    if (!c || !this.can(i) || !(c.when === "press" || c.when === "near" || this.runs[i])) return false;
+    return !!c && !this.asks.has(i) && this.can(i) && (c.when === "press" || c.when === "near" || !!this.runs[i]);
+  }
+  /** Somebody pressed it here. False: nothing comes of it. */
+  press(i: number): boolean {
+    if (!this.pressable(i)) return false;
     this.ask(i, patience);
     return true;
   }
@@ -194,7 +200,7 @@ export class WorldPlay {
     for (const [i, runs] of p.asks ?? []) {
       const c = this.cues[i];
       if (!c || p.round !== this.round || runs !== this.runs[i] || (c.when === "start" && !runs)) continue;
-      if (c.when !== "signal" && !(this.time - (this.seen.get(who)?.[i] ?? -Infinity) <= remembered)) continue;
+      if (c.when !== "signal" && !c.goes && !(this.time - (this.seen.get(who)?.[i] ?? -Infinity) <= remembered)) continue;
       if (c.when === "signal") this.ask(i, turn);
       else this.fire(i);
     }
@@ -213,4 +219,5 @@ export class WorldPlay {
 
 /** The world's scenes as cues, in the order they are saved in. `at`: where a character is now. */
 export const sceneCues = (studio: Pick<Studio, "scenes" | "cast">, at: (id: number) => ReturnType<Cue["at"]>): Cue[] =>
-  playable(studio).map((s) => ({ id: "scene-" + s.id, when: s.when, ...(s.channel ? { channel: s.channel } : {}), at: () => at(s.at) }));
+  playable(studio).map((s) => ({ id: "scene-" + s.id, when: s.when, ...(s.channel ? { channel: s.channel } : {}), at: () => at(s.at),
+    ...(studio.cast?.find((c) => c.id === s.at)?.mode === "follow" ? { goes: true } : {}) }));

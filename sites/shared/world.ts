@@ -218,6 +218,11 @@ export interface WorldKit {
    */
   jukeboxChannel(): JukeboxChannel | null;
   /**
+   * Where everybody else here has their head, in the world's own space, under the key by which `heard` names them. Read only, and only
+   * who is seen here anyway. It is worked out anew at each call: ask a few times a second, not for each picture.
+   */
+  others(): { who: string; head: readonly [number, number, number] }[];
+  /**
    * This world's scores (protocol/15-scores.md), where it names boards in its configuration; null where it names
    * none. `scores.record(board, score)` keeps a visitor's best on the device. Posting it is theirs to do, from
    * the Scores tab the kit adds to the menu.
@@ -1095,6 +1100,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // The visitor's room, once there is a presence to ask (it is made after the kit): for the jukebox's channel.
   let roomNow: () => JukeboxRoom | null = () => null;
   const jukeboxChannel = keptJukeboxChannel(() => roomNow());
+  let othersNow: WorldKit["others"] = () => [];
   // What this world offers to put in a bag (its world.json's `items_offered`), and a scene's way to name a thing as one.
   const trialOffered = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.itemsOffered) ? window.__nswpTrial.itemsOffered : null;
   // Never what it refuses itself (the build refuses a world.json that offers one; a trial's offer is held to it too).
@@ -1312,6 +1318,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     stopPlaylist: () => sounds.stopPlaylist?.(),
     holdMusicBack: (reason) => sounds.holdBack(reason),
     jukeboxChannel,
+    others: () => othersNow(),
     warn(text){
       warning=true;
       try{controls.say(text)}finally{warning=false}
@@ -2898,6 +2905,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.touchPad = () => touchPad?.info() ?? null;
   meNow = () => presence.session?.self.pubkey ?? null;
   roomNow = () => presence.session;
+  othersNow = () => presence.info().flatMap(({ pubkey, head }) => (head ? [{ who: pubkey, head: head as [number, number, number] }] : []));
   // Someone else going through a door: its water ripples where they went, from the place they last sent, within
   // 1.5 m of its window (presence.ts, `onGone`). Only while in the room, never for someone blocked or not drawn.
   presence.onGone((_who, at) => {
