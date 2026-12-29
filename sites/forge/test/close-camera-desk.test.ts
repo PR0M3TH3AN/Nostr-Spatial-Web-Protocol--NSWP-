@@ -45,9 +45,11 @@ it("two fingers on a touchpad zoom the map and never the page: as far as they sp
     const e=send("wheel",{deltaY,deltaMode:0,ctrlKey:true});
     expect([e.defaultPrevented,view.grain]).toEqual([true,expect.closeTo(Math.exp(grows),6)]);
   }
-  // On foot, and over anything but the map, it stays the browser's.
-  const {send,view,f}=desk();
-  expect(send("wheel",{deltaY:-5,ctrlKey:true,target:{}}).defaultPrevented).toBe(false);
+  // Over a panel fingers enlarge nothing. A wheel with Ctrl there, and everything on foot, stays the browser's.
+  const {send,view,f}=desk(),was=view.grain;
+  expect(send("wheel",{deltaY:-5,ctrlKey:true,target:{}}).defaultPrevented).toBe(true);
+  expect(send("wheel",{deltaY:-100,ctrlKey:true,target:{}}).defaultPrevented).toBe(false);
+  expect(view.grain).toBe(was);
   view.active=false;f.mode="add";
   expect(send("wheel",{deltaY:-5,ctrlKey:true}).defaultPrevented).toBe(false);
 });

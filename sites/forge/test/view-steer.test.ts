@@ -2,7 +2,7 @@
 import {expect,it,vi,afterEach,beforeEach,describe} from "vitest";
 import * as T from "three";
 import {desk} from "./desk.js";
-import {looksLike,ScrollKind,setFingersTurn} from "../src/touchpad.js";
+import {looksLike,ScrollKind,setFingersTurn,spreads} from "../src/touchpad.js";
 import {zoomed} from "../src/view-steer.js";
 
 beforeEach(()=>{vi.stubGlobal("innerHeight",1000);vi.stubGlobal("innerWidth",1000);setFingersTurn(true);});
@@ -24,6 +24,11 @@ describe("a wheel or a touchpad",()=>{
     expect(looksLike(px(0,4.000244140625,-12),true)).toBe("wheel");
     expect(looksLike(px(0,4,-12),true)).toBe("touchpad");
     expect(looksLike(px(0,84,-252),true)).toBe("wheel");
+  });
+  it("a spread is told from a wheel with Ctrl held",()=>{
+    expect(spreads({...px(0,-2.5,120),ctrlKey:true})).toBe(true);
+    expect(spreads({...px(0,-2.5,120)})).toBe(false);
+    for(const e of [px(0,-100,120),px(0,-53,120),px(0,-12.5,15),{deltaX:0,deltaY:3,deltaMode:1}])expect(spreads({...e,ctrlKey:true})).toBe(false);
   });
   it("is settled once for a gesture, not with every scroll",()=>{
     const k=new ScrollKind();
@@ -104,6 +109,54 @@ describe("two fingers",()=>{
     send("wheel",slide(0,-20,3000));
     expect(group.scale.x).toBeGreaterThan(scale);
     expect(group.quaternion.angleTo(turned)).toBeLessThan(1e-6);
+  });
+  it("spread over a panel enlarge neither the page nor the map, and a wheel with Ctrl there stays the browser's",()=>{
+    const {send,group}=map(),was=pose(group),panel={target:{},ctrlKey:true};
+    expect(send("wheel",slide(0,-2.5,1000,{...panel,wheelDeltaY:120})).defaultPrevented).toBe(true);
+    expect(send("wheel",slide(0,-100,2000,{...panel,wheelDeltaY:120})).defaultPrevented).toBe(false);
+    expect(send("wheel",slide(0,-12.5,3000,{...panel,wheelDeltaY:15})).defaultPrevented).toBe(false);
+    expect(send("wheel",slide(0,3,4000,{target:{}})).defaultPrevented).toBe(false);
+    expect(pose(group)).toEqual(was);
+  });
+  it("on foot a spread stays the browser's",()=>{
+    const {send,view}=map();
+    view.active=false;
+    expect(send("wheel",slide(0,-2.5,1000,{target:{},ctrlKey:true,wheelDeltaY:120})).defaultPrevented).toBe(false);
+  });
+  it("go on turning when they slide on after spreading",()=>{
+    const {send,group}=map();
+    send("wheel",slide(0,-2.5,1000,{ctrlKey:true,wheelDeltaY:120}));
+    const scale=group.scale.x,turned=group.quaternion.clone();
+    send("wheel",slide(-20,0,1016));
+    expect(group.scale.x).toBe(scale);
+    expect(group.quaternion.angleTo(turned)).toBeCloseTo(.14,3);
+  });
+  it("belong to where they began",()=>{
+    const {send,group}=map(),panel={target:{}},turned=group.quaternion.clone();
+    send("wheel",slide(-10,0,1000));
+    // The pointer is over a panel now: the view goes on, and the panel's list stays.
+    expect(send("wheel",slide(-10,0,1016,panel)).defaultPrevented).toBe(true);
+    expect(group.quaternion.angleTo(turned)).toBeCloseTo(.14,3);
+    const was=pose(group);
+    expect(send("wheel",slide(0,10,3000,panel)).defaultPrevented).toBe(false);
+    send("wheel",slide(0,10,3016));
+    expect(pose(group)).toEqual(was);
+    // After a rest they are the map's.
+    send("wheel",slide(0,-10,3400));
+    expect(pose(group)).not.toEqual(was);
+  });
+  it("change places with a wheel after a short rest, either way round",()=>{
+    const {send,group}=map(),scale=()=>group.scale.x;
+    let was=scale();
+    send("wheel",slide(0,-100,1000,{wheelDeltaY:120}));
+    expect(scale()).toBeGreaterThan(was);
+    was=scale();
+    const turned=group.quaternion.clone();
+    send("wheel",slide(-3,0,1300));
+    expect(scale()).toBe(was);
+    expect(group.quaternion.angleTo(turned)).toBeGreaterThan(.01);
+    send("wheel",slide(0,-100,1600,{wheelDeltaY:120}));
+    expect(scale()).toBeGreaterThan(was);
   });
   it("do nothing under a stroke",()=>{
     const {send,group,f}=map(),was=pose(group);

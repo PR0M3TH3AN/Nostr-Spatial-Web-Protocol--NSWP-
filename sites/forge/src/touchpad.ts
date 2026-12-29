@@ -26,16 +26,22 @@ export function looksLike(e: Omit<Scroll, "timeStamp">, mac = onMac()): "touchpa
   return delta < 40 ? "touchpad" : "wheel";
 }
 
+/** Two fingers spreading come as a wheel with Ctrl. The browser gives them a wheel's whole notch, but not its way. */
+export const spreads = (e: Omit<Scroll, "timeStamp"> & { ctrlKey?: boolean }, mac = onMac()) =>
+  !!e.ctrlKey && !e.deltaMode && Math.abs(e.deltaY) < 40 && (Math.abs(e.wheelDeltaY ?? 0) === 120 || looksLike(e, mac) === "touchpad");
+
 /** Settled with the first scroll of a gesture, and kept until the fingers rest. */
 export class ScrollKind {
   private at = -Infinity;
   kind: "touchpad" | "wheel" = "wheel";
   /** Whether the last scroll began a gesture. */
   fresh = false;
-  told(e: Scroll) {
+  told(e: Scroll & { ctrlKey?: boolean }) {
     this.fresh = !(e.timeStamp - this.at < pauseMs);
     this.at = e.timeStamp;
-    if (this.fresh) this.kind = looksLike(e);
+    // Fingers that spread and then slide on without resting are still fingers.
+    if (spreads(e)) this.kind = "touchpad";
+    else if (this.fresh) this.kind = looksLike(e);
     return this.kind;
   }
 }

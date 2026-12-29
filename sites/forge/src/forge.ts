@@ -1,4 +1,4 @@
-import { fingersTurn, ScrollKind } from "./touchpad.js";
+import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
 import { ViewSteer, type Steer } from "./view-steer.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
@@ -5019,26 +5019,32 @@ export class Forge {
       this.cancel();
     });
     const scroll=new ScrollKind();
-    let sliding:Steer|undefined;
+    /** What two fingers do now, and whether they began over the map. */
+    let sliding:Steer|undefined,ours=false;
     addEventListener(
       "wheel",
       (e) => {
-        const touchpad=scroll.told(e)==="touchpad";
+        const touchpad=scroll.told(e)==="touchpad",above=(this.view.active||!!this.bench?.active)&&!this.inXR;
+        if(scroll.fresh)ours=mine(e);
+        if(e.ctrlKey||scroll.fresh)sliding=undefined;
         if(handles.dragging){e.preventDefault();return;}
+        // Beside the map a spread that misses it by a little would enlarge the whole page. A wheel with Ctrl held still does.
+        if(above&&!mine(e)&&spreads(e)){e.preventDefault();return;}
         // Two fingers on a touchpad turn the view, and with Space held they move it. With Shift, and for a peak, they stay a wheel.
-        if(touchpad&&fingersTurn()&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&(this.view.active||this.bench?.active)&&
-            !(this.landforms?.peak&&this.hand==="mouse")&&mine(e)){
+        // They belong to where they began: over a panel they go on turning, and a list that runs out under them turns nothing.
+        if(touchpad&&fingersTurn()&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&above&&
+            !(this.landforms?.peak&&this.hand==="mouse")&&!this.switching&&!this.kit.editorCovered?.()&&(ours||mine(e))){
           e.preventDefault();
           e.stopPropagation();
           // Nothing turns under a stroke.
-          if(this.hand==="mouse"||this.building!==null||fingers.size)return;
+          if(!ours||this.hand==="mouse"||this.building!==null||fingers.size)return;
           const kind=spacePan?"move":"turn";
-          if(scroll.fresh||sliding!==kind){sliding=kind;this.steering.begin();}
+          if(sliding!==kind){sliding=kind;this.steering.begin();}
           this.steering.by(kind,-e.deltaX,-e.deltaY);
           return;
         }
         // Two fingers spread on a touchpad come as a wheel with Ctrl: a hundredth of its way is a hundredth larger. Over the map that
-        // is never the page's zoom. A real wheel turned with Ctrl held counts as without it. On foot and over menus it stays the browser's.
+        // is never the page's zoom. A real wheel turned with Ctrl held counts as without it. On foot, and with a wheel over menus, it stays the browser's.
         const pinch = e.ctrlKey && (this.view.active || !!this.bench?.active), turn = pinch ? THREE.MathUtils.clamp(e.deltaY, -15, 15) / .15 : e.deltaY;
         if (!mine(e) || (e.ctrlKey && !pinch) || e.metaKey || e.altKey || !e.deltaY ||
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
