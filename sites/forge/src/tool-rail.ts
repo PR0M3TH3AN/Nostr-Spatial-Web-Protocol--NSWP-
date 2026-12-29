@@ -34,7 +34,7 @@ export function contents(keys: readonly string[]) {
 
 export const railStyle = `
       .rail{left:var(--edge);top:var(--below);width:var(--rail);max-height:calc(100dvh - var(--below) - var(--edge));padding:6px;
-        overflow-y:auto;scrollbar-width:thin;scrollbar-color:#666 transparent}
+        overflow-y:auto;scrollbar-width:thin;scrollbar-color:#555 transparent}
       .rail section{display:block}
       .rail section+section{margin-top:6px;padding-top:6px;border-top:1px solid #383838}
       .rail button{width:100%;min-height:${ROW}px;padding:0 10px;gap:10px;justify-content:flex-start;text-align:left;font-size:13px;font-weight:500;border-radius:6px}

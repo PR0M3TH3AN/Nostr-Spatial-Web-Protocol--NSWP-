@@ -117,7 +117,7 @@ for (const place of ["cabin", "bunker", "shelf"] as const) {
       blockout.soil = blockout.terrain = fieldReader(r).top;
       blockout.apply(r.studio!);
       models.apply(assets, (x, z, from) => blockout.floor(x, z, from, -Infinity));
-      expect(group.children).toHaveLength(place === "shelf" ? 25 : place === "cabin" ? 23 : 21);
+      expect(group.children).toHaveLength(place === "shelf" ? 25 : place === "cabin" ? 23 : 22);
       const contact = group.getObjectByName("studio-contact") as T.InstancedMesh;
       expect(contact.count).toBe(place === "shelf" ? 9 : place === "cabin" ? 25 : 15);
       const matrix = new T.Matrix4();

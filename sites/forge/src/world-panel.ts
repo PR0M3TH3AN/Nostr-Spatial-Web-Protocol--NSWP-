@@ -9,7 +9,7 @@ import { draggingElevation, elevationRow, watchRelief } from "./elevation-contro
 import type { WorldKit } from "../../shared/world.js";
 
 // Same registered actions as the wrist. Account, files and travel stay in the kit.
-export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQueryList, part: () => number | undefined = () => undefined) {
+export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQueryList, part: () => number | undefined = () => undefined, opened: () => void = () => {}) {
   const c = kit.controls;
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge worlds");
@@ -346,6 +346,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
       const more=main.querySelector("details");
       if(more)more.open=false;
       expanded=false;
+      opened();
       visible(true);
       workspace.hidden = !wide.matches;
       previous = "";

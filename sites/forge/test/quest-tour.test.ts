@@ -158,5 +158,8 @@ it("opens the guard room without its extras by the address, and no other stop", 
   for (const how of ["1", "short"]) expect(at("?tour=guard&costs=" + how)).toBe(stops[0]);
   expect([at("?tour=guard&costs=2"), at("?tour=cabin&costs=1")]).toEqual([undefined, undefined]);
   expect(at("?tour=guard&extras=on")).toBeUndefined();
+  // With all of the world outside drawn (room-view.ts), every stop is the one it was.
+  for (const how of ["", "&extras=off", "&costs=1", "&light=old"]) expect(at("?tour=guard" + how + "&outside=all")).toBe(stops[0]);
+  expect(at("?tour=cabin&outside=all")).toBe(stops[1]);
   expect(at("?tour=cabin&extras=off")).toBeUndefined();
 });

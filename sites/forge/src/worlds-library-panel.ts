@@ -10,7 +10,7 @@ main.tour p[data-id^=dev-hall-]{margin-top:8px;font-size:17px;font-weight:600;co
 main.tour>button[data-id^=dev-door-]{display:block;min-height:76px;margin:0;background:#263336;border:1px solid #415254;color:#96eedb;font-size:16px}
 main.tour>button[data-id^=dev-door-]:hover{border-color:#6ae5cc;background:#304d4c}
 main.tour>button small{color:#c2cbcd;opacity:1;font-size:13px}
-main.tour>button:is([data-id=fg-dev-halls],[data-id=fg-tour-back],[data-id=dev-all]){justify-self:start;margin:0}
+main.tour>button:is([data-id=fg-dev-halls],[data-id=fg-tour-back],[data-id=dev-all],[data-id^=fg-saving]){justify-self:start;margin:0}
 main.library{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,27%);grid-template-rows:auto auto 1fr;gap:14px 22px;align-content:start}
 .library>div{min-width:0}
 .library .notices,.library .extras{grid-column:1/-1}

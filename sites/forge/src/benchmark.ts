@@ -18,8 +18,9 @@ import { backToForge, DEV_WORLD } from "./dev-way.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
 import { outboxRows } from "./outbox.js";
 import { isTestMap, testMaps } from "./test-maps.js";
+import { testSettings, type TestSettings } from "./test-settings.js";
 import {
-  ask72, emulatedXR, holdDetail, identityLine, pacedLine, perfLog, refreshCounts, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
+  emulatedXR, identityLine, pacedLine, perfLog, refreshCounts, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 
 // Six seconds a view: a browser that can read the graphics chip does so once a second.
@@ -97,7 +98,6 @@ export function installBenchmark(
     // Part two's page draws a smaller picture: nothing else is measured there.
     (!drawsSmall() || !!sizing || !!costing) &&
     !sharing();
-  const lowPoly = () => forge.blockout.planting.lowPoly;
   const stop = () => {
     if (running) aborted = true;
   };
@@ -125,12 +125,8 @@ export function installBenchmark(
     const before = same ? last() : null, again = before && !before.why ? before.loops : null;
     const steps = loaded, ordered = ordering, earlier = sizing, priced = costing, shaded = shading, seconds = steps ? stepS : viewS, stops = steps ? loadViews.map((v) => route.find(([name]) => name === v)!) : route;
     let extra: AddedLoad | undefined, amount: Pick<Steps, "loops" | "loopsFrom"> | undefined;
-    let hold: ReturnType<typeof holdDetail> | undefined, shade: ReturnType<typeof forge.blockout.atmosphere.holdStart> | undefined;
+    let lent: TestSettings | undefined;
     forge.testClock.gpu.stop();
-    const simple = lowPoly(), middle = forge.blockout.planting.middleLOD,
-      monitor = kit.monitor;
-    const restoreMonitor = !!monitor?.active;
-    let restoreRate: Awaited<ReturnType<typeof ask72>>;
     const current = () =>
       !aborted &&
       !document.hidden &&
@@ -143,23 +139,18 @@ export function installBenchmark(
       !kit.crossingActive?.();
     let view = "", drawn: DrawnRun | undefined, onward: SizePart[] | CostPart[] | ShadowPart[] | undefined, switches: CostSwitches | undefined;
     try {
-      // The whole route at full detail, as "Test this map" does, with nothing else drawn: every run measures the same thing.
-      hold = holdDetail(forge.frameBudget, stream?.pressure, () => forge.widenDetail());
-      const level = hold.level;
+      // The whole route at full detail and with the tests' own settings: every run measures the same thing.
+      const settings = lent = testSettings(kit, forge), { level, reach } = settings;
       controls.add();
       kit.closeEditor?.();
       document.addEventListener("visibilitychange", hide);
       session.addEventListener("visibilitychange", stop);
       session.addEventListener("end", stop);
-      forge.blockout.planting.lowPoly = false;
-      forge.blockout.planting.middleLOD = true;
-      shade = forge.blockout.atmosphere.holdStart();
-      if (restoreMonitor) monitor!.stop();
-      restoreRate = await ask72(session);
+      await settings.rate();
       await wait(450);
-      if (!current() || lowPoly()) throw Error("Interrupted");
+      if (!current() || !settings.same()) throw Error("Interrupted");
       const reported = refresh();
-      const valid = () => current() && !lowPoly() && forge.blockout.planting.middleLOD && shade!.same() && refresh() === reported;
+      const valid = () => current() && settings.same() && refresh() === reported;
       const guard = () => {
         if (!valid()) throw Error("Interrupted");
       };
@@ -291,7 +282,7 @@ export function installBenchmark(
         await drawn!.end();
         guard();
         const { more } = drawn!.finish([]), overlap = drawn!.overlap;
-        const part: CostPart = { build, map: forge.root ?? "", session: ranIn, level, reach: hold.reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, shadows: forge.blockout.atmosphere.shadowsOn(), steps: list };
+        const part: CostPart = { build, map: forge.root ?? "", session: ranIn, level, reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, shadows: forge.blockout.atmosphere.shadowsOn(), steps: list };
         const changed = costsChanged(priced, part), parts = [...priced, part];
         view = "";
         if (changed) throw Error("Between the parts " + changed);
@@ -308,7 +299,7 @@ export function installBenchmark(
         };
         // The load belongs to the last page, and says whether it was plugged in, how warm and how full.
         result = (device) => ({ kind: "forge-what-costs-what", version: 1, device, ...ran, build, warmupS: settleS, load: more.load, parts });
-        const readout: Readout = { kind: "forge-readout", version: 1, test: "bellwater640", mapName: "bellwater640", ...ran, reach: hold.reach, warmupS: settleS, seconds: costS("usual"), rows: [] };
+        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, test: "bellwater640", mapName: "bellwater640", ...ran, reach, warmupS: settleS, seconds: costS("usual"), rows: [] };
         share.offer(readout, more, sample, lines.verdict, undefined, undefined, parts);
         log.result(readout);
         status = lines.verdict;
@@ -322,11 +313,11 @@ export function installBenchmark(
           view = place;
           const spot = await stand(x, z, yaw, 120000);
           // Both kinds of picture once before anything counts: with the shadows, every material needs a program of its own.
-          for (const on of [true, false]) { shade.show(on); await spot.pass(1); await spot.settle(true); }
+          for (const on of [true, false]) { settings.sun(on); await spot.pass(1); await spot.settle(true); }
           for (const what of shadeSteps) {
             guard();
             const on = what !== "off";
-            shade.show(on);
+            settings.sun(on);
             view = place + ", " + what;
             kit.note("forge-shadows", list.length + 1 + ". " + view);
             let held = true as boolean, beat = 0;
@@ -342,12 +333,12 @@ export function installBenchmark(
             const { busy: _, ...told } = step;
             list.push({ place, shade: what, ...told, ...lateness(gaps.at(-1)!, reported), ...(!emulatedXR() && (drawn!.paired ?? { gpuMs: null, MHz: null, seconds: null })), ...(!held && { out: true as const }) });
           }
-          shade.show(false);
+          settings.sun(false);
         }
         await drawn!.end();
         guard();
         const { more } = drawn!.finish([]), overlap = drawn!.overlap;
-        const part: ShadowPart = { build, map: forge.root ?? "", session: ranIn, level, reach: hold.reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, hz: reported, steps: list };
+        const part: ShadowPart = { build, map: forge.root ?? "", session: ranIn, level, reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, hz: reported, steps: list };
         const changed = shadowsChanged(shaded, part), parts = [...shaded, part];
         view = "";
         if (changed) throw Error("Between the parts " + changed);
@@ -363,7 +354,7 @@ export function installBenchmark(
           ...(!shadowsSent(parts) && { disturbed: "Nothing is sent: BitBrowser's graphics times are missing. You can save it as a file." }),
         };
         result = (device) => ({ kind: "forge-sun-shadows", version: 1, device, ...ran, build, seconds: shadowS, warmupS: settleS, load: more.load, parts });
-        const readout: Readout = { kind: "forge-readout", version: 1, test: "bellwater640", mapName: "bellwater640", ...ran, reach: hold.reach, warmupS: settleS, seconds: shadowS, rows: [] };
+        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, test: "bellwater640", mapName: "bellwater640", ...ran, reach, warmupS: settleS, seconds: shadowS, rows: [] };
         share.offer(readout, more, sample, lines.verdict, undefined, undefined, undefined, parts);
         log.result(readout);
         status = lines.verdict;
@@ -381,7 +372,7 @@ export function installBenchmark(
         await drawn!.end();
         guard();
         const { more } = drawn!.finish([]), overlap = drawn!.overlap;
-        const part: SizePart = { build, map: forge.root ?? "", session, level, reach: hold.reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, steps };
+        const part: SizePart = { build, map: forge.root ?? "", session, level, reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, steps };
         const changed = changedSince(earlier, part), parts = [...earlier, part];
         view = "";
         if (changed) throw Error("Between the parts " + changed);
@@ -397,7 +388,7 @@ export function installBenchmark(
         };
         result = (device) => ({ kind: "forge-smaller-picture", version: 1, device, ...ran, build, seconds: sizeS, warmupS: settleS, sizes, parts });
         if (!sizeSent(parts)) lines.disturbed = "Nothing is sent: BitBrowser's graphics times are missing. You can save it as a file.";
-        const readout: Readout = { kind: "forge-readout", version: 1, test: tested, mapName: tested, ...ran, reach: hold.reach, warmupS: settleS, seconds: sizeS, rows: [] };
+        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, test: tested, mapName: tested, ...ran, reach, warmupS: settleS, seconds: sizeS, rows: [] };
         share.offer(readout, more, sample, lines.verdict, undefined, parts);
         log.result(readout);
         status = lines.verdict;
@@ -417,7 +408,7 @@ export function installBenchmark(
         result = (device) => ({ kind: "forge-drawing-order", version: 1, device, ...ran, build, seconds: waysS, warmupS: settleS, ...more.drawn, load: more.load, steps: list });
         const sent = more.graphics === "bitbrowser" ? waysSent(list) : null;
         if (!sent) lines.disturbed = "Nothing is sent: this run doesn't answer the question.";
-        const readout: Readout = { kind: "forge-readout", version: 1, test: tested, mapName: tested, ...ran, reach: hold.reach, warmupS: settleS, seconds: waysS, rows: [] };
+        const readout: Readout = { kind: "forge-readout", version: 1, settings: settings.word, test: tested, mapName: tested, ...ran, reach, warmupS: settleS, seconds: waysS, rows: [] };
         share.offer(readout, more, sample, lines.verdict, sent);
         status = lines.verdict;
         return;
@@ -479,6 +470,7 @@ export function installBenchmark(
       const { hz, hzSource } = knownRate(reported, gaps, sessionOf(true));
       measured.forEach((r, i) => { r.refreshes = refreshCounts(gaps[i], hz); });
       const readout: Readout = {
+        settings: settings.word,
         kind: "forge-readout",
         version: 1,
         test: steps ? "steps" : tested,
@@ -491,7 +483,7 @@ export function installBenchmark(
         hz,
         hzSource,
         level,
-        reach: hold.reach,
+        reach,
         warmupS: steps ? settleS : warmupS,
         seconds,
         rows: measured,
@@ -548,18 +540,7 @@ export function installBenchmark(
       void drawn?.end();
       forge.benchmarkFrame = undefined;
       forge.testClock.gpu.stop();
-      hold?.release();
-      forge.blockout.planting.lowPoly = simple;
-      forge.blockout.planting.middleLOD = middle;
-      shade?.release();
-      if (restoreMonitor && xr?.getSession() === session && !monitor!.active) monitor!.toggle();
-      if (restoreRate && xr?.getSession() === session) {
-        try {
-          await restoreRate();
-        } catch {
-          controls.say("Check the headset refresh setting.");
-        }
-      }
+      await lent?.release();
       document.removeEventListener("visibilitychange", hide);
       session.removeEventListener("visibilitychange", stop);
       session.removeEventListener("end", stop);
@@ -633,7 +614,7 @@ export function installBenchmark(
       : loaded
       ? "Three places, each measured four times: as it is, with more page work, with more graphics, and as it is again. Then two places with the ground drawn in another order. About 4 minutes. Stay still and look ahead. Open the menu to stop."
       : (views() === 9 ? "Nine automatic jumps and turns, about 90 seconds" : "Twelve automatic jumps and turns, about two minutes") + ". Stay still and look ahead. Open the menu to stop.",
-    "Uses detailed trees and asks for 72 Hz. Your settings come back afterwards.",
+    "The test sets everything itself and asks for 72 Hz. Your settings come back afterwards.",
     () => loaded && !loadTest.send ? "Nothing is sent. You see the result, and can save it as a file." : goesWhere,
   ];
 

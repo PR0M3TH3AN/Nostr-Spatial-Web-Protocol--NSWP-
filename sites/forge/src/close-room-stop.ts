@@ -17,6 +17,7 @@ import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { besideOf, loadOfTurn, newTurn, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
 import { drawnLight } from "./room-shadow-test.js";
 import { guardOpening } from "./room-opening.js";
+import { chooseThings } from "./things-choice.js";
 import { WetFloor, wetModes, type WetMode } from "./wet-floor.js";
 
 export type CloseSetup = {
@@ -266,9 +267,12 @@ export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereSto
   });
   const words: Record<FineState, string> = { drawn: "On", coming: "Coming", off: "Coming", failed: "Couldn't be made here" };
   const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? words[fine?.state ?? "drawn"] : "Off"}`, () => { s[id] = !s[id]; });
-  let told = "";
+  // Of this device and for every room, so it stands also where the walls' detail is off.
+  const things = () => (!fine?.things ? "Off" : shade.programs.shown.paint ? "On" : fine.state === "failed" && !fine.uniforms.fineSheet.value ? words.failed : "Coming");
+  let told = "", toldThings = things();
   stop.heard = () => {
     if (!fine) return;
+    if (toldThings !== (toldThings = things())) kit.controls.add();
     const { state, why, tries } = fine.told, now = state + why + tries;
     if (now === told) return;
     told = now;
@@ -287,6 +291,7 @@ export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereSto
     choice("mirror", () => "Wet floor and glaze · " + mirrorNames[s.mirror], () => { s.mirror = next(wetModes, s.mirror); }),
     choice("quality", () => "Wall shading · " + (s.cheaper ? "Cheaper" : "Full"), () => { s.cheaper = !s.cheaper; }),
     choice("distance", () => "Seen from · " + s.distance + "%", () => { s.distance = next(distances, s.distance as (typeof distances)[number]); }),
+    ...(fine ? [{ id: "fg-things", section, label: () => "Fine detail on things · " + things(), hidden: busy, act: () => chooseThings(fine, !fine.things) } satisfies UiAction] : []),
     // With both on, where results go stands once, above.
     ...kept.before("fg-close", section, () => shown() || !!mood()?.on),
     { id: "fg-close-time", section, label: () => (stop.timing ? "Stop timing the parts" : "Time each part · about 2 minutes"), hidden: () => shown() && !stop.timing, act: () => stop.time() },

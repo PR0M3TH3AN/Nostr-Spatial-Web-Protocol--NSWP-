@@ -102,13 +102,85 @@ test("the row is there for who may try it, and for nobody else", async () => {
   expect(other.all().filter((l) => /save by themselves|(start|end) the test|(the|your) test worlds?/i.test(l))).toEqual([]);
 }, 60_000);
 
-// The answer draws the list anew, and the list asks as it is drawn: asked again after a no, My Worlds never stopped drawing, and the page stood still.
-test("an account is asked about once, also when the answer is no", async () => {
-  may = false;
-  asks = 0;
-  const page = await visit();
-  for (let i = 0; i < 20; i++) { page.all(); await page.until(() => false, 5); }
-  expect(asks).toBe(1);
+// The answer draws the list anew, and the list looks as it is drawn: asked again after a no, My Worlds never stopped drawing, and the page stood still.
+test("signed in, an account is asked about once and the list drawn anew once, whether it may or not", async () => {
+  for (const named of [false, true]) {
+    may = named;
+    const page = await visit(), add = page.kit.controls.add;
+    await page.until(() => false, 200);
+    let drawn = 0;
+    asks = 0;
+    page.kit.controls.add = (...a: unknown[]) => { if (!a.length) drawn++; return add(...a); };
+    for (let i = 0; i < 20; i++) { page.all(); await page.until(() => false, 10); }
+    expect([named, asks, drawn, page.label("fg-saving") === row]).toEqual([named, 1, 1, named]);
+  }
+}, 60_000);
+
+/** Questions about accounts, answered by hand. */
+async function questions() {
+  const { askOnce } = await import("../src/saving-test.js"), out: { who: string; yes(may: boolean): void; no(): void }[] = [], drawn = vi.fn();
+  const it = askOnce((who) => new Promise((yes, no) => { out.push({ who, yes, no: () => no(Error("not now")) }); }), drawn);
+  return { it, out, drawn, soon: () => new Promise((r) => setTimeout(r)) };
+}
+
+test("another account signs in while the question is out: the answer about the first counts for nobody", async () => {
+  const { it, out, drawn, soon } = await questions();
+  expect([it.may("a"), it.may("a"), it.may("b"), out.map((q) => q.who)]).toEqual([false, false, false, ["a", "b"]]);
+  out[0]!.yes(true); await soon();
+  expect([it.may("b"), drawn.mock.calls.length, out.length]).toEqual([false, 0, 2]);
+  out[1]!.yes(false); await soon();
+  expect([it.may("b"), it.may("b"), drawn.mock.calls.length, out.length]).toEqual([false, false, 1, 2]);
+  // Back to the first, which may; and nobody is signed in.
+  expect(it.may("a")).toBe(false);
+  out[2]!.yes(true); await soon();
+  expect([it.may("a"), it.may(null), it.may("a"), it.may("b"), out.length]).toEqual([true, false, true, false, 4]);
+});
+
+test("a question that failed is put again when the menu is next opened, and no sooner", async () => {
+  const { it, out, drawn, soon } = await questions();
+  it.may("a"); it.opened(); it.may("a");
+  expect(out.length).toBe(1);
+  out[0]!.no(); await soon();
+  for (let i = 0; i < 20; i++) it.may("a");
+  expect([out.length, drawn.mock.calls.length]).toEqual([1, 0]);
+  it.opened(); it.may("a"); it.may("a");
+  expect(out.length).toBe(2);
+  out[1]!.yes(true); await soon();
+  it.opened();
+  expect([it.may("a"), out.length, drawn.mock.calls.length]).toEqual([true, 2, 1]);
+});
+
+test("where the Forge has Dev Worlds it stands there, under Games and tests, and My Worlds is without it", async () => {
+  vi.stubGlobal("__devWorld", { halls: [{ id: "worlds", name: "Worlds", color: "#888" }, { id: "tests", name: "Games and tests", color: "#888" }],
+    doors: [{ id: "van", hall: "worlds", name: "Van", line: "", to: { path: "/van" } }, { id: "speed", hall: "tests", name: "Speed test", line: "", to: { path: "/speed" } }] });
+  try {
+    let page = await visit();
+    const about = () => page.all().filter((l) => /save by themselves|(start|end) the test/i.test(l));
+    await page.until(() => false, 300);
+    expect([page.label("fg-dev"), about()]).toEqual(["Dev Worlds", []]);
+    await page.press("fg-dev");
+    expect(await page.until(() => page.label("fg-saving") === row)).toBe(true);
+    const all = page.all(), at = (l: RegExp) => all.findIndex((x) => l.test(x));
+    expect(at(/^Van/)).toBeLessThan(at(/^Games and tests/));
+    expect(at(/^Games and tests/)).toBeLessThan(all.indexOf(row));
+    expect(all.indexOf(row)).toBeLessThan(at(/^Speed test/));
+    await page.press("fg-saving");
+    expect(page.label("fg-saving-safe")).toMatch(/^Your own worlds aren't shown there/);
+    await page.press("fg-tour-back");
+    expect(about()).toEqual([]);
+    await page.press("fg-dev");
+    await page.press("fg-saving-go");
+    expect(await page.until(() => went.length > 0)).toBe(true);
+    // In the test itself My Worlds says that it is on, and ends it.
+    page = await visit();
+    expect([await switched(), page.label("fg-saving-on") !== "", page.label("fg-saving-end")]).toEqual([true, true, "End the test"]);
+    may = false;
+    await close();
+    page = await visit();
+    await page.press("fg-dev");
+    await page.until(() => false, 200);
+    expect([about(), page.label("dev-hall-tests")]).toEqual([[], "Games and tests · 1"]);
+  } finally { vi.stubGlobal("__devWorld", null); }
 }, 60_000);
 
 test("only the accounts named in the Forge may: no other key's hash is among them", async () => {

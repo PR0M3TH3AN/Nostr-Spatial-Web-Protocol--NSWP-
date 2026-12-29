@@ -22,8 +22,10 @@ const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHT
 mkdirSync(out, { recursive: true });
 /** The guard room as it opens, and with neither its evening nor its close-up walls. From each, everything is switched on that a visitor can. */
 const guard = ["?tour=guard", "?tour=guard&extras=off"];
+/** The other rooms whose things have fine detail. The furniture hall shows its models by themselves, without it. */
+const FURNISHED = /^\?tour=(lantern|cabin)$/;
 /** Its rows in Travel, and what each says when there is no more to be had from it. A headset opens with cheaper kinds of some. */
-const most = { "fg-close-grain": "On", "fg-close-depth": "On", "fg-close-relief": "On", "fg-close-damage": "Real shapes", "fg-close-mirror": "Room and lamps", "fg-close-quality": "Full",
+const most = { "fg-close-grain": "On", "fg-close-depth": "On", "fg-close-relief": "On", "fg-close-damage": "Real shapes", "fg-close-mirror": "Room and lamps", "fg-close-quality": "Full", "fg-things": "On",
   "fg-evening-tube": "Full", "fg-evening-spot": "Full", "fg-evening-window": "Full", "fg-evening-dust": "Full", "fg-evening-dim": "Turned down" };
 
 /** Runs in the page, before anything of its own. */
@@ -150,7 +152,16 @@ async function open(place) {
     if (said.error || (asked && said.stop !== asked)) throw Error("It did not open" + (said.error ? ": " + said.error : ". The tour's places are only in a build with --quest-tour."));
     if (headset && !plain) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 60000 }).catch(() => { throw Error("It did not go into the headset."); }); }
     await settled(page);
-    if (!guard.includes(place)) return await judge(page, place, name);
+    if (!guard.includes(place)) {
+      await judge(page, place, name);
+      // Its things with their fine detail too: a headset opens without, and the guard room's row for it holds for every room.
+      if (!FURNISHED.test(place)) return;
+      const has = await page.evaluate(() => { const { fine } = window.__forge.it().blockout.coatings; if (!fine) return false; fine.things = fine.thingsHeld = true; return true; });
+      if (!has) throw Error("Its things have no fine detail to judge.");
+      await page.waitForFunction(() => { const { shade } = window.__forge.it().blockout.coatings; return shade.programs.shown.paint && shade.programs.settled; }, undefined, { timeout: 60000 }).catch(() => { throw Error("Its things never got their fine detail."); });
+      await settled(page);
+      return await judge(page, place + ", fine detail on things", name + "-things");
+    }
     const row = id => page.evaluate(id => { const i = window.__nswpTest.controls.view().sections.flatMap(s => s.items).find(i => i.id === id); return i && { on: typeof i.on === "function" ? i.on() : !!i.on, label: typeof i.label === "function" ? i.label() : i.label }; }, id);
     const press = async id => { if (!await page.evaluate(id => window.__nswpTest.controls.run(id), id)) throw Error("The room's menu has no " + id + "."); };
     const opens = place === guard[0];
@@ -159,6 +170,8 @@ async function open(place) {
     if (opens) console.log("      opens with", kinds.join(", "));
     if (opens && !kinds.includes("Wall shading · " + (headset ? "Cheaper" : "Full"))) throw Error("The room doesn't open with the kind meant for this device.");
     if (opens && !kinds.includes("Wet floor and glaze · Off")) throw Error("The wet floor is on as the room opens.");
+    const things = (await row("fg-things"))?.label;
+    if (things !== "Fine detail on things · " + (headset ? "Off" : "On")) throw Error("Fine detail on things opens as: " + things);
     // Judged here as well: a program can be gone again once more is switched on.
     await judge(page, place, name + "-as-it-opens");
     // Everything a visitor can add to its walls, at once: that is where the programs are largest. By the menu's own rows, as a visitor does it.
@@ -167,7 +180,11 @@ async function open(place) {
     const came = Date.now();
     await page.waitForFunction(() => { const i = window.__nswpTest.controls.view().sections.flatMap(s => s.items).find(i => i.id === "fg-close-grain"), said = typeof i?.label === "function" ? i.label() : i?.label; return !/ · Coming$/.test(said ?? ""); }, undefined, { timeout: 60000 }).catch(() => { throw Error("The fine layer hadn't come after a minute."); });
     if (!opens) console.log("      the fine layer was there " + ((Date.now() - came) / 1000).toFixed(1) + " s after Close-up detail was pressed");
-    for (const [id, full] of Object.entries(most)) for (let i = 0; !(await row(id))?.label.endsWith(" · " + full); i++) { if (i > 4) throw Error(id + " never says " + full + "."); await press(id); }
+    for (const [id, full] of Object.entries(most)) for (let i = 0; !(await row(id))?.label.endsWith(" · " + full); i++) {
+      if (i > 4) throw Error(id + " never says " + full + "."); await press(id);
+      // Made beside the picture: another press meanwhile would only switch it off again.
+      await page.waitForFunction(id => { const i = window.__nswpTest.controls.view().sections.flatMap(s => s.items).find(i => i.id === id), said = typeof i?.label === "function" ? i.label() : i?.label; return !/ · Coming$/.test(said ?? ""); }, id, { timeout: 60000 });
+    }
     await settled(page);
     await judge(page, place + ", everything on", name);
     // And with all that, patterns of their own (world format 47): on one face of a room and on a whole piece. No menu makes them yet.
