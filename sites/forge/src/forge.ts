@@ -819,22 +819,38 @@ export class Forge {
   private going?: Recipe;
   /** The world whose things are on screen: what a press now is meant for. */
   get onScreen(): Recipe { const g=this.going; return g?.studio && g.studio===this.blockout.state ? g : this.recipe(); }
-  /** A press or a line that began just then. It is done as soon as that is in, at the place it was meant for. */
-  private early?: {hand:number|"mouse";path:{at:THREE.Vector3;ray:THREE.Ray}[];ended?:boolean};
+  /** Presses and lines begun just then, in order. They are done as soon as that is in, each at the place and with the tool it was meant for. */
+  private kept: {hand:number|"mouse";path:{at:THREE.Vector3;ray:THREE.Ray}[];mode:Mode;tool:Tool|null;ended?:boolean;same?:()=>boolean}[]=[];
+  /** The one still in the hand. */
+  private get early() { const h=this.kept.at(-1); return h?.ended ? undefined : h; }
   private keepPress(at:THREE.Vector3) {
     const {path}=this.early!;
-    if(path.length<240)path.push({at:at.clone(),ray:this.pointed.clone()});
+    if(path.length>=240)return;
+    // In the world's own space: the table may be moved, or the person walk, before it is done.
+    const ray=this.pointed.clone();
+    this.group.worldToLocal(ray.origin);
+    ray.direction.applyQuaternion(this.group.quaternion.clone().invert());
+    path.push({at:at.clone(),ray});
   }
   private doEarly() {
-    const h=this.early;
-    if(!h)return;
-    this.early=undefined;
-    const now=this.pointed.clone(),again=({ray}:{ray:THREE.Ray})=>this.hit(ray.origin.clone(),ray.direction.clone()),[first,...rest]=h.path,at=again(first!);
-    // Something else is there by now: nothing is done to that instead.
-    if(!at||at.distanceTo(first!.at)>.5)this.refuse("What you pointed at just changed. Press again.");
-    else if(this.begin(at,h.hand)){
-      for(const p of rest)this.extend(again(p)??p.at);
-      if(h.ended)void this.end();
+    const all=this.kept,b=this.blockout;
+    if(!all.length)return;
+    this.kept=[];
+    const now=this.pointed.clone(),again=({ray}:{ray:THREE.Ray})=>this.hit(this.group.localToWorld(ray.origin.clone()),ray.direction.clone().applyQuaternion(this.group.quaternion));
+    for(const h of all){
+      if(this.goesIn){this.kept.push(h);continue;}
+      const {mode}=this,{tool}=b,[first,...rest]=h.path;
+      // They may have taken another tool since.
+      this.mode=h.mode;b.tool=h.tool;
+      try{
+        const at=again(first!);
+        // Something else is there by now: nothing is done to that instead. Both places are in the world's own meters, at any size of the table.
+        if(!at||at.distanceTo(first!.at)>.5||h.same&&!h.same())this.refuse("What you pointed at just changed. Press again.");
+        else if(this.begin(at,h.hand)){
+          for(const p of rest)this.extend(again(p)??p.at);
+          if(h.ended)void this.end();
+        }
+      }finally{this.mode=mode;b.tool=tool;}
     }
     this.pointed.copy(now);
   }
@@ -2322,7 +2338,7 @@ export class Forge {
     }
     if(this.goesIn&&(this.blockout.tool||this.mode!=="off")){
       if(this.early)return false;
-      this.early={hand,path:[]};
+      this.kept.push({hand,path:[],mode:this.mode,tool:this.blockout.tool,same:this.blockout.tool==="select"?this.blockout.holdAim():undefined});
       this.keepPress(at);
       return true;
     }
@@ -2559,7 +2575,7 @@ export class Forge {
   }
 
   extend(at: THREE.Vector3): void {
-    if(this.early){if(!this.early.ended)this.keepPress(at);return;}
+    if(this.early)return this.keepPress(at);
     if(this.elevation.hand!==undefined)return this.elevation.extend(at);
     if(this.pen.enabled) return this.pen.move(at);
     if(this.fx.stroke)return this.fx.paint(at);
@@ -2834,7 +2850,7 @@ export class Forge {
   }
 
   cancel(): void {
-    this.early=undefined;
+    if(this.early)this.kept.pop();
     this.handles.cancel();
     this.covers?.cancel();
     this.cast?.cancel();
@@ -4025,6 +4041,7 @@ export class Forge {
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled && !built) return this.pen.undo();
     if (this.team?.active) {
+      if (this.kept.length) { this.kept.pop(); return; }
       if (this.team.takeBack()) return;
       if (!this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
       this.team.propose({ remove: this.team.removable });

@@ -2808,6 +2808,17 @@ export class Blockout {
    */
   private went?:{pick:Blockout["pick"];wall:Blockout["wallTarget"]};
   get nothingLeft(){return !!this.went&&!!this.pick&&this.went.pick===this.pick&&this.went.wall===this.wallTarget;}
+  /** Taken as something is pointed at. What it gives back says whether that same thing is pointed at now, unchanged. */
+  holdAim(){
+    const {hover,hoverCopy:copy,shapeHit:shape,state:was}=this,poses=(s:Studio,hash:string)=>s.models?.find(a=>a.hash===hash)?.poses;
+    return ()=>{
+      const {hover:on,hoverCopy:onCopy,shapeHit:onShape,state:now}=this;
+      if(!hover!==!on||!copy!==!onCopy||!shape!==!onShape)return false;
+      if(hover&&on&&(hover.light!==on.light||(hover.light?sameAgain(was.lights,now.lights,hover.index):sameAgain(was.blocks,now.blocks,hover.index))!==on.index))return false;
+      if(copy&&onCopy&&(copy.hash!==onCopy.hash||sameAgain(poses(was,copy.hash),poses(now,copy.hash),copy.copy)!==onCopy.copy))return false;
+      return !shape||!onShape||sameAgain(was.blocks,now.blocks,shape.room)===onShape.room&&shape.index===onShape.index;
+    };
+  }
   /**
    * Taken before somebody else's edit stands, or a step of Undo or Redo. What it gives back finds what is chosen again
    * afterwards, or chooses nothing.
