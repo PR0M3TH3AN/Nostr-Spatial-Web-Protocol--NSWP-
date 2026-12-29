@@ -24,14 +24,15 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 type Row = { id: string; label: string | (() => string); hidden?: () => boolean; act(): void };
 /** Someone who has just drawn their six lines. `crowd`: the crowded map opens too; without it the question is in front of them. */
-async function drawn(crowd = false) {
+async function drawn(crowd = false, eye?: { width: number }) {
   const rows = new Map<string, Row>(), clock = new StrokeClock();
   const kit = {
     closeEditor: vi.fn(), editingBlocked: () => false,
+    ...(eye && { editorXR: () => ({ getSession: () => ({ frameRate: 72, renderState: { layers: [{ fixedFoveation: 0 }] } }), getFoveation: () => 1, getCamera: () => ({ cameras: [{ viewport: { z: eye.width, w: 1760 } }] }) }) }),
     controls: { worldTile: null, worldMenu: vi.fn(), addSection: vi.fn(), say: vi.fn(), signal: vi.fn(), add: (...all: Row[]) => all.forEach((a) => rows.set(a.id, a)) },
   };
   const forge = {
-    ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true, zoom: vi.fn() }, lowering: false, useShape: vi.fn(), toggleView: vi.fn(),
+    tileSmoothing: true, ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true, zoom: vi.fn() }, lowering: false, useShape: vi.fn(), toggleView: vi.fn(),
     openLantern: vi.fn(async () => true), openCrowded: vi.fn(async () => crowd && forge.ready), leaveTest: vi.fn(), sculptTest: undefined as undefined | (() => void), strokeClock: clock, radiusM: 14, profile: { height: 400 },
     resize: (by: number) => { forge.radiusM += by; },
   };
@@ -141,6 +142,19 @@ it("goes on with a crowded map by itself, and one answer goes with both results"
   ]);
   expect([sent().length, first.nonce === second.nonce, w.says("status")]).toEqual([2, false, expect.stringMatching(/^Done and sent\./)]);
   expect(JSON.parse(kept.get("forge:unsent-tests")!)).toEqual([]);
+});
+
+it("says how each part's picture was drawn, and leaves it out of the part in which it changed", async () => {
+  const eye = { width: 1680 }, w = await drawn(true, eye), group = { width: 1680, height: 1760, samples: 4, route: "projection", backend: null, foveationAsked: 100, tileSmoothing: true };
+  for (let i = 0; i < 3; i++) w.line();
+  eye.width = 1200;
+  w.line();
+  await w.press("stop");
+  await w.press("instant");
+  const [first, second] = sent();
+  expect(first).toMatchObject({ v: 7, ...group });
+  expect(second.v).toBe(13);
+  for (const k of Object.keys(group)) expect(second).not.toHaveProperty(k);
 });
 
 it("counts what was drawn when they stop, and sends no second result where nothing was", async () => {

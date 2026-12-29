@@ -152,6 +152,7 @@ try {
     assert.deepEqual(sent.flatMap((b) => b.turns.map((t) => t[0])), whole.order, "Every turn once, in order");
     assert.ok(after.some((l) => l.startsWith("BitPulse has all of it so far")));
     writeFileSync(`${pictures}/costs-pieces.json`, JSON.stringify(sent));
+    assert.ok(sent.every((b) => b.settings === "set"), "Each piece says that all settings were the test's own");
     console.log(sent.length, "pieces, the longest", Math.max(...sent.map((b) => JSON.stringify(b).length)), "bytes; the picture", JSON.stringify(sent[0].picture));
   } else assert.equal(sent.length, 0, "Nothing goes from a screen");
   console.log("whole run done after", said());
