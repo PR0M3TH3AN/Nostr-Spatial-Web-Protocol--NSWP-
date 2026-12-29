@@ -233,3 +233,104 @@ it("signed in after that: it stays in its place, and nothing of the account's ch
   page.f.stream = undefined;
   expect([0, 1].map((i) => page.label("fg-built-" + i))).toEqual(["What you built in Bellwater before you signed in", "What you built in Bellwater in another tab before you signed in"]);
 }, 30_000);
+
+// ---- A stroke waits until they step aside, and they sign in meanwhile.
+const under = (id: number): Stroke => ({ id, op: "add", radiusMm: 5000, pointsMm: [[8000, 4000, 8000]], profile: { curve: "round", core: 10, height: 1200, noise: 0, scale: 2000 } });
+const pause = (ms: number) => new Promise((go) => setTimeout(go, ms));
+type Own = { requested: number; schedule(history: Stroke[], commit?: boolean): Promise<void>; undo(): Promise<void>; follow(at: THREE.Vector3, dt: number): void; change(s: object): Promise<unknown>; groundOffset: number; blockout: { state: object }; view: { active: boolean }; recipe(): Recipe; stream?: object; waitsAside: boolean };
+/** Under a floor too low for the ground that is to come. */
+async function waits(f: Own, id: number) {
+  const at = new THREE.Vector3(8, 1.6, 8);
+  f.view.active = false;
+  f.groundOffset = 0;
+  f.follow(at, 0.01);
+  const stream = f.stream;
+  f.stream = undefined;
+  await f.change({ ...f.blockout.state, blocks: [{ type: "floor", finish: "gray", x: 5000, z: 5000, w: 6000, d: 6000, h: 200, y: Math.round((f.groundOffset + 2.7) * 1000), thickness: 200 }] });
+  f.stream = stream;
+  const edits = [...f.recipe().edits, under(id)];
+  f.requested = edits.length;
+  const over = f.schedule(edits, true);
+  await pause(250);
+  expect(f.waitsAside).toBe(true);
+  return { over, aside() { at.x = 14; at.z = 14; f.follow(at, 0.02); } };
+}
+it("in a shared world, what waits stays in the guest's place too, and the account's strokes stand", async () => {
+  localStorage.setItem(accounts + "last", JSON.stringify([stroke(100, 1000)]));
+  const { page, builds } = await building(), f = await builds(stroke(102)) as unknown as Own;
+  const w = await waits(f, 103);
+  expect(at(guests)).toEqual([102, 103]);
+  page.signIn();
+  (f as unknown as { prefix: string }).prefix = page.f.prefix;
+  f.requested--; void f.schedule([...f.recipe().edits, under(104)], true); f.requested++;
+  await pause(400);
+  expect([at(accounts), at(guests)]).toEqual([[100], [102, 104]]);
+  w.aside();
+  await w.over;
+  expect(at(accounts)).toEqual([100]);
+}, 30_000);
+
+it("in a world of their own, the account's last drawing stays the one a new visit opens, and the guest's waits with their worlds", async () => {
+  const { page, builds } = await building(), f = await builds(stroke(102)) as unknown as Own & Record<string, unknown> & { prefix: string };
+  // The page and the Forge are one from here on, with a drawing of the guest's own.
+  f.stream = undefined;
+  const mine = "forge:user:" + pubkey + ":";
+  localStorage.setItem(mine + "last", "b".repeat(64));
+  const own = Object.fromEntries(["ready", "waitsAside", "canUndo", "root", "unfinished", "recipe", "snapshot", "stream"].map((k) => [k, { configurable: true, get: () => (typeof f[k] === "function" ? (f[k] as () => unknown).bind(f) : f[k]) }]));
+  Object.defineProperties(page.f, { ...own, prefix: { configurable: true, get: () => f.prefix, set: (p: string) => { f.prefix = p; } } });
+  (f as unknown as { fromAbove: () => string }).fromAbove = () => page.f.snapshot().thumb;
+  f.goesOnFrom = page.f.goesOnFrom;
+  const w = await waits(f, 103);
+  page.signIn();
+  expect(f.prefix).toBe(mine);
+  await pause(600);
+  expect(localStorage.getItem(mine + "last")).toBe("b".repeat(64));
+  const last = localStorage.getItem("forge:last"), ids = (JSON.parse(localStorage.getItem("forge:" + last)!) as Recipe).edits.map((e) => e.id);
+  expect(ids).toEqual([102, 103]);
+  // With the stroke in it, it is among the guest's worlds, to be brought along.
+  expect(localStorage.getItem("forge:library")).toContain(last);
+  // Let go: the guest's place has it without the stroke, and the account's is still as it was.
+  void f.undo();
+  await w.over;
+  expect(localStorage.getItem(mine + "last")).toBe("b".repeat(64));
+  expect((JSON.parse(localStorage.getItem("forge:" + localStorage.getItem("forge:last"))!) as Recipe).edits.map((e) => e.id)).toEqual([102]);
+}, 30_000);
+
+it("a stroke that waits is this tab's own work: it lands in the same place, and nothing speaks of another tab", async () => {
+  const { page, builds } = await building(), f = await builds(stroke(102)) as unknown as Own;
+  const w = await waits(f, 103);
+  expect([at(guests), aside()]).toEqual([[102, 103], []]);
+  w.aside();
+  await w.over;
+  await builds(stroke(104));
+  expect([at(guests), aside(), page.label("fg-guest-tab")]).toEqual([[102, 103, 104], [], ""]);
+}, 30_000);
+it("the waiting one is let go: the place has the rest again, and the next stroke goes there too", async () => {
+  const { page, builds } = await building(), f = await builds(stroke(102)) as unknown as Own;
+  const w = await waits(f, 103);
+  void f.undo();
+  await w.over;
+  expect(at(guests)).toEqual([102]);
+  w.aside();
+  await builds(stroke(104));
+  expect([at(guests), aside(), page.label("fg-guest-tab")]).toEqual([[102, 104], [], ""]);
+}, 30_000);
+it("another tab builds there while a stroke waits: theirs stays, and what waits goes on in a place of its own", async () => {
+  const { page, builds } = await building(), f = await builds(stroke(102)) as unknown as Own, other = JSON.stringify([stroke(100, 1000)]);
+  localStorage.setItem(guests + "last", other);
+  const w = await waits(f, 103);
+  expect([localStorage.getItem(guests + "last"), aside().map(at)]).toEqual([other, [[102, 103]]]);
+  expect(await page.until(() => page.label("fg-guest-tab-open") !== "")).toBe(true);
+  void f.undo();
+  await w.over;
+  expect([localStorage.getItem(guests + "last"), aside().map(at)]).toEqual([other, [[102]]]);
+}, 30_000);
+it("one more is drawn just as they step aside: all land in the same place", async () => {
+  const { page, builds } = await building(), f = await builds(stroke(102)) as unknown as Own;
+  const w = await waits(f, 103), edits = [...f.recipe().edits, under(103), stroke(104)];
+  f.requested = edits.length;
+  void f.schedule(edits, true);
+  w.aside();
+  await w.over;
+  expect([at(guests), aside(), page.label("fg-guest-tab")]).toEqual([[102, 103, 104], [], ""]);
+}, 30_000);

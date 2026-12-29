@@ -11,11 +11,11 @@ const newAside = (home: string) =>
   ownerOf(home) + "aside:" + [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("") + ":";
 
 /**
- * Writes the strokes on screen down. `prefix`: where, if the tools have no place yet. `first`: they were written there for the
+ * Writes these strokes down: those on screen, and with them what waits to land (forge.ts `stepsAside`). `prefix`: where, if the tools have no place yet. `first`: they were written there for the
  * first time. `apart`: the place in which another tab has built since; that stays as it is, and these stand in one of their own.
  */
-export async function keepStrokes(stream: BlossomTiles, prefix: string): Promise<{ first?: boolean; apart?: string }> {
-  const text = JSON.stringify(stream.overlay), had = stream.home;
+export async function keepStrokes(stream: BlossomTiles, prefix: string, strokes = stream.overlay): Promise<{ first?: boolean; apart?: string }> {
+  const text = JSON.stringify(strokes), had = stream.home;
   const write = async (home: string, stands: string) => {
     const key = stream.draftKey(home), of = stream.post ? { post: stream.post } : stream.map && isAside(home) ? { map: stream.map } : undefined;
     // With the first stroke the post is kept too: its maker may take it down, and the strokes are of no use without it.

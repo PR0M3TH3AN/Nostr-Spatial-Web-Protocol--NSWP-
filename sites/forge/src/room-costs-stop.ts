@@ -13,6 +13,7 @@ import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
 import { freshHex, roomCosts, tellsChanges, type RunHead } from "./room-costs-body.js";
 import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
+import { wallsRead } from "./pixel-work.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
 import { guardOpening } from "./room-opening.js";
 import { goesWhere, shareSwitch, sharing, told } from "./share-tests.js";
@@ -216,6 +217,8 @@ export class RoomCosts {
       line("when", () => (this.last ? this.when() : ""), none),
       ...Array.from({ length: Object.keys(names).length }, (_, i) => line("line-" + i, () => this.list[i] ?? "", () => none() || !this.list[i])),
       ...Array.from({ length: 3 }, (_, i) => line("end-" + i, () => this.ends[i] ?? "", () => none() || !this.ends[i])),
+      // Of this device, and it stands here only: BitPulse isn't told.
+      line("walls", wallsRead, none),
       line("sent", () => this.sent(), () => !this.sent()),
     ];
   }

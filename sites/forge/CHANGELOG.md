@@ -49,10 +49,12 @@
 - **A test's result goes by itself, without a question.** No test asks which Quest you have any more. Where BitBrowser doesn't say, the result names a Quest 3S and says that this was assumed. **Headset · Quest 3S**, beside the tests, corrects it.
   - Tests send their results from the Forge inside BitPortal, too.
   - A result that couldn't go is tried once more when you next come to the Forge, and the line beside it says the real reason. One from a visit that isn't counted, or from a browser that asks not to be tracked, goes only if you press **Send**. So does one that an older Forge kept.
+- **Ground that rises under a low floor or roof waits for you.** A stroke, Undo or Redo that would push your head into what is above you waits and says why. Step aside and it lands. Undo lets the last waiting stroke go, and Redo brings it back. What waits is kept on your device, and the rest of the world can be saved meanwhile. Nobody is put inside a floor or onto the roof any more.
 - **A path as long as you like.** The Path tool no longer stops after a few bends or some 90 meters. Draw 500 meters in one go: it stays one path, which you choose, color, widen, move and delete as a whole, with one Undo.
   - A bend too tight for the width gets rounder instead of being refused.
   - Where a path can't go on, for instance over a hole in the ground, what you drew stays and one line says why.
   - Start at the end of a path and it goes on from there, without a step or a gap, and looks like the one before it. It joins the end you let go at, too, if both run the same way.
+- **A step that is built under you leaves you room.** When an agent builds a floor that lifts you while something hangs low over your head, it now asks you to step back first and waits.
 - **A material for this piece only.** Gray, Orange, Boards, Stone, Panels and a color of its own change the chosen wall, room, floor or path and nothing else. The shared material has its own button below, and it says how much it changes: **Change all 6 orange pieces**. The same on the wrist, and a building agent is told, too.
 - **No grid lines on a real material.** Once gray or orange has a pattern, a picture or paint of its own, the measured lines are gone from it, while building and while walking. What is still plain keeps them.
 - **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.
