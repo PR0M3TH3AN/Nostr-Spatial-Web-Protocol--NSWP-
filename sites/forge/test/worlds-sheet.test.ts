@@ -69,6 +69,15 @@ it("gives every landscape, setting and step an independent ray target",()=>{
   expect(library.rows.slice(0,4).every(b=>b.y===library.rows[0].y)).toBe(true);
   expect(library.rows.at(-1)?.id).toBe("act:fg-worlds-more");
   expect(draw(sample.map(i=>i.id==="fg-worlds-more"?{...i,on:true}:i)).rows.at(-1)?.id).toBe("act:fg-test-house");
+  // The doors of the dev world: the halls and Find stay in reach on top, and every door is a target of its own.
+  const doors=draw([
+    {id:"fg-dev-halls",kind:"button",label:"Walk through the halls"},{id:"fg-tour-back",kind:"button",label:"Back to My Worlds"},
+    {id:"dev-find",kind:"field",label:"Find a door",holds:"rain"},{id:"dev-all",kind:"button",label:"Show all 57 doors"},
+    {id:"dev-hall-tests",kind:"line",label:"Games and tests · 5"},
+    ...Array.from({length:5},(_,i)=>({id:"dev-door-"+i,kind:"button" as const,label:"Door "+i,detail:"One plain line that says what there is to see. ".repeat(i%2+1)})),
+    {id:"dev-test-share",kind:"button",label:"Share test results",on:true},
+  ]);
+  expect(["fg-dev-halls","fg-tour-back","dev-find","dev-all"].every(id=>doors.fixed.some(b=>b.id==="act:"+id))).toBe(true);
   act("fg-flat");
   expect(draw().rows).toHaveLength(14);
   act("fg-terrain-alpine");

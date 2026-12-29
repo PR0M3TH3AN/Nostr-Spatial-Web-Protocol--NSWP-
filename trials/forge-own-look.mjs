@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright-core";
 import { original } from "../sites/forge/src/catalog.ts";
-import { newRecipe, normalize as checked, recipeText } from "../sites/forge/src/voxel/recipe.ts";
+import { newRecipe, normalize as checked, recipeText, stateRoot } from "../sites/forge/src/voxel/recipe.ts";
 import { trace } from "../sites/forge/src/voxel/sketch.ts";
 import { patterns } from "../sites/forge/src/voxel/skins.ts";
 import { footprint, studio } from "../sites/forge/src/voxel/studio.ts";
@@ -58,8 +58,13 @@ async function open(name, { dist = DIST, refused = false } = {}) {
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
   const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(80)) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
   const settled = async () => { await page.waitForTimeout(250); return until(() => ev(() => { const f = window.__forge.it(); return f.ready && !f.switching && !f.refining && !f.pending; }), 20000); };
-  await page.goto(site + "/?recipe=" + name);
-  if (refused) return { ctx, page, until };
+  // The older page opens it as somebody's own save, which is how it would meet one.
+  const root = refused ? await stateRoot(JSON.parse(worlds[name])) : "";
+  if (refused) await ctx.addInitScript(([k, v]) => { if (window === top && location.origin === "https://forge.bitblocks.network") localStorage.setItem(k, v); }, ["forge:" + root, worlds[name]]);
+  await page.goto(site + (refused ? "/?root=" + root : "/?recipe=" + name));
+  /** Every word somebody can see, in the menus' own trees too. */
+  const words = () => ev(() => { const out = [], go = (n) => { for (const c of n.childNodes) if (c.nodeType === 3) { if (c.textContent.trim() && !/^(STYLE|SCRIPT)$/.test(c.parentElement?.tagName ?? "") && c.parentElement?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) !== false) out.push(c.textContent.trim()); } else if (c.nodeType === 1) { if (c.shadowRoot) go(c.shadowRoot); go(c); } }; go(document.body); return out; });
+  if (refused) return { ctx, page, until, words };
   check("ready: " + name + (dist === DIST ? "" : " in the older Forge"), await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 60000)); await settled();
   return { ctx, page, ev, settled,
     pic: async (n) => { const path = join(SHOTS, "own-look-" + n + ".png"); await page.screenshot({ path }); console.log("     " + path); },
@@ -75,7 +80,7 @@ try {
     await d.stand(-3, 16, 0, -14); await d.pic("2-on-foot"); await d.stand(-4, 9.5, 20, -30); await d.pic("3-brick-close"); await d.stand(-15, -1, 0, -4); await d.pic("4-bent-wall"); await d.stand(18, 14, 0, 0); await d.pic("5-room"); await d.stand(18, 5.5, 60, 0); await d.pic("6-inside");
     await d.ctx.close();
     if (OLDER) {
-      const o = await open("/seen.json", { dist: OLDER, refused: true }), said = await o.until(async () => (await o.page.locator("body").innerText()).match(/[^.\n]*newer Forge[^\n]*/)?.[0], 40000);
+      const o = await open("/seen.json", { dist: OLDER, refused: true }), said = await o.until(async () => (await o.words()).find((w) => /newer Forge/.test(w)), 40000);
       check("an older Forge refuses it in its usual words", !!said, said); await o.ctx.close();
     }
   }

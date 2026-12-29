@@ -8,19 +8,19 @@ import { vrOf } from "./added-load.js";
 import type { CloseStop } from "./close-room-stop.js";
 import type { Forge } from "./forge.js";
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
-import { has, heldBack, keep, kept, ranAs, send, sendAlone, type Result } from "./outbox.js";
+import { goesByItself, has, heldBack, keep, kept, ranAs, send, sendAlone, type Result } from "./outbox.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
 import { freshHex, roomCosts, tellsChanges, type RunHead } from "./room-costs-body.js";
 import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
 import { guardOpening } from "./room-opening.js";
-import { shareSwitch, sharing } from "./share-tests.js";
+import { goesWhere, shareSwitch, sharing, told } from "./share-tests.js";
 import { drawnNow, pictureSaid, rateBefore } from "./speed-report.js";
 import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
 
-const KEY = "forge:room-costs", TOLD = "forge:room-costs-told", DAY = 86_400_000;
+const KEY = "forge:room-costs", DAY = 86_400_000;
 /** The last run on this device. `left`: what it had still to measure, so that a stopped one can go on. `turns`: a list for each run that went into it. */
 type Last = { at: number; map: string; build: string | null; choices: string; /** Which kind of session, how large a picture and how fast: figures of another don't mix with these. */ session: string; picture: string; hz: number | null; left: Part[]; turns: CostTurn[][]; why: string };
 const known = (p: unknown): p is Part => typeof p === "string" && Object.hasOwn(names, p);
@@ -78,7 +78,6 @@ export class RoomCosts {
   private last?: Last;
   /** The run on its way. It takes the last one's place, here and in this browser, once it has measured something. */
   private fresh?: Last;
-  private told = false;
   private head?: RunHead;
   private sentTurns = 0;
   /** This run's pieces, the oldest first. */
@@ -124,7 +123,7 @@ export class RoomCosts {
     const timer = setInterval(() => run.watch(), 500), done = run.start();
     void done.then((end) => { clearInterval(timer); return this.end(run, end); });
     c.add();
-    c.say("Measuring this room as it opens, " + this.takes(sequence) + ". " + HOW);
+    c.say("Measuring this room as it opens, " + this.takes(sequence) + ". " + HOW + (this.head && goesByItself() ? " Its result goes to BitPulse." : ""));
     return done;
   }
   stop() { this.run?.stop(); }
@@ -172,17 +171,14 @@ export class RoomCosts {
     if (!sharing.on) return "Sharing test results is off, so nothing is sent. " + only;
     if (heldBack()) return heldBack() + " " + only;
     if (!this.forge.inXR) return "On a screen the results only stand here. In a headset they go to BitPulse while it runs.";
-    return "While it runs, the results go to BitPulse in pieces: the speed figures, your browser, your headset, how wide it draws the picture, " + (tellsChanges ? "the day, and any part of the room your headset couldn't make" : "and the day") + ". No name, no account.";
+    return goesWhere + (tellsChanges ? " It also says which part of the room your headset couldn't make." : "");
   }
   /** In a headset the figures go, and nobody here has seen that yet: it stands beside every start but the bar's. */
-  private get untold() {
-    if (this.told || !this.forge.inXR || !sharing.on || heldBack()) return false;
-    try { return localStorage.getItem(TOLD) !== "1"; } catch { return true; }
-  }
+  private get untold() { return this.forge.inXR && goesByItself() && !told.before; }
   /** A press on a start. `bar`: it may have been the bar's, where nothing stands beside it. */
   private press(bar: boolean, goOn = false) {
     const { untold } = this;
-    if (untold) { this.told = true; try { localStorage.setItem(TOLD, "1"); } catch { /* On this page only, then. */ } }
+    if (untold) told.now();
     if (!untold || !bar) return void this.start(goOn);
     this.kit.controls.signal("show:" + SECTION);
     this.kit.controls.say("Read first what is sent and where. Then press Start.");

@@ -29,7 +29,7 @@ import { cloudShadowControl, skyEffectControls } from "./sky-controls.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {USER_ACTION,slots} from "./input-map.js";
-import {comparisonButton,actions as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
+import {offered as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
 import { skinTools } from "./skin-tools.js";
 import { zoneTools } from "./zone-tools.js";
@@ -1208,8 +1208,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }});
   control({id:"fg-sign-text",kind:"field",holds:()=>sign().text,label:()=>"Text · "+sign().text,act:v=>update({text:v?.trim()??""})});
   const verbs={benchmark:"Quest comparison",none:"Display",toggle:"Switch",start:"Start game",stop:"Stop game",wind:"Toggle wind",level:"Travel to level",gate:"Gate · open on signal",spawn:"Prop · spawn on signal",remove:"Prop · remove on signal"};
-  control({id:"fg-sign-benchmark",icon:"vr",label:"Make a Quest test button",hidden:()=>sign().action==="benchmark",
-    act:()=>update({...comparisonButton,level:undefined,hold:undefined})});
   control({id:"fg-sign-switch",label:"Make a push button",hidden:()=>sign().action!=="none",act:()=>update({action:"toggle",switch:"Right"})});
   control({id:"fg-sign-action",icon:"play",label:()=>"Role · "+verbs[sign().action],act:()=>{
     const action=cycle(actionsForSigns,sign().action);

@@ -9,6 +9,8 @@ import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 
 /** The one stop with a page of its own. */
 const EMPTY = "empty-room/?tour=empty-room";
+/** Doors of Dev Worlds that lead to another site, or to a test's page: no scene of the tour. The rest are the tour's stops. */
+const elsewhere = new Set(JSON.parse(readFileSync(join(ROOT, "sites/forge/dev-doors.json"), "utf8")).doors.map(d => d.id).filter(id => id !== "empty-room"));
 /** An Adreno 740: vectors of uniforms for each of the two stages, and pictures. Three.js counts a program's pictures over both. */
 const LIMITS = { f: 224, v: 256, t: 16 };
 const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode = "desk", ...only] = process.argv.slice(2);
@@ -86,7 +88,7 @@ async function tour() {
     const page = await ctx.newPage();
     await page.goto(origin + "/?tour=worlds", { waitUntil: "load" });
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 90000 });
-    const ids = await page.evaluate(() => { const t = window.__nswpTest; t.controls.run("fg-tour"); return t.controls.view().sections.flatMap(s => s.items).flatMap(i => /^fg-visit-(.+)$/.exec(i.id)?.[1] ?? []); });
+    const ids = (await page.evaluate(() => { const t = window.__nswpTest; return t.controls.view().sections.flatMap(s => s.items).flatMap(i => /^dev-door-(.+)$/.exec(i.id)?.[1] ?? []); })).filter(id => !elsewhere.has(id));
     if (ids.length < 20) throw Error("The tour's list has only " + ids.length + " stops.");
     return ids;
   } finally { await ctx.close(); }
@@ -126,6 +128,10 @@ async function open(place) {
     await judge(page, place, name + "-as-it-opens");
     // Everything a visitor can add to its walls, at once: that is where the programs are largest. By the menu's own rows, as a visitor does it.
     if (!opens) for (const id of ["fg-close", "fg-evening"]) await press(id);
+    // The fine layer comes from a file, or is made there: while it says so, another press would only switch it off again.
+    const came = Date.now();
+    await page.waitForFunction(() => { const i = window.__nswpTest.controls.view().sections.flatMap(s => s.items).find(i => i.id === "fg-close-grain"), said = typeof i?.label === "function" ? i.label() : i?.label; return !/ · Coming$/.test(said ?? ""); }, undefined, { timeout: 60000 }).catch(() => { throw Error("The fine layer hadn't come after a minute."); });
+    if (!opens) console.log("      the fine layer was there " + ((Date.now() - came) / 1000).toFixed(1) + " s after Close-up detail was pressed");
     for (const [id, full] of Object.entries(most)) for (let i = 0; !(await row(id))?.label.endsWith(" · " + full); i++) { if (i > 4) throw Error(id + " never says " + full + "."); await press(id); }
     await settled(page);
     await judge(page, place + ", everything on", name);

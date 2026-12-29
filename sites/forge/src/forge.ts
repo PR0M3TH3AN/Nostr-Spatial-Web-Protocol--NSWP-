@@ -644,15 +644,16 @@ export class Forge {
   fromAbove() {
     return thumbnail(Array.from(this.meshes.values(), (m) => m.geometry.getAttribute("position").array), this.recipe());
   }
-  async startRegionalEdit(strokes:Stroke[]){
+  /** `valid`: whoever asked is still there, and so is the landscape. Else nothing of these strokes is put in. */
+  async startRegionalEdit(strokes:Stroke[], valid=()=>true){
     const stream=this.stream;
-    if(!stream?.spatial || this.published || !this.ready)throw Error("Select an editable landscape.");
+    if(!stream?.spatial || this.published || !this.ready || !valid())throw Error("Select an editable landscape.");
     const r=stream.withOverlay(this.recipe(),strokes);
     stream.editing=true;
     if(strokes.length){
       this.switching=true;
       try{
-        if(!await this.replace(r,r.edits,[],"load",false)){
+        if(!await this.replace(r,r.edits,[],"load",false,valid)){
           stream.editing=false;
           throw Error("What you built here couldn't be put back on this world.");
         }
@@ -3341,17 +3342,18 @@ export class Forge {
       if (stood) this.tops.set(r, stood);
       meshedAt = performance.now();
       made = answers;
-      if (!valid()) { this.dropFinished(); return false; }
-      if (cover) {
-        opened = await this.stageOpening(r, answers, cover, valid);
-        if (!opened) return false;
-      }
       const stream=crossing?crossing.stream:this.stream;
       root = stream?.index.info.root ?? hash;
       if(stream?.editing){
         const overlay=r.edits.filter(e=>e.id>=stream.nextId);
         stream.checkOverlay(overlay);
         if(overlay.length)root=await sha256Hex(canonical([root,overlay]));
+      }
+      // Asked last: nothing is waited for between this and the change on screen.
+      if (!valid()) { this.dropFinished(); return false; }
+      if (cover) {
+        opened = await this.stageOpening(r, answers, cover, valid);
+        if (!opened) return false;
       }
       if(repaint){
         for(const {key,weights} of answers){
