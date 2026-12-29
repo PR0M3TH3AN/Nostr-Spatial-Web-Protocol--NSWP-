@@ -49,6 +49,7 @@ async function start(page: Page) {
   await page.press("fg-saving-go");
   expect(await page.until(() => went.length > n), JSON.stringify([page.line(), page.warned])).toBe(true);
 }
+// The first one reads all of the Forge: that alone takes over ten seconds on a busy computer.
 beforeEach(async () => {
   await close();
   for (const s of [small, large, tab]) s.raw.clear();
@@ -58,7 +59,7 @@ beforeEach(async () => {
   may = true;
   went.length = 0;
   vi.spyOn(console, "warn").mockImplementation((...a) => { if (process.env.LOUD) console.log(...a); });
-});
+}, 60_000);
 afterEach(() => { vi.restoreAllMocks(); });
 
 test("the row is there for who may try it, and for nobody else", async () => {

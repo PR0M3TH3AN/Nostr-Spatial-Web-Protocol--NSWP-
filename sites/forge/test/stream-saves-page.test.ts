@@ -52,6 +52,7 @@ async function shows(page: Page, want: number[], name?: string) {
 }
 const named = () => rows()[0]!.name;
 const all = async (page: Page) => expect(await page.until(() => /^All saved/.test(said(page).line)), JSON.stringify([said(page), page.warned, page.said])).toBe(true);
+// The first one reads all of the Forge: that alone takes over ten seconds on a busy computer.
 beforeEach(async () => {
   writes = true;
   large.refuse = () => false;
@@ -62,7 +63,7 @@ beforeEach(async () => {
   folder.reset();
   folder.yes = true;
   vi.spyOn(console, "warn").mockImplementation((...a) => { if (process.env.LOUD) console.log(...a); });
-});
+}, 60_000);
 afterEach(() => { vi.restoreAllMocks(); });
 
 test("nobody presses anything: a new world is one file, then small records, and another device opens all of it", async () => {
