@@ -13,6 +13,8 @@ import { LIMITS, watch } from "./program-limits.mjs";
 const EMPTY = "empty-room/?tour=empty-room";
 /** Doors of Dev Worlds that lead to another site, or to a test's page: no scene of the tour. The rest are the tour's stops. */
 const elsewhere = new Set(JSON.parse(readFileSync(join(ROOT, "sites/forge/dev-doors.json"), "utf8")).doors.map(d => d.id).filter(id => id !== "empty-room"));
+/** Names that a wall's corners may hand on: with fewer to give, a device reads those numbers in the pixels (pixel-work.ts). */
+const CORNERS = Number(/export const needs = (\d+);/.exec(readFileSync(join(ROOT, "sites/forge/src/pixel-work.ts"), "utf8"))[1]);
 const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode = "desk", ...only] = process.argv.slice(2);
 const dist = resolve(distArg), headset = mode === "headset", origin = "https://forge.bitblocks.network", headers = siteRules(dist);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
@@ -155,7 +157,8 @@ async function judge(page, place, name, own = false) {
   if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + ".png") });
   seen.push({ place, list });
   if (own) { const drawn = list.filter(r => r.own && r.used); if (!drawn.length) throw Error("No wall was drawn with a pattern of its own."); console.log("      with patterns of their own:", drawn.map(r => r.f + " fragment, " + r.v + " vertex, " + r.t + " pictures").join("; ")); }
-  console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures");
+  console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures;", Math.max(0, ...list.filter(r => r.corners).map(r => r.c)), "of", CORNERS, "from a wall's corners");
+  for (const r of list) if (r.corners && r.c > CORNERS) { failed++; console.log("        corners hand on", r.c, r.handed.join(" ")); }
   for (const r of over) { failed++; console.log("       ", r.over.join(" "), r.f, r.v, r.t, r.used ? "drawn" : "not drawn", r.name, r.most.slice(0, 6).map(x => x.join(" ")).join(", ")); }
 }
 try {

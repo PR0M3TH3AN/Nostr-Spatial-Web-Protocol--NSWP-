@@ -17,7 +17,7 @@ import { near } from "./device.js";
 import { whole } from "./day-names.js";
 import { dots, PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
-import { newKinds,roomFittings } from "./new-kinds.js";
+import { highWater,newKinds,roomFittings } from "./new-kinds.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
@@ -952,11 +952,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     const marks=s.marks;
     if(marks)for(let i=marks.length-1;i>=0;i--)if(marks[i].enclosed)return marks[i];
   };
+  // As high and as low as the map goes, once such water is open, and for a lake that lies there already.
+  const wide=(m?:{points:number[][]})=>b.maxHeightM>24 && (highWater.open || !!m && (m.points[0][2]>24000||m.points[0][2]< -8000));
+  const highest=(m?:{points:number[][]})=>wide(m) ? b.maxHeightM*100 : 2400, lowest=(m?:{points:number[][]})=>wide(m) ? -12800 : -800;
   sliderStep.set("fg-water-pond-level",10);
   environment.slider("fg-water-pond-level","Last lake level",()=>!pond()||!lastPond(),
     ()=>Math.round((lastPond()?.points[0][2]??0)/10),
     async n=>change(s=>{const m=lastPond(s);if(m)for(const p of m.points)p[2]=n*10;}),
-    2400,-800,n=>metres(n*10));
+    ()=>highest(lastPond()),()=>lowest(lastPond()),n=>metres(n*10));
   const river = () => b.tool === "land" && b.layer === "river";
   const drawingRiver = () => river() && b.riverMode !== "rock";
   const selectedRock = () => river() && b.riverMode === "rock" && !!b.pickedRock;

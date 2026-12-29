@@ -19,7 +19,7 @@ import {foundations, grade, gradeAt, padWeight} from "./foundations.js";
 import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
 import {featureSize,shape} from "./forms.js";
-import { type BasinCache, basin,bedPage,bedPages,needsBanks,pageBox,resolveMouths,locateBed,pageIndex,type Plan,blendReach,bedAt,cutBed,channels } from "./basins.js";
+import { type BasinCache, basin,bedPage,bedPages,needsBanks,pageBox,resolveMouths,locateBed,pageIndex,type Plan,type Heights,blendReach,bedAt,cutBed,channels,aside,limits,tallWater } from "./basins.js";
 import { layersBuild, type LayerStroke } from "../layers-seeds.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import type { Mark, Studio } from "./studio.js";
@@ -697,7 +697,7 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
   const marks = visible.map(m=>{
     if (m.kind !== "river") return m;
     const ends = m.points.length>1 ? pools.filter(p=>overPool(p,m.points[0]) || overPool(p,m.points.at(-1)!)) : [];
-    const depth = m.depth ?? 350;
+    const depth = m.depth ?? 350, [lowest,highest] = limits(m);
     // A few intermediate samples let a short brush change the middle of a
     // long reach. Preserve the authored lip and landing of steep drops.
     const points: Mark["points"] = [];
@@ -733,7 +733,7 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
         if (j<steps && y===level) continue;
         if (j<steps) spare--;
         moved ||= y!==level;
-        points.push([x,z,Math.max(-8000,Math.min(24000,y))]);
+        points.push([x,z,Math.max(lowest,Math.min(highest,y))]);
         floor.push(was);
       }
     }
@@ -839,7 +839,7 @@ export function previewBasin(base:Recipe, r:Recipe, tip:Stroke, patches:{x:numbe
 // wide: left standing by itself it is a thin, jagged wall. How far below the edge the ground may lie, by how far it is
 // off, in mm. The reach stays inside a page's halo, so neighbouring pages agree about it.
 const bankReach=1750, bankDrop=(d:number)=>.35*d+.00065*d*d;
-function slopeBanks(bed:Plan,cut:Int16Array,fill:Int16Array,dug:Float32Array,edge:Uint8Array) {
+function slopeBanks(bed:Plan,cut:Heights,fill:Heights,dug:Float32Array,edge:Uint8Array) {
   const {size,rim}=bed, far=1e6, off=new Float32Array(cut.length).fill(far), top=new Float32Array(cut.length);
   for(let i=0;i<cut.length;i++)if(edge[i]){off[i]=0;top[i]=rim![i];}
   const near=(i:number,q:number,step:number)=>{if(off[q]+step<off[i]){off[i]=off[q]+step;top[i]=top[q];}};
@@ -870,13 +870,14 @@ function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:{s:Stroke;b:ReturnType<
   // Point by point, each with all its strokes in order: the strokes at a point then share the noise they have in common.
   const waves:Waves={size:-1,x:0,z:0,warp:0,wide:0,grain:0};
   const over=edits.map(({s,b})=>({s,low:b[1],high:b[4],x0:lo(b[0]-bed.minX),x1:hi(b[3]-bed.minX),z0:lo(b[2]-bed.minZ),z1:hi(b[5]-bed.minZ)})).filter(e=>e.x0<=e.x1 && e.z0<=e.z1);
+  const span=over.length ? marks.map(limits) : [];
   const right=Math.max(-1,...over.map(e=>e.x1)), last=Math.max(-1,...over.map(e=>e.z1));
   for (let j=Math.min(bed.size,...over.map(e=>e.z0)); j<=last; j++) {
     const row=over.filter(e=>j>=e.z0 && j<=e.z1);
     if(row.length)for (let i=Math.min(...row.map(e=>e.x0)); i<=right; i++) {
       const id=i+j*bed.size, owner=bed.banks[id];
       if (!owner) continue;
-      const mark=marks[(owner>>6)-1], x=i*250+bed.minX, z=j*250+bed.minZ;
+      const mark=marks[(owner>>6)-1], [lowest,highest]=span[(owner>>6)-1], x=i*250+bed.minX, z=j*250+bed.minZ;
       // The channel already follows a fifth of a direct stroke. Keep its
       // centre supported, gradually returning full control toward dry land.
       const width=(owner&63)/63;
@@ -898,9 +899,9 @@ function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:{s:Stroke;b:ReturnType<
         if(!delta && !under)continue;
         if(cut===bed.cut){cut=cut.slice();fill=fill?.slice();}
         if(s.joins && bed.rim && (dug || under<0)){dug??=new Float32Array(cut.length);dug[id]=Math.max(0,dug[id]-under);}
-        cut[id]=Math.max(-7750,Math.min(24000, y+Math.round(weight*delta)));
+        cut[id]=aside(Math.max(lowest+250,Math.min(highest, y+Math.round(weight*delta))));
         if(fill && fill[id]!==32767){
-          fill[id]=Math.max(-8000,Math.min(24000,low+Math.round(weight*under)));
+          fill[id]=aside(Math.max(lowest,Math.min(highest,low+Math.round(weight*under))));
           if(s.joins)cut[id]=Math.max(cut[id],fill[id]);
         }
       }
@@ -1287,12 +1288,21 @@ export function bedChunks(r:Recipe, marks=channels({ ...r, studio:adjustedStudio
     const footprintPoints=footprint(m);
     for(let n=0;n<footprintPoints.length;n++){
       const [x,z]=footprintPoints[n],[u,v]=footprintPoints[Math.max(0,n-1)];
+      // The bed, its walls up to the ground and its bank: all that lies between the water and the hill here.
+      const tall=tallWater(m), levels=!tall ? [] : m.enclosed ? [m.points[0][2]] : [m.points[n][2],m.points[Math.max(0,n-1)][2]];
       const lo=(a:number,b:number)=>Math.max(r.boundsMm[0]/span,Math.floor((Math.min(a,b)-margin-1)/span));
       const hi=(a:number,b:number)=>Math.min(r.boundsMm[3]/span-1,Math.floor((Math.max(a,b)+margin)/span));
-      for(let cx=lo(x,u);cx<=hi(x,u);cx++)for(let cz=lo(z,v);cz<=hi(z,v);cz++)
-        for(let cy=-8000/span;cy<24000/span;cy++){
+      for(let cx=lo(x,u);cx<=hi(x,u);cx++)for(let cz=lo(z,v);cz<=hi(z,v);cz++){
+        let bottom=-8000/span, top=24000/span;
+        if(tall){
+          const [low,high]=hillRange(r,cx*span/1000,cz*span/1000,span/1000);
+          bottom=Math.max(r.boundsMm[1]/span,Math.floor((Math.min(low,...levels)-(m.depth??350)-1500)/span));
+          top=Math.min(r.boundsMm[4]/span,Math.floor((Math.max(high,...levels)+1500)/span)+1);
+        }
+        for(let cy=bottom;cy<top;cy++){
           const c={cx,cy,cz};out.set(keyOf(c),c);
         }
+      }
     }
   }
   return [...out.values()];

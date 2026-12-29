@@ -26,6 +26,7 @@ import { packVersion, readList, readParts, UnknownForm, type List, type Piece, t
 import { NewerForm, streamed } from "./streamed.js";
 import type { Asset, Pose } from "./studio-assets.js";
 import { canonical, type Canon } from "./voxel/canonical.js";
+import { formOf, needsOf } from "./saving-test.js";
 import { needsNewer, normalize, type Recipe } from "./voxel/recipe.js";
 import type { AnySort } from "./workshop-names.js";
 import type { EditRecord } from "./workshop-records.js";
@@ -105,13 +106,13 @@ export async function writeVersion(r: Recipe, made: Made, edits: readonly EditRe
     if (!covers(holds(made), e.knew ?? {}) || (last.has(e.by) && last.get(e.by) !== e.prev)) throw Error("An edit that these were built on isn't in this version.");
     last.set(e.by, numberOf(e.n).n);
   }
-  return packVersion(piecesOf(r, made, all, info), { is: await stampOf(r, made), from: past(made, also), holds: holds(made), needs: Math.max(MADE_FORMAT, normalize(r).format ?? 0) }, before);
+  return packVersion(piecesOf(r, made, all, info), { is: await stampOf(r, made), from: past(made, also), holds: holds(made), needs: needsOf(Math.max(MADE_FORMAT, normalize(r).format ?? 0)) }, before);
 }
 /** The list of a version, and that this Forge can read what it names. */
 export async function readFront(file: Uint8Array): Promise<Written> {
   let written: Written;
   try { written = await readList(file); } catch (e) { throw e instanceof UnknownForm ? new NewerForm() : e; }
-  if (needsNewer({ format: written.list.needs })) throw new NewerForm();
+  if (needsNewer({ format: formOf(written.list.needs) })) throw new NewerForm();
   return written;
 }
 /** A version from its newest file, and those it names. It is what it says it is, or this throws. */

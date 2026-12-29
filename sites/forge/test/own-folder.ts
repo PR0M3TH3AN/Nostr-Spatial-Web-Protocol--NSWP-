@@ -5,7 +5,7 @@ import type { Folder } from "../src/stream-own.js";
 import { hashOf, type Written } from "../src/stream-pack.js";
 
 type World = { name: string; versions: OwnVersion[]; newest?: string };
-type Asked = "list" | `list:${string}` | `get:${string}` | `put:${string}` | `rename:${string}` | "ask";
+type Asked = "list" | `list:${string}` | `get:${string}` | `put:${string}` | `rename:${string}` | `remove:${string}` | "ask";
 export function madeUpFolder() {
   let n = 0;
   const f = {
@@ -60,6 +60,16 @@ export function madeUpFolder() {
         if (it) { if (name) it.checkpoint = name; else delete it.checkpoint; }
         return (f.instead(`rename:${file}`) ?? (it ? { is: "done", file } : { is: "refused", why: "not-found" })) as Awaited<ReturnType<OwnFiles["rename"]>>;
       },
+      /** Off the list. Its bytes stay for a version that needs them. */
+      async remove(file: string) {
+        const other = f.instead(`remove:${file}`), w = [...f.worlds].find(([, w]) => w.versions.some((o) => o.file === file));
+        f.asked.push(`remove:${file}`);
+        if (other || !w) return (other ?? { is: "refused", why: "not-found" }) as Awaited<ReturnType<OwnFiles["remove"]>>;
+        w[1].versions = w[1].versions.filter((o) => o.file !== file);
+        if (w[1].newest === file) w[1].newest = w[1].versions[0]?.file;
+        if (!w[1].versions.length) f.worlds.delete(w[0]);
+        return { is: "done", file };
+      },
       list: (async (key?: string) => {
         const what = (key ? "list:" + key : "list") as Asked;
         f.asked.push(what);
@@ -76,7 +86,7 @@ export function madeUpFolder() {
         const bytes = f.files.get(file);
         return (f.instead(`get:${file}`) ?? (bytes ? { is: "done", name: "world", type: "application/octet-stream", bytes: bytes.slice() } : { is: "refused", why: "not-found" })) as Awaited<ReturnType<Folder["get"]>>;
       },
-    } satisfies Folder & Pick<OwnFiles, "put" | "ask" | "rename" | "canAsk">,
+    } satisfies Folder & Pick<OwnFiles, "put" | "ask" | "rename" | "remove" | "canAsk">,
   };
   return f;
 }

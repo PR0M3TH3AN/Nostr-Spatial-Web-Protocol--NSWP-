@@ -1,6 +1,7 @@
 import { createSaves, worldSigner, type Saves, type WorldSigner } from "nswp-sdk/three";
 import type { Door } from "./doors.js";
 import { sha256Hex } from "./voxel/canonical.js";
+import { savingTest } from "./saving-test.js";
 
 // Checkpoints are personal. No scene objects, transforms, input, code, pending
 // requests, room channels, credentials or editor changes cross this boundary.
@@ -66,7 +67,8 @@ export function journal(
   supplied?: Saves,
 ) {
   function owner() {
-    return signer.state === "unlocked" && !signer.device && !signer.guest ? signer.pubkey : null;
+    // In the test of saving by itself it stays on the device: that signs nothing but a test world's edits.
+    return !savingTest.who && signer.state === "unlocked" && !signer.device && !signer.guest ? signer.pubkey : null;
   }
   const saves = supplied ?? createSaves({ signer: () => (owner() ? signer : null) });
   let user = owner(),

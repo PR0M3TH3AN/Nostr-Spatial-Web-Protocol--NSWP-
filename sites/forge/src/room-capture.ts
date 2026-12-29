@@ -1,5 +1,6 @@
 import * as T from "three";
 import { beforeTorch } from "./flashlight-shader.js";
+import { without } from "./light-programs.js";
 import type { Blockout } from "./blockout.js";
 import type { RoomBounds, RoomJob } from "./room-depth.js";
 
@@ -55,8 +56,7 @@ type RoomUniforms=ReturnType<typeof roomCaptureUniforms> & {
 };
 
 export const roomProjection = `
-  uniform bool roomAuto,roomJoin;
-  uniform vec3 roomOffsetNow,roomOffsetOld;
+  ${without("noMirrors","const bool roomAuto=false,roomJoin=false;","uniform bool roomAuto,roomJoin;")}  uniform vec3 roomOffsetNow,roomOffsetOld;
   ${beforeTorch("uniform samplerCube roomPrior;")}
   uniform float roomMix;
   uniform vec3 roomBox,roomHalf,roomOldBox,roomOldHalf;

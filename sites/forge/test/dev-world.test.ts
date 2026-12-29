@@ -10,6 +10,7 @@ import { doorRows, found, kitDoor } from "../src/dev-list.js";
 import { devMenu } from "../src/dev-menu.js";
 import { devDoorLeft, noteDevDoor, openOwnPage } from "../src/dev-way.js";
 import { signWords } from "../src/dev-halls.js";
+import { newRooms } from "../src/opening.js";
 import { memory } from "./device-memory.js";
 
 vi.hoisted(() => { (globalThis as { __questTour?: boolean }).__questTour = true; });
@@ -26,7 +27,7 @@ it("has a door for every tour stop and every world of ours, each with a name, a 
   const count = (id: string) => doors.filter((d) => d.hall === id).length;
   expect(["worlds", "rooms", "lands", "tests"].map(count)).toEqual([14, 16, 14, 12]);
   // A hall may hold more doors than a headset stands at once (16): the nearest are lit, and the rest light up as one walks.
-  expect(count("works")).toBeGreaterThan(0);
+  expect(count("works")).toBe(22);
   for (const stop of tour) {
     const door = doors.find((d) => d.id === stop.id)!;
     expect(tourAt(new URL(door.to.path!, "https://forge.bitblocks.network"))).toBe(stop);
@@ -47,6 +48,19 @@ it("keeps the tests in the order they are used in, and says what leaves our worl
   expect(tests.find((d) => d.id === "room-costs")!.to.path).toBe("/?tour=guard&costs=1");
   expect(tests.filter((d) => d.test).map((d) => [d.id, d.test])).toEqual([["speed-bellwater", "speed"], ["speed-palmbay", "nature"], ["costs", "costs"]]);
   for (const d of tests.slice(-3)) expect(d.line, d.id).toMatch(/^Another maker's page.* It leaves our worlds$/);
+});
+
+it("has a door for each thing in the works on the preview site, with a picture: landscapes and weather, rooms and models, tools and games", () => {
+  const works = made().doors.filter((d) => d.hall === "works"), next = works.filter((d) => d.id.startsWith("next-"));
+  expect(next.map((d) => d.id.slice(5))).toEqual(["valley", "field", "winter-woods", "water", "bay", "streams", "rock", "ravine", "clouds", "stars", "rain", "rain-light",
+    "overpass", "cracks", "truck", "cast", "lamps", "fire", "build", "particles", "rule"]);
+  // One site for all, each stop by its own address. My Worlds' own row leads to the first of them.
+  expect(next[0]!.to.url).toBe(newRooms);
+  for (const d of next) {
+    expect(d.to, d.id).toEqual({ url: new URL("/?tour=" + d.id, newRooms).href });
+    expect(d.picture && d.soft, d.id).toBeTruthy();
+  }
+  expect(works.slice(next.length).map((d) => d.id)).toEqual(["pump-together"]);
 });
 
 it("shows the same doors in My Worlds as in the dev world's own Travel list", () => {
@@ -93,20 +107,20 @@ it("goes to our listed worlds by their own listing and to the rest by address al
   const { doors } = made(), to = (id: string) => doors.find((d) => d.id === id)!.to;
   expect(decodeNaddr(to("arcade").naddr!)).toMatchObject({ pubkey: sites.publisher, identifier: "arcade" });
   expect(to("arcade").url).toBe(sites.worlds.arcade.url);
-  for (const id of ["playground", "combatrig", "meter-check", "preview-site", "cyberspace"]) expect(Object.keys(to(id)), id).toEqual(["url"]);
+  for (const id of ["playground", "combatrig", "meter-check", "next-valley", "cyberspace"]) expect(Object.keys(to(id)), id).toEqual(["url"]);
 });
 
 it("finds a door by any words of its sign or hall", () => {
   const { halls, doors } = made(), ids = (typed: string) => found(halls, doors, typed).map((d) => d.id);
   expect(ids("")).toHaveLength(doors.length);
-  expect(ids("palm")).toEqual(["palmbay640-2", "speed-palmbay"]);
+  expect(ids("palm")).toEqual(["palmbay640-2", "speed-palmbay", "next-bay"]);
   expect(ids("PIPS camp")).toEqual(["camp"]);
   expect(ids("rooms guard")).toContain("guard");
   expect(ids("nothing like it")).toEqual([]);
 });
 
 it("never stands more doors than one hall may, and fills the one somebody is in", () => {
-  const counts = [14, 15, 14, 12, 2];
+  const counts = [14, 16, 14, 12, 22];
   for (const most of Object.values(HALL_DOORS_MOST)) for (let active = -1; active < HALLS; active++) {
     const got = shares(counts, most, active);
     expect(got.reduce((a, b) => a + b)).toBeLessThanOrEqual(most);

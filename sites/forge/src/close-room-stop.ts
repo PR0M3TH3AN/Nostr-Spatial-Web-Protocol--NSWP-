@@ -80,7 +80,7 @@ export class CloseRoom {
   /** Nothing left to be worked out for this setup. */
   ready(s: CloseSetup) {
     const fine = this.b.coatings.fine!, probe = this.b.coatings.reflection!;
-    return (s.damage === "off" || !!this.damage || !!this.why) && (!(s.grain || s.depth || s.relief) || this.bare || (fine.on && fine.close.uniforms.closeSheets.value)) &&
+    return this.b.coatings.shade.programs.settled && (s.damage === "off" || !!this.damage || !!this.why) && (!(s.grain || s.depth || s.relief) || this.bare || (fine.on && fine.close.uniforms.closeSheets.value)) &&
       (s.mirror !== "full" || (probe.uniforms.roomAuto.value && probe.uniforms.roomMix.value >= 1));
   }
   apply(s: CloseSetup) {
@@ -88,6 +88,7 @@ export class CloseRoom {
     this.b.coatings.fine!.closeUp((this.b.coatings.fine!.kept = s.grain || s.depth || s.relief));
     close.set("micro", +s.grain); close.set("depth", +s.depth); close.set("lean", +s.relief);
     close.uniforms.closeCheap.value = s.cheaper;
+    this.b.coatings.shade.programs.touch();
     if (rooms.place?.ready && this.lampsOf !== rooms.place.mood) {
       this.lampsOf = rooms.place.mood;
       closeLamps(rooms.place.beside, rooms.place.uniforms, this.b, this.lampsOf === eveningMood.name ? eveningMood : undefined);
@@ -256,7 +257,14 @@ export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereSto
   const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing || !!mood()?.lent, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });
   // All three come with the same pictures. "On" is said only of what is drawn.
-  const { fine } = forge.blockout.coatings, words: Record<FineState, string> = { drawn: "On", coming: "Coming", off: "Coming", failed: "Couldn't be made here" };
+  const { fine, shade } = forge.blockout.coatings;
+  // Turned down by this device's graphics chip (cant-draw.ts): the rows say what is drawn.
+  shade.programs.declined.add((parts) => {
+    if (parts.includes("noMirrors") && s.mirror === "full") s.mirror = "off";
+    if (parts.includes("cheapClose")) { s.cheaper = true; stop.comes = { ...stop.comes, cheaper: true }; }
+    kit.controls.add();
+  });
+  const words: Record<FineState, string> = { drawn: "On", coming: "Coming", off: "Coming", failed: "Couldn't be made here" };
   const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? words[fine?.state ?? "drawn"] : "Off"}`, () => { s[id] = !s[id]; });
   let told = "";
   stop.heard = () => {

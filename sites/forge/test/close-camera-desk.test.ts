@@ -1,42 +1,10 @@
 // The real desk listeners, camera, boxes and handles, with made-up pointers: an adversary's tests of 28 December 2026, and some of ours.
 import {expect,it,vi,afterEach} from "vitest";
 import * as T from "three";
-import {Forge} from "../src/forge.js";
-import {Blockout} from "../src/blockout.js";
-import {Overview} from "../src/overview.js";
-import {newRecipe} from "../src/voxel/recipe.js";
-import {TransformHandles} from "../src/transform-handles.js";
+import {desk} from "./desk.js";
 
 afterEach(()=>vi.unstubAllGlobals());
 const V=T.Vector3,wall=(min:number,max:number)=>new T.Box3(new V(-4,0,min),new V(4,3,max));
-function desk(boxes:T.Box3[]=[],side:64|640=64){
-  const group=new T.Group(),view=new Overview(group),camera=new T.PerspectiveCamera(70,1,.1,1000);
-  view.active=true;view.side=side;
-  camera.position.y=1.5;camera.updateMatrixWorld();
-  const canvas={getBoundingClientRect:()=>({left:0,top:0,width:1000,height:1000}),setPointerCapture(){}};
-  const r=newRecipe(7,side);
-  r.terrain={...r.terrain,baseMm:0,heightMm:0};
-  const blockout={standing:Blockout.prototype.standing,holds:Blockout.prototype.holds,soil:()=>0,hiddenFloor:()=>false,
-    ranges:boxes.map((bounds,start)=>({bounds,start,end:start+1,inverse:new T.Matrix4(),matrix:new T.Matrix4()})),
-    colliders:boxes.map(box=>({box})),sketches:{aim(){return false;}},water:{crags:{hit(){return null;},holds(){return false;}}}};
-  const f=Object.assign(Object.create(Forge.prototype),{camera,group,view,blockout,gizmo:new TransformHandles(),
-    ray:new T.Raycaster(),kit:{controls:{add(){},run(){}}},renderer:{domElement:canvas,xr:{isPresenting:false}},
-    recipe:()=>r,inputBox:new T.Box3(new V(-side/2,-8,-side/2),new V(side/2,24,side/2)),
-    mode:"off",elevation:{cancel(){}},fx:{},pen:{cancel(){}},building:null,brush:{visible:false},note(){},zoomed(){}});
-  const listens:Record<string,Function[]>={};
-  vi.stubGlobal("document",{createElement:()=>({getContext:()=>null}),addEventListener(){},querySelector:()=>null});
-  vi.stubGlobal("HTMLElement",class {});
-  vi.stubGlobal("addEventListener",(key:string,run:Function)=>(listens[key]??=[]).push(run));
-  f.listenDesk();
-  const send=(type:string,opts={})=>{
-    const e={type,target:canvas,composedPath:()=>[canvas],clientX:500,clientY:500,button:0,pointerId:1,
-      preventDefault(){this.defaultPrevented=true;},stopPropagation(){},stopImmediatePropagation(){},defaultPrevented:false,...opts};
-    for(const listen of listens[type]??[])listen(e);
-    return e;
-  };
-  const eye=()=>group.worldToLocal(camera.position.clone());
-  return {f,camera,group,view,eye,send};
-}
 it("one ordinary wheel step back in a small room keeps the eye out of the rear wall",()=>{
   const rear=wall(.25,.45),{eye,send}=desk([wall(-2.2,-2),rear]);
   expect(rear.containsPoint(eye())).toBe(false);
@@ -77,9 +45,11 @@ it("two fingers on a touchpad zoom the map and never the page: as far as they sp
     const e=send("wheel",{deltaY,deltaMode:0,ctrlKey:true});
     expect([e.defaultPrevented,view.grain]).toEqual([true,expect.closeTo(Math.exp(grows),6)]);
   }
-  // On foot, and over anything but the map, it stays the browser's.
-  const {send,view,f}=desk();
-  expect(send("wheel",{deltaY:-5,ctrlKey:true,target:{}}).defaultPrevented).toBe(false);
+  // Over a panel fingers enlarge nothing. A wheel with Ctrl there, and everything on foot, stays the browser's.
+  const {send,view,f}=desk(),was=view.grain;
+  expect(send("wheel",{deltaY:-5,ctrlKey:true,target:{}}).defaultPrevented).toBe(true);
+  expect(send("wheel",{deltaY:-100,ctrlKey:true,target:{}}).defaultPrevented).toBe(false);
+  expect(view.grain).toBe(was);
   view.active=false;f.mode="add";
   expect(send("wheel",{deltaY:-5,ctrlKey:true}).defaultPrevented).toBe(false);
 });
