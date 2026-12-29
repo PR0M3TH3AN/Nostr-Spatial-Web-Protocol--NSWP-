@@ -6,7 +6,7 @@ import { FrameBudget } from "../src/frame-budget.js";
 import { StreamPressure, terrainBudgetBytes } from "../src/stream-pressure.js";
 import { TestClock, saveJSON } from "../src/test-readout.js";
 
-vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "0123456789abcdef".repeat(2) }));
+vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), runningBuild: () => "0123456789abcdef".repeat(2) }));
 vi.mock("../src/test-readout.js", async (original) => ({
   ...(await original<typeof import("../src/test-readout.js")>()),
   saveJSON: vi.fn(),
