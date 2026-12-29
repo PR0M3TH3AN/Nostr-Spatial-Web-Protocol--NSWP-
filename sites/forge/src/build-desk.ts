@@ -1,7 +1,7 @@
 import { buildView } from "./build-view.js";
 import {decalPicture} from "./build-choices.js";
 import {choices} from "./catalog.js";
-import { buildMode,chooseMode,modes,parts,type Workspace } from "./build-mode.js";
+import { buildMode,drawsPieces,chooseMode,modes,parts,type Workspace } from "./build-mode.js";
 import { gridName,partTool,projection,rack,recent,reuse,symbols,tabs,toolOn,useTool } from "./build-tools.js";
 import { roomLooks } from "./room-looks.js";
 import { toolPaths } from "./tool-icons.js";
@@ -142,6 +142,8 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
         if(s.name!==name||f.inXR)return;
         const saved=s.panel[name];
         if(f.elevation?.open)sheet.open(false,"Heightmap");
+        // A phone keeps the ground in sight for what is drawn there.
+        else if(!wide.matches&&(drawsPieces(f)||b.tool==="light"))sheet.dismiss();
         else if(page==="Materials"&&b.selectedBlock&&b.selectedBlock.type!=="room")sheet.open(true,"Surfaces");
         else if(tool||name==="Build"&&!saved)sheet.open(true);
         else if(saved?.shown)sheet.open(false,saved.focus);
