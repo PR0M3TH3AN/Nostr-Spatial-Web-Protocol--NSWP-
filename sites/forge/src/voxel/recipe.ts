@@ -7,6 +7,7 @@
  */
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
 import { readFurniture } from "../studio-limits.js";
+import { farScenery, FORMAT_WAITING } from "../far-switch.js";
 import { isIdentity, readCurve, readRegions } from "./elevation-curve.js";
 import { readErosion } from "./erosion-layer.js";
 import { regions } from "./regions.js";
@@ -83,17 +84,19 @@ export { SCHEMA } from "./strokes.js";
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
 // of them holds something this editor doesn't know. New features go on from 51, so that saying 46 never hides one of them.
-export const FORMAT = 50;
-const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > FORMAT;
+const current = 50;
+export const FORMAT = farScenery ? FORMAT_WAITING : current;
+const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > current && format !== FORMAT;
 /**
  * The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take.
  * 35 is among them where the Library is: a page without it knows the number, but not models up to 4 m or more than eight kinds.
  */
-export const READS = [...(readFurniture ? [35] : []), ...Array.from({ length: FORMAT - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format))];
+export const READS = [...(readFurniture ? [35] : []), ...Array.from({ length: current - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format)), ...(farScenery ? [FORMAT_WAITING] : [])];
 /** Whether the models of a world need 35, also where something else in it makes its format a later one. */
 export const wideModels = (studio?: Studio) => !!studio?.models && (studio.models.length > 8 || studio.models.some(needsStudio35));
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (farScenery && studio?.backdrop?.fit) return FORMAT_WAITING;
   const inside=studio?.backdrop?.source.format??0;
   // 50 is read only by a Forge that reads everything below it, so it comes first.
   if(studio?.cast?.length || inside===50)return 50;

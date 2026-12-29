@@ -5,6 +5,7 @@
  */
 import { joinCast } from "./character-join.js";
 import { laterPaint, Numbers } from "./effect-join.js";
+import { farScenery } from "./far-switch.js";
 import { numberOf } from "./lasting-table.js";
 import type { Asset } from "./studio-assets.js";
 import type { Studio } from "./voxel/studio.js";
@@ -33,7 +34,7 @@ export type EditRecord = { v: 1; n: string; by: string; who?: Author; prev?: num
 
 export type Lists = Record<What, Map<string, Content>>;
 type Hold = { effect: number; as: "studioBody" | "studioFace"; thing: string };
-const settings = ["ranger", "rules", "dive", "atmosphere", "climate", "light", "sounds", "paint", "sky", "sun", "fill", "azimuth", "surface"] as const;
+const settings = [...(farScenery ? ["backdrop"] as const : []), "ranger", "rules", "dive", "atmosphere", "climate", "light", "sounds", "paint", "sky", "sun", "fill", "azimuth", "surface"] as const;
 /** A layout by names. `done`: the last record of each author in it. */
 export type State = { scene?: boolean; rest: Studio; lists: Lists; holds: Hold[]; done: Record<string, number> };
 

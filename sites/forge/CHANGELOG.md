@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Studio: Undo and Redo keep the parts you have chosen.** They jumped back to the part that was chosen when the step was made. Now yours stay chosen as long as they are there.
+- **In a headset, B and Y undo without a tool in your hand too,** also in Studio, and the word "Undo" stands beside the button whenever it does. If what went is out of your sight, a line says what it was. A thing you hold that has its own use for that button keeps it.
 - **Worlds with characters open here.** People, a dog and other animals that somebody puts into a level with the coming Forge stand and walk in this one, too, and stay in the world when you change it, copy it or send it. The tool to place your own comes with the next version.
 - **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
 - **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.
