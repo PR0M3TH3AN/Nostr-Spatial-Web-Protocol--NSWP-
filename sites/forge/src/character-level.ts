@@ -176,11 +176,11 @@ export class ChrLevel {
   private words(closed:boolean){
     if(this.choice)return this.choice.title+" · Press the ground to place. Drag to turn.";
     if(this.current){
-      if(this.view?.blocked(this.current.id))return chrLabel(this.current)+" needs a clear spot. Drag it to dry ground.";
+      if(this.view?.blocked(this.current.id))return chrLabel(this.current)+" needs a clear spot on dry ground. Drag to move.";
       const mode=this.behavior(this.current);
-      if(closed)return chrLabel(this.current)+" · Press it to choose what it does, or drag it.";
+      if(closed)return chrLabel(this.current)+" · Press to choose: stay, walk or follow. Drag to move.";
       return chrLabel(this.current)+" · "+(mode==="follow"?"Follows you on foot in Explore, just this visit.":
-        mode==="roam"?"Drag it to move it, or its ring to walk farther.":"Drag it to move it.");
+        mode==="roam"?"Drag to move. Pull the ring to walk farther.":"Drag to move.");
     }
     return this.list.length?"Choose a picture to place. Press a character to change it, or drag it.":"Choose a picture, then press the ground.";
   }

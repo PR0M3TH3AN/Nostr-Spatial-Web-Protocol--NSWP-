@@ -236,7 +236,7 @@ it("uses the same actions from a hand, a pointer or the Workshop, with one save 
   expect(tool.followed(1)).toBe(true);
   f.gameSession++;
   expect(tool.followed(1)).toBe(false);
-  expect(tool.hint).toBe("Dog · Drag it to move it.");
+  expect(tool.hint).toBe("Dog · Drag to move.");
   await act("back");await act("pick-0");await act("remove");
   expect(t.state().cast).toBeUndefined();
   expect(say).not.toHaveBeenCalled();
