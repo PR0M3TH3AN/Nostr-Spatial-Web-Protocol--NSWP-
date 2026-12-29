@@ -218,6 +218,10 @@ async function run(name) {
       await page.keyboard.down("ControlLeft"); check((await leaving()).asked && !page.isClosed(), "leave: closed with Ctrl down, it asks, and the page stays");
       await page.keyboard.up("ControlLeft"); check(!(await wouldAsk()), "leave: Ctrl let go, nothing would be asked");
       await page.keyboard.down("ControlLeft"); check(await wouldAsk(), "leave: Ctrl down again, it would"); await ev(() => dispatchEvent(new Event("blur"))); check(!(await wouldAsk()), "leave: the window has lost the keys, and nothing would be asked"); await page.keyboard.up("ControlLeft");
+      // The question took the mouse from the page, which is Escape to the kit: whoever stays is in the menu, and Escape closes it.
+      check(await until(() => ev(() => window.__nswpTest.hud.open), 3000), "leave: whoever stayed finds the menu open"); await wait(300); await page.keyboard.press("Escape");
+      check(await until(() => ev(() => !window.__nswpTest.hud.open), 3000), "leave: and Escape closes it"); await wait(1500);
+      await page.mouse.move(550, 350); await page.mouse.down(); await page.mouse.up(); await wait(800);
       check(await take(), "leave: the rifle is in hand"); await fire(); await wait(300); check((await play()).sent > 0, "leave: and fired");
       const end = await leaving(); check(!end.asked && end.closed, "leave: walked, taken, fired and closed: nothing is asked", end);
       return;
@@ -233,6 +237,9 @@ async function run(name) {
     if (name.startsWith("warm")) {
       const lit = await until(() => ev(() => window.__warm.shines), 30000), w = await ev(() => window.__warm), after = lit - w.inHand;
       console.log(`     ${name}: ready ${((w.ready - w.inHand) / 1000).toFixed(1)} s after it was in hand; the longest picture in the second and a half after the press ${Math.round(Math.max(...w.pictures.map((t, i) => (t > w.inHand && t < w.inHand + 1500 ? t - w.pictures[i - 1] : 0))))} ms`);
+      const even = (from, to) => { const g = w.pictures.flatMap((t, i, all) => (i && t > from && t <= to ? [t - all[i - 1]] : [])).sort((a, b) => b - a); return `${g.length} pictures, half of them under ${Math.round(g[g.length >> 1])} ms, ${g.filter((x) => x > 50).length} over 50, the longest ${g.slice(0, 3).map(Math.round).join(", ")}`; };
+      const early = w.ready < w.inHand;
+      console.log(`     ${name}: while the light is made, ${early ? "before" : "after"} it is taken: ${even(early ? 0 : w.inHand, w.ready)}; in the 3 s ${early ? "after that" : "before that"}: ${early ? even(w.ready, Math.min(w.inHand, w.ready + 3000)) : even(w.inHand - 3000, w.inHand)}`);
       check(after < 250, `${name}: pressed as soon as it is in hand, it shines at once (${Math.round(after)} ms)`);
       return;
     }
