@@ -52,6 +52,9 @@ try{
       await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
     }
     if(phone)await page.getByRole("button",{name:"Continue on mobile",exact:true}).tap();
+    // Said once for 20 seconds after the first change, over the floor that is pressed here. Whoever comes by hand waits or presses beside it.
+    const told=dock.locator(".told");
+    if(await told.count())await told.evaluate(el=>el.style.setProperty("display","none","important"));
     await ev(()=>{
       window.__forge.theForge().groundOffset=.1;
       window.__nswpTest.teleport(-2,-1.25);
