@@ -5,6 +5,7 @@
 // In a headset, at the size a Quest 3S draws for two eyes: one frozen picture of the room, drawn with a saving and without it by turns
 // (A, B, B, A) with the graphics timer around each, and the two pictures held against each other. The savings are switched in the page,
 // which makes the programs anew; a visitor's page never does that. "each": every one by itself against none, and then all.
+// DEAR=1: with the close-up detail of a computer. ALLOWED=1: a saving that works a number out another way may round it the other way.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -37,6 +38,8 @@ try {
   await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting");
   await page.waitForFunction((guard) => { const f = window.__forge.theForge(); return !f.settling && (!guard || !!f.group.getObjectByName("forge-damage")); }, stop === "guard");
   await page.evaluate(() => window.__forge.theForge().frameBudget.hold());
+  // As on a computer: both kinds of holes, and two lamps on the relief.
+  if (process.env.DEAR) await page.evaluate(() => { window.__forge.theForge().blockout.coatings.fine.close.uniforms.closeCheap.value = false; });
   await page.waitForTimeout(4000);
   const all = await page.evaluate(() => {
     const f = window.__forge.theForge(), r = f.renderer, gl = r.getContext(), ext = gl.getExtension("EXT_disjoint_timer_query_webgl2"), { work, shade } = f.blockout.coatings, keys = Object.keys(work), seen = new Set();

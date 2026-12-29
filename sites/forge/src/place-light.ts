@@ -194,6 +194,7 @@ if(fgPlaceHit){
   way/=max(length(way),.001);
   vec3 seenWay=normalize((viewMatrix*vec4(transpose(mat3(fgRoomInverse))*way,0.)).xyz);
   float facing=dot(way,fgRoomN),bent=dot(geometryNormal,seenWay);
+  /*lean*/
   // Grooves and planks turn the light a little. Of the main lamp's part all of it, of the rest half.
   float relief=clamp(1.+(bent-facing)/max(facing,.35),.35,1.7),part=fgPlacePart;
   float now=lamp.w;

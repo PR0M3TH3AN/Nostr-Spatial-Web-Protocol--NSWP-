@@ -6,6 +6,7 @@ import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
 
 import { FineWalls } from "./surface-detail.js";
+import { CloseUp } from "./surface-close.js";
 import { MaterialAtlas } from "./material-atlas.js";
 import { pixelWork } from "./pixel-work.js";
 import { without } from "./light-programs.js";
@@ -41,8 +42,8 @@ export class CoatingShader {
         grad=vec3(0.);
       }
     ` : "";
-    return (fine ? "{" : "if(coatOn||fgPack.x>=0.){") + normalBasis + smooth
-      + (fine ? this.fine!.normal : "") + normalResult;
+    const full = normalBasis + smooth + (fine ? this.fine!.normal : "") + normalResult;
+    return (fine ? "{" : "if(coatOn||fgPack.x>=0.){") + (fine && !dressed && this.fine!.oneFrame ? "\n" + without("noMaps",CloseUp.normal,full) : full);
   }
   /** For the trial that times each kind of saving (pixel-work.ts). */
   readonly work = pixelWork;

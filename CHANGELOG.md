@@ -11,6 +11,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   dearer kind of close-up detail where the cheaper one is chosen. A lit wall then uses 14 pictures of the 16 a headset allows. Switched on later, the other program is made beside the page and the old one
   draws on until it is there; a room takes its reflection picture only then, so it still comes up gently. Planning lines stay once they were drawn. Where a room's light was finished ahead of time, its walls
   no longer ask the map of roofs how far inside they are. `trials/forge-wall-parts.mjs` switches each on and off in a headset.
+- **Forge: a wall keeps fewer numbers while its pixel is worked out** (`sites/forge/src/surface-close.ts`, `surface-detail.ts`, `coating-shader.ts`): which way its pattern runs on the screen was worked out
+  for the holes, for the grain and for the finish, and most of it kept until the lamps were done. It is worked out once now, and what a hole does to the lamp is one number before the light is read. A graphics
+  chip draws fewer pixels at a time the more numbers each of them holds on to, so the whole wall gains, not only its close-up detail. The picture is the same to a rounding of the last digit in a few pixels.
 
 ## 0.186.0
 

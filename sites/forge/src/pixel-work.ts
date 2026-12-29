@@ -10,6 +10,8 @@ export const pixelWork = {
   /** a finish's own pictures, */ mapsOut: true,
   /** planning lines, */ linesOut: true,
   /** and the dearer kind of close-up detail where the cheaper one is chosen. */ cheapOut: true,
+  /** Which way a wall's pattern runs on the screen is worked out once, for its holes, its grain and its finish, and nothing of it is kept
+   *  while the lamps are worked out. A chip draws fewer pixels at a time the more numbers each of them keeps. */ oneFrame: true,
   /** Where a room's light was finished ahead of time, nobody asks the map of roofs how far inside a pixel is. */ fieldSkip: true,
 };
 

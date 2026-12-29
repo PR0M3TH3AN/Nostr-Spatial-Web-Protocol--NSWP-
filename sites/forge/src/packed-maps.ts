@@ -95,10 +95,14 @@ export const sampleMaps = `
    finishLight.w=1.;
    fgTS=mix(fgTS,nMap.xyz*2.-1.,paint);
  }`;
+// A program without pictures of its own has nothing to lay on (light-programs.ts).
 export const applyNormal = `
+ #ifndef FG_NO_MAPS
  if(float(coatSlot)==fgPack.x){
    vec3 du=rx*fgDX.x+ry*fgDY.x,dv=rx*fgDX.y+ry*fgDY.y;
    float factor=inversesqrt(max(1.e-14,max(dot(du,du),dot(dv,dv))));
    vec3 mapped=normal*fgTS.z+(du*fgTS.x+dv*fgTS.y)*factor;
    if(dot(mapped,mapped)>.000001)normal=normalize(mapped);
- }`;
+ }
+ #endif
+`;
