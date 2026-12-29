@@ -1102,6 +1102,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     offered: () => itemsHere,
     holding: () => presenceNow?.holding ?? "",
     press: (item) => pressOffered(item),
+    seen: (item) => playNow?.seen(item),
     offerItem,
     grabbable: (object, options) => toHold.grabbable(object, options),
     letGo: (object) => toHold.letGo(object),

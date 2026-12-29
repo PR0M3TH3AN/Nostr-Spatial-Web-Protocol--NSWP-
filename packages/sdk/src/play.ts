@@ -219,6 +219,8 @@ export interface Play {
   update(dt: number): void;
   /** Be told of every thing sent that comes to rest (`Landed`), as `onLanded` is; returns a way to stop. */
   on(event: "landed", fn: (landed: Landed) => void): () => void;
+  /** An item is drawn here that somebody else holds, or that lies here to be taken: what its bullets sound like is made ahead. */
+  seen(item: Item): void;
   /**
    * A world's own body takes an item in hand, or puts it away with null (`PlayBody`): no script is run for it, ever (an
    * item's script runs only for the visitor carrying it); it fires by the item's note (`sendFor`). Each page runs the
@@ -2104,6 +2106,7 @@ export function createPlay(o: PlayOptions): Play {
     sentBy(pubkey) {
       return sentCount.get(pubkey) ?? 0;
     },
+    seen: (seenItem) => readyBullets(seenItem),
     bodyHolds(body, holding) {
       bodiesShaped = null;
       o.lamps?.hold(body.id, holding ? body.held : null);

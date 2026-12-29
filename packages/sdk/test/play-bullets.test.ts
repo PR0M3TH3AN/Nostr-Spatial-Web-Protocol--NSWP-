@@ -303,10 +303,15 @@ describe("what the room is told of it", () => {
 describe("what is heard of it", () => {
   const sounds = () => ({ context: { sampleRate: 8000, createBuffer: () => ({ copyToChannel: () => {} }) }, playForeign: () => {}, decode: async () => null, room: { reverb: null } });
 
+  // The clock stands still here, so all of them are made in one turn.
+  const made = () => new Promise((done) => setTimeout(done, 60));
+
   it("is what it struck, by what that is; and someone else's as it goes past, but not one that goes by far off", async () => {
     const steel = new THREE.MeshStandardMaterial({ metalness: 1 });
     const s = await shooter({ wall: 9, extra: { sounds: sounds() } });
     s.wall.material = steel;
+    // The kit's own sounds are made after it is taken up, not when they are wanted.
+    await made();
     s.fire();
     s.run(0.1);
     expect(s.play.info().heard).toEqual(["metal"]);
@@ -314,6 +319,9 @@ describe("what is heard of it", () => {
       const item = rifle();
       const head = new THREE.Vector3(x, 1.6, -60);
       const near = await shooter({ item, extra: { sounds: sounds(), people: () => [{ pubkey: H("7"), head, body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: null }] } });
+      // Somebody else's is drawn here: what it needs is made then.
+      near.play.seen(item);
+      await made();
       near.play.heard(H("7"), `shot:5,tracer,${x},1.5,-60,0,0,920,0.05`);
       await Promise.resolve();
       near.run(0.2, 30);

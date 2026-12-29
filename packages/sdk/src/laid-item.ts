@@ -38,6 +38,8 @@ export interface ItemLayer {
 }
 export interface ItemLayerOptions {
   items: Pick<Items, "describe" | "model">;
+  /** Told of each item as it is drawn where it lies: what it needs once it is taken can be made ready (`play.seen`). */
+  seen?: (item: Item) => void;
   /** What this world offers (its `items_offered`). */
   offered: () => readonly string[];
   /** What this visitor holds now, by its coordinate, or "". */
@@ -109,6 +111,7 @@ export function createItemLayer(o: ItemLayerOptions): ItemLayer {
             thing.add(model);
             ready = true;
             one.update();
+            o.seen?.(note);
             opts.drawn?.(note);
           })()
             .catch(() => {
