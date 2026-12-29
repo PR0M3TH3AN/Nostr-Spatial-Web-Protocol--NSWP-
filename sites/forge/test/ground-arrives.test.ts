@@ -1354,3 +1354,95 @@ it("what the person chooses while an agent's change is being worked out stays ch
   expect(b.selectedLight?.x).toBe(5000);
   await same();
 }, 30_000);
+
+const FINISH = /Finish|changed|Try again/;
+/** What this page does the first time something of the other device's is just going in, and nothing can be put in beside it. */
+function meanwhile(f: { ready: boolean }, does: () => void) {
+  const page = f as unknown as { replace(...a: unknown[]): Promise<boolean> }, was = page.replace.bind(f);
+  let once = false;
+  page.replace = async (...a) => {
+    if (!once) { once = true; await null; expect(f.ready).toBe(false); does(); }
+    return was(...a);
+  };
+}
+/** The other device is busy: a hill, a lamp and the sea in one arrival. */
+const busy = ({ f, draws, elsewhere }: Awaited<ReturnType<typeof pair>>) => {
+  elsewhere({ studio: { ...f.recipe().studio!, lights: [lamp(1000), lamp(3000)], sea: 1000 } });
+  draws(hill(-20, 20));
+};
+it("something is built while another device's work is just going in: it waits a moment and stands, and nothing is refused", async () => {
+  const p = await pair(), { f, said, takes, same } = p;
+  busy(p);
+  const done: Promise<unknown>[] = [];
+  meanwhile(f, () => {
+    // Two, one right after the other, each made from what is on screen.
+    for (const x of [5000, 7000]) done.push(f.change({ ...f.recipe().studio!, lights: [...f.recipe().studio!.lights, lamp(x)] }));
+  });
+  expect(await takes()).toBeUndefined();
+  await Promise.all(done);
+  expect(done.length).toBe(2);
+  await soon(() => f.ready);
+  expect([f.recipe().studio!.lights.map((l) => l.x).sort(), f.world().edits.length, said.filter((s) => FINISH.test(s))]).toEqual([[1000, 3000, 5000, 7000], 2, []]);
+  await same();
+  // Each is a step of its own, and the other device's lamp is in none of them.
+  await f.undo();
+  expect(f.recipe().studio!.lights.map((l) => l.x).sort()).toEqual([1000, 3000, 5000]);
+  await f.undo();
+  expect(f.recipe().studio!.lights.map((l) => l.x).sort()).toEqual([1000, 3000]);
+  await same();
+}, 30_000);
+it("a press with a tool while another device's work is just going in is kept, and done where it was meant", async () => {
+  const p = await pair(), { f, said, takes, same } = p;
+  busy(p);
+  f.setMode("off", "light");
+  // The stand-in's meshes are no ground, and a light is only placed over ground.
+  f.blockout.soil = () => 4000;
+  const at = (x: number) => { f.pointed.set(f.group.localToWorld(new THREE.Vector3(x, 12, 5)), new THREE.Vector3(0, -1, 0)); return f.hit(f.pointed.origin, f.pointed.direction)!; };
+  meanwhile(f, () => { for (const x of [-6, 6]) { expect(f.begin(at(x), "mouse")).toBe(true); void f.end(); } });
+  expect(await takes()).toBeUndefined();
+  await soon(() => f.ready && f.recipe().studio!.lights.length === 4);
+  expect([f.recipe().studio!.lights.map((l) => Math.round(l.x / 1000)).sort((a, b) => a - b), said.filter((s) => FINISH.test(s))]).toEqual([[-6, 1, 3, 6], []]);
+  await same();
+}, 30_000);
+it("what it was meant for was taken away by the other device meanwhile: one line says so, and nothing else happens", async () => {
+  const p = await pair(), { f, said, takes, elsewhere, same } = p, was = f.recipe().studio!;
+  elsewhere({ studio: { ...was, lights: [], sea: 1000 } });
+  let done: Promise<unknown> | undefined;
+  meanwhile(f, () => { done = f.change({ ...was, lights: [{ ...was.lights[0]!, x: 9000 }] }); });
+  expect(await takes()).toBeUndefined();
+  await done;
+  expect([f.recipe().studio!.lights, said.filter((s) => /taken away/.test(s))]).toEqual([[], ["What you changed was just taken away."]]);
+  await same();
+}, 30_000);
+it("another world is opened while something waits its turn: it isn't built there", async () => {
+  const p = await pair(), { f, said } = p, was = f.recipe().studio!, inside = f as unknown as { switching: boolean };
+  inside.switching = true;
+  const done = f.change({ ...was, lights: [...was.lights, lamp(5000)] });
+  inside.switching = false;
+  // Its turn would come in a moment.
+  await f.load(normalize({ ...newRecipe(9), studio: { ...studio(), lights: [] } }), "forge:other:");
+  await done;
+  expect([f.recipe().studio?.lights ?? [], said.filter((s) => FINISH.test(s))]).toEqual([[], []]);
+}, 30_000);
+it("a row that builds, pressed while something is just going in, does it right after that, once", async () => {
+  const p = await pair(), { f, said, takes } = p, does = vi.fn();
+  expect(f.soon(does)).toBe(false);
+  busy(p);
+  let kept: boolean | undefined;
+  meanwhile(f, () => { kept = f.soon(does); expect(does).not.toHaveBeenCalled(); });
+  await takes();
+  await soon(() => does.mock.calls.length > 0);
+  expect([kept, does.mock.calls.length, f.ready, said.filter((s) => FINISH.test(s))]).toEqual([true, 1, true, []]);
+}, 30_000);
+it("alone, three quick presses with a tool count, though the first is still going in", async () => {
+  const { f, said } = await pair();
+  f.setMode("off", "light");
+  f.blockout.soil = () => 4000;
+  for (const x of [-6, 0, 6]) {
+    f.pointed.set(f.group.localToWorld(new THREE.Vector3(x, 12, 5)), new THREE.Vector3(0, -1, 0));
+    expect(f.begin(f.hit(f.pointed.origin, f.pointed.direction)!, "mouse")).toBe(true);
+    void f.end();
+  }
+  await soon(() => f.ready && f.recipe().studio!.lights.length === 4);
+  expect(said.filter((s) => FINISH.test(s))).toEqual([]);
+}, 30_000);
