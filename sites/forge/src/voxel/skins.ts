@@ -1,4 +1,4 @@
-import { slots, type Slot } from "../environment.js";
+import { slots, textures, type Slot } from "../environment.js";
 import { radians, toPlan } from "./frame.js";
 import { hosts, type Host } from "./openings.js";
 import { distance, knots, sides, winding, worldPoint, type Point } from "./sketch.js";
@@ -20,7 +20,23 @@ export const wallSlots = slots.filter((s) => s !== "water" && s !== "deep") as W
 
 /** Where a pattern lies: its own origin on the face in mm, then turned to the left in degrees, then made larger in percent. */
 export type Placing = { x?: number; y?: number; turn?: number; scale?: number };
-export type Skin = Placing & {
+/** The patterns a piece can have for itself: all of the material page's but a pasted picture, which stays with the shared material. */
+export type Pattern = Exclude<(typeof textures)[number], "image">;
+export const patterns = textures.filter((t) => t !== "image") as Pattern[];
+/** As it is said on the screen. */
+export const named = (p?: Pattern) => (p ? p[0]!.toUpperCase() + p.slice(1) : "");
+/**
+ * A pattern of its own (world format 47), for a whole piece or for one face of a room. Its color is the piece's or the face's `tint`,
+ * as it always was, so nothing is said twice. How a pattern lies along a path, and an edge, can join it as fields of their own.
+ */
+export type Own = { pattern: Pattern; /** The color between the bricks, or what the pattern shows through. Without it a darker shade of the color. */ joint?: number };
+/**
+ * On a whole piece. The pattern lies in the piece's own plan, measured from the middle of the world: `u` to the right as somebody
+ * facing it sees it, `v` up, on top away from somebody who faces -Z. So it runs on over the pieces of one path and from a wall into the
+ * next one in line. A free wall that was traced is followed along its bends.
+ */
+export type Look = Placing & Own;
+export type Skin = Placing & Partial<Own> & {
   on: Host | Flat;
   /** Walls only: which of the two faces. */
   side?: Side;
@@ -30,18 +46,39 @@ export type Skin = Placing & {
   tint?: number;
 };
 export const placingLimits = { x: [-1_000_000, 1_000_000], y: [-1_000_000, 1_000_000], turn: [0, 359], scale: [10, 1000] } as const;
+/** A pattern that a face took over from its whole room lies as far off as the room does from the middle of the world. */
+const farOff = { x: [-5_000_000, 5_000_000], y: [-5_000_000, 5_000_000] } as const;
 export const isFlat = (on: unknown): on is Flat => on === "floor" || on === "ceiling";
 
-const known = ["on", "side", "finish", "cladding", "tint", "x", "y", "turn", "scale"];
+const known = ["on", "side", "finish", "cladding", "tint", "pattern", "joint", "x", "y", "turn", "scale"];
 const whole = (n: unknown, min: number, max: number) => {
   if (!Number.isSafeInteger(n) || (n as number) < min || (n as number) > max) throw Error("Wall material outside the editor limits.");
   return (n as number) || 0;
 };
-/** The placing with nothing in it that equals the default. */
-export function placing(p: Placing): Placing {
-  const x = whole(p.x ?? 0, ...placingLimits.x), y = whole(p.y ?? 0, ...placingLimits.y);
+/** The placing with nothing in it that equals the default. `far`: on a face with a pattern of its own, which can come from its room. */
+export function placing(p: Placing, far = false): Placing {
+  const reach = far ? farOff : placingLimits, x = whole(p.x ?? 0, reach.x[0], reach.x[1]), y = whole(p.y ?? 0, reach.y[0], reach.y[1]);
   const turn = whole(p.turn ?? 0, ...placingLimits.turn), scale = whole(p.scale ?? 100, ...placingLimits.scale);
   return { ...(x ? { x } : {}), ...(y ? { y } : {}), ...(turn ? { turn } : {}), ...(scale !== 100 ? { scale } : {}) };
+}
+
+function own(k: Partial<Own> & Placing, cladding?: string): Partial<Own> {
+  if (k.pattern === undefined) {
+    if (k.joint !== undefined) throw Error("A joint color needs a pattern.");
+    return {};
+  }
+  if (!patterns.includes(k.pattern)) throw Error("Unknown pattern.");
+  if (cladding !== undefined) throw Error("Choose a cladding or a pattern, not both.");
+  // Older materials take these for "not given". Here only what is left out is.
+  if (k.x === null || k.y === null || k.turn === null || k.scale === null) throw Error("Invalid place of a pattern.");
+  return { pattern: k.pattern, ...(k.joint !== undefined ? { joint: whole(k.joint, 0, 0xffffff) } : {}) };
+}
+/** Checks the pattern of a whole piece. */
+export function readLook(b: Block): Look | undefined {
+  const k = b.look;
+  if (k === undefined) return;
+  if (!k || typeof k !== "object" || Array.isArray(k) || k.pattern === undefined || Object.keys(k).some((key) => !["pattern", "joint", "x", "y", "turn", "scale"].includes(key))) throw Error("Invalid pattern of a piece.");
+  return { ...own(k, b.cladding), ...placing(k) } as Look;
 }
 
 /** Checks the list and puts it in one order: the walls as they stand around the room, outside before inside, floor, ceiling. */
@@ -62,7 +99,7 @@ export function readSkins(b: Block): Skin[] | undefined {
     seen.add(at);
     out[at] = {
       on: k.on, ...(k.side ? { side: k.side } : {}), finish: k.finish, ...(k.cladding ? { cladding: k.cladding } : {}),
-      ...(k.tint !== undefined ? { tint: whole(k.tint, 0, 0xffffff) } : {}), ...placing(k),
+      ...(k.tint !== undefined ? { tint: whole(k.tint, 0, 0xffffff) } : {}), ...own(k, k.cladding), ...placing(k, !!k.pattern),
     };
   }
   return out.filter(Boolean);
@@ -97,6 +134,9 @@ export function worldBasis(b: Block, on: Host | Flat, side?: Side): Basis {
   const up = turn([k.up[0], k.up[2]]);
   return { origin: [x, k.origin[1], z], right: turn(k.right), up: [up[0], k.up[1], up[1]], out: turn(k.out) };
 }
+/** How a whole piece's pattern lies on a face that looks this way (`Look`), in the piece's plan. */
+export const pieceBasis = ([x, y, z]: Vec3): Basis =>
+  y ? { origin: [0, 0, 0], right: [1, 0], up: [0, 0, -Math.sign(y)], out: [0, 0] } : { origin: [0, 0, 0], right: [z || 0, -x || 0], up: [0, 1, 0], out: [x, z] };
 /** Millimetres to the right and up on the face. */
 export function onFace(k: Basis, [x, y, z]: Vec3): Point {
   const dx = x - k.origin[0], dy = y - k.origin[1], dz = z - k.origin[2];
@@ -136,10 +176,10 @@ const round = (n: number) => Math.round(n) || 0;
  * point of that edge, on the other face and on this one. `angle` is how far the other face's right is turned to the left
  * on this one: nothing between walls, the building's angle between two floors.
  */
-export function lineUp(from: Placing, there: Point, here: Point, angle = 0): Placing {
+export function lineUp(from: Placing & Partial<Own>, there: Point, here: Point, angle = 0): Placing {
   const a = (angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
   const x = (from.x ?? 0) - there[0], y = (from.y ?? 0) - there[1];
-  return placing({ x: round(here[0] + c * x - s * y), y: round(here[1] + s * x + c * y), turn: (((round((from.turn ?? 0) + angle)) % 360) + 360) % 360, scale: from.scale });
+  return placing({ x: round(here[0] + c * x - s * y), y: round(here[1] + s * x + c * y), turn: (((round((from.turn ?? 0) + angle)) % 360) + 360) % 360, scale: from.scale }, !!from.pattern);
 }
 
 export type Beside = { index: number; skin: Skin; placing: Placing };
@@ -196,7 +236,7 @@ export function settle(before: Block, after: Block, now: (on: Host | Flat) => re
   const skins = before.skins.flatMap((k) => now(k.on).map((on): Skin => {
     const a = basis(before, k.on, k.side), c = basis(after, on, k.side), [u, v] = onFace(a, c.origin);
     const { x: _x, y: _y, turn: _t, scale: _s, ...rest } = k;
-    return { ...rest, on, ...placing({ ...k, x: round((k.x ?? 0) - u), y: round((k.y ?? 0) - v) }) };
+    return { ...rest, on, ...placing({ ...k, x: round((k.x ?? 0) - u), y: round((k.y ?? 0) - v) }, !!k.pattern) };
   }));
   return { ...after, skins };
 }
@@ -216,6 +256,15 @@ export function ownSkin(b: Block, on: Host | Flat, side?: Side): Skin {
   const now = skinOf(b, on, side);
   if (now) return now;
   const ceiling = on === "ceiling", kit = b.profile && ({ timber: "boards", civic: "stone" } as Record<string, Skin["cladding"]>)[b.profile];
+  const look = ceiling ? undefined : b.look;
+  if (look) {
+    // The same place in the pattern, measured from the corner of the room.
+    const at = basis(b, on, side), [u, v] = onFace(pieceBasis(on === "floor" ? [0, 1, 0] : side === "in" ? [-at.out[0], 0, -at.out[1]] : [at.out[0], 0, at.out[1]]), at.origin);
+    return {
+      on, ...(isFlat(on) ? {} : { side: side ?? "out" }), finish: b.finish, ...(b.tint !== undefined ? { tint: b.tint } : {}), pattern: look.pattern,
+      ...(look.joint !== undefined ? { joint: look.joint } : {}), ...placing({ ...look, x: round((look.x ?? 0) - u), y: round((look.y ?? 0) - v) }, true),
+    };
+  }
   const cladding = ceiling ? undefined : (b.cladding ?? (b.profile ? (kit ?? "panels") : undefined));
   return {
     on, ...(isFlat(on) ? {} : { side: side ?? "out" }), finish: ceiling ? (b.finish === "gray" ? "orange" : "gray") : b.finish,

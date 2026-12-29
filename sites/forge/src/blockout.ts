@@ -40,7 +40,7 @@ import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
-import {CoatingShader,layerGLSL} from "./coating-shader.js";
+import {CoatingShader,layerGLSL,ownPattern} from "./coating-shader.js";
 import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
 import { settle, skinOf } from "./voxel/skins.js";
 import { baseColor } from "./appearance-tools.js";
@@ -130,7 +130,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
     // Handed over with either program: three.js keeps the uniforms of the last one it built.
     if(skins) Object.assign(shader.uniforms,skins.uniforms);
     shader.vertexShader =
-      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") + (skins?.on ? skinPars(instanced) : "") +
+      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") + (skins?.on ? skinPars(instanced) : "") + (skins?.own ? "varying vec4 ownLook;\n" : "") +
       "varying vec3 coord;\nvarying vec3 axis;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
@@ -139,7 +139,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
           // Measure in the brush plane so an oblique wall still has metre marks.
           coord.xz=planCenter+position.xz*vec2(length(instanceMatrix[0].xz),length(instanceMatrix[2].xz));
           coord.y=instanceMatrix[3].y+position.y*instanceMatrix[1].y;
-        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins?.on ? skinVertex(instanced) + (fine?.vertex ?? "") : ""),
+        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins?.on ? skinVertex(instanced,skins.own) + (fine?.vertex ?? "") : ""),
       );
     shader.fragmentShader =
       (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
@@ -195,6 +195,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
         #include <normal_fragment_maps>
         ${coat.wallNormal(!!fine,!!preview?.coats.key(this))}
         ${applyNormal}}`);
+    if(skins?.own)ownPattern(shader);
     preview?.coats.bind(this,shader);
     if(fine?.close.on)fine.close.lean(shader);
   };
@@ -204,7 +205,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
   skins?.users.push(mat);
   mat.customProgramCacheKey = function() {
     return (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid")
-      + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "")
+      + (coat?.maps.cut ? "-cut" : "") + (skins?.own ? "-own" : skins?.on ? "-skins" : "")
       + (preview?.active(this) ? preview.close.on ? "-fine-close" : "-fine" : "") + (preview?.coats.key(this) ?? "");
   };
   return mat;
@@ -1414,7 +1415,7 @@ export class Blockout {
     const finishKind=staged?new THREE.InstancedBufferAttribute(new Uint8Array(capacity),1):this.finishKind;
     const colliders:typeof this.colliders=[],ranges:typeof this.ranges=[],trim:typeof this.trim=[];
     const shells:typeof this.shells=new Map(),doors:typeof this.doors=[];
-    const rows=s.blocks.some(b=>b.skins)?new SkinRows(s.paint):undefined,faces:number[]=[],panels:typeof this.panels=[];
+    const rows=s.blocks.some(b=>b.skins||b.look)?new SkinRows(s.paint):undefined,faces:number[]=[],panels:typeof this.panels=[];
     const six=[0,0,0,0,0,0];
     if(!staged){this.sketches.reset();this.sketches.rows=rows;}
     const ports = sockets(s.blocks, s.joints);
@@ -1434,7 +1435,7 @@ export class Blockout {
         continue;
       }
       let hasTrim=false;
-      const dressed=rows&&b.skins?new RoomSkins(outer,rows):undefined;
+      const dressed=rows&&(b.skins||b.look)?new RoomSkins(outer,rows):undefined;
       for (const piece of shownParts(s.blocks, index, pieces, MAX_PARTS)) {
         const box = boxOf(piece);
         const sculpted = b.cuts?.some(c=>c.on==="ceiling");
@@ -1462,8 +1463,8 @@ export class Blockout {
         const flight=b.floors && (piece.ramp||piece.stringer||piece.nosing||piece.landing&&piece.level!==-1);
         if(rows){
           const sides=dressed?.box(piece,six)??noSkins;
-          if(dressed&&piece.landing)sides[1]=dressed.face("floor");
-          if(dressed&&(piece.landing||flight))sides[4]=dressed.face("ceiling");
+          if(dressed&&piece.landing)sides[1]=dressed.face("floor")||(b.look?sides[1]:0);
+          if(dressed&&(piece.landing||flight))sides[4]=dressed.face("ceiling")||(b.look?sides[4]:0);
           faces.push(...sides);
         }
         const kind=piece.slide?(slab&&b.profile==="timber"?15:7):surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0);
@@ -2770,7 +2771,7 @@ export class Blockout {
     const pen=this.pathPen,hand=this.pathHand,edit=this.pathEdit;
     // The hand let go where the path had not followed it yet.
     if(this.tool==="path" && hand){
-      const rules=this.penRules(),{like}=rules,own=(b:Block)=>b.finish+"/"+b.cladding+"/"+b.tint,place=hand[hand.length-1];
+      const rules=this.penRules(),{like}=rules,own=(b:Block)=>JSON.stringify([b.finish,b.cladding,b.tint,b.look]),place=hand[hand.length-1];
       const to=endNear(this.state.blocks,place,this.pathTop,this.endReach,b=>b.sketch!.width===like.sketch!.width && b.h===like.h && own(b)===own(like) && (b.y===like.y || !!rules.ground && !pen.from));
       if(!to || !pen.meet(to,hand,rules))pen.lay(hand,rules,true);
     }

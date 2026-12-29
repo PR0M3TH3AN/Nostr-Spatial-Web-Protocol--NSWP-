@@ -1,12 +1,14 @@
 // What every shader program of the Forge asks of the graphics chip, against what a Quest 3S has. A laptop allows about twenty
 // times as much, so a program that is too large draws everywhere but on the headset, where it is refused and its walls are gone.
-// After building: node trials/forge-headset-limits.mjs <dist> <out> [desk|headset] [place …]. No server, no login.
+// After building with --quest-tour: node trials/forge-headset-limits.mjs <dist> <out> [desk|headset] [place …]. No server, no login.
 // REFUSE=1 makes programs over the limit fail as they do there, so the pictures show what a visitor would see.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 
+/** The one stop with a page of its own. */
+const EMPTY = "empty-room/?tour=empty-room";
 /** An Adreno 740: vectors of uniforms for each of the two stages, and pictures. Three.js counts a program's pictures over both. */
 const LIMITS = { f: 224, v: 256, t: 16 };
 const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode = "desk", ...only] = process.argv.slice(2);
@@ -28,7 +30,7 @@ function watch({ limits, refuse }) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return undefined;
     const text = Object.fromEntries((parts.get(p) ?? []).map(([k, a]) => [k, sources.get(a) ?? ""]));
     const body = Object.fromEntries(["v", "f"].map(k => [k, (text[k] ?? "").replace(/\/\/.*$/gm, "").replace(/uniform [^;{]*;/g, " ")]));
-    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], size: (text.f ?? "").length };
+    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], size: (text.f ?? "").length, own: /\bownLook\b/.test(text.f ?? "") };
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), block = n ? gl.getActiveUniforms(p, [...Array(n).keys()], gl.UNIFORM_BLOCK_INDEX) : [];
     for (let i = 0; i < n; i++) {
       // What lies in a uniform block has room of its own.
@@ -60,17 +62,20 @@ function watch({ limits, refuse }) {
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 const seen = [];
 let failed = 0;
-async function context() {
+async function context(worn = headset) {
   // Named as a Quest's own browser is: a place may open with less there.
-  const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: "block", ...(headset && { userAgent: QUEST }) });
-  if (headset) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: "block", ...(worn && { userAgent: QUEST }) });
+  if (worn) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
   await ctx.addInitScript(watch, { limits: LIMITS, refuse: !!process.env.REFUSE });
   await ctx.route("**/*", route => {
     const url = new URL(route.request().url());
     if (["blob:", "data:"].includes(url.protocol)) return route.continue();
     const path = url.pathname, file = resolve(dist, "." + path + (path.endsWith("/") ? "index.html" : ""));
     if (url.origin !== origin || !file.startsWith(dist + sep) || !existsSync(file)) return route.abort();
-    return fulfill(route, { headers: headers(path), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+    let body = readFileSync(file);
+    // The engine itself, for the one place below that no menu makes yet.
+    if (path === "/app.js") { const js = body.toString("utf8"); body = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (body === js) throw Error("the engine wasn't found in app.js"); }
+    return fulfill(route, { headers: headers(path), contentType: types[extname(file)] ?? "application/octet-stream", body });
   });
   return ctx;
 }
@@ -91,12 +96,22 @@ async function settled(page) {
   for (let same = 0, last = -1, t = 0; same < 5 && t < 45; t++) { await page.waitForTimeout(1000); const n = await page.evaluate(() => window.__limits().length); same = n === last ? same + 1 : 0; last = n; }
 }
 async function open(place) {
-  const ctx = await context();
+  // The empty room is a page of its own, without the kit, and draws nothing until a headset is on.
+  const plain = place === EMPTY, ctx = await context(headset || plain);
   try {
     const page = await ctx.newPage(), name = place.replace(/\W+/g, "-") || "front";
     await page.goto(origin + "/" + place, { waitUntil: "load" });
-    await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 90000 });
-    if (headset) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 60000 }).catch(() => { throw Error("It did not go into the headset."); }); }
+    if (plain) {
+      await page.getByRole("button", { name: "Enter VR" }).click();
+      await page.waitForFunction(() => window.__room?.now.phase === "over", undefined, { timeout: 60000 });
+      // The layers its test lays over each other, too.
+      await page.evaluate(() => window.__room.layersOn(4));
+    }
+    await page.waitForFunction(plain => plain ? window.__limits().length > 0 : window.__nswpTest?.state["forge-ready"], plain, { timeout: 90000 });
+    // A stop this build doesn't have leaves the empty Forge standing, and that fits any headset.
+    const asked = plain ? null : new URLSearchParams(place.split("?")[1] ?? "").get("tour"), said = await page.evaluate(() => ({ stop: window.__nswpTest?.state["forge-tour"], error: window.__nswpTest?.state["forge-error"] }));
+    if (said.error || (asked && said.stop !== asked)) throw Error("It did not open" + (said.error ? ": " + said.error : ". The tour's places are only in a build with --quest-tour."));
+    if (headset && !plain) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 60000 }).catch(() => { throw Error("It did not go into the headset."); }); }
     await settled(page);
     if (!guard.includes(place)) return await judge(page, place, name);
     const row = id => page.evaluate(id => { const i = window.__nswpTest.controls.view().sections.flatMap(s => s.items).find(i => i.id === id); return i && { on: typeof i.on === "function" ? i.on() : !!i.on, label: typeof i.label === "function" ? i.label() : i.label }; }, id);
@@ -114,18 +129,31 @@ async function open(place) {
     for (const [id, full] of Object.entries(most)) for (let i = 0; !(await row(id))?.label.endsWith(" · " + full); i++) { if (i > 4) throw Error(id + " never says " + full + "."); await press(id); }
     await settled(page);
     await judge(page, place + ", everything on", name);
+    // And with all that, patterns of their own (world format 47): on one face of a room and on a whole piece. No menu makes them yet.
+    const given = await page.evaluate(() => {
+      const f = window.__forge.it(), s = structuredClone(f.recipe().studio), room = s.blocks.findIndex(b => b.type === "room" && !b.sketch), look = { pattern: "brick", joint: 0xcfc6b8 };
+      if (room < 0) return "The guard quarters have no room to put a pattern on.";
+      const on = ["+X", "-X", "+Z", "-Z"].find(w => !s.blocks[room].gone?.includes(w));
+      s.blocks[room].skins = [...(s.blocks[room].skins ?? []).filter(k => k.on !== on), { on, side: "in", finish: "gray", ...look }, { on, side: "out", finish: "gray", ...look }];
+      s.blocks.forEach((b, i) => { if (i !== room) { delete b.cladding; b.look = look; } });
+      f.blockout.apply(s);
+    });
+    if (given) throw Error(given);
+    await settled(page);
+    await judge(page, place + ", everything on, and brick", name + "-and-brick", true);
   } catch (e) { failed++; console.log("FAIL " + place, String(e.message).split("\n")[0]); } finally { await ctx.close(); }
 }
-async function judge(page, place, name) {
+async function judge(page, place, name, own = false) {
   const list = await page.evaluate(() => window.__limits()), over = list.filter(r => r.over.length), most = k => Math.max(0, ...list.map(r => r[k]));
   if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + ".png") });
   seen.push({ place, list });
+  if (own) { const drawn = list.filter(r => r.own && r.used); if (!drawn.length) throw Error("No wall was drawn with a pattern of its own."); console.log("      with patterns of their own:", drawn.map(r => r.f + " fragment, " + r.v + " vertex, " + r.t + " pictures").join("; ")); }
   console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures");
   for (const r of over) { failed++; console.log("       ", r.over.join(" "), r.f, r.v, r.t, r.used ? "drawn" : "not drawn", r.name, r.most.slice(0, 6).map(x => x.join(" ")).join(", ")); }
 }
 try {
   const stops = only.length ? [] : await tour();
-  const places = only.length ? only.map(p => p === "front" ? "" : p) : ["", ...stops.map(id => "?tour=" + id), guard[1]], todo = [...places];
+  const places = only.length ? only.map(p => p === "front" ? "" : p) : ["", ...stops.map(id => id === "empty-room" ? EMPTY : "?tour=" + id), guard[1]], todo = [...places];
   await Promise.all(Array.from({ length: Math.min(3, places.length) }, async () => { while (todo.length) await open(todo.shift()); }));
 } finally { await browser.close(); }
 writeFileSync(join(out, "programs.json"), JSON.stringify(seen, null, 1));

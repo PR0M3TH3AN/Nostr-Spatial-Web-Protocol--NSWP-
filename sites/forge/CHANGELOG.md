@@ -10,6 +10,7 @@
   - A brush goes on getting smaller as you come closer.
   - In a headset, spread your hands until the world is as large as life.
 - **Move and turn handles point where they move.** The arrows lie along the thing's own axes from every side, and the ring lies flat around it, its far half fainter. An arrow you would look along fades out until you turn the view a little. What you took stays under the pointer.
+- **Pieces with a look of their own, for reading only.** The Forge now opens worlds in which one path, wall, floor or room, or one face of a room, has its own pattern, joints, size and turn. Nothing in the menu makes them yet. An older Forge says that such a world needs a newer one.
 - **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
 - **Less work in every furnished room.** Furniture near you is drawn before the walls behind it, so what it hides is no longer painted first. Nothing looks different.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
