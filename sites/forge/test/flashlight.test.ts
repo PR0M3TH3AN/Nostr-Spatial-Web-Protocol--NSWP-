@@ -3,6 +3,10 @@ import { expect, it } from "vitest";
 import { createHeldLamps, type HeldLamp } from "nswp-sdk/three";
 import { aimTorch, beforeWall, Flashlight, spotAhead, torchAir, wallAhead } from "../src/flashlight.js";
 import { torch, torchUniforms } from "../src/flashlight-shader.js";
+import { Planting } from "../src/planting.js";
+import { CoverDrawing, type Sprig } from "../src/grass-sprigs.js";
+import { original } from "../src/catalog.js";
+import { Wind } from "../src/wind.js";
 
 type Views = { getViewportCount(): number; getViewport(i: number): T.Vector4; getCamera(i: number): T.Camera; getFrustum(i: number): T.Frustum; getFrameExtents(): T.Vector2; updateMatrices(l: T.Light, c?: T.Camera): void };
 
@@ -20,7 +24,7 @@ function room(sunCasts = true) {
     shadowMap, xr: { enabled: false }, properties: { get: (m: unknown) => known.get(m) ?? {} }, getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, setRenderTarget() {}, render() {},
     compile(_: T.Object3D, __: T.Camera, stand: T.Scene) { let n = 0; stand.traverseVisible(o => { if ((o as T.SpotLight).isSpotLight) n++; }); compiled.push(n); },
   } as unknown as T.WebGLRenderer;
-  const lamps = createHeldLamps(), light = new Flashlight(scene, sun, world);
+  const lamps = createHeldLamps({ lights: true }), light = new Flashlight(scene, sun, world);
   const frame = (n = 1, main = true) => { for (let i = 0; i < n; i++) { light.undo(renderer); light.before(renderer, camera, lamps, 0, true, main); } };
   /** What three's shadow pass asks for, in its order. */
   const pass = () => {
@@ -87,16 +91,54 @@ it("draws its tile beside the sun's part, which is left as it is", () => {
   expect([r.sun.shadow.map === plain, r.spots(), r.sun.shadow.autoUpdate, r.sun.shadow.needsUpdate]).toEqual([true, 0, false, true]);
 });
 
-it("lets a character of the world throw a shadow in its light, and leaves what the world keeps without one", () => {
-  const r = room(false);
-  const someone = new T.SkinnedMesh(new T.BoxGeometry(), new T.MeshPhongMaterial()), grass = new T.Mesh(new T.BoxGeometry(), new T.MeshLambertMaterial());
-  r.world.add(new T.Group().add(someone), grass);
+/** One of each kind the Forge draws, by the materials it draws it with, all left out of the sun's shadow as they are there. */
+function everyKind(world: T.Object3D) {
+  const box = new T.BoxGeometry(), cast = (o: Partial<T.Mesh> & { material: T.Material | T.Material[] }, of: T.Mesh = new T.Mesh(box)) => { world.add(Object.assign(of, o)); return of; };
+  const steel = () => new T.MeshStandardMaterial({ metalness: 1 }), paint = () => new T.MeshLambertMaterial(), clear = () => new T.MeshPhongMaterial({ transparent: true });
+  const wind = new Wind(), plants = new Planting(world as T.Group, wind), flowers = new CoverDrawing(world as T.Group, wind, 8);
+  plants.apply((["oak", "fern", "swordfern", "elephantear", "bamboo", "banana", "grass", "longgrass"] as const).map((kind, i) => ({ kind, x: 1500 * i, z: 0 })), () => 0, original, () => true);
+  plants.viewer(0, 0, false, 1.6);
+  flowers.apply((["flowers", "clover", "reeds"] as const).map((kind, i) => ({ kind, x: i * 300, z: 0, lift: 0, height: 1, turn: 0, variation: .4, dry: 0, bloom: 1 }) as Sprig), false, 180);
+  const grown = world.children.filter(o => /^forge-(oak|fern|swordfern|elephantear|bamboo|banana|grass|longgrass|cover-.*)$/.test(o.name) && o.visible) as T.Mesh[], isGrass = (m: T.Mesh) => /-(long)?grass$/.test(m.name);
+  return {
+    throws: {
+      "building block, wall, door frame": cast({ material: paint() }), "furniture, a Studio model": cast({ name: "forge-object-1", material: [steel(), paint()] }), "fittings": cast({ name: "forge-room-pieces", material: paint() }),
+      "crate": cast({ name: "forge-crate", material: paint() }), "timber": cast({ name: "forge-timber", material: paint() }, new T.InstancedMesh(box, paint(), 2)), "valve": cast({ material: steel() }), "rock": cast({ material: paint() }),
+      "a blanket with one side": cast({ material: paint() }, new T.Mesh(new T.PlaneGeometry())), "leaves cut out of a picture": cast({ material: new T.MeshLambertMaterial({ alphaTest: .5, map: new T.Texture(), side: T.DoubleSide }) }),
+      "character, visitor, hand": cast({ material: steel() }, new T.SkinnedMesh(box)), "button that glows": cast({ name: "Forge push buttons", material: new T.MeshBasicMaterial() }),
+      ...Object.fromEntries(grown.filter(m => !isGrass(m)).map(m => [m.name, m])),
+    } as Record<string, T.Mesh>,
+    not: {
+      "glass, water, smoke": cast({ material: clear() }), "decal": cast({ material: new T.MeshLambertMaterial({ transparent: true, depthWrite: false }) }), "sign that glows": cast({ name: "a sky", material: new T.MeshBasicMaterial() }),
+      "crater": cast({ name: "forge-damage", material: paint(), userData: { nswpNoLampShadow: true } }), ...Object.fromEntries(grown.filter(isGrass).map(m => [m.name, m])),
+    } as Record<string, T.Mesh>,
+  };
+}
+it("lets everything solid throw a shadow in its light, whatever the sun leaves out: not grass, and nothing one sees through", () => {
+  const r = room(false), kinds = everyKind(r.world), casting = (of: Record<string, T.Mesh>) => Object.entries(of).filter(([, m]) => m.castShadow).map(([name]) => name);
+  const all = Object.keys(kinds.throws), before = casting(kinds.throws);
+  expect(all.length).toBeGreaterThan(17); expect(Object.keys(kinds.not).length).toBeGreaterThan(5);
   r.lamps.hold("", r.model); r.lamps.set("", { lamp: true });
-  r.frame(60);
+  r.frame(90);
   r.pass();
-  expect([someone.castShadow, grass.castShadow]).toEqual([true, false]);
+  expect(casting(kinds.throws)).toEqual(all); expect(casting(kinds.not)).toEqual([]);
+  // Plants and flowers with the program that leans them, a blanket from below too.
+  for (const [name, m] of Object.entries(kinds.throws)) if (/^forge-(oak|.*fern|elephantear|bamboo|banana|cover-)/.test(name)) expect([name, !!m.customDepthMaterial]).toEqual([name, true]);
+  expect((kinds.throws["a blanket with one side"]!.material as T.Material).shadowSide).toBe(T.DoubleSide);
   r.light.undo(r.renderer);
-  expect([someone.castShadow, grass.castShadow]).toEqual([false, false]);
+  expect(casting(kinds.throws)).toEqual(before); expect(casting(kinds.not)).toEqual([]);
+  expect(Object.values(kinds.throws).filter(m => m.customDepthMaterial || [m.material].flat().some(x => x.shadowSide !== null))).toEqual([]);
+});
+it("lends a thing that comes into the scene its shadow in the next picture, and takes it back for the sun's own", () => {
+  const r = room();
+  r.lamps.hold("", r.model); r.lamps.set("", { lamp: true });
+  r.frame(60); r.pass(); r.frame();
+  const bottle = new T.Mesh(new T.BoxGeometry(), new T.MeshLambertMaterial());
+  r.world.add(new T.Group().add(bottle));
+  r.pass();
+  expect(bottle.castShadow).toBe(true);
+  (r.sun.shadow as unknown as Views).getFrustum(9);
+  expect(bottle.castShadow).toBe(false);
 });
 
 it("borrows the sampler of a sun that throws no shadow, and gives it back", () => {

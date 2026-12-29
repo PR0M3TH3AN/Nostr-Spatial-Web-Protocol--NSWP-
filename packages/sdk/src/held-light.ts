@@ -62,20 +62,61 @@ export interface CastingBodies {
   lend(lamps: readonly HeldLamp[]): void;
   back(): void;
 }
+/** What a world knows better than its meshes show. */
+export interface CastingRules {
+  /** Solid and lit, and still not to be lent a shadow. What throws one in the sun keeps it. */
+  leave?(mesh: THREE.Mesh): boolean;
+  /** Unlit, and still a solid thing that throws one: a sign's face, a button. */
+  also?(mesh: THREE.Mesh): boolean;
+  /** What draws its depths, for a shape that is made or cut in its own program. */
+  depth?(mesh: THREE.Mesh): THREE.Material | null | undefined;
+  /** The lamp's own shadow. Every other light's in the scene is drawn without what is lent. */
+  shadow?: object;
+}
+/** Whether a lamp's light falls on all of it and none goes through. */
+export function isSolid(mesh: THREE.Mesh, unlit = false): boolean {
+  const all = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  return !!mesh.isMesh && all.length > 0 && all.every((x) => (unlit || isLit(x)) && !x.transparent && x.depthWrite && x.colorWrite);
+}
 /**
- * What stands in a scene without throwing a shadow of its own: hands, visitors, items. What is in `but` has been told whether it throws one
- * (grass doesn't), and is left as it is. Only what has bones, a character, is lent one there too.
+ * Everything solid a lamp lights throws a shadow in it, however the sun's or a room's own light treats it: a world leaves much out of those
+ * for what it costs there. `castShadow` of what throws none is turned on for the lamp's own depths and back again.
  */
-export function castingBodies(scene: THREE.Scene, but?: THREE.Object3D): CastingBodies {
+export function castingBodies(scene: THREE.Scene, rules: CastingRules = {}): CastingBodies {
   const lent: THREE.Object3D[] = [];
-  let bodies: THREE.Mesh[] = [];
+  /** Those that need something for it: turned on, both their sides drawn, or depths of their own. */
+  let bodies: { mesh: THREE.Mesh; turned: boolean; depth: THREE.Material | null }[] = [];
+  const depths: [THREE.Mesh, THREE.Material | undefined][] = [];
+  const sides: THREE.Material[] = [];
   let looked = -Infinity;
-  const look = (o: THREE.Object3D, told: boolean): void => {
-    told ||= o === but;
-    const m = o as THREE.SkinnedMesh;
-    if (m.isMesh && !m.castShadow && (!told || m.isSkinnedMesh) && (Array.isArray(m.material) ? m.material : [m.material]).every((x) => isLit(x) && !x.transparent && x.depthWrite)) bodies.push(m);
-    for (const c of o.children) look(c, told);
+  /** What was gone through, and how many it held, with the last of them: a thing that comes into the scene throws its shadow at once. */
+  let held: [THREE.Object3D, number, THREE.Object3D | undefined][] = [];
+  const theirs = new WeakSet<object>();
+  const back = (): void => {
+    for (const o of lent) o.castShadow = !o.castShadow;
+    for (const m of sides) m.shadowSide = null;
+    for (const [mesh, was] of depths) mesh.customDepthMaterial = was;
+    lent.length = sides.length = depths.length = 0;
   };
+  const look = (o: THREE.Object3D): void => {
+    const m = o as THREE.Mesh, { shadow } = o as THREE.SpotLight;
+    if (rules.shadow && shadow && shadow !== rules.shadow && !theirs.has(shadow)) {
+      theirs.add(shadow);
+      // three asks for it right before it draws them.
+      const s = shadow as unknown as { getFrustum(...view: unknown[]): THREE.Frustum }, { getFrustum } = s;
+      s.getFrustum = function (this: unknown, ...view) {
+        back();
+        return getFrustum.apply(this as typeof s, view);
+      };
+    }
+    if (m.isMesh && !rules.leave?.(m)) {
+      const solid = m.castShadow || isSolid(m) || (!!rules.also?.(m) && isSolid(m, true)), depth = (solid && rules.depth?.(m)) || null;
+      if (solid && (!m.castShadow || depth)) bodies.push({ mesh: m, turned: !m.castShadow, depth });
+    }
+    if (o.children.length) held.push([o, o.children.length, o.children.at(-1)]);
+    for (const c of o.children) look(c);
+  };
+  const same = (): boolean => held.every(([o, n, last]) => o.children.length === n && o.children[n - 1] === last);
   const turn = (o: THREE.Object3D): void => {
     o.castShadow = !o.castShadow;
     lent.push(o);
@@ -84,20 +125,24 @@ export function castingBodies(scene: THREE.Scene, but?: THREE.Object3D): Casting
     lend(lamps) {
       if (lent.length) return;
       const now = performance.now();
-      if (now - looked > 500) {
+      if (now - looked > 500 || !same()) {
         looked = now;
         bodies = [];
-        look(scene, false);
+        held = [];
+        look(scene);
       }
-      const held = new Set<THREE.Object3D>();
-      for (const lamp of lamps) if (lamp.own) lamp.model.traverse((o) => void held.add(o));
-      for (const o of held) if (o.castShadow) turn(o);
-      for (const o of bodies) if (!o.castShadow && !held.has(o)) turn(o);
+      const own = new Set<THREE.Object3D>();
+      for (const lamp of lamps) if (lamp.own) lamp.model.traverse((o) => void own.add(o));
+      for (const o of own) if (o.castShadow) turn(o);
+      for (const { mesh, turned, depth } of bodies) {
+        if (own.has(mesh)) continue;
+        if (turned && !mesh.castShadow) turn(mesh);
+        // A blanket or a leaf has no other side that three would draw instead.
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m.shadowSide === null) (m.shadowSide = THREE.DoubleSide), sides.push(m);
+        if (depth) depths.push([mesh, mesh.customDepthMaterial]), (mesh.customDepthMaterial = depth);
+      }
     },
-    back() {
-      for (const o of lent) o.castShadow = !o.castShadow;
-      lent.length = 0;
-    },
+    back,
   };
 }
 
@@ -137,7 +182,7 @@ function lights(scene: THREE.Scene, lamps: HeldLamps, fine: boolean) {
     scene.add(l);
     return l;
   };
-  const mine = make(true), others = Array.from({ length: HELD_LIGHT.others }, () => make(false)), bodies = castingBodies(scene);
+  const mine = make(true), others = Array.from({ length: HELD_LIGHT.others }, () => make(false)), bodies = castingBodies(scene, { shadow: mine.shadow });
   const show = (kind: Kind | null): void => {
     mine.visible = !!kind;
     for (const l of others) l.visible = kind === "all";

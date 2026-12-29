@@ -27,7 +27,7 @@ function world() {
     shadowMap, xr: { enabled: false, isPresenting: false }, properties: { get: (m: unknown) => known.get(m) ?? {} }, getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, setRenderTarget() {}, render() {},
     compile: (_: unknown, __: unknown, s: THREE.Scene) => void made.push({ spots: spots(s).length, shadows: shadowMap.enabled }),
   } as unknown as THREE.WebGLRenderer;
-  const lamps = createHeldLamps(), light = createHeldLight({ scene, lamps });
+  const lamps = createHeldLamps({ lights: true }), light = createHeldLight({ scene, lamps });
   let during = false;
   const frame = (n = 1) => {
     for (let i = 0; i < n; i++) {

@@ -9,6 +9,7 @@ import * as T from "three";
 import { castingBodies, createLitReady, type HeldLamp, type HeldLamps } from "nswp-sdk/three";
 import { onComputer } from "./computer.js";
 import { OTHERS, OWN, torch, torchUniforms } from "./flashlight-shader.js";
+import { casterRules, lampStands } from "./flashlight-casters.js";
 import type { Glow } from "./wet-floor.js";
 
 /** Which lamps shine: none, this visitor's own, or anybody's. Each has its set of programs. */
@@ -49,9 +50,9 @@ export class Flashlight {
   private readonly bodies;
   private readonly programs;
 
-  constructor(private readonly scene: T.Scene, private readonly sun: T.DirectionalLight, /** What the sun's shadow is made of. Anything else in the scene (hands, visitors, items) casts in the flashlight's light alone. */ world: T.Object3D) {
+  constructor(private readonly scene: T.Scene, private readonly sun: T.DirectionalLight, /** The Forge's world, whose space its plants stand in. */ private readonly world: T.Object3D) {
     const s = this.shadow = sun.shadow as unknown as Shadow, was = { count: s.getViewportCount, camera: s.getCamera, cone: s.getFrustum, port: s.getViewport, wide: s.getFrameExtents, aim: s.updateMatrices };
-    this.bodies = castingBodies(scene, world);
+    this.bodies = castingBodies(scene, { ...casterRules, shadow: sun.shadow });
     this.programs = createLitReady<Kind>(scene, (kind, run) => {
       const { renderer } = this, was = [sun.castShadow, renderer?.shadowMap.enabled, this.own.visible, this.others[0]!.visible] as const;
       for (const l of [this.own, ...this.others]) { if (l.parent !== scene) scene.add(l); l.visible = l === this.own || kind === "all"; }
@@ -62,7 +63,7 @@ export class Flashlight {
         for (const l of this.others) l.visible = was[3];
         if (renderer) renderer.shadowMap.enabled = !!was[1];
       }
-    }, () => this.lamps.map(l => l.model));
+    }, () => this.lamps.map(l => l.model), casterRules.depth);
     const extents = new T.Vector2(1, 1), port = new T.Vector4();
     const isTile = (i: number) => this.tileToo && i === (this.sunToo ? 1 : 0);
     s.getFrameExtents = () => extents.set(this.widened ? 1 + this.tile / s.mapSize.x : 1, 1);
@@ -74,7 +75,7 @@ export class Flashlight {
     s.getCamera = i => isTile(i) ? this.eye : was.camera.call(s, i);
     s.getViewport = i => isTile(i) ? port.set(1, 0, this.tile / s.mapSize.x, this.tile / s.mapSize.y) : was.port.call(s, i);
     // Three asks for this last, right before it draws the view.
-    s.getFrustum = (i = 0) => { if (isTile(i)) { this.bodies.lend(this.lamps); return this.cone; } return was.cone.call(s, i); };
+    s.getFrustum = (i = 0) => { if (isTile(i)) { this.bodies.lend(this.lamps); return this.cone; } this.bodies.back(); return was.cone.call(s, i); };
     s.updateMatrices = (light, camera) => {
       if (this.sunToo) was.aim.call(s, light, camera);
       const { map } = s;
@@ -158,6 +159,7 @@ export class Flashlight {
     if (mine) {
       const { eye } = this;
       aimTorch(eye, mine.at, mine.way);
+      lampStands(mine.at, this.world);
       this.cone.setFromProjectionMatrix(turn.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse));
     }
   }

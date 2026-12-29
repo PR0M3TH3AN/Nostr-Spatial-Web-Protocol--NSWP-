@@ -114,14 +114,15 @@ export const torchPars = `
 #if ${shining}
 #define FG_TORCH
 ${shape}${rays("directionalShadowMap[0]", "viewMatrix[1].xyz", "viewMatrix[0].xyz")}
-void fgTorchLight(const in SpotLight lamp,vec3 at,vec3 face,out IncidentLight light){
+// ahead: how many meters nearer the lamp it asks for shadows. A tree's card isn't to lie in its own.
+void fgTorchLight(const in SpotLight lamp,vec3 at,vec3 face,float ahead,out IncidentLight light){
   light.color=vec3(0.);light.direction=lamp.direction;light.visible=false;
   vec3 way=-lamp.direction,p=at-lamp.position;
   float z=dot(p,way),far2=dot(p,p);
   if(z<${f(torch.starts[0])}||far2>lamp.distance*lamp.distance||lamp.color.g<=0.)return;
   float r=sqrt(max(0.,far2-z*z))/(z*${f(wide)});
   if(r>=1.)return;
-  float seen=lamp.decay>-1.5?fgTorchSeen(p,way,face):1.;
+  float seen=lamp.decay>-1.5?fgTorchSeen(p*max(.02,1.-ahead*inversesqrt(far2)),way,face):1.;
   if(seen<=0.)return;
   light.direction=-p*inversesqrt(far2);
   light.color=lamp.color*fgTorchShape(r)*(fgTorchLeft(far2,lamp.distance)/(far2+${near2})*smoothstep(${f(torch.starts[0])},${f(torch.starts[1])},z)*seen);
@@ -196,7 +197,10 @@ export function torchLoop(chunk: string) {
 			vec3 torchFace = normalize( vNormal );
 			#endif
 			if ( dot( torchFace, vViewPosition ) < 0.0 ) torchFace = - torchFace;
-			fgTorchLight( spotLight, geometryPosition, torchFace, directLight );
+			#ifndef FG_TORCH_AHEAD
+			#define FG_TORCH_AHEAD 0.
+			#endif
+			fgTorchLight( spotLight, geometryPosition, torchFace, FG_TORCH_AHEAD, directLight );
 			if ( directLight.visible ) ${direct}
 		} else {
 		#endif

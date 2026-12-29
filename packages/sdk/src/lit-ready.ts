@@ -22,11 +22,11 @@ export const isLit = (m: THREE.Material): boolean => {
 const materialsOf = (m: THREE.Mesh): THREE.Material[] => (Array.isArray(m.material) ? m.material : [m.material]).filter(Boolean);
 
 /** Things with the same of this share a program for their depths: all that three looks at when it picks one. */
-const depthOf = (m: Drawn, material: THREE.Material): string => {
+const depthOf = (m: Drawn, material: THREE.Material, own?: THREE.Material | null): string => {
   const { alphaMap, map, displacementMap } = material as THREE.MeshStandardMaterial, { morphAttributes: morph, attributes } = m.geometry;
   const cut = material.alphaTest > 0 || material.alphaToCoverage;
   return [
-    !!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, !!(m as THREE.Mesh & { isBatchedMesh?: boolean }).isBatchedMesh, m.customDepthMaterial?.uuid,
+    !!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, !!(m as THREE.Mesh & { isBatchedMesh?: boolean }).isBatchedMesh, (own ?? m.customDepthMaterial)?.uuid,
     material.shadowSide ?? material.side, cut, !!alphaMap && alphaMap.channel, !!map && [map.channel, map.colorSpace], !!displacementMap,
     Object.keys(morph).map((k) => k + morph[k as "position"]?.length), attributes.color?.itemSize, !!attributes.tangent,
   ].join();
@@ -46,9 +46,10 @@ export interface LitReady<Kind extends string> {
 
 /**
  * `lit` runs what it is given with the lights as they stand while the new one shines, and puts them back. `unseen`: what
- * comes into the picture with the light and had none yet, like the glow in a lens.
+ * comes into the picture with the light and had none yet, like the glow in a lens. `depth`: what draws a mesh's depths
+ * while the light shines, where that is something else than usual (`castingBodies`).
  */
-export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (kind: Kind, run: () => void) => void, unseen: () => readonly THREE.Object3D[] = () => []): LitReady<Kind> {
+export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (kind: Kind, run: () => void) => void, unseen: () => readonly THREE.Object3D[] = () => [], depth?: (mesh: THREE.Mesh) => THREE.Material | null | undefined): LitReady<Kind> {
   /** For each kind, the programs that have their other one: a material may change its own, and then needs another again. */
   const ready = new Map<Kind, WeakSet<Program>>();
   const done = new Set<Kind>();
@@ -88,8 +89,9 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
   const rehearse = (renderer: THREE.WebGLRenderer, mesh: Drawn, plain: THREE.Light[]): void => {
     const layers = new THREE.Layers();
     layers.set(30);
-    const none = { value: quiet };
+    const none = { value: quiet }, own = depth?.(mesh);
     const proxy = Object.create(mesh, {
+      ...(own && { customDepthMaterial: { value: own } }),
       children: { value: [] }, castShadow: { value: true }, visible: { value: true }, frustumCulled: { value: false }, layers: { value: layers },
       onBeforeRender: none, onAfterRender: none, onAfterShadow: none,
       // three doesn't look for another program for depths when only the lights have changed. This makes it look.
@@ -186,7 +188,7 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       const m = o as Drawn;
       if (!m.isMesh) return;
       for (const material of materialsOf(m)) {
-        if (first && (m.castShadow || isLit(material))) depths.set(depthOf(m, material), m);
+        if (first && (m.castShadow || isLit(material))) depths.set(depthOf(m, material, depth?.(m)), m);
         if (!isLit(material)) continue;
         const way = [!!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, m.receiveShadow, Object.keys(m.geometry.attributes)].join();
         // Not what has had no picture yet: that is made as it is first drawn, as ever, and found here after it.
