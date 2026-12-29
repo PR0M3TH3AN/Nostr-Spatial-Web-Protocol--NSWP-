@@ -85,6 +85,7 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
    * Draws the depths of one thing where nobody looks: three makes the programs for that only by doing it. It draws the
    * depths before it counts the picture's lights, so their programs are named by the lights of the picture before. So
    * first the lights as they are, then twice as they will be: the first picture of the new light, and every one after.
+   * And once more with both its sides, which is how a thing is drawn that throws its shadow in this light alone (`castingBodies`).
    */
   const rehearse = (renderer: THREE.WebGLRenderer, mesh: Drawn, plain: THREE.Light[]): void => {
     const layers = new THREE.Layers();
@@ -114,18 +115,24 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     eye.layers.enableAll();
     eye.layers.disable(30);
     const { xr, shadowMap } = renderer;
-    const kept = [xr.enabled, shadowMap.enabled, shadowMap.autoUpdate] as const;
+    const kept = [xr.enabled, shadowMap.enabled, shadowMap.autoUpdate] as const, turned: THREE.Material[] = [];
     const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
     xr.enabled = false;
     shadowMap.enabled = shadowMap.autoUpdate = true;
     try {
       renderer.setRenderTarget((blank ??= new THREE.WebGLRenderTarget(1, 1)));
-      for (const children of [plain, actors, actors]) {
-        stage.children = children;
-        for (const d of doubles.values()) d.shadow.needsUpdate = true;
-        renderer.render(stage, eye);
-      }
+      const draw = (): void => {
+        for (const children of [plain, actors, actors]) {
+          stage.children = children;
+          for (const d of doubles.values()) d.shadow.needsUpdate = true;
+          renderer.render(stage, eye);
+        }
+      };
+      draw();
+      for (const m of materialsOf(mesh)) if (m.shadowSide === null && m.side !== THREE.DoubleSide) (m.shadowSide = THREE.DoubleSide), turned.push(m);
+      if (turned.length) draw();
     } finally {
+      for (const m of turned) m.shadowSide = null;
       stage.children = [];
       [xr.enabled, shadowMap.enabled, shadowMap.autoUpdate] = kept;
       renderer.setRenderTarget(target, face, level);
@@ -188,7 +195,8 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       const m = o as Drawn;
       if (!m.isMesh) return;
       for (const material of materialsOf(m)) {
-        if (first && (m.castShadow || isLit(material))) depths.set(depthOf(m, material, depth?.(m)), m);
+        // Also what is solid and unlit: a world may let a sign's face throw one (`castingBodies`).
+        if (first && (m.castShadow || isLit(material) || (!material.transparent && material.depthWrite && material.colorWrite))) depths.set(depthOf(m, material, depth?.(m)), m);
         if (!isLit(material)) continue;
         const way = [!!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, m.receiveShadow, Object.keys(m.geometry.attributes)].join();
         // Not what has had no picture yet: that is made as it is first drawn, as ever, and found here after it.

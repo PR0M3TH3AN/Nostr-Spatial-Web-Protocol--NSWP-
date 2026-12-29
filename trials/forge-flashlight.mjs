@@ -85,7 +85,7 @@ function hands() {
       scene().add(post); post.updateMatrixWorld(true);
     },
     /** Behind a post of the bunk's ladder in the guard room: the wall where its shadow has to be, and beside it. */
-    behind() { post = { position: new (V())(4.91, .92, 5.4) }; return this.places(.05); },
+    behind() { post = { position: new (V())(4.92, .92, 5.4) }; return this.places(.05); },
     /** The same places as they are seen now. */
     again: (places) => places.map(({ at }) => ({ at, seen: eyesNow().map((c) => seenBy(c, new (V())(...at))) })),
     /** Where on the wall the shadow's middle and a place on each side of it are, and those in each eye's picture, 0 to 1. */
@@ -159,8 +159,11 @@ async function run(name, browser, world) {
         await page.evaluate((a) => { const t = window.__nswpTest; if (Array.isArray(a)) { t.teleport(a[0], a[1]); t.face(a[2], a[3]); } else t.face(a, -4); }, at); await page.waitForTimeout(500);
         await hand("aim", 0); await hand("on", true); await page.waitForTimeout(400);
         if (world === "guard" && at === WORLDS.guard[0]) {
-          const places = await hand("behind"), lit = await bright(await shot("bunk"), places.map((p) => p.seen[0]));
-          check(lit[0] < Math.min(lit[1], lit[2]) * .6, `casters: behind the bunk's post the wall is darker than beside it (${lit.map((v) => v.toFixed(0)).join(", ")} of 255)`);
+          // Without the light the room's own is left, which is the same on both pictures.
+          const points = (await hand("behind")).map((p) => p.seen[0]), on = await bright(await shot("bunk"), points);
+          await hand("on", false); await page.waitForTimeout(150); const off = await bright(await shot("bunk-off"), points); await hand("on", true); await page.waitForTimeout(300);
+          const lit = on.map((v, i) => v - off[i]), least = Math.min(lit[1], lit[2]);
+          check(least > 12 && lit[0] < least * .35, `casters: behind the bunk's post the wall is darker than beside it (${lit.map((v) => v.toFixed(0)).join(", ")} of 255 more with the light)`);
         }
         const now = await page.evaluate(() => window.__missing()); thrown = Math.max(thrown, now.thrown); for (const n of now.missing) found.add(n);
       }
@@ -200,14 +203,14 @@ async function run(name, browser, world) {
     // without a press is measured first, and what must never happen, a program made at the press, is counted.
     const longest = async (press) => {
       await page.waitForTimeout(1200);
-      const had = await page.evaluate(() => { window.__gaps.length = 0; return window.__forge.theForge().renderer.info.programs.length; });
+      const had = await page.evaluate(() => { window.__gaps.length = 0; const { programs } = window.__forge.theForge().renderer.info; window.__had = new Set(programs); return programs.length; });
       if (press) await hand("on", true);
       await page.waitForTimeout(700);
-      const { gaps, programs } = await page.evaluate(() => ({ gaps: window.__gaps.slice().sort((a, b) => b - a), programs: window.__forge.theForge().renderer.info.programs.length }));
-      return { most: gaps[0], usual: gaps[gaps.length >> 1], made: programs - had };
+      const { gaps, programs, names } = await page.evaluate(() => ({ gaps: window.__gaps.slice().sort((a, b) => b - a), programs: window.__forge.theForge().renderer.info.programs.length, names: window.__forge.theForge().renderer.info.programs.filter((p) => !window.__had.has(p)).map((p) => p.name || p.type) }));
+      return { most: gaps[0], usual: gaps[gaps.length >> 1], made: programs - had, names };
     };
     const calm = await longest(false), first = await longest(true);
-    check(first.made === 0, `${name}: nothing had to be made at the first press (${first.made} programs)`);
+    check(first.made === 0, `${name}: nothing had to be made at the first press (${first.made} programs${first.made ? ": " + first.names.join(", ") : ""})`);
     if (calm.most > LONGEST) console.log(`     ${name}: this computer is too busy to time the first press: ${first.most.toFixed(0)} ms, and ${calm.most.toFixed(0)} with nothing pressed`);
     else check(first.most <= LONGEST, `${name}: at the first press the longest picture took ${first.most.toFixed(0)} ms (nothing pressed: ${calm.most.toFixed(0)}, usual here: ${first.usual.toFixed(0)})`);
     let was;

@@ -36,8 +36,22 @@ use, one in a picture, and the drawing of depths is made ready as well. Each is 
 nothing: a browser that is new to a program ends its work on it only when it is used again after its first drawing. Pressed
 earlier, the lens glows and the light follows when it is ready.
 
-**Who casts:** all that throws a shadow in the world, every character, and what isn't part of the world (hands, visitors,
-items). Not the thing the lamp is on, and not grass, which casts nothing in the sun either.
+**Who casts:** everything solid the lamp lights, however the sun treats it: `castingBodies` lends a shadow to what the sun's
+picture leaves out for its cost (furniture, room pieces, small things, low plants, visitors, items) and takes it back before any
+other light's depths are drawn. `flashlight-casters.ts` holds the exceptions and the shapes: leaves, ferns and flowers throw their cut
+shape and sway as they are seen to, and a tree's far picture is turned to the lamp for it. Left out: grass, what one sees through, the
+inside of a crater (its wall throws one), and the thing the lamp is on. Two things of the same material share which of their sides are
+drawn, so a wall's material is never turned for a shelf that is made of it.
+
+**Where the light starts:** in a headset at the lens, in the hand. At a desk and on a phone 35 cm to the lower right of the eye, nearer
+where there is no room, with its middle on what is looked at (`besideEye`). The held thing is no good place there: with the sights up its
+lens is on the line of sight, where every shadow hides behind what throws it, and before a table it is inside of it. The beam in the air
+still begins about where the lens is seen.
+
+**Its shape:** one light, one depth picture. A bright middle of some 30 degrees runs out into a weak spill of 68, with no edge.
+
+**No ripples, no gaps:** a point is held off the face that is really there, not off its smoothed normal, by what the reads reach along the
+slope (the sine of the angle): a centimeter at a slant at 2 m, next to nothing from straight ahead. So a thing 2 cm thick shows.
 
 **Other people's:** the nearest two, without shadows, as two more spotlights (a set of programs of its own, made only
 when somebody else here has a lamp). Their reach ends behind the wall they point at.
