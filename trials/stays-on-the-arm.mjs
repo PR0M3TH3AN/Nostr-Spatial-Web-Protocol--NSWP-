@@ -1,7 +1,9 @@
 // In a headset the menu stays with the arm (the owner, 2026-12-28: "i like when the large panel is open connected to the
 // arm and not floating in space"). In the Gallery, in a made-up Quest 3 (iwer):
-//   A. Both hands down, something opens the menu on Travel: nothing stands in the air, a line says "It's on your wrist."
-//   B. The left forearm turned palm up: the menu is there on Travel, with no press on the arch, and the line is gone.
+//   A. Both hands down, something opens the menu on Travel while the note from arriving is up: nothing stands in the air,
+//      and a line says "It's on your wrist.", before that note.
+//   B. The left forearm turned palm up: the menu is there on Travel, with no press on the arch, and the line is gone. The
+//      note is back beside it, for the time it had left.
 //   C. The right hand's trigger held on the You tab while the left arm moves 4 cm: the tab stays where it was, within a
 //      millimetre; let go, the tab is pressed, and the menu goes on to the arm.
 //   D. Put away with the arm still up and opened again: on that arm at once, and no line is said.
@@ -143,8 +145,13 @@ try {
   await v.page.waitForTimeout(300);
 
   // ---- A
-  await v.ev(() => window.__nswpTest.controls.signal("show:travel"));
-  await v.until(async () => (await v.menu()).says.includes("on your wrist"), 6000);
+  // Said now, so that it is up however long the start took: as somebody hears it who opens the menu just after arriving.
+  const NOTE = "You are in the room";
+  await v.ev((note) => {
+    window.__nswpTest.controls.say(note, "Others here can see you. Your microphone is off: Mic, beside Leave, turns it on. Leave is where Join was.");
+    window.__nswpTest.controls.signal("show:travel");
+  }, NOTE);
+  await v.until(async () => (await v.menu()).says.includes("on your wrist"), 3000);
   const a = await v.menu();
   await v.shot("a-waits");
   check("A. opened with both hands down: nothing in the air, and a line says it is on the wrist", !a.open && a.says === "It's on your wrist.", a);
@@ -152,10 +159,12 @@ try {
   // ---- B
   await v.place("left", [-0.06, -0.3, 0.32], PALM_UP);
   await v.until(async () => (await v.menu()).mount === "wrist" && (await v.menu()).open, 6000);
+  const back = await v.until(async () => (await v.menu()).says === NOTE, 2000);
   await v.page.waitForTimeout(1200);
   const b = await v.menu();
   await v.shot("b-on-the-arm");
   check("B. the wrist turned up: the menu is on it, on Travel, and the line is gone", b.open && b.mount === "wrist" && b.section === "travel" && !b.says.includes("on your wrist"), b);
+  check("B. the note that was up before is back, for the time it had left", !!back, b);
 
   // ---- C
   const you = await v.where("You");

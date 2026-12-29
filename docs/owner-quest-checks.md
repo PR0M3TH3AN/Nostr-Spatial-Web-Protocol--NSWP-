@@ -3178,6 +3178,7 @@ You said on 2026-12-28 that you like the large panel on your arm, "and not float
 that BitBrowser opens over a world comes later and still stands in the air.
 
 1. In the Forge, hold both arms down and press something in the world that opens the menu. Nothing opens in the air. A line says "It's on your wrist."
+   within a second, also just after you've arrived.
 2. Look at your wrist. The menu is there, already open on the right tab.
 3. Open the menu, press a few rows and tabs, and move the arm with the menu a little while you press. The button should stay under your pointer until you
    let go.

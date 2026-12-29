@@ -5,7 +5,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **In a headset the menu stays with the arm** (`packages/sdk/src/console.ts`, `ON_THE_WRIST` in `arm-up.ts`). What a page opens while no wrist is up no longer
-  stands in the air: it waits at the wrist with the line "It's on your wrist.", and is there on its tab as a wrist comes up. With a wrist up it is on that arm at
+  stands in the air: it waits at the wrist with the line "It's on your wrist.", and is there on its tab as a wrist comes up. That line comes before what is
+  being said, such as the note from arriving, which is back afterwards for the time it had left (`said-line.ts`). With a wrist up the menu is on that arm at
   once. While a trigger is held on the menu, the menu stands still, a second at the most. An arm the
   headset loses for a moment keeps its menu where it was; after half a second it is put away, as with an arm that goes down. Without any hand or controller nothing changes. Nothing to do for a
   world; one that wants the menu in front of the eyes says `console.setOpen(true, "here")`.

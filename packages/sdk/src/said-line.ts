@@ -18,6 +18,9 @@
  * And More gives way to a door or a button behind it, which is what they came for (`SAID_MORE`, menu-aim.ts): just
  * arrived, a near door's middle is behind this line, and a press meant for it read out the rest (BitPortal, 2026-12-24).
  *
+ * One line comes before what is being said: where to look for what they just opened (`rowsNow.waits`, "It's on your
+ * wrist."). What it takes the place of is said on afterwards, for the time it had left.
+ *
  * The console owns it (console.ts), so every world with the kit's console has it, with nothing for the world to do.
  */
 import * as THREE from "three";
@@ -43,6 +46,9 @@ export const SAID_LINE = {
   fadeOut: 0.3,
   /** How far, in metres, where it would be now is from where it is before it moves there. */
   settle: 0.35,
+  /** What a line that waits took the place of comes back within so many seconds, and with so many left at least. */
+  keeps: 10,
+  worth: 1,
   /** Drawn after the menu (30) and before the hands (40). */
   order: 35,
 } as const;
@@ -227,6 +233,9 @@ export function createSaidLine(controls: Controls): SaidLine {
     if (!words) placed = false;
     if (!words || next !== words) since = now();
     asks = false;
+    aside = null;
+    // Said after the one that waits came up: newer, so it has its turn first.
+    before = controls.rowsNow?.waits ?? "";
     words = next;
     more = String(rest ?? "").trim();
     opened = false;
@@ -252,6 +261,10 @@ export function createSaidLine(controls: Controls): SaidLine {
     const now = controls.rowsNow?.asks();
     return now?.is === "asking" ? `${now.words}.` : (controls.rowsNow?.waits ?? "");
   };
+  /** What one that waits took the place of, with the seconds it had left, and when. */
+  let aside: { words: string; more: string; opened: boolean; left: number; at: number } | null = null;
+  /** The one that waited already as the words up now were said. */
+  let before = "";
 
   const hits: THREE.Intersection[] = [];
   return {
@@ -272,13 +285,28 @@ export function createSaidLine(controls: Controls): SaidLine {
     },
     board: () => (more && !opened && words && object.visible ? { surface: object, width: 1, height: 1, boxes: [{ id: SAID_MORE, ...moreAt, careful: true }], areas: [moreAt], menu: false } : null),
     update(dt, head, facing, parent, presenting, beside) {
+      const waits = presenting ? (controls.rowsNow?.waits ?? "") : "";
+      if (waits !== before) {
+        before = "";
+        if (waits && words && !asks) {
+          aside = { words, more, opened, left: until - now(), at: now() };
+          words = "";
+        }
+      }
       const stands = presenting && (asks || !words) ? asking() : "";
       if (asks && !stands) {
         words = "";
         asks = false;
-      } else if (stands && !words) {
+        if (aside && aside.left > SAID_LINE.worth && now() - aside.at < SAID_LINE.keeps) {
+          ({ words, more, opened } = aside);
+          since = now();
+          until = since + aside.left;
+          paint();
+        }
+        aside = null;
+      } else if (stands && stands !== words && (!words || stands === waits)) {
         asks = true;
-        placed = false;
+        if (!aside && !words) placed = false;
         words = stands;
         more = "";
         since = now();
@@ -291,6 +319,7 @@ export function createSaidLine(controls: Controls): SaidLine {
         if (!presenting) {
           words = "";
           asks = false;
+          aside = null;
         }
         return;
       }
