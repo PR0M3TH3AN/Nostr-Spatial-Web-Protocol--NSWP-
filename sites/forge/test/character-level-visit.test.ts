@@ -4,11 +4,14 @@ import {made} from "./workshop-page.js";
 import {normalize} from "../src/voxel/recipe.js";
 import {studio} from "../src/voxel/studio.js";
 import {ChrLevel} from "../src/character-level.js";
+import {chrPick} from "../src/character-level-edit.js";
 import {ChrLevelRender} from "../src/character-level-render.js";
 import {figure} from "../src/figure-index.js";
 import type {ChrAnchor} from "../src/character-level-data.js";
 
 vi.hoisted(()=>vi.stubGlobal("__forgeCast",true));
+// The numbers go up from 1 here, so that they can be named.
+chrPick.free=taken=>{let id=1;while(taken(id))id++;return id;};
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 const dormant:ChrAnchor={id:1,who:"dog",mode:"follow",x:-3000,y:0,z:0,size:100,ring:3000,turn:0};
 const figures=new Map<string,ReturnType<typeof figure>>();

@@ -6,7 +6,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { armWorkspace } from "../src/arm-workspace.js";
 import { railGroups,topGroups } from "../src/workspace.js";
 import type { UiAction,UiSectionView } from "nswp-sdk/ui";
-import { ChrVisit } from "../src/character-level-edit.js";
+import { ChrVisit,chrPick } from "../src/character-level-edit.js";
 import { ChrLevel } from "../src/character-level.js";
 import { ChrLevelRender,chrDetail } from "../src/character-level-render.js";
 import { normalize,stateRoot } from "../src/voxel/recipe.js";
@@ -18,6 +18,8 @@ import type { Subject } from "../src/transform-handles.js";
 import type { Forge } from "../src/forge.js";
 
 vi.hoisted(()=>vi.stubGlobal("__forgeCast",true));
+// The numbers go up from 1 here, so that they can be named.
+chrPick.free=taken=>{let id=1;while(taken(id))id++;return id;};
 const ground=()=>normalize({seed:7,terrain:{heightMm:0,baseMm:0}});
 const dog:ChrAnchor={id:1,who:"dog",x:-3000,y:0,z:0,mode:"roam",size:100,turn:90,ring:4000};
 const place={do:"place",who:"dog",x:-3,z:0,mode:"roam",turn:-270,ring:4};

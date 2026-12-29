@@ -66,6 +66,13 @@ function chrSession(page:Page){
   return visit;
 }
 
+/** By chance, so that two who each add one on a device of their own seldom give the same number (character-join.ts). */
+export const chrPick={free(taken:(id:number)=>boolean){
+  let id=0;
+  do id=1+Math.floor(Math.random()*999999);while(taken(id));
+  return id;
+}};
+
 function chrShow(a: ChrAnchor, visit:ChrVisit, following=visit.following) {
   return { character:visit.handle(a.id), who:a.who, x:a.x/1000, y:a.y/1000, z:a.z/1000, turn:a.turn,
     size:a.size, ring:a.ring/1000, mode:a.mode==="follow"&&!following.has(a.id)?"stay":a.mode };
@@ -80,12 +87,12 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
   const recipe=page.recipe(), source=recipe.studio??studio(), home=entrance(source.entities);
   const list=[...source.cast??[]], ids:number[]=[], following=new Set(visit.following);
   const limits=recipe.boundsMm;
-  // Imported numbers can be sparse, right up to the largest legal value.
-  // Keep those out of the sequential range even if removed in this job.
-  let next=visit.next;
+  // Never one that this visit has met, also if it was removed in this job.
+  const made=new Set<number>();
   const allocate=()=>{
-    while(visit.reserved.has(next)||source.cast?.some(a=>a.id===next))next++;
-    return next++;
+    const id=chrPick.free(id=>id<visit.next||visit.reserved.has(id)||made.has(id)||!!source.cast?.some(a=>a.id===id));
+    made.add(id);
+    return id;
   };
   if(!chrWrites) throw Error("Open the Forge with character editing to make changes.");
   if(!steps.length||steps.length>24) throw Error("Give 1 to 24 changes.");
@@ -134,7 +141,7 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
   else delete value.cast;
   // A job can remove its own placement. Only return numbers for residents
   // still present when the job finishes.
-  return {value,ids:ids.filter(id=>list.some(a=>a.id===id)).map(id=>visit.handle(id)),following,next};
+  return {value,ids:ids.filter(id=>list.some(a=>a.id===id)).map(id=>visit.handle(id)),following,made};
 }
 
 // Normalization can change field order when a file is reopened.
@@ -149,7 +156,7 @@ export async function chrApply(page:Page, steps:ChrEdit[], preview=false, by?:Au
     const busy=page.busy();
     if (busy&&!preview) return {ok:false,busy:true,error:busy};
     const recipe=page.recipe(), visit=chrSession(page), before=visit.following;
-    const {value,ids,following,next}=chrPlan(page,steps,visit);
+    const {value,ids,following,made}=chrPlan(page,steps,visit);
     const original=recipe.studio?.cast;
     const changed=!chrSame(original,value.cast);
     const invited=before.size!==following.size||[...before].some(id=>!following.has(id));
@@ -166,7 +173,7 @@ export async function chrApply(page:Page, steps:ChrEdit[], preview=false, by?:Au
       if(visit!==chrSession(page)||!chrSame(page.recipe().studio?.cast,value.cast)||invited&&visit.following!==following)
         return {ok:false,error:"The level changed. Choose the character again."};
       visit.reserve(original??[]);
-      visit.next=Math.max(visit.next,next);
+      for(const id of made)visit.reserved.add(id);
     }
     return {ok:true,ids,preview,available:chrLimit-(value.cast?.length??0),
       characters:value.cast?.map(a=>chrShow(a,visit,following))??[]};
