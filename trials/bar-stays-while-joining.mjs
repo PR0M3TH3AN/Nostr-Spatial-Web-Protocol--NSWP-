@@ -143,25 +143,34 @@ try {
     const until = async (is) => { for (let i = 0; i < 100 && !is(); i++) await new Promise((done) => setTimeout(done, 50)); };
     const host = document.querySelector("nswp-hud");
     const heard = [];
+    const before = hud.cover().bottom;
+    // Out and back between two drawn frames, and measured in between: the browser then has no change of size to report.
+    // From the right number, with nothing else waiting to measure, and for a second: any other change would mend it too.
+    dispatchEvent(new Event("resize"));
+    await new Promise((done) => setTimeout(done, 700));
+    const quick = { start: controls.cover().bottom };
+    host.style.display = "none";
+    controls.setCover(hud.cover());
+    quick.between = controls.cover().bottom;
+    host.style.display = "";
+    const back = performance.now();
+    while (controls.cover().bottom !== before && performance.now() - back < 1000) await new Promise((done) => setTimeout(done, 20));
+    quick.after = controls.cover().bottom;
+    quick.ms = Math.round(performance.now() - back);
+    // Out until the page has been told so by itself, and back.
+    dispatchEvent(new Event("resize"));
+    await until(() => controls.cover().bottom === before);
     const stop = controls.onCover((c) => heard.push(c.bottom));
-    const before = controls.cover().bottom;
     host.style.display = "none";
     const without = hud.cover().bottom;
     await until(() => controls.cover().bottom === 0);
     host.style.display = "";
     await until(() => controls.cover().bottom === before);
-    const after = controls.cover().bottom;
-    // Out and back between two drawn frames, and measured in between.
-    host.style.display = "none";
-    controls.setCover(hud.cover());
-    const between = controls.cover().bottom;
-    host.style.display = "";
-    await until(() => controls.cover().bottom === before);
     stop();
-    return { before, without, heard, after, between, back: controls.cover().bottom, high: innerHeight };
+    return { before, without, heard, after: controls.cover().bottom, quick, high: innerHeight };
   });
   check("a bar with no size covers nothing, and the page is told what it covers once it has one", laid.before > 20 && laid.before < laid.high / 2 && laid.without === 0 && laid.after === laid.before && !laid.heard.some((n) => n > laid.high / 2), laid);
-  check("and so it is where the bar was gone for less than a drawn frame", laid.between === 0 && laid.back === laid.before, laid);
+  check("and it is told within a second where the bar was gone for less than a drawn frame", laid.quick.start === laid.before && laid.quick.between === 0 && laid.quick.after === laid.before, laid);
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();
