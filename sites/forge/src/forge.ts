@@ -4284,7 +4284,6 @@ export class Forge {
         if (swim.leaves(floor)) {
           // Higher than a step, as at a jetty: up along it first, still in the water.
           if (floor !== null && floor > this.groundOffset + (body ? SLAB_STEP : STEP_UP)) {
-            swim.climbs(floor);
             this.groundOffset = Math.min(floor, this.groundOffset + 4 * dt);
             this.group.position.y = -this.groundOffset;
             this.placeSigns();

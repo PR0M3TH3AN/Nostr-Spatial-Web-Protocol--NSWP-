@@ -408,7 +408,7 @@ it("jumps into deep water from 3 m, dives, comes up, walks out, and crouch-jumps
     const w = await walker(0, -5.2, true, swimYard());
     w.put(0, -5.2, 3);
     w.body.jump();
-    let began = NaN, before = 0, fastest = 0, eye = wet(w).eye, low = 0;
+    let began = NaN, before = 0, fastest = 0, eye = wet(w).eye, low = 0, sank = 0, frames = 0;
     for (let t = 0; t < 3; t += dt) {
       if (!w.f.swimsNow) before = wet(w).feet;
       w.go(dt, { z: t < 0.7 ? 3.6 : 0, crouch, dt });
@@ -417,6 +417,7 @@ it("jumps into deep water from 3 m, dives, comes up, walks out, and crouch-jumps
       // From there on they swim, and never land or stand on the bed.
       if (!Number.isNaN(began)) expect([now.swims, w.body.airborne]).toEqual([true, false]);
       fastest = Math.max(fastest, Math.abs(now.eye - eye) / dt);
+      if (now.swims && frames++ < 6) sank += eye - now.eye;
       eye = now.eye;
       low = Math.min(low, now.feet);
     }
@@ -426,6 +427,8 @@ it("jumps into deep water from 3 m, dives, comes up, walks out, and crouch-jumps
     expect(began).toBeGreaterThan(-1.3 - 13 * dt);
     expect(fastest).toBeLessThan(13.5);
     expect(low).toBeLessThan(-2);
+    // Getting out of the crouch, their legs go down: the view goes on into the water at the speed it had.
+    if (crouch) expect(sank).toBeGreaterThan(0.8);
     // Up again by the water alone, standing tall in it whatever is held.
     w.go(1.5, { crouch, dt });
     expect(wet(w).feet).toBeCloseTo(-1.2, 1);
@@ -523,7 +526,9 @@ it("climbs out with Space onto what a crouch-jump would reach, and is never lift
   expect(wet(w)).toMatchObject({ swims: true });
   expect(w.head.z).toBeGreaterThan(1.4);
   // Space may be let go again as soon as they are on the way up.
-  for (let i = 0; i < 120 && w.head.z > 1.45; i++) w.go(1 / 60, { z: -2.4, space: true });
+  const edge = w.head.z;
+  for (let i = 0; i < 120 && w.head.z > edge - 0.01; i++) w.go(1 / 60, { z: -2.4, space: true });
+  expect(wet(w).feet).toBeLessThan(0.2);
   w.go(1.5, { z: -1 });
   expect(wet(w)).toMatchObject({ swims: false });
   expect(wet(w).feet).toBeCloseTo(1, 2);

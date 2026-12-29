@@ -24,15 +24,14 @@ export class Swimming {
   private wet?: Spot;
   /** The level of the water they swim in, also once they are over its edge. */
   private brim = -Infinity;
-  /** Space is held at the edge of something to climb out onto, or they are on the way up it. */
+  /** Space is held at the edge of something to climb out onto. On the way up it stays so, also with Space let go. */
   edge = false;
-  private climbing = false;
 
   /** Each frame. `rig` is where the headset's floor stands: turning moves it round the head, and that isn't travel. */
   look(head: Spot, rig: Spot | undefined, level: number, feet: number, resting: boolean, xr = false) {
     const far = (a?: Spot, b?: Spot, by = 0.001) => !!a && !!b && Math.hypot(a.x - b.x, a.z - b.z) > by;
     // Put somewhere else in the water: that edge is behind them.
-    if (far(this.head, head, 0.5)) this.edge = this.climbing = false;
+    if (far(this.head, head, 0.5)) this.edge = false;
     this.carried = far(this.rig, rig) && far(this.head, head);
     this.rig = rig && { x: rig.x, z: rig.z };
     this.head = { x: head.x, z: head.z };
@@ -54,19 +53,17 @@ export class Swimming {
 
   /** How far over their feet they can step up: out of the water onto a shore, a step or a jetty. */
   reach(feet: number, step: number) {
-    return this.on && feet > this.brim - DIVING ? Math.max(step, this.brim + (this.edge || this.climbing ? CLIMB_HELD : CLIMB) - feet) : step;
+    return this.on && feet > this.brim - DIVING ? Math.max(step, this.brim + (this.edge ? CLIMB_HELD : CLIMB) - feet) : step;
   }
   /** The highest floor Space lifts them onto. */
   get highest() { return this.brim + CLIMB_HELD; }
-  /** On the way up to this floor. Once it has begun, it goes on without Space. */
-  climbs(floor: number) { this.climbing = floor > this.brim + CLIMB; }
 
   /** Whether they can stand on this floor, or the water has gone. */
   leaves(floor: number | null) {
     return this.level === -Infinity || (floor !== null && floor > this.level - SWIM_SHALLOW);
   }
 
-  stop() { this.on = this.edge = this.climbing = false; this.high = -Infinity; }
+  stop() { this.on = this.edge = false; this.high = -Infinity; }
 }
 
 /** How to go up and down, in the words of what they hold. Said on the first swim on this device. */
