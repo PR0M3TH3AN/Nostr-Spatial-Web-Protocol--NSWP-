@@ -12,7 +12,7 @@ import { has, heldBack, keep, kept, ranAs, send, sendAlone, type Result } from "
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
 import { freshHex, roomCosts, type RunHead } from "./room-costs-body.js";
-import { closedAt, costLines, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
+import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
 import { shareSwitch, sharing } from "./share-tests.js";
 import { drawnNow, pictureNow, type Drawn } from "./speed-report.js";
@@ -154,7 +154,7 @@ export class RoomCosts {
     const c = this.kit.controls;
     c.add();
     if (why) c.say(why + (!measured && this.list.length ? " The last list still stands here." : measured && this.left.length ? " You can go on where it stopped." : ""));
-    else { c.say("Done. " + (this.list[0] ? "Dearest here: " + (this.list.find((l) => !l.startsWith(names.nothing)) ?? this.list[0]) + ". " : "") + this.ends[0]); c.signal("show:" + SECTION); }
+    else { c.say(doneSays(this.list, this.ends, names.nothing)); c.signal("show:" + SECTION); }
     // A piece that didn't arrive on the way gets one more try.
     await sendAlone(this.results, () => c.add());
   }

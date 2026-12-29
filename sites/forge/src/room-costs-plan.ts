@@ -78,6 +78,14 @@ const holds: Record<Said["holds"], string> = {
 export function costLines(said: Said) {
   return {
     list: said.costs.map((c) => `${parts[c.part]} · ${Math.max(0, c.ms).toFixed(1)} ms · ${Math.max(0, Math.round(c.percent))}%`),
-    ends: [holds[said.holds], ...(said.uneven ? ["This run was uneven, please try it once more."] : []), ...(said.by === "frame" ? ["This browser doesn't tell graphics time, so this is the time from one picture to the next. A screen's own rate can hide small costs."] : [])],
+    ends: [holds[said.holds], ...(said.uneven ? [UNEVEN] : []), ...(said.by === "frame" ? ["This browser doesn't tell graphics time, so this is the time from one picture to the next. A screen's own rate can hide small costs."] : [])],
   };
 }
+
+const UNEVEN = "This run was uneven, please try it once more.";
+/** The one line at the end of a run. An uneven run names no dearest part: the same picture took very different times. */
+export const doneSays = (list: string[], ends: string[], nothing: string) => {
+  if (ends.includes(UNEVEN)) return "Done. " + UNEVEN;
+  const dearest = list.find((l) => !l.startsWith(nothing)) ?? list[0];
+  return "Done. " + (dearest ? "Dearest here: " + dearest + ". " : "") + ends[0];
+};

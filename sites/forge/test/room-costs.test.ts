@@ -6,7 +6,7 @@ import { eveningCheaper } from "../src/room-atmosphere.js";
 import { keep, kept, ranAs, sendKept, type Result } from "../src/outbox.js";
 import { CostRun, type CostPage } from "../src/room-costs.js";
 import { freshHex, roomCosts, type RunHead } from "../src/room-costs-body.js";
-import { closedAt, costLines, leftAfter, thereAndBack, turnsOf, whatItCosts, type Away, type CostTurn, type Part } from "../src/room-costs-plan.js";
+import { closedAt, costLines, doneSays, leftAfter, thereAndBack, turnsOf, whatItCosts, type Away, type CostTurn, type Part } from "../src/room-costs-plan.js";
 import { RoomCosts } from "../src/room-costs-stop.js";
 import { GuardCosts, type CostRoom } from "../src/room-costs-switches.js";
 import { sharing } from "../src/share-tests.js";
@@ -427,3 +427,9 @@ it("puts the real guard room back exactly after every part, and hides nothing th
   costs.away("full");
   expect(scene.background).toBe(other);
 }, 60_000);
+
+it("names no dearest part after an uneven run", () => {
+  const says = (last: number) => { const { list, ends } = costLines(whatItCosts([[turn("full", 20), turn("dust", 15), turn("full", last)]], 72)); return doneSays(list, ends, "Nothing drawn"); };
+  expect(says(20.4)).toMatch(/^Done\. Dearest here: .+ The graphics chip is what's slow here\.$/);
+  expect(says(30)).toBe("Done. This run was uneven, please try it once more.");
+});
