@@ -20,6 +20,12 @@ export const LASER = { dot: 0.003, least: 1.5, beam: 0.0016, far: 300, others: 6
 export const laserWait = (search: number, picture: number): number =>
   Math.max(LASER.looks, Math.min(Math.ceil(search / LASER.cost), Math.floor(LASER.apart / Math.max(1, picture))));
 
+/**
+ * How much of a gun's own turn its laser goes with, from 0 to 1, by how many radians its lens points elsewhere than at
+ * rest. A shot's small kick (1.5 degrees) is none of it: the dot is where the bullet goes. A reload's is all of it.
+ */
+export const laserTurn = (off: number): number => THREE.MathUtils.smoothstep(THREE.MathUtils.radToDeg(off), 2, 8);
+
 const ROUND = 16;
 /** Of a dot, from its middle out: how far, how white and how much of it is there. */
 const RINGS = [
@@ -102,6 +108,8 @@ export function createLaserSeen(scene: THREE.Scene): LaserSeen {
         dot.position.copy(to).addScaledVector(p.copy(eye).sub(to).normalize(), Math.min(0.02, 0.002 + far * 0.0008));
         dot.lookAt(eye);
         dot.scale.setScalar(Math.max(LASER.dot, far * one * LASER.least) / 2);
+        // Also right before a picture, when three has worked out where everything is already.
+        dot.updateMatrixWorld();
         (dot.material as THREE.MeshBasicMaterial).opacity = throughFog(world.fog, far);
       }
       // As much of it as the air throws back: by how much of the light ten metres of it take.

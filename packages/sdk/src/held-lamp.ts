@@ -42,6 +42,11 @@ export interface HeldLamp {
   readonly at: THREE.Vector3;
   /** The way it shines, in the world: one metre long. */
   readonly way: THREE.Vector3;
+  /**
+   * How far a moment of the model's own (a reload) has turned its lens inside the model, from where it is at rest, in the
+   * model's own space: no turn at all while nothing plays.
+   */
+  readonly turned: THREE.Quaternion;
   /** What is drawn of the thing it is on: not for its own light to fall on, nor to throw a shadow in it. */
   readonly model: THREE.Object3D;
 }
@@ -89,7 +94,18 @@ interface OneLamp extends HeldLamp {
   on: boolean;
   part: THREE.Object3D;
   glow: THREE.Object3D | null;
+  /** The other way round of how its lens is turned in the model at rest. */
+  rest: THREE.Quaternion;
 }
+
+/** How a part is turned inside its model now. */
+const lampTurnIn = (part: THREE.Object3D, model: THREE.Object3D, out: THREE.Quaternion): THREE.Quaternion => {
+  out.identity();
+  for (let o: THREE.Object3D | null = part; o && o !== model; o = o.parent) out.premultiply(o.quaternion);
+  return out;
+};
+/** How each lens is turned at rest: as its model came to hand first, before anything of it had moved. */
+const lampRests = new WeakMap<THREE.Object3D, THREE.Quaternion>();
 
 /** Whether a model has a lamp or a laser of its own. */
 export function lampsOn(model: THREE.Object3D | null): Lit {
@@ -110,6 +126,7 @@ export function createHeldLamps({ lights = false }: { lights?: boolean } = {}): 
     const m = one.part.matrixWorld.elements;
     one.at.set(m[12]!, m[13]!, m[14]!);
     one.way.set(-m[8]!, -m[9]!, -m[10]!).normalize();
+    lampTurnIn(one.part, one.model, one.turned).multiply(one.rest);
   };
   const turn = (one: OneLamp | undefined, on: boolean | undefined): boolean => {
     if (!one || on === undefined || one.on === on) return false;
@@ -130,7 +147,9 @@ export function createHeldLamps({ lights = false }: { lights?: boolean } = {}): 
     if (!part) return false;
     const glow = model.getObjectByName(name + LAMP_PARTS.lit) ?? null;
     if (glow) (glow.visible = false), glow.scale.setScalar(0);
-    const one: OneLamp = { who, own: who === "", on: false, at: new THREE.Vector3(), way: new THREE.Vector3(0, 0, -1), model, part, glow };
+    let rest = lampRests.get(part);
+    if (!rest) lampRests.set(part, (rest = lampTurnIn(part, model, new THREE.Quaternion()).invert()));
+    const one: OneLamp = { who, own: who === "", on: false, at: new THREE.Vector3(), way: new THREE.Vector3(0, 0, -1), turned: new THREE.Quaternion(), model, part, glow, rest };
     if (one.own) list.unshift(one);
     else list.push(one);
     place(one);

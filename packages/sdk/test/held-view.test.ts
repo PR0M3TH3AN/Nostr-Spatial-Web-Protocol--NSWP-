@@ -1,7 +1,7 @@
 // Where a held thing sits in a flat screen's view (held-view.ts; docs/plans/games-with-items.md, step 6): by shares of
 // the view, the same on a wide desk, a narrow window and a phone either way up, and clear of the bar and thumb buttons.
 import { describe, expect, it } from "vitest";
-import { clearOf, clearParts, HELD_CLEAR, HELD_HOLD, HELD_NUDGE_MOST, HELD_SMALLEST, heldBox, heldSize, partOnView, placeInView, shareOfView, shownSize } from "../src/held-view.js";
+import { clearOf, clearParts, HELD_CLEAR, HELD_HOLD, HELD_HOLD_SHOULDER, atShoulder, HELD_NUDGE_MOST, HELD_SMALLEST, heldBox, heldSize, partOnView, placeInView, shareOfView, shownSize } from "../src/held-view.js";
 
 const BLASTER = heldSize([0.075, 0.24, 0.306]);
 const SCREENS = {
@@ -55,6 +55,41 @@ describe("a held thing in a flat screen's view", () => {
     expect(clearOf(phone, HELD_HOLD, BLASTER, [])).toEqual(HELD_HOLD);
     // Below the foot of the view: never in the way.
     expect(clearOf(phone, HELD_HOLD, BLASTER, [{ x: 0, y: 900, w: 390, h: 50 }])).toEqual(HELD_HOLD);
+  });
+
+  it("has a rifle at the shoulder: large, its muzzle just off the middle, its stock past the eye and never in the picture", () => {
+    const RIFLE = heldSize([0.098, 0.275, 0.882]);
+    // The rifle's own places (scripts/rifle-model.mjs, `HELD`): its muzzle, the top of its sight, and its stock's end.
+    const [muzzle, sight] = [[0.005, 0.191, -0.443], [0.005, 0.256, -0.063]] as const;
+    for (const [name, view] of Object.entries({ ...SCREENS, wide: { fov: 70, aspect: 2.37, width: 2560, height: 1080 } })) {
+      if (name === "upright" || name === "narrow") continue;
+      const m = partOnView(view, HELD_HOLD_SHOULDER, RIFLE, muzzle);
+      expect(m.across, name).toBeGreaterThan(0.52);
+      expect(m.across, name).toBeLessThan(0.6);
+      expect(m.down, name).toBeGreaterThan(0.55);
+      expect(m.down, name).toBeLessThan(0.67);
+      // Its sight is off the middle, where the ring is.
+      const s = partOnView(view, HELD_HOLD_SHOULDER, RIFLE, sight);
+      expect(s.across, name).toBeGreaterThan(0.58);
+      expect(s.down, name).toBeGreaterThan(0.57);
+      // More than twice as near as it was, so more than twice as large.
+      const at = placeInView(view, HELD_HOLD_SHOULDER, RIFLE);
+      expect(at.depth, name).toBeLessThan(placeInView(view, HELD_HOLD, RIFLE).depth / 1.9);
+      // Whatever of it is right before the eye, where the camera cuts it (5 cm), is below the foot of the view.
+      const [ax] = HELD_HOLD_SHOULDER.turn;
+      const near = at.depth - 0.05;
+      const top = at.y - RIFLE.tall / 2 + 0.21 * Math.cos(ax!) - near * Math.sin(ax!);
+      expect(top, name).toBeLessThan(-0.05 * Math.tan((view.fov * Math.PI) / 360));
+    }
+  });
+
+  it("has at the shoulder only what is long and aimed", () => {
+    expect(atShoulder({ size: [0.098, 0.275, 0.882], muzzle: [0, 0.19, -0.44] })).toBe(true);
+    expect(atShoulder({ size: [0.098, 0.275, 0.882], aim: { at: [0, 0.25, 0] } })).toBe(true);
+    // A blaster; a guitar; nothing.
+    expect(atShoulder({ size: [0.075, 0.24, 0.306], muzzle: [0, 0.1, -0.15] })).toBe(false);
+    expect(atShoulder({ size: [0.35, 0.12, 1] })).toBe(false);
+    expect(atShoulder(null)).toBe(false);
   });
 });
 

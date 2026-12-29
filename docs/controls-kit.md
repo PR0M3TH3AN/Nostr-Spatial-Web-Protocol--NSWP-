@@ -2985,7 +2985,10 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
 - **What a visitor holds sits in one place, the kit's, in every world.** On a
   flat screen it is placed by shares of the view (`held-view.ts`, `HELD_HOLD`):
   low to the right and near, seen from behind, turned in a little, its grip
-  off the foot of the view and behind the bar. On a touch screen held upright
+  off the foot of the view and behind the bar. A rifle (0.6 m or longer, with a
+  sight or a muzzle) is at the shoulder instead (`HELD_HOLD_SHOULDER`): large,
+  its muzzle just below and right of the middle, its stock past the eye and out
+  of the picture, as the owner asked on 2026-12-29. On a touch screen held upright
   it is `HELD_HOLD_TOUCH`; the kit knows which from the form it is used in and
   this page's own size (a frame's, under a client), never from the page.
   The owner chose it on 2026-12-03: "like cyberspace for the gun position".

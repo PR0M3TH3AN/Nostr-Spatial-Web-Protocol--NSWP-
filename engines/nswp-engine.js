@@ -63389,10 +63389,22 @@ ${HELD_LIT_MAIN}`);
     ].filter((lit) => (has.lamp || !lit.lamp) && (has.laser || !lit.laser));
     return round3[(round3.findIndex((lit) => lit.lamp === now.lamp && lit.laser === now.laser) + 1) % round3.length];
   }
+  var LAMP_NEAR = 8;
+  var lampTurnIn = (part, model2, out) => {
+    out.identity();
+    for (let o = part; o && o !== model2; o = o.parent) out.premultiply(o.quaternion);
+    return out;
+  };
+  var lampRests = /* @__PURE__ */ new WeakMap();
+  function lampsOn(model2) {
+    return { lamp: !!model2?.getObjectByName(LAMP_PARTS.lamp), laser: !!model2?.getObjectByName(LAMP_PARTS.laser) };
+  }
   function createHeldLamps({ lights = false } = {}) {
     const lamps = [];
     const lasers = [];
     const told = /* @__PURE__ */ new Set();
+    const lying = /* @__PURE__ */ new Set();
+    const where = new Vector3();
     const changed = () => told.forEach((fn) => fn());
     const of = (list, who2) => list.find((one) => one.who === who2);
     const place = (one) => {
@@ -63400,6 +63412,7 @@ ${HELD_LIT_MAIN}`);
       const m = one.part.matrixWorld.elements;
       one.at.set(m[12], m[13], m[14]);
       one.way.set(-m[8], -m[9], -m[10]).normalize();
+      lampTurnIn(one.part, one.model, one.turned).multiply(one.rest);
     };
     const turn2 = (one, on4) => {
       if (!one || on4 === void 0 || one.on === on4) return false;
@@ -63419,7 +63432,9 @@ ${HELD_LIT_MAIN}`);
       if (!part) return false;
       const glow = model2.getObjectByName(name2 + LAMP_PARTS.lit) ?? null;
       if (glow) glow.visible = false, glow.scale.setScalar(0);
-      const one = { who: who2, own: who2 === "", on: false, at: new Vector3(), way: new Vector3(0, 0, -1), model: model2, part, glow };
+      let rest = lampRests.get(part);
+      if (!rest) lampRests.set(part, rest = lampTurnIn(part, model2, new Quaternion()).invert());
+      const one = { who: who2, own: who2 === "", on: false, at: new Vector3(), way: new Vector3(0, 0, -1), turned: new Quaternion(), model: model2, part, glow, rest };
       if (one.own) list.unshift(one);
       else list.push(one);
       place(one);
@@ -63428,6 +63443,15 @@ ${HELD_LIT_MAIN}`);
     return {
       lamps,
       lasers,
+      ready: true,
+      awaits(model2, there) {
+        if (there && lights && lampsOn(model2).lamp) lying.add(model2);
+        else lying.delete(model2);
+      },
+      nearby(from) {
+        for (const model2 of lying) if (where.setFromMatrixPosition(model2.matrixWorld).distanceTo(from) < LAMP_NEAR) return true;
+        return false;
+      },
       has: (who2) => ({ lamp: !!of(lamps, who2), laser: !!of(lasers, who2) }),
       lit: (who2) => ({ lamp: !!of(lamps, who2)?.on, laser: !!of(lasers, who2)?.on }),
       hold(who2, model2) {
@@ -66978,6 +67002,17 @@ void main() {
     tallest: 0.62,
     turn: [0.05, 0.07, 0.02]
   };
+  var HELD_HOLD_SHOULDER = {
+    across: 0.63,
+    down: 0.87,
+    depth: 0.37,
+    widest: 1,
+    tallest: 1,
+    turn: [0.01, 0.03, 0],
+    past: 0.07
+  };
+  var SHOULDER_LONG = 0.6;
+  var atShoulder = (described) => !!described && (described.size?.[2] ?? 0) >= SHOULDER_LONG && !!(described.aim || described.muzzle);
   var HELD_HOLD_TOUCH = {
     across: 0.59,
     down: 0.9,
@@ -66998,7 +67033,7 @@ void main() {
     const half = Math.tan(view2.fov * Math.PI / 360);
     const shown5 = shownSize(size, hold.turn);
     const back = nearEnd(size, hold.turn);
-    const depth = Math.max(hold.depth, back + shown5.wide / (2 * half * view2.aspect * hold.widest), back + shown5.tall / (2 * half * hold.tallest));
+    const depth = hold.past !== void 0 ? Math.max(hold.depth, back - hold.past) : Math.max(hold.depth, back + shown5.wide / (2 * half * view2.aspect * hold.widest), back + shown5.tall / (2 * half * hold.tallest));
     return { x: (2 * hold.across - 1) * depth * half * view2.aspect, y: (1 - 2 * hold.down) * depth * half, z: -depth, depth };
   }
   function shareOfView(view2, p) {
@@ -67952,6 +67987,7 @@ void main(){
   // packages/sdk/src/laser.ts
   var LASER = { dot: 3e-3, least: 1.5, beam: 16e-4, far: 300, others: 60, pieces: [60, 130, 210], clear: 0.02, most: 4, looks: 3, cost: 0.25, apart: 170 };
   var laserWait = (search, picture2) => Math.max(LASER.looks, Math.min(Math.ceil(search / LASER.cost), Math.floor(LASER.apart / Math.max(1, picture2))));
+  var laserTurn = (off) => MathUtils.smoothstep(MathUtils.radToDeg(off), 2, 8);
   var ROUND = 16;
   var RINGS = [
     [0, 0.75, 1],
@@ -68018,6 +68054,7 @@ void main(){
           dot.position.copy(to).addScaledVector(p.copy(eye).sub(to).normalize(), Math.min(0.02, 2e-3 + far * 8e-4));
           dot.lookAt(eye);
           dot.scale.setScalar(Math.max(LASER.dot, far * one * LASER.least) / 2);
+          dot.updateMatrixWorld();
           dot.material.opacity = throughFog(world2.fog, far);
         }
         const said3 = Number(world2.userData.nswpBeams) || 0;
@@ -69137,12 +69174,29 @@ void main(){
     };
     const bulletOf = (thing) => thing?.sends.find((s) => s.bullet)?.bullet ?? null;
     const laserLine = (one, thing) => {
+      const seen2 = lasersSeen.get(one.who);
+      if (seen2?.turn) {
+        const turn2 = new Quaternion().slerp(one.turned, seen2.turn);
+        return new Ray(one.at.clone(), seen2.level.clone().applyQuaternion(turn2).applyQuaternion(one.model.getWorldQuaternion(new Quaternion())).normalize());
+      }
       if (one.own && !isPresenting() && !o.sighting?.())
         return new Ray(o.camera.getWorldPosition(new Vector3()), new Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new Quaternion())));
       const bullet = bulletOf(thing);
       const from = bullet && muzzleOn(thing, one.model) || one.at.clone();
       const ahead = one.own && !isPresenting() ? new Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new Quaternion())) : one.way.clone();
       return new Ray(from, bullet ? wayTo(from, from.clone().add(ahead), bullet.lift, 0) : ahead);
+    };
+    const LEVEL = new Vector3(0, 0, -1);
+    const turnLaser = (x, one) => {
+      const was = one.turn;
+      const now = laserTurn(LEVEL.angleTo(LEVEL.clone().applyQuaternion(x.turned)));
+      if (now && !was) {
+        one.level.copy(LEVEL);
+        if (one.seen) one.level.copy(one.to).sub(x.at).applyQuaternion(x.model.getWorldQuaternion(new Quaternion()).invert()).normalize();
+      }
+      one.turn = now;
+      if (!now === !was) return;
+      Object.assign(one, { search: null, began: -1e9, far: one.seen ? one.to.distanceTo(laserLine(x, lampThing(x)).origin) : 0, off: new Vector3() });
     };
     function* firstAlong(way, likely, whose) {
       for (let i = 1; i < way.length; i++) {
@@ -69155,10 +69209,11 @@ void main(){
     const laserPieces = (far) => [...LASER.pieces.filter((x) => x < far), far];
     const straightOn = (from, way, far) => [0, ...laserPieces(far)].map((x) => from.clone().addScaledVector(way, x));
     function* laserSearch(one, thing, likely, nothing) {
-      const bullet = bulletOf(thing);
+      const turned = !!lasersSeen.get(one.who)?.turn;
+      const bullet = turned ? null : bulletOf(thing);
       const line3 = laserLine(one, thing);
       const flatOwn = one.own && !isPresenting();
-      const byRing = flatOwn && !o.sighting?.();
+      const byRing = flatOwn && !turned && !o.sighting?.();
       const far = one.own ? LASER.far : LASER.others;
       let way = straightOn(line3.origin, line3.direction, far);
       let under = null;
@@ -69205,7 +69260,26 @@ void main(){
       const at = flat ? line3.intersectPlane(flat, new Vector3()) : null;
       return at && Math.abs(at.distanceTo(line3.origin) - far) < 0.5 + far * 0.3 ? at : line3.at(far, new Vector3());
     };
+    const lampThing = (x) => x.own ? item : bodies.get(x.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === x.who)?.holding ?? "");
+    let lasersNear = [];
+    const showLasers = () => {
+      for (const x of lasersNear) {
+        const one = lasersSeen.get(x.who);
+        if (!one) continue;
+        turnLaser(x, one);
+        one.seen?.draw(x.at, one.to.copy(laserAlong(laserLine(x, lampThing(x)), one.flat, one.far)).add(one.off), one.lands, o.camera, isPresenting(), o.scene);
+      }
+    };
+    let lasersGone = false;
+    if (o.lamps && !o.deferred)
+      onSceneFrame(o.scene, (renderer, _scene, camera) => {
+        if (lasersGone || !lasersNear.length) return;
+        if (renderer.xr.isPresenting ? camera !== renderer.xr.getCamera() : renderer.getRenderTarget()) return;
+        o.lamps.update();
+        showLasers();
+      });
     const drawLasers = (rests) => {
+      lasersNear = [];
       if (!o.lamps || o.deferred || !o.lamps.lasers.length && !lasersSeen.size) return;
       const nowMs = performance.now();
       pictureEvery += (Math.min(100, Math.max(1, nowMs - pictureAt)) - pictureEvery) * 0.1;
@@ -69221,8 +69295,7 @@ void main(){
         if (lamp) one.lamp = lamp;
         else lasersSeen.delete(who2);
       }
-      for (const x of near2) if (!lasersSeen.has(x.who)) lasersSeen.set(x.who, { lamp: x, seen: null, far: 0, lands: false, search: null, took: 0, began: -1e9, every: LASER.looks, asked: 0, flat: null, on: null, off: new Vector3(), clear: false });
-      const thingOf = (x) => x.own ? item : bodies.get(x.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === x.who)?.holding ?? "");
+      for (const x of near2) if (!lasersSeen.has(x.who)) lasersSeen.set(x.who, { lamp: x, seen: null, far: 0, lands: false, search: null, took: 0, began: -1e9, every: LASER.looks, asked: 0, flat: null, on: null, off: new Vector3(), clear: false, to: new Vector3(), turn: 0, level: new Vector3(0, 0, -1) });
       let next = null;
       for (const x of rests ? [] : near2) {
         const one = lasersSeen.get(x.who);
@@ -69233,7 +69306,7 @@ void main(){
         next.asked = picture2;
         if (!next.search) {
           const own4 = next;
-          next.search = laserSearch(next.lamp, thingOf(next.lamp), next.on, () => Object.assign(own4, { lands: false, flat: null, far: LASER.far, off: new Vector3() }));
+          next.search = laserSearch(next.lamp, lampThing(next.lamp), next.on, () => Object.assign(own4, { lands: false, flat: null, far: LASER.far, off: new Vector3() }));
           Object.assign(next, { began: picture2, took: 0 });
           next.search.next();
         }
@@ -69251,10 +69324,8 @@ void main(){
           next.seen ?? (next.seen = lasersSpare.pop() ?? createLaserSeen(o.scene));
         }
       }
-      for (const x of near2) {
-        const { seen: seen2, flat, far, off, lands } = lasersSeen.get(x.who);
-        seen2?.draw(x.at, laserAlong(laserLine(x, thingOf(x)), flat, far).add(off), lands, o.camera, isPresenting(), o.scene);
-      }
+      lasersNear = near2;
+      showLasers();
     };
     const liftFor = (bullet, far) => {
       const t = bulletTakes(bullet.speed, bullet.slows, far);
@@ -69983,6 +70054,7 @@ void main(){
         for (const thing of [...things]) gone(thing);
         for (const b of bars.values()) b.sprite.removeFromParent();
         strikes?.dispose();
+        lasersGone = true;
         lasersSeen.forEach(hideLaser);
         for (const seen2 of lasersSpare.splice(0)) seen2.dispose();
         lasersSeen.clear();
@@ -70616,7 +70688,7 @@ void main(){
   }
   function heldPlaceInView(view2, described, over = {}) {
     const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
-    const kitHold = currentForm() === "touch" && view2.height >= view2.width ? HELD_HOLD_TOUCH : HELD_HOLD;
+    const kitHold = currentForm() === "touch" && view2.height >= view2.width ? HELD_HOLD_TOUCH : atShoulder(described) ? HELD_HOLD_SHOULDER : HELD_HOLD;
     const covers = over.covers ?? viewCovers();
     if (over.side === "left") {
       const flipped = covers.map((c) => ({ ...c, x: view2.width - c.x - c.w }));
@@ -81124,16 +81196,27 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   // packages/sdk/src/item-controls.ts
   var TAP_MS = PRESS.tapMs;
   var HINT_MS = 3e3;
+  var LAMP_WARMING = "Flashlight warming up\u2026";
+  var WARMING_AGAIN = 4e3;
   function addItemControls(controls2, o) {
     let shown5 = "";
     let menuOpen = false;
     const does = () => o.play()?.does ?? null;
     const touch = () => currentForm() === "touch";
     const hasLamps = () => o.lamps?.has() ?? { lamp: false, laser: false };
+    const warms = () => o.lamps?.ready?.() === false && hasLamps().lamp && o.lamps.lit().lamp;
+    let warming = 0;
+    const sayWarms = () => (controls2.say(LAMP_WARMING), void (warming = Date.now()));
+    const turnOver = (which) => {
+      if (which !== "lamp" || !warms()) o.lamps.set({ [which]: !o.lamps.lit()[which] });
+      if (which === "lamp" && warms()) sayWarms();
+      refresh();
+    };
     const nextLamps = () => {
       const has = hasLamps();
       if (!has.lamp && !has.laser) return false;
       o.lamps.set(nextLit(o.lamps.lit(), has));
+      if (warms()) sayWarms();
       refresh();
       return true;
     };
@@ -81159,6 +81242,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let padSaid = controls2.pad;
     const refresh = () => {
       controls2.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
+      if (warming && !warms()) warming = 0, controls2.signal(`hush:${LAMP_WARMING}`);
+      else if (warming && Date.now() - warming > WARMING_AGAIN) sayWarms();
       const now = does();
       const onTouch = touch();
       thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? { ...now, light: lampWords() } : null, thumbSide(), controls2.theme);
@@ -81199,12 +81284,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         section: "bag",
         icon: which,
         hidden: () => !hasLamps()[which],
-        label: () => `${words2}: ${lamps.lit()[which] ? "on" : "off"}${touch() || o.presenting?.() ? "" : ` (${key})`}`,
+        label: () => `${words2}: ${which === "lamp" && warms() ? "warming up" : lamps.lit()[which] ? "on" : "off"}${touch() || o.presenting?.() ? "" : ` (${key})`}`,
         short: words2
       });
-      const turn2 = (which) => (lamps.set({ [which]: !lamps.lit()[which] }), refresh());
-      controls2.add({ id: "item-lamp", ...row("lamp", "Flashlight", "F"), act: () => turn2("lamp") });
-      controls2.add({ id: "item-laser", ...row("laser", "Laser", "T"), act: () => turn2("laser") });
+      controls2.add({ id: "item-lamp", ...row("lamp", "Flashlight", "F"), act: () => turnOver("lamp") });
+      controls2.add({ id: "item-laser", ...row("laser", "Laser", "T"), act: () => turnOver("laser") });
     }
     controls2.add({
       id: "item-thumbs",
@@ -81258,9 +81342,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (away || typing(e) || menuOpen || repliesUp()) return;
       const which = e.code === LAMP_KEYS.lamp && has.lamp && !repliesShown() ? "lamp" : e.code === LAMP_KEYS.laser && has.laser ? "laser" : null;
       if (!which || !plainAtAnyPace(e)) return;
-      if (!e.repeat) o.lamps.set({ [which]: !o.lamps.lit()[which] });
+      if (!e.repeat) turnOver(which);
       e.stopImmediatePropagation();
-      refresh();
     };
     if (o.lamps && typeof addEventListener === "function") addEventListener("keydown", onLampKey, true);
     o.dom?.addEventListener("mousedown", onDown);

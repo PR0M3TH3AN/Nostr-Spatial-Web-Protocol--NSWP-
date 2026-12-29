@@ -455,6 +455,106 @@ describe("the laser", () => {
       }
   });
 
+  /** The first point of its beam's middle line, and the way the beam goes, as drawn. */
+  const beamOf = (scene: THREE.Scene) => {
+    const beam = scene.children.find((c) => (c as THREE.Mesh).isMesh && c.visible && (c as THREE.Mesh).geometry.getAttribute("position").count === 18) as THREE.Mesh;
+    const at = beam.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const from = new THREE.Vector3().fromBufferAttribute(at, 1);
+    return { from, way: new THREE.Vector3().fromBufferAttribute(at, 16).sub(from).normalize() };
+  };
+  /** Its part "gun" with the lens on it, as the rifle's model has them. */
+  const withGun = (lamps: ReturnType<typeof createHeldLamps>, model: THREE.Object3D, who = "") => {
+    const gun = Object.assign(new THREE.Object3D(), { name: "gun" });
+    const [part, glow] = ["laser", "laser-lit"].map((name) => Object.assign(new THREE.Object3D(), { name }));
+    part!.position.set(0.034, 0.196, -0.25);
+    glow!.position.copy(part!.position);
+    gun.add(part!, glow!);
+    model.add(gun);
+    lamps.hold(who, model);
+    return { gun, part: part! };
+  };
+  /** The scene as it is drawn: every place worked out, then what runs just before the picture. */
+  const picture = (s: Awaited<ReturnType<typeof shooter>>) => {
+    s.scene.updateMatrixWorld(true);
+    (s.scene.onBeforeRender as (...a: unknown[]) => void)({ xr: { isPresenting: false }, getRenderTarget: () => null }, s.scene, s.camera, null);
+  };
+
+  it("begins at its lens and its dot is under the ring in every picture, however the visitor moved since the play was gone on with", async () => {
+    for (const sighting of [true, false]) {
+      const { lamps } = withLaser();
+      const s = await shooter({ wall: 12, sighting, extra: { lamps } });
+      const { part } = withGun(lamps, s.model);
+      lamps.set("", { laser: true });
+      s.run(0.3);
+      // A picture's walk at a run, and a turn, after `update` and before the picture is drawn.
+      s.rig.position.x += 0.11;
+      s.rig.rotation.y += 0.05;
+      picture(s);
+      const lens = part.getWorldPosition(new THREE.Vector3());
+      expect(beamOf(s.scene).from.distanceTo(lens)).toBeLessThan(1e-4);
+      const [seen] = s.play.info().lasers;
+      const across = new THREE.Vector3(...seen!.at).project(s.camera).x;
+      expect(Math.abs(across), `sighting ${sighting}`).toBeLessThan(0.005);
+      const dot = s.scene.children.find((c) => (c as THREE.Mesh).isMesh && c.visible && c.position.distanceTo(new THREE.Vector3(...seen!.at)) < 0.01)!;
+      expect(new THREE.Vector3().setFromMatrixPosition(dot.matrixWorld).distanceTo(dot.position)).toBeLessThan(1e-6);
+    }
+  });
+
+  it("goes the way the gun points while a reload turns it in the hand, comes back with it, and has no jump on the way", async () => {
+    for (const sighting of [true, false]) {
+      const { lamps } = withLaser();
+      const s = await shooter({ wall: 6, sighting, extra: { lamps } });
+      const { gun, part } = withGun(lamps, s.model);
+      lamps.set("", { laser: true });
+      s.run(0.3);
+      const rest = beamOf(s.scene).way;
+      const before = s.play.info().lasers[0]!.at;
+      let last = rest.clone();
+      const turnTo = (up: number, roll: number) => {
+        gun.rotation.set(THREE.MathUtils.degToRad(up), 0, THREE.MathUtils.degToRad(roll));
+        s.run(1e-3);
+        picture(s);
+        const now = beamOf(s.scene);
+        expect(now.from.distanceTo(part.getWorldPosition(new THREE.Vector3()))).toBeLessThan(1e-4);
+        const step = THREE.MathUtils.radToDeg(now.way.angleTo(last));
+        last = now.way;
+        return step;
+      };
+      const STEPS = 30;
+      let most = 0;
+      for (let i = 1; i <= STEPS; i++) most = Math.max(most, turnTo((15 * i) / STEPS, (24 * i) / STEPS));
+      expect(most, "degrees in one picture").toBeLessThan(2.5);
+      s.run(0.2);
+      picture(s);
+      // As far as the lens is turned, so is its beam; and its dot is where that meets the wall.
+      const turned = rest.clone().applyQuaternion(gun.quaternion);
+      const tilted = beamOf(s.scene);
+      expect(THREE.MathUtils.radToDeg(tilted.way.angleTo(turned)), `sighting ${sighting}`).toBeLessThan(1);
+      const seen = s.play.info().lasers[0]!;
+      expect(seen.lands).toBe(true);
+      expect(seen.at[2]).toBeCloseTo(-6, 1);
+      expect(seen.at[1] - before[1]!).toBeGreaterThan(1);
+      for (let i = STEPS - 1; i >= 0; i--) most = Math.max(most, turnTo((15 * i) / STEPS, (24 * i) / STEPS));
+      expect(most, "degrees in one picture, coming back").toBeLessThan(2.5);
+      s.run(0.2);
+      const after = s.play.info().lasers[0]!.at;
+      expect(Math.hypot(...after.map((x, i) => x - before[i]!))).toBeLessThan(0.02);
+    }
+  });
+
+  it("stays where the bullet goes through a shot's own small kick", async () => {
+    const { lamps } = withLaser();
+    const s = await shooter({ wall: 20, sighting: false, extra: { lamps } });
+    const { gun } = withGun(lamps, s.model);
+    lamps.set("", { laser: true });
+    s.run(0.3);
+    const before = s.play.info().lasers[0]!.at;
+    gun.rotation.x = THREE.MathUtils.degToRad(1.5);
+    s.run(0.1);
+    const after = s.play.info().lasers[0]!.at;
+    expect(Math.hypot(...after.map((x, i) => x - before[i]!))).toBeLessThan(0.01);
+  });
+
   it("freezes no page: of a bullet the air stops short, with somebody under where it falls, it is looked for no further than that goes", async () => {
     for (const own of [true, false]) {
       const { lamps, thing } = withLaser();

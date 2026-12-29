@@ -24,6 +24,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   draws the laser (`packages/sdk/src/laser.ts`): a red dot where the thing's bullet would strike, to 300 m (somebody else's to 60 m), and a beam that shows in fog.
   It is looked for a piece of its way a picture, so on a far thing the dot follows a quick turn a few pictures late. For rain or dust, say how
   much of it shows with `scene.userData.nswpBeams`, 0 to 1. The rifle has both.
+- **A rifle is held at the shoulder on a flat screen** (`HELD_HOLD_SHOULDER`): twice as large as before, its muzzle just below and right of the middle, its stock
+  past the eye and out of the picture. Anything 0.6 m long or more with a sight or a muzzle has it; a blaster stays as it was, and so does a phone held upright.
+- **The laser is fixed to its gun.** Its beam begins at the lens in the very picture that is drawn, also while somebody walks or turns. While a reload turns the
+  gun in the hand, the beam and the dot go where the gun points, and come back with it. For a shot the dot is where the bullet goes, as before.
 - **A flashlight on a held thing lights the world, with moving shadows** (`packages/sdk/src/held-light.ts`, `createHeldLight`). Everything solid in its cone throws a
   shadow, also what a world leaves out of its sun's for the cost: walls, furniture, small things on a table, hands, other visitors, items. The nearest two of other people's flashlights light as well, without shadows. It is made ready when
   a thing with a lamp lies near for the taking (`kit.layItem`) or somebody takes one, so turning it on doesn't stop the picture, and off it costs nothing. Pressed before that, the lamp stays on,

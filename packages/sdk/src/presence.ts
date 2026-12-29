@@ -20,7 +20,7 @@ import { holdInHand, howHeld, mirroredGrip, palmOnGrip, type HowHeld } from "./h
 import { heldModelOn, type HeldModel } from "./held-hands.js";
 import { createRoomSay } from "./room-say.js";
 import { createHeldTag } from "./held-tag.js";
-import { clearParts, HELD_HOLD, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
+import { atShoulder, clearParts, HELD_HOLD, HELD_HOLD_SHOULDER, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 import { drawnOver } from "./held-over.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
@@ -911,7 +911,7 @@ export function heldParts(described: { aim?: { at: readonly number[] } | null; m
  * Where the visitor's held thing sits in a flat screen's view, by the kit's one rule, in the camera's own space (x right,
  * y up, -z ahead): its base (`base`: a model stands on the middle of its base), its turn, how far off it is, and the hold
  * it came from. The hold is the kit's, by the form it knows: `HELD_HOLD_TOUCH` on a touch screen held upright (this
- * page's own size, which is a frame's under a client), else `HELD_HOLD`. Only what matters on the thing (its sight, its
+ * page's own size, which is a frame's under a client), `HELD_HOLD_SHOULDER` for a long gun, else `HELD_HOLD`. Only what matters on the thing (its sight, its
  * muzzle, its counter) is kept clear of what covers the view (`viewCovers`); a grip may run behind the bar (the owner,
  * 2026-12-03: "like cyberspace for the gun position"). `over` is a trial's alone.
  */
@@ -921,7 +921,7 @@ export function heldPlaceInView(
   over: { hold?: ViewHold | null; covers?: HeldCover[] | null; side?: "left" | "right" } = {},
 ): { base: [number, number, number]; turn: [number, number, number]; depth: number; hold: ViewHold } {
   const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
-  const kitHold = currentForm() === "touch" && view.height >= view.width ? HELD_HOLD_TOUCH : HELD_HOLD;
+  const kitHold = currentForm() === "touch" && view.height >= view.width ? HELD_HOLD_TOUCH : atShoulder(described) ? HELD_HOLD_SHOULDER : HELD_HOLD;
   const covers = over.covers ?? viewCovers();
   if (over.side === "left") {
     // In the left hand: the whole of it the other way across, worked out on the view seen in a mirror (what covers it
