@@ -278,6 +278,46 @@ describe("the laser", () => {
     expect(s.landed).toEqual([]);
   });
 
+  it("says its dot can be seen only where it can: not at the sky, nor behind an edge, nor out of the view, nor once put away", async () => {
+    const { lamps, thing } = withLaser();
+    const s = await shooter({ wall: 20, extra: { lamps } });
+    thing(s.model);
+    s.run(0.2);
+    expect(s.play.laserDotSeen).toBe(false);
+    lamps.set("", { laser: true });
+    s.run(0.2);
+    expect(s.play.laserDotSeen).toBe(true);
+    // A board before their eyes that the laser, lower down, passes under.
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(2, 0.05, 0.02), new THREE.MeshStandardMaterial());
+    edge.position.set(0, 1.605, -0.9);
+    s.scene.add(edge);
+    s.scene.updateMatrixWorld(true);
+    s.run(1.8);
+    expect(s.play.info().lasers[0]!.at[2]).toBeCloseTo(-20, 0);
+    expect(s.play.laserDotSeen).toBe(false);
+    edge.position.x = 9;
+    s.scene.updateMatrixWorld(true);
+    s.run(0.2);
+    expect(s.play.laserDotSeen).toBe(true);
+    // They look up, before the next look for it.
+    s.camera.rotation.x = 1.2;
+    s.camera.updateMatrixWorld(true);
+    expect(s.play.laserDotSeen).toBe(false);
+    s.camera.rotation.x = 0;
+    s.scene.updateMatrixWorld(true);
+    s.run(0.2);
+    expect(s.play.laserDotSeen).toBe(true);
+    void s.play.held(null, null);
+    expect(s.play.laserDotSeen).toBe(false);
+    const up = withLaser();
+    const sky = await shooter({ extra: { lamps: up.lamps } });
+    up.thing(sky.model);
+    up.lamps.set("", { laser: true });
+    sky.run(0.2);
+    expect(sky.play.info().lasers).toMatchObject([{ lands: false }]);
+    expect(sky.play.laserDotSeen).toBe(false);
+  });
+
   it("is seen on what someone else holds, along what is drawn of it, and not once they are muted; four of them at most", async () => {
     const { lamps, thing } = withLaser();
     const item = rifle();

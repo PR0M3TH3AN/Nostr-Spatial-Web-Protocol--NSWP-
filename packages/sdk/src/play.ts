@@ -244,6 +244,8 @@ export interface Play {
   refill(name: string, n: number, body?: string): void;
   /** The switch of the lamp or the laser on what this visitor holds: heard by them. */
   clicked(what: "switch" | "laser"): void;
+  /** Whether the dot of this visitor's own laser can be seen now: drawn, inside a flat screen's view, and with nothing before it. */
+  readonly laserDotSeen: boolean;
   /** How many things a member of the room has sent out since this page began: for a world that counts what it gave. */
   sentBy(pubkey: string): number;
   /** For tests: what is in the air, stuck and lying, and what has happened. */
@@ -1225,6 +1227,8 @@ export function createPlay(o: PlayOptions): Play {
     on: THREE.Object3D | null;
     /** From the line on that flat to where the dot really was. */
     off: THREE.Vector3;
+    /** Whether nothing stands between this visitor's eyes and the dot of their own: it is looked for from the thing, which sees round an edge. */
+    clear: boolean;
   }
   const lasersSeen = new Map<string, LaserNow>();
   const bulletOf = (thing: Item | null | undefined): ItemBullet | null => thing?.sends.find((s) => s.bullet)?.bullet ?? null;
@@ -1289,7 +1293,7 @@ export function createPlay(o: PlayOptions): Play {
     for (const x of near) {
       let one = lasersSeen.get(x.who);
       const fresh = !one;
-      if (!one) lasersSeen.set(x.who, (one = { seen: createLaserSeen(o.scene), far: 0, lands: false, wait: 0, flat: null, on: null, off: new THREE.Vector3() }));
+      if (!one) lasersSeen.set(x.who, (one = { seen: createLaserSeen(o.scene), far: 0, lands: false, wait: 0, flat: null, on: null, off: new THREE.Vector3(), clear: false }));
       one.wait--;
       const thing = x.own ? item : (bodies.get(x.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === x.who)?.holding ?? ""));
       let to: THREE.Vector3;
@@ -1313,6 +1317,8 @@ export function createPlay(o: PlayOptions): Play {
         Object.assign(one, { far, flat, lands: met.lands, wait: LASER.looks, on: met.hit?.object ?? null, off: to.clone().sub(along(flat, far)) });
       } else to = along(one.flat, one.far).add(one.off);
       one.seen.draw(x.at, to, one.lands, o.camera, isPresenting(), o.scene);
+      // In a picture between two looks for the dot itself, so that no picture pays for both.
+      if (x.own && one.lands && one.wait === 1 && !isPresenting()) one.clear = !firstOn(eyeNow, one.seen.dot.position, one.on);
     }
   };
   const liftFor = (bullet: ItemBullet, far: number): number => {
@@ -2009,6 +2015,14 @@ export function createPlay(o: PlayOptions): Play {
       if (!stock || !(n > 0)) return;
       stock.carried = Math.min(stock.most, stock.carried + Math.floor(n));
       paintWords();
+    },
+    get laserDotSeen() {
+      const one = item && !isPresenting() ? lasersSeen.get("") : null;
+      if (!one?.lands || !one.clear || !one.seen.dot.visible) return false;
+      // Nearly gone in the fog is not seen.
+      if ((one.seen.dot.material as THREE.MeshBasicMaterial).opacity < 0.2) return false;
+      const { x, y, z } = one.seen.dot.position.clone().project(o.camera);
+      return Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1;
     },
     clicked(what) {
       if (active()) bulletEars()?.clicks(what);

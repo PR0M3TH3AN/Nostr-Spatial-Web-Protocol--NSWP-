@@ -217,8 +217,10 @@ await part("desk", async () => {
     said("desk: what the shots struck, and what was heard", { strikes: shown.strikes, heard: shown.heard });
     check("desk: heard: the shot, what it struck, its case", ["shot", "case"].every((x) => shown.heard.some((h) => h.startsWith(x))) && shown.heard.includes(shown.strikes?.last), shown.heard);
     check("desk: each press fires one, counted", JSON.stringify(seen) === JSON.stringify([1, 2, 3].map((n) => `${SHOOTS.count - n} / ${SHOOTS.count}`)), seen);
+    check("desk: the white dot is there, the laser off", (await whiteDot(v)) === true, await whiteDot(v));
     await v.ev(() => window.__nswpTest.sight(true));
     await v.page.waitForTimeout(900);
+    check("desk: aimed through its sight, no white dot", (await whiteDot(v)) === false, await whiteDot(v));
     await v.shot("desk-5-aimed");
     await fireAt(v, () => v.ev(() => window.__nswpTest.itemUse()));
     await v.shot("desk-6-aimed-firing");
@@ -228,6 +230,7 @@ await part("desk", async () => {
     await v.page.keyboard.press("t");
     await v.page.waitForTimeout(500);
     check("desk: T turns the laser on, with its dot on what is ahead", (await v.ev(() => window.__nswpTest.lit())).laser && (await v.play()).lasers[0]?.lands === true, (await v.play()).lasers);
+    check("desk: the laser's dot is seen, and the white one gone", (await whiteDot(v)) === false, await whiteDot(v));
     await v.shot("desk-6b-laser");
     await v.ev(() => window.__nswpTest.sight(true));
     await v.page.waitForTimeout(900);
@@ -250,6 +253,7 @@ await part("desk", async () => {
     await v.until(async () => { if (/Reload/.test((await v.words()) ?? "")) return true; await v.ev(() => window.__nswpTest.itemUse()); return false; }, 30000, 60);
     check("desk: empty, it reloads by itself", /Reload/.test((await v.words()) ?? ""), await v.words());
     await v.ev(() => window.__nswpTest.hold(""));
+    check("desk: put away, the white dot is back", !!(await v.until(() => whiteDot(v), 500, 30)), await whiteDot(v));
     check("desk: put away, its laser is gone", !!(await v.until(async () => (await v.play()).lasers.length === 0, 2000)), (await v.play()).lasers);
     check("desk: put away, it lies on the desk again", !!(await v.until(() => lies(v), 5000)), await v.play());
     await v.ev(() => window.__nswpTest.face(2, 0));
@@ -259,6 +263,9 @@ await part("desk", async () => {
   }
   await v.done("desk");
 });
+
+/** Whether the white dot in the middle of the view is shown: null where there is none, the mouse not looking round. */
+const whiteDot = (v) => v.ev(() => { const d = [...document.querySelectorAll("div[aria-hidden]")].find((d) => /width: 6px; height: 6px/.test(d.style.cssText)); return d ? d.style.display !== "none" : null; });
 
 /** The clock the kit flies things by, a hundred times slower from now on, or as it was: a bullet is gone from a picture otherwise. */
 const slowly = (v, on) => v.ev((on) => {
@@ -309,7 +316,7 @@ await part("looks", async () => {
     const [x0, z0] = await v.ev(() => window.__nswpTest.where());
     for (const [kind, list] of struck) {
       const one = list.find((x) => Math.hypot(x.at[0] - x0, x.at[2] - z0) > 1 && x.pitch > -20) ?? list[0];
-      const [dx, dz] = [one.at[0] - x0, one.at[2] - z0], far = Math.hypot(dx, dz) || 1, near = Math.max(0, far - 2);
+      const [dx, dz] = [one.at[0] - x0, one.at[2] - z0], far = Math.hypot(dx, dz) || 1, near = Math.max(0, far - 1.6);
       await v.ev(([x, z, y, p]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(y, p); }, [x0 + (dx / far) * near, z0 + (dz / far) * near, (Math.atan2(-dx, -dz) * 180) / Math.PI, (Math.atan2(one.at[1] - 1.6, far - near) * 180) / Math.PI]);
       await v.page.waitForTimeout(300);
       await v.until(async () => (await v.words())?.includes("/"), 4000);
@@ -322,8 +329,6 @@ await part("looks", async () => {
     await v.page.waitForTimeout(500);
     said("looks: the dot near", (await v.play()).lasers);
     await v.shot("looks-3-dot-near");
-    await v.ev(() => { for (const d of document.querySelectorAll("div[aria-hidden]")) if (/width: 6px; height: 6px/.test(d.style.cssText)) d.style.visibility = "hidden"; });
-    await v.shot("looks-3-dot-near-no-white-dot");
   }
   await v.done("looks: the guard quarters");
   for (const [url, name, face] of [["https://forge.localhost/?example=highlands", "day", [0, 2]], ["https://grove.localhost/", "night", [0, 5]]]) {
@@ -337,11 +342,11 @@ await part("looks", async () => {
     await w.ev(([y]) => { window.__nswpTest.face(y, -1.5); window.__nswpTest.lit("", { laser: true }); }, face);
     await w.page.waitForTimeout(900);
     said(`looks: the dot far, by ${name}`, { lasers: (await w.play()).lasers, ms: (await w.play()).lasersTake });
-    // The white dot of a mouse that was taken lies over the laser's: left out of these two pictures only.
-    const middle = (on) => w.ev((on) => { for (const d of document.querySelectorAll("div[aria-hidden]")) if (/width: 6px; height: 6px/.test(d.style.cssText)) d.style.visibility = on ? "" : "hidden"; }, on);
     await w.shot(`looks-5-dot-far-${name}`);
-    await middle(false);
-    await w.shot(`looks-5-dot-far-${name}-no-white-dot`);
+    await w.ev(([y]) => window.__nswpTest.face(y, 70), face);
+    await w.page.waitForTimeout(400);
+    check(`looks: the laser at the sky by ${name}, the white dot is back`, (await w.play()).lasers[0]?.lands === false && (await whiteDot(w)) !== false, { lasers: (await w.play()).lasers, dot: await whiteDot(w) });
+    await w.ev(([y]) => window.__nswpTest.face(y, -1.5), face);
     await w.ev(() => window.__nswpTest.sight(true));
     await w.page.waitForTimeout(900);
     await w.shot(`looks-5-dot-far-${name}-aimed`);
