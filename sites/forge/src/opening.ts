@@ -31,6 +31,9 @@ export interface Opening {
   refused?: string;
 }
 
+/** A world of a later format: what to do is said, and nothing of it is touched. */
+const madeLater = (): Opening => ({ recipe: newRecipe(1), from: "recovery", refused: newerWords(1) + " Showing a temporary landscape." });
+
 /** Both explicit and last-used roots must match. A recovery view must not replace the last good save. */
 export async function opening(location: URL): Promise<Opening> {
   try {
@@ -58,7 +61,9 @@ export async function opening(location: URL): Promise<Opening> {
         if (!response.ok) throw Error("Missing recipe");
         const bytes = await response.arrayBuffer();
         if (bytes.byteLength > MAX_BYTES) throw Error("Too large");
-        const recipe = checked(JSON.parse(new TextDecoder().decode(bytes)));
+        const sent = JSON.parse(new TextDecoder().decode(bytes));
+        if (needsNewer(sent)) return madeLater();
+        const recipe = checked(sent);
         if (dive) woodlandDive(recipe.studio!);
         return { recipe: dive ? checked(recipe) : recipe, from: "recipe" };
       }
@@ -75,7 +80,7 @@ export async function opening(location: URL): Promise<Opening> {
     const text = await device.body(`forge:${root}`);
     if (!text) throw Error("Missing save");
     const kept = JSON.parse(text);
-    if (needsNewer(kept)) return { recipe: newRecipe(1), from: "recovery", refused: newerWords(1) + " Showing a temporary landscape." };
+    if (needsNewer(kept)) return madeLater();
     const recipe = checked(kept);
     if ((await stateRoot(recipe)) !== root) throw Error("Hash mismatch");
     return { recipe, from: q.has("root") ? "root" : "last" };
