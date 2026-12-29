@@ -207,6 +207,20 @@ try{
       assert.equal(await mode(),was,"no key reached the level");
       await page.keyboard.press("Escape");await settle();
       assert.equal(await ev(()=>!!window.__forge.theForge().library?.active),false);
+      // In the overview the toolbar has keys of its own: with a section of the Library focused they stay out of it, too.
+      const over=on=>ev(async on=>{const f=window.__forge.theForge();if(f.view.active!==on)await f.toggleView(on);},on);
+      await over(true);await page.waitForFunction(()=>window.__forge.theForge().view.active&&!window.__forge.theForge().transitioning);
+      const above=await mode();
+      await open();
+      for(const key of ["b","v","h","e"]){
+        await panel.getByRole("button",{name:"Models",exact:true}).focus();
+        await page.keyboard.press(key);
+        assert.equal(await mode(),above,key+" reached the toolbar in the overview");
+      }
+      assert.equal(await ev(()=>!!window.__forge.theForge().library?.active),true);
+      await page.keyboard.press("Escape");await settle();
+      await over(false);await page.waitForFunction(()=>!window.__forge.theForge().view.active&&!window.__forge.theForge().transitioning);
+      await down();
       await open();
     }
     if(xr){

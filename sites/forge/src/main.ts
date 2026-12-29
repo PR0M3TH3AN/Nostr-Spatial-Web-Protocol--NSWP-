@@ -1,3 +1,5 @@
+// First, so that it hears each key before anything else does.
+import "./library-keys.js";
 import { touchpadRow } from "./touchpad.js";
 import { desktop } from "./panel-layout.js";
 import { markBeside } from "./press-beside.js";
