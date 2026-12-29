@@ -1,3 +1,5 @@
+import { buildEnabled } from "./build-mode.js";
+import { buildDesk } from "./build-desk.js";
 import { desktop, frame } from "./panel-layout.js";
 import { storeEnabled } from "./store-switch.js";
 import { isSlot,title as treeName } from "./tree-design.js";
@@ -636,6 +638,19 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
   shadow.append(style, resume, nav, kept.box, kept.card, kept.told, meter, inspector, axes.canvas, grips.box, steer.box, views, legend, lightLegend);
   const strip = [...nav.childNodes];
+  const builder=buildEnabled?buildDesk(f,kit,host,shadow,wide,sheet,buttons):undefined;
+  // What stands at the lower edge, for the notes above it (game.ts).
+  const lower=new ResizeObserver(()=>{
+    if(builder)host.style.setProperty("--strip",builder.strip.offsetHeight+"px");
+    const clear=Math.max(...[kept.told,builder?.strip].map(el=>{
+      const r=el?.getBoundingClientRect();
+      return r?.height&&r.top>innerHeight/2?innerHeight-r.top+8:0;
+    }));
+    document.documentElement.style.setProperty("--forge-lower",clear+"px");
+    document.querySelector("nswp-hud")?.toggleAttribute("data-forge-lower",clear>0);
+  });
+  lower.observe(kept.told);
+  if(builder)lower.observe(builder.strip);
   const topSize = new ResizeObserver(entries => {
     const height = entries[0]?.borderBoxSize[0]?.blockSize;
     if (!height) return;
@@ -650,7 +665,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     unfold = undefined;
     column = undefined;
     if (!wide.matches) {
-      nav.replaceChildren(...strip);
+      nav.replaceChildren(...strip);builder?.mount(nav);
       nav.after(kept.box);
       return;
     }
@@ -683,7 +698,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     for (const [name, keys] of topGroups) group(top, name, name === "View" ? [...keys, "Fullscreen", "VR"] : keys);
     column = toolRail(rail, (key) => buttons.get(key)!, () => innerHeight - (parseFloat(getComputedStyle(host).getPropertyValue("--top-height")) || 46) - 36);
     for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
-    nav.replaceChildren(top, rail, options);
+    nav.replaceChildren(top, rail, options);builder?.mount(nav);
     topSize.observe(top,{box:"border-box"});
     unfold = keepFolded(host, top, (name) => buttons.get(name as Shortcut));
   }
@@ -737,6 +752,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   let previousArrival = f.arrival, justArrived = false, root = f.root, unwritten = false;
   c.subscribe(() => { dirty = true; });
   return () => {
+    builder?.afterRelease();
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
     const browsing = typeof __forgePreview!=="undefined"&&__forgePreview ? !!f.worldsShown?.() : worlds.update(covered, greeting);
@@ -758,6 +774,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
+    if(!hidden)builder?.sync();
     const flat = showAxes && !f.inXR;
     if (host.hasAttribute("data-axes") !== flat) host.toggleAttribute("data-axes", flat);
     grips.update(!hidden && !expanded && !f.inXR && !f.playing && !f.exploring && !f.transitioning);
@@ -847,7 +864,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
-    world.hidden = studio.hidden = !wide.matches;
+    world.hidden = studio.hidden = buildEnabled||!wide.matches;
     effects.hidden = !wide.matches && !f.particles;
     kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
@@ -859,7 +876,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     smooth.hidden = raise.hidden = erode.hidden = dig.hidden = !wide.matches && !!b.tool && b.tool !== "light";
     inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
-    turn.hidden = b.selectedBlock?.type !== "room";
+    turn.hidden = b.building||b.selectedBlock?.type !== "room";
     label(turn, "Turn door");
     scale = f.group.scale.x;
     lastUndo = f.canUndo;

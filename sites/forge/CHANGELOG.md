@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Studio puts you back where you stood.** Open it on foot, and you are back in the same spot, looking the same way, whichever way you leave it. What you had selected or in hand is still there.
+- **Notes stay above what stands at the lower edge.** They no longer lie on the line about your account.
+- **Plainer words where a door or window doesn't fit.** The Forge says what is in the way and what to do: "This doorway is too close to the corner of the room. Move it toward the middle of the wall." A building agent still gets the wall and the number.
 - **A room never stands black while its light is on the way.** On a slow or busy device, the light that fills a room could come too late and was then left out for the whole visit. Now it comes on whenever it is ready, and one that gets lost is asked for again. Until then the room has plain light.
 - **Test this map sends its results again.** With them, and with those of the other speed tests and sculpting, goes one word: whether every setting was as the test wants it. The line beside the tests says so, and the same **Share test results** switch turns it off.
 - **In a headset, the menu stays on your arm.** What the Forge opens while no arm is up waits at your wrist, and a line says so. Entering VR, the menu has its words from the first picture and is never a blank white card.

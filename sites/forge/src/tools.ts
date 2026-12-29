@@ -1,4 +1,8 @@
 import { named } from "./voxel/skins.js";
+import { armFrame, fitThrough } from "./build-openings.js";
+import { buildEnabled,buildMode } from "./build-mode.js";
+import { buildChoices,replaces,decalChoices } from "./build-choices.js";
+import { anchorTransform } from "./build-anchor.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {gripsFor,transformTools} from "./transform-handles.js";
 import {gripsNow,toolNames} from "./transform-toolbar.js";
@@ -8,6 +12,7 @@ import {floorTools} from "./floor-tools.js";
 import {names as placedNames} from "./voxel/placed.js";
 import {labels as fittingNames} from "./room-pieces.js";
 import { wallName, openingPicture, pointedOpening } from "./room-plan.js";
+import { fromFoot } from "./studio-return.js";
 import { MAX_KNOTS } from "./voxel/sketch.js";
 import {treeTools} from "./tree-tools.js";
 import {isSlot} from "./tree-slots.js";
@@ -55,7 +60,7 @@ import { connection, extendRoom, toggleConnection } from "./voxel/architecture.j
 import { resize } from "./voxel/joints.js";
 import { boxOfPath, each, isPath, piecesOf, refit, widen } from "./voxel/long-path.js";
 import { sharedWords } from "./material-links.js";
-import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
+import { brushName, chosen, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import { hasLayers } from "./terrain-rules.js";
 import { TerrainEditor } from "./terrain-editor.js";
@@ -170,11 +175,16 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       act() {
         if (panel === "studio") {
           if (!f.ready) return f.refuse("Finish editing the ground first.");
-          if (!f.view.active) f.toggleView(true);
-          if (!f.view.active) return;
-          f.setMode("off");
-          f.panel = panel;
-          if (!f.bench) void openStudio();
+          const back = fromFoot(f);
+          const enter = () => {
+            if (back) f.afterStudio = back;
+            f.setMode("off");
+            f.panel = panel;
+            if (!f.bench) void openStudio();
+            c.add();
+          };
+          // On foot the view fades first, so the map is there only some frames later.
+          if (f.view.active) enter(); else f.toggleView(true, undefined, false, enter);
           return;
         }
         if (panel === "comments") {
@@ -196,6 +206,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   let section = "build";
   const add = (row: UiAction) => {
     const panel = section;
+    if(buildEnabled && replaces.test(row.id)){
+      const hide=row.hidden;
+      row={...row,hidden:()=>b.building||!!hide?.()};
+    }
     actions.push({ ...row, section: "forge", hidden: () => f.panel !== panel || !!row.hidden?.() });
   };
   const environment=appearance(f,add,change,()=>c.add());
@@ -222,14 +236,15 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const noBlock = () => !b.selectedBlock;
   function transform(isLight: boolean) {
     const tab = section;
-    const hidden = () => (isLight ? !b.selectedLight : !b.selectedBlock);
+    const hidden = () => (isLight ? !b.selectedLight : !b.selectedBlock ||
+      buildEnabled && b.selectedBlock.type==="room" && chosen(f)?.row!=="fg-build-delete");
     add({
       id: "fg-" + tab + "-delete",
       label: isLight ? "Delete light" : () => "Delete " + brushName(b.selectedBlock),
       icon: "close",
       tone: "warn",
       hidden,
-      act: () =>
+      act: () => hidden() ? undefined :
         change((s) => {
           if (isLight) s.lights.splice(b.pick!.index, 1);
           else deletePiece(s, b.pick!.index);
@@ -303,6 +318,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     act: value => change(s => {
       if (!value?.trim() || !Number.isFinite(Number(value))) throw Error("Enter an angle in degrees.");
       rotate(s,b.pick!.index,Math.round(Number(value)*100));
+      if(buildEnabled && b.building)anchorTransform(b.state,s,buildMode(f).anchor);
     }),
   });
   add({
@@ -348,10 +364,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     const hit=b.materialTarget?.on;
     return w!==undefined&&hosts(p).includes(w)?w:hit!==undefined&&hit!=="floor"&&hit!=="ceiling"&&hosts(p).includes(hit)?hit:front(p);
   };
+  if(buildEnabled)buildChoices(f,add,change,wall);
   const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
   const cut=()=>chosenCut(cuts(),target()?.cut);
   const focusWall=(w:Host,which=0)=>{
-    b.wallTarget={index:b.pick!.index,wall:w,cut:which};
+    const hasOpening=b.selectedBlock?.openings?.some(o=>o.wall===w);
+    b.wallTarget={index:b.pick!.index,wall:w,cut:buildEnabled&&!hasOpening?-1:which};
     b.highlight();
     c.add();
   };
@@ -367,10 +385,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       label:()=>b.selectedBlock?wallName(b.selectedBlock,on()!):"Wall",on:()=>wall()===on(),act:()=>focusWall(on()!)});
   }
   for(const [key,label] of [["window","Add window"],["passage","Add passage"],["pair","Flank entrance with windows"]] as const)
-    add({id:"fg-room-wall-"+key,kind:"tile",picture:openingPicture(key),label,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cuts().length),
+    add({id:"fg-room-wall-"+key,kind:"tile",picture:openingPicture(key),label:()=>b.building&&key!=="pair"?(key==="passage"?"Doorway":"Window"):label,
+      on:()=>b.fitOpening?.id===key,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cuts().length),
       act:async()=>{
         if(key!=="pair"){
           b.penFace.cancel();
+          if(buildEnabled&&b.building){armFrame(f,key,change,focusWall);c.add();return;}
           const pick=b.pick;
           b.fitOpening=(on,at)=>{
             if(!pick||pick!==b.pick||on===undefined)return f.refuse("Point at a wall of this room.");
@@ -385,9 +405,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         }
         const w=wall(),n=cuts().length;
         await change(s=>{
-          const p=s.blocks[b.pick!.index];
-          placeOpening(p,w,false);
-          placeOpening(p,w,false);
+          const i=b.pick!.index;
+          for(let k=0;k<2;k++){
+            const p=s.blocks[i];
+            if(!buildEnabled||!b.building){placeOpening(p,w,false);continue;}
+            const draft={...p,openings:p.openings?.slice()};
+            placeOpening(draft,w,false);
+            s.blocks=fitThrough(s,i,draft.openings!.at(-1)!).blocks;
+          }
         });
         if(room()&&cuts().length>n)focusWall(w,n);
       }});
@@ -422,17 +447,22 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     environment.slider(id,label,()=>cutHidden()||key==="sill"&&!cut()?.sill,
       ()=>cut()?.[key]??0,n=>change(s=>{
         const i=b.selectedBlock!.openings!.indexOf(cut()!);
-        s.blocks[b.pick!.index].openings![i][key]=n;
+        if(buildEnabled&&b.building)s.blocks=fitThrough(s,b.pick!.index,{...cut()!,[key]:n},i).blocks;
+        else s.blocks[b.pick!.index].openings![i][key]=n;
       }),max,min,metres);
   }
   add({id:"fg-room-wall-remove",icon:"room",hidden:cutHidden,label:"Remove opening",
     act:async()=>{
-      const w=wall();
+      const w=wall(),{n}=f.refused;
+      let left=false;
       await change(s=>{
         const p=s.blocks[b.pick!.index];
-        p.openings!.splice(b.selectedBlock!.openings!.indexOf(cut()!),1);
+        const i=b.selectedBlock!.openings!.indexOf(cut()!);
+        if(buildEnabled&&b.building){({blocks:s.blocks,left}=fitThrough(s,b.pick!.index,undefined,i));return;}
+        p.openings!.splice(i,1);
         if(!p.openings!.length)delete p.openings;
       });
+      if(left&&f.refused.n===n)c.say("The other room's opening is still there.");
       if(room())focusWall(w);
     }});
   const skinAdd=b.coatings.fine?.coats.controls(b,add,environment.slider,wallHidden,()=>c.add(),s=>f.refuse(s));
@@ -678,6 +708,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           const i = b.pick!.index;
           if (isPath(s.blocks[i])) each(s, i, p => { p.h = mm; });
           else resize(s, i, { ...s.blocks[i], [axis]: mm });
+          if(buildEnabled && b.building)anchorTransform(b.state,s,buildMode(f).anchor);
         }),
     });
   }
@@ -1185,7 +1216,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }
   const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
   add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
-  add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,
+  if(buildEnabled)decalChoices(f,add);
+  add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:()=>b.building||noDecal(),
     act(){stamp.kind=cycle(offered,stamp.kind);stamp.erase=false;c.add();}});
   for (const [key,label,max,step] of [["size","Decal width",49,100],["angle","Turn decal",359,1]] as const){
     const min=key==="size"?100:0;

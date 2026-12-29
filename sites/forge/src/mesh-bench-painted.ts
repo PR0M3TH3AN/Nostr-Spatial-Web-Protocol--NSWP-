@@ -37,7 +37,7 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
   }
 
   get brushPointer() { return this.stroke?.id; }
-  get gestureActive() { return !!(this.stroke || this.lift || this.drag); }
+  override get gestureActive() { return !!(this.stroke || this.lift || this.drag); }
   protected get busyHands() {
     return !!this.mesh || this.gestureActive || this.transform.active || this.edit.dragging ||
       this.view?.parts.group.visible === false;
