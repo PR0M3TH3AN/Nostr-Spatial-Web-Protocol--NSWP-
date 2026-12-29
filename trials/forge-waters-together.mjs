@@ -41,15 +41,19 @@ const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./,
 const BED = "You're editing, so you walk on the bed. Choose Explore to swim.";
 // Standing in deep water in Edit: the line shows once, and what it names is there to press.
 async function bedLine(v, where, pic) {
-  await v.stand(-20, 0, 0, 90, -5);
   const begin = v.page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
   if (await begin.isVisible()) {
-    await v.page.waitForTimeout(4500);
+    await v.stand(-20, 0, 0, 90, -5); await v.page.waitForTimeout(4500);
     check("it isn't said behind the welcome " + where, !await v.ev(() => localStorage.getItem("forge-bed-told")));
-    await begin.click();
+    await v.stand(12, 0, 0, 90, -5); await begin.click();
   }
+  // Where the world is kept is told once too, at the same place. Both can be read.
+  const told = v.page.locator(".told");
+  check("where the world is kept is told " + where, await v.until(() => told.isVisible(), 12000)); await v.stand(-20, 0, 0, 90, -5);
   const line = v.page.getByText(BED, { exact: true }).first();
-  check("in deep water in Edit, the line shows " + where, await v.until(() => line.isVisible(), 8000)); await v.pic(pic);
+  check("in deep water in Edit, the line shows " + where, await v.until(() => line.isVisible(), 8000)); await v.page.waitForTimeout(400); await v.pic(pic);
+  const [a, b] = [await line.boundingBox(), await told.boundingBox()];
+  check("it stands over the words about where the world is kept, and covers none of them " + where, !!a && !!b && a.y + a.height <= b.y, [a, b]);
   const button = v.page.getByRole("button", { name: "Explore", exact: true }).first();
   // Not only on the page: its middle is what a finger or the mouse would press there.
   check("and a button called Explore is in sight " + where, await v.until(() => button.evaluate((e) => { const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return x > 0 && y > 0 && x < innerWidth && y < innerHeight && !!e.getRootNode().elementFromPoint(x, y)?.closest("button")?.isSameNode(e); }), 5000)); await v.pic(pic + "-explore");
