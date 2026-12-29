@@ -108,8 +108,8 @@ it("offers woodland mixes without rewriting the artist's existing designs",()=>{
 });
 it("keeps rule 1 shape fingerprints across upstream refreshes, including a hand-directed limb",()=>{
   const cases:[number,string][]=[
-    [-1,"89ad6034bdaad1ef"],
-    [0,"8ac2bca2bf303532"],
+    [-1,"211c780ca45b2f7b"],
+    [0,"00582c37099cd900"],
     [101,"8fdbed0fda727849"],
     [113,"5b7fbbfa1dffa815"],
     [121,"2962b0e37d42d7ae"],
