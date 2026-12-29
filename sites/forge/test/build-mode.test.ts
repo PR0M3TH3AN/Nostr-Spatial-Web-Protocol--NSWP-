@@ -52,7 +52,7 @@ it("returns to the same selection and tool without changing the world",()=>{
 });
 
 import {buildChoices} from "../src/build-choices.js";
-import {buildArmActions} from "../src/build-arm.js";
+import {armBar,buildArmActions} from "../src/build-arm.js";
 import {armWorkspace} from "../src/arm-workspace.js";
 import {railGroups,topGroups} from "../src/workspace.js";
 import {partTool} from "../src/build-tools.js";
@@ -100,9 +100,11 @@ it("shares mode, picture, view and fold targets on the wrist without overlap",()
       for(const b of fixed.slice(i+1))if(a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y)throw Error(a.id+" overlaps "+b.id);
     }
   }
-  const prior=JSON.stringify(f.blockout.state);
-  actions.find(a=>a.id==="arm-b-lock")!.act();
-  expect(s.anchor).toBe("world");expect(JSON.stringify(f.blockout.state)).toEqual(prior);
+  // A menu isn't lit, whatever is chosen in it.
+  s.projection="Top";s.view=true;
+  const bar=vi.fn();armBar(f,bar,0,0);
+  expect(bar.mock.calls.find(([id])=>id==="act:arm-b-view")![6]).toBeFalsy();
+  s.projection=undefined;s.view=false;
   partTool(f,"Point");expect(f.blockout.handles.clip).toBe(f.blockout.selectedBlock);
   partTool(f,"Object");expect(f.blockout.handles.clip).toBeUndefined();
 });
@@ -289,7 +291,14 @@ it("keeps a menu side separate from the other mode's floor and never widens Dele
   const outside=b.chosenFace!;
   expect(outside.side).toBe("out");
   expect(chosen(f)).toBeUndefined();
+  // Whether a pattern stays in place belongs to the finishes of Build.
+  const prior=JSON.stringify(b.state);
+  expect(["stay-world","stay-piece"].map(id=>[face(id).hidden!(),face(id).on!()])).toEqual([[false,false],[false,true]]);
+  face("stay-world").act();
+  expect(buildMode(f).anchor).toBe("world");expect(face("stay-world").on!()).toBe(true);
+  expect(JSON.stringify(b.state)).toBe(prior);
   chooseMode(f,"World");
+  expect(face("stay-world").hidden!()).toBe(true);
   expect(face("face-floor").on?.()).toBe(true);
   expect(chosen(f)).toBeUndefined();
   await face("look-brick").act();

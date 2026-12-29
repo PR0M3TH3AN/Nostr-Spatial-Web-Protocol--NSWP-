@@ -629,6 +629,18 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   shadow.append(style, resume, nav, kept.box, kept.card, kept.told, meter, inspector, axes.canvas, grips.box, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   const builder=buildEnabled?buildDesk(f,kit,host,shadow,wide,sheet,buttons):undefined;
+  // What stands at the lower edge, for the notes above it (game.ts).
+  const lower=new ResizeObserver(()=>{
+    if(builder)host.style.setProperty("--strip",builder.strip.offsetHeight+"px");
+    const clear=Math.max(...[kept.told,builder?.strip].map(el=>{
+      const r=el?.getBoundingClientRect();
+      return r?.height&&r.top>innerHeight/2?innerHeight-r.top+8:0;
+    }));
+    document.documentElement.style.setProperty("--forge-lower",clear+"px");
+    document.querySelector("nswp-hud")?.toggleAttribute("data-forge-lower",clear>0);
+  });
+  lower.observe(kept.told);
+  if(builder)lower.observe(builder.strip);
   const topSize = new ResizeObserver(entries => {
     const height = entries[0]?.borderBoxSize[0]?.blockSize;
     if (!height) return;

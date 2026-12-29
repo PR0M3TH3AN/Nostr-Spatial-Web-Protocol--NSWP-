@@ -398,7 +398,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           add(k.startsWith("fg-wrist-") ? "" : "This model", i);
           continue;
         }
-        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : pondSetting(k) ? pondGroup : /^fg-plant-(group-|garden|groves|wood-|fern-falls|ingredients|sow$|library-|pick|ground)/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-/.test(k)?"Surface":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : pondSetting(k) ? pondGroup : /^fg-plant-(group-|garden|groves|wood-|fern-falls|ingredients|sow$|library-|pick|ground)/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-stay-/.test(k)?"Pattern":/^fg-skin-/.test(k)?"Surface":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale|resolution)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
@@ -425,7 +425,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       }
       const order = [
         "Floors","Stairs up along","Stairs down along",
-        "Build","Surface","Walls & openings",
+        "Build","Surface","Pattern","Walls & openings",
         "This world",
         "This model",
         "Last time",
@@ -524,10 +524,10 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             rows.push({id:"act:"+item.id,x:x+12+edge.mid.x-19,y:diagram.y+edge.mid.y-19,w:38,h:38});
             continue;
           }
-          const faceChoice = build&&item.picture&&/^fg-room-wall-(window|passage|pair)$/.test(item.id)?"opening":/^(fg-room-card-|fg-decal-card-|fg-new-card-)/.test(item.id)?"card":name.startsWith("Stairs ")?"draw":name==="Build"&&item.id.startsWith("fg-wrist-")?"build":item.id.startsWith("fg-fitting-")&&item.picture?"fitting":/^fg-skin-(face|side|draw|look|pattern|use)-/.exec(item.id)?.[1];
+          const faceChoice = build&&item.picture&&/^fg-room-wall-(window|passage|pair)$/.test(item.id)?"opening":/^(fg-room-card-|fg-decal-card-|fg-new-card-)/.test(item.id)?"card":name.startsWith("Stairs ")?"draw":name==="Build"&&item.id.startsWith("fg-wrist-")?"build":item.id.startsWith("fg-fitting-")&&item.picture?"fitting":/^fg-skin-(face|side|draw|look|stay|pattern|use)-/.exec(item.id)?.[1];
           if (faceChoice || riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
             // Give each choice its own ray target, matching the desktop rows.
-            const columns = faceChoice==="draw"?2:item.id.startsWith("fg-day-preset-") || faceChoice === "fitting" || faceChoice === "look" || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;
+            const columns = faceChoice==="draw"||faceChoice==="stay"?2:item.id.startsWith("fg-day-preset-") || faceChoice === "fitting" || faceChoice === "look" || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;
             const height = faceChoice && item.picture ? 84 : 41;
             const prefix = faceChoice==="look"?"fg-skin-look-":item.id.slice(0, item.id.lastIndexOf("-") + 1);
             const width = (w - 24) / columns - 4;
@@ -619,7 +619,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           text(i.label,bx+bw/2,by+h-16,15,color,600,bw-10,true);
           continue;
         }
-        if ((picture&&(build&&i.id.startsWith("fg-room-wall-")||/^(fg-fitting-|fg-room-card-|fg-decal-card-)/.test(i.id)))||/^fg-skin-(face|side|draw|look|pattern|use)-/.test(i.id)) {
+        if ((picture&&(build&&i.id.startsWith("fg-room-wall-")||/^(fg-fitting-|fg-room-card-|fg-decal-card-)/.test(i.id)))||/^fg-skin-(face|side|draw|look|stay|pattern|use)-/.test(i.id)) {
           if (picture) g.drawImage(picture, bx + (bw - 56) / 2, by + 4, 56, 56);
           text(i.label, bx + bw / 2, by + (picture ? h - 12 : h / 2), 13, color, 600, bw - 6, true);
           continue;

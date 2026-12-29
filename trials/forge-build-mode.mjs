@@ -27,7 +27,26 @@ try{
     await page.waitForTimeout(300);
     await page.waitForFunction(()=>{const f=window.__forge.theForge();return f.ready&&!f.refining&&!f.transitioning&&!f.pending&&!f.switching;},null,{timeout:20000});
   };
-  const shot=async name=>{await settle();await page.screenshot({path:path(name)});result.shots.push(name);};
+  // Notes, the account's line and the strips never lie on one another.
+  const apart=async name=>{
+    const {seen,over}=await page.evaluate(()=>{
+      const seen={},over=[];
+      for(const root of [...document.querySelectorAll("*")].map(el=>el.shadowRoot).filter(Boolean))
+        for(const key of [".told",".bm.recent",".bm.bar",".says:not(.sheet>*)"])for(const el of root.querySelectorAll(key)){
+          const {left,top,right,bottom}=el.getBoundingClientRect();
+          if(right>left&&bottom>top&&el.checkVisibility({opacityProperty:true,visibilityProperty:true}))seen[key]=[left,top,right,bottom].map(Math.round);
+        }
+      const all=Object.entries(seen);
+      all.forEach(([a,p],i)=>all.slice(i+1).forEach(([b,q])=>{if(p[0]<q[2]&&q[0]<p[2]&&p[1]<q[3]&&q[1]<p[3])over.push([a,p,b,q]);}));
+      return {seen,over};
+    });
+    assert.deepEqual(over,[],name);
+    for(const key in seen)(result.seen??={})[key]=(result.seen[key]??0)+1;
+  };
+  const shot=async name=>{
+    await settle();await page.screenshot({path:path(name)});result.shots.push(name);
+    if(!xr)await apart(name);
+  };
   const dock=page.getByLabel("Forge workspace",{exact:true}),panel=page.getByLabel("Forge inspector",{exact:true});
   const data=()=>page.evaluate(()=>{
     const f=window.__forge.theForge(),b=f.blockout;
@@ -172,12 +191,25 @@ try{
   assert.equal((await data()).style,"tower");
   await press("Rotate");
   assert.ok((await data()).dots>=5);
-  await press("Stays on the piece");
   await press("View ▾");
   await press("Top");
   await shot("03-turn");
   await press("Face");
   await shot("04-face");
+  // A menu isn't lit, and what keeps a pattern in place belongs to the finishes.
+  if(!xr){
+    assert.equal(await dock.locator('[data-build="View ▾"]').getAttribute("aria-pressed"),null);
+    assert.equal(await dock.getByText(/^Stays /).count(),0);
+  }
+  const stay="Stays in the world";
+  const there=()=>page.evaluate(label=>!!window.__nswpTest.console.sheet.whereIs(label),stay);
+  if(xr)for(let i=0;i<14&&!await there();i++){
+    await page.evaluate(()=>window.__xr.controllers.right.updateAxes("thumbstick",0,.6));await wait(300);
+    await page.evaluate(()=>window.__xr.controllers.right.updateAxes("thumbstick",0,0));await wait(200);
+  }
+  await press(stay,()=>panel.locator('[data-id="fg-skin-stay-world"]').click());
+  if(!xr)assert.equal(await panel.locator('[data-id="fg-skin-stay-world"]').getAttribute("aria-pressed"),"true");
+  await shot("04-pattern");
   await switchMode("Build","World");
   await old("Undo");
   assert.equal((await data()).blocks,before.blocks);
@@ -309,10 +341,36 @@ try{
       await settle();
     };
     await dismiss();
-    const drawer=dock.locator(".drawer-toggle"),rack=dock.locator(".bm.rack");
+    const drawer=dock.locator(".drawer-toggle"),rack=dock.locator(".bm.rack"),strips=dock.locator(".bm:is(.bar,.recent)");
+    // At rest every word at the top is whole, or not there at all.
+    const cut=()=>dock.evaluate(el=>{
+      const lines=[...el.shadowRoot.querySelectorAll("nav,.bm.bar,.bm.recent,.bm.rack")].filter(n=>n.checkVisibility());
+      const box=el.getBoundingClientRect(),bad=[];
+      for(const line of lines){
+        const r=line.getBoundingClientRect();
+        for(const b of line.querySelectorAll("button")){
+          const q=b.getBoundingClientRect();
+          if(!q.width||q.left>=r.right-7||q.right<=r.left)continue;
+          if(q.right>r.right+1||q.left<r.left-1||q.bottom>box.bottom+1||b.scrollWidth>b.clientWidth+1)bad.push(b.textContent);
+        }
+      }
+      const name=el.shadowRoot.querySelector(".where");
+      if(name.checkVisibility()&&name.getBoundingClientRect().bottom>box.bottom+1)bad.push(name.textContent);
+      return bad;
+    });
+    await shot("08-closed");
+    assert.deepEqual(await cut(),[]);
+    assert.equal(await strips.first().isVisible()&&await strips.last().isVisible(),true);
     await drawer.click();
     assert.equal(await rack.isVisible(),true);
     await shot("08-tools");
+    assert.deepEqual(await cut(),[]);
+    assert.equal(await strips.first().isVisible()||await strips.last().isVisible(),false);
+    result.rack=await rack.evaluate(el=>{
+      const all=[...el.querySelectorAll("button")].map(b=>b.getBoundingClientRect());
+      return {across:new Set(all.map(r=>Math.round(r.left))).size,bottom:Math.max(...all.map(r=>r.bottom)),tools:all.length};
+    });
+    assert.ok(result.rack.across===4&&result.rack.bottom<812&&result.rack.tools===14,JSON.stringify(result.rack));
     await rack.locator('[data-build="Wall"]').click();
     await settle();
     await dismiss();
@@ -321,6 +379,9 @@ try{
       const f=window.__forge.theForge(),hit=document.elementFromPoint(187,406);
       return hit===f.renderer.domElement? "canvas":hit?.tagName;
     });
+    // The account's line is told for 20 seconds, once. Show it again below the note that follows.
+    const told=dock.locator(".told");
+    await told.evaluate(el=>el.style.setProperty("display","flex","important"));
     const hits=[await center()];
     await page.mouse.move(187,406);
     await page.mouse.down();
@@ -334,6 +395,8 @@ try{
     result.portrait=hits;
     assert.deepEqual(hits,["canvas","canvas","canvas"]);
     await shot("09-drawing");
+    assert.equal(await told.isVisible(),true);
+    assert.ok(result.seen[".told"]&&result.seen[".says:not(.sheet>*)"]&&result.seen[".bm.recent"],JSON.stringify(result.seen));
   }
   result.cost=[before,entered,after].map(({mode,dots,draws,triangles})=>({mode,dots,draws,triangles}));
   assert.deepEqual(result.errors,[]);

@@ -157,6 +157,7 @@ it("keeps the passage between two joined rooms, and a new wing starts with a sta
 
 it("asks for room between the windows of an upper floor, only where it has windows", () => {
   no(lofted({ windows: true, doorWidth: 6000 })).toThrow("doorWidth can be 1000 to 5200 mm between these windows");
+  expect(() => build(lofted({ windows: true, doorWidth: 6000 }))).toThrow("The entrance is too wide to stand between these windows. Make the windows narrower or the wall longer.");
   no(lofted({ windows: true, doorWidth: 5200 })).not.toThrow();
   no(lofted({ doorWidth: 6000 })).not.toThrow();
   // The windows upstairs stay above those beside the door.

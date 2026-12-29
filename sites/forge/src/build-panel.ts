@@ -241,6 +241,11 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
 
     grid(left,flats,"build-two");grid(left,sides,"build-three");
     grid(middle,named(/^fg-skin-look-/));
+    const stay=named(/^fg-skin-stay-/);
+    if(stay.length){
+      const title=document.createElement("strong");title.textContent="Pattern";title.style.margin="6px 0 2px";middle.append(title);
+      grid(middle,stay,"build-two");
+    }
     grid(middle,named(/^fg-room-wall-(window|passage|pair)$/),"build-three");
     grid(middle,named(/^fg-room-wall-existing-/),"build-three");
     for(const key of ["width","height"]){

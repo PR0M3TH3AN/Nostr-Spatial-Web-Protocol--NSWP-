@@ -24,7 +24,6 @@ export function buildArmActions(f:Forge,native:(key:ArmTool)=>void,invoke:(id:st
   parts.forEach(name=>add(name,name,()=>partTool(f,name)));
   rack.forEach(([group],i)=>add("fold"+i,group,()=>{if(s.folded.has(group))s.folded.delete(group);else s.folded.add(group);}));
   tools.forEach((name,i)=>add("tool"+i,name,()=>useTool(f,name,native)));
-  add("lock","Material placement",()=>{s.anchor=s.anchor==="piece"?"world":"piece";});
   add("view","View",()=>{s.view=!s.view;});
   add("grid","Grid",()=>{b.free=!b.free;});
   add("table","On the table",()=>buildView(f,false));
@@ -46,7 +45,6 @@ export function armRack(f:Forge,button:Button){
       j===names.length-1&&j%2===0?200:99,44,toolOn(f,name),symbols[name]??name as ArmTool,true));
     y+=Math.ceil(names.length/2)*46+2;
   });
-  button("act:arm-b-lock",s.anchor==="piece"?"Stays on the piece":"Stays in the world",12,700,200,41,s.anchor==="piece",undefined,false,true);
 }
 export function armBar(f:Forge,button:Button,x:number,y:number){
   const s=buildMode(f),b=f.blockout;
@@ -54,7 +52,7 @@ export function armBar(f:Forge,button:Button,x:number,y:number){
   button("act:arm-b-"+(onTable?"stand":"table"),onTable?"Stand inside":"On the table",x+448,y,136,40);
   parts.forEach((part,i)=>button("act:arm-b-"+part,part,x+74*i,y,72,40,b.tool==="select"&&s.part===part));
   button("act:arm-b-grid","Grid",x+296,y,66,40,!b.free);
-  button("act:arm-b-view","View ▾",x+364,y,82,40,s.view||!!s.projection);
+  button("act:arm-b-view","View ▾",x+364,y,82,40);
 }
 export function armRecent(f:Forge,button:Button,x:number,y:number,w:number){
   const s=buildMode(f),d=(w-16)/3;

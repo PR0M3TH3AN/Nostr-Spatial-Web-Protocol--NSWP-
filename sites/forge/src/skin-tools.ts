@@ -221,6 +221,10 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
       act: () => apply({ finish }),
     });
   }
+  if (buildEnabled) for (const [anchor, label] of [["world", "Stays in the world"], ["piece", "Stays on the piece"]] as const) add({
+    id: "fg-skin-stay-" + anchor, label, hidden: () => hidden() || !b.building,
+    on: () => buildMode(f).anchor === anchor, act: () => { buildMode(f).anchor = anchor; refresh(); },
+  });
   // Looking around the room can involve every other building. Do it once per target and revision.
   let source: { state: Studio; index: number; target: Target; label: string } | undefined;
   function lineLabel() {

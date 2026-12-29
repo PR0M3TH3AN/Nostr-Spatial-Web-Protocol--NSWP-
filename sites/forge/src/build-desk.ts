@@ -23,9 +23,6 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     .bm.menu button {width:174px;justify-content:start;min-height:42px}
     .bm.rack {flex-direction:column;overflow:auto;scrollbar-width:thin}
     .bm.rack button {justify-content:start;width:100%}
-    .bm.rack button:last-child{position:sticky;bottom:0;background:#343434;color:#eee;box-shadow:0 3px 0 4px var(--panel)}
-    .bm.rack button:last-child[aria-pressed=true]{background:#eee;color:#171717}
-    .bm.rack {scroll-padding-bottom:46px}
     .bm.rack .fold {color:#bbb;font-weight:600;font-size:12px;border-top:1px solid #444;border-radius:0}
     .bm.bar,.bm.recent{overflow:auto;scrollbar-width:thin}
     .bm.recent button {min-height:38px}
@@ -39,15 +36,27 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     @media not all and ${wide.media}{
       :host([data-bm]){width:calc(100vw - 96px);overflow:visible}
       :host([data-bm]) nav{box-sizing:border-box;max-width:100%;overflow-x:auto}
+      :host([data-bm]) nav hr{display:none}
       :host([data-bm]) nav :is(.mode-pick,.drawer-toggle){order:-2;min-height:44px}
-      :host([data-bm]) :is(.bm.rack,.bm.bar,.bm.recent,.bm.plan){display:none}
-      :host([data-bm][data-tools-open]:not([data-drawing])) .bm:not(.menu):not([hidden]){
-        display:flex;box-sizing:border-box;max-width:100%;min-width:0}
+      /* Four a row, and a strip stops at whole buttons. */
+      :host([data-bm]) nav,.bm.bar,.bm.recent{--across:4;scroll-snap-type:x mandatory;scroll-padding:0 6px}
+      .bm.rack{--across:4}
+      :host([data-bm]) nav button,.bm:is(.bar,.recent) button{flex:0 0 calc((100% - (var(--across) - 1)*3px)/var(--across));
+        box-sizing:border-box;min-width:0;margin:0!important;padding:0 2px;scroll-snap-align:start}
+      .bm:not(.menu){box-sizing:border-box;max-width:100%;border:0;border-top:1px solid var(--line);border-radius:0;background:none}
+      .bm:not(.menu,.plan) button{min-height:44px;gap:2px;white-space:normal;line-height:1.15}
+      .bm.recent i{width:18px;height:18px}
+      .bm.rack{display:grid;grid-template-columns:repeat(var(--across),minmax(0,1fr));overflow:visible}
+      .bm.rack button{justify-content:center;padding:2px;min-height:48px}
+      .bm.rack p{grid-column:1/-1;margin:3px 5px 0;color:#bbb;font-size:12px;font-weight:600}
+      .bm.plan button{flex-direction:row;justify-content:start}
+      .bm.plan canvas{width:100%;height:auto}
       :host([data-bm][data-tools-open]){overflow-y:auto;overscroll-behavior:contain}
-      .bm.rack{max-height:clamp(130px,45dvh,420px)}
-      .bm button{min-height:44px}
-      .bm.plan canvas{max-width:100%;height:auto}
-      :host([data-bm]:not([data-tools-open])){max-height:min(96px,26dvh);overflow:hidden}
+      :host([data-bm][data-tools-open]) :is(.bm:not(.rack,.menu),.told,output),:host([data-bm]:not([data-tools-open])) :is(.bm.rack,output,.where:not([data-warn])){display:none}
+      :host([data-bm]:not([data-tools-open])){overflow:hidden}
+      @media(min-width:520px){:host([data-bm]) nav,.bm:not(.menu,.plan){--across:8}}
+      @media(max-height:700px){:host([data-bm]:not([data-tools-open])) .bm.recent{display:none}}
+      @media(max-height:440px){:host([data-bm]:not([data-tools-open])) .bm:not(.menu){display:none}}
       :host([data-bm][data-drawing]),:host([data-bm][data-drawing]) *{pointer-events:none!important}
     }
     @media ${wide.media}{
@@ -57,6 +66,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       :host([data-properties]) :is(.bm.bar,.bm.recent){max-width:calc(100vw - 212px - var(--side))}
       .bm.bar{top:var(--below)}
       .bm.recent{bottom:58px}
+      :host([data-bm]) .told{bottom:calc(66px + var(--strip,50px))}
       :host([data-bm]) .options{left:184px;top:calc(var(--below) + 52px)}
       .bm.plan{left:184px;top:calc(var(--below) + 112px)}
     }
@@ -175,21 +185,20 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   function paint(){
     rail.replaceChildren();bar.replaceChildren();strip.replaceChildren();plan.replaceChildren();
     for(const [group,tools] of rack){
-      const shut=s.folded.has(group);
-      const fold=button((shut?"▸ ":"▾ ")+group,()=>{if(shut)s.folded.delete(group);else s.folded.add(group);s.update();});
-      fold.className="fold";fold.setAttribute("aria-expanded",String(!shut));rail.append(fold);
+      const shut=wide.matches&&s.folded.has(group);
+      if(wide.matches){
+        const fold=button((shut?"▸ ":"▾ ")+group,()=>{if(shut)s.folded.delete(group);else s.folded.add(group);s.update();});
+        fold.className="fold";fold.setAttribute("aria-expanded",String(!shut));rail.append(fold);
+      }else{
+        const head=document.createElement("p");head.textContent=group;rail.append(head);
+      }
       if(!shut)for(const name of tools)rail.append(button(name,()=>{setDrawer(false);useTool(f,name,native);},toolOn(f,name),symbols[name]??name as ArmTool));
     }
-    const lock=button(s.anchor==="piece"?"Stays on the piece":"Stays in the world",()=>{
-      s.anchor=s.anchor==="world"?"piece":"world";s.update();
-    },s.anchor==="piece");
-    lock.title="Keep fitted room materials on the piece or fixed in the world";
-    rail.append(lock);
     for(const part of parts)bar.append(button(part,()=>{setDrawer(false);partTool(f,part);},b.tool==="select"&&s.part===part));
     for(const tool of ["move","scale","rotate"] as const)bar.append(button(tool[0].toUpperCase()+tool.slice(1),()=>{setDrawer(false);f.setTransformTool(tool);},tool===f.gripTool));
     bar.append(button("Grid",()=>{b.free=!b.free;s.update();},!b.free));
     bar.append(button(f.view.active?"Stand inside":"On the table",()=>{setDrawer(false);buildView(f,f.view.active);}));
-    const view=button("View ▾",()=>viewMenu(view),!!s.projection);bar.append(view);
+    const view=button("View ▾",()=>viewMenu(view));view.setAttribute("aria-haspopup","true");bar.append(view);
     if(s.projection){
       const canvas=document.createElement("canvas");canvas.width=420;canvas.height=270;
       projection(f,canvas.getContext("2d")!,420,270);
@@ -228,5 +237,5 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     plan.hidden=!active||!s.projection;
     if(active)paint();
   }
-  return {mount,sync,afterRelease:()=>s.afterRelease()};
+  return {strip,mount,sync,afterRelease:()=>s.afterRelease()};
 }

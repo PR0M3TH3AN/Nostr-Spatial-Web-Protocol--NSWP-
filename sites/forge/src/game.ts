@@ -53,6 +53,7 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door, tour = fals
       @media(min-width:621px) and (max-width:940px){
         :host([data-forge-panel]:not([data-bar])) .says:not(.sheet>*){max-width:max(110px,calc(100vw - 510px))}
       }
+      :host([data-forge-lower]:not([data-bar],[data-forge-panel])) .says:not(.sheet>*){bottom:max(72px,var(--forge-lower))}
       :host([data-forge-building]:not([data-bar])) .says:not(.sheet>*){bottom:calc(42dvh + 60px)}
       @media(max-width:940px){
         :host([data-forge-building]:not([data-bar])) .says:not(.sheet>*){bottom:calc(48dvh + 18px)}
