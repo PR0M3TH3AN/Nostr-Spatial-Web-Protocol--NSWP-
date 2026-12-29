@@ -2,7 +2,7 @@
 // node --import tsx trials/forge-mesh.mjs .shots/forge-cuts <out> desk|headset
 // Same-origin route only. Menu actions choose tools. All edits come from
 // mouse events or the simulated controller's pose and squeeze.
-import { goTo } from "./forge-tools.mjs";
+import { goTo, inMore } from "./forge-tools.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -40,11 +40,11 @@ try {
     await page.screenshot({ path: path(name + ".png") });
   };
   const run = async id => assert.ok(await ev(id => window.__nswpTest.controls.run(id), id), "Missing or hidden " + id);
-  const panel = page.getByLabel("Forge inspector", { exact: true });
+  const panel = page.locator('aside[aria-label="Studio"]');
   const press = async key => {
     const id = "fg-studio-mesh-bench-" + key;
     if (xr) await run(id);
-    else await panel.locator('[data-id="' + id + '"]').click();
+    else await inMore(panel, id);
   };
   const ready = async name => {
     await until(name => {

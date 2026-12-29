@@ -1,4 +1,4 @@
-import {isLow} from "./flora.js";
+import {flora,isLow} from "./flora.js";
 import type {Card} from "./plant-card.js";
 import type {Choice} from "./plant-shelf.js";
 import {isSlot,designHeight} from "./tree-design.js";
@@ -25,7 +25,7 @@ async function openingPictures(){
 declare const __treeVersion:string;
 
 // One job at a time, no WebGL renderer, history, world meshes or animation loop.
-export function portraits(refresh:()=>void){
+export function portraits(refresh:()=>void,painted:()=>void=()=>{}){
   const cache=new Map<string,HTMLCanvasElement|null>();
   let fronts:Map<number,HTMLCanvasElement>|undefined,loading=false;
   function load(){
@@ -42,6 +42,9 @@ export function portraits(refresh:()=>void){
   const cards=new Map<string,{canvas:HTMLCanvasElement;missing:Set<string>;paint:()=>void}>();
   const queue=new Map<string,Choice>();
   let worker:Worker|undefined,classic=false,busy="",timer=0;
+  // The plant being shaped keeps one canvas. It shows the last picture until the next one is ready, also while a slider is still held.
+  const bench={canvas:undefined as HTMLCanvasElement|undefined,asked:new Map<string,{p:Choice;turn:number;n:number}>(),n:0,shown:0};
+  const keyOf=(p:Choice)=>JSON.stringify([p.kind&&!isSlot(p.kind)?p.kind:p.model,p.form]);
   function stop(){worker?.terminate();worker=undefined;window.clearTimeout(timer);}
   function next(){
     if(busy)return;
@@ -72,6 +75,9 @@ export function portraits(refresh:()=>void){
       cache.set(key,result);
       if(cache.size>56)cache.delete(cache.keys().next().value!);
       busy="";
+      const waiting=bench.asked.get(key);
+      bench.asked.delete(key);
+      if(waiting&&waiting.n>bench.shown)paintBench(waiting);
       for(const card of cards.values())if(card.missing.delete(key))card.paint();
       refresh();next();
     }
@@ -94,7 +100,7 @@ export function portraits(refresh:()=>void){
         return;
       }
     }
-    const key=JSON.stringify([p.kind&&!isSlot(p.kind)?p.kind:p.model,p.form]);
+    const key=keyOf(p);
     const sheet=cache.get(key);
     if(sheet===undefined){missing.add(key);if(key!==busy){queue.set(key,p);next();}}
     if(!sheet)return;
@@ -141,5 +147,56 @@ export function portraits(refresh:()=>void){
     paint();
     return c;
   }
-  return {picture,reset:()=>{queue.clear();cards.clear();}};
+  function backdrop(g:CanvasRenderingContext2D,w:number,h:number){
+    const sky=g.createLinearGradient(0,0,0,h);
+    sky.addColorStop(0,"#aec6cf");sky.addColorStop(.68,"#e0e4ca");sky.addColorStop(1,"#80926b");
+    g.fillStyle=sky;g.fillRect(0,0,w,h);
+  }
+  function paintBench({p,turn,n}:{p:Choice;turn:number;n:number}){
+    const c=bench.canvas!,g=c.getContext("2d")!,w=c.width,h=c.height,sheet=cache.get(keyOf(p));
+    bench.shown=n;
+    if(!sheet)return;
+    // As tall as the design says beside its usual height, so a taller one is seen to be taller.
+    const usual=p.model===undefined?100:designHeight(p.model),tall=p.form?.height??usual;
+    const fit=.7*tall/usual,part=Math.min(1,fit),high=205*part,ground=221;
+    const across=sheet.width/8,k=Math.min(high/sheet.height,(w-8)/across);
+    backdrop(g,w,h);
+    g.fillStyle="#25332033";g.beginPath();g.ellipse(w/2,ground,Math.max(8,across*k*.4),7,0,0,7);g.fill();
+    if(p.kind&&!isLow(p.kind)){
+      // A person of 1.8 m, for its size.
+      const real=flora[p.kind].height*flora[p.kind].real*tall/1e4,m=sheet.height*k/real,x=22,y=ground;
+      if(m>0&&Number.isFinite(m)){
+        g.fillStyle="#26352ecc";
+        g.beginPath();g.arc(x,y-1.66*m,.14*m,0,7);g.fill();
+        g.fillRect(x-.2*m,y-1.48*m,.4*m,.72*m);g.fillRect(x-.17*m,y-.8*m,.14*m,.8*m);g.fillRect(x+.03*m,y-.8*m,.14*m,.8*m);
+        g.font="11px system-ui";g.textAlign="left";g.fillText("1.8 m",6,ground+14);
+      }
+    }
+    // A turn of the design turns the picture with it.
+    const side=(((turn+Math.round((p.form?.yaw??0)/45))%8)+8)%8;
+    g.drawImage(sheet,across*side,0,across,sheet.height,w/2-across*k/2,ground-sheet.height*k,across*k,sheet.height*k);
+    c.dataset.loaded="true";
+    painted();
+  }
+  /** The picture of the plant being shaped: always the same canvas. */
+  function shaping(p:Choice,turn=0){
+    if(typeof document==="undefined"||typeof Worker==="undefined")return null;
+    const key=keyOf(p),n=++bench.n;
+    if(!bench.canvas){
+      const c=bench.canvas=document.createElement("canvas");
+      c.width=c.height=240;
+      const g=c.getContext("2d")!;
+      backdrop(g,240,240);
+      g.fillStyle="#43594d";g.textAlign="center";g.font="15px system-ui";g.fillText("Growing…",120,120);
+    }
+    if(cache.has(key)){paintBench({p,turn,n});return bench.canvas;}
+    bench.canvas.dataset.loaded="false";
+    // What a held slider has passed by already needn't be grown. What is growing now is shown once it is there.
+    for(const k of bench.asked.keys())if(k!==key&&k!==busy){bench.asked.delete(k);if(![...cards.values()].some(c=>c.missing.has(k)))queue.delete(k);}
+    bench.asked.set(key,{p,turn,n});
+    if(key!==busy){queue.set(key,p);next();}
+    return bench.canvas;
+  }
+  // Another plant begins with an empty picture, not with the one before it.
+  return {picture,shaping,reset:()=>{queue.clear();cards.clear();bench.asked.clear();bench.canvas=undefined;}};
 }

@@ -373,6 +373,7 @@ test("what another device placed lands in the open world: nothing opens again, n
   await all(page);
   expect([lamps(page), spots(page.f.recipe()), opened.mock.calls.length, said(page).presses.includes("show-newer")]).toEqual([[3000], [1, 2], 0, false]);
   // The line says whose it is, and one press takes it back.
+  await page.until(() => said(page).presses.includes("take-back"));
   expect(said(page)).toMatchObject({ since: "New from your other device", called: { "take-back": "Take back what your other device did" } });
   expect(said(page).presses).toContain("take-back");
   expect(said(page).more).toContain("Take back 1 change by your other device.");
@@ -414,6 +415,7 @@ test("one press takes back what another device did: gone everywhere, and not off
   await all(page);
   expect([lamps(page), spots(page.f.recipe()), opened.mock.calls.length, said(page).presses.includes("show-newer")]).toEqual([[3000], [1, 2], 0, false]);
   // The line says whose it is, and one press takes it back.
+  await page.until(() => said(page).presses.includes("take-back"));
   expect(said(page)).toMatchObject({ since: "New from your other device", called: { "take-back": "Take back what your other device did" } });
   expect(said(page).presses).toContain("take-back");
   expect(said(page).more).toContain("Take back 1 change by your other device.");
@@ -423,6 +425,7 @@ test("one press takes back what another device did: gone everywhere, and not off
   page.f.putBack = (studio: object) => draw(page, normalize({ ...page.f.recipe(), studio } as never));
   page.f.keeping.press("take-back");
   expect(await page.until(() => lamps(page).length === 0), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
+  await page.until(() => page.said.some((w: string) => w.startsWith("Taken back")));
   expect(page.said).toContain("Taken back what your other device did. Undo brings it back.");
   expect([said(page).presses.filter((p) => p === "take-back" || p === "older"), said(page).since]).toEqual([[], undefined]);
   await all(page);
@@ -430,6 +433,29 @@ test("one press takes back what another device did: gone everywhere, and not off
   await other.openWorld(name);
   expect(await other.until(() => spots(other.f.recipe()).length === 2), JSON.stringify(other.said)).toBe(true);
   expect(lamps(other)).toEqual([]);
+}, 60_000);
+
+test("saved as a version with the world open: the earlier versions take the place of taking it back, at once and in the same world", async () => {
+  const page = await visit();
+  await draw(page, hills(1));
+  await all(page);
+  page.f.inXR = true;
+  page.f.takeIn = async (next: Recipe, swap: () => unknown) => { if (!swap()) return "The world changed meanwhile."; await draw(page, next); };
+  // A computer so slow that only one piece fits between two pictures: the answer comes all the same.
+  let slow = 0;
+  const now = performance.now.bind(performance), clock = vi.spyOn(performance, "now").mockImplementation(() => now() + (slow += 50));
+  await theirLamp(3000);
+  await draw(page, hills(1, 2));
+  expect(await page.until(() => lamps(page).length === 1), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
+  expect(await page.until(() => said(page).presses.includes("take-back")), JSON.stringify([said(page), page.said])).toBe(true);
+  clock.mockRestore();
+  const world = page.f.world(), before = rows().length;
+  await page.f.keeping.press("save");
+  expect(await page.until(() => rows().length > before), JSON.stringify([said(page), page.said])).toBe(true);
+  expect(page.f.world()).toBe(world);
+  expect(await page.until(() => said(page).presses.includes("older"), 3000), JSON.stringify([said(page), page.said])).toBe(true);
+  expect(said(page).presses).not.toContain("take-back");
+  expect(said(page).more).toContain("What your other device did is part of a saved version now. Earlier versions have the world as it was.");
 }, 60_000);
 
 test("a version is made before the device wrote down what an agent just built: it is the agent's in it", async () => {

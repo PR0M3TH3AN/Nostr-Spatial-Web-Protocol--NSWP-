@@ -1,7 +1,7 @@
 // Two real browsers editing one world, one of them on a page from before this one: water high up and effects of one's own wait, in plain words,
 // a world with characters lets no such page in,
 // and nothing of anybody's is lost.
-//   node --import tsx trials/forge-coop-reload.mjs <a folder with an older Forge's sites/forge/dist> [pictures folder] [water] [effects] [models] [late-models] [characters] [placing]
+//   node --import tsx trials/forge-coop-reload.mjs <a folder with an older Forge's sites/forge/dist> [pictures folder] [water] [effects] [models] [late-models] [characters] [placing] [presses]
 // The older one is release 65 or before for the water (it reads neither 49 nor 48), release 70 or before for the effects, and release 72 or before for the models, where this
 // build has the Library (--library), and for the characters. "placing" needs a build with --library and --cast at both.
 // Sealed: the discovery relay is a stand-in inside this file, the two pages talk over local WebRTC, and every other host is refused.
@@ -29,9 +29,9 @@ const relay = [], subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) &&
   Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-features=WebRtcHideLocalIpsWithMdns", ...GRAPHICS, "--mute-audio"] });
-async function person(name, dist, url = "/?recipe=/mountain.json") {
+async function person(name, dist, url = "/?recipe=/mountain.json", hasTouch = false) {
   const v = { name, dist, errors: [] };
-  v.ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, serviceWorkers: "block" });
+  v.ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, serviceWorkers: "block", hasTouch });
   await v.ctx.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.__copied = t; } } }));
   await v.ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m; try { m = JSON.parse(String(raw)); } catch { return; }
@@ -60,6 +60,7 @@ async function person(name, dist, url = "/?recipe=/mountain.json") {
   v.open = async (to) => {
     v.page = await v.ctx.newPage(); v.page.on("pageerror", (e) => v.errors.push(String(e).slice(0, 200)));
     await v.page.goto(WORLD + to, { timeout: 120000 });
+    if (hasTouch) await v.page.getByRole("button", { name: "Continue on mobile" }).click({ timeout: 60000 });
     check(name + ": the Forge is ready", await until(async () => (await v.state())?.ready, 90000));
   };
   v.ev = (f, a) => v.page.evaluate(f, a);
@@ -270,6 +271,39 @@ try {
   await h.page.keyboard.press("Delete");
   check("the host takes the dog away", await until(() => both('[["mara","stay",150]]')) && await same(h, k), [await cast(h), await cast(k)]);
   check("placing: no page errors", ![h, k].some((v) => v.errors.length), [h, k].flatMap((v) => v.errors));
+  }
+  if (PARTS.includes("presses")) {
+  // 9. Both put down ten lamps within the same second, one with the mouse and one with the finger. Then each of them with somebody on the page from before.
+  const { lantern } = await import("../sites/forge/src/studio-model.ts");
+  for (const [title, first, second] of [["both on this page", NOW, NOW], ["a friend on the older page", NOW, OLDER], ["a host on the older page", OLDER, NOW]]) {
+    const h = await person("Host", first, "/?recipe=/flat.json"), k = await person("Friend", second, "/?recipe=/flat.json", true);
+    await together(h, k); await until(async () => /Revision 0/.test((await k.state()).team));
+    for (const v of [h, k]) {
+      await v.ev((m) => window.__forge.theForge().placeModel(m, 0, 100), lantern());
+      await until(() => v.ev(() => !!window.__forge.theForge().placing));
+      await v.ev(() => { window.__said = []; const f = window.__forge.theForge(), was = f.refuse.bind(f); f.refuse = (w, c) => { window.__said.push(w); return was(w, c); };
+        // The co-op says its own through its line of status.
+        const show = f.team.show.bind(f.team); f.team.show = (w) => { window.__said.push(w); return show(w); }; });
+    }
+    const spot = (v, i) => [v === h ? 480 + 40 * i : 500 + 40 * i, v === h ? 380 : 520], at = Date.now();
+    await Promise.all([...Array(10).keys()].flatMap((i) => [h, k].map(async (v) => {
+      await v.page.waitForTimeout(90 * i);
+      await (v === h ? v.page.mouse.click(...spot(v, i)) : v.page.touchscreen.tap(...spot(v, i)));
+    })));
+    const took = Date.now() - at, sum = async (v) => (await count(v)).reduce((a, b) => a + b, 0), said = (v) => v.ev(() => window.__said);
+    // Somebody on the older page loses presses there, as they always did: this counts what this page's people pressed.
+    const all = first === second;
+    const got = await until(async () => (all ? (await sum(h)) === 20 : (await sum(h)) > 10) && await same(h, k), 40000);
+    if (!all) await h.page.waitForTimeout(3000);
+    check(title + ": " + (all ? "all twenty stand on both pages" : "both hold the same world"), got && await same(h, k), [await sum(h), await sum(k), took + " ms to press", (Date.now() - at) + " ms until both had them", await said(h), await said(k), (await h.state()).team]);
+    // The host's row is the one farther off.
+    const own = (v) => v.ev((far) => window.__forge.recipe().studio?.models?.flatMap((m) => m.poses).filter((p) => p.z < 0 === far).length, v === h);
+    for (const v of [h, k]) if (v.dist === NOW) check(title + ": all ten of the " + v.name.toLowerCase() + "'s stand", (await own(v)) === 10, await own(v));
+    for (const v of [h, k]) if (v.dist === NOW) check(title + ": nothing was refused to " + v.name, !(await said(v)).length, await said(v));
+    if (all) { await h.pic("14-ten-each-host"); await k.pic("15-ten-each-friend"); }
+    check(title + ": no page errors", ![h, k].some((v) => v.errors.length), [h, k].flatMap((v) => v.errors));
+    await k.ctx.close(); await h.ctx.close();
+  }
   }
 } catch (e) { check("the trial ran to its end", false, String(e).slice(0, 400)); }
 await browser.close();

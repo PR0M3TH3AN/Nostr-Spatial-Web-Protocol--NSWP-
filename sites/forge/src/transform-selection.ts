@@ -115,19 +115,21 @@ export function resizeCopy(s:Studio,index:number,copy:number,factor:number){
 // Resolve the immutable selection once. No LOD mesh references, per-frame
 // scans of planted cells, or layout validation while the controller moves.
 export function selection(f:Forge):Subject|undefined{
-  const b=f.blockout,s=b.state,tool=b.tool;
+  const b=f.blockout,s=b.state,tool=b.tool,from=f.onScreen;
   const ground=(x:number,z:number)=>b.soil?.(x,z)??0;
   function subject(center:T.Vector3,extent:T.Vector3,axes:string,yaw:number,apply:Apply,rise=0,basis=0):Subject|undefined{
     if(!axes||!Number.isFinite(center.lengthSq()))return;
     return {center,extent,parent:f.group,axes,yaw,rise,basis,step:b.interval,angle:b.free?1:15,
       commit(op,value){
-        if(b.state!==s||!f.ready||f.playing||f.team?.blocked||b.tool!==tool)return;
+        // In co-op the world may have changed under the drag. It is worked out there, and told if it doesn't go.
+        const team=!!f.team?.active;
+        if((!team&&(b.state!==s||!f.ready))||f.playing||f.team?.outside||b.tool!==tool)return;
         try{
           const next=structuredClone(s);
           apply(next,op,value);
           if(buildEnabled&&b.building&&tool==="select")anchorTransform(s,next,buildMode(f).anchor);
           const road=b.selectedRoad,index=road?s.marks!.indexOf(road):-1;
-          void f.change(next).then(()=>{
+          void f.change(next,undefined,team?from:undefined).then(()=>{
             if(index>=0&&b.state!==s&&b.tool===tool)b.resumeRoad(index);
           }).catch(e=>f.refuse(e.message));
         }catch(e){f.refuse((e as Error).message);}
@@ -259,6 +261,8 @@ export class EditorHandles extends TransformHandles {
   sync(f:Forge,blocked:boolean){
     const camera=f.editorCamera,b=f.blockout,bench=f.bench?.active?f.bench:undefined;
     if(!camera){this.cancel();return;}
+    // Somebody else's change came in while this is being dragged: it stays in the hand.
+    if(this.dragging&&!blocked&&f.team?.active&&!f.bench?.active&&this.tool===b.tool){this.show(this.source,camera,f.inXR);return;}
     const tool=bench?"studio":b.tool;
     let key:unknown,detail:unknown,secondary:unknown;
     if(!blocked&&(!f.busyDrawing||this.dragging)){
