@@ -3,6 +3,8 @@
 // machine. After a build with --tree-gen --quest-tour, run with tsx, through the machine's lock:
 //   node --import tsx trials/forge-one-light.mjs pictures <dist> <out> [level …]    probes and sun shadows off, then on
 //   node --import tsx trials/forge-one-light.mjs garage <dist> <out>                "Garage at night" (forge-garage-scene.mjs)
+//   node --import tsx trials/forge-one-light.mjs walk <dist> <out> [level …]         does the bounced light ever jump, walking and as it comes
+//   node --import tsx trials/forge-one-light.mjs table <dist> <out> [stop …]        what lights what in each level, and how strongly
 // HEADSET=1: the page takes itself for a Quest's own browser (flat). HOURS=720,1050,0. TIME=1 also times A,B,B,A. PART=probes|shadows|both.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -10,6 +12,7 @@ import { chromium } from "playwright-core";
 import { GRAPHICS, ROOT, SEALED } from "./lib.mjs";
 import { origin, serveForge } from "./forge-seat-page.mjs";
 import { garage, garageAtNight } from "./forge-garage-scene.mjs";
+import { castsShadows, resolveSky } from "../sites/forge/src/solar.ts";
 
 const [what = "pictures", site = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/one-light"), ...only] = process.argv.slice(2);
 const HOURS = (process.env.HOURS ?? "720,1050,0").split(",").map(Number), PART = process.env.PART ?? "both", worn = !!process.env.HEADSET;
@@ -59,9 +62,43 @@ const inside = () => {
       if ("here" in p) p.here = probes; else f.previewMode.choose("game", probes ? "bounce" : "off");
       a.shadowsHere = shadows;
     },
+    /** A walk, every picture drawn twice from the same eye, with the bounced light and without: how far the one is from the other, in patches of
+     *  the picture, must change little by little. Tells the largest change from one picture to the next, of 255, and where. `fresh`: it starts with none. */
+    async walk([x, z, yaw, pitch = 0], to, seconds, fresh) {
+      const p = b.coatings.shade.probes, eye = p.uniforms.fgProbeEye.value, across = 16, down = 10, steps = [], from = performance.now();
+      kit.teleport(x, z); kit.face(yaw, pitch); await wait(1500);
+      if (fresh) { p.here = false; await wait(60); p.here = true; }
+      let last, worst = { by: 0 }, most = 0, start = performance.now();
+      for (let t = 0; t < 1;) {
+        t = Math.min(1, (performance.now() - start) / 1000 / seconds); kit.teleport(x + (to[0] - x) * t, z + (to[1] - z) * t);
+        const d = await main((draw) => { draw(); const on = read(), w = eye.w; eye.w = 0; draw(); const off = read(); eye.w = w; draw();
+          const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, sum = new Float64Array(across * down), n = new Float64Array(across * down);
+          for (let y = 0; y < H; y += 3) for (let i = 0; i < W; i += 3) { const k = 4 * (i + W * y), c = Math.floor(i / W * across) + across * Math.floor(y / H * down); sum[c] += on[k] + on[k + 1] + on[k + 2] - off[k] - off[k + 1] - off[k + 2]; n[c] += 3; }
+          return sum.map((v, i) => v / n[i]); });
+        if (last) for (let i = 0; i < d.length; i++) { const by = Math.abs(d[i] - last[i]); most = Math.max(most, Math.abs(d[i])); if (by > worst.by) worst = { by: +by.toFixed(2), at: +t.toFixed(3), patch: [i % across, down - 1 - Math.floor(i / across)] }; }
+        steps.push(1); last = d;
+      }
+      return { pictures: steps.length, most: +most.toFixed(1), worst };
+    },
     /** Until the probes that belong here are in the picture, and stay as they are. */
     async probed(most = 9000) { const p = b.coatings.shade.probes, stop = performance.now() + most; while (performance.now() < stop) { if (p.resting ? p.resting() : p.ready && !p.pending && !p.collect) break; await wait(100); } await wait(300); },
     hour(minutes) { const s = b.state, a = s.atmosphere; if (!a) return false; const next = { ...s, atmosphere: { ...a, minutes } }; b.atmosphere.apply(next, b.water.sky, b.water.sunlight); return true; },
+    /** What each kind of thing's program really reads: asked of the graphics chip, not of the source. */
+    kinds() {
+      const kinds = {}, seen = new Set(), of = (o, fragment) => { const n = o.name || o.parent?.name || "";
+        return /water|pond|sea|river|falls/i.test(n) ? "water" : /leaf|leaves|wood|tree|plant|grass|meadow|fern|flower|specimen|canopy|branch|sprig|card/i.test(n) ? "plants" : /fgAir/.test(fragment) ? /fgRoomInverse/.test(fragment) || o.isSkinnedMesh ? "models" : /landWeights|forgeGrass|exposureMask/.test(fragment) ? "ground" : "walls" : o.isSkinnedMesh ? "people" : /rock|crag|stone|outcrop/i.test(n) ? "rocks" : "other"; };
+      f.kit.scene.traverseVisible((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) {
+        const program = m && r.properties.get(m).currentProgram; if (!program) continue;
+        const shaders = gl.getAttachedShaders(program.program), text = Object.fromEntries(shaders.map(x => [gl.getShaderParameter(x, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER ? "f" : "v", gl.getShaderSource(x)]));
+        const kind = of(o, text.f + (/fgRoomInverse/.test(text.v) ? " fgRoomInverse" : "") + (/landWeights/.test(text.v) ? " landWeights" : "")), key = kind + program.id + (o.name || ""); if (seen.has(key)) continue; seen.add(key);
+        const u = new Set(); for (let i = 0; i < gl.getProgramParameter(program.program, gl.ACTIVE_UNIFORMS); i++) u.add(gl.getActiveUniform(program.program, i).name.split(/[[.]/)[0]);
+        const k = kinds[kind] ??= { names: new Set(), lit: 0, all: 0, lamps: 0, lampShadow: 0, bounce: 0, sunShadow: 0 };
+        k.names.add(o.name || m.type); k.all++; if (u.has("directionalLights") || u.has("sunlight")) k.lit++; if (u.has("pointLights") || u.has("fgPlaceWalls")) k.lamps++; if (u.has("fgRoomDepth") || u.has("fgPlaceWalls")) k.lampShadow++; if (u.has("fgProbeEye") || u.has("fgRoomFlux")) k.bounce++; if (u.has("directionalShadowMap")) k.sunShadow++;
+      } });
+      return Object.fromEntries(Object.entries(kinds).map(([n, k]) => [n, { ...k, names: [...k.names].slice(0, 12) }]));
+    },
+    level() { const s = b.state, e = s.effects ?? [], rooms = b.coatings.shade.rooms, p = b.coatings.shade.probes, { light, atmosphere, climate, sun, fill, azimuth, elevation, sky } = s;
+      return { wide: b.halfExtent / 500, lamps: b.lampTotal, slots: b.lights.length, spots: e.filter(x => x.kind === "Lamp").length, fires: e.filter(x => x.kind === "Fire").length, rooms: s.blocks.filter(x => x.type === "room").length, roomLight: rooms.enabled, roomBounce: rooms.bounce, finished: !!b.placeLit, probes: p.drawn ?? +(f.previewMode.lighting !== "off"), sunShadow: b.roomSun.castShadow, reading: b.atmosphere.reading(), studio: { light, atmosphere, climate, sun, fill, azimuth, elevation, sky } }; },
     busy() { const p = b.planting, rooms = b.coatings.shade.rooms; return Object.entries({ ground: !f.ready, landing: f.switching, refining: f.refining, crossing: f.kit.crossingActive?.(), fine: b.settling, cards: p.cards.taking, trees: p.generated.taking || p.generated.arrived.size, fading: p.fading.size, mirror: f.surroundings?.busy, room: rooms.running && !rooms.ready, programs: !b.coatings.shade.programs.settled }).filter(([, on]) => !!on).map(([n]) => n); },
   };
 };
@@ -121,6 +158,31 @@ try {
     for (const name of Object.keys(views)) for (const kind of ["today", "room-light"]) { const s = await l.ev(([a, c]) => window.__one.less(a, c), [kind + name, "dark" + name]); l.save(`garage-${name}-lamp-only-${kind}`, s); report[`${name}-lamp-only-${kind}`] = { lit: s.lit, mean: s.mean }; }
     console.log(JSON.stringify(report, null, 1), l.errors.slice(0, 4), garage.lamp);
     await l.ctx.close();
+  }
+  if (what === "walk") for (const [name, to, seconds] of [["garage", [-1, 9], 9], ["cabin", null, 8], ["lantern", null, 8]]) {
+    if (only.length && !only.includes(name)) continue;
+    const { path, recipe } = levels[name], l = await openLevel(path, { recipe: recipe?.() });
+    const [x, z] = await l.ev(() => window.__nswpTest.where()), yaw = await l.ev(() => window.__nswpTest.heading()), a = yaw * Math.PI / 180;
+    // Without a way of its own: eight metres ahead of where one arrives.
+    const way = to ? [from([-1, -6], to), to] : [[x, z, yaw], [x - 8 * Math.sin(a), z - 8 * Math.cos(a)]];
+    report[name] = { walked: await l.ev(([at, to, s]) => window.__one.walk(at, to, s), [...way, seconds]), came: await l.ev(([at]) => window.__one.walk(at, at, 3, true), way) };
+    console.log(name, JSON.stringify(report[name]), l.errors.slice(0, 3));
+    await l.ctx.close();
+  }
+  if (what === "table") {
+    const first = await openLevel("/?tour=worlds"), ids = only.length ? only : await first.ev(() => window.__nswpTest.controls.view().sections.flatMap(s => s.items).flatMap(i => /^dev-door-(.+)$/.exec(i.id)?.[1] ?? []));
+    await first.ctx.close();
+    const n = (v) => v.toFixed(2), sky = (s, minutes) => { if (!s.atmosphere) return { exposure: 1, sun: s.sun / 100, fill: s.fill / 100 }; const k = resolveSky({ ...s, atmosphere: { ...s.atmosphere, minutes } }, s.climate); return { exposure: k.exposure, sun: k.sunPower, fill: k.fillPower }; };
+    for (const id of ids) {
+      try {
+        const l = await openLevel("/?tour=" + id), at = await l.ev(() => window.__nswpTest.state["forge-tour"]);
+        if (at !== id) { await l.ctx.close(); continue; }
+        const level = await l.ev(() => window.__one.level()), kinds = await l.ev(() => window.__one.kinds());
+        report[id] = { ...level, casts: castsShadows(level.studio), hours: Object.fromEntries([720, 1050, 0].map(m => [clock(m), sky(level.studio, m)])), kinds };
+        console.log([id, level.wide + " m", level.lamps + (level.spots ? "+" + level.spots + " spot" : "") + (level.fires ? "+" + level.fires + " fire" : ""), level.finished ? "finished" : level.roomLight ? "room" : "plain", ...Object.entries(kinds).map(([k, v]) => `${k} ${v.lamps ? v.lampShadow ? "lamps+shadow" : "lamps" : "no lamps"}${v.bounce ? "+bounce" : ""}`), ...Object.entries(report[id].hours).map(([h, v]) => `${h} ${n(v.sun)}/${n(v.fill)}`)].join(" | "));
+        await l.ctx.close();
+      } catch (e) { console.log(id, "FAIL", String(e.message).split("\n")[0]); }
+    }
   }
   writeFileSync(join(out, what + ".json"), JSON.stringify(report, null, 1));
 } finally { await browser.close(); }

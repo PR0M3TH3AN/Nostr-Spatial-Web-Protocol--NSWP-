@@ -196,7 +196,7 @@ it("adds no sampler to the real ground, walls, roofs or later trees and dims sun
     const material = b.terrainMaterial(worn);
     b.atmosphere.cloudGround(material);
     const fragment = compile(material).fragmentShader;
-    expect(slots(fragment)).toHaveLength(worn ? 14 : 1);
+    expect(slots(fragment)).toHaveLength(worn ? 13 : 1);
     expect(fragment.includes("cloudBody(vCloud)")).toBe(!worn);
   }
   b.terrain = () => 0;
