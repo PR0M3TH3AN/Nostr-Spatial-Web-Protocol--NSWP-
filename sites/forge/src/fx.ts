@@ -11,6 +11,8 @@ import { FireSurfaces } from "./fire-surfaces.js";
 import type { PlacedModels } from "./studio-instances.js";
 import * as T from "three";
 import type { Blockout } from "./blockout.js";
+import type { Studio } from "./voxel/studio.js";
+import { sameAgain } from "./held-choice.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Stickers } from "./decals.js";
 import { LocalReflection } from "./local-reflection.js";
@@ -179,6 +181,7 @@ export class Workshop {
   }[] = [];
   private solids: T.Mesh[] = [];
   propSelection?:()=>number;
+  propMoved?:(index:number)=>void;
   /** Takes a placed effect in hand with its own few settings, or none (-1) for a new one (fx-tools.ts). */
   choose?: (index: number) => void;
   /** Which placed effect a ray in the model's own meters meets: where it stands, or what rises from there. `end`: where the ray meets the world. */
@@ -209,6 +212,19 @@ export class Workshop {
     return this.emitters.find(e=>e.id===index)?.point.clone();
   }
   poseIndex = -1;
+  /** As with a chosen piece (blockout.ts). */
+  holdChoice(own = false) {
+    const { selected, poseIndex } = this, was = this.b.state, prop = this.propSelection?.() ?? -1;
+    const copies = (s: Studio) => (s.models ?? []).flatMap((m) => m.poses.map((pose) => ({ hash: m.hash, pose })));
+    return () => {
+      const now = this.b.state;
+      this.selected = sameAgain(was.effects, now.effects, selected, own);
+      if (poseIndex < 0 && prop < 0) return;
+      const from = copies(was), to = copies(now);
+      this.poseIndex = sameAgain(from, to, poseIndex, own);
+      this.propMoved?.(sameAgain(from, to, prop, own));
+    };
+  }
   get pose() {
     let i = this.poseIndex;
     if (i < 0) return;

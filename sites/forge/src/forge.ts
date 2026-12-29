@@ -3110,8 +3110,7 @@ export class Forge {
   }
   /** A landing takes its place: first all that is stood on and walked into, together; then the rest, a step in a picture. */
   private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
-    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,{pick}=b;
-    const of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks,chosen=pick&&was?canonical(of(was)[pick.index]):"";
+    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,again=this.holdChoice();
     this.switching=true;
     try{
       if(this.playing&&this.playedOn===undefined)this.playedOn=this.root;
@@ -3164,10 +3163,7 @@ export class Forge {
         if(this.changes.length>128)this.changes.shift();
         this.cursor=this.changes.length;
       }
-      if(pick){
-        const at=of(s).findIndex(o=>canonical(o)===chosen);
-        if(at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
-      }
+      again();
       this.seen?.(s,false,this.restoredLayout);
       if(this.lastHead)this.follow(this.lastHead,0);
       this.settleOnto(r);
@@ -3249,14 +3245,13 @@ export class Forge {
           if(this.playing)this.playedOn??=this.root;
         }
         const stale=beforeSwap?.();if(stale)return stale;
-        // What is chosen by hand is known by its place in the list. It stays chosen, or nothing is.
-        const {pick}=b, of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks, at=pick ? of(s).indexOf(of(b.state)[pick.index]) : -1;
+        const again=this.holdChoice();
         const n=this.refused.n, before=this.recipe();
         this.builds=by;
         try{await this.change(s);}finally{this.builds=undefined;}
         if(this.recipe()!==before){
           this.fx.poseIndex=-1;
-          if(pick && at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
+          again();
           return;
         }
         return this.refused.n===n ? undefined : this.refused.why;
@@ -3265,10 +3260,18 @@ export class Forge {
       watch:seen=>{this.seen=seen;},
     };
   }
+  /** In co-op: whose edit goes in now. */
+  private accepting?: "own" | "theirs";
+  /** Taken before an edit that isn't the person's own, to find what they chose again once it stands. */
+  private holdChoice(own=false){
+    const finds=[this.blockout.holdChoice(own),this.fx.holdChoice(own)];
+    return ()=>{for(const find of finds)find();};
+  }
   // One atomic swap after host approval and hash verification. Mesh only changed stroke bounds.
-  async accept(r: Recipe, valid: () => boolean) {
+  async accept(r: Recipe, valid: () => boolean, own = false) {
     if (this.stream || !this.ready || !this.view.active || !valid()) return false;
     this.switching = true;
+    this.accepting = own ? "own" : "theirs";
     try {
       const old = this.recipe().edits;
       const dirty = new Set<string>();
@@ -3284,6 +3287,7 @@ export class Forge {
       this.requested = this.historyLength = r.edits.length;
       return true;
     } finally {
+      this.accepting = undefined;
       this.switching = false;
       this.note();
     }
@@ -3815,6 +3819,7 @@ export class Forge {
       return false;
     }
     this.blockout.maxHeightM=r.boundsMm[4]/1000;
+    const again=kind!=="load"&&(this.accepting||this.othersWork)?this.holdChoice(this.accepting==="own"):undefined;
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
@@ -3832,6 +3837,7 @@ export class Forge {
       for (const worn of [false, true]) this.blockout.atmosphere.cloudGround(this.blockout.terrainMaterial(worn));
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
+    again?.();
     if(!interfaceOnly || previous.studio?.models!==r.studio?.models)this.objects.apply(r.studio?.models,(x,z,from)=>
       this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from),r.studio?.effects);
     const ms = performance.now() - start;
