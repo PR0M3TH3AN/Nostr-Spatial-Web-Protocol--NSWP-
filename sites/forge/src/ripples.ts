@@ -207,12 +207,12 @@ export class Ripples {
   shot(eye:T.Vector3,travel:T.Vector3){
     if(!this.enabled||this.level(eye.x,eye.z)>=eye.y)return;
     const hit=this.water.hit(eye,travel.clone().normalize(),Math.min(12,travel.length()+.01));
-    if(hit)this.stir(hit.x,hit.z,.125,.022);
+    if(hit)this.stir(hit.x,hit.z,.125,.055);
   }
   /** Local impulse in recipe metres, also usable by a trigger. */
-  stir(x:number,z:number,radius=.16,strength=.016){
+  stir(x:number,z:number,radius=.16,strength=.04){
     if(!this.enabled || !Number.isFinite(x+z+radius+strength))return;
-    this.queue(x,z,T.MathUtils.clamp(radius,.08,.8),Math.min(.04,strength));
+    this.queue(x,z,T.MathUtils.clamp(radius,.08,.8),Math.min(.09,strength));
   }
   private clear(){
     this.uniforms.rippleArea.value.set(0,0,0,0);

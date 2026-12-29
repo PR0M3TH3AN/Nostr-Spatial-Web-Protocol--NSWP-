@@ -89,7 +89,7 @@ export class BedLight {
     }
     const rain=Math.max(0,sky.rain.uniforms.rainPatch.value.w-1);
     sun.w=Math.min(1,sky.sunBeforeClouds*.65)*T.MathUtils.smoothstep(sun.y,.05,.55)*
-      (1-T.MathUtils.smoothstep(rain,0,.8));
+      (1-T.MathUtils.smoothstep(rain,0,.2));
     if(!sun.w)return;
     if(!sky.cloudShadows&&b.state.atmosphere)sun.w*=clearSky(b,sun);
     if(!sun.w)return;
@@ -114,22 +114,21 @@ float roofGap(vec2 at,vec4 box){
   vec2 gap=max(box.xy-at,at-box.zw);
   return max(gap.x,gap.y);
 }
-// Two offset rows of cells. Warp the folds with the exact two moving
-// samples used by the facets, including the staggered river phases.
-float bedNet(vec2 site,vec2 wave,vec2 rings,float blur){
-  vec2 q=site*1.57;
-  q+=.85*(wave-.5)+rings*1.75;
-  vec2 warp=textureLod(grain,site*.215+wave*.042,2.6).rb;
-  q+=vec2(1.65,1.25)*(warp-.5);
-  const vec2 pitch=vec2(1.,1.73205);
-  vec2 a=abs(fract(q/pitch)-.5)*pitch;
-  vec2 b=.5*pitch-a;
-  vec2 nearest=dot(a,a)<dot(b,b)?a:b;
-  float line=.5-max(nearest.x,dot(nearest,vec2(.5,.866025)));
-  float width=.042+blur;
-  return (.042/width)*(1.-smoothstep(.0,width,line));
+// Light gathers where the surface above is curved like a lens. Take the
+// curvature of four short waves, 20 to 39 cm long, and see how much a small
+// square of light shrinks on its way down: soft bands, bright where they meet.
+float bedNet(vec2 site,float time,float down,float pixels){
+  vec2 q=site+.16*(textureLod(grain,site*.33,2.6).rb-.5);
+  const vec4 k=vec4(16.1,20.3,25.1,31.4);
+  vec4 turn=k*(vec4(.955,-.049,-.924,.582)*q.x+vec4(.296,.999,.382,.813)*q.y);
+  // Too shallow to gather yet; deeper, the short ones blur first.
+  vec4 wave=sin(turn+time*vec4(6.28,7.05,7.84,8.77)+vec4(0.,1.7,3.4,5.1))*vec4(.6,.55,.47,.4)*
+    smoothstep(0.,.45,down+.12)*exp(-.032*k*max(0.,down-.45))*(1.-smoothstep(.12,.42,pixels*k*.159));
+  vec3 bend=vec3(dot(wave,vec4(.912,.002,.854,.339)),dot(wave,vec4(.088,.998,.146,.661)),dot(wave,vec4(.283,-.049,-.353,.473)));
+  float area=abs((1.+bend.x)*(1.+bend.y)-bend.z*bend.z);
+  return clamp((1./(area+.2)-.95)*.28,0.,1.);
 }
-float bedBeam(vec3 point,vec3 view,float depth,vec2 wave,vec2 rings,float foam,float clearWater,float pixels){
+float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,vec2 rings,float foam,float clearWater,float pixels){
   vec3 delta=point-bedEye;
   float range2=dot(delta,delta);
   if(bedSun.w<=0. || range2>=225. || view.y<=.19 || depth<=.07 || depth>=6. ||
@@ -157,14 +156,16 @@ float bedBeam(vec3 point,vec3 view,float depth,vec2 wave,vec2 rings,float foam,f
     openSky=smoothstep(0.,.22,gap);
   }
   float gain=bedSun.w*openSky*smoothstep(.87,.987,direct)*
-    smoothstep(.07,.30,down)*(1.-smoothstep(2.,6.,down))*
+    smoothstep(.07,.22,down)*exp(-.55*down)*(1.-smoothstep(4.,6.,down))*
     smoothstep(.2,.78,clearWater)*(1.-smoothstep(.05,.42,foam))*
     smoothstep(.19,.5,view.y)*(1.-smoothstep(.16,.52,mismatch))*
     smoothstep(.012,.075,there.y)*(1.-smoothstep(121.,225.,range2));
   if(gain<=.001)return 0.;
-  vec2 site=hit+bedSun.xz*(down*.63);
-  float blur=min(.065,pixels*.62)+.008*max(0.,down-2.)+min(.03,length(rings)*.42);
-  return gain*bedNet(site,wave,rings,blur)*(1.+min(.85,length(rings)*24.));
+  vec2 site=hit+bedSun.xz*(down*.63)+rings*min(1.2,down);
+  // Never mix the two clocks, only the light of both.
+  float net=clocks.z<1.?bedNet(site,clocks.x,down,pixels):0.;
+  if(clocks.z>0.)net=mix(net,bedNet(site,clocks.y,down,pixels),clocks.z);
+  return gain*(net+min(.35,length(rings)*2.5)*step(.001,net));
 }
 `:"";
 
@@ -174,11 +175,11 @@ export const bedLightApply=(ripples:boolean)=>bedLightBuild?`
           #ifdef STREAM_RECIPE
           clarity=mix(clarity,clearRun,recipeWeight);
           #endif
-          float beam=bedBeam(p,v,depth,vec2(a.r,b.r),${ripples?"rings.xy":"vec2(0.)"},
+          float beam=bedBeam(p,v,depth,vec3(seconds,riverTime,channelMix),${ripples?"rings.xy":"vec2(0.)"},
             foam,clarity,length(abs(chopDx)+abs(chopDy))*.727);
           // The water is a transparent layer. Scale the contribution by
           // transmission and the local dye to keep it below the reflection.
-          c+=beam*(1.-mirror)*(1.-.82*absorb)*(.41+.55*localShallow)*vec3(1.,.96,.77);
+          c+=beam*(1.-mirror)*(1.-absorb)*(.41+.55*localShallow)*vec3(1.,.96,.77);
         }
 `:"";
 

@@ -121,9 +121,6 @@ int main(int argc,char**argv){
   assert(diff(full,late)>.4&&diff(full,stir)>.03);
   assert(render(1,0,2,0)==render(1,1,2,0));
   assert(render(1,.5,2,1,0,0,0,0,.89,1)==render(1,1,2,.5,0,0,0,0,.89,1));
-  // At one second the other half of the two staggered phases is
-  // centered on exactly the same UV. At halfway they are in motion.
-  assert(render(1,0,2,1,0,0,0,0,.89,1)==render(1,1,2,1,0,0,0,0,.89,1));
   assert(render(1,0,2,1,0,0,0,0,.89,1)!=render(1,.5,2,1,0,0,0,0,.89,1));
   assert(sum(render(1,0,15))==0&&sum(render(1,0,2,1,0,.9))==0);
   assert(sum(render(1,0,2,1,0,0,8))==0&&sum(render(1,0,2,1,0,0,0,1))==0);

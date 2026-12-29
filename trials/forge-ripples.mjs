@@ -1,5 +1,6 @@
 // Local --water-ripples --water-mirror build. Add --bed-light for bed. Mirror supplies the test world.
-// node trials/forge-ripples.mjs <dist> <out> desk|headset [bed]
+// node trials/forge-ripples.mjs <dist> <out> desk|headset [bed|look]
+// look: the same moment with and without ripples, and pictures from standing height.
 import assert from "node:assert/strict";
 import {mkdir,writeFile} from "node:fs/promises";
 import {join,resolve} from "node:path";
@@ -7,8 +8,8 @@ import {chromium} from "playwright-core";
 import {SEALED,GRAPHICS} from "./lib.mjs";
 import {headset,origin,serveForge} from "./forge-seat-page.mjs";
 
-const [site,out,device,part]=process.argv.slice(2),xr=device==="headset",bed=part==="bed";
-assert(!part||bed,"Optional part is bed");
+const [site,out,device,part]=process.argv.slice(2),xr=device==="headset",bed=part==="bed",look=part==="look";
+assert(!part||bed||look,"Optional part is bed or look");
 assert(site&&out&&(xr||device==="desk"),"Expected <dist> <out> desk|headset");
 await mkdir(out,{recursive:true});
 const start=Date.now(),results={device,shots:[],cost:[],checks:[],errors:[]};
@@ -214,6 +215,53 @@ function install(bed){
     await frame();await frame();
     return {x,z,incoming:air.sunPowerAt(point)/air.sunBeforeClouds,light:net.uniforms.bedSun.value.w};
   };
+  // Somebody else wades half a metre, three metres ahead, and stops there.
+  const passer=async(x,z)=>{
+    for(let i=0;i<=10;i++){
+      w.body("passer",x-.25+i*.05,3.4,z,.32,1.5,37);
+      await advance(3);
+    }
+  };
+  // Draw this very moment twice, once without ripples, and tell the
+  // difference by its distance from a place on the water (3.96 m).
+  const differs=(x,z,near,far)=>{
+    const {rippleArea,rippleRain}=w.uniforms,span=rippleArea.value.z,rain=rippleRain.value.y,g=f.group;
+    const cam=f.inXR?r.xr.getCamera().cameras[0]:f.camera,canvas=r.domElement,xr=r.xr.enabled;
+    const flat=document.createElement("canvas");
+    flat.width=640;flat.height=Math.round(640/(cam.projectionMatrix.elements[5]/cam.projectionMatrix.elements[0]));
+    const ink=flat.getContext("2d",{willReadFrequently:true});
+    const draw=on=>{
+      rippleArea.value.z=on?span:0;rippleRain.value.y=on?rain:0;
+      r.render(scene,cam);
+      ink.drawImage(canvas,0,0,flat.width,flat.height);
+      return ink.getImageData(0,0,flat.width,flat.height).data;
+    };
+    const target=r.getRenderTarget();
+    let a,b;
+    try{r.xr.enabled=false;r.setRenderTarget(null);a=draw(true);b=draw(false);}
+    finally{rippleArea.value.z=span;rippleRain.value.y=rain;r.setRenderTarget(target);r.xr.enabled=xr;}
+    const eye=g.worldToLocal(cam.getWorldPosition(f.localEye.clone())),q=eye.clone();
+    // Shares of clearly different dots: by 20 cm of distance, and by direction within the ring.
+    const bins=Array.from({length:18},()=>[0,0]),sides=Array.from({length:8},()=>[0,0]);
+    let wet=0,changed=0,most=0;
+    for(let j=0,k=0;j<flat.height;j++)for(let i=0;i<flat.width;i++,k+=4){
+      q.set((i+.5)/flat.width*2-1,1-(j+.5)/flat.height*2,.5).unproject(cam);
+      g.worldToLocal(q).sub(eye);
+      if(q.y>=0)continue;
+      q.multiplyScalar((3.96-eye.y)/q.y);
+      const away=Math.hypot(q.x,q.z);
+      q.add(eye);
+      if(away<2||away>5||!(b.length&&w.patch?.bed.at(q.x,q.z)))continue;
+      const by=Math.max(Math.abs(a[k]-b[k]),Math.abs(a[k+1]-b[k+1]),Math.abs(a[k+2]-b[k+2])),on=by>=10;
+      most=Math.max(most,by);wet++;changed+=on;
+      const d=Math.hypot(q.x-x,q.z-z),bin=bins[Math.floor(d/.2)];
+      if(bin){bin[0]+=on;bin[1]++;}
+      if(d>=near&&d<far){const side=sides[Math.floor((Math.atan2(q.z-z,q.x-x)/Math.PI+1)*4)%8];side[0]+=on;side[1]++;}
+    }
+    const share=([n,all])=>all>20?+(n/all).toFixed(3):null;
+    return {wet,changed:+(changed/wet).toFixed(4),most,bins:bins.map(share),sides:sides.map(share)};
+  };
+  const clean=()=>{for(const el of document.body.querySelectorAll("*"))if(el!==r.domElement&&!el.contains(r.domElement))el.style.setProperty("visibility","hidden","important");};
   const walkBack=async()=>{
     const before=w.status.pulses;
     for(let i=1;i<=12;i++){
@@ -252,7 +300,7 @@ function install(bed){
     }
     return samples;
   };
-  window.pond={w,stand,halfLake,advance,wade,dip,untilStill,weather,compare,frame,sky,sun,cloud,walkBack,
+  window.pond={w,stand,halfLake,advance,wade,dip,passer,differs,clean,untilStill,weather,compare,frame,sky,sun,cloud,walkBack,
     still:async()=>{quiet=true;await advance(1);quiet=false;await advance(1);},
     status:()=>({...w.status,...(bed?{sun:net.uniforms.bedSun.value.toArray(),shade:net.uniforms.bedShade.value.toArray(),
       boxes:net.uniforms.bedCover.value.toArray(),phase}:{}),eye:f.localEye.toArray(),plane:f.surroundings.plane.status})};
@@ -351,6 +399,46 @@ try{
       await ctx.close();
       continue;
     }
+    if(look){
+      const at=async(label,near,far)=>{
+        const seen=await ev(([a,b])=>window.pond.differs(-13.75,14.1,a,b),[near,far]);
+        (results.seen??={})[label]=seen;
+        await shot("look-"+label);
+        return seen;
+      };
+      // Water differs inside the ring, all the way around, and not yet beyond it.
+      const ring=(label,{bins,sides},to)=>{
+        const inside=Math.max(...bins.slice(0,Math.ceil(to/.2)).map(n=>n??0)),beyond=Math.max(...bins.slice(Math.ceil(to/.2)+1).map(n=>n??0));
+        check("ring "+label,inside>=.25&&beyond<=.05&&sides.filter(n=>n>=.08).length>=6);
+      };
+      await ev(async()=>{const p=window.pond;await p.stand(-14,17,3.92,-30);p.clean();await p.still();});
+      check("still water is the same",(await at("still",0,3)).changed===0);
+      await ev(()=>window.pond.passer(-13.75,14.1));
+      let gone=0;
+      for(const [ticks,near,to] of [[18,0,.8],[48,.2,1.3],[96,.6,2.1]]){
+        await ev(n=>window.pond.advance(n),ticks-gone);gone=ticks;
+        const label=(ticks/60).toFixed(1)+"s";
+        ring(label,await at("step-"+label,near,to),to);
+      }
+      await ev(()=>window.pond.advance(300));
+      check("gone after some seconds",(await at("after",0,3)).changed<.005);
+      await ev(async()=>{const p=window.pond;await p.stand(-14,17,3.39,-32);await p.wade();await p.advance(12);});
+      await at("own-legs",0,3);
+      await ev(async()=>{const p=window.pond;await p.untilStill();await p.stand(-14,17,3.39,-40);await p.dip();await p.advance(20);});
+      await at("own-hand",0,3);
+      for(const rate of [36,100]){
+        await ev(async rate=>{
+          const p=window.pond;
+          await p.weather(rate);await p.stand(-14,17,3.92,-30);await p.advance(60);
+        },rate);
+        const {changed,bins}=await at("rain-"+rate,0,3);
+        check("rain "+rate+" everywhere",changed>=(rate===36?.08:.16)&&bins.every(n=>n===null||n>.02));
+      }
+      check("more in heavy rain",results.seen["rain-100"].changed>results.seen["rain-36"].changed);
+      await ctx.close();
+      if(xr)break;
+      continue;
+    }
     const first=await ev(()=>window.pond.stand(-14,17));
     check("requested grid",first.grid?.span===width&&first.grid?.side===(xr?128:256));
     await ev(()=>window.pond.still());
@@ -397,5 +485,5 @@ try{
 }finally{
   clearTimeout(watchdog);
   await browser.close();
-  await writeFile(join(out,device+(bed?"-bed-light.json":"-ripples.json")),JSON.stringify({...results,ms:Date.now()-start},null,2)+"\n");
+  await writeFile(join(out,device+(bed?"-bed-light.json":look?"-look.json":"-ripples.json")),JSON.stringify({...results,ms:Date.now()-start},null,2)+"\n");
 }

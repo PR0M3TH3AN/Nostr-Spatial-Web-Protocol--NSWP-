@@ -33,6 +33,13 @@ it("strobes the same wading path on fixed ticks",()=>{
   expect(walk(72,-.4,1.3)).toEqual(at30);
   expect(walk(120,-.4,1.3)).toEqual(at30);
 });
+it("wading throws a whole ring every step, which stands out from the wake",()=>{
+  const rings=walk(72,-.4,1.3).filter(([,,,,p])=>p>30000).map(([,x])=>x/1e6);
+  expect(rings.length).toBeGreaterThanOrEqual(3);
+  rings.slice(1).forEach((x,i)=>{
+    expect(x-rings[i]).toBeGreaterThan(.26);expect(x-rings[i]).toBeLessThan(.31);
+  });
+});
 it("quiet on a bridge, overhead, under water and still, one entry on fast descent",()=>{
   expect(walk(72,.02,1)).toEqual([]);
   expect(walk(30,2,1)).toEqual([]);

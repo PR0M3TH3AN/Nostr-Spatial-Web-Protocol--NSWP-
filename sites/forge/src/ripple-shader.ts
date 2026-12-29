@@ -65,13 +65,13 @@ float drop(vec2 p,float level){
   vec3 h=fract(vec3(key,shower.y)*vec3(.1031,.103,.0973));
   h+=dot(h,h.yxz+33.33);
   vec3 seed=fract((h.xxy+h.yzz)*h.zyx);
-  if(seed.z>min(.68,shower.x)*.19)return 0.;
+  if(seed.z>min(.68,shower.x)*.13)return 0.;
   vec2 site=key+.14+.72*seed.xy;
   vec2 r=(site-p)/max(.108,grid.z*1.12);
   float k=max(0.,1.-dot(r,r));
   if(k<=0.)return 0.;
   if(roofed(roof,roofCenter,vec3(site.x,level,site.y))||!open(site,p))return 0.;
-  return k*k*.004;
+  return k*k*.016;
 }
 void main(){
   vec2 cell=gl_FragCoord.xy,p=grid.xy+cell*grid.z;
@@ -86,9 +86,10 @@ void main(){
     h=prior(q);
     float lap=neighbor(b,p,q,vec2(1.,0.),h.x)+neighbor(b,p,q,vec2(-1.,0.),h.x)
              +neighbor(b,p,q,vec2(0.,1.),h.x)+neighbor(b,p,q,vec2(0.,-1.),h.x)-4.*h.x;
-    float c=1.8/(60.*grid.z);
+    // A metre a second, so that a ring can be followed with the eye.
+    float c=1./(60.*grid.z);
     float edge=min(min(cell.x,cell.y),grid.w-max(cell.x,cell.y));
-    float drag=mix(.56,.972,smoothstep(0.,9.,edge));
+    float drag=mix(.56,.985,smoothstep(0.,9.,edge));
     h=vec2(h.x+drag*(h.x-h.y)+lap*c*c,h.x);
   }
   float pulse=0.;
@@ -99,7 +100,7 @@ void main(){
     if(shape>0.&&open(hits[i].xy,p))pulse+=hits[i].w*shape*shape;
   }
   if(shower.x>0.)pulse+=drop(p,(dot(b.zw,vec2(256.,1.))-32768.)*.01);
-  gl_FragColor=vec4(clamp(h+pulse,vec2(-.08),vec2(.08)),0.,1.);
+  gl_FragColor=vec4(clamp(h+pulse,vec2(-.12),vec2(.12)),0.,1.);
 }
 `;
 
@@ -123,13 +124,18 @@ vec3 rippleNormal(vec3 p,float pixels){
       vec2 slope=vec2(textureLod(rippleMap,uv-dx,0.).r-textureLod(rippleMap,uv+dx,0.).r,
                       textureLod(rippleMap,uv-dx.yx,0.).r-textureLod(rippleMap,uv+dx.yx,0.).r);
       tilt=slope*(weight*.5/rippleArea.w);
-      foam=smoothstep(.105,.28,length(tilt))*.32;
+      foam=smoothstep(.3,.7,length(tilt))*.32;
     }
   }
   float rate=rippleRain.y;
-  float paint=rate-weight*min(.68,rate);
-  if(paint>.001 && pixels<.026 && (rippleCover.z<.5 || !roofed(rippleRoof,rippleCover.xy,p)))
-    tilt+=rainRings(at*3.1,rippleRain.x,rate,0.).xy*(.035*paint*(1.-smoothstep(.006,.026,pixels)));
+  // The youngest rings, too fine for the map. Beyond it they are all there is.
+  // Two layers, turned and sized differently, leave no rows to see.
+  float paint=min(1.,rate*1.6)*(1.-.4*weight)*(1.-smoothstep(.012,.045,pixels));
+  if(paint>.001 && (rippleCover.z<.5 || !roofed(rippleRoof,rippleCover.xy,p))){
+    vec2 other=vec2(at.x*.8+at.y*.6,at.y*.8-at.x*.6);
+    vec2 more=rainRings(other*1.7,rippleRain.x,rate,5.).xy;
+    tilt+=(rainRings(at*2.3,rippleRain.x,rate,0.).xy+vec2(more.x*.8-more.y*.6,more.y*.8+more.x*.6))*(.16*paint);
+  }
   return vec3(tilt,foam);
 }
 `:"";
