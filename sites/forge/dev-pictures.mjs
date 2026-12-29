@@ -1,5 +1,7 @@
 // The dev world's own door pictures: each place of the Forge's, all round, as somebody sees it on arriving there. From the
 // built site, with nothing asked of the network. After a build: node sites/forge/dev-pictures.mjs [id ...], then build again.
+// The doors to the Forge's preview site: node sites/forge/dev-pictures.mjs --next <that site's dist> [id ...]. No build of
+// this one is needed first: they stand whole in dev-doors.json.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
@@ -8,7 +10,10 @@ import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED, siteRules } from "../../trials/lib.mjs";
 
 const dir = fileURLToPath(new URL(".", import.meta.url)), dist = join(dir, "dist"), folder = join(dir, "dev-previews"), index = join(dir, "dev-pictures.json");
-const origin = "https://forge.bitblocks.network", rules = siteRules(dist), only = process.argv.slice(2);
+const origin = "https://forge.bitblocks.network", preview = "https://nswp-forge-preview.vercel.app", only = process.argv.slice(2);
+const next = only[0] === "--next" ? only.splice(0, 2)[1] : null;
+if (next !== null && !existsSync(join(next ?? "", "index.html"))) throw Error("--next needs the folder of the preview's build");
+const site = next ? { origin: preview, dist: next, rules: siteRules(next) } : { origin, dist, rules: siteRules(dist) };
 const types = { ".js": "text/javascript", ".html": "text/html", ".json": "application/json", ".glb": "model/gltf-binary", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ogg": "audio/ogg", ".wasm": "application/wasm", ".svg": "image/svg+xml" };
 mkdirSync(folder, { recursive: true });
 const kept = JSON.parse(readFileSync(index, "utf8"));
@@ -20,17 +25,22 @@ try {
     await ctx.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (["blob:", "data:"].includes(url.protocol)) return route.continue();
-      const file = join(dist, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname);
-      if (url.origin !== origin || !file.startsWith(dist) || !existsSync(file)) return route.abort();
-      return route.fulfill({ body: readFileSync(file), contentType: types[extname(file)] ?? "application/octet-stream", headers: rules(url.pathname) });
+      const file = join(site.dist, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname);
+      if (url.origin !== site.origin || !file.startsWith(site.dist) || !existsSync(file)) return route.abort();
+      return route.fulfill({ body: readFileSync(file), contentType: types[extname(file)] ?? "application/octet-stream", headers: site.rules(url.pathname) });
     });
-    await page.goto(origin + path);
+    await page.goto(site.origin + path);
     return page;
   };
-  const first = await open("/dev/");
-  await first.waitForFunction(() => window.__nswpTest?.state["dev-doors"]);
-  const doors = (await first.evaluate(() => window.__nswpTest.state["dev-doors"])).filter((d) => d.to.path && (only.length ? only.includes(d.id) : !d.picture));
-  await first.context().close();
+  const listed = async () => {
+    const first = await open("/dev/");
+    await first.waitForFunction(() => window.__nswpTest?.state["dev-doors"]);
+    const all = await first.evaluate(() => window.__nswpTest.state["dev-doors"]);
+    await first.context().close();
+    return all;
+  };
+  const there = () => list.doors.filter((d) => d.url?.startsWith(preview + "/?tour=")).map((d) => ({ ...d, picture: kept[d.id], to: { path: d.url.slice(preview.length) } }));
+  const doors = (next ? there() : await listed()).filter((d) => d.to.path && (only.length ? only.includes(d.id) : !d.picture));
   for (const door of doors) {
     // A page without the kit's world in it (the empty room) keeps its hall's color.
     if (door.to.path.startsWith("/empty-room/")) continue;
