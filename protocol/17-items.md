@@ -745,6 +745,8 @@ the thing with both off.
 
 In the kit, `kit.lamps` (`packages/sdk/src/held-lamp.ts`) says each frame which
 held things have one, whether it is on, where it is and which way it points.
+`packages/sdk/src/held-light.ts` makes the lamp's light from that: this
+visitor's own with shadows, the nearest two of other people's without.
 
 ## A visitor's bag
 

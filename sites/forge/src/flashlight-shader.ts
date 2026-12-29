@@ -31,7 +31,7 @@ vec3 fgTorchShape(float r){
   float light=(.30+.10*exp(-ring*ring))*(1.-smoothstep(.80,1.,r))+.85*exp(-9.*r*r);
   return light*mix(vec3(.93,.97,1.),vec3(1.,.90,.74),smoothstep(.35,1.,r));
 }
-// By the square of the distance, to nothing at the end of its reach. Another's may end sooner, at a wall.
+// By the square of the distance, and none is left at the end of its reach. Another's may end sooner, at a wall.
 float fgTorchLeft(float far2,float reach){float t=max(0.,1.-far2*${f(1 / torch.far ** 2)});return t*t*(1.-smoothstep(.72,1.,far2/(reach*reach)));}
 `;
 /** All that reads the tile. `map`: the depth picture's name. `up`, `aside`: the world's, in the space that is reckoned in. */
@@ -128,7 +128,7 @@ vec3 fgTorchAired(vec3 shown,vec3 end){
 
 /** This visitor's own flashlight for what three's lights don't reach: water, the sky, falling rain. In the world's metres; off, `torchAt.w` is 0. */
 export const torchUniforms = { torchMap: { value: null as T.Texture | null }, torchAt: { value: new T.Vector4() }, torchWay: { value: new T.Vector4(0, 0, -1, 0) } };
-/** For a point of something small, in a vertex shader: how much of the light falls there, without shadows. */
+/** For a point of a small body, in a vertex shader: how much of the light falls there, without shadows. */
 export const torchPoint = `
 uniform vec4 torchAt,torchWay;
 ${shape}
@@ -195,8 +195,10 @@ export function torchLoop(chunk: string) {
 }
 /** The beam, over the finished color of every lit thing, after its own fog. */
 export const airedEnd = (chunk: string) => chunk + `
-#if defined( FG_TORCH ) && defined( FG_TORCH_END )
+#ifdef FG_TORCH
+#ifdef FG_TORCH_END
 	gl_FragColor.rgb = fgTorchAired( gl_FragColor.rgb, FG_TORCH_END );
+#endif
 #endif
 `;
 T.ShaderChunk.shadowmap_pars_fragment = sharedPicture(T.ShaderChunk.shadowmap_pars_fragment);

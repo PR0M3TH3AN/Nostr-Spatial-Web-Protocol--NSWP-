@@ -10,6 +10,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **A held thing may have a lamp and a laser.** They are parts of its model named `flashlight` and `laser` (NSWP-17, "A lamp and a laser"). At a desk F and T
   turn them, and E uses things while a thing with a lamp is in hand; on a phone one button goes round them; in a headset the trigger of the hand on the
   front grip does. The others in the room see what is on. `kit.lamps` says where each is and which way it points, for a world that makes the light.
+- **A flashlight on a held thing lights the world, with moving shadows** (`packages/sdk/src/held-light.ts`, `createHeldLight`). Everything in its cone throws a
+  shadow: walls, furniture, hands, other visitors, items. The nearest two of other people's flashlights light as well, without shadows. It is made ready when
+  somebody takes a thing with a lamp, so turning it on doesn't stop the picture, and off it costs nothing. A world on the shared page has it with nothing to do;
+  one that makes the light itself says `lampLight: false` (the Forge does: `sites/forge/src/flashlight.ts`). A world on a page of its own calls
+  `createHeldLight({ scene, lamps })` once.
 - **Lay an item in your world for visitors to pick up: `kit.layItem(place, item)`** (`packages/sdk/src/laid-item.ts`, docs/a-game-with-items.md). The kit
   draws the item where your scene says; a press on it, or a hand that takes it in a headset, holds it, and its place is empty until it is put away. At a desk
   with the mouse taken, that is a click or F with the middle dot on it, from within 2 m. Only
