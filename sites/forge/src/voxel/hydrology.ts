@@ -7,10 +7,19 @@ export const N = 256,
   CELL = 64000 / N,
   DRY = -32768;
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
+/** Heights in mm. 16 bits hold every water up to 24 m, and a map with higher water takes 32 (format 49). */
+export type Heights = Int16Array | Int32Array;
+/** Whether this water lies outside what older worlds could hold (-8 to 24 m), or its bed or bank does. */
+export const tallWater = (m: Mark) => (m.kind==="pond" || m.kind==="river") && m.points.some(p=>p[2]>24000 || p[2]< -8000);
+/** How low and how high a water's bed and banks may go. Older water keeps the limits it was cut with, to the millimetre. */
+export const limits = (m: Mark): readonly [number,number] => tallWater(m) ? [-128000,384000] : [-8000,24000];
+/** The two marks for "nothing here" are heights as well in 32 bits: a real one steps aside by a millimetre. */
+export const aside = (y: number) => y===32767 ? 32766 : y===DRY ? DRY+1 : y;
+export const heights = (n: number, tall: boolean): Heights => tall ? new Int32Array(n) : new Int16Array(n);
 // Water and ground use the same short-range filter. A constant slope
 // (including a cliff) has no second difference. Only sharp kinks move.
 // Read the previous pass so changing the order of traversal can't move a seam.
-export function blendBreaks(field:Int16Array, width:number, active:Uint8Array, absent:number, bed=false){
+export function blendBreaks(field:Heights, width:number, active:Uint8Array, absent:number, bed=false){
   const next=field.slice();
   for(let pass=0;pass<3;pass++){
     const src=pass===1?next:field,dst=pass===1?field:next;
@@ -22,10 +31,10 @@ export function blendBreaks(field:Int16Array, width:number, active:Uint8Array, a
       const amount=Math.min(1,Math.max(0,(Math.max(Math.abs(dx),Math.abs(dz))-150)/480));
       // Favour the lower route at a confluence. Filling an abrupt trough as
       // aggressively as we trim a ridge can dam the centre of a narrow stream.
-      dst[i]=Math.round(v+(dx+dz)*((bed ? dx+dz>0 : dx+dz<0) ? .08 : .19)*amount);
+      dst[i]=aside(Math.round(v+(dx+dz)*((bed ? dx+dz>0 : dx+dz<0) ? .08 : .19)*amount));
     }
   }
-  field.set(next);
+  (field as Int32Array).set(next);
 }
 export function steepBank(m:Mark){
   return m.kind==="river" && m.points.some((p,i)=>i && drop(m.points[i-1][2]-p[2],Math.hypot(m.points[i-1][0]-p[0],m.points[i-1][1]-p[1])));
@@ -98,7 +107,7 @@ export class WaterPlan {
     this.touched=new Uint32Array(0);
     this.best=new Float32Array(0);
   }
-  levels: Int16Array;
+  levels: Heights;
   grade: Uint8Array;
   bank: Uint8Array;
   // Signed cross-stream distance for falling filaments, independent
@@ -106,7 +115,7 @@ export class WaterPlan {
   lateral?: Int16Array;
   reach?: Uint16Array;
   readonly rivers: Mark[] = [];
-  private pools?: Int16Array;
+  private pools?: Heights;
   private rims?: Uint8Array;
   flow: Int8Array;
   protected touched: Uint32Array;
@@ -154,7 +163,7 @@ export class WaterPlan {
       this.reach ??= new Uint16Array(this.side*this.side);
     }
     if (kind==="pond") {
-      this.pools ??= new Int16Array(this.side*this.side).fill(DRY);
+      this.pools ??= heights(this.side*this.side,this.levels instanceof Int32Array).fill(DRY);
       this.rims ??= new Uint8Array(this.side*this.side);
     }
     const count=this.sweep(m,(a,_i,_j,k,px,pz,t,d2)=>{
@@ -163,7 +172,7 @@ export class WaterPlan {
       // Match the sculpted bed, including the curved lip and runout.
       const fall = kind === "river" && drop(h - w, Math.sqrt(len2));
       const length=Math.sqrt(len2), side=(px*dz-pz*dx)/length;
-      const y=Math.round(h+(w-h)*(fall ? cascade(t,side,(h-w)/length) : t));
+      const y=aside(Math.round(h+(w-h)*(fall ? cascade(t,side,(h-w)/length) : t)));
       // The most recent stroke owns river crossings. Where a channel
       // meets a pool, keep one exposed surface and no internal beach.
       const rim=Math.round(255*clamp(Math.sqrt(d2)/r));
@@ -178,7 +187,7 @@ export class WaterPlan {
       }
       const pool=kind==="river" ? this.pools?.[a]??DRY : DRY;
       this.bank[a] = kind==="drain" ? 0 : pool!==DRY ? Math.min(rim,this.rims![a]) : rim;
-      if (pool>=y) {
+      if (pool!==DRY && pool>=y) {
         this.levels[a]=pool;
         this.grade[a]=this.flow[2*a]=this.flow[2*a+1]=0;
         if(this.drained)this.drained[a]=0;
@@ -204,6 +213,11 @@ export class WaterPlan {
   private drained?: Uint8Array;
   waterField(s:Studio,resolved=false) {
     this.grade.fill(0);this.bank.fill(0);
+    const tall=!!s.marks?.some(tallWater) || s.sea!==undefined && (s.sea>24000 || s.sea< -8000);
+    if(tall!==this.levels instanceof Int32Array){
+      this.levels=heights(this.levels.length,tall);
+      this.pools=undefined;
+    }
     this.levels.fill(DRY);
     this.pools?.fill(DRY);
     this.flow.fill(0);
@@ -219,8 +233,8 @@ export class WaterPlan {
     if (s.sea !== undefined) {
       for (let i = 0; i < this.levels.length; i++) {
         if (this.drained?.[i]) continue; // Explicitly drained.
-        if (this.levels[i] <= s.sea) {
-          this.levels[i] = s.sea;
+        if (this.levels[i] === DRY || this.levels[i] <= s.sea) {
+          this.levels[i] = aside(s.sea);
           this.grade[i] = this.bank[i]=0;
           this.flow[2 * i] = this.flow[2 * i + 1] = 0;
         }
