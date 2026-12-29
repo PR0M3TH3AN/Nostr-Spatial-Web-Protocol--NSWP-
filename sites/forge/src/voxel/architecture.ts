@@ -1,7 +1,8 @@
 import {buildFloors,stairPlan} from "./storeys.js";
-import {fitRoom,type Fitting,type Run} from "./fittings.js";
-import {shapeRoom} from "./face-cuts.js";
-import { entrance, fitted, readEntrance, stairWidth, standardDoor } from "./openings.js";
+import {fitRoom,type Bay,type Fitting,type Run} from "./fittings.js";
+import {faceOf, shapeRoom, straight, type CutFace, type Shown} from "./face-cuts.js";
+import {band, chips, pushed, type Shape} from "./shapes.js";
+import { entrance, fitted, readEntrance, riseOf, stairWidth, standardDoor, toppedRim } from "./openings.js";
 import { inn, stairClearance } from "./inn.js";
 import { approachPoint, intersectRims, solids, worldPoint, type Point } from "./sketch.js";
 import { radians, toPlan, type Frame } from "./frame.js";
@@ -9,7 +10,7 @@ import { roomStyle } from "../catalog.js";
 import { faces, pieces, stairCount, type Block, type Studio, type Face } from "./studio.js";
 import { seam, sockets, opposite, type Sockets } from "./joints.js";
 
-export type Part = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & {
+type Flags = {
   fitting?: Fitting;
   slide?: number;
   support?: boolean;
@@ -23,6 +24,33 @@ export type Part = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & {
   nosing?:boolean;
   stringer?:{across:boolean;slope:number};
   ramp?: { axis: "x" | "z"; positive: boolean; rise: number; lead?: number };
+  /** The shape of `cuts` it belongs to. */
+  cut?: number;
+};
+export type BoxPart = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & Flags & {
+  /** Sides of it that show the material of a cut: which of the six, and where that begins on them. */
+  shown?: Shown[];
+};
+/**
+ * What isn't a box (shapes.ts). It has no x or w of its own, so code that would take it for its box doesn't compile. Ask it for
+ * its faces, or say with `hulls` that the boxes around its pieces are enough.
+ */
+export type ShapePart = Flags & { shape: Shape; on: CutFace };
+export type Part = BoxPart | ShapePart;
+/** Whether a room has anything that isn't a box. */
+export const curved = (b: Block) => !b.sketch && !!(b.doorTop || b.openings?.some((o) => o.top) || b.cuts?.some((c) => !straight(c)));
+export const isBox = (p: Part): p is BoxPart => !("shape" in p);
+/** Boxes that hold a part, a little too large for one that isn't a box: for keeping things clear, never for standing on or bumping into. */
+export const hulls = (p: Part): BoxPart[] => {
+  if (isBox(p)) return [p];
+  const { shape, on: _, ...flags } = p;
+  return shape.solids.map((s) => ({ ...flags, ...s.box }));
+};
+/** Boxes that follow a part to within a few centimeters: for contact shade, room light, cables and small pictures of a place. */
+export const chipsOf = (p: Part): BoxPart[] => {
+  if (isBox(p)) return [p];
+  const { shape, on: _, ...flags } = p;
+  return chips(shape, 60).map((c) => ({ ...flags, ...c }));
 };
 export const MAX_PARTS = 80;
 
@@ -40,7 +68,7 @@ export function wallRuns(b:Block,cuts:Sockets){
   roomParts(b,cuts,runs);
   return runs;
 }
-function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false){
+function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false):Part[]{
   readEntrance(b); // A drag shows its walls before the world is checked.
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
@@ -49,7 +77,7 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false){
     return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));
   const { x, y, z, w, d, h, thickness: t } = b;
   const style = roomStyle(b);
-  const out: Part[] = [];
+  const out: BoxPart[] = [], tops: ShapePart[] = [];
   const base = Math.max(t, b.base ?? t);
   if(!upper)out.push({ x, y: y - base, z, w, h: base, d, support: true });
   const front = b.door ?? "+Z";
@@ -76,12 +104,16 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false){
     const aboveWindow=side==="-Z"||side===front||b.openings?.some(o=>o.wall===side)||b.windows;
     const manual=upper ? (aboveWindow?[{width:bayWidth,center:width/2,sill:850,head:2200}]:[])
       : fitted(b,side,width,t+250,linked);
-    const bays=manual??(passage||b.windows?[{center,width:passage?door.width:Math.min(style.window,span-600),
+    const bays:Bay[]=manual??(passage||b.windows?[{center,...(passage&&!linked?{top:b.doorTop,rise:b.doorRise}:{}),width:passage?door.width:Math.min(style.window,span-600),
       sill:passage?0:style.sill,head:passage?door.height:style.head}]:[]);
     if(b.fittings||b.placed)runs.push({side,bays,linked});
     let cursor=inset;
     for (const [i,bay] of bays.entries()) {
       const {width:opening,sill,head,center}=bay;
+      // The wall leaves a square hole. What stays of it around a round top is a shape of its own.
+      const {top}=bay,rim=top&&toppedRim(bay,center-opening/2,sill,opening,head-sill);
+      if(rim)tops.push({shape:pushed(rim,faceOf(b,side),-t,0,true,[true,true]),on:side});
+      const spring=rim?top==="circle"?sill:head-riseOf(bay,opening,head-sill):head;
       const a = center - opening / 2, end = a + opening;
       add(cursor,0,a-cursor,h);
       cursor=end;
@@ -96,16 +128,17 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false){
       }
       if (b.trim && !linked) {
         const trim = style.trim;
-        add(a-trim, sill, trim, head-sill, 60, 0, true);
-        add(end, sill, trim, head-sill, 60, 0, true);
-        add(a-trim, head, opening+trim*2, trim, 80, 0, true);
-        if (sill) {
+        add(a-trim, sill, trim, spring-sill, 60, 0, true);
+        add(end, sill, trim, spring-sill, 60, 0, true);
+        if(rim)tops.push({shape:band(rim,faceOf(b,side),-t-60,-t,trim),on:side,detail:true,accent:true});
+        else add(a-trim, head, opening+trim*2, trim, 80, 0, true);
+        if (sill && top!=="circle") {
           add(a-trim, sill-trim, opening+trim*2, trim, 110, 0, true);
           if ((!upper || side===front) && (b.profile === "timber" || b.profile === "civic")) {
             add(center-23, sill, 46, head-sill, 60,-35,true);
-            add(a,sill+(head-sill)*0.64,opening,46,55,-40,true);
+            if(!rim)add(a,sill+(head-sill)*0.64,opening,46,55,-40,true);
           }
-          if (b.profile === "hull") {
+          if (b.profile === "hull" && !rim) {
             for (const u of [a+opening/4,end-opening/4]) add(u-32,sill,64,head-sill,95,-75,true);
           }
         }
@@ -145,30 +178,30 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false){
     }
   }
   if (b.roof) out.push({ x, y: y+h, z, w, d, h: 180, accent: true });
-  if(out.length>MAX_PARTS)throw Error("Room detail limit. Remove some trim or use fewer openings.");
-  return out;
+  if(out.length+tops.length>MAX_PARTS)throw Error("Room detail limit. Remove some trim or use fewer openings.");
+  return tops.length?[...out,...tops]:out;
 }
 
 // For landing and headroom queries the support and solid parts agree.
 // Decoration is excluded from picking and movement.
-export function intersects(a: Part, b: Part) {
+export function intersects(a: BoxPart, b: BoxPart) {
   return a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h &&
     a.z < b.z+b.d && b.z < a.z+a.d;
 }
 // Separating axes in the two local plans. Used only when accepting an edit.
-function overlapsPlan(a: Part, fa: Frame | undefined, b: Part, fb: Frame | undefined) {
+function overlapsPlan(a: BoxPart, fa: Frame | undefined, b: BoxPart, fb: Frame | undefined) {
   if (!fa && !fb) return intersects(a,b);
   if (a.y >= b.y+b.h || b.y >= a.y+a.h) return false;
   const p = toPlan(fa,a.x+a.w/2,a.z+a.d/2), q = toPlan(fb,b.x+b.w/2,b.z+b.d/2);
   const aa = radians(fa), ab = radians(fb);
   for (const axis of [aa, ab, aa+Math.PI/2, ab+Math.PI/2]) {
-    const half = (box: Part, angle: number) =>
+    const half = (box: BoxPart, angle: number) =>
       (box.w*Math.abs(Math.cos(axis-angle))+box.d*Math.abs(Math.sin(axis-angle)))/2;
     if (Math.abs((p.x-q.x)*Math.cos(axis)+(p.z-q.z)*Math.sin(axis)) >= half(a,aa)+half(b,ab)-0.00001) return false;
   }
   return true;
 }
-export function passageSpace(b: Block, face: Face, center: number): Part {
+export function passageSpace(b: Block, face: Face, center: number): BoxPart {
   const across = face.endsWith("X");
   const edge = (across ? b.x : b.z) + (face[0] === "+" ? across ? b.w : b.d : 0);
   const { width, height } = standardDoor;
@@ -229,7 +262,7 @@ export function validateClearance(s: Studio, previous?: Studio) {
     if (kept.size === s.blocks.length) return;
   }
   const changed = (a: number, b: number) => !kept.has(a) || !kept.has(b);
-  const parts = s.blocks.map((b,i) => architecture(b, ports[i]));
+  const parts = s.blocks.map((b,i) => architecture(b, ports[i]).flatMap(hulls));
   const sketches = s.blocks.flatMap((b,owner)=>!b.sketch ? [] : solids(b).filter(p=>p.role!=='trim' && p.role!=='band').map(p=>{
     const rim=p.rim.map(q=>worldPoint(b,q)), xs=rim.map(p=>p[0]), zs=rim.map(p=>p[1]);
     return {...p, owner, rim, left:Math.min(...xs),right:Math.max(...xs),front:Math.min(...zs),back:Math.max(...zs)};
@@ -256,7 +289,7 @@ export function validateClearance(s: Studio, previous?: Studio) {
          return blocked(rim.map(q=>worldPoint(s.blocks[i],q)),p.y,p.y+p.h);
        }))) throw Error("Keep entrances and stairs clear.");
   }
-  function clear(space: Part, owner: number, other?: number) {
+  function clear(space: BoxPart, owner: number, other?: number) {
     if (sketches.length) {
       const { x,z,w,d }=space;
       const corners: Point[]=[[x,z],[x+w,z],[x+w,z+d],[x,z+d]];
@@ -314,6 +347,8 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   delete wing.placed;
   delete wing.doorWidth;
   delete wing.doorHeight;
+  delete wing.doorTop;
+  delete wing.doorRise;
   if(wing.loft){wing.h-=wing.loft.rise;delete wing.loft;}
   const alongX=side.endsWith("X");
   if(alongX){wing.x+=side==="+X"?source.w:-depth;wing.w=depth;}

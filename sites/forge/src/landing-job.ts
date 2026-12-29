@@ -8,7 +8,7 @@ import { checked, MAX_BYTES } from "./library.js";
 import { packPlants, prepareCover, type WorkerCover } from "./region-cover.js";
 import { bodyBounds } from "./studio-assets.js";
 import { DRY, Landscape, waterTools } from "./landscape.js";
-import { architecture, validateClearance, type Part } from "./voxel/architecture.js";
+import { architecture, chipsOf, hulls, validateClearance, type BoxPart } from "./voxel/architecture.js";
 import { sha256Hex } from "./voxel/canonical.js";
 import { adjustedStudio, fieldReader, foundationChunks, keyOf, strokeBox } from "./voxel/field.js";
 import { foundations } from "./voxel/foundations.js";
@@ -59,8 +59,8 @@ export type Landed = {
 };
 
 const FOOT = 0.23, CELL = 0.3125, SIDE = 256;
-type Box = { part: Part; frame?: Frame };
-const boxesOf = (s: Studio): Box[] => { const ports = sockets(s.blocks, s.joints); return s.blocks.flatMap((b, i) => architecture(b, ports[i]).filter((p) => !p.detail).map((part) => ({ part, frame: b.frame }))); };
+type Box = { part: BoxPart; frame?: Frame };
+export const boxesOf = (s: Studio, as = hulls): Box[] => { const ports = sockets(s.blocks, s.joints); return s.blocks.flatMap((b, i) => architecture(b, ports[i]).filter((p) => !p.detail).flatMap(as).map((part) => ({ part, frame: b.frame }))); };
 
 /**
  * Whether somebody who walks can still get 40 m away from here, or round to where nothing is in the way. Walls count, doors
@@ -98,7 +98,7 @@ function rowsOf(before: Studio, after: Studio): Float32Array {
     out.push(c.x / 1000, (p.y + p.h / 2) / 1000, c.z / 1000, p.w / 1000, p.h / 1000, p.d / 1000, -radians(b.frame), kind);
   };
   const left = (a: readonly unknown[] = [], b: readonly unknown[] = []) => { const n = new Map<string, number>(); for (const v of b) { const k = JSON.stringify(v); n.set(k, (n.get(k) ?? 0) + 1); } return a.map((v) => { const k = JSON.stringify(v), c = n.get(k) ?? 0; if (c) n.set(k, c - 1); return !c; }); };
-  const pick = (s: Studio, fresh: boolean[]) => { const ports = sockets(s.blocks, s.joints); return s.blocks.flatMap((b, i) => (fresh[i] ? architecture(b, ports[i]).filter((p) => !p.detail).map((part) => ({ part, frame: b.frame })) : [])); };
+  const pick = (s: Studio, fresh: boolean[]) => { const ports = sockets(s.blocks, s.joints); return s.blocks.flatMap((b, i) => (fresh[i] ? architecture(b, ports[i]).filter((p) => !p.detail).flatMap(hulls).map((part) => ({ part, frame: b.frame })) : [])); };
   for (const b of pick(after, left(after.blocks, before.blocks))) centre(b, b.part.support ? FLOOR : SOLID);
   const small = (x: number, y: number, z: number, w: number, h: number, d: number, yaw: number) => out.push(x / 1000, y / 1000, z / 1000, w / 1000, h / 1000, d / 1000, (yaw * Math.PI) / 180, SOLID);
   const poses = (s: Studio) => (s.models ?? []).flatMap((a) => a.poses.map((p) => ({ hash: a.hash, ...p }))), things = poses(after), fresh = left(things, poses(before));
@@ -219,7 +219,7 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
   }
   if (built && !contacts && s.blocks.length) {
     const c = new Contacts(), turn = new Matrix4();
-    for (const { part: p, frame: f } of boxesOf(s)) {
+    for (const { part: p, frame: f } of boxesOf(s, chipsOf)) {
       const at = toPlan(f, p.x + p.w / 2, p.z + p.d / 2);
       c.add(new Vector3(at.x, p.y + p.h / 2, at.z).multiplyScalar(0.001), new Vector3(p.w, p.h, p.d).multiplyScalar(0.001), new Quaternion().setFromRotationMatrix(turn.makeRotationY(-radians(f))));
     }

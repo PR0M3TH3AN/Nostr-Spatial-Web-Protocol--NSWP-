@@ -160,7 +160,7 @@ export class Dynamics {
             .setTranslation(p.x, p.y, p.z)
             .setRotation(q),
         );
-    });
+    }, false); // The rest comes as triangles from installSurfaces.
     for (const [id, m] of fx.fixtures) {
       const s = fx.list[id],
         dyn = s.kind === "Crate";

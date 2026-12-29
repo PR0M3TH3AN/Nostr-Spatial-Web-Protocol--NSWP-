@@ -48,6 +48,8 @@ export interface Block {
   floors?: Storeys;
   loft?: Loft;
   openings?: Opening[];
+  /** The entrance's own top (format 52). */
+  doorTop?: "round"|"pointed"; doorRise?: number;
   /** Walls taken out of a room (see `readGone`). */
   gone?: Host[];
   /** Materials of single walls, the floor or the ceiling (see `readSkins`). */
