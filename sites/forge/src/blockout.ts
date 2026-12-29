@@ -2006,6 +2006,7 @@ export class Blockout {
       this.penFace.cancel();
       const selected = this.selectedBlock;
       const hit = this.hover;
+      this.chooseFace();
       this.contactFace = hit && !hit.light ? {
         pick: hit, target: touched(this.state.blocks[hit.index], at, this.wallAt(hit.index, at)),
       } : undefined;
@@ -2597,6 +2598,19 @@ export class Blockout {
   }
   private contactFace?: { pick: NonNullable<Blockout["pick"]>; target?: Target };
   get materialTarget() { return this.contactFace?.pick === this.pick ? this.contactFace?.target : undefined; }
+  // A menu choice supersedes the ray only until the next pick or wall.
+  private faceChoice?:{pick:Blockout["pick"];wall:Blockout["wallTarget"];target:Target};
+  get chosenFace(){
+    const c=this.faceChoice;
+    return c && c.pick===this.pick && c.wall===this.wallTarget ? c.target : undefined;
+  }
+  chooseFace(target?:Target){
+    this.faceChoice=target?{pick:this.pick,wall:this.wallTarget,target}:undefined;
+  }
+  restoreFace(hit?:Target,choice?:Target){
+    this.contactFace=this.pick&&hit?{pick:this.pick,target:hit}:undefined;
+    this.chooseFace(choice);
+  }
   /** One wall of the chosen room and which of its openings, -1 for the wall itself. */
   wallTarget?:{index:number;wall:Host;cut:number};
   /** A press on a room that is chosen already. It moves the room, or chooses one wall of it where nothing moved. */

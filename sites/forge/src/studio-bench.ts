@@ -75,6 +75,10 @@ export class Workbench {
   private readonly wrist = new StudioWrist(this.draft, () => this.kit.controls.add());
   private readonly repeat = repeatEnabled() ? new RepeatTool(this.draft) : undefined;
   private readonly original = this.draft.model;
+  get gestureActive(){return !!this.drag;}
+  get holdingTool(){
+    return this.gestureActive || this.edit.dragging || this.transform.active || !!this.mesh?.holding;
+  }
   get safeToRefresh() {
     return !this.mesh?.dirty && !this.saving && !this.edit.dragging && !this.transform.active &&
       (this.draft.model === this.original || this.inBrowser || this.inAccount);

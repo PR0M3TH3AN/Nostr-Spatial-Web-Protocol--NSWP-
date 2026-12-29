@@ -727,6 +727,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   let previousArrival = f.arrival, justArrived = false, root = f.root, unwritten = false;
   c.subscribe(() => { dirty = true; });
   return () => {
+    builder?.afterRelease();
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
     const browsing = typeof __forgePreview!=="undefined"&&__forgePreview ? !!f.worldsShown?.() : worlds.update(covered, greeting);

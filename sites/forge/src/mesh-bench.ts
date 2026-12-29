@@ -57,6 +57,7 @@ export class MeshBench implements BenchHistory {
   get editHint() {
     return this.xr ? "Grip to pull · Two grips to lift, turn and size" : "Drag to shape · Right drag to turn · Scroll to size";
   }
+  get holding(){return this.hands.holding || !!this.pointer || this.held!==undefined || !!this.lift;}
   private get idle() {
     return this.hands.ready && !this.hands.holding && !this.pointer && this.held === undefined && !this.lift;
   }

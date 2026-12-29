@@ -35,6 +35,20 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     :host([data-expanded]) .bm:not(.menu),:host([data-explore]) .bm,:host([data-drawing]) .bm.menu {display:none}
     :host([data-drawing]) .bm {pointer-events:none;opacity:.6}
     :host([data-bm]) :is(.rail,.grips) {display:none}
+    @media not all and ${wide.media}{
+      :host([data-bm]){width:calc(100vw - 96px);overflow:visible}
+      :host([data-bm]) nav{box-sizing:border-box;max-width:100%;overflow-x:auto}
+      :host([data-bm]) nav :is(.mode-pick,.drawer-toggle){order:-2;min-height:44px}
+      :host([data-bm]) :is(.bm.rack,.bm.bar,.bm.recent,.bm.plan){display:none}
+      :host([data-bm][data-tools-open]:not([data-drawing])) .bm:not(.menu):not([hidden]){
+        display:flex;box-sizing:border-box;max-width:100%;min-width:0}
+      :host([data-bm][data-tools-open]){overflow-y:auto;overscroll-behavior:contain}
+      .bm.rack{max-height:clamp(130px,45dvh,420px)}
+      .bm button{min-height:44px}
+      .bm.plan canvas{max-width:100%;height:auto}
+      :host([data-bm]:not([data-tools-open])){max-height:min(96px,26dvh);overflow:hidden}
+      :host([data-bm][data-drawing]),:host([data-bm][data-drawing]) *{pointer-events:none!important}
+    }
     @media ${wide.media}{
       .bm:not(.menu){position:fixed;box-sizing:border-box;box-shadow:0 3px 10px #0002}
       .bm.rack{left:var(--edge);top:var(--below);bottom:var(--edge);width:168px}
@@ -61,9 +75,19 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   const native=(k:ArmTool)=>buttons.get(k)?.click();
   const pick=button("",()=>{});pick.className="mode-pick editing";pick.style.touchAction="none";
   pick.setAttribute("aria-haspopup","true");
+  const drawer=button("Tools",()=>setDrawer(!host.hasAttribute("data-tools-open")));
+  drawer.className="drawer-toggle";
+  drawer.setAttribute("aria-expanded","false");
+  function setDrawer(open:boolean){
+    if(wide.matches && !host.hasAttribute?.("data-tools-open"))return;
+    host.toggleAttribute("data-tools-open",open);
+    drawer.setAttribute("aria-expanded",String(open));
+    host.scrollTop=0;
+  }
   function mount(nav:HTMLElement){
+    setDrawer(false);
     if(wide.matches)nav.querySelector(".mode")!.replaceChildren(pick);
-    else nav.prepend(pick);
+    else nav.prepend(pick,drawer);
   }
   s.desk={
     remember(name){if(!f.inXR)s.panel[name]={shown:!sheet.host.hidden,focus:sheet.focus()};},
@@ -72,7 +96,8 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       queueMicrotask(()=>{
         if(s.name!==name||f.inXR)return;
         const saved=s.panel[name];
-        if(page==="Materials"&&b.selectedBlock&&b.selectedBlock.type!=="room")sheet.open(true,"Surfaces");
+        if(f.elevation?.open)sheet.open(false,"Heightmap");
+        else if(page==="Materials"&&b.selectedBlock&&b.selectedBlock.type!=="room")sheet.open(true,"Surfaces");
         else if(tool||name==="Build"&&!saved)sheet.open(true);
         else if(saved?.shown)sheet.open(false,saved.focus);
         else sheet.dismiss();
@@ -81,7 +106,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   };
   const close=()=>{menu.hidden=true;pick.setAttribute("aria-expanded","false");};
   const choose=(mode:Workspace)=>{
-    close();
+    close();setDrawer(false);
     if(f.worldsShown?.())f.closeWorlds?.();
     chooseMode(f,mode,()=>native("Studio"));
   };
@@ -101,7 +126,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   }
   let held:number|undefined;
   pick.onpointerdown=e=>{
-    if(e.button||f.busyDrawing)return;
+    if(e.button)return;
     e.preventDefault();
     if(!menu.hidden){close();return;}
     held=e.pointerId;pick.setPointerCapture(e.pointerId);open();
@@ -125,10 +150,14 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     else if(e.clientY>pick.getBoundingClientRect().bottom)close();
   };
   pick.onpointercancel=()=>{held=undefined;close();};
-  window.addEventListener("pointerdown",e=>{if(!menu.hidden&&![menu,pick].some(el=>e.composedPath().includes(el)))close();},true);
+  window.addEventListener("pointerdown",e=>{
+    if(!menu.hidden&&![menu,pick].some(el=>e.composedPath().includes(el)))close();
+    if(!wide.matches && host.hasAttribute("data-tools-open") && !e.composedPath().includes(host))setDrawer(false);
+  },true);
   window.addEventListener("keydown",e=>{
-    if(host.hidden||f.playing||f.inXR||f.transitioning||f.busyDrawing||kit.editorCovered?.()||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||
+    if(host.hidden||f.playing||f.inXR||f.transitioning||kit.editorCovered?.()||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||
        e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||/INPUT|TEXTAREA|SELECT/.test(el.tagName))))return;
+    if(e.code==="Escape"&&host.hasAttribute("data-tools-open")){setDrawer(false);e.stopImmediatePropagation();return;}
     if(e.code==="Escape"&&!menu.hidden){close();e.stopImmediatePropagation();return;}
     const i=Number(/^Digit([1-4])$/.exec(e.code)?.[1])-1;
     if(!(e.shiftKey?modes[i]:s.name==="Build"&&parts[i])||f.exploring)return;
@@ -147,15 +176,15 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       const shut=s.folded.has(group);
       const fold=button((shut?"▸ ":"▾ ")+group,()=>{if(shut)s.folded.delete(group);else s.folded.add(group);s.update();});
       fold.className="fold";fold.setAttribute("aria-expanded",String(!shut));rail.append(fold);
-      if(!shut)for(const name of tools)rail.append(button(name,()=>useTool(f,name,native),toolOn(f,name),symbols[name]??name as ArmTool));
+      if(!shut)for(const name of tools)rail.append(button(name,()=>{setDrawer(false);useTool(f,name,native);},toolOn(f,name),symbols[name]??name as ArmTool));
     }
     const lock=button(s.anchor==="piece"?"Stays on the piece":"Stays in the world",()=>{
       s.anchor=s.anchor==="world"?"piece":"world";s.update();
     },s.anchor==="piece");
     lock.title="Keep fitted room materials on the piece or fixed in the world";
     rail.append(lock);
-    for(const part of parts)bar.append(button(part,()=>partTool(f,part),b.tool==="select"&&s.part===part));
-    for(const tool of ["move","scale","rotate"] as const)bar.append(button(tool[0].toUpperCase()+tool.slice(1),()=>f.setTransformTool(tool),tool===f.gripTool));
+    for(const part of parts)bar.append(button(part,()=>{setDrawer(false);partTool(f,part);},b.tool==="select"&&s.part===part));
+    for(const tool of ["move","scale","rotate"] as const)bar.append(button(tool[0].toUpperCase()+tool.slice(1),()=>{setDrawer(false);f.setTransformTool(tool);},tool===f.gripTool));
     bar.append(button("Grid",()=>{b.free=!b.free;s.update();},!b.free));
     const view=button("View ▾",()=>viewMenu(view),!!s.projection);bar.append(view);
     if(s.projection){
@@ -165,7 +194,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     }
     for(const tab of tabs)strip.append(button(tab,()=>{s.recent=tab;s.update();},s.recent===tab));
     for(const label of recent(f,s.recent).slice(0,5)){
-      const el=button(label,()=>reuse(f,s.recent,label,native,id=>kit.controls.run(id)),undefined,s.recent==="Pieces"?label as ArmTool:undefined);
+      const el=button(label,()=>{setDrawer(false);reuse(f,s.recent,label,native,id=>kit.controls.run(id));},undefined,s.recent==="Pieces"?label as ArmTool:undefined);
       if(s.recent==="Materials"){
         const tile=document.createElement("i");
         tile.style.backgroundColor="#"+roomLooks[label as keyof typeof roomLooks].tint.toString(16).padStart(6,"0");
@@ -181,6 +210,8 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   let last="",state:typeof b.state|undefined;
   function sync(){
     const active=s.name==="Build"&&!f.exploring&&!f.playing&&!f.inXR;
+    drawer.hidden=!active||wide.matches;
+    if((!active||b.drawing)&&host.hasAttribute("data-tools-open"))setDrawer(false);
     const stamp=[s.name,s.revision,s.page,b.pick?.index,b.tool,f.panel,f.gripTool,b.free,active,wide.matches].join("/");
     if(stamp===last&&(!s.projection||state===b.state))return;
     last=stamp;state=b.state;
@@ -194,5 +225,5 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     plan.hidden=!active||!s.projection;
     if(active)paint();
   }
-  return {mount,sync};
+  return {mount,sync,afterRelease:()=>s.afterRelease()};
 }

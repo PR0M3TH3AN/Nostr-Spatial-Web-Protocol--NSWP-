@@ -56,7 +56,7 @@ import { connection, extendRoom, toggleConnection } from "./voxel/architecture.j
 import { resize } from "./voxel/joints.js";
 import { boxOfPath, each, isPath, piecesOf, refit, widen } from "./voxel/long-path.js";
 import { sharedWords } from "./material-links.js";
-import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
+import { brushName, chosen, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import { hasLayers } from "./terrain-rules.js";
 import { TerrainEditor } from "./terrain-editor.js";
@@ -225,14 +225,15 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const noBlock = () => !b.selectedBlock;
   function transform(isLight: boolean) {
     const tab = section;
-    const hidden = () => (isLight ? !b.selectedLight : !b.selectedBlock);
+    const hidden = () => (isLight ? !b.selectedLight : !b.selectedBlock ||
+      buildEnabled && b.selectedBlock.type==="room" && chosen(f)?.row!=="fg-build-delete");
     add({
       id: "fg-" + tab + "-delete",
       label: isLight ? "Delete light" : () => "Delete " + brushName(b.selectedBlock),
       icon: "close",
       tone: "warn",
       hidden,
-      act: () =>
+      act: () => hidden() ? undefined :
         change((s) => {
           if (isLight) s.lights.splice(b.pick!.index, 1);
           else deletePiece(s, b.pick!.index);
@@ -356,7 +357,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
   const cut=()=>chosenCut(cuts(),target()?.cut);
   const focusWall=(w:Host,which=0)=>{
-    b.wallTarget={index:b.pick!.index,wall:w,cut:which};
+    const hasOpening=b.selectedBlock?.openings?.some(o=>o.wall===w);
+    b.wallTarget={index:b.pick!.index,wall:w,cut:buildEnabled&&!hasOpening?-1:which};
     b.highlight();
     c.add();
   };

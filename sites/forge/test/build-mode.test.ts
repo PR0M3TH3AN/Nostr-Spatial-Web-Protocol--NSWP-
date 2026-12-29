@@ -125,11 +125,11 @@ it("keeps floor and ceiling registration through a move and turn in either order
     }
   }
 });
-it("keeps a projection anchored to the same wall datum when lifted and turned",()=>{
+it("keeps wall courses aligned at the room center when lifted and turned",()=>{
   const a=room(),s={...studio(),blocks:[a]};rotate(s,0,9000);
   const moved=anchorRoom(a,{...s.blocks[0],y:900},"world");
-  same(sample(a,1,0,0,0),sample(moved,1,0,0,0));
-  same(sample(a,1,0,1500,0),sample(moved,1,0,1500,0));
+  same(sample(a,1,4000,0,-2000),sample(moved,1,4000,0,-2000));
+  same(sample(a,1,4000,1500,-2000),sample(moved,1,4000,1500,-2000));
 });
 it("does not retarget a missing room to the next one, and leaves a held tool alone",()=>{
   const f=editor(),s=buildMode(f),b=f.blockout;
@@ -184,7 +184,7 @@ import { memory } from "./device-memory.js";
 import type { MeshAnswer,MeshJob } from "../src/voxel/worker.js";
 import type { WorldKit } from "../../shared/world.js";
 
-async function liveCabin(check:(f:Editor,scene:T.Scene,camera:T.PerspectiveCamera,jobs:ReturnType<typeof vi.fn>)=>void){
+async function liveCabin(check:(f:Editor,scene:T.Scene,camera:T.PerspectiveCamera,jobs:ReturnType<typeof vi.fn>)=>void,source=lakeside()){
   const jobs=vi.fn();
   class Terrain {
     constructor(url:URL){if(String(url).endsWith("plant-card-worker.js"))throw Error("No painter worker");}
@@ -205,10 +205,10 @@ async function liveCabin(check:(f:Editor,scene:T.Scene,camera:T.PerspectiveCamer
     camera.position.set(-2,1.65,-2.5);camera.rotation.y=Math.PI/2;scene.add(camera);
     const kit={scene,camera,head:camera.position.clone(),sign:()=>new T.Sprite(),audio:{context:{state:"suspended"}},
       controls:{say(){},add(){},means:()=>({done(){}})},editView:(move:()=>void)=>move(),sound(){},note(){}} as unknown as WorldKit;
-    const f=new Editor(kit,lakeside());
+    const f=new Editor(kit,source);
     expect(await f.build(false)).toBe(true);
     Object.assign(f,{camera});
-    check(f,scene,camera,jobs);
+    await check(f,scene,camera,jobs);
   }finally{vi.restoreAllMocks();vi.unstubAllGlobals();}
 }
 
@@ -267,3 +267,112 @@ it("never requests a regional edit or full copy by switching to Build",()=>liveC
     expect(f.refuse).toHaveBeenCalledWith(expect.stringContaining("full copy"));
   }
 }));
+
+import {chosen} from "../src/delete-chosen.js";
+import {skinTools} from "../src/skin-tools.js";
+
+it("keeps a menu side separate from the other mode's floor and never widens Delete",()=>liveCabin(async f=>{
+  const b=f.blockout,rows=new Map<string,UiAction>();
+  const select=()=>{f.panel="build";f.setMode("off","select");b.pick={light:false,index:0};};
+  select();
+  skinTools(f,{add:r=>rows.set(r.id,r),hidden:()=>false,refresh(){},wall:()=>"-X",
+    environment:{slider(){},openMaterial(){}} as never,change:async edit=>{
+      const s=structuredClone(b.state);edit(s);await f.change(s);
+    }});
+  const face=(id:string)=>rows.get("fg-skin-"+id)!;
+  face("face-floor").act();
+  chooseMode(f,"Build");buildMode(f).select("Face");
+  face("face-0").act();face("side-out").act();
+  const outside=b.chosenFace!;
+  expect(outside.side).toBe("out");
+  expect(chosen(f)).toBeUndefined();
+  chooseMode(f,"World");
+  expect(face("face-floor").on?.()).toBe(true);
+  expect(chosen(f)).toBeUndefined();
+  await face("look-brick").act();
+  chooseMode(f,"Build");
+  expect(b.chosenFace).toEqual(outside);
+  expect(face("side-out").on?.()).toBe(true);
+  await face("look-brick").act();
+  expect(b.selectedBlock?.skins).toEqual(expect.arrayContaining([
+    expect.objectContaining({on:"floor",tint:0xa45c46}),
+    expect.objectContaining({...outside,tint:0xa45c46}),
+  ]));
+}));
+
+it("queues just the last mode request through a Studio hold and a pending edit",()=>{
+  const f=editor(),s=buildMode(f),mock=f as any;
+  mock.panel="studio";mock.bench={holdingTool:true};mock.refuse=vi.fn();
+  mock.closeStudio=vi.fn(()=>{mock.panel="terrain"});mock.setMode=vi.fn();
+  chooseMode(f,"Build");chooseMode(f,"World");s.afterRelease();
+  expect(s.name).toBe("Studio");
+  mock.bench.holdingTool=false;mock.transitioning=true;s.afterRelease();
+  expect(s.name).toBe("Studio");
+  mock.transitioning=false;s.afterRelease();s.afterRelease();
+  expect(s.name).toBe("World");expect(mock.closeStudio).toHaveBeenCalledTimes(1);
+});
+
+it("preserves floor and ceiling placement at the room center through a fractional round trip",()=>{
+  const first={...room(),x:21000,z:-2000};
+  first.skins!.push({on:"ceiling",x:200,y:150,turn:20,finish:"rock"});
+  const s={...studio(),blocks:[first]};
+  for(const angle of [40,80,0]){
+    const before=s.blocks[0];rotate(s,0,angle);
+    const after=s.blocks[0]=anchorRoom(before,s.blocks[0],"world");
+    for(const i of [0,2]){
+      const a=sample(first,i,24000,500,0),b=sample(after,i,24000,500,0);
+      expect(1000*Math.hypot(a[0]-b[0],a[1]-b[1])).toBeLessThan(1);
+    }
+  }
+  expect(s.blocks[0].skins).toEqual(first.skins);
+});
+
+it("returns to the exact cut, then drops the selection if that cut is gone",()=>liveCabin(f=>{
+  const b=f.blockout;
+  chooseMode(f,"Build");
+  b.pick={light:false,index:0};
+  buildMode(f).select("Face");
+  const p=b.selectedBlock!;
+  // Use the real editor's cut selector. The neighboring cut must not inherit Delete.
+  const cut={on:"-X" as const,points:[[900,600],[1500,600],[1500,1200],[900,1200]] as [number,number][],depth:-60};
+  p.cuts=[cut,{...cut,depth:-80}];
+  b.penFace.select(p,0,0);
+  chooseMode(f,"World");chooseMode(f,"Build");
+  expect(chosen(f)?.row).toBe("fg-skin-draw-delete");
+  expect(b.penFace.selected?.cut).toEqual(cut);
+  chooseMode(f,"World");
+  p.cuts.shift();
+  chooseMode(f,"Build");
+  expect(b.pick).toBeNull();
+  expect(chosen(f)).toBeUndefined();
+}));
+
+it("resumes the painted region over a newer layout, leaving the layout intact",()=>liveCabin(async f=>{
+  const e=f.elevation,rows=new Map<string,UiAction>();
+  f.view.active=true;
+  e.actions(r=>rows.set(r.id,r));
+  rows.get("fg-elevation-open")!.act();rows.get("fg-elevation-new")!.act();
+  expect(e.begin(new T.Vector3(1,0,1),"mouse")).toBe(true);
+  e.extend(new T.Vector3(6,0,2));
+  chooseMode(f,"Build");
+  const s=buildMode(f);s.afterRelease();
+  expect(s.name).toBe("World");
+  e.end();
+  const points=structuredClone(e.draft!.local!.strokes);
+  s.afterRelease();
+  expect(s.name).toBe("Build");
+  expect(e.open).toBe(false);
+  const next=structuredClone(f.blockout.state);
+  next.blocks.push(room());
+  await f.change(next);
+  const now=f.recipe();
+  chooseMode(f,"World");
+  try{
+    expect(e.paintingRegion).toBe(true);
+    expect(e.draft!.local!.strokes).toEqual(points);
+    expect(e.draft!.source).toBe(now);
+    expect(e.draft!.recipe().studio).toEqual(now.studio);
+  }finally{e.close();}
+},landscapeWorld(3,64,"dunes")));
+
+import {landscapeWorld} from "../src/landscape-world.js";

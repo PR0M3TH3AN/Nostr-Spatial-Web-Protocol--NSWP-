@@ -1,3 +1,17 @@
+# Build 1a · review mends
+
+All seven findings on `f646966fe` are addressed locally. See [BUILD-1A-MENDS.md](BUILD-1A-MENDS.md) for the reproduction, changes, limits and file references. No 1b work.
+
+- A held gesture finishes before switching. World and Build keep separate selections, cuts, surface choices and unfinished drawings. A missing target clears. A selected niche cannot turn into a whole-room Delete. A resumed heightmap includes intervening layout edits.
+- World-locked materials use the room center and rounded absolute orientations. Narrow screens use a Tools drawer that closes for drawing. No new saved fields or render pass.
+- All 33 focused tests passed, including the 15 reviewer cases and 18 author cases. Sites type check, trial syntax and `git diff --check` passed. Local only, one file at a time. No browser, network, commits or builds.
+
+## Wiring
+
+Shared `sites/forge/src/toolbar.ts:730` checks for a deferred switch. Shared `sites/forge/src/tools.ts:59,228–229,236,360–361` guards whole-room Delete and identifies walls without openings. Other changes are listed in the mends file. The sealed `trials/forge-build-mode.mjs <dist> <out> desk` route now includes a 375 × 812 check and two extra pictures. Please run desk and headset on a `--build-mode` build. Real touch, headset timing and visible layout remain unverified.
+
+STATUS: ready for the browser
+
 # Build 1a · in the world
 
 Clean start on codex/build-mode-1 at 6c4613d3e. Local changes only. Earlier review is in REVIEW-dev-world.md. This pass stops before 1b and 1c.

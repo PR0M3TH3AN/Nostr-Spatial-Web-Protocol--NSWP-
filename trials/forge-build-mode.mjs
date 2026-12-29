@@ -195,6 +195,42 @@ try{
   assert.equal(after.mode,"Build");assert.equal(after.style,"tower");
   if(xr)assert.equal(await page.evaluate(()=>window.__nswpTest.state.xr),"presenting");
   await shot("07-back");
+  if(!xr){
+    // Same live editor at portrait width. Hit testing must reach the canvas
+    // before, during and after a press, including the release coordinate.
+    await page.setViewportSize({width:375,height:812});
+    await settle();
+    const dismiss=async()=>{
+      if(await panel.isVisible())await panel.getByRole("button",{name:"Close",exact:true}).click();
+      await settle();
+    };
+    await dismiss();
+    const drawer=dock.locator(".drawer-toggle"),rack=dock.locator(".bm.rack");
+    await drawer.click();
+    assert.equal(await rack.isVisible(),true);
+    await shot("08-tools");
+    await rack.locator('[data-build="Wall"]').click();
+    await settle();
+    await dismiss();
+    assert.equal(await rack.isVisible(),false);
+    const center=()=>page.evaluate(()=>{
+      const f=window.__forge.theForge(),hit=document.elementFromPoint(187,406);
+      return hit===f.renderer.domElement? "canvas":hit?.tagName;
+    });
+    const hits=[await center()];
+    await page.mouse.move(187,406);
+    await page.mouse.down();
+    await page.waitForTimeout(160);
+    hits.push(await center());
+    await page.mouse.move(194,407,{steps:3});
+    await page.mouse.move(187,406);
+    hits.push(await center());
+    await page.mouse.up();
+    await settle();
+    result.portrait=hits;
+    assert.deepEqual(hits,["canvas","canvas","canvas"]);
+    await shot("09-drawing");
+  }
   result.cost=[before,entered,after].map(({mode,dots,draws,triangles})=>({mode,dots,draws,triangles}));
   assert.deepEqual(result.errors,[]);
   result.passed=true;

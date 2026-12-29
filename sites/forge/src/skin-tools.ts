@@ -57,12 +57,14 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
       lastWall = b.wallTarget;
       choice = lastWall && lastWall.wall !== lastHit?.on ? undefined : lastHit;
     }
+    if(buildEnabled)choice=b.chosenFace??(lastWall && lastWall.wall!==lastHit?.on?undefined:lastHit);
     if (choice && (isFlat(choice.on) ? choice.on === "floor" || room().roof : perimeter().includes(choice.on))) return choice;
     return { on: wall(), side: "in" };
   }
   function choose(next: Target) {
     b.penFace.cancel();
     b.fitOpening=undefined;
+    if(buildEnabled)b.chooseFace(next);
     choice = next;
     refresh();
   }
