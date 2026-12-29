@@ -124,6 +124,7 @@ test("where it can't go on, it is kept on this device, and it says what is neede
   const is = (stop: Stop, s: Partial<Standing> = {}) => { const { line, more, presses, where } = say({ saved: part, self: { waits: true, stop }, ...s }); return [line, more, presses, where]; };
   expect(is({ is: "offline" })).toEqual(["Offline. Kept on this device", "Keep building, it saves when you're back online.", ["save"], "changed"]);
   expect(is({ is: "sign-in" })).toEqual(["Kept on this device", "Sign in to go on saving.", ["go-on"], "changed"]);
+  expect(is({ is: "today", at: at(22, 0) })[1]).toBe("Today's automatic saves are used up. They go on at 22:00. Save still works.");
   expect(is({ is: "later", at: at(22, 0) })).toEqual(["Kept on this device", "Keep building. Saving goes on at 22:00, or when you next open the Forge.", ["save"], "changed"]);
   expect(is({ is: "full" })).toEqual(["Kept on this device", "Your storage is full, so other devices don't have the newest.", ["make-room", "save"], "changed"]);
   expect(is({ is: "full" }, { inXR: true })[1]).toContain("on your phone or outside VR");

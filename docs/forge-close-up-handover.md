@@ -13,7 +13,7 @@ For whoever compares this with other work and decides what goes into main. 28 De
 | **Wet floor and glazed tiles** | `wet-floor.ts` | A draft, off until somebody switches it on. Drawn in software under both lights |
 | **Laptop run** | `trials/forge-close-up.sh`, `.mjs`, `-page.mjs`, `-walk.mjs` | Its parts ran here against a stand-in for the browser, but for its walking test and the old live lamps. Not run in a real browser |
 
-All of it shows in one tour stop, `?tour=guard`, and is off when one arrives. Other worlds make no close-up picture and keep the wall shader they had.
+All of it shows in one tour stop, `?tour=guard`, and is on when one arrives (since the evening of 28 December; `&extras=off` opens the room without). Other worlds make no close-up picture and keep the wall shader they had.
 
 **Only a real browser, laptop or Quest can say:** whether the programs build there, what any of it costs, how the change from shape to flat looks in motion, the menu rows, and
 real shapes against painted flat in a headset. The run: `sh trials/forge-close-up.sh`.

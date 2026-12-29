@@ -1,5 +1,5 @@
-// "Close-up detail" in the guard room's tour stop: the switches in Travel, and a timed run through the parts for a headset. Off
-// when one arrives, as the evening light is, so that whoever times something else in this room gets it as it was.
+// "Close-up detail" in the guard room's tour stop: the switches in Travel, and a timed run through the parts for a headset. On
+// when one arrives with the room's finished light, as the evening is (quest-stops.ts).
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -11,7 +11,7 @@ import { eveningMood } from "./place-moods.js";
 import { RoomSight } from "./room-sight.js";
 import { damageModes, overDamage, RoomDamage, shapesBeside, type DamageMode } from "./damage.js";
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
-import { evening, type RoomAtmosphere } from "./room-atmosphere.js";
+import { evening, eveningCheaper, type RoomAtmosphere } from "./room-atmosphere.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { besideOf, loadOfTurn, newTurn, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
 import { drawnLight } from "./room-shadow-test.js";
@@ -28,6 +28,8 @@ export type CloseSetup = {
 };
 /** Reflections wait, switched off, until the room's own light is steady and has time to spare. */
 export const closeFull: Readonly<CloseSetup> = { grain: true, depth: true, relief: true, damage: "shapes", mirror: "off", cheaper: false, distance: 100 };
+/** What a headset opens the room with. */
+export const closeCheaper: Readonly<CloseSetup> = { ...closeFull, cheaper: true, distance: 75 };
 export const closeNone: Readonly<CloseSetup> = { grain: false, depth: false, relief: false, damage: "off", mirror: "off", cheaper: false, distance: 100 };
 /** Each part by itself, against the same room with none, and then together. */
 export const closeTurns: Readonly<Record<string, CloseSetup>> = {
@@ -40,7 +42,7 @@ export const closeTurns: Readonly<Record<string, CloseSetup>> = {
   "Reflections": { ...closeNone, mirror: "full" },
   "Reflections of lamps only": { ...closeNone, mirror: "light" },
   "All of it": closeFull,
-  "All of it, cheaper": { ...closeFull, cheaper: true, distance: 75 },
+  "All of it, cheaper": closeCheaper,
 };
 export const distances = [50, 75, 100, 150, 200] as const;
 
@@ -60,7 +62,6 @@ export class CloseRoom {
     this.wet = new WetFloor(guardPuddles, b.coatings);
     this.wet.glows(guardGlows);
     this.wet.mode = "off";
-    group.add(this.wet.mesh);
   }
   private make() {
     if (this.asking) return;
@@ -80,7 +81,7 @@ export class CloseRoom {
   }
   apply(s: CloseSetup) {
     const { close } = this.b.coatings.fine!, rooms = this.b.coatings.shade.rooms, far = s.distance / 100;
-    this.b.coatings.fine!.closeUp(s.grain || s.depth || s.relief);
+    this.b.coatings.fine!.closeUp((this.b.coatings.fine!.kept = s.grain || s.depth || s.relief));
     close.set("micro", +s.grain); close.set("depth", +s.depth); close.set("lean", +s.relief);
     close.uniforms.closeCheap.value = s.cheaper;
     if (rooms.place?.ready && this.lampsOf !== rooms.place.mood) {
@@ -108,6 +109,8 @@ export class CloseRoom {
     if (s.mirror === "full") { this.had = rooms.reflections; rooms.reflections = true; }
     else if (this.wet.mode === "full") rooms.reflections = this.had ?? false;
     this.wet.mode = s.mirror;
+    // Not in the room before somebody asks for it: a room that opens would make its shader too.
+    if (!this.wet.mesh.parent) this.group.add(this.wet.mesh);
   }
   private sight?: RoomSight;
   /** Once a frame: only what is near is drawn in full, and nothing that no door or window shows. */
@@ -143,6 +146,10 @@ export class CloseStop {
   room?: CloseRoom;
   /** What the switches say. It stays while all of it is off. */
   setup: CloseSetup = { ...closeFull };
+  /** How the room opens on this device. */
+  comes: Readonly<CloseSetup> = closeFull;
+  /** Off, as it opens here, or with something a person has switched. */
+  get beside() { return besideOf(this.on, this.setup, this.comes); }
   /** What a trial wants drawn in place of the switches. */
   held?: CloseSetup;
   on = false;
@@ -196,7 +203,7 @@ export class CloseStop {
     if (!this.now) {
       // Without the damage its turn would show a whole wall, and call that free.
       if (this.wanted.damage !== "off" && this.room?.why && !this.room.damage) return this.stop("The wall damage couldn't be made here, so nothing was timed.");
-      if (!this.room?.ready(this.wanted) || (mood?.on && !mood.effects?.settled)) {
+      if (!this.room?.ready(this.wanted) || (mood && !mood.inPlace)) {
         this.settled = 0;
         if ((this.waited += dt) > patienceS) this.stop("The room wasn't ready in time, so nothing was timed.");
         return;
@@ -231,11 +238,14 @@ const next = <V>(list: readonly V[], now: V) => list[(list.indexOf(now) + 1) % l
 const damageNames: Record<DamageMode, string> = { shapes: "Real shapes", flat: "Painted flat", off: "Off" };
 const mirrorNames: Record<WetMode, string> = { full: "Room and lamps", light: "Lamps only", off: "Off" };
 
-export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined) {
-  const kept = new RoomTiming(kit, forge, "room-parts", { name: "Evening atmosphere", now: () => { const m = mood(); return besideOf(!!m?.on, m?.setup ?? evening, evening); },
+export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined, opens?: Readonly<CloseSetup>, shapes?: typeof shapesBeside, comes = opens ?? closeFull) {
+  const kept = new RoomTiming(kit, forge, "room-parts", { name: "Evening atmosphere", now: () => mood()?.beside ?? "off",
+    cheaper: () => besideOf(true, mood()?.setup ?? evening, eveningCheaper) === "whole",
     choices: () => { const m = mood(); return m?.on ? JSON.stringify(m.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
-  const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget, kept);
-  const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing, shown = () => !stop.on || busy();
+  const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout, shapes), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget, kept);
+  stop.comes = comes;
+  if (opens) { stop.on = true; Object.assign(stop.setup, opens); }
+  const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing || !!mood()?.lent, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });
   const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? "On" : "Off"}`, () => { s[id] = !s[id]; });
   kit.controls.add(

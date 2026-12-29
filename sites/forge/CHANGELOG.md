@@ -2,6 +2,15 @@
 
 ## Next
 
+- **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
+  - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
+- **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
+  - In a headset the results go to BitPulse in pieces while it runs. It says so before you start, or why nothing can be sent.
+  - Take the headset off and the part you were at is measured again when you are back. After a crash, **Go on where it stopped** measures only what is missing, in the same headset at the same refresh rate. A start that measured nothing leaves the last list as it was.
+- **A full copy leaves other tabs alone.** Making a full copy of a large landscape could throw away what you had just built there in a second tab. It now stays where it is.
+- **A test's result goes by itself, without a question.** No test asks which Quest you have any more. Where BitBrowser doesn't say, the result names a Quest 3S and says that this was assumed. **Headset · Quest 3S**, beside the tests, corrects it.
+  - Tests send their results from the Forge inside BitPortal, too.
+  - A result that couldn't go is tried once more when you next come to the Forge, and the line beside it says the real reason. One from a visit that isn't counted, or from a browser that asks not to be tracked, goes only if you press **Send**. So does one that an older Forge kept.
 - **A path as long as you like.** The Path tool no longer stops after a few bends or some 90 meters. Draw 500 meters in one go: it stays one path, which you choose, color, widen, move and delete as a whole, with one Undo.
   - A bend too tight for the width gets rounder instead of being refused.
   - Where a path can't go on, for instance over a hole in the ground, what you drew stays and one line says why.

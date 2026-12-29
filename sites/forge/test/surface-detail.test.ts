@@ -53,10 +53,11 @@ it("keeps ordinary builds off, and reads existing presets including hidden layer
 
 class FakeWorker {
   static jobs: FakeWorker[]=[];
+  static asks="fine-walls";
   terminated=false;
   onmessage?: (event:{data:Uint8Array})=>void;
   postMessage(request:string) {
-    expect(request).toBe("fine-walls");
+    expect(request).toBe(FakeWorker.asks);
     FakeWorker.jobs.push(this);
   }
   terminate(){this.terminated=true;}
@@ -786,4 +787,43 @@ it("carries all seven figure finishes in one draw without a texture, UVs or a se
   expect(detail.fragmentShader).toContain("RE_Direct_BlinnPhong(light");
   expect(detail.fragmentShader+detail.vertexShader).not.toMatch(/sampler|texelFetch|texture\w*\(/);
   sample.dispose();
+});
+
+it("gives a room its close-up walls before its first picture, in one go, and keeps them on a slow headset while they are asked for",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const jobs=setup(),fine=new FineWalls(),material=new T.MeshLambertMaterial();
+  let pressure=0,frame=0,came=false;
+  fine.register(material);
+  // Not ready yet: the ground is still on its way.
+  fine.automatic(()=>false,()=>pressure);
+  // One order for both kinds of picture.
+  FakeWorker.asks="close-walls";
+  fine.closeUp(true);
+  const begun=fine.begin().then(()=>{came=true;});
+  FakeWorker.asks="fine-walls";
+  expect(jobs).toHaveLength(1);
+  await Promise.resolve();
+  expect(came).toBe(false);
+  jobs[0].onmessage!({data:new Uint8Array(10*4*256*256)});
+  await begun;
+  expect([fine.on,fine.close.uniforms.closeSheets.value,jobs.length]).toEqual([true,true,1]);
+  await fine.begin();
+  const draw=()=>{(material.onBeforeRender as Function)({info:{render:{frame:++frame}},xr:{isPresenting:true},getRenderTarget:()=>null});return [fine.on,...fine.uniforms.fineRange.value.toArray()];};
+  fine.kept=true;pressure=1;
+  expect(draw()).toEqual([true,2.6,1]);
+  // Without the switch the walls' own fine surface goes first, as in any other room.
+  fine.kept=false;
+  draw();
+  expect(fine.on).toBe(false);
+  fine.uniforms.fineSheet.value!.dispose();
+  material.dispose();
+});
+
+it("lets a room open all the same when its walls' pictures can't be made",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const jobs=setup(),fine=new FineWalls(),begun=fine.begin();
+  jobs[0].onmessage!({data:"nothing"} as never);
+  await begun;
+  await fine.begin();
+  expect(fine.on).toBe(false);
 });

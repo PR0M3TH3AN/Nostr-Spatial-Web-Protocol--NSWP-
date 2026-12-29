@@ -2702,7 +2702,6 @@ off. **If BitBrowser doesn't open, don't uninstall it.** Use only the Quest's ow
 2. **First the old map, once:** on your wrist open **My Worlds → Performance tests** and press **Speed test**. Look straight ahead and
    touch nothing. It begins by itself. We know this map already, so it shows whether today's run can be compared with earlier ones.
    - It speaks up when it's done. To read the whole result, look at your wrist and open **Forge**.
-   - The first time, it may ask there which Quest you have. Choose it, and the result goes. You are asked once.
    - **Right:** it says that it's done and that the result was sent. **Wrong:** it says that it wasn't. It is kept then, and stands
      beside the tests with **Send again**.
 3. **Now the new one:** on your wrist, **Back to Forge**, then **My Worlds → Performance tests → Trees, land and sea**. You stand on a
@@ -3151,26 +3150,38 @@ In BitBrowser: save first, then reload the Forge. Tried on a computer only.
 
 **Say:** whether a handle was hard to grab, and whether it felt slower than before.
 
-## 174. How fast the guard room runs: wall depth and evening light (eight minutes; live since 2026-12-28, 11:26)
+## 174. How fast the guard room runs: wall depth and evening light (eight minutes; the two timings are live since 2026-12-28, 11:26)
 
-In BitBrowser. If the Forge is already open, save and reload it first.
+In BitBrowser. If the Forge is already open, save and reload it first. From the next Forge release on, the room opens with **Evening atmosphere** and
+**Close-up detail** both on, in their cheaper kinds. Each row in **Travel** says how much of it is on. If the room opens bright and with a whole wall over the desk,
+that release isn't there yet.
 
 1. In the long bar at the top, press the small folder, right of **World** and **Studio**. **My Worlds** opens. Press **Quest tour** at its top right.
-2. Under **Rooms**, press **Guard quarters**. You stay in VR.
-3. Turn your left palm up and press the arch, the tile next to your hand. The menu opens on **Travel**. Scroll down and press **Close-up detail**.
-   The wall over the desk breaks open to the bricks.
-4. Stand an arm's length from the broken bricks and look at them. In **Travel**, press **Time each part · about 2 minutes** (now the last row).
-   Keep still, with your face to the wall, until it says **Done**.
-5. Take a headset picture of the ten lines under **Close-up detail** before you leave the room. They are kept nowhere else.
-6. Press **Close-up detail** again to switch it off. Press **Evening atmosphere**, step back until you see the desk and the window together, and press
-   **Time each effect · about 2 minutes**. Keep still until **Done**, then take a picture of those lines too.
+2. Under **Rooms**, press **Guard quarters**. You stay in VR. Look round first: the wall over the desk is broken open to the bricks, light falls in at
+   the window, the bulb flickers and the lamp over the desk shines.
+3. Turn your left palm up and press the arch, the tile next to your hand. The menu opens on **Travel**.
 
-**Everything at once (asked 2026-12-28; if there is time for one run only, this one):** in **Travel**, switch on both **Evening atmosphere** and
-**Close-up detail**. Stand about two steps back, with the broken wall, the desk and the window in view, and press **Time each effect · about 2 minutes**.
-The wall depth stays on the whole time. The line **All, with dust** is everything together, **None of them** is the dim room with only the wall depth.
-A new run replaces the lines of the last one, so take the picture first.
+**What slows the room (about five minutes, the one that matters most, once the release has it):** press nothing else first. Stand about two steps back, with the
+broken wall, the desk and the window in view, scroll down in **Travel** and press **What this room costs · about 5 minutes**. Stand still. Parts of the room go away
+and come back, and twice in the middle the whole room goes dark for a few seconds: that belongs to it. At the end the menu opens on a list, dearest first. It sends itself while it runs.
+If the headset crashes, open the room again and press **Go on where it stopped**. `/?tour=guard&costs=1` opens the room with a **Start** button on the bar. The first press on it shows what is
+sent and where; press **What this room costs** there, or **Start** once more, to begin. After that one press is enough. **Go on where it stopped** is there once you are in VR again,
+at the same refresh rate.
 
-**Say:** whether the broken wall has real depth when you move your head, and whether anything stuttered or flickered.
+**Both effects, if there is time for one more run:** press nothing else first. Stand about two steps back, with the broken wall, the desk and the
+window in view, scroll down and press **Time each effect · about 2 minutes**. Keep still until it says **Done**. The line **All, cheaper** is the evening the room opens with,
+**All, with dust** is the full one, and **None of them** is the dim room. The wall depth stays on in all of them.
+
+**Each by itself, to compare with earlier runs:**
+
+4. Press **Evening atmosphere** to switch it off. The room turns bright, a moment later. Stand an arm's length from the broken bricks and press
+   **Time each part · about 2 minutes**. Keep still, with your face to the wall, until **Done**.
+5. Press **Evening atmosphere** to switch it on again, and **Close-up detail** to switch it off. Step back until you see the desk and the window together, and press
+   **Time each effect · about 2 minutes**. Keep still until **Done**.
+
+The ten lines stay in **Travel** and are sent by themselves while **Share test results** is on. A new run replaces the lines of the last one of its kind.
+
+**Say:** whether the broken wall has real depth when you move your head, and whether anything stuttered or flickered that shouldn't.
 
 ## 175. The menu stays on your arm (three minutes; once a kit release has it)
 
