@@ -9,10 +9,10 @@ import { ask72, holdDetail } from "./test-readout.js";
 /** BitPulse's word: every setting of the list was as the test wants it, or something on it wasn't. Never which. */
 export type Taken = "set" | "partly";
 /**
- * Whether BitPulse takes that word yet. Until then no result carries it, and "Test this map" sends nothing: with the ground as everybody
- * sees it, its figures would stand among older ones that had it baked, and nothing would tell them apart.
+ * Whether results carry that word: BitPulse has taken it since 29 December 2026. Without it "Test this map" sends nothing: with the
+ * ground as everybody sees it, its figures would stand among older ones that had it baked, and nothing would tell them apart.
  */
-export const settingsTaken = { send: false };
+export const settingsTaken = { send: true };
 
 type Kit = Pick<WorldKit, "monitor" | "controls" | "editorXR"> & { comfort?: WorldKit["comfort"] };
 type Listed = { name: string; s: Switch };
