@@ -313,6 +313,8 @@ const parts = {
     await openFirst(p);
     check("row: just as it was", (await until(() => lights(p), (l) => l === upTo(1), 60_000)) === upTo(1), await lights(p));
     // What the test left can be taken away here, by BitLogin's own folder.
+    // The row stands there again once the world has opened.
+    await until(() => shows(p, "fg-saving"), Boolean, 20_000);
     await row(p, "fg-saving")();
     check("row: it finds what the test left", (await until(() => shows(p, "fg-saving-left"), Boolean, 40_000)) === "Delete the test world…", await shows(p, "fg-saving-left"));
     await row(p, "fg-saving-left")();
