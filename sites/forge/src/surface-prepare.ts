@@ -67,6 +67,7 @@ export class SurfacePreparation {
   private meshes = new Map<T.Material,T.Object3D>();
   private copies = new WeakMap<T.Material,T.Material>();
   readonly steps: {task:string;ms:number;frame:number}[]=[];
+  protected get patience() { return patience; }
   /** What is prepared, each material with something that draws it. */
   protected drawn():Iterable<[T.Material,T.Object3D]> { return this.meshes; }
   protected dress(copy:T.Material, live:T.Material) {
@@ -105,7 +106,8 @@ export class SurfacePreparation {
         const gap=now-last;
         last=now;
         if(gap>2500 || away(this.view?.renderer)){start+=gap;moved=Math.min(now,moved+gap);}
-        if(now-moved>patience.still || now-start>patience.whole)fail(Error("It took too long to prepare. Try again."));
+        const {still,whole}=this.patience;
+        if(now-moved>still || now-start>whole)fail(Error("It took too long to prepare. Try again."));
       },500);
     });
     try {
