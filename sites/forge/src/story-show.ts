@@ -8,6 +8,7 @@ import { earshot, StoryPlay } from "./story-play.js";
 import type { SpeechVoice } from "nswp-sdk/three";
 import type { Studio } from "./voxel/studio.js";
 import type { StoryVoice } from "./story-voice.js";
+import { StoryTips, tips } from "./story-tips.js";
 import type { StoryWords } from "./story-words.js";
 import { sceneCues, WorldPlay, type Point } from "./world-play.js";
 
@@ -27,7 +28,11 @@ export class StoryShow {
   private pause = 0;
   private coming = false;
   private readonly forward = new T.Vector3();
+  /** Seconds until it counts as over: a pause between two lines isn't the end. */
+  private talking = 0;
+  private readonly tips: StoryTips;
   constructor(private readonly kit: WorldKit, private readonly f: Forge) {
+    this.tips = new StoryTips(kit, (words) => words !== tips[0] || f.playing);
     f.mechanics.placed = () => this.start();
     // Whoever decides sees a switch turn on by itself. The others say it when they did it.
     f.displays.signals.onSwitch((channel) => { if (f.displays.signals.steady(channel)) f.mechanics.play?.switched(channel); });
@@ -78,6 +83,7 @@ export class StoryShow {
     void lent.speak({ text, voice, mood: "neutral" }).catch(() => {});
   }
   private end() {
+    this.talking = 0;
     if (this.tried || !this.f.playing) radioFor(this.kit, this.f).lent.trying = false;
     this.tried = undefined;
     if (this.bodies.length) this.f.displays.greet([]);
@@ -134,15 +140,17 @@ export class StoryShow {
   /** After the mechanics of a picture, before the characters are drawn. */
   update(dt: number, eye: T.Vector3, camera: T.Camera | null, inside: boolean) {
     const { f, story, play } = this;
+    this.tips.update(dt, (this.talking -= dt) > 0);
     if (f.cast && !f.cast.scenes) f.cast.scenes = { part: (id) => this.part(id), stood: (id) => this.still.get(id) ?? 0 };
     if (this.tried) {
       // It is over with the last line, or once the world is another one.
       if (f.playing || f.recipe() !== this.tried || !story?.busy(story.scenes[0]!.at)) { this.end(); this.kit.controls.add(); return; }
       this.eye.copy(eye);
-      if (f.view.active) f.group.worldToLocal(this.eye.copy(f.editorCamera.position));
+      const map = f.view.active ? f.editorCamera : null;
+      if (map) f.group.worldToLocal(this.eye.copy(map.position));
       const p = this.where(story.scenes[0]!.at);
       if (p) story.step(dt, p);
-      return this.present(dt, this.eye, f.view.active ? f.editorCamera : camera, inside, p);
+      return this.present(dt, this.eye, map ?? camera, inside, p);
     }
     if (!story || !play || f.mechanics.play !== play) {
       if (story && !f.playing) this.end();
@@ -167,7 +175,8 @@ export class StoryShow {
     if (s && at) {
       const top = at.y + this.tall(s.line.by), world = f.group.localToWorld(new T.Vector3(at.x, top - 0.1, at.z));
       camera?.getWorldDirection(this.forward);
-      words.show(this.names.get(s.line.by)!, s.line.text, { x: at.x, y: top, z: at.z }, { eye, forward: this.forward, inside }, dt);
+      this.talking = 0.8;
+      words.show(this.names.get(s.line.by)!, s.line.text, { eye, forward: this.forward, inside }, dt);
       here.positionX.value = world.x; here.positionY.value = world.y; here.positionZ.value = world.z;
     } else words.hide();
     // A talk somebody opened themselves goes first.

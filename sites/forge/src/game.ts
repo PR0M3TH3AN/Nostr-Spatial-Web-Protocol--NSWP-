@@ -32,6 +32,8 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door, tour = fals
     const rule=document.createElement("style");
     rule.textContent=`
       :host(:not([data-forge-play])) .says:not(.sheet>*) .say[title="Playing: your controls are behind the mark."]{display:none}
+      /* While characters talk, a tip waits until they are done (story-tips.ts). */
+      :host([data-forge-talking]) .say:is([title="Playing: your controls are behind the mark."],[title^="Look at your wrist, as at a watch"]){display:none!important}
       /* Worlds fills the canvas. Save feedback is already in the sheet.
          Keep the console's own inline messages when it takes over. */
       :host([data-forge-worlds]) .says:not(.sheet>*){display:none}
