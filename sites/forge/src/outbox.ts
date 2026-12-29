@@ -123,11 +123,20 @@ function heldBack() {
 }
 const mayPost = () => !heldBack();
 
+/** One that an older Forge held back, with what it lacked: the headset, as a test would name it now, and how hard that worked. */
+function whole(r: Result) {
+  if (r.state !== "asks") return;
+  const { device, deviceFrom } = ranAs("xr");
+  // BitPulse takes the headset's load only where it knows which Quest that was.
+  if (r.body.session === "xr" && device in quests) r.body = { ...r.body, ran: { ...r.body.ran, device, deviceFrom }, load: r.load } as typeof r.body;
+  r.state = "unconfirmed";
+}
 /** One try. The first is made by the test's end, any other by a press. */
 export async function send(r: Result, changed: () => void) {
   const { nonce } = r.body;
   if (arrived.has(nonce)) r.state = "sent";
   if (going.has(nonce) || r.state === "sent" || !mayPost()) return r.state;
+  whole(r);
   going.add(nonce);
   r.state = "sending";
   note(r);
@@ -163,33 +172,23 @@ export function status(r: Result) {
 }
 export const canSend = (r: Result) => !has(r) && !going.has(r.body.nonce) && mayPost();
 /** One after another, the oldest first, and no further when BitPulse isn't answering. The last one tried. */
-async function sendAll(results: Result[], changed: () => void) {
+async function sendAll(results: Result[], changed: () => void, trying?: (r: Result) => void) {
   let last: Result | undefined;
   for (const r of [...results].reverse()) {
     last = r;
+    trying?.(r);
     if (["limit", "closed", "unconfirmed"].includes(await send(r, changed))) break;
   }
   return last;
 }
 /**
  * On arriving at the Forge: what an older one held back for the headset's name, or what couldn't go from the page it was measured on,
- * goes by itself, once. One that somebody kept with sharing off waits for their press, and one BitPulse refused isn't sent again.
+ * goes by itself, once. One not reached because BitPulse didn't answer has its try the next time. One that somebody kept with sharing off waits for their press, and one BitPulse refused isn't sent again.
  */
 export async function sendKept(changed: () => void) {
   if (!sharing.on || !mayPost()) return;
   const waiting = kept().filter((r) => !r.again && ["asks", "unconfirmed", "sending"].includes(r.state) && !going.has(r.body.nonce));
-  for (const r of waiting) {
-    const { body, load } = r, { ran } = body;
-    // Whole now: which headset it is taken for, and how hard that worked.
-    if (r.state === "asks" && ran.device === "unspecified" && ran.browser === "bitbrowser") {
-      const said = personsQuest();
-      r.body = { ...body, ran: { ...ran, device: said ?? assumed, deviceFrom: said && "person" }, load } as typeof body;
-    }
-    r.again = true;
-    r.state = "unconfirmed";
-    note(r);
-  }
-  if (waiting.length) await sendAll(waiting, changed);
+  await sendAll(waiting, changed, (r) => { r.again = true; });
 }
 
 /** Beside the tests: the headset their results name, to correct it, and what this browser still keeps. */

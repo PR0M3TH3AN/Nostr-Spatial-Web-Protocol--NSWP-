@@ -16,7 +16,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const result = (n: number, state: Result["state"] = "refused", more: object = {}): Result => ({
-  body: { v: 4, project: "forge", map: "palmbay640", nonce: n.toString(16).padStart(32, "0"), build: "c59d5a9d".repeat(4), keep: false, load: null, ran: { day: "2026-12-22", device: "quest_3s" }, ...more } as never,
+  body: { v: 4, project: "forge", map: "palmbay640", nonce: n.toString(16).padStart(32, "0"), session: "xr", build: "c59d5a9d".repeat(4), keep: false, load: null, ran: { day: "2026-12-22", device: "quest_3s" }, ...more } as never,
   load: null, state,
 });
 /** The rows as they stand after a reload: nothing but what the browser kept. */
@@ -116,10 +116,10 @@ it("sends on the next arrival what an older Forge held back, once, the oldest fi
   expect(w.post.mock.calls.map(([, init]) => JSON.parse(String(init.body)))).toEqual([result(11).body, { ...result(12).body, ran: { ...old, device: "quest_3s" }, load }]);
   expect(w.sent()).toEqual([result(11), result(12)].map((r) => r.body.nonce));
   expect([kept(), w.controls.say.mock.calls]).toEqual([[], []]);
-  // Where nobody answers, the others aren't tried, and none of them by itself a second time.
+  // Where nobody answers, the next isn't tried. Each has one try by itself, and then waits for a press.
   keep(result(13, "asks"));
   keep(result(14, "sending"));
-  expect((await arrive()).post).toHaveBeenCalledTimes(1);
+  for (const n of [13, 14]) expect((await arrive()).sent()).toEqual([result(n).body.nonce]);
   expect(kept().map((r) => r.state)).toEqual(["unconfirmed", "unconfirmed"]);
   const later = await arrive(204, 204);
   expect(later.post).not.toHaveBeenCalled();
