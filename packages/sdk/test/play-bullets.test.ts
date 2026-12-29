@@ -394,6 +394,24 @@ describe("the laser", () => {
     expect(sky.play.laserDotSeen).toBe(false);
   });
 
+  it("never lands on the one who holds it, somebody else or a body of the world's, but on what is behind them", async () => {
+    const { lamps, thing } = withLaser();
+    const item = rifle();
+    // Held close to the chest, its lens within the width of the one who holds it.
+    const p = { pubkey: H("7"), head: new THREE.Vector3(2, 1.6, -1), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: new THREE.Group() };
+    p.held.position.set(2, 1.1, -0.7);
+    const guard = { id: "guard", head: new THREE.Object3D(), held: new THREE.Group() };
+    guard.head.position.set(-2, 1.6, -1);
+    guard.held.position.set(-2, 1.1, -0.7);
+    const s = await shooter({ item, wall: 9, extra: { lamps, people: () => [p] } });
+    s.scene.add(p.held, guard.head, guard.held);
+    s.scene.updateMatrixWorld(true);
+    s.play.bodyHolds(guard, item);
+    for (const [held, who] of [[p.held, p.pubkey], [guard.held, "guard"]] as const) thing(held, who), lamps.set(who, { laser: true });
+    s.run(0.3);
+    expect(s.play.info().lasers.map((l) => [l.who, l.lands, Math.round(l.at[2])])).toEqual([[H("7"), true, -9], ["guard", true, -9]]);
+  });
+
   it("is seen on what someone else holds, along what is drawn of it, and not once they are muted; four of them at most", async () => {
     const { lamps, thing } = withLaser();
     const item = rifle();

@@ -969,9 +969,10 @@ export function createPlay(o: PlayOptions): Play {
   let strikes: Strikes | null = null;
   /**
    * The first thing on the straight way from `a` to `b` a bullet of this visitor's would strike: a shape of the world,
-   * someone in the room, or a body of the world's. How far along, and where; or null.
+   * someone in the room, or a body of the world's. How far along, and where; or null. `whose`: it is theirs, so it
+   * passes them by, as a thing they sent does.
    */
-  const firstOn = (a: THREE.Vector3, b: THREE.Vector3, likely?: THREE.Object3D | null): { f: number; at: THREE.Vector3; hit: THREE.Intersection | null } | null => {
+  const firstOn = (a: THREE.Vector3, b: THREE.Vector3, likely?: THREE.Object3D | null, whose = ""): { f: number; at: THREE.Vector3; hit: THREE.Intersection | null } | null => {
     const way = b.clone().sub(a);
     const length = way.length();
     if (length < 1e-6) return null;
@@ -980,7 +981,7 @@ export function createPlay(o: PlayOptions): Play {
     const hit = o.deferred ? undefined : firstShape(worldShapes(), ray, likely);
     let f = hit ? hit.distance / length : 1.0001;
     let onWorld = !!hit;
-    const shapes = [...o.people().map(shapeOf), ...(bodies.size ? bodyShapes() : [])];
+    const shapes = [...o.people().filter((p) => p.pubkey !== whose).map(shapeOf), ...(bodies.size ? bodyShapes().filter((s) => s.id !== whose) : [])];
     for (const shape of shapes) {
       const t = meetsPerson(a.toArray(), b.toArray(), shape.feet.toArray(), shape.height, PERSON_SHAPE.radius);
       if (t !== null && t < f) [f, onWorld] = [t, false];
@@ -1258,7 +1259,7 @@ export function createPlay(o: PlayOptions): Play {
     const line = laserLine(one, thing);
     const end = line.at(LASER.far, new THREE.Vector3());
     if (!bullet) {
-      const met = firstOn(line.origin, end, likely);
+      const met = firstOn(line.origin, end, likely, one.who);
       return { to: met?.at ?? end, hit: met?.hit ?? null, lands: !!met };
     }
     let from = line.origin;
@@ -1277,7 +1278,7 @@ export function createPlay(o: PlayOptions): Play {
       // No further than the bullet itself goes: the air may stop it, or its time run out, before that.
       const takes = Math.min(BULLET_LIMITS.life, bulletTakes(bullet.speed, bullet.slows, far));
       const b = new THREE.Vector3().fromArray(shotAt(shot, takes));
-      const met = firstOn(a, b, likely);
+      const met = firstOn(a, b, likely, one.who);
       if (met) return { to: met.at, hit: met.hit, lands: true };
       a = b;
       if (takes >= BULLET_LIMITS.life) break;
