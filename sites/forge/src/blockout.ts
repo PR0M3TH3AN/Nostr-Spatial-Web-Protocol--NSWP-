@@ -65,6 +65,7 @@ import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, t
 import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
 import { architecture, MAX_PARTS, type Part } from "./voxel/architecture.js";
+import { shownParts } from "./voxel/backed-trim.js";
 import { Handles, pull } from "./handles.js";
 import type { TransformTool } from "./transform-handles.js";
 import {sampleMaps,applyNormal} from "./packed-maps.js";
@@ -1412,6 +1413,7 @@ export class Blockout {
     if(!staged){this.sketches.reset();this.sketches.rows=rows;}
     const ports = sockets(s.blocks, s.joints);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
+    const made:(Part[]|undefined)[]=[], pieces=(j:number)=>made[j]??=architecture(s.blocks[j],ports[j]);
     let i = 0;
     for(const [index,b] of s.blocks.entries()){
       const bounds = new THREE.Box3(), plan = this.transform(b.frame);
@@ -1427,7 +1429,7 @@ export class Blockout {
       }
       let hasTrim=false;
       const dressed=rows&&(b.skins||b.look)?new RoomSkins(outer,rows):undefined;
-      for (const piece of architecture(b, ports[index])) {
+      for (const piece of shownParts(s.blocks, index, pieces, MAX_PARTS)) {
         const box = boxOf(piece);
         const sculpted = b.cuts?.some(c=>c.on==="ceiling");
         const ceiling = roofPart(b,piece);
@@ -1683,9 +1685,14 @@ export class Blockout {
       }
     }
   }
+  // Support and clearance use the same FOOT-expanded cells and exact tests.
+  private blocksAt(x: number, z: number) {
+    return this.nearbyBlocks ? this.nearbyBlocks.get(Math.floor(x/16)*1024+Math.floor(z/16)) : this.ranges;
+  }
   floor(x: number, z: number, from: number, base: number | null) {
     if (base === null) return null;
-    for (const group of this.ranges) {
+    const groups = this.blocksAt(x, z);
+    if (groups) for (const group of groups) {
       if (!overlaps(group.bounds,x,z)) continue;
       const local = this.tmp.set(x,0,z).applyMatrix4(group.inverse);
       for (let i=group.start; i<group.end; i++) {
@@ -1773,7 +1780,7 @@ export class Blockout {
     return false;
   }
   clear(x: number, y: number, z: number, head: number) {
-    const groups=this.nearbyBlocks?this.nearbyBlocks.get(Math.floor(x/16)*1024+Math.floor(z/16)):this.ranges;
+    const groups = this.blocksAt(x, z);
     if(groups)for (const group of groups) {
       if (!overlaps(group.bounds,x,z)) continue;
       const local = this.tmp.set(x,0,z).applyMatrix4(group.inverse);
