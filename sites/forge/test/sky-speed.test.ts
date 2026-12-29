@@ -35,6 +35,8 @@ it("compares matched intervals, accounts for a shared strip once and returns the
   expect(label(rows[0])).toBe("Sky on, sky off");
   await press();
   expect(speed.active).toBe(true);
+  // The sun's shadows as the map asks for them, whatever this person chose.
+  expect(a.shadowsHere).toBeUndefined();
   expect(session.frameRate).toBe(72);
   expect(label(rows[0])).toBe("Stop sky test");
   let now=0;

@@ -7,9 +7,10 @@ import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
 import { runningBuild } from "nswp-sdk/three";
 import {
-  ask72, holdDetail, pacedLine, perfLog, readoutRow, refreshCounts, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
+  pacedLine, perfLog, readoutRow, refreshCounts, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 import { goesWhere } from "./share-tests.js";
+import { settingsTaken, testSettings } from "./test-settings.js";
 import { chipLine, DrawnRun, drawnLine, knownRate, SpeedShare, visitLine, watchVR, type Measured } from "./speed-report.js";
 
 function q(xs: number[], p: number) {
@@ -126,39 +127,33 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       c.say("Clear the temporary cover before testing grass.");
       return;
     }
+    // The test's own settings and full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
+    const middle=tier??true, settings=testSettings(kit,f,{middle,walks:xr && play});
     const trial=grass ? plants.measureGrass(compare && !plants.hasGrass ? fernGrass(f.blockout) : undefined) : undefined;
     if(grass && !trial){
+      void settings.release();
       c.say("Choose a map with grass or open Fern Falls.");
       return;
     }
-    const original={simple:plants.lowPoly,middle:plants.middleLOD,baked:f.bakedGround};
-    if(compare){
-      plants.lowPoly=false;
-      plants.middleLOD=tier??true;
-      if(!original.baked)f.bakedGround=true;
-    }
-    const baked=f.bakedGround, simple=f.blockout.planting.lowPoly, middle=f.blockout.planting.middleLOD;
     const mode=[xr?"VR":"Desktop",play?"Play":preview,
-      lighting==="off" || play ? "" : lighting,baked?"baked":"live",compare?(middle?"mid-range on":"mid-range off"):simple?"simple trees":middle===false?"mid-range off":"detailed trees"].filter(Boolean).join(" · ");
+      lighting==="off" || play ? "" : lighting,compare?(middle?"mid-range on":"mid-range off"):""].filter(Boolean).join(" · ");
     lastRecipe=new WeakRef(recipe);
-    // Full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
-    const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail()), shade=f.blockout.atmosphere.holdStart();
     const rate=()=>xr?validHz(session?.frameRate):null, source=f.performanceSample, sample=source?.test;
     const drawn=new DrawnRun(xr?xrManager:undefined,f.tileSmoothing);
-    // Only a visitor's own view of a map compares: in Play, lit as the game is, with every tree and the baked ground.
-    const plain=!trial && xr && play && (!lighting || lighting==="off") && baked && !simple && (compare || middle!==false);
+    // Only a visitor's own view of a map compares: in Play, lit as the game is.
+    const plain=!trial && xr && play && (!lighting || lighting==="off");
     let over=false;
     const identity0={
       kind:"forge-readout" as const,version:1 as const,test:"map" as const,
       // Set only by a verified arrival or a built-in sample, and cleared by any edit.
       mapName:trial ? null : compare ? fernRun(middle) : sample && /^[a-z0-9-]{1,48}$/.test(sample) ? sample : null,
       build:short(runningBuild()),map:short(f.root),session:sessionOf(xr),
-      level:hold.level,reach:hold.reach,warmupS,seconds:measuredS,
+      level:settings.level,reach:settings.reach,warmupS,seconds:measuredS,
     };
     const log=perfLog(identity0.session);
     let measuring=false, asking=!!session, hz:number|null=null;
     // The 3 s of settling hold until the headset has answered.
-    const asked=session?ask72(session).finally(()=>{asking=false;}):undefined;
+    void settings.rate().finally(()=>{asking=false;});
     const cancel=()=>finish("Run interrupted");
     function finish(message:string, done?:Readout, more?:Measured) {
       if (over) return;
@@ -166,18 +161,9 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       void drawn.end();
       f.sceneFrame=undefined;
       f.testClock.gpu.stop();
-      hold.release();
-      shade.release();
       trial?.release();
-      if(compare){
-        if(plants.middleLOD===middle)plants.middleLOD=original.middle;
-        if(plants.lowPoly===simple)plants.lowPoly=original.simple;
-        if(!original.baked && f.bakedGround)f.bakedGround=false;
-      }
-      void asked?.then(async back=>{
-        if (!back || xrManager?.getSession()!==session) return;
-        try { await back(); } catch { c.say("Check the headset refresh setting."); }
-      });
+      const narrowed=settings.narrows();
+      void settings.release();
       stop=()=>{};
       document.removeEventListener("visibilitychange",cancel);
       session?.removeEventListener("end",cancel);
@@ -200,10 +186,12 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       paced=done?pacedLine(done.rows):"";
       visit=done&&more&&xr?visitLine(more):"";
       share.clear();
-      if(done&&more&&plain) share.offer(done,more,source,verdict);
+      if(done&&more&&plain&&settingsTaken.send) share.offer(done,more,source,verdict);
       local=!done?"":trial?"This comparison stays on this device.":!xr?"Only a test in VR can be sent. This one stays on this device."
-        :!plain&&source?"To share a result, test in Play with the game's light, detailed trees and baked ground."
-        :source?"":"Only Forge's own public maps can be sent. This one stays on this device.";
+        :!source?"Only Forge's own public maps can be sent. This one stays on this device."
+        :!plain?"To share a result, test in Play with the game's light."
+        :settingsTaken.send?"":"This test's results aren't sent at the moment. You can save this one as a file.";
+      if(done && narrowed)local=["Your view narrows while you walk. The test left that on.",local].filter(Boolean).join(" ");
       c.add();
       c.say(verdict || status);
     }
@@ -219,7 +207,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     const frame:NonNullable<Forge["sceneFrame"]>=(now,calls,triangles,work)=>{
       if ((compare && (!fern() || source!==f.performanceSample)) || f.transitioning || !f.group.visible || f.recipe()!==recipe || f.benchmarkFrame ||
           xr!==f.inXR || play!==f.playing || preview!==f.previewMode.mode || lighting!==f.previewMode.lighting ||
-          baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly || middle!==f.blockout.planting.middleLOD || !shade.same() ||
+          !settings.same() ||
           ((measuring || first) && rate()!==hz) ||
           (trial && (!plants.grassCover || f.coverPreview.size || f.coverPreview.painting))) return cancel();
       try {
@@ -254,7 +242,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
           const { rows, more }=drawn.finish(first?[first.row,{...row,name:"Grass off"}]:[row]);
           const known=knownRate(hz,gaps,identity0.session);
           rows.forEach((r,i)=>{r.refreshes=refreshCounts(gaps[i],known.hz);});
-          const readout:Readout={...identity0,...known,eyes,rows};
+          const readout:Readout={...identity0,settings:settings.word,...known,eyes,rows};
           log.result(readout);
           finish(mode,readout,more);
         }).catch(cancel);
@@ -278,7 +266,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       id:id+"-grass",section,hidden:()=>hidden() || off() || (!fern() && !f.blockout.planting.hasGrass),
       label:"Grass on, grass off",act:()=>toggle(undefined,true),
     },{
-      id:id+"-goes",section,kind:"line",hidden:()=>hidden() || off() || !f.performanceSample || !f.inXR,label:()=>goesWhere,act(){},
+      id:id+"-goes",section,kind:"line",hidden:()=>hidden() || off() || !settingsTaken.send || !f.performanceSample || !f.inXR,label:()=>goesWhere,act(){},
     },{
       id:id+"-verdict",section,kind:"line",hidden:()=>!shown() || !verdict,label:()=>verdict,act(){},
     },{

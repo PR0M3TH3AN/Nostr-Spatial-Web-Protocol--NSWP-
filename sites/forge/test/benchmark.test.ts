@@ -57,6 +57,7 @@ function setup(frameRate?: number, every = 14, href = "https://forge.bitblocks.n
     startTest: undefined as undefined | ((order: boolean, size?: never) => boolean),
     blockout: { planting: { lowPoly: false }, atmosphere: { shadowsHere: undefined as boolean | undefined, holdStart: Atmosphere.prototype.holdStart } },
     published: true,
+    inXR: true,
     ready: true,
     widenDetail: vi.fn(),
     stream: { bundled: true, pressure: new StreamPressure() },
