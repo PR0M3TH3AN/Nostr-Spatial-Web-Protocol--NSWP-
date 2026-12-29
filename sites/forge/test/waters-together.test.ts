@@ -238,13 +238,16 @@ it("reads high water while the switches are closed, says format 49, and keeps ev
   expect(high.level(0, 0)).toBe(59.935);
   expect(high.top(.1, .1)).toBeCloseTo(59.035, 2);
   expect(recipeText(JSON.parse(recipeText(high.r)))).toBe(recipeText(high.r));
-  for (const format of [47, 48, FORMAT + 1]) expect(() => normalize({ seed: 4, format })).toThrow(/needs a newer Forge/);
+  for (const format of [48, FORMAT + 1]) expect(() => normalize({ seed: 4, format })).toThrow(/needs a newer Forge/);
   // The two marks for "nothing" in the rasters are heights up there. Neither may tear a hole.
   for (const y of [32767, 32768, -32768, -32767]) {
     const w = new World(160, y / 1000 + .065, { marks: [{ kind: "pond", natural: true, after: 1, radius: 4000, depth: 900, points: [[0, 0, y]] }] });
     expect(Math.abs(w.level(0, 0) - y / 1000)).toBeLessThan(.002);
     expect(rules.bank(look(w, 8), w)).toEqual([]);
   }
+  // A miniature with such water says so outside as well, also in a world whose own pieces ask for less.
+  const blocks = [{ look: { pattern: "brick" } }] as unknown as NonNullable<Recipe["studio"]>["blocks"];
+  for (const own of [[], blocks]) expect(formatNeeded({ ...studio(), blocks: own, backdrop: { source: high.r } as never })).toBe(49);
   const old = new World(160, 10, { marks: [{ kind: "pond", natural: true, after: 1, radius: 4000, depth: 900, points: [[0, 0, 9935]] }] });
   expect(old.r.format).toBe(5);
   expect([...old.plan.channels.values()].every((p) => p.levels instanceof Int16Array)).toBe(true);

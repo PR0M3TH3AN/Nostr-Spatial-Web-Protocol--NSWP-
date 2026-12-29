@@ -7,7 +7,8 @@ import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
 import {entrance,readEntrance,readGone,readOpenings,stairWidth,type Host,type Opening} from "./openings.js";
 import {architecture} from "./architecture.js";
-import {readSkins,type Skin} from "./skins.js";
+import {checkRows} from "./skin-rows.js";
+import {readLook,readSkins,type Look,type Skin} from "./skins.js";
 import {readLoft,type Loft} from "./inn.js";
 import { pondBounds } from "./pond.js";
 import {largeLimits,checkRegions} from "../regional-budget.js";
@@ -50,6 +51,8 @@ export interface Block {
   gone?: Host[];
   /** Materials of single walls, the floor or the ceiling (see `readSkins`). */
   skins?: Skin[];
+  /** A pattern of its own on the whole piece (see `readLook`). */
+  look?: Look;
   fittings?: Fitting[];
   placed?: Placement[];
   cuts?: FaceCut[];
@@ -381,7 +384,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       const z = across ? p.z+d/2-wide/2 : p.z + (side === "+Z" ? d : -run);
       if ((!b.sketch && !boundsOK(frame,x,z,across ? run : wide,across ? wide : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
-    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b), cuts=readCuts(b), fittings=readFittings(b), placed=readPlaced(b);
+    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b), look=readLook(b), cuts=readCuts(b), fittings=readFittings(b), placed=readPlaced(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
@@ -394,6 +397,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(placed ? { placed } : {}),
       ...(cuts ? { cuts } : {}),
       ...(skins ? { skins } : {}),
+      ...(look ? { look } : {}),
       ...(frame ? { frame } : {}),
       ...(b.openingProfile ? {openingProfile:b.openingProfile} : {}),
       ...(b.profile ? { profile: b.profile } : {}),
@@ -409,6 +413,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}),
       ...doorway };
   });
+  checkRows(blocks);
   const joints = links(blocks, s.joints);
   const combined=[...lights,...compileDetails(blocks,joints).lamps];
   if(combined.length>(large?largeLimits.lights:REGION_LIGHTS))throw Error("Light limit reached. Remove a lamp first.");

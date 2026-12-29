@@ -16,7 +16,7 @@ import { sampleBall } from "./sample-ball.js";
 import { sliderStep } from "./slider-steps.js";
 import { entrance, front, hosts, standardDoor, widestDoor, type Host } from "./voxel/openings.js";
 import { MAX_KNOTS } from "./voxel/sketch.js";
-import { isFlat, ownSkin, patternsOnWalls, placingLimits, skinOf, type WallSlot } from "./voxel/skins.js";
+import { isFlat, named, ownSkin, patternsOnWalls, placingLimits, skinOf, type WallSlot } from "./voxel/skins.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
 const surfaces: Record<WallSlot, string> = {
@@ -181,11 +181,14 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     refresh();
   }});
   const sample = () => sampleBall(64, b.materialAtlas, refresh);
+  // Shown only: what a face has as a pattern of its own is chosen nowhere here yet, and none of the choices below is what it has.
+  const pattern = () => hidden() ? undefined : shown().pattern;
+  add({ id: "fg-skin-own", kind: "line", hidden: () => !pattern(), label: () => "Pattern · " + named(pattern()), act() {} });
   for (const [label, look] of Object.entries(roomLooks)) {
     const draw = sample();
     add({ id:"fg-skin-look-"+label.toLowerCase().replace(" ","-"), label, hidden, kind:"tile",
       picture:()=>draw(look.tint, palette().finishes?.[look.finish]??{},palette().tile,false,false,look.pattern),
-      on:()=>{const k=shown();return k.tint===look.tint && k.finish===look.finish && (k.cladding??"plain")===look.pattern && k.scale===look.scale;},
+      on:()=>{const k=shown();return !k.pattern && k.tint===look.tint && k.finish===look.finish && (k.cladding??"plain")===look.pattern && k.scale===look.scale;},
       act:()=>apply(look) });
   }
   for (const [label,tint] of Object.entries(colors)) {
@@ -202,7 +205,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
         const p = palette(), k = shown();
         return draw(k.tint ?? baseColor(p, k.finish), p.finishes?.[k.finish] ?? {}, p.tile, false, false, pattern);
       },
-      on: () => (shown().cladding ?? "plain") === pattern, act: () => apply({ pattern }),
+      on: () => !shown().pattern && (shown().cladding ?? "plain") === pattern, act: () => apply({ pattern }),
     });
   }
   for (const finish of Object.keys(surfaces) as WallSlot[]) {
@@ -213,7 +216,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
         const p = palette();
         return draw(baseColor(p, finish), p.finishes?.[finish] ?? {}, p.tile, false, false, shown().cladding ?? "plain");
       },
-      on: () => shown().finish === finish && shown().tint === undefined,
+      on: () => !shown().pattern && shown().finish === finish && shown().tint === undefined,
       act: () => apply({ finish }),
     });
   }

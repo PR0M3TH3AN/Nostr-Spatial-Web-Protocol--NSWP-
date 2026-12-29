@@ -1,5 +1,6 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
 import { pageRules } from "./page-rules.mjs";
+import { devHeaders, devList, devPage, emptyRoom } from "./dev-page.mjs";
 import { encodeNaddr, ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
 import { splitFalls } from "./split-falls.mjs";
@@ -157,6 +158,8 @@ if(tour){
 const treeVersion = createHash("sha256").update(readFileSync(join(out,"tree-worker.js"))).digest("hex").slice(0,16);
 const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);
 const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-preview-worker.js"))).digest("hex").slice(0,16);
+// The dev world's doors, one list for its page (/dev/) and for the menu page in My Worlds. They lead to the tour's stops.
+const doors = tour && !shooting && !preview ? await devList({ dir, root, out, common, sites: config, world }) : null;
 const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge-worker.js"))).digest("hex").slice(0, 16);
 await build({
   ...common,
@@ -172,7 +175,7 @@ await build({
   plugins: process.argv.includes("--characters") && readdirSync(join(dir,"src")).includes("figure-index.ts")
     ? [{name:"chrFigures", setup(b){ b.onResolve({filter:/^\.\/character-source\.js$/},()=>({path:join(dir,"src","figure-index.ts")})); }}] : [],
   }),
-  define: { ...common.define, __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __questTour: JSON.stringify(tour), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { ...common.define, __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __questTour: JSON.stringify(tour), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -181,10 +184,7 @@ await build({
 cpSync(join(dir, "src", "dictate.html"), join(out, "dictate.html"));
 await build({ ...common, entryPoints: [join(dir, "src", "dictate.ts")], outfile: join(out, "dictate.js") });
 // "Empty room", a Quest test: one cube with the Forge's three.js and settings, and none of the Forge (src/empty-room.ts).
-mkdirSync(join(out, "empty-room"));
-await build({ ...common, entryPoints: [join(dir, "src", "empty-room.ts")], outfile: join(out, "empty-room", "room.js") });
-writeFileSync(join(out, "empty-room", "index.html"), readFileSync(join(dir, "src", "empty-room.html"), "utf8")
-  .replace("./room.js", "./room.js?v=" + createHash("sha256").update(readFileSync(join(out, "empty-room", "room.js"))).digest("hex").slice(0, 16)));
+await emptyRoom({ dir, out, common, list: doors });
 // Only this opt-in build carries local character speech. These files are fetched on first use.
 const speech = "chimera/60ae9f9";
 const voiceDir = join(root,"packages/sdk/assets",speech);
@@ -330,6 +330,7 @@ headers.push({source:"/item-box\\.html", headers:[
   {key:"X-Content-Type-Options",value:"nosniff"}
 ]});
 headers.push({ source: "/empty-room/(.*)", headers: under(rules.emptyRoom) });
+headers.push(devHeaders(headers[0]));
 // Vercel rejects a noncapturing group at the start of a path segment.
 if (world.items === "allowed") {
   headers.push({ source: "/", headers: carried }, { source: "/index\\.html", headers: carried });
@@ -446,12 +447,13 @@ if (!process.argv.includes("--before-pictures")) {
   mkdirSync(join(out, ".well-known"));
   writeFileSync(join(out, ".well-known/nswp.json"), JSON.stringify(manifest, null, 2) + "\n");
 }
+if (doors) await devPage({ dir, root, out, common, list: doors });
 // Kept for good, by name: a missing file is under none of these (kept-for-good.mjs). After the rule for everything, which
 // says to ask each time: the later one of two holds.
-headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK), ...keepForGood(out, "walls", SHEETS));
+headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK), ...keepForGood(out, "walls", SHEETS), ...(doors ? keepForGood(out, "dev/chunks", CHUNK) : []));
 writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
-writeFileSync(html, stampPage(readFileSync(html, "utf8"), KIT_VERSION, headers));
+for (const page of doors ? [html, join(out, "dev/index.html")] : [html]) writeFileSync(page, stampPage(readFileSync(page, "utf8"), KIT_VERSION, headers));
 stampBuild(readdirSync(out, { recursive: true }), n => readFileSync(join(out, n)), (n, data) => writeFileSync(join(out, n), data));
 console.log(`The Forge: built into ${out}`);
 }

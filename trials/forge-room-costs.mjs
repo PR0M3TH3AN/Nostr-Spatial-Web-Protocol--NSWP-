@@ -71,6 +71,10 @@ try {
     return JSON.stringify([all.sort(), f.kit.scene.background?.uuid ?? f.kit.scene.background?.getHex?.() ?? null, close.held ?? null, evening.held ?? null, close.on, evening.on, evening.lent, f.blockout.coatings.shade.contacts.amount.value, fine.on, fine.kept, fine.close.on, close.room.damage.mode, f.frameBudget.holding, !!f.sceneFrame]);
   });
 
+  /** Every choice that a row changes. */
+  const own = () => ev(() => { const f = window.__forge.theForge(), { close, evening } = f.group.userData, b = f.blockout, { enabled, bounce, baked, sharp, flicker } = b.coatings.shade.rooms;
+    return JSON.stringify([evening.on, evening.setup, close.on, close.setup, b.planting.lowPoly, b.planting.middleLOD, b.atmosphere.shadowsHere ?? null, f.handButtons.setting, { enabled, bounce, baked, sharp, flicker }, !!f.kit.monitor?.active]); });
+
   const from = Date.now(), said = () => Math.round((Date.now() - from) / 1000) + " s";
   // The guard quarters as they open, a second, three and eight seconds after they can be seen.
   await open();
@@ -88,8 +92,26 @@ try {
   console.log("before\n  " + before.join("\n  "));
   assert.ok(before.some((l) => l.startsWith("What this room costs \u00b7 about ")), "The row that starts it");
   assert.ok(before.some((l) => l.includes("Twice the whole room goes dark for a few seconds")), "That it goes dark is said before the start");
-  assert.ok(before.some((l) => (vr ? /^While it runs, the results go to BitPulse in pieces/ : /^On a screen the results only stand here/).test(l)), "Where the results go stands before the start");
+  assert.ok(before.some((l) => (vr ? /^A test's result goes to BitPulse by itself, when it ends or in pieces while it runs: / : /^On a screen the results only stand here/).test(l)), "Where the results go stands before the start");
   await menu("1-start");
+
+  // Every row that changes the picture is pressed first. The run measures the room as it opens all the same, and gives all of it back.
+  const plan = () => ev(() => { const { room } = window.__forge.theForge().group.userData.costs; return [room.parts(), room.choices(), room.whole(), room.changed()]; }), fresh = await plan(), untouched = await own();
+  const pressed = await ev(() => {
+    const c = window.__nswpTest.controls, up = (i) => !(typeof i.hidden === "function" ? i.hidden() : i.hidden), all = c.view().sections.flatMap((s) => s.items).filter(up).map((i) => i.id);
+    const ids = all.filter((id) => (/^fg-(evening|close)-/.test(id) && !/-(time|share|goes|send|when|status|again|typed|shafts-bar|line-\d)$/.test(id)) || ["fg-access-trees", "fg-access-sun-shadows", "fg-access-button-names", "vr-performance"].includes(id));
+    // The two whole halves last: their own rows are gone after that.
+    ids.push("fg-evening", "fg-close");
+    for (const id of ids) c.run(id);
+    return ids;
+  });
+  await page.waitForTimeout(2500);
+  const mine = await own();
+  console.log("pressed first:", pressed.join(" "), "\n  ", mine);
+  assert.ok(pressed.length > 18 && mine !== untouched);
+  assert.deepEqual(await plan(), fresh, "What it would measure is the same, whatever was switched");
+  const changed = await room();
+  await shot("1-changed");
 
   // One whole run.
   const start = Date.now();
@@ -101,6 +123,8 @@ try {
     await run("fg-costs-now");
   }
   assert.ok((await rows()).some((l) => l.startsWith("Stop measuring")));
+  await until((c) => c.phase === "count" && c.name === "full", "the first full room"); await shot("2-full");
+  assert.equal(await own(), untouched, "All of it stands as the room opens while it is measured");
   await until((c) => c.phase === "count" && c.name === "furniture", "furniture away"); await shot("2-furniture-away");
   await until((c) => c.phase === "count" && c.name === "nothing", "nothing drawn"); const nothing = await shot("3-nothing");
   const light = await brightest(nothing);
@@ -113,7 +137,7 @@ try {
   console.log(whole.order.length, "turns in", Math.round((Date.now() - start) / 1000), "s; other shaders were made before the first turn for:", whole.made.join(", ") || "none");
   for (const t of turns) console.log("  " + t.name.padEnd(16), String(t.frames).padStart(4), "pictures", t.seconds.toFixed(2), "s, longest", Math.round(t.longestMs), "ms, graphics", t.gpuMs?.toFixed(2) ?? "?", "ms, page", t.cpuMs?.toFixed(1), "ms, draws", Math.round(t.draws), "triangles", Math.round(t.triangles), "programs", t.programs);
   assert.equal(new Set(turns.map((t) => t.programs)).size, 1, "No program was made once counting began");
-  assert.equal(await room(), was, "The room as it was after a whole run");
+  assert.deepEqual([await room(), await own()], [changed, mine], "The room as the visitor had it after a whole run");
   // Hidden is not drawn: these parts have draws of their own.
   const mean = (name, what) => { const all = turns.filter((t) => t.name === name); return all.reduce((n, t) => n + t[what], 0) / all.length; };
   for (const name of ["furniture", "small-pieces", "nothing"]) assert.ok(mean(name, "draws") < mean("full", "draws"), name + " was still drawn");
@@ -146,12 +170,12 @@ try {
   await run("fg-costs");
   await page.waitForTimeout(800);
   assert.equal((await costs()).running, false);
-  assert.equal(await room(), was, "The room as it was after a stop");
+  assert.deepEqual([await room(), await own()], [changed, mine], "The room as the visitor had it after a stop");
   // Also with nothing drawn: the sky's own color comes back.
   await ev(() => window.__forge.theForge().group.userData.costs.room.away("nothing")); await page.waitForTimeout(400);
-  assert.notEqual(await room(), was);
+  assert.notEqual(await room(), changed);
   await ev(() => window.__forge.theForge().group.userData.costs.room.away("full"));
-  assert.equal(await room(), was, "The room as it was after nothing");
+  assert.equal(await room(), changed, "The room as it was after nothing");
   await open(); await ready();
   if (vr) {
     const flat = await rows();

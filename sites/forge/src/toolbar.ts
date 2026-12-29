@@ -568,6 +568,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const guide = button("XYZ", () => c.run("forge-reference"), () => f.showScale);
   guide.title="Toggle 1.8 m scale figure and XYZ axes";
   const fit = button("Fit", () => c.run("forge-fit"));
+  fit.title = "What is chosen, then the whole map (F)";
   divide();
   const undo = button("Undo", () => c.run("forge-undo"));
   const redo = button("Redo", () => c.run("forge-redo"));

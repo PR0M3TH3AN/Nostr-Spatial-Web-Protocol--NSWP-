@@ -67,17 +67,22 @@ export { SCHEMA } from "./strokes.js";
  *  36: ground materials by slope and height (`layers` in the paint and in a painted area).
  *  46: strokes as coarse as the ground was drawn (strokes.ts `coarse`): a lift for narrower brushes and for Erode, 2026-12-28.
  *      Read, kept and drawn; no tool here makes one yet. A Smooth that coarse isn't among them: it gets a number of its own.
+ *  47: a pattern of its own on one piece (`look`) or on one face of a room (`pattern`, `joint` on a skin), 2026-12-28. Read, kept and
+ *      drawn; no tool here makes one yet.
  *  49: water at any height of a tall map (-128 to 384 m), and ponds that open into the water they touch and slope up into
  *      a hillside (`joins: 2` on a pond or a river, `bank` on a pond), 2026-12-29. Read, kept and drawn; the switches `highWater` and
- *      `openBanks` in new-kinds.ts keep the tools from making one yet. 47 and 48 belong to others.
+ *      `openBanks` in new-kinds.ts keep the tools from making one yet. 48 belongs to another branch.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
-// of them holds something this editor doesn't know. New features go on from 47, so that saying 46 never hides one of them.
+// of them holds something this editor doesn't know. New features go on from 50, so that saying 46 never hides one of them.
 export const FORMAT = 49;
-const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format === 47 || format === 48 || format > FORMAT;
+const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format === 48 || format > FORMAT;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   if(studio?.marks?.some(m=>m.joins===2 || tallWater(m)) || studio?.sea!==undefined && (studio.sea>24000 || studio.sea< -8000))return 49;
+  // A miniature is a world of its own. From 47 on what it needs is said outside too, so that an older Forge says so before it opens it.
+  const own=studio?.blocks.some(b=>b.look||b.skins?.some(k=>k.pattern)) ? 47 : 0, inside=studio?.backdrop?.source.format??0;
+  if(own || inside>=47)return Math.max(own,inside);
   if(edits?.some(coarse))return 46;
   if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
   if(studio?.models?.some(needsStudio35))return 35;
