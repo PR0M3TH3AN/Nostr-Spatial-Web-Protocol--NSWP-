@@ -687,6 +687,39 @@ it("under a roof, their own stroke waits until they step aside; a second one the
   expect(f.recipe().edits).toHaveLength(2);
   await same();
 }, 30_000);
+it("with a builder there one's own Undo and Redo keep what is chosen: what stood still, what they move, and nothing in place of what goes", async () => {
+  const { Draft } = await import("../src/studio-model.js"), { putModel } = await import("../src/studio-assets.js"), d = new Draft();
+  d.add("Box");
+  const { f, same } = await pair(), b = f.blockout, install = vi.spyOn(f as never as { installLanding(): Generator }, "installLanding");
+  const things = (...xs: number[]) => xs.reduce<Studio["models"]>((m, x) => putModel(m, d.model, { x, y: 4000, z: 9000, yaw: 0, scale: 100 }), undefined);
+  const landing = (f.landing = new Landing(f.landingSite()));
+  onTestFinished(() => { landing.end(); });
+  const page = f.workshopPage(), at = () => [b.selectedLight?.x, f.fx.pose?.x], choose = (index: number) => { b.pick = { light: true, index }; f.fx.poseIndex = index; };
+  const has = (...xs: number[]) => page.take({ ...f.recipe().studio!, lights: xs.map(lamp), models: things(...xs) }, { name: "Claude", kind: "agent" });
+  expect(await has(1000, 3000, 5000)).toBeUndefined();
+  expect(await has(3000, 5000)).toBeUndefined();
+  choose(1);
+  await f.undo();
+  expect(at()).toEqual([5000, 5000]);
+  await f.redo();
+  expect(at()).toEqual([5000, 5000]);
+  // An agent leaves alone what is chosen.
+  b.pick = null;
+  f.fx.poseIndex = -1;
+  expect(await has(3000, 6000)).toBeUndefined();
+  choose(1);
+  await f.undo();
+  expect(at()).toEqual([5000, 5000]);
+  await f.redo();
+  expect(at()).toEqual([6000, 6000]);
+  await f.undo();
+  await f.undo();
+  choose(0);
+  await f.redo();
+  expect([b.pick, f.fx.poseIndex]).toEqual([null, -1]);
+  expect(install).toHaveBeenCalledTimes(10);
+  await same();
+}, 30_000);
 
 it("own work that was begun without them never takes others' strokes away, however it comes to overlap", async () => {
   const { f, inside, draws, takes, merged, same, said } = await pair({ headset: true });
@@ -971,38 +1004,4 @@ it("an effect of the world's own, made and placed where a hill waits in a headse
   await f.redo();
   expect(has(f.world())).toEqual([1, 1, 1]);
   await same(); all();
-}, 30_000);
-
-it("with a builder there one's own Undo and Redo keep what is chosen: what stood still, what they move, and nothing in place of what goes", async () => {
-  const { Draft } = await import("../src/studio-model.js"), { putModel } = await import("../src/studio-assets.js"), d = new Draft();
-  d.add("Box");
-  const { f, same } = await pair(), b = f.blockout, install = vi.spyOn(f as never as { installLanding(): Generator }, "installLanding");
-  const things = (...xs: number[]) => xs.reduce<Studio["models"]>((m, x) => putModel(m, d.model, { x, y: 4000, z: 9000, yaw: 0, scale: 100 }), undefined);
-  const landing = (f.landing = new Landing(f.landingSite()));
-  onTestFinished(() => { landing.end(); });
-  const page = f.workshopPage(), at = () => [b.selectedLight?.x, f.fx.pose?.x], choose = (index: number) => { b.pick = { light: true, index }; f.fx.poseIndex = index; };
-  const has = (...xs: number[]) => page.take({ ...f.recipe().studio!, lights: xs.map(lamp), models: things(...xs) }, { name: "Claude", kind: "agent" });
-  expect(await has(1000, 3000, 5000)).toBeUndefined();
-  expect(await has(3000, 5000)).toBeUndefined();
-  choose(1);
-  await f.undo();
-  expect(at()).toEqual([5000, 5000]);
-  await f.redo();
-  expect(at()).toEqual([5000, 5000]);
-  // An agent leaves alone what is chosen.
-  b.pick = null;
-  f.fx.poseIndex = -1;
-  expect(await has(3000, 6000)).toBeUndefined();
-  choose(1);
-  await f.undo();
-  expect(at()).toEqual([5000, 5000]);
-  await f.redo();
-  expect(at()).toEqual([6000, 6000]);
-  await f.undo();
-  await f.undo();
-  choose(0);
-  await f.redo();
-  expect([b.pick, f.fx.poseIndex]).toEqual([null, -1]);
-  expect(install).toHaveBeenCalledTimes(10);
-  await same();
 }, 30_000);
