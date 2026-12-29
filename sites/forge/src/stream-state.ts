@@ -177,12 +177,27 @@ export class Lasting {
     }
     return stepsBetween(was.lists, this.told.lists, touched);
   }
+  /**
+   * Layouts the person's own steps were made with before the world had names: their pieces get them now, each layout from the one
+   * after it, beginning with `from`, which has them. A piece that is in no later one is the person's own.
+   */
+  name(from: Recipe, layouts: readonly (Studio | undefined)[]) {
+    this.follow(from);
+    for (const s of layouts) {
+      const r = { ...from, studio: s ?? studio() }, pieces = allSorts.flatMap((sort) => listOf(r, sort).map((i) => i.piece)), had = pieces.map((p) => this.names.of(p));
+      if (had.includes(undefined)) {
+        this.names.followAll(from, r, this.tag);
+        pieces.forEach((p, i) => { if (had[i]) this.names.call(p, had[i]); });
+      }
+      from = r;
+    }
+  }
   /** A layout from before, as Undo keeps it, with these steps of others in it. Nothing: it can't be told whose pieces it has. */
   carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined {
     const r = { ...this.at, studio: s ?? studio() }, names = {} as Named;
     for (const sort of allSorts) {
       const all = listOf(r, sort).map((i) => this.names.of(i.piece));
-      if (all.includes(undefined)) return;
+      if (all.includes(undefined) || new Set(all).size !== all.length) return;
       names[sort] = all as string[];
     }
     const lists = copied(readWorld(r, names).lists);

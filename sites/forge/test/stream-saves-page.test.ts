@@ -386,6 +386,44 @@ test("what another device placed lands in the open world: nothing opens again, n
   expect(spots(other.f.recipe())).toEqual([1, 2, 3]);
 }, 60_000);
 
+test("ground another device changed under somebody in a headset: it comes in once they stand elsewhere, or at their press, and nothing opens again", async () => {
+  const page = await visit(), { STEP_BACK } = await import("../src/landing.js"), f = page.f as Page["f"] & { mayStand(next: unknown, pressed?: boolean): boolean };
+  await draw(page, hills(1));
+  await all(page);
+  f.inXR = true;
+  const opened = vi.spyOn(f, "load");
+  let near = true, landed = 0;
+  // The Forge's own part (arrive.test.ts).
+  f.mayStand = (_, pressed) => !near || !!pressed;
+  f.takeIn = async (next: Recipe["studio"], swap: () => unknown, pressed?: boolean) => {
+    if (!f.mayStand(next, pressed)) return STEP_BACK;
+    const r = normalize({ ...f.recipe(), studio: next });
+    if (!swap()) return "The world changed meanwhile.";
+    await draw(page, r);
+    landed++;
+  };
+  // They stand there for a moment only: no line, nothing to press.
+  await theirLamp(3000);
+  await draw(page, hills(1, 2));
+  await page.until(() => false, 900);
+  expect([landed, lamps(page), said(page).presses.includes("show-newer")]).toEqual([0, [], false]);
+  near = false;
+  expect(await page.until(() => landed === 1), JSON.stringify([said(page), page.said])).toBe(true);
+  expect([lamps(page), said(page).presses.includes("show-newer"), page.said.some((l) => l.includes("once you stand somewhere else"))]).toEqual([[3000], false, false]);
+  await all(page);
+  // They stay: it is said once, with the press, and what they draw meanwhile is kept.
+  near = true;
+  await theirLamp(5000);
+  await draw(page, normalize({ ...f.recipe(), edits: hills(1, 2, 3).edits }));
+  expect(await page.until(() => said(page).presses[0] === "show-newer"), JSON.stringify([said(page), page.said])).toBe(true);
+  expect(page.said.filter((l) => l.includes("once you stand somewhere else"))).toHaveLength(1);
+  expect([landed, lamps(page)]).toEqual([1, [3000]]);
+  await page.f.keeping.press("show-newer");
+  expect(await page.until(() => landed === 2), JSON.stringify([said(page), page.said])).toBe(true);
+  expect([lamps(page), spots(f.recipe()), opened.mock.calls.length]).toEqual([[3000, 5000], [1, 2, 3], 0]);
+  expect(await page.until(() => !said(page).presses.includes("show-newer"))).toBe(true);
+}, 60_000);
+
 test("Show them now: a slow opening offers nothing twice, a failed one offers it again, and who walks is told when", async () => {
   const page = await waits(), load = page.f.load, offers: string[] = [];
   // It can't be opened: the offer comes back, and nothing here has changed.

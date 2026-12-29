@@ -156,6 +156,8 @@ const WALKING = 0.35;
 const FOOT_SPACING = 0.012;
 /** How far above their feet a spot may be clear for them to step there (m): no walking into a wall. */
 const STEP_UP = 1.2;
+/** Where the ground is looked at round somebody's feet, in metres: under them, and within reach. */
+const REACH = [[0, 0], ...[0.5, 1].flatMap((far) => Array.from({ length: 8 }, (_, i) => [far * Math.cos(i * Math.PI / 4), far * Math.sin(i * Math.PI / 4)]))] as [number, number][];
 // Keep the terrain slope allowance separate from the thickest walkable construction step.
 const SLAB_STEP = 0.501;
 const NO_ROOM = "The ground would push you into what is above you.";
@@ -205,8 +207,8 @@ type Crossing = {
   dx:number; dz:number; stream?:BlossomTiles; consumed:boolean; shore?:ShoreGround;
 };
 /** Where the next opened world sets somebody down in place of its entrance: the ground to make first (m), and the arrival itself. False: the entrance after all. */
-/** Others' steps, and how one of the person's own layouts from before is told with them in it. */
-export type Theirs = { steps: RecordStep[]; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined };
+/** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
+export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined };
 export type Arrival = { x: number; z: number; land(): boolean };
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
@@ -3038,14 +3040,16 @@ export class Forge {
   /**
    * What others did on another device goes into the open world, a little in each picture and never into what the person holds
    * or where they stand. It is no step of their Undo, and none of their steps takes it back. `swap`: in the moment it stands;
-   * nothing from it stops that. Words: not now. `false`: it takes opening the world again.
+   * nothing from it stops that. Words: not now, and `STEP_BACK` until they stand elsewhere. `false`: it takes opening the world
+   * again. `pressed`: they asked to see it, and so the ground may change where they stand.
    */
-  async takeIn(next:Studio,swap:()=>Theirs|undefined):Promise<string|false|undefined>{
+  async takeIn(next:Studio,swap:()=>Theirs|undefined,pressed=false):Promise<string|false|undefined>{
     if(this.stream||this.team?.active||this.team?.blocked||this.published||this.builder||this.landing)return false;
+    if(!this.mayStand(next,pressed))return STEP_BACK;
     const site=this.landingSite(),landing=this.landing=new Landing(site) as Landing<never>;
     const stands=()=>{
       // The usual way takes its time too: where they stand now, and whether they have room there on what comes.
-      if(landing.crowds())return STEP_BACK;
+      if(landing.crowds()||!this.mayStand(next,pressed))return STEP_BACK;
       const theirs=swap();
       if(!theirs)return CHANGED;
       this.carries=theirs.carry;
@@ -3058,7 +3062,11 @@ export class Forge {
       if(undone>=0)this.changes.splice(undone);
       this.changes.splice(0,done);
       this.cursor-=done;
-      for(const e of this.changes)if("after" in e&&!("elevation" in e||"resize" in e||"whole" in e||"mend" in e))e.theirs=[...e.theirs??[],...theirs.steps];
+      const own=this.changes.flatMap((e,i)=>"after" in e&&!("elevation" in e||"resize" in e||"whole" in e||"mend" in e)?[{e,done:i<this.cursor}]:[]);
+      // Steps from before the world had names: from what is there now back to the first, and on through what was undone.
+      theirs.name(own.filter(o=>o.done).reverse().flatMap(({e})=>[e.after,e.before]));
+      theirs.name(own.filter(o=>!o.done).flatMap(({e})=>[e.before,e.after]));
+      for(const {e} of own)e.theirs=[...e.theirs??[],...theirs.steps];
       return undefined;
     };
     try{
@@ -3070,13 +3078,40 @@ export class Forge {
       if(!this.ready)return CHANGED;
       if(this.playing)this.playedOn??=this.root;
       let no:string|undefined=CHANGED;
-      return await this.setLayout(next,false,()=>!(no=stands()))?undefined:no??false;
+      this.othersWork=true;
+      return await this.setLayout(next,false,()=>!(no=stands()))?undefined:this.mayStand(next,pressed)?no??false:STEP_BACK;
     }finally{
+      this.othersWork=false;
+      this.ahead=undefined;
       landing.end();
       if(this.landing===landing)this.landing=undefined;
     }
   }
   private carries?:Theirs["carry"];
+  /** What is put in place now is somebody else's: nobody is told off for where they stand. */
+  private othersWork=false;
+  private ahead?:{next:Studio;was:Recipe;r:Recipe;moves:boolean};
+  /**
+   * Whether this layout may take the place of the one that is there while they stand where they do: with room for them on its
+   * ground, and in a headset without changing the ground under them or within reach of their feet, but for a press of theirs.
+   */
+  mayStand(next:Studio,pressed=false):boolean{
+    const at=this.standing;
+    if(!at)return true;
+    const was=this.recipe();
+    if(this.ahead?.next!==next||this.ahead.was!==was){
+      const s=layout(next,this.blockout.halfExtent,this.blockout.maxHeightM>24),r:Recipe={...was,studio:s},format=formatNeeded(s,r.edits,r.terrain,r.boundsMm[3]);
+      if(format)r.format=format;else delete r.format;
+      const pads=(x:Recipe)=>JSON.stringify(foundations(x)),off=(x:Recipe)=>x.studio?.motion?.ground===false;
+      this.ahead={next,was,r,moves:off(was)!==off(r)||changedChannels({...was,studio:adjustedStudio(was)},{...r,studio:adjustedStudio(r)}).length>0||pads(was)!==pads(r)};
+    }
+    const {r,moves}=this.ahead;
+    if(!moves)return true;
+    if(!this.roomOn(r,was))return false;
+    if(pressed||!this.inXR)return true;
+    const top=(x:Recipe,dx:number,dz:number)=>this.footing(x,at.x+dx,at.z+dz,at.y+at.head,at.y+SLAB_STEP);
+    return !REACH.some(([dx,dz])=>{const a=top(was,dx,dz),b=top(r,dx,dz);return (a===null)!==(b===null)||Math.abs(a!-b!)>0.005;});
+  }
   /**
    * One step of Undo or Redo. What others did after it was made stays: it is told with their work in it first, each time from
    * the step as it was made. Its pieces have their names there, however often others change something in between.
@@ -3294,7 +3329,10 @@ export class Forge {
     let prepared: PreparedStroke | undefined, frame = this.displayed.frame;
     // Before any work, and before the grid is read that this work belongs to.
     if (kind !== "load" && !this.roomOn(r, previous)) {
-      if (strokeFrom === undefined) return this.refuse(NO_ROOM + " Step aside and try again."), false;
+      if (strokeFrom === undefined) {
+        if (!this.othersWork) this.refuse(NO_ROOM + " Step aside and try again.");
+        return false;
+      }
       await this.stepsAside(r, previous, kind);
       return false;
     }
@@ -3405,7 +3443,7 @@ export class Forge {
       if (stood) this.tops.set(r, stood);
       meshedAt = performance.now();
       made = answers;
-      if (!valid()) { this.dropFinished(); return false; }
+      if (kind === "load" && !valid()) { this.dropFinished(); return false; }
       if (cover) {
         opened = await this.stageOpening(r, answers, cover, valid);
         if (!opened) return false;
@@ -3421,9 +3459,11 @@ export class Forge {
       if (kind !== "load" && !this.roomOn(r, previous)) {
         this.dropFinished();
         if (strokeFrom !== undefined) this.heldBack = true;
-        else this.refuse(NO_ROOM + " Step aside and try again.");
+        else if (!this.othersWork) this.refuse(NO_ROOM + " Step aside and try again.");
         return false;
       }
+      // Last of all: once this has said yes, the change stands. Whoever is asked here may count on that.
+      if (kind !== "load" && !valid()) { this.dropFinished(); return false; }
       if(repaint){
         for(const {key,weights} of answers){
           const g=this.meshes.get(key)!.geometry;

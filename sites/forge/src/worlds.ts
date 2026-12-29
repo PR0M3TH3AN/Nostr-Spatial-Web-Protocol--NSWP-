@@ -98,6 +98,7 @@ import { Outbox } from "./stream-outbox.js";
 import { dayEnds, PACE } from "./stream-pace.js";
 import { Saver, type Here } from "./stream-saver.js";
 import { landsAs } from "./stream-state.js";
+import { STEP_BACK } from "./landing.js";
 import { Writer } from "./stream-writer.js";
 import type { EditRecord } from "./workshop-records.js";
 import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
@@ -2970,7 +2971,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
    * What `got` has more than the open world goes into it as it stands, also under somebody who walks there. Only where both are
    * the same version with changes after it, and those changed no ground. No: it takes opening the world again.
    */
-  async function landHere(row: Entry, got: Opened, still: () => boolean): Promise<boolean> {
+  /** `"aside"`: it goes in once they stand elsewhere. */
+  async function landHere(row: Entry, got: Opened, still: () => boolean, pressed = false): Promise<boolean | "aside"> {
     const owner = who, names = lasting?.world === row.world ? lasting.names : undefined, { made, edits, kept } = got;
     if (!names || !made || !edits || !kept) return false;
     const on = await stampOf(kept.recipe, kept.made), here = new Set((await deviceEdits(owner, row.world).catch(() => [])).map((e) => e.n));
@@ -2979,23 +2981,24 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const next = landsAs(f.recipe(), got.recipe);
     if (!next) return false;
     landing = true;
-    let told = false, stands = false;
+    let told = false, stands = false, aside = false;
     try {
       const said = await f.takeIn(next, () => {
-        const steps = same() && !busy && !sending ? names.take(f.recipe(), got.recipe, made, edits) : undefined;
+        const shown = f.recipe(), steps = same() && !busy && !sending ? names.take(shown, got.recipe, made, edits) : undefined;
         if (!steps) return;
         told = true;
         writer.arrived(edits, here);
-        return { steps, carry: (s, all) => names.carry(s, all) };
-      });
+        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all) };
+      }, pressed);
       stands = said === undefined;
+      aside = said === STEP_BACK;
     } catch (e) {
       console.warn("Forge: what another device placed couldn't land here.", e);
     } finally { landing = false; }
     if (!stands) {
       // It counts as there and isn't on screen: no edit may be told from that. The world opens again with all of it instead.
       if (told) writer.rest();
-      return false;
+      return aside && !told && !f.mayStand(next) ? "aside" : false;
     }
     if (arrived?.world === row.world) arrived = undefined;
     joins.delete(row.world);
@@ -3042,7 +3045,22 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const theirs = { ...numbersIn(base.made), ...(await slot.catch(() => undefined))?.upTo };
       if (!covers(theirs, numbersIn(shown.made))) joins.set(row.world, shown.recipe);
     }
-    if (streamed.open && !filed && !got.shut && await landHere(row, got, still)) return;
+    let landed = streamed.open && !filed && !got.shut && await landHere(row, got, still);
+    // Ground that would change under their feet. It goes in by itself once they stand elsewhere, or at their press.
+    while (landed === "aside" && still() && f.root === root) {
+      const next = landsAs(f.recipe(), got.recipe), offered = () => !!arrived?.show;
+      if (!next) break;
+      const clear = () => f.ready && !busy && !f.hydrating && f.mayStand(next, offered());
+      // Held for a moment only: not worth a line.
+      const until = Date.now() + 2000;
+      if (!await whenFree(clear, () => still() && f.root === root && Date.now() < until, () => false)) {
+        if (!still() || f.root !== root) break;
+        if (f.inXR) arrived = { ...(arrived?.world === row.world ? arrived : { world: row.world }), root };
+        if (!await whenFree(clear, () => still() && f.root === root, () => { const first = !!arrived && !arrived.told; if (first) arrived!.told = true, say(NEWER_HERE + ". They come in once you stand somewhere else, or when you press Show them now."); return first; })) break;
+      }
+      landed = await landHere(row, got, still, offered());
+    }
+    if (landed === true) return;
     if (!still()) return;
     const inHand = () => f.playing || !!f.placing || f.unfinished || !!f.team?.active || !!f.team?.blocked || f.pen.unsaved;
     // Nobody in a headset has the world opened anew under them: there it waits for their press, or until they are out.
