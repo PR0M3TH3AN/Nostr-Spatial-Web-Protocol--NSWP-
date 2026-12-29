@@ -58,6 +58,8 @@ export type Readout = {
   warmupS: number;
   /** Seconds measured (per view for Bellwater). */
   seconds: number;
+  /** Whether the test's own settings held (test-settings.ts). */
+  settings?: "set" | "partly";
   rows: ReadoutRow[];
 };
 

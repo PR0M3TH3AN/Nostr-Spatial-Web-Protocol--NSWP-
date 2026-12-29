@@ -98,8 +98,12 @@ result without leaving VR, and finds it in BitPulse without having sent it.
   it ends: finished, stopped, or after a crash. There is no row to press, and nothing of theirs is deleted.
 - **What a page can't set** (the picture's size, the browser's edge smoothing and softer edges of view, the headset's rate) stands in the
   result.
-- **How it is now:** the route tests set trees, plants, sun shadows, weather and detail, and give them back. They leave out the light that
-  fills rooms, baked ground, the names on the controllers and the view that narrows. "Test this map" keeps the frame-rate board in the
-  picture. Sculpting and the house set almost nothing.
-- **To do (the Forge):** one shared piece for all of them, which writes nothing into storage, so that a crash needs no repair. Results from
-  before and after it have to be told apart. The guard room's three tests get theirs first, in a piece of their own.
+- **Built, not live yet** (`sites/forge/src/test-settings.ts`): the speed test and its kinds, "Test this map", Fern Falls, the grass and sky
+  comparisons, sculpting and "Watch a house go up" set one list: detailed trees, mid-range plants, sun shadows as the map asks, no weather
+  being tried out, no light that fills rooms, no reflections, live ground instead of baked, no frame-rate board, no button names, 72 asked.
+  Nothing goes into storage. A test that compares one of these switches it itself. Sculpting and the house keep detail that gives way.
+  The guard room's three tests have their own list (`room-opening.ts`), on which this one builds.
+- **Left alone on purpose:** a view that narrows while walking, and a flicker somebody switched off. Both are for their own comfort. With a
+  narrowing view the result says "partly" instead of "set".
+- **"Share performance" changes nothing.** Its review names what is switched.
+- **To do:** results get the word ("set" or "partly") and "Test this map" sends again once BitPulse takes it: one switch, `settingsTaken`.
