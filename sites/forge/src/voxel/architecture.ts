@@ -40,8 +40,6 @@ export function wallRuns(b:Block,cuts:Sockets){
   roomParts(b,cuts,runs);
   return runs;
 }
-/** How far trim stays away from the edge of an opening. */
-const bare = 5;
 function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false){
   readEntrance(b); // A drag shows its walls before the world is checked.
   if (b.loft) return inn(b,cuts,MAX_PARTS);
@@ -97,14 +95,12 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false){
         add(a-65,head,opening+130,65,60,-t-60,true);
       }
       if (b.trim && !linked) {
-        // It leaves 5 mm of the wall's edge bare, as a casing does. Flush with the edge, it would lie in one plane with
-        // the side of the doorway in a room built against this one, and flicker there.
-        const trim = style.trim, foot = sill && sill-bare;
-        add(a-trim, foot, trim-bare, head+bare-foot, 60, 0, true);
-        add(end+bare, foot, trim-bare, head+bare-foot, 60, 0, true);
-        add(a-trim, head+bare, opening+trim*2, trim-bare, 80, 0, true);
+        const trim = style.trim;
+        add(a-trim, sill, trim, head-sill, 60, 0, true);
+        add(end, sill, trim, head-sill, 60, 0, true);
+        add(a-trim, head, opening+trim*2, trim, 80, 0, true);
         if (sill) {
-          add(a-trim, sill-trim, opening+trim*2, trim-bare, 110, 0, true);
+          add(a-trim, sill-trim, opening+trim*2, trim, 110, 0, true);
           if ((!upper || side===front) && (b.profile === "timber" || b.profile === "civic")) {
             add(center-23, sill, 46, head-sill, 60,-35,true);
             add(a,sill+(head-sill)*0.64,opening,46,55,-40,true);
@@ -130,8 +126,8 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false){
         if (b.profile === "timber" || b.profile === "hull") {
           let start=inset;
           for(const bay of bays)if(!bay.sill){
-            add(start,0,bay.center-bay.width/2-bare-start,180,90,0,true);
-            start=bay.center+bay.width/2+bare;
+            add(start,0,bay.center-bay.width/2-start,180,90,0,true);
+            start=bay.center+bay.width/2;
           }
           add(start,0,width-outset-start,180,90,0,true);
         }

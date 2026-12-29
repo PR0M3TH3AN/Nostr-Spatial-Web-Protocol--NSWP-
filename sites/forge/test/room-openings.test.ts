@@ -132,9 +132,9 @@ it("fits the pane, exterior casing and two crossbars to the projected floor",()=
   const see=lit(job);
   expect(frame.wall).toEqual([0,-1,expect.closeTo(2.8),expect.closeTo(3)]);
   expect(raster.draw({...job,boxes:undefined}).window).toEqual(frame);
-  // From the actual outer edge of the lintel, 5 mm above the opening, both faces of the
+  // From the actual outer edge of the lintel, both faces of the
   // horizontal bar and the inside edge of the sill.
-  for(const [height,depth,direction] of [[2.555,3.08,-1],[1.966,2.96,1],[1.92,3.015,-1],[.8,2.8,1]]){
+  for(const [height,depth,direction] of [[2.55,3.08,-1],[1.966,2.96,1],[1.92,3.015,-1],[.8,2.8,1]]){
     const t=(height-.1)/y;
     for(let i=-10;i<=10;i++){
       if(Math.abs(i)<2)continue; // Outside the vertical bar’s penumbra.

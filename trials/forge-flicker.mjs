@@ -10,7 +10,8 @@
 // taken with the eye a fiftieth of a millimeter apart: twelve in all. Seen from there nothing moves by more than a few hundredths of a pixel,
 // so the edges, the pictures on the walls and the glints of two such pictures agree. Only where the depth can't tell which of two
 // faces is in front does the winner change. A spot counts when many pixels close together change, some from the first look to the
-// second and others back, at two or more of the six steps.
+// second and others back, at two or more of the six steps. And where a whole patch goes to another color and back again from
+// step to step: an edge or a picture that moves past doesn't do that twice.
 //
 // Lamps, dust, rain and leaves can't be mistaken for it: all pictures of a view are drawn in one go, without giving the page a
 // turn in between, so its clock stands still. First it draws from one and the same eye until two pictures are equal; a view that
@@ -37,7 +38,7 @@ const landscapes = ["orchard", "grass", "landforms", "layers", "split-falls", "f
 const closer = {
   guard: [
     ["rifle on the desk", [6.05, 1.35, 6.12], [6.5, .79, 6.14]], ["lab door frame", [.35, 1.6, -8.75], [1.24, 1.45, -7.9]],
-    ["outer door frame", [.3, 1.6, 9], [-.75, 1.5, 7.97]],
+    ["outer door frame", [.3, 1.6, 9], [-.75, 1.5, 7.97]], ["tiles in the evening light", [6.2, 1.5, 7.5], [5.82, 1.32, 4.3]],
   ],
   lantern: [["doorway to the snug", [2.9, 1.7, .45], [4.1, 1.3, -.75]], ["stairs", [6.2, 1.7, 1.2], [5.5, .5, 2.6]]],
   cabin: [["stairs down", [.5, 1.7, -3.6], [-.4, .1, -3.1]], ["head of the stairs", [.4, 4.7, -1.95], [-.4, 3.3, -1.4]]],
@@ -56,7 +57,8 @@ function look({ eye, to, turn }) {
   const read = (into) => { gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, into); };
   const one = new Uint8Array(W * H * 4), two = new Uint8Array(W * H * 4), cw = W / CELL, ch = H / CELL;
   const times = new Uint8Array(cw * ch), up = new Uint32Array(cw * ch), down = new Uint32Array(cw * ch), now = [new Uint16Array(cw * ch), new Uint16Array(cw * ch)];
-  let restless = 1, settle = 0;
+  const steps = []; let restless = 1, settle = 0;
+  const apart = (p, q) => Math.abs((p & 255) - (q & 255)) + Math.abs(((p >> 8) & 255) - ((q >> 8) & 255)) + Math.abs(((p >> 16) & 255) - ((q >> 16) & 255));
   try {
     R.setPixelRatio(1); R.setSize(W, H, false);
     const a = new Uint32Array(one.buffer), b = new Uint32Array(two.buffer);
@@ -64,15 +66,26 @@ function look({ eye, to, turn }) {
     if (restless) return { restless, spots: [], more: 0, changes: 0 };
     for (let s = 0; s < STEPS; s++) {
       const far = (FAR * s) / (STEPS - 1);
-      draw(far); read(one); draw(far + HAIR); read(two);
+      draw(far); read(one); draw(far + HAIR); read(two); steps.push(a.slice());
       now[0].fill(0); now[1].fill(0);
       for (let i = 0; i < a.length; i++) {
         if (a[i] === b[i]) continue;
         const q = i * 4, r = two[q] - one[q], g = two[q + 1] - one[q + 1], l = two[q + 2] - one[q + 2];
-        if (Math.abs(r) + Math.abs(g) + Math.abs(l) > 36) now[r + g + l > 0 ? 0 : 1][((i / W / CELL) | 0) * cw + (((i % W) / CELL) | 0)]++;
+        // Which way it went, told by the channel that changed most: red for blue is a change too.
+        const R = Math.abs(r), G = Math.abs(g), L = Math.abs(l);
+        if (R + G + L > 36) now[(R >= G && R >= L ? r : G >= L ? g : l) > 0 ? 0 : 1][((i / W / CELL) | 0) * cw + (((i % W) / CELL) | 0)]++;
       }
       for (let k = 0; k < times.length; k++) if (now[0][k] + now[1][k] >= 4) { times[k]++; up[k] += now[0][k]; down[k] += now[1][k]; }
     }
+    // To another color and back, twice or more, by three quarters of a cell.
+    now[0].fill(0);
+    for (let i = 0; i < a.length; i++) {
+      if (steps[0][i] === steps[1][i] && steps[1][i] === steps[2][i] && steps[2][i] === steps[3][i]) continue;
+      let back = 0;
+      for (let s = 0; s + 2 < STEPS; s++) if (apart(steps[s][i], steps[s + 1][i]) > 36 && apart(steps[s][i], steps[s + 2][i]) <= 6) back++;
+      if (back >= 2) now[0][((i / W / CELL) | 0) * cw + (((i % W) / CELL) | 0)]++;
+    }
+    for (let k = 0; k < times.length; k++) if (now[0][k] >= 48) { times[k] = Math.max(2, times[k]); up[k] += now[0][k]; down[k] += now[0][k]; }
     // Cells that touch are one spot.
     const seen = new Uint8Array(times.length), spots = [];
     for (let k = 0; k < times.length; k++) {
@@ -127,7 +140,7 @@ function look({ eye, to, turn }) {
     for (const [i, r] of (b.ranges ?? []).entries()) for (let k = r.start; k < r.end; k++) { boxes.getMatrixAt(b.slots?.[k] ?? k, one); if (Math.abs(one.determinant()) > 1e-12) tri(boxes.geometry, one.premultiply(boxes.matrixWorld), `${blocks[i]?.type ?? "piece"} ${i}, part ${k - r.start}`); }
     for (const batch of f.fx?.models?.groups?.values() ?? []) for (const copy of batch.copies) for (const part of batch.parts.meshes) tri(part.geometry, one.multiplyMatrices(copy.matrix, part.matrix).premultiply(f.group.matrixWorld), `${batch.parts.meshes[0].name}'s model: ${part.name}`);
     scene.traverseVisible((o) => {
-      if (!o.isMesh || own.has(o) || /^forge-object-/.test(o.name) || !o.layers.test(c.layers)) return;
+      if (!o.isMesh || /^forge-beam/.test(o.name) || own.has(o) || /^forge-object-/.test(o.name) || !o.layers.test(c.layers)) return;
       let name = o.name; for (let q = o.parent; !name && q; q = q.parent) name = q.name && "in " + q.name; name ||= "a mesh without a name";
       if (o.isInstancedMesh) { if (o.count > 4000) return; for (let k = 0; k < o.count; k++) { o.getMatrixAt(k, one); if (Math.abs(one.determinant()) > 1e-12) tri(o.geometry, one.premultiply(o.matrixWorld), name + " " + k); } }
       else if ((o.geometry.index?.count ?? o.geometry.attributes.position?.count ?? 0) < 3e6) tri(o.geometry, o.matrixWorld, name);

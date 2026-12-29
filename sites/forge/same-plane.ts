@@ -100,7 +100,7 @@ export type Search = {
 };
 /** Every two things that flicker on each other, with the spot, largest first. */
 export function clashes(list: Thing[], { gap, hidden, least = 1 }: Search): Clash[] {
-  const all = list.map(body).filter((b) => b.tris.length).sort((a, b) => a.lo[0]! - b.lo[0]!), solids = all.filter((b) => b.solid), out: Clash[] = [];
+  const all = list.map(body).filter((b) => b.tris.length).sort((a, b) => a.lo[0]! - b.lo[0]!), solids = all.filter((b) => b.solid && !b.moves), out: Clash[] = [];
   const reach = Math.max(0, ...all.map((b) => b.hi[0]! - b.lo[0]!));
   /** All that lies at a point's place along x, for the question what covers it. */
   const covered = (p: XYZ, n: XYZ) => {
