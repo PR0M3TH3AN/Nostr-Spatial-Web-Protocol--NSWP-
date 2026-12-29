@@ -8,7 +8,7 @@ import {trace,solids,type Point} from '../src/voxel/sketch.js';
 import {piecesOf,shifted,angleFrame} from '../src/voxel/frame.js';
 import {newRecipe,recipeText} from '../src/voxel/recipe.js';
 import {checked,fromFile,MAX_BYTES} from '../src/library.js';
-import {ownSkin,patterns} from '../src/voxel/skins.js';
+import {onFace,ownSkin,patternAt,patterns,worldBasis} from '../src/voxel/skins.js';
 import {finishFace} from '../src/room-material.js';
 import {architecture} from '../src/voxel/architecture.js';
 import {clipCorner,pullEdge} from '../src/voxel/face-edit.js';
@@ -220,10 +220,12 @@ it('a face keeps what it has from its room far out, but nobody can ask for more 
   expect(s.blocks[0].skins![0].x).toBeUndefined();
 });
 it('cutting a corner off a room leaves the pattern on its other walls where it was',()=>{
+  // The place in the brick that shows at one spot of the wall, drawn from the room and as a face of its own.
+  const spot=[13000,5000,0] as [number,number,number];
   const at=(b:Block)=>{
-    const rows=new SkinRows(),mesh=new SketchLayer();mesh.rows=rows;
-    const dress=ownSkin(b,b.sketch?0:'-Z','out');
-    return [dress.pattern,dress.x,dress.y];
+    const on=b.sketch?0:'-Z',own=ownSkin(b,on,'out'),rows=new SkinRows();
+    const row=new RoomSkins(b,rows).whole([0,0,-1]);
+    return [...patternAt(own,onFace(worldBasis(b,on,'out'),spot)),...[0,4].map(k=>rows.data.slice(row*12+k,row*12+k+4).reduce((a,n,i)=>a+n*[13,5,0,1][i],0))].map(n=>+n.toFixed(6));
   };
   const b=scene(room({look})).studio!.blocks[0],cut=clipCorner(b,2,600);
   expect(at(cut)).toEqual(at(b));

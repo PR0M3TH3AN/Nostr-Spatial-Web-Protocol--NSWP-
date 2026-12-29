@@ -57,7 +57,7 @@ const whole = (n: unknown, min: number, max: number) => {
 };
 /** The placing with nothing in it that equals the default. `far`: on a face with a pattern of its own, which can come from its room. */
 export function placing(p: Placing, far = false): Placing {
-  const reach = far ? farOff : placingLimits, x = whole(p.x ?? 0, ...reach.x), y = whole(p.y ?? 0, ...reach.y);
+  const reach = far ? farOff : placingLimits, x = whole(p.x ?? 0, reach.x[0], reach.x[1]), y = whole(p.y ?? 0, reach.y[0], reach.y[1]);
   const turn = whole(p.turn ?? 0, ...placingLimits.turn), scale = whole(p.scale ?? 100, ...placingLimits.scale);
   return { ...(x ? { x } : {}), ...(y ? { y } : {}), ...(turn ? { turn } : {}), ...(scale !== 100 ? { scale } : {}) };
 }
