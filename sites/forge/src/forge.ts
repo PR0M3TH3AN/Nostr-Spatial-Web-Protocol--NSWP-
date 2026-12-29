@@ -3362,7 +3362,7 @@ export class Forge {
   }
   /** A landing takes its place: first all that is stood on and walked into, together; then the rest, a step in a picture. */
   private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
-    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,again=this.holdChoice();
+    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,again=this.holdChoice(this.accepting==="own");
     // One built here while something waits near their feet.
     const by=branch?this.lands:undefined,whole=this.due&&!this.taken?this.wholeOf(r,this.line(),by):undefined;
     this.switching=true;
@@ -3518,7 +3518,7 @@ export class Forge {
       watch:seen=>{this.seen=seen;},
     };
   }
-  /** In co-op: whose edit goes in now. */
+  /** Whose edit goes in now: in co-op, and a step of the person's own Undo or Redo. */
   private accepting?: "own" | "theirs";
   /** Taken before an edit that isn't the person's own, to find what they chose again once it stands. */
   private holdChoice(own=false){
@@ -3921,13 +3921,14 @@ export class Forge {
   /** Undo and Redo of a layout: a little in each picture while a builder is there, else at once. */
   private async stepLayout(to: Studio|undefined){
     this.restoredLayout=to;
+    this.accepting="own";
     try {
       if(this.landing){
         const said=await this.landing.place(to??studio(),false,undefined,true);
         if(said!==false)return said===undefined||(this.refuse(said,{tool:"history"}),false);
       }
       return await this.setLayout(to,false);
-    } finally { this.restoredLayout=undefined; }
+    } finally { this.restoredLayout=this.accepting=undefined; }
   }
   async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack()):this.stepBack(); }
   async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepOn()):this.stepOn(); }

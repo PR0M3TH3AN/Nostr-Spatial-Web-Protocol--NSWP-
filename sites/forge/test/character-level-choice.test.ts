@@ -68,6 +68,22 @@ it("a change of one's own keeps the choice",async()=>{
   expect([...new Set(seen)]).toEqual([1]);
   expect(p.c.stats().selected).toBe(1);
 });
+it("one's own Undo and Redo keep the chosen character, and leave none once they take it away",async()=>{
+  const p=await level(),{f,b,c}=p,undo=async()=>{await f.undo();await p.settled();},redo=async()=>{await f.redo();await p.settled();};
+  const change=async(edit:(s:Studio)=>void)=>{const s=structuredClone(b.state);edit(s);await f.change(layout(s));await p.settled();};
+  await change(s=>{s.cast!.shift();});
+  p.cast("fg-cast-pick-0").act();
+  expect(c.chosen).toEqual({name:"character"});
+  await undo();
+  expect(p.who()).toEqual(["dog","mara"]);
+  expect(c.chosen).toEqual({name:"character"});
+  p.cast("fg-cast-pick-0").act();
+  expect(c.chosen).toEqual({name:"dog"});
+  await redo();
+  expect([p.who(),c.stats().selected]).toEqual([["mara"],0]);
+  await undo();
+  expect(c.stats().selected).toBe(0);
+});
 it("an agent's change of the chosen character leaves none chosen, one of another character keeps it",async()=>{
   const p=await level(),shop=new AgentWorkshop(p.f.workshopPage()),tag=shop.author({name:"Builder",kind:"agent"});
   const run=async(id:string,step:object)=>expect(await shop.run(tag,"cast",{id,steps:[step]})).toMatchObject({ok:true});
