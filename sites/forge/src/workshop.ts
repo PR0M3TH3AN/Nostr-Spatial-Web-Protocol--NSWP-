@@ -45,6 +45,7 @@ import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type
 
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
 import { chrLevelCommands, chrApply, chrList, chrEndVisit, type ChrEdit, type ChrLevelSite } from "./character-level-edit.js";
+import { storyApply, storyCommands, storyList, type StoryEdit } from "./story-edit.js";
 export interface Page {
   cast?: ChrLevelSite;
   /** Only a disposable local rehearsal can open the extra tools. */
@@ -172,6 +173,7 @@ const again = label("A new name you choose for this command. Sent again with the
 /** The whole list, as it can be sent to an agent's program. What arrives is checked by these same schemas. */
 export const commands: { name: string; description: string; inputSchema: Schema }[] = [
   ...chrLevelCommands,
+  ...storyCommands,
   { name: "world", description: "Start here. What is open: its size, how much stands in it, how much it can hold, who built here and which jobs there are. All lengths are metres. +Y is up, +X right and +Z down on the map, 0, 0 its middle.", inputSchema: object({}) },
   ...(libraryEnabled ? [{name:"library", description:"Find Library cards by word. Adapt a returned step to your coordinates or room and send it with build. Searching makes no edits.",
     inputSchema: object({query:{type:"string",maxLength:80},skip:{type:"integer",minimum:0,maximum:100000}})}] : []),
@@ -707,6 +709,7 @@ export class AgentWorkshop {
       if (a.error === STOPPED) return { ok: false, busy: true, error: STOPPED };
       if (a.error !== CHANGED) return a;
       if (command === "cast") return {ok:false,error:"The world changed. List the characters again."};
+      if (command === "scene") return { ok: false, error: "The world changed. Read the scenes again." };
       if (n > 3) return { ok: false, busy: true, error: "The person keeps changing the world. Nothing was done. Send it again later." };
     }
   }
@@ -718,6 +721,8 @@ export class AgentWorkshop {
     if (command === "search") return this.scene?.search(this.shown, i) ?? { ok: false, error: "This rehearsal has ended." };
     if (command === "characters") return chrList(this.page);
     if (command === "cast") return chrApply(this.page,i.steps as ChrEdit[],!!i.try,this.names.authors.get(tag));
+    if (command === "scenes") return storyList(this.page);
+    if (command === "scene") return storyApply(this.page, i.steps as StoryEdit[], !!i.try, this.names.authors.get(tag));
     if (command === "world") return this.world();
     if (command === "inspect") return this.inspect(i.steps as Step[]|undefined,i.views as Angle[]|undefined);
     if (command === "survey"&&this.scene)return this.survey();

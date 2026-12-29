@@ -60,7 +60,7 @@ export type ChrLevelSite = {
 // Headless Workshop pages have no controller. Each such page is one visit.
 const chrPages=new WeakMap<Page,ChrVisit>();
 export function chrEndVisit(page:Page){chrPages.delete(page);}
-function chrSession(page:Page){
+export function chrSession(page:Page){
   if(page.cast)return page.cast.visit;
   let visit=chrPages.get(page);
   if(!visit)chrPages.set(page,visit=new ChrVisit());

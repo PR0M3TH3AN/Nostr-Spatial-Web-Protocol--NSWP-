@@ -1,0 +1,85 @@
+// Writing what characters say, by hand or by an agent: the same steps, checked before, and one Undo for each job.
+import { expect, it, vi } from "vitest";
+import { sceneOf, speakerOf, type Scene } from "../src/story-data.js";
+import { storyApply, voices, voiceName, type StoryEdit } from "../src/story-edit.js";
+import { normalize, recipeText, type Recipe } from "../src/voxel/recipe.js";
+import { studio, type Studio } from "../src/voxel/studio.js";
+import { cast, lab, MARLOW, SEVEN, speakers } from "./lab-scene.js";
+import { made } from "./workshop-page.js";
+
+vi.hoisted(() => { vi.stubGlobal("__forgeCast", true); vi.stubGlobal("__forgeStory", true); });
+const world = (more: Partial<Studio> = {}) => normalize({ seed: 7, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), cast, ...more } } as unknown as Recipe);
+function page(more?: Partial<Studio>) {
+  const t = made(world(more)); let n = 0;
+  return { ...t, before: recipeText(t.page.recipe()), text: () => recipeText(t.page.recipe()), scenes: () => (t.page.recipe().studio!.scenes ?? []) as Scene[],
+    job: (...steps: StoryEdit[]) => t.run("scene", { id: "job-" + ++n, steps }) as Promise<any>, attempt: (...steps: StoryEdit[]) => t.run("scene", { try: true, steps }) as Promise<any> };
+}
+it("the lab's four lines are one job and one Undo, and come out as they were written", async () => {
+  const p = page(), first = await p.job({ do: "write", character: SEVEN, to: MARLOW, text: " The reading is too high. " }), scene = first.made[0].scene;
+  expect(first).toMatchObject({ ok: true, scenes: [{ scene, at: SEVEN, when: "near", lines: [{ character: SEVEN, to: MARLOW, textFromWorld: "The reading is too high." }] }] });
+  const rest = await p.job({ do: "write", scene, character: MARLOW, to: SEVEN, text: "The reading is fine." }, { do: "write", scene, character: MARLOW, text: "Finally. Hold this." },
+    { do: "write", scene, character: SEVEN, to: MARLOW, text: "Doctor, I would advise against…" }, { do: "name", character: MARLOW, name: "Marlow" }, { do: "voice", character: MARLOW, voice: "deep" });
+  expect(rest.ok).toBe(true);
+  expect(p.scenes()[0]!.lines.map(({ id: _, ...l }) => l)).toEqual(lab.lines.map(({ id: _, ...l }) => l));
+  expect(rest.characters).toMatchObject([{ character: SEVEN, voice: "machine" }, { character: MARLOW, voice: "deep", nameFromWorld: "Marlow" }]);
+  expect(p.scenes().every((s) => sceneOf(s))).toBe(true); expect(p.page.recipe().studio!.speakers!.every((s) => speakerOf(s))).toBe(true);
+  p.undo(); expect(p.scenes()[0]!.lines).toHaveLength(1);
+  p.undo(); expect(p.text()).toBe(p.before);
+});
+it("a line is changed, moved, given to somebody else and taken out, and with the last one the scene is gone", async () => {
+  const p = page({ scenes: [lab], speakers }), ids = () => p.scenes()[0]?.lines.map((l) => l.id), s = lab.id;
+  await p.job({ do: "move", scene: s, line: 4, after: 0 }); expect(ids()).toEqual([4, 1, 2, 3]);
+  await p.job({ do: "move", scene: s, line: 4, after: 2 }); expect(ids()).toEqual([1, 2, 4, 3]);
+  await p.job({ do: "change", scene: s, line: 2, text: "It is fine." }); expect(p.scenes()[0]!.lines[1]).toEqual({ id: 2, by: MARLOW, to: SEVEN, text: "It is fine." });
+  // Seven can't say it to Seven: it is for the player then.
+  await p.job({ do: "change", scene: s, line: 2, character: SEVEN }); expect(p.scenes()[0]!.lines[1]).toEqual({ id: 2, by: SEVEN, text: "It is fine." });
+  await p.job({ do: "change", scene: s, line: 1, to: 0 }); expect(p.scenes()[0]!.lines[0]).not.toHaveProperty("to");
+  await p.job({ do: "when", scene: s, when: "signal", channel: 7 }); expect(p.scenes()[0]).toMatchObject({ when: "signal", channel: 7 });
+  await p.job({ do: "when", scene: s, when: "press" }); expect(p.scenes()[0]).not.toHaveProperty("channel");
+  await p.job(...[1, 2, 3, 4].map((line) => ({ do: "takeOut" as const, scene: s, line }))); expect(p.page.recipe().studio).not.toHaveProperty("scenes");
+  p.undo(); expect(ids()).toHaveLength(4);
+});
+it("says in plain words what can't be, and changes nothing then", async () => {
+  const p = page({ scenes: [lab], speakers }), s = lab.id;
+  for (const [step, why] of [
+    [{ do: "write", character: 99, text: "Hello." }, "Choose a character that stands in this world."],
+    [{ do: "write", character: SEVEN, to: SEVEN, text: "Hello." }, "A character can’t say it to itself. Choose somebody else, or the player."],
+    [{ do: "write", character: SEVEN, text: "  " }, "Write something first."],
+    [{ do: "write", character: SEVEN, text: "See <b>this</b>" }, "Use plain words, without links or signs like < > [ ] * #."],
+    [{ do: "write", character: SEVEN, text: "Hello.", scene: 9 }, "Choose a scene of this world."],
+    [{ do: "write", character: SEVEN, text: "Hello.", scene: s, after: 9 }, "Choose a line of this scene."],
+    [{ do: "when", scene: s, when: "signal" }, "Add a push button or an area first."],
+    [{ do: "name", character: SEVEN, name: "A name of more than twenty-four letters" }, "Use up to 24 letters."],
+  ] as [StoryEdit, string][]) {
+    // One that is right goes with it: neither of them is done.
+    expect(await storyApply(p.page, [{ do: "name", character: MARLOW, name: "Tobin" }, step]), JSON.stringify(step)).toMatchObject({ ok: false, error: why });
+    expect(p.text()).toBe(p.before);
+  }
+  const tried = await p.attempt({ do: "write", character: SEVEN, text: "Hello." }); expect(tried).toMatchObject({ ok: true, preview: true }); expect(tried.scenes).toHaveLength(2);
+  expect(p.text()).toBe(p.before);
+});
+it("a full scene and a full world say so", async () => {
+  const p = page(), line = (scene?: number): StoryEdit => ({ do: "write", character: SEVEN, text: "Well.", ...(scene ? { scene } : {}) });
+  const scene = (await p.job(line())).made[0].scene;
+  expect(await p.job(...Array.from({ length: 11 }, () => line(scene)))).toMatchObject({ ok: true });
+  expect(await p.job(line(scene))).toMatchObject({ ok: false, error: "This scene is full. Start a new one." });
+  expect(await p.job(...Array.from({ length: 7 }, () => line()))).toMatchObject({ ok: true, available: 0 });
+  expect(await p.job(line())).toMatchObject({ ok: false, error: "This world is full: 8 scenes." });
+  const long = page(), wide = (n?: number): StoryEdit => ({ do: "write", character: SEVEN, text: "é".repeat(120), ...(n ? { scene: n } : {}) }), first = (await long.job(wide())).made[0].scene;
+  const said: unknown[] = []; for (let i = 0; i < 11; i++) said.push((await long.job(wide(first))).error);
+  expect(said.filter(Boolean)[0]).toBe("This scene is full. Start a new one."); expect(sceneOf(long.scenes()[0]!)).toBeTruthy();
+});
+it("leaves what it can't read as it is, beside what is written", async () => {
+  const odd = { id: 4, from: "a later Forge" }, p = page({ scenes: [odd as never] });
+  expect(await p.job({ do: "write", character: SEVEN, text: "Hello." })).toMatchObject({ ok: true });
+  expect(p.scenes()[0]).toEqual(odd); expect(p.scenes()).toHaveLength(2);
+});
+it("a world that changed meanwhile isn't written over", async () => {
+  const p = page({ scenes: [lab], speakers }), take = p.page.take;
+  p.page.take = async (s, by, guard, visit) => { p.page.take = take; await take({ ...p.page.recipe().studio!, scenes: [] as never }); return take(s, by, guard, visit); };
+  expect(await storyApply(p.page, [{ do: "takeOut", scene: 1, line: 1 }])).toEqual({ ok: false, error: "The world changed. Read the scenes again." });
+});
+it("four voices, each known again by its numbers", () => {
+  expect(Object.values(voices).map((v) => [v.title, voiceName({ ...v.voice })])).toEqual([["Warm", "warm"], ["Deep", "deep"], ["Bright", "bright"], ["Machine", "machine"]]);
+  expect(Object.values(voices).every((v, i) => !!speakerOf({ id: i + 1, voice: v.voice }))).toBe(true);
+});
