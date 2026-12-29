@@ -94,20 +94,24 @@ try {
       const f = window.__forge.theForge(), r = f.renderer, gl = r.getContext(), ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
       let scene = f.group; while (scene.parent) scene = scene.parent;
       const before = scene.onBeforeRender, after = scene.onAfterRender, waiting = [], ms = [], cpu = [];
-      let query, left = 34, start = 0, calls = 0, tris = 0;
+      // One picture whole, one without the plants, one with nothing but the sky. The meadow changes the ground's shader too, so the second alone
+      // would hide what that costs. The chip changes its speed with what else the machine does, by half within a second or two:
+      // only against the sky taken right beside it does a time say anything (`share`, `ground`).
+      const meshes = [...f.blockout.planting.batches.values()], bare = [], sky = [], model = f.blockout.planting.group, shown = meshes.map((m) => m.layers.mask);
+      let query, left = 186, start = 0, calls = 0, tris = 0, turn = 0;
       const counts = [], count = () => { counts.push([r.info.render.calls, r.info.render.triangles]); if (counts.length < 20) requestAnimationFrame(count); };
       count();
       scene.onBeforeRender = function (...a) {
         before.apply(this, a);
         if (a[2] !== (r.xr.isPresenting ? r.xr.getCamera() : f.camera)) return;
-        while (waiting.length && gl.getQueryParameter(waiting[0], gl.QUERY_RESULT_AVAILABLE)) { const q = waiting.shift(); ms.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(q); }
-        if (left <= 0) { if (!waiting.length) { scene.onBeforeRender = before; scene.onAfterRender = after; ms.splice(0, 4); ms.sort((x, y) => x - y); cpu.sort((x, y) => x - y); calls = Math.max(...counts.map((c) => c[0])); tris = Math.max(...counts.map((c) => c[1])); done({ gpu: +ms[ms.length >> 1].toFixed(3), cpu: +cpu[cpu.length >> 1].toFixed(3), calls, tris }); } return; }
-        left--;
+        while (waiting.length && gl.getQueryParameter(waiting[0].q, gl.QUERY_RESULT_AVAILABLE)) { const { q, turn: t } = waiting.shift(); [ms, bare, sky][t].push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(q); }
+        if (left <= 0) { model.visible = true; meshes.forEach((m, i) => (m.layers.mask = shown[i])); if (!waiting.length) { scene.onBeforeRender = before; scene.onAfterRender = after; ms.splice(0, 4); bare.splice(0, 4); sky.splice(0, 4); sky.sort((x, y) => x - y); ms.sort((x, y) => x - y); bare.sort((x, y) => x - y); cpu.sort((x, y) => x - y); calls = Math.max(...counts.map((c) => c[0])); tris = Math.max(...counts.map((c) => c[1])); done({ gpu: +ms[ms.length >> 1].toFixed(3), bare: +bare[bare.length >> 1].toFixed(3), sky: +sky[sky.length >> 1].toFixed(3), share: +(ms[ms.length >> 1] / sky[sky.length >> 1]).toFixed(2), ground: +(bare[bare.length >> 1] / sky[sky.length >> 1]).toFixed(2), cpu: +cpu[cpu.length >> 1].toFixed(3), calls, tris }); } return; }
+        left--; turn = left % 3; model.visible = turn !== 2; meshes.forEach((m, i) => (m.layers.mask = turn ? 0 : shown[i]));
         if (ext && !gl.getQuery(ext.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) { query = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, query); start = performance.now(); }
       };
       scene.onAfterRender = function (...a) {
         after.apply(this, a);
-        if (query) { cpu.push(performance.now() - start); gl.endQuery(ext.TIME_ELAPSED_EXT); waiting.push(query); query = undefined; }
+        if (query) { if (!turn) cpu.push(performance.now() - start); gl.endQuery(ext.TIME_ELAPSED_EXT); waiting.push({ q: query, turn }); query = undefined; }
       };
     }));
     if (process.env.MOVE) {
@@ -138,6 +142,33 @@ try {
       await ctx.close();
       continue;
     }
+    if (process.env.PARTS) {
+      // What each part costs: the time without it, against the time with everything, in the same page.
+      for (const v of views.out.filter(([n]) => /10m|40m/.test(n)).slice(0, +(process.env.VIEWS ?? 2))) {
+        await pose(v);
+        for (const which of ["old", "new"]) {
+          await ev((now) => { window.__forge.theForge().blockout.planting.renewed = now; }, which === "new");
+          await settle();
+          const parts = ["all", "tree2", "tree1", "tree0", "low", "blades", "all"], got = [];
+          for (const part of parts) {
+            const count = await ev((part) => {
+              const meshes = [...window.__forge.theForge().blockout.planting.batches.values()], blades = (m) => m.name === "forge-grass", low = (m) => m.userData.low && !blades(m);
+              const hit = (m) => part === "low" ? low(m) : part === "blades" ? blades(m) : part.startsWith("tree") && !m.userData.low && m.userData.detail === +part[4];
+              let n = 0;
+              const own = (window.__masks ??= new WeakMap());
+              for (const m of meshes) { if (!own.has(m)) own.set(m, m.layers.mask); if (hit(m)) { m.layers.mask = 0; n += m.count; } else m.layers.mask = own.get(m); }
+              return n;
+            }, part);
+            await page.waitForTimeout(400);
+            const m = await measure();
+            got.push(part + " " + m.share + "/" + m.ground + " (" + count + ")");
+          }
+          console.log("parts", place, v[0], which, got.join(" | "));
+        }
+      }
+      await ctx.close();
+      continue;
+    }
     if (timing) {
       const chosen = views.out.filter(([n]) => /arrival|10m|40m/.test(n)).slice(0, +(process.env.VIEWS ?? 3));
       for (const v of chosen) {
@@ -149,7 +180,7 @@ try {
           got[which].push(await measure());
         }
         const mean = (k, n) => +(got[k].reduce((s, m) => s + m[n], 0) / 2).toFixed(3);
-        const row = { place, view: v[0], device, old: mean("old", "gpu"), new: mean("new", "gpu"), oldCpu: mean("old", "cpu"), newCpu: mean("new", "cpu"), calls: [got.old[0].calls, got.new[0].calls], tris: [got.old[0].tris, got.new[0].tris], all: got };
+        const row = { place, view: v[0], device, old: mean("old", "gpu"), new: mean("new", "gpu"), oldShare: got.old.map((m) => m.share), newShare: got.new.map((m) => m.share), oldGround: got.old.map((m) => m.ground), newGround: got.new.map((m) => m.ground), oldCpu: mean("old", "cpu"), newCpu: mean("new", "cpu"), calls: [got.old[0].calls, got.new[0].calls], tris: [got.old[0].tris, got.new[0].tris], all: got };
         rows.push(row);
         console.log(JSON.stringify({ ...row, all: undefined }));
       }

@@ -1,0 +1,387 @@
+{
+ "Foothill wood": {
+  "v": 1,
+  "type": "wood",
+  "designs": {
+   "treeA": {
+    "model": 636,
+    "seed": 311,
+    "height": 150,
+    "spread": 116
+   },
+   "treeB": {
+    "model": 216,
+    "seed": 94,
+    "height": 166,
+    "spread": 98
+   },
+   "treeC": {
+    "model": 65,
+    "seed": 507,
+    "height": 178
+   },
+   "treeD": {
+    "model": 39,
+    "seed": 730,
+    "height": 172
+   },
+   "treeE": {
+    "model": 25,
+    "seed": 218,
+    "height": 138
+   },
+   "treeF": {
+    "model": 262,
+    "seed": 66,
+    "height": 58,
+    "spread": 128
+   },
+   "plantA": {
+    "model": 217,
+    "seed": 142,
+    "height": 120,
+    "spread": 112
+   },
+   "plantB": {
+    "model": 1411,
+    "seed": 33,
+    "height": 60,
+    "spread": 110
+   },
+   "plantC": {
+    "model": 400,
+    "seed": 615,
+    "height": 74
+   }
+  },
+  "sow": {
+   "v": 1,
+   "seed": 2207,
+   "plants": [
+    [
+     "treeA",
+     26
+    ],
+    [
+     "treeB",
+     20
+    ],
+    [
+     "treeC",
+     18
+    ],
+    [
+     "treeD",
+     14
+    ],
+    [
+     "treeE",
+     12
+    ],
+    [
+     "treeF",
+     10
+    ],
+    [
+     "plantA",
+     20
+    ],
+    [
+     "plantB",
+     46
+    ],
+    [
+     "plantC",
+     34
+    ]
+   ],
+   "gap": 118,
+   "vary": 30
+  }
+ },
+ "Cedar and field edge": {
+  "v": 1,
+  "type": "wood",
+  "designs": {
+   "treeA": {
+    "model": 924,
+    "seed": 120,
+    "height": 112
+   },
+   "treeB": {
+    "model": 924,
+    "seed": 683,
+    "height": 76,
+    "spread": 118
+   },
+   "treeC": {
+    "model": 1382,
+    "seed": 47,
+    "height": 45,
+    "spread": 126
+   },
+   "treeD": {
+    "model": 575,
+    "seed": 409,
+    "height": 78
+   },
+   "plantA": {
+    "model": 928,
+    "seed": 72,
+    "height": 104,
+    "spread": 112
+   },
+   "plantB": {
+    "model": 188,
+    "seed": 256,
+    "height": 146
+   },
+   "plantC": {
+    "model": 1411,
+    "seed": 540,
+    "height": 48
+   },
+   "plantD": {
+    "model": 526,
+    "seed": 318,
+    "height": 96,
+    "spread": 132
+   }
+  },
+  "sow": {
+   "v": 1,
+   "seed": 911,
+   "plants": [
+    [
+     "treeA",
+     44
+    ],
+    [
+     "treeB",
+     26
+    ],
+    [
+     "treeC",
+     16
+    ],
+    [
+     "treeD",
+     14
+    ],
+    [
+     "plantA",
+     48
+    ],
+    [
+     "plantB",
+     22
+    ],
+    [
+     "plantC",
+     18
+    ],
+    [
+     "plantD",
+     12
+    ]
+   ],
+   "gap": 150,
+   "vary": 36
+  }
+ },
+ "Winter hardwoods": {
+  "v": 1,
+  "type": "wood",
+  "designs": {
+   "treeA": {
+    "model": 215,
+    "seed": 214,
+    "height": 164,
+    "foliage": 0,
+    "spread": 118
+   },
+   "treeB": {
+    "model": 47,
+    "seed": 871,
+    "height": 152,
+    "foliage": 0
+   },
+   "treeC": {
+    "model": 65,
+    "seed": 440,
+    "height": 180,
+    "foliage": 0
+   },
+   "treeD": {
+    "model": 2,
+    "seed": 526,
+    "height": 128,
+    "foliage": 0,
+    "spread": 122
+   },
+   "treeE": {
+    "model": 25,
+    "seed": 263,
+    "height": 50,
+    "foliage": 52,
+    "autumn": 100
+   },
+   "treeF": {
+    "model": 924,
+    "seed": 616,
+    "height": 96
+   },
+   "plantA": {
+    "model": 1411,
+    "seed": 282,
+    "height": 46,
+    "spread": 112
+   },
+   "plantB": {
+    "model": 928,
+    "seed": 517,
+    "height": 62
+   },
+   "plantC": {
+    "model": 275,
+    "seed": 502,
+    "height": 120,
+    "foliage": 0
+   }
+  },
+  "sow": {
+   "v": 1,
+   "seed": 1403,
+   "plants": [
+    [
+     "treeA",
+     26
+    ],
+    [
+     "treeB",
+     18
+    ],
+    [
+     "treeC",
+     18
+    ],
+    [
+     "treeD",
+     16
+    ],
+    [
+     "treeE",
+     12
+    ],
+    [
+     "treeF",
+     10
+    ],
+    [
+     "plantA",
+     44
+    ],
+    [
+     "plantB",
+     36
+    ],
+    [
+     "plantC",
+     20
+    ]
+   ],
+   "gap": 124,
+   "vary": 32
+  }
+ },
+ "Pines with bare trees": {
+  "v": 1,
+  "type": "wood",
+  "designs": {
+   "treeA": {
+    "model": 694,
+    "seed": 157,
+    "height": 164
+   },
+   "treeB": {
+    "model": 697,
+    "seed": 402,
+    "height": 124,
+    "spread": 112
+   },
+   "treeC": {
+    "model": 215,
+    "seed": 316,
+    "height": 150,
+    "foliage": 0
+   },
+   "treeD": {
+    "model": 2,
+    "seed": 95,
+    "height": 120,
+    "foliage": 0
+   },
+   "treeE": {
+    "model": 924,
+    "seed": 29,
+    "height": 88
+   },
+   "plantA": {
+    "model": 928,
+    "seed": 346,
+    "height": 86,
+    "spread": 110
+   },
+   "plantB": {
+    "model": 1411,
+    "seed": 808,
+    "height": 50
+   },
+   "plantC": {
+    "model": 217,
+    "seed": 451,
+    "height": 104
+   }
+  },
+  "sow": {
+   "v": 1,
+   "seed": 3019,
+   "plants": [
+    [
+     "treeA",
+     34
+    ],
+    [
+     "treeB",
+     24
+    ],
+    [
+     "treeC",
+     20
+    ],
+    [
+     "treeD",
+     14
+    ],
+    [
+     "treeE",
+     8
+    ],
+    [
+     "plantA",
+     52
+    ],
+    [
+     "plantB",
+     30
+    ],
+    [
+     "plantC",
+     18
+    ]
+   ],
+   "gap": 122,
+   "vary": 34
+  }
+ }
+}
