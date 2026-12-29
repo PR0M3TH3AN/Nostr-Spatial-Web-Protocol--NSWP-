@@ -1,0 +1,129 @@
+/**
+ * The lamp and the laser on a thing in someone's hand: which held things have one, whether it is on, and where it is and
+ * which way it points in each picture. Nothing here lights or draws anything: whoever makes the light (a world, the
+ * Forge) reads it from here, and the laser's dot and beam are the kit's own.
+ *
+ *   for (const lamp of lamps.lamps) if (lamp.on) shine(lamp.at, lamp.way);   // each picture, after the kit's update
+ *
+ * **What makes a lamp a lamp** is the name of a part of the item's own model, so nothing has to be said beside it: a
+ * node named `flashlight` or `laser`, its origin in the middle of its lens and its front (−z, as a model's is) the way
+ * it shines. A node beside it named `flashlight-lit` or `laser-lit` is the lens as it glows: its maker makes it no size
+ * at all, so that a kit that knows nothing of this shows the lens dark, and it is shown while the thing is on.
+ *
+ * The list is the same one all the time, and so are the things in it: nothing is made for a picture. `at` and `way` are
+ * written over each time; keep a copy if you keep them.
+ */
+import * as THREE from "three";
+
+/** The parts of a model this looks for, by name. */
+export const LAMP_PARTS = { lamp: "flashlight", laser: "laser", lit: "-lit" } as const;
+
+/** One lamp, or one laser, on something held. */
+export interface HeldLamp {
+  /** Who holds it: "" for this visitor, someone's key, or the id of a world's own body. */
+  readonly who: string;
+  /** This visitor's own. */
+  readonly own: boolean;
+  readonly on: boolean;
+  /** The middle of its lens, in the world, in metres. */
+  readonly at: THREE.Vector3;
+  /** The way it shines, in the world: one metre long. */
+  readonly way: THREE.Vector3;
+  /** What is drawn of the thing it is on: not for its own light to fall on, nor to throw a shadow in it. */
+  readonly model: THREE.Object3D;
+}
+/** What is on, of the thing in one person's hand. */
+export interface Lit {
+  lamp: boolean;
+  laser: boolean;
+}
+export interface HeldLamps {
+  /** Every lamp in a hand here, on or off; this visitor's own first. The same list each time. */
+  readonly lamps: readonly HeldLamp[];
+  /** Every laser, as the lamps. */
+  readonly lasers: readonly HeldLamp[];
+  /** What a person's thing has: what a button may offer them. */
+  has(who: string): Lit;
+  /** What of it is on. */
+  lit(who: string): Lit;
+  /** Someone has this in hand now, by what is drawn of it; null, nothing. What was on for them is forgotten with it. */
+  hold(who: string, model: THREE.Object3D | null): void;
+  /** Turn them on or off. What the thing hasn't got stays off. */
+  set(who: string, lit: Partial<Lit>): void;
+  /** Where each is now: once a picture, when everything held has its place. */
+  update(): void;
+  /** Told when one is taken, put away, turned on or turned off: to make a light ready, or to put it away. */
+  onChange(fn: () => void): () => void;
+}
+
+interface OneLamp extends HeldLamp {
+  on: boolean;
+  part: THREE.Object3D;
+  glow: THREE.Object3D | null;
+}
+
+/** Whether a model has a lamp or a laser of its own. */
+export function lampsOn(model: THREE.Object3D | null): Lit {
+  return { lamp: !!model?.getObjectByName(LAMP_PARTS.lamp), laser: !!model?.getObjectByName(LAMP_PARTS.laser) };
+}
+
+export function createHeldLamps(): HeldLamps {
+  const lamps: OneLamp[] = [];
+  const lasers: OneLamp[] = [];
+  const told = new Set<() => void>();
+  const changed = () => told.forEach((fn) => fn());
+  const of = (list: OneLamp[], who: string) => list.find((one) => one.who === who);
+  const place = (one: OneLamp): void => {
+    one.part.updateWorldMatrix(true, false);
+    const m = one.part.matrixWorld.elements;
+    one.at.set(m[12]!, m[13]!, m[14]!);
+    one.way.set(-m[8]!, -m[9]!, -m[10]!).normalize();
+  };
+  const turn = (one: OneLamp | undefined, on: boolean | undefined): boolean => {
+    if (!one || on === undefined || one.on === on) return false;
+    one.on = on;
+    one.glow?.scale.setScalar(on ? 1 : 0);
+    return true;
+  };
+  const drop = (list: OneLamp[], who: string): boolean => {
+    const at = list.findIndex((one) => one.who === who);
+    if (at < 0) return false;
+    // The model may be drawn again for somebody else: it is left as its maker made it.
+    turn(list[at], false);
+    list.splice(at, 1);
+    return true;
+  };
+  const take = (list: OneLamp[], who: string, model: THREE.Object3D, name: string): boolean => {
+    const part = model.getObjectByName(name);
+    if (!part) return false;
+    const glow = model.getObjectByName(name + LAMP_PARTS.lit) ?? null;
+    glow?.scale.setScalar(0);
+    const one: OneLamp = { who, own: who === "", on: false, at: new THREE.Vector3(), way: new THREE.Vector3(0, 0, -1), model, part, glow };
+    if (one.own) list.unshift(one);
+    else list.push(one);
+    place(one);
+    return true;
+  };
+  return {
+    lamps,
+    lasers,
+    has: (who) => ({ lamp: !!of(lamps, who), laser: !!of(lasers, who) }),
+    lit: (who) => ({ lamp: !!of(lamps, who)?.on, laser: !!of(lasers, who)?.on }),
+    hold(who, model) {
+      const had = [lamps, lasers].map((list) => drop(list, who)).some(Boolean);
+      const has = !!model && [take(lamps, who, model, LAMP_PARTS.lamp), take(lasers, who, model, LAMP_PARTS.laser)].some(Boolean);
+      if (had || has) changed();
+    },
+    set(who, lit) {
+      if ([turn(of(lamps, who), lit.lamp), turn(of(lasers, who), lit.laser)].some(Boolean)) changed();
+    },
+    update() {
+      for (const one of lamps) place(one);
+      for (const one of lasers) place(one);
+    },
+    onChange(fn) {
+      told.add(fn);
+      return () => void told.delete(fn);
+    },
+  };
+}
