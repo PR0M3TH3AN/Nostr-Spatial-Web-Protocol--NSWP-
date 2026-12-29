@@ -265,6 +265,8 @@ it("a line drawn while a change goes in lies where it was drawn, though the tabl
 it.each(["mouse","finger","hand"])("three presses with the %s while one slow change goes in: all three count, in their order",async way=>{
   const {host,guest,agree,go}=await slowly();
   host.f.setMode("off","light");
+  // These pages draw no ground, and a light is only placed over ground.
+  host.b.soil=()=>4000;
   const one=ways[way]!(host);
   for(const x of [-6,0,6]){await one(x);await host.after(15);}
   go();
