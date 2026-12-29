@@ -102,6 +102,18 @@ it("shows what is sent, with its switch, before the first test that begins by it
   expect([w.signals.length, w.forge.startTest.mock.calls.length]).toEqual([1, 1]);
   expect(w.said.join()).toContain("Its result goes to BitPulse.");
 });
+it("shows it after a menu of their own that stood open on something else", () => {
+  localStorage.removeItem("forge:share-told");
+  carry("speed");
+  const w = world("bellwater640");
+  w.kit.editingBlocked.mockReturnValue(true);
+  pass(w, 1, 5001);
+  expect(w.signals).toEqual([]);
+  w.kit.editingBlocked.mockReturnValue(false);
+  w.kit.controls.signal = (t: string) => { w.signals.push(t); w.kit.editingBlocked.mockReturnValue(true); };
+  pass(w, 6001, 20_001);
+  expect([w.signals, w.forge.startTest.mock.calls.length]).toEqual([["show:forge-compare"], 0]);
+});
 it("starts at once where nothing would be sent", () => {
   localStorage.removeItem("forge:share-told");
   sharing.on = false;

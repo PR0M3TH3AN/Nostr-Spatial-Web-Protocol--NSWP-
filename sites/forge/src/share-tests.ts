@@ -34,8 +34,8 @@ export const told = {
     try { return localStorage.getItem(TOLD) === "1"; } catch { return false; }
   },
   now() {
-    toldHere = true;
-    try { localStorage.setItem(TOLD, "1"); } catch { /* The next page tells it again. */ }
+    // Closed storage: this page knows it, and the next one tells it again.
+    try { localStorage.setItem(TOLD, "1"); } catch { toldHere = true; }
   },
 };
 /** Whether a result of this page would go anywhere by itself. */

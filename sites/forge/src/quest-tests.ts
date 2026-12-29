@@ -26,7 +26,7 @@ export const answerMs = 60_000;
 
 export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arrive()) {
   const c = kit.controls;
-  let waiting: Walk | undefined, whole: number | undefined, over: number | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
+  let waiting: Walk | undefined, whole: number | undefined, over: number | undefined, since = 0, still = 0, held = 0, told = 0, last = 0, telling = false;
   let phase: "" | "opening" | "wait" | "fit" | "near" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), answer: { felt: Felt | null } = { felt: null }, lines: string[] = [], menuLine = "", load: HeadsetLoad | undefined;
   /** Lantern Tarn, then the crowded map. `first`: what the small brush came to on Lantern Tarn. */
   let stage = tarn, placed = false, first: Group | undefined;
@@ -229,8 +229,9 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     if (!f.inXR) return now - since > carriedForMs ? giveUp("nobody was in VR for three minutes.") : undefined;
     // Before the first one that begins by itself in this browser they see what is sent, with its switch. Closing that starts it.
     const tell = !shareTold.before && goesByItself() && !inTheWay();
-    if (tell && !kit.editingBlocked?.()) c.signal("show:" + result);
-    if (tell && kit.editingBlocked?.()) shareTold.now();
+    // One that already stands open on something else is theirs to close first.
+    if (tell && !kit.editingBlocked?.()) { telling = true; c.signal("show:" + result); }
+    if (tell && telling && kit.editingBlocked?.()) shareTold.now();
     // Their own menu is no fault of the map's: the test waits for it as long as they like, and the menu says so.
     if (kit.editingBlocked?.()) {
       still = 0;
