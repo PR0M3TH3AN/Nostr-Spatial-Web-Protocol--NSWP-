@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { Group, Box3, MeshBasicMaterial, Scene, Vector3 } from "three";
 import { Blockout } from "../src/blockout.js";
@@ -215,6 +217,16 @@ it.each(readers)("an arch is open under its crown and solid at its shoulder: %s"
   expect(solid(crown)).toBe(false);
   if (name !== "the view from inside a room") expect(solid(shoulder)).toBe(true);
 });
+it("every file that reads a room's parts or cuts has said what it does with a shape", () => {
+  // Boxes alone are enough: the guard room's own fixed walls, hung things that keep clear of the whole box, or only the count of cuts.
+  const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts"];
+  // Tested above, or handing the parts on.
+  const shapes = ["blockout.ts", "face-pen.ts", "agent-review.ts", "landing-job.ts", "region-cover.ts", "room-atmosphere.ts", "room-light.ts", "room-sight.ts", "close-room-stop.ts", "build-openings.ts", "vehicle-tools.ts", "floor-tools.ts",
+    "workshop.ts", "voxel/architecture.ts", "voxel/face-cuts.ts", "voxel/fittings.ts", "voxel/openings.ts", "voxel/recipe.ts", "voxel/skin-rows.ts", "voxel/studio.ts"];
+  const src = join(import.meta.dirname, "../src"), found = (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && f !== "agent-guide.ts" && f !== "cost-switches.ts" && f !== "workshop-scene.ts" && f !== "forge.ts")
+    .filter((f) => /\broomGeometry\b|\barchitecture\(|\.cuts\b/.test(readFileSync(join(src, f), "utf8")));
+  expect(found.sort()).toEqual([...boxes, ...shapes].sort());
+});
 it("the way out of a room leads through its arch", () => {
   const closed = { gone: undefined, door: "+Z" as const };
   const s = state({ cuts: [arch()], ...closed });
@@ -226,5 +238,6 @@ it("small boxes keep the shape's volume to a few percent", () => {
     const rim = rimOf(c), [w, h] = [Math.max(...rim.points.map((p) => p[0])) - Math.min(...rim.points.map((p) => p[0])), Math.max(...rim.points.map((p) => p[1])) - Math.min(...rim.points.map((p) => p[1]))];
     const true_ = (w * h - Math.abs(turning(rim.points)) / 2) * 200;
     expect(Math.abs(sum / true_ - 1)).toBeLessThan(.03);
+    expect(boxes.length).toBeLessThan(110);
   }
 });

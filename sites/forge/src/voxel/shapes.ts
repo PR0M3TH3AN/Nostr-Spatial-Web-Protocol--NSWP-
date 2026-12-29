@@ -248,8 +248,8 @@ export function struck(s: Shape, o: Spot, way: Spot): { t: number; normal: Spot 
 export function chips(s: Shape, step: number): Box[] {
   return s.solids.flatMap(({ box, plan, planes }) => {
     const steep = planes.find(([, y]) => Math.abs(y) > 1e-9 && Math.abs(y) < 1 - 1e-9);
-    const long = (steep ? Math.abs(steep[0]) > Math.abs(steep[2]) : box.w > box.d) ? "x" : "z", size = long === "x" ? "w" : "d";
-    // A flat piece on the floor or ceiling has a slanted outline, one in a wall slanted tops.
+    // A flat piece on the floor or ceiling has a slanted outline, one in a wall slanted tops. It is cut across its straight ends.
+    const long = (steep ? Math.abs(steep[0]) > Math.abs(steep[2]) : plan.some((p, i) => p[0] === plan[(i + 1) % plan.length]![0])) ? "x" : "z", size = long === "x" ? "w" : "d";
     const bent = plan.length !== 4 || plan.some((p, i) => { const q = plan[(i + 1) % 4]!; return p[0] !== q[0] && p[1] !== q[1]; });
     if (!steep && !bent) return [box];
     const cross = long === "x" ? "z" : "x", deep = long === "x" ? "d" : "w", n = Math.max(1, Math.ceil(box[size] / step));
