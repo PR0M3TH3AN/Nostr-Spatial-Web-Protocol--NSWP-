@@ -144,6 +144,25 @@ describe("a bullet", () => {
     }
   });
 
+  it("isn't followed again and again for one who keeps saying it reached them", async () => {
+    const person = { pubkey: H("7"), head: new THREE.Vector3(40, 1.6, 0), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: "", held: null };
+    const s = await shooter({ extra: { people: () => [person] } });
+    s.fire();
+    s.run(0.1);
+    const id = s.play.info().things[0]!.id;
+    const looks = vi.spyOn(Math, "sqrt");
+    const say = (n: number) => {
+      looks.mockClear();
+      for (let i = 0; i < n; i++) s.play.heard(H("7"), `hit:${H("9")},${id},0,1,0`);
+      return looks.mock.calls.length;
+    };
+    const three = say(3);
+    expect(three).toBeGreaterThan(300);
+    expect(say(60)).toBeLessThan(three / 10);
+    looks.mockRestore();
+    expect(s.play.info().hits.dropped).toBe(63);
+  });
+
   it("glows every fourth time and for the last three of a magazine, the same for everyone; a world may have all or none", async () => {
     const glowing = async (tracers?: string) => {
       const s = await shooter({ wall: 9, item: rifle({}, 12), extra: tracers ? { tracers } : {} });
@@ -265,6 +284,31 @@ describe("the laser", () => {
         s.run(0.05);
         expect(s.play.info().lasers).toEqual([]);
       }
+  });
+
+  it("freezes no page: of a bullet the air stops short, with somebody under where it falls, it is looked for no further than that goes", async () => {
+    for (const own of [true, false]) {
+      const { lamps, thing } = withLaser();
+      const item = rifle({ bullet: { speed: 300, slows: 0.7, lift: 0, spread: 0 } });
+      const held = new THREE.Group();
+      const someone = { pubkey: H("7"), head: new THREE.Vector3(0, 1.6, -1), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held };
+      // Where the air stops it, 49.5 m off.
+      const under = { pubkey: H("8"), head: new THREE.Vector3(0, 1.6, -50), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: "", held: null };
+      const s = await shooter({ item, extra: { lamps, people: () => [someone, under] } });
+      s.scene.add(held);
+      held.position.set(0, 1.2, -1.4);
+      thing(own ? s.model : held, own ? "" : H("7"));
+      lamps.set(own ? "" : H("7"), { laser: true });
+      const real = Math.max;
+      let counted = 0;
+      const max = vi.spyOn(Math, "max").mockImplementation((...a) => (++counted > 3e6 ? expect.fail("counted for ever") : real(...a)));
+      try {
+        s.run(1);
+      } finally {
+        max.mockRestore();
+      }
+      expect(s.play.info().lasers).toHaveLength(1);
+    }
   });
 
   it("is as thin where it passes close by as anywhere: one dot of the screen, not a band", async () => {

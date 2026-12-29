@@ -352,8 +352,14 @@ export function meetsPerson(a: readonly number[], b: readonly number[], feet: re
   const near = flat > 0 ? Math.min(1, Math.max(0, (ex * d[0]! + ez * d[2]!) / flat)) : 0;
   if ((ex - d[0]! * near) ** 2 + (ez - d[2]! * near) ** 2 > radius * radius * 1.000001) return null;
   // Walked in small steps: a dart's step in one frame is short, and this needs no more than that.
-  const steps = Math.max(1, Math.ceil(hypot3(d[0]!, d[1]!, d[2]!) / (radius / 2)));
-  for (let i = 0; i <= steps; i++) {
+  const length = hypot3(d[0]!, d[1]!, d[2]!);
+  // No way at all, where a number on it isn't one: nobody is met on it, and nothing is counted by it.
+  if (!Number.isFinite(length)) return null;
+  const steps = Math.max(1, Math.ceil(length / (radius / 2)));
+  // Of those steps only the ones over the floor within their width: a long way is looked at only where it passes them.
+  const beside = flat > 0 ? (radius * 1.001) / Math.sqrt(flat) : 1;
+  const last = Math.min(steps, Math.ceil((near + beside) * steps));
+  for (let i = Math.max(0, Math.floor((near - beside) * steps)); i <= last; i++) {
     const t = i / steps;
     const p = [a[0]! + d[0]! * t, a[1]! + d[1]! * t, a[2]! + d[2]! * t];
     const y = Math.min(hi, Math.max(lo, p[1]!));

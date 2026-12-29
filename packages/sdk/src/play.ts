@@ -376,6 +376,8 @@ interface Thing {
   late: { t: number; point: THREE.Vector3; ref: string } | null;
   ref: string;
   flooredAt: boolean;
+  /** By whom it was said to have reached them and wasn't believed, and how often. */
+  refused: Map<string, number>;
   until: number;
   fall: number;
   floor: number;
@@ -857,7 +859,7 @@ export function createPlay(o: PlayOptions): Play {
     const trailSeconds = send.trail ?? 0;
     // Its trail is the colour of the tint that has the thing's own name: a dart's, for a dart.
     const trailColor = tints[send.name] ?? item.tints.find((t) => t.slot === send.name)?.color ?? "#ffffff";
-    const thing: Thing = { by, shot, send, item, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 && !send.bullet ? makeTrail(trailColor) : null, trailSeconds, streak: null, passed: false, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false };
+    const thing: Thing = { by, shot, send, item, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 && !send.bullet ? makeTrail(trailColor) : null, trailSeconds, streak: null, passed: false, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false, refused: new Map() };
     if (send.bullet && (o.tracers === "every" || (o.tracers !== "none" && shot.id % 4 === 0))) o.scene.add((thing.streak = createBulletStreak(tints[send.name])).mesh);
     things.push(thing);
     pending.delete(`${by}:${shot.id}`);
@@ -937,6 +939,9 @@ export function createPlay(o: PlayOptions): Play {
     }
     return false;
   };
+
+  /** How often one person's word that a thing reached them was looked into and refused: a bullet's whole flight each time. */
+  const REFUSED_MOST = 3;
 
   /** A thing reached this visitor: by the rules of this place, it takes from their health, and they say so. */
   const reached = (thing: Thing, at: THREE.Vector3): void => {
@@ -1269,10 +1274,13 @@ export function createPlay(o: PlayOptions): Play {
     // Along its fall, in pieces: nearly straight for the first of them, where nearly all of them end.
     let a = from;
     for (const far of [60, 130, 210, LASER.far]) {
-      const b = new THREE.Vector3().fromArray(shotAt(shot, bulletTakes(bullet.speed, bullet.slows, far)));
+      // No further than the bullet itself goes: the air may stop it, or its time run out, before that.
+      const takes = Math.min(BULLET_LIMITS.life, bulletTakes(bullet.speed, bullet.slows, far));
+      const b = new THREE.Vector3().fromArray(shotAt(shot, takes));
       const met = firstOn(a, b, likely);
       if (met) return { to: met.at, hit: met.hit, lands: true };
       a = b;
+      if (takes >= BULLET_LIMITS.life) break;
     }
     return { to: a, hit: null, lands: false };
   };
@@ -1724,7 +1732,9 @@ export function createPlay(o: PlayOptions): Play {
         // short): taken all the same, since its flight is checked below, and left where it is.
         const fell = !here || thing.state === "falling" || thing.state === "lying";
         // Only of a thing whose flight passed near them, by what this page worked out of it.
-        if (!passedNear(thing, person)) {
+        const refused = thing.refused.get(from) ?? 0;
+        if (refused >= REFUSED_MOST || !passedNear(thing, person)) {
+          thing.refused.set(from, refused + 1);
           hitsSeen.dropped++;
           return;
         }
