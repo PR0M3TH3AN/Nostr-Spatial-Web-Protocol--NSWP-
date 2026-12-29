@@ -6,11 +6,10 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import { carry } from "./carried-test.js";
 import { devWorld, doorRows, hasDevWorld, kitDoor, type DevDoor } from "./dev-list.js";
-import { DEV_WORLD, noteDevDoor } from "./dev-way.js";
+import { backToForge, DEV_WORLD, noteDevDoor } from "./dev-way.js";
 import { openForgePage } from "./opening.js";
 import { outboxRows } from "./outbox.js";
 import type { TourPath } from "./quest-tour.js";
-import { backToForge } from "./room-and-back.js";
 import { testNotes } from "./share-tests.js";
 
 /** Through a door: one of our own pages by its address, with the test it starts, and another world as any door goes there. */

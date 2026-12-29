@@ -9,6 +9,12 @@ import { leavingOnPurpose } from "nswp-sdk/keep-open";
 
 export const DEV_WORLD = "/dev/";
 const DOOR = "forge:dev-door";
+/** Where this tab remembers what it left open in the Forge: the key of an envelope (room-and-back.ts). */
+export const TOUR = "forge:tour-back-to";
+/** "Back to Forge" from a page that has no world of its own: to what was open, where this tab left something. */
+export function backToForge(): "/" | "/?tour=return" {
+  try { return sessionStorage.getItem(TOUR) ? "/?tour=return" : "/"; } catch { return "/"; }
+}
 
 /**
  * What this visit already has, for a hop between our own pages: an arrival that leaves these out makes the tab forget

@@ -5,7 +5,7 @@
 - **A dev world, with a door to everything we have made.** **My Worlds → Dev world** opens one list of all our worlds, rooms, models, landscapes, games and tests, by hall, with **Find a door**. **Walk through the halls** on top opens the same as a place: a round room with five green halls, and a door for every entry of the list. It works in VR without leaving it.
   - Every place it leads to in the Forge has **Back to the dev world**, which puts you beside the door you took. **Back to Forge** is still there and opens the world you had open.
   - That now holds for a large streamed level too, with what you built on it. Before, you came back to an empty map.
-  - The Forge leaves only once it can open exactly this again. If it can't, it stays and says why. The way back lasts as long as you are away, and if a world doesn't open the first time, **Open what you left again** tries once more.
+  - The Forge leaves only once it can open exactly this again. If it can't, it stays and says why. What you left waits on this device exactly as it was on screen, until it is open again and kept. **My Worlds** shows **Open what you left again** for each one that never came back, up to five.
   - If another tab built on the same landscape meanwhile, both are kept: yours comes back as a copy.
   - The first test that begins by itself shows what it sends, with the switch. It starts when you close the menu.
   - A test's page whose map doesn't load still has both ways out.

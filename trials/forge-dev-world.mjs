@@ -292,6 +292,8 @@ try {
     await page.waitForTimeout(600);
   };
 
+  /** What they left is open again, so nothing of it waits on the device any more. */
+  const settledLeft = () => wait(() => !Object.keys(localStorage).some((key) => /^forge:(user:\w+:)?left:/.test(key)) && !window.__nswpTest.controls.view().sections.flatMap((s) => s.items).some((i) => i.id.startsWith("fg-again")));
   if (does("menu")) {
   await editor();
   const first = await ev(() => window.__nswpTest.state.forge.root);
@@ -344,6 +346,7 @@ try {
   await run("back-to-forge");
   await page.waitForURL((u) => u.search === "?tour=return");
   await wait((root) => window.__nswpTest?.state["forge-ready"] && window.__nswpTest.state.forge.root === root, drawing);
+  await settledLeft();
   // And the halls themselves, from their entrance.
   await openMenu();
   await press("fg-dev");
@@ -368,6 +371,7 @@ try {
   await page.waitForURL((u) => u.search === "?tour=return");
   await streamed();
   assert.equal(await ev(() => window.__nswpTest.state.forge.root), level);
+  await settledLeft();
   }
 
   if (does("broken")) {
