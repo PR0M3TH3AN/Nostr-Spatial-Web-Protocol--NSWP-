@@ -11173,8 +11173,8 @@ ${roomName}`)));
     let energy = 0;
     const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
     for (let i = 0; i < tail; i++) {
-      const corner = reverb.tone * (1 - 0.75 * (i / tail));
-      const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
+      const corner2 = reverb.tone * (1 - 0.75 * (i / tail));
+      const k = 1 - Math.exp(-2 * Math.PI * corner2 / sampleRate);
       dull += k * (next() * 2 - 1 - dull);
       const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
       out[pre + i] = v2;
@@ -15590,7 +15590,7 @@ ${e.o.says}`;
     let padUp = false;
     let heldSide = "right";
     const drawnAs = () => presence3 === "hidden" ? "hidden" : playing || hudNow() === "own" ? "quiet" : "full";
-    let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
+    let corner2 = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
     let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
     let claimed = false;
     const changed = () => {
@@ -15710,8 +15710,8 @@ ${e.o.says}`;
         changed();
       },
       setCorner(next) {
-        if (!CORNERS2.includes(next) || next === corner) return;
-        corner = next;
+        if (!CORNERS2.includes(next) || next === corner2) return;
+        corner2 = next;
         changed();
       },
       setTitle(title, sub) {
@@ -15819,7 +15819,7 @@ ${e.o.says}`;
           pad: padUp,
           heldSide,
           // A HUD of its own: the mark in the corner its skin says.
-          corner: hudNow() === "own" ? skin.mark.corner : corner,
+          corner: hudNow() === "own" ? skin.mark.corner : corner2,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
           world: worldTile ? { name: worldTile.name, ...worldTile.deskArch ? { deskArch: true } : {}, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
@@ -63659,7 +63659,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       for (let axis = 0; axis < 3; axis++) {
         const [u, v2] = [(axis + 1) % 3, (axis + 2) % 3];
         for (const s of signs) {
-          const corner = (su, sv) => {
+          const corner2 = (su, sv) => {
             const q2 = [0, 0, 0];
             q2[axis] = s;
             q2[u] = su;
@@ -63668,7 +63668,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
           };
           const out = [0, 0, 0];
           out[axis] = s;
-          const face = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+          const face = [corner2(-1, -1), corner2(1, -1), corner2(1, 1), corner2(-1, 1)];
           const name2 = `${"xyz"[axis]}${s > 0 ? "+" : "-"}`;
           if (o.panel && want2.includes(name2) && Math.min(h[u], h[v2]) - b > o.panel.margin * 1.2) this.panel(face, out, o.panel, o);
           else this.quad(...face, o, out);
@@ -67280,6 +67280,7 @@ void main() {
   var copyAt = new Matrix4();
   var copySphere = new Float64Array(4);
   var versionOf = (a) => a.version ?? a.data?.version ?? 0;
+  var isPlain = (position) => !position.isInterleavedBufferAttribute && !position.normalized && !position.isFloat16BufferAttribute;
   function runsOf(from, geometry, position) {
     const { index } = geometry;
     const known = from.get(geometry);
@@ -67297,11 +67298,11 @@ void main() {
       runsMaking.set(geometry, runs);
     }
     const { boxes, whole: whole2 } = runs;
-    const plain = !position.isInterleavedBufferAttribute && !position.normalized && !position.isFloat16BufferAttribute;
+    const plain = isPlain(position);
     const [points, size, order] = [position.array, position.itemSize, index?.array];
     const begun = runs.made;
     for (let b = begun; b < boxes.length; b += 6) {
-      if (b / 6 % 32 === 31 && b > begun && performance.now() > until) return null;
+      if (b / 6 % 4 === 3 && b > begun && performance.now() > until) return null;
       const at = b / 6 * step;
       let x0 = Infinity;
       let y0 = Infinity;
@@ -67355,13 +67356,50 @@ void main() {
       if (quick[i]) {
         const position = mesh.geometry.attributes.position;
         const begun = [runsMaking.get(mesh.geometry), copiesMaking.get(mesh)];
-        const done = ((mesh.geometry.index?.count ?? position.count) < SHAPE_SMALL * 3 || !!makeRuns(mesh.geometry, position, until)) && (!mesh.isInstancedMesh || mesh.count <= COPIES_FEW || !!makeCopies(mesh, mesh.geometry.boundingSphere, until));
+        const done = ((mesh.geometry.index?.count ?? position.count) < SHAPE_SMALL * 3 || !!makeRuns(mesh.geometry, position, until)) && (!mesh.isInstancedMesh || !!makeCopies(mesh, mesh.geometry.boundingSphere, until));
         const again = begun[0] && runsMaking.has(mesh.geometry) && runsMaking.get(mesh.geometry) !== begun[0] || begun[1] && copiesMaking.has(mesh) && copiesMaking.get(mesh) !== begun[1];
         if (!done && !again) return i;
       }
       if (performance.now() > until) return i + 1;
     }
     return shapes.length;
+  }
+  var corner = new Float64Array(9);
+  function mayMeet({ index }, position, i, far) {
+    const c = corner;
+    const plain = isPlain(position);
+    const { array, itemSize } = position;
+    for (let k = 0; k < 3; k++) {
+      const n = index ? index.array[i + k] : i + k;
+      c[k * 3] = plain ? array[n * itemSize] : position.getX(n);
+      c[k * 3 + 1] = plain ? array[n * itemSize + 1] : position.getY(n);
+      c[k * 3 + 2] = plain ? array[n * itemSize + 2] : position.getZ(n);
+    }
+    const { origin: o, direction: d } = shapeRay;
+    const ax = c[3] - c[0];
+    const ay = c[4] - c[1];
+    const az = c[5] - c[2];
+    const bx = c[6] - c[0];
+    const by = c[7] - c[1];
+    const bz = c[8] - c[2];
+    const px = d.y * bz - d.z * by;
+    const py = d.z * bx - d.x * bz;
+    const pz = d.x * by - d.y * bx;
+    const over = ax * px + ay * py + az * pz;
+    const size = (Math.abs(ax) + Math.abs(ay) + Math.abs(az)) * (Math.abs(bx) + Math.abs(by) + Math.abs(bz)) * (Math.abs(d.x) + Math.abs(d.y) + Math.abs(d.z));
+    if (!(Math.abs(over) > size * 1e-7)) return true;
+    const sx = o.x - c[0];
+    const sy = o.y - c[1];
+    const sz = o.z - c[2];
+    const u = (sx * px + sy * py + sz * pz) / over;
+    if (u < -1e-3 || u > 1.001) return false;
+    const qx = sy * az - sz * ay;
+    const qy = sz * ax - sx * az;
+    const qz = sx * ay - sy * ax;
+    const v2 = (d.x * qx + d.y * qy + d.z * qz) / over;
+    if (v2 < -1e-3 || u + v2 > 1.001) return false;
+    const t = (bx * qx + by * qy + bz * qz) / over;
+    return !(t < -1e-3 * (1 + far) || t > far + 1e-3 * (1 + far));
   }
   function entersAt(boxes, b, far) {
     const { origin: o, direction: d } = shapeRay;
@@ -67398,7 +67436,7 @@ void main() {
     const known = from.get(mesh);
     return known && known.version === mesh.instanceMatrix.version && known.count === mesh.count && known.ball.equals(ball) ? known : null;
   }
-  var COPIES_TURN = 128;
+  var COPIES_TURN = 32;
   var COPY_STEPS = 32;
   var stepBits = Float64Array.from({ length: COPY_STEPS }, (_, n) => (n & 1) + (n & 2) * 4 + (n & 4) * 16 + (n & 8) * 64 + (n & 16) * 256);
   function* copiesInTurns(copies, m) {
@@ -67421,7 +67459,7 @@ void main() {
     const step = (i, k) => stepBits[Math.floor((spheres[i * 4 + k] - least[k]) * steps)] ?? 0;
     for (let i = 0; i < count3; i++) order[i] = (step(i, 0) + step(i, 1) * 2 + step(i, 2) * 4) * 2 ** 32 + i;
     order.sort();
-    const { which, boxes, places } = copies;
+    const { which, boxes, places, whole: whole2 } = copies;
     for (let j = 0; j < count3; j++) {
       if (j % COPIES_TURN === 0) yield;
       const i = order[j] % 2 ** 32;
@@ -67436,6 +67474,8 @@ void main() {
         const reach = r + 1e-6 * (1 + r);
         if (j % RUN_COPIES === 0 || at - reach < boxes[b + k]) boxes[b + k] = at - reach;
         if (j % RUN_COPIES === 0 || at + reach > boxes[b + k + 3]) boxes[b + k + 3] = at + reach;
+        if (at - reach < whole2[k]) whole2[k] = at - reach;
+        if (at + reach > whole2[k + 3]) whole2[k + 3] = at + reach;
       }
     }
   }
@@ -67445,7 +67485,7 @@ void main() {
     const { count: count3 } = mesh;
     let copies = copiesOf(copiesMaking, mesh, ball);
     if (!copies) {
-      copies = { version: mesh.instanceMatrix.version, count: count3, ball: ball.clone(), spheres: new Float64Array(count3 * 4), places: new Float32Array(count3 * 16), which: new Uint32Array(count3), boxes: new Float64Array(Math.ceil(count3 / RUN_COPIES) * 6), making: null };
+      copies = { version: mesh.instanceMatrix.version, count: count3, ball: ball.clone(), spheres: new Float64Array(count3 * 4), places: new Float32Array(count3 * 16), whole: new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]), which: new Uint32Array(count3), boxes: new Float64Array(Math.ceil(count3 / RUN_COPIES) * 6), making: null };
       copies.making = copiesInTurns(copies, mesh.instanceMatrix.array);
       copiesMaking.set(mesh, copies);
     }
@@ -67501,9 +67541,12 @@ void main() {
         for (const { run: run2, at } of near2) {
           if (at > ray.far) break;
           const from = run2 * RUN_TRIANGLES * 3;
-          drawRange.start = Math.max(start2, from);
-          drawRange.count = Math.min(start2 + count3, from + RUN_TRIANGLES * 3) - drawRange.start;
-          if (drawRange.count > 0) ask(mesh);
+          const end = Math.min(start2 + count3, from + RUN_TRIANGLES * 3, triangles * 3);
+          for (let i = Math.max(start2, from); i < end; i += 3) {
+            if (!mayMeet(mesh.geometry, position, i, ray.far)) continue;
+            [drawRange.start, drawRange.count] = [i, 3];
+            ask(mesh);
+          }
         }
       } finally {
         [drawRange.start, drawRange.count] = [start2, count3];
@@ -67519,13 +67562,14 @@ void main() {
       const ball = mesh.geometry.boundingSphere;
       if (!mesh.isInstancedMesh) return passes(mesh.matrixWorld, ball) ? askRuns(mesh) : void 0;
       const { version } = mesh.instanceMatrix;
-      let copies = mesh.count > COPIES_FEW ? ready2 ? copiesKnown.get(mesh) ?? null : copiesOf(copiesKnown, mesh, ball) : null;
+      let copies = ready2 ? copiesKnown.get(mesh) ?? null : copiesOf(copiesKnown, mesh, ball);
       if (!copies && !ready2 && mesh.count > COPIES_FEW && copiesAsked.get(mesh) === version) copies = makeCopies(mesh, ball);
       if (!copies && ready2 && mesh.count > COPIES_FEW) return;
       if (!copies) copiesAsked.set(mesh, version);
       const spheres = copies?.spheres ?? copySphere;
       const places = copies?.places ?? mesh.instanceMatrix.array;
       intoShape(ray, mesh.matrixWorld);
+      if (copies && entersAt(copies.whole, 0, ray.far) < 0) return;
       const { x: ox, y: oy, z: oz } = shapeRay.origin;
       const { x: dx, y: dy, z: dz } = shapeRay.direction;
       const long = dx * dx + dy * dy + dz * dz;
@@ -68632,6 +68676,7 @@ void main(){
     let solidsAt = -1e9;
     let solidsReady = 0;
     let solidsMade = false;
+    let readied = false;
     const worldShapes = () => {
       if (clock - solidsAt < 1.5) return solids;
       solidsAt = clock;
@@ -69706,10 +69751,14 @@ void main(){
         const lasersOn = !!o.lamps?.lasers.some((x) => x.on);
         let busy = false;
         if (!o.deferred && (lasersOn || item?.sends.length)) {
-          if (clock - solidsAt > (lasersOn ? 1.5 : 10)) worldShapes(), busy = true;
-          else if (solidsReady < solids.length) solidsReady = readyShapes(solids, solidsReady, 1), busy = !solidsMade;
-          else solidsMade = true;
+          if (clock - solidsAt > (lasersOn && solidsReady >= solids.length ? 1.5 : 10)) worldShapes(), busy = true;
+          else if (solidsReady < solids.length) {
+            busy = !solidsMade || !readied;
+            if (busy) solidsReady = readyShapes(solids, solidsReady, solidsMade ? 0.3 : 1);
+          }
+          solidsMade || (solidsMade = solidsReady >= solids.length);
         }
+        readied = busy;
         kick();
         if (clock - kickedAt < BULLET_KICK.seconds) o.lamps?.update();
         drawLasers(busy || !solidsMade);
