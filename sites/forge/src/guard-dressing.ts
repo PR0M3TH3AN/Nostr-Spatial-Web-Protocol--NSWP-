@@ -27,8 +27,8 @@ export function onItsSide(model: Model): Model {
   };
 }
 
-/** The desk's top, and where the rifle lies on it, in metres, and turned: its muzzle a little off the desk's own line. */
-const DESK = { x: 6.5, top: 0.76, z: 6.21, yaw: 186 };
+/** The desk's top, and where the rifle lies on it, in metres, and turned: a little off the desk's own line, its muzzle clear of the radio's knobs. */
+const DESK = { x: 6.49, top: 0.76, z: 6.21, yaw: 181 };
 /** The item's height, half its width and how far its middle is behind its Studio body's, in metres (scripts/rifle-model.mjs, `SIZE`). */
 const LAID = { high: 0.275, half: 0.029, back: 0.055 };
 

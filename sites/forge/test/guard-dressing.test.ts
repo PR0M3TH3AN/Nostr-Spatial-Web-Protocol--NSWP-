@@ -41,12 +41,11 @@ it("lays the item there in its place where the world offers it: on its left side
       // As the kit stands an item: on the middle of its base, its front toward -z.
       const [w, h, d] = item!.size;
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0));
-      const top = new THREE.Object3D();
+      const base = new THREE.Object3D();
       const front = new THREE.Object3D();
-      top.position.set(0, h, 0);
       front.position.set(0, 0, -d / 2);
-      [top.name, front.name] = ["top", "front"];
-      place.add(body, top, front);
+      [base.name, front.name] = ["base", "front"];
+      place.add(body, base, front);
       queueMicrotask(() => o.drawn!(undefined as never));
       return { item: "", there: true, remove() {} };
     },
@@ -62,9 +61,9 @@ it("lays the item there in its place where the world offers it: on its left side
   const at = (name: string) => room.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
   const mid = box.getCenter(new THREE.Vector3());
   expect(Math.hypot(mid.x - 6.5, mid.z - 6.21)).toBeLessThan(0.07);
-  // The one that is only looked at points the way its pose's yaw says: -z turned by 186 degrees.
-  const way = at("front").sub(mid).setY(0).normalize();
-  expect(way.dot(new THREE.Vector3(-Math.sin((186 * Math.PI) / 180), 0, -Math.cos((186 * Math.PI) / 180)))).toBeGreaterThan(0.94);
+  // It points as the one that is only looked at does, within some degrees: its muzzle keeps clear of the radio's knobs.
+  const way = at("front").sub(at("base")).normalize();
+  expect(way.dot(new THREE.Vector3(-Math.sin((186 * Math.PI) / 180), 0, -Math.cos((186 * Math.PI) / 180)))).toBeGreaterThan(0.99);
 });
 
 it("leaves the desk as it was where the world doesn't offer it", () => {
