@@ -366,7 +366,6 @@ test("what another device placed lands in the open world: nothing opens again, n
   };
   await theirLamp(3000);
   await draw(page, hills(1, 2));
-  await page.f.keeping.press("save");
   expect(await page.until(() => landed === 1), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
   await all(page);
   expect([lamps(page), spots(page.f.recipe()), opened.mock.calls.length, said(page).presses.includes("show-newer")]).toEqual([[3000], [1, 2], 0, false]);
@@ -378,7 +377,6 @@ test("what another device placed lands in the open world: nothing opens again, n
   refuse = true;
   await theirLamp(5000);
   await draw(page, normalize({ ...page.f.recipe(), edits: hills(1, 2, 3).edits }));
-  await page.f.keeping.press("save");
   expect(await page.until(() => said(page).presses[0] === "show-newer"), JSON.stringify([said(page), page.said])).toBe(true);
   expect(lamps(page)).toEqual([3000]);
   page.f.inXR = false;

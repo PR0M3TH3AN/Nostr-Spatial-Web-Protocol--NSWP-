@@ -37,7 +37,6 @@ beforeEach(() => { small.raw.clear(); large.raw.clear(); large.refuse = () => fa
 afterEach(() => { vi.restoreAllMocks(); streamed.open = false; });
 
 const lamp = (x: number, power = 40) => ({ x, y: 6000, z: 0, color: 0xffffff, power, range: 5000 }) as unknown as Studio["lights"][number];
-const sign = (id: string, x: number, text = id) => ({ id, x: x * 1000, y: 6000, z: 0, yaw: 0, width: 800, text }) as unknown as NonNullable<Studio["signs"]>[number];
 const lights = (r: Recipe) => (r.studio?.lights ?? []).map((l) => l.x);
 
 /** A Forge with a world that is kept with its names, and a second device that has the same version. */
@@ -116,18 +115,20 @@ it("Undo and Redo take back and bring back only what the person did, whichever c
 it("a piece both have changed: Undo leaves it as the other has it", async () => {
   const { f, elsewhere, takes, same } = await pair();
   await f.change({ ...f.blockout.state, lights: f.blockout.state.lights.map((l, i) => (i ? l : { ...l, power: 50 })) });
+  // Theirs is the later one of the two.
+  elsewhere((s) => ({ ...s, lights: s.lights.map((l, i) => (i ? l : { ...l, power: 60 })) }));
   elsewhere((s) => ({ ...s, lights: s.lights.map((l, i) => (i ? l : { ...l, power: 70 })) }));
   expect(await takes()).toBeUndefined();
-  const power = f.recipe().studio!.lights[0]!.power;
+  expect(f.recipe().studio!.lights[0]!.power).toBe(70);
   await same();
   await f.undo();
-  if (power === 70) expect(f.recipe().studio!.lights[0]!.power).toBe(70);
+  expect(f.recipe().studio!.lights[0]!.power).toBe(70);
   await same();
 });
 
 it("drawn on while it was on its way: nothing lands over that, and the next try has both", async () => {
   const { f, elsewhere, takes, same, names, merged } = await pair();
-  elsewhere((s) => ({ ...s, signs: [sign("there", 4)] }));
+  elsewhere((s) => ({ ...s, lights: [...s.lights, lamp(4000)] }));
   const got = await merged(), before = f.root;
   await f.change({ ...f.blockout.state, lights: [...f.blockout.state.lights, lamp(9000)] });
   const mine = f.root;
@@ -135,7 +136,7 @@ it("drawn on while it was on its way: nothing lands over that, and the next try 
   expect(await f.takeIn(landsAs(f.recipe(), got.recipe)!, () => { const steps = names.take(f.recipe(), got.recipe, got.made, got.edits); return steps && { steps, carry: () => undefined }; })).toMatch(/changed meanwhile/);
   expect(f.root).toBe(mine);
   expect(await takes()).toBeUndefined();
-  expect([lights(f.recipe()).includes(9000), f.recipe().studio!.signs?.length]).toEqual([true, 1]);
+  expect(new Set(lights(f.recipe()))).toEqual(new Set([1000, 2000, 4000, 9000]));
   await same();
 });
 

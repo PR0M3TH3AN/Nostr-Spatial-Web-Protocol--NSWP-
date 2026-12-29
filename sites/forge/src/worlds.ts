@@ -2977,18 +2977,24 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const next = landsAs(f.recipe(), got.recipe);
     if (!next) return false;
     landing = true;
+    let told = false, stands = false;
     try {
       const said = await f.takeIn(next, () => {
         const steps = same() && !busy && !sending ? names.take(f.recipe(), got.recipe, made, edits) : undefined;
         if (!steps) return;
+        told = true;
         writer.arrived(edits, here);
         return { steps, carry: (s, all) => names.carry(s, all) };
       });
-      if (said !== undefined) return false;
+      stands = said === undefined;
     } catch (e) {
       console.warn("Forge: what another device placed couldn't land here.", e);
-      return false;
     } finally { landing = false; }
+    if (!stands) {
+      // It counts as there and isn't on screen: no edit may be told from that. The world opens again with all of it instead.
+      if (told) writer.rest();
+      return false;
+    }
     if (arrived?.world === row.world) arrived = undefined;
     joins.delete(row.world);
     c.add();

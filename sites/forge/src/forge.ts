@@ -2509,7 +2509,7 @@ export class Forge {
   }
 
   // Watercourses and graded room footprints can also recut the terrain.
-  private async setLayout(value: Studio | undefined, branch: boolean) {
+  private async setLayout(value: Studio | undefined, branch: boolean, valid = () => true) {
     this.switching = true;
     try {
       const r = { ...this.recipe() };
@@ -2520,7 +2520,7 @@ export class Forge {
       else delete r.format;
       const history = branch ? r.edits : this.displayed.history;
       // Effects and sky use this path even with a builder. Keep a disposable rehearsal off the device here too.
-      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false))) return false;
+      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false, valid))) return false;
       this.historyLength = history.length;
       return true;
     } finally {
@@ -3032,20 +3032,29 @@ export class Forge {
    */
   async takeIn(next:Studio,swap:()=>Theirs|undefined):Promise<string|false|undefined>{
     if(this.stream||this.team?.active||this.team?.blocked||this.published||this.builder||this.landing)return false;
-    const landing=this.landing=new Landing(this.landingSite()) as Landing<never>;
+    const site=this.landingSite(),landing=this.landing=new Landing(site) as Landing<never>;
+    const stands=()=>{
+      const theirs=swap();
+      if(!theirs)return CHANGED;
+      this.carries=theirs.carry;
+      // A step that puts a whole world back would take theirs along: it goes, and the ones before it.
+      let whole=this.changes.length;
+      while(whole && !("whole" in this.changes[whole-1]! || "mend" in this.changes[whole-1]!))whole--;
+      this.changes.splice(0,whole);
+      this.cursor=Math.max(0,this.cursor-whole);
+      for(const e of this.changes)if("after" in e&&!("elevation" in e||"resize" in e||"whole" in e||"mend" in e))e.theirs=[...e.theirs??[],...theirs.steps];
+      return undefined;
+    };
     try{
-      return await landing.land(next,false,()=>{
-        const theirs=swap();
-        if(!theirs)return CHANGED;
-        this.carries=theirs.carry;
-        // A step that puts a whole world back would take theirs along: it goes, and the ones before it.
-        let whole=this.changes.length;
-        while(whole && !("whole" in this.changes[whole-1]! || "mend" in this.changes[whole-1]!))whole--;
-        this.changes.splice(0,whole);
-        this.cursor=Math.max(0,this.cursor-whole);
-        for(const e of this.changes)if("after" in e&&!("elevation" in e||"resize" in e||"whole" in e||"mend" in e))e.theirs=[...e.theirs??[],...theirs.steps];
-        return undefined;
-      });
+      const said=await landing.land(next,false,stands);
+      if(said!==false)return said;
+      // Light, sky, water and what is cut into the ground: at once, as when they change it themselves.
+      const held=site.held(next);
+      if(held)return held;
+      if(!this.ready)return CHANGED;
+      if(this.playing)this.playedOn??=this.root;
+      let no:string|undefined=CHANGED;
+      return await this.setLayout(next,false,()=>!(no=stands()))?undefined:no??false;
     }finally{
       landing.end();
       if(this.landing===landing)this.landing=undefined;
