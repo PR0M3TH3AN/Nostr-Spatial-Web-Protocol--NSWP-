@@ -1,5 +1,5 @@
 // A world with a scene (world format 54), played at a desk, on a phone and in a made-up headset: two characters talk as somebody comes
-// near, turned to each other, each line on time and by the head of whoever says it, and a press plays it again.
+// near, turned to each other, each line on time and always in view, and a press plays it again.
 //
 //   node --import tsx trials/forge-story.mjs [dist] [out] [desk|phone|headset]
 //
@@ -45,9 +45,9 @@ try {
     await page.evaluate(() => {
       const f = window.__forge.theForge(), rows = (window.__said = []);
       const look = () => {
-        const s = f.story.story?.speaking[0], w = f.story.shown?.words, text = w?.box.textContent ?? "", last = rows.at(-1), index = s ? s.index : -1;
-        if (!last || last.index !== index || last.text !== text) rows.push({ index, text, from: performance.now(), pictures: 1, voiced: false, head: !!w?.head.visible, ahead: !!w?.ahead.visible, xr: f.inXR });
-        else { last.pictures++; last.voiced ||= !!f.story.shown?.voice.player.speaking; last.head ||= !!w?.head.visible; last.ahead ||= !!w?.ahead.visible;
+        const s = f.story.story?.speaking[0], w = f.story.shown?.words, text = w ? [...w.box.children].map((e) => e.textContent).filter(Boolean).join(": ") : "", last = rows.at(-1), index = s ? s.index : -1;
+        if (!last || last.index !== index || last.text !== text) rows.push({ index, text, from: performance.now(), pictures: 1, voiced: false, ahead: !!w?.ahead.visible, xr: f.inXR });
+        else { last.pictures++; last.voiced ||= !!f.story.shown?.voice.player.speaking; last.ahead ||= !!w?.ahead.visible;
           last.yaws = Object.fromEntries(f.cast.view.members.map((m) => [m.a.id, Math.round((m.pos.yaw * 180) / Math.PI)])); }
         setTimeout(look, 16);
       };
@@ -60,20 +60,21 @@ try {
     }
     if (!await page.evaluate(() => window.__nswpTest.controls.run("fg-explore"))) throw Error("no Explore");
     const on = (i) => page.waitForFunction((i) => window.__said.at(-1).index === i && window.__said.at(-1).pictures > 45, i, { polling: 50 });
-    // To compare: both, then by the head alone, then only the one that is always in view.
-    const show = (head, view) => page.evaluate(([head, view]) => {
-      const w = window.__forge.theForge().story.shown.words;
-      for (const [m, on] of [[w.head, head], [w.ahead, view]]) on ? m.layers.set(0) : m.layers.disableAll();
-      w.box.style.visibility = view ? "" : "hidden";
-      return new Promise((r) => setTimeout(r, 150));
-    }, [head, view]);
-    await on(0); await page.screenshot({ path: join(out, way + "-1-both.png") });
-    await on(1); await show(true, false); await page.screenshot({ path: join(out, way + "-2-by-the-head.png") });
-    await on(2); await show(false, true); await page.screenshot({ path: join(out, way + "-3-in-view.png") });
-    await show(true, true);
+    // What else stands at the foot of the view while they talk: neither of the kit's two tips.
+    const tips = () => page.evaluate(() => {
+      const said = window.__forge.theForge().kit.scene.getObjectByName("nswp-said"), host = document.querySelector("nswp-hud");
+      return { page: [...(host?.shadowRoot?.querySelectorAll(".say") ?? [])].filter((e) => e.getClientRects().length && /^(Playing: your controls|Look at your wrist)/.test(e.textContent)).map((e) => e.textContent), worn: !!said?.visible && said.layers.mask !== 0 && /^(Playing|Look at your wrist)/.test(window.__nswpTest.console.saying) };
+    });
+    const during = [];
+    for (const i of [0, 1, 2]) { await on(i); during.push(await tips()); await page.screenshot({ path: join(out, `${way}-${i + 1}.png`) }); }
+    check(way + ": no tip of the kit stands beside the words", during.every((t) => !t.page.length && !t.worn), during);
+    const wide = await page.evaluate(() => { const b = document.querySelector(".forge-story-words"), r = b.getBoundingClientRect(), [name, text] = [...b.children].map((e) => ({ top: e.getBoundingClientRect().top, rows: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), color: getComputedStyle(e).color })); return { left: r.left, right: innerWidth - r.right, name, text }; });
+    report[way + "Box"] = wide;
+    if (way !== "headset") check(way + ": the name has its own yellow row, the words at most two under it, inside the screen", wide.name.top < wide.text.top && wide.name.color === "rgb(255, 215, 121)" && wide.text.rows <= 2 && wide.left >= 0 && Math.abs(wide.left - wide.right) < 2, wide);
     await page.waitForFunction(() => window.__said.some((r) => r.index === 3) && window.__said.at(-1).index === -1);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: join(out, way + "-4-after.png") });
+    if (way === "headset") check("headset: the tip about the menu comes once they are done", (await tips()).worn, await page.evaluate(() => window.__nswpTest.console.saying));
     const rows = await page.evaluate(() => window.__said), lines = [0, 1, 2, 3].map((i) => rows.filter((r) => r.index === i && r.text)), first = lines.map((r) => r[0]);
     report[way] = { rows };
     const names = { [SEVEN]: "Seven", [MARLOW]: "Marlow" };
@@ -82,7 +83,7 @@ try {
     const off = [1, 2, 3].map((i) => Math.round(starts[i] - starts[i - 1] - 1000 * lineLasts(lab.lines[i - 1].text, pace(lab.lines[i - 1].by))));
     report[way].offMs = off;
     check(way + ": each line comes when it should, within 0.15 s", off.every((n) => Math.abs(n) < 150), off);
-    check(way + ": by the head" + (way === "headset" ? ", and low ahead" : ", and at the foot of the screen"), first.every((r) => r?.head && r.ahead === (way === "headset") && r.xr === (way === "headset")), first);
+    check(way + ": " + (way === "headset" ? "low ahead" : "at the foot of the screen"), first.every((r) => r && r.ahead === (way === "headset") && r.xr === (way === "headset")), first);
     const y = first[1]?.yaws ?? {}, facing = Math.abs(((y[SEVEN] - y[MARLOW] + 540) % 360) - 180);
     check(way + ": they are turned to each other", facing > 150, y);
     report[way].voiced = first.map((r) => !!r?.voiced);

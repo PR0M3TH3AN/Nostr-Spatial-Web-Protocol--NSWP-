@@ -75,10 +75,11 @@ try {
       },
       give(t, box) {
         rest();
-        const reach = ease(t / .9), out = ease((t - 1.3) / .8), home = ease((t - 2.9) / .8);
-        const at = mix(mix(mix([.25, .85, -.05], box, reach), [.12, 1.22, -.5], out), [.25, .85, -.05], home), flat = Math.min(reach * 2, 1) * (1 - home);
+        // Taken from above, turned over on the way, and held out on an open palm.
+        const reach = ease(t / .9), out = ease((t - 1.3) / .8), home = ease((t - 3.4) / .5), over = Math.PI * out * (1 - home);
+        const at = mix(mix(mix([.25, .85, -.05], [box[0], box[1] + .045, box[2]], reach), [.12, 1.22, -.5], out), [.25, .85, -.05], home), flat = Math.min(reach * 2, 1) * (1 - home);
         const f = unit(mix([0, -1, 0], [0, 0, -1], flat));
-        window.__hand("right", at, f, square(mix([0, .01, -1], [-1, 0, 0], flat), f), t > 1 && t < 2.5 ? 1 : 0);
+        window.__hand("right", at, f, square(mix([0, .01, -1], [-Math.cos(over), Math.sin(over), 0], flat), f), t > 1 && t < 3.3 ? 1 : 0);
       },
     };
   });
@@ -111,7 +112,7 @@ try {
     report[name] = { ...seen, frames: take?.frames.length, held: take?.held, eye: take?.eye };
     writeFileSync(join(out, name + ".json"), JSON.stringify(take ?? null));
     check(name + ": four seconds are kept, with both hands in every one", take?.frames.length > 118 && take.frames.every((f) => f.hands[0] && f.hands[1]), report[name]);
-    if (name === "give") check("give: the case is taken with the right hand, and let go", take?.held?.hand === 0 && take.held.from > 0.7 && take.held.from < 1.4 && take.held.to > 2.3 && take.held.to < 2.9, take?.held);
+    if (name === "give") check("give: the case is taken with the right hand, and let go", take?.held?.hand === 0 && take.held.from > 0.7 && take.held.from < 1.4 && take.held.to > 3.1 && take.held.to < 3.7, take?.held);
     else {
       const up = take.frames.slice(36, 90).map((f) => f.hands[0]);
       check("wave: the hand is up beside the head, fingers up, thumb toward the head", up.every((h) => h.at[1] > 1.5 && h.fingers[1] > 0.8 && h.thumb[0] > 0.8), up[20]);
@@ -121,22 +122,43 @@ try {
     const rows = await page.evaluate(async () => { const rows = []; let last = -1; for (;;) { const t = window.__acting.at(); if (t < last || rows.length > 2000) return rows; if (t !== last) rows.push({ t, palms: window.__acting.palms(), things: window.__acting.things() }); last = t; await new Promise((r) => requestAnimationFrame(r)); } });
     const inside = rows.filter((r) => r.t > 0.4 && r.t < 3.9);
     report[name].shortMm = Math.round(1000 * Math.max(...inside.flatMap((r) => r.palms.map(([right]) => right.short))));
-    // The same way relative to each body's own arm.
-    const apart = Math.max(...inside.map((r) => { const [a, b] = r.palms.map(([right]) => right.at.map((v) => v / right.length)); return Math.hypot(...a.map((v, i) => v - b[i])); }));
+    // Out and forward by each body's own arm. How high goes by its own head, and is looked at below.
+    const apart = Math.max(...inside.map((r) => { const [a, b] = r.palms.map(([right]) => right.at.map((v) => v / right.length)); return Math.hypot(a[0] - b[0], a[2] - b[2]); }));
     report[name].apart = Math.round(apart * 1000) / 1000;
     let fastest = 0;
     for (let i = 1; i < rows.length; i++) rows[i].palms.forEach(([right], b) => { const p = rows[i - 1].palms[b][0].at; fastest = Math.max(fastest, Math.hypot(...right.at.map((v, k) => v - p[k])) / Math.max(rows[i].t - rows[i - 1].t, 1 / 90)); });
     report[name].fastest = Math.round(fastest * 10) / 10;
     check(name + ": both bodies do the same, each in its own arms", apart < 0.12, apart);
+    check(name + ": every hand is drawn, all the time", rows.every((r) => r.palms.every((p) => p.every((h) => h.drawn))));
+    if (name === "wave") {
+      const waving = rows.filter((r) => r.t > 1 && r.t < 3).map((r) => r.palms.map(([right]) => right));
+      report.wave.eyesMm = [0, 1].map((b) => waving.reduce((n, r) => n + r[b].eyes * 1000, 0) / waving.length).map(Math.round);
+      check("wave: each hand is beside the head of its own body, and its forearm points up", waving.length > 20 && waving.every((r) => r.every((h) => Math.abs(h.eyes) < 0.1 && h.forearm > 0.6)), waving[10]);
+    }
     check(name + ": no hand jumps", fastest < 6, fastest);
     if (name === "give") {
       const held = rows.filter((r) => r.t > take.held.from + 0.1 && r.t < take.held.to - 0.1).map((r) => r.things.slice(1));
       check("give: each body carries a case, up and forward", held.length > 5 && held.every((h) => h.every((x) => x.on)) && held.at(-1).every((x, i) => x.at[2] > held[0][i].at[2] + 0.1), [held[0], held.at(-1)]);
     }
-    for (const [k, t] of (name === "wave" ? [0.5, 1.2, 1.5, 1.8, 3.6] : [0.6, 1.15, 1.8, 2.4, 3.3]).entries()) {
+    for (const [k, t] of (name === "wave" ? [0.5, 1.2, 1.5, 1.8, 3.6] : [0.6, 1.15, 1.8, 2.6, 3.7]).entries()) {
       await page.waitForFunction((t) => { const at = window.__acting.at(); return at >= t && at < t + 0.25; }, t, { polling: 16 });
       await page.screenshot({ path: join(out, `${n}-${name}-${k}.png`) });
     }
+    // From close by, one body at a time, with one eye: at least half the picture high.
+    for (const [who, x] of [["marlow", -0.75], ["seven", 0.85]]) {
+      await page.evaluate((x) => window.__xr.position.set(x, 1.15, -1.15), x);
+      for (const t of name === "wave" ? [1.35, 1.7] : [1.5, 2.6]) {
+        await page.waitForFunction((t) => { const at = window.__acting.at(); return at >= t && at < t + 0.12; }, t, { polling: 16 });
+        await page.screenshot({ path: join(out, `close-${name}-${who}-${String(t).replace(".", "")}.png`), clip: { x: 0, y: 0, width: 640, height: 860 } });
+      }
+    }
+    // From the side as well: whether it lies on the palm is seen there.
+    if (name === "give") {
+      await page.evaluate(() => { window.__xr.position.set(-2, 1.3, -2.15); window.__xr.quaternion.set(0, -Math.SQRT1_2, 0, Math.SQRT1_2); });
+      await page.waitForFunction(() => { const at = window.__acting.at(); return at >= 2.6 && at < 2.75; }, null, { polling: 16 });
+      await page.screenshot({ path: join(out, "close-give-marlow-side.png"), clip: { x: 0, y: 0, width: 640, height: 860 } });
+    }
+    await page.evaluate(() => { window.__xr.position.set(0, 1.64, 0); window.__xr.quaternion.set(0, 0, 0, 1); });
   }
   check("no fault on the page", !errors.length, errors);
 } catch (e) { bad++; console.error(String(e).slice(0, 600)); } finally {
