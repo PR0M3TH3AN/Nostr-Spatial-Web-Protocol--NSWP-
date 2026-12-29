@@ -18,7 +18,7 @@ export const FIRST = 3, SPACING = 2.5, SIDE = 2.2, HALF = 2.05;
 export interface Doored { id: string; hall: string }
 
 export const turnOf = (hall: number) => (hall - (HALLS - 1) / 2) * STEP;
-/** How far along a hall its last arch stands. */
+/** How far along a hall its floor's last row ends. */
 export const endOf = (doors: number) => FIRST + (Math.max(1, Math.ceil(doors / 2)) - 1) * SPACING + SPACING / 2;
 
 /** (x, z) in the world as (out from the hall's middle, along its own z: negative inside). */
@@ -39,7 +39,7 @@ export function signLevel(far: number, was: 0 | 1 | 2): 0 | 1 | 2 {
   return past(FULL, 2) ? 2 : past(NAME, 1) ? 1 : 0;
 }
 
-/** Along a hall's floor, from a little before its mouth to its last arch. */
+/** Along a hall's floor, from a little before its mouth to its end. */
 export function onHallFloor(hall: number, doors: number, x: number, z: number) {
   const [out, along] = inHall(hall, x, z);
   return Math.abs(out) < HALF && along <= FIRST && along >= -(endOf(doors) + 0.6);

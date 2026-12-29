@@ -5,7 +5,7 @@
  * arch in its place, so no hall ever looks empty and nothing moves when it lights up.
  */
 import * as THREE from "three";
-import { createDoorHall, HALL_DOORS_MOST, HALL_WALL_X, HALL_WALLS_PAST_END, setLabelText,
+import { AtlasLabel, createDoorHall, HALL_DOORS_MOST, HALL_WALL_X, HALL_WALLS_PAST_END, setLabelText,
   type DoorHall, type HallDevice, type HallDoor } from "nswp-sdk/three";
 import { createGlowWalls, wireFrameGeometry } from "nswp-sdk/home";
 import { kitDoor, type DevDoor, type DevHall } from "./dev-list.js";
@@ -17,6 +17,26 @@ export function signWords(name: string, line: string, most = 42): string {
   const middle = line.length / 2;
   const at = [...line.matchAll(/ /g)].map((m) => m.index).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0] ?? most;
   return name + "\n" + line.slice(0, at) + "\n" + line.slice(at + 1);
+}
+
+/** The kit's plate behind a sign is always 2.2 m wide. Here it is as wide as the words, which then stand over the middle of their door. */
+function fitted(sign: THREE.Sprite, ink: string) {
+  if (!(sign instanceof AtlasLabel)) return;
+  const { maker } = sign, per = sign.scale.x / sign.canvas.width, font = (row: number) => (row ? "44px" : "bold 56px") + " system-ui, sans-serif";
+  maker.paint = (canvas, text) => {
+    const g = canvas.getContext("2d")!, rows = text.split("\n");
+    const wide = Math.max(...rows.map((row, i) => { g.font = font(i); return g.measureText(row).width; }));
+    canvas.width = Math.min(1024, Math.ceil(wide) + 80);
+    canvas.height = 64 + rows.length * 72;
+    g.fillStyle = "rgba(10,12,18,0.72)";
+    g.beginPath();
+    g.roundRect(0, 0, canvas.width, canvas.height, 32);
+    g.fill();
+    g.fillStyle = ink;
+    g.textBaseline = "top";
+    rows.forEach((row, i) => { g.font = font(i); g.fillText(row, 40, 32 + i * 72, canvas.width - 80); });
+  };
+  maker.shape = (it, canvas) => void it.scale.set(canvas.width * per, canvas.height * per, 1);
 }
 
 export interface DevHalls extends DoorHall {
@@ -63,8 +83,8 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
   }) });
   group.add(round.group);
 
-  // Every door's place, and each hall's last arch, in one draw.
-  const places = rows.flatMap((r, i) => [...r.doors.map((_, k) => ({ i, k })), { i, k: -1 }]);
+  // Every door's place, in one draw. A hall ends at its wall: an arch there led nowhere.
+  const places = rows.flatMap((r, i) => r.doors.map((_, k) => ({ i, k })));
   const arches = new THREE.InstancedMesh(wireFrameGeometry(), new THREE.MeshBasicMaterial({ toneMapped: false }), places.length);
   arches.name = "dev-arches";
   arches.frustumCulled = false;
@@ -78,11 +98,11 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
     if (now === drawn) return;
     drawn = now;
     places.forEach(({ i, k }, n) => {
-      const r = rows[i]!, end = k < 0, side = k % 2 ? 1 : -1, stands = lit[i]!.has(k);
-      const [x, z] = fromHall(i, end ? 0 : side * SIDE, end ? -endOf(r.doors.length) : -(FIRST + Math.floor(k / 2) * SPACING));
-      turned.setFromAxisAngle(up, -turnOf(i) - (end ? 0 : (side * Math.PI) / 2));
+      const side = k % 2 ? 1 : -1, stands = lit[i]!.has(k);
+      const [x, z] = fromHall(i, side * SIDE, -(FIRST + Math.floor(k / 2) * SPACING));
+      turned.setFromAxisAngle(up, -turnOf(i) - (side * Math.PI) / 2);
       arches.setMatrixAt(n, still.compose(spot.set(x, 0, z), turned, stands ? nought : one));
-      arches.setColorAt(n, color.set(r.hall.color).multiplyScalar(end ? 1 : 0.3));
+      arches.setColorAt(n, color.set(rows[i]!.hall.color).multiplyScalar(0.3));
     });
     arches.instanceMatrix.needsUpdate = true;
     if (arches.instanceColor) arches.instanceColor.needsUpdate = true;
@@ -105,6 +125,7 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
       if (!s) {
         const door = live.doorOf(gate), sign = gate.group.children.find((c): c is THREE.Sprite => (c as THREE.Sprite).isSprite);
         if (!door || !sign) continue;
+        fitted(sign, o.text);
         said.set(gate.group, (s = { sign, words: [door.label, signWords(door.label, door.why ?? "")], level: 0, ink: 0, y: sign.position.y }));
       }
       const want = hall === active ? signLevel(Math.abs(along - gate.group.position.z), s.level) : 0, step = o.motion() ? dt * 5 : 1;
