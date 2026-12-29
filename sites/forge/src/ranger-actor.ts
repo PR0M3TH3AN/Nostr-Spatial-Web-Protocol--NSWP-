@@ -1,6 +1,6 @@
 import { CapsuleGeometry, Group, Mesh, MeshBasicMaterial } from "three";
 import { waterHeight } from "./landscape.js";
-import { createDocent, DOCENT_STANDING_EYES } from "nswp-sdk/three";
+import { createDocent, DOCENT_STANDING_EYES, holdUntilWarm } from "nswp-sdk/three";
 import { memoryStore } from "nswp-sdk/dialogue";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -83,7 +83,13 @@ export function spawnRanger(
     ready = false,
     elapsed = 0;
   void guide.ready.then((ok) => {
-    if (!disposed) ready = ok;
+    if (disposed) return;
+    if (ok) {
+      for (const material of guide.materials) f.blockout.coatings.shade.loose(material);
+      // The figure comes after the world is in use: its large program is made between pictures, not inside one.
+      holdUntilWarm(guide.group);
+    }
+    ready = ok;
   });
   const closeBy = () => !disposed && available() && distance() <= 9;
   const trail = trailChoice(

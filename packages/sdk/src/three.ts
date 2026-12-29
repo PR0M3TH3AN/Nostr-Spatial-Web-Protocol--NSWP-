@@ -41,6 +41,7 @@ import { warmPrograms } from "./warm.js";
 import { arrivedInSession, timeArrival } from "./arrival-time.js";
 import { skipWhileHidden } from "./hidden-skip.js";
 import { hostVrAside } from "./ui/vr-aside.js";
+import { keepVrAnswer, vrExpected } from "./vr-place.js";
 import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction, sayInVr } from "./ui/fresh.js";
@@ -658,12 +659,36 @@ export async function addViewControls(
     gl: d.renderer.getContext(),
   });
   let supported = false;
+  const presenting = () => d.renderer.xr.isPresenting;
+  // VR's key is there before the browser has answered, faint, where a yes is to be expected (vr-place.ts): so the keys
+  // after it keep their places and numbers.
+  let vrAnswered = false;
+  const vrHeld = vrExpected(xr);
+  controls.add({
+    id: "vr",
+    section: "view",
+    icon: "vr",
+    tone: "primary",
+    hotbar: true,
+    hidden: () => (vrAnswered ? !supported : !vrHeld),
+    faint: () => !vrAnswered,
+    label: () => (presenting() ? "Leave VR" : "Enter VR"),
+    short: "VR",
+    act: async () => {
+      if (!vrAnswered) return controls.say("Still looking for your headset. Press VR again in a moment.");
+      if (presenting()) return void (await d.renderer.xr.getSession()?.end());
+      // Pressed in a menu drawn by the page above: it takes one more press, in this page.
+      if (!pressedHere()) return launch();
+      await enter();
+    },
+  });
   try {
     supported = xr ? await xr.isSessionSupported("immersive-vr") : false;
+    if (xr) keepVrAnswer(supported);
   } catch {
     /* stays false */
   }
-  const presenting = () => d.renderer.xr.isPresenting;
+  vrAnswered = true;
   const root = sceneOf(d.rig);
   if (d.monitor !== false && (d.monitor || root instanceof THREE.Scene)) {
     let menu = false;
@@ -853,22 +878,6 @@ export async function addViewControls(
     d.onOffer?.(true);
   }
   controls.add(
-    {
-      id: "vr",
-      section: "view",
-      icon: "vr",
-      tone: "primary",
-      hotbar: true,
-      hidden: () => !supported,
-      label: () => (presenting() ? "Leave VR" : "Enter VR"),
-      short: "VR",
-      act: async () => {
-        if (presenting()) return void (await d.renderer.xr.getSession()?.end());
-        // Pressed in a menu drawn by the page above: it takes one more press, in this page.
-        if (!pressedHere()) return launch();
-        await enter();
-      },
-    },
     { id: "turn", section: "view", icon: "turn", label: "Turn around", act: () => turnVisitor(d.rig, d.camera, 180) },
     fullscreenAction(controls, presenting),
   );
@@ -930,6 +939,7 @@ export { HELD_HOLD, HELD_HOLD_TOUCH, HELD_NUDGE_MOST, HELD_SMALLEST, clearParts,
 export { drawnOver, HELD_OVER, isDrawnOver } from "./held-over.js";
 export { addViewCover, viewCovers, type ViewBox } from "./view-covers.js";
 export { createTouchPad, PAD_SIZES, RUN_PAST, STICK_REST, type PadButtons, type TouchPad } from "./touch-pad.js";
+export { BRISK, closerFov, createBrisk, createBriskBody, createBriskWalk, createBriskZoom, briskPace, briskPress, briskWant, CTRL_W_WORDS, moveInParts, tellOfCtrlW, type Brisk, type BriskBody, type BriskGround, type BriskHeld, type BriskOptions, type Feel } from "./brisk.js";
 export { createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, type Crouch } from "./crouch.js";
 export { createDoorHall, hallMayShow, hallPicturesInfo, HALL_DOORS_MOST, HALL_GATES_KEPT, HALL_WALL_X, HALL_WALLS_PAST_END, HALL_PICTURE_SIZE, HALL_PICTURES_KEPT, HALL_PICTURES_MOST, HALL_WORDS, type DoorHall, type DoorHallOptions, type HallDevice, type HallDoor, type HallPage } from "./door-hall.js";
 export { checkHallDoor, followHall, HALL_SECTION, SITE_CHECK_KEPT_MS, type FollowedHall, type HallChecked, type HallPageHooks } from "./follow-hall.js";

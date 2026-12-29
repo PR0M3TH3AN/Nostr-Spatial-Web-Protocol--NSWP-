@@ -203,11 +203,14 @@ export function addRoomControls(
   let invited = offline ? null : roomNameFromHash(location.hash);
   let busy = false;
   /**
-   * A join on its way and nobody in the room yet (an arrival joins by itself, for up to a few seconds; or Join, pressed).
-   * The room's keys stand on the bar meanwhile, faint, and a press on them does nothing: the bar keeps its size, so
-   * nothing on it moves under a press when the room is joined.
+   * A join on its way and nobody in the room yet, whoever began it: an arrival joins by itself, for up to a few seconds;
+   * Join, pressed; or the page takes them from one room to another (`presence.joining`). The room's keys stand on the bar
+   * meanwhile, faint, and a press on them only says so: every key keeps its place and its number until the room is
+   * joined, or the join has failed.
    */
-  const joining = (): boolean => busy && !presence.session;
+  const joining = (): boolean => !presence.session && (busy || presence.joining === true);
+  /** A press on a key that waits for the room. Said only, never kept as the Room row's words: it is over in a moment. */
+  const notYet = (what = ""): void => controls.say(`Still joining the room.${what}`);
   /** They pressed Leave in this tab: then nothing joins them again unasked here, a refresh included. */
   let leftHere = false;
   try {
@@ -463,7 +466,7 @@ export function addRoomControls(
       if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
       else if (presence.session) sessionStorage.setItem(JOINED_KEY(), presence.micOn ? "mic" : "joined");
       else if (leftHere) sessionStorage.setItem(JOINED_KEY(), "left");
-      else if (!busy) sessionStorage.removeItem(JOINED_KEY());
+      else if (!busy && !joining()) sessionStorage.removeItem(JOINED_KEY());
     } catch {
       /* no storage: a refresh leaves the room, as before */
     }
@@ -1109,7 +1112,7 @@ export function addRoomControls(
       hidden: () => !(presence.session || joining()) || !showsChat(),
       faint: () => !presence.session,
       act: () => {
-        if (!presence.session) return;
+        if (!presence.session) return joining() ? notYet(" Chat opens once you're in.") : undefined;
         // The panel at the side of a screen, and beside the menu in a headset (console-sheet.ts).
         controls.signal("toggle:chat");
       },
@@ -1158,16 +1161,18 @@ export function addRoomControls(
       section: "room",
       hotbar: true,
       icon: () => (presence.session ? "leave" : "room"),
-      // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press does nothing.
-      label: () => (presence.session ? "Leave the room" : busy ? "Joining the room…" : "Join the room"),
+      // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press only says so.
+      label: () => (presence.session ? "Leave the room" : joining() ? "Joining the room…" : "Join the room"),
       // "room" said on the bar too: inside a world, "Leave" alone read as leaving the world (BitPortal's stranger walk,
       // 2026-12-16: pressed to go home, the visitor stayed put and then saw "Join"). Home is the key ahead of it.
-      short: () => (presence.session ? "Leave room" : busy ? "Joining…" : "Join room"),
+      short: () => (presence.session ? "Leave room" : joining() ? "Joining…" : "Join room"),
       on: () => !!presence.session,
-      faint: () => busy,
+      faint: () => busy || joining(),
       act: async () => {
-        // A press while a join is already on its way (arriving joins by itself) does nothing: it is already joining.
-        if (offline || busy) return;
+        if (offline) return;
+        // A press while a join is already on its way (arriving joins by itself) starts no second one.
+        if (joining()) return notYet();
+        if (busy) return controls.say("Just arriving. You can leave in a moment.");
         if (presence.session) {
           for (const key of [...watching.keys()]) stopWatching(key);
           presence.leave();
@@ -1205,7 +1210,7 @@ export function addRoomControls(
       hidden: () => !(presence.session || joining()),
       faint: () => !presence.session,
       act: async () => {
-        if (!presence.session) return;
+        if (!presence.session) return joining() ? notYet(" Your microphone can go on once you're in.") : undefined;
         if (presence.micOn) {
           await presence.setMicrophone(null);
           controls.signal("micOff");

@@ -1,6 +1,6 @@
 // An older Forge meets worlds a newer one saved: same account, same browser. It must leave alone what it can't read.
 //   OLD=<dist> NEW=<dist> node --import tsx trials/forge-newer-worlds.mjs     About a minute. No outside network.
-//   OLD_READS=12 for a Forge from before the new plants (a6ac5dbd): it reads world formats up to that one.
+//   OLD_READS=<its FORMAT in voxel/recipe.ts>: the old Forge reads world formats up to that one, 31 when left out.
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
@@ -10,11 +10,13 @@ import { simulateAccount, kept } from "./forge-private.mjs";
 import { packIndex, unpackShelf } from "../sites/forge/src/library.ts";
 import { newRecipe, normalize as checked, recipeText, stateRoot } from "../sites/forge/src/voxel/recipe.ts";
 import { original } from "../sites/forge/src/catalog.ts";
+import { pressTool } from "./forge-tools.mjs";
 
 const dists = { old: resolve(process.env.OLD), new: resolve(process.env.NEW) }, origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const plants = (kind) => [0, 1, 2].map((i) => ({ kind, x: i * 4000, z: 6000, scale: 100, seed: i + 1, trunk: 0 }));
 const world = (studio, edits = []) => checked({ ...newRecipe(1), edits, studio: { blocks: [], lights: [], sky: 0x88aacc, fill: 100, sun: 300, azimuth: 40, elevation: 50, surface: "gray", ...studio } });
+const oldReads = Number(process.env.OLD_READS ?? 31);
 const worlds = {
   Oaks: world({ plants: plants("oak") }), Palms: world({ plants: plants("coconut") }),
   // A lake with a river out of it that opens at its mouth, a stroke beside it that keeps them joined, and rolling waves chosen.
@@ -22,11 +24,13 @@ const worlds = {
     { kind: "river", natural: true, after: 0, radius: 1800, depth: 500, joins: true, points: [[0, -2000, 3900], [0, 8000, 3900], [0, 16000, 3600]] }] },
     [{ id: 1, op: "dig", radiusMm: 3000, pointsMm: [[-500, 3935, -1000], [500, 3935, -1000]], joins: true, profile: { curve: "round", core: 20, height: 700, noise: 0, scale: 8000 } }]),
   // A wood saved as a rule: which plants, how thick, from which number to grow it.
-  Grove: world({ surface: "natural", marks: [{ kind: "forest", radius: 9000, scale: 90, fringe: 40, points: [[-6000, -4000, 0], [6000, 4000, 0]],
+  // For an old Forge that reads those, a house of two floors stands in under the same name.
+  Grove: oldReads > 20 ? world({ blocks: [{ type: "room", finish: "gray", x: 0, y: 0, z: 0, w: 8500, h: 3500, d: 6500, thickness: 200,
+    doorHeight: 3000, roof: true, trim: true, profile: "timber", windows: true, floors: { above: "+Z" } }] }) : world({ surface: "natural", marks: [{ kind: "forest", radius: 9000, scale: 90, fringe: 40, points: [[-6000, -4000, 0], [6000, 4000, 0]],
     sow: { v: 1, seed: 90713, plants: [["treefern", 25], ["banana", 25], ["coconut", 15], ["swordfern", 40]] } }] }),
   Draft: world({ plants: plants("bamboo") }),
 };
-assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 17, 21, 13]);
+assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 17, oldReads > 20 ? 34 : 21, 13]);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)] });
 const errors = [], bad = [];
@@ -71,8 +75,9 @@ async function person() {
 /** What the old Forge can read: a world it can't must be refused in words, one it can must open whole. */
 // What a finished save says: the Forge before 24 December 2026, and the ones after.
 const saved = /confirmed|Saved to your account/;
-const oldReads = Number(process.env.OLD_READS ?? 17);
-const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format (1[34789]|21)/;
+// Delete asks once more: "Delete world" in the older Forge, "Delete Mill" since.
+const sure = /^Delete (world|Mill|Surf)$/;
+const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format (1[34789]|21|34)/;
 const roots = {};
 try {
   const a = await person();
@@ -87,13 +92,13 @@ try {
   await b.shot("old-list");
   // 2. It saves, deletes and brings back; the newer ones must come through whole.
   await b.go("old", "/?recipe=/made-Oaks.json"); check("2. old saves another world", saved.test(await b.saveAs("Mill")), await b.note());
-  await b.after(async () => { await b.button(/^Mill ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); });
+  await b.after(async () => { await b.button(/^Mill ·/).click(); await b.button("Delete world…").click(); await b.button(sure).click(); });
   check("2. old deletes it", !(await b.has("Mill")), await b.note());
   await b.after(async () => { await b.button(/^Deleted worlds · /).click(); await b.button(/^Mill · deleted/).click(); }); check("2. and brings it back", await b.has("Mill"), await b.note());
   // My Worlds shows four rows a page: the fifth goes again.
-  await b.after(async () => { await b.button(/^Mill ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); });
+  await b.after(async () => { await b.button(/^Mill ·/).click(); await b.button("Delete world…").click(); await b.button(sure).click(); });
   // Deleting a world it can't read, and bringing that back.
-  await b.after(async () => { await b.button(/^Surf ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); }); check("2. old deletes Surf unread", !(await b.has("Surf")), await b.note());
+  await b.after(async () => { await b.button(/^Surf ·/).click(); await b.button("Delete world…").click(); await b.button(sure).click(); }); check("2. old deletes Surf unread", !(await b.has("Surf")), await b.note());
   await b.after(async () => { if (!(await b.button(/^Surf · deleted/).count())) await b.button(/^Deleted worlds · /).click(); await b.button(/^Surf · deleted/).click(); }); check("2. and brings Surf back", await b.has("Surf"), await b.note());
   const again = async (when, people) => { for (const p of people ?? [a, await person()]) for (const name of ["Palms", "Surf", "Grove"]) { await p.go("new"); await p.button(/^Palms ·/).waitFor(); const n = await p.open(name); check(when + " new: " + name + " opens whole", new RegExp("^Opened " + name).test(n) && (await p.root()) === roots[name], n); if (p !== a && name === "Grove") await p.close(); } };
   await again("2.");
@@ -110,7 +115,7 @@ try {
   const e = await person(), store = () => e.page.evaluate(() => ({ ...localStorage }));
   const draw = async () => { // one real stroke in the middle of the map
     await e.page.getByLabel("Forge worlds", { exact: true }).getByRole("button", { name: "Close", exact: true }).click().catch(() => {});
-    await e.page.getByLabel("Forge workspace").getByRole("button", { name: "Dig", exact: true }).click(); await e.page.mouse.move(600, 520); await e.page.mouse.down(); await e.page.mouse.move(660, 540, { steps: 6 }); await e.page.mouse.up(); await e.page.waitForTimeout(3000); };
+    await pressTool(e.page.getByLabel("Forge workspace"), "Dig"); await e.page.mouse.move(600, 520); await e.page.mouse.down(); await e.page.mouse.move(660, 540, { steps: 6 }); await e.page.mouse.up(); await e.page.waitForTimeout(3000); };
   await e.go("new", "/?recipe=/made-Draft.json"); await draw();
   // Someone signed in draws into their own drawer on the device, not the guest's.
   const was = await store(), mine = Object.keys(was).find((k) => /^forge:user:[0-9a-f]{64}:last$/.test(k))?.slice(0, -4) ?? "forge:", draft = was[mine + "last"], body = was[mine + draft];

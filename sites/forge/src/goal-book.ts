@@ -2,6 +2,7 @@ import { createSaves, worldSigner, type Saves, type WorldSigner } from "nswp-sdk
 import type { Door } from "./doors.js";
 import type { PhysicsRoom } from "./mechanics.js";
 import { sha256Hex } from "./voxel/canonical.js";
+import { savingTest } from "./saving-test.js";
 
 type Publication = Pick<Door, "author" | "world" | "root">;
 type Room = Pick<PhysicsRoom, "run" | "following" | "completedGoals" | "suggestedGoals" |
@@ -35,7 +36,8 @@ export function goalBook(
   scope: string, outputs: number, room: () => Room | undefined, changed: () => void,
   signer: WorldSigner = worldSigner(), supplied?: Saves,
 ) {
-  const owner = () => signer.state === "unlocked" && !signer.device && !signer.guest ? signer.pubkey : null;
+  // In the test of saving by itself they stay on the device: that signs nothing but a test world's edits.
+  const owner = () => !savingTest.who && signer.state === "unlocked" && !signer.device && !signer.guest ? signer.pubkey : null;
   const saves = supplied ?? createSaves({ signer: () => owner() ? signer : null });
   let user = owner(), cycle = 0, busy = false, notice = "";
   let review: { run: string; bits: number; peer: boolean } | undefined;

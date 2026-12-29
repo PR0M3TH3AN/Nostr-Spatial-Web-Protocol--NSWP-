@@ -219,7 +219,7 @@ describe("arriving in the room (protocol/06-rooms.md, \"Arriving in the room\")"
     expect(src).toContain('const offline = opts.arrive === "offline"');
     expect(src).toContain('if (!offline && carried && (carried.from === "refresh" || !invited))');
     const action = (id: string) => src.slice(src.indexOf('id: "' + id + '"')).split("await presence.join(")[0];
-    expect(action("room-join")).toContain("if (offline || busy) return");
+    expect(action("room-join")).toMatch(/if \(offline\) return;[\s\S]*if \(joining\(\)\) return notYet\(\);\s*if \(busy\) return /);
     expect(action("room-invite")).toContain("if (offline) return");
   });
 

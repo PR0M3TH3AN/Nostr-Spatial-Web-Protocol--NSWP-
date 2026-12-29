@@ -60,12 +60,19 @@ export const twoWords = (name: string) => name + " was changed on two devices. B
 /** Learned while the world is open. */
 export const alsoWords = (name: string) => name + " was also changed on another device. Both are kept.";
 /** A save the account didn't take, because it has the other one. */
-export const refusedWords = (name: string) => name + " also has changes from another device. Yours are safe here.";
+export const refusedWords = (name: string) => name + " also has changes from another device. Yours are kept here.";
 /** `onlyHere`: this device's own version is the one put aside, and the account never had it. */
 export const goingOnWords = (name: string, onlyHere = false, mine = onlyHere) =>
-  "Going on with this one. " + (mine ? "Yours from this device" : "The other") + " is in My Worlds, " + name + ", Version history" + (onlyHere ? ", on this device only." : ".");
+  "Going on with this one. " + (mine ? "Yours from this device" : "The other") + " is in My Worlds, " + name + ", Earlier versions" + (onlyHere ? ", on this device only." : ".");
 export const splitWords = (name: string, other: string) => "Kept as two worlds: " + name + " and " + other + ".";
 export const sideWords = (which: Which, at: number, now = Date.now(), locale?: string) => "saved on " + (which === "here" ? "this" : "another") + " device, " + clock(at, now, locale);
+/** Under its picture: which device, and always the day. "Your other device, today 8:15 AM" */
+export function deviceWords(which: Which, at: number, now = Date.now(), locale?: string): string {
+  const day = (ms: number) => new Date(ms).toDateString(), before = new Date(now);
+  before.setDate(before.getDate() - 1);
+  const time = clock(at, at, locale), when = day(at) === day(now) ? "today " + time : day(at) === before.toDateString() ? "yesterday " + time : clock(at, now, locale);
+  return (which === "here" ? "This" : "Your other") + " device, " + when;
+}
 /** The same where neither belongs to a device (`edits`). */
 export const editsWords = (which: Which) => which === "here" ? "with the changes made beside it" : "the last saved version";
 const day = (at: number, month: "long" | "short", locale?: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month }) + ", " + clock(at, at, locale);

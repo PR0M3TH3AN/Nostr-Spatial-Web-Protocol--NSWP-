@@ -1,6 +1,6 @@
 // Both eyes share one data texture with two cascades along Z. Half-cell
 // padding at the join keeps hardware interpolation inside its cascade.
-export const W = 12, H = 6, SITES = W * W * H, MAX_SHAPES = 96;
+export const W = 12, H = 6, SITES = W * W * H;
 export type RGB = [number, number, number];
 export type Box = { x:number; y:number; z:number; w:number; h:number; d:number; c:number; s:number; tint:RGB };
 export type Lamp = {x:number; y:number; z:number; rgb:RGB; range:number; cone?:number};
@@ -26,7 +26,7 @@ export function heightIndex(i:number){
 // between its eight probes. Zero permits filtering. 255 blocks the cell
 // if multiple dividers can't be represented. A receiver uses only probes
 // on its side, keeping hardware trilinear filtering along the other axes.
-export function barriers(g:Solve,bytes:Uint8Array) {
+export function barriers(g:Grid & {shapes: Box[]},bytes:Uint8Array) {
   for(let level=0;level<2;level++){
     const pitch=g.pitch*(level?4:1);
     const start=probeAt(g,level*SITES);
@@ -51,7 +51,7 @@ export function barriers(g:Solve,bytes:Uint8Array) {
           const pad=(Math.abs(b.c)+Math.abs(b.s))*pitch*.5;
           if(Math.abs(b.c*u-b.s*v)>b.w+pad||Math.abs(b.s*u+b.c*v)>b.d+pad)continue;
         }
-        const k=4*(level*SITES+x+W*(y+H*z))+axis;
+        const cell=4*(level*SITES+x+W*(y+H*z)),k=cell+axis;
         bytes[k]=oblique || (bytes[k] && bytes[k]!==value) ? 255 : value;
       }
     }

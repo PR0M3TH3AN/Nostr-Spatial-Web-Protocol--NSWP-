@@ -25,6 +25,13 @@ export class ArrivalMarkers {
     );
     this.mesh.name = "forge-entrance";
     this.mesh.material.forceSinglePass = true;
+    // Whoever stands on an entrance has their eyes in its figure, and would see the world through it. Its ring stays.
+    this.mesh.material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+      vec3 figure = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      if (length(position.xz) < 0.3 && distance(figure.xz, cameraPosition.xz) < 0.6 && abs(cameraPosition.y - figure.y - 1.2) < 1.2)
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);
+    };
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
     this.signs = new T.Mesh(

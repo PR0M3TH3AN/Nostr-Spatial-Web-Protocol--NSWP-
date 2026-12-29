@@ -1,6 +1,12 @@
 /** Percent of Earth gravity and of normal player flotation. Stored only on edited worlds. */
 export type Motion = { gravity: number; buoyancy: number; swim: boolean; ground: boolean };
-export const defaultMotion: Motion = { gravity: 100, buoyancy: 100, swim: false, ground: true };
+/** A world that says nothing about it lets its visitors swim. One that says no keeps it off, whatever else it says. */
+export const defaultMotion: Motion = { gravity: 100, buoyancy: 100, swim: true, ground: true };
+/** How one moves in a world. The dive game is walked on the bed, and its published worlds don't say so themselves. */
+export const motionOf = (s?: { motion?: Motion; dive?: number }): Motion =>
+  s?.motion ?? (s?.dive === undefined ? defaultMotion : { ...defaultMotion, swim: false });
+/** Water this deep takes a walker off their feet, and this shallow puts them back, in metres. */
+export const SWIM_DEEP = 1.3, SWIM_SHALLOW = 1.15;
 
 export function readMotion(m: Motion): Motion {
   if (!m || typeof m.ground !== "boolean" || typeof m.swim !== "boolean" ||
@@ -42,4 +48,6 @@ export class VerticalMotion {
     return next;
   }
   stop() { this.speed = 0; }
+  /** Into the water at this speed (m/s, up). */
+  enter(speed: number) { this.speed = speed; }
 }
