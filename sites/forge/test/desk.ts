@@ -18,10 +18,10 @@ export function desk(boxes:T.Box3[]=[],side:64|640=64){
   const blockout={standing:Blockout.prototype.standing,holds:Blockout.prototype.holds,soil:()=>0,hiddenFloor:()=>false,
     ranges:boxes.map((bounds,start)=>({bounds,start,end:start+1,inverse:new T.Matrix4(),matrix:new T.Matrix4()})),
     colliders:boxes.map(box=>({box})),sketches:{aim(){return false;}},water:{crags:{hit(){return null;},holds(){return false;}}}};
-  const f=Object.assign(Object.create(Forge.prototype),{camera,group,view,blockout,gizmo:new TransformHandles(),
+  const f=Object.assign(Object.create(Forge.prototype),{camera,group,view,blockout,pointed:new T.Ray(),gizmo:new TransformHandles(),
     ray:new T.Raycaster(),kit:{controls:{add(){},run(){}}},renderer:{domElement:canvas,xr:{isPresenting:false}},
     recipe:()=>r,inputBox:new T.Box3(new V(-side/2,-8,-side/2),new V(side/2,24,side/2)),
-    mode:"off",elevation:{cancel(){}},fx:{},pen:{cancel(){}},building:null,brush:{visible:false},note(){},zoomed(){}});
+    mode:"off",elevation:{cancel(){}},fx:{current:{kind:"Emitter"},selected:-1},pen:{cancel(){}},building:null,brush:{visible:false},note(){},zoomed(){}});
   const listens:Record<string,Function[]>={};
   vi.stubGlobal("document",{createElement:()=>({getContext:()=>null}),addEventListener(){},querySelector:()=>null});
   vi.stubGlobal("HTMLElement",class {});

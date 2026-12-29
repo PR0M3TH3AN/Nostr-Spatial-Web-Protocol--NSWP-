@@ -128,6 +128,37 @@ it("gives each metal its program with the sheets, no picture of its own, and tak
   expect(fine.studio(new T.MeshStandardMaterial({ name: "Porcelain" }))).toBeUndefined();
 });
 
+it("has a short kind for a headset: one read of its own tile, one of the sheets, no mirror and no picture more than without it", () => {
+  const { fine, dress, show } = asking(), parts = new Parts(true);
+  parts.draw(locker());
+  // The full kind, for a computer, is told apart by nothing but this.
+  expect(fine.thingsLean).toBe(false);
+  for (const name of ["Painted steel", "Rust", "Steel", "Iron"]) {
+    const m = byFinish(parts, name)[0]!.material, plain = program(m), pictures = (f: string) => [...f.matchAll(/uniform (?:highp |mediump )?sampler\w+ ([^;]+);/g)].map((x) => x[1]!);
+    dress(m); show(true);
+    const full = program(m).f;
+    fine.thingsLean = true;
+    const { f, v } = program(m), main = f.slice(f.indexOf("void main() {"));
+    expect(v).toContain("stockUV=fineUV;");
+    expect(pictures(f).filter((p) => !pictures(plain.f).includes(p)), name).toEqual(["fineSheet"]);
+    // Relief and metal come from the read that three.js makes for the roughness.
+    expect(main).not.toMatch(/#include <(metalnessmap_fragment|normal_fragment_maps)>|dHdxy_fwd|texture2D|textureLod|thingRoom/);
+    expect(main).toContain("#include <roughnessmap_fragment>");
+    // Two are written for paint, for its edges and for the rest, and one of them runs. Nothing of it out of reach.
+    const paint = name === "Painted steel", reads = main.match(/thingSheet\(/g)!;
+    expect(reads).toHaveLength(paint ? 2 : 1);
+    if (paint) expect(main).toMatch(/grit=worn\?thingSheet\([^;]*:thingSheet\(/);
+    expect(main.indexOf("thingSheet(")).toBeGreaterThan(main.indexOf("if(thingNear>0.){"));
+    expect(f).not.toMatch(/undefined|NaN/);
+    fine.thingsLean = false;
+    expect(program(m).f).toBe(full);
+    show(false);
+    fine.thingsLean = true;
+    expect(program(m).f, name).toBe(plain.f);
+    fine.thingsLean = false;
+  }
+});
+
 it("rust is matte and paint and metal are not", () => {
   expect(metals.Rust!.metal).toBe(0);
   expect(metals.Rust!.rough - metals.Rust!.swing).toBeGreaterThan(.9);
@@ -144,6 +175,8 @@ it("opens with it on a computer and without it in a headset, and keeps what some
   const says = (fine: FineWalls) => [fine.things, fine.thingsHeld];
   expect([thingsOpen("Mozilla/5.0 (X11; Linux x86_64) Chrome/146.0.0.0 Safari/537.36"), thingsOpen(quest)]).toEqual([true, false]);
   expect([says(visit("Chrome/146")), says(visit(quest))]).toEqual([[true, false], [false, false]]);
+  // Each device has its own kind, whatever is chosen.
+  expect([visit("Chrome/146").thingsLean, visit(quest).thingsLean]).toEqual([false, true]);
   chooseThings(visit(quest), true);
   // Chosen there, it stays when the headset gives other things up.
   expect(says(visit(quest))).toEqual([true, true]);

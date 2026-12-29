@@ -13,7 +13,7 @@ vi.stubGlobal("indexedDB", large.indexedDB);
 const { Forge } = await import("../src/forge.js"), { handed, land, wayAgain } = await import("../src/landing-job.js"), { streamed } = await import("../src/streamed.js");
 const { landscapeBounds, newRecipe, normalize, recipeText } = await import("../src/voxel/recipe.js"), { studio } = await import("../src/voxel/studio.js"), { prepareStroke } = await import("../src/voxel/stroke-job.js");
 const { Writer } = await import("../src/stream-writer.js"), { Lasting, newest } = await import("../src/stream-open.js"), { deviceEdits } = await import("../src/stream-device.js"), { device } = await import("../src/device.js"), { landsOn } = await import("../src/stream-state.js");
-const { Landing } = await import("../src/landing.js"), { site } = await import("../src/fx-data.js"), { defaultEntrance } = await import("../src/entities.js"), { countWork, SCULPT_BUDGET } = await import("../src/library.js"), { sha256Hex } = await import("../src/voxel/canonical.js");
+const { Landing } = await import("../src/landing.js"), { site } = await import("../src/fx-data.js"), { defaultEntrance } = await import("../src/entities.js"), { original } = await import("../src/catalog.js"), { empty } = await import("../src/effect-editor.js"), { countWork, SCULPT_BUDGET } = await import("../src/library.js"), { sha256Hex } = await import("../src/voxel/canonical.js");
 import type { Recipe, Stroke } from "../src/voxel/recipe.js";
 import type { Studio } from "../src/voxel/studio.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
@@ -939,5 +939,36 @@ it("nor does it freeze where the first of the two begins to wait only while the 
   walk(AWAY);
   await soon(() => f.ready && !f.holds);
   expect(f.recipe().edits).toHaveLength(5);
+  await same(); all();
+}, 30_000);
+
+const ownEffect = (name: string, x: number, y = 4000, z = 0): Partial<Studio> => ({ paint: { ...original, effects: { own: [{ ...empty, id: 1, name }] } }, effects: [{ ...site("Emitter"), burst: "Smoke", own: 1, x, y, z }] });
+it("an effect of the world's own, made and placed where a hill waits in a headset: both are there, and each Undo is one's own", async () => {
+  const { f, elsewhere, draws, undoes, hears, takes, same, shown, all } = await pair({ headset: true });
+  const flat = shown(FEET), was = f.recipe().studio!, x = FEET[0] * 1000, z = FEET[1] * 1000;
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  await f.change({ ...was, ...ownEffect("Blue", x, Math.round(flat * 1000), z) });
+  const has = (r: Recipe) => [r.studio!.paint?.effects?.own?.length ?? 0, r.studio!.effects?.filter((e) => e.own).length ?? 0, r.edits.length];
+  expect([f.holds, has(f.recipe()), has(f.world()), f.world().format]).toEqual([true, [1, 1, 1], [1, 1, 2], 48]);
+  await same();
+  // They take back the effect while the hill still waits, and make it again.
+  await f.undo();
+  expect([f.holds, has(f.world())]).toEqual([true, [0, 0, 2]]);
+  await same();
+  await f.redo();
+  await same();
+  // The other device has it by now, builds a lamp, and takes its hill back.
+  await hears();
+  elsewhere({ studio: { ...f.world().studio, lights: [lamp(1000), lamp(3000)] } });
+  undoes();
+  expect(await takes()).toBeUndefined();
+  expect([f.holds, has(f.world()), f.world().studio!.lights.length, shown(FEET)]).toEqual([false, [1, 1, 1], 2, flat]);
+  await same(); all();
+  await f.undo();
+  expect([has(f.world()), f.world().studio!.lights.length]).toEqual([[0, 0, 1], 2]);
+  await same(); all();
+  await f.redo();
+  expect(has(f.world())).toEqual([1, 1, 1]);
   await same(); all();
 }, 30_000);
