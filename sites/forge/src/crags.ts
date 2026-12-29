@@ -232,6 +232,9 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
   if(span<100)return;
   // At a mouth the banks stand further apart, and its rocks are small ones in the shallows: the opening stays in sight.
   const open=widening(m);
+  // A river that comes down into other water (`joins` 2, new with that): what stands there holds on to the ground, at its
+  // fall too, or goes down to the foot of it. Falls of every other river keep the ledges they have.
+  const held=m.joins===2;
   const radius=Math.min(3000,m.radius);
   const stops=Math.min(51,Math.max(1,Math.ceil(span/Math.max(510,radius*.67))));
   // Start with prominent drops so a long, calm upstream reach cannot
@@ -305,14 +308,14 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
         const median=[...feet].sort((a,b)=>a-b)[1];
         seated=Math.max(median,h-tall*.48);
         // At a waterfall the ledges are meant to stand out over the drop, and a small stone sits well enough on three points.
-        if(edit || p.slope>.6 || wide<450)break;
+        if(edit || !held && (p.slope>.6 || wide<450))break;
         around.push(yaw+Math.PI/2,yaw-Math.PI/2,yaw+Math.PI);
         feet.push(rim(around[3],shape.half),rim(around[4],shape.half),rim(around[5],radius));
         // Where the ground beside it was dug lower than its foot reaches, it would hang in the air: it slides down to that
         // side, and where it finds no hold it is gone. A stone that was set by hand stays where it is.
         const low=Math.min(...feet);
         if(low>=seated-tall*shape.deep-hangs)break;
-        if(tries===3){seated=NaN;break;}
+        if(tries===(held?8:3)){seated=NaN;break;}
         const down=around[feet.indexOf(low)];
         x=Math.round(x+Math.cos(down)*radius);z=Math.round(z+Math.sin(down)*radius);
         h=bed(x,z,h+wide);
@@ -321,10 +324,10 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
       if(!Number.isFinite(seated) || Math.max(Math.abs(x),Math.abs(z))>plan.half)continue;
     }
     // Along a joined river no rock stands half inside a larger one, where it looked like a plate stuck to its side.
-    if(!edit && m.joins && p.slope<=.6 && batch.pieces.some(({box:{min,max}})=>max.x-min.x>.002*wide &&
+    if(!edit && m.joins && (held || p.slope<=.6) && batch.pieces.some(({box:{min,max}})=>max.x-min.x>.002*wide &&
       ((x*.001-(min.x+max.x)/2)/(max.x-min.x))**2+((z*.001-(min.z+max.z)/2)/(max.z-min.z))**2<.125))continue;
     // Along a calm river nothing stands on less than its own width. At a waterfall the ledges are to jut out, as ever.
-    batch.add({mark,id,x,z,scale},h,seated,level,wide,tall,yaw,random,plan&&p.slope<=.6?(a,b)=>bed(a,b,h+wide):undefined,f.stone);
+    batch.add({mark,id,x,z,scale},h,seated,level,wide,tall,yaw,random,plan&&(held || p.slope<=.6)?(a,b)=>bed(a,b,h+wide):undefined,f.stone);
   }
 }
 
