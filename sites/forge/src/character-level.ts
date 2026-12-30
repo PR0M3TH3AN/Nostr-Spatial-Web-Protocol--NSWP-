@@ -443,7 +443,7 @@ export class ChrLevel {
     add({id:"fg-cast-size",label:"Size",kind:"slider",hidden:editing,slider:{
       value:()=>((this.preview??this.current)?.size??100)/5-10,max:()=>30,
       text:()=>((this.preview??this.current)?.size??100)+" %"},act:v=>change({size:large(Number(v))})});
-    add({id:"fg-cast-copy",label:"Copy",hidden:editing,act:()=>{
+    add({id:"fg-cast-copy",label:"Duplicate",hidden:editing,act:()=>{
       const a=this.current;
       if(a)this.choose(chrShelf.find(c=>c.who===a.who)!,a);
     }});
