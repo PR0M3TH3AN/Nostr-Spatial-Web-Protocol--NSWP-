@@ -42,6 +42,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
  footer:empty{display:none}
  footer{display:flex;gap:6px;padding:8px 10px;border-top:1px solid #464646}
  footer button{flex:1;text-align:center}
+ footer button:disabled{opacity:.4;cursor:default}
  footer button[data-tone=primary]{background:#6ae5cc;color:#122723;font-weight:600}
  :host([data-dialogue]) nav{display:none}
  :host([data-dialogue]) main>button[data-id^=fg-hud-talk-node-]{position:relative;width:calc(100% - 19px);margin:7px 0 7px 19px;padding:8px 10px}
@@ -678,6 +679,16 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       }
     }
     jump(studio);
+    // A phone's sheet covers the tools below it, Undo among them, and Done would leave the Studio. So the sheet has its own.
+    if (studio && !wide.matches) for (const redo of [false, true]) {
+      const b = document.createElement("button");
+      b.textContent = redo ? "Redo" : "Undo";
+      b.title = f.historyHint(redo);
+      b.dataset.id = redo ? "forge-redo" : "forge-undo";
+      b.disabled = !(redo ? f.canRedo : f.canUndo);
+      b.onclick = () => { c.run(b.dataset.id!); };
+      footer.append(b);
+    }
     if(plants)layoutPlants(main,page);
     if (build.side) main.append(build.sides(pageStart));
     else build.arrange();

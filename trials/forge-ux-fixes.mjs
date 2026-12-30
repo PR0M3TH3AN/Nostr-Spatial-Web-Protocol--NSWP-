@@ -130,10 +130,12 @@ await guest(async ({page,phone,xr,check,shot,settle,press,drag,state,openWrist})
   check("6 · Twelve steps move X by −12 mm",moved.x===start.x-12);
   check("7 · One drag adds one Undo",moved.past===start.past+1);
   async function history(name){
-    const words=xr?await row("arm-"+name.toLowerCase()):await button(name).getAttribute("title");
+    // A phone's Studio sheet covers the tools, and has the two at its foot.
+    const way=phone?panel.locator('footer [data-id="forge-'+name.toLowerCase()+'"]:visible'):button(name);
+    const words=xr?await row("arm-"+name.toLowerCase()):await way.getAttribute("title");
     check("8 · "+name+" identifies the model",words===name+" model edit");
     // The wrist's button keeps its name too, whatever the last edit was.
-    if(xr)await trigger(name);else await press(button(name));
+    if(xr)await trigger(name);else await press(way);
   }
   await history("Undo");
   check("9 · Undo restores the whole model",(await read()).model===start.model);
