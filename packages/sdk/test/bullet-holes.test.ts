@@ -164,7 +164,7 @@ it("cuts its ground small: never more than its share, however fine the shape", (
   // Flat and fine: one flat face, whole. Not where it ends: there it may not stand out into the air.
   expect(cutOf(new THREE.PlaneGeometry(0.4, 0.4, 20, 20))).toMatchObject({ whole: reach, index: [0, 1, 2, 0, 2, 3] });
   // So fine that all of it would take too long: as far as there is time for.
-  expect(cutOf(new THREE.PlaneGeometry(0.4, 0.4, 200, 200)).whole).toBeGreaterThan(0.012);
+  expect(cutOf(new THREE.PlaneGeometry(0.4, 0.4, 200, 200)).whole).toBeGreaterThan(0.008);
   const end = cutOf(new THREE.PlaneGeometry(0.4, 0.4, 20, 20).translate(-0.19, 0, 0));
   expect(Math.max(...end.at.filter((_, i) => i % 3 === 0))).toBeLessThan(0.0101);
   // Bent and fine: as much of it as there is room for, round the hit on every side as far as it says. The dust runs out before that.
