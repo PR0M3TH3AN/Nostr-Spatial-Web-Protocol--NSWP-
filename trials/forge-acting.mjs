@@ -138,7 +138,11 @@ try {
     check(name + ": no hand jumps", fastest < 6, fastest);
     if (name === "give") {
       const held = rows.filter((r) => r.t > take.held.from + 0.1 && r.t < take.held.to - 0.1).map((r) => r.things.slice(1));
-      check("give: each body carries a case, up and forward", held.length > 5 && held.every((h) => h.every((x) => x.on)) && held.at(-1).every((x, i) => x.at[2] > held[0][i].at[2] + 0.1), [held[0], held.at(-1)]);
+      // As far as the actor's own hand went, in each body's arms.
+      const hand = (t) => take.frames[Math.round(t * take.hz)].hands[0].at[2], went = hand(take.held.to - 0.1) - hand(take.held.from + 0.1);
+      const moved = held.at(-1).map((x, i) => ({ up: x.at[1] - held[0][i].at[1], ahead: x.at[2] - held[0][i].at[2], want: (went * rows[0].palms[i][0].length) / (0.405 * take.eye) }));
+      report.give.moved = moved;
+      check("give: each body carries a case, up and as far forward as the actor did", held.length > 5 && held.every((h) => h.every((x) => x.on)) && moved.every((m) => m.up > 0.15 && m.want > 0.03 && Math.abs(m.ahead - m.want) < 0.04), moved);
     }
     for (const [k, t] of (name === "wave" ? [0.5, 1.2, 1.5, 1.8, 3.6] : [0.6, 1.15, 1.8, 2.6, 3.7]).entries()) {
       await page.waitForFunction((t) => { const at = window.__acting.at(); return at >= t && at < t + 0.25; }, t, { polling: 16 });
