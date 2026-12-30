@@ -1,5 +1,6 @@
-// The finished light of a place as it is kept and sent: three pictures, how to find one's way in them, and what they were
-// made of. place-bake.ts works the light out, this puts it in order, and place-light.ts draws with it.
+// The finished light of a place. It is kept and sent room by room, each with a key of what its own light was made of and squeezed by
+// itself, so that one room can be changed, left out or sent alone. For drawing, `gather` puts the rooms into three pictures and a book
+// that says where in them everything lies. place-bake.ts works the light out, and place-light.ts draws with it.
 import { roomStride, type RoomXYZ } from "./room-depth.js";
 import type { PlaceJob, PlaceLamp, RoomLight } from "./place-bake.js";
 import type { Studio } from "./voxel/studio.js";
@@ -8,14 +9,17 @@ import type { Studio } from "./voxel/studio.js";
 export type PlaceSpot = { room: number; dir: number; turned: boolean; offsets: number[]; w: number; h: number; u0: number; v0: number; x: number; y: number; layer: number };
 export type PlacePiece = { origin: RoomXYZ; min: RoomXYZ; size: RoomXYZ; at: RoomXYZ };
 export type PlaceBook = {
-  version: 1; mood: string; key: string; /** Of which drawing it was made (`placeSource`), so that a page can tell before it builds. */ from?: string;
-  rooms: { min: RoomXYZ; max: RoomXYZ; pitch: number; main: number; /** Where its main lamp is, or the middle of its ceiling. */ lamp: RoomXYZ; air: RoomXYZ; airAt: RoomXYZ; /** The open air around a building, with the lamps' light alone. After all rooms. */ around?: true }[];
+  mood: string; key: string; /** Of which drawing it was made (`placeSource`), so that a page can tell before it builds. */ from?: string;
+  rooms: { /** What this room's light was made of (`roomKeys`). */ key: string; min: RoomXYZ; max: RoomXYZ; pitch: number; main: number; /** Where its main lamp is, or the middle of its ceiling. */ lamp: RoomXYZ; air: RoomXYZ; airAt: RoomXYZ; /** The open air around a building, with the lamps' light alone. After all rooms. */ around?: true }[];
   sheets: PlaceSpot[]; pieces: PlacePiece[];
   /** Width, height and depth of the walls' picture, the furniture's and the air's. */
   walls: RoomXYZ; furniture: RoomXYZ; air: RoomXYZ;
 };
 export type PlaceFile = { book: PlaceBook; walls: Uint8Array; furniture: Uint8Array; air: Uint8Array };
-export const placeVersion = 1, wallSide = 1024;
+/** A room as it is kept. `light`: the samples of its walls one after another, then of its furniture, then of its air. */
+export type PlacePart = Omit<PlaceBook["rooms"][number], "airAt"> & { sheets: Omit<PlaceSpot, "room" | "x" | "y" | "layer">[]; pieces: Omit<PlacePiece, "at">[]; light: Uint8Array };
+export type PlaceParts = { mood: string; key: string; from?: string; rooms: PlacePart[] };
+export const placeVersion = 2, wallSide = 1024;
 
 /** Tells one place from another: whatever stands still, and every lamp as it is built. A changed place never gets another's light. */
 export function placeKey(job: Pick<PlaceJob, "boxes" | "structureCount" | "colors" | "shapes" | "lamps">) {
@@ -90,24 +94,44 @@ export function pile(items: readonly RoomXYZ[]) {
   return best;
 }
 
-export function placeFile(job: PlaceJob, rooms: readonly RoomLight[], mood: number): PlaceFile {
-  const sheets = rooms.flatMap((r, room) => r.sheets.map(s => {
-    if (s.h <= s.w) return { ...s, room, turned: false, light: s.light[mood]! };
-    const from = s.light[mood]!, light = new Uint8Array(from.length);
-    for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) for (let c = 0; c < 4; c++) light[4 * (i * s.h + j) + c] = from[4 * (j * s.w + i) + c]!;
-    return { ...s, room, turned: true, light, w: s.h, h: s.w, u0: s.v0, v0: s.u0 };
-  })), shelves = shelve(sheets, wallSide);
-  const walls: RoomXYZ = [wallSide, shelves.top, Math.max(1, shelves.layers)], paint = new Uint8Array(4 * walls[0] * walls[1] * walls[2]);
+const cells = (size: readonly number[]) => size.reduce((n, v) => n * v, 1);
+/** Each room by itself, from what was worked out for it. */
+export function placeParts(job: PlaceJob, rooms: readonly RoomLight[], mood: number, keys: readonly string[]): PlaceParts {
+  const seen = new Set<string>();
+  return { mood: job.moods[mood]!, key: placeKey(job), ...(job.from ? { from: job.from } : {}), rooms: job.rooms.map(({ step: _, ...r }, i) => {
+    const { sheets, bodies, air } = rooms[i]!, own = bodies.filter(b => { const k = b.origin.map(v => Math.round(v * 250)).join(); return !seen.has(k) && !!seen.add(k); });
+    const lying = sheets.map(s => {
+      const { dir, w, h, u0, v0 } = s, offsets = s.offsets.map(o => Math.round(o * 1e4) / 1e4), from = s.light[mood]!;
+      if (h <= w) return { spot: { dir, turned: false, offsets, w, h, u0, v0 }, light: from };
+      const light = new Uint8Array(from.length);
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) for (let c = 0; c < 4; c++) light[4 * (i * h + j) + c] = from[4 * (j * w + i) + c]!;
+      return { spot: { dir, turned: true, offsets, w: h, h: w, u0: v0, v0: u0 }, light };
+    });
+    const all = [...lying.map(l => l.light), ...own.map(b => b.light[mood]!), air.light[mood]!], light = new Uint8Array(all.reduce((n, l) => n + l.length, 0));
+    let at = 0;
+    for (const l of all) { light.set(l, at); at += l.length; }
+    return { ...r, key: keys[i]!, lamp: r.main >= 0 ? job.lamps[r.main]!.at : [(r.min[0] + r.max[0]) / 2, r.max[1] - .1, (r.min[2] + r.max[2]) / 2] as RoomXYZ, air: air.size,
+      sheets: lying.map(l => l.spot), pieces: own.map(({ origin, min, size }) => ({ origin, min, size })), light };
+  }) };
+}
+/** The rooms' pictures side by side, as the shaders read them. `fits`: whether a room's light is still that of its walls. One that isn't is left out, and lit by the live lamps. */
+export function gather({ mood, key, from, rooms: all }: PlaceParts, fits: (room: PlacePart) => boolean = () => true): PlaceFile {
+  const rooms = all.filter(fits), at = rooms.map(() => 0), next = (room: number, size: number) => rooms[room]!.light.subarray(at[room]!, at[room]! += 4 * size);
+  const sheets = rooms.flatMap((r, room) => r.sheets.map(s => ({ ...s, room, light: next(room, s.w * s.h) }))), shelves = shelve(sheets, wallSide);
+  const walls: RoomXYZ = [wallSide, Math.max(1, shelves.top), Math.max(1, shelves.layers)], paint = new Uint8Array(4 * cells(walls));
   sheets.forEach((s, i) => { const { x, y, layer } = shelves.at[i]!; for (let j = 0; j < s.h; j++) paint.set(s.light.subarray(4 * j * s.w, 4 * (j + 1) * s.w), 4 * (x + walls[0] * (y + j + walls[1] * layer))); });
-  const seen = new Set<string>(), bodies = rooms.flatMap(r => r.bodies).filter(b => { const k = b.origin.map(v => Math.round(v * 250)).join(); return !seen.has(k) && !!seen.add(k); });
-  const heap = pile(bodies.map(b => b.size)), [W, H] = heap.size, furniture = new Uint8Array(4 * W * H * heap.size[2]);
-  bodies.forEach((b, i) => { const [w, h, d] = b.size, [x, y, z] = heap.at[i]!; for (let c = 0; c < d; c++) for (let q = 0; q < h; q++) furniture.set(b.light[mood]!.subarray(4 * w * (q + h * c), 4 * w * (q + 1 + h * c)), 4 * (x + W * (y + q + H * (z + c)))); });
-  const sky = pile(rooms.map(r => [r.air.size[0], r.air.size[1], 6 * r.air.size[2]])), [aw, ah] = sky.size, air = new Uint8Array(4 * aw * ah * sky.size[2]);
-  rooms.forEach(({ air: { size: [w, h, d], light } }, i) => { const [x, y, z] = sky.at[i]!; for (let c = 0; c < 6 * d; c++) for (let q = 0; q < h; q++) air.set(light[mood]!.subarray(4 * w * (q + h * c), 4 * w * (q + 1 + h * c)), 4 * (x + aw * (y + q + ah * (z + c)))); });
-  return { walls: paint, furniture, air, book: { version: placeVersion, mood: job.moods[mood]!, key: placeKey(job), ...(job.from ? { from: job.from } : {}), walls, furniture: heap.size, air: sky.size,
-    rooms: job.rooms.map(({ step: _, ...r }, i) => ({ ...r, lamp: r.main >= 0 ? job.lamps[r.main]!.at : [(r.min[0] + r.max[0]) / 2, r.max[1] - .1, (r.min[2] + r.max[2]) / 2] as RoomXYZ, air: rooms[i]!.air.size, airAt: sky.at[i]! })),
-    sheets: sheets.map(({ room, dir, turned, offsets, w, h, u0, v0 }, i) => ({ room, dir, turned, offsets: offsets.map(o => Math.round(o * 1e4) / 1e4), w, h, u0, v0, ...shelves.at[i]! })),
-    pieces: bodies.map((b, i) => ({ origin: b.origin, min: b.min, size: b.size, at: heap.at[i]! })) } };
+  /** Blocks of samples into one large block. */
+  const heaped = (list: { size: readonly number[]; light: Uint8Array }[]) => {
+    const heap = pile(list.map(b => b.size as RoomXYZ)), [W, H] = heap.size, out = new Uint8Array(4 * cells(heap.size));
+    list.forEach(({ size, light }, i) => { const [w, h, d] = size as RoomXYZ, [x, y, z] = heap.at[i]!; for (let c = 0; c < d; c++) for (let q = 0; q < h; q++) out.set(light.subarray(4 * w * (q + h * c), 4 * w * (q + 1 + h * c)), 4 * (x + W * (y + q + H * (z + c)))); });
+    return { ...heap, out };
+  };
+  const bodies = rooms.flatMap((r, room) => r.pieces.map(p => ({ ...p, light: next(room, cells(p.size)) }))), heap = heaped(bodies);
+  const sky = heaped(rooms.map((r, room) => { const size = [r.air[0], r.air[1], 6 * r.air[2]]; return { size, light: next(room, cells(size)) }; }));
+  return { walls: paint, furniture: heap.out, air: sky.out, book: { mood, key, ...(from ? { from } : {}), walls, furniture: heap.size, air: sky.size,
+    rooms: rooms.map(({ sheets: _s, pieces: _p, light: _l, ...r }, i) => ({ ...r, airAt: sky.at[i]! })),
+    sheets: sheets.map(({ light: _, ...s }, i) => ({ ...s, ...shelves.at[i]! })),
+    pieces: bodies.map(({ light: _, ...b }, i) => ({ ...b, at: heap.at[i]! })) } };
 }
 
 // Next to each other samples differ by little, so what is kept is how far each is from what its neighbours suggest, a colour
@@ -129,18 +153,47 @@ function guess(d: Uint8Array, i: number, c: number, w: number) {
   return p <= q && p <= r ? a : q <= r ? b : e;
 }
 
-export function writePlace({ book, walls, furniture, air }: PlaceFile) {
-  const head = new TextEncoder().encode(JSON.stringify(book)), out = new Uint8Array(4 + head.length + walls.length + furniture.length + air.length);
+type Squeeze = (data: Uint8Array) => Uint8Array | Promise<Uint8Array>;
+const through = async (data: Uint8Array, by: CompressionStream | DecompressionStream) => new Uint8Array(await new Response(new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(by)).arrayBuffer());
+const words = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)), said = (data: Uint8Array) => JSON.parse(new TextDecoder().decode(data)) as unknown;
+/** Numbers of a room's blocks: how wide each lies, and how many samples it has. */
+const blocks = (r: Pick<PlacePart, "sheets" | "pieces" | "air">) => [...r.sheets.map(s => [s.w, s.w * s.h]), ...r.pieces.map(p => [p.size[0], cells(p.size)]), [r.air[0], 6 * cells(r.air)]] as [wide: number, samples: number][];
+/** One room as bytes. It needs nothing of the others. */
+export function writeRoom({ light, ...said }: PlacePart) {
+  const head = words(said), out = new Uint8Array(4 + head.length + light.length);
   new DataView(out.buffer).setUint32(0, head.length, true);
-  let at = 4;
-  for (const part of [head, apart(walls, book.walls[0]), apart(furniture, book.furniture[0]), apart(air, book.air[0])]) { out.set(part, at); at += part.length; }
+  out.set(head, 4);
+  let at = 0;
+  for (const [wide, n] of blocks(said)) { out.set(apart(light.subarray(at, at + 4 * n), wide), 4 + head.length + at); at += 4 * n; }
   return out;
 }
-export function readPlace(data: Uint8Array): PlaceFile {
-  const long = new DataView(data.buffer, data.byteOffset).getUint32(0, true), book = JSON.parse(new TextDecoder().decode(data.subarray(4, 4 + long))) as PlaceBook;
-  if (book.version !== placeVersion) throw Error("This light was made for another version.");
-  let at = 4 + long;
-  const [walls, furniture, air] = [book.walls, book.furniture, book.air].map(size => { const n = 4 * size[0] * size[1] * size[2], part = data.subarray(at, at += n); if (part.length !== n) throw Error("The light's file is cut short."); return together(part, size[0]); });
-  return { book, walls: walls!, furniture: furniture!, air: air! };
+export function readRoom(data: Uint8Array): PlacePart {
+  const long = new DataView(data.buffer, data.byteOffset).getUint32(0, true), head = said(data.subarray(4, 4 + long)) as Omit<PlacePart, "light">, kept = data.subarray(4 + long), light = new Uint8Array(kept.length);
+  let at = 0;
+  for (const [wide, n] of blocks(head)) { if (at + 4 * n > kept.length) throw Error("The light's file is cut short."); light.set(together(kept.subarray(at, at + 4 * n), wide), at); at += 4 * n; }
+  return { ...head, light };
+}
+/** A place's file: which rooms there are, with their keys and how long each is, and then the rooms, each squeezed by itself. */
+export async function writePlace({ rooms, ...of }: PlaceParts, squeeze: Squeeze = d => through(d, new CompressionStream("gzip"))) {
+  const kept = await Promise.all(rooms.map(r => squeeze(writeRoom(r)))), head = words({ version: placeVersion, ...of, rooms: rooms.map((r, i) => ({ key: r.key, bytes: kept[i]!.length })) });
+  const out = new Uint8Array(4 + head.length + kept.reduce((n, k) => n + k.length, 0));
+  new DataView(out.buffer).setUint32(0, head.length, true);
+  let at = 4;
+  for (const part of [head, ...kept]) { out.set(part, at); at += part.length; }
+  return out;
+}
+/** What a file says of itself, without opening its rooms. */
+export function placeHead(data: Uint8Array) {
+  const long = new DataView(data.buffer, data.byteOffset).getUint32(0, true);
+  if (long > data.length - 4) throw Error("This light was made for another version.");
+  const { version, ...head } = said(data.subarray(4, 4 + long)) as Omit<PlaceParts, "rooms"> & { version: number; rooms: { key: string; bytes: number }[] };
+  if (version !== placeVersion) throw Error("This light was made for another version.");
+  return { ...head, starts: 4 + long };
+}
+export async function readPlace(data: Uint8Array): Promise<PlaceParts> {
+  const { rooms, starts, ...of } = placeHead(data);
+  let at = starts;
+  const kept = rooms.map(r => { const part = data.subarray(at, at += r.bytes); if (part.length !== r.bytes) throw Error("The light's file is cut short."); return part; });
+  return { ...of, rooms: await Promise.all(kept.map(async k => readRoom(await through(k, new DecompressionStream("gzip"))))) };
 }
 export type { PlaceLamp };

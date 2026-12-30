@@ -1,27 +1,29 @@
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import * as T from "three";
 import { beforeAll, expect, it, vi } from "vitest";
 import type { PlaceJob } from "../src/place-bake.js";
-import type { PlaceFile } from "../src/place-file.js";
+import type { PlaceFile, PlaceParts } from "../src/place-file.js";
 import { roomStride, type RoomXYZ } from "../src/room-depth.js";
 
-let job: PlaceJob, built: PlaceFile, evening: PlaceFile;
+let job: PlaceJob, built: PlaceFile, evening: PlaceFile, parts: PlaceParts;
 beforeAll(async () => {
   vi.stubGlobal("__questTour", true);
   vi.stubGlobal("location", { pathname: "/", search: "?tour=guard", href: "https://forge.invalid/?tour=guard" });
-  const { readPlace } = await import("../src/place-file.js"), light = (mood: string) => readPlace(gunzipSync(readFileSync(new URL(`../places/guard-${mood}.light`, import.meta.url))));
-  [built, evening] = [light("built"), light("evening")];
+  const { gather, readPlace } = await import("../src/place-file.js"), light = (mood: string) => readPlace(readFileSync(new URL(`../places/guard-${mood}.light`, import.meta.url)));
+  parts = await light("evening");
+  [built, evening] = [gather(await light("built")), gather(parts)];
   job = await (await import("../bake-place-scene.js")).guardPlace();
 }, 120000);
 
 it("keeps the light of the bunker as it is built today", async () => {
-  const { placeKey } = await import("../src/place-file.js"), key = placeKey(job);
-  // Not so? Then the bunker, a lamp or its furniture has changed: node --import tsx sites/forge/bake-place.ts
+  const { placeKey } = await import("../src/place-file.js"), { roomKeys } = await import("../src/place-keys.js"), key = placeKey(job);
+  // Not so? Then the bunker, a lamp or its furniture has changed: node --import tsx sites/forge/bake-place.ts --missing
   expect(built.book.key).toBe(key);
   expect(evening.book.key).toBe(key);
   expect(job.lamps.filter((l) => !l.cone && !l.sun)).toHaveLength(24);
-  expect(built.book.rooms).toHaveLength(13);
+  for (const { book } of [built, evening]) { expect(book.rooms.map((r) => r.key)).toEqual(roomKeys(job)); expect(book.from).toBe((job as { from?: string }).from); }
+  // The lower floor under the locker room is the last.
+  expect(built.book.rooms).toHaveLength(14);
 });
 
 it("has light on every wall that one can see", () => {
@@ -60,10 +62,14 @@ it("has light on every wall that one can see", () => {
 });
 
 it("writes a place's light down and reads it back the same", async () => {
-  const { readPlace, writePlace, shelve, pile } = await import("../src/place-file.js"), again = readPlace(writePlace(evening));
+  const { gather, readPlace, writePlace, shelve, pile } = await import("../src/place-file.js"), file = await writePlace(parts), again = gather(await readPlace(file));
   expect(again.book).toEqual(evening.book);
   for (const part of ["walls", "furniture", "air"] as const) expect(Buffer.compare(again[part], evening[part])).toBe(0);
-  expect(() => readPlace(writePlace(evening).subarray(0, 5_000_000))).toThrow("cut short");
+  await expect(readPlace(file.subarray(0, 1_000_000))).rejects.toThrow("cut short");
+  // A room that no longer fits is left out, and the others keep theirs, sample for sample.
+  const less = gather(parts, (r) => r !== parts.rooms[1]), of = (f: PlaceFile, room: number) => { const s = f.book.sheets.find((x) => x.room === room)!; return [...f.walls.subarray(4 * (s.x + f.book.walls[0] * (s.y + 1 + f.book.walls[1] * s.layer)), 4 * (s.x + s.w + f.book.walls[0] * (s.y + 1 + f.book.walls[1] * s.layer)))]; };
+  expect(less.book.rooms.map((r) => r.key)).toEqual(parts.rooms.filter((_, i) => i !== 1).map((r) => r.key));
+  expect(of(less, 1)).toEqual(of(evening, 2));
   // Nothing lies over anything else.
   const flat = [[10, 4], [6, 9], [30, 2], [7, 7], [31, 9], [12, 12]].map(([w, h]) => ({ w: w!, h: h! })), { at } = shelve(flat, 32);
   flat.forEach((p, i) => flat.forEach((q, j) => { if (j < i && at[i]!.layer === at[j]!.layer) expect(at[i]!.x >= at[j]!.x + q.w || at[j]!.x >= at[i]!.x + p.w || at[i]!.y >= at[j]!.y + q.h || at[j]!.y >= at[i]!.y + p.h).toBe(true); }));
@@ -99,7 +105,7 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   place.level({ x: 4, y: 2.25, z: 6 }, .3);
   expect(place.uniforms.fgPlaceLamp.value.map((l) => l.w).filter((w) => w === .3)).toHaveLength(1);
   place.show("evening");
-  expect(place.uniforms.fgPlaceLamp.value.slice(0, 13).every((l) => l.w === 1)).toBe(true);
+  expect(place.uniforms.fgPlaceLamp.value.slice(0, 14).every((l) => l.w === 1)).toBe(true);
 });
 
 it("finds each piece of furniture by its own place", async () => {

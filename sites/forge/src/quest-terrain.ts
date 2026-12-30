@@ -9,7 +9,7 @@ import { newRecipe } from "./voxel/recipe.js";
 
 const section = "my-worlds";
 
-function stand() {
+export function stand() {
   const recipe = newRecipe(1729);
   recipe.terrain.heightMm = 0;
   return recipe;

@@ -2,6 +2,7 @@
 import * as T from "three";
 import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
+import type { Studio } from "./voxel/studio.js";
 import { mainLamp, placeRooms, type PlaceJob, type PlaceLamp, type PlaceRoom } from "./place-bake.js";
 import { roomStride, type RoomXYZ } from "./room-depth.js";
 import { roomBoxes } from "./room-bounce.js";
@@ -16,8 +17,7 @@ export const asBuilt: PlaceMood = { name: "built", dim: () => 1 };
 /** How finely the air of a room is told whose walls are no boxes: they take all their light from it. */
 const closeAir = .125;
 /** Every room as a box: each floor of one by itself, up to the next one's, so that a stairway belongs to somebody. What has no roof is no room. */
-export function roomsOf(b: Pick<Blockout, "state">): Pick<PlaceRoom, "min" | "max" | "step">[] {
-  const { blocks } = b.state;
+export function roomsOf({ blocks }: Pick<Studio, "blocks">): Pick<PlaceRoom, "min" | "max" | "step">[] {
   return blocks.flatMap(r => {
     if (r.type !== "room" || !r.roof && !blocks.some(p => p.type === "floor" && p.y === r.y + r.h && p.x < r.x + r.w && p.x + p.w > r.x && p.z < r.z + r.d && p.z + p.d > r.z)) return [];
     const turned = radians(r.frame), free = !!r.sketch || Math.abs(Math.sin(2 * turned)) > 1e-3;
@@ -80,7 +80,9 @@ export function placeJob(b: Blockout, fx: Pick<Workshop, "models" | "root" | "fi
   // The sun comes in through a window or an open door. It is as strong as it is between two clouds.
   const { roomSun: sun } = b, way = sun.position.clone().sub(sun.target.position).normalize(), strength = rooms.sunNow(b);
   if (way.y > .02 && strength > 0) lamps.push({ at: way.toArray() as RoomXYZ, range: Infinity, rgb: rgb(sun.color, strength), power: moods.map(() => 1), sun: true });
-  const list: PlaceRoom[] = (whole ? roomsOf(b) : b.state.blocks.filter(r => r.type === "room" && !r.sketch).map(r => ({ min: [r.x, r.y, r.z].map(v => v / 1000) as RoomXYZ, max: [r.x + r.w, r.y + r.h, r.z + r.d].map(v => v / 1000) as RoomXYZ })))
+  // The guard quarters' rooms in the order they were made in, and their lower floor after them.
+  const floors = roomsOf(b.state), ground = b.state.blocks.filter(r => r.type === "room" && !r.sketch).map(r => ({ min: [r.x, r.y, r.z].map(v => v / 1000) as RoomXYZ, max: [r.x + r.w, r.y + r.h, r.z + r.d].map(v => v / 1000) as RoomXYZ }));
+  const list: PlaceRoom[] = (whole ? floors : [...ground, ...floors.filter(f => !ground.some(g => f.min.every((v, k) => Math.abs(v - g.min[k]!) < .01)))])
     .map((r, i) => ({ ...r, pitch: i < fine ? .02 : .04, main: mainLamp(r, lamps) }));
   if (whole) {
     const blocked = boxTracer(roomBoxes(boxes)), rooms = list.slice();

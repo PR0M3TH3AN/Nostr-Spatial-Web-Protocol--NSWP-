@@ -7,23 +7,26 @@ import { loadPlace } from "./place-load.js";
 import { placeSource, type PlaceFile } from "./place-file.js";
 import type { Recipe } from "./voxel/recipe.js";
 
-/** By the name of its stop, and as it is built. place-levels.test.ts holds this list to the files there are. */
-export const finishedPlaces: ReadonlySet<string> = new Set(["lantern", "cabin"]);
+declare const __finishedPlaces: readonly string[] | undefined;
+/** The levels whose file this build has, by the name of their stop (build.mjs). */
+export const finishedPlaces = (): readonly string[] => (typeof __finishedPlaces === "undefined" ? undefined : __finishedPlaces) ?? [];
 /** So long the door stays shut for it, ms. Later than that the live lamps have the visit: no light changes under somebody's eyes. */
 const within = 8000;
 
-/** Whether it is in. If not, `why` says it to a trial, and the live light is there as in any other world. */
+/** Whether it is in. If not, the live light is there as in any other world, and `why` says so: once to the console, and to the check of every world. */
 export async function openPlace(id: string, recipe: Recipe, kit: WorldKit, forge: Forge): Promise<string | undefined> {
-  if (!finishedPlaces.has(id) || !recipe.studio) return "none";
+  if (!finishedPlaces().includes(id) || !recipe.studio) return "none";
   const { rooms } = forge.blockout.coatings.shade, asked = new URLSearchParams(pageAddress()?.search);
   if (asked.get("light") === "old") return "not asked for";
+  const without = (why: string) => { rooms.place.why = why; console.warn("The finished light of " + id + " isn't used: " + why); return why; };
   let file: PlaceFile;
   try {
     file = await Promise.race([loadPlace(id, "built"), new Promise<never>((_, late) => setTimeout(() => late(Error("It took too long.")), within))]);
-  } catch (e) { return rooms.place.why = (e as Error).message; }
-  if (file.book.from !== placeSource(recipe.studio)) return rooms.place.why = "The place is no longer the one it was made of.";
+  } catch (e) { return without((e as Error).message); }
+  if (file.book.from !== placeSource(recipe.studio)) return without("it was made for other walls, lamps or furniture.");
   rooms.place.watch(kit.drawnWith?.renderer.domElement);
   rooms.place.add(file);
   rooms.place.show("built");
+  rooms.place.why = "";
   rooms.switched();
 }

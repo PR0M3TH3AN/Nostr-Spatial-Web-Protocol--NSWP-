@@ -4,9 +4,10 @@ import { lighting } from "./src/fx-data.js";
 import { eveningMood } from "./src/place-moods.js";
 import { asBuilt, placeJob } from "./src/place-job.js";
 import { placeSource } from "./src/place-file.js";
-import { placeLevels } from "./place-levels.js";
+import { levelRecipe } from "./place-levels.js";
+import type { Recipe } from "./src/voxel/recipe.js";
 
-export async function guardScene() { return placeScene(await placeLevels.guard!()); }
+export async function guardScene() { return placeScene(await levelRecipe("guard")); }
 
 /** Any room of the tour. `dress`: what the page puts in it that isn't saved with it. */
 export async function placeScene(recipe: unknown, dress?: import("./src/studio-instances.js").PlacedModels["previewDressing"]) {
@@ -41,14 +42,13 @@ function fixturesOf({ studio, models }: Awaited<ReturnType<typeof placeScene>>) 
   return { models, root, fixtures, list } as never;
 }
 
-export async function guardPlace() {
-  const made = await guardScene();
-  return placeJob(made.b, fixturesOf(made), [asBuilt, eveningMood], 3);
+export async function guardPlace(recipe?: Recipe) {
+  const made = recipe ? await placeScene(recipe) : await guardScene();
+  return { ...placeJob(made.b, fixturesOf(made), [asBuilt, eveningMood], 3), from: placeSource(made.studio) };
 }
 /** Of any other level: all its rooms, each floor of them, and the air around. The first `fine` with 2 cm to a sample. */
-export async function levelPlace(id: string) {
-  const make = placeLevels[id];
-  if (!make) throw Error("No level called " + id);
-  const recipe = await make(), made = await placeScene(recipe, id === "cabin" ? (await import("./src/preview-levels.js")).cabinDressing(() => true) : undefined);
+export async function levelPlace(id: string, recipe?: Recipe) {
+  if (id === "guard") return guardPlace(recipe);
+  const made = await placeScene(recipe ?? await levelRecipe(id), id === "cabin" ? (await import("./src/preview-levels.js")).cabinDressing(() => true) : undefined);
   return { ...placeJob(made.b, fixturesOf(made), [asBuilt], 6, true), from: placeSource(made.studio) };
 }

@@ -2,7 +2,6 @@
 // From the root run node --import tsx trials/speed-guard-count.mjs
 import assert from "node:assert/strict";
 import {reference} from "./speed-guard-reference.mjs";
-import {gunzipSync} from "node:zlib";
 import * as T from "three";
 import {readFileSync} from "node:fs";
 globalThis.__questTour=true;
@@ -34,10 +33,10 @@ const f=new Forge(kit,recipe), b=f.blockout;
 f.published=f.built=true;
 f.camera=camera;
 f.renderer={xr:{enabled:true,isPresenting:true,getCamera:()=>camera,getSession:()=>null}};
-const {readPlace}=await src("place-file");
+const {gather,readPlace}=await src("place-file");
 const place=b.coatings.shade.rooms.place;
 place.watch(new EventTarget());
-place.add(readPlace(gunzipSync(readFileSync("sites/forge/places/guard-evening.light"))));
+place.add(gather(await readPlace(readFileSync("sites/forge/places/guard-evening.light"))));
 b.placeLit=place.show("evening");
 const book=place.uniforms.fgPlaceBook.value;
 const uploaded=book.image.data.slice();

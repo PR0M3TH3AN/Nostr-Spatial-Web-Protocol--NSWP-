@@ -92,7 +92,7 @@ class ChrCircuit {
   }
 }
 
-class ChrMovementScene {
+export class ChrMovementScene {
   readonly recipe;
   private readonly eye = new Vector3();
   private readonly circuits;
