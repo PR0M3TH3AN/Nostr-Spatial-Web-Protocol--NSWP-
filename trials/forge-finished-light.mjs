@@ -99,10 +99,19 @@ for (const [level, views] of Object.entries(levels)) {
         if (stood[view].nowhere) { (row.nowhere ??= []).push(view); continue; }
         await page.evaluate(async ([from, floor, yaw, pitch]) => {
           const f = window.__forge.theForge(), kit = window.__nswpTest;
-          f.groundOffset = floor; kit.teleport(...from); kit.face(yaw, pitch);
-          await new Promise((r) => setTimeout(r, 500));
+          // While the ground still comes in, a step may be refused, and one stands a little high: until it holds.
+          for (let i = 0, y = NaN; i < 8; i++) {
+            f.groundOffset = floor; kit.teleport(...from); kit.face(yaw, pitch);
+            await new Promise((r) => setTimeout(r, 500));
+            const eye = f.localEye, held = Math.hypot(eye.x - from[0], eye.z - from[1]) < .5 && Math.abs(eye.y - y) < .02;
+            y = eye.y;
+            if (held) break;
+          }
         }, [stood[view].from, stood[view].floor, yaw, pitch]);
         await rest();
+        // Two pictures from two places say nothing about their light.
+        const eye = await page.evaluate(() => window.__forge.theForge().localEye.toArray()), first = stood[view].eye ??= eye;
+        if (Math.hypot(...eye.map((v, k) => v - first[k])) > .3) { bad++; (row.moved ??= []).push(view); }
         const { png, tones, squares } = await page.evaluate(shot), file = join(out, `${name}-${view}.png`);
         writeFileSync(file, Buffer.from(png, "base64"));
         // From outside, by day, a house has at least half of what the live lamps, the sun and the sky give it. A square that is dark in both says nothing.
