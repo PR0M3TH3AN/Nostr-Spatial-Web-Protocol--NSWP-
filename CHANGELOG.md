@@ -26,6 +26,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   Leave, for somebody in a private room or with an invitation to one. It takes them to the open room and forgets the private one, in the page's address too, so
   Join and a refresh mean the open room from then on. Their microphone is turned off first. Leave alone keeps the invitation, as before. Nothing to do for a
   world; a row of your own with that id takes its place.
+- **What you hold never covers a card or a key.** While a thing in your hand is in front of a panel or the keyboard, it turns faint and you read through it. It
+  stays in your hand and works as before. In every world, at a desk, on a phone and in VR.
 - **A save BitRelay didn't answer goes there by itself, in a page that stays open too** (`packages/sdk/src/relay-room.ts`). Your other relays have it at once, as before, and until now
   BitRelay got it at the next visit. While something is still owed, it is asked again after about five minutes, then less and less often, down to every half hour, and a few seconds after
   the page is back in sight or online. Never while a save is on its way, never twice from two tabs, and nothing is said about it. A world needs to do nothing for it.
