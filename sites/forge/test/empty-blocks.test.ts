@@ -119,3 +119,91 @@ it("keeps the signed-distance margin once, and the normal row on either side of 
     expect(got.crosses).toBe(full.crosses);
   }
 });
+
+function sameField(actual: ReturnType<typeof chunkField>, plain: ReturnType<typeof chunkField>, name: string) {
+  expect(Buffer.from(actual.values.buffer).equals(Buffer.from(plain.values.buffer)),name).toBe(true);
+  expect(actual.wear?.byteLength,name).toBe(plain.wear?.byteLength);
+  if(plain.wear)expect(Buffer.from(actual.wear!.buffer).equals(Buffer.from(plain.wear.buffer)),name).toBe(true);
+  expect(actual.crosses,name).toBe(plain.crosses);
+}
+
+// Keep plain replay independent of the indexed worker and compare every
+// requested field, including its gradient samples, rather than just vertices.
+it.each([1,2,3,4,5,6,7,8,9])("press %i matches plain replay across every requested block", n => {
+  const {r,lines}=cuts(), line=lines[n-1]!;
+  const base={...r,edits:[...r.edits,...lines.slice(0,n-1)]};
+  const [x,,z]=lines[Math.max(0,n-2)]!.pointsMm[0]!;
+  const focus=n===1 ? {x:0,z:0} : activeFocus({x:0,z:0},{x:x/1000,z:z/1000,radius:5},undefined,1);
+  const tip={...line,pointsMm:[line.pointsMm[0]!]}, next={...base,edits:[...base.edits,tip]};
+  const {wanted}=press(base,tilePlan(base,[focus]),tip);
+  const batch=[...wanted.values()].map(t=>({cx:t.x/8,cy:t.cy,cz:t.z/8}));
+  const read=new BrushCache().prepare(next,true,base.edits.length,batch);
+  for(const c of batch)sameField(read(c),chunkField(next,c),JSON.stringify(c));
+});
+
+it("keeps the same bytes through Smooth, Flatten, a lift, a peer arriving mid-stroke and Undo", () => {
+  const base=newRecipe(7,320), world=(edits:Stroke[]): Recipe => ({
+    ...base, boundsMm:[-160000,-128000,-160000,160000,384000,160000], edits,
+  });
+  const raised:Stroke={...brush,pointsMm:[[-2000,4000,0],[3000,5000,1000]]};
+  const smooth:Stroke={...raised,id:2,op:"smooth",strength:3,radiusMm:2200};
+  const level:Stroke={...raised,id:3,profile:{...brush.profile!,curve:"level"}};
+  const lift:Stroke={...raised,id:4,radiusMm:20000,profile:{...brush.profile!,pitchMm:1000,height:4000}};
+  const wear:Stroke={...raised,id:5,op:"erode",strength:2,pattern:"strata",pointsMm:[[1500,8500,1500]]};
+  const mine:Stroke={id:7,op:"dig",radiusMm:3000,pointsMm:[[0,7500,0]]};
+  const peer:Stroke={...raised,id:6,pointsMm:[[1000,8000,500]]};
+  const keys=[-1,0].flatMap(cx=>[0,1].map(cy=>({cx,cy,cz:0})));
+  const edits=[raised,smooth,level,lift,wear];
+  for(const bytes of [160000,12*1024*1024]){
+    const cache=new BrushCache(bytes);
+    function check(label:string, list:Stroke[], preview=false) {
+      const r=world(list), read=cache.prepare(r,true,preview?edits.length:undefined,preview?keys:undefined,!preview);
+      for(const c of keys)sameField(read(c),chunkField(r,c),label+JSON.stringify(c));
+      expect(cache.kept).toBeLessThanOrEqual(bytes);
+    }
+    for(let i=1;i<=edits.length;i++)check("draw "+i,edits.slice(0,i));
+    check("held",[...edits,mine],true);
+    check("peer",[...edits,peer]);
+    check("held again",[...edits,peer,mine],true);
+    check("let go",[...edits,peer,mine]);
+    check("Undo",[...edits,peer]);
+    check("old id, different stroke",[...edits,{...peer,op:"dig"}]);
+    check("before lift",edits.slice(0,3));
+  }
+});
+
+it("keeps the last drawn edit too when the only change is a new press", () => {
+  const cache=new BrushCache(), c={cx:0,cy:0,cz:0};
+  const r={...newRecipe(5),edits:[{...brush,pointsMm:[[2000,4000,2000]]} as Stroke]};
+  const next={...r,edits:[...r.edits,{...r.edits[0]!,id:2}]};
+  cache.prepare(r,true,undefined,undefined,true)(c);
+  expect(cache.kept).toBe(35**3*2);
+  const old=cache.checkpointHits;
+  sameField(cache.prepare(next)(c),chunkField(next,c),"one stroke");
+  expect(cache.checkpointHits).toBe(old+1);
+});
+
+it("uses the restored field for a different stroke immediately after Undo", () => {
+  const cache=new BrushCache(), c={cx:0,cy:0,cz:0};
+  const raised:Stroke={...brush,pointsMm:[[4000,4000,4000]]};
+  const base={...newRecipe(9),edits:[raised]}, cut:Stroke={...raised,id:2,op:"dig"};
+  const committed={...base,edits:[raised,cut]};
+  for(const r of [base,committed,base])
+    sameField(cache.prepare(r,true,undefined,undefined,true)(c),chunkField(r,c),"draw and undo");
+  const next={...base,edits:[raised,{...cut,radiusMm:3000}]}, before=cache.checkpointHits;
+  sameField(cache.prepare(next)(c),chunkField(next,c),"different cut");
+  expect(cache.checkpointHits).toBe(before+1);
+});
+
+it("rounds both signs of a half-millimeter tie upward and preserves the fade at the rim", () => {
+  const c={cx:0,cy:0,cz:0}, r=newRecipe(5);
+  for(const op of ["add","dig"] as const){
+    const s:Stroke={id:1,op,radiusMm:2000,pointsMm:[[0,4000,0]],
+      profile:{curve:"linear",core:0,height:11,noise:0,scale:4000}};
+    const world={...r,terrain:{...r.terrain,baseMm:4000,heightMm:0},edits:[s]};
+    const got=chunkField(world,c,undefined,undefined,0,true);
+    sameField(got,chunkField(world,c),op);
+    // x=1000, y=4000, z=0. The linear weight at half radius is exactly half.
+    expect(got.values[5+35*(17+35)]).toBe(op==="add"?-5:6);
+  }
+});

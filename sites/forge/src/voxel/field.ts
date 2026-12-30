@@ -1089,8 +1089,12 @@ export class HillCache {
 function profileSample(col: Column, f: number, y: number, far: number, blend: boolean) {
   const dy=y-col.target, distance=Math.max(Math.abs(dy),Math.abs(dy-f));
   if (distance>=far) return f;
-  const w=distance<=far*.5 ? col.weight : col.weight*ease(2-2*distance/far);
-  return clamp16(Math.round(f+w*(blend ? dy-f : col.delta)));
+  const w=col.weight*ease(Math.min(1,2-2*distance/far));
+  const value=f+w*(blend ? dy-f : col.delta);
+  // Round ties toward +infinity as in applyProfile. Test the fraction
+  // instead of adding .5, which can cross a tie just below half a mm.
+  const whole=Math.floor(value);
+  return clamp16(whole+Number(value-whole>=.5));
 }
 
 /** Reuse one horizontal contact across a stack of cold blocks. Only the vertical
@@ -1112,8 +1116,18 @@ function project(r: Recipe, s: Stroke, origin: number[], size: number, cell: num
     const col = columnFrom(r,s,hit,x,z,grain && (grain[k*size+i] ??= {size:0,x:0,z:0,warp:0,wide:0,grain:0}));
     if (!col) continue;
     const lift=laterLift(r,s,x,z);
-    const lo = indexed || lift ? Math.max(low, Math.ceil((lift+col.target-far)/cell)) : low;
-    const hi = indexed || lift ? Math.min(high, Math.floor((lift+col.target+far)/cell)) : high;
+    // In an unpainted additive column, reach >= |y-target| and
+    // ease(t) <= 3t². A displacement below half a millimetre leaves
+    // every integer sample alone. Leave slack for floating point ties.
+    // Keep the full support for blends, wear, transport and shaped strokes.
+    let radius=far;
+    if(indexed && !blend && !s.flow && !s.profile!.form && s.op!=="erode" && !slabs[0]!.wear){
+      const amount=Math.abs(col.weight*col.delta);
+      if(amount<.499)continue;
+      radius=far*(1-Math.sqrt(.499/(12*amount)));
+    }
+    const lo = indexed || lift ? Math.max(low, Math.ceil((lift+col.target-radius)/cell)) : low;
+    const hi = indexed || lift ? Math.min(high, Math.floor((lift+col.target+radius)/cell)) : high;
     for (let n=0; n<slabs.length; n++) {
       const { bottom, values, wear } = slabs[n]!;
       const from=Math.max(lo,bottom), to=Math.min(hi,bottom+size-1);
@@ -1532,12 +1546,14 @@ export class BrushCache {
     this.known.set(s, n);
     return n;
   }
-  /** With `keep` false nothing is kept, and what there was goes: for a visit, where nobody sculpts. */
-  prepare(r: Recipe, keep = true, checkpoint = r.edits.length, batch?: readonly ChunkKey[]) {
+  /** With `keep` false nothing is kept. Only a settled worker request can
+   * keep the very last stroke. In a preview that stroke is still moving. */
+  prepare(r: Recipe, keep = true, checkpoint = r.edits.length, batch?: readonly ChunkKey[], settled = false) {
     if (!keep) this.forget();
     if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
     this.land(r);
-    const run = ++this.run, start = r.edits.length - 1, base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
+    const run = ++this.run, start = settled ? r.edits.length : r.edits.length - 1;
+    const base = { ...r, studio: undefined, edits: settled ? r.edits : r.edits.slice(0, start) };
     const all = this.reaches(r), ground = this.ground;
     // Converting a surface to a tunnel asks for several exact blocks in one
     // column. Share the old surface history only. Replay cuts, wear, pending
@@ -1575,6 +1591,18 @@ export class BrushCache {
       const of = over.map(({ s }) => this.name(s));
       const key = keyOf(c), prior = this.fields.get(key), asked = of.length + (newest ? 1 : 0);
       const again = (kept: Kept) => { this.fields.delete(key); this.fields.set(key, kept); kept.asked = asked; kept.run = run; kept.guess = false; this.checkpointHits++; };
+      // A commit can advance past the checkpoint a preview left behind.
+      // Its predecessor (if still resident) also answers an immediate Undo.
+      if (settled && prior && prior.of.length > of.length) {
+        const undo = this.fields.get("undo:" + key);
+        if (undo && undo.of.length === of.length && holds(undo, of)) {
+          // Make the restored field the base for the next press too.
+          this.fields.delete("undo:" + key);
+          this.bytes -= fieldBytes(prior.field);
+          again(undo);
+          return chunkField(r, c, this.hills, undo.field, start, true);
+        }
+      }
       // One stroke was taken back: what is kept is this very ground.
       if (prior && newest && prior.of.length === asked && holds(prior, [...of, this.name(newest.s, false)])) {
         again(prior);
@@ -1599,6 +1627,10 @@ export class BrushCache {
         const from = kept;
         kept = { field: upTo(from, count), of: of.slice(0, count), asked, run };
         this.keep(key, kept, from ?? prior);
+        if (settled && from && count === from.of.length + 1 && this.bytes + fieldBytes(from.field) <= this.limit) {
+          const undo = "undo:" + key;
+          this.keep(undo, from, this.fields.get(undo));
+        }
       }
       const from = kept.of.length === of.length ? start : over[kept.of.length]!.at;
       return chunkField(r, c, this.hills, kept.field, from, true);

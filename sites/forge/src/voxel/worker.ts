@@ -118,11 +118,11 @@ type Field = ReturnType<BrushCache["prepare"]>;
 // Profile-only patches need no 3D chunk index or replay checkpoints.
 // Keep this lazy even across revision reuse. A later zoom can request
 // exact chunks from the same immutable recipe.
-function deferredField(recipe:Recipe, checkpoint?:number, batch?: ChunkKey[]):Field {
+function deferredField(recipe:Recipe, settled:boolean, checkpoint?:number, batch?: ChunkKey[]):Field {
   let read:Field|undefined;
   return c=>{
     if(!read){
-      read=fields.prepare(recipe,!visit,checkpoint,batch);
+      read=fields.prepare(recipe,!visit,checkpoint,batch,settled);
       later();
     }
     return read(c);
@@ -159,7 +159,7 @@ scope.onmessage = async (e) => {
     }
     return;
   }
-  const cached = e.data.transport || e.data.repaint ? undefined : prior?.field ?? deferredField(base);
+  const cached = e.data.transport || e.data.repaint ? undefined : prior?.field ?? deferredField(base,true);
   resident = revision !== undefined && cached ? { recipe: base, revision, field: cached } : undefined;
   if (e.data.ahead) {
     later();
@@ -174,7 +174,7 @@ scope.onmessage = async (e) => {
     if (!t) return [parseKey(key)];
     return !t.surface && t.span*1000/32 === recipe.grid.cellMm ? [{cx:t.x/t.span,cy:t.cy,cz:t.z/t.span}] : [];
   }) : undefined;
-  const field = e.data.tip ? deferredField(recipe,e.data.checkpoint,batch) : cached, mine = resident;
+  const field = e.data.tip ? deferredField(recipe,false,e.data.checkpoint,batch) : cached, mine = resident;
   let done = () => {};
   if (!e.data.preview || largeVolume(e.data.tip, keys.length)) {
     const before = turn;
