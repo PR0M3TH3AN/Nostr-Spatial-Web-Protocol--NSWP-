@@ -32,6 +32,12 @@ type Copy = {
   tint?: number;
 };
 
+// RoomView may reject the whole glass batch. Never sort or exchange its
+// individual slots to build a visible prefix: translucent layers blend in order.
+class OrderedInstances extends ViewInstances {
+  override select() { return this.count; }
+}
+
 // One batch per finish, immutable recipe and active tier. Bake curves on
 // placement, never in the headset's movement loop. Materials are shared.
 class Batch {
@@ -74,7 +80,7 @@ class Batch {
       for (const child of merged.children) {
         const m = child as T.Mesh;
         // Preserve authored blend order on translucent finishes.
-        const Draw = !Array.isArray(m.material) && !m.material.transparent ? ViewInstances : T.InstancedMesh;
+        const Draw = !Array.isArray(m.material) && !m.material.transparent ? ViewInstances : OrderedInstances;
         const draw = new Draw(m.geometry, m.material, 64);
         draw.name = "forge-object-" + asset.hash;
         if (curved) draw.userData.detail = detail;

@@ -1,6 +1,6 @@
 // Ordinary Studio drawings in millimeters. Front is +Z, with the floor at zero.
 // Stock groups stay separate so the same assemblies can be reused on the shelf.
-import { facing, loop, make, sides, tilt, tools, type Finish } from "./furniture-stock.js";
+import { facing, turned, loop, make, sides, tilt, tools, type Finish } from "./furniture-stock.js";
 import { assetId, type Pose } from "./studio-assets.js";
 import { type Model } from "./studio-model.js";
 import { normalize, type Recipe } from "./voxel/recipe.js";
@@ -9,14 +9,16 @@ type Stock = ReturnType<typeof tools>;
 type Profile = [number, number][];
 const paint = "Painted steel", steel = "Steel", brass = "Old brass", rust = "Rust";
 const barrel: Profile = [[-500,450],[-435,500],[435,500],[500,450]];
+const lip: Profile = [[-500,500],[390,500],[500,453]];
 const flat: Profile = [[-500,500],[500,500]];
 
 // A capped turning, with a stepped or rolled shoulder. Cap fans share their
 // rim vertices with the shell. Even facet counts keep every face a quad.
 function shaft(s: Stock, name: string, finish: Finish, x: number, y: number, z: number,
-               diameter: number, length: number, axis: "x"|"z" = "z", profile = barrel, n = 12) {
+               diameter: number, length: number, axis: "x"|"y"|"z" = "z", profile = barrel, n = 12) {
   const p = s.part(name,finish,"Box",x,y,z,diameter,diameter,length,axis==="x"?90:0);
-  const op = facing(n,profile);
+  const op = axis==="y" ? turned(n,profile) : facing(n,profile);
+  if(axis==="y")[p.height,p.depth]=[length,diameter];
   if (op[0] !== "Mesh") throw Error("Use a turned mesh.");
   const end=op[1]-n;
   for(let i=1;i<n-1;i+=2)op.push(0,i,i+1,i+2,end,end+i+2,end+i+1,end+i);
@@ -26,8 +28,8 @@ function shaft(s: Stock, name: string, finish: Finish, x: number, y: number, z: 
 // A quarter bend from a horizontal run into a riser. Turning it a quarter
 // turn around Y makes a return into the wall. The collars seat the open ends.
 function bend(s: Stock, name:string, finish:Finish, x:number,y:number,z:number,r:number,d:number,
-              side: number, rise: number, yaw=0) {
-  const points:number[]=[], faces:number[]=[], size=2*r+d, n=10;
+              side: number, rise: number, yaw=0, n=10) {
+  const points:number[]=[], faces:number[]=[], size=2*r+d;
   for(let i=0;i<=6;i++)for(let j=0;j<n;j++){
     const a=i*Math.PI/12, b=j*2*Math.PI/n, radius=r+d/2*Math.cos(b);
     points.push(Math.round(side*1000*radius*Math.sin(a)/size),
@@ -41,15 +43,19 @@ function bend(s: Stock, name:string, finish:Finish, x:number,y:number,z:number,r
 }
 
 function dial(s:Stock,x:number,y:number,z:number,angle:number){
-  shaft(s,"Rolled bezel",brass,x,y,z,124,32,"z",flat,16);
-  shaft(s,"Dial", "Porcelain",x,y,z+17,103,6,"z",flat,16);
+  shaft(s,"Rolled bezel",steel,x,y,z,124,32,"z",lip,32);
+  // The enamel face lies on the metal, with no hidden second cylinder.
+  const face=facing(32,[[500,500]]);
+  if(face[0]!=="Mesh")throw Error("Use a turned face.");
+  for(let i=1;i<31;i+=2)face.push(0,i+2,i+1,i);
+  s.part("Dial","Porcelain","Box",x,y,z+9,103,103,16).edits=[face];
   for(const a of [-60,0,60]){
     const t=a*Math.PI/180;
-    tilt(s.box("Scale tick",rust,0,x-Math.round(40*Math.sin(t)),y+Math.round(40*Math.cos(t)),z+21,4,11,2),a);
+    tilt(s.box("Scale tick",rust,0,x-Math.round(40*Math.sin(t)),y+Math.round(40*Math.cos(t)),z+18,4,11,2),a);
   }
   const t=angle*Math.PI/180;
   tilt(s.box("Needle",brass,0,x-Math.round(13*Math.sin(t)),y+Math.round(13*Math.cos(t)),z+23,5,48,3),angle);
-  s.box("Spindle",steel,2,x,y,z+24,12,12,8);
+  s.box("Spindle",steel,2,x,y,z+21,12,12,14);
 }
 
 function lever(s:Stock,x:number,y:number,z:number){
@@ -57,7 +63,7 @@ function lever(s:Stock,x:number,y:number,z:number){
   s.box("Switch slot","Enamel",2,x,y,z+13,32,92,6);
   shaft(s,"Pivot",steel,x,y,z+26,24,52,"x",flat,8);
   tilt(s.box("Throw arm",steel,0,x+10,y+20,z+34,12,62,14),-26);
-  shaft(s,"Switch handle",rust,x+22,y+44,z+34,27,52,"x",flat,8);
+  shaft(s,"Switch handle","Enamel",x+22,y+44,z+34,27,52,"x",barrel,16);
 }
 
 // Studio currently has one custom enamel per model. A grained, almost
@@ -77,7 +83,7 @@ function skid(s:Stock,w:number,d:number){
       const x=sign*(w/2-120);
       s.round("Isolation foot","Enamel",x,20,z,126,40);
       s.round("Bearing washer",rust,x,43,z,132,8);
-      s.round("Anchor nut",steel,x,149,z,38,16);
+      shaft(s,"Anchor nut",steel,x,149,z,38,16,"y",flat,6);
     }
     s.box("Channel web",paint,3,0,94,z, w,84,68);
     for(const y of [52,136])s.box("Channel flange",y===52?rust:steel,2,0,y,z,w,12,110);
@@ -126,9 +132,9 @@ function generator(){
     s.round("Exhaust",steel,700,1452,-316,108,204);
     s.round("Soot lip","Enamel",700,1555,-316,98,6);
     s.group();
-    shaft(s,"Flywheel",rust,147,600,0,580,210,"x",flat,16);
+    shaft(s,"Flywheel",rust,147,600,0,580,210,"x",flat,20);
     shaft(s,"Alternator",paint,672,600,0,650,862,"x",
-      [[-500,425],[-440,500],[306,500],[385,472],[488,380],[500,340]],20);
+      [[-500,425],[-440,500],[306,500],[385,472],[488,380],[500,340]],24);
     for(let i=0;i<10;i++){
       const t=(i+.5)*Math.PI/10;
       s.box("Cooling rib",steel,2,605,600+Math.round(319*Math.cos(t)),Math.round(319*Math.sin(t)),548,16,35);
@@ -137,7 +143,7 @@ function generator(){
       shaft(s,"Stator band",paint,x,600,0,680,36,"x",flat,20);
       s.box("Motor saddle",paint,10,x,235,0,154,186,868);
     }
-    shaft(s,"Fan cover",steel,1105,600,0,416,44,"x",flat,16);
+    shaft(s,"Fan cover",steel,1105,600,0,416,44,"x",lip,20);
     for(let i=-2;i<=2;i++)s.box("Cooling slot","Enamel",3,1128,600+60*i,0,12,22,300-38*Math.abs(i));
     s.group();
     for(const x of [282,770])s.box("Panel stay",steel,4,x,950,264,60,406,46);
@@ -146,7 +152,7 @@ function generator(){
     s.box("Instrument plate",steel,5,526,1200,430,614,426,14);
     for(const x of [333,510])dial(s,x,1272,449,x===333?32:-42);
     lever(s,721,1204,446);
-    for(const x of [305,366,427,488])shaft(s,"Fuse cap",brass,x,1104,452,36,38,"z",flat,6);
+    for(const x of [305,366,427,488])shaft(s,"Fuse cap","Enamel",x,1104,452,36,38,"z",flat,16);
     s.box("Maker plate",brass,2,-806,394,371,138,65,8);
   });
 }
@@ -156,28 +162,28 @@ function pump(){
     skid(s,1370,610);
     s.group();
     for(const x of [-474,-168,320])s.box("Pump saddle",paint,6,x,212,0,128,140,460);
-    shaft(s,"Motor",paint,-334,410,0,354,553,"x",barrel,16);
+    shaft(s,"Motor",paint,-334,410,0,354,553,"x",barrel,26);
     for(const k of sides)for(let i=-2;i<=2;i++)
       s.box("Motor fin",steel,2,-334,410+i*52,k*Math.round(Math.sqrt(178**2-(i*52)**2)),425,12,34);
-    shaft(s,"Tail shroud",rust,-592,410,0,370,81,"x",barrel,16);
+    shaft(s,"Tail shroud",rust,-592,410,0,370,81,"x",barrel,26);
     s.box("Terminal cover",paint,9,-314,614,0,206,96,186);
     s.box("Box seam",steel,3,-314,642,0,211,12,193);
     shaft(s,"Drive shaft",steel,45,410,0,74,238,"x");
-    for(const x of [-27,90])shaft(s,"Coupling",brass,x,410,0,170,64,"x");
+    for(const x of [-27,90])shaft(s,"Coupling",steel,x,410,0,170,64,"x",barrel,22);
     s.group();
     shaft(s,"Volute",paint,320,410,0,461,348,"x",
-      [[-500,348],[-420,390],[-240,484],[30,500],[400,448],[500,323]],20);
-    shaft(s,"Split seam",rust,337,410,0,475,30,"x",flat,20);
-    shaft(s,"Intake neck",steel,548,410,0,149,167,"x");
-    shaft(s,"Intake flange",paint,615,410,0,262,33,"x",barrel,16);
-    shaft(s,"Intake bore","Enamel",633,410,0,118,7,"x",flat,16);
+      [[-500,348],[-420,390],[-240,484],[30,500],[400,448],[500,323]],32);
+    shaft(s,"Split seam",rust,337,410,0,475,30,"x",flat,32);
+    shaft(s,"Intake neck",steel,548,410,0,149,167,"x",barrel,24);
+    shaft(s,"Intake flange",paint,615,410,0,262,33,"x",barrel,32);
+    shaft(s,"Intake bore","Enamel",633,410,0,118,7,"x",flat,24);
     s.round("Discharge neck",steel,320,683,64,146,214);
-    s.round("Discharge flange",rust,320,781,64,256,35);
-    s.round("Cap",paint,320,805,64,247,14);
+    shaft(s,"Discharge flange",rust,320,781,64,256,35,"y",barrel,32);
+    shaft(s,"Cap",paint,320,805,64,247,14,"y",lip,32);
     for(let i=0;i<8;i++){
       const a=i*Math.PI/4,u=Math.round(101*Math.sin(a)),v=Math.round(101*Math.cos(a));
       shaft(s,"Hex bolt",brass,636,410+u,v,24,20,"x",flat,6);
-      s.round("Stud",steel,320+u,815,64+v,21,22);
+      shaft(s,"Stud",steel,320+u,815,64+v,21,22,"y",flat,6);
     }
     s.box("Inspection plaque",brass,3,-309,604,96,128,42,9);
   });
@@ -193,33 +199,33 @@ function roll(p:Model["parts"][number]){
 
 function pipeRun(){
   return make(s=>{
-    shaft(s,"Feed pipe",paint,0,148,0,108,2016,"x",flat);
+    shaft(s,"Feed pipe",paint,0,148,0,108,2016,"x",flat,24);
     for(const sign of sides){
       s.group();
       // Sweep into a wall plate at the back, with a bolted union ahead of it.
-      const elbow=bend(s,"Return bend",paint,sign*1008,-132,0,132,108,sign,-1);
+      const elbow=bend(s,"Return bend",paint,sign*1008,-132,0,132,108,sign,-1,0,16);
       roll(elbow); elbow.y=148;elbow.z=-132;
-      shaft(s,"Wall flange",rust,sign*1140,148,-141,188,26);
+      shaft(s,"Wall flange",rust,sign*1140,148,-141,188,26,"z",barrel,20);
       const x=sign*752;
-      for(const k of sides)shaft(s,"Pipe union",steel,x+k*14,148,0,176,22,"x");
-      shaft(s,"Packing ring",rust,x,148,0,168,7,"x",flat);
+      for(const k of sides)shaft(s,"Pipe union",steel,x+k*14,148,0,176,22,"x",barrel,18);
+      shaft(s,"Packing ring",rust,x,148,0,168,7,"x",flat,20);
       for(let j=0;j<6;j++){
         const a=j*Math.PI/3;
         shaft(s,"Tie bolt",brass,x,148+Math.round(71*Math.sin(a)),Math.round(71*Math.cos(a)),19,74,"x",flat,6);
       }
       s.box("Bracket plate",paint,3,sign*439,148,-146,68,262,16);
       s.box("Shelf angle",steel,2,sign*439,84,-36,54,16,208);
-      shaft(s,"Retaining band",rust,sign*439,148,0,124,40,"x",flat);
+      shaft(s,"Retaining band",rust,sign*439,148,0,124,40,"x",flat,20);
       for(const y of [44,252])shaft(s,"Anchor",brass,sign*439,y,-131,20,18,"z",flat,6);
     }
     s.group();
     shaft(s,"Valve chest",brass,0,148,0,182,255,"x",
-      [[-500,310],[-338,310],[-170,480],[0,500],[170,480],[338,310],[500,310]]);
+      [[-500,310],[-338,310],[-170,480],[0,500],[170,480],[338,310],[500,310]],20);
     shaft(s,"Bonnet",steel,0,148,92,96,98);
     shaft(s,"Stem",brass,0,148,162,36,60);
-    s.part("Valve wheel",rust,"Box",0,148,198,296,296,24).edits=[loop(20,6,42)];
+    s.part("Valve wheel",rust,"Box",0,148,198,296,296,24).edits=[loop(26,6,42)];
     for(const a of [0,60,120])tilt(s.box("Wheel spoke",paint,0,0,148,198,277,14,14),a);
-    shaft(s,"Hub",brass,0,148,204,52,42,"z",barrel,8);
+    shaft(s,"Hub",steel,0,148,204,52,42,"z",barrel,16);
   });
 }
 
@@ -242,7 +248,16 @@ function lamp(){
         op[k]=-Number(op[k]);op[k+1]=-Number(op[k+1]);
       }
       hoop.edits=[op];
-      for(const side of sides)s.box("Crimp",paint,1,i*158,116,side*96,12,40,10);
+      // Fold the clip over the wire. The square upper end seats in the
+      // reflector, the two lower corners are clipped back by three mm.
+      for(const side of sides){
+        const clip=s.part("Crimp",paint,"Box",i*158,116,side*96,12,40,10);
+        const section=[-500,-425,-250,-500,250,-500,500,-425,500,500,-500,500];
+        const layer=(z:number)=>section.flatMap((v,j)=>j%2?[v,z]:[v]);
+        clip.edits=[["Mesh",12,...layer(-500),...layer(500),
+          0,3,2,1, 0,5,4,3, 6,7,8,9, 6,9,10,11,
+          0,1,7,6, 1,2,8,7, 2,3,9,8, 3,4,10,9, 4,5,11,10, 5,0,6,11]];
+      }
     }
     for(const sign of sides)shaft(s,"Guard wire",steel,0,15,sign*49,9,961,"x",flat,6);
   });
@@ -317,7 +332,7 @@ function tank(){
     }
     for(const x of [-265,265])for(const z of [-265,265]){
       s.round("Tie rod",steel,x,1010,z,23,1500);
-      for(const y of [300,1720,1856])s.round("Lock nut",brass,x,y,z,45,34);
+      for(const y of [300,1720,1856])shaft(s,"Lock nut",steel,x,y,z,45,34,"y",flat,6);
     }
     s.group();
     s.round("Upper collar",steel,0,1790,0,812,104);
@@ -411,7 +426,7 @@ function consoleDesk(){
     }
     s.box("Back rail",paint,4,0,545,-264,760,238,32);
     s.box("Desk top","Walnut",9,0,796,0,1492,52,669);
-    s.box("Worn edge","Oak",4,0,796,336,1488,50,18);
+    s.box("Worn edge",steel,4,0,796,336,1488,50,18);
     for(const k of sides){
       s.group();
       const x=k*346;
@@ -424,7 +439,7 @@ function consoleDesk(){
         s.box("Signal","Amber",0,x-212+w/2,1190-j*31,42,w,6,2);
       s.box("Screen glass","Glass",4,x,1118,47,515,276,14);
       for(let j=0;j<7;j++)s.box("Cooling vent","Enamel",1,x-150+j*50,1298,-118,20,7,142);
-      shaft(s,"Brightness knob",brass,x+196,940,25,31,30);
+      shaft(s,"Brightness knob","Enamel",x+196,940,25,31,30,"z",lip,20);
     }
     s.group();
     s.box("Key tray",steel,7,-91,840,197,652,36,194);

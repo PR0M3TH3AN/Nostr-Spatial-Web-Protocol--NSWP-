@@ -1,3 +1,10 @@
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { readPlace, matchFurniture, tourLight } from "../src/place-file.js";
+import { RoomView } from "../src/room-view.js";
+import { guardDepths } from "../src/guard-depths.js";
+import { guardLand } from "../src/guard-land.js";
+
 import { expect, it, vi } from "vitest";
 import * as T from "three";
 import { equipmentShelf,guardThings } from "../src/guard-things.js";
@@ -149,4 +156,105 @@ it(`fine layer in place · ${all.length} versions · ${total(()=>1)} copies · $
     if(id==="works-lamp")expect(batch.tube).toBeDefined();
   }
   placed.apply([],()=>null);
+});
+
+const base=await previewLevel("bunker");
+const tour=guardThings(guardDepths(guardLand(base)));
+const models=tour.studio!.models!;
+it("uses the light of the air instead of the previous occupant's samples, in both moods",()=>{
+  for(const mood of ["built","evening"]){
+    const {book}=readPlace(gunzipSync(readFileSync(new URL("../places/guard-"+mood+".light",import.meta.url))));
+    const old=base.studio!.models!;
+    const keys=(m:typeof book)=>m.pieces.map(p=>p.origin.map(v=>Math.round(v*1000)).join());
+    const before=keys(book), kept=keys(matchFurniture(book,old,models));
+    for(const at of ["-7200,150,-1300","7000,-2700,-26850","5600,0,-1850","12850,0,-7000"]){
+      expect(before).toContain(at);
+      expect(kept).not.toContain(at);
+    }
+    expect(kept).toContain("6240,2708,6070");
+    expect(keys(matchFurniture(book,old,old))).toEqual(before);
+    const rotated=structuredClone(old);
+    rotated.flatMap(a=>a.poses).find(p=>p.x===5600&&p.z===-1850)!.yaw=90;
+    expect(keys(matchFurniture(book,old,rotated))).not.toContain("5600,0,-1850");
+  }
+});
+
+it("hides glass with its opaque housing behind walls and restores the ordered copies inside",()=>{
+  const scene=new T.Scene(), group=new T.Group(), view=new RoomView();
+  scene.add(group);
+  const b=new Blockout(scene,group,groundMaterial()), placed=new PlacedModels(group);
+  b.apply(tour.studio!);
+  const glass=stock.filter(a=>a.kind==="tank"||a.kind==="desk");
+  placed.apply(models.filter(m=>glass.some(g=>g.hash===m.hash)),(_x,_z,y)=>y-.08);
+  const panes=group.children.filter((m):m is T.InstancedMesh=>m instanceof T.InstancedMesh &&
+    !Array.isArray(m.material) && m.material.transparent && m.name.startsWith("forge-object-"));
+  expect(panes).toHaveLength(2);
+  const order=panes.map(p=>p.instanceMatrix.array.slice());
+  const renderer={shadowMap:{render(){}}} as unknown as T.WebGLRenderer;
+  scene.updateMatrixWorld();
+  const now=vi.spyOn(performance,"now").mockReturnValue(1000);
+  try{
+    for(const xr of [false,true]){
+      const eyes=[-.032,.032].map(d=>{
+        const c=new T.PerspectiveCamera(105,1.3,.04,120);
+        c.position.set(4.4+d,1.6,7.2);c.updateMatrixWorld();return c;
+      });
+      const camera=xr?new T.ArrayCamera(eyes):eyes[0];
+      for(let i=0;i<4;i++){view.begin(renderer,scene,group,camera,b);view.end();}
+      view.begin(renderer,scene,group,camera,b);
+      expect(view.stats.room).toBe(1);
+      expect(panes.map(p=>p.visible)).toEqual([false,false]);
+      view.end();
+      for(const c of eyes){c.position.set(10,1.6,-8.6);c.updateMatrixWorld();}
+      view.begin(renderer,scene,group,camera,b);
+      expect(panes.every(p=>p.visible)).toBe(true);
+      view.end();
+      expect(panes.map(p=>p.instanceMatrix.array)).toEqual(order);
+    }
+  }finally{now.mockRestore();placed.apply([],()=>null);}
+});
+
+it("rounds instrument rings and pump castings without raising the placed triangle count",()=>{
+  const minimum=new Map([["Rolled bezel",32],["Dial",32],["Fuse cap",16],["Volute",30],
+    ["Motor",24],["Intake flange",24],["Feed pipe",24],["Brightness knob",16]]);
+  const found=new Set<string>();
+  for(const piece of stock){
+    const m=piece.load(), parts=new Parts(true);
+    parts.draw(m);
+    for(const [i,p] of m.parts.entries()){
+      const n=minimum.get(p.name);
+      if(!n)continue;
+      found.add(p.name);
+      const {position,normal}=parts.meshes[i].geometry.attributes;
+      const end=new Set<string>();
+      for(let j=0;j<position.count;j++)if(position.getZ(j)===.5)end.add([position.getX(j),position.getY(j)].join());
+      expect(end.size,p.name).toBeGreaterThanOrEqual(n);
+      if(p.name==="Volute"||p.name==="Feed pipe"){
+        // Adjacent quads share a rim point, across the circumference.
+        expect(new V().fromBufferAttribute(normal,2).dot(new V().fromBufferAttribute(normal,1+4)),p.name).toBeGreaterThan(.9999);
+      }
+    }
+    parts.dispose();
+  }
+  expect(found).toEqual(new Set(minimum.keys()));
+  expect(total(a=>modelTriangles(a.model))).toBeLessThanOrEqual(108504);
+});
+
+it("packs a readable tour light without changing any samples or admitting ambiguous origins",()=>{
+  for(const mood of ["evening","built"]){
+    const source=gunzipSync(readFileSync(new URL("../places/guard-"+mood+".light",import.meta.url)));
+    const old=base.studio!.models!;
+    expect(tourLight(source,old,old)).toBe(source);
+    const packed=tourLight(source,old,models);
+    const offset=(d:Uint8Array)=>4+new DataView(d.buffer,d.byteOffset).getUint32(0,true);
+    expect(Buffer.compare(source.subarray(offset(source)),packed.subarray(offset(packed)))).toBe(0);
+    const {book}=readPlace(packed);
+    const lookup=(x:number,z:number)=>book.pieces.some(p=>Math.abs(p.origin[0]-x)<.004&&Math.abs(p.origin[2]-z)<.004);
+    expect(lookup(-7.2,-1.3)).toBe(false);
+    expect(lookup(6.24,6.07)).toBe(true);
+    const twin=structuredClone(models);
+    const tube=twin.find(m=>m.poses.some(p=>p.x===6240&&p.z===6070))!;
+    tube.poses.push({...tube.poses.find(p=>p.x===6240&&p.z===6070)!,x:6242});
+    expect(matchFurniture(book,old,twin).pieces).toHaveLength(book.pieces.length-1);
+  }
 });

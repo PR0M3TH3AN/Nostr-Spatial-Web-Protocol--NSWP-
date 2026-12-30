@@ -1,20 +1,31 @@
 // Bake the three read-only exhibits. Their authoring flags are never enabled
 // in the editor, and generating the pub costs no headset CPU time.
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { gzipSync, gunzipSync } from "node:zlib";
 import { wayfarer } from "./wayfarer.mjs";
 import { previewLevel } from "./src/preview-levels.ts";
 import { roomFittings, faceCuts } from "./src/new-kinds.ts";
 import { recipeText } from "./src/voxel/recipe.ts";
 
 const out = process.argv[2];
+cpSync(new URL("./places/",import.meta.url),join(out,"places"),{recursive:true});
 roomFittings.open = faceCuts.open = true;
 for (const id of ["lantern","guard","cabin"]) {
   let recipe = id==="lantern" ? await wayfarer() : await previewLevel(id==="guard"?"bunker":"cabin");
   // The Guard quarters show all of the engine: the mountain and the gate, the way down, and the machines in the rooms.
   if (id==="guard" && globalThis.__forgeLibrary) {
     const [{ guardLand }, { guardDepths }, { guardThings }] = await Promise.all([import("./src/guard-land.ts"), import("./src/guard-depths.ts"), import("./src/guard-things.ts")]);
+    const baked = recipe.studio.models;
     recipe = guardThings(guardDepths(guardLand(recipe)));
+    // bake-place-scene.ts bakes previewLevel before the tour is dressed.
+    // Keep the wall, air and unchanged furniture samples for both switches.
+    const { tourLight } = await import("./src/place-file.ts");
+    for (const mood of ["built", "evening"]) {
+      const path = join(out,"places","guard-"+mood+".light");
+      const light = tourLight(gunzipSync(readFileSync(path)),baked,recipe.studio.models);
+      writeFileSync(path,gzipSync(light));
+    }
   }
   // Keep the entire eight-person formation inside the furnished room.
   const spawn = recipe.studio.entities.find(e=>e.kind==="spawn");

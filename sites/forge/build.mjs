@@ -59,8 +59,6 @@ if (tour) {
   const { execFileSync } = await import("node:child_process");
   execFileSync(process.execPath,[...(process.argv.includes("--library")?["--import","data:text/javascript,globalThis.__forgeLibrary=true"]:[]),"--import","tsx",join(dir,"quest-rooms.mjs"),out,...process.argv.filter(a=>a==="--speed-tests")],{cwd:root});
   cpSync(join(dir,"field-party-07"),join(out,"field-party-07"),{recursive:true});
-  // The guard bunker's light, finished ahead of time (bake-place.ts).
-  cpSync(join(dir,"places"),join(out,"places"),{recursive:true});
 }
 const rifleToTry = rifleAt ? (await import("./rifle-to-try.mjs")).rifleToTry(root, out, rifleAt) : null;
 const shelfIndex = trialFittings ? (await import("./store-pictures.mjs")).shelfPictures(out) : {};
