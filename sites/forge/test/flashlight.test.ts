@@ -3,7 +3,10 @@ import { expect, it } from "vitest";
 import { createHeldLamps, type HeldLamp } from "nswp-sdk/three";
 import { aimTorch, atLens, beforeWall, Flashlight, spotAhead, torchAir, wallAhead } from "../src/flashlight.js";
 import { torch, torchUniforms } from "../src/flashlight-shader.js";
-import { shadeLayer } from "../src/shadow-edge.js";
+import { Atmosphere } from "../src/atmosphere.js";
+import { studio } from "../src/voxel/studio.js";
+import { noon } from "../src/environment.js";
+import { shadeLayer, sunRegion } from "../src/shadow-edge.js";
 import { Planting } from "../src/planting.js";
 import { CoverDrawing, type Sprig } from "../src/grass-sprigs.js";
 import { original } from "../src/catalog.js";
@@ -12,7 +15,7 @@ import { Wind } from "../src/wind.js";
 type Views = { getViewportCount(): number; getViewport(i: number): T.Vector4; getCamera(i: number): T.Camera; getFrustum(i: number): T.Frustum; getFrameExtents(): T.Vector2; updateMatrices(l: T.Light, c?: T.Camera): void };
 
 /** A room with a sun, a wall in the world, a hand beside it, and a thing in hand with a lamp. The renderer only remembers. */
-function room(sunCasts = true) {
+function room(sunCasts = true, limit = 0) {
   const scene = new T.Scene(), world = new T.Group(), sun = new T.DirectionalLight(), camera = new T.PerspectiveCamera();
   const wall = new T.Mesh(new T.BoxGeometry(), new T.MeshLambertMaterial()), hand = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial()), model = new T.Group(), barrel = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial()), lamp = new T.Group();
   lamp.name = "flashlight"; barrel.castShadow = true;
@@ -25,8 +28,15 @@ function room(sunCasts = true) {
     shadowMap, xr: { enabled: false }, properties: { get: (m: unknown) => known.get(m) ?? {} }, getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, setRenderTarget() {}, render() {},
     compile(_: T.Object3D, __: T.Camera, stand: T.Scene) { let n = 0; stand.traverseVisible(o => { if ((o as T.SpotLight).isSpotLight) n++; }); compiled.push(n); },
   } as unknown as T.WebGLRenderer;
+  const sky = limit ? new Atmosphere(scene, world, sun, new T.HemisphereLight()) : undefined;
+  if (sky) {
+    Object.assign(renderer, {capabilities:{maxTextureSize:limit}});
+    sky.apply({...studio(),atmosphere:{...noon}},new T.Color(),new T.Vector4());
+    sky.shadowsHere = sunCasts;
+    scene.updateMatrixWorld();
+  }
   const lamps = createHeldLamps({ lights: true }), light = new Flashlight(scene, sun, world);
-  const frame = (n = 1, main = true) => { for (let i = 0; i < n; i++) { light.undo(renderer); light.before(renderer, camera, lamps, 0, true, main); } };
+  const frame = (n = 1, main = true) => { for (let i = 0; i < n; i++) { light.undo(renderer); sky?.before(renderer,false); light.before(renderer, camera, lamps, 0, true, main); } };
   /** What three's shadow pass asks for, in its order. */
   const pass = () => {
     const s = sun.shadow as unknown as Views, e = s.getFrameExtents(), size = new T.Vector2(1024 * e.x, 1024 * e.y);
@@ -39,7 +49,7 @@ function room(sunCasts = true) {
     return { size: size.toArray(), casts, map: sun.shadow.map as T.WebGLRenderTarget };
   };
   const spots = () => { let n = 0; scene.traverseVisible(o => { if ((o as T.SpotLight).isSpotLight) n++; }); return n; };
-  return { scene, sun, world, wall, hand, barrel, model, lamp, renderer, shadowMap, compiled, lamps, light, frame, pass, spots, camera };
+  return { sky, scene, sun, world, wall, hand, barrel, model, lamp, renderer, shadowMap, compiled, lamps, light, frame, pass, spots, camera };
 }
 
 it("changes nothing while no lamp shines, held or not", () => {
@@ -171,7 +181,8 @@ it("borrows the sampler of a sun that throws no shadow, and gives it back", () =
   r.frame(60);
   expect([r.sun.castShadow, r.sun.shadow.intensity, r.shadowMap.enabled]).toEqual([true, 0, true]);
   const { casts, map } = r.pass();
-  expect([casts.length, map.scissorTest]).toEqual([1, false]);
+  expect([casts.length, map.scissorTest]).toEqual([1, true]);
+  expect(map.scissor.toArray()).toEqual([1024,0,512,1024]);
   r.light.undo(r.renderer);
   expect([r.sun.castShadow, r.sun.shadow.intensity, r.shadowMap.enabled]).toEqual([false, 1, false]);
 });
@@ -427,4 +438,44 @@ it("lights a photo as the visitor saw it a moment ago, wherever the camera that 
   expect(r.pass().casts.length).toBeGreaterThan(0);
   r.lamps.set("", { lamp: false }); picture(true, false); picture(false, true);
   expect(lit()).toBe(false);
+});
+
+it.each([[2048,512],[4096,1024],[1536,0]])("holds the tile at 512 on a %i chip, through a walk, dusk and switch off", (limit,near) => {
+  const r = room(true,limit), sky = r.sky!, s = r.sun.shadow as unknown as Views;
+  const walk = (x:number) => {sky.follow(new T.Vector3(x,1.6,0),32);r.frame();return r.pass();};
+  const plain = walk(0);
+  let freed = false;
+  plain.map.addEventListener("dispose",()=>{freed=true;});
+  expect(plain.size).toEqual([1024+near,1024]);
+  r.lamps.hold("", r.model); r.lamps.set("",{lamp:true});
+  r.frame(60);
+  const first = r.pass();
+  expect(freed).toBe(true);
+  expect(first.size).toEqual([1536+near,1024]);
+  expect(first.casts).toHaveLength(near?3:2);
+  expect(s.getViewport(first.casts.length-1).toArray()).toEqual([1+near/1024,0,.5,.5]);
+  expect(Array.from(sunRegion.slice(2))).toEqual([near,512]);
+  expect(first.casts.slice(0,-1).every(c=>!c[1])).toBe(true);
+  expect(first.casts.at(-1)![1]).toBe(true);
+  const still = walk(.3);
+  expect(still.map.scissor.toArray()).toEqual([1024+near,0,512,1024]);
+  const step = walk(2.1);
+  expect(step.casts).toHaveLength(near?2:1);
+  expect(step.map.scissor.toArray()).toEqual([1024,0,near+512,1024]);
+  if(near) {
+    expect(s.getCamera(0)).toBe(sky.nearSun.camera);
+    expect(s.getCamera(0).userData.farSide).toBeUndefined();
+    expect(s.getCamera(0).layers.isEnabled(shadeLayer)).toBe(true);
+    expect(s.getCamera(1).userData.farSide).toBe(true);
+  }
+  sky.apply({...studio(),atmosphere:{...noon,minutes:0}},new T.Color(),new T.Vector4());
+  const night=walk(5);
+  expect(night.casts).toHaveLength(1);
+  expect(r.sun.shadow.intensity).toBe(0);
+  expect(night.map.scissor.x).toBe(1024+near);
+  sky.apply({...studio(),atmosphere:{...noon}},new T.Color(),new T.Vector4());
+  expect(walk(6).casts).toHaveLength(near?3:2);
+  r.lamps.set("",{lamp:false});
+  expect(walk(7).size).toEqual([1024+near,1024]);
+  expect(sunRegion[3]).toBe(0);
 });
