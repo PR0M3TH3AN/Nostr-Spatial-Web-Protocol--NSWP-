@@ -8,8 +8,8 @@ export class WaterLamps {
   readonly uniforms={
     // For each: where it hangs and how strong it is, then its color and reach.
     waterLamps:{value:new T.Matrix4().set(...Array(16).fill(0) as Parameters<T.Matrix4["set"]>)},
-    // Rest height of flooded ground and its ceiling. Reversed in the open.
-    waterRoof:{value:new T.Vector2(1,-1)},
+    // Flood level, ceiling and wall thickness. The first two reverse in the open.
+    waterRoof:{value:new T.Vector3(1,-1,0)},
     // From where to where the room around the viewer goes. Outdoors it has no end.
     waterRoom:{value:new T.Vector4(-far,-far,far,far)},
   };
@@ -19,7 +19,7 @@ export class WaterLamps {
   private revision=-1;
   private at=new T.Vector3(Infinity,0,0);
   private rooms:T.Box3[]=[];
-  private roofs=new Set<T.Box3>();
+  private roofs=new Map<T.Box3,number>();
   private around:T.Box3[]=[];
   /** The same walls around a lamp as around the viewer: else it would shine through one. */
   private together(p:T.Vector3){
@@ -31,7 +31,10 @@ export class WaterLamps {
     if(this.revision!==b.structureRevision){
       this.revision=b.structureRevision;
       this.roofs.clear();
-      b.roomGeometry.plans.forEach((p,i)=>{if(b.state.blocks[i]?.roof)this.roofs.add(p.bounds);});
+      b.roomGeometry.plans.forEach((p,i)=>{
+        const block=b.state.blocks[i];
+        if(block?.roof)this.roofs.set(p.bounds,block.thickness/1000);
+      });
       this.rooms=b.roomGeometry.plans.filter((p,i)=>b.state.blocks[i]?.type==="room"&&!p.bounds.isEmpty()).map(p=>p.bounds);
     }
     this.at.copy(eye);
@@ -41,13 +44,14 @@ export class WaterLamps {
   }
   frame(b:Blockout,eye:T.Vector3,dt:number){
     const m=this.uniforms.waterLamps.value.elements,{owner,gain}=this,lamps=b.roomFixtures,points=b.roomPoints;
-    const roof=this.uniforms.waterRoof.value.set(1,-1);
+    const roof=this.uniforms.waterRoof.value.set(1,-1,0);
     if(b.water.visible){
       this.look(b,eye);
       const level=b.state.sea;
       if(level!==undefined&&b.water.rollingLevel===undefined)for(const box of this.around){
-        if(this.roofs.has(box)&&level>=box.min.y*1000&&level<box.max.y*1000)
-          roof.set(level/1000,box.max.y);
+        const wall=this.roofs.get(box);
+        if(wall!==undefined&&level>=box.min.y*1000&&level<box.max.y*1000)
+          roof.set(level/1000,box.max.y,wall);
       }
     }
     if(!b.water.visible||!lamps.length){m.fill(0);owner.fill(-1);gain.fill(0);return;}

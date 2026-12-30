@@ -235,7 +235,12 @@ float waterShine(float facing){
 export const mirrorStrength=(reflect:number)=>1-(1-T.MathUtils.clamp(reflect/100,0,1))**4;
 
 export const waterMirrorPars=mirrored(travelGLSL+planePars+`
-uniform vec2 waterRoof;
+// bankTravel knows about nearby supports but skips a box containing the eye.
+float roomTravel(vec2 p,vec2 ray,vec4 walls,float travel){
+  vec2 gap=vec2(ray.x>0.?walls.z-p.x:p.x-walls.x,ray.y>0.?walls.w-p.y:p.y-walls.y);
+  vec2 hit=max(gap,vec2(0.))/max(abs(ray),vec2(.0001));
+  return min(travel,min(hit.x,hit.y));
+}
 vec3 mirrorAbove(vec3 sky,vec3 light,bool roof){
   if(roof)return light*.5;
   return sky;
@@ -270,10 +275,8 @@ vec2 bankDrops(vec2 x){
 `);
 export const waterMirrorLight=mirrored(`
   // A miss includes the strip beyond the plane as well as clear texels inside it.
-  bool roof=waterRoof.y>waterRoof.x&&abs(p.y-lift-waterRoof.x)<.001&&lampRoom(p.xz);
   // Use the same indoor base as fgRoomFill. The water ambient includes the outdoor sky.
   sky=mirrorAbove(sky,vec3(.097,.088,.078)+lampLit,roof);
-  if(roof)spec=0.;
   vec2 footprint=abs(dFdx(p.xz))+abs(dFdy(p.xz));
   // At a bend the interpolated direction can change faster than the
   // water coordinates. Measure each actual phase before branching.
@@ -331,6 +334,7 @@ export const waterMirrorLight=mirrored(`
     // Support faces pin the foot of a post. Do not switch between
     // different cylindrical probes while looking along a river.
     float travel=plane>0.?bankTravel(bankPlaneArea,p,flatRay,bankSupports):4.;
+    if(roof)travel=roomTravel(p.xz,flatRay.xz,waterRoom+waterRoof.z*vec4(1.,1.,-1.,-1.),travel);
     float free=smoothstep(.015,.72,travel)*smoothstep(0.,.26,depth);
     // A steep gust should not sweep the entire bank over the pond.
     slope*=free*inversesqrt(1.+dot(slope,slope)*55.);

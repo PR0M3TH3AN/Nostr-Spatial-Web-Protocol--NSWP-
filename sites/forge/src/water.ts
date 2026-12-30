@@ -244,6 +244,11 @@ export class Water {
       uniform vec3 zenith,skyLight;
       uniform float coverage;
       uniform vec3 skyTint,cloudTint,ambientTint;
+      uniform vec3 waterRoof;
+      vec3 waterAmbient(vec3 outside,bool roof){
+        if(roof)return vec3(.097,.088,.078);
+        return outside;
+      }
       #ifdef OWN
       // Still water turns into the river's over the same two metres as its waves.
       uniform vec3 calmColor,calmDepth,calmOptics,streamColor,streamDepth,streamOptics;
@@ -321,9 +326,10 @@ export class Water {
         float depth=max(0.,coast.x*8.-.25+lift);
         float path=depth/max(.28,abs(v.y));
         float absorb=1.-exp(-path*mix(3.8,.105,sqrt(optics.x)));
+        bool roof=waterRoof.y>waterRoof.x&&abs(p.y-lift-waterRoof.x)<.001&&lampRoom(p.xz);
         vec3 sky=skyTint;
         float spec=0.;
-        if(sunlight.w>=0.){
+        if(!roof&&sunlight.w>=0.){
           float h=max(0.,r.y);
           sky=mix(skyTint,zenith,sqrt(h));
           if(coverage>0.){
@@ -347,7 +353,11 @@ export class Water {
         vec3 lampLit,lampGlint;vec2 toward;
         lampsOnWater(p,r,mix(420.,60.,surface.y),lampLit,lampGlint,toward);
         vec3 light=ambientTint;
+        light=waterAmbient(light,roof);
         light+=lampLit;
+        #ifndef FG_MIRROR
+        if(roof)sky=light*.5;
+        #endif
         vec3 c=mix(waterColor,depthColor,absorb)*light*(.83+.22*a.r+.12*b.g);
         ${waterMirrorLight}c=mix(c,sky,mirror)+skyTint*spec;
         if(!submerged && cascade<1.){
@@ -360,7 +370,7 @@ export class Water {
         // Looking down there is hardly a mirror: there a crest gathers the light
         // and a hollow scatters it. Under a roof it is the room's light, not the sky's.
         if(!submerged){
-          float lit=ringShade(rings,v,(sunlight.w<0.?vec2(0.):sunlight.xz)+toward,length(fwidth(p.xz)));
+          float lit=ringShade(rings,v,(roof||sunlight.w<0.?vec2(0.):sunlight.xz)+toward,length(fwidth(p.xz)));
           c=ringLight(c,mirror<=0.&&waterRoom.x>-1e8?light*.5:sky,lit);
           mirror=max(mirror,max(ringShine(lit),-lit));
         }`:""}
