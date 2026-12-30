@@ -3,7 +3,7 @@
 // Flat, the kit's own menu alone from this checkout's source, on a page with nothing else, in a real Chrome:
 //
 //   above     at a desk and on a phone held upright: over the menu's top right corner, its right edge the menu's, 8 px
-//             up, clear of the name plate, "Full screen" and the menu's own button, and the menu still 360 px or more
+//             up, clear of the name plate, "Full screen" and the menu's own button, and the menu still 330 px or more
 //             tall, or as tall as it needs;
 //   inside    on a phone held sideways, and in any window too short: in the menu's foot, clear of Close and its neighbour;
 //   one       exactly one of the two is seen while the menu is open, and none while it is put away;
@@ -86,14 +86,14 @@ async function flat() {
         return r && r.width > 0 && getComputedStyle(e).visibility !== "hidden" ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null;
       };
       const words = (s) => [...(root.querySelector(s)?.children ?? [])].map((e) => e.textContent).join(" ");
-      const lines = (s) => { const [d, t] = [...root.querySelector(s).children].map((e) => e.getBoundingClientRect()); return Math.abs(d.bottom - t.bottom) < t.height; };
-      return { above: box(".clock"), inside: box(".clock-in"), sheet: box(".sheet"), tabs: box(".tabs"), id: box(".id"), full: box(".full"), menu: box(".menu"), close: box(".foot .close"), pin: box(".pin-it"),
-        says: words(".clock"), saysInside: words(".clock-in"), bothSeen: lines(".clock-in"), wide: innerWidth, tall: innerHeight };
+      const timeIn = (s) => { const e = root.querySelector(s); const [o, t] = [e, e.lastElementChild].map((x) => x.getBoundingClientRect()); return t.width > 0 && t.left >= o.left - 1 && t.right <= o.right + 1 && t.top >= o.top - 2 && t.bottom <= o.bottom + 2; };
+      return { timeSeen: timeIn(".clock-in"), above: box(".clock"), inside: box(".clock-in"), sheet: box(".sheet"), tabs: box(".tabs"), id: box(".id"), full: box(".full"), menu: box(".menu"), close: box(".foot .close"), pin: box(".pin-it"),
+        says: words(".clock"), saysInside: words(".clock-in"), wide: innerWidth, tall: innerHeight };
     });
   const settle = (page, ms = 450) => page.waitForTimeout(ms);
   const WINDOWS = [
     ["a desk", 1440, 900, "above"], ["a smaller desk", 1280, 720, "above"], ["a phone, upright", 390, 844, "above"], ["a phone, upright, in a browser with its bars", 390, 664, "above"],
-    ["a small phone, upright", 320, 640, "above"], ["a phone, sideways", 844, 390, "inside"], ["a wide, short window", 900, 470, "inside"],
+    ["a small phone, upright", 320, 640, "above"], ["a small, short phone, upright", 320, 568, "inside"], ["a phone, sideways", 844, 390, "inside"], ["a wide, short window", 900, 470, "inside"],
   ];
   try {
     for (const [name, width, height, where] of WINDOWS) {
@@ -112,8 +112,8 @@ async function flat() {
         const c = r[where];
         if (!c) continue;
         check(`${n}: all of it in the window, over nothing`, c.l >= 0 && c.t >= 0 && c.r <= r.wide && c.b <= r.tall && !["id", "full", "menu", "tabs", "close", "pin"].some((k) => over(c, r[k])), r);
-        if (where === "above") check(`${n}: its right edge the menu's, 8 px over it, the menu tall enough`, Math.abs(c.r - r.sheet.r) < 1.1 && Math.abs(r.sheet.t - c.b - 8) < 1.1 && r.sheet.b - r.sheet.t >= 355, r);
-        else check(`${n}: inside the menu, the time in sight`, !over(c, r.close) && c.l >= r.sheet.l && c.r <= r.sheet.r && c.b <= r.sheet.b && c.r <= r.close.l, r);
+        if (where === "above") check(`${n}: its right edge the menu's, 8 px over it, the menu tall enough`, Math.abs(c.r - r.sheet.r) < 1.1 && Math.abs(r.sheet.t - c.b - 8) < 1.1 && r.sheet.b - r.sheet.t >= 325, r);
+        else check(`${n}: inside the menu, the time in sight`, r.timeSeen && !over(c, r.close) && c.l >= r.sheet.l && c.r <= r.sheet.r && c.b <= r.sheet.b && c.r <= r.close.l, r);
       }
       // Turned, or made another size, with the menu up: it goes along.
       if (name === "a phone, upright") {

@@ -14296,7 +14296,7 @@ postMessage({ t: "started" });
      * `between` apart. A flat sheet gives it that room while `keeps` is left to it; with less, the clock stands in the
      * foot beside Close, its time at `inside`.
      */
-    clock: { gap: 8, pad: [6, 14], corners: 14, between: 10, day: 1.08, dayInk: 0.72, time: 1.7, weight: 700, line: 1.25, keeps: 360, inside: 1.38 },
+    clock: { gap: 8, pad: [6, 14], corners: 14, between: 10, day: 1.08, dayInk: 0.72, time: 1.7, weight: 700, line: 1.25, keeps: 330, inside: 1.38 },
     /** The bar of things at hand: its keys, each a small doorway on a sill. */
     bar: { corners: [20, 10], pad: [12, 14, 8], gap: 10, more: 30, theirs: 0.2 },
     key: { width: 62, gap: 7, arch: [52, 54], corners: [26, 7], sill: [60, 2], sillAt: -4, name: 0.84, line: 1.2, ink: 0.82, fill: 0.08, edge: 0.42, sillInk: 0.28, hoverFill: 0.2, onFill: 0.26 }
@@ -73702,11 +73702,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .clock.no-room { visibility: hidden; }
 :is(.clock, .clock-in) span { font-size: ${alpha(SHEET_LOOK.clock.day)}em; color: rgba(var(--ink), ${alpha(SHEET_LOOK.clock.dayInk)}); }
 :is(.clock, .clock-in) b { font-size: ${alpha(SHEET_LOOK.clock.time)}em; line-height: ${SHEET_LOOK.clock.line}; font-weight: ${SHEET_LOOK.clock.weight}; }
-/* In the foot, the date goes to a second line, out of sight, where there is room for the time alone. */
-.clock-in { flex: 0 1 auto; min-width: 0; margin-left: auto; display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; align-content: flex-start; align-items: baseline; column-gap: ${SHEET_LOOK.clock.between}px;
+/* In the foot, the date goes to a second line, out of sight, where there is room for the time alone: the time is laid
+   first, at the right, and is never made narrower than it is. */
+.clock-in { flex: 0 1 auto; min-width: min-content; margin-left: auto; display: flex; flex-flow: row-reverse wrap; justify-content: flex-start; align-content: flex-start; align-items: baseline; column-gap: ${SHEET_LOOK.clock.between}px;
   height: ${alpha(SHEET_LOOK.clock.inside * SHEET_LOOK.clock.line)}em; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 .clock-in[hidden] { display: none; }
-.clock-in b { font-size: ${alpha(SHEET_LOOK.clock.inside)}em; }
+.clock-in b { order: -1; font-size: ${alpha(SHEET_LOOK.clock.inside)}em; }
 .clock-in:not([hidden]) + .close { margin-left: 0; }
 
 /* ---- the world's own tile, just left of the menu's (controls.worldMenu): the same glass tile, in the world's colour,
@@ -75005,7 +75006,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const wide = Math.round(across);
       measure.style.width = `${across}px`;
       const here = tallOf(rows, note, said3);
-      const around = sheet.getBoundingClientRect().height - here;
+      let around = sheet.getBoundingClientRect().height - here;
       const at = placeOf(wide);
       let most = here;
       const still = /* @__PURE__ */ new Set();
@@ -75029,7 +75030,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const above2 = under >= Math.min(tallest, around + most, SHEET_LOOK.clock.keeps);
       if (above2) tallest = Math.min(tallest, under);
       clockPlate.classList.toggle("no-room", !above2);
-      clockInFoot.hidden = above2;
+      if (clockInFoot.hidden !== above2) {
+        clockInFoot.hidden = above2;
+        around = sheet.getBoundingClientRect().height - here;
+      }
       sheet.style.maxHeight = `${tallest}px`;
       if (heldFor !== at) {
         heldFor = at;
@@ -75168,8 +75172,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       const byKey = menuKeySaid(view2, { mouse: view2.mouse === true || pageHoldsMouse(), open: open3, up });
       for (const [b, k] of [[menu2, byKey.menu], [quiet, byKey.quiet]]) setText(b.querySelector(".num"), k);
-      title.textContent = view2.title;
-      address.textContent = view2.address;
+      setText(title, view2.title);
+      setText(address, view2.address);
       const you = whole2.sections.find((section2) => section2.id === "you")?.card ?? null;
       sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
       const noFull = view2.presence === "quiet" && !whole2.world?.press && archSwaps(whole2) || !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");

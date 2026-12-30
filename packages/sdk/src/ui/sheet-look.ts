@@ -73,7 +73,7 @@ export const SHEET_LOOK = {
    * `between` apart. A flat sheet gives it that room while `keeps` is left to it; with less, the clock stands in the
    * foot beside Close, its time at `inside`.
    */
-  clock: { gap: 8, pad: [6, 14], corners: 14, between: 10, day: 1.08, dayInk: 0.72, time: 1.7, weight: 700, line: 1.25, keeps: 360, inside: 1.38 },
+  clock: { gap: 8, pad: [6, 14], corners: 14, between: 10, day: 1.08, dayInk: 0.72, time: 1.7, weight: 700, line: 1.25, keeps: 330, inside: 1.38 },
   /** The bar of things at hand: its keys, each a small doorway on a sill. */
   bar: { corners: [20, 10], pad: [12, 14, 8], gap: 10, more: 30, theirs: 0.2 },
   key: { width: 62, gap: 7, arch: [52, 54], corners: [26, 7], sill: [60, 2], sillAt: -4, name: 0.84, line: 1.2, ink: 0.82, fill: 0.08, edge: 0.42, sillInk: 0.28, hoverFill: 0.2, onFill: 0.26 },

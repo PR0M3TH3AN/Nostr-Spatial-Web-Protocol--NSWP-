@@ -551,11 +551,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .clock.no-room { visibility: hidden; }
 :is(.clock, .clock-in) span { font-size: ${a(LOOK.clock.day)}em; color: rgba(var(--ink), ${a(LOOK.clock.dayInk)}); }
 :is(.clock, .clock-in) b { font-size: ${a(LOOK.clock.time)}em; line-height: ${LOOK.clock.line}; font-weight: ${LOOK.clock.weight}; }
-/* In the foot, the date goes to a second line, out of sight, where there is room for the time alone. */
-.clock-in { flex: 0 1 auto; min-width: 0; margin-left: auto; display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; align-content: flex-start; align-items: baseline; column-gap: ${LOOK.clock.between}px;
+/* In the foot, the date goes to a second line, out of sight, where there is room for the time alone: the time is laid
+   first, at the right, and is never made narrower than it is. */
+.clock-in { flex: 0 1 auto; min-width: min-content; margin-left: auto; display: flex; flex-flow: row-reverse wrap; justify-content: flex-start; align-content: flex-start; align-items: baseline; column-gap: ${LOOK.clock.between}px;
   height: ${a(LOOK.clock.inside * LOOK.clock.line)}em; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 .clock-in[hidden] { display: none; }
-.clock-in b { font-size: ${a(LOOK.clock.inside)}em; }
+.clock-in b { order: -1; font-size: ${a(LOOK.clock.inside)}em; }
 .clock-in:not([hidden]) + .close { margin-left: 0; }
 
 /* ---- the world's own tile, just left of the menu's (controls.worldMenu): the same glass tile, in the world's colour,
@@ -2194,7 +2195,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // The measuring box is as wide as the sheet by its own rule; while the sheet is up it is made exactly so.
     measure.style.width = `${across}px`;
     const here = tallOf(rows, note, said);
-    const around = sheet.getBoundingClientRect().height - here;
+    let around = sheet.getBoundingClientRect().height - here;
     const at = placeOf(wide);
     let most = here;
     const still = new Set<string>();
@@ -2219,7 +2220,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const above = under >= Math.min(tallest, around + most, LOOK.clock.keeps);
     if (above) tallest = Math.min(tallest, under);
     clockPlate.classList.toggle("no-room", !above);
-    clockInFoot.hidden = above;
+    if (clockInFoot.hidden !== above) {
+      // Come into the foot or gone from it: the foot may have another height now (its words on more lines).
+      clockInFoot.hidden = above;
+      around = sheet.getBoundingClientRect().height - here;
+    }
     // As tall as the room under the top row lets it be, and never taller than its own rule.
     sheet.style.maxHeight = `${tallest}px`;
     if (heldFor !== at) {
@@ -2406,8 +2411,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     for (const [b, w] of [[menu, hintWords], [quiet, quietWords]] as const) { const words = b.querySelector(".hint"); if (!b.classList.contains("back") && words && words.textContent !== w) words.textContent = w; }
     const byKey = menuKeySaid(view, { mouse: view.mouse === true || pageHoldsMouse(), open, up });
     for (const [b, k] of [[menu, byKey.menu], [quiet, byKey.quiet]] as const) setText(b.querySelector(".num"), k);
-    title.textContent = view.title;
-    address.textContent = view.address;
+    setText(title, view.title);
+    setText(address, view.address);
     // "Signed in as" only for an account: You's card also says "Guest", or "Not signed in" (ui/identity.ts, youCard).
     const you = whole.sections.find((section) => section.id === "you")?.card ?? null;
     sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
