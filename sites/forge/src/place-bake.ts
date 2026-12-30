@@ -276,6 +276,8 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
       const cross = [e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!], big = Math.max(...cross.map(Math.abs)), size = Math.hypot(...cross);
       if (!big) continue;
       const steps = Math.max(1, Math.ceil(Math.max(Math.hypot(...e), Math.hypot(...f), Math.hypot(...e.map((v, k) => v - f[k]!))) / (.5 * bodyPitch)));
+      // Each point speaks for its share of the face. By their number alone a bevel's long slivers would drown the board beside it.
+      const part = size / ((steps + 1) * (steps + 2)) / (.25 * bodyPitch ** 2);
       for (let a = 0; a <= steps; a++) for (let b = 0; a + b <= steps; b++) {
         const on = [0, 1, 2].map(k => tris[t + k]! + e[k]! * a / steps + f[k]! * b / steps + cross[k]! / size * .003);
         for (let k = 0; k < 3; k++) cell[k] = (on[k]! - from[k]!) / bodyPitch + cross[k]! / big;
@@ -285,7 +287,7 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
         // The eight cells that a read here blends, each with how much it counts.
         for (let c = Math.max(0, Math.round(cell[2]!) - 1); c <= Math.min(d - 1, Math.round(cell[2]!)); c++) for (let q = Math.max(0, Math.round(cell[1]!) - 1); q <= Math.min(h - 1, Math.round(cell[1]!)); q++)
           for (let r = Math.max(0, Math.round(cell[0]!) - 1); r <= Math.min(w - 1, Math.round(cell[0]!)); r++) {
-            const k = r + w * (q + h * c), much = hidden * Math.max(1e-3, (1 - Math.abs(r + .5 - cell[0]!)) * (1 - Math.abs(q + .5 - cell[1]!)) * (1 - Math.abs(c + .5 - cell[2]!)));
+            const k = r + w * (q + h * c), much = part * hidden * Math.max(1e-3, (1 - Math.abs(r + .5 - cell[0]!)) * (1 - Math.abs(q + .5 - cell[1]!)) * (1 - Math.abs(c + .5 - cell[2]!)));
             sure[k]! += much;
             for (let pick = 0, at = 6 * picks * k; pick < picks; pick++, at += 6) if (rnd() * sure[k]! <= much) for (let n = 0; n < 3; n++) { spot[at + n] = on[n]!; spot[at + 3 + n] = cross[n]! / size; }
           }

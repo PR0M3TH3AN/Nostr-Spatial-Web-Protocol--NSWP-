@@ -2,34 +2,34 @@
  "guard-built": {
   "rooms": 14,
   "lamps": 25,
-  "sendMB": 2.98,
+  "sendMB": 3,
   "chipMB": 36.46
  },
  "guard-evening": {
   "rooms": 14,
   "lamps": 25,
-  "sendMB": 2.89,
+  "sendMB": 2.92,
   "chipMB": 36.46
  },
  "cabin-built": {
   "rooms": 5,
   "lamps": 8,
-  "seconds": 43,
+  "seconds": 37,
   "sendMB": 1.59,
   "chipMB": 22.13
  },
  "lantern-built": {
   "rooms": 5,
   "lamps": 14,
-  "seconds": 200,
-  "sendMB": 3.03,
+  "seconds": 125,
+  "sendMB": 3.01,
   "chipMB": 44.32
  },
  "highlands-built": {
   "rooms": 4,
   "lamps": 4,
-  "seconds": 6,
-  "sendMB": 0.24,
+  "seconds": 7,
+  "sendMB": 0.3,
   "chipMB": 9.5
  }
 }

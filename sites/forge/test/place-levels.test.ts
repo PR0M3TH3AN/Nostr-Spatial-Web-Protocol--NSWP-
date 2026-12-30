@@ -51,3 +51,19 @@ it("is made with every door shut", async () => {
     expect(boxTracer(roomBoxes(boxes))(x - .6 * u, 1.1, z - .6 * w, u, 0, w, 1.2), id).toBe(true);
   }
 }, 60000);
+
+it("holds the floor of every room, and not only the air above it", async () => {
+  const { readPlace } = await import("../src/place-file.js"), { levelPlace } = await import("../bake-place-scene.js"), { withoutLight } = await import("../place-levels.js");
+  // Made before the floors at these heights were found, and left as they look. They get theirs when their light is next made.
+  const before: Record<string, number[]> = { guard: [7, 8, 9, 10, 11] };
+  for (const { id, rooms } of lights) {
+    if (!rooms || withoutLight[id]) continue;
+    const { rooms: asked } = await levelPlace(id), file = await readPlace(readFileSync(new URL(`../places/${id}-built.light`, import.meta.url)));
+    const bare = asked.flatMap(({ min, max, pitch, around }, i) => {
+      const size = (max[0] - min[0]) * (max[2] - min[2]);
+      // A deck laid on it counts as the floor.
+      return around || file.rooms[i]!.sheets.some((s) => s.dir === 2 && s.offsets[0]! - min[1] < .25 && s.w * s.h * pitch * pitch > .5 * size) ? [] : [i];
+    });
+    expect(bare, id).toEqual(before[id] ?? []);
+  }
+}, 120000);

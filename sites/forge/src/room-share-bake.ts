@@ -208,11 +208,12 @@ export function planes(boxes: Float32Array, min: RoomXYZ, max: RoomXYZ) {
     if (Math.min(c, s) > 1e-4) continue;
     const half = c > s ? [boxes[i + 3]!, boxes[i + 4]!, boxes[i + 5]!] : [boxes[i + 5]!, boxes[i + 4]!, boxes[i + 3]!];
     const lo = half.map((h, k) => boxes[i + k]! - h), hi = half.map((h, k) => boxes[i + k]! + h);
-    if (lo.some((v, k) => v > max[k]! || hi[k]! < min[k]!)) continue;
+    // The boxes are kept in fewer digits than the room: a floor at 4.45 comes as 4.4499998, and is still its floor.
+    if (lo.some((v, k) => v > max[k]! + 1e-4 || hi[k]! < min[k]! - 1e-4)) continue;
     square.push({ lo, hi });
     for (let a = 0; a < 3; a++) for (const up of [true, false]) {
       const at = (up ? hi : lo)[a]!;
-      if (at < min[a]! || at > max[a]!) continue;
+      if (at < min[a]! - 1e-4 || at > max[a]! + 1e-4) continue;
       const u = (a + 1) % 3, v = (a + 2) % 3, dir = 2 * a + (up ? 0 : 1);
       const rect: Rect = [Math.max(lo[u]!, min[u]!), Math.max(lo[v]!, min[v]!), Math.min(hi[u]!, max[u]!), Math.min(hi[v]!, max[v]!)];
       if (rect[2] <= rect[0] || rect[3] <= rect[1]) continue;
