@@ -209,6 +209,7 @@ export class PaintedModel {
   reshape(axis: Axis, mm: number, scale=1) {
     if (!["x","y","z"].includes(axis) || !Number.isFinite(mm) || Math.abs(mm)>1000 || !(scale>=.1 && scale<=10))
       throw Error("Use a smaller shape change.");
+    if (mm === 0 && scale === 1) return;
     const {mesh,ids}=this.selected!, g=mesh.geometry, p=this.original.get(mesh)!;
     if (this.vertexSelected) {
       if(scale!==1) throw Error("Select a whole piece to stretch it.");
@@ -262,6 +263,8 @@ export class PaintedModel {
     const previous={color:mats[0].color.toArray(),rough:mats[0].roughness,metal:mats[0].metalness};
     const next=studioFinish(name);
     if (users.some(m=>m.material.map || m.material.vertexColors)) next.color=previous.color;
+    if (old && old.rough===next.rough && old.metal===next.metal &&
+        old.color.every((c,i)=>c===next.color[i])) return;
     const apply=(f:Finish,value?:Finish)=>{
       for(const m of mats){
         m.color.fromArray(f.color);
