@@ -578,12 +578,12 @@ export class Forge {
     if(this.terrainBatches.dirty)this.terrainBatches.rebuild(this.meshes,!!this.tiles);
   }
   /** `back`: gives back the tool of Build that made way for it. */
-  placing?:{model:Model;yaw:number;scale:number;loose:boolean;back?:()=>void;like?:Pose;own?:Piece["own"]};
+  placing?:{model:Model;yaw:number;scale:number;loose:boolean;placed?:boolean;back?:()=>void;like?:Pose;own?:Piece["own"]};
   /** `onFoot`: also at a person's own size, where they stand. Whoever asks for that says how it is put down. */
-  placeModel(model:Model,yaw:number,scale:number,loose=false,onFoot=false){
+  placeModel(model:Model,yaw:number,scale:number,loose=false,onFoot=false,duplicate=false){
     if(!(this.view.active||onFoot)||!this.ready&&!this.goesIn)return this.refuse("Open the overview and finish the current edit first.");
     // In Studio nothing was in hand. What was before it comes back, and waits behind the thing to place.
-    const studio=buildEnabled&&this.panel==="studio",back=studio||!buildEnabled||!this.blockout.building?undefined:this.placing?.back??this.toolInHand();
+    const studio=buildEnabled&&this.panel==="studio",back=studio||(!duplicate&&(!buildEnabled||!this.blockout.building))?undefined:this.placing?.back??this.toolInHand();
     if(studio)this.closeStudio();
     else this.setMode("off");
     this.placing={model,yaw,scale,loose,back};
@@ -603,12 +603,12 @@ export class Forge {
       this.blockout.highlight();
     };
   }
-  /** Puts a model in hand away where Build's own tool waits for it. False: nothing waits. */
+  /** A duplicate returns to its source selection. Build may also have a waiting tool. */
   putAway(){
     const b=this.blockout;
-    if(!this.placing||!b.building)return false;
+    if(!this.placing)return this.cast?.putCopyAway()??false;
     if(this.placing.back)this.placing.back();
-    else if(!b.tool)return false;
+    else if(!b.building||!b.tool)return false;
     this.modelInHand?.drop();
     this.placing=undefined;
     this.kit.controls.add();
@@ -2377,7 +2377,7 @@ export class Forge {
     if(this.placing){
       if(!this.ready&&!this.goesIn)return false;
       try{
-        const {model,yaw,scale,loose,like,own}=this.placing;
+        const hand=this.placing,{model,yaw,scale,loose,like,own}=hand;
         if(own){void own.put(this,at,yaw).catch(e=>this.refuse(e.message));return false;}
         const state=this.blockout.state;
         // Asked at each press: what fitted as it was taken in hand may be one too many by now.
@@ -2390,7 +2390,13 @@ export class Forge {
           next.effects=[...(state.effects??[]),looseProp(asset.hash,asset.poses.length-1)];
         }
         if(model.parts.some(p=>p.stamp))next.effects=[...(next.effects??[]),...studioStamps(models,model)];
-        void this.change(next).catch(e=>this.refuse(e.message));
+        void this.change(next).then(()=>{
+          if(this.placing!==hand||!this.modelInHand?.held)return;
+          const hash=assetId(model),count=(s:Studio)=>s.models?.find(a=>a.hash===hash)?.poses.length??0;
+          if(count(this.blockout.state)<=count(state))return;
+          hand.placed=true;
+          this.kit.controls.say("Placed · Press again for another copy.");
+        }).catch(e=>this.refuse(e.message));
       }catch(e){this.refuse((e as Error).message)}
       return false;
     }
@@ -6355,7 +6361,8 @@ export class Forge {
         this.renderer!.domElement.setPointerCapture(e.pointerId);
         if(handles.dragging){handles.cancel();return;}
         if(!pan&&!orbit&&!fingers.size&&this.steers?.down(e)){this.brush.visible=false;return;}
-        if(!pan&&!orbit&&!fingers.size&&this.camera&&handles.visible){
+        // Shift is also fine movement. Orbit only when the primary press misses the handles.
+        if(!pan&&e.button===0&&!fingers.size&&this.camera&&handles.visible){
           this.syncHandles();
           if(this.turnOrMove(cast(e),e.pointerId,true)){
             this.view.stopArrival();

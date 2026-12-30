@@ -1,6 +1,6 @@
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { gripsFor, transformTools, type Operation, type Subject, type TransformTool } from "./transform-handles.js";
-import { chosenModel, editChosen } from "./model-choice.js";
+import { chosenModel, copyScope, editChosen } from "./model-choice.js";
 import type { Forge } from "./forge.js";
 
 // The owner, 27 December 2026: no menu buttons that step a move, a turn or a size. Widgets in the scene, chosen on a small toolbar
@@ -87,7 +87,7 @@ export function transformToolbar(f: Forge, twice?: { hidden(): boolean; act(): v
       const axes = shown ? gripsNow(f) : undefined, model = axes && chosenModel(f)?.name;
       if (box.hidden !== !axes) box.hidden = !axes;
       if (edit.hidden !== !model) edit.hidden = !model;
-      const title = model ? "Edit a copy of " + model + " in the Studio (double-click)" : "";
+      const title = model ? "Edit a copy of " + model + " in the Studio (double-click) · " + copyScope(f) : "";
       if (edit.title !== title) edit.title = title;
       if (!axes) return;
       // With a drawing tool in hand none is pressed: the next drag still draws.

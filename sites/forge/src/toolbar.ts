@@ -14,14 +14,14 @@ import { releaseWord, toolLabels, topGroups } from "./workspace.js";
 import { railStyle, toolRail } from "./tool-rail.js";
 import { foldStyle, keepFolded } from "./top-fold.js";
 import { onlyFace, chosen } from "./delete-chosen.js";
-import { chosenModel, editAtDesk } from "./model-choice.js";
+import { copyScope, chosenModel, editAtDesk } from "./model-choice.js";
 import { forField } from "./list-keys.js";
 import { belowTools } from "./below-tools.js";
 import { fingerWords } from "./finger-words.js";
 import { compass } from "./compass.js";
 import type { Steer } from "./view-steer.js";
 import { steerWords, viewButtons, viewButtonStyle } from "./view-buttons.js";
-import { canDuplicate } from "./duplicate-chosen.js";
+import { canDuplicate, duplicateAction } from "./duplicate-chosen.js";
 import { duplicateKey, gripsNow, keyStep, toolKeys, transformStyle, transformToolbar } from "./transform-toolbar.js";
 import { screenRight } from "./overview.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
@@ -48,7 +48,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
 
   const wide = matchMedia(desktop);
   const sheet=makeInspector(kit,f,host,wide);
-  const axes = compass(), grips = transformToolbar(f, libraryEnabled ? { hidden: () => !canDuplicate(f), act: () => void c.run("forge-duplicate") } : undefined), steer = viewButtons(f);
+  const axes = compass(), grips = transformToolbar(f, { hidden: () => !canDuplicate(f), act: () => { const action=duplicateAction(f); if(action)c.run(action); } }), steer = viewButtons(f);
   // On a phone the panel lies over the map.
   f.clearMap=()=>{if(!wide.matches)sheet.dismiss();};
   f.openInspector=(palette,forTool=false)=>{
@@ -756,9 +756,11 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     } else {
       // The chosen thing hears the arrow keys, and M, S and R choose its widgets.
       const grip = e.shiftKey ? undefined : toolKeys[e.code], it = f.handles.source;
-      if (!gripsNow(f) || f.placing || f.store?.active || f.library?.active) return;
-      if (grip) { if (!e.repeat) f.setTransformTool(grip); }
-      else if (libraryEnabled && e.shiftKey && e.code === duplicateKey && canDuplicate(f)) { if (!e.repeat) c.run("forge-duplicate"); }
+      if (f.placing || f.store?.active || f.library?.active) return;
+      const duplicate = e.shiftKey && e.code === duplicateKey && duplicateAction(f);
+      if (duplicate) { if (!e.repeat) c.run(duplicate); }
+      else if (!gripsNow(f)) return;
+      else if (grip) { if (!e.repeat) f.setTransformTool(grip); }
       else {
         const doing = f.handles.usable, change = !f.bench?.active && it && doing && f.editorCamera ? keyStep(e.code, e.shiftKey, doing, it, screenRight(f.editorCamera, f.group)) : undefined;
         if (!change) return;
@@ -951,8 +953,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     release.title = inHand ? "Put the tool away" : f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode, touch = currentForm() === "touch" || !wide.matches;
     const help = f.handles.hint ? f.handles.hint+" · Release to apply · Escape cancels" :
-      f.handles.hovering ? (f.handles.hovering==="turn"?"Turn":f.handles.hovering==="size"?"Scale":"Move "+f.handles.hovering.toUpperCase())+" · Drag, then hold Shift for precision" :
-      f.placing ? touch ? "Tap to put it down" : "Click to put it down · Escape puts it away" :
+      f.handles.hovering ? (f.handles.hovering==="turn"?"Turn":f.handles.hovering==="size"?"Scale":"Move "+f.handles.hovering.toUpperCase())+" · Hold Shift for precision" :
+      f.placing ? f.placing.placed ? touch ? "Tap for another copy · Done to finish" : "Click for another copy · Escape to finish" : touch ? "Tap to put it down" : "Click to put it down · Escape puts it away" :
       (touch?b.penFace.hint?.replace(" · Esc cancels",""):b.penFace.hint) ?? (b.fitOpening?b.fitOpening.hint??"Point at the wall to fit the opening":undefined) ?? sheet.buildHint() ?? (tool==="select"&&b.selectedBlock?.type==="room"&&!b.wallTarget?"Press one of its walls for doors, windows and finishes":undefined) ?? (f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Wheel or pinch to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
       f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
       f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
@@ -976,7 +978,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
         f.handles.usable==="scale" ? "Gold pulls a side · Mint sets the height · The cube scales it all" : f.handles.usable==="rotate" ? "Drag the ring to turn · Shift for single degrees" :
         "Drag it, or an arrow · Shift for fine steps") :
-      tool === "select" ? (chosenModel(f) ? "Drag a widget · " + (touch ? "Edit copy" : "Double-click") + " opens it in the Studio" : b.pick || b.selectedCopy ? "Drag a widget · Shift for fine steps" : "Pick a piece, a light or a model.") :
+      tool === "select" ? (chosenModel(f) ? "Move this copy · " + (touch ? "Edit copy" : "Double-click") + " opens Studio · " + copyScope(f) : b.pick || b.selectedCopy ? "Drag a widget · Shift for fine steps" : "Pick a piece, a light or a model.") :
       tool === "water" ? "Tap a lake, a river or the sea to give it settings of its own" :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :

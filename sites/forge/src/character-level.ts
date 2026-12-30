@@ -128,6 +128,12 @@ export class ChrLevel {
     this.view?.browse();
     this.refresh();
   }
+  putCopyAway(){
+    if(!this.active||!this.like)return false;
+    const source=this.like;
+    this.select(this.list.includes(source)?source.id:0);
+    return true;
+  }
   close(){
     this.active=false;this.select(0);
     this.last=undefined;
@@ -304,7 +310,10 @@ export class ChrLevel {
       if(result.error)this.say(result.error);
       this.refresh();return;
     }
-    if(this.active)this.select(this.list.find(a=>this.visit.handle(a.id)===(result.ids as number[])[0])?.id??0);
+    if(this.active){
+      this.select(this.list.find(a=>this.visit.handle(a.id)===(result.ids as number[])[0])?.id??0);
+      if(step.do==="place"&&this.current)this.say(chrLabel(this.current)+" placed · Drag to move.");
+    }
   }
   /** Puts it where it was let go. Its picture stays there meanwhile. */
   private async settle(a:ChrAnchor){
@@ -410,7 +419,7 @@ export class ChrLevel {
     const map=this.writable&&this.f.view.active&&!this.f.playing;
     this.view.update(dt,this.eye,following,this.preview??this.settling,
       this.browsing?"moving":this.shown||map?"still":undefined,this.kit.drawnWith?.renderer);
-    if(map)(this.badges??=new ChrBadges(this.f.group)).update(this.view.pins(this.active?this.selected:0),this.f.inXR?this.kit.drawnWith?.renderer.xr.getCamera():this.f.editorCamera);
+    if(map)(this.badges??=new ChrBadges(this.f.group)).update(this.view.pins(this.active?this.selected:0),this.f.inXR?this.kit.drawnWith?.renderer.xr.getCamera():this.f.editorCamera,this.f.handles?.clearance);
     else this.badges?.update([]);
   }
   stats(){return {active:this.active,tool:this.tool,selected:this.selected,preview:this.preview,ready:this.choice&&this.view?.ready(this.choice.who),

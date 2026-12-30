@@ -99,7 +99,9 @@ export class TransformHandles {
   private readonly along=new T.Vector3();
   /** How plainly each arrow is to be seen: 0 where one looks along it. */
   private readonly clear={x:1,y:1,z:1};
-  /** Where the size cube, or the height dot in its place, stands: from the middle, in arrow lengths. */
+  /** Radius reserved for the grips and their hit targets, in parent units. */
+  get clearance(){return this.visible?this.span*1.55:0;}
+  /** Position in arrow lengths from the center. */
   get corner(){return this.directions.size.clone().multiplyScalar(.84);}
   private readonly directions={x:new T.Vector3(),y:new T.Vector3(),z:new T.Vector3(),size:new T.Vector3()};
   private readonly last=new T.Vector3(Infinity,0,0);
