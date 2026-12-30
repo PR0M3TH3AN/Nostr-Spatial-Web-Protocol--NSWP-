@@ -29,7 +29,11 @@ export function editInvite(text: string, origin: string): Invitation | undefined
   const parts = text.slice(prefix.length).split(".");
   if (parts.length === 2 && epoch(parts[0]) && hex(parts[1])) return { session: parts[0], host: parts[1] };
 }
+type Deletion = { before: Studio; after: Recipe; request: number };
 type Live = {
+  // Only local accepted actions. A number is a stroke, undone by the
+  // existing host check. A deletion goes back as an ordinary placement.
+  history: (number | Deletion)[];
   room: RoomSession;
   host: string;
   session: string;
@@ -44,12 +48,25 @@ type Live = {
   sent: number;
   pending?: Proposal;
   /** The world that `pending` fits, and how often it came too late. */
-  made?: { from: Recipe; late: number };
+  made?: { from: Recipe; late: number; restoring?: Deletion };
   /** The host's: the world as it was before each edit, for one that was made in it. */
   worlds: Recipe[];
 };
 /** What was pressed while something else was on its way: it goes out next, in order. */
-type Waiting = { edit: Edit; from: Recipe; late: number } | { undo: true };
+type Waiting = { edit: Edit; from: Recipe; late: number; restoring?: Deletion } | { undo: true; deletion?: number };
+
+// A model patch may replace one asset with the same one minus a copy.
+function deletesPiece(edit: Edit, from: Recipe) {
+  return "patch" in edit && edit.patch.some(p => {
+    if (p.length !== 4) return false;
+    const [field, at, gone, added] = p;
+    if (field === "models") {
+      const copies = (list: {poses: unknown[]}[]) => list.reduce((n, a) => n + a.poses.length, 0);
+      return copies(from.studio?.models?.slice(at, at + gone) ?? []) > copies(added as {poses: unknown[]}[]);
+    }
+    return ["cast", "entities", "blocks", "lights", "signs", "plants", "decals", "effects"].includes(field) && gone > added.length;
+  });
+}
 const current = (s: Live) => s.offset + s.records.length;
 const validBoard = (b: Board) =>
   b &&
@@ -91,6 +108,15 @@ const touches = (e: Edit) => {
 };
 /** What still waits when the page closes stays on this device, for the world as it was then. */
 const WAITS = "forge-coop-waits";
+type Saved = { root: string; edits: Edit[]; inTurn?: boolean };
+// Keep the most recent entry readable by older pages. Replace the queue
+// and its revision together in one write, retaining other unopened worlds.
+function savedQueues(): Saved[] {
+  const saved = JSON.parse(localStorage.getItem(WAITS) ?? "null") as (Saved & { others?: Saved[] }) | null;
+  if (!saved) return [];
+  const { others = [], ...first } = saved;
+  return [first, ...others];
+}
 const offerKey = (i: number) => "forge:op-" + i;
 class Refused extends Error { constructor(readonly why: Why) { super(whyWords[why]); } }
 /** A seat as its builder is told of it. */
@@ -133,6 +159,19 @@ export class Coop {
   private left: string | null = null;
   /** One of those goes in just now. */
   private landing = false;
+  private stored?: Saved;
+  private checkpoint(next?: Saved) {
+    if (!next && !this.stored) return;
+    try {
+      const previous = JSON.stringify(this.stored);
+      const all = savedQueues().filter(q => JSON.stringify(q) !== previous);
+      if (next) all.unshift(next);
+      const [first, ...others] = all;
+      if (first) localStorage.setItem(WAITS, JSON.stringify(others.length ? { ...first, others } : first));
+      else localStorage.removeItem(WAITS);
+      this.stored = next;
+    } catch { this.show("This device couldn't save your waiting changes. Keep this page open."); }
+  }
   private status = "Open the same revision and enter Overview.";
 
   constructor(
@@ -167,7 +206,7 @@ export class Coop {
         if (late) this.keep(edit, late);
         // A host from before this one takes nothing that was made a moment too early: again, once all it has is in here too.
         else if (!why && base < b.revision && made.late < 12) {
-          this.out.unshift({ edit, from: made.from, late: made.late + 1 });
+          this.out.unshift({ edit, from: made.from, late: made.late + 1, restoring: made.restoring });
           this.behindUntil = b.revision;
         }
         else this.show(why ? whyWords[why] : "Edit refused or overlapped another edit. Try again.");
@@ -319,7 +358,7 @@ export class Coop {
     setInterval(() => this.tick(), 1500);
     addEventListener("pagehide", () => { this.remember(); this.stop("Co-op ended.", false); });
     // A phone may close a page in the background without another word.
-    globalThis.document?.addEventListener?.("visibilitychange", () => { if (document.hidden) this.remember(); else if (this.kept.length || this.waiting.length) this.forget(); });
+    globalThis.document?.addEventListener?.("visibilitychange", () => { if (document.hidden) this.remember(); else if (this.live) this.checkpoint(); });
 
   }
   get active() {
@@ -430,7 +469,7 @@ export class Coop {
       host: invite?.host ?? room.self.pubkey,
       session,
       start: invite ? "" : root,
-      records: [],
+      records: [], history: [],
       seats: [],
       token: nonce(),
       entry: root,
@@ -509,7 +548,7 @@ export class Coop {
   }
   private remember() {
     const all = [...this.kept, ...this.ownWaiting()];
-    if (!all.length) return;
+    if (!all.length) return this.checkpoint();
     // As they would go in now: the world this is for is told by its root.
     // One after the other: a later one may be about what an earlier one built.
     let at = this.f.recipe();
@@ -518,15 +557,15 @@ export class Coop {
       const e = onto(k.edit, { ...at, studio: k.was }, at, true), edit = typeof e === "string" ? rebase(k.edit, k.was, at.studio) : e;
       if (edit) { at = applyEdit(at, edit); edits.push(edit); }
     } catch { /* It wouldn't have gone in either. */ }
-    try { localStorage.setItem(WAITS, JSON.stringify({ inTurn: true, root: this.f.root === this.left && this.f.asideRoot || (this.live ? this.f.root : this.left), edits })); } catch { /* Nothing more can be done as a page closes. */ }
+    const root = this.f.root === this.left && this.f.asideRoot || (this.live ? this.f.root : this.left);
+    if (root) this.checkpoint({ inTurn: true, root, edits });
   }
-  private forget() { try { localStorage.removeItem(WAITS); } catch { /* There is nothing to forget. */ } }
   /** What waited when this page was closed, once its world is open again. */
   private recall() {
     if (this.kept.length || !this.f.ready || this.reading) return;
     try {
-      const saved = JSON.parse(localStorage.getItem(WAITS) ?? "null") as { root: string; edits: Edit[]; inTurn?: boolean } | null;
-      if (!saved || saved.root !== this.f.root) return;
+      const saved = savedQueues().find(q => q.root === this.f.root);
+      if (!saved) return;
       // What they place has to be here first. Without a connection it is told when its turn comes.
       if (this.unread < 5 && saved.edits.some(unreadPieces)) {
         this.reading = true;
@@ -539,9 +578,9 @@ export class Coop {
         if (saved.inTurn) try { at = applyEdit(at, edit); } catch { /* Told when its turn comes. */ }
         return { edit, was };
       });
+      this.stored = saved;
       this.left = saved.root;
     } catch { /* What can't be read is not theirs. */ }
-    this.forget();
   }
   /** The new formats that every page here reads. */
   private everyone() {
@@ -584,17 +623,25 @@ export class Coop {
     this.kept.push({ edit, was: this.f.recipe().studio });
     this.show(needReload(this.late(needs)) + " Your change is kept, and goes in after that.");
   }
+  get canRestore() { return typeof this.live?.history.at(-1) === "object"; }
   /** Undo, while something of theirs still waits. */
   takeBack() {
     const last = this.out.at(-1);
     if (this.live?.joined && this.blocked && (!last || "undo" in last)) {
       // It is with the others already: a stroke goes once it is in. Of the rest, an older stroke isn't taken instead.
       const going = this.live.pending?.edit;
-      if (going && "patch" in going) this.show("The others have that already. Take it away with Select and Delete.");
+      if (going && deletesPiece(going, this.live.made!.from)) {
+        if (!last) this.out.push({ undo: true, deletion: this.live.pending!.request });
+      } else if (going && "patch" in going) this.show("The others have that already. Take it away with Select and Delete.");
       else this.out.push({ undo: true });
       return true;
     }
-    if (!this.out.pop() && !this.kept.pop()) return false;
+    if (!this.out.pop() && !this.kept.pop()) {
+      if (!this.canRestore) return false;
+      this.out.push({ undo: true });
+      this.flush();
+      return true;
+    }
     this.show("Taken back.");
     return true;
   }
@@ -624,8 +671,8 @@ export class Coop {
       const result = applyEdit(now, edit);
       if ("patch" in edit) {
         await this.f.change(result.studio!);
-        // On foot, under a floor that its bank would lift them into: it goes in once they stand elsewhere.
-        if (this.f.recipe() === now && !this.f.view.active) return;
+        // A refusal can resolve normally, including a busy Overview.
+        if (this.f.recipe() === now) return;
       }
       else if (!(await this.f.accept(result, () => !this.live, true))) return;
       this.kept.shift();
@@ -633,7 +680,10 @@ export class Coop {
     } catch (e) {
       this.kept.shift();
       this.show((e as Error).message);
-    } finally { this.working = this.landing = false; }
+    } finally {
+      this.working = this.landing = false;
+      if (this.stored && this.kept[0] !== next) this.remember();
+    }
   }
   private send() {
     const s = this.live;
@@ -756,19 +806,34 @@ export class Coop {
     const s = this.live;
     if (!s || !this.out.length) return;
     if (!s.joined || s.pending || this.working || current(s) < this.behindUntil) return;
-    let sum: Edit | undefined, world = this.f.recipe(), late = 0;
+    let sum: Edit | undefined, world = this.f.recipe(), late = 0, restoring: Deletion | undefined;
     const now = world, small = (e: Edit) => new TextEncoder().encode(JSON.stringify(e)).length <= editBytes;
     while (this.out.length) {
       const w = this.out[0]!;
       if ("undo" in w) {
         if (sum) break;
         this.out.shift();
+        const last = s.history.at(-1);
+        // A refused deletion must never turn Undo into a different edit.
+        if (w.deletion !== undefined && (typeof last !== "object" || last.request !== w.deletion)) continue;
+        if (typeof last === "object") {
+          try {
+            const inverse = difference(last.after.studio ?? studio(), last.before);
+            const edit = onto(inverse, last.after, now);
+            if (typeof edit === "string") { this.show(whyWords[edit]); continue; }
+            if ("patch" in edit && !edit.patch.length) { this.show("That piece is already back."); s.history.pop(); continue; }
+            sum = edit;
+            restoring = last;
+            break;
+          } catch (e) { this.show((e as Error).message); continue; }
+        }
         const remove = undoStroke(s.records, s.room.self.pubkey);
         if (remove === undefined) { this.show("Co-op undo needs an independent stroke of yours."); continue; }
         sum = { remove };
         break;
       }
-      if (sum && !("patch" in w.edit)) break;
+      // A delete must not take an adjacent press with it on Undo.
+      if (sum && (!("patch" in w.edit) || deletesPiece(w.edit, w.from) || w.restoring)) break;
       let edit: Edit | Why;
       try { edit = onto(w.edit, w.from, world); }
       catch (e) {
@@ -790,6 +855,8 @@ export class Coop {
         this.out.shift();
         sum = edit;
         late = w.late;
+        restoring = w.restoring;
+        if (restoring || deletesPiece(edit, now)) break;
         if (!("patch" in edit) || !small(edit) || this.tooNew(this.said(edit))) break;
       } else {
         try {
@@ -801,10 +868,10 @@ export class Coop {
       }
       try { world = applyEdit(now, sum); } catch { break; }
     }
-    if (sum) this.dispatch(sum, late);
+    if (sum) this.dispatch(sum, late, restoring);
     this.refresh();
   }
-  private dispatch(edit: Edit, late: number) {
+  private dispatch(edit: Edit, late: number, restoring?: Deletion) {
     const s = this.live!;
     if (current(s) >= 128) return this.show("Save and start another session after 128 edits.");
     const fits = (e: Edit) => new TextEncoder().encode(JSON.stringify(e)).length <= editBytes, words = this.said(edit);
@@ -815,7 +882,7 @@ export class Coop {
     const req = Math.max(s.sent, current(s)) + 1;
     s.sent = req;
     s.pending = { session: s.session, token: s.token, base: current(s), root: this.f.root!, request: req, edit: words };
-    s.made = { from: this.f.recipe(), late };
+    s.made = { from: this.f.recipe(), late, restoring };
     if (this.hosting) {
       this.queue.set(s.host, s.pending);
       void this.drain();
@@ -902,8 +969,15 @@ export class Coop {
       s.records.push(accepted);
       if (host) s.worlds.push(was);
       if (who === s.room.self.pubkey && s.pending?.request === accepted.request) {
+        if (s.made?.restoring && s.history.at(-1) === s.made.restoring) s.history.pop();
+        else if ("stroke" in accepted.edit) s.history.push(accepted.edit.stroke.id);
+        else if ("remove" in edit) s.history = s.history.filter(h => h !== edit.remove);
+        else if (was.studio && deletesPiece(edit, was)) s.history.push({ before: was.studio, after: result, request: accepted.request });
         s.pending = s.made = undefined;
       }
+      // A hidden phone can die before pagehide. Its saved tail must
+      // start at the new root, without the stroke that just arrived.
+      if (this.stored) this.remember();
       this.status = "Revision " + current(s) + " · " + (who === s.room.self.pubkey ? "You" : this.name(who));
     } catch (e) {
       if (!valid()) return;

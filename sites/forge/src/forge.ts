@@ -4243,7 +4243,7 @@ export class Forge {
     if(this.covers?.selected)return redo?verb:"Undo grass stroke";
     if(this.bench?.active)return verb+(this.bench.importedHistory?" mesh edit":" model edit");
     if(this.pen.enabled)return verb+" comment stroke";
-    if(this.team?.active)return redo?verb:"Undo your independent stroke";
+    if(this.team?.active)return redo?verb:this.team.waits?"Undo waiting change":this.team.canRestore?"Undo delete":"Undo your independent stroke";
     const edit=this.changes[this.cursor-(redo?0:1)];
     if(edit && this.requested===(redo && "whole" in edit?edit.from:edit.at)){
       return verb+" "+("local" in edit?"last change":"resize" in edit?"map resize":"whole" in edit?"landscape change":
@@ -4440,7 +4440,7 @@ export class Forge {
     if(this.stream)return this.stream.editing&&(waits||!!this.stream.overlay.length);
     if (this.bench?.active) return !!this.bench.draft.past.length;
     if(this.pen.enabled) return !!this.pen.book?.draft;
-    if (this.team?.active) return this.team.waits || !!this.team.removable;
+    if (this.team?.active) return this.team.waits || this.team.canRestore || !!this.team.removable;
     return waits || this.cursor > 0 || this.strokes > 0;
   }
   get canRedo(): boolean {
