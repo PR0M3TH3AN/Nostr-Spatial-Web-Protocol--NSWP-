@@ -2,6 +2,15 @@
 
 ## Next
 
+- **The new trees, ferns and grass stand in every world.** Old oaks, ferns, sword ferns, grass and long grass are drawn from the plant library now: four kinds of leafy tree and four ferns, mixed by where each plant stands, and a meadow of real blades that bend in the wind.
+  - Your saved worlds don't change. Every plant keeps its place, height, width, lean and tint, and is still an oak or a fern to choose and shape. Everybody sees the same tree in the same spot.
+  - The spruce and the palm you know stay as they are, for good. In **Plants** they are called **Spruce** (it was Pine) and **Palm**, in the first row, and the library's own spruces, pines, firs and palms stand beside them. New lands and "Mountain pines" plant that spruce.
+  - Bananas and bamboo stay, and so does an oak you made Classic, Low-poly or Painterly. New oaks no longer offer those three.
+  - Plants are there sooner when a world opens, because their shapes come ready-made with the Forge.
+  - Want the old ones back? **Low-poly trees · This device** shows them.
+- **Leaves have their true size.** A tall tree has more leaves, not larger ones, up close and far away. A banyan's hanging roots stay when you step back, and no twig hovers beside its branch any more. Trees you made yourself get this, too, and nothing in your save changes.
+- **Plants from the library come in their own shape.** A small tree, a fern or a daisy is no longer stretched sideways when you pick it: Width starts at what its height asks. Plants that already stand in a world keep the width they have.
+- **New worlds grow what belongs there.** Spruce and larch in the Alps, juniper in the desert, heather on the moor, hickory and beech in the folded hills, palms on the islands. A seed makes the same land as before, with plants in the same places.
 - **Worlds with a survey van open here.** The van itself comes to the Library in the next update.
 - **The same light in every world.** Lamps stop at walls and furniture and throw soft shadows, the light comes back from walls and floors, and the sun throws shadows: in every world and every new one, on a computer, a phone and in a headset. Models, furniture, people and what they hold are lit by the room they are in, as its walls are. If a device is too slow for it, **Light that fills rooms · This visit**, **Bounced light · This device** and **Sun shadows · This device** in the settings leave it out. A world whose maker chose the bare light keeps it, and nothing in your worlds is changed.
 - **No soil or rock comes up through the floors in Bellwater,** and the shelter above Ferry Inn stands on a terrace dug into its slope. Worlds you saved stay as they are: if the ground stands in a room of yours, select the room and turn up **Ground blend**.
@@ -24,7 +33,7 @@
 - **Building together: every press counts.** A press right after somebody else's change used to be lost with "Waiting for co-op to sync." Now you go on building while the changes travel. What the others don't have yet stands there pale, and goes in by itself, in the order you made it. If something you pressed on is gone meanwhile, one line says so.
 - **Building together: a line you draw while a friend's change arrives no longer ends co-op.** The change waits until your hand is free.
 - **Building together: what still waits is kept.** Close the page or lose the host, and it goes into your own copy. Undo takes back the last of what waits first.
-- **Shaping a plant shows what you do.** The picture now changes while you hold a slider, turns with Rotation, and is never blank in between. A taller plant is drawn taller, next to a person of 1.8 m.
+- **Shaping a plant shows what you do.** The picture now changes while you hold a slider, turns with Rotation, and is never blank in between. A taller plant is drawn taller, next to a person of 1.8 m in its true size, and stands on the ground.
 - **A variation is a plant of its own.** It has its own name ("Silver Birch 2") and stands on the shelf, also before you have planted it. "Plant Silver Birch 2" and Done both take you straight to planting it. One you don't want can be removed. Before, a variation you hadn't planted yet could not be found again.
 - **A slider stays in your hand.** In every panel of the Forge, a drag could stop after its first step, because the panel was drawn anew under it.
 - **"Plant size" says the plant's real height,** with the height you gave its design.

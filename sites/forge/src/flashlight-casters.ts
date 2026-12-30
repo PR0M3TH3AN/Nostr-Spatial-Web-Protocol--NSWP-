@@ -5,6 +5,7 @@
 //   plants       lean in the wind in their own program, so their depths lean by the same words, cut by the same picture.
 //   far trees    are a card with a picture, turned to the eye. For the lamp it turns to the lamp, and throws the picture's shape.
 import * as T from "three";
+import { leafFragment, leafVertex } from "./leaf-size.js";
 import { cardPars, cardVertex } from "./plant-card-draw.js";
 import { type Wind, windGLSL } from "./wind.js";
 
@@ -49,13 +50,19 @@ function depthFor(material: T.Material, key: string, build: (shader: T.WebGLProg
   }
   return d;
 }
-/** A plant's depths: it leans as it does to the eye. A far one's card (`stance`) stands towards the lamp and is cut by its picture. */
+/** A plant's depths: it leans as it does to the eye. A far one's card (`stance`) stands towards the lamp and is cut by its picture.
+ *  A leaf piece of a design (`twigs`, tree-batches.ts) has many twigs on it: its shadow has the same ones, with the same gaps. */
 export function plantDepth(material: T.Material, wind: Wind, stance?: Stance) {
-  return depthFor(material, stance ? "forge-lamp-card" : "forge-lamp-plant", shader => {
+  const twigs = !stance && !!material.userData.twigs;
+  return depthFor(material, stance ? "forge-lamp-card" : twigs ? "forge-lamp-twigs" : "forge-lamp-plant", shader => {
     Object.assign(shader.uniforms, { forgeWind: wind.vector, forgeWindClock: wind.clock }, stance && { ...stance, lampAt });
     shader.vertexShader = windGLSL + "attribute vec2 forgeFlex;\n" + (stance ? "uniform vec3 lampAt;\n" + cardPars : "") + shader.vertexShader.replace("#include <begin_vertex>", `
         ${stance ? "standCard(lampAt);\n" + cardVertex : "#include <begin_vertex>"}
         if(instanceMatrix[3].y < -999.){gl_Position=vec4(2.,2.,2.,1.);return;}${plantSway}`);
+    if (twigs) {
+      shader.vertexShader = shader.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>" + leafVertex);
+      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", leafFragment);
+    }
     if (stance) shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "if(texture2D(map,vMapUv).a<.4)discard;");
   });
 }

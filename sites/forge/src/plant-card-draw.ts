@@ -1,6 +1,7 @@
 import {mirrorOn} from "./mirror-light.js";
 import * as T from "three";
 import { heights, sides, type Card } from "./plant-card.js";
+import { leafMarked } from "./leaf-mark.js";
 
 export function cardTexture(card: Card) {
   const t = new T.DataTexture(card.data, card.width, card.height);
@@ -60,8 +61,9 @@ export const cardShade = `#include <shadowmap_vertex>
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
   vDirectionalShadowCoord[0].z -= forgeCard.w * length(mat3(modelMatrix) * instanceMatrix[0].xyz) * length(vec3(directionalShadowMatrix[0][0].z, directionalShadowMatrix[0][1].z, directionalShadowMatrix[0][2].z));
 #endif`;
-/** Gives a plant material the card's picture and stance. `plants` is the plants' own shader change: wind, fading and light. */
-export function cardMaterial(card: Card, base: T.MeshLambertMaterial): T.MeshLambertMaterial & { show(card: Card): void; stance: Record<string, T.IUniform> } {
+/** `red`: its leaves are red or brown. One picture has bark and leaves, so by its colours nobody can tell, and all of it counts as leaf.
+ * Gives a plant material the card's picture and stance. `plants` is the plants' own shader change: wind, fading and light. */
+export function cardMaterial(card: Card, base: T.MeshLambertMaterial, red = false): T.MeshLambertMaterial & { show(card: Card): void; stance: Record<string, T.IUniform> } {
   const m = base.clone();
   m.flatShading = false; m.side = T.FrontSide; m.shadowSide = T.DoubleSide; m.vertexColors = false;
   const at = { value: new T.Vector4() }, boxes = { value: heights.map(() => new T.Vector4()) }, rows = { value: heights.map(() => new T.Vector4()) }, fits = { value: Array.from({ length: heights.length * sides }, () => new T.Vector4()) };
@@ -80,8 +82,9 @@ export function cardMaterial(card: Card, base: T.MeshLambertMaterial): T.MeshLam
     shader.fragmentShader = "varying float vCardReach;\n#define FG_TORCH_AHEAD vCardReach\n" + shader.fragmentShader;
     // Cut here, not with alphaTest: the shadow would ask the picture too, and it is drawn from the solid shape.
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\nif (diffuseColor.a < .4) discard;");
+    if (red) shader.fragmentShader = leafMarked(shader.fragmentShader, "1.");
   };
-  m.customProgramCacheKey = () => "forge-plant-card-rows";
+  m.customProgramCacheKey = () => "forge-plant-card-rows" + (red ? "-red" : "");
   // Let the water camera face the same atlas toward the bank, without
   // changing the viewer's eye or making a second texture.
   if(mirrorOn)Object.assign(m,{bankCard:{forgeCard:at,forgeBox:boxes,forgeRow:rows,forgeFit:fits}});

@@ -1,3 +1,4 @@
+import { plainLeaves } from "./leaf-size.js";
 import * as T from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import type { Result, Request } from "./tree-worker.js";
@@ -44,6 +45,8 @@ export async function exportPlant(job:Request,format:"glb"|"png"){
     map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
     return new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.4});
   });
+  // Another program can't repeat a part of a picture. It gets one twig on each quad.
+  plainLeaves(shape.uv);
   for(let i=1;i<shape.uv.length;i+=2)shape.uv[i]=shape.uv[i]<0?-.001-shape.uv[i]:shape.uv[i]-barkOffset;
   if(woodIndices)geo.addGroup(0,woodIndices,0);
   if(woodIndices<shape.index.length)geo.addGroup(woodIndices,shape.index.length-woodIndices,1);

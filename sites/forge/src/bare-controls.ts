@@ -13,13 +13,19 @@ export const hasWinter = (f?: Growth) => !!f && keys.some((k) => !!f[k]);
  * 53 as well, read and drawn only.
  */
 export const lowHeight = [5, 400] as const;
+/**
+ * A conifer built as it grows: boughs in whorls round a straight stem, with whole sprays of needles on them. Only these kinds have one: Norway Spruce,
+ * European Silver Fir and Scots Pine. 53 as well. This Forge reads and keeps it, and draws the kind as before; the drawing comes with the next one.
+ */
+export const whorled = [36, 225, 5] as const;
 /** Needs world format 53. */
-export const needs53 = (f?: Growth) => hasWinter(f) || (f?.height ?? 100) < 30 || (f?.height ?? 100) > 180;
+export const needs53 = (f?: Growth) => hasWinter(f) || !!f?.whorled || (f?.height ?? 100) < 30 || (f?.height ?? 100) > 180;
 /** Drawn as bare wood and twigs. The others keep their leaves, and are only bent or hung with vines. */
 export const winterCrown = (f?: Growth) => !!f?.winterForm || !!f?.splitStem || !!f?.brokenTop || (f?.bare ?? 0) >= 65;
 /** The two woody thickets that may be bare in the layer of low plants. */
 const thickets = [275, 1668];
 export function checkWinter(tree: boolean, f: Growth) {
+  if (f.whorled && !(tree && (whorled as readonly number[]).includes(f.model ?? 0))) throw Error("Choose a spruce, a fir or a pine for whorled boughs.");
   if (!hasWinter(f)) return;
   if (f.splitStem && !tree) throw Error("Choose a tree to split its trunk.");
   if (f.winterForm && (f.winterForm === habit.fallen || f.winterForm === habit.brush) === tree) throw Error("Choose the matching layer for this winter plant.");

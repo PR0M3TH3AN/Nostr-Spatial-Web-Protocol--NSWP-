@@ -904,7 +904,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const defaults=():import("./voxel/studio.js").ForestMix=>[35,65,55,45];
   add({id:"fg-plant-mix",label:()=>b.forestMix?"Restore natural mix":"Customize mix",hidden:noForest,
     act(){b.forestMix=b.forestMix?undefined:defaults();c.add();}});
-  for(const [i,label] of ["Oak","Pine","Fern","Grass"].entries())
+  for(const [i,label] of ["Oak","Spruce","Fern","Grass"].entries())
     environment.slider("fg-plant-weight-"+i,label+" density",()=>noForest()||!b.forestMix,
       ()=>b.forestMix?.[i]??0,async n=>{
         const mix=b.forestMix;

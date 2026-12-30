@@ -5,6 +5,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Forge: world format 53 is read, kept and drawn: trees in winter** (`sites/forge/src/bare-controls.ts`, `bare-branches.ts`): crooked, bare, split or broken, hung with vines, fallen, or a pile of brush; and low plants from 5 cm to 4 m. No tool here makes one yet; that follows at least one release later. A world with a survey van too says 56, and whoever reads 56 reads 53.
+- **Forge: "Spruce" and "Palm" are kinds of their own in Plants** (`flora.ts`, `plant-shelf.ts`): the kinds `pine` and `coconut`, with the drawing they always had, in the first row beside the library's. Saved worlds keep the
+  same words. Classic, Low-poly and Painterly are only shown for an oak that has one of them.
+- **Forge: a leaf keeps its true size, however tall the tree** (`sites/forge/src/leaf-size.ts`, `leaf-lengths.json`). To save triangles a few leaves were blown up, and a tall tree stretched them once more: a
+  banyan of 10 m had leaves of about 0.8 m. Now a flat piece shows a twig with many leaves, repeated as often as its size in metres asks, so a taller tree has more leaves and not larger ones, near, at
+  middle distance and in the far picture. No more pictures, and fewer triangles than before. The true length is in a table for every tree offered by name, for needles too. "Leaf size" stays the maker's
+  choice; 100 % is true. Saved designs keep their bytes and look different. Ferns, grass, flowers and trees overgrown with other plants are as before. `trials/forge-leaf-size.mjs` takes the pictures.
+- **Forge: a design from the shelf is as wide as it is at its height** (`designForm`, `sites/forge/src/tree-design.ts`), also in the gardens of new lands. Height and width are both percent of 10 m, so a height alone stretched small kinds.
+- **Forge: no twig and no branch hovers** (`sites/forge/src/tree-wood.ts`). Every one is joined to the wood that carries it, near and at middle distance, and limbs and a banyan's hanging roots stay when you step back.
 - **The Forge has the same light in every world and on every device:** light that comes back from walls, floors and lamps' surroundings
   (`probe-field.ts`), lamps that stop at walls and furniture, on walls, models, people and what they hold, and the sun's shadows, also on headsets
   and phones, under a flat sky and in airless space. A room with a finished light file uses that (`roomWay` in `room-light.ts`): what a room has
