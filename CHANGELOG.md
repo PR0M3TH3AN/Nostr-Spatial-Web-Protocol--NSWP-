@@ -42,6 +42,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
 - **Forge: putting something down leaves the view where it was.**
+- **A world's 360° picture leaves the visitor's main door out.** It belongs to the visitor's client and is the same in every world, and it could stand in front
+  of what the picture is of. The pictures in use stay as they are; it counts from the next time one is taken.
 
 ## 0.187.0
 
