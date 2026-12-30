@@ -124,3 +124,16 @@ it("nothing comes back after the headset was taken off", () => {
   go(0.05, false);
   expect(go()).toBe("");
 });
+
+it("a note taken back while another line stands in its place doesn't come back", () => {
+  const { controls, go, waits } = saying();
+  controls.say(...NOTICE);
+  go();
+  waits(ON_THE_WRIST.line);
+  go();
+  controls.unsay(NOTICE[0]);
+  // The line that waits is another, and stays.
+  expect(go(1)).toBe(ON_THE_WRIST.line);
+  waits("");
+  expect(go()).toBe("");
+});

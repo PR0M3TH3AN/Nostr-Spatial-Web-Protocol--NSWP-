@@ -24,6 +24,9 @@ the next kit release and writes nothing.
 - A trial stands square against a wall with the blaster at a desk and on a phone, with pictures, and in the made-up
   headset with the hand at the wall.
 
+Before a card or a key it is faint, so that the board is read through it (`held-clear.ts`, 2026-12-25; the owner, through the
+orchestrator: "nothing held in the hand ever covers a card or a key").
+
 It must not hide what is in front of the visitor more than the held thing itself does, or change how it aims.
 
 ## How it is done
