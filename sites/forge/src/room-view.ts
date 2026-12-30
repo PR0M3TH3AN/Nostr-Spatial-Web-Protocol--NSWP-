@@ -1,7 +1,5 @@
 // From inside a closed room, the land, the woods, the sea and the sky are seen only through its openings. What no door, window, passage
 // or cut can show from where the visitor stands isn't sent to the graphics chip. Where that isn't certain, it is drawn as ever.
-import { WaterCells } from "./water-cells.js";
-import type { Recipe } from "./voxel/recipe.js";
 import { RoomWalls } from "./room-walls.js";
 import { waterWindows } from "./water-windows.js";
 import type { Bank } from "./mirror-capture.js";
@@ -217,7 +215,6 @@ export class RoomView {
   /** How many things the last picture left out, and in which room the visitor stands. */
   readonly stats = { left: 0, room: -1, openings: 0 };
   wallsOnce=true;
-  private readonly surface=new WaterCells();
   private readonly batches=new RoomWalls();
   private rooms?: Rooms;
   private readonly hidden: T.Object3D[] = [];
@@ -235,17 +232,12 @@ export class RoomView {
   private passes?: T.WebGLRenderer["shadowMap"];
 
   /** Once per picture for the eyes, when all else is settled. `scene`: where the sky hangs; `model`: the world. */
-  begin(renderer: T.WebGLRenderer, scene: T.Object3D, model: T.Object3D, camera: T.Camera, b: Pick<Blockout, "roomGeometry" | "state" | "solidRoomWalls" | "groundCutaway"> & Partial<Pick<Blockout,"roomBatches"|"water">>, drawing?:Recipe) {
+  begin(renderer: T.WebGLRenderer, scene: T.Object3D, model: T.Object3D, camera: T.Camera, b: Pick<Blockout, "roomGeometry" | "state" | "solidRoomWalls" | "groundCutaway"> & Partial<Pick<Blockout,"roomBatches"|"water">>) {
     this.end();
     this.stats.left = this.stats.openings = 0;
     this.stats.room = -1;
     this.enclosing = undefined;
-    if (!this.enabled || b.groundCutaway) return;
-    if(this.wallsOnce && drawing && b.water?.stillSheet){
-      this.restoreBeforeShadows(renderer);
-      this.surface.begin(b.water.stillSheet,drawing,b.water.stillLift,model,camera,renderer);
-    }
-    if(!b.solidRoomWalls)return;
+    if (!this.enabled || !b.solidRoomWalls || b.groundCutaway) return;
     const walls = b.roomGeometry;
     if (this.rooms?.walls.parts !== walls.parts || this.rooms.walls.plans !== walls.plans) this.rooms = new Rooms(walls, b.state.blocks);
     // One a picture, so that a step through a door doesn't stutter.
@@ -302,7 +294,7 @@ export class RoomView {
           const bounds=sheet.geometry.boundingBox;
           if(bounds&&!bounds.isEmpty()){
             this.rooms.may=1;
-            const window=waterWindows(this.rooms,cell,model,eyes,bounds,water.mirrorRise);
+            const window=waterWindows(this.rooms,cell,model as T.Group,eyes,bounds,water.mirrorRise);
             if(window&&!window.pieces.some(p=>p.length))leave(sheet);
           }
         }
@@ -323,7 +315,6 @@ export class RoomView {
     return waterWindows(rooms, cell, model, eyes, bank, b.water.mirrorRise);
   }
   end() {
-    this.surface.end();
     this.batches.restore();
     for (const o of this.hidden) o.visible = true;
     this.hidden.length = 0;

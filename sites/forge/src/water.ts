@@ -517,9 +517,6 @@ export class Water {
   private get rolling() { return !!this.rollingMesh?.visible; }
   // A wave moves through the mirror. Its height never moves the camera.
   /** The height of a sea that lies still, in metres: a flooded cellar, a calm lake. A rolling one has its own sheet. */
-  // The rolling ocean has its own moving grid and transitions.
-  get stillSheet(){return !this.rolling && this.mesh.visible && !this.underwater ? this.mesh : undefined;}
-  get stillLift(){return this.world.still.x;}
   get stillLevel(){return !this.rolling&&this.plan?.wet&&this.plan.sea!==undefined ? this.plan.sea/1000 : undefined;}
   // planeShare fades to zero 55 mm from the chosen level, before wave lift.
   get mirrorRise(){
