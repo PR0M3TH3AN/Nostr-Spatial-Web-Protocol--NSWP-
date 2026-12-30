@@ -105,6 +105,16 @@ const inside = () => {
       }
       return { wet: found.length };
     },
+    /** Whether the eye is inside a room, between its walls, its floor and its ceiling. */
+    within() {
+      const e = f.localEye;
+      return (b.state.blocks ?? []).some((q) => {
+        let x = e.x * 1000, z = e.z * 1000; const y = e.y * 1000, t = q.frame;
+        if (q.type !== "room") return false;
+        if (t) { const a = t.angle * Math.PI / 18000, u = x - t.x, v = z - t.z; x = t.x + Math.cos(a) * u + Math.sin(a) * v; z = t.z - Math.sin(a) * u + Math.cos(a) * v; }
+        return x > q.x && x < q.x + q.w && z > q.z && z < q.z + q.d && y > q.y && y < q.y + q.h;
+      });
+    },
     /** Water sleeps until something touches it: a hand's touch, where one looks. */
     async touch([x, z]) { for (let i = 0; i < 20; i++) { b.water.ripples?.stir?.(x, z, .3, .06); await new Promise((go) => setTimeout(go, 50)); if (b.water.ripples?.status?.active) return true; } return false; },
     /** The middle of a room, the nearest first, with a lamp in or beside it if there is one. */
@@ -168,7 +178,7 @@ async function open(id, path) {
     row.arrival = await page.evaluate(() => window.__level.ask()); await shot("arrival");
     // A jump lands on the topmost ground. Down in a bunker the world is moved to that floor, as an arrival there does it.
     const go = async ([x, z, floor], turn) => { await page.evaluate(([x, z, floor, turn]) => { const f = window.__forge.theForge(); window.__nswpTest.teleport(x, z); if (floor !== undefined) { f.groundOffset = floor; f.settle = f.lastFoot = f.walkingTarget = null; } if (turn !== undefined) window.__nswpTest.face(turn, -12); }, [x, z, floor, turn]); await page.waitForTimeout(1500); return rest(15); };
-    if (row.arrival.rooms) { const at = await page.evaluate(() => window.__level.room()); if (at) { row.roomBusy = await go(at); row.room = await page.evaluate(() => window.__level.ask()); await shot("room"); } }
+    if (row.arrival.rooms) { const at = await page.evaluate(() => window.__level.room()); if (at) { row.roomBusy = await go(at); row.within = await page.evaluate(() => window.__level.within()); row.room = await page.evaluate(() => window.__level.ask()); await shot("room"); } }
     if (row.arrival.water.has) { const s = (row.shore = await page.evaluate(() => window.__level.shore())); if (s.at) { row.waterBusy = await go(s.at, s.turn); row.touched = await page.evaluate((at) => window.__level.touch(at), s.touch); row.water = await page.evaluate(() => window.__level.ask()); await shot("water"); } }
     row.errors = errors; row.seconds = Math.round((Date.now() - began) / 1000);
     console.log(id.padEnd(22), line(row));
@@ -206,7 +216,7 @@ function judge(row) {
 const style = ({ arrival: a }) => [a.sky.air ? "at " + Math.floor(a.sky.minutes / 60) + ":" + String(a.sky.minutes % 60).padStart(2, "0") + ", clouds " + Math.round(a.sky.cover * 100) : "no hour", a.weather ? a.weather.kind + " " + a.weather.amount : "dry", a.lamps + " lamps", a.plants.chosen + Object.values(a.plants.old).reduce((n, v) => n + v, 0) + a.plants.other + " plants"].join(", ");
 let red = 0;
 function line(row) {
-  row.tech = judge(row); row.style = style(row);
+  row.tech = judge(row); row.style = style(row) + (row.within === false ? ", NOT INSIDE ITS ROOM" : "");
   const bad = Object.entries(row.tech).filter(([, [say]]) => say === "NO" || say === "PART" || say === "?"); if (bad.length || row.errors.length || row.arrival.faults.length) red++;
   return `${bad.length ? "RED" : "ok "} ${bad.map(([n, [say, why]]) => `${say === "PART" ? "part of " : say === "?" ? "unknown " : "no "}${n}${why ? " (" + why + ")" : ""}`).join(" | ")} || ${row.style}${row.busy.length ? " | still busy: " + row.busy.join() : ""}${row.arrival.faults.length ? " | NOT READ " + row.arrival.faults.join("; ") : ""}${row.errors.length ? " | ERRORS " + row.errors[0] : ""} | ${row.seconds} s`;
 }
