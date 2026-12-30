@@ -184,7 +184,9 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     // The closest layer is there with it, in the same texture (surface-close.ts).
     expect(key).toMatch(/-fine-close$/);
     expect(f.match(/uniform highp sampler2DArray fineSheet/g)).toHaveLength(1);
-    expect(f.match(/textureGrad\(fineSheet/g)).toHaveLength(2);
+    // The fine sheet, the closest one, and for wood alone the same strokes once more, larger.
+    expect(f.match(/textureGrad\(fineSheet/g)).toHaveLength(3);
+    expect(f.match(/if\(wood\)\{(?:(?!\n {8}\})[^])*?textureGrad\(fineSheet/g)).toHaveLength(1);
     expect(f).toContain("smoothstep(.65,fineRange.x,fineDistance)");
     expect(f.indexOf("dFdx(sheetUV)")).toBeLessThan(f.indexOf("discard;"));
     expect(f).toContain("fineSlope = micro.rg");

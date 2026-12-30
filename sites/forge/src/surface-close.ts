@@ -119,9 +119,11 @@ void closeTrowel(vec2 p,float point,float near,inout vec4 grain,inout vec2 slope
   if(r.x<.62){
     float a=(r.w-.5)*2.2;
     vec2 along=vec2(cos(a),sin(a)),across=vec2(-along.y,along.x),q=p-(cell+mix(vec2(.4),vec2(.6),r.yz))*.625;
-    float u=dot(q,along),v=dot(q,across)-(r.z>.5?.55:-.55)*u*u,t=v*620.;
+    float u=dot(q,along),v=dot(q,across)-(r.z>.5?.55:-.55)*u*u,t=v*360.;
     float ends=near*(1.-smoothstep(.10,.21,abs(u)))*(1.-smoothstep(.0012,.003,point));
-    slope-=across*ends*(1.1*t*exp(-t*t)+.12*smoothstep(0.,.002,v)*(1.-smoothstep(.012,.06,v)));
+    slope-=across*ends*(2.3*t*exp(-t*t)+.2*smoothstep(0.,.003,v)*(1.-smoothstep(.012,.06,v)));
+    // The hollow lies a little darker, and its burr is rubbed pale.
+    grain.b+=ends*(.16*exp(-(t-1.4)*(t-1.4)*3.)-.2*exp(-t*t*1.6));
   }
   // Hair cracks from drying: thin lines that wander, more than a meter apart, and most of their way closed.
   const vec2 b0=vec2(1.3,1.9),b1=vec2(2.9,-2.1),b2=vec2(23.,-17.),b3=vec2(-70.,88.);
@@ -257,6 +259,15 @@ ${CloseUp.solids}${CloseUp.trowel}`;
         float slice=blocks ? ${closeSlice("brick")}. : (wood ? ${closeSlice("boards")}. : (plaster ? ${closeSlice("plaster")}. : kind+${closeSlice("wood")}.));
         vec4 grain=textureGrad(fineSheet,vec3((turn*on)*per,slice),(turn*grainX)*per,(turn*grainY)*per);
         grain=(grain-128./255.)*(255./127.)*near*grown*(.75+.35*clamp(abs(micro.b)*2.,0.,1.));
+        if(wood){
+          // The same strokes three times as large, for the long splits and wide pores one sees from a step away: there the fine ones are too small.
+          vec2 wide=per*.31;
+          vec4 split=(textureGrad(fineSheet,vec3(on*wide+vec2(.37,.61),slice),grainX*wide,grainY*wide)-128./255.)*(255./127.);
+          // Only what is cut in deep, not the fuzz between.
+          float cut=smoothstep(.12,.55,-split.b);
+          grain.rgb=grain.rgb*1.25+vec3(split.rg*1.5,split.b*.8)*near*(.25+.75*cut);
+          grain.a-=.3*near*cut;
+        }
         // Along a board the sheet is drawn longer, so what rises there rises more gently.
         if(wood)grain.r*=${f(boardSpan[1] / boardSpan[0])};
         vec2 slope=grain.rg*turn*1.05;
