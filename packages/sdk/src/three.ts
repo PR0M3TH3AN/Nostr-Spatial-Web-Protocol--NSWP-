@@ -1055,6 +1055,7 @@ export { createKeyboard, PASTE_SAID, type AskOptions, type Keyboard, type Keyboa
 export { outOfVr, whenWindowGone, type Opened, type VrAsideWhy } from "./ui/vr-aside.js";
 export { createLibrary, type Library, type LibraryOptions } from "./library.js";
 export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type ArriveOptions, type Chamber, type Crossing, type CrossingOptions, type CrossingRead, type CrossingState, type SignRow } from "./chamber.js";
+export { HOME_ROW, unableToOpen } from "./crossing-sign.js";
 // The client's Airlock card in the chamber (`crossing.ask`): its shape, its answer, and what a trial reads.
 export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, fetchWorldFile, layDetails, markdownToText, priceWords, type DetailsFetch, type DetailsHandle, type DetailsOpen, type DetailsPanel, type DetailsPanelOptions, type DetailsTarget } from "./world-details-panel.js";

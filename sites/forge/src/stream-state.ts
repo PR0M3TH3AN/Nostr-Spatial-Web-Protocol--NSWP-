@@ -6,11 +6,13 @@
 import type { Asset } from "./studio-assets.js";
 import { covers, holds, isWorld, MOST_FROM, namesIn, numberOf, runsOf, stampOf, type Made, type Named } from "./lasting-table.js";
 import { checked } from "./library.js";
+import { LOOKS, numbered, ownOf, speaksOf } from "./effect-join.js";
+import type { OwnEffect } from "./fx-data.js";
 import { CameIn, type Back } from "./take-back.js";
 import { recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { studio, type Studio } from "./voxel/studio.js";
 import { allSorts, listed, listOf, Names, text, type AnySort, type Author, type Content } from "./workshop-names.js";
-import { copied, put, replay, stepsBetween, whats, type EditRecord, type Lists, type RecordStep } from "./workshop-records.js";
+import { copied, isPaint, paints, put, replay, stepsBetween, whats, type EditRecord, type Lists, type RecordStep } from "./workshop-records.js";
 
 /** `done`: the last number of each author in it. */
 export type World = { lists: Lists; done: Record<string, number> };
@@ -119,10 +121,32 @@ export class Lasting {
   private base: { on: string; r: Recipe; made?: Made };
   /** What others did that came in while the world was open. */
   private readonly came = new CameIn();
+  /** How each effect of the world's own looked last on this page, by its number: also one that is gone. */
+  private looked = new Map<number, OwnEffect>();
+  /** The number that each effect has on this page, by the edit that made it and the number it has there. */
+  private readonly numbers = new Map<string, number>();
+  private looks(r: Recipe) { for (const e of ownOf(r.studio?.paint)) this.looked.set(e.id, e); }
+  /** Which effects got another number, now that others' edits came before them: the one they had, and the one they have. */
+  private renumbered(edits: readonly EditRecord[], did: Told): [number, number][] {
+    const all = new Map<number, number>();
+    for (const e of edits) {
+      const sent = e.steps.find(isPaint), here = did.get(e.n)?.find(isPaint);
+      if (sent && here) for (const [id, to] of numbered(paints(sent), paints(here))) {
+        const key = e.n + " " + id, had = this.numbers.get(key);
+        if (had !== undefined && had !== to) all.set(had, to);
+        this.numbers.set(key, to);
+      }
+    }
+    const looks = [...all].map(([id, to]) => [to, this.looked.get(id)] as const);
+    for (const id of all.keys()) this.looked.delete(id);
+    for (const [to, e] of looks) if (e) this.looked.set(to, { ...e, id: to });
+    return [...all];
+  }
   private constructor(r: Recipe, made: Made | undefined, who: Author, stamp: string, private record: boolean, private world?: string) {
     this.at = r;
     this.from = [...(stamp ? [stamp] : []), ...(made?.from ?? [])].slice(0, MOST_FROM);
     this.base = { on: stamp, r, made };
+    this.looks(r);
     if (made) {
       for (const [tag, last, kind, name] of made.authors) this.names.known(tag, { name, kind: kind ? "agent" : "person" }, last);
       const all = namesIn(made);
@@ -169,6 +193,8 @@ export class Lasting {
     this.at = r;
     this.follows++;
   }
+  /** The world as it stands after a change that no edit is written for: what is new in it is `by`'s, or the person's own. */
+  goes(r: Recipe, by?: Author) { this.follow(r, by ? this.tagOf(by) : this.tag); }
   private woven = new WeakSet<Studio>();
   /** Edits that are in what is shown: whatever is done from now on comes after them. */
   heard(edits: readonly EditRecord[]) {
@@ -203,7 +229,13 @@ export class Lasting {
       for (const n of b.keys()) if (!a.has(n)) touched.add(n);
     }
     for (const sort of allSorts) this.names.leave(listOf(shown, sort).filter((i) => touched.has(this.names.of(i.piece)!)));
-    return stepsBetween(was.lists, this.told.lists, touched);
+    const steps = stepsBetween(was.lists, this.told.lists, touched), at = steps.findIndex(isPaint);
+    if (did && at >= 0) {
+      const numbers = this.renumbered(edits, did);
+      if (numbers.length) { const [op, what, name, value, ...more] = steps[at]!; steps[at] = [op, what, name, { ...value, numbers }, ...more] as RecordStep; }
+    }
+    this.looks(got);
+    return steps;
   }
   /** These strokes as they stand in the world now, by their names: another number, or gone. */
   now(strokes: readonly Stroke[]): (Stroke | undefined)[] {
@@ -340,8 +372,14 @@ export class Lasting {
     const now = this.state(), steps = stepsBetween(this.told.lists, now.lists);
     this.told = now;
     if (!steps.length) return;
+    const paint = steps.find(isPaint);
+    const is = speaksOf(steps.flatMap(([op, what, , value]) => (what === "effect" && op !== "cut" ? [value] : [])), r.studio?.paint, this.base.r.studio?.paint, this.looked, !paint);
+    if (is) steps.unshift(["set", "rest", LOOKS, { is }, { is }]);
+    this.looks(r);
     const { name, kind } = this.names.authors.get(by)!;
-    const n = this.names.next(by), prev = this.last.get(by) ?? 0, before = this.taken.get(by), has = on === this.base.on ? holds(this.base.made) : {};
+    const n = this.names.next(by);
+    if (paint) { const sent = paints(paint); for (const [id] of numbered(sent, sent)) this.numbers.set(n + " " + id, id); }
+    const prev = this.last.get(by) ?? 0, before = this.taken.get(by), has = on === this.base.on ? holds(this.base.made) : {};
     const news = [...this.last].filter(([tag, last]) => tag !== by && last > (before?.get(tag) ?? 0) && !covers(has, { [tag]: last })), knew = news.length ? { knew: Object.fromEntries(news) } : {};
     this.last.set(by, numberOf(n).n);
     this.taken.set(by, new Map(this.last));

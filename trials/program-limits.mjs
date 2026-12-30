@@ -44,7 +44,7 @@ export function watch({ limits, refuse }) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return undefined;
     const text = Object.fromEntries((parts.get(p) ?? []).map(([k, a]) => [k, sources.get(a) ?? ""]));
     const body = Object.fromEntries(["v", "f"].map(k => [k, (text[k] ?? "").replace(/\/\/.*$/gm, "").replace(/uniform [^;{]*;/g, " ")]));
-    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], pictures: [], size: (text.f ?? "").length, own: /\bownLook\b/.test(text.f ?? ""), ...handed(text.f ?? ""), corners: /flat varying vec4 coatKnobs/.test(text.f ?? "") };
+    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], pictures: [], size: (text.f ?? "").length, own: /\bownLook\b/.test(text.f ?? ""), short: /#define FG_CHEAP_CLOSE\b/.test(text.f ?? "") && /#define FG_FINISHED\b/.test(text.f ?? "") ? /#define FG_ONE_LAMP\b/.test(text.f) && /closeShade=1\.-smoothstep/.test(text.f) : undefined, ...handed(text.f ?? ""), corners: /flat varying vec4 coatKnobs/.test(text.f ?? "") };
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), block = n ? gl.getActiveUniforms(p, [...Array(n).keys()], gl.UNIFORM_BLOCK_INDEX) : [];
     for (let i = 0; i < n; i++) {
       // What lies in a uniform block has room of its own.

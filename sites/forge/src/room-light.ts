@@ -1,6 +1,7 @@
 import {roomWindowPars,type RoomWindow} from "./room-window.js";
 import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
+import { sameGlass,stainedGlass } from "./stained.js";
 import * as T from "three";
 import { carries,without } from "./light-programs.js";
 import {radians,toPlan} from "./voxel/frame.js";
@@ -1035,6 +1036,9 @@ export class RoomLight {
     }
   }
 
+  /** Whether its shadows are of the walls that stand now, so that following a lamp takes no look at the building. */
+  stands(b:Blockout){return !!this.live && !this.gathering && this.revision===b.structureRevision;}
+
   // A changed layout is copied in small slices. No scene walk, recipe
   // cloning, worker creation or texture allocation on the opening path.
   render(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
@@ -1154,15 +1158,9 @@ export class RoomLight {
           panes.length=roomPaneLimit;
           panes.sort((a,b)=>a.id-b.id);
         }
-        const planes:number[]=[];
-        for(const m of panes)planes.push(m.position.x,m.position.y,m.position.z,Math.cos(m.rotation.y),
-          Math.sin(m.rotation.y),1/m.scale.x,1/m.scale.y);
-        const old=this.glass,lead=pane.lead*.01,strength=Math.min(1,pane.opacity*.035);
-        const tint=new T.Color(pane.tint).lerp(new T.Color(1,1,1),.45).toArray() as RoomXYZ;
-        if(!old || old.planes.length!==planes.length || planes.some((n,i)=>Math.abs(n-old.planes[i])>1e-5) ||
-          old.seed!==pane.seed || old.scale!==pane.scale || old.lead!==lead || old.strength!==strength ||
-          tint.some((n,i)=>n!==old.tint[i])){
-          this.glass={planes,scale:pane.scale,seed:pane.seed,lead,strength,tint};
+        const glass=stainedGlass(pane,panes);
+        if(!sameGlass(this.glass,glass)){
+          this.glass=glass;
           this.refresh=now+135;
         }
       }else this.glass=undefined;
@@ -1176,7 +1174,7 @@ export class RoomLight {
     // Only allocate a job when the inputs change. At rest there is no
     // serialization, postMessage or upload. Ignore the bulb's gain ramp.
     const lights=b.roomLamps, last=this.wanted;
-    let moved=last?.lamps.length!==lights.length, handover=false;
+    let moved=last?.lamps.length!==lights.length, handover=false, slid=!moved;
     let nearest=-1,best=Infinity;
     for(let i=0;i<lights.length;i++){
       const light=lights[i], a=this.lamps[i];
@@ -1187,7 +1185,19 @@ export class RoomLight {
         if(d<best){best=d;nearest=i;}
       }
       if(roomTour && last && a[3] && (!last.lamps[i]?.[3] || last.owners?.[i]!==b.roomOwners[i]))handover=true;
-      if(!roomSameLamp(last?.lamps[i],a) || last?.owners?.[i]!==b.roomOwners[i])moved=true;
+      if(!roomSameLamp(last?.lamps[i],a) || last?.owners?.[i]!==b.roomOwners[i]){
+        moved=true;
+        const was=last?.lamps[i];
+        if(!was?.[3] || was[3]!==a[3] || last!.owners?.[i]!==b.roomOwners[i])slid=false;
+      }
+    }
+    slid&&=moved && roomTour && !boxes;
+    if(slid){
+      // A lamp on the move: its shadows alone, one drawing after the other, each of them shown. Asked for anew with every step,
+      // none was ever the newest when it came, and the shadow stood still until the lamp did.
+      this.refresh=now+250;
+      // Once the last drawing has come, the next is asked for in the same picture.
+      if(this.pending===last && !this.reply)moved=false;
     }
     const light=b.roomSun;
     const axis=this.aim.copy(light.position).sub(light.target.position).normalize();
@@ -1205,15 +1215,15 @@ export class RoomLight {
     if(capturing)this.lastCapture=now;
     const sampling=!!this.pending?.holdField && this.pending===last;
     const holdField=!!bounce && (sampling || now<this.refresh) && this.live?.bounce===bounce &&
-      this.live.host===this.host && this.live.sun===sun && !moved &&
+      this.live.host===this.host && this.live.sun===sun && (!moved || slid) &&
       (sampling || !this.live.holdField || now-this.motionStart<2400 || now-this.lastCapture<500) &&
-      (this.gates!==this.live.gates || this.glass!==this.live.glass || !!this.live.holdField);
+      (this.gates!==this.live.gates || this.glass!==this.live.glass || slid || !!last?.holdField || !!this.live.holdField);
     // Coalesce rapid pose and lamp handovers. Layout and sky changes
     // clear wanted above, and never wait behind this interval.
     const changed=!last || moved || bounce!==last.bounce || sun!==last.sun ||
       this.gates!==last.gates || this.glass!==last.glass || last.focus!==focus ||
       last.host!==this.host || holdField!==last.holdField;
-    this.tourWaiting=roomTour && !!last && changed && (!!this.pending || (!handover && now<this.nextTourJob));
+    this.tourWaiting=roomTour && !!last && changed && ((!!this.pending && !(slid && this.reply)) || (!handover && now<this.nextTourJob));
     if(changed && !this.tourWaiting){
       const lamps=this.lamps.slice(0,lights.length).map((a):RoomLamp=>[...a]);
       const fit=this.detail && sun && this.bounds ? roomFit(sun,this.bounds) : undefined;
@@ -1238,7 +1248,7 @@ export class RoomLight {
     if(this.pending && this.reply && !holding && (!this.reply.bounce || this.fieldProgress===1)){
       if(late(.45))return;
       this.put=0;
-      if(this.pending===wanted)this.install(this.pending,this.reply);
+      if(this.pending===wanted || slid)this.install(this.pending,this.reply);
       this.pending=this.reply=undefined;
       if(this.failed)return;
     }
@@ -1247,7 +1257,8 @@ export class RoomLight {
       this.put=0;
       this.colors=undefined;
       this.gathering=undefined;
-      if(roomTour)this.nextTourJob=now+350;
+      // A moving lamp's shadows are drawn without the light that comes back, so they may come often.
+      if(roomTour)this.nextTourJob=now+(slid || wanted.holdField && now<this.refresh?40:350);
       this.submit(wanted);
     }
     if(!this.live)return;

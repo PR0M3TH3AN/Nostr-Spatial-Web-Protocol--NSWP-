@@ -10,6 +10,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   and phones, under a flat sky and in airless space. A room with a finished light file uses that (`roomWay` in `room-light.ts`): what a room has
   decides, no longer the page's address. Off only where a world's maker said so by hand, or a visitor with **Light that fills rooms · This visit**,
   **Bounced light · This device** and **Sun shadows · This device**. Saved worlds stay byte for byte.
+- **In the Forge, a shutter keeps the light that comes back out of a room too, and stained glass dyes it** (`lighting-probes.ts`, `stained.ts`): a shutter or a lift counts
+  once it rests, and every 3 s where it never does. A closed room gets no light through its corners any more. Under finished light, a headset's walls have their
+  short way for the one lamp that counts back (`surface-close.ts`), and `trials/forge-headset-limits.mjs` fails if it is lost.
+- **The Forge places characters** (`--cast`): people, animals, a robot and a spirit, up to twelve in a world. They are in the Library under Characters, and
+  Characters in the rail has them too. Whoever is put down looks at the person who does it. Each one stays, walks around or follows, and can be moved,
+  turned, sized, duplicated and deleted, each with one Undo. Building together, everybody sees them. Over the map, where they are only a few dots,
+  each stands under a pin with its portrait. Whoever walks turns over a few steps at a corner.
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
   of plants go in for everyone, and whoever has to reload first is named.
@@ -21,13 +28,36 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
+- **A bare hand's fingertips are lit** (`packages/sdk/src/input.ts`). In a headset a bare hand is drawn as its joints, the five fingertips in the world's accent. They came out as dark as the rest, since the kit asked each joint for its name and three.js keeps the names on the hand. Nothing to do for a world.
+- **The Tour and the Arcade count how long an arrival takes**, with their other daily counts: from the page's start to the first picture, to the first in the headset for someone who arrives in VR, and how busy the page was in the ten seconds after. Each is a coarse step with the kind of device, never the time itself, and waits for the same notice and switch. A figure the browser can't give isn't counted.
+- **A link to one of our worlds shows what's there.** Pasted into a chat, the address of the Grove, the Gallery, the Tour, the Arcade, the Observatory, the Workshop, the Cathedral, the Library or the Foundry now shows a picture of that world, a title that says what one does there, and one line in plain words. The pictures are taken in the worlds themselves and only cropped. Each stands at the world's own address, and the page's own name stays as it was. The words and pictures are in `sites/links/`; a build stops when one is missing, the wrong size or too heavy (`scripts/link-card.mjs`, `scripts/capture-links.mjs`).
+- **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
+  and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
+  of plants go in for everyone, and whoever has to reload first is named.
+- **"Join everyone here" leads out of a private room** (`packages/sdk/src/room-controls.ts`, the row `room-everyone`). In the Room tab, directly beside Join and
+  Leave, for somebody in a private room or with an invitation to one. It takes them to the open room and forgets the private one, in the page's address too, so
+  Join and a refresh mean the open room from then on. Their microphone is turned off first. Leave alone keeps the invitation, as before. Nothing to do for a
+  world; a row of your own with that id takes its place.
+- **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
+  at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
+  to nothing, and the line says what to press first.
 - **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
+- **On a door's card and in a conversation too, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/chamber.ts`, `crossing-card.ts`, `talk.ts`). Another door's card, another page of it,
+  other buttons, or the next step of a talk that came while the trigger was held takes nothing from its release, however long it was held. The next pull
+  counts. A line, a switch or the countdown that changes meanwhile is the same card. Nothing to do for a world, nor for a client that hands its crossing to
+  `createMenuAim`.
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
+- **Forge: every press counts while another change goes in,** your own, a friend's or one from your other device. What you press, draw or build then is done right after it,
+  in order, with the tool and at the place it was meant for, also when the table is moved meanwhile or is small. "Finish the current edit first." is gone there.
+  Where its target has gone or something else stands there by then, one line says so and nothing else is done.
 - **Forge: putting something down leaves the view where it was.**
 - **Our worlds: the doors of an arrival open late instead of never** (`sites/shared/arrival-wait.ts`, `packages/sdk/src/chamber.ts` `crossing.say`). A world that took
   longer than 5 seconds to prepare its entrance, as on a slow headset, stayed shut for good. Now the sign says "Still getting ready…" and the doors open the moment it is ready.
-  "Unable to open this place" comes only when the world fails or after a minute, and even then a later readiness opens it. Back is in reach from the first of these lines on.
+  "Unable to open this place" comes only when the world fails or after a minute, and even then a later readiness opens it. The way back is in reach from the first of these lines on.
+  Whoever goes home from shut doors and then stays is back at them, no longer let into an unfinished place. The sign names the button that is there:
+  "Press Go home on your menu" in a headset, "Press Home on your menu" on a screen (`createCrossing({ homeRow })`, `HOME_ROW`). Its third line is as large as the address.
+  **Still to do with the kit's next release:** the template's own page doesn't pass `homeRow` yet, so its sign still says "Use Back to return".
 - **The rifle, an item to pick up, fire and carry between worlds, not signed yet** (`scripts/rifle-model.mjs`, `rifle-sounds.mjs`, `sites/items/drafts.json`).
   Our own design, held in two hands: thirty rounds, one shot for each press, a small bright tracer, and a reload of 2.2 seconds you can see. The magazine shows
   what is left. Its rate, spread and rounds stand in one place (`SHOOTS`). Its sounds are made in code, and the owner approved them by ear.

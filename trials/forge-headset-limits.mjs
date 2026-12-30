@@ -1,8 +1,9 @@
 // What every shader program of the Forge asks of the graphics chip, against what a Quest 3S has. A laptop allows about twenty
 // times as much, so a program that is too large draws everywhere but on the headset, where it is refused and its walls are gone.
-// After building with --quest-tour: node trials/forge-headset-limits.mjs <dist> <out> [desk|headset] [place …]. No server, no login.
+// After building with --quest-tour: node trials/forge-headset-limits.mjs <dist> <out> desk|headset [place …]. No server, no login.
 // WATER=sky: with "Reflections in water" at "Sky only".
 // LAMP=1 holds a lit flashlight in every place, and lets two other people hold one: a lit program carries more than an unlit one.
+// A place where no lamp shines then fails. Only the empty room has none: it is a page of its own, without the kit.
 // REFUSE=1 makes programs over the limit fail as they do there, so the pictures show what a visitor would see.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
@@ -16,7 +17,9 @@ const EMPTY = "empty-room/?tour=empty-room";
 const elsewhere = new Set(JSON.parse(readFileSync(join(ROOT, "sites/forge/dev-doors.json"), "utf8")).doors.map(d => d.id).filter(id => id !== "empty-room"));
 /** Names that a wall's corners may hand on: with fewer to give, a device reads those numbers in the pixels (pixel-work.ts). */
 const CORNERS = Number(/export const needs = (\d+);/.exec(readFileSync(join(ROOT, "sites/forge/src/pixel-work.ts"), "utf8"))[1]);
-const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode = "desk", ...only] = process.argv.slice(2);
+const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode, ...only] = process.argv.slice(2);
+// A headset and a computer get different programs. Left out, it once measured a computer's and was read as a headset's.
+if (mode !== "desk" && mode !== "headset") throw Error("Say which programs to measure: desk or headset.");
 const dist = resolve(distArg), headset = mode === "headset", origin = "https://forge.bitblocks.network", headers = siteRules(dist);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
@@ -143,19 +146,22 @@ async function open(place) {
 const faults = new Map();
 /** A flashlight in a hand, and two in other people's (flashlight.ts), all on, once their programs are made. */
 async function shine(page) {
-  const there = await page.evaluate(() => {
-    const f = window.__forge?.it?.();
-    // Over the editor's map nobody holds a thing.
-    if (!f || f.view.active) return false;
+  // Over the editor's map nobody holds a thing, so down to the ground first.
+  const from = await page.evaluate(() => { const f = window.__forge?.it?.(); if (!f) return "no Forge"; if (!f.view.active) return "ground"; f.toggleView(false, undefined, true); return "map"; });
+  if (from === "no Forge") throw Error("No flashlight was lit: the page has no Forge.");
+  if (from === "map") {
+    await page.waitForFunction(() => !window.__forge.it().view.active, undefined, { timeout: 20000 }).catch(() => { throw Error("No flashlight was lit: the map stays in view."); });
+    await settled(page);
+  }
+  await page.evaluate(() => {
+    const f = window.__forge.it();
     const { kit, group } = f, at = f.camera?.matrixWorld.elements ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.6, 0];
     for (const [i, who] of ["", "one", "two"].entries()) {
       if (kit.lamps.has(who).lamp) continue;
       const model = new group.constructor(), lens = new group.constructor(); lens.name = "flashlight"; model.add(lens); model.position.set(at[12] + .2 * i, at[13] - .1, at[14]); kit.scene.add(model); model.updateMatrixWorld(true);
       kit.lamps.hold(who, model); kit.lamps.set(who, { lamp: true });
     }
-    return true;
   });
-  if (!there) return;
   await page.waitForFunction(() => { let n = 0; window.__forge.it().kit.scene.traverseVisible((o) => { if (o.name === "forge-flashlight") n++; }); return n === 3; }, undefined, { timeout: 60000 }).catch(async () => {
     const now = await page.evaluate(async () => {
       const f = window.__forge.it(), t = f.torch, step = t.programs.step;
@@ -170,14 +176,19 @@ async function shine(page) {
   await settled(page);
   const failed = faults.get(page).find(t => /world frame:/.test(t));
   if (failed) throw Error("With the flashlights on: " + failed);
+  return from === "map" ? "3 lamps lit, down from the map" : "3 lamps lit";
 }
 async function judge(page, place, name, own = false) {
-  if (process.env.LAMP) await shine(page);
+  const lamps = !process.env.LAMP ? "" : place === EMPTY ? "no lamp: a page without the kit" : await shine(page);
   const list = await page.evaluate(() => window.__limits()), over = list.filter(r => r.over.length), most = k => Math.max(0, ...list.map(r => r[k]));
   if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + ".png") });
   seen.push({ place, list });
+  // Under the finished light, a headset's walls have a short way for the one lamp that counts (surface-close.ts). Lost once without a word.
+  const short = list.filter(r => r.short !== undefined), long = short.filter(r => !r.short).length;
+  if (short.length) console.log("      the short way for one lamp:", short.length - long, "of", short.length, "programs");
+  if (short.length && long === short.length) { failed++; console.log("        no wall has it"); }
   if (own) { const drawn = list.filter(r => r.own && r.used); if (!drawn.length) throw Error("No wall was drawn with a pattern of its own."); console.log("      with patterns of their own:", drawn.map(r => r.f + " fragment, " + r.v + " vertex, " + r.t + " pictures").join("; ")); }
-  console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures;", Math.max(0, ...list.filter(r => r.corners).map(r => r.c)), "of", CORNERS, "from a wall's corners");
+  console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures;", Math.max(0, ...list.filter(r => r.corners).map(r => r.c)), "of", CORNERS, "from a wall's corners" + (lamps && "; " + lamps));
   for (const r of list) if (r.corners && r.c > CORNERS) { failed++; console.log("        corners hand on", r.c, r.handed.join(" ")); }
   for (const r of over) { failed++; console.log("       ", r.over.join(" "), r.f, r.v, r.t, r.used ? "drawn" : "not drawn", r.name, r.most.slice(0, 6).map(x => x.join(" ")).join(", ")); }
 }
@@ -187,5 +198,5 @@ try {
   await Promise.all(Array.from({ length: Math.min(3, places.length) }, async () => { while (todo.length) await open(todo.shift()); }));
 } finally { await browser.close(); }
 writeFileSync(join(out, "programs.json"), JSON.stringify(seen, null, 1));
-console.log(failed ? failed + " over the limit or not opened" : "every program fits a Quest 3S");
+console.log(failed ? failed + " over the limit or not opened" : "every program fits a Quest 3S, as a " + (headset ? "headset" : "computer") + " gets them" + (process.env.LAMP ? ", with the flashlights lit" : ""));
 process.exitCode = failed ? 1 : 0;

@@ -15,9 +15,14 @@ import { wrapWhole } from "./wrap-whole.js";
  */
 export const CROSSING_SIGN = {
   away: 2.5, below: 0.45, wide: 0.82,
-  px: 1024, across: 916, pad: 54, under: 62, least: 450, most: 1100, title: [64, 56, 50], address: [56, 50, 44], note: 44,
+  px: 1024, across: 916, pad: 54, under: 62, least: 450, most: 1100, title: [64, 56, 50], address: [56, 50, 44],
   ground: "#101e34", edge: "#6784a5", soft: "#b2c7df", corner: 66, line: 4,
 } as const;
+
+/** The words of the button that leads back to where they came from: whole in the headset's menu, short on the bar of a screen. */
+export const HOME_ROW = { label: "Go home", short: "Home" } as const;
+/** The sign over a place that can't be opened. `homeRow`: what that button is called where they are now, if there is one. */
+export const unableToOpen = (homeRow?: string): string[] => ["Unable to open this place", "", homeRow ? `Press ${homeRow} on your menu` : "Use Back to return"];
 
 export interface CrossingSignRow {
   text: string;
@@ -47,7 +52,7 @@ export function layCrossingSign(measure: Measure, lines: readonly string[], foot
   const room = S.most - S.pad - S.under - foot;
   const high = (rs: { px: number }[]) => rs.reduce((h, r) => h + r.px, 0);
   const own = [...rowsOf(title, S.title, true), ...rowsOf(address, S.address, false)];
-  const all = [...own, ...rowsOf(note, [S.note], false)];
+  const all = [...own, ...rowsOf(note, S.address, false)];
   const rows = high(all) * 1.25 <= room ? all : own;
   const step = Math.min(1.25, room / Math.max(1, high(rows)));
   let y: number = S.pad;
