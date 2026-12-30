@@ -4,8 +4,51 @@ import { onComputer } from "./computer.js";
 /** Half the width the sun's shadow covers, and how many metres before its edge it begins to thin out. */
 export const shadowReach = 47, shadowFade = 9;
 
-/** How much of the sun's shadow there is at a place: all of it, and less and less over the last metres before its edge. */
-const sunWithin = `float sunWithin( vec4 at ) { vec2 inside = min( at.xy, 1.0 - at.xy ); return smoothstep( 0.0, ${(shadowFade / (2 * shadowReach)).toFixed(4)}, min( inside.x, inside.y ) ); }
+// xy: center in far UV, z: near width in pixels, w: lamp width in pixels.
+// Three clones vectors for each material but shares typed array values. Set
+// this one vec4 before the scene, also for materials created between frames.
+export const sunRegion = new Float32Array(4);
+for (const lib of Object.values(T.ShaderLib)) {
+  if (lib.uniforms.directionalLightShadows) lib.uniforms.sunRegion = { value: sunRegion };
+}
+const region = `
+uniform vec4 sunRegion;
+float sunBlend(vec2 uv) {
+  vec2 d = abs(uv - sunRegion.xy) * ${(2*shadowReach).toFixed(1)};
+  return smoothstep(0., 2., sunRegion.z * .01 - max(d.x,d.y));
+}
+`;
+T.ShaderChunk.shadowmap_pars_vertex = region + T.ShaderChunk.shadowmap_pars_vertex;
+const sunWithin = region + `
+float sunFar( vec2 uv ) { vec2 inside = min( uv, 1.0 - uv ); return smoothstep( 0.0, ${(shadowFade / (2 * shadowReach)).toFixed(4)}, min( inside.x, inside.y ) ); }
+float sunWithin( vec4 at ) { return mix(sunFar(at.xy),1.,sunBlend(at.xy)); }
+#if defined( SHADOWMAP_TYPE_PCF )
+vec2 sunPixel(vec2 p, float size, float start, vec2 whole) {
+  return (vec2(start,0.) + clamp(p,vec2(.5),vec2(size-.5))) / whole;
+}
+float sunTent(sampler2DShadow map, vec2 whole, float size, float start, vec2 uv, float depth) {
+  vec2 at = uv * size + .5, from = floor(at), s = at - from;
+  vec2 a = 3. - 2. * s, b = 1. + 2. * s;
+  vec2 p0 = sunPixel(from - 1.5 + (2. - s) / a, size, start, whole);
+  vec2 p1 = sunPixel(from + .5 + s / b, size, start, whole);
+  return (a.x*a.y*texture(map,vec3(p0,depth)) + b.x*a.y*texture(map,vec3(p1.x,p0.y,depth))
+       + a.x*b.y*texture(map,vec3(p0.x,p1.y,depth)) + b.x*b.y*texture(map,vec3(p1,depth))) / 16.;
+}
+float sunSmooth(sampler2DShadow map, float size, float strength, float bias, vec3 at) {
+  if (strength <= 0. || at.z > 1.) return 1.;
+  vec2 whole = vec2(textureSize(map,0));
+  float blend = whole.x > size ? sunBlend(at.xy) : 0.;
+  float lit = 1.;
+  if (blend < 1. && sunFar(at.xy) > 0.)
+    lit = mix(1.,sunTent(map,whole,size,0.,at.xy,at.z+bias),sunFar(at.xy));
+  if (blend > 0.) {
+    float scale = ${2*shadowReach}. / (.02*sunRegion.z);
+    vec2 uv = .5 + (at.xy-sunRegion.xy)*scale;
+    lit = mix(lit,sunTent(map,whole,sunRegion.z,size,uv,at.z+bias*size*.02/${2*shadowReach}.),blend);
+  }
+  return mix(1.,lit,strength);
+}
+#endif
 `;
 
 /**
@@ -22,7 +65,7 @@ vec2 sunSlope( vec3 at ) {
 	vec2 slope = vec2( b.y * a.z - a.y * b.z, a.x * b.z - b.x * a.z ) / turn;
 	return slope * min( 1.0, 5.0 / max( length( slope ), 1e-6 ) );
 }
-float sunSolid( sampler2DShadow map, vec2 size, float intensity, float bias, vec3 at, vec2 slope ) {
+float sunFilter( sampler2DShadow map, vec2 whole, float size, float start, float bias, vec3 at, vec2 slope ) {
 	if ( at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0 || at.z > 1.0 ) return 1.0;
 	vec2 on = at.xy * size - 0.5, middle = floor( on + 0.5 ), off = on - middle;
 	vec2 less = 0.5 - off, more = 0.5 + off, weigh[ 5 ];
@@ -39,9 +82,23 @@ float sunSolid( sampler2DShadow map, vec2 size, float intensity, float bias, vec
 	float sun = 0.0;
 	for ( int y = first; y <= last; y ++ ) for ( int x = first; x <= last; x ++ ) {
 		vec2 point = ( middle + vec2( x, y ) - 1.5 ) / size;
-		sun += weigh[ x ].x * weigh[ y ].y * texture( map, vec3( point, at.z + 0.3 * bias + dot( slope, point - at.xy ) ) );
+		sun += weigh[ x ].x * weigh[ y ].y * texture( map, vec3( sunPixel(point*size,size,start,whole), at.z + 0.3 * bias + dot( slope, point - at.xy ) ) );
 	}
-	return mix( 1.0, sun, intensity * sunWithin( vec4( at, 1.0 ) ) );
+	return sun;
+}
+float sunSolid( sampler2DShadow map, vec2 size, float intensity, float bias, vec3 at, vec2 slope ) {
+  if (intensity <= 0. || at.z > 1.) return 1.;
+  vec2 whole = vec2(textureSize(map,0));
+  float blend = whole.x > size.x ? sunBlend(at.xy) : 0.;
+  float lit = 1.;
+  if (blend < 1. && sunFar(at.xy) > 0.)
+    lit = mix(1.,sunFilter(map,whole,size.x,0.,bias,at,slope),sunFar(at.xy));
+  if (blend > 0.) {
+    float scale = ${2*shadowReach}. / (.02*sunRegion.z);
+    vec3 local = vec3(.5 + (at.xy-sunRegion.xy)*scale,at.z);
+    lit = mix(lit,sunFilter(map,whole,sunRegion.z,size.x,bias*size.x*.02/${2*shadowReach}.,local,slope/scale),blend);
+  }
+  return mix(1.,lit,intensity);
 }
 #endif
 `;
@@ -59,13 +116,11 @@ export function fadedShadow(chunk: string) {
   // over three points each way (a tent). A lamp's shadow keeps three's own five.
   const five = own.indexOf("shadow = (");
   if (five < 0 || !own.slice(five).includes(") * 0.2;")) throw Error("Three's shadow shader has changed.");
-  const once = sunWithin + sunSolid + own.slice(0, five) + `if ( abs( shadowCoord.w - 1.0 ) < 1e-4 ) {
-					vec2 at = shadowCoord.xy * shadowMapSize + 0.5, from = floor( at ), s = at - from;
-					vec2 wide0 = 3.0 - 2.0 * s, wide1 = 1.0 + 2.0 * s;
-					vec2 p0 = ( from - 1.5 + ( 2.0 - s ) / wide0 ) / shadowMapSize, p1 = ( from + 0.5 + s / wide1 ) / shadowMapSize;
-					shadow = ( wide0.x * wide0.y * texture( shadowMap, vec3( p0, shadowCoord.z ) ) + wide1.x * wide0.y * texture( shadowMap, vec3( p1.x, p0.y, shadowCoord.z ) )
-						+ wide0.x * wide1.y * texture( shadowMap, vec3( p0.x, p1.y, shadowCoord.z ) ) + wide1.x * wide1.y * texture( shadowMap, vec3( p1, shadowCoord.z ) ) ) / 16.0;
-				} else ` + own.slice(five);
+  const divide = "shadowCoord.xyz /= shadowCoord.w;";
+  if (!own.slice(0, five).includes(divide)) throw Error("Three's PCF shadow has changed.");
+  const once = sunWithin + sunSolid + own.replace(divide, `if ( abs( shadowCoord.w - 1.0 ) < 1e-4 )
+        return sunSmooth(shadowMap,shadowMapSize.x,shadowIntensity,shadowBias,shadowCoord.xyz);
+      ${divide}`);
   return once.replaceAll(end, `float thin = abs( shadowCoord.w - 1.0 ) < 1e-4 ? sunWithin( shadowCoord ) : 1.0;
 			return mix( 1.0, shadow, shadowIntensity * thin );`) + (at < 0 ? "" : chunk.slice(at));
 }
@@ -113,7 +168,7 @@ T.ShaderChunk.lights_fragment_begin = sunLighting;
 export function solidOffset(chunk: string) {
   const three = "directionalLightShadows[ i ].shadowNormalBias";
   if (!chunk.includes(three)) throw Error("Three's shadow shader has changed.");
-  return chunk.replace(three, three + " * SUN_OFFSET").replace("#if defined( USE_SHADOWMAP )", `#ifdef FG_SOLID
+  return chunk.replace(three, three + " * SUN_OFFSET * mix(1., directionalLightShadows[ i ].shadowMapSize.x * .02 / 94., sunBlend((directionalShadowMatrix[ i ] * worldPosition).xy))").replace("#if defined( USE_SHADOWMAP )", `#ifdef FG_SOLID
 	#define SUN_OFFSET 0.15
 #else
 	#define SUN_OFFSET 1.0
@@ -191,8 +246,8 @@ const across = new T.Vector3(), along = new T.Vector3(), up = new T.Vector3(0, 1
  * Moves a place by less than a shadow point, so that the points of the next shadow lie exactly on those of the last one.
  * Otherwise every edge in view shifts a little with each step. `aim` runs from the place to the sun.
  */
-export function onShadowPoints(place: T.Vector3, aim: T.Vector3, points: number) {
-  const step = 2 * shadowReach / points;
+export function onShadowPoints(place: T.Vector3, aim: T.Vector3, points: number, reach = shadowReach) {
+  const step = 2 * reach / points;
   across.crossVectors(up, aim); if (across.lengthSq() < 1e-6) across.set(1, 0, 0); across.normalize();
   along.crossVectors(aim, across).normalize();
   for (const axis of [across, along]) { const d = place.dot(axis); place.addScaledVector(axis, Math.round(d / step) * step - d); }

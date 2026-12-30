@@ -1,3 +1,4 @@
+import { SunNear } from "./sun-near.js";
 import { onComputer } from "./computer.js";
 import * as T from "three";
 import type { Climate } from "./environment.js";
@@ -45,6 +46,7 @@ export class Atmosphere {
   private prior: T.Scene["fog"];
   private offset = new T.Vector3();
   private shift = new T.Matrix4();
+  readonly nearSun: SunNear;
   private shadowKey = "";
   private requested = false;
   /** From the middle of the sun's shadow to the sun, in metres; where that middle is, and where the visitor was then. */
@@ -170,6 +172,7 @@ export class Atmosphere {
     s.normalBias = 0.065;
     s.intensity = 0.74;
     s.autoUpdate = false;
+    this.nearSun = new SunNear(sun);
   }
   apply(s: Studio, reflection: T.Color, sunlight: T.Vector4) {
     if(this.previewClimate)this.rain.preview(undefined);
@@ -484,7 +487,7 @@ export class Atmosphere {
   }
   // Only skip fully hazed terrain between cached shadow passes.
   terrainShadowsCached() {
-    return !this.localShadow && (!this.sun.castShadow || (!!this.sun.shadow.map && !this.sun.shadow.needsUpdate));
+    return !this.localShadow && (!this.sun.castShadow || (!!this.sun.shadow.map && !this.sun.shadow.needsUpdate && !this.nearSun.pending));
   }
   terrainDepth() {
     if(this.air?.enabled){
@@ -524,6 +527,7 @@ export class Atmosphere {
   /** Whether the sun's shadows were in the last picture. */
   shadowsDrawn() { return this.sun.castShadow; }
   before(renderer: T.WebGLRenderer, overview: boolean) {
+    this.nearSun.before(renderer, this.eye);
     this.clouds?.before();
     this.air?.before();
     const enabled = this.requested && this.shadowsShown() && !overview && this.model.visible;

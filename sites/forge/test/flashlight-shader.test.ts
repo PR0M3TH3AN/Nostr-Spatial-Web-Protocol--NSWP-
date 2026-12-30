@@ -31,13 +31,19 @@ it("leaves no line of the flashlight in a program without one", () => {
 });
 
 it("keeps every point the sun asks for within the sun's part of the picture they share", () => {
-  const chunk = ShaderChunk.shadowmap_pars_fragment, solid = chunk.slice(chunk.indexOf("float sunSolid("), chunk.indexOf("float getShadow(")), smooth = chunk.slice(chunk.indexOf("float getShadow("), chunk.indexOf("float getPointShadow"));
-  const lit = (text: string) => text.replace(/#if NUM_SPOT_LIGHTS > 0\n([^#]*?)(?:#else\n[^#]*?)?\s*#endif/g, "$1");
-  expect(lit(solid).match(/texture\([^;]*/g)).toEqual([expect.stringContaining("vec3( point.x * sunPart, point.y, ")]);
-  expect(lit(solid).indexOf("if ( intensity <= 0.0 ) return 1.0;")).toBeLessThan(lit(solid).indexOf("texture("));
-  const moved = lit(smooth).indexOf("p0.x *= fgSunShare( shadowMap ); p1.x *= fgSunShare( shadowMap );");
-  expect(moved).toBeGreaterThan(0);
-  expect(moved).toBeLessThan(lit(smooth).indexOf("texture("));
+  const chunk = ShaderChunk.shadowmap_pars_fragment;
+  const solid = chunk.slice(chunk.indexOf("float sunFilter("), chunk.indexOf("float sunSolid("));
+  const smooth = chunk.slice(chunk.indexOf("float sunTent("), chunk.indexOf("float sunSmooth("));
+  expect(chunk).toContain("clamp(p,vec2(.5),vec2(size-.5))");
+  expect(solid.match(/texture\([^;]*/g)).toEqual([expect.stringContaining("sunPixel(point*size,size,start,whole)")]);
+  expect(smooth.match(/sunPixel\(/g)).toHaveLength(2);
+  expect(smooth.match(/texture\(/g)).toHaveLength(4);
+  for (const [name, filter] of [["sunSolid","sunFilter"],["sunSmooth","sunTent"]]) {
+    const fn = chunk.slice(chunk.indexOf("float " + name + "(")).split("\n}")[0];
+    expect(fn).toMatch(/if \((intensity|strength) <= 0\..*return 1\.;/);
+    expect(fn.match(new RegExp(filter+"\\(", "g"))).toHaveLength(2);
+    expect(fn).toContain("sunRegion.z,size");
+  }
 });
 
 it("is in the Forge's own lights as well, and leaves every other spotlight to three", () => {
