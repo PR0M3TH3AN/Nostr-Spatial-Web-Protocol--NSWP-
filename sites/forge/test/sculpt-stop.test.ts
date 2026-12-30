@@ -37,7 +37,7 @@ it.each(["Paint","Return","Workshop","plant","land","erode","off","raise","lower
     resize:vi.fn(proto.resize),change:proto.change,setLayout:proto.setLayout,
     changeNow:proto.changeNow,entering:0,enters:proto.enters,doEarly(){},makes:proto.makes,line:proto.line,
     stepDrawing:proto.stepDrawing,stepWith:proto.stepWith,
-    undo:proto.undo,stepBack:proto.stepBack,stepLayout:proto.stepLayout,
+    undo:proto.undo,historyStep:(proto as any).historyStep,historyHint:proto.historyHint,refused:{n:0},stepBack:proto.stepBack,stepLayout:proto.stepLayout,
     replace:vi.fn(async (next:Recipe)=>{r=next;f.blockout.state=next.studio;return true;}), refuse:vi.fn()};
   localStorage.setItem(speedKey,JSON.stringify({mode:"desk",run:"stopped",queue:plan("desk"),attempts:[],finished:"stopped"}));
   const trip={canReturn:()=>true,restore:vi.fn()};
