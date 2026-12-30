@@ -31,7 +31,7 @@ export const studioStyle = `
 .studio-readout>span,.studio-readout>input[type=number]{grid-area:1/1}
 .studio-number .studio-readout input[type=number]{width:10ch;cursor:ew-resize;touch-action:pan-y}
 .studio-readout span{pointer-events:none;text-align:right;padding:0 5px;white-space:nowrap;font-size:13px}
-.studio-readout:not(:focus-within) input,.studio-number[data-drag] .studio-readout input{color:transparent;caret-color:transparent}
+.studio-number .studio-readout:not(:focus-within) input[type=number],.studio-number[data-drag] .studio-readout input[type=number]{color:transparent;caret-color:transparent}
 .studio-number:not([data-drag]) .studio-readout:focus-within span{visibility:hidden}
 .studio-number:not([data-drag]) .studio-readout:focus-within input{cursor:text}
 .studio-number label{flex:1;min-width:36px;margin:0;padding:7px 2px;color:#eee;cursor:ew-resize;user-select:none;touch-action:pan-y}

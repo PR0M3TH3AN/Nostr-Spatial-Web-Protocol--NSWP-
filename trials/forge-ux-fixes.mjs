@@ -112,6 +112,7 @@ await guest(async ({page,phone,xr,check,shot,settle,press,drag,state,openWrist})
     await field.scrollIntoViewIfNeeded();
     check("5 · X is a number without a track",!await page.locator('[data-id="fg-studio-adjust-x-track"]').count());
   }
+  if(!xr)check("A number at rest is drawn once",await field.evaluate(el=>getComputedStyle(el).color)==="rgba(0, 0, 0, 0)");
   await snap("position");
   async function scrub(id,name,by){
     const before=await read();

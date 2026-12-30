@@ -15,7 +15,7 @@ import { studioPanel, studioStyle } from "./studio-panel.js";
 import { nest, rename, rows, type Row } from "./studio-tree.js";
 import { toolStroke } from "./tool-icons.js";
 
-const style = `
+export const style = `
 ${frame}
 :host{position:fixed;inset:0;z-index:9;pointer-events:none;color:#f0f0f0;font:500 13px/1.4 system-ui,sans-serif;user-select:none;
   --shelf:176px;--gap:12px}
