@@ -14,7 +14,8 @@ for (const id of ["lantern","guard","cabin"]) {
   // The Guard quarters show all of the engine: the mountain and the gate, the way down, and the machines in the rooms.
   if (id==="guard" && globalThis.__forgeLibrary) {
     const [{ guardLand }, { guardDepths }, { guardThings }] = await Promise.all([import("./src/guard-land.ts"), import("./src/guard-depths.ts"), import("./src/guard-things.ts")]);
-    recipe = guardThings(guardDepths(guardLand(recipe)));
+    const { guardYard } = await import("./src/guard-yard.ts");
+    recipe = guardYard(guardThings(guardDepths(guardLand(recipe))));
   }
   // Keep the entire eight-person formation inside the furnished room.
   const spawn = recipe.studio.entities.find(e=>e.kind==="spawn");
