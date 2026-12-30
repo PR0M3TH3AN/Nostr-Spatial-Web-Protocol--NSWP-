@@ -83,10 +83,16 @@ try {
   check("nothing went by itself", (await list()).length === 21 && !kept.read("forge-older-v1"));
   await press("fg-room");
   got = await label("fg-room-ask");
-  check("it asks, with the worlds", /11 older versions go\? Island: 7, Harbor: 4\./.test(got) && /can't be undone/.test(got), got);
+  check("it asks, with what they agree to", /11 older versions go\? New saves then take the place of older ones, now and from here on\. That can't be undone\.$/.test(got), got);
+  check("which ones stays closed", !(await label("fg-room-list")));
+  await page.waitForTimeout(300);
+  await picture("older-2-first-view");
+  await press("fg-room-which");
+  got = await label("fg-room-list");
+  check("which ones, by their worlds", /^Island: 7, Harbor: 4\. Each world keeps/.test(got), got);
   await page.waitForTimeout(300);
   await picture("older-2-question");
-  await press("fg-back");
+  await press("fg-room-no");
   check("Not now: nothing went", !(await label("fg-room-ask")) && !!(await label("fg-room")) && (await list()).length === 21);
   // One of those that would go gets a name first.
   await press("fg-tile-1");
