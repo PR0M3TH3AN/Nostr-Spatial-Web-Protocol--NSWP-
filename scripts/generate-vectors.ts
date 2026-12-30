@@ -3775,6 +3775,8 @@ const files: Record<string, unknown> = {
     { name: "say_too_much", word: { nswp: "menu", say: "s".repeat(MENU_LIMITS.say + 1) }, expect: null },
     { name: "say_with_more", word: { nswp: "menu", say: "You are in the room", more: "Others here can see you.\nLeave is where Join was." }, expect: { what: "say", say: "You are in the room", more: "Others here can see you. Leave is where Join was." } },
     { name: "say_more_too_much", word: { nswp: "menu", say: "You are in the room", more: "m".repeat(MENU_LIMITS.sayMore + 1) }, expect: null },
+    { name: "unsay", word: { nswp: "menu", unsay: "Saved\nto your bag." }, expect: { what: "unsay", unsay: "Saved to your bag." } },
+    { name: "unsay_too_much", word: { nswp: "menu", unsay: "s".repeat(MENU_LIMITS.say + 1) }, expect: null },
     { name: "say_more_not_words", word: { nswp: "menu", say: "You are in the room", more: 3 }, expect: null },
     { name: "more_without_say", word: { nswp: "menu", more: "Others here can see you." }, expect: null },
     {

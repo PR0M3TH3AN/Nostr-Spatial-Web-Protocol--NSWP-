@@ -765,6 +765,14 @@ describe("the menu coming up and going, keys, and words for a moment", () => {
     c.from({ nswp: "menu", world: described() });
     c.from({ nswp: "menu", say: "Saved to your bag." });
     expect(said).toEqual(["The Gallery: Saved to your bag."]);
+    // And takes them back by the same words, the client's own as well.
+    const back: string[] = [];
+    const stop = c.below.port.onUnsay!((t) => back.push(t));
+    c.from({ nswp: "menu", unsay: "Saved to your bag." });
+    c.controls.unsay("A line of the client's own.");
+    stop();
+    c.from({ nswp: "menu", unsay: "Saved to your bag." });
+    expect(back).toEqual(["The Gallery: Saved to your bag.", "A line of the client's own."]);
   });
 
   it("says a setting down when the visitor changes one here, and not when nothing changed", () => {

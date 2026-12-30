@@ -182,6 +182,8 @@ describe("what a world says of itself", () => {
     w.say(HAS);
     w.controls.say("Saved to your bag.");
     expect(w.sent.filter((s) => s.say)).toEqual([{ nswp: "menu", say: "Saved to your bag." }]);
+    w.controls.unsay("Saved to your bag.");
+    expect(w.sent.filter((s) => s.unsay)).toEqual([{ nswp: "menu", unsay: "Saved to your bag." }]);
   });
 
   it("describes from a view the same way with no client there to hear", () => {
