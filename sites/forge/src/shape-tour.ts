@@ -13,7 +13,7 @@ const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
 /** Everything that shapes are for, in one place: a stone bridge with ramps over a ditch, a wall with six leaning buttresses, a leaning wall with an arch, and the four by themselves. */
 export function shapeTour() {
   const r = newRecipe(59, 64), s = studio();
-  r.terrain.heightMm = 0;
+  Object.assign(r.terrain, { baseMm: 0, heightMm: 0 });
   r.edits.push({ id: 1, op: "dig", radiusMm: 3000, pointsMm: [[0, 1000, -26000], [0, 1000, 26000]] });
   Object.assign(s, { surface: "natural", azimuth: 35, atmosphere: { minutes: 930, clouds: 20, scale: 65, speed: 6, haze: 10, shadows: true } });
   /** Drawn from one corner to the other, as by hand, in mm. */
