@@ -24,6 +24,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   "Unable to open this place" comes only when the world fails or after a minute, and even then a later readiness opens it. The way back is in reach from the first of these lines on.
   Whoever goes home from shut doors and then stays is back at them, no longer let into an unfinished place. The sign names the menu's row, "Press Go home on your menu", where the
   menu has it (`createCrossing({ homeRow })`), and its third line is as large as the address.
+  **Still to do with the kit's next release:** the template's own page doesn't pass `homeRow` yet, so its sign still says "Use Back to return".
 
 ## 0.187.0
 
