@@ -2,6 +2,8 @@
 export const fonts = ["sans-serif", "serif", "monospace", "cursive"] as const;
 export const styles = ["Plaque", "Glass", "Letters"] as const;
 export const actions = ["none", "toggle", "start", "stop", "wind", "level", "gate", "spawn", "remove", "benchmark"] as const;
+/** What a sign can still be made into. A "benchmark" one, "Quest 3S test", keeps working where it stands. */
+export const offered = actions.filter((a) => a !== "benchmark");
 export const switches = ["Right", "Left", "Panel"] as const;
 export type Sign = {
   input?: "aux" | "alt";

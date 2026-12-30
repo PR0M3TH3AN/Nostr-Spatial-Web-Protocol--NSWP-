@@ -96,6 +96,8 @@ for (const first of [false, true])
     // With no replies up the same click works the sign: it is there, under the dot and in reach.
     w.click();
     expect(w.lever()).toBe(true);
+    // The click was the sign's: it doesn't look closer as well (`leftFree`).
+    expect(w.f.pressMeant).toBe(true);
     w.click();
     expect(w.lever()).toBe(false);
     w.open();

@@ -324,7 +324,7 @@ const headset = async () => {
   const titled = (title, ms = 5000) => until(async () => { const c = await card(); return c?.title === title ? c : null; }, ms);
 
   // With the menu open on You: the question comes there, and the menu goes back to You by itself.
-  await page.evaluate(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:you"); });
+  await page.evaluate(() => { window.__nswpTest.console.setOpen(true, "here"); window.__nswpTest.controls.signal("show:you"); });
   await until(async () => (await menu()).section === "you");
   await near("1-the-menu");
   await ask("allow");
@@ -400,7 +400,7 @@ const headset = async () => {
   await picture("13-waits-at-the-wrist");
   const waiting = await menu();
   check(name("with the menu away it waits at the wrist, and the line says so"), waiting.open === false && waiting.saying === "BitLogin is asking. Look at your wrist.", waiting);
-  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
   await page.waitForTimeout(400);
   await near("14-opened-for-it");
   check(name("the menu opened: it is on the question"), (await menu()).section === "bl-asks", await menu());

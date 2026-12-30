@@ -3,12 +3,14 @@ import { elevationControls } from "./elevation-controls.js";
 import { initialSea, terrainChoices, type TerrainChoice } from "./landscape-world.js";
 import { mapSides, type MapSide } from "./map-size.js";
 import { heightLimit, type LandscapeSettings } from "./new-landscape.js";
+import { layersNew } from "./layers-new.js";
 import { newWorldView } from "./new-world-view.js";
-import { sliderStep, withStepRows } from "./slider-steps.js";
+import { sliderStep, sliderText, withTypedRows } from "./slider-steps.js";
 import { identityCurve, type ElevationCurve } from "./voxel/elevation-curve.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { regions } from "./voxel/regions.js";
 
+declare const __forgeLayers:boolean;
 const shapes = {
   Gentle: [-160,-70,0,150,300,460,620],
   "Steep cliffs": [-250,-125,0,70,810,930,1000],
@@ -27,13 +29,17 @@ export function newWorld(options:{
   refresh():void; blocked():boolean; xr():boolean; unsaved():boolean; pause?():string; save():unknown;
   create(r:Recipe):Promise<void>; name():string;
 }) {
-  const rows:UiAction[]=[], view=newWorldView(options.refresh);
+  const rows:UiAction[]=[], plain=newWorldView(options.refresh);
+  const layers=typeof __forgeLayers!=="undefined" && __forgeLayers && new URLSearchParams(location.search).get("layers")==="1"
+    ? layersNew(plain,options.refresh) : undefined;
+  const view=layers??plain;
   let page:"library"|"gallery"|"edit"="library",kind:TerrainChoice="flat";
   let settings=defaults(kind),start=random(),seed=start,turn=32,tilt=38,invalid="",making=false;
   let entered="";
   const history:number[]=[];
   const editing=()=>page==="edit";
   const lacksMap=()=>!editing() || kind==="flat" || kind==="rolling";
+  const needsPlacement=()=>!!layers&&!lacksMap()&&(settings.rivers||settings.vegetation)&&!layers.placed;
   const limit=()=>heightLimit(settings.side,settings.curve.scale);
   const show=()=>{
     const {side,relief,roughness,...features}=settings;
@@ -76,9 +82,10 @@ export function newWorld(options:{
     if(view.error)return view.error;
     if(!r)return "Shaping the land…";
     const words=[view.summary];
+    if(needsPlacement())words.push("Place what you chose before creating the world.");
     const rivers=r.studio?.marks?.filter(m=>m.kind==="river").length;
-    if(settings.rivers)words.push(rivers?rivers+(rivers===1?" stream":" streams"):"No downhill route in range. Lower the height or sea.");
-    if(settings.vegetation)words.push((r.studio?.plants?.length??0)+" plants");
+    if(settings.rivers && (!layers||layers.placed))words.push(rivers?rivers+(rivers===1?" stream":" streams"):"No downhill route in range. Lower the height or sea.");
+    if(settings.vegetation && (!layers||layers.placed))words.push((r.studio?.plants?.length??0)+" plants");
     if(limit()<settings.relief)words.push("Height limited to "+limit()+"%. Reduce vertical scale or choose a larger map.");
     return words.join(" · ");
   }});
@@ -86,6 +93,7 @@ export function newWorld(options:{
   function slider(id:string,label:string,value:()=>number,max:number,format:(v:number)=>string,
     set:(v:number)=>void,initial:()=>number,hidden=lacksMap,step=5){
     sliderStep.set(id,step);
+    sliderText.set(id,format);
     add({id,label,kind:"slider",hidden,slider:{value,max:()=>max,text:()=>format(value())},act(v){
       if(v===undefined || !Number.isFinite(+v))return;
       set(Math.max(0,Math.min(max,Math.round(+v))));
@@ -98,18 +106,18 @@ export function newWorld(options:{
   slider("fg-tilt","Look down",()=>tilt-15,65,v=>angle(v+15),v=>tilt=v+15,()=>23,()=>!editing());
   add({id:"fg-reset-view",label:"Reset view",hidden:()=>!editing()||options.xr(),
     act(){turn=32;tilt=38;turnView();}});
-  add({id:"fg-seed",kind:"field",holds:()=>invalid?entered:String(seed),fits:"number",label:"Seed",act(s){
+  if(!layers)add({id:"fg-seed",kind:"field",holds:()=>invalid?entered:String(seed),fits:"number",label:"Seed",act(s){
     entered=s??"";
     if(!s || !/^\d{1,10}$/.test(s.trim()) || +s>0xffffffff){invalid="Enter a seed from 0 to 4294967295.";return;}
     choose(+s);
   }});
-  add({id:"fg-seed-issue",kind:"line",label:()=>invalid,hidden:()=>!editing()||!invalid,act(){}});
-  add({id:"fg-copy-seed",kind:"copy",label:"Copy seed",hidden:()=>!editing()||!!invalid,copy:()=>String(seed),act(){}});
+  if(!layers)add({id:"fg-seed-issue",kind:"line",label:()=>invalid,hidden:()=>!editing()||!invalid,act(){}});
+  if(!layers)add({id:"fg-copy-seed",kind:"copy",label:"Copy seed",hidden:()=>!editing()||!!invalid,copy:()=>String(seed),act(){}});
   add({id:"fg-another",label:"Another one",icon:"shuffle",act(){choose(random());}});
-  add({id:"fg-seed-back",label:"Previous seed",hidden:()=>!editing()||!history.length,act(){
+  if(!layers)add({id:"fg-seed-back",label:"Previous seed",hidden:()=>!editing()||!history.length,act(){
     if(history.length){seed=history.shift()!;invalid="";show();}
   }});
-  add({id:"fg-seed-reset",label:"Reset seed",hidden:()=>!editing()||(!invalid&&seed===start),act(){choose(start);}});
+  if(!layers)add({id:"fg-seed-reset",label:"Reset seed",hidden:()=>!editing()||(!invalid&&seed===start),act(){choose(start);}});
   for(const [i,side] of mapSides.entries()){
     add({id:i?"fg-world-size-"+side:"fg-world-size",
       label:["Small","Medium","Large"][i]+" · "+side+" m"+(i?" · still being tested":""),
@@ -131,6 +139,9 @@ export function newWorld(options:{
     add({id:"fg-auto-"+key,label,hidden:lacksMap,on:()=>settings[key],act(){settings[key]=!settings[key];show();}});
     add({id:"fg-auto-"+key+"-reset",label:"Reset "+label.toLowerCase(),hidden:()=>lacksMap()||settings[key]===defaults(kind)[key],act(){settings[key]=defaults(kind)[key];show();}});
   }
+  if(layers)add({id:"fg-place-woods",label:()=>settings.rivers?settings.vegetation?"Place rivers and woods":"Place rivers":"Place woods",
+    hidden:()=>!needsPlacement()||layers.busy||!view.recipe,
+    act:layers.place});
   add({id:"fg-new-curve",kind:"line",hidden:lacksMap,label:()=>options.xr()?"Height gradient · Choose a point and adjust its height":"Height gradient · Drag a point or adjust it below",act(){}});
   for(const [i,[label,values]] of Object.entries(shapes).entries()){
     const curve:ElevationCurve=identityCurve();
@@ -151,11 +162,11 @@ export function newWorld(options:{
   add({id:"fg-save-first",label:"Save first",tone:"primary",hidden:()=>!editing()||!!paused()||!options.unsaved(),
     async act(){if(editing()&&!paused()&&options.unsaved())await options.save();}});
   add({id:"fg-new",label:"Create world",tone:"primary",
-    hidden:()=>!editing()||!!paused()||options.unsaved()||!view.recipe||!!view.error||!!invalid||making,
+    hidden:()=>!editing()||!!paused()||options.unsaved()||needsPlacement()||!view.recipe||!!view.error||!!invalid||making,
     async act(){
-      if(!editing()||paused()||options.blocked()||making||!view.recipe||view.error||invalid||options.unsaved())return;
+      if(!editing()||paused()||options.blocked()||making||needsPlacement()||!view.recipe||view.error||invalid||options.unsaved())return;
       making=true;
       try{await options.create(view.recipe);}finally{making=false;}
     }});
-  return {rows:withStepRows(rows,options.xr),close,get page(){return page;},get revision(){return view.revision;}};
+  return {rows:withTypedRows(rows,options.xr),close,get page(){return page;},get revision(){return view.revision;}};
 }

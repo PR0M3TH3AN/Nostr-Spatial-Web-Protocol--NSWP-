@@ -37,6 +37,13 @@ export function landscapePitch(radiusMm: number) {
   for (let i=pitches.length-1;i>=0;i--) if (radiusMm>=pitches[i]*32) return pitches[i];
 }
 
+/**
+ * A stroke as coarse as the ground it was drawn on (format 46). Every lift moves what is older and finer along with it. Before 46
+ * only wide brushes that raise or dig were lifts, with sixteen points and more to their radius.
+ */
+export const coarse = ({ op, radiusMm, profile }: Pick<Stroke, "op" | "radiusMm" | "profile">) =>
+  !!profile?.pitchMm && (op === "erode" || radiusMm < Math.max(16000, 16 * profile.pitchMm));
+
 export function landscapeBounds(bounds: Recipe["boundsMm"], edits: unknown, generated=false): Recipe["boundsMm"] {
   const [x,y,z,X,Y,Z] = bounds;
   if ((X!==160000 && X!==320000) || x!==-X || z!==x || Z!==X ||
@@ -78,10 +85,10 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
             p.curve === "level" && (o.op === "add" || o.op === "dig"))) throw Error("Unknown brush profile.");
       if(p.form!==undefined && (!landforms.includes(p.form)||p.curve==="level"||!(o.op==="add"||o.op==="dig")))throw Error("Unsupported landform.");
       if(p.pitchMm!==undefined && (!pitches.includes(p.pitchMm) ||
-        !(o.op==="add" || o.op==="dig") || p.curve==="level" ||
+        o.op==="smooth" || p.curve==="level" ||
         boundsMm[1]!==-128000 || boundsMm[4]!==384000 ||
         ![160000,320000].includes(boundsMm[3]) ||
-        radiusMm<Math.max(16000,16*p.pitchMm) || radiusMm>128*p.pitchMm))
+        radiusMm<4*p.pitchMm || radiusMm>128*p.pitchMm))
         throw Error("Invalid landscape pitch or brush radius.");
       weather.profile = {
         ...(p.pitchMm ? {pitchMm:p.pitchMm} : {}),
@@ -100,6 +107,8 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
       }
       weather.pattern = o.pattern;
       weather.strength = int(o.strength, "erosion strength", 1, 3);
+      // The two that work the ground out bring a patch of their own. A lift paints nothing: that it does so is said, not implied.
+      if (weather.profile?.pitchMm && (physical(o.pattern) || !weather.shapeOnly)) throw Error("Invalid landscape erosion.");
     }
     const pts = o.pointsMm as unknown[];
     if (!Array.isArray(pts) || pts.length > LIMITS.points) throw new Error(`edits[${i}].pointsMm: at most ${LIMITS.points} points`);

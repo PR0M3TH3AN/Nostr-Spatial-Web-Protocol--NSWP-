@@ -26,10 +26,16 @@ function spread(from: Float32Array, to: Float32Array, side: number, n: number, s
 
 /** `width` in metres, places and heights in metres. Four numbers a cell: open sky at the foot, height of the wood, height of its ground, 1. */
 export function woodMap(trees: Iterable<WoodTree>, width: number): WoodMap | undefined {
+  const steps = woodSteps(trees, width);
+  for (;;) { const { done, value } = steps.next(); if (done) return value; }
+}
+/** The same map, a piece at a time: in a large world all at once holds up a picture. */
+export function* woodSteps(trees: Iterable<WoodTree>, width: number): Generator<void, WoodMap | undefined> {
   const side = Math.max(16, Math.round(width / cell)), size = width / side, cells = side * side;
   const leaves = new Float32Array(cells), tall = new Float32Array(cells), ground = new Float32Array(cells);
-  let any = false;
+  let any = false, many = 0;
   for (const { x, z, y, height } of trees) {
+    if (!(++many % 1024)) yield;
     if (!(height > 1) || !Number.isFinite(y)) continue;
     // The crown's own ground, shared between the four cells it stands nearest to, so that the map doesn't jump with the grid.
     const crown = Math.min(7, height * .3), area = Math.PI * crown * crown / (size * size);
@@ -46,11 +52,14 @@ export function woodMap(trees: Iterable<WoodTree>, width: number): WoodMap | und
   const n = Math.max(1, Math.round(woodReach / 2 / size)), back = new Float32Array(cells);
   for (const field of [leaves, tall, ground]) for (let pass = 0; pass < 2; pass++) {
     spread(field, back, side, n, 1, side);
+    yield;
     spread(back, field, side, n, side, 1);
+    yield;
   }
   const data = new Float32Array(cells * 4);
   // A tree by itself, or two, make no wood: their own shade is drawn already.
   for (let k = 0; k < cells; k++) {
+    if (!(k % 16384)) yield;
     const d = leaves[k]!, some = d > 1e-5;
     data[4 * k] = some ? Math.exp(-5.5 * Math.max(0, d - .18)) : 1;
     data[4 * k + 1] = some ? tall[k]! / d : 0;
@@ -82,19 +91,22 @@ export class WoodShade {
   readonly uniforms = { woodField: { value: WoodShade.texture() }, woodWidth: { value: 0 }, woodPower: { value: 0 } };
   /** The builder's own amount for the shade of trees, and the sky's. */
   private trees = 1; private sky = 1;
-  private static texture(map?: WoodMap) {
-    const side = map?.side ?? 1, data = new Uint16Array(side * side * 4);
-    if (map) for (let i = 0; i < data.length; i++) data[i] = half(map.data[i]!);
-    else data[0] = data[3] = half(1);
+  private static texture(map?: WoodMap, data = new Uint16Array(4 * (map?.side ?? 1) ** 2)) {
+    const side = map?.side ?? 1;
+    if (!map) data[0] = data[3] = half(1);
     const t = new T.DataTexture(data, side, side, T.RGBAFormat, T.HalfFloatType);
     t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true;
     return t;
   }
-  set(map?: WoodMap) {
+  set(map?: WoodMap) { for (const _ of this.renew(map)); }
+  /** Puts this map in place of the one before, a piece at a time. The one before is drawn until the last piece is done. */
+  *renew(map?: WoodMap): Generator<void, void> {
     if (!map && !this.map) return;
+    const data = map && new Uint16Array(map.data.length);
+    if (map && data) for (let i = 0; i < data.length; i++) { if (i && !(i % 32768)) yield; data[i] = half(map.data[i]!); }
     this.map = map;
     this.uniforms.woodField.value.dispose();
-    this.uniforms.woodField.value = WoodShade.texture(map);
+    this.uniforms.woodField.value = WoodShade.texture(map, data);
     this.uniforms.woodWidth.value = map?.width ?? 0;
   }
   /** `trees` as a builder sets it, 68 of 100 by itself, which is the full amount here. */

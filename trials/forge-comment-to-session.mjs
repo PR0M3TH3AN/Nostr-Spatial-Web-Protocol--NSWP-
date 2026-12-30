@@ -24,14 +24,14 @@ const until = async (what, ok = Boolean, ms = 12000) => { const end = performanc
 // No session has a name that a button of the Forge has too: a press goes by the words.
 const now = () => Math.floor(Date.now() / 1000), handle = (n) => String(n).repeat(32).slice(0, 32);
 const line = {};
-const fresh = () => Object.assign(line, { allowed: false, yes: false, heard: 3, computers: true, sessions: [["Forge", 1, "working"], ["Pond house", 2, "idle"]], answer: "sent", asks: [], sent: [], steps: new Map() });
+const fresh = () => Object.assign(line, { allowed: false, yes: false, heard: 3, computers: true, sessions: [["Forge", 1, "working"], ["Pond house", 2, "idle"]], answer: "sent", asks: [], sent: [], steps: new Map(), whys: new Map() });
 kept.agents = (d) => {
   line.asks.push(d.t);
   if (d.t === "agentsAllow") return line.yes ? ((line.allowed = true), { t: "agents-allowed" }) : { t: "refused", why: "not-allowed" };
   if (!line.allowed) return { t: "refused", why: "not-allowed" };
   if (d.t === "agents") return { t: "agents", asOf: now(), count: line.sessions.length, computers: line.computers ? [{ name: "Desktop", heard: now() - line.heard,
     sessions: line.sessions.map(([name, n, state], i) => ({ id: handle(n), name, kind: "claude", state, lastUsed: now() - 60 * (i + 1) })) }] : [] };
-  if (d.t === "agentsComments") return { t: "agents-comments", comments: d.ids.filter((id) => line.steps.has(id)).map((id) => ({ id, step: line.steps.get(id) })) };
+  if (d.t === "agentsComments") return { t: "agents-comments", comments: d.ids.filter((id) => line.steps.has(id)).map((id) => ({ id, step: line.steps.get(id), ...(line.whys.has(id) ? { why: line.whys.get(id) } : {}) })) };
   line.sent.push(d);
   if (line.answer.refused) return { t: "refused", why: line.answer.refused };
   line.steps.set(d.comment.id, line.answer);
@@ -230,6 +230,18 @@ async function visit(mode, browser) {
     line.heard = 3; line.steps.set(off, "given"); await news();
     await says("sent", "Sent to Pond house.", "days later it arrives");
 
+    // Taken for on its way, and only then refused: why decides what is said, and the comment may be sent again.
+    // The page was loaded again above, so the button names the first session once more.
+    await comment("A bench by the pond");
+    await says("to-agent", "Send to: Forge", "after a reload the button names the first session");
+    await page.waitForTimeout(700); await press("to-agent");
+    await says("sent", "On its way to Forge.", "the next one is on its way to the one the button named");
+    const many = line.sent.at(-1).comment.id;
+    line.whys.set(many, "many"); line.steps.set(many, "limited"); await news();
+    await says("sent", "That's many comments at once. Try again in a minute.", "refused later for too many, it says so");
+    await says("to-agent", "Send to: Forge", "and it can be sent again, to the same one");
+    await picture("too-many");
+
     // Too many at once, then the session is gone, then nobody at all.
     await comment("A lamp by the door");
     line.answer = { refused: "slow" };
@@ -250,7 +262,7 @@ async function visit(mode, browser) {
     await press("who-leave");
     const laid = await until(() => kept.comments(), (all) => all?.length > before, 20000);
     check(name("BitAgents still takes it, as before"), laid?.at(-1)?.text === "A lamp by the door" || laid?.some((x) => x.text === "A lamp by the door"), laid?.map((x) => x.text));
-    check(name("four presses on Send, and four askings to send"), line.sent.length === 4, line.sent.map((d) => d.comment.text));
+    check(name("five presses on Send, and five askings to send"), line.sent.length === 5, line.sent.map((d) => d.comment.text));
     // Somebody who moves the way that holds the mouse: with the panel up it is free, and exploring has it back at one press.
     if (mode === "desk") {
       const holds = () => ev(() => document.pointerLockElement !== null), { width, height } = page.viewportSize();

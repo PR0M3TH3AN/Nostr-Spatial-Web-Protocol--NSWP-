@@ -14,11 +14,13 @@ import { adjustedStudio, fieldReader, foundationChunks, keyOf, strokeBox } from 
 import { foundations } from "./voxel/foundations.js";
 import { radians, toPlan, type Frame } from "./voxel/frame.js";
 import { sockets } from "./voxel/joints.js";
+import { exactWords } from "./voxel/openings.js";
 import { normalize, strokeFrame, type Recipe } from "./voxel/recipe.js";
 import { streamedPlan, type Focus } from "./voxel/residency.js";
 import { COLUMN, SAMPLES } from "./voxel/shore-ground.js";
 import { layout, studio, type Studio } from "./voxel/studio.js";
-import { tallness } from "./flora.js";
+import { rootStride, type PreparedRoots } from "./prepared-roots.js";
+import { isLow, tallness } from "./flora.js";
 import { Matrix4, Quaternion, Vector3 } from "three";
 
 /** Where somebody stands, in the world's metres: their feet and their height. */
@@ -30,6 +32,8 @@ export type LandAsk = {
   change: Partial<Studio>; gone: string[];
   /** Only say whether it may stand. */
   only?: true;
+  /** Opt in on a disposable page only. */
+  rehearsal?: boolean;
   body?: Body; focus?: Focus; tiles?: string[];
 };
 /** One box in the world's metres: middle, size, turn in radians, and what it is. */
@@ -44,6 +48,10 @@ export type Landed = {
   wet: boolean;
   /** Something here was traced by hand: such geometry is made at once, on the page. */
   traced: boolean;
+  /** A staged visit-only layout. Low plants have no trunk colliders. */
+  scene?: boolean;
+  lowOnly?: boolean;
+  firstGrass?: PreparedRoots;
   /** Building pieces or passages change. */
   built: boolean;
   cover?: WorkerCover; contacts?: ReturnType<Contacts["snapshot"]>;
@@ -146,6 +154,24 @@ export function wets(was: Recipe, r: Recipe, cuts: readonly { box: number[] }[])
   return false;
 }
 
+// Cold low plants can make several new detail meshes at once. Keep the most
+// common species for the first picture, then install the full worker result.
+// Bounded to one small batch. Never do a second pass over a forest or a whole map.
+function firstGrass(roots?:PreparedRoots):PreparedRoots|undefined{
+  if(!roots||roots.rows.length>=192*rootStride||roots.designs.length<2||roots.designs.length>4)return;
+  const {rows,designs}=roots;
+  const primary=designs.reduce((a,b)=>b.count>a.count?b:a),key=designs.indexOf(primary);
+  const subset=new Float64Array(rows.length);
+  let n=0;
+  for(let i=0;i<rows.length;i+=rootStride)if(rows[i]===key){
+    subset.set(rows.subarray(i,i+rootStride),n);
+    subset[n]=0;
+    n+=rootStride;
+  }
+  if(!n||n===rows.length)return;
+  return {rows:subset.slice(0,n),designs:[primary]};
+}
+
 let base: Recipe | undefined, next: Recipe | undefined;
 /** The way out again, from where they stand now, in the world of the last answer. */
 export const wayAgain = (at: Body) => !next?.studio || wayOut(next.studio, at) || !wayOut(base!.studio ?? studio(), at);
@@ -164,7 +190,7 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
     validateClearance(r.studio!, was);
     ({ text, frame } = strokeFrame(r));
     if (new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("The world is full: it has to stay below 1 MiB.");
-  } catch (e) { return { why: e instanceof Error ? e.message : String(e) }; }
+  } catch (e) { return { why: exactWords(e) }; }
   if (ask.only) return { ok: true };
   next = r;
   const s = r.studio!, half = r.boundsMm[3], wide = half >= 160000, old = was as unknown as Record<string, unknown>, now = s as unknown as Record<string, unknown>;
@@ -178,7 +204,13 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
   const built = !!(change.blocks || change.joints), traced = s.blocks.some((b) => b.sketch);
   const grows = !!(s.plants?.length || s.marks?.some((m) => m.kind === "forest"));
   let cover: WorkerCover | undefined, contacts: Landed["contacts"];
-  if ((built || change.plants || dirty.length) && grows && solid && !traced) {
+  const scene = !!ask.rehearsal && !wet && !traced && solid &&
+    [...Object.keys(change), ...gone].some(k => ["effects","marks","paint","lights","atmosphere","sky","climate","ranger","rules","dive","light","sun","fill","azimuth","sounds"].includes(k)) &&
+    s.sea===undefined && !s.waters?.length && was.sea===undefined && !was.waters?.length &&
+    [was,s].every(layout => !layout.marks?.some(m => waterTools.some(k => k === m.kind)));
+  const lowOnly = scene && [was,s].every(layout =>
+    !layout.marks?.some(m => m.kind==="forest") && !layout.plants?.some(p => !isLow(p.kind)));
+  if ((built || change.plants || dirty.length || scene) && (grows || scene) && solid && !traced) {
     cover = prepareCover(r, true);
     delete (cover as Partial<WorkerCover>).bed;
     if (!wet) delete cover.water;
@@ -195,7 +227,7 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
     contacts = c.snapshot();
   }
   const rows = change.plants ? Float32Array.from([...rowsOf(was, s), ...trunks(was, s, fieldReader(r).top)]) : rowsOf(was, s);
-  return { text, frame, hash: await sha256Hex(text), ...(r.format ? { format: r.format } : {}), change, gone, rows, keys, plan, wet, traced, built, cover, contacts,
+  return { text, frame, hash: await sha256Hex(text), ...(r.format ? { format: r.format } : {}), change, gone, rows, keys, plan, wet, traced, built, cover, contacts, ...(scene ? {scene,lowOnly,...(lowOnly?{firstGrass:firstGrass(cover?.roots)}:{})} : {}),
     closed: !!ask.body && built && !wayAgain(ask.body), ms: performance.now() - start };
 }
 /** What goes to the page without a copy. */

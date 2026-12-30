@@ -1,4 +1,5 @@
 import * as T from "three";
+import { SkyAir, airVertex, airAtPoint } from "./sky-air.js";
 
 // The weather tile's four broad hills in each direction. Average the neighbourhood
 // of each knot once, so the grain that colours the clouds can't flicker on a leaf.
@@ -31,7 +32,7 @@ function patch(k: number[], x: number, y: number) {
 const field = `
 uniform mat4 cloudKnots;
 uniform vec2 cloudWind;
-uniform vec4 cloudMask; // edge, shadow depth, reciprocal local sun, reserved
+uniform vec4 cloudMask; // edge, shadow depth, reciprocal local sun, storm active
 vec4 cloudWeights(float p) {
   vec4 w = max(1. - 4. * abs(fract(p + vec4(.5,.25,0.,-.25)) - .5), 0.);
   return w*w*(3.-2.*w);
@@ -52,6 +53,7 @@ export function cloudHeight(scale: number, stretch: number) {
 }
 
 export class CloudShadows {
+  readonly air:SkyAir;
   private readonly density: number[];
   private x = new T.Vector4();
   private z = new T.Vector4();
@@ -66,6 +68,7 @@ export class CloudShadows {
     this.density = knots(tile).elements;
     Object.assign(dome.uniforms, this.uniforms);
     dome.fragmentShader = "#define FORGE_CLOUD_SHADE\nuniform vec2 cloudEye; uniform vec4 cloudMask;\n" + dome.fragmentShader;
+    this.air=new SkyAir(dome);
     dome.needsUpdate = true;
 
     // The preview owns no other session's materials. Attach once to the Forge
@@ -97,29 +100,35 @@ export class CloudShadows {
     if (shader.uniforms.cloudMask || !shader.vertexShader.includes(project)) return;
     const light = shader.fragmentShader.replace("#include <lights_fragment_begin>", T.ShaderChunk.lights_fragment_begin);
     if (!light.includes(info)) return;
-    Object.assign(shader.uniforms, this.uniforms);
+    Object.assign(shader.uniforms, this.uniforms, this.air.uniforms);
     // mvPosition already includes instancing, tree sway and the card's stance.
-    shader.vertexShader = "uniform vec4 cloudX,cloudZ; varying vec2 vCloud;\n" +
+    shader.vertexShader = airVertex + "uniform vec4 cloudX,cloudZ; varying vec2 vCloud;\n" +
       shader.vertexShader.replace(project, `${project}
         vec4 cloudP = vec4(cameraPosition + mvPosition.xyz * mat3(viewMatrix), 1.);
-        vCloud = vec2(dot(cloudX,cloudP),dot(cloudZ,cloudP));`);
+        vCloud = vec2(dot(cloudX,cloudP),dot(cloudZ,cloudP));
+        ${airAtPoint}`);
     // The light already carries the visitor's shade. Replace that factor with
     // the receiver's before the ordinary shadows, specular and leaf transmission.
-    shader.fragmentShader = field + "varying vec2 vCloud;\n" + light.replace(info, `${info}
-        if (cloudMask.y > 0.)
-          directLight.color *= (1.-cloudMask.y*cloudBody(vCloud))*cloudMask.z;`);
+    shader.fragmentShader = field + "varying float vStorm; varying vec2 vCloud;\n" + light.replace(info, `${info}
+        if (cloudMask.y > 0. || cloudMask.w > 0.)
+          directLight.color *= (1.-cloudMask.y*cloudBody(vCloud))*(1.-.78*vStorm)*cloudMask.z;`);
   }
 
   /** Project parallel to the sun in recipe metres. Keep the dome's existing
    * horizon compression at the origin. At the sun its UV is exactly the
    * projection of the eye, even on a hill or a turned and scaled table. */
-  update(eye: T.Vector3, sun: T.Vector3, scale: number, formation: T.Vector2, wind: T.Vector2, cover: number) {
+  update(eye: T.Vector3, sun: T.Vector3, scale: number, formation: T.Vector2, wind: T.Vector2, cover: number, shade=true) {
     const u = this.uniforms, mask = u.cloudMask.value;
+    const air=this.air.uniforms;
+    air.cloudHead.value.copy(eye);
+    const front=air.stormLine.value.w;
     const height = cloudHeight(scale, formation.y);
+    air.cloudView.value.set(scale*formation.y,scale,height,eye.y);
     if (!cover || sun.y <= .008) {
       u.cloudEye.value.set(0, 0);
-      mask.set(0, 0, 1, 0);
-      return 1;
+      const gain=1-.78*this.air.darkness(eye);
+      mask.set(0, 0, 1/gain, front);
+      return gain;
     }
     const sx = scale * formation.y, sz = scale, h = Math.max(.08, sun.y);
     this.x.set(sx/height, -sx*sun.x/(h*height), 0, formation.x + sx*sun.x/(sun.y+.12));
@@ -132,7 +141,7 @@ export class CloudShadows {
       for (let i = 0; i < 16; i++)
         u.cloudKnots.value.elements[i] = T.MathUtils.smoothstep(this.density[i]!, edge-.14, edge+.18);
     }
-    mask.set(edge, .72*T.MathUtils.smoothstep(sun.y,.008,.17), 1, 0);
+    mask.set(edge, shade ? .72*T.MathUtils.smoothstep(sun.y,.008,.17) : 0, 1, front);
     const local = this.sunAt(eye);
     mask.z = 1 / local;
     return local;
@@ -142,6 +151,7 @@ export class CloudShadows {
 
   /** Called after Three updates matrixWorld, including while turning the table. */
   before() {
+    if (this.air.active) this.air.uniforms.skyFromWorld.value.copy(this.model.matrixWorld).invert();
     if (!this.uniforms.cloudMask.value.y) return;
     this.inverse.copy(this.model.matrixWorld).invert().transpose();
     this.uniforms.cloudX.value.copy(this.x).applyMatrix4(this.inverse);
@@ -151,8 +161,9 @@ export class CloudShadows {
   sunAt(p: T.Vector3) {
     const { cloudKnots, cloudWind, cloudMask } = this.uniforms;
     const k = cloudKnots.value.elements, wind = cloudWind.value, mask = cloudMask.value;
-    if (!mask.y) return 1;
+    const front=1-.78*this.air.darkness(p);
+    if (!mask.y) return front;
     const x = p.x*this.x.x + p.y*this.x.y + this.x.w, z = p.z*this.z.z + p.y*this.z.y + this.z.w;
-    return 1 - mask.y * patch(k, x-wind.x, z-wind.y);
+    return front*(1 - mask.y*patch(k, x-wind.x, z-wind.y));
   }
 }

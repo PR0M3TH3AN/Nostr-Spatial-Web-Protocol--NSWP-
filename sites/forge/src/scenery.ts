@@ -4,14 +4,17 @@ import { adjustedStudio, candidateChunks, chunkField, fieldReader, hillsHeight }
 import { meshChunk } from "./voxel/mc.js";
 import { isStrip, knots, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { roofHeight, type Backdrop } from "./voxel/studio.js";
-import { type Recipe } from "./voxel/recipe.js";
+import { normalize, type Recipe } from "./voxel/recipe.js";
 import { Landscape, small, waterHeight } from "./landscape.js";
 import { waters, original, cliffAngle } from "./catalog.js";
+import { groundColor, hasLayers } from "./terrain-rules.js";
 
 // A self-contained, one-level snapshot. No links to accounts, parent skies or live saves.
 export function asBackdrop(recipe: Recipe): Backdrop {
   if(recipe.boundsMm[3]>32000) throw Error("Choose a 64 m world for the miniature skybox.");
-  const source = structuredClone(recipe);
+  // Nobody is seen in it. Its format is the one it needs without them.
+  const { cast, ...studio } = recipe.studio ?? {}, { format: _, ...rest } = recipe;
+  const source = cast ? normalize({ ...rest, studio }) : structuredClone(recipe);
   if (source.studio) {
     source.studio.lights = [];
     delete source.studio.entities;
@@ -28,6 +31,7 @@ export function sceneryMesh(source: Recipe) {
     limit = Math.cos((cliffAngle(paint) * Math.PI) / 180);
   // One metre sampling in the miniature. Preserve all three dimensions of cliffs and overhangs.
   const r = { ...source, grid: { ...source.grid, cellMm: 1000, chunkCells: 8 } };
+  const layered = hasLayers(paint) && s?.surface === "natural", tone = new Color();
   const positions: number[] = [],
     normals: number[] = [],
     colors: number[] = [],
@@ -43,6 +47,11 @@ export function sceneryMesh(source: Recipe) {
       positions.push(m.positions[i], m.positions[i + 1], m.positions[i + 2]);
       normals.push(m.normals[i], m.normals[i + 1], m.normals[i + 2]);
       const rock = Math.min(1, Math.max(0, (limit + 0.15 - m.normals[i + 1]) * 4 + m.wear[i / 3] / 255));
+      if (layered) {
+        tone.setHex(groundColor(paint, (Math.acos(Math.max(-1, Math.min(1, m.normals[i + 1]))) * 180) / Math.PI, m.positions[i + 1] * 1000));
+        colors.push(tone.r, tone.g, tone.b);
+        continue;
+      }
       for (let k = 0; k < 3; k++) colors.push((paint.grass[k] * (1 - rock) + paint.rock[k] * rock) / 1000);
     }
     for (let i = 0; i < m.indices.length; i += 3)

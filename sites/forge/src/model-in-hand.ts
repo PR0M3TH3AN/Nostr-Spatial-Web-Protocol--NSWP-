@@ -1,0 +1,88 @@
+import * as T from "three";
+import type { Forge } from "./forge.js";
+import type { Model } from "./studio-model.js";
+import { Parts } from "./studio-mesh.js";
+
+/**
+ * A model at the pointer, as large as it will stand, until it is put away (the Library, the Store). It hangs on the
+ * editor's ordinary pointer, so it follows the same hits, hides with it and shrinks with the overview.
+ */
+export class ModelInHand {
+  private shown?: Parts;
+  private brush?: T.Mesh;
+  private turned = false;
+  private extra = 0;
+  private facing = false;
+  constructor(private f: Forge) {}
+  get held() { return !!this.shown; }
+  /** `scale` in percent. `facing`: its front looks at whoever holds it, along the axis of the level nearest to that. */
+  take(model: Model, scale = 100, facing = false): boolean {
+    const f = this.f;
+    f.placeModel(model, 0, scale, false, facing);
+    if (f.placing?.model !== model) return false;
+    f.modelInHand = this;
+    this.facing = facing;
+    this.show(model);
+    return true;
+  }
+  private show(model: Model) {
+    this.shown = new Parts();
+    this.shown.draw(model);
+    for (const mesh of this.shown.meshes) mesh.raycast = () => {};
+  }
+  /** Changing the view puts it down: call the result to have it in hand again, turned as it was. */
+  keep() {
+    const { extra, facing, f: { placing } } = this;
+    if (!this.shown || !placing) return;
+    return () => {
+      this.drop();
+      this.extra = extra;
+      this.facing = facing;
+      this.show(placing.model);
+    };
+  }
+  aim(brush: T.Mesh) {
+    const placing = this.f.placing;
+    if (!this.shown || !placing) return;
+    if (this.brush !== brush) {
+      this.brush = brush;
+      (brush.material as T.Material).visible = false;
+      brush.add(this.shown.group);
+    }
+    const camera = this.f.editorCamera;
+    if (this.facing && camera) {
+      const eye = this.f.group.worldToLocal(camera.getWorldPosition(new T.Vector3())).sub(brush.position);
+      placing.yaw = (Math.round(Math.atan2(eye.x, eye.z) / (Math.PI / 2)) * 90 + this.extra + 720) % 360;
+    }
+    this.shown.group.scale.setScalar(placing.scale / 100 / brush.scale.x);
+    this.shown.group.rotation.y = placing.yaw * Math.PI / 180;
+  }
+  turn(axis: number) {
+    const placing = this.f.placing;
+    if (!this.shown || !placing) return false;
+    if (Math.abs(axis) < .3) this.turned = false;
+    if (Math.abs(axis) > .7 && !this.turned) {
+      this.turned = true;
+      this.turnBy(Math.sign(axis) * 15);
+    }
+    return true;
+  }
+  /** In degrees, one to the next copy as well. */
+  turnBy(by: number) {
+    const placing = this.f.placing;
+    if (!this.shown || !placing) return;
+    this.extra = (this.extra + by) % 360;
+    placing.yaw = (placing.yaw + by + 360) % 360;
+    if (this.brush) this.aim(this.brush);
+  }
+  drop() {
+    if (this.shown) {
+      this.shown.group.removeFromParent();
+      this.shown.dispose();
+      if (this.brush) (this.brush.material as T.Material).visible = true;
+      this.shown = this.brush = undefined;
+    }
+    this.turned = false;
+    this.extra = 0;
+  }
+}

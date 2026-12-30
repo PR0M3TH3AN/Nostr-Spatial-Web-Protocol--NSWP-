@@ -69,15 +69,19 @@ function dependencies(r:Recipe) {
   }
   const contacts = new Set<number>();
   const footings = new Map<number,Set<number>>();
-  const beds = new Set<number>();
-  for(const {cx,cz} of bedChunks(r))beds.add(cx*128+cz);
+  // Water up to 24 m keeps the whole old band. Higher water needs only the layers between its bed and the hill.
+  const beds = new Map<number,Set<number>>();
+  for(const {cx,cy,cz} of bedChunks(r)){
+    const id=cx*128+cz, layers=beds.get(id);
+    if(layers)layers.add(cy); else beds.set(id,new Set([cy]));
+  }
   for(const {cx,cy,cz} of foundationChunks(r)){
     const id=cx*128+cz;
     const levels=footings.get(id);
     if(levels)levels.add(cy);
     else footings.set(id,new Set([cy]));
   }
-  for(const id of beds)contacts.add(id);
+  for(const id of beds.keys())contacts.add(id);
   for(const id of footings.keys())contacts.add(id);
   // Preserve a small village or waterfall in full. For an extensive lake
   // or town use at most 1 m spacing over distant contacts. Otherwise a
@@ -342,7 +346,9 @@ function intervals(r:Recipe,p:Rect,add:(low:number,high:number)=>void) {
     if(!contacts.has(id))continue;
     // Keep legacy keys stable. A mountain footing on a tall map needs only
     // the layers it touches, even when there is also water far below it.
-    if(r.boundsMm[4]===24000 || beds.has(id))include(-8000,24000);
+    const layers=beds.get(id);
+    if(r.boundsMm[4]===24000 || layers && [-1,0,1,2].every(cy=>layers.has(cy)))include(-8000,24000);
+    if(layers)for(const cy of layers)if(cy< -1 || cy>2 || !layers.has(-1) || !layers.has(2))include(cy*8000+1,(cy+1)*8000);
     if(r.boundsMm[4]!==24000)for(const cy of footings.get(id)??[])include(cy*8000+1,(cy+1)*8000);
   }
   for (const b of boxes) {

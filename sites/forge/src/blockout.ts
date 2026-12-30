@@ -1,6 +1,20 @@
+import type { PlacedModels } from "./studio-instances.js";
+import { canonical } from "./voxel/canonical.js";
+import { highlightPair } from "./build-openings.js";
+import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
 import {specimenKey} from "./voxel/studio.js";
+import {buildingProgram,flightBit} from "./building-program.js";
+import {NearShapes,edgeRadius} from "./near-shapes.js";
+import {levels,envelope,stairPlan,deck,cellar,bedroom} from "./voxel/storeys.js";
+import {lampCount} from "./voxel/placed.js";
+import {PlacedLayer} from "./placed-layer.js";
+import {strips} from "./voxel/face-cuts.js";
+import {faceCuts} from "./new-kinds.js";
+import {FacePen} from "./face-pen.js";
+import { touched, type Target } from "./room-material.js";
+import { sameAgain } from "./held-choice.js";
 import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale, species } from "./flora.js";
 import { rootStride } from "./prepared-roots.js";
@@ -21,18 +35,21 @@ import {ViewSample} from "./detail.js";
 import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
-import { Landscape, N, small, waterHeight, type Tried } from "./landscape.js";
+import {waterTurns, Landscape, N, small, waterHeight, type Tried } from "./landscape.js";
 import { paintedLevel } from "./water-level.js";
 import { waterJoins } from "./new-kinds.js";
+import { pourInto, settleWater } from "./water-lay.js";
 import { waysKey } from "./own-bodies.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
-import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
+import {CoatingShader,layerGLSL,ownPattern} from "./coating-shader.js";
+import { without } from "./light-programs.js";
 import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
-import { settle } from "./voxel/skins.js";
+import { settle, skinOf } from "./voxel/skins.js";
+import { baseColor } from "./appearance-tools.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import {plantHeight,design,specimenLimit} from "./growth.js";
@@ -46,19 +63,23 @@ import { Alignment } from "./alignment.js";
 import { corners } from "./voxel/face-edit.js";
 import { chosenCut, entrance as entranceSize, hosts, type Host } from "./voxel/openings.js";
 import { nearest } from "./voxel/sketch.js";
-import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
+import { distance, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
+import { boxOfPath, endNear, isPath, layPath, likePath, noRoom, PathPen, pathLine, piecesOf, put, refit, relay, type Rules } from "./voxel/long-path.js";
 import { SketchLayer } from "./sketch-layer.js";
 import { BEFORE_GROUND } from "./before-ground.js";
 import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, type Frame } from "./voxel/frame.js";
 import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
 import { architecture, MAX_PARTS, type Part } from "./voxel/architecture.js";
+import { shownParts } from "./voxel/backed-trim.js";
 import { Handles, pull } from "./handles.js";
+import type { TransformTool } from "./transform-handles.js";
 import {sampleMaps,applyNormal} from "./packed-maps.js";
 import * as THREE from "three";
 import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS, MAX_GRASS, MAX_TREES, type Plant, type Mark, type Layer, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
+import { isReal } from "./environment.js";
 
 export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
@@ -72,6 +93,19 @@ function overlaps(b: THREE.Box3, x: number, z: number) {
 
 const up = new THREE.Vector3(0, 1, 0);
 const noSkins = [0, 0, 0, 0, 0, 0];
+export function roofPart(b:Block,p:Part){
+  if(!b.roof)return false;
+  const top=b.y+b.h;
+  if(b.floors?.above)return p.level===1&&p.y===top+deck+bedroom;
+  return p.y===top||p.y>top&&!!b.cuts?.some(c=>c.on==="ceiling");
+}
+function shapeMatrix(m:THREE.Matrix4,stringer?:Part["stringer"]){
+  if(stringer){
+    const i=stringer.across?8:0;
+    m.elements[i+1]=stringer.slope*m.elements[i];
+  }
+  return m;
+}
 const boxOf = (p: Part) =>
   new THREE.Box3(
     new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(0.001),
@@ -79,18 +113,30 @@ const boxOf = (p: Part) =>
   );
 
 /** Recipe-space grid. Box faces and the terrain share a metre. Fade subpixel lines by footprint in each eye. */
-function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"],skins?:SkinTable) {
+function gridMaterial(instanced: boolean, guides: { value: number }, plain: { value: number | THREE.Vector2 }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"],skins?:SkinTable) {
   const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
-  mat.onBeforeCompile = (shader) => {
-    coat?.bind(shader,weatherTile());
+  const preview = building ? coat?.fine : undefined;
+  preview?.register(mat,traced);
+  mat.onBeforeCompile = function(shader) {
+    const fine = preview?.active(this) ? preview : undefined;
+    preview?.lighting(shader,!!fine);
+    if (fine) {
+      shader.fragmentShader = fine.pars + shader.fragmentShader;
+      if (skins?.on) {
+        shader.vertexShader = "varying float fineScale;\n" + shader.vertexShader;
+        shader.fragmentShader = "#define FG_FINE_SKIN\nvarying float fineScale;\n" + shader.fragmentShader;
+      }
+    }
+    coat?.bind(shader,weatherTile(),traced ? "traced" : "building");
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
+    shader.uniforms.plainLook = plain;
     if(building) shader.uniforms.forgeTile={value:surfaceTile()};
     // Handed over with either program: three.js keeps the uniforms of the last one it built.
     if(skins) Object.assign(shader.uniforms,skins.uniforms);
     shader.vertexShader =
-      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") + (skins?.on ? skinPars(instanced) : "") +
+      (building ? "attribute float finishKind; varying float surfaceKind;\n" : "") + (instanced ? "attribute vec2 planCenter;\n" : "") + (skins?.on ? skinPars(instanced) : "") + (skins?.own ? "varying vec4 ownLook;\n" : "") +
       "varying vec3 coord;\nvarying vec3 axis;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
@@ -99,12 +145,12 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
           // Measure in the brush plane so an oblique wall still has metre marks.
           coord.xz=planCenter+position.xz*vec2(length(instanceMatrix[0].xz),length(instanceMatrix[2].xz));
           coord.y=instanceMatrix[3].y+position.y*instanceMatrix[1].y;
-        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins?.on ? skinVertex(instanced) : ""),
+        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins?.on ? skinVertex(instanced,skins.own) + (fine?.vertex ?? "") : ""),
       );
     shader.fragmentShader =
       (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
       `
-      uniform float showGuides;
+      ${without("noLines","const float showGuides=0.;","uniform float showGuides;")}      uniform ${building ? "vec2" : "float"} plainLook;
       varying vec3 coord;
       varying vec3 axis;
       float ruled(vec2 uv,float width){
@@ -120,38 +166,53 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         `
       #include <color_fragment>
       vec2 plane=axis.y>=max(axis.x,axis.z)?coord.xz:(axis.x>axis.z?coord.zy:coord.xy);
-      ${building ? "float styleId=mod(surfaceKind,8.); if(styleId<0.5){" : ""}
+      ${building ? "float styleId=mod(surfaceKind,8.); " + (fine?.base ?? "") + "if(styleId<0.5){" : ""}
+      // A material of its own shows no planning lines. Neither does a wall in one of the ground's.
+      float lines=showGuides*${building ? "(surfaceKind<7.5?plainLook.x:surfaceKind<15.5?plainLook.y:0.)" : "plainLook"};
       float minor=ruled(plane*4.,.82);
       float major=ruled(plane,1.3);
       float section=ruled(plane*.25,1.65);
-      diffuseColor.rgb*=1.-showGuides*(.16*minor+.32*major);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.97),section*.55*showGuides);
-      ${building ? `} else if(styleId>2.5){
+      diffuseColor.rgb*=1.-lines*(.16*minor+.32*major);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.97),section*.55*lines);
+      ${building ? `} else if(styleId>6.5){
+        // A door leaf has its own finish. Vertical boards on a timber room.
+        if(surfaceKind>14.5)diffuseColor.rgb*=${fine ? "mix(texture2D(forgeTile,plane.yx*.65).r*1.12,fineBody*.96,fineClose)" : "texture2D(forgeTile,plane.yx*.65).r*1.12"};
+      }else if(styleId>2.5){
         vec4 texel=texture2D(forgeTile,plane*.5);
         float shade=styleId<3.5?texel.r:styleId<4.5?texel.g:styleId<5.5?texel.b:texel.a;
-        diffuseColor.rgb*=shade*1.16;
+        diffuseColor.rgb*=${fine ? "mix(shade*1.16,fineBody,styleId<5.5 ? fineClose : 0.)" : "shade*1.16"};
       }else if(styleId>1.5){totalEmissiveRadiance+=diffuseColor.rgb*0.85;}` : ""}
     `,
       );
     if(coat) shader.fragmentShader=shader.fragmentShader
       .replace("#include <alphamap_fragment>",`
         ${skins?.on?slotGLSL:"int coatSlot=surfaceKind>=8.?8:7;"}
-        float coatWeight=1.;
+        float coatWeight=${building?"styleId>6.5?0.:1.":"1."};
         float coatShade=1.;
         float stackWeight=1.;
         vec2 coatUV=plane;
         float forgeHeight=0.;
-        ${layerGLSL}
-        ${sampleMaps}
+        ${fine ? coat.closeLayers : layerGLSL}
+        ${building?"if(styleId>6.5)coatSlot=-2;":""}
+        ${fine?.coordinates ?? ""}${sampleMaps}${fine?.sample ?? ""}
         #include <alphamap_fragment>`)
       .replace("#include <normal_fragment_maps>",`
         #include <normal_fragment_maps>
-        if(coatOn||fgPack.x>=0.){${normalGLSL}
+        ${coat.wallNormal(!!fine,!!preview?.coats.key(this))}
         ${applyNormal}}`);
+    if(building)coat?.rows(shader,traced ? "traced" : "building",skins?.on ? slotGLSL : "int coatSlot=surfaceKind>=8.?8:7;");
+    if(skins?.own)ownPattern(shader);
+    preview?.coats.bind(this,shader);
+    if(fine?.close.on)fine.close.lean(shader);
   };
-  coat?.maps.use(mat);
+  coat?.shade.programs.own(mat,"rooms","probes","noMirrors","noMaps","noLines","cheapClose","cut");
+  shade?.programs.own(mat,"probes");
   skins?.users.push(mat);
-  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid") + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "");
+  mat.customProgramCacheKey = function() {
+    return (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid")
+      + (skins?.own ? "-own" : skins?.on ? "-skins" : "")
+      + (preview?.active(this) ? preview.close.on ? "-fine-close" : "-fine" : "") + (preview?.coats.key(this) ?? "");
+  };
   return mat;
 }
 
@@ -189,18 +250,62 @@ class PlantGrid {
   }
 }
 
+/** How far before a wall a lamp stands that is pressed onto it, m. From 5 cm on the blocks go, at 10 none are left. */
+const offWall = .1;
 export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
   get coatings(){return this.cladding;}
-  captureObjects(){return [this.boxes,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
+  get roomLamps(): readonly THREE.PointLight[] { return this.lights; }
+  get roomOwners():Readonly<Int16Array> { return this.ownersLight; }
+  get roomSun() { return this.sun; }
+  /** Every lamp of the world and where it hangs, by the numbers that `roomOwners` holds. */
+  get roomFixtures():Studio["lights"] { return this.renderLamps; }
+  get roomPoints():readonly {position:THREE.Vector3; visible:boolean}[] { return this.bulbs; }
+  get roomFill(){ return this.fill; }
+  /** Whether the walls hide what is behind them. A finish of the visitor's own can have a picture with holes. */
+  get solidRoomWalls(){
+    if(this.coatings.maps.cut)return false;
+    const m=this.boxes, surface=m.material;
+    const edge=this.near.mesh, finish=edge.material;
+    if(edge.count && (!(finish instanceof THREE.MeshLambertMaterial) || !edge.visible || !edge.layers.isEnabled(0) || !finish.visible || !finish.depthWrite || finish.wireframe || finish.transparent))return false;
+    return m.visible && m.layers.isEnabled(0) && surface.visible && surface.depthWrite && !surface.wireframe &&
+      !surface.transparent && !this.slice && !this.masked.length && !this.roofs.cutaway;
+  }
+  get roomGeometry(){ return {parts:this.colliders,plans:this.ranges}; }
+  primeRoomDepth(){this.near.primeRoomDepth();}
+  /** A traced wall is about to show: what is made only once, its shadow and the reflections, waits for it. */
+  settling=false;
+  private settle(){
+    const now=waiting(this.sketches.mesh);
+    if(this.settling&&!now)this.atmosphere.invalidate();
+    this.settling=now;
+  }
+  captureObjects(){return [this.boxes,this.near.mesh,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
+  /** Whether whoever builds wants the measured lines. */
   readonly guides = { value:1 };
-  private cladding=new CoatingShader();
+  /** Whether they are drawn now: an aid for building, not part of a world (`measure`). */
+  private readonly lines = { value:1 };
+  /** The measured lines belong to this world's look, so visitors see them too. */
+  measured = false;
+  measure(building:boolean) {
+    this.lines.value = this.guides.value && (building || this.measured) ? 1 : 0;
+    const {finishes}=this.state.paint ?? original,plain=(slot:Finish)=>+(!!this.measured || !isReal(finishes?.[slot]));
+    this.plain.value.set(plain("gray"),plain("orange"));
+    this.cladding.shade.programs.touch();
+    this.plainGround.value=this.state.surface==="orange" ? this.plain.value.y : this.plain.value.x;
+  }
+  /** Which of the two shared materials, gray and orange, still has its plain planning look, and whether the ground's has. */
+  private readonly plain = { value:new THREE.Vector2(1,1) };
+  private readonly plainGround = { value:1 };
+  private cladding=new CoatingShader(()=>!!this.lines.value);
   /** Materials of single walls, floors and ceilings. */
   readonly skins=new SkinTable();
   get materialAtlas(){return this.cladding.atlas;}
-  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true,this.cladding,undefined,this.skins));
+  readonly sketches = new SketchLayer(false,gridMaterial(false,this.lines,this.plain,true,this.cladding,undefined,this.skins));
   private readonly preview = new SketchLayer(true);
+  /** The pieces of a path being drawn that stay as they are. Only the last one follows the hand, in `preview`. */
+  private readonly laid = new SketchLayer(true);
   readonly alignment=new Alignment();
   tracing=false;
   pathWidth=1600;
@@ -388,7 +493,7 @@ export class Blockout {
     const x=Math.round(at.x*1000)||0,z=Math.round(at.z*1000)||0;
     const prev=pts.at(-1);
     if(Math.abs(x)>this.halfExtent||Math.abs(z)>this.halfExtent)return;
-    const tall=(m.facing||m.kind==="outcrop") && this.maxHeightM>24;
+    const tall=(m.facing||m.kind==="outcrop"||m.kind==="pond"||m.kind==="river") && this.maxHeightM>24;
     const y=Math.max(tall?-128000:-8000,Math.min(tall?384000:24000,Math.round(at.y*1000)))||0;
     if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing||m.falls?.layer?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
     if(pts.length>=96&&(this.roadActive||m.enclosed)){
@@ -408,7 +513,7 @@ export class Blockout {
       // surface that is already in place, instead of running on at the height of the bed.
       const there=waterHeight(this.plan,x,z);
       const level=m.falls?.layer ? Math.max(y,there)+35 : paintedLevel(y,there,this.state.sea,m.depth??350);
-      h=Math.min(24000,Math.max(-8000,level));
+      h=tall?level:Math.min(24000,Math.max(-8000,level));
       if(prev)h=m.kind==="pond"?prev[2]:Math.min(h,prev[2]);
     }
     pts.push([x,z,h]);
@@ -489,6 +594,7 @@ export class Blockout {
     const data=this.plan?.atlas,N=this.plan?.atlasWidth??256;
     if(this.mask?.image.data!==data){
       this.mask?.dispose();
+      waterTurns.value=Number(this.plan?.tall ?? false);
       this.mask=maps?.mask??(data?new THREE.DataTexture(data,N,data.length/(4*N)):undefined);
       if(maps?.mask)maps.mask=undefined;
       else if(this.mask)this.mask.needsUpdate=true;
@@ -604,11 +710,14 @@ export class Blockout {
   planted?:Recipe;
   /** Where the ground can differ from the one the plants stand on. Undefined where nobody knows, and then all are read again. */
   touchedBy(r:Recipe):Touched|undefined{return this.planted&&touchedGround(this.planted,r);}
-  /** `read`: heights somebody read beforehand in the new ground. What is missing there is read here. */
-  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched){
-    if(!this.knowsPlants)return this.refreshPlants(true,false,keys);
+  /**
+   * `read`: heights somebody read beforehand in the new ground. What is missing there is read here.
+   * `later`: the water may come in another picture. Where it changed, and the plants are done, the answer is what is left to do.
+   */
+  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched,later=false):(()=>void)|undefined{
+    if(!this.knowsPlants)return void this.refreshPlants(true,false,keys);
     const pack=this.waterDirty?this.plan?.refreshChannels(this.land??this.state):undefined;
-    if(this.waterDirty && !pack)return this.refreshPlants(true,false,keys);
+    if(this.waterDirty && !pack)return void this.refreshPlants(true,false,keys);
     // A surface edit cannot change a placement decision unless one of
     // its inputs changed. Include rejected candidates, pad and root probes.
     const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain!,read,touched);
@@ -618,7 +727,10 @@ export class Blockout {
       pack?.();
       if(changed.size)this.planting.lift(changed,2*this.halfExtent/1000);
     }
-    this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
+    const rest=()=>this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
+    if(!later || !keep || !this.waterDirty)return void rest();
+    this.planted=undefined;
+    return rest;
   }
   resettlePlants(bounds: readonly number[][]) {
     const touches=(x:number,z:number,r=2000)=>bounds.some(([a,b,c,d])=>x>=a-r&&x<=c+r&&z>=b-r&&z<=d+r);
@@ -657,7 +769,7 @@ export class Blockout {
         decisions.push({p:specimens.get(i)??(scale<0?p:{...p,scale}),accepted:!!decided[i]});
       }
     }
-    const install=yield* this.planting.stagePlants(prepared.roots,s.paint??original);
+    const install=yield* this.planting.stagePlants(prepared.roots,s.paint??original,true,this.halfExtent/500);
     return ()=>{
       this.plantHeights=heights;install();
       this.completeProbes=!!probes?.whole && this.halfExtent>32000 && decisions.length<probeLimit;
@@ -743,7 +855,7 @@ export class Blockout {
     this.state.blocks.forEach((b,i)=>{
       const range=this.ranges[i];
       if(b.type!=="room"||!b.roof||!range)return;
-      if(!b.sketch)shade.cover(range.bounds,range.inverse,b);
+      if(!b.sketch)shade.cover(range.bounds,range.inverse,envelope(b));
       else {
         const bounds=new THREE.Box3(new THREE.Vector3(b.x/1000,0,b.z/1000),
           new THREE.Vector3((b.x+b.w)/1000,0,(b.z+b.d)/1000)).applyMatrix4(range.matrix);
@@ -875,6 +987,11 @@ export class Blockout {
   private ranges: { start: number; end: number; bounds: THREE.Box3; matrix: THREE.Matrix4; inverse: THREE.Matrix4 }[] = [];
   private invalid = "";
   readonly handles = new Handles();
+  /** The tool of the small toolbar beside the axes: its beads alone stand on a chosen piece. Undefined: all of them. */
+  grips?: TransformTool;
+  readonly penFace=new FacePen();
+  private shapeHit?:{room:number;index:number};
+  private shapeBoxes:{box:THREE.Box3;index:number}[][]=[];
   readonly screenUp = new THREE.Vector3(0,0,-1);
   private lastDelta = 0;
   private lastKnot?:Point;
@@ -887,14 +1004,17 @@ export class Blockout {
   finish: Finish = construction[0].settings.finish;
   light = { color: 0xffdda0, power: 55, range: 8000 };
   lightHeight = 2000;
+  building=false;
   pick: { light: boolean; index: number } | null = null;
   private startedOnSoil=false;
   private start: number[] | null = null;
   private pending: Block | null = null;
   private target = new THREE.Vector3();
-  private readonly ground = gridMaterial(false,this.guides,false,undefined,this.cladding.shade);
-  private readonly wornGrid = weathered(gridMaterial(false,this.guides), true,this.cladding);
-  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding,undefined,this.skins), MAX_BLOCKS * MAX_PARTS);
+  private readonly ground = gridMaterial(false,this.lines,this.plainGround,false,undefined,this.cladding.shade);
+  private readonly wornGrid = weathered(gridMaterial(false,this.lines,this.plainGround), true,this.cladding);
+  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.lines,this.plain,false,this.cladding,undefined,this.skins), MAX_BLOCKS * MAX_PARTS);
+  private readonly near=new NearShapes(this.boxes, this.cladding.fine ?
+    gridMaterial(true,this.lines,this.plain,false,this.cladding,undefined,this.skins) : undefined);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
   private readonly lightGuides = new LightGuides();
@@ -907,8 +1027,9 @@ export class Blockout {
   // Reuse one instanced preview for a room and up to four neighbours. Only update matrices on a snap change.
   private readonly ghost = new THREE.InstancedMesh(this.boxes.geometry,
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.48, depthWrite: false }), MAX_PARTS * 5);
-  private readonly threshold = new THREE.Mesh(this.boxes.geometry,
-    new THREE.MeshBasicMaterial({ color: 0x91ffcf, depthTest: false, transparent: true, opacity: 0.86 }));
+  private readonly threshold = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(
+    [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z])=>new THREE.Vector3(x/2,0,z/2))),
+    new THREE.LineBasicMaterial({ color: 0x91ffcf, depthTest:false, transparent:true }));
   private readonly previewMatrix = new THREE.Matrix4();
   private readonly opening = new THREE.LineSegments(
     this.outline.geometry, new THREE.LineBasicMaterial({ color: 0x91ffcf, depthTest: false, transparent: true }),
@@ -919,24 +1040,50 @@ export class Blockout {
   private readonly sun = new THREE.DirectionalLight(0xfff2db);
   // The editor can always pick every bulb. Only four slots enter the
   // lighting shader, even with several neighbouring pages resident.
+  private readonly details=new PlacedLayer(this.cladding.shade);
+  private renderLamps:Studio["lights"]=[];
   private readonly bulbs:{position:THREE.Vector3; visible:boolean}[]=[];
   private readonly lights: THREE.PointLight[] = [];
   private readonly ownersLight=new Int16Array(MAX_LIGHTS).fill(-1);
   private readonly lightScores=new Float32Array(largeLimits.lights);
   private readonly nearest:number[]=[];
   private readonly lightEye=new THREE.Vector3();
-  private colliders: { box: THREE.Box3; index: number; floor: boolean; ramp?:Part["ramp"]; upper?:boolean; ceiling?: boolean; detail?: boolean; optional?: boolean }[] = [];
+  private colliders: {radius:number;stringer?:Part["stringer"];level?:number; sliding?:boolean; box: THREE.Box3; index: number; floor: boolean; ramp?:Part["ramp"]; upper?:boolean; ceiling?: boolean; detail?: boolean; optional?: boolean }[] = [];
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
   hover: typeof this.pick = null;
+  /** The placed models, for a press with Select. */
+  models?: Pick<PlacedModels, "pick" | "frame">;
+  private hoverCopy?: { hash: string; copy: number };
+  /** The placed model that is chosen: its version and which copy of it. */
+  copy?: { hash: string; copy: number };
+  /** Whether a press here would choose a placed model. */
+  get overModel() { return !!this.hoverCopy; }
+  /** The pose of the chosen model, while Select is in hand. */
+  get selectedCopy() {
+    const c = this.tool === "select" ? this.copy : undefined;
+    return c && this.state.models?.find((a) => a.hash === c.hash)?.poses[c.copy];
+  }
+  /** After an edit the same copy stays chosen, though another one went out of the list or came back into it. */
+  private keepCopy(before: Studio, now: Studio) {
+    const c = this.copy;
+    if (!c) return;
+    const was = before.models?.find((a) => a.hash === c.hash)?.poses ?? [], poses = now.models?.find((a) => a.hash === c.hash)?.poses ?? [];
+    if (was === poses) return;
+    const same = canonical(was[c.copy] ?? null), alike = (p?: object) => canonical(p ?? null) === same;
+    const at = alike(poses[c.copy]) ? c.copy : poses.findIndex(alike);
+    this.copy = at >= 0 ? { ...c, copy: at } : poses.length === was.length ? { ...c } : undefined;
+  }
   private lastScale = 0;
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
+    private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;land?:(p:Paint)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     if(natural.coating){natural.coating.atlas=this.cladding.atlas;natural.coating.shade=this.cladding.shade;}
+    // The ground was made before this building's shade was: from now on it changes with the walls.
+    if(natural.coating)this.cladding.shade.programs.own(natural,"probes");
     // The ground is drawn a hair further off than it is, so what is laid level with it wins instead of showing through in
     // stripes. The step is the smallest the depth picture can tell, and more on a slant: without that a low eye still sees
     // stripes, and at 1/8 a floor 10 mm under the ground shows through from 56 m.
@@ -948,11 +1095,14 @@ export class Blockout {
     this.water=new Water(model,this.wind);
     this.weather=new Weather(scene);
     this.planting=new Planting(model,this.wind,undefined,this.cladding.shade.wood);
+    this.planting.grass.ground(natural, this.wornGrid, this.ground);
+    this.planting.gone=()=>this.atmosphere.invalidate();
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
     this.threshold.visible = this.ghost.visible = this.pane.visible = false;
     this.threshold.renderOrder = this.pane.renderOrder = 5;
     this.ghost.frustumCulled = false;
+    if(this.cladding.fine)for(const material of this.skins.users)buildingProgram(material);
     this.ghost.renderOrder = 4;
     this.guideLine.setAttribute("position",this.guidePoints);
     this.stroke.visible=false;
@@ -962,7 +1112,7 @@ export class Blockout {
     this.pondFill.visible=false;
     this.pondFill.frustumCulled=false;
     this.pondFill.renderOrder=6;
-    model.add(this.sketches.mesh,this.preview.mesh,this.pondFill,this.stroke,this.alignment.mesh);
+    model.add(this.details.mesh,this.penFace.mesh,this.sketches.mesh,this.preview.mesh,this.laid.mesh,this.pondFill,this.stroke,this.alignment.mesh);
     model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.pane, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
@@ -975,11 +1125,14 @@ export class Blockout {
       }
     });
     this.boxes.count = 0;
-    model.add(this.boxes, this.lightGuides.group, this.outline, this.fill, this.sun, this.sun.target);
+    this.near.mesh.renderOrder=BEFORE_GROUND;
+    model.add(this.boxes,this.near.mesh, this.lightGuides.group, this.outline, this.fill, this.sun, this.sun.target);
     for(const m of [this.boxes,...this.roofs.meshes,this.sketches.mesh]){
       m.castShadow=m.receiveShadow=true;
       m.renderOrder=BEFORE_GROUND;
     }
+    this.roofs.cap.material.onBeforeCompile = shader => this.cladding.shade.ceiling(shader);
+    this.cladding.shade.programs.own(this.roofs.cap.material,"rooms");
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.atmosphere.wood=this.cladding.shade.wood;
     this.water.reflectSky(this.atmosphere.reflection);
@@ -990,9 +1143,10 @@ export class Blockout {
     return this.state.surface === "natural" ? this.natural : worn || this.plan || this.surfacePaint ? this.wornGrid : this.ground;
   }
   get drawing() {
-    return !!this.start;
+    return !!this.start || this.penFace.drawing;
   }
   get dimensions() {
+    if(this.penFace.editing||this.penFace.selected)return this.penFace.size;
     const p = this.pending;
     if (this.traceError) return this.traceError;
     if(this.draftZone)return [this.draftZone.w,this.draftZone.d,this.draftZone.h].map(n=>n/1000).join(" × ")+" m";
@@ -1000,6 +1154,10 @@ export class Blockout {
     if(this.draftMark&&this.roadActive)return "Road · "+this.radius/500+" m wide";
     if(this.draftMark)return this.layer+" · "+this.radius/1000+" m radius";
     if(this.draftPlants)return this.seed+" · "+this.draftPlants.length+" planted";
+    if (this.tool==="path" && this.pathPen.blocks.length) {
+      const long=this.pathPen.long;
+      return this.pathWidth/1000+" m path · "+(long<10000 ? Math.round(long/100)/10 : Math.round(long/1000))+" m long";
+    }
     if (p?.sketch && this.sketching) {
       const count=p.sketch.points.length;
       return (isStrip(p) ? p.sketch.width ? p.sketch.width/1000+" m path" : "Curve" : "Closed plan") + " · " + count+" points";
@@ -1016,6 +1174,17 @@ export class Blockout {
   }
   get selectedBlock() {
     return this.pick && !this.pick.light ? this.state.blocks[this.pick.index] : undefined;
+  }
+
+  /** Everything the chosen piece stands for: all of a long path, else only itself. */
+  get chosenPieces():number[] {
+    const b=this.selectedBlock;
+    return b ? piecesOf(this.state.blocks,this.pick!.index) : [];
+  }
+  /** What a path has to keep to in this world. */
+  get pathRules():Omit<Rules,"like"> {
+    return {half:this.halfExtent,tall:this.maxHeightM>24,ground:this.follow ? this.terrain : undefined,
+      room:(this.halfExtent===320000 ? largeLimits.blocks : MAX_BLOCKS)-this.state.blocks.length};
   }
 
   // The plant brush, natural ground and light controls never change the
@@ -1038,6 +1207,11 @@ export class Blockout {
     const install=yield* this.buildStructures(s,palette,true);
     return {key,install};
   }
+  /** Show the ground with these material layers until the next edit. Only the terrain editor's numbers go to the graphics chip. */
+  showLand(p: Paint){
+    this.natural.land?.(p);
+    this.wornGrid.land(p);
+  }
   apply(s: Studio, region=false, prepared?:RegionCover, structures?:RegionMaps["structures"]) {
     if(this.state.paint?.season!==s.paint?.season||JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
@@ -1046,7 +1220,15 @@ export class Blockout {
       this.atmosphere.invalidate();
     }
     this.land = undefined;
+    const slice=this.slice;
+    if(slice)this.showLevel();
+    this.near.restore();
+    this.detailSample.invalidate();
+    this.keepCopy(this.state, s);
     this.state = s;
+    this.flights=[];
+    for(const b of s.blocks)for(const dir of ["above","below"] as const)
+      if(b.floors?.[dir])this.flights.push({b,flight:stairPlan(b,dir)});
     if(!region){
       this.wind.setBase(s.atmosphere?.space ? undefined : s.wind);
       this.water.configure(s.paint??original,s.wind?.heading,s.waters);
@@ -1060,7 +1242,9 @@ export class Blockout {
       this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
       this.cladding.shade.set(palette.effects?.shade);
       this.cladding.maps.set(palette.effects?.pack);
+      this.cladding.shade.programs.touch();
       this.cladding.apply(palette,this.water.sky);
+      this.planting.grass.paint(palette);
       this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
       this.wornGrid.paint(palette,s.wind?.heading,this.water.sky,true);
       if (s.surface !== "natural") {
@@ -1080,6 +1264,7 @@ export class Blockout {
         if(!step.done)throw Error("Unexpected pause building structures.");
         step.value();
       }
+      this.details.update(s);
       this.structureRevision++;
       this.structureKey=key;
     }
@@ -1096,11 +1281,15 @@ export class Blockout {
     this.updateLights(s,changed,region);
     this.lastScale = 0;
     this.rescale();
+    if(slice&&this.selectedBlock&&this.pick?.index===slice.index)this.showLevel(slice.level);
     this.highlight();
   }
   // Collision and editing use stable recipe indices. The renderer keeps
   // visible boxes in a dense prefix of the same single instanced draw.
+  declare previewSimple?:boolean;
+  declare private priorSimple?:boolean;
   private readonly detailSample = new ViewSample();
+  private readonly edgeEye=new THREE.Vector3(Infinity,0,0);
   private slots = new Uint16Array(0);
   private owners = new Uint16Array(0);
   // Share the existing instanced draw. A distant enclosed room keeps its
@@ -1148,25 +1337,67 @@ export class Blockout {
   private lastEditing=false;
   private lastSelected=-1;
   private readonly gains = new Float32Array(MAX_LIGHTS).fill(1);
-  viewer(eye:THREE.Vector3, overview = false, editor = overview) {
+  private doors:{index:number;start:number;end:number;distance:number;axis:"x"|"z";closed:THREE.Box3;offset:number}[]=[];
+  private slideDoors(eye:THREE.Vector3,dt:number){
+    for(const door of this.doors){
+      const {index,start,end,axis,distance,closed,offset}=door;
+      if(this.masked.includes(index))continue;
+      const group=this.ranges[index],local=this.tmp.copy(eye).applyMatrix4(group.inverse);
+      const near=closed.distanceToPoint(local)<(offset?2.7:2.3);
+      const travel=Math.min(.1,dt)*Math.abs(distance)/.8;
+      const delta=THREE.MathUtils.clamp((near?distance:0)-offset,-travel,travel);
+      if(!delta)continue;
+      this.detailSample.invalidate();
+      door.offset+=delta;
+      for(let i=start;i<end;i++){
+        const box=this.colliders[i].box;
+        box.min[axis]+=delta;box.max[axis]+=delta;
+        this.maskPart(i,false,group.matrix);
+      }
+      this.boxes.instanceMatrix.needsUpdate=true;
+    }
+  }
+  viewer(eye:THREE.Vector3, overview = false, editor = overview,dt=1/60) {
+    this.settle();
+    this.frameCopy();
+    if(this.slice&&(!overview||this.pick?.index!==this.slice.index||this.pick.light))this.showLevel();
+    if(this.doors.length&&!overview)this.slideDoors(eye,dt);
     this.lightGuides.group.visible=editor;
     // Unlike trim, lights need continuous attenuation even within one LOD
     // cell. Keep shader light counts stable and bulb handles selectable.
     this.lightEye.copy(eye);
-    if(this.lights.length)this.assignLights(eye,overview);
+    // Over after three pictures, with lamps or without.
+    const arrived=this.arriving>0;
+    if(arrived)this.arriving--;
+    if(this.lights.length){
+      if(arrived)this.ownersLight.fill(-1);
+      this.assignLights(eye,overview,arrived);
+    }
     // At tabletop scale even an entire house may span only a few pixels.
     // Restore the selected cell immediately, even with a stationary eye.
     const editing=(overview && this.model.scale.x>=.01) || this.roofs.cutaway || this.masked.length>0;
     const selected=overview && this.pick && !this.pick.light ? this.pick.index : -1;
-    if (!this.detailSample.moved(eye) && this.lastOverview===overview &&
-        this.lastEditing===editing && this.lastSelected===selected) return;
+    // Limit the bevel change between samples to a fraction of a millimetre.
+    const refine=!overview&&(this.near.mesh.count||this.details.rounded)&&this.edgeEye.distanceToSquared(eye)>.0016;
+    if(typeof __forgePreview!=="undefined"&&__forgePreview&&this.priorSimple!==this.previewSimple){
+      this.detailSample.invalidate();
+      this.priorSimple=this.previewSimple;
+    }
+    const resample=this.detailSample.moved(eye)||this.lastOverview!==overview||
+        this.lastEditing!==editing||this.lastSelected!==selected;
+    if (!resample&&!refine)return;
+    this.edgeEye.copy(eye);
+    this.near.restore();
     this.lastOverview=overview;
     this.lastEditing=editing;
     this.lastSelected=selected;
-    this.sketches.viewer(eye);
-    this.water.crags.viewer(eye);
+    this.details.viewer(eye,this.detailMask(),typeof __forgePreview!=="undefined"&&__forgePreview ? !overview&&!this.previewSimple : !overview);
+    if(resample){
+      this.sketches.viewer(eye);
+      this.water.crags.viewer(eye);
+    }
     let first=Infinity;
-    for(const group of this.trim){
+    if(resample)for(const group of this.trim){
       // Distance from the nearest wall, including long, rotated rooms.
       const visible=group.bounds.distanceToPoint(eye)<(group.visible?48:41);
       if (visible===group.visible) continue;
@@ -1178,7 +1409,7 @@ export class Blockout {
         first=Math.min(first,slot,other);
       }
     }
-    for(const cell of this.shells.values()){
+    if(resample)for(const cell of this.shells.values()){
       const far=!editing && cell.bounds.distanceToPoint(eye)>(cell.far?68:80) &&
         (selected<0 || !cell.rooms.some(room=>room.index===selected));
       if(far===cell.far)continue;
@@ -1193,17 +1424,20 @@ export class Blockout {
         }
         const slot=this.slots[room.lead];
         const matrix=far?room.proxy:room.original;
-        if(!this.masked.includes(room.index))this.boxes.setMatrixAt(slot,matrix);
+        if(!this.masked.includes(room.index))this.boxes.setMatrixAt(slot,this.hiddenFloor(room.lead)?this.nothing:matrix);
         this.tmp.setFromMatrixPosition(matrix).applyMatrix4(this.ranges[room.index].inverse);
         this.planCenter.setXY(slot,this.tmp.x,this.tmp.z);
         if(room.skins)this.setSkin(slot,far?room.skins.far:room.skins.near);
         first=Math.min(first,slot);
       }
     }
-    if (first<this.boxes.count) {
+    const end=this.boxes.count;
+    if(!overview&&!editing&&!this.groundCutaway&&!(typeof __forgePreview!=="undefined"&&__forgePreview&&this.previewSimple))
+      first=Math.min(first,this.near.update(eye,this.ranges,this.colliders,this.slots,this.lanes,(a,b)=>this.swapSlots(a,b)));
+    if (first<end) {
       for (const attr of this.lanes) {
         // Keep outstanding drag/mask ranges until the renderer consumes them.
-        attr.addUpdateRange(first*attr.itemSize,(this.boxes.count-first)*attr.itemSize);
+        attr.addUpdateRange(first*attr.itemSize,(end-first)*attr.itemSize);
         attr.needsUpdate=true;
       }
     }
@@ -1212,21 +1446,23 @@ export class Blockout {
     // Prepare instances and collision together. No staged buffer is bound
     // to the scene. Reuse the active GPU buffers only at the atomic swap.
     const capacity=staged?Math.min(MAX_BLOCKS*MAX_PARTS,
-      s.blocks.reduce((n,b)=>n+(b.type==="room"?MAX_PARTS:1),0)):0;
+      s.blocks.reduce((n,b)=>n+(b.type==="room"?MAX_PARTS*levels(b):1),0)):0;
     const boxes=staged?new THREE.InstancedMesh(this.boxes.geometry,this.boxes.material,capacity):this.boxes;
     const planCenter=staged?new THREE.InstancedBufferAttribute(new Float32Array(capacity*2),2):this.planCenter;
     const finishKind=staged?new THREE.InstancedBufferAttribute(new Uint8Array(capacity),1):this.finishKind;
     const colliders:typeof this.colliders=[],ranges:typeof this.ranges=[],trim:typeof this.trim=[];
-    const shells:typeof this.shells=new Map();
-    const rows=s.blocks.some(b=>b.skins)?new SkinRows(s.paint):undefined,faces:number[]=[],panels:typeof this.panels=[];
+    const shells:typeof this.shells=new Map(),doors:typeof this.doors=[];
+    const rows=s.blocks.some(b=>b.skins||b.look)?new SkinRows(s.paint):undefined,faces:number[]=[],panels:typeof this.panels=[];
     const six=[0,0,0,0,0,0];
     if(!staged){this.sketches.reset();this.sketches.rows=rows;}
     const ports = sockets(s.blocks, s.joints);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
+    const made:(Part[]|undefined)[]=[], pieces=(j:number)=>made[j]??=architecture(s.blocks[j],ports[j]);
     let i = 0;
     for(const [index,b] of s.blocks.entries()){
       const bounds = new THREE.Box3(), plan = this.transform(b.frame);
       const start = i;
+      const outer=envelope(b);
       const primary = b.tint ?? palette[b.finish];
       const accent = palette[b.finish === "gray" ? "orange" : "gray"];
       if (b.sketch) {
@@ -1236,15 +1472,21 @@ export class Blockout {
         continue;
       }
       let hasTrim=false;
-      const dressed=rows&&b.skins?new RoomSkins(b,rows):undefined;
-      for (const piece of architecture(b, ports[index])) {
+      const dressed=rows&&(b.skins||b.look)?new RoomSkins(outer,rows):undefined;
+      for (const piece of shownParts(s.blocks, index, pieces, MAX_PARTS)) {
         const box = boxOf(piece);
-        const ceiling = !!b.roof && piece.y === b.y + b.h;
+        const sculpted = b.cuts?.some(c=>c.on==="ceiling");
+        const ceiling = roofPart(b,piece);
         bounds.union(box);
-        const optional=piece.detail && !piece.glow;
+        const slab=!!piece.slide && piece.h>=2100;
+        if(piece.slide){
+          if(slab)doors.push({index,start:i,end:i+1,axis:piece.w>piece.d?"x":"z",distance:piece.slide/1000,closed:box.clone(),offset:0});
+          else doors[doors.length-1].end=i+1;
+        }
+        const optional=piece.detail && !piece.glow && !slab;
         hasTrim ||= !!optional;
-        colliders.push({ box, index, floor: !!piece.support, ramp:piece.ramp, upper:piece.upper, detail: piece.detail, ceiling, optional });
-        const hung=ceiling&&hasCeiling(b)?ceilingPanel(b):undefined;
+        colliders.push({ box, index,radius:edgeRadius(b,piece),stringer:piece.stringer,level:piece.level??0, sliding:slab, floor: !!piece.support, ramp:piece.ramp, upper:piece.upper, detail: piece.detail&&!slab, ceiling, optional });
+        const hung=ceiling?(sculpted?piece:hasCeiling(b)?ceilingPanel(outer):undefined):undefined;
         if(hung){
           const box=boxOf(hung);
           matrix.makeScale(hung.w/1000,hung.h/1000,hung.d/1000).setPosition(box.getCenter(this.tmp));
@@ -1252,13 +1494,27 @@ export class Blockout {
         }
         else if (ceiling || (piece.upper && this.groundCutaway)) matrix.makeScale(0,0,0);
         else matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
-        boxes.setMatrixAt(i, matrix.premultiply(plan));
+        boxes.setMatrixAt(i, shapeMatrix(matrix,piece.stringer).premultiply(plan));
         const placed=hung??piece;
         planCenter.setXY(i,(placed.x+placed.w/2)/1000,(placed.z+placed.d/2)/1000);
-        if(rows)faces.push(...(dressed?.box(piece,six)??noSkins));
-        finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
+        const flight=b.floors && (piece.ramp||piece.stringer||piece.nosing||piece.landing&&piece.level!==-1);
+        if(rows){
+          const sides=dressed?.box(piece,six)??noSkins;
+          if(dressed&&piece.landing)sides[1]=dressed.face("floor")||(b.look?sides[1]:0);
+          if(dressed&&(piece.landing||flight))sides[4]=dressed.face("ceiling")||(b.look?sides[4]:0);
+          faces.push(...sides);
+        }
+        const kind=piece.slide?(slab&&b.profile==="timber"?15:7):surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0);
+        finishKind.setX(i,flight&&this.cladding.fine?kind|flightBit:kind);
         color.setHex(piece.accent ? accent : primary);
-        if (b.profile && piece.accent && !piece.glow) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
+        if(piece.nosing)color.setHex(b.profile==="timber"?0xd2a370:0xd4a850);
+        else if(piece.banister)color.setHex(b.profile==="timber"?0x885d3c:0xd09849);
+        else if((piece.ramp||piece.stringer)&&b.floors)color.setHex(b.profile==="timber"?0xb89570:0x96998e);
+        else if(piece.slide)color.setHex(b.profile==="timber"
+          ? slab?0x915b37:piece.accent?0xcfaa68:0x3c3834
+          : slab?0x536262:piece.accent?0xd8ac59:0x303b40);
+        else if(piece.fitting)color.multiplyScalar(piece.accent?.91:1.3);
+        else if (b.profile && piece.accent && !piece.glow && !(b.cuts && piece.support && piece.y>=b.y)) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
         if (b.profile && piece.support && piece.y + piece.h === b.y) color.multiplyScalar(0.72);
         boxes.setColorAt(i++,color);
       }
@@ -1272,8 +1528,8 @@ export class Blockout {
           const original=new THREE.Matrix4();
           boxes.getMatrixAt(lead,original);
           const base=Math.max(b.base??0,b.thickness);
-          const proxy=new THREE.Matrix4().makeScale(b.w*.001,(b.h+base)*.001,b.d*.001)
-            .setPosition((b.x+b.w/2)*.001,(b.y+(b.h-base)/2)*.001,(b.z+b.d/2)*.001).premultiply(plan);
+          const proxy=new THREE.Matrix4().makeScale(b.w*.001,(outer.h+base)*.001,b.d*.001)
+            .setPosition((b.x+b.w/2)*.001,(outer.y+(outer.h-base)/2)*.001,(b.z+b.d/2)*.001).premultiply(plan);
           const bounds=ranges[index].bounds,center=bounds.getCenter(this.tmp);
           const id=Math.floor(center.x/16)+1024*Math.floor(center.z/16);
           if(!shells.has(id))shells.set(id,{bounds:new THREE.Box3(),far:false,rooms:[]});
@@ -1290,6 +1546,8 @@ export class Blockout {
       this.shells=shells;
       this.colliders=colliders;
       this.ranges=ranges;
+      this.doors=doors;
+      this.shapeBoxes=faceCuts.open?s.blocks.map(b=>b.cuts?.flatMap((c,index)=>strips(b,c).map(p=>({index,box:boxOf(p)})))??[]):[];
       this.nearbyBlocks=this.indexBlocks();
       this.panels=panels;
       if(staged){
@@ -1305,7 +1563,7 @@ export class Blockout {
       this.alignment.rebuild(s.blocks);
       this.roofs.reset();
       s.blocks.forEach((b,index)=>{
-        if(!b.sketch && b.roof)this.roofs.add(b,index,palette[b.finish==="gray"?"orange":"gray"],ranges[index].matrix);
+        if(!b.sketch && b.roof)this.roofs.add(envelope(b),index,palette[b.finish==="gray"?"orange":"gray"],ranges[index].matrix);
       });
       this.roofs.finish();
       this.sketches.finish();
@@ -1336,6 +1594,9 @@ export class Blockout {
   followSoil(){
     if(this.state.lights.some(l=>l.aboveSoil!==undefined))this.updateLights(this.state,false,true);
   }
+  private arriving=0;
+  /** Somebody lands somewhere else: the lamps there are lit at once, not faded in one by one. */
+  arrive(){this.arriving=3;}
   private assignLights(eye?:THREE.Vector3,overview=false,initial=false){
     const wanted=this.nearest, scores=this.lightScores, scale=this.model.scale.x;
     const count=this.lights.length;
@@ -1343,13 +1604,13 @@ export class Blockout {
     wanted.length=0;
     if(multiple){
       for(let i=0;i<this.bulbs.length;i++){
-        const b=this.bulbs[i], l=this.state.lights[i];
+        const b=this.bulbs[i], l=this.renderLamps[i];
         if(!b.visible || !l.power)continue;
         const d=eye?eye.distanceToSquared(b.position):0;
-        // Use a little hysteresis so approaching the midpoint of two
-        // lamp groups does not continually reassign the last slot.
+        // The place decides, not the way there: the same spot has the same lamps. Only a lamp as near as another, to a
+        // few centimeters, stays the one it was, or a head that sways between the two would swap them all the time.
         scores[i]=(overview && i===this.pick?.index && this.pick.light)?-1:
-          d/(l.range*l.range)*(this.ownersLight.includes(i)?.82:1);
+          d/(l.range*l.range)*(this.ownersLight.includes(i)?.94:1);
         let j=wanted.length;
         while(j && scores[wanted[j-1]]>scores[i])j--;
         if(j<count){
@@ -1365,7 +1626,7 @@ export class Blockout {
       else if(!wanted.includes(owner)){
         if(owner>=0 && !overview && this.gains[i]>.1){
           this.gains[i]-=.1;
-          light.intensity=this.gains[i]*this.state.lights[owner].power*scale*scale;
+          light.intensity=this.gains[i]*this.renderLamps[owner].power*scale*scale;
           continue;
         }
         owner=-1;
@@ -1374,7 +1635,7 @@ export class Blockout {
       }
       this.ownersLight[i]=owner;
       if(owner<0){light.intensity=0;continue;}
-      const b=this.bulbs[owner], l=this.state.lights[owner];
+      const b=this.bulbs[owner], l=this.renderLamps[owner];
       light.visible=this.halfExtent===320000 || b.visible;
       light.position.copy(b.position);
       light.color.setHex(l.color);
@@ -1388,8 +1649,13 @@ export class Blockout {
   moreLights(s:Studio){return Math.max(0,this.lightCount(s,true)-this.lights.length);}
   // A new count changes the lighting shaders. On large maps keep the
   // four slots once a bulb arrives, even through an unlit page.
+  get lampTotal(){return this.renderLamps.length;}
+  /** All its lamps are in a finished picture (place-light.ts), so none is left for the shaders to work out. Set before the place is built. */
+  placeLit=false;
   private lightCount(s:Studio,region:boolean){
-    return this.halfExtent===320000 && (s.lights.length || region && this.lights.length) ? MAX_LIGHTS : Math.min(s.lights.length,MAX_LIGHTS);
+    if(this.placeLit)return 0;
+    const count=lampCount(s);
+    return this.halfExtent===320000 && (count || region && this.lights.length) ? MAX_LIGHTS : Math.min(count,MAX_LIGHTS);
   }
   private updateLights(s:Studio,changed:boolean,region=false) {
     const count=this.lightCount(s,region);
@@ -1399,17 +1665,18 @@ export class Blockout {
       this.lights.push(light);
       this.model.add(light);
     }
-    this.bulbs.length=s.lights.length;
-    s.lights.forEach((l, index) => {
+    this.renderLamps=[...s.lights,...this.details.lamps];
+    this.bulbs.length=this.renderLamps.length;
+    this.renderLamps.forEach((l, index) => {
       const light = this.bulbs[index]??={position:new THREE.Vector3(),visible:false};
       const h=l.aboveSoil===undefined?l.y:(this.soil?.(l.x,l.z)??NaN)+l.aboveSoil;
       light.visible=Number.isFinite(h);
       light.position.set(l.x, light.visible?h:0, l.z).multiplyScalar(0.001);
     });
-    this.lightGuides.update(s.lights,this.bulbs);
+    this.lightGuides.update(s.lights,this.bulbs.slice(0,s.lights.length));
     this.selectLightGuide();
     this.ownersLight.fill(-1);
-    this.assignLights(region||count<s.lights.length?this.lightEye:undefined,this.lastOverview,true);
+    this.assignLights(region||count<this.renderLamps.length?this.lightEye:undefined,this.lastOverview,true);
     if(changed){
       const m=this.boxes;
       m.instanceMatrix.clearUpdateRanges();
@@ -1430,7 +1697,7 @@ export class Blockout {
     this.lastScale = scale;
     if (!this.drawing) this.handleSetup();
     for (let i = 0; i < this.lights.length; i++) {
-      const l = this.state.lights[this.ownersLight[i]];
+      const l = this.renderLamps[this.ownersLight[i]];
       if(!l)continue;
       this.lights[i].intensity = this.gains[i] * l.power * scale * scale;
       this.lights[i].distance = l.range * 0.001 * scale;
@@ -1438,11 +1705,38 @@ export class Blockout {
   }
   private handleSetup() {
     const linked = this.state.joints?.some(pair => pair.includes(this.pick?.index ?? -1));
-    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked);
+    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked, this.grips, this.selectedBlock && isPath(this.selectedBlock) ? this.chosenPieces.map(index=>({index,block:this.state.blocks[index]})) : undefined, this.building);
+  }
+  private flights:{b:Block;flight:ReturnType<typeof stairPlan>}[]=[];
+  // A headset checks the whole line of a step before moving the head.
+  // Only follow the pitch when both feet positions belong to the same flight.
+  stairHeight(from:{x:number;z:number}|null,feet:number,x:number,z:number){
+    if(!from||!this.flights.length)return;
+    for(const {b,flight:f} of this.flights){
+      const {base,rise,hole,across,pitch,run}=f;
+      if(feet*1000<base-500||feet*1000>base+rise+500)continue;
+      const at=(x:number,z:number)=>{
+        const q=toPlan(b.frame,x*1000,z*1000,true);
+        const u=across?q.z-hole.z:q.x-hole.x,v=across?q.x-hole.x:q.z-hole.z;
+        if(u< -1000||u>run+1000||v<0||v>f.width)return;
+        if(Math.min(v,f.width-v)<FOOT*1000)return;
+        return (base+rise*Math.max(0,Math.min(1,(u+FOOT*1000+pitch)/(run+pitch))))/1000;
+      };
+      const start=at(from.x,from.z);
+      if(start!==undefined&&Math.abs(feet-start)<.5){
+        const end=at(x,z);
+        if(end!==undefined)return end;
+      }
+    }
+  }
+  // Support and clearance use the same FOOT-expanded cells and exact tests.
+  private blocksAt(x: number, z: number) {
+    return this.nearbyBlocks ? this.nearbyBlocks.get(Math.floor(x/16)*1024+Math.floor(z/16)) : this.ranges;
   }
   floor(x: number, z: number, from: number, base: number | null) {
     if (base === null) return null;
-    for (const group of this.ranges) {
+    const groups = this.blocksAt(x, z);
+    if (groups) for (const group of groups) {
       if (!overlaps(group.bounds,x,z)) continue;
       const local = this.tmp.set(x,0,z).applyMatrix4(group.inverse);
       for (let i=group.start; i<group.end; i++) {
@@ -1505,9 +1799,11 @@ export class Blockout {
       const q=new THREE.Quaternion().setFromRotationMatrix(group.matrix);
       for(let i=group.start;i<group.end;i++){
         const {box,detail}=this.colliders[i];
-        if(!detail){
-          const host=this.state.blocks[this.colliders[i].index];
-          add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q,host.tint??palette[host.finish]);
+        if(!detail&&!this.colliders[i].sliding){
+          const {index,floor,ceiling}=this.colliders[i],host=this.state.blocks[index];
+          const skin=host.skins && (floor||ceiling) ? skinOf(host,ceiling?"ceiling":"floor") : undefined;
+          const color=skin ? skin.tint??baseColor(palette,skin.finish) : host.tint??palette[host.finish];
+          add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q,color);
         }
       }
     }
@@ -1528,7 +1824,7 @@ export class Blockout {
     return false;
   }
   clear(x: number, y: number, z: number, head: number) {
-    const groups=this.nearbyBlocks?this.nearbyBlocks.get(Math.floor(x/16)*1024+Math.floor(z/16)):this.ranges;
+    const groups = this.blocksAt(x, z);
     if(groups)for (const group of groups) {
       if (!overlaps(group.bounds,x,z)) continue;
       const local = this.tmp.set(x,0,z).applyMatrix4(group.inverse);
@@ -1546,6 +1842,40 @@ export class Blockout {
   }
   get hasRoof() { return !!this.roofs.cap.count || this.sketches.hasRoof; }
   // Inspection only. Keep the colliders, support and authored room intact.
+  private slice?:{index:number;level:number;volume:THREE.Box3};
+  get floorVolume(){return this.slice?.volume;}
+  get floorName(){
+    if(this.slice)return ["Cellar","Ground floor","Upstairs"][this.slice.level+1];
+  }
+  showLevel(level?:number):void{
+    const index=level===undefined?this.slice?.index:this.pick?.index;
+    if(index===undefined)return;
+    const b=this.state.blocks[index];
+    if(level!==undefined&&(!b?.floors||level===1&&!b.floors.above||level===-1&&!b.floors.below))return;
+    const group=this.ranges[index];
+    if(level===undefined)this.slice=undefined;
+    else{
+      const volume=group.bounds.clone();
+      volume.min.y=(b.y+(level===1?b.h+deck:level===-1?-cellar:0))/1000;
+      volume.max.y=this.maxHeightM;
+      this.slice={index,level,volume};
+    }
+    this.cutaway(level!==undefined);
+    for(let i=group.start;i<group.end;i++){
+      const part=this.colliders[i];
+      if(!part.ceiling)this.maskPart(i,false,group.matrix);
+    }
+    this.boxes.instanceMatrix.needsUpdate=true;
+    this.details.viewer(undefined,this.detailMask(),!this.lastOverview);
+    this.highlight();
+  }
+  private detailMask(){
+    return this.slice?.level?[...this.masked,this.slice.index]:this.masked;
+  }
+  private hiddenFloor(i:number){
+    const p=this.colliders[i];
+    return !!this.slice&&this.slice.index===p.index&&this.slice.level!==p.level;
+  }
   groundCutaway=false;
   isolateGround(hide:boolean) {
     if (hide===this.groundCutaway) return;
@@ -1560,7 +1890,10 @@ export class Blockout {
     }
     this.boxes.instanceMatrix.needsUpdate=true;
   }
-  cutaway(hide: boolean) {
+  cutaway(hide: boolean):void {
+    this.near.restore();
+    this.detailSample.invalidate();
+    if(!hide&&this.slice)return this.showLevel();
     if(!hide) this.isolateGround(false);
     this.roofs.cutaway = hide;
     this.sketches.cutaway(hide);
@@ -1572,6 +1905,7 @@ export class Blockout {
   private readonly contact=new THREE.Vector3();
   readonly faceNormal=new THREE.Vector3();
   readonly aimDir=new THREE.Vector3();
+  private readonly aimFrom=new THREE.Vector3();
   get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
@@ -1591,10 +1925,17 @@ export class Blockout {
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
     this.aimDir.copy(d);
+    this.aimFrom.copy(o);
     this.faceNormal.set(0,1,0);
     this.hover = null;
+    this.hoverCopy = undefined;
+    this.shapeHit=undefined;
+    if(!landing && this.penFace.editing){
+      const hit=this.penFace.project(this.ray,this.at);
+      if(hit!==undefined)return hit;
+    }
     if (this.handles.active !== undefined) return this.handles.project(this.ray, this.at);
-    if (this.tool === "select" && !landing && this.handles.mesh.visible) {
+    if (this.tool === "select" && !landing && !this.penFace.editing && !this.fitOpening && !this.penFace.selected && this.handles.mesh.visible) {
       const handle = this.handles.hit(this.ray, this.at);
       if (handle) return handle;
     }
@@ -1613,8 +1954,8 @@ export class Blockout {
       const local = this.localAim.copy(this.ray).applyMatrix4(group.inverse);
       for (let i=group.start; i<group.end; i++) {
         const { box, index, floor, ceiling, detail } = this.colliders[i];
-        if (detail || (this.groundCutaway && this.colliders[i].upper) || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
-        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
+        if (detail || this.hiddenFloor(i) || (this.groundCutaway && this.colliders[i].upper) || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
+        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
           const n=this.faceNormal.set(0,0,0);
           let edge=Infinity;
           for(const axis of ["x","y","z"] as const)for(const side of ["min","max"] as const){
@@ -1631,7 +1972,7 @@ export class Blockout {
         hit = landing && !floor ? null : this.at.copy(this.tmp);
       }
     }
-    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"?this.faceNormal:undefined);
+    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light"?this.faceNormal:undefined);
     if (sketch) {
       best=o.distanceToSquared(this.at);
       this.hover={index:sketch.index,light:false};
@@ -1642,26 +1983,118 @@ export class Blockout {
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
     if (this.tool === "select" && !landing) {
+      if(!this.penFace.mode&&!this.fitOpening&&faceCuts.open){
+        for(const [room,boxes] of this.shapeBoxes.entries()){
+          const group=this.ranges[room];
+          if(!boxes.length||!this.ray.intersectsBox(group.bounds))continue;
+          const ray=this.localAim.copy(this.ray).applyMatrix4(group.inverse);
+          for(const {index,box} of boxes){
+            if(!ray.intersectBox(box,this.tmp))continue;
+            const dist=this.tmp.applyMatrix4(group.matrix).distanceToSquared(o);
+            if(dist>best+1e-6)continue;
+            best=dist;
+            this.shapeHit={room,index};
+            this.hover={index:room,light:false};
+            hit=this.at.copy(this.tmp);
+          }
+        }
+      }
+      // Drawing on a face and fitting a door or window go before a model that stands there.
+      const model = this.penFace.mode || this.fitOpening ? undefined : this.models?.pick(this.ray, Math.sqrt(best));
+      if (model) {
+        best = o.distanceToSquared(model.at);
+        this.hoverCopy = { hash: model.hash, copy: model.copy };
+        this.hover = null;
+        this.shapeHit = undefined;
+        hit = this.at.copy(model.at);
+      }else if(this.fitOpening?.project?.(this.ray,best,this.at)){
+        hit=this.at;this.hover=this.pick;
+      }
       // The editor icons have a fixed screen size even at tabletop scale.
-      const radius=Math.max(.3,Math.min(4,.012/this.model.scale.x));
-      for (let i = 0; i < this.bulbs.length; i++) {
+      const radius=Math.max(hit ? .115 : .3,Math.min(4,.012/this.model.scale.x));
+      if(!this.fitOpening?.preview)for (let i = 0; i < this.state.lights.length; i++) {
         if(!this.bulbs[i].visible)continue;
         const p = this.bulbs[i].position;
         const dist = o.distanceToSquared(p);
         if (dist < best && this.ray.distanceSqToPoint(p) < radius*radius) {
           best = dist;
           this.hover = { index: i, light: true };
+          this.hoverCopy = undefined;
           hit = this.at.copy(p);
         }
       }
     }
+    if(!landing && this.fitOpening?.preview){
+      const room=hit?this.roomToFit():undefined;
+      this.pane.visible=this.threshold.visible=false;
+      this.fitOpening.preview(room===undefined?undefined:this.wallAt(room,hit!),this.at,this.opening,room);
+    }
+    return hit;
+  }
+  /** Whether a place, in the map's own metres, is inside a wall, a floor or a rock, or within `room` metres of one. For the view, as `standing`. */
+  holds(p:THREE.Vector3,room:number){
+    const at=new THREE.Vector3();
+    for(const group of this.ranges){
+      if(group.bounds.distanceToPoint(p)>room)continue;
+      at.copy(p).applyMatrix4(group.inverse);
+      for(let i=group.start;i<group.end;i++){
+        const {box,detail,ceiling,upper}=this.colliders[i];
+        if(!detail && !this.hiddenFloor(i) && !(this.groundCutaway&&upper) && !(ceiling&&this.roofs.cutaway) && box.distanceToPoint(at)<=room)return true;
+      }
+    }
+    return this.water.crags.holds(p,room);
+  }
+  /** The nearest building, path or rock on this ray, up to `ground`: for the view, which no tool has a say in. */
+  standing(ray:THREE.Ray,ground:THREE.Vector3|null){
+    const o=ray.origin,at=new THREE.Vector3();
+    let hit=ground,best=ground ? o.distanceToSquared(ground) : Infinity;
+    const take=(p:THREE.Vector3)=>{const d=o.distanceToSquared(p);if(d<best){best=d;hit=p.clone();}};
+    for(const group of this.ranges){
+      if(!ray.intersectsBox(group.bounds))continue;
+      const local=ray.clone().applyMatrix4(group.inverse);
+      for(let i=group.start;i<group.end;i++){
+        const {box,detail,ceiling,upper}=this.colliders[i];
+        if(!detail && !this.hiddenFloor(i) && !(this.groundCutaway&&upper) && !(ceiling&&this.roofs.cutaway) && !box.containsPoint(local.origin) && local.intersectBox(box,at))take(at.applyMatrix4(group.matrix));
+      }
+    }
+    if(this.sketches.aim(ray,best,at))take(at);
+    const rock=this.water.crags.hit(ray);
+    if(rock)take(rock);
     return hit;
   }
   /** Whether this ray, in the map's own metres, meets a dot of the chosen room. */
   onDot(ray: THREE.Ray) {
     return this.tool === "select" && this.handles.mesh.visible && this.handles.meets(ray);
   }
+  clearRoomFocus(){
+    this.penFace.cancel();
+    this.fitOpening=undefined;
+    this.wallTarget=undefined;
+    this.highlight();
+  }
+  private fitting?:import("./build-openings.js").OpeningTool;
+  get fitOpening(){return this.fitting;}
+  set fitOpening(value:import("./build-openings.js").OpeningTool|undefined){
+    if(this.fitting?.preview)this.opening.visible=false;
+    this.fitting=value;
+  }
+  /** The room a frame in hand would go to: the chosen one, or in Build whichever one points at. */
+  private roomToFit(){
+    const {hover,pick}=this;
+    if(pick && hover && !hover.light && (hover.index===pick.index || this.fitOpening?.preview && this.state.blocks[hover.index].type==="room"))return hover.index;
+  }
   begin(at: THREE.Vector3) {
+    if(this.tool==="select" && this.penFace.mode){
+      if(!this.pick||!this.selectedBlock)return false;
+      const i=this.pick.index;
+      const target=this.hover?.index===i&&!this.hover.light?touched(this.selectedBlock,at,this.wallAt(i,at)):undefined;
+      return this.penFace.begin(this.state,i,target?.side==="out"||typeof target?.on==="number"?undefined:target?.on,at,this.interval,this.screenUp,this.aimDir);
+    }
+    if(this.tool==="select" && this.fitOpening){
+      const fit=this.fitOpening,room=this.roomToFit();if(!fit.preview)this.fitOpening=undefined;
+      fit(room===undefined?undefined:this.wallAt(room,at),at,room);
+      return false;
+    }
     if(this.rockMode){
       const hit=this.water.crags.pick(at);
       // Painted outcrops share the river mesh, but edits address river recipes only.
@@ -1674,10 +2107,30 @@ export class Blockout {
       return true;
     }
     if (this.tool === "select") {
+      if(this.shapeHit&&!this.hover?.light){
+        this.copy=undefined;
+        const {room,index}=this.shapeHit;
+        this.pick={index:room,light:false};
+        this.wallTarget=this.contactFace=undefined;
+        this.penFace.select(this.state.blocks[room],room,index,at);
+        this.highlight();
+        return true;
+      }
+      this.penFace.cancel();
       const selected = this.selectedBlock;
+      const hit = this.hover;
+      this.chooseFace();
+      this.went = undefined;
+      this.contactFace = hit && !hit.light ? {
+        pick: hit, target: touched(this.state.blocks[hit.index], at, this.wallAt(hit.index, at)),
+      } : undefined;
       // A first tap selects. Drag the selected surface itself to reposition.
       if (selected && (this.handles.begin(this.ray, at, this.screenUp) ||
           (this.hover && !this.hover.light && this.pick?.index === this.hover.index && this.handles.slide(this.ray, at)))) {
+        if (this.contactFace && this.pick && hit?.index === this.pick.index) this.contactFace.pick = this.pick;
+        // A dot of a long path belongs to one of its pieces, and that one is chosen from now on.
+        const bead = typeof this.handles.active === "number" ? this.handles.beads[this.handles.active] : undefined;
+        if (bead && this.pick && bead.index !== this.pick.index) this.pick = { index: bead.index, light: false };
         const body = this.handles.active === "move", wall = body ? this.hover ? this.wallAt(this.hover.index, at) : undefined : this.wallOfDot();
         if (body) this.moving = [...connected(this.state,this.pick!.index)];
         if (body || wall !== undefined) {
@@ -1689,15 +2142,17 @@ export class Blockout {
         this.pending = this.selectedBlock;
         return true;
       }
+      this.copy = this.hoverCopy;
       const again = !!this.hover && !this.hover.light && !this.pick?.light && this.pick?.index === this.hover.index;
       this.pick = this.hover;
       // Pointed at, the whole piece is chosen. A room that is chosen already gives the wall one points at, and that wall gives the room again.
       const was = this.wallTarget;
       this.wallTarget = undefined;
-      if (again) this.chooseWall(this.wallAt(this.hover!.index, at), was);
+      if (again||this.building&&this.handles.focus==="Face"&&this.selectedBlock?.type==="room") this.chooseWall(this.wallAt(this.hover!.index, at), was);
       this.highlight();
       return false;
     }
+    this.pressed = this.hover && !this.hover.light ? { index: this.hover.index, at: at.clone(), from: this.aimFrom.clone() } : undefined;
     this.pick = null;
     this.workPlane = undefined;
     this.sharedEdge = undefined;
@@ -1731,11 +2186,16 @@ export class Blockout {
     }
     if (this.sketching) {
       this.samples=[];
+      this.forgetPath();
       const hovered=this.hover && !this.hover.light && this.state.blocks[this.hover.index];
       if (hovered && this.tool==="wall" && hovered.type==="wall" && this.alignment.mode==="Magnet") {
         this.start[1]=hovered.y/1000;
       }
       if (hovered && this.tool==="path" && hovered.sketch?.width) this.start[1]=(hovered.y+160)/1000;
+      if (this.tool==="path") {
+        const from=endNear(this.state.blocks,[at.x*1000,at.z*1000],at.y*1000,this.endReach,b=>b.sketch!.width===this.pathWidth);
+        if (from) { this.pathPen.reset(from); this.start[1]=(from.block.y+160)/1000; }
+      }
       this.outline.visible=false;
       this.sample(at);
       return true;
@@ -1772,7 +2232,7 @@ export class Blockout {
   private samples: Point[] = [];
   private traceError = "";
   private readonly guideLine = new THREE.BufferGeometry();
-  private readonly guidePoints = new THREE.BufferAttribute(new Float32Array((MAX_SAMPLES+2)*3),3);
+  private guidePoints = new THREE.BufferAttribute(new Float32Array((MAX_SAMPLES+2)*3),3);
   private readonly stroke = new THREE.Line(this.guideLine,new THREE.LineBasicMaterial({
     color:0xffdb93,transparent:true,depthTest:false,depthWrite:false,
   }));
@@ -1780,6 +2240,11 @@ export class Blockout {
   private readonly pondFill = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position",this.pondPoints).setIndex(new THREE.BufferAttribute(new Uint16Array(256*3),1)),
     new THREE.MeshBasicMaterial({color:0x53cfff,transparent:true,opacity:.28,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));
   private drawLine(points: Point[],y: number,close: boolean,valid: boolean,heights?: number[]) {
+    if(this.guidePoints.count<points.length+1){
+      this.guideLine.dispose();
+      this.guidePoints=new THREE.BufferAttribute(new Float32Array((points.length*2)*3),3);
+      this.guideLine.setAttribute("position",this.guidePoints);
+    }
     const p=this.guidePoints;
     for (let i=0;i<points.length+Number(close);i++) {
       const q=points[i%points.length];
@@ -1792,9 +2257,10 @@ export class Blockout {
     this.stroke.material.color.setHex(valid ? 0xffdb93 : 0xff6859);
     this.stroke.visible=true;
   }
-  private showSketch(b: Block) {
+  private showSketch(...all: Block[]) {
+    const b=all[0];
     this.preview.reset();
-    this.preview.add(b,0,b.tint ?? this.state.paint?.finishes?.[b.finish]?.color ?? (this.state.paint ?? original)[b.finish]);
+    for(const p of all)this.addTo(this.preview,p);
     this.preview.finish();
     this.outline.visible=false;
     this.showOpening();
@@ -1806,6 +2272,85 @@ export class Blockout {
       this.threshold.scale.set(entranceSize(b).width/1000,0.02,1.2);
       this.threshold.rotation.y=-Math.atan2(v-z,u-x);
     }
+  }
+  private addTo(layer:SketchLayer,b:Block){
+    layer.add(b,0,b.tint ?? this.state.paint?.finishes?.[b.finish]?.color ?? (this.state.paint ?? original)[b.finish]);
+  }
+  /** The middle line of a whole path, on its surface. */
+  private drawPath(blocks:Block[],valid=true){
+    const {points,heights}=pathLine(blocks,blocks.map((_,i)=>i),knotHeights);
+    this.drawLine(points,(blocks[0].y+blocks[0].h)/1000,false,valid,heights);
+  }
+  private readonly pathPen=new PathPen();
+  private laidPieces=0;
+  /** The line as the path takes it now, for the moment the hand lets go. */
+  private pathHand?:Point[];
+  private forgetPath(){
+    this.pathPen.reset();
+    this.laid.reset();
+    this.laidPieces=0;
+    this.pathHand=undefined;
+  }
+  /** What becomes of the pieces of a path while one of its dots or all of it is pulled: by the piece's number, what stands there then. */
+  private pathEdit?:Map<number,Block[]>;
+  /** A pull on a path: the piece that was pressed as it becomes, the others along with it. */
+  private pullPath(selected:Block,at:THREE.Vector3):Block|undefined{
+    const {active}=this.handles,index=this.pick!.index,line=this.chosenPieces;
+    const all=(edit:(b:Block)=>Block)=>{this.pathEdit=new Map(line.map(i=>[i,[edit(this.state.blocks[i])]]));return this.pathEdit.get(index)![0];};
+    if(typeof active==="number"){
+      const [x,z]=this.align(at,undefined,index);
+      if(this.lastKnot && x===this.lastKnot[0] && z===this.lastKnot[1])return;
+      this.lastKnot=[x,z];
+      const p=toPlan(selected.frame,x,z,true),pts=knots(selected);
+      pts[this.handles.beads[active].knot]=[Math.round(p.x),Math.round(p.z)];
+      const laid=relay(this.state.blocks,index,selected,pts,this.pathRules);
+      if(laid.why || !laid.blocks.length)throw Error(laid.why??noRoom);
+      this.pathEdit=new Map([[index,laid.blocks]]);
+      return laid.blocks[0];
+    }
+    if(active==="move"){
+      const dx=at.x-this.start![0],dz=at.z-this.start![2],step=this.interval;
+      if(this.pending===selected && Math.hypot(dx,dz)*this.model.scale.x<0.004)return;
+      return all(b=>shifted(b,Math.round(dx*1000/step)*step,Math.round(dz*1000/step)*step));
+    }
+    const delta=this.handles.delta(at,this.interval);
+    if(this.lastDelta===delta)return;
+    this.lastDelta=delta;
+    if(active==="turn"){
+      const frame=angleFrame({...selected,...boxOfPath(this.state.blocks,line)},(selected.frame?.angle??0)+delta);
+      return all(b=>({...b,frame}));
+    }
+    const {y}=pull(selected,"up",delta,this.halfExtent,this.maxHeightM>24);
+    return all(b=>({...b,y}));
+  }
+  /** What the drawing is like. One that goes on from a path's end is that path, so it looks like it. */
+  private penRules(y=this.start![1]):Rules{
+    const {from}=this.pathPen;
+    return {...this.pathRules,like:from?.block ?? likePath(this.pathWidth,Math.round(y*1000),this.finish)};
+  }
+  /** How high the ground or the path is where the hand is now, in mm. */
+  private pathTop=0;
+  /** How near to a path's end counts as meant: most of its width, and never less than a hand can aim at on a small map. */
+  private get endReach(){return Math.max(this.pathWidth*.75,12/this.model.scale.x);}
+  private samplePath(pts:Point[],y:number){
+    const pen=this.pathPen;
+    pen.turns(pts[pts.length-1],this.pathWidth);
+    const at=pen.lay(this.pathHand=pts,this.penRules(y));
+    if(at){
+      // What lies before the joint is done. The hand's own points go on from there.
+      const line=this.samples;
+      let n=0;
+      line.forEach((q,i)=>{if(distance(q,at)<distance(line[n],at))n=i;});
+      this.samples=[at,...line.slice(n+1)];
+    }
+    if(pen.done.length!==this.laidPieces){
+      for(const b of pen.done.slice(this.laidPieces))this.addTo(this.laid,b);
+      this.laidPieces=pen.done.length;
+      this.laid.finish();
+    }
+    this.pending=pen.blocks.at(-1)??null;
+    if(pen.tail.length){this.showSketch(...pen.tail);this.drawPath(pen.blocks,!pen.why);}
+    else this.drawLine(pts,y+0.08,false,true);
   }
   private align(at: THREE.Vector3, start?: Point, skip=-1, step=this.interval) {
     const x=at.x*1000, z=at.z*1000;
@@ -1824,6 +2369,7 @@ export class Blockout {
     // Quantise only the finished corners and endpoints. Rounding every raw
     // sample turns a diagonal into a staircase and can fold a wide path.
     let p=this.align(at,first,-1,1);
+    this.pathTop=at.y*1000;
     if (points.length && distance(points[points.length-1],p)<tol*0.6) return;
     if (points.length===MAX_SAMPLES) {
       this.samples=points.filter((_,i)=>i%2===0);
@@ -1838,12 +2384,12 @@ export class Blockout {
     this.pending=null;
     this.preview.reset();
     this.showOpening();
-    const controls=tool==="path" && this.steadyPath ? pathControls(line,this.pathWidth,scale)
-      : simplify(line,closed,Math.max(tol,tool==="path" ? this.pathWidth*.1 : 0));
+    const controls=tool==="path" && this.steadyPath ? pathControls(line,this.pathWidth,scale,Infinity)
+      : simplify(line,closed,Math.max(tol,tool==="path" ? this.pathWidth*.1 : 0),tool==="path" ? Infinity : undefined);
     const pts: Point[]=[];
     for (const point of controls) {
       let q=point;
-      if (!this.free && (closed || point===line[0] || point===p)) {
+      if (!this.free && (closed || point===line[0] && !this.pathPen.done.length || point===p)) {
         const m=this.alignment.mode==="Magnet" && this.alignment.find(...point,y*1000,scale,-1,first);
         if (!m) q=[Math.round(point[0]/this.snap)*this.snap,Math.round(point[1]/this.snap)*this.snap];
       }
@@ -1855,25 +2401,32 @@ export class Blockout {
       if (!pts.length || distance(pts[pts.length-1],q)>=100) pts.push(q);
     }
     if (closed && pts.length>1 && distance(pts[0],pts[pts.length-1])<100) pts.pop();
+    if (tool==="path") {
+      if (pts.length>=2) this.samplePath(pts,y);
+      else this.drawLine(pts,y+0.08,false,true);
+      return;
+    }
     if (pts.length>=(closed?3:2)) {
       const b=trace(tool,pts,Math.round(y*1000),this.height,this.thickness,this.finish,this.pathWidth);
       try {
         if (b.type==="room" && (b.w<3000 || b.d<3000)) throw Error("Draw a room at least 3 m across.");
         if (b.type==="room" && this.profile) Object.assign(b,{profile:this.profile,roof:true,windows:true,trim:true});
         if (b.type==="room") b.sketch!.entrance=pathDoor(b,this.state.blocks) ?? b.sketch!.entrance;
-        if (tool==="path" && this.follow && this.terrain) {
-          fitTrail(b,this.terrain);
-          if(b.sketch!.grades?.some(v=>!Number.isFinite(v)))
-            throw Error("No ground under the path. Move inland or turn off Follow terrain.");
-        }
         validateSketch(b,this.halfExtent,this.maxHeightM>24);
         this.pending=b;
         this.showSketch(b);
       } catch (e) { this.traceError=(e as Error).message; }
     }
-    this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError,this.pending?.sketch?.grades ? knotHeights(this.pending) : undefined);
+    this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError);
   }
+  /** The piece a drawing tool was pressed on, as long as the hand hasn't gone on from there. */
+  pressed?: { index: number; at: THREE.Vector3; from: THREE.Vector3 };
   move(at: THREE.Vector3) {
+    // A hand is never quite still. Far off or along the ray a tremble is metres, so what counts is also how far it looks from there.
+    const p=this.pressed;
+    if(p && p.at.distanceTo(at)>Math.max(.15,.012/this.model.scale.x) && at.distanceTo(p.from)>.05 &&
+      p.at.clone().sub(p.from).angleTo(at.clone().sub(p.from))>.012)this.pressed=undefined;
+    if(this.penFace.drawing)return this.penFace.move(at);
     if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
       this.draftZone=drawZone(this.zoneKind,this.start,at.toArray(),this.interval,this.zoneChannel,this.zoneLevel,this.zoneCue,
@@ -1908,6 +2461,9 @@ export class Blockout {
     if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {
       this.target.copy(at).addScaledVector(up, this.lightHeight * 0.001);
+      // Pressed on a wall it stands before it. In the wall's own face it lights the wall in blocks: the stones and grooves
+      // drawn there lie a little behind that face, which then shades them, one step of its shadow map and not the next.
+      if (this.hover && Math.abs(this.faceNormal.y) < .5) this.target.addScaledVector(this.faceNormal, offWall);
       this.outline.visible=false;
       this.lightGuides.select(this.target,this.light,true);
       return;
@@ -1916,6 +2472,25 @@ export class Blockout {
       const old = this.pending;
       if (this.tool === "select") {
         if (this.handles.active===undefined || !this.selectedBlock) return;
+        if (isPath(this.selectedBlock)) {
+          if (this.handles.active!=="move" && !this.traceError && this.handles.stationary(at,this.model.scale.x) && this.pending===this.selectedBlock) return;
+          try {
+            const next=this.pullPath(this.selectedBlock,at);
+            if (!next) return;
+            this.pending=next;
+            this.traceError="";
+            const pieces=[...this.pathEdit!.values()].flat();
+            for (const p of pieces) validateSketch(p,this.halfExtent,this.maxHeightM>24);
+            this.sketches.mask(...this.pathEdit!.keys());
+            this.showSketch(...pieces);
+            this.drawPath(pieces);
+          } catch(e) {
+            this.traceError=(e as Error).message;
+            this.preview.reset();
+            this.sketches.mask();
+          }
+          return;
+        }
         if (typeof this.handles.active==="number") {
           const selected=this.selectedBlock;
           if (!this.traceError && this.handles.stationary(at,this.model.scale.x) && old===selected) return;
@@ -1951,7 +2526,6 @@ export class Blockout {
             const p=toPlan(selected.frame,x,z,true), line=knots(selected);
             line[this.handles.active]=[Math.round(p.x),Math.round(p.z)];
             b=settle(selected,reshape(selected,line));
-            if (this.follow && this.terrain) fitTrail(b,this.terrain);
           }
         } else if (this.handles.active === "move") {
           const dx = at.x - this.start[0], dz = at.z - this.start[2];
@@ -2037,7 +2611,7 @@ export class Blockout {
           for (const [i, p] of parts.entries()) {
             this.previewMatrix.makeScale(p.w / 1000, p.h / 1000, p.d / 1000)
               .setPosition((p.x + p.w / 2) / 1000, (p.y + p.h / 2) / 1000, (p.z + p.d / 2) / 1000);
-            this.ghost.setMatrixAt(i, this.previewMatrix.premultiply(this.previewFrame));
+            this.ghost.setMatrixAt(i, shapeMatrix(this.previewMatrix,p.stringer).premultiply(this.previewFrame));
           }
           this.ghost.instanceMatrix.clearUpdateRanges();
           this.ghost.instanceMatrix.addUpdateRange(0, parts.length * 16);
@@ -2047,6 +2621,20 @@ export class Blockout {
       this.orientOutline(b);
       this.outline.scale.set(Math.max(0.02, b.w * 0.001), b.h * 0.001, Math.max(0.02, b.d * 0.001));
     }
+    this.outline.visible = true;
+  }
+  private framed = false;
+  /** The frame round the chosen model, where it is now. */
+  private frameCopy() {
+    const c = this.selectedCopy && this.copy, box = c && this.models?.frame(c.hash, c.copy);
+    if (!box) {
+      if (this.framed) { this.framed = false; this.highlight(); }
+      return;
+    }
+    this.framed = true;
+    this.outline.position.copy(box.center);
+    this.outline.rotation.y = box.yaw;
+    this.outline.scale.copy(box.size).clampScalar(0.02, Infinity);
     this.outline.visible = true;
   }
   private orientOutline(b: Block) {
@@ -2078,18 +2666,20 @@ export class Blockout {
   // transforms while the ghost is shown, restoring them even on cancellation.
   private maskPart(i:number,hide:boolean,plan:THREE.Matrix4){
     const box=this.colliders[i].box,size=box.getSize(this.tmp);
-    const matrix=hide ? this.previewMatrix.makeScale(0,0,0) :
+    const matrix=hide||this.hiddenFloor(i) ? this.previewMatrix.makeScale(0,0,0) :
       this.previewMatrix.makeScale(size.x,size.y,size.z).setPosition(box.getCenter(this.tmp));
     const slot=this.slots[i];
-    this.boxes.setMatrixAt(slot,matrix.premultiply(plan));
+    this.boxes.setMatrixAt(slot,shapeMatrix(matrix,this.colliders[i].stringer).premultiply(plan));
     this.boxes.instanceMatrix.addUpdateRange(slot*16,16);
   }
   private masked: number[] = [];
   private maskSelection(hide: boolean, changed: number[] = []) {
     if (hide === !!this.masked.length) return;
     const owners = hide ? changed : this.masked;
+    this.near.restore();
     this.masked = hide ? owners : [];
     this.detailSample.invalidate();
+    this.details.viewer(undefined,this.detailMask(),!this.lastOverview);
     this.roofs.mask(owners, hide);
     for (const index of owners) {
       const { start, end, matrix: plan } = this.ranges[index];
@@ -2103,9 +2693,11 @@ export class Blockout {
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
-    return [this.lightGuides.group,this.pondFill,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
+    return [this.penFace.mesh,this.lightGuides.group,this.pondFill,this.stroke,this.alignment.mesh,this.preview.mesh,this.laid.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
   }
   cancel() {
+    this.penFace.cancel();
+    this.fitOpening=undefined;
     this.draftMark=undefined;
     this.rockDrag=undefined;
     if(this.draftZone){this.draftZone=undefined;this.onZonePreview?.();}
@@ -2121,6 +2713,8 @@ export class Blockout {
     this.maskSelection(false);
     this.sketches.mask();
     this.preview.reset();
+    this.forgetPath();
+    this.pathEdit=undefined;
     this.alignment.reset();
     this.stroke.visible=this.pondFill.visible=false;
     this.samples=[];
@@ -2140,6 +2734,76 @@ export class Blockout {
   private selectLightGuide(){
     const bulb=this.pick?.light && this.bulbs[this.pick.index];
     this.lightGuides.select(bulb && bulb.visible ? bulb.position : undefined,this.selectedLight);
+  }
+  private contactFace?: { pick: NonNullable<Blockout["pick"]>; target?: Target };
+  get materialTarget() { return this.contactFace?.pick === this.pick ? this.contactFace?.target : undefined; }
+  // A menu choice supersedes the ray only until the next pick or wall.
+  private faceChoice?:{pick:Blockout["pick"];wall:Blockout["wallTarget"];target:Target};
+  get chosenFace(){
+    const c=this.faceChoice;
+    return c && c.pick===this.pick && c.wall===this.wallTarget ? c.target : undefined;
+  }
+  chooseFace(target?:Target){
+    this.faceChoice=target?{pick:this.pick,wall:this.wallTarget,target}:undefined;
+  }
+  restoreFace(hit?:Target,choice?:Target){
+    this.contactFace=this.pick&&hit?{pick:this.pick,target:hit}:undefined;
+    this.chooseFace(choice);
+  }
+  /**
+   * An Undo took away the opening or shape that was chosen in this piece. Its panel and the tool in hand stay, but until something
+   * is pressed again Delete has nothing to take: never the wall or the room around it.
+   */
+  private went?:{pick:Blockout["pick"];wall:Blockout["wallTarget"]};
+  get nothingLeft(){return !!this.went&&!!this.pick&&this.went.pick===this.pick&&this.went.wall===this.wallTarget;}
+  /**
+   * Taken before somebody else's edit stands, or a step of Undo or Redo. What it gives back finds what is chosen again
+   * afterwards, or chooses nothing.
+   */
+  holdChoice(own=false){
+    const {pick,wallTarget:wall,contactFace:face,chosenFace,nothingLeft,pickedRock:rock,copy,state:was}=this,shape=this.penFace.selected;
+    return ()=>{
+      const now=this.state;
+      // Also for their own Undo and Redo: a change to nothing but models never passes keepCopy.
+      if(copy){
+        const poses=(s:Studio)=>s.models?.find(a=>a.hash===copy.hash)?.poses;
+        const at=sameAgain(poses(was),poses(now),copy.copy,own);
+        this.copy=at<0?undefined:{...copy,copy:at};
+        this.highlight();
+      }
+      if(rock){
+        const mark=sameAgain(was.marks,now.marks,rock.mark,own);
+        this.pickedRock=mark<0?undefined:{...rock,mark};
+      }
+      if(!pick)return;
+      const index=pick.light?sameAgain(was.lights,now.lights,pick.index,own):sameAgain(was.blocks,now.blocks,pick.index,own);
+      const before=pick.light?undefined:was.blocks[pick.index],after=pick.light?undefined:now.blocks[index];
+      let cut=wall?.cut,drawn:number|undefined,gone=nothingLeft;
+      // One's own step may have changed what is in its walls: the chosen opening or shape is followed there.
+      if(before&&after){
+        if(wall&&wall.index===pick.index&&wall.cut>=0){
+          const on=(b:Block)=>b.openings?.filter(o=>o.wall===wall.wall)??[],from=on(before);
+          cut=sameAgain(from,on(after),from[wall.cut]?wall.cut:from.length?0:-1,own);
+          // Without an opening it was the wall itself that was chosen.
+          if(cut<0&&from.length)gone=true;
+        }
+        if(wall&&wall.index===pick.index&&!hosts(after).includes(wall.wall))gone=true;
+        if(shape){
+          drawn=sameAgain(before.cuts,after.cuts,shape.index,own);
+          if(drawn<0)gone=true;
+        }
+      }
+      const same=index===pick.index&&this.pick===pick,shown=drawn===undefined||drawn<0||this.penFace.selected?.cut===after!.cuts![drawn];
+      if(same&&cut===wall?.cut&&shown&&gone===nothingLeft)return;
+      if(!same)this.pick=index<0?null:{...pick,index};
+      this.wallTarget=this.pick&&wall?.index===pick.index?{...wall,index,cut:cut!}:undefined;
+      this.contactFace=this.pick&&face?.pick===pick?{pick:this.pick,target:face.target}:undefined;
+      this.chooseFace(this.pick?chosenFace:undefined);
+      if(!this.pick)this.fitOpening=undefined;
+      if(this.pick&&drawn!==undefined&&drawn>=0&&(!same||!shown))this.penFace.select(after!,index,drawn);
+      this.went=gone?{pick:this.pick,wall:this.wallTarget}:undefined;
+      this.highlight();
+    };
   }
   /** One wall of the chosen room and which of its openings, -1 for the wall itself. */
   wallTarget?:{index:number;wall:Host;cut:number};
@@ -2172,11 +2836,12 @@ export class Blockout {
   get chosenWords(){
     const t=this.wallTarget,b=this.selectedBlock;
     if(!b)return "Selection cleared";
+    if(this.nothingLeft)return "Nothing chosen to delete";
     return t&&t.index===this.pick?.index&&t.cut<0?"One wall chosen · Delete takes only this wall":b.type;
   }
   private highlightWall(b:Block) {
     const target=this.wallTarget;
-    if(!target || this.tool!=="select" || target.index!==this.pick?.index || b.type!=="room")return;
+    if(!target || this.tool!=="select" || target.index!==this.pick?.index || b.type!=="room" || this.nothingLeft)return;
     const i=hosts(b).indexOf(target.wall);
     if(i<0)return;
     const pts=corners(b),a=pts[i],c=pts[(i+1)%pts.length],dx=c[0]-a[0],dz=c[1]-a[1];
@@ -2196,6 +2861,7 @@ export class Blockout {
     this.opening.position.set(a[0]+dx*(.5+along),b.y+(cut?.sill??0)+height/2,a[1]+dz*(.5+along))
       .multiplyScalar(.001).applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.scale.set(cut?.width??length,height,b.thickness+20).multiplyScalar(.001);
+    if(this.building&&cut)highlightPair(this.state,target.index,cut,this.opening);
     this.pane.position.copy(this.opening.position);
     this.pane.rotation.copy(this.opening.rotation);
     this.pane.scale.copy(this.opening.scale);
@@ -2203,13 +2869,19 @@ export class Blockout {
   highlight() {
     this.selectLightGuide();
     const b = this.selectedBlock;
+    this.penFace.sync(b,this.pick?.index);
     this.handleSetup();
     this.stroke.visible=false;
+    if(this.slice||this.penFace.selected){
+      this.handles.mesh.visible=this.outline.visible=this.opening.visible=this.pane.visible=this.threshold.visible=false;
+      return;
+    }
     if (b?.sketch) {
       this.showOpening();
       this.highlightWall(b);
       this.outline.visible=false;
-      if (this.tool==="select") this.drawLine(knots(b).map(p=>worldPoint(b,p)),(b.y+b.h)/1000,!isStrip(b),true,knotHeights(b));
+      if (this.tool==="select" && isPath(b)) this.drawPath(this.chosenPieces.map(i=>this.state.blocks[i]));
+      else if (this.tool==="select") this.drawLine(knots(b).map(p=>worldPoint(b,p)),(b.y+b.h)/1000,!isStrip(b),true,knotHeights(b));
       return;
     }
     this.showOpening(b);
@@ -2221,7 +2893,36 @@ export class Blockout {
       this.outline.scale.set(b.w, b.h, b.d).multiplyScalar(0.001);
     }
   }
+  /** Puts a drawn path into the world: all of it, or as much as the world takes, with a line that says why. */
+  private keepPath(s:Studio,path:Block[],why:string){
+    const n=s.blocks.length;
+    for(let k=path.length;;k--){
+      s.blocks.length=n;
+      s.blocks.push(...path.slice(0,k));
+      try{
+        const next=layout(s,this.halfExtent,this.maxHeightM>24);
+        this.pick={light:false,index:next.blocks.length-1};
+        this.aside=why||undefined;
+        return next;
+      }catch(e){
+        if(k<=1)throw e;
+        why="The path ends here: "+(e as Error).message;
+      }
+    }
+  }
   finishDrag(after = 0, gradeSoil = false) {
+    if(this.penFace.drawing){
+      const selected=this.penFace.selected;
+      const s=this.penFace.release(this.state);
+      if(s===this.state)return s;
+      try{return layout(s,this.halfExtent,this.maxHeightM>24);}
+      catch(e){
+        this.penFace.cancel();
+        if(selected)this.penFace.select(this.state.blocks[selected.room],selected.room,selected.index);
+        this.highlight();
+        throw e;
+      }
+    }
     if(this.rockDrag){
       const move=this.rockDrag, rock=this.pickedRock;
       this.cancel();
@@ -2232,6 +2933,14 @@ export class Blockout {
     const pulled = this.handles.active;
     const tapped = this.tapped;
     const spawn=this.draftSpawn,zone=this.draftZone;
+    const pen=this.pathPen,hand=this.pathHand,edit=this.pathEdit;
+    // The hand let go where the path had not followed it yet.
+    if(this.tool==="path" && hand){
+      const rules=this.penRules(),{like}=rules,own=(b:Block)=>JSON.stringify([b.finish,b.cladding,b.tint,b.look]),place=hand[hand.length-1];
+      const to=endNear(this.state.blocks,place,this.pathTop,this.endReach,b=>b.sketch!.width===like.sketch!.width && b.h===like.h && own(b)===own(like) && (b.y===like.y || !!rules.ground && !pen.from));
+      if(!to || !pen.meet(to,hand,rules))pen.lay(hand,rules,true);
+    }
+    const path=this.tool==="path"?pen.finished:[],ends=[pen.from,pen.to],why=pen.why;
     const error=this.traceError, plants=this.draftPlants, mark=this.draftMark, heights=this.heights;
     this.aside=undefined;
     this.cancel();
@@ -2265,8 +2974,12 @@ export class Blockout {
         mark.radius=radius;
         mark.points=points.map(([x,z])=>[x,z,level]);
       }
-      if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
-      if(waterJoins.open && mark.kind==="river" && !mark.falls?.layer) mark.joins=true;
+      if(mark.kind==="pond" || mark.kind==="river"){
+        settleWater(mark,{ground,water,sea:s.sea,half:this.halfExtent,low:this.maxHeightM>24?-128000:-8000,high:this.maxHeightM*1000});
+        mark.after=after;
+      }
+      if(mark.kind==="pond" && s.marks)s.marks=pourInto(s.marks,mark);
+      if(waterJoins.open && mark.kind==="river" && !mark.falls?.layer) mark.joins??=true;
       (s.marks??=[]).push(mark);
       if(mark.kind==="pond")this.aside=fillPond(s,mark,ground,water);
       return layout(s,this.halfExtent,this.maxHeightM>24);
@@ -2278,12 +2991,22 @@ export class Blockout {
       s.plants=plants;
       return layout(s,this.halfExtent,this.maxHeightM>24);
     }
+    if (path.length) {
+      for(const end of ends)if(end)s.blocks[end.index]=end.block;
+      return this.keepPath(s,path,why);
+    }
+    if (this.tool==="path" && why) throw Error(why);
     if (!b && this.tool==="path") throw Error(this.free ? "Drag at least 10 cm to draw a path." : "Drag past the next grid point or turn off Snap.");
     if (!b && this.sketching) throw Error("Trace a longer shape.");
     if (pulled !== undefined && b && this.pick) {
       const p = this.selectedBlock!;
       if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) { if (tapped && (pulled === "move" || tapped.wall !== undefined)) { this.chooseWall(tapped.wall, tapped.was); this.highlight(); } return this.state; }
-      if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
+      if (edit) {
+        // What is added goes to the end of the list, so no number changes.
+        for (const [i, laid] of edit) put(s, i, laid);
+        const line = piecesOf(s.blocks, this.pick.index);
+        if (typeof pulled === "number" && line.length > 1) refit(s, line, this.follow ? this.terrain : undefined);
+      } else if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
       return layout(s,this.halfExtent,this.maxHeightM>24);
     }

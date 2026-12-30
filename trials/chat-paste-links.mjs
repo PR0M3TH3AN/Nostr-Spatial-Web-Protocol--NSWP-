@@ -125,7 +125,7 @@ try {
   // Into the room, and the chat panel up from the bar's Chat key.
   await page.evaluate(JOIN_ROOM);
   await until(() => page.evaluate(() => window.__nswpTest.controls.view().chat.ready), 15000);
-  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
   await page.waitForTimeout(700);
   await press(await where("bar:Chat"));
   check("the room's chat panel is up in the headset", (await page.evaluate(() => window.__nswpTest.console.sheet?.state?.chat ?? null)) === "room", await page.evaluate(() => window.__nswpTest.console.sheet?.state ?? null));
