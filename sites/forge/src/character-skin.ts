@@ -1,6 +1,12 @@
 import * as T from "three";
 import { chrMeasure, type ChrBone, type ChrRig } from "../../../packages/sdk/src/characters/index.js";
 import type { ChrActor } from "./character-course.js";
+import { nearFade } from "./near-reach.js";
+import { figureDetail } from "./surface-figure.js";
+import type { ChrWardrobe } from "./character-wear.js";
+import { chrFinishId, chrLean } from "./character-fine.js";
+import { chrClothMap, chrClothPars, chrClothSet, chrClothVertex, chrDress } from "./character-cloth.js";
+import { ChrFurBounds, chrFurMap, chrFurPars, chrFurSet, chrFurVertex, chrPelt } from "./character-fur.js";
 
 export type ChrLevel = {
   position: Float32Array;
@@ -16,7 +22,7 @@ export type ChrFigure = {
   levels: readonly [ChrLevel, ChrLevel, ChrLevel];
   height: number;
   joints: readonly ChrBone[];
-  materials: readonly { roughness?: number; metalness?: number; emissive?: number }[];
+  materials: readonly { name?: string; roughness?: number; metalness?: number; emissive?: number }[];
   forward?: "+Z" | "-Z";
 };
 const chrLimit = 32;
@@ -107,9 +113,10 @@ export function chrFitSkin(r: ChrRig, f: ChrFigure) {
   chrMeasure(r);
 }
 
-function chrGeometry(level: ChrLevel, f: ChrFigure) {
-  const g = new T.InstancedBufferGeometry(),
-    n = level.position.length / 3;
+// Check the source before splitting seams. A remap could otherwise hide
+// an invalid index or an unused vertex with a bad weight.
+function chrCheckLevel(level: ChrLevel, f: ChrFigure) {
+  const n = level.position.length / 3;
   if (
     !Number.isInteger(n) ||
     !n ||
@@ -125,7 +132,6 @@ function chrGeometry(level: ChrLevel, f: ChrFigure) {
     level.index.some((i) => i >= n)
   )
     throw Error("Check figure attributes and triangles.");
-  const finish = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     let total = 0;
     for (let j = i * 4; j < i * 4 + 4; j++) {
@@ -135,12 +141,23 @@ function chrGeometry(level: ChrLevel, f: ChrFigure) {
     if (total !== 255) throw Error("Use weights adding to 255.");
     const m = f.materials[level.surface[i]];
     if (m === undefined) throw Error("Choose a figure material.");
+  }
+}
+function chrGeometry(level: ChrLevel, f: ChrFigure, close=false) {
+  const g = new T.InstancedBufferGeometry();
+  const finish=new Float32Array(level.position.length);
+  for(let i=0;i<level.surface.length;i++){
+    const m=f.materials[level.surface[i]];
     finish.set([m.roughness ?? 0.7, m.metalness ?? 0, m.emissive ?? 0], i * 3);
   }
   g.setIndex(new T.BufferAttribute(level.index, 1));
   g.setAttribute("position", new T.BufferAttribute(level.position, 3));
   g.setAttribute("normal", new T.BufferAttribute(level.normal, 3));
   g.setAttribute("color", new T.BufferAttribute(level.color, 3, true));
+  if(close){
+    const labels=f.materials.map(chrFinishId);
+    g.setAttribute("chrSurfaceId",new T.BufferAttribute(Uint8Array.from(level.surface,id=>labels[id]),1));
+  }
   g.setAttribute("chrSurface", new T.BufferAttribute(finish, 3));
   g.setAttribute("chrJoints", new T.BufferAttribute(level.joint, 4));
   g.setAttribute("chrWeights", new T.BufferAttribute(level.weight, 4, true));
@@ -172,12 +189,19 @@ export class ChrSkin {
   private readonly indices;
   private readonly inverse;
   private readonly tmp = new T.Matrix4();
+  private readonly fine: T.MeshPhongMaterial[] = [];
   private count = 0;
+  private furBounds?:ChrFurBounds[];
+  private eye?:{x:number;y:number;z:number};
   constructor(
     readonly figure: ChrFigure,
     rig: ChrRig,
     capacity: number,
+    /** Weave and fur close by. Without it the figure is drawn as it was modelled. */
+    private readonly wardrobe?: ChrWardrobe,
   ) {
+    const fine=this.wardrobe;
+    for(const level of figure.levels)chrCheckLevel(level,figure);
     this.indices = figure.joints.map((v) => rig.bones.findIndex((b) => b.name === v.name));
     this.inverse = this.bind(rig);
     // Simplifying a shoe can move the edge touching the ground. Only the
@@ -194,10 +218,13 @@ export class ChrSkin {
     });
     this.data = new Float32Array(16 * chrLimit * capacity);
     this.palette = new T.DataTexture(this.data, 4 * chrLimit, capacity, T.RGBAFormat, T.FloatType);
-    this.material.onBeforeCompile = this.depth.onBeforeCompile = (shader) => {
+    const skin = (more?: "cloth" | "fur", shell = false) => (shader: T.WebGLProgramParametersWithUniforms) => {
       shader.uniforms.chrPalette = { value: this.palette };
+      if (more==="cloth") shader.uniforms.chrSheets=fine!.sheets;
+      if (more==="fur") shader.uniforms.chrHair={value:fine!.hair};
       shader.vertexShader =
         chrVertex +
+        (more === "cloth" ? chrClothVertex : more === "fur" ? chrFurVertex : "") +
         shader.vertexShader
           .replace(
             "#include <skinbase_vertex>",
@@ -210,27 +237,72 @@ export class ChrSkin {
         if(chrWeights.w>0.0)chrBlend+=chrBone(chrJoints.w)*chrWeights.w;`,
           )
           .replace("#include <skinnormal_vertex>", "objectNormal = mat3(chrBlend)*objectNormal;")
-          .replace("#include <skinning_vertex>", "transformed = (chrBlend*vec4(transformed,1.0)).xyz;");
+          .replace("#include <skinning_vertex>", "transformed = (chrBlend*vec4(transformed,1.0)).xyz;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\n" + (more === "cloth" ? chrClothSet : more === "fur" ? chrFurSet.replace(/objectNormal/g, "normal") : ""));
       shader.fragmentShader =
-        "varying vec3 chrFinish;\n" +
-        shader.fragmentShader.replace(
+        (shell ? "#define CHR_SKIN\n" : "") + "varying vec3 chrFinish;\n" +
+        (more ? shader.fragmentShader
+          .replace("#include <lights_phong_pars_fragment>", "#include <lights_phong_pars_fragment>\n" + (more === "cloth" ? chrClothPars : chrFurPars) + chrLean)
+          .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nfloat chrGain=${nearFade("figureRange","length(vViewPosition)")};\nfloat chrRough=chrFinish.x;\n` + (more === "cloth" ? chrClothMap : chrFurMap)) : shader.fragmentShader).replace(
           "#include <lights_phong_fragment>",
           `#include <lights_phong_fragment>
         material.specularColor=mix(vec3(0.045),diffuseColor.rgb,chrFinish.y);
-        material.specularShininess=mix(100.0,4.0,chrFinish.x);
-        material.specularStrength=1.0-chrFinish.x*0.9;
+        material.specularShininess=mix(100.0,4.0,${more ? "chrRough" : "chrFinish.x"});
+        material.specularStrength=1.0-${more ? "chrRough" : "chrFinish.x"}*0.9;
         totalEmissiveRadiance+=diffuseColor.rgb*chrFinish.z;`,
         );
+      if(more)figureDetail(shader,fine!.range,false);
     };
-    for (const level of figure.levels) {
-      const g = chrGeometry(level, figure);
-      g.setAttribute("chrRow", new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage));
-      const mesh = new T.Mesh(g, this.material);
+    this.material.onBeforeCompile = this.depth.onBeforeCompile = skin();
+    const pelt = fine && chrPelt(figure, fine.supplied.skins), more = pelt ? "fur" : "cloth";
+    const close = (shell: boolean) => {
+      const m = new T.MeshPhongMaterial({ vertexColors: true, alphaToCoverage: shell });
+      // How much of a point the hair covers is for the edge alone: the picture itself stays whole there.
+      if (shell) Object.assign(m, { blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.ZeroFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor });
+      m.name="people_"+(shell?"shell":more);
+      m.onBeforeCompile = skin(more, shell);
+      m.customProgramCacheKey = () => "chr-" + more + shell;
+      this.fine.push(m);
+      return m;
+    };
+    const body = fine && close(false), shell = pelt && close(true);
+    const add = (level: ChrLevel, material: T.MeshPhongMaterial, extra?: Float32Array, row?: T.BufferAttribute, other?: Uint8Array) => {
+      const g = chrGeometry(level, figure,!!extra);
+      g.setAttribute("chrRow", row ?? new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage));
+      if (extra) {
+        const b = new T.InterleavedBuffer(extra, pelt ? 7 : 6), part = (n: number, at: number) => new T.InterleavedBufferAttribute(b, n, at);
+        if (pelt) {
+          // Along, across, length, how high.
+          const four = new Float32Array((extra.length / 7) * 4), way = new Float32Array((extra.length / 7) * 3);
+          for (let i = 0; i < extra.length / 7; i++) {
+            four.set([extra[7 * i], extra[7 * i + 1], extra[7 * i + 2], extra[7 * i + 6]], 4 * i);
+            way.set(extra.subarray(7 * i + 3, 7 * i + 6), 3 * i);
+          }
+          g.setAttribute("chrFur", new T.BufferAttribute(four, 4));
+          g.setAttribute("chrWay", new T.BufferAttribute(way, 3));
+          g.setAttribute("chrOther", new T.BufferAttribute(other!, 4, true));
+        } else {
+          g.setAttribute("chrCloth", part(4, 0));
+          g.setAttribute("chrCut", part(2, 4));
+        }
+      }
+      const mesh = new T.Mesh(g, material);
+      if(fine && extra)mesh.onBeforeRender=renderer=>fine.observe(renderer,!pelt);
       mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.receiveShadow = true;
+      mesh.castShadow = !row;
       mesh.customDepthMaterial = this.depth;
       this.meshes.push(mesh);
-    }
+    };
+    figure.levels.forEach((level, tier) => {
+      if (!body || tier === 2) return add(level, this.material);
+      if (pelt) return add(pelt.body[tier].level, body, pelt.body[tier].extra, undefined, pelt.body[tier].other);
+      const worn = chrDress(figure, level);
+      add(worn.level, body, worn.extra);
+    });
+    // The fur's skins stand after the three bodies, and have the same rows as the body they lie on.
+    if (shell) this.furBounds=pelt.skin.map(s=>new ChrFurBounds(s));
+    if (shell) pelt.skin.forEach((s, tier) => add(s.level, shell, s.extra, this.meshes[tier].geometry.attributes.chrRow as T.BufferAttribute, s.other));
     this.begin();
   }
   bind(rig: ChrRig) {
@@ -240,9 +312,10 @@ export class ChrSkin {
       return new T.Matrix4().makeScale(sign, 1, sign).setPosition(-p.x, -p.y, -p.z);
     });
   }
-  begin() {
+  begin(eye?:{x:number;y:number;z:number}) {
+    this.eye=eye;
     this.count = 0;
-    for (let i = 0; i < 3; i++) this.meshes[i].geometry.instanceCount = 0;
+    for (const m of this.meshes) m.geometry.instanceCount = 0;
   }
   draw(tier: number, matrices: T.Matrix4[], delta: T.Matrix4, inverse = this.inverse) {
     const row = this.count++,
@@ -257,8 +330,19 @@ export class ChrSkin {
   }
   finish() {
     this.palette.needsUpdate = true;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < this.meshes.length; i++) {
       const m = this.meshes[i];
+      if (i > 2) {
+        const body=this.meshes[i-3].geometry;
+        // Rows are shared. Keep the whole draw if any copy needs hair.
+        for(let k=0;k<body.instanceCount;k++){
+          const row=body.attributes.chrRow.getX(k);
+          if(!this.eye || this.furBounds![i-3].visible(this.eye,this.wardrobe!.range.value.x,this.data,row*chrLimit*16)){
+            m.geometry.instanceCount=body.instanceCount;
+            break;
+          }
+        }
+      }
       m.visible = m.geometry.instanceCount > 0;
       m.geometry.attributes.chrRow.needsUpdate = true;
     }
@@ -266,6 +350,7 @@ export class ChrSkin {
   dispose() {
     for (const m of this.meshes) m.geometry.dispose();
     this.palette.dispose();
+    for (const m of this.fine) m.dispose();
     this.material.dispose();
     this.depth.dispose();
   }

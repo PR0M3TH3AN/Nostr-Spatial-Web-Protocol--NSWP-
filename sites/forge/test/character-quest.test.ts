@@ -66,7 +66,17 @@ it("fits the six transferred skins before arrival, with the hub's default entran
     expect(skin.figure).toBe(chrFigures.get(skin.figure.id));
     expect(skin.figure.forward).toBe("+Z");
     expect(skin.meshes.filter((m) => m.visible)).toHaveLength(1);
-    expect(skin.meshes[0].geometry.getAttribute("position").array).toBe(skin.figure.levels[0].position);
+    // A seam can split a point. Every corner must still be at the
+    // transferred position and carry exactly the original joint weights.
+    const original=skin.figure.levels[0],g=skin.meshes[0].geometry;
+    expect(g.index!.count).toBe(original.index.length);
+    for(const [key,values,stride] of [["position",original.position,3],["chrWeights",original.weight,4],["chrJoints",original.joint,4]] as const){
+      const data=g.getAttribute(key).array;
+      expect(original.index.every((source,i)=>{
+        for(let k=0;k<stride;k++)if(values[source*stride+k]!==data[g.index!.getX(i)*stride+k])return false;
+        return true;
+      })).toBe(true);
+    }
     for (const joint of skin.figure.joints) {
       expect(binding.actor.pose.rig.bones.find((b) => b.name === joint.name)?.rest).toEqual(joint.rest);
     }
@@ -74,7 +84,11 @@ it("fits the six transferred skins before arrival, with the hub's default entran
   console.log("At arrival", scene.cast.batch.draws, "draws", scene.cast.batch.triangles, "triangles");
   head.z = 22;
   for (let i = 0; i < 15; i++) scene.frame(chrStep);
-  for (const skin of scene.cast.batch.skins) expect(skin.meshes.map((m) => m.visible)).toEqual([false, false, true]);
+  for (const skin of scene.cast.batch.skins)
+    expect(skin.meshes.map((m) => m.visible)).toEqual(skin.meshes.map((_,i)=>i===2));
+  head.set(scene.cast.actors[0].root.x,.6,scene.cast.actors[0].root.z+.5);
+  for(let i=0;i<15;i++)scene.frame(chrStep);
+  expect(scene.cast.batch.skins[0].meshes[3].visible).toBe(true);
   const released = vi.fn();
   scene.cast.batch.skins[0].palette.addEventListener("dispose", released);
   scene.dispose();
@@ -278,11 +292,11 @@ function chrWatchDisposal({ batch }: Awaited<ReturnType<typeof chrVisit>>["cast"
   const contacts = batch.group.children.find((m): m is InstancedMesh => m instanceof InstancedMesh)!;
   const resources = batch.skins.flatMap((skin) => [
     skin.palette,
-    skin.meshes[0].material,
+    ...new Set(skin.meshes.map(mesh=>mesh.material)),
     skin.meshes[0].customDepthMaterial!,
     ...skin.meshes.map((mesh) => mesh.geometry),
   ]);
-  // Each skin shares its colour and depth materials across three geometries.
+  // Near and middle share a color program. Shells share another.
   const releases = [...resources, contacts, contacts.geometry, ...[contacts.material].flat()].map((resource) =>
     vi.spyOn(resource, "dispose"),
   );

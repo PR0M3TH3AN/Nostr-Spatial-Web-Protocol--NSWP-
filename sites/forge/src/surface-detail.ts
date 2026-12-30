@@ -4,8 +4,7 @@ import { nearFade, reachNext, reachUnder } from "./near-reach.js";
 import { plasterGLSL } from "./surface-plaster.js";
 import { CloseUp } from "./surface-close.js";
 import { pixelWork } from "./pixel-work.js";
-import { sheetBytes } from "./close-tiles.js";
-import { NoSheets, sheetsBy, sheetWays, type SheetFault } from "./wall-sheets.js";
+import { NoSheets, sheetsBy, sheetsOf, sheetWays, type SheetFault } from "./wall-sheets.js";
 import { SurfaceCoats } from "./surface-coats.js";
 import { Refused, SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
@@ -327,15 +326,6 @@ export class FineWalls {
       if(this.staging)publish();
     });
   }
-}
-
-function sheetsOf(data:Uint8Array) {
-  const sheet=new T.DataArrayTexture(data as Uint8Array<ArrayBuffer>,256,256,data.length/sheetBytes);
-  sheet.wrapS=sheet.wrapT=T.RepeatWrapping;
-  sheet.magFilter=T.LinearFilter;
-  sheet.minFilter=T.LinearMipmapLinearFilter;
-  sheet.generateMipmaps=sheet.needsUpdate=true;
-  return sheet;
 }
 
 // Skin rows map real metres to pattern metres. Remove their magnification

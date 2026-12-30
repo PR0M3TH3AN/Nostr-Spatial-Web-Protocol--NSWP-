@@ -967,6 +967,7 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
     if (company.version !== version) {
       if (company.actors.length) {
         cast = cast ? cast.rebuild(company.actors, pictures) : new ChrCast(company.actors.length, company.actors, pictures);
+        cast.batch.wear(forge?.blockout?.coatings?.fine);
         cast.batch.group.visible = visible;
         parent.add(cast.batch.group);
       } else {

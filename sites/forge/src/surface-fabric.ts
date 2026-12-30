@@ -16,7 +16,7 @@ export const millerSkin=0xc88361;
 
 // Continuous in rest space, including across seams. Hash two planes of
 // four corners at a time. All frequencies refer to metres in the bind pose.
-export const fabricGLSL=`
+export const fibreNoiseGLSL=`
   vec4 fibreHash(vec4 h){
     h=fract(h);
     h*=h+33.33;
@@ -29,6 +29,8 @@ export const fabricGLSL=`
     vec2 row=mix(sheet.xz,sheet.yw,w.x);
     return mix(row.x,row.y,w.y)-.5;
   }
+`;
+export const fabricGLSL=fibreNoiseGLSL+`
   float threadFade(float metres){return 1.-smoothstep(.65,1.65,metres);}
   // Signed pigment change, polish and grazing sheen in the bind pose.
   vec3 fabric(int id,vec3 p,float pixel){

@@ -1,3 +1,4 @@
+import * as T from "three";
 // The pictures of the walls' close-up layer (surface-tiles.ts, close-tiles.ts), two ways. They are the same for everybody and never
 // change, so the build makes them and the page fetches them, which is sooner on a headset than a few seconds of its own work beside
 // everything else that a room needs as it opens. If they don't come, the device makes them after all: the two have nothing in common that could fail.
@@ -49,4 +50,13 @@ export function sheetsBy(way: SheetWay, stop: AbortSignal) {
       (way === "fetched" ? fetched : made)(mine.signal).then((data) => end(data instanceof Uint8Array && data.length === allSheets * sheetBytes ? data : none()), () => end(none()));
     } catch { end(none()); }
   });
+}
+
+export function sheetsOf(data:Uint8Array) {
+  const sheet=new T.DataArrayTexture(data as Uint8Array<ArrayBuffer>,256,256,data.length/sheetBytes);
+  sheet.wrapS=sheet.wrapT=T.RepeatWrapping;
+  sheet.magFilter=T.LinearFilter;
+  sheet.minFilter=T.LinearMipmapLinearFilter;
+  sheet.generateMipmaps=sheet.needsUpdate=true;
+  return sheet;
 }
