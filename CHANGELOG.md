@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Words and Enter typed in one go are sent** (`ui/same-press.ts`). With a space among them and no pause before Enter, as a text expander or some dictation types, a box in the
+  flat menu or the chat kept the words. A person's own typing was hardly ever quick enough. Nothing to do for a world.
+
 ## 0.188.0
 
 - **The kit's plugin, cut for kit 0.188.0** (`plugins/bitportal-kit/`, version 0.188.0): changed since kit 0.187.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

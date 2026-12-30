@@ -10,13 +10,15 @@
 //   H. Space held on a row of the open menu that comes to mean the opposite: not pressed. (On the bar, with the menu
 //      away, Space is a jump: packages/sdk/src/jump.ts);
 //   J. Escape held down: it closes the menu once, and nothing of it reaches the world;
+//   K. words with a space written into a box of the menu in one go, as a text expander does it, and Enter with them, before
+//      the page had a turn of its own: sent, once;
 //   I. a headset's trigger held on a row that comes to mean the opposite: not pressed; and one whose count changed: pressed.
 // Each also has its plain press first, which must work, or the case would prove nothing.
 //
 // What is real: this checkout's build of the Gallery under its own content rules, its kit, a real Chrome with its own
 // mouse, touch and keys. Made up: the headset (iwer). Sealed: nothing but this machine's own address resolves.
 // Drawn without a graphics card, or with one: GPU=1.
-// On the kit up to 0.187, A, B, C, D (a finger), E, the first of I and J are red: SHOWS=1 then ends with 0 all the same.
+// On kit 0.188, K is red. On the kit up to 0.187, A, B, C, D (a finger), E, the first of I and J are red: SHOWS=1 then ends with 0 all the same.
 //
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/held-press.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -273,6 +275,47 @@ try {
       done = await v.did();
       check("desk: H. Space presses the row it is on", hasToo && plain.join() === "Join them", { hasToo, plain });
       check("desk: H. Space held while the row came to mean the opposite: not pressed", again && done.length === 0, { again, done });
+
+      // ---- K
+      await v.ev(() =>
+        window.__nswpTest.controls.add({ id: "try-words", section: "trial", kind: "field", about: "search", does: "Search", label: "Search the songs", act: (typed) => void window.__did.push(typed) }),
+      );
+      const intoBox = () =>
+        v.ev(() => {
+          const root = document.querySelector("nswp-hud").shadowRoot;
+          const box = [...root.querySelectorAll(".sheet form.field input")].find((n) => n.getAttribute("aria-label") === "Search the songs");
+          box?.focus();
+          return !!box && root.activeElement === box;
+        });
+      const inBox = !!(await v.until(intoBox, 8000));
+      await v.page.keyboard.type("ab");
+      await v.page.keyboard.press("Enter");
+      await v.wait(400);
+      done = await v.did();
+      check("desk: K. a word and Enter are sent", inBox && done.join() === "ab", { inBox, done });
+      const inAgain = await intoBox();
+      // The page is kept busy while the keys are struck, so that they wait together, and what the page has put off until
+      // its next turn comes after all of them. Which of the two came first is written down, and looked at.
+      await v.ev(() => {
+        window.__order = [];
+        addEventListener("keyup", (e) => e.key === " " && setTimeout(() => window.__order.push("turn"), 0), true);
+        addEventListener("keydown", (e) => e.key === "Enter" && window.__order.push("Enter"), true);
+        setTimeout(() => {
+          for (const end = performance.now() + 1200; performance.now() < end; );
+        }, 0);
+      });
+      const keys = await v.ctx.newCDPSession(v.page);
+      const strike = (key, code, vk, text) => [
+        keys.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: vk, text }),
+        keys.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk }),
+      ];
+      await Promise.all([...strike("a", "KeyA", 65, "a"), ...strike(" ", "Space", 32, " "), ...strike("b", "KeyB", 66, "b"), ...strike("Enter", "Enter", 13, "\r")]);
+      await v.wait(600);
+      done = await v.did();
+      const order = await v.ev(() => window.__order);
+      check("desk: K. the page had no turn between the space and Enter", order.join() === "Enter,turn", order);
+      check("desk: K. words with a space and Enter in one go are sent, once", inAgain && done.join() === "a b", { inAgain, done });
+      await v.gone("try-words");
 
       // ---- J
       await v.ev(() => {

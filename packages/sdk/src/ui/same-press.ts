@@ -41,6 +41,10 @@ export interface PressKept {
   spaceDown(on: PressedThing | null): void;
   /** The space bar is up, and its click, if one came, is over. */
   spaceOver(): void;
+  /** Enter went down: the click it makes is its own, whatever a space before it, or one still held, is on. */
+  enterDown(): void;
+  /** Enter is up: a click it made has come. */
+  enterOver(): void;
   /**
    * Whether a click there is a press that began there. `pointer`: whose it is, null for a click from the keyboard or a
    * script, undefined where the browser doesn't say. One that no press came before (a script, a screen reader) is one.
@@ -53,6 +57,7 @@ export function pressKept(): PressKept {
   const from = new Map<number, PressedThing | null>();
   let last: { pointer: number; at: number } | null = null;
   let space: { on: PressedThing | null } | null = null;
+  let enter = false;
   const take = (pointer: number): PressedThing | null | undefined => {
     const was = from.get(pointer);
     from.delete(pointer);
@@ -68,11 +73,20 @@ export function pressKept(): PressKept {
       if (from.has(pointer)) last = { pointer, at: now };
     },
     cancel: (pointer) => void from.delete(pointer),
-    spaceDown: (on) => void (space = { on }),
+    spaceDown(on) {
+      space = { on };
+      enter = false;
+    },
     spaceOver: () => void (space = null),
+    enterDown: () => void (enter = true),
+    enterOver: () => void (enter = false),
     meant(pointer, on, now) {
       let was: PressedThing | null | undefined;
       if (pointer === null) {
+        if (enter) {
+          enter = false;
+          return true;
+        }
         was = space?.on;
         space = null;
       } else if (pointer !== undefined) was = take(pointer);
@@ -87,6 +101,12 @@ const pressable = (e: Event): PressedThing | null => {
   return on ? { on, id: on.dataset.press ?? null, label: on.dataset.means ?? on.getAttribute("aria-label") ?? on.textContent ?? "" } : null;
 };
 
+/** Where words are written: a space typed there is one of them, and no press. */
+const written = (e: Event): boolean => {
+  const on = e.composedPath()[0] as HTMLElement | undefined;
+  return !!on && (on.tagName === "INPUT" || on.tagName === "TEXTAREA" || on.isContentEditable === true);
+};
+
 /** Ends what is no press in this menu before the menu hears it. Returns what stops it. */
 export function keepPresses(root: ShadowRoot): () => void {
   const kept = pressKept();
@@ -96,12 +116,17 @@ export function keepPresses(root: ShadowRoot): () => void {
     [globalThis, "pointerup", (e: PointerEvent) => kept.up(e.pointerId, now())],
     [globalThis, "pointercancel", (e: PointerEvent) => kept.cancel(e.pointerId)],
     [root, "keydown", (e: KeyboardEvent) => {
-      if (e.key === " " && !e.repeat) kept.spaceDown(pressable(e));
+      if (e.key === " " && !e.repeat && !written(e)) kept.spaceDown(pressable(e));
+      else if (e.key === "Enter" && !e.repeat) kept.enterDown();
       // Held down, the browser presses a button again at each repeat of Enter.
-      else if (e.key === "Enter" && e.repeat && pressable(e)) e.preventDefault();
+      else if (e.key === "Enter" && pressable(e)) e.preventDefault();
     }],
-    // The click comes with the key's coming up. Off a button, or where the key was somebody else's (a jump), none does.
-    [globalThis, "keyup", (e: KeyboardEvent) => void (e.key === " " && setTimeout(kept.spaceOver, 0))],
+    // A space's click comes with the key's coming up. Off a button, or where the key was somebody else's (a jump), none
+    // does. Enter's comes as it goes down.
+    [globalThis, "keyup", (e: KeyboardEvent) => {
+      if (e.key === " ") setTimeout(kept.spaceOver, 0);
+      else if (e.key === "Enter") kept.enterOver();
+    }],
     [root, "click", (e: PointerEvent) => {
       // From the keyboard or a script, a click counts no presses.
       if (kept.meant(e.detail === 0 ? null : e.pointerId, pressable(e), now())) return;
