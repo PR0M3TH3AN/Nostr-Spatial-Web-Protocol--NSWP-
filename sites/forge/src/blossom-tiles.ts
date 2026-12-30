@@ -142,10 +142,13 @@ export class BlossomTiles {
   }
 
   get bundled(){return Object.values(readExample).includes(this.reader);}
-  static async example(map:TestMap="bellwater640"){
-    const response=await fetch("/"+map+"/index.json",{credentials:"omit",redirect:"error",signal:AbortSignal.timeout(8000)});
+  static async example(map:TestMap="bellwater640",signal?:AbortSignal){
+    const timeout=AbortSignal.timeout(8000);
+    const response=await fetch("/"+map+"/index.json",{credentials:"omit",redirect:"error",signal:signal?AbortSignal.any([signal,timeout]):timeout});
     if(!response.ok)throw Error(testMaps[map].name+" is unavailable.");
-    const doc=await BlossomTiles.start(await response.json(),map);
+    const index=await response.json();
+    signal?.throwIfAborted();
+    const doc=await BlossomTiles.start(index,map,signal);
     doc.stream.map=map;
     return doc;
   }

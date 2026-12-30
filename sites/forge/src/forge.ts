@@ -302,7 +302,7 @@ function shared(a: readonly Stroke[], b: readonly Stroke[]) {
 }
 /** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
 export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** `r`'s layout with these steps in it, where they aren't on screen. `was`: the one before it. */ weave(was: Recipe, r: Recipe, steps: readonly RecordStep[], by?: Author): Studio | undefined; /** The same layout made anew: its pieces have the names of these. */ again(from: Studio, to: Studio): void; /** Who made these. */ whose(list: readonly Stroke[], steps?: readonly RecordStep[]): string };
-export type Arrival = { x: number; z: number; land(): boolean };
+export type Arrival = { x: number; z: number; land(): boolean; signal?: AbortSignal };
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
 export class Forge {
@@ -950,7 +950,10 @@ export class Forge {
     this.explore(false);
     if(!this.view.active&&!this.switching)this.toggleView(true);
   }
-  async load(recipe: Recipe, prefix: string, valid = () => true, stream?:BlossomTiles) {
+  private speedSceneRoot?: string;
+  get temporarySpeedScene() { return !!this.speedSceneRoot && this.root === this.speedSceneRoot; }
+  async load(recipe: Recipe, prefix: string, valid = () => true, stream?:BlossomTiles, test?: AbortSignal) {
+    test?.throwIfAborted();
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     // The open world once more: with what waits near their feet.
@@ -966,14 +969,18 @@ export class Forge {
     old?.cancel();
     this.stream=stream;
     this.prefix = prefix;
+    // The ordinary sculpting test also passes a cancellation signal but keeps its usual saves.
+    const temporary = !!test && (test !== this.sculptVisit?.signal || !!this.speedCommand);
     try {
-      if (!(await this.replace(r, r.edits, [...keys], "load", !stream, valid))) {
+      if (!(await this.replace(r, r.edits, [...keys], "load", !stream && !temporary, () => !test?.aborted && valid()))) {
         this.stream=old;
         this.prefix = before;
         throw Error("Could not open. Kept the previous landscape.");
       }
       if(buildEnabled)resetBuild(this);
+      this.speedSceneRoot = temporary ? this.root ?? undefined : undefined;
       this.gameSession++;
+      if (this.sculptVisit && this.sculptVisit.signal !== test) this.sculptVisit.abort();
       this.requested = this.strokes;
       this.setMode("off");
     } finally {
@@ -1045,16 +1052,26 @@ export class Forge {
   editStream?:()=>void|Promise<void>;
   /** The sculpting test, from its row under My Worlds. */
   sculptTest?:()=>void;
+  /** Only the guide's own map changes may carry it across a load. */
+  sculptVisit?:AbortController;
   /** "Watch a house go up" (watch-house.ts). */
   houseTest?: () => void;
   /** They open Lantern Tarn or Bellwater in place of this map, and the way back. All keep the current edit first. */
-  openLantern?:()=>Promise<boolean>;
+  openLantern?:(signal?:AbortSignal)=>Promise<boolean>;
   /** The same with the sculpting test's crowded map. */
-  openCrowded?:()=>Promise<boolean>;
+  openCrowded?:(signal?:AbortSignal)=>Promise<boolean>;
   openBellwater?:(arrival:Arrival)=>Promise<boolean>;
   leaveTest?:()=>void;
   /** Bellwater's speed test, from this map. */
   speedTest?:()=>void;
+  speedCommand?: import("./workshop.js").Page["speedTests"];
+  speedExtras?: () => boolean;
+  speedCounts(out={geometries:0,textures:0,programs:0}) {
+    const info=this.renderer?.info;
+    if (!info) return;
+    out.geometries=info.memory.geometries; out.textures=info.memory.textures; out.programs=info.programs?.length ?? 0;
+    return out;
+  }
   private retryAt=0;
   private target?:Focus;
   private tiles?: Map<string,Tile>;
@@ -1142,7 +1159,7 @@ export class Forge {
   // The next normal focus update releases the origin, including after cancellation.
   async benchmarkLanding(x:number,z:number,yaw:number,current:()=>boolean) {
     const stream=this.stream;
-    if(!this.published || !isTestMap(this.performanceSample?.test) || !stream?.bundled ||
+    if(!(this.published || this.speedCommand && this.playing) || !isTestMap(this.performanceSample?.test) || !stream?.bundled ||
       !this.ready || this.refining || !current() || !this.kit.editView)return false;
     const focus=nextFocus(x,z);
     this.refining=true;
@@ -1254,6 +1271,7 @@ export class Forge {
     try{
       if(!await this.replace(stage.r,stage.r.edits,[],"load",false,valid,false,undefined,stage))return false;
       this.gameSession++;
+      this.sculptVisit?.abort();
       this.requested=this.strokes;
       return true;
     }finally{this.switching=false;this.note();}
@@ -1574,6 +1592,7 @@ export class Forge {
   toggleLower() {
     this.lowering = !this.lowering;
     if (this.shapingGround) {
+      this.releaseSculptBrush?.();
       const radius = this.radiusM;
       this.volume = false;
       this.setMode(this.lowering ? "dig" : "add");
@@ -1590,6 +1609,8 @@ export class Forge {
   private readonly inHand = new BrushInHand();
   /** The sculpting test asks everybody for the same two brushes: they stay as they are while it runs. */
   sizeHeld = false;
+  /** Return the guide's temporary size before a tool switch remembers or copies it. */
+  releaseSculptBrush?: () => void;
   /** Every shaping brush used so far, and the height they share. Nothing where none was used yet: a first brush starts at its own size. */
   private brushSizes():Sizes|undefined {
     const radii:Sizes={...this.radii,...(this.mode!=="off"?{[this.mode]:this.radiusM}:{})};
@@ -2756,6 +2777,7 @@ export class Forge {
   /** Lights the ground a line has just raised, while the sculpting test asks for it. */
   lightLines=false;
   private fresh?:FreshGround;
+  clearSculptLight() { this.fresh?.clear(); }
   private lightLine(line:Stroke){
     if(!this.lightLines)return;
     if(!this.fresh)this.group.add((this.fresh=new FreshGround()).root);
@@ -3688,6 +3710,7 @@ export class Forge {
         return ()=>active && bench===this.bench && bench.draft.partKey===part &&
           (distance===undefined || bench.edit.distanceOperation===distance);
       }}),
+      get speedTests() { return forge.speedCommand; },
       skyEffect: async (key,on) => { const answer = await previewSkyEffect(this,key,on); this.refreshActions(); return answer; },
       cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },
       rehearsing:()=>this.landing?.keeps===false,
@@ -5864,11 +5887,11 @@ export class Forge {
     return;
   }
   /** A test's own steps leave Undo and Redo, if the world is again as it was: call it before the test, and what it gives back after. */
-  undoMark() {
+  undoMark(leaving = false) {
     const { root, cursor, strokes } = this, changes = [...this.changes];
     // Loading another preview resets the terrain redo tail and the point at
     // which this visit started. Keep those alongside the layout steps.
-    const visit=typeof __forgePreview!=="undefined"&&__forgePreview ?
+    const visit=leaving || typeof __forgePreview!=="undefined"&&__forgePreview ?
       {later:this.displayed.history.slice(strokes),openedWith:this.openedWith,others:this.due?.others??this.displayed.others??[]}:undefined;
     return () => {
       if (this.root !== root || this.strokes !== strokes + (this.displayed.others ? 0 : visit?.others.length ?? 0)) return;
@@ -6006,6 +6029,7 @@ export class Forge {
     this.view.landing = false;
 
     if (this.mode !== "off") {
+      this.releaseSculptBrush?.();
       this.radii[this.mode] = this.radiusM;
       this.lastBrush=this.captureBrush();
     }

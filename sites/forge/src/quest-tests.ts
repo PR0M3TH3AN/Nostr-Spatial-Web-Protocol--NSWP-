@@ -34,37 +34,60 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
   let stage = tarn, placed = false, first: Group | undefined;
   /** This run's results, one for each part, and those still waiting for the one answer: BitPulse keeps the first copy it gets, so it has to be in it. */
   let finished: Result[] = [], unsaid: Result[] = [], timer: ReturnType<typeof setTimeout> | undefined;
-  /** Their own brush, as it was, once the test is over. */
-  let own: { radiusM: number; height: number } | undefined;
   /** The tests' own settings, both parts long. Detail gives way by itself here, as it does for everybody who draws. */
   let settings: TestSettings | undefined;
   const setAll = () => { if (settings) return settings.again(); settings = testSettings(kit, f, { detail: false }); void settings.rate(); };
   const setBack = () => { void settings?.release(); settings = undefined; };
-  /** The brush of this step. The test holds it there: everyone's figures are of the same two brushes. */
+  let guideForm: Forge["form"];
+  const raising = () => (f.mode ?? "add") === "add" && !f.blockout?.tool && !f.volume && f.form === guideForm;
+  // Borrow only Raise. The editor's resize command can edit a selected effect.
   function brush(size: keyof typeof brushes) {
-    own ??= { radiusM: f.radiusM, height: f.profile.height };
-    f.sizeHeld = true;
-    f.profile.height = brushes[size].heightM * 1000;
-    if (f.radiusM !== brushes[size].radiusM) f.resize(brushes[size].radiusM - f.radiusM);
+    if (!f.releaseSculptBrush) {
+      const { radiusM, profile: { height } } = f;
+      f.releaseSculptBrush = () => {
+        f.releaseSculptBrush = undefined;
+        f.sizeHeld = f.lightLines = false;
+        f.clearSculptLight?.();
+        f.radiusM = radiusM;
+        f.profile.height = height;
+        if (f.radii) f.radii.add = radiusM;
+      };
+      f.sizeHeld = f.lightLines = true;
+    }
+    const target = brushes[size];
+    if (f.radiusM === target.radiusM && f.profile.height === target.heightM * 1000) return;
+    f.radiusM = target.radiusM;
+    f.profile.height = target.heightM * 1000;
+    f.note?.();
   }
   function giveBack() {
     setBack();
-    if (!own) return;
-    f.lightLines = false;
-    f.sizeHeld = false;
-    f.profile.height = own.height;
-    f.resize(own.radiusM - f.radiusM);
-    own = undefined;
+    if (f.releaseSculptBrush) {
+      f.releaseSculptBrush();
+      f.note?.();
+    }
   }
   /** A place's own view of the map. Without one, the whole map as it was fitted. */
   const show = ({ at }: (typeof stage.places)[number]) => { if (at) f.view.zoom(...at.point, at.scale, ...(at.over ? [at.over] as const : [])); };
   const settled = () => f.inXR && f.ready && !f.transitioning && !kit.crossingActive?.();
 
-  async function sculpting() {
-    if (phase === "opening") return;
-    letGo();
+  // A stroke changes the root. Only a new visit to a map changes gameSession.
+  let visitSession: number;
+  function leaveGuide() {
+    f.sculptVisit = undefined;
+    phase = "";
+    over = whole = undefined;
     void rest();
     giveBack();
+    letGo();
+  }
+  async function sculpting() {
+    if (f.sculptVisit || f.speedExtras?.() === false || f.sceneFrame || f.benchmarkFrame || f.frameProbe) return;
+    letGo();
+    const visit = f.sculptVisit = new AbortController();
+    visit.signal.addEventListener("abort", () => {
+      if (f.sculptVisit === visit) leaveGuide();
+    }, { once: true });
     stage = tarn;
     phase = "opening";
     finished = [];
@@ -73,10 +96,13 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     answer = { felt: null };
     c.add();
     c.say("Opening Lantern Tarn…");
-    const open = await f.openLantern?.();
-    phase = open ? "wait" : "";
+    const open = await f.openLantern?.(visit.signal);
+    if (f.sculptVisit !== visit) return;
+    if (!open) return visit.abort();
+    visitSession = f.gameSession;
+    phase = "wait";
     c.add();
-    if (open && !f.inXR) c.say("Press VR. The sculpting test starts when you're in.");
+    if (!f.inXR) c.say("Press VR. The sculpting test starts when you're in.");
   }
   /** How this part's picture is drawn. */
   let picture: PictureWatch | undefined;
@@ -114,17 +140,19 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
   }
   /** The second part, by itself. Where its map doesn't open, the first part is the whole test. */
   async function crowded() {
-    const mine = answer;
+    const visit = f.sculptVisit;
+    if (!visit) return;
     stage = crowd;
     phase = "opening";
     c.say("Good. Now a crowded map.");
     c.add();
-    const open = await f.openCrowded?.();
-    if (mine !== answer || phase !== "opening") return;
-    if (open) { phase = "wait"; c.add(); }
+    const open = await f.openCrowded?.(visit.signal);
+    if (f.sculptVisit !== visit) return;
+    if (open) { visitSession = f.gameSession; phase = "wait"; c.add(); }
     else question();
   }
   function question() {
+    f.sculptVisit = undefined;
     phase = "asked";
     giveBack();
     c.add();
@@ -164,6 +192,10 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     if (left && !asksNotToBeTracked()) c.say(status(left));
   }
   const ended = () => phase === "asked" || phase === "done";
+  // A previous result can stay visible while automatic tests own the controls.
+  const elsewhere = () => !f.sculptVisit && f.speedExtras?.() === false;
+  const noRestart = () => elsewhere() || (phase !== "on" && phase !== "done");
+  const noBack = () => elsewhere() || (phase !== "on" && !ended());
   const line = (id: string, label: () => string, hidden: () => boolean) => ({ id: "fg-sculpt-" + id, section: sculpt, kind: "line" as const, label, hidden, act() {} });
 
   if (here) {
@@ -175,11 +207,11 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     c.add(
       line("step", () => guide.line, () => phase !== "on"),
       {
-        id: "fg-sculpt-again", section: sculpt, label: () => (phase === "on" && stage === crowd ? "Start this map over" : "Start over"), hidden: () => phase !== "on" && phase !== "done",
-        act() { kit.closeEditor?.(); if (phase === "done") return void sculpting(); void rest(); phase = "wait"; c.add(); },
+        id: "fg-sculpt-again", section: sculpt, label: () => (phase === "on" && stage === crowd ? "Start this map over" : "Start over"), hidden: noRestart,
+        act() { if (noRestart()) return; kit.closeEditor?.(); if (phase === "done") return void sculpting(); void rest(); phase = "wait"; c.add(); },
       },
       // Nobody has to do the second part: what they drew so far counts.
-      { id: "fg-sculpt-stop", section: sculpt, label: "Stop here", hidden: () => phase !== "on" || stage !== crowd || f.busyDrawing, act() { kit.closeEditor?.(); done(); } },
+      { id: "fg-sculpt-stop", section: sculpt, label: "Stop here", hidden: () => phase !== "on" || stage !== crowd || f.busyDrawing, act() { if (phase !== "on" || stage !== crowd || f.busyDrawing) return; kit.closeEditor?.(); done(); } },
       line("goes", () => goesWhere, () => phase !== "on"),
       shareSwitch(kit, "fg-sculpt-share", sculpt, () => phase !== "on"),
       line("asks", () => "How did the ground follow your hand?", () => phase !== "asked"),
@@ -194,9 +226,17 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
         hidden: () => !ended() || !finished.some(canSend) || waitsForAnswer(), act() { letGo(); void deliver(finished.filter(canSend)); },
       },
       ...[0, 1, 2, 3, 4, 5].map((i) => line("result-" + i, () => lines[i] ?? "", () => !ended() || !lines[i])),
-      { id: "fg-sculpt-back", section: sculpt, label: "Back to your world", hidden: () => !["on", "asked", "done"].includes(phase), act() { letGo(); void rest(); giveBack(); phase = ""; c.add(); f.leaveTest?.(); } },
+      { id: "fg-sculpt-back", section: sculpt, label: "Back to your world", hidden: noBack, act() {
+        if (noBack()) return;
+        if (f.sculptVisit) f.sculptVisit.abort();
+        else leaveGuide();
+        if (!f.speedCommand?.("return")) f.leaveTest?.();
+      } },
     );
-    globalThis.addEventListener?.("pagehide", () => { if (unsaid.length) letGo(); });
+    globalThis.addEventListener?.("pagehide", () => {
+      f.sculptVisit?.abort();
+      if (unsaid.length) letGo();
+    });
   }
 
   const next = came?.test, before = partsBefore(came?.parts), costs = costsBefore(came?.parts), shadows = shadowsBefore(came?.parts),
@@ -271,6 +311,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     // Begun by a press on the page itself in the meantime.
     if (waiting && !f.testWaits) waiting = undefined;
     if (waiting) return begin(waiting, now);
+    if (f.sculptVisit && phase !== "opening" && visitSession !== f.gameSession) return f.sculptVisit.abort();
     // Out of VR their own settings are theirs, also in the middle of the test. Back in it, the test's hold again.
     if (settings && !f.inXR) setBack();
     else if (!settings && f.inXR && (phase === "near" || phase === "on")) setAll();
@@ -284,11 +325,12 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
       f.panel = "terrain";
       f.lowering = false;
       f.useShape();
+      guideForm = f.form;
       // Fitting keeps the brush that is already chosen.
       f.toggleView(true);
       kit.closeEditor?.();
       c.add();
-    } else if (phase === "fit" && settled() && f.view.active) {
+    } else if (phase === "fit" && settled() && f.view.active && raising()) {
       phase = "near";
       brush(stage.places[0]!.brush);
       // With the frame-rate board off, too: the test reads its own figures, and nothing hangs between them and the table.
@@ -297,7 +339,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
       f.lightLines = true;
       show(stage.places[0]!);
       since = now;
-    } else if (phase === "near" && settled() && now - since > 1000) {
+    } else if (phase === "near" && settled() && raising() && now - since > 1000) {
       phase = "on";
       whole = undefined;
       f.strokeClock.clear();
@@ -311,7 +353,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
       picture?.frame(now);
       // Not `settled()`: the editor is not ready while a line is drawn, nor while its ground is finished.
       // An open menu stops the clock of the hints, not the test.
-      if (kit.editingBlocked?.()) return guide.rest(now);
+      if (kit.editingBlocked?.() || !raising()) return guide.rest(now);
       if (guide.update({ now, drawing: f.busyDrawing, radiusM: f.radiusM })) {
         // The last line can be seen before it is written down, and until then no other map opens.
         over ??= now;

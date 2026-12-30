@@ -54,6 +54,7 @@ export function skySpeed(kit:WorldKit, f:Forge, scenery=false){
   };
   return {
     get active(){return !!stop;},
+    cancel:()=>stop?.(),
     rows(section:string,prefix:string,hidden:()=>boolean):UiAction[]{
       if(scenery && (section!=="forge-speed" || prefix!=="fg-speed-here" ||
           typeof location==="undefined" || location.pathname+location.search!=="/?speed=1"))return [];
