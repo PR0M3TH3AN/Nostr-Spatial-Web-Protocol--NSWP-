@@ -51,7 +51,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: putting something down leaves the view where it was.**
 - **Our worlds: the doors of an arrival open late instead of never** (`sites/shared/arrival-wait.ts`, `packages/sdk/src/chamber.ts` `crossing.say`). A world that took
   longer than 5 seconds to prepare its entrance, as on a slow headset, stayed shut for good. Now the sign says "Still getting ready…" and the doors open the moment it is ready.
-  "Unable to open this place" comes only when the world fails or after a minute, and even then a later readiness opens it. Back is in reach from the first of these lines on.
+  "Unable to open this place" comes only when the world fails or after a minute, and even then a later readiness opens it. The way back is in reach from the first of these lines on.
+  Whoever goes home from shut doors and then stays is back at them, no longer let into an unfinished place. The sign names the button that is there:
+  "Press Go home on your menu" in a headset, "Press Home on your menu" on a screen (`createCrossing({ homeRow })`, `HOME_ROW`). Its third line is as large as the address.
+  **Still to do with the kit's next release:** the template's own page doesn't pass `homeRow` yet, so its sign still says "Use Back to return".
 
 ## 0.187.0
 
