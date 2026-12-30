@@ -107,14 +107,16 @@ it("offers woodland mixes without rewriting the artist's existing designs",()=>{
     const {next,mix}=woodDesigns(name,garden);
     expect(next).toMatchObject(garden);
     expect(woodDesigns(name,next)).toEqual({next,mix});
-    for(const [k] of mix)expect(()=>growth(next[k as keyof typeof next]!,k)).not.toThrow();
+    // The spruce ("pine") needs no design in the garden.
+    for(const [k] of mix)if(k!=="pine")expect(()=>growth(next[k as keyof typeof next]!,k)).not.toThrow();
+    expect(mix.some(([k])=>k==="pine"),name).toBe(name==="Mountain pines");
   }
   expect(Object.keys(garden)).toHaveLength(2);
 });
 it("keeps rule 1 shape fingerprints across upstream refreshes, including a hand-directed limb",()=>{
   const cases:[number,string][]=[
-    [-1,"652e121295d08a1b"],
-    [0,"3f75562554b22e98"],
+    [-1,"211c780ca45b2f7b"],
+    [0,"00582c37099cd900"],
     [101,"8fdbed0fda727849"],
     [113,"5b7fbbfa1dffa815"],
     [121,"2962b0e37d42d7ae"],

@@ -3,6 +3,7 @@ import * as T from "three";
 import { Grass, GrassField, grassBlades, grassDetail, grassRange } from "../src/grass.js";
 import { Planting } from "../src/planting.js";
 import { Wind } from "../src/wind.js";
+import {highland,mineralColors} from "../src/geology.js";
 import { original } from "../src/catalog.js";
 import { groundMaterial } from "../src/weathering.js";
 import { normalize } from "../src/voxel/recipe.js";
@@ -132,10 +133,12 @@ it("changes only the drawing, including when a headset is put on and taken off",
   expect(blades.fragmentShader).toContain("woodLeaf *");
   expect(after.fragmentShader).toContain("grassMix");
   expect(after.fragmentShader).toContain("grassGrain = textureGrad(coatNoise");
-  expect(after.fragmentShader).toContain(".58 * grassMix");
-  expect(after.fragmentShader.indexOf(".58 * grassMix")).toBeGreaterThan(after.fragmentShader.indexOf("float grassMix ="));
+  // The ground under it keeps its own colour and its own light: no pale patch with a rim round a tuft.
+  expect(Object.keys(after.uniforms).filter(k=>!(k in old.uniforms)).sort()).toEqual(["grassMap","grassWidth"]);
+  expect(after.fragmentShader.split("void main")[1].match(/diffuseColor(\.rgb)?\s*\*?=[^;]*grassMix[^;]*;/g)).toEqual(["diffuseColor.rgb *= 1. + grassMix*(.5*grassGrain-.1*tuft.a);"]);
+  expect(after.fragmentShader.match(/getShadow\( directionalShadowMap/g)?.length).toBe(old.fragmentShader.match(/getShadow\( directionalShadowMap/g)?.length);
   expect(blades.fragmentShader).toContain("irradiance *= max(.34,min(skyHere,woodSky))");
-  for(const s of [after.fragmentShader,blades.fragmentShader]){
+  for(const s of [blades.fragmentShader]){
     expect(s.match(/getShadow\( directionalShadowMap/g)).toHaveLength(5);
     expect(s.indexOf("sunHere = mix(sunHere, canopy")).toBeLessThan(s.indexOf("directLight.color *= sunHere;"));
     expect(s).toContain("getHemisphereLightIrradiance(hemisphereLights[0],geometryNormal)");
@@ -147,7 +150,6 @@ it("changes only the drawing, including when a headset is put on and taken off",
   expect(blades.fragmentShader).toContain("(vGrassLight) * toward");
   expect(blades.fragmentShader).not.toContain("float leaf =");
   expect(blades.uniforms.grassDry.value).toBe(0);
-  expect(after.uniforms.grassSoil.value.toArray()).toEqual(blades.uniforms.grassTint.value.toArray());
   expect(after.uniforms.grassMap.value.image.width).toBe(192);
   settle(0,new T.ArrayCamera());
   expect(visible()[0].geometry.index!.count/3).toBe(384);
@@ -226,20 +228,15 @@ it("refreshes the field after a lift, a replacement and a cancelled staged plant
 });
 
 
-it("shares the chosen paint, hue and autumn between a plant and its ground",()=>{
+it("gives a plant the chosen paint, hue and autumn",()=>{
   const {plants,land,visible,settle,shader}=setup();
   plants.grassCover=true;
   const paint={...original,finishes:{grass:{color:0x58875e}},garden:{grass:{hue:120}}};
   plants.apply([{kind:"grass",x:0,z:0}],()=>0,paint,()=>true);
   settle();
   const blade=shader(visible()[0].material as T.Material).uniforms;
-  const ground=shader(land).uniforms;
   const {r,g,b}=new T.Color(0x58875e);
   expect(blade.grassTint.value.toArray()).toEqual([r,g,b]);
-  const soil=ground.grassSoil.value;
-  expect(soil.r).toBeCloseTo(b);
-  expect(soil.g).toBeCloseTo(r);
-  expect(soil.b).toBeCloseTo(g);
   const stem=visible()[0].geometry.getAttribute("grassBlade");
   expect(stem.getZ(0)).toBeCloseTo(-.5);
   expect(stem.getW(0)).toBeCloseTo(Math.sqrt(.75));
@@ -247,10 +244,22 @@ it("shares the chosen paint, hue and autumn between a plant and its ground",()=>
   plants.grass.paint({...paint,season:288});
   expect(blade.grassDry.value).toBe(1);
   expect(blade.grassTint.value.r).toBeGreaterThan(r);
-  expect(soil.g).toBeCloseTo(blade.grassTint.value.r);
   plants.grass.paint({...paint,season:140});
   expect(blade.grassDry.value).toBe(0);
   expect(blade.grassTint.value.toArray()).toEqual([r,g,b]);
+});
+
+it("gives blades the colour of the moss they stand in, and leaves them green in snow",()=>{
+  const {plants,visible,settle,shader}=setup();
+  plants.grassCover=true;
+  const blades=(cover:"moss"|"snow")=>({...original,geology:{...highland,cover}});
+  plants.apply([{kind:"grass",x:0,z:0}],()=>0,blades("moss"),()=>true);
+  settle();
+  const tint=shader(visible()[0].material as T.Material).uniforms.grassTint.value as T.Color,moss=new T.Color(mineralColors.moss);
+  const share=({r,g,b}:T.Color)=>[r/(r+g+b),b/(r+g+b)];
+  share(tint).forEach((v,i)=>expect(Math.abs(v-share(moss)[i])).toBeLessThan(.05));
+  plants.grass.paint(blades("snow"));
+  expect(tint.g).toBeGreaterThan(1.2*Math.max(tint.r,tint.b));
 });
 
 for(const temporary of [false,true])it("returns the original grass after measuring "+(temporary?"a temporary stand":"a painted stand"),()=>{

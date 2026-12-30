@@ -1,7 +1,9 @@
 import {flora,isLow} from "./flora.js";
 import type {Card} from "./plant-card.js";
 import type {Choice} from "./plant-shelf.js";
-import {isSlot,designHeight} from "./tree-design.js";
+import {lookOf,readyGrown} from "./old-plants.js";
+import {plantStart} from "./tree-start.js";
+import {isSlot,designForm,designHeight} from "./tree-design.js";
 declare const __plantShelf:string;
 
 async function openingPictures(){
@@ -23,6 +25,13 @@ async function openingPictures(){
   return portraits;
 }
 declare const __treeVersion:string;
+
+/** The rows of a picture that show the plant. Above and below a wide crown some are empty: with them it would hover, and a person beside it be too large. */
+export function filled(data:Uint8Array,across:number,x0:number,y0:number,width:number,height:number){
+  let low=-1,high=-1;
+  for(let y=0;y<height;y++)for(let x=0,i=4*((y0+y)*across+x0)+3;x<width;x++,i+=4)if(data[i]>40){if(low<0)low=y;high=y;break;}
+  return low<0?{from:y0,height}:{from:y0+low,height:high-low+1};
+}
 
 // One job at a time, no WebGL renderer, history, world meshes or animation loop.
 export function portraits(refresh:()=>void,painted:()=>void=()=>{}){
@@ -53,7 +62,9 @@ export function portraits(refresh:()=>void,painted:()=>void=()=>{}){
     const [key,p]=entry;
     queue.delete(key);
     window.clearTimeout(timer);
-    const old=!!p.kind&&!isSlot(p.kind);
+    // An old kind shows what stands in the world for it (old-plants.ts): the first of its designs, or the meadow's blades.
+    const look=p.kind&&!isSlot(p.kind)&&plantStart?lookOf(p.kind,p.kind+JSON.stringify(p.form??{}),p.form,0):undefined;
+    const old=!!p.kind&&!isSlot(p.kind)&&!look?.plant,blades=old&&!!plantStart&&(p.kind==="grass"||p.kind==="longgrass");
     if(classic!==old)stop();
     classic=old;busy=key;
     function finish(card?:Card){
@@ -61,12 +72,12 @@ export function portraits(refresh:()=>void,painted:()=>void=()=>{}){
       window.clearTimeout(timer);
       let result:HTMLCanvasElement|null=null;
       if(card){
-        const [u,v,w,h]=card.rows[0],width=Math.round(w*card.width),height=Math.round(h*card.height);
+        const [u,v,w,h]=card.rows[0],width=Math.round(w*card.width),{from,height}=filled(card.data,card.width,Math.round(u*card.width),Math.round(v*card.height),8*width,Math.round(h*card.height));
         const sheet=document.createElement("canvas");
         sheet.width=8*width;sheet.height=height;
         const ctx=sheet.getContext("2d")!,pixels=ctx.createImageData(sheet.width,height);
         for(let y=0;y<height;y++){
-          const off=4*((Math.round(v*card.height)+height-1-y)*card.width+Math.round(u*card.width));
+          const off=4*((from+height-1-y)*card.width+Math.round(u*card.width));
           pixels.data.set(card.data.subarray(off,off+32*width),y*32*width);
         }
         ctx.putImageData(pixels,0,0);
@@ -86,7 +97,8 @@ export function portraits(refresh:()=>void,painted:()=>void=()=>{}){
       worker.onmessage=e=>finish(e.data.card);
       worker.onerror=()=>{stop();finish();};
       timer=window.setTimeout(()=>{stop();finish();},8000);
-      worker.postMessage({key,kind:p.kind??(p.family==="tree"?"treeA":"plantA"),form:p.form??(p.model===undefined?{}:{model:p.model,height:designHeight(p.model)}),preview:true,tile:128,above:32});
+      if(look?.plant)worker.postMessage({key,kind:look.kind,form:look.form,stand:look.plant.stand,preview:true,...(readyGrown(look.form)?{pack:plantStart!.packs[look.plant.name]}:{})});
+      else worker.postMessage({key,...(blades?{blades}:{}),kind:p.kind??(p.family==="tree"?"treeA":"plantA"),form:(blades?look?.form:undefined)??p.form??(p.model===undefined?{}:designForm(p.model)),preview:true,tile:128,above:32});
     }catch{stop();finish();}
   }
   function draw(missing:Set<string>,g:CanvasRenderingContext2D,p:Choice,x:number,y:number,size:number,turn=0,front=false){

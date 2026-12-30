@@ -125,10 +125,11 @@ T.ShaderChunk.shadowmap_vertex = solidOffset(T.ShaderChunk.shadowmap_vertex);
 /**
  * Three draws only the far side of a solid thing into the shadow map. Where that side touches the ground or a wall there is nothing between
  * the two, and the sun came through in a row of teeth: along the foot of a wall, and under beams, eaves and window frames. These things cast with both sides.
+ * Not for a flashlight (`farSide` on its camera, flashlight.ts): it lights a wall at a slant from close by, and that wall's own near side would lay ripples on it.
  */
 export function castsWhole(mesh: T.Mesh) {
   mesh.castShadow = true;
-  mesh.onBeforeShadow = (_renderer, _object, _camera, _light, _geometry, depth) => { depth.side = T.DoubleSide; };
+  mesh.onBeforeShadow = (_renderer, _object, _camera, from, _geometry, depth) => { if (!from.userData.farSide) depth.side = T.DoubleSide; };
 }
 
 /** What is there for the sun's map alone. No eye has this layer, so a picture spends nothing on it. */

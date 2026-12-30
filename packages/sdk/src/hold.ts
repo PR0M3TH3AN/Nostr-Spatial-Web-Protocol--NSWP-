@@ -28,6 +28,11 @@ export function allowScript(sha256: string): void {
   }
 }
 
+/** How the first press on a thing with code of its own ends: which press is their yes. Where that isn't the Bag's Hold, the page that knows says its own (bagging.ts). */
+export const HOLD_AGAIN = "Press Hold again to let it.";
+/** A name short enough that the whole line is read in a headset, which shows three rows (said-line.ts). */
+const shortTitle = (title: string): string => (title.length > 18 ? `${title.slice(0, 17).trimEnd()}…` : title);
+
 /**
  * Whether a thing may be taken in hand here, and the words for it where it may not: the same rules and the same
  * words whatever draws the world. `asked` remembers the script the visitor was last told about, so that a second
@@ -50,7 +55,7 @@ export function mayHold(described: Item | null, o: { rule: string; lists?: ItemL
   if (described.script && o.scripts && !scriptAllowed(described.script.sha256)) {
     if (o.asked.sha !== described.script.sha256) {
       o.asked.sha = described.script.sha256;
-      return { ok: false, said: `${described.title} does things of its own, with code written by its maker (${described.maker.slice(0, 8)}…). It runs shut away on your device: it can't reach the network, your account or anything of this world. Press Hold again to let it.` };
+      return { ok: false, said: `${shortTitle(described.title)} runs its maker's code (${described.maker.slice(0, 8)}…), shut away from your account. ${HOLD_AGAIN}` };
     }
     allowScript(described.script.sha256);
   }

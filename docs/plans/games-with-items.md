@@ -238,7 +238,7 @@ inner elements by class name instead.
   numbers, five rounds with a 1.4 s reload, `clip` `reload` and `rounds` `pose#`, `plays` fire, reload, equip and
   unequip; its script is now only `item.on("use", () => item.send("dart"))`. Its model's hash is unchanged; its
   script has a new hash, so **a visitor who let the old one run is asked again** the first time they take up the new
-  one: Hold says the item "does things of its own, with code written by its maker … Press Hold again to let it", as
+  one: Hold says the item "runs its maker's code … Press Hold again to let it", as
   for any script not yet let. Not signed or published: the owner's step.
 - **An item whose note says none of it** is as before: its script counts, and it flies as its script asks.
 

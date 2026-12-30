@@ -47,7 +47,8 @@ it("lays each new shadow on the points of the last, so that no edge shifts when 
 });
 
 it("thins the sun's shadow out before its edge, and leaves a lamp's alone", () => {
-  const chunk = T.ShaderChunk.shadowmap_pars_fragment, point = chunk.slice(chunk.indexOf("float getPointShadow"));
+  const chunk = T.ShaderChunk.shadowmap_pars_fragment, from = chunk.indexOf("float getPointShadow"), end = chunk.indexOf("\n\t}", from), point = chunk.slice(from, end);
+  expect(from).toBeGreaterThan(0); expect(point).toContain("return mix( 1.0, shadow, shadowIntensity );");
   expect(chunk.split("shadowIntensity * thin").length - 1).toBe(3); expect(point).not.toContain("thin");
   expect(() => fadedShadow("void main() {}")).toThrow();
 });
@@ -130,8 +131,10 @@ it("never asks the shadow map for a wall that is turned away from the sun, and c
   }
   // Both sides into the map: with the far one alone the sun comes through where a wall stands on the ground.
   const wall = new T.Mesh(), depth = new T.MeshDepthMaterial({ side: T.BackSide }); castsWhole(wall);
-  wall.onBeforeShadow(...[null, null, null, null, null, depth, null] as unknown as Parameters<typeof wall.onBeforeShadow>);
-  expect([wall.castShadow, depth.side]).toEqual([true, T.DoubleSide]);
+  const from = (camera: T.Camera) => { depth.side = T.BackSide; wall.onBeforeShadow(...[null, null, null, camera, null, depth, null] as unknown as Parameters<typeof wall.onBeforeShadow>); return depth.side; };
+  expect([wall.castShadow, from(new T.OrthographicCamera())]).toEqual([true, T.DoubleSide]);
+  // A flashlight's asks for the far side alone, as ever.
+  const lamp = new T.PerspectiveCamera(); lamp.userData.farSide = true; expect(from(lamp)).toBe(T.BackSide);
   expect(T.ShaderChunk.shadowmap_vertex).toContain("directionalLightShadows[ i ].shadowNormalBias * SUN_OFFSET"); expect(() => solidOffset("void main(){}")).toThrow();
 });
 

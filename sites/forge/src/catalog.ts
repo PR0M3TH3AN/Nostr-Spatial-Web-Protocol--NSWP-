@@ -261,9 +261,10 @@ export const collections: Collection[] = [
   {v:1,name:"Highlands",paint:{...original,geology:highland},build:construction[0].settings,raise:4000,dig:2000},
   {v:1,name:"Badlands",paint:{...original,cliff:35,bedding:75,geology:{...highland,stone:"sandstone",soil:"clay",cover:"desert",snow:25000,damp:0,accent:"ripples"}},build:construction[0].settings,raise:4000,dig:1750},
   {v:1,name:"Moraine",paint:{...original,cliff:35,geology:{...highland,stone:"slate",cover:"ice",soil:"talus",accent:"snow",snow:9000}},build:construction[0].settings,raise:3500,dig:3000},
-  ...oakStyles.slice(1).map((style,index):Collection=>({
+  // Low-poly and Painterly are no longer offered. A saved kit that has one keeps it.
+  ...oakStyles.slice(3).map((style):Collection=>({
     v:1,name:"Oak "+style,build:construction[0].settings,raise:1500,dig:1500,
-    paint:{...original,garden:{oak:{style:index+1,roots:105,seed:73}}},
+    paint:{...original,garden:{oak:{style:3,roots:105,seed:73}}},
   })),
 ];
 export const pumpCollection:Collection={ v:1,name:"Pump House",paint:pumpPaint,build:construction[0].settings,raise:1500,dig:1500 };

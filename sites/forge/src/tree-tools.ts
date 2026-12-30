@@ -7,6 +7,7 @@ import {portraits} from "./plant-pictures.js";
 import {matches,existing,available,named,ownDesign,reserve,usedPlants,families,library,type Choice} from "./plant-shelf.js";
 import type {Garden} from "./growth.js";
 import fernFalls from "../examples/fern-falls.wood.json" with {type:"json"};
+import forestRecipes from "../examples/forest-recipes.json" with {type:"json"};
 import seasons from "./tree-seasons.json" with {type:"json"};
 declare const __treePrompt:string;
 import { sketchTools } from "./tree-sketch-tools.js";
@@ -358,7 +359,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
       if(Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==="string"))saved.set(pair[0],pair[1]);
     }
   }catch{/* Device storage may be unavailable. */}
-  const prepared=Object.entries(woods).map(([name,rows])=>({name,rows:rows.map(([i,n]):[Choice,number]=>[library[i],n])}));
+  const prepared=Object.entries(woods).map(([name,rows])=>({name,rows:rows.map(([i,n]):[Choice,number]=>[typeof i==="string"?existing(i):library[i],n])}));
   function scene(mix:Sow,g:Garden,source=""){
     return pics.picture(mix.plants.map(([k,n])=>[existing(k,g[k]),n]),true,turn,source);
   }
@@ -402,6 +403,8 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     row("wood-"+i,name,forests,()=>use(name),{kind:"tile",picture:()=>pics.picture(rows,true)});
   row("fern-falls","Fern Falls",forests,()=>use("Fern Falls",JSON.stringify(fernFalls)),{
     kind:"tile",picture:()=>scene(fernFalls.sow as Sow,fernFalls.designs)});
+  for(const [i,[name,wood]] of Object.entries(forestRecipes).entries())
+    row("recipe-"+i,name,forests,()=>use(name,JSON.stringify(wood)),{kind:"tile",picture:()=>scene(wood.sow as Sow,wood.designs)});
   const names=()=>[...saved.keys()];
   for(let i=0;i<16;i++){
     const name=()=>names()[i];

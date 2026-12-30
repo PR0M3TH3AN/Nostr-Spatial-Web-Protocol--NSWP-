@@ -92,7 +92,7 @@ export { SCHEMA } from "./strokes.js";
  *      that reads 52 reads 51 and all below it, so 52 is asked first, then 51, then 50.
  *  53: trees in winter: crooked, bare, split or broken, hung with vines, fallen or as a pile of brush (`winterForm`, `gnarled`,
  *      `bare`, `splitStem`, `brokenTop`, `hangingVines` in a design, bare-controls.ts), 2026-12-29. Read, kept and drawn; no tool here makes
- *      one yet. A low plant may also be 5 to 400 % high (30 to 180 before). Every Forge that reads 53 reads all below it.
+ *      one yet. A low plant may also be 5 to 400 % high (30 to 180 before), and a spruce, fir or pine may say `whorled`. Every Forge that reads 53 reads all below it.
  *  56: survey vans (`studio.vans`), 2026-12-29. Read with `--read-survey-van`, one release before `--survey-van` places them.
  *      Every Forge that reads 56 reads 53 and all below it (both came with one release), but it says nothing about later ones.
  *  58: what characters say, and when (`scenes`, `people`), 2026-12-29. Always read, kept and played; only a build with `--story`

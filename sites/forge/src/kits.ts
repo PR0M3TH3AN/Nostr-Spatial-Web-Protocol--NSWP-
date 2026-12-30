@@ -1,7 +1,7 @@
 import {pumpCollection} from "./catalog.js";
 import {streets} from "./road-data.js";
 import {oakStyle,oakStyles} from "./growth.js";
-import {species} from "./flora.js";
+import {flora,species} from "./flora.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -224,7 +224,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
   });
   for(const kind of species)add({
     id:"fg-mix-plant-"+kind,hidden:()=>!expanded||!chosen.paint.garden?.[kind]||(kind==="oak"&&!!chosen.paint.garden.oak?.style),
-    label:()=>"Mix "+kind+" design · "+chosen.name,
+    label:()=>"Mix "+flora[kind].name.toLowerCase()+" design · "+chosen.name,
     act:()=>change(s=>{
       const p=s.paint??original;
       s.paint={...p,garden:{...p.garden,[kind]:{...chosen.paint.garden![kind]}}};

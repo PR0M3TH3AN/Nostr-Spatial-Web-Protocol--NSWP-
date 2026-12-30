@@ -41,6 +41,18 @@ it("reads low plants from a snowdrop's height to a hazel's, and draws them so", 
   for (const height of [30, 180]) expect(world({ plantA: { model: 101, height } }).format).toBe(25);
   for (const [kind, height] of [["plantA", 4], ["plantA", 401], ["treeA", 29], ["treeA", 181], ["oak", 181]] as const) expect(() => growth({ height }, kind), kind + height).toThrow();
 });
+it("reads and keeps a conifer with whorled boughs, on a spruce, a fir and a pine only", () => {
+  for (const model of [36, 225, 5]) {
+    const r = world({ treeA: { model, whorled: 1 } });
+    expect([r.format, r.studio!.paint!.garden!.treeA]).toEqual([53, { model, whorled: 1 }]);
+    expect(JSON.stringify(normalize(JSON.parse(JSON.stringify(r))))).toBe(JSON.stringify(r));
+    expect(world({ treeA: { model } }).format).toBe(25);
+    expect(buildPlant({ key: "x", kind: "treeA", form: { model, whorled: 1 }, compact: true }).shape.index.length).toBeGreaterThan(300);
+  }
+  for (const [kind, form] of [["treeA", { model: 2, whorled: 1 }], ["treeA", { whorled: 1 }], ["treeA", { model: 36, whorled: 2 }], ["plantA", { whorled: 1 }], ["oak", { whorled: 1 }], ["pine", { whorled: 1 }]] as const)
+    expect(() => growth(form, kind), kind + JSON.stringify(form)).toThrow();
+  expect(() => openPlant(JSON.stringify({ v: 1, type: "plant", layer: "tree", form: { model: 36, whorled: 1 } }), "treeA")).toThrow(/newer Forge/);
+});
 it("refuses what can't be drawn, and makes none from a file yet", () => {
   expect(() => growth({ model: 2, winterForm: 3 }, "treeA")).toThrow();
   expect(() => growth({ model: 275, splitStem: 40 }, "plantA")).toThrow();

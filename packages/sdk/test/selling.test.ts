@@ -397,7 +397,7 @@ describe("the Bag and a paid thing", () => {
   const tab = async (have: NostrEvent | null, buy: NostrEvent | null = null, open = true, wears = false, note = hatNote(true), press = true, ready = () => true, from?: SellingSigner) => {
     const actions = new Map<string, UiAction>();
     const said: string[] = [];
-    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t) } as unknown as Controls;
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t), signal: () => {} } as unknown as Controls;
     const bag = { items: () => [HAT], looking: () => null, load: async () => [HAT], canChange: () => true, canAdd: () => true, add: async () => ({ ok: true, said: "" }), remove: async () => ({ ok: true, said: "" }), start: async () => ({ ok: true, said: "" }), tints: () => ({}), setTints: () => {}, onChange: () => () => {} } as unknown as Bag;
     const items = createItemStore({ keep: null, relays: ["wss://relay.stand-in.test"], query: (async (relays: string[]) => ({ events: [note], relays: Object.fromEntries(relays.map((r) => [r, "eose"])) })) as never });
     await items.describe(HAT);
