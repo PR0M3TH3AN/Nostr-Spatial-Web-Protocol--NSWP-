@@ -283,6 +283,18 @@ try {
       const lean = panel.locator('[data-id="fg-shape-lean-z"]'); await lean.scrollIntoViewIfNeeded(); await lean.fill("20"); await lean.press("Enter"); await settle();
       assert.deepEqual((await blocks())[0].shape.lean, [0, 2000]); await shot("free-6-leans"); await undo();
     }
+    if (vr) { // No rings: Rotate, the trigger on the piece, and the wrist.
+      await wrist(true); await press("Rotate"); await wrist(false);
+      const spot = [(four[0].x + four[0].w / 2) / 1000, 1, (four[0].z + four[0].d) / 1000];
+      await point(spot); await shot("free-5-rotate"); await trigger(1);
+      await page.evaluate(() => { const r = window.__xr.controllers.right, [x, y, z, w] = [r.quaternion.x, r.quaternion.y, r.quaternion.z, r.quaternion.w], s = Math.sin(Math.PI / 12), c = Math.cos(Math.PI / 12);
+        // 30 degrees about Z, in front of how the hand is held.
+        r.quaternion.set(c * x - s * y, c * y + s * x, c * z + s * w, c * w - s * z); });
+      await wait(400); await shot("free-6-in-the-hand"); await trigger(0); await settle();
+      const turned = (await blocks())[0]; console.log("with the wrist: " + JSON.stringify(turned)); assert.deepEqual(turned.shape.lean, [0, 3000]);
+      await wrist(true); await press("Undo"); await press("Rotate"); await wrist(false);
+      assert.deepEqual((await blocks())[0], four[0]);
+    }
     await page_(); await free_(() => rows("Cut", "fg-shape-cut"));
     const b = four[0], z = (b.z + b.d) / 1000, mid = (b.x + b.w / 2) / 1000;
     await drag([mid + .1, 1.9, z], [mid + b.w / 2200, .8, z], "free-7-cutting"); await shot("free-8-cut");
