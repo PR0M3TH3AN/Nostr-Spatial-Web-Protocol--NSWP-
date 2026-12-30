@@ -34,6 +34,8 @@ import type { PressBoard, PressBox } from "./press-boxes.js";
 import { kitBoard } from "./kit-boards.js";
 import { createInFront } from "./in-front.js";
 import type { KeySheet, SheetKeys } from "./key-sheet.js";
+import { pageInVr } from "./in-vr.js";
+import { keysAreUp, keysToldAgain } from "./keys-told.js";
 import { writeWith } from "./menu-drawing.js";
 import * as writing from "./menu-writing.js";
 import { createKeySheet } from "./own-key-sheet.js";
@@ -320,22 +322,33 @@ export function createKeys(o: KeyboardOptions & { group?: THREE.Group }): Keyboa
     texture.needsUpdate = true;
   };
 
+  /** A browser with a keyboard of its own hears whether these keys are in sight (keys-told.ts). */
+  const tellBrowser = () => keysAreUp(group, api.open && !leaving && (o.session ? !!o.session() : pageInVr()));
+  const awake = () => document.visibilityState === "visible" && keysToldAgain();
+  document.addEventListener?.("visibilitychange", awake);
+
   /** The session it was opened in ends with it up: nobody sees it now, and it mustn't take a desk's keys. */
   const whileWorn = () => {
     takenOff();
     const session = o.session?.();
     if (!session?.addEventListener) return;
+    const back = () => session.visibilityState === "visible" && keysToldAgain();
     const gone = () => {
       removeEventListener("keydown", onKey, true);
       removeEventListener("paste", onPaste, true);
       group.visible = false;
       leaving = true;
+      tellBrowser();
       putAway();
       // The kit's own voice hears the session end by itself. One of the page's may not: it is told that they have finished.
       setTimeout(() => leaving && voice.state === "listening" && strike("mic"));
     };
     session.addEventListener("end", gone);
-    unworn = () => session.removeEventListener("end", gone);
+    session.addEventListener("visibilitychange", back);
+    unworn = () => {
+      session.removeEventListener("end", gone);
+      session.removeEventListener("visibilitychange", back);
+    };
   };
   const takenOff = () => {
     unworn?.();
@@ -371,6 +384,7 @@ export function createKeys(o: KeyboardOptions & { group?: THREE.Group }): Keyboa
     field = null;
     removeEventListener("keydown", onKey, true);
     removeEventListener("paste", onPaste, true);
+    tellBrowser();
     resolve(value);
   };
 
@@ -509,6 +523,7 @@ export function createKeys(o: KeyboardOptions & { group?: THREE.Group }): Keyboa
     voice.cancel();
     notice = "";
     if (!done) group.visible = false;
+    tellBrowser();
     was.o.onClose?.();
   };
   /** The key a hit names, or null. Two have names of before too: "cancel" is the closing one, and "enter" on one line the one that ends it. */
@@ -562,6 +577,7 @@ export function createKeys(o: KeyboardOptions & { group?: THREE.Group }): Keyboa
       board.visible = true;
       putUnder();
       whileWorn();
+      tellBrowser();
       voice.warm?.();
     },
     closeLive,
@@ -577,6 +593,7 @@ export function createKeys(o: KeyboardOptions & { group?: THREE.Group }): Keyboa
       if (a.on) write();
       else sitOnOwn();
       whileWorn();
+      tellBrowser();
       voice.warm?.();
       addEventListener("keydown", onKey, true);
       addEventListener("paste", onPaste, true);
@@ -678,6 +695,7 @@ export function createKeys(o: KeyboardOptions & { group?: THREE.Group }): Keyboa
       const sincePut = Math.max(0, Math.min(0.1, t - clock));
       clock = t;
       if ((!done && !live) || leaving) return;
+      tellBrowser();
       if (rests()) {
         rested = true;
         held.clear();
@@ -727,6 +745,7 @@ export function createKeys(o: KeyboardOptions & { group?: THREE.Group }): Keyboa
     dispose() {
       finish(null);
       closeLive();
+      document.removeEventListener?.("visibilitychange", awake);
       unheard();
       unread();
       o.scene.remove(group);

@@ -21,7 +21,10 @@ beforeEach(() => {
   g.addEventListener = g.removeEventListener = () => {};
   g.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => pen, addEventListener() {}, setAttribute() {}, remove() {}, focus() {} }), body: { append() {} } };
 });
+/** A keyboard left up would count as up in the next test too (keys-told.ts). */
+const standing: { dispose(): void }[] = [];
 afterEach(() => {
+  for (const k of standing.splice(0)) k.dispose();
   for (const k of ["document", "Path2D", "addEventListener", "removeEventListener"]) delete g[k];
 });
 
@@ -65,6 +68,7 @@ function room({ hands = true, load }: { hands?: boolean; load?: () => Promise<{ 
   };
   const made = { scene, camera, voice, session: () => session as unknown as XRSession };
   const keyboard = load ? createKeyboard(made, load) : createKeys(made);
+  standing.push(keyboard);
   const con = createConsole(controls, { renderer, rig, ask: (a) => keyboard.ask(a), localPanel: (s) => (s === "agents" ? panel : undefined) });
   scene.add(con.group);
   const menus = createMenuAim(scene, { console: con, panels: { keyboard, pick: (r) => keyboard.pick(r), aim: (h) => keyboard.aim(h), press: (h) => keyboard.press(h), boards: () => keyboard.boards() } as never });
@@ -532,5 +536,98 @@ describe("the keys are still on their way", () => {
     r.con.press("sheet:local:second");
     r.frames(0.1);
     expect([r.keyboard.open, r.keyboard.inMenu]).toEqual([true, true]);
+  });
+});
+
+describe("a browser with a keyboard of its own hears when these keys are up", () => {
+  let said: boolean[] = [];
+  const browser = (offers = true) => {
+    said = [];
+    g.nswp = { can: (name: string) => offers && name === "keys", keys: (on: boolean) => (said.push(on), Promise.reject(new Error("nobody reads this")).catch(() => {})) };
+  };
+  afterEach(() => void delete g.nswp);
+  const writing = () => {
+    const r = room();
+    asking(r);
+    r.openOn("agents");
+    r.con.press("sheet:local:first");
+    r.frames(0.2);
+    return r;
+  };
+
+  it("once as they come, whatever is typed, and once as the words are done", async () => {
+    browser();
+    const r = writing();
+    r.strike("h", "i");
+    r.frames(0.5);
+    expect(said).toEqual([true]);
+    r.strike("done");
+    await settled();
+    r.frames(0.2);
+    expect(said).toEqual([true, false]);
+  });
+
+  for (const [how, close] of [
+    ["the menu closed", (r: Room) => r.con.setOpen(false)],
+    ["another tab", (r: Room) => r.controls.signal("show:play")],
+    ["the arm lowered", (r: Room) => r.down()],
+    ["the session over", (r: Room) => void r.session.dispatchEvent(new Event("end"))],
+    ["the page putting the keyboard away", (r: Room) => r.keyboard.cancel()],
+    ["the keyboard thrown away", (r: Room) => r.keyboard.dispose()],
+  ] as const)
+    it(`false after ${how}`, async () => {
+      browser();
+      const r = writing();
+      expect(said).toEqual([true]);
+      close(r);
+      if (how !== "the keyboard thrown away") r.frames(1);
+      await settled();
+      expect(said).toEqual([true, false]);
+    });
+
+  it("true again as the arm comes up with the words", () => {
+    browser();
+    const r = writing();
+    r.down();
+    r.frames(1);
+    r.up();
+    r.frames(1);
+    expect([said, r.keyboard.open]).toEqual([[true, false, true], true]);
+  });
+
+  it("said once more as the page is back from sleep, or the headset is on a head again, as it stands then", () => {
+    const wakes: (() => void)[] = [];
+    Object.assign(g.document as object, { visibilityState: "visible", addEventListener: (name: string, fn: () => void) => name === "visibilitychange" && wakes.push(fn) });
+    browser();
+    const r = writing();
+    const doc = g.document as { visibilityState: string };
+    doc.visibilityState = "hidden";
+    wakes.forEach((w) => w());
+    expect(said).toEqual([true]);
+    doc.visibilityState = "visible";
+    wakes.forEach((w) => w());
+    expect(said).toEqual([true, true]);
+    r.session.visibilityState = "hidden";
+    r.session.dispatchEvent(new Event("visibilitychange"));
+    r.session.visibilityState = "visible";
+    r.session.dispatchEvent(new Event("visibilitychange"));
+    expect(said).toEqual([true, true, true]);
+    r.con.setOpen(false);
+    r.frames(0.5);
+    wakes.forEach((w) => w());
+    expect(said).toEqual([true, true, true, false, false]);
+  });
+
+  it("one that doesn't offer it is never called, and one that throws harms nothing", async () => {
+    browser(false);
+    const quiet = writing();
+    quiet.con.setOpen(false);
+    quiet.frames(0.5);
+    expect(said).toEqual([]);
+    g.nswp = { can: () => true, keys: () => { throw new Error("no"); } };
+    const r = writing();
+    r.strike("h");
+    expect([r.keyboard.open, r.keyboard.info().value]).toEqual([true, "H"]);
+    r.keyboard.cancel();
   });
 });
