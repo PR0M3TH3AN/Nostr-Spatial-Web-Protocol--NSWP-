@@ -894,7 +894,8 @@ export class RoomLight {
   private lastFrame=0;
   private sky?:RoomSky;
   private skyRevision=-1;
-  private skyLight(b:Blockout){
+  /** The sky and the land as a room's window shows them, fitted to the light of a room. */
+  skyNow(b:Blockout):RoomSky{
     const a=b.atmosphere,{zenith,coverage,cloudTint}=a.reflection;
     const cloud=coverage.value*.72, horizon=a.roomHorizon;
     // Area-average the sky dome. Sunlight lands on the world's own
@@ -918,9 +919,12 @@ export class RoomLight {
       const white=new T.Color(y*(1+warmth),y,y*(1-warmth));
       return c.lerp(white,day*.88).multiplyScalar(1+day*2.65).toArray() as RoomXYZ;
     };
-    this.sky={horizon:expose(lower.multiplyScalar(2),.016),zenith:expose(upper.multiplyScalar(2),0),
+    return {horizon:expose(lower.multiplyScalar(2),.016),zenith:expose(upper.multiplyScalar(2),0),
       soil:expose(ground.multiply(soil).multiplyScalar(1.65),.105)};
-    this.skyRevision=a.roomRevision;
+  }
+  private skyLight(b:Blockout){
+    this.sky=this.skyNow(b);
+    this.skyRevision=b.atmosphere.roomRevision;
   }
 
   private energy(b:Blockout,eye:T.Vector3,scale:number,last?:RoomBounce):RoomBounce {
@@ -962,7 +966,6 @@ export class RoomLight {
     this.gathering=this.colors=undefined;this.revision=-1;
     return still;
   }
-  skyNow(b:Blockout){this.skyLight(b);return this.sky;}
   sunNow(b:Blockout){return roomIncident(b);}
 
   private details=0;

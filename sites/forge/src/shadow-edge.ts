@@ -3,6 +3,8 @@ import { onComputer } from "./computer.js";
 
 /** Half the width the sun's shadow covers, and how many metres before its edge it begins to thin out. */
 export const shadowReach = 47, shadowFade = 9;
+/** From where to where the sun's camera sees, in metres. */
+export const sunDepth = [0.2, 195] as const;
 
 /** How much of the sun's shadow there is at a place: all of it, and less and less over the last metres before its edge. */
 const sunWithin = `float sunWithin( vec4 at ) { vec2 inside = min( at.xy, 1.0 - at.xy ); return smoothstep( 0.0, ${(shadowFade / (2 * shadowReach)).toFixed(4)}, min( inside.x, inside.y ) ); }
@@ -16,10 +18,14 @@ const sunWithin = `float sunWithin( vec4 at ) { vec2 inside = min( at.xy, 1.0 - 
  */
 const sunSolid = `#if defined( FG_SOLID ) && defined( SHADOWMAP_TYPE_PCF )
 const float sunWide = ${onComputer() ? "1.0" : "0.0"};
-vec2 sunSlope( vec3 at ) {
-	vec3 a = dFdx( at ), b = dFdy( at ); float turn = a.x * b.y - a.y * b.x;
-	if ( abs( turn ) < 1e-20 ) return vec2( 0.0 );
-	vec2 slope = vec2( b.y * a.z - a.y * b.z, a.x * b.z - b.x * a.z ) / turn;
+// By the face's own place before the eye, not by its places on the map: where the sun grazes a face those lie so close together that the
+// map's numbers can't tell them apart, and the slope jumped from pixel to pixel. The map's two sides are the shadow camera's (lookAt, up is up).
+vec2 sunSlope( vec3 toSun ) {
+	vec3 face = cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ), across = cross( viewMatrix[ 1 ].xyz, toSun );
+	across = dot( across, across ) < 1e-8 ? viewMatrix[ 0 ].xyz : normalize( across );
+	float turned = dot( face, toSun );
+	if ( abs( turned ) < 1e-20 ) return vec2( 0.0 );
+	vec2 slope = vec2( dot( face, across ), dot( face, cross( toSun, across ) ) ) * ${(2 * shadowReach / (sunDepth[1] - sunDepth[0])).toFixed(6)} / turned;
 	return slope * min( 1.0, 5.0 / max( length( slope ), 1e-6 ) );
 }
 float sunSolid( sampler2DShadow map, vec2 size, float intensity, float bias, vec3 at, vec2 slope ) {
@@ -88,7 +94,7 @@ export function shadedSky(chunk: string) {
   return "float sunHere = 1.0, skyHere = 1.0;\n" + chunk.slice(0, from) + `{
 			float sunFaces = 1.0, sunShade = 1.0;
 			#if defined( FG_SOLID ) && defined( SHADOWMAP_TYPE_PCF )
-				vec2 slope = sunSlope( vDirectionalShadowCoord[ i ].xyz );
+				vec2 slope = sunSlope( directLight.direction );
 				sunFaces = smoothstep( 0.0, 0.12, dot( nonPerturbedNormal, directLight.direction ) );
 			#endif
 			sunHere = 1.0;

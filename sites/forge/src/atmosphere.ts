@@ -12,7 +12,7 @@ import { castsShadows, resolveSky } from "./solar.js";
 import type { SkyEffect } from "./sky-air.js";
 import type { CloudShadows } from "./sky-shadows.js";
 import type { WoodShade } from "./wood-shade.js";
-import { onShadowPoints, shadeLayer, shadowReach } from "./shadow-edge.js";
+import { onShadowPoints, shadeLayer, shadowReach, sunDepth } from "./shadow-edge.js";
 export { daylight } from "./solar.js";
 
 export class Atmosphere {
@@ -161,7 +161,7 @@ export class Atmosphere {
     this.dome.renderOrder = 999;
     scene.add(this.dome);
     const s = sun.shadow;
-    Object.assign(s.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 0.2, far: 195 });
+    Object.assign(s.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: sunDepth[0], far: sunDepth[1] });
     s.camera.updateProjectionMatrix();
     s.camera.layers.enable(shadeLayer);
     // A flat beam on a wall is as thin as one point of the small map: its shadow comes out ragged there, and whole in the large one.

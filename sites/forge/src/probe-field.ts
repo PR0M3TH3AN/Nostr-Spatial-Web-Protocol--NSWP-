@@ -2,20 +2,25 @@
 // lobes, one a direction, and how far it can see along the axes. Both lie one behind the other in one picture, as a room's own field
 // does (room-radiance.ts). Every place lies on a lattice that stands still in the world, so a grid that goes along with somebody
 // says the same of the same spot as before.
+import type { RoomSky } from "./room-depth.js";
 import type { RGB } from "./probe-grid.js";
 import type { RoomGlass } from "./room-glass.js";
 
 export const across = 16, high = 8, sites = across * across * high, slabs = 7;
 /** The coarse grid's step against the fine one's. */
 export const coarse = 4;
-/** How finely a place's sight is told, in parts of a step. 31 says that nothing stands within it. */
-export const sight = 30;
+/**
+ * How finely a place's sight is told, in parts of a step. 31 says that nothing stands within it. It has to go beyond a step and a quarter,
+ * as far off as the last spot that asks: when it ended sooner, a place dropped out at once at the edge of a cell, and one saw the cell on the wall.
+ */
+export const sight = 24;
 export type Point = readonly [number, number, number];
 /** Where the middle of each grid is, on its own lattice, and the fine one's step in metres. */
 export type Field = { pitch: number; near: Point; far: Point };
 export type Source = { x: number; y: number; z: number; rgb: RGB; range: number; cone?: number };
 /** What falls on the world, beside its walls: all that a place's light is reckoned from. */
-export type Light = { sun: RGB; axis: RGB; sky: RGB; terrain: RGB; lamps: Source[]; /** Stained panes. */ glass?: RoomGlass };
+export type Light = { sun: RGB; axis: RGB; sky: RGB; terrain: RGB; lamps: Source[]; /** Stained panes. */ glass?: RoomGlass;
+  /** The sky and the land as one sees them from under a roof. */ day?: RoomSky };
 /** `heights`: the ground under each column of either grid, NaN where nobody knows. `walls`: only when they are others than last time. */
 export type ProbeJob = { probes: Field; id: number; heights: Float32Array; light: Light; walls?: Float32Array };
 export type ProbeAnswer = { id: number; data: Uint8Array; live: number; fresh: number; workerMs: number };
@@ -70,12 +75,13 @@ export function carryOver(old: Field, was: Uint8Array, next: Field, data: Uint8A
 // says nothing, and no whole cell goes out at once.
 export const probePars = `
 uniform vec4 fgProbeNear,fgProbeFar,fgProbeEye;
-vec3 fgProbeWeight(ivec4 b,vec3 delta,vec3 offset){
+// near: a spot this near to a wall, in steps, is still on this side of it. Without it every corner had a dark seam, as wide as the sight was rounded.
+vec3 fgProbeWeight(ivec4 b,vec3 delta,vec3 offset,float near){
   int pos=b.x+256*b.y,neg=b.z+256*b.w;
   vec3 v=delta-offset;
   ivec3 word=ivec3(v.x<0.?neg:pos,v.y<0.?neg:pos,v.z<0.?neg:pos);
   vec3 reach=vec3((word>>ivec3(0,5,10))&ivec3(31))/${sight}.;
-  return (1.-abs(delta))*smoothstep(0.,.06,reach-abs(v));
+  return (1.-abs(delta))*smoothstep(0.,.06,reach-abs(v)+near);
 }
 // rgb: what comes back from there. a: how much of the open sky and land is left. share: how sure.
 vec4 fgProbeField(vec3 p,vec3 n,vec4 grid,int page,out float share){
@@ -94,7 +100,7 @@ vec4 fgProbeField(vec3 p,vec3 n,vec4 grid,int page,out float share){
   }else{
     for(int i=0;i<8;i++){
       ivec3 o=ivec3(i&1,(i>>1)&1,i>>2),site=cell+o;
-      vec3 w=fgProbeWeight(i==0?first:ivec4(round(fgProbeAt(site,page*${slabs}+6)*255.)),f-vec3(o),offset);
+      vec3 w=fgProbeWeight(i==0?first:ivec4(round(fgProbeAt(site,page*${slabs}+6)*255.)),f-vec3(o),offset,.09/grid.w);
       float weight=w.x*w.y*w.z;
       if(weight<=0.)continue;
       share+=weight;

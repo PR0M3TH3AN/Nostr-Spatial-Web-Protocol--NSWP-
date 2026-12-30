@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { EditorPreview, lightLabel } from "../src/editor-preview.js";
 import { ProbeSolver } from "../src/probe-solve.js";
 import { spacing, type Box, type RGB } from "../src/probe-grid.js";
-import { across, high, sites, bytes, byteOf, carryOver, fieldAt, neutral, siteAt, wallSize, type Light, type ProbeAnswer, type ProbeJob } from "../src/probe-field.js";
+import { across, high, sites, bytes, byteOf, carryOver, fieldAt, neutral, sight, siteAt, wallSize, type Light, type ProbeAnswer, type ProbeJob } from "../src/probe-field.js";
 import { Wrist } from "../src/wrist.js";
 import type { Forge } from "../src/forge.js";
 import { Group, PerspectiveCamera } from "three";
@@ -78,8 +78,25 @@ it("keeps a lamp's light behind a wall, turned or not, and within the lamp's ran
 it("says how far each place sees, and where the chip may blend by itself", () => {
   const { data } = new ProbeSolver().solve(job({ shapes: [box({ x: 1.05, y: 0, w: .1, h: 8, d: 8 })] })), word = (i: number, side: 0 | 1) => { const k = byteOf(0, 6, i) + 2 * side; return data[k]! + 256 * data[k + 1]!; };
   // From x=.5 to the wall's face at .95.
-  expect(word(middle, 0) & 31).toBe(13); expect(word(middle, 1) & 31).toBe(31);
+  expect(word(middle, 0) & 31).toBe(Math.floor(.45 * sight)); expect(word(middle, 1) & 31).toBe(31);
   expect([word(middle, 0) >> 15, word(middle - 3, 0) >> 15]).toEqual([0, 1]);
+  // A spot asks places up to a step and a quarter away.
+  expect(30 / sight).toBeGreaterThanOrEqual(1.25);
+});
+
+it("counts the day that comes in at a window, and gives none of it to a closed room or to open land", () => {
+  const wall = (x: number, y: number, z: number, w: number, h: number, d: number) => box({ x, y, z, w, h, d, tint: [.5, .45, .4] });
+  const shell = [wall(-3.1, 1, 0, .1, 1.6, 3.2), wall(3.1, 1, 0, .1, 1.6, 3.2), wall(0, -.6, 0, 3.2, .1, 3.2), wall(0, 2.6, 0, 3.2, .1, 3.2), wall(0, 1, 3.1, 3.2, 1.6, .1)];
+  const open = [...shell, wall(-2.1, 1, -3.1, 1.1, 1.6, .1), wall(2.1, 1, -3.1, 1.1, 1.6, .1)], shut = [...shell, wall(0, 1, -3.1, 3.2, 1.6, .1)];
+  const day = { horizon: [1.6, 1.7, 1.8], zenith: [1, 1.2, 1.4], soil: [.9, .8, .7] } as const, light = { ground: -1, sun: [0, 0, 0], sky: [.5, .7, .9], terrain: [.3, .4, .2] } as const;
+  const both = (shapes: Box[], more: object = {}) => [{}, { day }].map((d) => new ProbeSolver().solve(job({ ...light, ...d, ...more, shapes } as Scene)).data);
+  const [without, lit] = both(open), at = (data: Uint8Array, side: number) => Math.max(...lobe(data, side).slice(0, 3)) / 255;
+  // What faces the window has the most, the ceiling and the wall beside the window have some.
+  for (const side of [LEFT + 4, UP, DOWN, RIGHT, LEFT]) expect(at(lit!, side) ** 2 - at(without!, side) ** 2).toBeGreaterThan(.02);
+  expect(at(lit!, LEFT + 4)).toBeGreaterThan(at(lit!, LEFT + 3));
+  const inside = (data: Uint8Array) => Array.from({ length: sites }, (_, i) => i).filter((i) => { const [x, y, z] = siteAt(fieldAt(0, 0, 0, 1), 0, i); return Math.abs(x) < 3 && Math.abs(z) < 3 && y > -.5 && y < 2.5; }).flatMap((i) => [0, 1, 2, 3, 4, 5].flatMap((s) => lobe(data, s, i)));
+  const [dark, still] = both(shut); expect(inside(still!)).toEqual(inside(dark!));
+  const [plain, same] = both([floor], { ground: -.2 }); expect(same).toEqual(plain);
 });
 
 it("goes on from what the last field said of the same spots", () => {
