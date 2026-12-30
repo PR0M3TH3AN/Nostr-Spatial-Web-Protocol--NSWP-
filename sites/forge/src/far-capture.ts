@@ -41,7 +41,7 @@ export function* capture(source: Capture): Generator<void, Picture> {
   const pixels = new Uint8Array(layout("draft" in source).bytes);
   if ("draft" in source) {
     const a = new ChrActor(source.draft);
-    const { figure, poses, rig, ...frame } = yield* farWalk(0, a, new ChrBatch([a]), pixels);
+    const { figure, poses, rig, ...frame } = yield* farWalk(0, a, new ChrBatch([a],null), pixels);
     if (!(frame.stride > 0)) throw Error("Missing walk cycle");
     return { frame, pixels };
   }

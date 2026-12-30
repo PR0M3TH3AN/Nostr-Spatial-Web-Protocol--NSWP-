@@ -29,7 +29,7 @@ export class FarCast extends FarPool {
     this.retain(new Set(keys.filter(Boolean)));
     for (const skin of batch.skins) {
       if (skin.meshes[0].geometry.hasAttribute("forgeFade")) continue;
-      fadeMaterial(skin.meshes[0].material);
+      for(const m of new Set(skin.meshes.map(mesh=>mesh.material)))fadeMaterial(m);
       const depth=skin.meshes[0].customDepthMaterial;
       if (depth) fadeMaterial(depth);
       for (const mesh of skin.meshes) fadeGeometry(mesh.geometry,mesh.geometry.attributes.chrRow.count);

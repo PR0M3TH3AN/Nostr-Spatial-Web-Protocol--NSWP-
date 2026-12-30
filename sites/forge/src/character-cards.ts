@@ -44,7 +44,7 @@ export class ChrCards {
     private gesturesFrom = Infinity,
   ) {
     this.actors = drafts ? drafts.map((d) => new ChrActor(d)) : chrNames.map((id) => new ChrActor(chrExample(id)));
-    this.batch = new ChrBatch(this.actors);
+    this.batch = new ChrBatch(this.actors,null);
     const sun = new T.DirectionalLight(0xffedd3, 2.2);
     sun.position.set(4, 7, 5);
     this.scene.add(this.batch.group, sun, new T.HemisphereLight(0xfffaf2, 0xb19b93, 1.95));
@@ -133,7 +133,7 @@ export class ChrCards {
 // A side view of the actual first leg at rest. Its framing follows the hip
 // and sole, so moving the knee changes the point, never the magnification.
 export function chrJointPicture(g: T.WebGLRenderer, a: ChrActor, selected: number, front = false, close = false) {
-  const batch = new ChrBatch([new ChrActor(a.draft)]),
+  const batch = new ChrBatch([new ChrActor(a.draft)],null),
     scene = new T.Scene(),
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 15);
   const b = batch.bindings[0],
