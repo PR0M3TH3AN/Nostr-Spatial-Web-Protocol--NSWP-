@@ -13,7 +13,7 @@ import { newest } from "../src/stream-open.js";
 import { Lasting, readWorld, withEdits, writeWorld } from "../src/stream-state.js";
 import { normalize, recipeText, type Recipe } from "../src/voxel/recipe.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
-import { put, type EditRecord } from "../src/workshop-records.js";
+import { noRoomFor, put, type EditRecord } from "../src/workshop-records.js";
 
 afterEach(() => { vi.restoreAllMocks(); });
 const W = "a".repeat(24), start = normalize({ seed: 7, terrain: { heightMm: 0 }, studio: studio() }), who = { name: "You", kind: "person" as const };
@@ -309,11 +309,19 @@ describe("whatever several devices do at once", () => {
 });
 
 it("a world that is full of effects still opens, and what plays the one too many has the built-in one nearest to it", async () => {
-  const many = Array.from({ length: 23 }, (_, i): Own => [i + 1, "E" + i]), from = normalize({ ...start, studio: has(many, []) }), { all: [a, b], anywhere } = await devices(2, from);
+  const many = Array.from({ length: 23 }, (_, i): Own => [i + 1, "E" + i]), from = normalize({ ...start, studio: has(many, []) }), { all: [a, b], made, sent, anywhere } = await devices(2, from);
   a!.does(has([...many, [24, "Mine"]], [[1000, 24]])); b!.does(has([...many, [24, "Theirs"]], [[5000, 24]]));
   const got = (await anywhere()).recipe;
   expect(got.studio!.paint!.effects!.own).toHaveLength(24);
   expect(Object.values(seen(got).placed).sort()).toEqual([expect.stringMatching(/Mine|Theirs/), "none"].sort());
+  // Whose it was is told so as theirs comes in, once, and nobody else.
+  const lost: string[] = [];
+  for (const [d, i] of [[a!, 0], [b!, 1]] as const) for (let again = 0; again < 2; again++) {
+    const was = d.now, all = (await newest({ recipe: from, made }, sent.flat()))!;
+    await d.hears();
+    lost.push(...noRoomFor(was.studio!.paint, d.now.studio!.paint, all.edits, all.told, sent[i]![0]!.by));
+  }
+  expect(lost).toEqual([["Mine", "Theirs"].find((n) => !seen(got).effects.includes(n))]);
 });
 
 it("the example that a kit brings goes along with its effect", async () => {

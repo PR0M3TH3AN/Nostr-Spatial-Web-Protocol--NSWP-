@@ -4,7 +4,7 @@
  * shown without opening an older version. How a whole world is read and written by names: stream-state.ts.
  */
 import { joinCast } from "./character-join.js";
-import { laterPaint, LOOKS, Numbers } from "./effect-join.js";
+import { laterPaint, LOOKS, Numbers, ownOf } from "./effect-join.js";
 import { farScenery } from "./far-switch.js";
 import { numberOf } from "./lasting-table.js";
 import type { Asset } from "./studio-assets.js";
@@ -228,6 +228,19 @@ export function replay<S extends { lists: Lists; done: State["done"] }>(state: S
     told?.(r, here);
   }
   return { ...state, lists, done };
+}
+/**
+ * The effects this author made that are in `was` and found no room in `now`, since others had made theirs at the same time: by
+ * their names. `told`: what each edit did there.
+ */
+export function noRoomFor(was: Painted, now: Painted, edits: readonly EditRecord[], told: ReadonlyMap<string, RecordStep[]>, by: string): string[] {
+  const names = new Set<string>(), made = (steps: readonly RecordStep[]) => steps.filter(isPaint).flatMap((s) => { const { was, is } = paints(s), had = new Set(ownOf(was).map((e) => e.id)); return ownOf(is).filter((e) => !had.has(e.id)).map((e) => e.name); });
+  for (const e of edits) if (e.by === by) {
+    const there = made(told.get(e.n) ?? []);
+    for (const name of made(e.steps)) { const at = there.indexOf(name); if (at < 0) names.add(name); else there.splice(at, 1); }
+  }
+  const alike = (a: object, b: object) => same({ ...a, id: 0 } as Content, { ...b, id: 0 } as Content);
+  return ownOf(was).filter((e) => names.has(e.name) && !ownOf(now).some((o) => alike(e, o))).map((e) => e.name);
 }
 export const copied = (lists: Lists) => Object.fromEntries(whats.map((w) => [w, new Map(lists[w])])) as Lists;
 /** Pure: the state after one record, or the same state where it is in already. */

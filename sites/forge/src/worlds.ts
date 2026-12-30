@@ -104,7 +104,8 @@ import { dayEnds, PACE } from "./stream-pace.js";
 import { Saver, type Here } from "./stream-saver.js";
 import { landsOn } from "./stream-state.js";
 import { Writer } from "./stream-writer.js";
-import type { EditRecord } from "./workshop-records.js";
+import { noRoomFor, type EditRecord } from "./workshop-records.js";
+import { maxOwn } from "./effect-fields.js";
 import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
 import { begunText, dayName, whole as wholeName } from "./day-names.js";
 import { takeOut, takeBackWords, whose, type Back } from "./take-back.js";
@@ -3220,13 +3221,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!same() || !(await whenFree(() => f.ready && !busy && !sending && !f.hydrating, same, () => false))) return false;
     if (!landsOn(f.world(), got.recipe)) return false;
     landing = true;
-    let told = false, stands = false;
+    let told = false, stands = false, lost: string[] = [];
     try {
       const said = await f.takeIn(got.recipe, () => {
         const shown = f.world(), steps = same() && !busy && !sending ? names.take(shown, got.recipe, made, edits, got.told) : undefined;
         if (!steps) return;
         told = true;
         writer.arrived(edits, here);
+        lost = noRoomFor(shown.studio?.paint, got.recipe.studio?.paint, edits, got.told ?? new Map(), names.tag);
         return names.toPage(shown, steps);
       });
       stands = said === undefined;
@@ -3243,6 +3245,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     came = undefined;
     cameAt = Date.now();
     c.add();
+    if (lost.length) say(`A world holds ${maxOwn} effects of its own, and your other device had made one, too. There was no room for ${lost.map((n) => `"${n}"`).join(" and ")}: where you placed it, the ready-made one nearest to it plays.`);
     return true;
   }
   async function lookAfter(row: Entry, base: Base, shown: Base, lacks?: string) {
