@@ -182,7 +182,11 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
 }
 
 /** What a plant alone has, on each of its instances: the wood it stands in. */
-const planted=(o:T.Mesh)=>o instanceof T.InstancedMesh&&o.geometry.getAttribute("forgeFade") instanceof T.InstancedBufferAttribute;
+const planted=(o:T.Mesh)=>{
+  const fade=o.geometry.getAttribute("forgeFade");
+  // The Studio shares the visibility sorter but only has a scalar dissolve.
+  return o instanceof T.InstancedMesh && fade instanceof T.InstancedBufferAttribute && fade.itemSize===3;
+};
 // One air's own numbers, handed over by reference while there is one.
 const airKeys=["airBase","airSun","airBreak","airShower","airLayer","airAxes","airBed","airCentre","airHeights","airEye"] as const;
 const airless=()=>({airBase:{value:new T.Color()},airSun:{value:new T.Color()},airBreak:{value:new T.Color()},airShower:{value:new T.Vector2()},
