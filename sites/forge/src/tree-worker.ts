@@ -35,6 +35,8 @@ import { fetchGrown,type Grown } from "./stand-pack.js";
 
 /** How a design that stands in for one of the oldest kinds is grown (old-plants.ts): lighter than one a maker chose, as there are whole woods of it. */
 export type Stand = {
+  /** Keep both faces of an oak shoot at middle distance. */
+  crossed?:boolean;
   /** The size of its leaves beside the species' own. */
   leaf?:number;
   /** Its leaves' red, green and blue beside the species' own: some are much darker than a wood that has only them can bear. */
@@ -298,7 +300,7 @@ export function finishPlant({shape:{position:positions,normal:normals,color:colo
   const shape={normal:normals,position:positions,color:colors,index:indices,uv:tex};
   if(!Object.values(shape).every(a=>a.every(Number.isFinite)))throw Error("Invalid plant.");
   if(twigs)roundCrown(shape,woodIndices);
-  const middle=(twigs?middleTree(shape,flex,woodIndices):undefined)??middlePlant(shape,flex,woodIndices,low);
+  const middle=(twigs?middleTree(shape,flex,woodIndices,stand?.crossed):undefined)??middlePlant(shape,flex,woodIndices,low);
   // Last of all, when every quad has its size.
   if(twigs){trueLeaves(shape,woodIndices,twigs);if(middle)trueLeaves(middle,middle.wood,twigs);}
   const card=takePictures(shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},starter?(stand?(low?56:96):low?80:144):compact?(low?48:80):(low?80:160),
