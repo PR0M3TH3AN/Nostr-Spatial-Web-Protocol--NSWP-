@@ -683,16 +683,19 @@ export class Blockout {
    * The places in `decisions` where the new ground answers differently: none, and all plants only move with it. Undefined where
    * that alone doesn't say what stands, and everything has to be planted again.
    */
-  private turned(changed:ReadonlyMap<number,number>, water?:ReadonlySet<number>):number[]|undefined{
+  private *turned(changed:ReadonlyMap<number,number>, water?:ReadonlySet<number>):Generator<void,number[]|undefined>{
     // A foundation can change density before a candidate reaches the
     // filter. Repeat scatter whenever its altitude gate could have changed.
     if(!this.plan || !this.supportsAllRoots)return;
+    let checked=0;
     for(const pad of padsFor(this.state.blocks))for(const key of changed.keys()){
+      if(++checked%256===0)yield;
       const x=Math.round(key/1048576);
       if(padWeight(pad,x,key-x*1048576))return;
     }
     const allow=plantFilter(this.plan,this.state,this.rootGround,(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM),turned:number[]=[];
     for(let i=0;i<this.decisions.length;i++){
+      if(i%256===0)yield;
       const {p,accepted}=this.decisions[i];
       const key=p.x*1048576+p.z;
       // A recut only affects waterHeight on replaced channel pages.
@@ -725,17 +728,20 @@ export class Blockout {
     const plan=this.plan!,clear=(x:number,y:number,z:number,h:number)=>this.clear(x,y,z,h);
     return plan.replant(this.land??this.state,this.handPlaced,this.decisions,turned,plantFilter(plan,this.state,this.rootGround,clear,this.maxHeightM),this.rootGround);
   }
-  /** Install the new instances and their shade together. */
-  private swapPlants(turned:number[],changed:ReadonlyMap<number,number>,next:ReturnType<Landscape["replant"]>,water?:ReadonlySet<number>){
-    if(!turned.length || !next)return false;
+  private *swapPlants(turned:number[],changed:ReadonlyMap<number,number>,install:()=>void,water?:ReadonlySet<number>){
+    const next=yield* this.prepareSwap(turned);
+    if(!next)return false;
+    yield;
     const plan=this.plan!,clear=(x:number,y:number,z:number,h:number)=>this.clear(x,y,z,h);
     const old=this.visiblePlants,now=next.tried.filter(e=>e.accepted).map(e=>e.p),{gone,came}=next;
-    if(!this.planting.swap(old,now,gone,came,changed,this.rootGround,this.state.paint??original,clear,this.maxHeightM,2*this.halfExtent/1000))return false;
+    if(!(yield* this.planting.swapSteps(old,now,gone,came,changed,this.rootGround,this.state.paint??original,clear,this.maxHeightM,2*this.halfExtent/1000,install)))return false;
     this.decisions=next.tried;
     this.visiblePlants=now;
+    yield;
     const crown=(p:Plant):[number,number,number]=>[p.x/1000,p.z/1000,plantHeight(p,this.state.paint?.garden)*.55],trees=now.filter(p=>!small(p));
     const changedTrees=[...gone,...came].filter(p=>!small(p));
     this.cladding.shade.recanopy(changedTrees.map(crown),nearCrowns(trees,changedTrees).map(crown));
+    yield;
     if(plan.mulch([...gone,...came],trees,water)&&!this.waterDirty)this.bindLandscape();
     return true;
   }
@@ -761,58 +767,66 @@ export class Blockout {
   planted?:Recipe;
   /** Where the ground can differ from the one the plants stand on. Undefined where nobody knows, and then all are read again. */
   touchedBy(r:Recipe):Touched|undefined{return this.planted&&touchedGround(this.planted,r);}
-  /**
-   * `read`: heights somebody read beforehand in the new ground. What is missing there is read here.
-   * `later`: water may follow the plants. With beforeInstall, the editor
-   * can also keep the preview through a costly root check or scatter.
-   * Run returned steps in order until one returns nothing.
-   */
-  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched,later=false,beforeInstall?:()=>void):StrokeStep|undefined{
-    let start=later && beforeInstall ? performance.now() : 0;
+  private strokeRevision=0;
+  private waitingStroke=false;
+  /** Work between checkpoints belongs to just one planting. A worker landing,
+   * repaint or newer stroke may replace it even during the last water step. */
+  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched,later=false,beforeInstall?:()=>void,budget=8):StrokeStep|undefined{
+    const revision=++this.strokeRevision;
+    // Some probes may already belong to the abandoned stroke. Do a full read.
+    if(this.waitingStroke)this.forgetPlants();
+    this.waitingStroke=false;
+    let restore=beforeInstall;
+    const install=()=>{restore?.();restore=undefined;};
+    const work=this.strokeSteps(keys,span,read,touched,install,!!beforeInstall);
+    const sliced=later && !!beforeInstall;
+    const advance=():StrokeStep|undefined=>{
+      const until=sliced?performance.now()+budget*.75:0;
+      for(;;){
+        const step=work.next();
+        if(step.done)return;
+        if(!later || (!step.value && (!sliced || performance.now()<until)))continue;
+        this.planted=undefined;
+        this.waitingStroke=true;
+        const asked=this.decisions,plan=this.plan,land=this.land;
+        return ()=>{
+          if(revision!==this.strokeRevision)return;
+          this.waitingStroke=false;
+          if(this.decisions!==asked || this.plan!==plan || this.land!==land || !this.knowsPlants){
+            install();
+            return void this.refreshPlants(true,false,keys);
+          }
+          return advance();
+        };
+      }
+    };
+    return advance();
+  }
+  /** True requests a picture even on a fast machine. Other yields just check the deadline. */
+  private *strokeSteps(keys:string[],span:number,read:ReadonlyMap<number,number>|undefined,touched:Touched|undefined,install:()=>void,preview:boolean):Generator<void|true,void>{
     const known=this.knowsPlants;
-    const pack=known && this.waterDirty ? this.plan?.refreshChannels(this.land??this.state) : undefined;
+    const pack=known && this.waterDirty && this.plan ? yield* this.plan.channelSteps(this.land??this.state) : undefined;
     if(!known || (this.waterDirty && !pack)){
-      beforeInstall?.();
+      install();
       return void this.refreshPlants(true,false,keys);
     }
-    const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain!,read,touched);
-    const turned=!this.waterDirty && !changed.size ? [] : this.turned(changed,pack?.dirty);
-    let next:ReturnType<Landscape["replant"]>;
-    // Whatever planted anew between two steps (a painted plant, a layer) made
-    // another list. What was worked out for the one before doesn't fit it.
-    const asked=this.decisions,anew=()=>this.decisions!==asked || !this.knowsPlants;
-    const again=()=>{
-      beforeInstall?.();
-      return void this.refreshPlants(true,false,keys);
-    };
-    const install=()=>{
-      if(anew())return again();
-      beforeInstall?.();
-      const swapped=!!turned?.length && this.swapPlants(turned,changed,next,pack?.dirty);
-      const keep=swapped || turned?.length===0;
-      if(keep && !swapped){
-        pack?.();
-        if(changed.size)this.planting.lift(changed,2*this.halfExtent/1000);
-      }
-      const rest=()=>this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
-      if(!later || !keep || !this.waterDirty)return void rest();
-      this.planted=undefined;
-      return rest;
-    };
-    // Never yield halfway through a live instance or shadow update.
-    const afterBudget=(step:StrokeStep):StrokeStep|undefined=>{
-      if(later && beforeInstall && performance.now()-start>=8){
-        this.planted=undefined;
-        return ()=>{start=performance.now();return step();};
-      }
-      return step() || undefined;
-    };
-    if(!turned?.length)return changed.size || this.waterDirty ? afterBudget(install) : install();
-    return afterBudget(()=>{
-      if(anew())return again();
-      next=this.prepareSwap(turned);
-      return afterBudget(install);
-    });
+    yield;
+    const changed=yield* refreshGroundProbes(this.plantHeights,keys,span,this.terrain!,read,touched);
+    const turned=!this.waterDirty && !changed.size ? [] : yield* this.turned(changed,pack?.dirty);
+    yield;
+    const swapped=!!turned?.length && (yield* this.swapPlants(turned,changed,install,pack?.dirty));
+    install();
+    const keep=swapped || turned?.length===0;
+    if(keep && !swapped){
+      pack?.();
+      if(changed.size)this.planting.lift(changed,2*this.halfExtent/1000);
+    }
+    let surface:THREE.BufferGeometry|undefined;
+    if(keep && this.waterDirty){
+      yield true;
+      if(preview && this.plan)surface=yield* this.water.strokeSurface(this.plan);
+    }
+    this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle",surface);
   }
   resettlePlants(bounds: readonly number[][]) {
     const touches=(x:number,z:number,r=2000)=>bounds.some(([a,b,c,d])=>x>=a-r&&x<=c+r&&z>=b-r&&z<=d+r);
@@ -859,7 +873,7 @@ export class Blockout {
       this.supportsAllRoots=this.completeProbes && prepared.roots!.rows.length/rootStride===prepared.plants.length;
     };
   }
-  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps,stroke?:"resettle"|"retain"){
+  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps,stroke?:"resettle"|"retain",surface?:THREE.BufferGeometry){
     this.planted=undefined;
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
     if(detailsOnly && !this.detailsDirty)return;
@@ -891,7 +905,7 @@ export class Blockout {
     const finishLandscape=()=>{
       if(stroke!=="retain" || this.waterDirty)this.bindLandscape(maps);
       if(this.waterDirty){
-        this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon",maps?.water,this.state.ocean?this.state.sea:undefined);
+        this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon",surface??maps?.water,this.state.ocean?this.state.sea:undefined);
         if(maps)maps.water=undefined;
       }
       if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
@@ -3225,9 +3239,11 @@ export class Blockout {
 // Lantern Tarn alone looks at 71,498.
 export const probeLimit=2*(5*largeLimits.trees+largeLimits.grass);
 
-function refreshGroundProbes(heights:StrokeProbes,keys:string[],span:number,sample:Ground,read?:ReadonlyMap<number,number>,touched?:Touched){
+function* refreshGroundProbes(heights:StrokeProbes,keys:string[],span:number,sample:Ground,read?:ReadonlyMap<number,number>,touched?:Touched){
   const changed=new Map<number,number>();
+  let n=0;
   for(const key of heights.near(keys,span,touched)){
+    if(++n%256===0)yield;
     const x=Math.round(key/1048576),z=key-x*1048576,height=heights.get(key);
     const next=read?.get(key)??sample(x,z)??0;
     if(!Object.is(next,height)){changed.set(key,next);heights.set(key,next);}

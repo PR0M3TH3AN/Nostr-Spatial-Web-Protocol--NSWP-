@@ -106,8 +106,17 @@ try {
       try {
         wrap(clock,"frameStart",fn=>function(...a){starts.push(performance.now());return fn.apply(this,a);});
         wrap(f.strokeClock,"frame",fn=>function(...a){drawn.push(performance.now());return fn.apply(this,a);});
-        for(const [object,keys] of [[b,["refreshStroke","plantPlaces","turned","refreshPlants"]],
-          [b.plan,["refreshChannels","replant","pack"]],[b.planting,["swap","lift","darken"]],
+        // Worker promises overlap. Report each window separately, never sum them.
+        for(const key of ["prepare","run","shore","heights"])wrap(f.jobs,key,fn=>function(...args){
+          const at=performance.now();
+          return fn.apply(this,args).then(result=>{
+            spans.push({name:"worker."+key,at:at-release,ms:performance.now()-at,
+              count:key==="prepare"?result.plan?.keys.length:args[1]?.length/(key==="heights"?2:1)});
+            return result;
+          });
+        });
+        for(const [object,keys] of [[b,["refreshStroke","plantPlaces","refreshPlants"]],
+          [b.plan,["mulch","pack"]],[b.planting,["selectDetail","draw","lift","raise"]],
           [b.water,["rebuild"]],[b.water.coast,["update"]]]) {
           for(const key of keys)if(typeof object?.[key]==="function")wrap(object,key,fn=>timed(fn,key));
         }
@@ -121,7 +130,9 @@ try {
         const gaps=starts.slice(1).map((v,i)=>v-starts[i]);
         const end=incoming ? null : window.__forge.strokes().ends.at(-1);
         if(!incoming && !end?.shown)throw Error("No finished ground frame");
-        return {finalMs,shownMs:end ? end.shown-end.released : null,firstFrameAfterFinalMs:drawn[frames]-release,
+        const pieces=spans.filter(s=>s.name==="refreshStroke"||s.name==="continuation").map(s=>s.ms);
+        return {finalMs,channelMs:end?.channelShown ? end.channelShown-end.released : null,
+          pieces,longestPiece:Math.max(0,...pieces),shownMs:end ? end.shown-end.released : null,firstFrameAfterFinalMs:drawn[frames]-release,
           longestGap:Math.max(...gaps),gaps,spans,end,root:f.root,points:f.recipe().edits.at(-1).pointsMm.length,
           saved:f.displayed.saved,text:f.displayed.text,recipe:f.recipe()};
       } finally {for(const undo of restore.reverse())undo();}
