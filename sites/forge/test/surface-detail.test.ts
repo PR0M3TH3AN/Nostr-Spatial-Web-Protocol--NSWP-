@@ -2,6 +2,7 @@ import {afterEach, expect, it, vi} from "vitest";
 import * as T from "three";
 import {fineTiles, side} from "../src/surface-tiles.js";
 import {sheetBytes} from "../src/close-tiles.js";
+import {FineWalls} from "../src/surface-detail.js";
 import {starterMaterials} from "../src/finish-presets.js";
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -834,4 +835,20 @@ it("goes on when VR begins, though the page itself then gets no more pictures",a
   for(const f of [...heard])f();
   await Promise.resolve();
   expect([came,heard.size]).toEqual([true,0]);
+});
+
+it("never lets a warm lamp take light away from a bright plaster wall", () => {
+  const shader = { uniforms: {}, fragmentShader: "#include <opaque_fragment>" } as unknown as T.WebGLProgramParametersWithUniforms;
+  new FineWalls().lighting(shader, false);
+  // The program's own lines, one colour at a time: nothing in them but `paint` mixes the three.
+  const js = shader.fragmentShader.match(/vec3 pigment=[^]*?;\s*outgoingLight=[^;]*;/)![0].replace(/vec3\(([\d.]+)\)/g, "$1").replace(/\b(max|min)\(/g, "Math.$1(").replace("vec3 pigment", "let pigment").replace("outgoingLight=totalEmissiveRadiance+", "return ");
+  const channel = new Function("lit", "paint", js) as (lit: number, paint: number) => number, cream = [1, .93, .78], shown = (light: number[]) => cream.map((p, k) => channel(light[k]! * p, p));
+  const room = [.9, .88, .82], lamp = [1, .6, .28];
+  for (let k = 0, before = shown(room); k < 12; k++) {
+    const now = shown(room.map((v, i) => v + lamp[i]! * .25 * (k + 1)));
+    now.forEach((v, i) => expect(v).toBeGreaterThan(before[i]!));
+    before = now;
+  }
+  // White light leaves the paint its colour, however strong.
+  for (const power of [.3, 1, 6]) { const [r, g, b] = shown([power, power, power]); expect(g! / r!).toBeCloseTo(.93, 5); expect(b! / r!).toBeCloseTo(.78, 5); }
 });
