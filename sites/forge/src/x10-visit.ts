@@ -7,12 +7,14 @@ import type { CostSpot } from "./x10-spots.js";
 /** Move the rig once per visit. A visitor's own head is always free. */
 export function visit(kit: WorldKit, forge: Forge) {
   const { camera, renderer } = kit.drawnWith!, rig = camera.parent!;
-  const from = rig.position.clone(), facing = rig.quaternion.clone(), look = camera.quaternion.clone();
+  const from = rig.position.clone(), facing = rig.rotation.clone(), look = camera.quaternion.clone();
   const floor = forge.groundOffset, height = forge.group.position.y, xr = renderer.xr.isPresenting;
-  const stand = rig.position.clone(), turn = rig.quaternion.clone();
+  // As its three angles, never as a quaternion: past a quarter turn that reads back as two half turns and the angle the other
+  // way round, and whatever adds to the angle then (the stick as well) turns the wrong way.
+  const stand = rig.position.clone(), turn = rig.rotation.clone();
   const hold = () => {
     rig.position.copy(stand);
-    rig.quaternion.copy(turn);
+    rig.rotation.copy(turn);
     camera.getWorldPosition(kit.head);
   };
   forge.standingTest = hold;
@@ -30,8 +32,8 @@ export function visit(kit: WorldKit, forge: Forge) {
     const d = camera.getWorldDirection(new Vector3());
     const angle = s.yaw * Math.PI / 180 - Math.atan2(-d.x, -d.z);
     offset.applyAxisAngle(new Vector3(0,1,0), angle);
-    rig.rotation.y += angle;
-    turn.copy(rig.quaternion);
+    // The rig stands upright, so this is its heading however its angles are written.
+    turn.set(0, 2 * Math.atan2(rig.quaternion.y, rig.quaternion.w) + angle, 0);
     stand.set(s.x - offset.x, 0, s.z - offset.z);
     forge.groundOffset = s.y;
     forge.group.position.y = -s.y;

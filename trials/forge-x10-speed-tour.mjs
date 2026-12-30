@@ -68,11 +68,13 @@ try {
       if (window.__layers.has(o) && o.layers.mask !== window.__layers.get(o)) changed.push(o.name);
     });
     const round = n => Number(n.toFixed(4));
-    return { changed, place: [...rig.position.toArray(),...rig.quaternion.toArray(),...c.quaternion.toArray(),f.groundOffset,f.group.position.y].map(round),
+    return { changed, place: [...rig.position.toArray(),...rig.quaternion.toArray(),rig.rotation.x,rig.rotation.y,rig.rotation.z,...c.quaternion.toArray(),f.groundOffset,f.group.position.y].map(round),
       settings: [close.on,close.setup,close.held,evening.on,evening.setup,evening.held,!!evening.lent,
         b.coatings.shade.contacts.amount.value,b.water.reflectionAmount,b.planting.lowPoly,b.planting.middleLOD,
         f.handButtons.setting,!!f.frameBudget.holding,!!f.standingTest,!!f.sceneFrame,!!f.kit.monitor?.active] };
   });
+  // Turned well past a quarter turn with the stick first: every place must still be seen as planned, and the stick be as it was after.
+  if (vr) { await ev(() => { window.__forge.theForge().kit.drawnWith.camera.parent.rotation.y -= 1.4; }); await page.waitForTimeout(300); }
   const before = await state();
   await ev(() => { if (!window.__nswpTest.controls.run("fg-x10-speed")) throw Error("Could not start from Travel"); });
   if (vr && part === "1") {
