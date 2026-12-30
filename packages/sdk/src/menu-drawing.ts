@@ -1903,8 +1903,9 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
           useSkin(view,"console");
           const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box,text) => sliderTrack(box,text,measure,view.theme.scale || 1));
           gs.restore();
-          // The field and its keys over its lower part, as one sheet with it.
-          if (asks && typed) drawAsk(gs, view, asks.L, { scale: (sheet.width / width) * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: asks.L.height } });
+          // The field and its keys over its lower part, as one sheet with it. The part drawn is the whole sheet's, from its top:
+          // as tall as the question alone, the lowest rows of keys were left out.
+          if (asks && typed) drawAsk(gs, view, asks.L, { scale: (sheet.width / width) * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: height / asks.by } });
           const seen = <B extends { y: number; h: number }>(list: readonly B[]) => (asks ? list.filter((b) => b.y + b.h <= asks.y) : [...list]);
           const items = new Map(section.items.map(i => ["act:" + i.id, i]));
           const box = (b: import("./ui/model.js").WorldButton): MenuBox => {
