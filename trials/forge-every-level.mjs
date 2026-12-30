@@ -8,7 +8,7 @@
 //   sh scripts/heavy.sh node --import tsx trials/forge-every-level.mjs <dist> <out> [desk|headset] [level …]
 // PLACES=<an earlier run's folder> stands where that one stood, for the same pictures again.
 // It took over from forge-every-world.mjs, which asked fewer levels and looks. PART=2/6 does the second of six parts. PAGES=3 is how many pages it opens at once.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { fulfill, GRAPHICS, ROOT, SEALED, siteRules } from "./lib.mjs";
@@ -48,11 +48,14 @@ const inside = () => {
         const p = m && r.properties.get(m).currentProgram;
         if (!p) continue;
         const text = gl.getAttachedShaders(p.program).map((s) => gl.getShaderSource(s)).join("\n"), n = o.name || o.parent?.name || "";
-        const kind = o.isSkinnedMesh ? "people" : /^forge-object-/.test(n) ? "models" : /water|pond|sea|river|falls/i.test(n) ? "water" : /leaf|leaves|wood|tree|plant|grass|meadow|fern|flower|canopy|sprig|card/i.test(n) ? "plants" : /landWeights|forgeGrass|exposureMask/.test(text) ? "ground" : /styleId/.test(text) ? "walls" : "other";
+        const kind = o.isSkinnedMesh ? /handMesh/i.test(n) ? "hands" : "people" : /^forge-object-/.test(n) ? "models" : /water|pond|sea|river|falls/i.test(n) ? "water" : /leaf|leaves|wood|tree|plant|grass|meadow|fern|flower|canopy|sprig|card/i.test(n) ? "plants" : /landWeights|forgeGrass|exposureMask/.test(text) ? "ground" : /styleId/.test(text) ? "walls" : "other";
         const key = kind + p.id; if (seen.has(key)) continue; seen.add(key);
         const u = new Set(); for (let i = 0, c = gl.getProgramParameter(p.program, gl.ACTIVE_UNIFORMS); i < c; i++) u.add(gl.getActiveUniform(p.program, i).name.split(/[[.]/)[0]);
         const k = (all[kind] ??= { programs: 0, fine: 0, sunShadow: 0, bounce: 0, lampShadow: 0, names: [] });
-        k.programs++; if (n && k.names.length < 8 && !k.names.includes(n)) k.names.push(n);
+        // What gives no answer to any light, like a lamp's own bulb, can't be in a room's light.
+        if (kind === "models" && !m.lights && !u.has("ambientLightColor")) continue;
+        k.programs++; if (kind === "models" && !u.has("fgRoomFlux") && !u.has("fgProbes") && !u.has("fgPlaceWalls") && !u.has("fgProbeEye")) (k.without ??= []).push(m.type + " " + (m.name || n));
+        if (n && k.names.length < 8 && !k.names.includes(n)) k.names.push(n);
         if (u.has("fineSheet")) k.fine++;
         if (u.has("directionalShadowMap")) k.sunShadow++;
         if (u.has("fgRoomFlux") || u.has("fgProbes") || u.has("fgPlaceWalls") || u.has("fgProbeEye")) k.bounce++;
@@ -81,10 +84,11 @@ const inside = () => {
     /** What is on, here and now. */
     ask() {
       faults = [];
-      const s = b.state, air = b.atmosphere, effects = s.effects ?? [], plants = { old: {}, chosen: 0, other: 0 }, plane = get("mirror", () => f.surroundings?.plane?.status), ripples = get("ripples", () => b.water.ripples?.status);
+      const s = b.state, air = b.atmosphere, effects = s.effects ?? [], plants = { old: {}, chosen: 0, kept: 0, other: 0 }, plane = get("mirror", () => f.surroundings?.plane?.status), ripples = get("ripples", () => b.water.ripples?.status);
       for (const p of b.planting.instances) {
-        // A plant of an old kind counts as new where the library's design is what is drawn for it.
-        if (/^(tree|plant)[A-Z]$/.test(p.kind) || b.planting.generated.ready.has(p.key)) plants.chosen++; else if (OLD.has(p.kind)) plants.old[p.kind] = (plants.old[p.kind] ?? 0) + 1; else plants.other++;
+        // A plant of an old kind counts as new where the library's design is what is drawn for it, and grass where the meadow is drawn in blades.
+        // An oak whose maker chose one of its painted looks keeps it.
+        if (/^(tree|plant)[A-Z]$/.test(p.kind) || b.planting.generated.ready.has(p.key) || p.kind === "grass" && b.planting.renewed && b.planting.grassCover) plants.chosen++; else if (p.kind === "oak" && (p.saved?.form?.classic || p.saved?.form?.style === 1 || p.saved?.form?.style === 2)) plants.kept++; else if (OLD.has(p.kind)) plants.old[p.kind] = (plants.old[p.kind] ?? 0) + 1; else plants.other++;
       }
       return {
         xr: f.inXR, at: kit.where?.(),
@@ -192,7 +196,9 @@ async function levels() {
 }
 /** Places of an earlier run, to take the same pictures again: PLACES=<that run's folder>. */
 const again = process.env.PLACES ? Object.assign({}, ...readdirSync(process.env.PLACES).filter((n) => n.startsWith(device) && n.endsWith(".json")).map((n) => Object.fromEntries(Object.entries(JSON.parse(readFileSync(join(process.env.PLACES, n), "utf8"))).map(([id, r]) => [id, r.places])))) : {};
-const report = {}, name = (id) => id.replace(/\W+/g, "-");
+const file = join(out, `${device}${process.env.PART ? "-" + process.env.PART.replace("/", "of") : ""}.json`);
+/** RESUME=1 goes on where a run was stopped: what stands in its file already isn't opened again. */
+const report = process.env.RESUME && existsSync(file) ? Object.fromEntries(Object.entries(JSON.parse(readFileSync(file, "utf8"))).filter(([, r]) => r.tech)) : {}, name = (id) => id.replace(/\W+/g, "-");
 async function open(id, path) {
   const ctx = await context(), errors = [];
   try {
@@ -226,6 +232,7 @@ async function open(id, path) {
     row.errors = errors; row.seconds = Math.round((Date.now() - began) / 1000);
     console.log(id.padEnd(22), line(id, row));
   } catch (e) { report[id] = { ...report[id], path, failed: String(e.message).split("\n")[0], errors }; red++; console.log(id.padEnd(22), "FAILED", report[id].failed, errors.slice(0, 2)); } finally { await ctx.close(); }
+  writeFileSync(file, JSON.stringify(report, null, 1));
 }
 /** What is the level's own, and stays: never red. */
 const style = ({ arrival: a }) => [a.sky.air ? "at " + Math.floor(a.sky.minutes / 60) + ":" + String(a.sky.minutes % 60).padStart(2, "0") + ", clouds " + Math.round(a.sky.cover * 100) : "no hour", a.weather ? a.weather.kind + " " + a.weather.amount : "dry", a.lamps + " lamps", a.plants.chosen + Object.values(a.plants.old).reduce((n, v) => n + v, 0) + a.plants.other + " plants"].join(", ");
@@ -238,11 +245,11 @@ function line(id, row) {
 try {
   let list = Object.entries(await levels());
   if (only.length) list = list.filter(([id]) => only.includes(id));
-  const [n, of] = (process.env.PART ?? "1/1").split("/").map(Number), todo = list.filter((_, i) => i % of === n - 1);
+  const [n, of] = (process.env.PART ?? "1/1").split("/").map(Number), todo = list.filter(([id], i) => i % of === n - 1 && !report[id]);
   console.log(device, dist, JSON.parse(readFileSync(join(dist, "nswp-build.json"), "utf8")).build, todo.length, "of", list.length, "levels");
   await Promise.all(Array.from({ length: Number(process.env.PAGES ?? 3) }, async () => { while (todo.length) await open(...todo.shift()); }));
 } finally { await browser.close(); }
-writeFileSync(join(out, `${device}${process.env.PART ? "-" + process.env.PART.replace("/", "of") : ""}.json`), JSON.stringify(report, null, 1));
+writeFileSync(file, JSON.stringify(report, null, 1));
 // One table of every part and device looked at so far with this <out>.
 const files = readdirSync(out).filter((n) => /^(desk|headset)(-\d+of\d+)?\.json$/.test(n)).sort(), seen = files.flatMap((n) => Object.entries(JSON.parse(readFileSync(join(out, n), "utf8"))).map(([id, r]) => [id, n.startsWith("desk") ? "desk" : "headset", r]));
 const heads = Object.keys(seen.find(([, , r]) => r.tech)?.[2].tech ?? {});

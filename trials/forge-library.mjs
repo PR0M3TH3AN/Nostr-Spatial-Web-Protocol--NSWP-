@@ -634,11 +634,15 @@ try{
   // By a word.
   await open();
   const found={};
-  for(const [word,best] of [["brick","Brick"],["lamp","Light without a lamp"],["oak","English Oak"]]){
+  await find("chair");
+  const furnished=(await rows()).includes("Spindle chair");
+  for(const [word,best] of [["brick","Brick"],["lamp",furnished?"Oil lamp":"Light without a lamp"],["oak","English Oak"]]){
     await find(word);
     found[word]=(await rows()).slice(0,6);
     assert.equal(found[word][0],best);
   }
+  // The real lamp comes first where our furniture is on the shelf, and the bare light stands right behind it.
+  assert.equal(found.lamp[furnished?1:0],"Light without a lamp");
   result.found=found;
   await pictured();await shot("search");
   if(xr)assert.ok(await ev(()=>!!window.__nswpTest.console.sheet?.whereIs("English Oak")),"the panel is still on the arm");

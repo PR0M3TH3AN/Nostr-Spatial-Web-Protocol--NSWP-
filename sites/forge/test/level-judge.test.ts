@@ -49,6 +49,10 @@ it("leaves the old spruces and palms as they are, and stops on old oaks, ferns a
   expect(plants({ pine: 40 }, 300)).toEqual(["yes", ""]);
   for (const kind of ["oak", "fern", "swordfern", "grass", "longgrass"]) expect(plants({ [kind]: 3, pine: 40 })).toEqual(["NO", "3 " + kind]);
   expect(stops(plants({ oak: 3 }, 300))).toBe(true);
+  // An oak whose maker chose one of the painted looks keeps it, and says so.
+  expect(newPlants({ lowPoly: false, chosen: 0, kept: 2, other: 0, old: {} })[0]).toBe("none");
+  expect(newPlants({ lowPoly: false, chosen: 40, kept: 2, other: 0, old: {} })).toEqual(["yes", "2 oaks keep the look their maker chose"]);
+  expect(stops(newPlants({ lowPoly: false, chosen: 40, kept: 2, other: 0, old: { oak: 1 } }))).toBe(true);
 });
 
 it("names openly what is still to come, and it stays a no", () => {
