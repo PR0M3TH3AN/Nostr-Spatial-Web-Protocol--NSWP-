@@ -1,3 +1,4 @@
+import {skyStart} from "./open-sky.js";
 import { room as channels, type RoomSession } from "nswp-sdk";
 import { valueJson, valueWord, VALUE_EVERY_MS } from "../../../packages/sdk/src/room-values.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -32,7 +33,7 @@ export function editInvite(text: string, origin: string): Invitation | undefined
 type Deletion = { before: Studio; after: Recipe; request: number };
 type Live = {
   // Only local accepted actions. A number is a stroke, undone by the
-  // existing host check. A deletion goes back as an ordinary placement.
+  // existing host check. Deletions and sky changes reverse as ordinary patches.
   history: (number | Deletion)[];
   room: RoomSession;
   host: string;
@@ -56,7 +57,11 @@ type Live = {
 type Waiting = { edit: Edit; from: Recipe; late: number; restoring?: Deletion } | { undo: true; deletion?: number };
 
 // A model patch may replace one asset with the same one minus a copy.
-function deletesPiece(edit: Edit, from: Recipe) {
+function restorable(edit: Edit, from: Recipe) {
+  // Keep a sky edit separate from queued work. Its inverse passes through
+  // onto(), so Undo leaves a later change by another builder alone.
+  if ("patch" in edit && edit.patch.length && edit.patch.every(p =>
+    p.length === 2 && ["sky","azimuth","elevation","sun","fill","light","atmosphere","climate"].includes(p[0]))) return true;
   return "patch" in edit && edit.patch.some(p => {
     if (p.length !== 4) return false;
     const [field, at, gone, added] = p;
@@ -96,7 +101,11 @@ const validBoard = (b: Board) =>
 /** The new formats a page says it reads. One that says nothing is from before pages said so. */
 const reading = (x: unknown) => Array.isArray(x) && x.length <= 64 ? x.filter(count) : [];
 /** All this page says that it reads: world formats, and words of co-op itself. */
-export const SAYS = [...READS, COATED, ...(SHELVED ? [SHELVED] : [])];
+const editWords = [...READS, COATED, ...(SHELVED ? [SHELVED] : [])];
+// Optional display capabilities in the existing co-op reads list. Unlike
+// edit words they must never gate an edit, invite or reload.
+const skyWord = skyStart === 2 ? 1003 : 1002;
+export const SAYS = skyStart ? [...editWords,skyWord] : editWords;
 /** Why an edit doesn't fit. A model everybody has is sent as its copies alone, so there it is their number. */
 const tooLong = (edit: Edit) => {
   const models = "patch" in edit ? edit.patch.find((q) => q[0] === "models" && q.length === 4) : undefined;
@@ -198,6 +207,7 @@ export class Coop {
         if (s.joined) this.stop("Editing access ended. Kept your copy.");
         return;
       }
+      this.matchSky();
       if (!s.joined) {
         s.offset = seat.from;
         s.joined = true;
@@ -234,6 +244,7 @@ export class Coop {
       }
       if (p && p.token !== a.token) this.drop(who);
       this.reads.set(who, reading(a.reads));
+      if(p)this.matchSky();
       if (p && p.token === a.token) {
         p.more = a.more === 1;
         if (a.seen >= p.from && a.seen <= current(s) && a.seen > p.ack) {
@@ -422,7 +433,14 @@ export class Coop {
   private readonly after: (() => void)[] = [];
   /** Once the next change can go out. What was sent before is in the world by then, or isn't coming. */
   settled(): Promise<void> { return this.blocked ? new Promise((done) => { this.after.push(done); }) : Promise.resolve(); }
+  private matchSky(){
+    const common=!this.live || (this.hosting
+      ? this.live.seats.every(p=>this.reads.get(p.key)?.includes(skyWord))
+      : reading(this.board?.reads).includes(skyWord));
+    this.f.blockout?.setSkyMode?.(common?skyStart:0);
+  }
   private refresh() {
+    this.matchSky();
     if (!this.blocked) for (const done of this.after.splice(0)) done();
     clearTimeout(this.pale);
     // On the host's page it is in at once, as a rule.
@@ -607,7 +625,7 @@ export class Coop {
   /** What this change needs that somebody's page here can't read, or would make the world need. */
   private tooNew(edit: Edit): number[] | undefined {
     const all = this.everyone(), now = this.f.recipe(), missing = (needs: number[]) => { const n = needs.filter((x) => !all.includes(x)); return n.length ? n : undefined; };
-    if (SAYS.every((n) => all.includes(n))) return;
+    if (editWords.every((n) => all.includes(n))) return;
     const words = missing(wordsIn(edit));
     if (words) return words;
     try {
@@ -635,7 +653,7 @@ export class Coop {
     if (this.live?.joined && this.blocked && (!last || "undo" in last)) {
       // It is with the others already: a stroke goes once it is in. Of the rest, an older stroke isn't taken instead.
       const going = this.live.pending?.edit;
-      if (going && deletesPiece(going, this.live.made!.from)) {
+      if (going && restorable(going, this.live.made!.from)) {
         if (!last) this.out.push({ undo: true, deletion: this.live.pending!.request });
       } else if (going && "patch" in going) this.show("The others have that already. Take it away with Select and Delete.");
       else this.out.push({ undo: true });
@@ -698,7 +716,7 @@ export class Coop {
     // must never receive a board, another seat's token or an edit.
     if (this.hosting) {
       for (const seat of s.seats) {
-        this.say(offer, seat.key, () => ({ session: s.session, start: s.start, head: s.records.at(-1)?.root ?? s.start, revision: current(s), seats: [toldOf(seat)], reads: this.everyone(), behind: this.behind(SAYS) }));
+        this.say(offer, seat.key, () => ({ session: s.session, start: s.start, head: s.records.at(-1)?.root ?? s.start, revision: current(s), seats: [toldOf(seat)], reads: this.everyone(), behind: this.behind(editWords) }));
         this.tell(seat);
       }
     } else {
@@ -839,7 +857,7 @@ export class Coop {
         break;
       }
       // A delete must not take an adjacent press with it on Undo.
-      if (sum && (!("patch" in w.edit) || deletesPiece(w.edit, w.from) || w.restoring)) break;
+      if (sum && (!("patch" in w.edit) || restorable(w.edit, w.from) || w.restoring)) break;
       let edit: Edit | Why;
       try { edit = onto(w.edit, w.from, world); }
       catch (e) {
@@ -862,7 +880,7 @@ export class Coop {
         sum = edit;
         late = w.late;
         restoring = w.restoring;
-        if (restoring || deletesPiece(edit, now)) break;
+        if (restoring || restorable(edit, now)) break;
         if (!("patch" in edit) || !small(edit) || this.tooNew(this.said(edit))) break;
       } else {
         try {
@@ -978,7 +996,7 @@ export class Coop {
         if (s.made?.restoring && s.history.at(-1) === s.made.restoring) s.history.pop();
         else if ("stroke" in accepted.edit) s.history.push(accepted.edit.stroke.id);
         else if ("remove" in edit) s.history = s.history.filter(h => h !== edit.remove);
-        else if (was.studio && deletesPiece(edit, was)) s.history.push({ before: was.studio, after: result, request: accepted.request });
+        else if (restorable(edit, was)) s.history.push({ before: was.studio ?? studio(), after: result, request: accepted.request });
         s.pending = s.made = undefined;
       }
       // A hidden phone can die before pagehide. Its saved tail must

@@ -1,14 +1,13 @@
 // Exact RGBA transfer size over one period of the guard room's failing bulb.
 // node --import tsx trials/speed-guard-light.mjs
 import {readFileSync} from "node:fs";
-import {gunzipSync} from "node:zlib";
-import {readPlace} from "../sites/forge/src/place-file.ts";
+import {gather,readPlace} from "../sites/forge/src/place-file.ts";
 import {PlaceLight} from "../sites/forge/src/place-light.ts";
 import {flickerLevel} from "../sites/forge/src/flicker.ts";
 import assert from "node:assert/strict";
 const place=new PlaceLight();
 place.watch(new EventTarget());
-place.add(readPlace(gunzipSync(readFileSync("sites/forge/places/guard-evening.light"))));
+place.add(gather(await readPlace(readFileSync("sites/forge/places/guard-evening.light"))));
 place.show("evening");
 const t=place.uniforms.fgPlaceBook.value;
 const source=t.image.data, sent=source.slice();

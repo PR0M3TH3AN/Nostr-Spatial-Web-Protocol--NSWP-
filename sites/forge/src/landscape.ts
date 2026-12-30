@@ -256,9 +256,8 @@ export class Landscape {
         }
     }
   }
-  private waterField(s:Studio){
+  private *waterField(s:Studio){
     const marks=(s.marks??[]).filter(m=>m.points.length&&!m.falls?.layer&&waterTools.some(k=>k===m.kind));
-    this.sea=s.sea;
     const signature=JSON.stringify([marks,s.sea]);
     if(signature===this.waterKey)return;
 
@@ -267,18 +266,13 @@ export class Landscape {
     // Resolve mouths before clipping strokes into pages. A pond can affect
     // the upstream interpolation even outside its own footprint.
     const resolved=resolveMouths(marks,s.sea);
-    this.resolvedRivers=resolved.filter(m=>m.kind==="river");
     for(const m of resolved)this.visit(m,rasterRadius(m)*widest(m)+CELL*halo,key=>{
       if(!pages.has(key))pages.set(key,[]);
       pages.get(key)!.push(m);
     });
-    for(const key of this.waterPages.keys())if(!pages.has(key)){
-      this.channels.delete(key);this.waterPages.delete(key);
-    }
-    if(this.openSea?.sea!==s.sea){
-      this.openSea=undefined;
-      this.seaMask=undefined;
-    }
+    // Do not expose half a channel if the owner of this plan changes between pages.
+    const ready:{key:number;signature:string;page:ChannelPage}[]=[];
+    let open=this.openSea?.sea===s.sea?this.openSea:undefined;
     for(const [key,local] of pages){
       const signature=JSON.stringify([s.sea,local]);
       if(this.waterPages.get(key)===signature)continue;
@@ -286,10 +280,24 @@ export class Landscape {
       // ocean samples across these pages, allocating on the first edit.
       const sea=this.row===20&&!local.length?s.sea:undefined;
       const p=new ChannelPage(key%this.row*this.width,Math.floor(key/this.row)*this.width,this.width,halo,this.half,
-        sea,sea===undefined?undefined:this.openSea);
+        sea,sea===undefined?undefined:open);
       if(sea===undefined)p.waterField({...s,marks:local},true);
-      else this.openSea??=p;
+      else open??=p;
       p.releaseScratch();
+      ready.push({key,signature,page:p});
+      yield;
+    }
+    this.sea=s.sea;
+    this.resolvedRivers=resolved.filter(m=>m.kind==="river");
+    for(const key of this.waterPages.keys())if(!pages.has(key)){
+      this.channels.delete(key);this.waterPages.delete(key);
+    }
+    if(this.openSea?.sea!==s.sea){
+      this.openSea=undefined;
+      this.seaMask=undefined;
+    }
+    this.openSea=open;
+    for(const {key,signature,page:p} of ready){
       if(p.levels.some(v=>v!==DRY))this.channels.set(key,p);
       else this.channels.delete(key);
       this.waterPages.set(key,signature);
@@ -315,10 +323,16 @@ export class Landscape {
   // Only a sculpt recut can use this path. Paint, roads and forest seeds
   // are unchanged. Defer packing until we know whether scatter must run.
   refreshChannels(s:Studio){
+    const work=this.channelSteps(s);
+    let step=work.next();
+    while(!step.done)step=work.next();
+    return step.value;
+  }
+  *channelSteps(s:Studio){
     if(this.compiledPages)return;
     const before=new Map(this.channels),sea=this.seaMask;
     const dirty=new Set<number>();
-    this.waterField(s);
+    yield* this.waterField(s);
     for(const [key,p] of before){
       if(this.channels.get(key)===p)continue;
       dirty.add(key);
@@ -361,7 +375,7 @@ export class Landscape {
   }
   compile(s:Studio,manual:Plant[],allow:Allow,ground?:(x:number,z:number)=>number){
     this.compiledPages=0;
-    this.waterField(s);
+    for(const _ of this.waterField(s));
     this.cover.clear();this.candidates.clear();this.order=undefined;
     this.roads.update(s.marks);
     for(const m of s.marks??[]){
@@ -603,7 +617,7 @@ export class Landscape {
    * nearest crown it was or becomes, in their turn, and where the map is full, those that wait for room on it. Undefined where only a
    * whole run knows, and then nothing has changed here.
    */
-  replant(s:Studio,manual:Plant[],was:readonly Tried[],turned:readonly number[],allow:Allow,ground:(x:number,z:number)=>number):{tried:Tried[];gone:Set<Plant>;came:Set<Plant>}|undefined{
+  *replant(s:Studio,manual:Plant[],was:readonly Tried[],turned:readonly number[],allow:Allow,ground:(x:number,z:number)=>number):Generator<void,{tried:Tried[];gone:Set<Plant>;came:Set<Plant>}|undefined>{
     const order=this.order;
     if(this.compiledPages||!order)return;
     const {treesMax,grassMax}=this.most, lists=[order.canopy,order.understory], places=this.places(order);
@@ -613,7 +627,9 @@ export class Landscape {
     const crown=(p:Plant,at:number)=>{
       for(const key of crownBins(p)){const list=crowns.get(key);if(list)list.push({p,at});else crowns.set(key,[{p,at}]);}
     };
+    let scanned=0;
     for(const {p,accepted,at} of was){
+      if(++scanned%512===0)yield;
       if(at===undefined)return;
       if(!accepted)continue;
       const low=Number(small(p));
@@ -640,6 +656,7 @@ export class Landscape {
     };
     const again:number[][]=[[],[]], sown=!!s.marks?.some(m=>m.sow), byHand=new Set(sown?manual:[]);
     for(const i of turned){
+      if(++scanned%256===0)yield;
       const e=was[i]!,low=Number(small(e.p));
       if(e.at!>=0){again[low]!.push(e.at!);continue;}
       // Whoever waits for room behind one of these isn't written down, nor is what a sown wood keeps off a plant set by hand.
@@ -675,6 +692,7 @@ export class Landscape {
       else for(const {p} of trees.slice())reach({p,at:-1});
       for(let at:number|undefined;(at=queue.take())!==undefined;){
         if(++asked>20000)return;
+        if(asked%32===0)yield;
         const n=Math.floor((at-base)/4),k=list[n]!,old=had(at),turn=at;
         const p=this.sprout(k,(at-base)%4,!!low,pinned,open,(x,z)=>nearestCrown(crowns.get(bin(x,z))?.filter(c=>c.at<turn).map(c=>c.p),x,z));
         const room=!full[low]||before(own,turn)+delta[low]!<most[low]!;
@@ -710,11 +728,13 @@ export class Landscape {
       const low=Number(small(e.p));
       if(e.accepted&&last[low]!<Infinity)last[low]=e.at!;
     };
-    was.forEach((e,i)=>{
+    for(let i=0;i<was.length;i++){
+      if(i%1024===0)yield;
+      const e=was[i]!;
       for(;n<added.length&&added[n]!<e.at!;n++)put(news.get(added[n]!));
       if(n<added.length&&added[n]===e.at)put(news.get(added[n++]!));
       else put(alone.get(i)??e);
-    });
+    }
     for(;n<added.length;n++)put(news.get(added[n]!));
     return {tried:last.some(at=>at<Infinity)?tried.filter(({p,at})=>at!<=last[Number(small(p))]!):tried,gone,came};
   }

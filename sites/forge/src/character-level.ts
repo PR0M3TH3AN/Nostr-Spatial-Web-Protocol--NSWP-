@@ -149,7 +149,9 @@ export class ChrLevel {
     this.ring?.geometry.dispose();this.ring?.material.dispose();this.ring=undefined;
   }
   cancel(){this.dragging=false;this.preview=this.pressed=this.held=undefined;if(this.tool!=="place")this.tool="choose";}
+  private selectionRevision=0;
   private select(id:number,tool:ChrTool="choose"){
+    this.selectionRevision++;
     this.cancel();this.hit=0;this.choice=this.like=undefined;this.extra=0;this.selected=id;this.tool=tool;
     if(this.browsing)this.view?.browse();
     else if(!this.shown)this.view?.leaveShelf();
@@ -310,7 +312,7 @@ export class ChrLevel {
   private async apply(step:ChrEdit){
     if(step.character!==undefined)step.character=this.visit.handle(step.character);
     this.changing=true;
-    const {f}=this,team=f.team,page=f.workshopPage();
+    const {f}=this,team=f.team,page=f.workshopPage(),pick=this.selectionRevision;
     // While people build together it stands once the host has taken it. Where it doesn't, the co-op has said why.
     const result=await (team?.active?chrShare(page,[step],async s=>{await f.change(s);await team.settled();}):
       chrApply(page,[step])).finally(()=>{this.changing=false;});
@@ -319,7 +321,7 @@ export class ChrLevel {
       this.refresh();return;
     }
     if(result.also)this.say(result.also as string);
-    if(this.active){
+    if(this.active && pick===this.selectionRevision){
       this.select(this.list.find(a=>this.visit.handle(a.id)===(result.ids as number[])[0])?.id??0);
       if(step.do==="place"&&this.current)this.say(chrLabel(this.current)+" placed · Drag to move.");
     }

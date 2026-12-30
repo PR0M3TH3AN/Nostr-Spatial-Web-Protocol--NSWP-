@@ -4,7 +4,7 @@ import { probeChunk, probePars } from "./probe-field.js";
 import { AirVolume, airPars } from "./air-volume.js";
 import {addCanopy,canopyPlaces} from "./canopy-shade.js";
 import { forgeLighting } from "./light-lod.js";
-import { RoomLight, roomLightChunk, roomLightPars, roomShares, roomWay } from "./room-light.js";
+import { RoomLight, roomLightChunk, roomLightFirst,roomLightPars, roomShares, roomWay } from "./room-light.js";
 import { Contacts } from "./contact.js";
 import { inWood, WoodShade, woodPars, woodVertex } from "./wood-shade.js";
 import { LightPrograms, carries, type LightPart } from "./light-programs.js";
@@ -31,7 +31,7 @@ export class Shade {
   readonly programs = new LightPrograms(()=>({
     // Open land without a single wall and without a lamp has nothing to light.
     rooms:this.rooms.needed && (this.rooms.testing || this.contacts.sources.length>0 || this.lamps()>0),
-    probes:this.probes.asked && !this.rooms.compare, finished:this.rooms.place.ready, oldShadows:this.rooms.compare,
+    probes:this.probes.asked && !this.rooms.compare, finished:this.rooms.place.ready || this.rooms.place.coming, oldShadows:this.rooms.compare,
     ...this.unused(),...(this.things() && {paint:true,metal:true,wood:true,cloth:true})}));
   /** Whether painted and metal things are to show their fine detail (things-choice.ts). */
   things:()=>boolean=()=>false;
@@ -55,6 +55,7 @@ export class Shade {
     this.rooms.carried = () => this.programs.shown.rooms;
     this.rooms.plain = (share) => { this.amount.z = dark + (plainly - dark) * share; };
     this.rooms.switched = () => this.programs.touch();
+    this.programs.may = () => this.rooms.turn();
   }
   set(s?: { indoor: number; trees: number; contact?: number }) {
     this.contacts.set((s?.contact ?? 85) / 100);
@@ -167,7 +168,7 @@ export class Shade {
       fgRoomP=(instanceMatrix*vec4(position,1.)).xyz;
       fgRoomN=normalize(mat3(instanceMatrix)*normal);
       fgCeiling=step(normal.y,-.99);${shares?"\n      fgSharePlane(fgRoomP,fgRoomN);":""}`);
-    shader.fragmentShader = vary + (probes ? airPars + probePars : "") + lamps + roomLightPars(way) + "uniform vec3 roomShade;\n" + roomRadiancePars(way,probes) + shader.fragmentShader
+    shader.fragmentShader = vary + (probes ? airPars + probePars : "") + lamps + roomLightPars(way) + "uniform vec3 roomShade;\n" + roomRadiancePars(way,probes) + roomLightFirst(way,shader.fragmentShader,"fgRoomP,fgRoomN")
       .replace("#include <lights_fragment_begin>",roomLightChunk(forgeLighting,way))
       .replace("#include <aomap_fragment>",`
         if((fgRoomOn||fgRoomIndirect) && fgCeiling>.5){
@@ -265,7 +266,7 @@ export class Shade {
        contactP=surfaceP+faceN*.32;
        ${rooms && shares ? "fgSharePiece(vec3(1e9),surfaceP,faceN);" : ""}
      #else
-       ${rooms && shares ? "fgSharePiece(vec3(1e9),position,normal);" : ""}
+       ${rooms && shares ? way==="finished" ? "fgShareSlab(position,normal);" : "fgSharePiece(vec3(1e9),position,normal);" : ""}
        roomP=position${receiver==="laid" ? "+normal*(lay.w>.5?.16:0.)" : ""};
        contactP=position+normal*.32;
      #endif
@@ -285,9 +286,9 @@ export class Shade {
     if (rooms) lighting = lighting
       .replace("directLight.color *= sunHere;", "directLight.color *= mix(sunHere,1.,fgRoomBeam);")
       .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
-    shader.fragmentShader = (receiver === "loose" ? "" : solid) + airPars + (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars(way) : "") +
+    shader.fragmentShader = (receiver === "loose" ? "#define FG_LOOSE\n" : solid) + airPars + (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars(way) : "") +
       "varying vec3 roomP,contactP;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec3 roomShade;uniform bool roomOn,roomTall;\n" +
-      (rooms ? roomRadiancePars(way,probes) : "") + shader.fragmentShader
+      (rooms ? roomRadiancePars(way,probes) : "") + (rooms ? roomLightFirst(way,shader.fragmentShader,"contactP-normalize(contactP-roomP)*.32,normalize(contactP-roomP)") : shader.fragmentShader)
         .replace(
           "#include <lights_fragment_begin>",
           `
@@ -303,7 +304,7 @@ export class Shade {
        ${rooms ? "float fgRoomCanopy=1.,fgRoomBeam=0.;" : ""}
        ${rooms && pixelWork.fieldSkip ? `#ifdef FG_PLACE
        // Finished ahead of time, a room says itself that it is one, and how much of the sun is left in it.
-       bool fgAsk=!(fgRoomOn && fgPlaceK>=0 && fgRoomFade>=1.);
+       bool fgAsk=!(fgRoomOn && fgPlaceK>=0 && fgPlaceK<8 && fgRoomFade>=1.);
        #else
        const bool fgAsk=true;
        #endif` : "const bool fgAsk=true;"}
@@ -317,6 +318,11 @@ export class Shade {
          float roofFade=smoothstep(story.y-.08,story.y+.06,roomP.y);
          ${rooms ? "if(fgRoomOn||fgRoomIndirect)roofFade=mix(roofFade,smoothstep(story.y+.07,story.y+.15,roomP.y),fgRoomFade);" : ""}
          float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-roofFade);
+         ${rooms ? `#ifdef FG_PLACE
+         // The field is a map from above, a metre or so to a sample, and spills over the walls it covers. The finished rooms know to the
+         // millimetre what is indoors: outside of them a wall has all of the sun and the sky.
+         if(fgRoomOn && (fgPlaceK==-1 || fgPlaceK>7))inside=0.;
+         #endif` : ""}
          roomInside=inside;
          float skyAccess=1.-inside*roomShade.x;
          ${rooms ? "fgRoomCanopy=1.-field.a*roomShade.y;" : ""}

@@ -56,7 +56,7 @@ import { DEV_WORLD, noteDevDoor } from "./dev-way.js";
 import { anyInTab, heldInTab, holdInTab, letGoInTab } from "./tab-shelf.js";
 import { aloneCard, aloneSays, shutRow, type Alone } from "./alone.js";
 import { Behind, type Lacking, Late, Newer, Since, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today, Waits } from "./sending.js";
-import { levelOf, noteSize, readSizes, ROOM_FULL, ROOM_PAGE, roomFor, shareOf, toWeigh, writeSizes } from "./room.js";
+import { levelOf, noteSize, readSizes, ROOM_FULL, ROOM_PAGE, roomFor, roomOffer, shareOf, toWeigh, writeSizes } from "./room.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, whichOnes, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
 import { allGone, deletionOf, downQuestion, downWords, earlierPublic, HEADSET_MOST, isDeletionOf, lookOut, nobodyReached, readDowns, sendDown, stillTold, stillTried, withDown, type Down, type Out } from "./take-down.js";
@@ -165,7 +165,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     openDoors: Door[] | undefined;
   // What the account let go and keeps by hand, as last read; the older versions that would go now; whether the owner is
   // being asked, and whether they said not now.
-  let older: Older | undefined, going: Entry[] = [], earlier = 0, makingRoom = false, notNow = false, whichShown = false, roomShare = 0, stuck = false, roomIs: string | undefined;
+  let older: Older | undefined, going: Entry[] = [], earlier: Entry[] = [], makingRoom = false, notNow = false, whichShown = false, roomShare = 0, stuck = false, roomIs: string | undefined;
   const binned = () => deleted(rows, marks);
   // The worlds from before signing in: those not brought along yet, whether they are on show, the ones left out, and whether
   // deleting them is being asked. `openGuest`: the one on screen since then. `handing`: it is being kept with the others.
@@ -1775,7 +1775,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function offer(cloud: Cloud) {
     const all = living(rows, marks), may = older && cloud.device;
     going = may && !older!.agreed ? allThatMayGo(all, older!, cloud.open()) : [];
-    earlier = may && isFull() && !smaller() && !earlierMayGo(older, isFull()) ? allThatMayGo(all, older!, cloud.open(), 0).length : 0;
+    earlier = may && isFull() && !smaller() && !earlierMayGo(older, isFull()) ? allThatMayGo(all, older!, cloud.open(), 0) : [];
     if (!offered()) makingRoom = false;
     // Full, and not even an earlier day is left that could go.
     stuck = !!may && isFull() > 0 && !smaller() && !offered() && !older!.free.length && !allThatMayGo(all, older!, cloud.open(), 0).length;
@@ -1822,11 +1822,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function toRoom(asks: boolean) {
     if (f.inXR) c.signal("show:my-worlds"); else f.openWorlds?.();
     reset();
-    makingRoom = asks && offered();
-    whichShown = false;
+    reviewRoom(asks && offered());
     display();
   }
-  const offered = () => going.length > 0 || earlier > 0;
+  const offered = () => going.length > 0 || earlier.length > 0;
   /** BitRelay said at the last save that the account is full there, at so many bytes (1: it didn't say how many). 0: it isn't. This device remembers it. */
   const isFull = () => { try { return Number(near.getItem(localPrefix(who) + "full")) || 0; } catch { return 0; } };
   /** It has less room there than when older versions were allowed to go. One that goes doesn't bring it under its limit then: nobody is asked for one. */
@@ -1840,7 +1839,22 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       /* Asked after the next save, then. */
     }
   }
+  let reviewedRoom = "";
+  const currentOffer = () => roomOffer(going, !!isFull(), earlier);
+  function reviewRoom(open: boolean) {
+    makingRoom = open;
+    whichShown = false;
+    reviewedRoom = open ? currentOffer() : "";
+  }
   function makeRoom() {
+    if (!makingRoom) return;
+    const approved = reviewedRoom;
+    if (approved !== currentOffer()) {
+      reviewRoom(offered());
+      c.say("The list of saves changed. Check it again before making room.");
+      display();
+      return;
+    }
     const asked = new Set(going.map((r) => r.event!));
     const owner = who;
     return run("Making room…", async () => {
@@ -1848,6 +1862,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner);
       await alone(owner!, async () => {
         check(owner);
+        if (approved !== currentOffer()) throw Error("The saves changed. Open Make room again.");
         const cloud = connect(), n = await cloud.makeRoom(asked, isFull());
         check(owner);
         await settle(cloud);
@@ -4513,18 +4528,18 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act: () => back(),
   });
   const roomed = () => !!who && !main() && offered();
-  add({ id: "fg-room", icon: "save", label: () => "Make room" + (going.length ? " · " + plural(going.length, "older version") : "") + "…", hidden: () => !roomed(), act() { makingRoom = true; whichShown = false; c.add(); } });
+  add({ id: "fg-room", icon: "save", label: () => "Make room" + (going.length ? " · " + plural(going.length, "older version") : "") + "…", hidden: () => !roomed(), act() { reviewRoom(true); c.add(); } });
   add({ id: "fg-room-why", kind: "line", hidden: () => !roomed() || notNow, act() {},
     label: () => going.length ? "Every save stays in your account until it is full. Older versions can make room for new ones."
       : ROOM_FULL + " Older versions can make room for new ones." });
   const noneLeft = () => !!who && !main() && stuck;
   add({ id: "fg-room-none", kind: "line", tone: "warn", hidden: () => !noneLeft(), act() {}, label: () => ROOM_FULL + " " + NONE_CAN_GO + (f.inXR ? " " + ROOM_LATER : "") });
   add({ id: "fg-room-page", icon: "door", label: "Get more room", detail: "Opens your account at BitRelay", hidden: () => !noneLeft() || f.inXR, act: () => void window.open(ROOM_PAGE, "_blank", "noopener") });
-  add({ id: "fg-room-ask", kind: "line", hidden: () => !makingRoom, act() {}, label: () => roomQuestion(going, earlier > 0, isFull() ? 0 : roomShare) });
+  add({ id: "fg-room-ask", kind: "line", hidden: () => !makingRoom, act() {}, label: () => roomQuestion(going, !!isFull(), isFull() ? 0 : roomShare) });
   add({ id: "fg-room-yes", icon: "close", tone: "warn", label: () => going.length ? "Let " + plural(going.length, "older version") + " go" : "Let older versions go", hidden: () => !makingRoom, act: makeRoom });
   add({ id: "fg-room-no", icon: "previous", label: "Not now", careful: false, hidden: () => !makingRoom, act: notNowRoom });
   add({ id: "fg-room-which", icon: "list", label: "Which ones?", careful: false, on: () => whichShown, hidden: () => !makingRoom, act() { whichShown = !whichShown; c.add(); } });
-  add({ id: "fg-room-list", kind: "line", hidden: () => !makingRoom || !whichShown, act() {}, label: () => whichOnes(going) });
+  add({ id: "fg-room-list", kind: "line", hidden: () => !makingRoom || !whichShown, act() {}, label: () => whichOnes(going, !!isFull()) });
   add({
     id: "fg-count",
     kind: "line",
@@ -5543,7 +5558,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     guests = [];
     older = undefined;
     going = [];
-    earlier = 0;
+    earlier = [];
     makingRoom = notNow = whichShown = stuck = false;
     roomShare = 0;
     roomIs = undefined;

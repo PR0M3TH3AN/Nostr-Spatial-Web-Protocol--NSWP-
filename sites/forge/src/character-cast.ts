@@ -115,7 +115,7 @@ export class ChrCast {
   *prepare(eye:ChrPoint) {
     if (this.tick || !this.live || !this.pictures) return;
     this.select(eye);
-    this.batch.begin();
+    this.batch.begin(eye);
     this.pictures.begin(eye);
     for (let i=0;i<this.actors.length;i++) {
       this.pose(i,eye,false,false,undefined,true);
@@ -154,7 +154,7 @@ export class ChrCast {
     const start=cost ? performance.now() : 0;
     const redraw=this.needsDisplay;
     this.displayChanged=false;
-    this.batch.begin();
+    this.batch.begin(eye);
     this.pictures?.begin(eye);
     if (!this.live)
       for (let i=0;i<this.actors.length;i++) {

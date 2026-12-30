@@ -4,8 +4,7 @@ import { nearFade, reachNext, reachUnder } from "./near-reach.js";
 import { plasterGLSL } from "./surface-plaster.js";
 import { CloseUp } from "./surface-close.js";
 import { pixelWork } from "./pixel-work.js";
-import { sheetBytes } from "./close-tiles.js";
-import { NoSheets, sheetsBy, sheetWays, type SheetFault } from "./wall-sheets.js";
+import { NoSheets, sheetsBy, sheetsOf, sheetWays, type SheetFault } from "./wall-sheets.js";
 import { SurfaceCoats } from "./surface-coats.js";
 import { Refused, SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
@@ -47,8 +46,8 @@ export class FineWalls {
   readonly thinSample=thinSample;
   readonly figureSample=figureSample;
   figure(shader:T.WebGLProgramParametersWithUniforms) { figureDetail(shader,this.uniforms.fineRange); }
-  // Bend the peak of bright reflected light while retaining the pigment
-  // and lamp colour ratios. Keep the same response at every distance.
+  // Bend the peak of bright reflected light while retaining the pigment's
+  // colour. Keep the same response at every distance.
   lighting(shader:T.WebGLProgramParametersWithUniforms, fine:boolean) {
     Object.assign(shader.uniforms,this.uniforms,this.close.uniforms);
     shader.fragmentShader=`
@@ -56,32 +55,40 @@ export class FineWalls {
       uniform float plasterSlot[${slots.length}];
     ` + shader.fragmentShader.replace("#include <opaque_fragment>",`
       if(protectPlaster && styleId<1.5 && plasterSlot[max(0,coatSlot)]>.5){
-        vec3 lit=outgoingLight-totalEmissiveRadiance;
-        float peak=max(lit.r,max(lit.g,lit.b));
+        vec3 lit=max(outgoingLight-totalEmissiveRadiance,vec3(0.));
+        // The paint keeps its hue. The light on it is bent colour by colour: with one gain for all three, a warm lamp beside
+        // a bright wall took more green and blue away than it gave, and its glow was darker than the wall around it.
+        vec3 paint=max(diffuseColor.rgb,vec3(.004));
+        paint/=max(paint.r,max(paint.g,paint.b));
         // Apply the shoulder before the fine pigment so thread contrast
         // survives direct light. Retain headroom for the lightest fibres.
-        float pigment=${fine ? "finePigment" : "1."};
-        float high=max(0.,peak/pigment-.52);
-        if(high>0.){
-          float shoulder=.52+.38*high/(.38+high);
-          outgoingLight=totalEmissiveRadiance+lit*(min(.995,shoulder*pigment)/peak);
-        }
+        vec3 pigment=paint*${fine ? "finePigment" : "1."},light=lit/pigment,high=max(vec3(0.),light-.52);
+        outgoingLight=totalEmissiveRadiance+min(vec3(.995),(min(light,vec3(.52))+.38*high/(.38+high))*pigment);
       }
       #include <opaque_fragment>`);
   }
   readonly base = fineBase;
   get pars() { return this.close.on ? finePars + CloseUp.pars : finePars; }
   readonly vertex = fineVertex;
-  get coordinates() { return (this.oneFrame ? fineCoordinates.replace(fineSlopes,"#define fineX (sheetX*scaleToMetres)\n  #define fineY (sheetY*scaleToMetres)") : fineCoordinates).replace("/*close*/",this.close.on ? CloseUp.relief : ""); }
+  get coordinates() {
+    const frame=this.oneFrame ? fineCoordinates.replace(fineSlopes,"#define fineX (sheetX*scaleToMetres)\n  #define fineY (sheetY*scaleToMetres)") : fineCoordinates;
+    return frame.replace("/*render*/",this.close.on ? "closeMortar.x<0. && " : "")
+      .replace("/*close*/",this.close.on ? CloseUp.relief : "");
+  }
   /** Close up, a wall works its frame out once (pixel-work.ts), and its new normal comes from that. */
   get oneFrame() { return this.close.on && pixelWork.oneFrame; }
-  get sample() { return fineSample.replace("/*close*/",this.close.on ? CloseUp.sample : ""); }
+  get sample() {
+    return fineSample.replace("/*brick*/",this.close.on ? "bool brick=closeMortar.x>=0. && styleId<1.5; if(brick)kind=1.;" : "")
+      .replace("/*close*/",this.close.on ? CloseUp.sample : "");
+  }
   /** Another shader, so that a wall without it pays nothing at all. */
   closeUp(on:boolean) {
-    if(on===this.close.on)return;
+    if(on===this.close.on || on && this.plainOnly)return;
     this.close.on=on;
     if(this.enabled)this.show(true);
   }
+  /** This device's graphics chip turned the closest layer down. The walls keep the fine one. */
+  private plainOnly=false;
   readonly normal = fineNormal;
   private users = new Set<T.Material>();
   /** One try on its way, and the pause before the next. */
@@ -115,6 +122,7 @@ export class FineWalls {
     fineFinish: { value: new Float32Array(slots.length).fill(1) },
     fineStrength: { value: 1 },
     protectPlaster: { value: true },
+    /** 1 is plaster, -1 cast concrete: only that has holes from its formwork. */
     plasterSlot: { value: new Float32Array(slots.length) },
   };
   private enabled = false;
@@ -238,7 +246,7 @@ export class FineWalls {
     slots.forEach((slot,i) => {
       const assigned = slot === "gray" || slot === "orange" ? p.effects?.assign?.[slot] : undefined;
       this.kinds[i] = fineKind(p.finishes?.[slot], assigned);
-      this.uniforms.plasterSlot.value[i] = +(assigned==="Plaster" || slot==="sidewalk");
+      this.uniforms.plasterSlot.value[i] = assigned==="Concrete" ? -1 : +(assigned==="Plaster" || slot==="sidewalk");
       this.uniforms.fineFinish.value[i] = assigned==="Concrete" ? .638 :
         assigned==="Plaster" || slot==="sidewalk" ? .53 : slot==="rock" ? .594 : 1;
     });
@@ -268,6 +276,16 @@ export class FineWalls {
   }
   private fail(why:FineFault) {
     this.fault=why;
+    if(why==="refused" && this.close.on){
+      // Once more without the closest layer, before the walls go without any.
+      this.plainOnly=true;
+      this.close.on=false;
+      this.drop();
+      this.tries=0;
+      if(this.enabled)this.show(true);
+      else this.attempt();
+      return;
+    }
     this.failed=true;
     this.drop();
     if(this.enabled)this.show(false);
@@ -327,15 +345,6 @@ export class FineWalls {
       if(this.staging)publish();
     });
   }
-}
-
-function sheetsOf(data:Uint8Array) {
-  const sheet=new T.DataArrayTexture(data as Uint8Array<ArrayBuffer>,256,256,data.length/sheetBytes);
-  sheet.wrapS=sheet.wrapT=T.RepeatWrapping;
-  sheet.magFilter=T.LinearFilter;
-  sheet.minFilter=T.LinearMipmapLinearFilter;
-  sheet.generateMipmaps=sheet.needsUpdate=true;
-  return sheet;
 }
 
 // Skin rows map real metres to pattern metres. Remove their magnification
@@ -461,7 +470,7 @@ const fineCoordinates = `
   fineUV *= fineScale;
   #endif
   int fineSlot=max(0,coatSlot);
-  bool plaster=fineWeight>0. && styleId<1.5 && plasterSlot[fineSlot]>.5 && fineKind[fineSlot]==1.;
+  bool plaster=fineWeight>0. && /*render*/styleId<1.5 && plasterSlot[fineSlot]>.5 && fineKind[fineSlot]==1.;
   vec2 sheetUV=plaster ? plasterUV(fineUV) : fineUV*2.;
   vec2 sheetX=dFdx(sheetUV),sheetY=dFdy(sheetUV);
   float scaleToMetres=plaster ? 1./plasterScale : .5;
@@ -481,6 +490,7 @@ const fineSample = `
       if(coatSlot==${slots.indexOf("sidewalk")})kind=1.;
     }else if(blocks) kind=1.;
     else if(boards) kind=0.;
+    /*brick*/
     if(blocks)amount=.55;
     else if(boards || styleId>6.5)amount=timberDoor ? .75 : 1.;
     float gain=fineStrength*amount*(kind==2. ? .90 : (kind==3. ? .76 : 1.));

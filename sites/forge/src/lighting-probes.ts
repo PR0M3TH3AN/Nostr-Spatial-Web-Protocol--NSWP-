@@ -19,6 +19,7 @@ const alike = (a: RGB, b: RGB) => a.every((v, i) => near(v, b[i]!));
 /** A flame that trembles and a cloud that passes ask for nothing new: only what one would see does. */
 function sameLight(a: Light, b: Light) {
   return alike(a.sun, b.sun) && alike(a.sky, b.sky) && alike(a.terrain, b.terrain) && a.axis.every((v, i) => Math.abs(v - b.axis[i]!) < .004) && sameGlass(a.glass, b.glass) &&
+    !a.day === !b.day && (!a.day || (Object.keys(a.day) as (keyof typeof a.day)[]).every(k => alike(a.day![k], b.day![k]))) &&
     a.lamps.length === b.lamps.length && a.lamps.every((l, i) => {
       const o = b.lamps[i]!;
       return Math.abs(l.x - o.x) + Math.abs(l.y - o.y) + Math.abs(l.z - o.z) < .15 && near(l.range, o.range) && l.cone === o.cone && alike(l.rgb, o.rgb);
@@ -232,6 +233,7 @@ export class LightingProbes {
     const paint = b.state.paint ?? original, grass = paint.finishes?.grass?.color, scale = group.scale.x;
     const light: Light = { lamps: [], sky: [0, 0, 0], sun: [0, 0, 0], axis: [0, 1, 0],
       terrain: grass !== undefined ? rgb(this.color.setHex(grass)) : [paint.grass[0]! / 1000, paint.grass[1]! / 1000, paint.grass[2]! / 1000] };
+    if (b.atmosphere && !b.state.atmosphere?.space) light.day = b.coatings.shade.rooms.skyNow(b);
     const pane = b.state.paint?.effects?.glass;
     if (fx && pane?.style === "Stained") {
       const panes = [...fx.fixtures].filter(([id, m]) => m.visible && fx.list[id]?.kind === "Glass").slice(0, panesAtMost).map(([, m]) => m);

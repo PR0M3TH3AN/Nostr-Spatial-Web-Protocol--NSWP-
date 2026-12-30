@@ -77,7 +77,7 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
   sky.show(order[0]);
   void Promise.all([sky.ready,settings.rate()]).then(()=>{waiting=false;},cancel);
   f.sceneFrame=(now,calls,triangles,work)=>{
-    if((!scenery && (!f.blockout.state.atmosphere || f.blockout.state.atmosphere.space)) || f.recipe()!==recipe || f.transitioning || f.busyDrawing || !f.group.visible ||
+    if((!scenery && (!f.blockout.skyState.atmosphere || f.blockout.skyState.atmosphere.space)) || f.recipe()!==recipe || f.transitioning || f.busyDrawing || !f.group.visible ||
         f.view.active!==overview || !settings.same() ||
         f.benchmarkFrame || f.inXR!==xr || f.playing!==play || f.blockout.water.submerged ||
         f.previewMode.mode!==mode || f.previewMode.lighting!==light || !sky.same() ||

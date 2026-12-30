@@ -93,7 +93,24 @@ export class ViewInstances extends T.InstancedMesh {
   /** Draw near ones before far ones. For small batches whose copies cover each other many times over, such as whole trees. */
   nearFirst=false;
   private readonly from=new T.Vector3();
+  // A shot belongs to a copy, even when the color pass exchanges two GPU slots.
+  // Only struck copies need a handle, at most one per instance.
+  private struck?: Map<number,{index:number}>;
+  nswpInstanceSlot(index:number) {
+    const slots=this.struck??=new Map();
+    let slot=slots.get(index);
+    if(!slot)slots.set(index,slot={index});
+    return slot;
+  }
   private exchange(a:number,b:number,own:readonly T.InstancedBufferAttribute[]) {
+    if(this.struck){
+      const x=this.struck.get(a),y=this.struck.get(b);
+      if(x||y){
+        this.struck.delete(a);this.struck.delete(b);
+        if(x)this.struck.set(x.index=b,x);
+        if(y)this.struck.set(y.index=a,y);
+      }
+    }
     for (let j = 0; j < 4; j++) {
       const value = this.bounds[4 * a + j];
       this.bounds[4 * a + j] = this.bounds[4 * b + j];

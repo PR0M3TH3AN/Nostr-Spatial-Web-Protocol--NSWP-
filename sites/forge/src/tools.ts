@@ -26,7 +26,9 @@ import { near } from "./device.js";
 import { whole } from "./day-names.js";
 import { dots, PRESSES, pressWords, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
-import { highWater,newKinds,roomFittings } from "./new-kinds.js";
+import { shapeRows } from "./shape-tools.js";
+import { sizeShape } from "./voxel/shape-edit.js";
+import { freeShapes,highWater,newKinds,roomParts,roundShapes } from "./new-kinds.js";
 import { onTallMaps } from "./heights.js";
 import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
@@ -42,7 +44,7 @@ import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {USER_ACTION,slots} from "./input-map.js";
 import {offered as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
-import { skinTools } from "./skin-tools.js";
+import { skinTools, topNames } from "./skin-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
 import { chosenModel, copyScope, editChosen } from "./model-choice.js";
@@ -52,7 +54,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
-import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, type Host } from "./voxel/openings.js";
+import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, riseOf, type Host, type Opening } from "./voxel/openings.js";
 import { libraryEnabled } from "./library-switch.js";
 import { storeEnabled } from "./store-switch.js";
 import { studioKeys } from "./studio-keys.js";
@@ -92,8 +94,6 @@ declare const __forgeLayers:boolean;
 declare const __terrainMaterials:boolean;
 export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   if (typeof __forgeLayers!=="undefined" && __forgeLayers && new URLSearchParams(location.search).get("layers")==="1"){
-    const undo=basics.find(a=>a.id==="forge-undo"), prior=undo?.act;
-    if(undo&&prior)undo.act=()=>{if(!f.wrist.groundUndo?.(true))return prior();if(uxFixes.open)kit.controls.say("Undone: ground layer");};
     installLayers(kit,f);
   }
   const b = f.blockout,
@@ -224,7 +224,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   // Sliders on the desk and in a headset alike. They replace the buttons that stepped these values.
   const shapeHidden = () => b.tool!=="room" && b.tool!=="wall";
   environment.slider("fg-tune-wall-height","Wall height",shapeHidden,()=>b.height,async n=>{b.height=Math.round(n/50)*50; c.add();},12000,2500,metres);
-  environment.slider("fg-tune-width","Thickness",()=>shapeHidden()&&b.tool!=="floor",()=>b.thickness,async n=>{b.thickness=Math.round(n/10)*10; c.add();},500,100,metres);
+  environment.slider("fg-tune-width","Thickness",()=>shapeHidden()&&b.tool!=="floor",()=>b.thickness,async n=>{b.thickness=Math.round(n/10)*10; c.add();},()=>b.thickest,100,
+    n=>metres(n)+(b.building&&n===b.thickest?", the most":""));
   environment.slider("fg-tune-path","Path width",()=>b.tool!=="path",()=>b.pathWidth,async n=>{b.pathWidth=Math.round(n/50)*50;c.add();},6000,400,metres);
   function sectionFor(id: Tool) {
     return id === "light" ? "lighting" : id === "select" ? f.panel : "build";
@@ -268,8 +269,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   tool("select", "Select", "pin");
   tool("path", "Path", "raise");
   add({
-    id: "fg-trace", label: "Trace", icon: "raise",
-    hidden: () => b.tool!=="wall" && b.tool!=="floor" && b.tool!=="room",
+    id: "fg-trace", label: () => b.building ? "Curve" : "Trace", icon: "raise",
+    hidden: () => b.building && b.tool==="wall" || b.tool!=="wall" && b.tool!=="floor" && b.tool!=="room",
     on: () => b.tracing,
     act() { b.tracing=!b.tracing; b.alignment.reset(); },
   });
@@ -340,7 +341,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     id: "fg-turn",
     label: () => "Turn door · " + (b.selectedBlock?.sketch ? "edge "+(b.selectedBlock.sketch.entrance!+1) : b.selectedBlock?.door ?? "+Z"),
     hidden: () => b.selectedBlock?.type !== "room",
-    act: () => change(s => {
+    act: async () => {
+      const chosen = b.building && !!target() && b.doorChosen;
+      await change(s => {
       const p = s.blocks[b.pick!.index];
       if (p.sketch) {
         const pts=knots(p);
@@ -357,7 +360,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       if (p.steps) throw Error("Remove the stairs before turning the entrance.");
       // Past the walls that are too short for its door.
       do p.door = cycle([...faces], p.door ?? "+Z"); while (!doorFits(p,p.door));
-    }),
+      });
+      // The door stays chosen on its new wall, for the next press.
+      if (chosen && target() && b.selectedBlock) { b.wallTarget = { ...target()!, wall: front(b.selectedBlock), cut: -1 }; b.highlight(); c.add(); }
+    },
   });
   // Only offer shared walls that are actually present. Cache by immutable
   // studio revision and selection, so the wrist does no per-frame scans.
@@ -379,6 +385,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const noneNamed=()=>buildEnabled&&(!!b.penFace?.selected||namedWall()===undefined);
   const onNamed=(act:()=>void|Promise<void>)=>noneNamed()?f.refuse("Press a wall of this room first."):act();
   if(buildEnabled)buildChoices(f,add,change,wall);
+  if(freeShapes.open)shapeRows(f,add,environment.slider);
   const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
   const cut=()=>noneNamed()?undefined:chosenCut(cuts(),target()?.cut);
   const focusWall=(w:Host,which=0)=>{
@@ -465,6 +472,28 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         else s.blocks[b.pick!.index].openings![i][key]=n;
       }),max,min,metres);
   }
+  const flatOnly=()=>cutHidden()||!roundShapes.open||!!b.selectedBlock?.sketch||!!b.selectedBlock?.loft;
+  const recut=(edit:(o:Opening)=>Opening)=>change(s=>{
+    const i=b.selectedBlock!.openings!.indexOf(cut()!),next=edit({...cut()!});
+    if(buildEnabled&&b.building)s.blocks=fitThrough(s,b.pick!.index,next,i).blocks;
+    else s.blocks[b.pick!.index].openings![i]=next;
+  });
+  for(const top of ["flat","round","pointed","circle"] as const)add({
+    id:"fg-room-wall-top-"+top,label:topNames[top],hidden:()=>flatOnly()||top==="circle"&&!cut()?.sill,
+    on:()=>(cut()?.top??"flat")===top,act:()=>recut(({top:_,rise:__,...o})=>{
+      if(top==="flat")return o;
+      if(top!=="circle")return {...o,top};
+      // As large as the window was in its smaller measure, around the same middle.
+      const size=Math.max(500,Math.min(o.width,o.height));
+      return {...o,top,width:size,height:size,sill:Math.max(300,o.sill+Math.round((o.height-size)/2))};
+    }),
+  });
+  const curved=()=>{const o=cut();return !flatOnly()&&o&&(o.top==="round"||o.top==="pointed")?o:undefined;};
+  const fullCurve=(o:Opening)=>riseOf({top:o.top},o.width,o.height);
+  sliderStep.set("fg-room-wall-curve",5);
+  environment.slider("fg-room-wall-curve","How round",()=>!curved(),
+    ()=>{const o=curved();return o?Math.round(riseOf(o,o.width,o.height)*100/fullCurve(o)):100;},
+    n=>recut(({rise:_,...o})=>n===100?o:{...o,rise:Math.max(20,Math.round(fullCurve(o)*n/100))}),100,5,n=>n+"%");
   add({id:"fg-room-wall-remove",icon:"room",hidden:cutHidden,
     label:()=>buildEnabled&&b.building&&cut()&&shared(b.state,b.pick!.index,cut()!)?"Remove from both rooms":"Remove opening",
     act:async()=>{
@@ -481,7 +510,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       if(room())focusWall(w);
     }});
   const skinAdd=b.coatings.fine?.coats.controls(b,add,environment.slider,wallHidden,()=>c.add(),s=>f.refuse(s));
-  const hasSurface=skinTools(f,{add:skinAdd??add,change,environment,wall,named:namedWall,hidden:wallHidden,refresh:()=>c.add()});
+  const hasSurface=skinTools(f,{add:skinAdd??add,change,environment,wall,named:namedWall,hidden:wallHidden,refresh:()=>c.add(),say:words=>c.say(words)});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
   const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
   environment.slider("fg-room-wall-depth","New room depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
@@ -512,7 +541,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   faces.forEach((face, side) => add({
     id: "fg-join-" + side, icon: "room",
     hidden: () => !neighbour(side),
-    label: () => (neighbour(side)?.remove ? "Disconnect" : "Connect rooms") + " · " + face,
+    label: () => (neighbour(side)?.remove ? "Disconnect" : "Connect rooms") + " · " + (b.building ? wallName(b.selectedBlock!,face).toLowerCase() : face),
     act: () => change(s => toggleConnection(s,b.pick!.index,face)),
   }));
   add({
@@ -577,7 +606,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     },
   });
   add({
-    id:"fg-room-loft",icon:"room",hidden:()=>!room()||!!b.selectedBlock?.sketch||!!b.selectedBlock?.floors||roomFittings.open&&!loft(),
+    id:"fg-room-loft",icon:"room",hidden:()=>!room()||!!b.selectedBlock?.sketch||!!b.selectedBlock?.floors||roomParts.open&&!loft(),
     label:()=>loft()?"Remove upper floor and stairs":"Add upper floor and stairs",
     act:()=>change(s=>{const p=s.blocks[b.pick!.index];setLoft(p,!p.loft);}),
   });
@@ -722,6 +751,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           if (!Number.isFinite(mm) || mm < 100) throw Error("Enter a dimension in metres.");
           const i = b.pick!.index;
           if (isPath(s.blocks[i])) each(s, i, p => { p.h = mm; });
+          else if (s.blocks[i].shape) s.blocks[i] = sizeShape(s.blocks[i], { [axis]: mm });
           else resize(s, i, { ...s.blocks[i], [axis]: mm });
           if(buildEnabled && b.building)anchorTransform(b.state,s,buildMode(f).anchor);
         }),
@@ -1214,14 +1244,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       max,min,key==="range"?metres:n=>n+" cd");
   environment.slider("fg-light-height","Placement height",()=>false,()=>Math.round(b.lightHeight/100),
     async n=>{b.lightHeight=n*100;c.add();},40,5,n=>metres(n*100));
-  add({id:"fg-sky", kind:"field", holds:()=>hex(b.state.sky), fits:"color", hidden:()=>!!b.state.atmosphere,
+  add({id:"fg-sky", kind:"field", holds:()=>hex(b.state.sky), fits:"color", hidden:()=>!!b.skyState.atmosphere,
     label:()=>"Sky · "+hex(b.state.sky), act(value){
       if(!value || !/^#?[0-9a-f]{6}$/i.test(value.trim())) return f.refuse("Use a color such as #637184.");
       return change(s=>{s.sky=parseInt(value.trim().replace("#",""),16);});
     }});
   for(const [key,name,max] of [
     ["fill","Ambient",400],["sun","Sun",600],["azimuth","Sun direction",359],["elevation","Sun altitude",90]
-  ] as const) environment.slider("fg-tune-"+key,name,()=>!!b.state.atmosphere,
+  ] as const) environment.slider("fg-tune-"+key,name,()=>!!b.skyState.atmosphere,
     ()=>b.state[key], n=>change(s=>{s[key]=n;}), max,0,
     n=>key==="fill"||key==="sun"?n+"%":n+"°");
 

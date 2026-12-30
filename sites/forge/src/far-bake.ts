@@ -185,7 +185,7 @@ export async function farSliced<T>(job: Generator<void, T>, pause: () => Promise
 export async function farTake(slot: number, book: FarBook, pause: () => Promise<void>) {
   const before = performance.now(),
     actor = farActor(slot),
-    batch = new ChrBatch([actor]);
+    batch = new ChrBatch([actor],null);
   const timing = { name: farIds[slot], setup: performance.now() - before, work: 0, longest: 0, slices: 0, wall: 0 };
   await pause();
   const body = await farSliced(farWalk(slot, actor, batch, book), pause, timing);

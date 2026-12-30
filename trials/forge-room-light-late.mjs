@@ -41,16 +41,19 @@ async function run(name) {
         return [[.1, .4], [.5, .8]].map(([x, y]) => { const { data: d } = g.getImageData(x * c.width, y * c.height, 60, 40); let n = 0; for (let k = 0; k < d.length; k += 4) n += .213 * d[k] + .715 * d[k + 1] + .072 * d[k + 2]; return Math.round(n / (d.length / 4)); }); }, shot.toString("base64"));
     };
     const says = () => page.evaluate(() => { const i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "fg-window-hour"); return typeof i?.label === "function" ? i.label() : i?.label; });
-    await page.goto(origin + "/?tour=daylight", { waitUntil: "load" });
+    // This exercises the live worker even when both finished hours are available.
+    await page.goto(origin + "/?tour=daylight&light=old", { waitUntil: "load" });
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 60000 });
     await page.waitForTimeout(2600); const soon = await seen(), word = await says();
     if (how.interrupt) await page.evaluate(async () => { const gl = window.__forge.theForge().kit.drawnWith.renderer.getContext(), x = gl.getExtension("WEBGL_lose_context"); x.loseContext(); await new Promise((ok) => setTimeout(ok, 1000)); x.restoreContext(); });
     await page.waitForTimeout(name === "lost" ? 15000 : 8000); const later = await seen(true);
-    const lit = await page.evaluate(() => { const { rooms } = window.__forge.theForge().blockout.coatings.shade; return rooms.uniforms.fgRoomIndirect.value && rooms.uniforms.fgRoomFade.value === 1; }), light = await page.evaluate(() => window.__light);
+    const lit = await page.evaluate(() => { const { rooms, probes } = window.__forge.theForge().blockout.coatings.shade; return rooms.spread() ? probes.resting() && probes.uniforms.fgProbeEye.value.w === 1 : rooms.uniforms.fgRoomIndirect.value && rooms.uniforms.fgRoomFade.value === 1; }), light = await page.evaluate(() => window.__light);
     console.log("     " + name + ":", JSON.stringify({ soon, word, later, says: await says(), lit, light })); console.log("     " + file);
     check(name + ": the room isn't black while it waits", Math.min(...soon) >= 40, soon);
     check(name + ": nor afterwards", Math.min(...later) >= 40, later);
     check(name + (how.lit ? ": the light is there by then" : ": plain light stays"), lit === how.lit, lit);
+    // Without it the wall has about 58 and the floor 44. Light that is there and gives next to nothing isn't there.
+    if (how.lit) check(name + ": and one sees it", Math.min(...later) >= 85, later);
   } catch (e) { check(name + ": ran to its end", false, String(e).split("\n")[0]); } finally { await ctx.close(); }
 }
 const todo = Object.keys(cases).filter((n) => !only.length || only.includes(n));

@@ -327,6 +327,7 @@ export class ChrLevelRender {
     this.order=actors.map((_,i)=>i);
     if(actors.length){
       const batch=this.batch=new ChrBatch(actors.map(v=>v.actor));
+      batch.wear(this.f.blockout.coatings?.fine);
       actors.forEach((v,i)=>batch.bindings[i].frame=new T.Matrix4().makeScale(v.scale,v.scale,v.scale));
       batch.group.name="Level characters";
       this.f.group.add(batch.group);
@@ -371,6 +372,7 @@ export class ChrLevelRender {
       this.preview?.dispose();
       const v=this.ghost=new ChrTraveler(this.f,p,draft,true);
       const batch=this.preview=new ChrBatch([v.actor]);
+      batch.wear(this.f.blockout.coatings?.fine);
       batch.bindings[0].frame=new T.Matrix4().makeScale(v.scale,v.scale,v.scale);
       this.f.group.add(batch.group);
     }
@@ -378,7 +380,7 @@ export class ChrLevelRender {
     batch.group.visible=true;
     Object.assign(v.pos,chrHome(p));
     v.tier=1;
-    batch.begin();this.pose(v,batch,0,dt,eye);batch.finish();
+    batch.begin(eye);this.pose(v,batch,0,dt,eye);batch.finish();
   }
   update(dt:number,eye:ChrPoint,following:ReadonlySet<number>,preview:ChrAnchor|undefined,shelf?:"moving"|"still",g?:T.WebGLRenderer){
     this.sync();
@@ -399,7 +401,7 @@ export class ChrLevelRender {
     for(const v of members)if(!v.hidden)
       v.move(this.clock,dt,eye,v.a.mode==="follow"&&following.has(v.a.id)&&!this.f.view.active,this.scenes?.part(v.a.id),this.scenes?.stood(v.a.id));
     this.order.sort((i,j)=>members[i].distance-members[j].distance);
-    this.batch.begin();
+    this.batch.begin(eye);
     let rank=0;
     for(const i of this.order){
       const v=members[i];

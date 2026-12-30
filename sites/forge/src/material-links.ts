@@ -1,6 +1,7 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { Finishes, Slot } from "./environment.js";
 import { isPath, piecesOf } from "./voxel/frame.js";
+import { ownSkins } from "./voxel/skins.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
 // One way into the shared material editor from everything that carries a
@@ -22,7 +23,7 @@ function things(blocks: Block[]) {
   });
 }
 /** Whether a change of the shared material shows on this piece. One with its own surface and color keeps both. */
-const takes = (b: Block, slot: Slot) => (b.finish === slot && !((b.cladding || b.look) && b.tint !== undefined)) || !!b.skins?.some((k) => k.finish === slot);
+const takes = (b: Block, slot: Slot) => (b.finish === slot && !((b.cladding || b.look) && b.tint !== undefined)) || ownSkins(b).some((k) => k.finish === slot);
 type Sharing = Pick<Studio, "blocks" | "surface">;
 /** How many pieces a change of a shared material shows on, and whether the ground has it too. */
 export const sharedBy = (s: Sharing, slot: Slot) => ({ pieces: things(s.blocks).filter((b) => takes(b, slot)).length, ground: s.surface === slot });
@@ -36,12 +37,13 @@ export function sharedWords(s: Sharing, slot: Slot) {
 export function materialUsers(s: Studio, slot: Slot) {
   const parts: string[] = [];
   if (slot === "gray" || slot === "orange") {
-    const count = { room: 0, wall: 0, floor: 0, path: 0 };
+    const count = { room: 0, wall: 0, floor: 0, path: 0, shape: 0 };
     for (const b of things(s.blocks)) if (b.finish === slot) count[b.sketch?.width ? "path" : b.type]++;
     if (count.room) parts.push(plural(count.room, "room"));
     if (count.wall) parts.push(plural(count.wall, "wall"));
     if (count.floor) parts.push(plural(count.floor, "floor"));
     if (count.path) parts.push(plural(count.path, "path"));
+    if (count.shape) parts.push(plural(count.shape, "shape"));
     if (s.surface === slot) parts.push("the flat terrain");
   } else if (slot === "sidewalk") {
     const n = s.marks?.filter((m) => m.kind === "road" && (m.road?.surface === "sidewalk" || (m.road?.walk ?? 0) > 0)).length ?? 0;
@@ -58,7 +60,7 @@ export function materialUsers(s: Studio, slot: Slot) {
     const n = s.marks?.filter((m) => m.kind === "pond" || m.kind === "river").length ?? 0;
     if (n || s.sea !== undefined) parts.push(s.sea !== undefined ? "the water level" : plural(n, "water stroke"));
   }
-  const faces = s.blocks.reduce((n, b) => n + (b.skins?.filter((k) => k.finish === slot).length ?? 0), 0);
+  const faces = s.blocks.reduce((n, b) => n + ownSkins(b).filter((k) => k.finish === slot).length, 0);
   if (faces) parts.push(plural(faces, "single wall face"));
   if (!parts.length) return "Not used in this world yet.";
   return "Used by " + parts.join(", ") + ". Changes apply to all of them.";

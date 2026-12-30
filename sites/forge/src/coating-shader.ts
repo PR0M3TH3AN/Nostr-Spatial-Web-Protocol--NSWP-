@@ -26,7 +26,11 @@ export class CoatingShader {
   // pitch. Differentiating that bilinear height gives rectangular facets.
   // Retire this coarse grain up close, keeping all authored layer normals.
   get closeLayers() {
-    return layerSource("if(boards && k.x<.5)detail*=1.-fineClose;");
+    const bed = this.fine?.close.on ? `
+    if(styleId<1.5 && closeMortar.x>=0. && closeSheets)
+      forgeHeight-=.0016*closeMortar.x*closeParts.y*fineWeight*coatWeight;
+    ` : "";
+    return layerSource("if(boards && k.x<.5)detail*=1.-fineClose;" + bed);
   }
   wallNormal(fine:boolean,dressed:boolean) {
     // Keep the unpolished response through the fade, including imported
@@ -167,6 +171,9 @@ export class CoatingShader {
     });
     // Only gridMaterial installs the preview uniforms before binding.
     const preview=!!this.fine && shader.uniforms.fineRange===this.fine.uniforms.fineRange;
+    // Only the wall program with the close sheets reads the joint back. One
+    // fragment's result, computed after the finish's rotation, warp and scale.
+    const closest=preview && shader.fragmentShader.includes("uniform bool closeSheets;");
     shader.fragmentShader =
       `
      ${this.reflection?(receiver==="ground"?roomGroundGLSL:reflectionGLSL):""}
@@ -197,6 +204,7 @@ export class CoatingShader {
      uniform bool coatOn;
      uniform highp sampler2DArray coatStack;
      uniform float coatReady[${slots.length}];
+     ${closest ? "vec2 closeMortar=vec2(-1.,0.);" : ""}
      float coatDetail(vec2 uv, vec4 k,int slotId){
        vec4 m=coatRow(2,slotId);
        vec2 freq=coatRow(4,slotId).xy;
@@ -216,6 +224,9 @@ export class CoatingShader {
          vec2 cell=uv*vec2(2.,4.);
          cell.x+=floor(cell.y)*.5;
          vec2 joint=abs(fract(cell)-.5);
+         ${closest ? `// The mortar bed and the rubbed clay lip share the same running bond.
+         float seam=max(joint.x*2.-.5,joint.y)+.009*(g.g-.5)+.006*sin(uv.x*93.+uv.y*117.);
+         closeMortar=vec2(smoothstep(.414,.47,seam),1.-smoothstep(0.,.023,abs(seam-.422)));` : ""}
          f=(1.-smoothstep(.414,.47,max(joint.x*2.-.5,joint.y)))*(.72+.23*fract(dot(floor(cell),vec2(.718,.419)))+.05*g.g);
        }
        else if(k.x>8.5)f=1.-abs(g.r+g.g*.35-.67)*2.;

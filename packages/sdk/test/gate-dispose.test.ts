@@ -589,6 +589,137 @@ describe("every doorway's veil, light and frame drawn together, a draw for each 
     expect(doorBatchesOf(scene)[0]!.visible).toBe(false);
   });
 
+  describe("the veil behind a picture that covers it", () => {
+    /** A doorway with a picture in it, drawn as three draws a scene: the hooks, then each window three draws itself. */
+    const setup = async () => {
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      const { createPortalGate } = await import("../src/home.js");
+      const { doorBatchesOf } = await import("../src/door-batch.js");
+      const { windowBatchesOf } = await import("../src/window-batch.js");
+      const { setPortalPicture } = await import("../src/three.js");
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.set(0, 1.6, 4);
+      const made = { is: true };
+      const r = {
+        copyTextureToTexture() {},
+        initTexture() {},
+        getRenderTarget: () => null,
+        getActiveCubeFace: () => 0,
+        getActiveMipmapLevel: () => 0,
+        setRenderTarget() {},
+        extensions: { has: (n: string) => n === "KHR_parallel_shader_compile" },
+        properties: { get: (m: THREE.Material) => ({ currentProgram: made.is || m.name !== "nswp portal windows" ? { isReady: () => true, getUniforms: () => ({}) } : undefined }) },
+        compileAsync: () => new Promise(() => {}),
+      } as unknown as THREE.WebGLRenderer;
+      const gate = createPortalGate({ url: "https://seen.example/" }, { color: 0xff0000 });
+      scene.add(gate.group);
+      let t = 0;
+      /** One drawing: how many veils it draws, and what draws the picture. */
+      const draw = () => {
+        gate.update((t += 0.016), 0.016);
+        camera.updateMatrixWorld();
+        scene.updateMatrixWorld();
+        scene.onBeforeRender(r, scene, camera, null as unknown as THREE.WebGLRenderTarget);
+        const own = gate.target.children.filter((c) => c.visible && ((c as THREE.Mesh).material as THREE.Material).visible) as THREE.Mesh[];
+        const shared = windowBatchesOf(scene).reduce((n, m) => n + (m.visible ? m.count : 0), 0);
+        for (const w of own) w.onBeforeRender(r, scene, camera, w.geometry, w.material as THREE.Material, null as never);
+        const veils = doorBatchesOf(scene)[0]!.count;
+        scene.onAfterRender(r, scene, camera, null as unknown as THREE.WebGLRenderTarget);
+        return { veils, own: own.length, shared };
+      };
+      return { gate, scene, camera, draw, made, setPortalPicture };
+    };
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    it("isn't drawn while the window draws itself, or the shared draw draws it, and is there in every other drawing", async () => {
+      const { gate, draw, setPortalPicture } = await setup();
+      expect(draw()).toEqual({ veils: 1, own: 0, shared: 0 });
+      const w = gate.showThrough(null);
+      // From its first drawing, by itself; then the shared draw's; and never a drawing with neither, nor with both.
+      const seen = Array.from({ length: 8 }, () => draw());
+      expect(seen[0]).toEqual({ veils: 0, own: 1, shared: 0 });
+      expect(seen.at(-1)).toEqual({ veils: 0, own: 0, shared: 1 });
+      for (const s of seen) expect(s.veils + Math.max(s.own, s.shared)).toBe(1);
+      // Its full picture: the window draws itself again.
+      setPortalPicture(w, new THREE.Texture(), { fade: 0 });
+      expect(draw()).toEqual({ veils: 0, own: 1, shared: 0 });
+      setPortalPicture(w, null, { fade: 0 });
+      expect(draw()).toEqual({ veils: 0, own: 0, shared: 1 });
+      // Hidden, put out by its owner, or taken out: the veil in that same drawing.
+      w.visible = false;
+      expect(draw()).toEqual({ veils: 1, own: 0, shared: 0 });
+      w.visible = true;
+      expect(draw().veils).toBe(0);
+      (w.material as THREE.Material).visible = false;
+      expect(draw()).toEqual({ veils: 1, own: 0, shared: 0 });
+      (w.material as THREE.Material).visible = true;
+      expect(draw().veils).toBe(0);
+      w.removeFromParent();
+      expect(draw()).toEqual({ veils: 1, own: 0, shared: 0 });
+    });
+
+    it("goes by the window's own drawing while the shared draw's program is being made", async () => {
+      vi.useFakeTimers();
+      const { gate, draw, made } = await setup();
+      made.is = false;
+      gate.showThrough(null);
+      for (let i = 0; i < 6; i++) expect(draw()).toEqual({ veils: 0, own: 1, shared: 0 });
+    });
+
+    it("is there behind a window held back until its own program is made, see-through, smaller, or somewhere else", async () => {
+      const { gate, draw } = await setup();
+      const w = gate.showThrough(null);
+      expect(draw().veils).toBe(0);
+      // As `holdUntilWarm` holds a thing: it says it is hidden, whatever it was told.
+      Object.defineProperty(w, "visible", { configurable: true, enumerable: true, get: () => false, set: () => {} });
+      expect(draw().veils).toBe(1);
+      delete (w as { visible?: boolean }).visible;
+      w.visible = true;
+      expect(draw().veils).toBe(0);
+      const m = w.material as THREE.ShaderMaterial;
+      m.transparent = true;
+      expect(draw().veils).toBe(1);
+      m.transparent = false;
+      w.scale.setScalar(0.5);
+      expect(draw().veils).toBe(1);
+      w.scale.setScalar(1);
+      w.position.x = 0.4;
+      expect(draw().veils).toBe(1);
+      w.position.x = 0;
+      expect(draw().veils).toBe(0);
+    });
+
+    it("isn't drawn from behind either, but behind a flat picture, which would stand mirrored there", async () => {
+      const { gate, camera, draw } = await setup();
+      const w = gate.showThrough(null);
+      // In front, behind, and right in the doorway's plane, where each eye may be on a side of its own.
+      for (const z of [4, -4, 0.002, 0]) {
+        camera.position.set(z ? 0 : 3, 1.6, z);
+        for (let i = 0; i < 4; i++) expect(draw().veils).toBe(0);
+      }
+      camera.position.set(0, 1.6, -4);
+      w.removeFromParent();
+      expect(draw().veils).toBe(1);
+      gate.showThrough(null, { picture: "flat" });
+      expect(draw().veils).toBe(1);
+      camera.position.z = 4;
+      expect(draw().veils).toBe(0);
+    });
+
+    it("leaves the opening pointed at, whatever fills it", async () => {
+      const { gate, draw, scene } = await setup();
+      gate.showThrough(null);
+      expect(draw().veils).toBe(0);
+      const hits = () => new THREE.Raycaster(new THREE.Vector3(0, 1, 3), new THREE.Vector3(0, 0, -1)).intersectObject(gate.target, false).length;
+      expect(hits()).toBe(1);
+      expect(scene.children).toContain(gate.group);
+    });
+  });
+
   it("sends a mesh's buffers again only when something in them changed, and is culled round where the doorways are", async () => {
     const { createPortalGate } = await import("../src/home.js");
     const { doorBatchesOf } = await import("../src/door-batch.js");

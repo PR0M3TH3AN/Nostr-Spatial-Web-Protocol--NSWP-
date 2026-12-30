@@ -9,7 +9,7 @@ export function roomLightRow(b: Pick<Blockout, "placeLit" | "coatings">, section
   return {
     id: "fg-access-room-light", section, label: "Light that fills rooms · This visit", on: lit,
     // A place whose light was finished ahead of time has no other: without it one stands nearly in the dark.
-    hidden: () => !!b.placeLit,
+    hidden: () => !!b.placeLit || rooms.place.ready,
     act() { rooms.enabled = rooms.bounce = !lit(); if (rooms.running) rooms.warm(b as Blockout); },
   };
 }

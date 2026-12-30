@@ -3,7 +3,7 @@
 // beside the sun's own depth picture and are read by the sun's sampler: a wall already uses as many pictures as it may.
 import * as T from "three";
 // First its change to the lights and their shadows, then ours.
-import { sunLighting } from "./shadow-edge.js";
+import { sunLighting, sunRegion } from "./shadow-edge.js";
 import { onComputer } from "./computer.js";
 import { shining } from "./torch-shines.js";
 
@@ -20,13 +20,6 @@ const near2 = "1.2";
 const looks = (map: string) => fine
   ? `for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)seen+=texture(${map},vec3(q+vec2(i,j)*r,deep));\n  return seen/9.;`
   : `for(int i=0;i<2;i++)for(int j=0;j<2;j++)seen+=texture(${map},vec3(q+(vec2(i,j)-.5)*r,deep));\n  return seen*.25;`;
-
-/** The sun's part of a depth picture that has the tile beside it: across only. 1 where there is none. */
-const share = `
-#if NUM_SPOT_LIGHTS > 0
-float fgSunShare(sampler2DShadow map){ivec2 size=textureSize(map,0);return float(size.y)/float(size.x);}
-#endif
-`;
 
 const shape = `
 // A bright middle of some 30 degrees that falls off without an edge, a weak spill round it that runs out to nothing, and a hint of the ring
@@ -49,14 +42,14 @@ void fgTorchAxes(vec3 way,out vec3 side,out vec3 top){
 }
 vec3 fgTorchPlace(vec3 p,vec3 way,vec3 side,vec3 top,float z){
   vec2 whole=vec2(textureSize(${map},0)),q=vec2(dot(p,side),dot(p,top))/(z*${f(wide * torch.margin)})*.5+.5;
-  return vec3((vec2(whole.y,0.)+q*vec2(whole.x-whole.y,min(whole.y,whole.x-whole.y)))/whole,${f(torch.far / (torch.far - torch.near))}-${f(torch.far * torch.near / (torch.far - torch.near))}/z);
+  return vec3((vec2(whole.x-sunRegion.w,0.)+q*sunRegion.w)/whole,${f(torch.far / (torch.far - torch.near))}-${f(torch.far * torch.near / (torch.far - torch.near))}/z);
 }
 // p: from the lens. face: the surface's own, without its relief.
 float fgTorchSeen(vec3 p,vec3 way,vec3 face){
   vec3 side,top;
   fgTorchAxes(way,side,top);
   ivec2 size=textureSize(${map},0);
-  float z=dot(p,way),points=float(size.x-size.y);
+  float z=dot(p,way),points=sunRegion.w;
   // Off the surface by what the looks reach along a slope: next to nothing where it is lit from straight ahead.
   float straight=dot(face,normalize(p)),slope=sqrt(max(0.,1.-straight*straight));
   p+=face*(.002+${f(taps.off)}*min(1.,slope+.15)*2.*z*${f(wide * torch.margin)}/points);
@@ -87,6 +80,9 @@ vec3 fgTorchAir(vec3 o,vec3 way,vec3 color,float reach,bool shaded,float thick,v
   bool thin=${fine ? "thick<.003" : "false"};
   int looks=${fine ? "thin?3:5" : "3"};
   float mid=-dot(o,ray),off=max(.06,length(o+ray*mid)),t0=atan((from-mid)/off),t1=atan((to-mid)/off),part=(t1-t0)/float(looks);
+  // Whoever holds it looks along the beam from right behind the lens, and its first meter would lie like a haze over every shadow. From
+  // farther off it begins at the lens.
+  float behind=1.-smoothstep(.9,1.5,length(o));
   vec3 side,top,sum=vec3(0.);
   fgTorchAxes(way,side,top);
   for(int i=0;i<looks;i++){
@@ -94,6 +90,7 @@ vec3 fgTorchAir(vec3 o,vec3 way,vec3 color,float reach,bool shaded,float thick,v
     float z=dot(p,way),far2=dot(p,p);
     if(z<.03)continue;
     float seen=shaded&&!thin?texture(${map},fgTorchPlace(p,way,side,top,z)):1.;
+    if(shaded)seen*=${fine ? "mix(1.,smoothstep(.45,1.3,z),behind)" : "1."};
     // The part of 1/d² that the spacing doesn't have, less of it within a hand of the lens: a beam that is brightest there draws the eye away from what it lights.
     sum+=fgTorchShape(sqrt(max(0.,far2-z*z))/(z*${f(wide)}))*(seen*fgTorchLeft(far2,reach)*far2/(far2+.06));
   }
@@ -136,7 +133,7 @@ vec3 fgTorchAired(vec3 shown,vec3 end){
 `;
 
 /** This visitor's own flashlight for what three's lights don't reach: water, the sky, falling rain. In the world's metres; off, `torchAt.w` is 0. */
-export const torchUniforms = { torchMap: { value: null as T.Texture | null }, torchAt: { value: new T.Vector4() }, torchWay: { value: new T.Vector4(0, 0, -1, 0) } };
+export const torchUniforms = { sunRegion: { value: sunRegion }, torchMap: { value: null as T.Texture | null }, torchAt: { value: new T.Vector4() }, torchWay: { value: new T.Vector4(0, 0, -1, 0) } };
 /** For a point of a small body, in a vertex shader: how much of the light falls there, without shadows. */
 export const torchPoint = `
 uniform vec4 torchAt,torchWay;
@@ -153,6 +150,7 @@ vec3 fgTorchPoint(vec3 world){
 /** And for a surface, or the air in front of it. */
 export const torchBeside = `
 uniform highp sampler2DShadow torchMap;
+uniform vec4 sunRegion;
 ${torchPoint}${rays("torchMap", "vec3(0.,1.,0.)", "vec3(1.,0.,0.)")}
 vec3 fgTorchOn(vec3 world,vec3 face){
   vec3 light=fgTorchPoint(world);
@@ -166,32 +164,6 @@ vec3 fgTorchAired(vec3 shown,vec3 end){
 }
 `;
 
-const once = (text: string, from: string, to: string) => {
-  if (text.split(from).length !== 2) throw Error("Three's light shader has changed.");
-  return text.replace(from, () => to);
-};
-/** One line more, or another one, in a program that may have a flashlight. */
-const beside = (text: string, line: string, added: string, instead = false) => once(text, line, instead ? `
-				#if NUM_SPOT_LIGHTS > 0
-				${added}
-				#else
-				${line}
-				#endif
-				` : `${line}
-				#if NUM_SPOT_LIGHTS > 0
-				${added}
-				#endif
-				`);
-/**
- * The sun reads its own part of the picture: every point it asks for lies that much further to the left. What is solid asks for nine or
- * twenty-five of them (shadow-edge.ts), and for none at night, when the picture is there for the tile alone.
- */
-export function sharedPicture(chunk: string) {
-  const smooth = "p1 = ( from + 0.5 + s / wide1 ) / shadowMapSize;", solid = "float sun = 0.0;";
-  const read = "sun += weigh[ x ].x * weigh[ y ].y * texture( map, vec3( point, at.z + 0.3 * bias + dot( slope, point - at.xy ) ) );";
-  const own = beside(beside(chunk, smooth, "p0.x *= fgSunShare( shadowMap ); p1.x *= fgSunShare( shadowMap );"), solid, "if ( intensity <= 0.0 ) return 1.0;\n\tfloat sunPart = fgSunShare( map );");
-  return share + beside(own, read, read.replace("vec3( point,", "vec3( point.x * sunPart, point.y,"), true) + torchPars;
-}
 /** A spotlight marked as ours goes its own way, every other one three's. */
 export function torchLoop(chunk: string) {
   const start = "getSpotLightInfo( spotLight, geometryPosition, directLight );", direct = "RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );";
@@ -223,7 +195,7 @@ export const airedEnd = (chunk: string) => chunk + `
 #endif
 #endif
 `;
-T.ShaderChunk.shadowmap_pars_fragment = sharedPicture(T.ShaderChunk.shadowmap_pars_fragment);
+T.ShaderChunk.shadowmap_pars_fragment += torchPars;
 /** Three's lights with the sun's change and this one. Who copies them takes this: by it the copy comes after both, however the page is cut into files. */
 export const torchLighting = "\n#define FG_TORCH_END - vViewPosition\n" + torchLoop(sunLighting);
 T.ShaderChunk.lights_fragment_begin = torchLighting;

@@ -251,7 +251,7 @@ it("runs a local route at full detail and shows each view's numbers on the wrist
   press("-save");
   const file = save.mock.calls[0][0];
   // The older fields stay for compare.mjs; the agreed readout sits beside them.
-  expect(file).toMatchObject({ version: 1, route: "bellwater640-1", device: "unspecified", build: "a".repeat(32), hz: 72 });
+  expect(file).toMatchObject({ version: 1, route: "bellwater640-2", device: "unspecified", build: "a".repeat(32), hz: 72 });
   expect(file.rows[0]).not.toHaveProperty("workMs");
   expect(file.readout).toMatchObject({
     kind: "forge-readout", version: 1, test: "bellwater640", mapName: "bellwater640", build: "aaaaaaaa", map: "9a8b7c6d",

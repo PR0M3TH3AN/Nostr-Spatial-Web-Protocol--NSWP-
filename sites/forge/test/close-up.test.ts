@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
-import { allTiles, closeSheets, closeSlice, closeTiles, fineSheets, sheetBytes } from "../src/close-tiles.js";
+import { allTiles, boardSpan, closeSheets, closeSlice, closeTiles, fineSheets, sheetBytes } from "../src/close-tiles.js";
 import { fineTiles, side } from "../src/surface-tiles.js";
 import { damageShape, looks, sectors } from "../src/damage-shapes.js";
 import { safeGap } from "../same-plane.js";
@@ -11,6 +12,7 @@ import { guardDamage } from "../src/close-room.js";
 import { CloseRoom, closeFull, closeLines, closeNone, closeTurns } from "../src/close-room-stop.js";
 import { FineWalls } from "../src/surface-detail.js";
 import { CloseUp } from "../src/surface-close.js";
+import { slots } from "../src/environment.js";
 import { LocalReflection } from "../src/local-reflection.js";
 import { closeLamps } from "../src/close-lamps.js";
 import { roomOpenings, RoomSight } from "../src/room-sight.js";
@@ -42,6 +44,9 @@ it("makes the close sheets the same each time, without a seam, and neutral from 
   const fine = fineTiles(), all = allTiles(fine);
   expect(Buffer.compare(all.subarray(0, fine.length), fine)).toBe(0);
   expect(closeSlice("wood")).toBe(fineSheets);
+  // What furniture, cast concrete and damage read stays as it was, to the last byte: the walls' own sheets come behind them.
+  expect(closeSheets.slice(0, 6)).toEqual(["wood", "mineral", "metal", "cloth", "brick", "broken"]);
+  expect(createHash("sha256").update(made.subarray(0, 6 * sheetBytes)).digest("hex")).toBe("321dbaf1ad6d45448370f560eea59be4a7b227fb2e329aee785f2e7d0003c425");
 });
 
 it("breaks a wall inside its outline, with a lid as large as the hole", () => {
@@ -159,9 +164,32 @@ function page() {
   vi.stubGlobal("Worker", FakeWorker);
 }
 
-it("costs a wall nothing until it is asked for, and then adds its sheets to the same texture", async () => {
+it("is there from the start in every world, whole on a computer and in its short kind in a headset", () => {
+  const walls = new FineWalls(), { uniforms } = walls.close;
+  expect(walls.close.on).toBe(true);
+  walls.close.open(false);
+  expect([uniforms.closeParts.value, uniforms.closeCheap.value, walls.close.reach]).toEqual([[1, 1, 1], false, 1]);
+  walls.close.open(true);
+  expect([uniforms.closeParts.value, uniforms.closeCheap.value]).toEqual([[1, 1, 1], true]);
+  expect(walls.close.reach).toBeCloseTo(.75);
+});
+
+it("makes holes of formwork in cast concrete and in nothing else", () => {
+  const walls = new FineWalls(), gray = slots.indexOf("gray"), orange = slots.indexOf("orange"), of = () => [gray, orange].map((i) => walls.uniforms.plasterSlot.value[i]);
+  walls.apply({});
+  expect(of()).toEqual([0, 0]);
+  for (const [gray, orange, says] of [["Concrete", "Metal", [-1, 0]], ["Plaster", "Concrete", [1, -1]], ["Timber", "Glass", [0, 0]]] as const) {
+    walls.apply({ effects: { assign: { gray, orange } } } as never);
+    expect(of()).toEqual(says);
+  }
+  expect(CloseUp.relief).toContain("plasterSlot[fineSlot]<-.5 && !boards && !blocks && closeMortar.x<0.");
+});
+
+it("costs a wall nothing while it is off, and adds its sheets to the same texture", async () => {
   page();
-  const walls = new FineWalls(), before = [walls.pars, walls.coordinates, walls.sample];
+  const walls = new FineWalls();
+  walls.closeUp(false);
+  const before = [walls.pars, walls.coordinates, walls.sample];
   expect(before.join()).not.toMatch(/closeParts|closeCone|textureGrad\(fineSheet,vec3\(at,slice/);
   walls.set(true);
   await vi.waitFor(() => expect(walls.on).toBe(true));
@@ -193,8 +221,8 @@ it("shades the concrete round a tie hole with the holes' own switch and reach, a
   expect(at(.0165, 2.2)).toBeGreaterThan(out[0]!); expect(at(.0165, 2.2)).toBeLessThan(1);
   expect(at(.0165, 3)).toBe(1);
   expect(at(.0165, .5, 0)).toBe(1);
-  // Inside the branch for bare concrete, after the plaster and the other materials are ruled out.
-  const inside = relief.indexOf("if(deep>0. && fineKind[fineSlot]==1. && styleId<6. && !plaster"), line = relief.indexOf(shade);
+  // Inside the branch for cast concrete, which rules out plaster and every other material.
+  const inside = relief.indexOf("if(deep>0. && plasterSlot[fineSlot]<-.5"), line = relief.indexOf(shade);
   expect(inside).toBeGreaterThan(0); expect(line).toBeGreaterThan(inside);
   // Bricks, broken render and tiles are drawn by another shader, which hasn't got it.
   expect(CloseUp.pars).not.toContain("dirt");
@@ -238,7 +266,8 @@ it("switches each part by itself and leaves the room as it was", async () => {
   close.apply({ ...closeNone, grain: true });
   expect([fine.close.on, fine.close.get("micro"), fine.close.get("depth"), fine.close.get("lean")]).toEqual([true, 1, 0, 0]);
   close.dispose();
-  expect(fine.close.on).toBe(false);
+  // Whoever leaves the room with parts of it off finds the next world's walls whole.
+  expect([fine.close.on, fine.kept, ...fine.close.uniforms.closeParts.value]).toEqual([true, false, 1, 1, 1]);
   expect(group.children).toHaveLength(0);
 });
 
@@ -326,4 +355,46 @@ it("keeps the parts of a broken place in their order where all of it lies flat, 
   const [, off, share] = /([\d.]+)\*dot\(up,up\)\/eye\):0\.;gl_Position\.z\+=projectionMatrix\[3\]\[2\]\*\(1\.\/\(\(1\.-over\)\*([\d.]+)\)/.exec(pool.vertexShader)!.map(Number) as [number, number, number];
   // Tiles stand 7.5 mm out, and lean a little.
   for (const far of [.5, 3, 5, 10]) expect(off + far * (1 - share) - nearer(.0081, far)).toBeGreaterThan(safeGap(far));
+});
+
+it("keeps the grain of boards, bricks and plaster longer than that of cast concrete, which has its holes", () => {
+  const far = (kind: number, blocks: boolean, slot: number) => kind === 2 || kind === 1 && !blocks && slot < -.5;
+  // The words of the shader, and what they say about each material.
+  expect(CloseUp.sample).toContain("bool poured=kind==2. || (kind==1. && !blocks && plasterSlot[fineSlot]<-.5);");
+  expect(CloseUp.sample).toContain("smoothstep(poured?.0006:.0014,poured?.0019:.0034,plaster ? max(length(closeWallX),length(closeWallY)) : closeDot)");
+  expect([far(1, false, -1), far(2, false, 0)]).toEqual([true, true]);
+  for (const other of [far(0, false, 0), far(0, false, -1), far(1, true, -1), far(1, false, 0), far(1, false, 1), far(3, false, 0)]) expect(other).toBe(false);
+});
+
+it("cuts strokes into boards that run along them, and are several times longer than they are wide", () => {
+  const made = closeTiles().subarray(closeSheets.indexOf("boards") * sheetBytes, (closeSheets.indexOf("boards") + 1) * sheetBytes);
+  let along = 0, across = 0;
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    const tone = (u: number, v: number) => made[4 * ((v % side) * side + u % side) + 2]!;
+    along += Math.abs(tone(x + 1, y) - tone(x, y)); across += Math.abs(tone(x, y + 1) - tone(x, y));
+  }
+  // A point is three times as long as it is wide.
+  expect(across / (along / (boardSpan[0] / boardSpan[1]))).toBeGreaterThan(4);
+});
+
+it("never turns a hair crack in plaster back on itself", () => {
+  const long = ([x, y]: number[]) => Math.hypot(x!, y!), b = /b0=vec2\((.*?)\),b1=vec2\((.*?)\),b2=vec2\((.*?)\),b3=vec2\((.*?)\);/.exec(CloseUp.trowel)!.slice(1).map((v) => v.split(",").map(Number));
+  const parts = [/b0\+([\d.]+)\*cos\(w\)\*b1/, /zig=([\d.]+)\*abs/, /\+([\d.]+)\*abs\(fract\(dot\(p,b3/].map((r) => Number(r.exec(CloseUp.trowel)![1]));
+  expect(parts.reduce((sum, k, i) => sum + k * long(b[i + 1]!), 0)).toBeLessThan(long(b[0]!));
+});
+
+it("runs the grain of wood along its boards, and never stretches the sand in plaster", () => {
+  const turned = (kind: number, blocks: boolean) => !(!blocks && (kind < .5 || kind > 2.5));
+  expect(CloseUp.sample).toContain("mat2 turn=!blocks && (kind<.5 || kind>2.5) ? mat2(1.) : mat2(.8,.6,-.6,.8);");
+  expect([turned(0, false), turned(3, false)]).toEqual([false, false]);
+  expect([turned(1, false), turned(2, false), turned(1, true)]).toEqual([true, true, true]);
+  // Laid on the wall itself; and a slope said along the bent pattern still says the same on the screen.
+  expect(CloseUp.sample).toContain("plaster ? fineUV : sheetUV*scaleToMetres");
+  const dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]!;
+  for (const [fineX, fineY] of [[[.001, .0004], [-.0002, .0009]], [[-.001, .0003], [.0005, .0016]]]) {
+    const slope = [.3, -.7], grainX = [.0011, 0], grainY = [0, .0011], bend = fineX![0]! * fineY![1]! - fineX![1]! * fineY![0]!;
+    const rise = [dot(slope, grainX), dot(slope, grainY)], k = Math.sign(bend) / Math.max(Math.abs(bend), 1e-12);
+    const bent = [(rise[0]! * fineY![1]! - rise[1]! * fineX![1]!) * k, (rise[1]! * fineX![0]! - rise[0]! * fineY![0]!) * k];
+    expect(dot(bent, fineX!)).toBeCloseTo(rise[0]!, 9); expect(dot(bent, fineY!)).toBeCloseTo(rise[1]!, 9);
+  }
 });

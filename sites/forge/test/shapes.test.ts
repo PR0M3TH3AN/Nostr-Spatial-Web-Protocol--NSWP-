@@ -15,6 +15,7 @@ import { rimOf, type FaceCut, type OutlineCut, type RoundCut } from "../src/voxe
 import { toppedRim } from "../src/voxel/openings.js";
 import { formatNeeded, normalize, READS, recipeText, stateRoot } from "../src/voxel/recipe.js";
 import { Rows, askRows, rowsAtMost } from "../src/voxel/skin-rows.js";
+import { archIn, circleIn } from "../src/voxel/shape-dots.js";
 import { chips, inWay, struck, topped, turning, type Shape } from "../src/voxel/shapes.js";
 import { layout, studio, type Block } from "../src/voxel/studio.js";
 
@@ -226,18 +227,19 @@ it.each(readers)("an arch is open under its crown and solid at its shoulder: %s"
   expect(solid(crown)).toBe(false);
   if (name !== "the view from inside a room") expect(solid(shoulder)).toBe(true);
 });
-it("a round window is as round as the half circle over a door", () => {
-  const corners = (top: "circle" | "round") => toppedRim({ top }, 0, 900, 1600, 1600).points.length;
-  expect(corners("circle")).toBe(48);
-  expect(corners("round")).toBeGreaterThanOrEqual(25);
+it("a round window has as many corners as a drawn circle, and a round door as a drawn arch", () => {
+  const rim = (o: Parameters<typeof toppedRim>[0]) => toppedRim(o, 0, 900, 1600, 1600).points;
+  const drawn = circleIn("-Z", [0, 900], [1600, 2500], -200, [[0, 6000], [0, 4000]]);
+  expect(rim({ top: "circle" })).toEqual(rimOf(drawn).points);
+  expect(rim({ top: "round" })).toEqual(rimOf(archIn("-Z", [0, 900], [1600, 2500], "round", -200)).points);
 });
 it("every file that reads a room's parts or cuts has said what it does with a shape", () => {
   // Boxes alone are enough: the guard room's own fixed walls, hung things that keep clear of the whole box, or only the count of cuts. Water and its mirror
-  // ask no more than how far a room reaches.
-  const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts", "surroundings.ts", "surface-mirrors.ts", "bed-light.ts"];
+  // ask no more than how far a room reaches. place-job.ts takes the doors' leaves and the beams of a stairway, which are boxes; the rest it has from room-light.ts.
+  const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts", "surroundings.ts", "surface-mirrors.ts", "bed-light.ts", "place-job.ts"];
   // Tested above, or handing the parts on.
-  const shapes = ["blockout.ts", "face-pen.ts", "agent-review.ts", "landing-job.ts", "region-cover.ts", "room-atmosphere.ts", "room-light.ts", "room-sight.ts", "ripple-walls.ts", "close-room-stop.ts", "build-openings.ts", "vehicle-tools.ts", "floor-tools.ts",
-    "workshop.ts", "voxel/architecture.ts", "voxel/face-cuts.ts", "voxel/fittings.ts", "voxel/openings.ts", "voxel/recipe.ts", "voxel/skin-rows.ts", "voxel/studio.ts"];
+  const shapes = ["blockout.ts", "face-pen.ts", "agent-review.ts", "agent-shapes.ts", "landing-job.ts", "region-cover.ts", "room-atmosphere.ts", "room-light.ts", "room-sight.ts", "ripple-walls.ts", "close-room-stop.ts", "build-openings.ts", "vehicle-tools.ts", "floor-tools.ts", "shape-tools.ts",
+    "workshop.ts", "voxel/architecture.ts", "voxel/face-cuts.ts", "voxel/free-shapes.ts", "voxel/fittings.ts", "voxel/openings.ts", "voxel/recipe.ts", "voxel/shape-edit.ts", "voxel/skin-rows.ts", "voxel/skins.ts", "voxel/studio.ts"];
   const src = join(import.meta.dirname, "../src"), found = (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && f !== "agent-guide.ts" && f !== "cost-switches.ts" && f !== "workshop-scene.ts" && f !== "forge.ts")
     .filter((f) => /\broomGeometry\b|\barchitecture\(|\.cuts\b/.test(readFileSync(join(src, f), "utf8")));
   expect(found.sort()).toEqual([...boxes, ...shapes].sort());

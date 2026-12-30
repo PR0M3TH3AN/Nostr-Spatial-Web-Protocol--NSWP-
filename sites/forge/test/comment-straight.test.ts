@@ -195,6 +195,21 @@ it("not allowed yet, where a window can open: a press asks, a no sends nothing, 
   }
 });
 
+it("not put to them, since they were asked a moment ago: it says to wait, and never that pressing again brings the question up", async () => {
+  const { tellSlow } = await import("../../../packages/sdk/src/refused.js");
+  const l = made({ refused: "not-allowed" }), t = await panel(l, { xr: false });
+  await t.write("Make the porch wider.");
+  try {
+    tellSlow(true);
+    await t.press("to-agent");
+    expect([l.allows, l.sent.length, t.row("sent")?.label]).toEqual([1, 0, SAYS.tooSoon]);
+  } finally {
+    tellSlow(false);
+  }
+  await later(); await t.press("to-agent");
+  expect([l.allows, l.sent.length, t.row("sent")?.label]).toEqual([2, 0, SAYS.notYes]);
+});
+
 it("no computers is said at their press and not before, and BitAgents still takes it", async () => {
   const l = made({ asOf: NOW, computers: [] }), t = await panel(l, { xr: false });
   await t.write("Make the porch wider.");

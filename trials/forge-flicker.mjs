@@ -198,7 +198,8 @@ async function visit(place) {
     for (const [name, eye, to, turn] of views) {
       if (eye) await page.evaluate(async ({ eye, to }) => {
         const kit = window.__nswpTest; kit.teleport(eye[0], eye[2]); kit.face((Math.atan2(eye[0] - to[0], eye[2] - to[2]) * 180) / Math.PI, -10);
-        for (let i = 0; i < 20; i++) await new Promise((r) => requestAnimationFrame(r));
+        // The fine detail near the eye grows in after a jump: 20 frames were too few in two of three runs.
+        for (let i = 0; i < 300; i++) await new Promise((r) => requestAnimationFrame(r));
       }, { eye, to });
       const seen = await page.evaluate(look, { eye, to, turn }), file = (what, type) => join(out, `${place}-${name.replace(/\W+/g, "-")}${what}.${type}`), save = (path, url) => writeFileSync(path, Buffer.from(url.split(",")[1], "base64"));
       if (seen.restless) throw Error(`${name}: ${seen.restless} pixels still differ between two pictures from one eye`);

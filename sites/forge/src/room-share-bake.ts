@@ -154,13 +154,42 @@ export function shapeTracer(tris: Float32Array): Blocked {
   });
 }
 
+/** Whether a point lies inside something solid: along any way out of it one leaves more surfaces from behind than one enters from the front. */
+export function insideTracer(tris: Float32Array): (x: number, y: number, z: number) => boolean {
+  const n = tris.length / 9;
+  if (!n) return () => false;
+  const lows = new Float64Array(3 * n), highs = new Float64Array(3 * n);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = [tris[9 * i + k]!, tris[9 * i + 3 + k]!, tris[9 * i + 6 + k]!]; lows[3 * i + k] = Math.min(...v); highs[3 * i + k] = Math.max(...v); }
+  const { tree, order } = boundsTree(n, lows, highs);
+  let out = 0, again = false;
+  const count = blocked(tree, (i, x, y, z, u, v, w) => {
+    // `blocked` asks the one that stopped the last ray first, and here none stops: that one comes again in its turn.
+    if (!again) { again = true; return false; }
+    const t = 9 * order[i]!, ax = tris[t]!, ay = tris[t + 1]!, az = tris[t + 2]!, ex = tris[t + 3]! - ax, ey = tris[t + 4]! - ay, ez = tris[t + 5]! - az, fx = tris[t + 6]! - ax, fy = tris[t + 7]! - ay, fz = tris[t + 8]! - az;
+    const hx = v * fz - w * fy, hy = w * fx - u * fz, hz = u * fy - v * fx, det = ex * hx + ey * hy + ez * hz;
+    if (Math.abs(det) < 1e-14) return false;
+    const sx = x - ax, sy = y - ay, sz = z - az, a = (sx * hx + sy * hy + sz * hz) / det;
+    if (a < 0 || a > 1) return false;
+    const qx = sy * ez - sz * ey, qy = sz * ex - sx * ez, qz = sx * ey - sy * ex, b = (u * qx + v * qy + w * qz) / det;
+    if (b >= 0 && a + b <= 1 && fx * qx / det + fy * qy / det + fz * qz / det > 0) out += det < 0 ? 1 : -1;
+    return false;
+  });
+  // A way that lies along no edge anybody would build.
+  return (x, y, z) => { out = 0; again = false; count(x, y, z, .2713, .8127, .5157, 50); return out > 0; };
+}
+
+/** Whether a bulb sits in this box. Its own glass doesn't stand in its way, as in room-raster.ts. */
+export function holdsLamp(b: { x: number; y: number; z: number; w: number; h: number; d: number; c: number; s: number }, [x, y, z]: readonly number[]) {
+  const u = x! - b.x, v = z! - b.z;
+  return Math.abs(y! - b.y) < b.h && Math.abs(b.c * u - b.s * v) < b.w && Math.abs(b.s * u + b.c * v) < b.d;
+}
 /** Only what can stand between a lamp and a room, with half a long bulb and the bulb's own size to spare. A smaller tree is a quicker one. */
 export function between(lamp: RoomLamp, min: readonly number[], max: readonly number[]) {
   const lo = min.map((v, k) => Math.min(v, lamp[k]! - tubeMost / 2 - .1) - .05), hi = max.map((v, k) => Math.max(v, lamp[k]! + tubeMost / 2 + .1) + .05);
   return {
     boxes: <B extends { x: number; y: number; z: number; w: number; h: number; d: number; c: number; s: number }>(all: readonly B[]) => all.filter(b => {
       const rx = Math.abs(b.c) * b.w + Math.abs(b.s) * b.d, rz = Math.abs(b.s) * b.w + Math.abs(b.c) * b.d;
-      return b.x + rx >= lo[0]! && b.x - rx <= hi[0]! && b.y + b.h >= lo[1]! && b.y - b.h <= hi[1]! && b.z + rz >= lo[2]! && b.z - rz <= hi[2]!;
+      return b.x + rx >= lo[0]! && b.x - rx <= hi[0]! && b.y + b.h >= lo[1]! && b.y - b.h <= hi[1]! && b.z + rz >= lo[2]! && b.z - rz <= hi[2]! && !holdsLamp(b, lamp);
     }),
     shapes(tris: Float32Array) {
       const kept: number[] = [];
@@ -184,11 +213,12 @@ export function planes(boxes: Float32Array, min: RoomXYZ, max: RoomXYZ) {
     if (Math.min(c, s) > 1e-4) continue;
     const half = c > s ? [boxes[i + 3]!, boxes[i + 4]!, boxes[i + 5]!] : [boxes[i + 5]!, boxes[i + 4]!, boxes[i + 3]!];
     const lo = half.map((h, k) => boxes[i + k]! - h), hi = half.map((h, k) => boxes[i + k]! + h);
-    if (lo.some((v, k) => v > max[k]! || hi[k]! < min[k]!)) continue;
+    // The boxes are kept in fewer digits than the room: a floor at 4.45 comes as 4.4499998, and is still its floor.
+    if (lo.some((v, k) => v > max[k]! + 1e-4 || hi[k]! < min[k]! - 1e-4)) continue;
     square.push({ lo, hi });
     for (let a = 0; a < 3; a++) for (const up of [true, false]) {
       const at = (up ? hi : lo)[a]!;
-      if (at < min[a]! || at > max[a]!) continue;
+      if (at < min[a]! - 1e-4 || at > max[a]! + 1e-4) continue;
       const u = (a + 1) % 3, v = (a + 2) % 3, dir = 2 * a + (up ? 0 : 1);
       const rect: Rect = [Math.max(lo[u]!, min[u]!), Math.max(lo[v]!, min[v]!), Math.min(hi[u]!, max[u]!), Math.min(hi[v]!, max[v]!)];
       if (rect[2] <= rect[0] || rect[3] <= rect[1]) continue;

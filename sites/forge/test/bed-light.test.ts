@@ -15,7 +15,7 @@ function setup(){
   let gain=1;
   const plans:{bounds:T.Box3;matrix:T.Matrix4}[]=[];
   const b={
-    structureRevision:0,roomGeometry:{plans},state:{blocks:[],atmosphere:{}},
+    structureRevision:0,roomGeometry:{plans},state:{blocks:[],atmosphere:{}},get skyState(){return this.state;},
     atmosphere:{sunBeforeClouds:1.5,sunPowerAt:(_point:T.Vector3)=>1.5*gain,cloudShadows:true,
       rain:{uniforms:{rainPatch:{value:new T.Vector4()}}}},
     water:{visible:true,sunlight:new T.Vector4(0,1,0,.975),waterLevel:()=>3900,coast:{texture:{version:1}}},

@@ -56,3 +56,22 @@ it.each([false,true])("hides the straight-on axis and commits once per completed
   }
   expect(changes[0]).toEqual(["x",Math.round(.5*span*1000)]);
 });
+it("a shape in a headset has no rings: with Rotate chosen the hand that took it turns it, and the strongest way wins",()=>{
+  const parent=new T.Group(),h=new TransformHandles(),changes:[string,number][]=[],shown:[string,number][]=[],camera=new T.PerspectiveCamera(70,1,.01,100);
+  parent.rotation.y=.7;parent.updateMatrixWorld();
+  camera.position.set(0,.4,3);camera.updateMatrixWorld();
+  const s={parent,axes:"xyzruv",extent:new V(1,1,1),center:new V(),yaw:0,step:1,angle:15,commit:(op:Operation,v:number)=>changes.push([op,v]),
+    lean:{yaw:0,pose:new T.Quaternion(),commit:(axis:"x"|"z",v:number)=>changes.push(["lean "+axis,v]),preview:(axis:"x"|"z",v:number)=>shown.push([axis,v])}};
+  h.show(s,camera,true);expect(h.byHand).toBe(false);
+  h.grip="rotate";h.show(s,camera,true);expect(h.byHand).toBe(true);
+  // As the hand holds it anyway, and then turned about the piece's own side by so many degrees.
+  const held=new T.Quaternion().setFromEuler(new T.Euler(.4,1.1,-.3)),about=(x:number,y:number,z:number,deg:number)=>
+    new T.Quaternion().setFromAxisAngle(new V(x,y,z).normalize().applyQuaternion(parent.quaternion),deg*Math.PI/180).multiply(held);
+  h.take(held,-1);h.turnBy(about(1,0,0,3),-1);expect(shown).toEqual([]);
+  h.turnBy(about(1,.2,.1,33),-1);expect(shown.at(-1)).toEqual(["x",30]);
+  h.turnBy(about(1,.2,.1,33),-1,true);expect(shown.at(-1)![1]).toBe(32);
+  h.end(-1);expect(changes).toEqual([["lean x",32]]);
+  h.take(held,-1);h.turnBy(about(0,1,0,-44),-1);h.end(-1);expect(changes.at(-1)).toEqual(["turn",-45]);
+  h.take(held,-1);h.turnBy(about(0,0,1,44),-1);h.end(-1,true);h.take(held,-1);h.end(-1);expect(changes).toHaveLength(2);
+  h.show(s,camera,false);expect(h.byHand).toBe(false);
+});

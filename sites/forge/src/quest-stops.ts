@@ -1,5 +1,6 @@
 import { HEADSET_BROWSERS } from "@nswp/core";
 import { pageAddress } from "./address.js";
+import { placeSource } from "./place-file.js";
 import { campStop } from "./quest-camp.js";
 import { terrainStops } from "./quest-terrain.js";
 import { collections } from "./quest-collections.js";
@@ -59,8 +60,9 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
     let close: import("./close-room-stop.js").CloseStop | undefined;
     /** What the guard room opens with, begun before the room is built. */
     let shapes: ReturnType<typeof import("./damage.js").shapesBeside> | undefined, sheets: Promise<void> | undefined;
+    const recipe = checked(await response.json());
     return {
-      recipe: checked(await response.json()),
+      recipe,
       ...(id === "guard" ? {
         // Live, baked or no lamp shadows, to compare in the headset too.
         async dress(kit: WorldKit, forge: Forge) {
@@ -107,15 +109,19 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
             const [{ shapesBeside }, { guardDamage }] = await Promise.all([import("./damage.js"), import("./close-room.js")]), { fine } = forge.blockout.coatings;
             shapes = shapesBeside(guardDamage);
             shapes.catch(() => { /* said where the damage is asked for */ });
-            fine?.closeUp(true);
             sheets = fine?.begin();
           }
           // One of its two lights. The other is fetched when somebody changes the switch.
           const light = bare ? "built" : "evening";
           rooms.place.watch(kit.drawnWith?.renderer.domElement);
-          rooms.place.add(await (await import("./place-load.js")).loadPlace("guard", light));
-          forge.blockout.placeLit = rooms.place.show(light);
+          const file = await (await import("./place-load.js")).loadPlace("guard", light);
+          if (recipe.studio && file.book.from === placeSource(recipe.studio)) {
+            rooms.place.add(file, recipe.studio);
+            forge.blockout.placeLit = rooms.place.show(light);
+          } else rooms.place.why = "This light was made for a different drawing or sun.";
         }
+        // The guard room as it is built is what its extras are held against, so there the closest layer waits for its switch too.
+        if (id === "guard" && !shapes) forge.blockout.coatings.fine?.closeUp(false);
         rooms.switched();
         rooms.enabled = rooms.bounce = true;
         forge.blockout.primeRoomDepth();
@@ -131,6 +137,9 @@ export const joinedStops: readonly QuestStop[] = displays ? [
   room("lantern","The Wayfarer’s Lantern","Visit Mara at the pub, then try the guest room and cellar",0,15600,0),
   room("cabin","Furnished cabin","Dining room, stairs and bedroom in daylight",3450,-2350,320),
   room("guard","Guard quarters","Furnished bunker and lower floor",4400,7200,275),
+  { id:"arches", name:"Arches and round windows", detail:"Walk through each arch and look along its curve", group:"Rooms",
+    spawn:{id:"main-entrance",kind:"spawn",x:0,z:9000,yaw:0},
+    async load(){return { recipe:(await import("./quest-arches.js")).arches() };} },
   { id:"van", name:"Field Party 07", detail:"Walk around the abandoned survey van", group:"Models",
     async load(){return (await import("./quest-models.js")).van();} },
   { id:"cast", name:"Meet the cast", detail:"Nine figures including Bracken the dog and the kiln spider", group:"Models",

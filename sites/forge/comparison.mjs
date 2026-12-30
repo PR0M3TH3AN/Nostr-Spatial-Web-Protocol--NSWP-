@@ -13,7 +13,7 @@ const source=r=>r.refreshSource??(r.hz===null?"unknown":"session");
 const decimal=(n,limit)=>Number.isFinite(n)&&n>0&&n<=limit;
 const integer=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
 function check(run,device){
-  assert(run?.version===1 && run.route==="bellwater640-1" && run.device===device &&
+  assert(run?.version===1 && run.route==="bellwater640-2" && run.device===device &&
     typeof run.profile==="string" && /^[a-z0-9_-]{1,48}$/i.test(run.profile) &&
     typeof run.build==="string" && /^[0-9a-f]{32}$/.test(run.build) &&
     integer(run.seconds,30)&&run.seconds>=1,"Wrong benchmark, profile or build");

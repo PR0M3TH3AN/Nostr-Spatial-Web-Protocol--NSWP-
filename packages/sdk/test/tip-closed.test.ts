@@ -26,10 +26,12 @@ const world = () => {
   const c = createControls({ title: "A world" });
   const said: string[] = [];
   c.onSay((t) => said.push(t));
+  const back: string[] = [];
+  c.onUnsay((t) => back.push(t));
   addRoomControls(c, quiet, { arrive: "offline", tip, tipsWorld: true, follows: follows as never });
   const row = (id: string) => c.view().sections.flatMap((s) => s.items).find((i) => i.id === id);
   const press = async (id: string) => (c.run(id), settle());
-  return { c, said, row, press };
+  return { c, said, back, row, press };
 };
 vi.stubGlobal("location", { origin: "https://world.example", href: "https://world.example/", search: "", pathname: "/", hash: "", hostname: "world.example" });
 vi.stubGlobal("addEventListener", () => {});
@@ -105,6 +107,36 @@ describe("a tip whose window was closed with nothing said", () => {
     await vi.advanceTimersByTimeAsync(900);
     await w.press("world-tip");
     expect(w.said.at(-1)).toMatch(/^Look in your wallet at .+: it shows whether the tip went\.$/);
+  });
+
+  const looked = async (later: Promise<PayAnswer>) => {
+    const w = await closed(later);
+    await vi.advanceTimersByTimeAsync(900);
+    await w.press("world-tip");
+    expect(w.back).toEqual([]);
+    return { w, line: w.said.at(-1)! };
+  };
+
+  it("takes that line back as they tip again: it says nothing of the new one", async () => {
+    const { w, line } = await looked(new Promise(() => {}));
+    answer = { is: "declined" };
+    await w.press("world-tip");
+    expect(w.back).toEqual([]);
+    await w.press("world-tip-21");
+    expect(w.back).toEqual([line]);
+    expect(w.row("world-tip")!.now).toMatchObject({ is: "no", words: "Not paid." });
+    await vi.advanceTimersByTimeAsync(5000);
+    await w.press("world-tip");
+    await w.press("world-tip-21");
+    expect(w.back).toEqual([line]);
+  });
+
+  it("takes it back where the first one is heard of after all", async () => {
+    let hear: (a: PayAnswer) => void = () => {};
+    const { w, line } = await looked(new Promise((ok) => (hear = ok)));
+    hear({ is: "declined" });
+    await settle();
+    expect([w.back, w.said.at(-1)]).toEqual([[line], "Not paid."]);
   });
 
   it("says it once it is heard after all, and nothing is left to look for", async () => {

@@ -1,4 +1,6 @@
 import { expect, it, vi } from "vitest";
+// As in a build with --open-sky. Without the switch every world keeps the sky it has (deep-light.test.ts).
+vi.hoisted(() => { (globalThis as { __openSkyTrial?: boolean }).__openSkyTrial = true; });
 import { campsite } from "../../../trials/forge-ai-camp.mjs";
 import { made } from "./workshop-page.js";
 import { applyRecord, write } from "../src/workshop-records.js";
@@ -49,7 +51,7 @@ it("places a campsite in one step, replays the record, undoes and takes back aft
   t.redo();
   expect(t.state()).toEqual(camp);
   t.adam(s => { s.atmosphere!.minutes = 420; });
-  expect(await t.back("campsite")).toMatchObject({ ok: true, stays: [{ piece: "atmosphere" }] });
+  expect(await t.back("campsite")).toMatchObject({ ok: true, stays: [{ piece: "atmosphere" }, { piece: "azimuth", why: "kept with the changed sky" }] });
   expect(t.state().atmosphere?.minutes).toBe(420);
   expect(t.state().models).toBeUndefined();
   expect(t.state().marks).toBeUndefined();
@@ -242,4 +244,13 @@ it("treats a sea level of zero as water in both planning and landing",async()=>{
   const answer=await land({text:JSON.stringify(t.page.recipe()),change:{fill:90},gone:[],rehearsal:true});
   expect(answer).toHaveProperty("hash");
   expect(answer).not.toHaveProperty("scene");
+});
+
+it("shows the afternoon in a rehearsal and remembers a deliberate flat starting color",async()=>{
+  const t=await start();
+  expect((await t.run("world")).sky).toMatchObject({azimuth:109,clouds:20});
+  expect(await t.build("flat",[use("sky",{color:"#637184"})])).toMatchObject({ok:true});
+  expect((await t.run("world")).sky).toMatchObject({color:"#637184",hour:null});
+  expect(await t.back("flat")).toMatchObject({ok:true,stays:[]});
+  expect((await t.run("world")).sky).toMatchObject({azimuth:109,clouds:20});
 });

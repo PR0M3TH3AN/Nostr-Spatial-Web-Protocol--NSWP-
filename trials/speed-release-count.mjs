@@ -11,6 +11,7 @@ import { changedChannels } from "../sites/forge/src/voxel/basins.ts";
 import { touchedGround } from "../sites/forge/src/voxel/touched.ts";
 import { paint } from "../sites/forge/src/leaf-pictures.ts";
 
+const budget=process.argv[3]==="headset"?20:8;
 const needles=paint.needles;
 let bark;
 paint.needles=()=>bark??=needles();
@@ -45,9 +46,9 @@ for (const [name,base,places] of recipes) {
     return result;
   }
   for(const [target,methods] of [[b,["refreshStroke","turned","swapPlants","refreshPlants","bindLandscape"]],
-    [b.plan,["refreshChannels","waterField","replant","compile","resettle","scatter","mulch","pack","places"]],
-    [b.planting,["swap","lift","apply","draw","selectDetail","darken","raise"]],[b.cladding.shade,["recanopy"]],
-    [b.water,["rebuild"]],[b.water.crags,["unchanged"]],[b.water.ribbons,["rebuild"]],[b.planting.shadeInWoods,["set"]]]) {
+    [b.plan,["channelSteps","waterField","replant","compile","resettle","scatter","mulch","pack","places"]],
+    [b.planting,["swapSteps","lift","apply","draw","selectDetail","darken","raise"]],[b.cladding.shade,["recanopy"]],
+    [b.water,["rebuild","strokeSurface"]],[b.water.crags,["unchanged"]],[b.water.ribbons,["rebuild"]],[b.planting.shadeInWoods,["set"]]]) {
     for(const key of methods) {
       const fn=target?.[key];
       if(typeof fn!=="function")continue;
@@ -56,7 +57,14 @@ for (const [name,base,places] of recipes) {
         if(key==="recanopy")counts.canopyCandidates=args[1].length;
         if(key==="swapPlants")counts.turned=args[0].length;
         const result=time(target===b.water.ribbons?"ribbons":key,()=>fn.apply(this,args));
-        if(key==="swapPlants")counts.swapped=result;
+        if(typeof result?.next==="function"){
+          const next=result.next.bind(result);
+          result.next=()=>{
+            const step=time(key,next);
+            if(key==="swapPlants" && step.done)counts.swapped=step.value;
+            return step;
+          };
+        }
         return result;
       };
     }
@@ -75,7 +83,7 @@ for (const [name,base,places] of recipes) {
     b.resolvedLand(land,!!cuts.length);
     b.maxHeightM=to.boundsMm[4]/1000;
     if(!show)b.planting.restore();
-    let step=b.refreshStroke(keys,8000,read,touched,true,show?()=>b.planting.restore():undefined);
+    let step=b.refreshStroke(keys,8000,read,touched,true,show?()=>b.planting.restore():undefined,budget);
     let n=0;
     while(step)step=time("continuation"+ ++n,step);
     // Exclude output checks and worker preparation from the page phases.
@@ -85,7 +93,7 @@ for (const [name,base,places] of recipes) {
     const digest=createHash("sha256").update(recipeText(to)).update(b.plan.atlas).update(b.cladding.shade.data);
     for(const [,m] of b.planting.batches)if(m.count)digest.update(m.instanceMatrix.array.subarray(0,16*m.count));
     counts.output=digest.digest("hex");
-    if(show)console.log(JSON.stringify({...scene,at:s.pointsMm[0],length:s.pointsMm.length,...counts,
+    if(show)console.log(JSON.stringify({...scene,budget,at:s.pointsMm[0],length:s.pointsMm.length,...counts,
       ms:Object.fromEntries(Object.entries(stats).map(([k,v])=>[k,+v.toFixed(2)]))}));
     b.planting.pass();
     b.planting.fadeClock.value+=1;

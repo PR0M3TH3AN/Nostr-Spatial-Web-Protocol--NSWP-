@@ -31,7 +31,7 @@ export const ICON_WEIGHT: Readonly<Record<UiIcons, number>> = { line: 1, bold: 1
 /** Where each of the client's pieces is in the flat HUD: the elements its look is set on. */
 export const PIECE_SELECTORS: Readonly<Record<UiPiece, string>> = {
   bar: ".bar, .hotbar, .id, .menu, .quiet, .full",
-  console: ".sheet",
+  console: ".sheet, .clock",
   panels: ".chat",
   prompts: ".says, .as",
   meters: ".loading, .target",

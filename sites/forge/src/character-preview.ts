@@ -144,7 +144,7 @@ export class ChrPictures {
           ms: spent / Math.max(1, samples),
           draws: batch.draws,
           triangles: batch.triangles,
-          textureSlots: 1 + Number(!!a.figureData),
+          textureSlots: a.figureData ? 3 : 1, // Shadow, pose palette and cloth or hair.
         },
       };
     } finally {

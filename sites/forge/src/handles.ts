@@ -5,6 +5,8 @@ import { canClip, corners, clipCorner, pullEdge } from "./voxel/face-edit.js";
 import { settle } from "./voxel/skins.js";
 import type { Block, Face } from "./voxel/studio.js";
 import type { TransformTool } from "./transform-handles.js";
+import { sizeShape, standing } from "./voxel/shape-edit.js";
+import { SHAPE_HIGH } from "./voxel/free-shapes.js";
 
 export type Handle = Face | "up" | "turn";
 const clamp = THREE.MathUtils.clamp;
@@ -14,6 +16,11 @@ const most = 1280;
 // Deltas are relative to the accepted brush, never the last event. Keep the
 // opposite edge fixed and preserve off-grid dimensions until a full snap.
 export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number, half=32000, tall=false): Block {
+  if (b.shape) {
+    const size = side === "up" ? "h" : side.endsWith("X") ? "w" : "d", way = side.startsWith("-") ? 1 : -1;
+    // The far side stays, however it leans. The world's edge and height are asked when it is let go.
+    return sizeShape(b, { [size]: clamp(b[size] + (side.startsWith("-") ? -delta : delta), 100, size === "h" ? SHAPE_HIGH : 2 * half) }, size === "h" ? [0, -1, 0] : size === "w" ? [way, 0, 0] : [0, 0, way]);
+  }
   if (side === "up") {
     const ceiling=tall?384000:24000;
     if (b.type === "floor") return { ...b, y: clamp(b.y + delta, tall?-128000:-8000, ceiling - b.h) };
@@ -51,6 +58,7 @@ export class Handles {
   clip?: Block;
   get clipping(){return !!this.clip;}
   private angle = 0;
+  private readonly leaning = new THREE.Quaternion();
   private readonly pivot = new THREE.Vector3();
   private readonly white = new THREE.Color(0xffffff);
   private readonly plane = new THREE.Plane();
@@ -82,12 +90,15 @@ export class Handles {
       (b.type === "wall" ? Math.max(b.w,b.d) : Math.min(b.w,b.d))/6000));
     this.angle = radians(b.frame);
     this.pivot.set(b.frame ? b.frame.x/1000 : x, y, b.frame ? b.frame.z/1000 : z);
+    const upright = !b.shape;
+    this.leaning.copy(standing(b));
     const add = (side: Handle | number, dx: number, dz: number, dy=0) => {
       const i = this.sides.length;
       if (i >= most) return;
       this.sides.push(side);
-      const at = toPlan(b.frame, (x + dx)*1000, (z + dz)*1000);
+      const at = toPlan(b.frame, (x + (upright ? dx : 0))*1000, (z + (upright ? dz : 0))*1000);
       const p = this.points[i].set(at.x/1000,y+dy,at.z/1000);
+      if (!upright) p.setY(y-b.h/2000).add(this.temp.set(dx,dy,dz).applyQuaternion(this.leaning));
       const edge=typeof side==="number"?side<0:side!=="up"&&side!=="turn";
       const emphasis=persistent&&(this.focus==="Edge"&&edge||this.focus==="Point"&&typeof side==="number"&&!edge);
       const r = this.radius * (emphasis?1.4:side === "up" ? 1.18 : 1);
@@ -120,16 +131,24 @@ export class Handles {
         if (Math.hypot(u-a,v-c)>this.radius*4200)
           add(-i-1,(u+a)/2000-x,(v+c)/2000-z);
       });
+    } else if (pulls && b.shape) {
+      // In the middle of each side. A wedge has its foot at the low end and its top edge at the high one.
+      const wedge = b.shape.kind === "wedge", w = b.w/2000, h = b.h/2000, d = b.d/2000;
+      add("-X", -w, 0, wedge ? -h : 0);
+      add("+X", w, 0, wedge ? -h/3 : 0);
+      add("-Z", wedge ? w/3 : 0, -d, wedge ? -h/3 : 0);
+      add("+Z", wedge ? w/3 : 0, d, wedge ? -h/3 : 0);
+      add("up", wedge ? w : 0, 0, h);
     } else if (pulls && !b.sketch && (b.type !== "wall" || b.w >= b.d)) {
       add("-X", -b.w / 2000, 0);
       add("+X", b.w / 2000, 0);
     }
-    if (pulls && !this.clipping && !b.sketch && (b.type !== "wall" || b.d > b.w)) {
+    if (pulls && !this.clipping && !b.sketch && !b.shape && (b.type !== "wall" || b.d > b.w)) {
       add("-Z", 0, -b.d / 2000);
       add("+Z", 0, b.d / 2000);
     }
-    if (pulls && !this.clipping) add("up", 0, b.sketch ? -b.d/2000-this.radius*3 : 0);
-    if (!tool && canTurn && !this.clipping) add("turn", b.w/2000 + this.radius, -b.d/2000 - this.radius*2);
+    if (pulls && !this.clipping && !b.shape) add("up", 0, b.sketch ? -b.d/2000-this.radius*3 : 0);
+    if (!tool && canTurn && !this.clipping) add("turn", b.w/2000 + this.radius, -b.d/2000 - this.radius*2, b.shape ? b.h/2000 : 0);
     this.mesh.count = this.sides.length;
     this.mesh.visible = !!this.sides.length;
     this.mesh.instanceMatrix.needsUpdate = true;
@@ -174,7 +193,7 @@ export class Handles {
     }
     this.dir.set(0,0,0);
     this.dir[side === "up" ? "y" : side.endsWith("X") ? "x" : "z"] = 1;
-    this.dir.applyAxisAngle(new THREE.Vector3(0,1,0),-this.angle);
+    this.dir.applyQuaternion(this.leaning);
     // At the tabletop the height axis points straight at the camera. Pull
     // towards screen top instead. Lock this mapping for the entire gesture.
     if (Math.abs(ray.direction.dot(this.dir)) > 0.86) {

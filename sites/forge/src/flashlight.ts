@@ -10,7 +10,7 @@ import { castingBodies, createLitReady, onSceneFrameEnd, type HeldLamp, type Hel
 import { onComputer } from "./computer.js";
 import { OTHERS, OWN, torch, torchUniforms } from "./flashlight-shader.js";
 import { casterRules, lampStands } from "./flashlight-casters.js";
-import { shadeLayer } from "./shadow-edge.js";
+import { shadeLayer, sunRegion } from "./shadow-edge.js";
 import type { Glow } from "./wet-floor.js";
 
 /** Which lamps shine: this visitor's own, anybody's, or none. Each has its set of programs. */
@@ -45,7 +45,8 @@ export class Flashlight {
   private wideOne: T.WebGLRenderTarget | null = null;
   private widened = false;
   /** Whether this picture's shadow pass draws the sun's part, and whether it draws the tile. */
-  private sunToo = false;
+  private sunViews = 0;
+  private moved = false;
   private tileToo = false;
   private kept?: { cast: boolean; strength: number; enabled: boolean };
   private readonly bodies;
@@ -71,25 +72,29 @@ export class Flashlight {
       }
     }, () => this.lamps.map(l => l.model), casterRules.depth, "off");
     const extents = new T.Vector2(1, 1), port = new T.Vector4();
-    const isTile = (i: number) => this.tileToo && i === (this.sunToo ? 1 : 0);
-    s.getFrameExtents = () => extents.set(this.widened ? 1 + this.tile / s.mapSize.x : 1, 1);
-    // Three asks for this before it asks for anything of a view, so what is drawn is settled here.
+    const isTile = (i: number) => this.tileToo && i === this.sunViews;
+    const sunWidth = () => was.wide.call(s).x;
+    s.getFrameExtents = () => extents.set(sunWidth() + (this.widened ? this.tile / s.mapSize.x : 0), 1);
     s.getViewportCount = () => {
       this.sunOnly(true);
-      this.sunToo = !this.tileToo || (s.needsUpdate && !!this.kept?.cast);
-      return this.tileToo && this.sunToo ? 2 : was.count.call(s);
+      const sun = !this.tileToo || ((s.needsUpdate || this.moved) && !!this.kept?.cast);
+      this.sunViews = sun ? was.count.call(s) : 0;
+      return this.sunViews + Number(this.tileToo);
     };
     s.getCamera = i => isTile(i) ? this.eye : was.camera.call(s, i);
-    s.getViewport = i => isTile(i) ? port.set(1, 0, this.tile / s.mapSize.x, this.tile / s.mapSize.y) : was.port.call(s, i);
-    // Three asks for this last, right before it draws the view.
+    s.getViewport = i => isTile(i) ? port.set(sunWidth(), 0, this.tile / s.mapSize.x, this.tile / s.mapSize.y) : was.port.call(s, i);
     s.getFrustum = (i = 0) => { if (isTile(i)) { this.sunOnly(false); this.bodies.lend(this.lamps); return this.cone; } this.sunOnly(true); this.bodies.back(); return was.cone.call(s, i); };
     s.updateMatrices = (light, camera) => {
-      if (this.sunToo) was.aim.call(s, light, camera);
       const { map } = s;
-      if (!map || !this.widened) return;
-      // The pass empties what it is about to draw. Beside a sun that keeps its picture that may only be the tile.
-      map.scissorTest = this.tileToo && !this.sunToo && !!this.kept?.cast;
-      if (map.scissorTest) map.scissor.set(s.mapSize.x, 0, this.tile, map.height); else map.scissor.set(0, 0, map.width, map.height);
+      if (map && this.widened) {
+        const x = this.sunViews ? 0 : map.width - this.tile;
+        map.scissorTest = x > 0;
+        map.scissor.set(x, 0, map.width - x, map.height);
+        // A first press can allocate the atlas during this very pass.
+        if (this.tileToo) torchUniforms.torchMap.value = map.depthTexture;
+      }
+      // A near-only update tightens the clear to near + tile.
+      if (this.sunViews) was.aim.call(s, light, camera);
     };
   }
 
@@ -133,6 +138,7 @@ export class Flashlight {
     if (!kept) return;
     this.sun.castShadow = kept.cast; this.sun.shadow.intensity = kept.strength;
     if (renderer) renderer.shadowMap.enabled = kept.enabled;
+    this.shadow.autoUpdate = false;
     this.kept = undefined;
   }
 
@@ -174,7 +180,9 @@ export class Flashlight {
     }
     this.widen(!!kind);
     this.tileToo = own;
-    this.shadow.autoUpdate = own;
+    this.moved = this.shadow.autoUpdate;
+    this.shadow.autoUpdate = own || this.moved;
+    sunRegion[3] = this.widened ? this.tile : 0;
     torchUniforms.torchAt.value.w = own ? this.power : 0;
     torchUniforms.torchMap.value = own ? (this.shadow.map as T.WebGLRenderTarget | null)?.depthTexture ?? null : null;
     if (own) { torchUniforms.torchAt.value.set(mine.at.x, mine.at.y, mine.at.z, this.power); torchUniforms.torchWay.value.set(mine.way.x, mine.way.y, mine.way.z, air); }
@@ -196,6 +204,8 @@ export class Flashlight {
     const s = this.sun.shadow;
     if (on === this.widened) return;
     this.widened = on;
+    // Keep the target descriptors for reuse, but only one GPU allocation.
+    s.map?.dispose();
     if (on) { this.plain = s.map as T.WebGLRenderTarget | null; s.map = this.wideOne; } else { this.wideOne = s.map as T.WebGLRenderTarget | null; s.map = this.plain; this.plain = null; }
     s.needsUpdate = true;
   }

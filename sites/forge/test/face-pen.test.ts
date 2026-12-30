@@ -4,6 +4,7 @@ import {Blockout} from "../src/blockout.js";
 import {faceCuts} from "../src/new-kinds.js";
 import {lakeside} from "../src/lakeside.js";
 import {furnished} from "../src/cut-examples.js";
+import {MENU_ORDER} from "../../../packages/sdk/src/console.js";
 
 beforeEach(()=>{faceCuts.open=true;});
 
@@ -30,7 +31,7 @@ it("draws the picture trial's outline then pulls it out as one finished change",
   expect(b.penFace.mesh.visible).toBe(true);
   expect(b.begin(aim(-2.5,1.6))).toBe(true);
   b.move(aim(-2.5,1.97));
-  expect(b.dimensions).toContain("0.375 m");
+  expect(b.dimensions).toContain("0.38 m");
   const next=b.finishDrag();
   expect(next.blocks[0].cuts!.at(-1)).toMatchObject({on:"-X",depth:375});
   expect(b.state.blocks[0].cuts).toHaveLength(4);
@@ -148,4 +149,14 @@ it("gives the projection side and niche soffit outward normals and painted surfa
     expect(Math.min(c.r,c.g,c.b)).toBeGreaterThan(.05);
     expect(boxes.geometry.getAttribute("finishKind").getX(i)%8).toBe(3);
   }
+});
+it("in a headset every line, dot and shade in the world is drawn behind the menu",()=>{
+  const {b,draw}=cabin();
+  draw();
+  const over:string[]=[];
+  b.penFace.mesh.parent!.traverse(o=>{if(o.renderOrder>=MENU_ORDER)over.push(o.name||o.type+" "+o.renderOrder);});
+  expect(over).toEqual([]);
+  // Among themselves as before: the shade, its lines, its dots, and all of them over the arrows.
+  const {body,mesh,dots}=b.penFace;
+  expect([28,body.renderOrder,mesh.renderOrder,dots.renderOrder]).toEqual([28,body.renderOrder,mesh.renderOrder,dots.renderOrder].sort((x,y)=>x-y));
 });

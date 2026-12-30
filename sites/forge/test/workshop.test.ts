@@ -434,3 +434,10 @@ it("what reading gives as y is what writing takes: a lantern stands on the table
   expect(pose(4).liftMm).toBeUndefined();
   expect((await t.build("a", [{ do: "place", kind: "thing", set: { x: 20, z: 24, y: 40, model: "lantern" } }])).error).toMatch(/at most 24 m above the floor/);
 });
+
+it("says how thick a wall really is, and keeps it so when only its ends move", async () => {
+  const t = made(), { pieces: [piece] } = await t.build("a", [{ do: "place", kind: "wall", set: { from: [0, 0], to: [6, 0], y: 6, thickness: 2 } }]);
+  expect((await pieces(t, { kinds: ["wall"] }))[0]).toMatchObject({ piece, thickness: 2, from: [0, 0], to: [6, 0] });
+  expect((await t.build("b", [{ do: "change", piece, set: { to: [8, 0] } }])).ok).toBe(true);
+  expect(t.state().blocks[0]).toMatchObject({ w: 8000, d: 2000 });
+});

@@ -23,6 +23,7 @@ import { askedName, askWindowHeld, askWindowOpened } from "./ui/row-now.js";
 import { checkDestination, cleanLine, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type PutAwayHow, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { BUY_TOO_OFTEN, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, QUESTION_FIRST, refusedWords, tellFailed, tellOpen, tellRefused, tellSlow } from "./refused.js";
 import { createOwnFiles, type OwnFiles } from "./own-files.js";
+import { forgetReceipts } from "./receipts-kept.js";
 import type { PayAnswer } from "./pay-answer.js";
 import type { RelayPublished } from "@nswp/core";
 import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
@@ -504,6 +505,11 @@ export interface WorldSigner {
    */
   relayPublish(event: NostrEvent): Promise<RelayPublished | null>;
   /**
+   * About how full the visitor's room for worlds' records at BitRelay is, in percent and in steps of five, as the sign-in
+   * address said with the last record it sent on. Null while it has said nothing of it for this account.
+   */
+  readonly relayRoom: number | null;
+  /**
    * Have the visitor's score signed (protocol/15-scores.md): for this world, on one of its boards. Any world its
    * visitor has unlocked may ask; a score is public, so ask only when the visitor has said to post it. What
    * comes back is for this page to send to relays. Null if it is locked, or it refused, or it is a signer that
@@ -586,7 +592,6 @@ export type LookAsked = { event: NostrEvent } | { refused: LookRefusal | null };
 /** What came of asking the visitor to publish an item: the note their signer signed and published, with where its files were saved; or why not. */
 export type ItemAsked = { event: NostrEvent; files: { model: ItemFile; thumb?: ItemFile; script?: ItemFile } } | { refused: ItemRefusal | null; unanswered?: true };
 
-/**
 /**
  * What came of asking whether they hold something: "yours", with the receipt, checked here; "none", which their sign-in
  * address said, or a receipt that isn't one; "unanswered": nobody signed in, no answer in time, or a refusal.
@@ -685,6 +690,7 @@ const NONE: WorldSigner = {
   sessionsSeal: async () => null,
   sessionsOpen: async () => null,
   canRelayPublish: false,
+  relayRoom: null,
   relayPublish: async () => null,
   score: async () => null,
   achieve: async () => null,
@@ -809,6 +815,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let filesAtOnce = false;
   /** That the signer sends their records to BitRelay as them (`relayPublish`), as its state last said. */
   let relayAsThem = false;
+  /** How full their room there is (`relayRoom`), and whose. */
+  let relayRoom: { who: string; share: number } | null = null;
   /** That a comment made here can go straight to a session of theirs, as its state last said. */
   let agentsHere = false;
   const lineHeard = new Set<() => void>();
@@ -1248,6 +1256,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       answered = true;
       asking = false;
       if (!reply.unlocked || (reply.pubkey ?? null) !== pubkey) letPast();
+      // Signed out here, or somebody else now: the receipts kept on this device go. "locked" alone says neither, as every
+      // page starts so.
+      if (reply.unlocked || state === "unlocked") forgetReceipts(reply.unlocked ? reply.pubkey : null);
       const asThemselves = state === "unlocked" && guest !== true;
       state = reply.unlocked ? "unlocked" : "locked";
       pubkey = reply.unlocked ? (reply.pubkey ?? null) : null;
@@ -1929,7 +1940,14 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     },
     relayPublish(event) {
       if (state !== "unlocked" || !frame || !relayAsThem || event.pubkey !== pubkey) return Promise.resolve(null);
-      return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => (reply.t === "relayPublished" ? { ok: reply.ok, ...(reply.said ? { said: reply.said } : {}), ...(reply.why ? { why: reply.why } : {}) } : null), 60_000);
+      return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => {
+        if (reply.t !== "relayPublished") return null;
+        if (reply.room !== undefined) relayRoom = { who: event.pubkey, share: reply.room };
+        return { ok: reply.ok, ...(reply.room === undefined ? {} : { room: reply.room }), ...(reply.said ? { said: reply.said } : {}), ...(reply.why ? { why: reply.why } : {}) };
+      }, 60_000);
+    },
+    get relayRoom() {
+      return state === "unlocked" && relayRoom?.who === pubkey ? relayRoom.share : null;
     },
     sessionsAuth(relay, challenge) {
       if (state !== "unlocked" || !frame || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge)) return Promise.resolve(null);

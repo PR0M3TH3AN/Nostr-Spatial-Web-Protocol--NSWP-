@@ -1,14 +1,14 @@
 import { buildEnabled,buildMode } from "./build-mode.js";
 import { shapeGuide } from "./shape-guide.js";
 import type { Forge } from "./forge.js";
-import { roomFittings, faceCuts, wallMaterials } from "./new-kinds.js";
+import { roomParts, faceCuts, roundShapes, wallMaterials } from "./new-kinds.js";
 import type { Focus } from "./workspace.js";
 import { drawPlan, roomPlan } from "./room-plan.js";
 import { sockets } from "./voxel/joints.js";
 
 export const buildStyle = `
- main button:is([data-id^=fg-decal-card-],[data-id^=fg-room-card-]){display:inline-flex;flex-direction:column;gap:2px;width:31%;margin:2px 1%;padding:4px;font-size:12px;align-items:center;justify-content:center}
- main button:is([data-id^=fg-decal-card-],[data-id^=fg-room-card-]) canvas{width:46px;height:46px;margin:0}
+ main button:is([data-id^=fg-decal-card-],[data-id^=fg-room-card-],[data-id^=fg-shape-kind-],[data-id^=fg-shape-top-],[data-id^=fg-shape-over-]){display:inline-flex;flex-direction:column;gap:2px;width:31%;margin:2px 1%;padding:4px;font-size:12px;align-items:center;justify-content:center}
+ main button:is([data-id^=fg-decal-card-],[data-id^=fg-room-card-],[data-id^=fg-shape-]) canvas{width:46px;height:46px;margin:0}
  :host([data-build]){left:max(156px,12vw);right:16px;top:auto;bottom:50px;width:auto;max-height:42dvh;border-radius:16px}
  :host([data-build][data-storey]){left:auto;right:12px;top:100px;bottom:54px;width:min(30vw,360px);max-height:none}
  :host([data-build]) header{padding:5px 12px}
@@ -52,8 +52,12 @@ export const buildStyle = `
  :host([data-side]) .build-columns{display:block}
  :host([data-side]) .build-columns section{margin-bottom:8px}
  :host([data-side]) .build-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ /* What to draw: two and two at a desk. On a phone all four stand beside each other. */
+ :host([data-side]) .build-draw{grid-template-columns:repeat(2,minmax(0,1fr))}
  :host([data-side]) .build-grid.build-two{grid-template-columns:repeat(2,minmax(0,1fr))}
  :host([data-side]) .build-grid canvas{height:46px}
+ :host([data-side]) .build-pieces button{flex-direction:column;gap:2px;min-height:62px;overflow-wrap:break-word}
+ :host([data-side]) .build-pieces canvas{width:100%;height:36px}
  :host([data-side]) .build-guide{grid-template-columns:1fr}
  :host([data-side]) button[data-id="fg-room-wall-delete"]{color:#ff9d8f}
  @media(max-width:940px){
@@ -110,7 +114,7 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     tabs.className = "build-tabs";
     for (const name of pages) {
       if(name==="Draw & pull" && (!faceCuts.open||b.selectedBlock?.sketch||b.selectedBlock?.loft))continue;
-      if(name==="Pieces" && (!roomFittings.open||b.selectedBlock?.sketch||b.selectedBlock?.loft))continue;
+      if(name==="Pieces" && (!roomParts.open||b.selectedBlock?.sketch||b.selectedBlock?.loft))continue;
       if (name === "Materials" && !wallMaterials.open) continue;
       const button = document.createElement("button");
       button.textContent = side ? words[name] : name;
@@ -131,6 +135,8 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
   }
   function show(id: string) {
     const tab = id.startsWith("fg-skin-draw-")?"Draw & pull":id.startsWith("fg-fitting-")?"Pieces":id.startsWith("fg-skin-") ? "Materials" : id.startsWith("fg-room-wall-") ? "Openings" : "Room";
+    // A chosen shape takes its material on its own page.
+    if(roundShapes.open&&page==="Draw & pull"&&b.penFace.selected&&/^fg-skin-(look|color|scale$|reset$)/.test(id))return true;
     return active ? page === tab : tab === "Room" || tab==="Openings" && !id.startsWith("fg-room-wall-plan-");
   }
   /** The dropdowns of a room at a desk, with what belongs to the open one inside it. `start`: the first node that is the page's. */
@@ -186,6 +192,7 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     }
     if(page==="Draw & pull"){
       heading.textContent=b.penFace.selected?"Shape · "+b.penFace.size:"Draw & pull";
+      if(roundShapes.open)return shapePage();
       const guide=document.createElement("section"),picture=document.createElement("canvas"),tip=document.createElement("p");
       guide.className="build-guide";picture.width=600;picture.height=176;
       shapeGuide(picture.getContext("2d")!,0,0,600);
@@ -194,6 +201,36 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
       grid(guide,named(/^fg-skin-draw-/),"build-two");
       guide.append(tip);main.append(guide);
       return;
+    }
+    /** One column: what to draw, what to do with it, and once one is chosen its top and its material. */
+    function shapePage() {
+      const guide=document.createElement("section"),tip=document.createElement("p"),chosen=!!b.penFace.selected;
+      heading.textContent=chosen?"Shape · "+b.penFace.size.split(",")[0]:"Draw & pull";
+      heading.style.textTransform=chosen?"none":"";
+      tip.style.margin="6px 0";
+      const rows=[...main.querySelectorAll<HTMLElement>(".slider-row")];
+      const slider=(id:string)=>{const el=rows.find(r=>r.querySelector('[data-id="'+id+'"]'));if(el)guide.append(el);};
+      grid(guide,named(/^fg-skin-draw-(Rectangle|Arch|Circle|Outline)$/),"build-draw");
+      tip.textContent=b.penFace.meant?"That looks like an arch."
+        :b.penFace.selected?"Drag a dot to change the shape, or its middle to move it."
+        :b.penFace.drawn?"Choose how deep it goes, or drag on the face."
+        :b.penFace.mode==="Arch"?"One drag across the wall, from the floor to the top."
+        :b.penFace.mode==="Outline"?"Press corner by corner, or draw the line in one go."
+        :"Choose a shape, then drag on a wall, the floor or the ceiling.";
+      guide.append(tip);
+      grid(guide,named(/^fg-skin-draw-(real|close)$/),"build-two");
+      grid(guide,named(/^fg-skin-draw-way-/),"build-three");
+      grid(guide,named(/^fg-skin-draw-top-/),"build-three");
+      slider("fg-skin-draw-curve");
+      grid(guide,named(/^fg-skin-draw-(pull|delete)$/),"build-two");
+      if(chosen){
+        grid(guide,named(/^fg-skin-draw-part-/),"build-two");
+        grid(guide,named(/^fg-skin-look-/));
+        grid(guide,named(/^fg-skin-color-/));
+        slider("fg-skin-scale");
+        guide.append(...named(/^fg-skin-reset$/));
+      }
+      main.append(guide);
     }
     if(page==="Pieces"){
       heading.textContent="Room pieces";
@@ -249,9 +286,17 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     }
     grid(middle,named(/^fg-room-wall-(window|passage|pair)$/),"build-three");
     grid(middle,named(/^fg-room-wall-existing-/),"build-three");
+    grid(middle,named(/^fg-room-wall-top-/),"build-two");
+    const curve=main.querySelector('[data-id="fg-room-wall-curve"]')?.closest(".slider-row");
+    if(curve)middle.append(curve);
     for(const key of ["width","height"]){
       const field=main.querySelector('[data-id="fg-room-wall-door-'+key+'"]')?.closest(".slider-row");
       if(field)middle.append(field);
+    }
+    const tops=named(/^fg-room-wall-door-top-/);
+    if(tops.length){
+      const title=document.createElement("strong");title.textContent="Entrance top";title.style.margin="6px 0 2px";middle.append(title);
+      grid(middle,tops,"build-three");
     }
     middle.append(...named(/^fg-room-wall-door-reset$/));
     grid(middle,named(/^fg-skin-color-/));

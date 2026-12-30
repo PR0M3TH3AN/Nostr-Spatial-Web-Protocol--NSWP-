@@ -17,7 +17,7 @@ import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { besideOf, loadOfTurn, newTurn, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
 import { drawnLight } from "./room-shadow-test.js";
 import { guardOpening } from "./room-opening.js";
-import { chooseThings } from "./things-choice.js";
+import { chooseThings, lean } from "./things-choice.js";
 import { WetFloor, wetModes, type WetMode } from "./wet-floor.js";
 
 export type CloseSetup = {
@@ -132,7 +132,13 @@ export class CloseRoom {
     if (effects) for (const { pool } of [effects.tube, effects.spot, effects.window]) for (const m of [pool.mesh.material].flat() as ShaderMaterial[]) overDamage(m);
   }
   private gone = false;
-  dispose() { this.apply(closeNone); this.gone = true; this.wet.dispose(); this.damage?.dispose(); }
+  dispose() {
+    this.apply(closeNone);
+    // The walls of the next world have all of it, whatever was switched here.
+    const fine = this.b.coatings.fine!;
+    fine.kept = false; fine.close.open(lean()); fine.closeUp(true);
+    this.gone = true; this.wet.dispose(); this.damage?.dispose();
+  }
 }
 
 const names = Object.keys(closeTurns), order = [...names, ...[...names].reverse()];

@@ -18,6 +18,7 @@ import type { CommentSessionNo, CommentSessionsLine } from "../src/signer.js";
 import { createKeyboard } from "../src/keyboard.js";
 import { kitFront } from "../src/kit-boards.js";
 import { clientFreesMouse } from "../src/mouse-free.js";
+import { FROM_YOUR_PHONE, PAYMENT_FIRST, tellOpen, tellRefused, tellSlow } from "../src/refused.js";
 import type { CommentSent } from "../src/spatial-comment.js";
 import type { Voice } from "../src/speech.js";
 import { createControls, type Controls } from "../src/ui/model.js";
@@ -879,6 +880,36 @@ describe("straight to a session of theirs", () => {
     t.press("send");
     await settled();
     expect([l.sent.map(([to]) => to), t.state.stage]).toEqual([[handle(1)], "off"]);
+  });
+
+  it("where the question wasn't put to them, it says why, and never that pressing again brings it up", async () => {
+    const l = lineOf({ refused: "not-allowed" });
+    const t = await ready(l);
+    l.may = false;
+    const pressed = async () => {
+      t.press("send");
+      await settled();
+      vi.advanceTimersByTime(600);
+      return t.sheet!.note;
+    };
+    try {
+      expect(await pressed()).toBe(COMMENT_CHOICE_SAYS.notYes);
+      tellSlow(true);
+      expect(await pressed()).toBe("You were asked a moment ago, so nothing went. Try again in a minute.");
+      tellSlow(false);
+      tellOpen(PAYMENT_FIRST);
+      expect(await pressed()).toBe(PAYMENT_FIRST);
+      tellOpen("");
+      tellRefused({ device: true });
+      expect(await pressed()).toBe(FROM_YOUR_PHONE);
+      tellRefused({ device: false });
+      expect(await pressed()).toBe(COMMENT_CHOICE_SAYS.notYes);
+      expect([l.asks.length, l.sent.length, sends.length]).toEqual([5, 0, 0]);
+    } finally {
+      tellSlow(false);
+      tellOpen("");
+      tellRefused({ device: false });
+    }
   });
 
   it("their yes given, and several sessions: the list comes up, nothing has gone, and choosing sends", async () => {

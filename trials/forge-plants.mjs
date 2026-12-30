@@ -3,6 +3,7 @@
 // MOVE=1 walks through it instead, and counts long frames and missing plants.
 // TIME=1 measures the graphics time instead, old designs and new ones in the same page (old, new, new, old).
 // LIGHT=night,torch is midnight, and midnight with a flashlight in this visitor's hand, 40 cm beside the eye.
+// OAK_WALK=1 LIGHT=day with pump-house follows one clear line through both changes of drawing.
 // Two builds make a pair: the views come from the world's own plants, which no build changes.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -61,26 +62,31 @@ try {
     // A build that has the new plants but draws the old ones makes pictures that prove nothing.
     if (await ev(() => window.__forge.theForge().blockout.planting.renewed === false)) errors.push(place + ": this build draws the old plants (no __plantStart)");
     // The views, from where the world's plants stand: the tree nearest to the arrival with the clearest way to it.
-    const views = await ev(() => {
+    const views = await ev((oakWalk) => {
       const f = window.__forge.theForge(), b = f.blockout, at = f.localEye.clone(), list = b.visiblePlants;
       const low = (p) => /^(grass|fern|swordfern|longgrass|elephantear|plant)/.test(p.kind);
       const trees = list.filter((p) => !low(p)), cover = list.filter(low);
       const near = (l) => l.map((p) => ({ x: p.x / 1000, z: p.z / 1000, kind: p.kind, scale: p.scale ?? 100, d: Math.hypot(p.x / 1000 - at.x, p.z / 1000 - at.z) })).sort((a, b) => a.d - b.d);
       const out = [["arrival", at.x, at.z, undefined, 0]];
       const free = (x, z, y0) => { const y = f.groundBelow(f.recipe(), x, z, 60); return Number.isFinite(y) && Math.abs(y - y0) < 6 && b.water.waterLevel(x * 1000, z * 1000) / 1000 < y + .2 && b.planting.clear(x, y, z, 1.7); };
-      const look = (name, t, d) => {
+      const look = (name, t, ...distances) => {
         const y0 = f.groundBelow(f.recipe(), t.x, t.z, 60), first = Math.atan2(at.z - t.z, at.x - t.x);
         for (let i = 0; i < 24; i++) {
-          const a = first + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12, x = t.x + d * Math.cos(a), z = t.z + d * Math.sin(a);
-          if (free(x, z, y0)) { out.push([name + "-" + d + "m", x, z, [t.x, y0, t.z], t.scale]); return; }
+          const a = first + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12;
+          const line = distances.map(d => [name + "-" + d + "m", t.x + d * Math.cos(a), t.z + d * Math.sin(a), [t.x, y0, t.z], t.scale]);
+          if (line.every(([, x, z]) => free(x, z, y0))) { out.push(...line); return true; }
         }
       };
       const tree = near(trees), oak = tree.find((t) => t.kind === "oak"), pine = tree.find((t) => t.kind === "pine");
+      if (oakWalk) {
+        if (!oak || !look("oak", oak, 20, 19, 16, 13, 11, 10, 9, 8.5, 8)) throw Error("No clear approach to the Pump House oak");
+        return { out: out.slice(1), kinds: { oak: 1 } };
+      }
       for (const [name, t] of [["oak", oak], ["pine", pine]]) if (t) for (const d of [2, 10, 40]) look(name, t, d);
       const c = near(cover), fern = c.find((t) => t.kind === "fern"), grass = c.find((t) => t.kind === "grass");
       for (const [name, t] of [["fern", fern], ["grass", grass]]) if (t) look(name, t, 2);
       return { out, kinds: list.reduce((m, p) => (m[p.kind] = (m[p.kind] ?? 0) + 1, m), {}) };
-    });
+    }, place === "pump-house" && process.env.OAK_WALK === "1" && !timing && !process.env.MOVE);
     console.log(place, JSON.stringify({ ready, grown, kinds: views.kinds, views: views.out.length }));
     const pose = (v) => ev(([, x, z, to]) => {
       const f = window.__forge.theForge(), t = window.__nswpTest, y = f.groundBelow(f.recipe(), x, z, 60);

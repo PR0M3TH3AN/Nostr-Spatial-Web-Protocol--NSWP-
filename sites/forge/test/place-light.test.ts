@@ -1,27 +1,29 @@
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import * as T from "three";
 import { beforeAll, expect, it, vi } from "vitest";
 import type { PlaceJob } from "../src/place-bake.js";
-import type { PlaceFile } from "../src/place-file.js";
+import type { PlaceFile, PlaceParts } from "../src/place-file.js";
 import { roomStride, type RoomXYZ } from "../src/room-depth.js";
 
-let job: PlaceJob, built: PlaceFile, evening: PlaceFile;
+let job: PlaceJob, built: PlaceFile, evening: PlaceFile, parts: PlaceParts;
 beforeAll(async () => {
   vi.stubGlobal("__questTour", true);
   vi.stubGlobal("location", { pathname: "/", search: "?tour=guard", href: "https://forge.invalid/?tour=guard" });
-  const { readPlace } = await import("../src/place-file.js"), light = (mood: string) => readPlace(gunzipSync(readFileSync(new URL(`../places/guard-${mood}.light`, import.meta.url))));
-  [built, evening] = [light("built"), light("evening")];
+  const { gather, readPlace } = await import("../src/place-file.js"), light = (mood: string) => readPlace(readFileSync(new URL(`../places/guard-${mood}.light`, import.meta.url)));
+  parts = await light("evening");
+  [built, evening] = [gather(await light("built")), gather(parts)];
   job = await (await import("../bake-place-scene.js")).guardPlace();
 }, 120000);
 
 it("keeps the light of the bunker as it is built today", async () => {
-  const { placeKey } = await import("../src/place-file.js"), key = placeKey(job);
-  // Not so? Then the bunker, a lamp or its furniture has changed: node --import tsx sites/forge/bake-place.ts
+  const { placeKey } = await import("../src/place-file.js"), { roomKeys } = await import("../src/place-keys.js"), key = placeKey(job);
+  // Not so? Then the bunker, a lamp or its furniture has changed: node --import tsx sites/forge/bake-place.ts --missing
   expect(built.book.key).toBe(key);
   expect(evening.book.key).toBe(key);
   expect(job.lamps.filter((l) => !l.cone && !l.sun)).toHaveLength(24);
-  expect(built.book.rooms).toHaveLength(13);
+  for (const { book } of [built, evening]) { expect(book.rooms.map((r) => r.key)).toEqual(roomKeys(job)); expect(book.from).toBe((job as { from?: string }).from); }
+  // The lower floor under the locker room is the last.
+  expect(built.book.rooms).toHaveLength(14);
 });
 
 it("has light on every wall that one can see", () => {
@@ -60,10 +62,14 @@ it("has light on every wall that one can see", () => {
 });
 
 it("writes a place's light down and reads it back the same", async () => {
-  const { readPlace, writePlace, shelve, pile } = await import("../src/place-file.js"), again = readPlace(writePlace(evening));
+  const { gather, readPlace, writePlace, shelve, pile } = await import("../src/place-file.js"), file = await writePlace(parts), again = gather(await readPlace(file));
   expect(again.book).toEqual(evening.book);
   for (const part of ["walls", "furniture", "air"] as const) expect(Buffer.compare(again[part], evening[part])).toBe(0);
-  expect(() => readPlace(writePlace(evening).subarray(0, 5_000_000))).toThrow("cut short");
+  await expect(readPlace(file.subarray(0, 1_000_000))).rejects.toThrow("cut short");
+  // A room that no longer fits is left out, and the others keep theirs, sample for sample.
+  const less = gather(parts, (r) => r !== parts.rooms[1]), of = (f: PlaceFile, room: number) => { const s = f.book.sheets.find((x) => x.room === room)!; return [...f.walls.subarray(4 * (s.x + f.book.walls[0] * (s.y + 1 + f.book.walls[1] * s.layer)), 4 * (s.x + s.w + f.book.walls[0] * (s.y + 1 + f.book.walls[1] * s.layer)))]; };
+  expect(less.book.rooms.map((r) => r.key)).toEqual(parts.rooms.filter((_, i) => i !== 1).map((r) => r.key));
+  expect(of(less, 1)).toEqual(of(evening, 2));
   // Nothing lies over anything else.
   const flat = [[10, 4], [6, 9], [30, 2], [7, 7], [31, 9], [12, 12]].map(([w, h]) => ({ w: w!, h: h! })), { at } = shelve(flat, 32);
   flat.forEach((p, i) => flat.forEach((q, j) => { if (j < i && at[i]!.layer === at[j]!.layer) expect(at[i]!.x >= at[j]!.x + q.w || at[j]!.x >= at[i]!.x + p.w || at[i]!.y >= at[j]!.y + q.h || at[j]!.y >= at[i]!.y + p.h).toBe(true); }));
@@ -77,12 +83,24 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   expect(roomShares("finished")).toBe(placeVertex);
   // The eye turns up once: in the shine of the main lamp on metal and paint, as it does in the real thing.
   expect((placePars + placeVertex + placeFill).match(/cameraPosition|geometryViewDir|vViewPosition/)).toBeNull();
-  expect(placeChunk("").match(/geometryViewDir/g)).toHaveLength(1);
+  const lamp = "if (any(notEqual(pointLight.color,vec3(0.))) && true)", chunk = placeChunk(lamp);
+  expect(chunk.match(/geometryViewDir/g)).toHaveLength(1);
+  // A lamp that is in the picture isn't counted a second time, and shines on where there is no picture. Any other shines everywhere.
+  expect(chunk).toContain("if (!(fgPlaceHit && pointLight.decay>2.0005) &&");
+  expect(() => placeChunk("")).toThrow("has changed");
   const place = new PlaceLight();
   place.add(built); place.add(evening);
   expect(place.show("built")).toBe(true);
   const crate = new T.Object3D(); crate.position.set(-6.7, .35, -6.9); crate.scale.setScalar(.7);
-  place.frame({} as never, { fixtures: new Map([[0, crate]]), list: [{ kind: "Crate" }], models: undefined } as never);
+  const roof = { type: "room", x: 0, y: 0, z: 0, w: 4000, h: 2800, d: 4000, roof: true }, building = { structureRevision: 1, state: { blocks: [roof] } }, open = () => place.uniforms.fgPlaceHash.value.w;
+  place.frame(building as never, { fixtures: new Map([[0, crate]]), list: [{ kind: "Crate" }], models: undefined } as never);
+  // What lies in none of its rooms is under the open sky, and has the sun: until another house is put up beside them.
+  const none = { fixtures: new Map(), list: [], models: undefined } as never;
+  expect(open()).toBe(1);
+  place.frame({ structureRevision: 2, state: { blocks: [roof, { ...roof, x: 9000 }] } } as never, none);
+  expect(open()).toBe(0);
+  place.frame({ ...building, structureRevision: 3 } as never, { fixtures: new Map([[0, crate]]), list: [{ kind: "Crate" }], models: undefined } as never);
+  expect(open()).toBe(1);
   // The walls' programs read the rooms' numbers off the book's first line. It goes out again when one of them changes, and only then.
   const book = place.uniforms.fgPlaceBook.value!, line = (kind: number, i: number) => [...(book.image.data as unknown as Float32Array).slice(4 * (16 * kind + i), 4 * (16 * kind + i) + 4)], sent = book.version;
   place.send();
@@ -99,7 +117,27 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   place.level({ x: 4, y: 2.25, z: 6 }, .3);
   expect(place.uniforms.fgPlaceLamp.value.map((l) => l.w).filter((w) => w === .3)).toHaveLength(1);
   place.show("evening");
-  expect(place.uniforms.fgPlaceLamp.value.slice(0, 13).every((l) => l.w === 1)).toBe(true);
+  expect(place.uniforms.fgPlaceLamp.value.slice(0, 14).every((l) => l.w === 1)).toBe(true);
+  // A room that changed holds no point any more, on walls or furniture. The next picture has it again.
+  place.leave(1);
+  const kept = () => [1, 2].map((i) => place.uniforms.fgPlaceMax.value[i]!.w > 0);
+  expect([place.left, kept()]).toEqual([1, [false, true]]);
+  // It is a room all the same: its walls get no sun and no sky as if they stood outside.
+  expect(place.uniforms.fgPlaceMin.value[1]!.x).toBe(evening.book.rooms[1]!.min[0]);
+  expect(place.why).toContain("1 of 14 rooms");
+  place.show("built");
+  expect([place.left, kept()]).toEqual([0, [true, true]]);
+});
+
+it("lets a wall that goes on past its room take each side's own light", async () => {
+  const { placeFirst, placePars, placeVertex } = await import("../src/place-light.js");
+  // The corners say which two rooms there are, in the two numbers they send anyway: no varying and no uniform more.
+  expect(placeVertex).toContain("fgPlaceRooms|=(fgPlacePast+2)<<6");
+  expect(placePars).toContain("fgPlaceRoom=(fgPlaceRooms>>6)-2");
+  expect(placePars.match(/varying/g)!.length).toBe(placeVertex.match(/varying/g)!.length);
+  // The pixel asks before any other chunk reads the room.
+  expect(placeFirst("void main() {\n  rest", "there")).toMatch(/^void main\(\) \{\n {2}fgPlaceHere\(there\);/);
+  expect(() => placeFirst("void main(){", "there")).toThrow();
 });
 
 it("finds each piece of furniture by its own place", async () => {

@@ -1,3 +1,4 @@
+import { writingModels } from "./library-switch.js";
 import {detailTags, type DoorDetails} from "./door-details.js";
 import {verifyDoorMedia} from "./release.js";
 import type { Address } from "./atlas-editor.js";
@@ -425,6 +426,33 @@ export class Cloud {
     } else if (!/^fg-r-[a-f0-9]{24}-[012]$/.test(name) || expected !== null) throw Error("Invalid review slot.");
     // Drawing slots get fresh random names, including retries.
     await this.put(name, data);
+  }
+  // Private model batches are immutable. No shared, replaceable list can
+  // erase a second writer. As in lookForMissing, the slots are opaque.
+  async modelRecords() {
+    const records=new Map<string,string>(), seen=new Set<string>();
+    let until:number|undefined;
+    for(let n=0;n<this.stretch;n++){
+      const page=await this.read({limit:PAGE,...(until===undefined?{}:{until})});
+      let fresh=0;
+      for(const event of page){
+        if(seen.has(event.id))continue;
+        seen.add(event.id);
+        fresh++;
+        const opened=await this.signer.open(event);
+        this.check();
+        if(opened && /^fg-m-[0-9a-f]{24}-\d{1,2}$/.test(opened.slot) && !records.has(opened.slot))
+          records.set(opened.slot,opened.data);
+      }
+      if(page.length<PAGE)return records;
+      if(!fresh)throw Error("Could not finish reading Mine.");
+      until=page[page.length-1].created_at;
+    }
+    throw Error("Could not finish reading Mine.");
+  }
+  async modelWrite(slot:string,data:string) {
+    if(!writingModels || !/^fg-m-[0-9a-f]{24}-\d{1,2}$/.test(slot))throw Error("Invalid model slot.");
+    await this.put(slot,data);
   }
   // Private account draft. Only deliberate world placements enter a public recipe.
   async studioRead() {
@@ -1403,11 +1431,11 @@ export class Cloud {
     const { event: _, address: __, ...info } = doc.info as Entry;
     let state: Sending = { info, over: [...new Set([...over, ...(same?.over ?? [])])].slice(0, 64), ids: same?.ids ?? [], ...(same?.base ? { sum: same.sum, base: same.base, reused: same.reused } : {}) };
     const note = (more: Partial<Sending> = {}) => this.unsent?.put((state = { ...state, ...more }));
-    const cut = (all: string) => { const { chars } = this.most; return Array.from({ length: Math.ceil(all.length / chars) }, (_, i) => all.slice(i * chars, (i + 1) * chars)); };
     // One with names never goes without them: the edits made on it speak of those names, and nobody could put them onto it again.
-    const packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
+    const packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cutUp(packed, this.most.chars);
     this.size = savedBytes(parts.map((p) => p.length));
-    if (!parts.length || parts.length > this.most.parts) throw new Stuck("Too large for your account. Save to Files keeps it.", true, Date.now() + 3600_000);
+    // Looked at before anything is sent: the first piece goes last, and the others would lie there for nothing.
+    if (!parts.length || parts.length > this.most.parts || !fitsInSave(firstOf(parts[0]!, parts.slice(1).map(() => "0".repeat(64))))) throw new Stuck("Too large for your account. Save to Files keeps it.", true, Date.now() + 3600_000);
     note();
     this.told((this.going = { done: 0, of: parts.length }));
     const remote = await this.index();
@@ -1508,7 +1536,7 @@ export class Cloud {
         for (let i = 1; i <= parts.length; i++) {
           const n = i % parts.length;
           try {
-            await send(n, n ? base + "-" + n : base, n ? parts[n] : JSON.stringify({ format: "forge-chunks/1", first: parts[0], ids: ids.slice(1) }));
+            await send(n, n ? base + "-" + n : base, n ? parts[n] : firstOf(parts[0]!, ids.slice(1)));
           } catch (e) {
             if (!asks || !(e instanceof Full)) throw e;
           }
@@ -1701,6 +1729,23 @@ const PART_CHARS = 30500,
   MAX_PARTS = 48,
   // What a world of the full file size takes at worst, where nothing in it packs: 35. Read from this version on, written by a later one.
   READ_PARTS = 48;
+/** What the first piece's save holds: its part of the world, and which saves hold the others. */
+const firstOf = (first: string, ids: (string | null)[]) => JSON.stringify({ format: "forge-chunks/1", first, ids });
+/**
+ * A packed world in pieces of `chars`. From 35 pieces on the first one is shorter, or the names of the others wouldn't
+ * fit beside it. Every Forge puts them together whatever their length. Up to 34 they are cut as they always were.
+ */
+export function cutUp(all: string, chars = PART_CHARS): string[] {
+  let n = Math.ceil(all.length / chars), first = chars;
+  // One more piece is one more name: at most a few rounds.
+  for (; n > 1; n++) {
+    first = Math.min(chars, SAVE_LIMITS.dataBytes - firstOf("", Array(n - 1).fill("0".repeat(64))).length);
+    if (first <= 0 || first + (n - 1) * chars >= all.length) break;
+  }
+  // So many names that they alone are too long: `save` says so before anything is sent.
+  if (first <= 0) first = chars;
+  return Array.from({ length: n }, (_, i) => (i ? all.slice(first + (i - 1) * chars, first + i * chars) : all.slice(0, first)));
+}
 export const POST_CHARS = 20800;
 function note(doc: Document, data: string, policy?: Policy) {
   const saved = doc.recipe.studio?.visitors;
@@ -1735,7 +1780,7 @@ export async function publicNote(doc: Document, policy?: Policy, pins?: Pin[], d
 export async function storageSize(doc: Document, policy?: Policy) {
   const file = fileOf(doc);
   const data = await pack(file);
-  const parts = Math.ceil(data.length / PART_CHARS);
+  const parts = cutUp(data).length;
   const prepared = data.length <= POST_CHARS && prepareForWorld(note(doc, data, policy), origin, Math.floor(Date.now() / 1000));
   const message = prepared
     ? new TextEncoder().encode(

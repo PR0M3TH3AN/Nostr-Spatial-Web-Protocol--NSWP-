@@ -20,7 +20,7 @@ const paintNeedles=paint.needles;
 paint.needles=()=>needles??=paintNeedles();
 
 type Ground=(x:number,z:number)=>number;
-type Inside={turned:unknown;swapPlants:(...a:unknown[])=>boolean;visiblePlants:Plant[];decisions:{p:Plant;accepted:boolean;at?:number}[];
+type Inside={turned:unknown;swapPlants:(...a:unknown[])=>Generator<void|true,boolean>;visiblePlants:Plant[];decisions:{p:Plant;accepted:boolean;at?:number}[];
   cladding:{shade:{data:Uint8Array;wood:{map?:{data:Float32Array}}}}};
 const inside=(b:Blockout)=>b as unknown as Inside;
 const random=(n:number)=>()=>(n=(n*48271)%2147483647)/2147483647;
@@ -29,7 +29,7 @@ function build(state:Studio,terrain:Ground,half:number,whole=false){
   const b=new Blockout(new Scene(),new Group(),groundMaterial());
   b.halfExtent=half; b.terrain=terrain;
   b.apply(state); b.refreshPlants(true);
-  if(whole)Object.defineProperty(b,"turned",{value:()=>undefined});
+  if(whole)Object.defineProperty(b,"turned",{value:function*(){return undefined;}});
   return b;
 }
 const rows=(b:Blockout)=>Array.from(b.planting.batches,([id,m])=>[id,m.count,
@@ -137,8 +137,8 @@ function strokes(seed:number,count:number,x0:number,z0:number,half:number,wide=1
 }
 const counted=(b:Blockout)=>{
   const sum={swapped:0,whole:0,turned:0,most:0},own=inside(b),swap=own.swapPlants;
-  own.swapPlants=function(...a){
-    const ok=swap.apply(this,a),n=(a[0] as number[]).length;
+  own.swapPlants=function*(...a){
+    const ok=yield* swap.apply(this,a),n=(a[0] as number[]).length;
     if(ok)sum.swapped++;else sum.whole++;
     sum.turned+=n;sum.most=Math.max(sum.most,n);
     return ok;

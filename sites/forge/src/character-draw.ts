@@ -1,5 +1,7 @@
 import { ChrSkin, ChrDetails } from "./character-skin.js";
 import * as T from "three";
+import { ChrWardrobe, type ChrWalls } from "./character-wear.js";
+import type { ChrFine } from "./character-fine.js";
 import type { Part } from "./studio-model.js";
 import { editedGeometry } from "./studio-mesh.js";
 import { cage } from "./studio-cage.js";
@@ -167,7 +169,13 @@ export class ChrBatch {
   readonly skins: ChrSkin[] = [];
   draws = 0;
   triangles = 0;
-  constructor(actors: ChrActor[]) {
+  private wardrobe?:ChrWardrobe;
+  wear(walls?:ChrWalls) {
+    if(this.wardrobe)this.wardrobe.walls=walls;
+  }
+  // Only offline captures or the "before" trial request a bare mesh.
+  constructor(actors: ChrActor[], fine: ChrFine|null={}) {
+    if(fine && actors.some(a=>a.figureData))this.wardrobe=new ChrWardrobe(fine);
     const disk = new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
     const ink = new T.BufferAttribute(new Float32Array(disk.attributes.position.count * 4), 4);
     ink.setXYZW(0, 0.03, 0.015, 0.01, 0.76);
@@ -216,7 +224,7 @@ export class ChrBatch {
         const f = a.figureData;
         let skin = this.skins.find((v) => v.figure.id === f.id);
         if (!skin) {
-          skin = new ChrSkin(f, a.pose.rig, actors.filter((v) => v.figureData?.id === f.id).length);
+          skin = new ChrSkin(f, a.pose.rig, actors.filter((v) => v.figureData?.id === f.id).length, this.wardrobe);
           this.skins.push(skin);
           this.group.add(...skin.meshes);
         }
@@ -249,8 +257,8 @@ export class ChrBatch {
   draw(index: number, tier: number) {
     this.bindings[index].draw(tier, this.shade);
   }
-  begin() {
-    for (let i = 0; i < this.skins.length; i++) this.skins[i].begin();
+  begin(eye?:{x:number;y:number;z:number}) {
+    for (let i = 0; i < this.skins.length; i++) this.skins[i].begin(eye);
     this.shade.count = 0;
     for (let i = 0; i < this.meshes.length; i++) this.meshes[i].count = 0;
   }
@@ -262,7 +270,7 @@ export class ChrBatch {
     for (let i = 0; i < this.skins.length; i++) {
       const skin = this.skins[i];
       skin.finish();
-      for (let j = 0; j < 3; j++) {
+      for (let j = 0; j < skin.meshes.length; j++) {
         const mesh = skin.meshes[j],
           g = mesh.geometry;
         if (mesh.visible) {
@@ -284,6 +292,7 @@ export class ChrBatch {
   dispose() {
     this.group.removeFromParent();
     for (const skin of this.skins) skin.dispose();
+    this.wardrobe?.dispose();
     for (const m of this.meshes) {
       m.dispose();
       m.geometry.dispose();

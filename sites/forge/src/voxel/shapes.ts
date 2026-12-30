@@ -6,11 +6,11 @@ import type { Point } from "./sketch.js";
 export type Spot = [number, number, number];
 export type Box = { x: number; y: number; z: number; w: number; h: number; d: number };
 /** One flat side as it is drawn. An edge follows the outline: it brings smooth normals and its place along the curve. */
-export type Side = { on: "face" | "edge"; rim: Spot[]; normal: Spot; soft?: Spot[]; lay?: Point[] };
+export type Side = { on: "face" | "edge"; rim: Spot[]; normal: Spot; soft?: Spot[]; lay?: Point[]; /** Which side of a free shape it is (free-shapes.ts). */ name?: string };
 /** One convex piece of it: its planes as [nx, ny, nz, c], inside where n·p <= c, and its outline on the plan. */
 export type Solid = { box: Box; plan: Point[]; planes: [number, number, number, number][] };
 /** `flush`: it fills the wall around a hole, level with it, so it casts no shade on that wall. */
-export type Shape = { box: Box; sides: Side[]; solids: Solid[]; flush?: true };
+export type Shape = { box: Box; sides: Side[]; solids: Solid[]; flush?: true; /** It stands by itself, and may lean any way. */ free?: true };
 
 /** An outline on a face, with the curve each of its edges belongs to (0: a straight line). */
 export type Rim = { points: Point[]; curve: number[] };
@@ -244,11 +244,36 @@ export function struck(s: Shape, o: Spot, way: Spot): { t: number; normal: Spot 
   }
   return best;
 }
+/** Upright boxes on a grid over one convex piece. A large piece gets coarser ones, so there are never more than 20 to a side. */
+function columns(p: Solid, step: number): Box[] {
+  const { box } = p, level = p.planes.every((n) => n.slice(0, 3).filter((v) => Math.abs(v!) > 1e-9).length === 1);
+  if (level) return [box];
+  const nx = Math.min(20, Math.max(1, Math.ceil(box.w / step))), nz = Math.min(20, Math.max(1, Math.ceil(box.d / step))), w = box.w / nx, d = box.d / nz, out: Box[] = [];
+  let last: (Box | undefined)[] = [];
+  for (let i = 0; i < nx; i++) {
+    const here: (Box | undefined)[] = [];
+    let under: Box | undefined;
+    for (let j = 0; j < nz; j++) {
+      const x = box.x + (i + .5) * w, z = box.z + (j + .5) * d, { low, high } = nearest(p.plan, x, z).off ? { low: 0, high: 0 } : column(p, x, z), same = (b?: Box) => !!b && Math.abs(b.y - low) < 1 && Math.abs(b.h - high + low) < 1;
+      if (!(high > low)) { under = undefined; continue; }
+      if (same(under)) { under!.d += d; continue; }
+      under = { x: box.x + i * w, y: low, z: box.z + j * d, w, h: high - low, d };
+      here.push(under);
+    }
+    for (const b of here) {
+      const before = last.find((c) => c && c.z === b!.z && Math.abs(c.d - b!.d) < 1 && Math.abs(c.y - b!.y) < 1 && Math.abs(c.h - b!.h) < 1);
+      if (before) { before.w += w; here[here.indexOf(b)] = before; } else out.push(b!);
+    }
+    last = here;
+  }
+  return out;
+}
 /**
  * Upright boxes that follow it to within a step, for the readers that take only boxes and need no more than that: contact
  * shade, the coarse room light, cables. Never for walking, shots or drawing.
  */
 export function chips(s: Shape, step: number): Box[] {
+  if (s.free) return s.solids.flatMap((p) => columns(p, step));
   // A piece in the floor or ceiling has a slanted outline, one in a wall slanted tops. All are slices of one shape, cut the same way.
   let long: "x" | "z" | undefined;
   for (const { plan, planes } of s.solids) {

@@ -1,3 +1,7 @@
+import { canUndoMine, editMine, mineCard, modelPicture } from "./mine-cards.js";
+import { myModels, snapshot, type ModelShelf } from "./my-models.js";
+import { cleanName } from "./studio-names.js";
+import { writingModels } from "./library-switch.js";
 import type { UiAction, WorldSheet } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -8,7 +12,7 @@ import { bursts } from "./fx-data.js";
 import { samples } from "./library-art.js";
 import { inHandWords, ModelInHand } from "./model-in-hand.js";
 import { noRoom } from "./library-models.js";
-import { Browse, catalog, plantGroups, sections, type Card } from "./library-list.js";
+import { Browse, catalog, plantGroups, libraryTabs as sections, type Card } from "./library-list.js";
 import { showDestination } from "./library-switch.js";
 import { desktopLibrary, wristLibrary } from "./library-views.js";
 
@@ -18,6 +22,49 @@ const load = () => { try { return localStorage.getItem(key); } catch { return nu
 export class Library {
   readonly browse = new Browse(load());
   private cards: Card[] = [];
+  private shelf?:ModelShelf;
+  private unwatch?:()=>void;
+  private portraits=new Map<string,HTMLCanvasElement>();
+  detail?:Card;
+  get mineMessage(){
+    return this.shelf?.message||(!writingModels?"Mine is read-only in this update.":!this.shelf?.who?"Kept on this device":"");
+  }
+  get writable(){return writingModels;}
+  get undoMine(){return !this.f.team?.active&&canUndoMine(this.f);}
+  undoCard(){if(this.undoMine)void this.f.undo();}
+  private modelsChanged(){
+    if(!this.active||!this.shelf?.current)return;
+    const current=this.shelf.cards;
+    this.cards=this.cards.filter(c=>!c.mine);
+    for(const m of current)this.cards.push(mineCard(m,this.f.blockout.state.models,this.f.blockout.halfExtent));
+    if(this.detail)this.detail=this.cards.find(c=>c.id===this.detail!.id);
+    this.list();
+  }
+  async modelAction(key:string,name?:string){
+    const c=this.detail, m=c?.mine, shelf=this.shelf, f=this.f;
+    if(!c||!m||!shelf?.current||!this.active||this.choosing||!shelf.cards.some(x=>x.rev===m.rev))return;
+    if(key==="back"){this.detail=undefined;this.list();return;}
+    if(key==="place")return this.choose(c,true);
+    if(!writingModels||!f.ready||f.playing||f.transitioning||f.busyDrawing)return;
+    if(key==="change"){
+      if(!f.editModel||f.bench?.importedHistory)return f.refuse("Finish the current edit first.");
+      if(c.editLimit)return f.refuse("This model needs a larger Studio to edit it.");
+      const asset={hash:m.hash,model:structuredClone(m.model),poses:[],mine:m};
+      this.close();
+      f.editModel(asset);
+      return;
+    }
+    if(key==="rename"&&!cleanName(name))return f.refuse("Give the model a name first.");
+    if(!["duplicate","rename","delete"].includes(key))return;
+    this.choosing=true;
+    try{
+      const next=key==="delete"?undefined:snapshot(m.model,key==="duplicate"?"Copy of "+m.name:cleanName(name));
+      if(key==="rename"&&next?.name===m.name)return;
+      await editMine(f,shelf,key==="duplicate"?undefined:m,next);
+      if(this.active&&this.shelf===shelf){this.detail=undefined;this.filter("Mine");}
+    }catch(e){f.warning((e as Error).message);}
+    finally{this.choosing=false;}
+  }
   private byId: Map<string,UiAction>;
   private desktop?: ReturnType<typeof desktopLibrary>;
   private plants = portraits(()=>{if(this.active && this.f.inXR)this.refresh();});
@@ -48,6 +95,7 @@ export class Library {
     this.plants.reset();
     this.people=[];
     this.page=this.browse.page(this.cards,this.size);
+    for(const hash of this.portraits.keys())if(!this.visible.some(c=>c.mine?.hash===hash))this.portraits.delete(hash);
     if(this.f.cast)this.f.cast.showing=this.visible.some(c=>c.cast);
     this.desktop?.paint();
     this.refresh();
@@ -55,6 +103,8 @@ export class Library {
   /** Only where there are more plants than a page or two. */
   get grouped(){return !!this.picker&&this.browse.section==="Plants"&&!this.browse.query.trim();}
   filter(section:string,query="",group="All"){
+    this.detail=undefined;
+    if(section==="Mine"&&this.browse.section!==section)void this.shelf?.refresh();
     this.browse.select(section,query,group);
     this.list();
   }
@@ -66,6 +116,11 @@ export class Library {
     this.list();
   }
   picture(c:Card,slot:number){
+    if(c.mine){
+      const hash=c.mine.hash;
+      if(!this.portraits.has(hash))this.portraits.set(hash,modelPicture(c.mine));
+      return this.portraits.get(hash)!;
+    }
     if(c.piece)return this.photo(c.piece.picture);
     if(c.cast)return this.person(c.cast,slot);
     if(c.plant)return this.plants.picture([[c.plant,1]],false,0,String(slot));
@@ -119,12 +174,18 @@ export class Library {
     this.sample=samples(f);
     this.onWrist=f.inXR;
     this.active=true;
+    const shelf=this.shelf=myModels();
+    this.unwatch=shelf.watch(()=>this.modelsChanged());
+    void shelf.open().then(()=>{if(this.active&&this.shelf===shelf&&this.browse.section==="Mine")return shelf.refresh();})
+      .catch(()=>f.warning("Couldn’t read Mine on this device."));
     if(!f.inXR)this.desktop=desktopLibrary(this);
     this.list();
   }
   close(){
     if(!this.active)return;
     this.active=false;
+    this.unwatch?.();this.unwatch=undefined;this.shelf=undefined;
+    this.portraits.clear();this.detail=undefined;
     this.cards=[];
     this.page={recent:[],items:[],total:0};
     this.desktop?.close();
@@ -143,7 +204,7 @@ export class Library {
     // same-world edit, so a refusal leaves the same search available.
     // Building together nobody goes elsewhere: what the others change goes in while it stays open.
     const leaving=f.transitioning && !f.team?.active && !(this.choosing && f.applyingLayout);
-    if(this.onWrist!==f.inXR || f.playing || leaving || f.guest?.building || (!f.inXR && covered))this.close();
+    if(this.shelf&&!this.shelf.current||this.onWrist!==f.inXR || f.playing || leaving || f.guest?.building || (!f.inXR && covered))this.close();
     else if(this.meet()&&f.inXR)this.refresh();
   }
   back(){this.close();if(this.f.inXR){this.f.wrist.home();this.refresh();}}
@@ -170,20 +231,25 @@ export class Library {
     this.save();
     return true;
   }
-  async choose(c:Card){
+  async choose(c:Card,place=false){
     const f=this.f,b=f.blockout;
     if(!this.active||this.choosing||!this.visible.includes(c))return;
-    if(!f.playing&&!f.stream&&f.soon(()=>this.choose(c)))return;
+    if(c.mine&&!place){this.detail=c;this.list();return;}
+    if(!f.playing&&!f.stream&&f.soon(()=>this.choose(c,place)))return;
     if(!f.ready||f.transitioning||f.busyDrawing||f.playing||f.stream||f.guest?.building)return f.refuse("Finish the current edit first.");
     const sky=c.section==="Sky and weather";
     const previous=f.panel;
     this.choosing=true;
     try {
       if(c.piece){
-        const model=await c.piece.load(),own=c.piece.own,no=own?.full(b.state);
-        if(no)return f.refuse(no);
+        const page=this.page,session=f.gameSession;
+        const current=()=>this.active && this.page===page && f.gameSession===session;
+        const model=await c.piece.load(),own=c.piece.own;
+        if(!current())return;
         const look=await own?.art();
-        if(!this.active)return look?.dispose();
+        if(!current()||c.mine&&(!this.shelf?.current||this.detail?.mine?.rev!==c.mine.rev))return look?.dispose();
+        const no=own?.full(b.state);
+        if(no){look?.dispose();return f.refuse(no);}
         const full=own?undefined:noRoom(b.state.models,model,b.halfExtent);
         if(full)return f.refuse(full);
         // Taking it in hand puts every other tool away, and this panel with it.
@@ -248,6 +314,9 @@ export class Library {
       hidden:()=>!this.active||!this.f.inXR||this.f.wrist.focused||!!this.f.guest?.building||hidden(),
     });
     return [
+      row("mine-undo","Undo",()=>this.undoCard(),()=>!this.undoMine),
+      ...["Back","Place","Change","Duplicate","Delete"].map(label=>row("mine-"+label.toLowerCase(),label,()=>this.modelAction(label.toLowerCase()),()=>!this.detail||!writingModels&&!["Back","Place"].includes(label))),
+      {...row("mine-rename","Rename",name=>this.modelAction("rename",name),()=>!this.detail||!writingModels),kind:"field",holds:()=>this.detail?.title??"",does:"Rename"},
       row("close","All tools",()=>this.back()),
       row("destination","See our models, characters and rooms",()=>this.destinationPress(),()=>!this.destination),
       {...row("search","Search the Library",v=>this.filter(this.browse.section,v??"")),kind:"field",holds:()=>this.browse.query,does:"Search"},

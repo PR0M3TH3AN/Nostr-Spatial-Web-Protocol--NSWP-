@@ -39,6 +39,8 @@ const builtIn: QuestStop[] = [
     spawn: { ...defaultEntrance, z: 20000 }, load: bundled("example=bunker") },
   { id: "cabin-cuts", name: "Cabin with cut walls", group: "Rooms", detail: "A niche, a window bench and shelves, drawn on the walls and pulled into shape",
     spawn: cabinEntrance, load: entered("example=cabin-cuts", cabinEntrance) },
+  { id: "shapes", name: "Stone bridge", group: "Rooms", detail: "A bridge with ramps over a ditch, leaning buttresses, a column and a wedge",
+    async load() { return { recipe: (await import("./shape-tour.js")).shapeTour() }; } },
   { id: "pump-house", name: "Pump House", group: "Rooms", detail: "Lights, switches and machinery", load: bundled("recipe=/pump-house.json") },
   { id: "pump-dusk", name: "Pump House at dusk", group: "Rooms", detail: "Evening lighting · Solo visit", load: bundled("recipe=/pump-dusk.json") },
   { id: "orchard", name: "Orchard", group: "Rooms", detail: "Cottage, stairs and garden path", load: bundled("recipe=/orchard.json") },

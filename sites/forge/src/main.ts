@@ -117,7 +117,9 @@ else void startWorld({
   quiet: !level && !stop,
   roomPresence: !!level || pump,
   title: stop ? stop.name + " · Dev Worlds" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
-  ...(toTry ? { itemNotes: [toTry], itemsOffered: [`${toTry.kind}:${toTry.pubkey}:rifle`] } : {}),
+  // It lies on the guard quarters' desk to be taken. Until its item is out, the one that is only looked at stays there (guard-dressing.ts).
+  ...(toTry ? { itemNotes: [toTry], itemsOffered: [`${toTry.kind}:${toTry.pubkey}:rifle`] } :
+    stop?.items === "allowed" ? { itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:rifle"] } : {}),
   items: stop ? stop.items ?? "none" : level?.items ?? "allowed",
   // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
   ...(stop ? { comments: false as const, leavingCosts: slipping } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
@@ -347,6 +349,7 @@ else void startWorld({
         if (stop) {
           forge.prefix = "forge:tour:" + stop.id + ":";
           await scene?.beforeBuild?.(kit, forge);
+          await (await import("./place-open.js")).openPlace(stop.id, o.recipe, kit, forge);
         }
         forge.mapNamed=label?.open;
         kit.controls.add(...deviceInputRows(forge,visiting,()=>kit.controls.add()));
@@ -686,7 +689,7 @@ else void startWorld({
         forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky,forge.busyDrawing);
         const b=forge.blockout;
-        if (!level && forge.view.active && !b.state.atmosphere && b.state.surface === "gray" && b.state.sky === 0x637184) {
+        if (!level && forge.view.active && !b.skyState.atmosphere && b.state.surface === "gray" && b.state.sky === 0x637184) {
           const sky = kit.scene.background;
           if (sky instanceof THREE.Color && sky !== backdrop) {
             originalSky = sky;

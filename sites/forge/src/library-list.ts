@@ -9,9 +9,11 @@ import type { Studio } from "./voxel/studio.js";
 import { chrLevelCards, chrPeople, chrWrites, type ChrPerson } from "./character-level-data.js";
 
 export const sections = ["Models",...(chrWrites ? ["Characters"] as const : []),"Plants","Materials","Lights","Effects","Sky and weather"] as const;
-export type Section = typeof sections[number];
+export const libraryTabs = [...sections,"Mine"] as const;
+export type Section = typeof libraryTabs[number];
 export type Card = {
   id: string; title: string; section: Section; tags: string; action: string;
+  mine?: import("./my-models.js").Mine; size?:string; why?:string; editLimit?:boolean;
   plant?: Choice; piece?: Piece; burst?: Burst; minutes?: number; cast?: ChrPerson; weather?: typeof fronts[number] | "Clear";
 };
 /** Two thousand plants are too many to leaf through: these stand under their section. */
@@ -74,7 +76,7 @@ export function catalog(state: Studio, designs: boolean): Card[] {
 
 /** The first look into the Library: the best of every section, in turns, so that a small page shows some of each. */
 export function front(cards: Card[], each = 4) {
-  const rows = sections.map(s => cards.filter(c=>c.section===s).slice(0,each));
+  const rows = libraryTabs.map(s => cards.filter(c=>c.section===s).slice(0,each));
   return Array.from({length:each},(_,i)=>rows.flatMap(row=>row[i] ?? [])).flat();
 }
 
@@ -123,7 +125,7 @@ export class Browse {
     if (!raw) return;
     try {
       const p=JSON.parse(raw);
-      if (sections.includes(p.section)) this.section=p.section;
+      if (libraryTabs.includes(p.section)) this.section=p.section;
       if (plantGroups.includes(p.group)) this.group=p.group;
       if (typeof p.query==="string") this.query=p.query.slice(0,80);
       if (Number.isSafeInteger(p.offset)&&p.offset>=0) this.offset=p.offset;
@@ -166,7 +168,7 @@ export function suggest(state:Studio,rehearsal:boolean,query:string,skip:number)
       const {tint,...finish}=roomLooks[c.title as keyof typeof roomLooks];
       return {do:"change",piece:"ROOM",set:{surfaces:[{on:"+X",side:"in",...finish,color:"#"+tint.toString(16).padStart(6,"0")}]}};
     }
-    if(!rehearsal)return;
+    if(!rehearsal || c.cast)return;
     if(c.piece)return c.piece.picture.startsWith("own-")?{do:"use",asset:"library:"+c.piece.id,set:{...at,size:c.piece.scale}}:undefined;
     if(c.minutes!==undefined)return {do:"use",asset:"sky",set:{hour:c.minutes/60}};
     if(c.weather)return {do:"use",asset:"sky",set:{weather:c.weather}};

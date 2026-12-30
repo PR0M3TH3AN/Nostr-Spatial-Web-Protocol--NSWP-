@@ -22,7 +22,7 @@ function rig(){
   const kit={controls:{say:vi.fn(),add:vi.fn()},editorXR:()=>({getSession:()=>session}),closeEditor:vi.fn()} as unknown as WorldKit;
   const release=vi.fn();
   const f={ready:true,inXR:true,recipe:()=>recipe,group:{visible:true},previewMode:{mode:"game",lighting:"off"},
-    view:{active:false},blockout:{state,atmosphere:a,water:{submerged:false},planting:{}},frameBudget:{hold:()=>0,release},testClock:new TestClock()} as unknown as Forge;
+    view:{active:false},blockout:{state,get skyState(){return this.state;},atmosphere:a,water:{submerged:false},planting:{}},frameBudget:{hold:()=>0,release},testClock:new TestClock()} as unknown as Forge;
   const speed=skySpeed(kit,f), rows=speed.rows("section","id",()=>false);
   const label=(r:UiAction)=>typeof r.label==="function"?r.label():r.label;
   const press=async()=>{await rows[0].act();await vi.waitFor(()=>expect(a.skyPreview).toBeDefined());await new Promise(r=>setTimeout(r));};

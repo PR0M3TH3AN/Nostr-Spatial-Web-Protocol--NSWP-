@@ -1,5 +1,5 @@
 import { expect,it,vi } from "vitest";
-import { Group, PerspectiveCamera, Vector3 } from "three";
+import { Group, Mesh, PerspectiveCamera, Vector3 } from "three";
 import { chrLevelCards,chrPeople,chrRead,type ChrAnchor } from "../src/character-level-data.js";
 import { chrCircuit,chrContacts,chrGap,chrHome,chrLand,chrPath,chrRoam,chrTrack,chrTravel } from "../src/character-level-route.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -155,7 +155,14 @@ it("loads the nine real skins, shares copies, caps full poses, follows only loca
   expect(stats.members.at(-1)?.tier).toBe(2);
   expect(stats.members.every(m=>!m.hidden&&!m.planning)).toBe(true);
   expect(stats.count).toBe(12);
-  expect(stats.draws).toBeLessThanOrEqual(13);
+  // Keep the original body and contact budget. Only the nearby wolf
+  // adds a coat here, in one draw regardless of the number of layers.
+  let coats=0;
+  f.group.traverseVisible(o=>{
+    if(o instanceof Mesh && o.material.name==="people_shell")coats++;
+  });
+  expect(coats).toBe(1);
+  expect(stats.draws-coats).toBeLessThanOrEqual(13);
   expect(stats.triangles).toBeGreaterThan(100);
   expect(chrGap(view.at(1)!,eye)).toBeGreaterThan(.85);
   expect(chrGap(view.at(1)!,eye)).toBeLessThan(1.45);

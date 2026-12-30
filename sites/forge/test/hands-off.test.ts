@@ -180,7 +180,7 @@ it("is no line once it crossed a menu, or the map was grabbed", () => {
 });
 
 it("refuses at once on foot, and with what one press puts down", () => {
-  for (const more of [{ view: { active: false, reset() {}, stopArrival() {} } }, { blockout: { tool: "sign" } }]) {
+  for (const more of [{ view: { active: false, reset() {}, stopArrival() {} } }, { blockout: { tool: "sign", penFace: { drawing: false } } }]) {
     const h = besideTheMap(more);
     expect(h.refuse.mock.calls.length).toBe(1);
     h.now.on = new Vector3(); h.frame();

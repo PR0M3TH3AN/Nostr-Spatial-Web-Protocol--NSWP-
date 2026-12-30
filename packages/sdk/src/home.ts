@@ -155,7 +155,8 @@ function archMaskTexture(): THREE.Texture {
   g.beginPath();
   g.moveTo(0, canvas.height);
   g.lineTo(0, canvas.height - SPRING * k);
-  g.arc(canvas.width / 2, canvas.height - SPRING * k, canvas.width / 2, Math.PI, 0);
+  // A pixel wider than the opening, into the frame: read from a smaller copy of itself, the arch ended just short of it.
+  g.arc(canvas.width / 2, canvas.height - SPRING * k, canvas.width / 2 + 1, Math.PI, 0);
   g.lineTo(canvas.width, canvas.height);
   g.closePath();
   g.fillStyle = "#ffffff";
@@ -514,7 +515,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       if (keepPicture) through.userData.keepPicture = true;
       // The main place's door shows hyperspace, never a picture: the window is kept, for whoever asked, and not drawn.
       if (main) (through.material as THREE.Material).visible = false;
-      through.position.z = 0.004; // just in front of the veil, which stays as the fallback and the target
+      through.position.z = 0.004; // just in front of the veil, which isn't drawn while this is (door-batch.ts), and stays as the target
       target.add(through);
       windows.push(through);
       return through;

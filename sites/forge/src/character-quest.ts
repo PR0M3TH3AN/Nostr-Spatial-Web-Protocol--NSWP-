@@ -92,7 +92,7 @@ class ChrCircuit {
   }
 }
 
-class ChrMovementScene {
+export class ChrMovementScene {
   readonly recipe;
   private readonly eye = new Vector3();
   private readonly circuits;
@@ -125,10 +125,11 @@ class ChrMovementScene {
     });
   }
 
-  enter(kit: { head: Vector3 }, forge: { group: Group; farPictures?: boolean }) {
+  enter(kit: { head: Vector3 }, forge: { group: Group; farPictures?: boolean; blockout?:{coatings?:{fine?: import("./character-wear.js").ChrWalls}} }) {
     if (this.disposed || this.head) return;
     this.head = kit.head;
     this.host = forge;
+    this.cast.batch.wear(forge.blockout?.coatings?.fine);
     const group = this.cast.batch.group;
     group.name = "Walk with the cast";
     forge.group.add(group);

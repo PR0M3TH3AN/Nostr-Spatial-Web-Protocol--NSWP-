@@ -7,7 +7,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import { appearance } from "../src/appearance-tools.js";
 import { Atmosphere } from "../src/atmosphere.js";
 import { noon, type Climate } from "../src/environment.js";
-import { castsWhole, fadedShadow, onShadowPoints, shadedSky, solidOffset } from "../src/shadow-edge.js";
+import { castsWhole, fadedShadow, onShadowPoints, shadedSky, shadowReach, solidOffset, sunDepth } from "../src/shadow-edge.js";
 import type { Forge } from "../src/forge.js";
 import { resolveSky } from "../src/solar.js";
 import { layout, studio } from "../src/voxel/studio.js";
@@ -105,7 +105,7 @@ it("takes only a real computer for one, and a headset's flat page for a headset"
     [`Mozilla/5.0 (Linux; Android 14; Quest 3S) ${chrome} OculusBrowser/41.0 VR Safari/537.36`],
     // The headset's browser asked for a computer's page, and BitBrowser with no name in its text.
     [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} OculusBrowser/41.0 VR Safari/537.36`],
-    [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} BitBrowser/1.5 Safari/537.36`], [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} Safari/537.36`, true],
+    [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} BitBrowser/1.5 Wolvic/1.5 Safari/537.36`], [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} Safari/537.36`, true],
     [`Mozilla/5.0 (Linux; Android 15; Pixel 9) ${chrome} Mobile Safari/537.36`],
     // An iPad says it is a Mac, and a phone asked for a computer's page says Linux: the finger gives them away.
     ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", false, 5],
@@ -161,4 +161,20 @@ it("gives every placed model one shadow of its own, on a layer no eye has, and l
   // Taken away, its shadow goes too.
   models.apply([], () => 0); models.shades(at, () => { asked++; return true; }); expect([shade.parent, asked]).toEqual([null, 2]);
   expect([worthShade(.06, 1), worthShade(.5, 20), worthShade(.15, 45)]).toEqual([false, true, false]);
+});
+
+it("tells how a face lies in the sun's shadow map from the face alone, as the map itself has it", () => {
+  // three's own: the camera of a sun looks at its target with up upwards.
+  const camera = new T.OrthographicCamera(-shadowReach, shadowReach, shadowReach, -shadowReach, ...sunDepth), sun = new T.Vector3(-.4, .57, .71).normalize();
+  camera.position.copy(sun).multiplyScalar(80); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  const map = new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), on = (v: T.Vector3) => v.clone().applyMatrix4(map).multiplyScalar(.5).addScalar(.5);
+  const x = new T.Vector3().crossVectors(new T.Vector3(0, 1, 0), sun).normalize(), y = new T.Vector3().crossVectors(sun, x);
+  for (const n of [[0, 1, 0], [1, .2, .9], [-1, 0, .1], [.3, -.2, 1]]) {
+    const face = new T.Vector3(...n).normalize(), a = new T.Vector3(.3, .5, -.8).cross(face), b = a.clone().cross(face), o = on(new T.Vector3()), p = on(a).sub(o), q = on(b).sub(o);
+    // As shadow-edge.ts reckons it.
+    const slope = [face.dot(x), face.dot(y)].map((v) => v * 2 * shadowReach / (sunDepth[1] - sunDepth[0]) / face.dot(sun));
+    for (const v of [p, q]) expect(slope[0]! * v.x + slope[1]! * v.y).toBeCloseTo(v.z, 6);
+  }
+  const s = T.ShaderChunk.shadowmap_pars_fragment;
+  expect(s).toContain((2 * shadowReach / (sunDepth[1] - sunDepth[0])).toFixed(6)); expect(s).not.toMatch(/dFd[xy]\( (at|shadowCoord)/);
 });

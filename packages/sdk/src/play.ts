@@ -248,6 +248,8 @@ export interface Play {
   supply(name: string, o: { carried: number; most: number } | null, body?: string): void;
   /** So many more carried (a pack picked up), up to the most; nothing where no supply was said. For a body, by its id. */
   refill(name: string, n: number, body?: string): void;
+  /** For tests and trials: what a bullet leaves that flies from one place straight to another. What it struck, or null. */
+  strike(from: readonly [number, number, number], to: readonly [number, number, number]): MadeOf | null;
   /** The switch of the lamp or the laser on what this visitor holds: heard by them. */
   clicked(what: "switch" | "laser"): void;
   /** Whether the dot of this visitor's own laser can be seen now: drawn, inside a flat screen's view, and with nothing before it. */
@@ -298,7 +300,7 @@ export interface PlayInfo {
    */
   hits: { kept: number; dropped: number; late: number; again: number; away: number; muted: number; unknown: number };
   /** Marks left where bullets struck, bits thrown off, and what was struck last. Null before the first. */
-  strikes: { marks: number; bits: number; last: MadeOf | null } | null;
+  strikes: Strikes["info"] | null;
   /** The lasers that are on: whose, whether it meets anything, where its dot is and how wide. */
   lasers: { who: string; lands: boolean; at: [number, number, number]; wide: number }[];
   /**
@@ -1076,6 +1078,8 @@ export function createPlay(o: PlayOptions): Play {
     return f > 1 ? null : { f, at: a.clone().addScaledVector(way, f), hit: onWorld ? hit! : null };
   };
 
+  const strikesNow = (): Strikes => (strikes ??= createStrikes(o.scene, (from, to) => firstOn(from, to)?.hit));
+
   const fly = (thing: Thing, dt: number): void => {
     const a = new THREE.Vector3().fromArray(shotAt(thing.shot, thing.t));
     const b = new THREE.Vector3().fromArray(shotAt(thing.shot, thing.t + dt));
@@ -1104,7 +1108,7 @@ export function createPlay(o: PlayOptions): Play {
         done = () => {
           stick(thing, hit.point, hit.object, "world");
           if (thing.shot.slows) {
-            const on = (strikes ??= createStrikes(o.scene)).hit(hit, step);
+            const on = strikesNow().hit(hit, step);
             bulletEars()?.strikes(on, heardAt(hit.point));
           } else hear(thing.item, thing.send.lands, hit.point);
           o.onStruck?.({ object: hit.object, point: hit.point.clone(), by: thing.by, name: thing.shot.name });
@@ -2335,6 +2339,11 @@ export function createPlay(o: PlayOptions): Play {
         kept.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
       }
       paintWords();
+    },
+    strike(from, to) {
+      const [a, b] = [new THREE.Vector3(...from), new THREE.Vector3(...to)];
+      const met = firstOn(a, b);
+      return met?.hit ? strikesNow().hit(met.hit, b.sub(a).normalize()) : null;
     },
     refill(name, n, body) {
       const stock = (body === undefined ? supplies : bodySupplies.get(body))?.get(name);

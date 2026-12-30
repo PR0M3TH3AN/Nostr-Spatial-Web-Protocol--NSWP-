@@ -1,8 +1,12 @@
+import {Vector3} from "three";
 import {afterEach,expect,it,vi} from "vitest";
 import {buildMode,chooseMode} from "../src/build-mode.js";
 import {fitThrough} from "../src/build-openings.js";
+import {useTool} from "../src/build-tools.js";
+import {faceCuts,roundShapes} from "../src/new-kinds.js";
 import {newRecipe,recipeText} from "../src/voxel/recipe.js";
 import {entrance} from "../src/voxel/openings.js";
+import {freeWall} from "../src/voxel/frame.js";
 import {layout} from "../src/voxel/studio.js";
 import {selection} from "../src/transform-selection.js";
 import {buildPage,rooms} from "./build-page.js";
@@ -152,6 +156,25 @@ it("says it after the entrance leaves the next room's opening, and names Undo on
   await vi.waitFor(()=>expect(said).toHaveBeenCalledWith(apart));
   expect(said).not.toHaveBeenCalledWith(apart+undo);
 });
+it("opens trim, more floors and a cellar for the chosen room, each one Undo, and none of the rest behind that switch",async()=>{
+  const {roomFittings}=await import("../src/new-kinds.js");
+  const p=await buildPage(),{f,b,row}=p;
+  chooseMode(f,"Build");f.setMode("off","select");b.pick={index:0,light:false};
+  const first=recipeText(f.recipe()),room=()=>b.state.blocks[0];
+  const shown=(id:string)=>{const h=row(id).hidden;return !(typeof h==="function"?h():h);};
+  for(const [id,made,format] of [
+    ["fg-fitting-skirting",()=>expect(room().fittings).toEqual(["skirting"]),33],
+    ["fg-room-floor-above",()=>expect(room().floors?.above).toBeTruthy(),34],
+    ["fg-room-floor-below",()=>expect(room().floors?.below).toBeTruthy(),34],
+  ] as const){
+    expect(shown(id),id).toBe(true);
+    await row(id).act();
+    made();expect(f.recipe().format).toBe(format);
+    await f.undo();
+    expect(recipeText(f.recipe()),id).toBe(first);
+  }
+  expect(roomFittings.open).toBe(false);
+});
 
 it("Wall, Room and Floor asked for in World open Build with that tool in hand, and World comes back as it was",async()=>{
   const p=await buildPage(),{f,b}=p;
@@ -169,4 +192,119 @@ it("Wall, Room and Floor asked for in World open Build with that tool in hand, a
   await p.row("fg-build-room").act();
   expect(copy).toHaveBeenCalledOnce();
   expect(buildMode(f).name).toBe("World");
+});
+
+it("offers to turn the door only while the door is chosen, press after press",async()=>{
+  const p=await buildPage(),{f,b,settled}=p;
+  chooseMode(f,"Build");f.setMode("off","select");b.pick={index:0,light:false};b.highlight();
+  expect(b.doorChosen).toBe(true);
+  const door=()=>b.selectedBlock!.door??"+Z",was=door();
+  b.wallTarget={index:0,wall:was,cut:-1};b.highlight();
+  await p.row("fg-turn").act();await settled();
+  expect(door()).not.toBe(was);
+  expect(b.doorChosen).toBe(true);
+  b.wallTarget={index:0,wall:was,cut:-1};b.highlight();
+  expect(b.doorChosen).toBe(false);
+  // Nor while a window beside it in the same wall is chosen.
+  const s=structuredClone(b.state);s.blocks[0].openings=[{wall:door(),offset:-2000,width:800,sill:900,height:900}];
+  b.apply(layout(s));b.pick={index:0,light:false};b.wallTarget={index:0,wall:door(),cut:0};b.highlight();
+  expect(b.doorChosen).toBe(false);
+  b.wallTarget=undefined;b.penFace.arm("Rectangle");
+  expect(b.doorChosen).toBe(false);
+});
+
+it("asks how deep a drawn outline goes, and keeps it when its tool is pressed again",async()=>{
+  const cutsWere=faceCuts.open,roundWere=roundShapes.open;
+  faceCuts.open=roundShapes.open=true;
+  try{
+    const p=await buildPage(),{f,b,settled}=p;
+    p.look(eye,wall);
+    chooseMode(f,"Build");useTool(f,"Select",()=>{});b.pick={index:0,light:false};b.highlight();
+    useTool(f,"Draw & pull",()=>{});b.penFace.arm("Rectangle");
+    buildMode(f).request=undefined;
+    p.send("pointerdown",[5.8,5.2,3.4],"touch",1);p.send("pointermove",[5.8,5.6,4],"touch",1);p.send("pointermove",[5.8,6,4.6],"touch",1);p.send("pointerup",[5.8,6,4.6],"touch",1);
+    await settled();
+    expect(b.penFace.drawn).toBeDefined();
+    expect(buildMode(f).request).toBe("Draw & pull");
+    useTool(f,"Draw & pull",()=>{});
+    expect(b.penFace.drawn).toBeDefined();
+    await p.row("fg-skin-draw-way-through").act();await settled();
+    expect(b.state.blocks[0].cuts).toHaveLength(1);
+    useTool(f,"Draw & pull",()=>{});
+    expect(b.penFace.selected?.index).toBe(0);
+    useTool(f,"Select",()=>{});
+    expect(b.penFace.selected).toBeUndefined();
+  }finally{faceCuts.open=cutsWere;roundShapes.open=roundWere;}
+});
+
+it("offers a real arch on the page of the shape, where the offer goes with its button",async()=>{
+  const cutsWere=faceCuts.open,roundWere=roundShapes.open;
+  faceCuts.open=roundShapes.open=true;
+  try{
+    const p=await buildPage(),{f,b,settled}=p,say=p.said;
+    const s=structuredClone(b.state),step=[[0,0],[0,1500],[250,1500],[250,1750],[500,1750],[500,2000],[1500,2000],[1500,1750],[1750,1750],[1750,1500],[2000,1500],[2000,0]] as [number,number][];
+    s.blocks[0].cuts=[{on:"+X",depth:-s.blocks[0].thickness,points:step.map(([x,y])=>[x+2000,y])}];
+    b.apply(layout(s));
+    chooseMode(f,"Build");useTool(f,"Draw & pull",()=>{});b.pick={index:0,light:false};b.penFace.select(b.state.blocks[0],0,0);
+    expect(b.penFace.meant).toBeDefined();
+    buildMode(f).request=undefined;say.mockClear();
+    // Pressed, not pulled.
+    const pressed=async()=>{b.penFace.select(b.state.blocks[0],0,0,new Vector3(5.8,5,3));(f as unknown as {building:number}).building=0;await f.end();};
+    await pressed();
+    expect(buildMode(f).request).toBe("Draw & pull");
+    expect(say).not.toHaveBeenCalled();
+    // In a headset, where the newest line takes the last one's place, no hint comes after it.
+    (f as unknown as {offered:Set<string>}).offered.clear();
+    const xr=vi.spyOn(f,"inXR","get").mockReturnValue(true);
+    await pressed();
+    expect(say.mock.lastCall?.[0]).toMatch(/looks like an arch/);
+    await pressed();
+    expect(say.mock.lastCall?.[0]).toMatch(/Drag a dot/);
+    xr.mockRestore();say.mockClear();b.penFace.select(b.state.blocks[0],0,0);
+    await p.row("fg-skin-draw-real").act();await settled();
+    expect(b.penFace.meant).toBeUndefined();
+    expect(say.mock.calls).toEqual([["Now it's a real arch."]]);
+  }finally{faceCuts.open=cutsWere;roundShapes.open=roundWere;}
+});
+
+it("Curve stands beside Wall, and Edge and Point are offered only where they do something",async()=>{
+  const {partFits,partTool,toolOn}=await import("../src/build-tools.js");
+  const {f,b}=await buildPage(),say=vi.spyOn(f.kit.controls,"say");
+  chooseMode(f,"Build");
+  useTool(f,"Curve",()=>{});
+  expect([b.tool,b.tracing,toolOn(f,"Curve"),toolOn(f,"Wall")]).toEqual(["wall",true,true,false]);
+  useTool(f,"Wall",()=>{});
+  expect([b.tool,b.tracing,toolOn(f,"Curve"),toolOn(f,"Wall")]).toEqual(["wall",false,false,true]);
+  b.pick=null;
+  expect([partFits(f,"Edge"),partFits(f,"Point")]).toEqual([true,true]);
+  await f.change({...b.state,blocks:[...b.state.blocks,freeWall([0,5,20],[4,5,20],2500,200,"gray")]});
+  f.setMode("off","select");b.pick={index:b.state.blocks.length-1,light:false};
+  expect([partFits(f,"Face"),partFits(f,"Edge"),partFits(f,"Point")]).toEqual([true,false,false]);
+  partTool(f,"Edge");
+  expect(say.mock.lastCall?.[0]).toBe("A wall has only its ends to pull. Take Scale for them.");
+  // A free wall has no doors yet: it stays chosen, and the tool stays as it was.
+  useTool(f,"Doors & windows",()=>{});
+  expect(say.mock.lastCall?.[0]).toBe("Only rooms take this for now.");
+  expect(b.selectedBlock?.type).toBe("wall");
+  b.pick=null;useTool(f,"Material",()=>{});
+  expect(say.mock.lastCall?.[0]).toBe("Press the wall, floor or ceiling you want first.");
+});
+
+it("each tool in Build keeps its own thickness, which says where it ends, and outside it one number goes for all",async()=>{
+  const {f,b,row}=await buildPage(),slider=()=>row("fg-tune-width").slider as {value():number;max():number;text():string};
+  b.thickness=200;
+  chooseMode(f,"Build");
+  useTool(f,"Wall",()=>{});await row("fg-tune-width").act(String(slider().max()));
+  expect([b.thickness,slider().text()]).toEqual([3000,"3 m, the most"]);
+  useTool(f,"Floor",()=>{});expect(b.thickness).toBe(200);
+  await row("fg-tune-width").act("250");expect([b.thickness,slider().text()]).toEqual([350,"0.35 m"]);
+  useTool(f,"Curve",()=>{});expect([b.thickness,slider().text()]).toEqual([500,"0.5 m, the most"]);
+  useTool(f,"Room",()=>{});expect([b.thickness,slider().max()]).toEqual([200,400]);
+  useTool(f,"Wall",()=>{});expect(b.thickness).toBe(3000);
+  // As thick as it was drawn, in a form that every reader takes.
+  const thick=freeWall([0,5,20],[4,5,20],2500,3000,"gray");
+  expect([thick.d,thick.thickness]).toEqual([3000,500]);
+  expect(layout({...b.state,blocks:[...b.state.blocks,thick]}).blocks.at(-1)).toMatchObject({d:3000,thickness:500});
+  chooseMode(f,"World");
+  expect(b.thickness).toBe(200);
 });

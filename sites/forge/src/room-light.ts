@@ -8,7 +8,7 @@ import {radians,toPlan} from "./voxel/frame.js";
 import {RoomMask,roomMaskPars,roomShareVertex,maskDark,maskLive} from "./room-mask.js";
 import {RoomNear} from "./room-near.js";
 import {original} from "./catalog.js";
-import {PlaceLight,placeChunk,placePars,placeVertex} from "./place-light.js";
+import {PlaceLight,pictured,placeChunk,placeFirst,placePars,placeVertex} from "./place-light.js";
 import { H, W, SITES } from "./probe-grid.js";
 import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
@@ -366,6 +366,7 @@ if(fgLit){
 `;
 /** For the vertex shader of whatever the lamps' shares were baked for. */
 export const roomShares=(way:RoomWay)=>way==="finished"?placeVertex:way==="oldShadows"?roomShareVertex:"";
+export const roomLightFirst=(way:RoomWay,fragment:string,at:string)=>way==="finished"?placeFirst(fragment,at):fragment;
 export const roomLightPars=(way:RoomWay)=>way==="finished"?placePars:livePars+(way==="oldShadows"?"\n#define FG_ROOM_MASK\n"+roomMaskPars:"")+lampPars;
 export function roomLightChunk(lights:string,way:RoomWay) {
   if(way==="finished")return placeChunk(lights);
@@ -894,7 +895,8 @@ export class RoomLight {
   private lastFrame=0;
   private sky?:RoomSky;
   private skyRevision=-1;
-  private skyLight(b:Blockout){
+  /** The sky and the land as a room's window shows them, fitted to the light of a room. */
+  skyNow(b:Blockout):RoomSky{
     const a=b.atmosphere,{zenith,coverage,cloudTint}=a.reflection;
     const cloud=coverage.value*.72, horizon=a.roomHorizon;
     // Area-average the sky dome. Sunlight lands on the world's own
@@ -918,9 +920,12 @@ export class RoomLight {
       const white=new T.Color(y*(1+warmth),y,y*(1-warmth));
       return c.lerp(white,day*.88).multiplyScalar(1+day*2.65).toArray() as RoomXYZ;
     };
-    this.sky={horizon:expose(lower.multiplyScalar(2),.016),zenith:expose(upper.multiplyScalar(2),0),
+    return {horizon:expose(lower.multiplyScalar(2),.016),zenith:expose(upper.multiplyScalar(2),0),
       soil:expose(ground.multiply(soil).multiplyScalar(1.65),.105)};
-    this.skyRevision=a.roomRevision;
+  }
+  private skyLight(b:Blockout){
+    this.sky=this.skyNow(b);
+    this.skyRevision=b.atmosphere.roomRevision;
   }
 
   private energy(b:Blockout,eye:T.Vector3,scale:number,last?:RoomBounce):RoomBounce {
@@ -962,7 +967,6 @@ export class RoomLight {
     this.gathering=this.colors=undefined;this.revision=-1;
     return still;
   }
-  skyNow(b:Blockout){this.skyLight(b);return this.sky;}
   sunNow(b:Blockout){return roomIncident(b);}
 
   private details=0;
@@ -1041,18 +1045,42 @@ export class RoomLight {
   /** Whether its shadows are of the walls that stand now, so that following a lamp takes no look at the building. */
   stands(b:Blockout){return !!this.live && !this.gathering && this.revision===b.structureRevision;}
 
+  /** Whether the walls' other programs may take their place in this picture: with a light that came late, only once the live lamps are down. */
+  turn() {
+    if(!this.place.coming)return true;
+    if(!this.place.sunk())return false;
+    this.place.come();
+    const u=this.uniforms;
+    u.fgRoomOn.value=u.fgRoomIndirect.value=true;
+    u.fgRoomFade.value=0;
+    return true;
+  }
+
   // A changed layout is copied in small slices. No scene walk, recipe
   // cloning, worker creation or texture allocation on the opening path.
   render(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
+    if(this.place.wrongSun(b)){
+      this.place.why="The sun has moved since this light was made.";
+      this.place.dispose();
+      b.resumeLamps();
+      this.settle();
+      this.switched();
+    }
+    // A lamp goes down before the light that came late takes its place.
+    if(this.place.live<1)for(const l of b.roomLamps)l.intensity*=this.place.live;
     if(this.place.ready){
       const u=this.uniforms;
       this.place.frame(b,fx);
+      // These are in the picture. They go on shining on what isn't: the ground outside, leaves, water.
+      for(const l of b.roomLamps)l.decay=pictured;
       u.fgRoomInverse.value.copy(model.matrixWorld).invert();
       u.fgRoomOn.value=u.fgRoomIndirect.value=this.place.ready;
-      u.fgRoomFade.value=1;
-      this.plain(this.place.ready?0:1);
+      u.fgRoomFade.value=this.place.risen();
+      // A room that the picture has left has no light from its walls but this.
+      this.plain(this.place.left?1:0);
       return;
     }
+    for(const l of b.roomLamps)l.decay=2;
     if(this.fieldProgress<1)this.advanceField();
     this.update(b,fx,eye,model);
     this.plain(this.refused ? 1 : (this.enabled || this.bounce) && !b.state.atmosphere?.space && b.coatings.shade.contacts.sources.length ? 1-this.uniforms.fgRoomFade.value : 0);

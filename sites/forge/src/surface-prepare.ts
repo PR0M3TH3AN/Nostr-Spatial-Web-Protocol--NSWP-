@@ -124,6 +124,9 @@ export class SurfacePreparation {
     }
   }
 
+  /** All is ready to be drawn. Asked once a picture until it says yes. */
+  protected may(){return true;}
+
   private async work(source:(()=>T.DataArrayTexture|undefined) | null, valid:()=>boolean,
     publish:()=>void, held:T.Material[], moves:()=>void, include?:(material:T.Material)=>boolean) {
     const {renderer,scene,camera}=this.view!;
@@ -193,6 +196,7 @@ export class SurfacePreparation {
       upload();
     }
     await frame(renderer);
+    while(valid() && !this.may()){moves();await frame(renderer);}
     if(!valid())return;
     picture++;
     const start=performance.now();

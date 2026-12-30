@@ -1,3 +1,4 @@
+import {hasChosenSky,skyFor} from "./open-sky.js";
 import { newKinds, waveSettings } from "./new-kinds.js";
 import { changeWater, ownIndex, waterName, waterPaint, type ChosenWater } from "./water-choice.js";
 import { maxOwnWaters } from "./own-waters.js";
@@ -1132,11 +1133,17 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     });
   }
   function sky() {
-    const d = () => state().atmosphere;
+    const shown=()=>f.blockout.skyState??skyFor(state());
+    const editSky:Change=apply=>change(s=>{
+      const view=skyFor(s,f.blockout.skyMode);
+      if(view!==s){s.azimuth=view.azimuth;s.atmosphere=view.atmosphere;}
+      apply(s);
+    });
+    const d = () => shown().atmosphere;
     const current = (): Day => d() ?? noon;
     const always = () => false;
     const set = (patch: Partial<Day>) =>
-      change((s) => {
+      editSky((s) => {
         s.atmosphere = { ...noon, ...s.atmosphere, ...patch };
       });
     slider("fg-day-time", "Time of day", always, () => current().minutes, (minutes) => set({ minutes }), 1439, 0, time);
@@ -1146,21 +1153,21 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         on: () => d()?.minutes === minutes,
         act: () => set({ minutes }),
       });
-    slider("fg-day-brightness", "Brightness", always, () => brightness(state()), (n) =>
-      change(s => {
+    slider("fg-day-brightness", "Brightness", always, () => brightness(shown()), (n) =>
+      editSky(s => {
         s.atmosphere ??= { ...noon };
         setBrightness(s, n);
       }), 300);
     // Soft is how every world was lit before the deep light (world format 19). Deep is what a world without a word on it has.
     for (const [id, label, soft] of [["deep", "Deep light", false], ["soft", "Soft light, as before", true]] as const)
       add({ id: "fg-day-light-" + id, label, hidden: () => !d() || !!d()?.space, on: () => (state().light === "soft") === soft,
-        act: () => change(s => { if (soft) s.light = "soft"; else if (s.light === "soft") delete s.light; }) });
-    slider("fg-day-bearing", "Sun path", () => !d(), () => state().azimuth,
-      (n) => change(s => { s.azimuth = n; }), 359, 0, n => n + "°");
+        act: () => editSky(s => { if (soft) s.light = "soft"; else if (s.light === "soft") delete s.light; }) });
+    slider("fg-day-bearing", "Sun path", () => !d(), () => shown().azimuth,
+      (n) => editSky(s => { s.azimuth = n; }), 359, 0, n => n + "°");
     add({
       id: "fg-day-shadow", label: "Sun shadows",
-      on: () => castsShadows(state()),
-      act: () => change(s => castShadows(s, !castsShadows(s))),
+      on: () => castsShadows(shown()),
+      act: () => editSky(s => castShadows(s, !castsShadows(s))),
     });
     add({ id: "fg-day-info", kind: "line", act() {},
       label: () => d() ? "Time sets the light and sky. Shadows show when you walk." : "Flat sky active. Set a time or adjust clouds to switch to daylight." });
@@ -1208,16 +1215,16 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       },
     });
     add({ id: "fg-day-orbit-reset", label: "Restore procedural planet", hidden: () => !planet() || !d()?.globe,
-      act: () => change(s => {if (s.atmosphere) delete s.atmosphere.globe;}) });
+      act: () => editSky(s => {if (s.atmosphere) delete s.atmosphere.globe;}) });
     const off = () => space() || !weather();
     const forecast = (patch: Partial<Climate>) =>
-      change((s) => {
+      editSky((s) => {
         s.atmosphere ??= { ...noon };
         s.climate = { kind: "Rain", amount: 55, sound: 35, channel: 0, ...s.climate, ...patch };
       });
     for(const kind of ["Clear",...fronts] as const) add({
       id:"fg-day-weather-"+kind, hidden:space, label:kind, on:()=>(weather()?.kind??"Clear")===kind,
-      act:()=>kind==="Clear"?change(s=>{delete s.climate;}):forecast({kind})
+      act:()=>kind==="Clear"?editSky(s=>{delete s.climate;}):forecast({kind})
     });
     slider(
       "fg-day-amount",
@@ -1230,7 +1237,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       ()=>weather()?.fog??Math.round((weather()?.amount??0)*({Rain:33,Snow:42,Ash:59,Dust:87,Fog:117}[weather()?.kind??"Fog"])/117),
       n=>forecast({fog:n}));
     add({id:"fg-day-fog-reset",label:"Use weather fog",hidden:()=>space()||weather()?.fog===undefined,
-      act:()=>change(s=>{if(s.climate)delete s.climate.fog;})});
+      act:()=>editSky(s=>{if(s.climate)delete s.climate.fog;})});
     slider(
       "fg-day-sound",
       "Weather sound",
@@ -1258,7 +1265,9 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-day-toggle",
       label: () => d() ? "Switch to flat sky" : "Use daylight",
-      act: () => d() ? change(s => { delete s.atmosphere; }) : set({}),
+      act: () => d() ? editSky(s => { delete s.atmosphere;
+        // A flat sky with every legacy default would be treated as untouched.
+        if(!hasChosenSky(s))s.azimuth=skyFor(s,1).azimuth; }) : set({}),
     });
   }
   function slopes() {

@@ -205,7 +205,14 @@ async function run(name) {
         for (; presses < 4 && (await lies()); presses++) { const [x, y] = await ev(() => window.__nswpTest.screenOf("nswp-laid-rifle")); await page.touchscreen.tap(x + 80, y); await wait(1200); }
       } else {
         await ev(([x, , z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(2, 0); }, [at[0] + middle, at[1], at[2]]);
-        await page.mouse.move(550, 350 + 38 * Math.PI / 180 / .0022, { steps: 4 }); await wait(900);
+        // Down till the dot is on it, as anyone looks: right after the chat the browser may not count the first of the mouse's steps.
+        let y = 350; await page.mouse.move(550, y); await wait(100);
+        for (let i = 0; i < 4; i++) {
+          const left = 38 * Math.PI / 180 + await ev(() => { const e = window.__forge.theForge().camera.matrixWorld.elements; return Math.asin(-e[9]); });
+          if (Math.abs(left) < .01) break;
+          await page.mouse.move(550, y += left / .0022, { steps: 4 }); await wait(300);
+        }
+        await wait(600);
         for (; presses < 4 && (await lies()); presses++) { await page.mouse.down(); await page.mouse.up(); await wait(1200); }
       }
       return until(async () => (await play())?.script === "running" && !(await lies()), 8000);
@@ -485,6 +492,8 @@ async function run(name) {
       const caught = () => ev(() => !!document.pointerLockElement);
       let clicks = 0; for (; clicks < 4 && !(await caught()); clicks++) { await page.mouse.click(550, 350); await wait(900); }
       const again = await caught(); check(again, `desk: the chat closed, a click catches the mouse again (${clicks} clicks)`); if (!again) await shot("9-chat-closed");
+      const left = await words(); await fire();
+      check(await until(async () => (await words()) !== left, 3000), `desk: and the next press fires (${left} to ${await words()})`);
     }
     // Put away as from the Bag: a press on its tile there.
     const away = await ev((m) => [`bag-offer-${m}-rifle`, `bag-${m}-rifle`].some((id) => window.__nswpTest.controls.run(id)), maker.slice(0, 8));

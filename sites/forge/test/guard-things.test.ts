@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
-import { readPlace, matchFurniture, tourLight } from "../src/place-file.js";
 import { RoomView } from "../src/room-view.js";
 import { guardDepths } from "../src/guard-depths.js";
 import { guardLand } from "../src/guard-land.js";
@@ -161,24 +158,6 @@ it(`fine layer in place · ${all.length} versions · ${total(()=>1)} copies · $
 const base=await previewLevel("bunker");
 const tour=guardThings(guardDepths(guardLand(base)));
 const models=tour.studio!.models!;
-it("uses the light of the air instead of the previous occupant's samples, in both moods",()=>{
-  for(const mood of ["built","evening"]){
-    const {book}=readPlace(gunzipSync(readFileSync(new URL("../places/guard-"+mood+".light",import.meta.url))));
-    const old=base.studio!.models!;
-    const keys=(m:typeof book)=>m.pieces.map(p=>p.origin.map(v=>Math.round(v*1000)).join());
-    const before=keys(book), kept=keys(matchFurniture(book,old,models));
-    for(const at of ["-7200,150,-1300","7000,-2700,-26850","5600,0,-1850","12850,0,-7000"]){
-      expect(before).toContain(at);
-      expect(kept).not.toContain(at);
-    }
-    expect(kept).toContain("6240,2708,6070");
-    expect(keys(matchFurniture(book,old,old))).toEqual(before);
-    const rotated=structuredClone(old);
-    rotated.flatMap(a=>a.poses).find(p=>p.x===5600&&p.z===-1850)!.yaw=90;
-    expect(keys(matchFurniture(book,old,rotated))).not.toContain("5600,0,-1850");
-  }
-});
-
 it("hides glass with its opaque housing behind walls and restores the ordered copies inside",()=>{
   const scene=new T.Scene(), group=new T.Group(), view=new RoomView();
   scene.add(group);
@@ -238,23 +217,4 @@ it("rounds instrument rings and pump castings without raising the placed triangl
   }
   expect(found).toEqual(new Set(minimum.keys()));
   expect(total(a=>modelTriangles(a.model))).toBeLessThanOrEqual(108504);
-});
-
-it("packs a readable tour light without changing any samples or admitting ambiguous origins",()=>{
-  for(const mood of ["evening","built"]){
-    const source=gunzipSync(readFileSync(new URL("../places/guard-"+mood+".light",import.meta.url)));
-    const old=base.studio!.models!;
-    expect(tourLight(source,old,old)).toBe(source);
-    const packed=tourLight(source,old,models);
-    const offset=(d:Uint8Array)=>4+new DataView(d.buffer,d.byteOffset).getUint32(0,true);
-    expect(Buffer.compare(source.subarray(offset(source)),packed.subarray(offset(packed)))).toBe(0);
-    const {book}=readPlace(packed);
-    const lookup=(x:number,z:number)=>book.pieces.some(p=>Math.abs(p.origin[0]-x)<.004&&Math.abs(p.origin[2]-z)<.004);
-    expect(lookup(-7.2,-1.3)).toBe(false);
-    expect(lookup(6.24,6.07)).toBe(true);
-    const twin=structuredClone(models);
-    const tube=twin.find(m=>m.poses.some(p=>p.x===6240&&p.z===6070))!;
-    tube.poses.push({...tube.poses.find(p=>p.x===6240&&p.z===6070)!,x:6242});
-    expect(matchFurniture(book,old,twin).pieces).toHaveLength(book.pieces.length-1);
-  }
 });

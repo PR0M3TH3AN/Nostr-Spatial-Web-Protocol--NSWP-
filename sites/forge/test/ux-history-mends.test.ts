@@ -15,7 +15,7 @@ afterEach(()=>{uxFixes.open=original;vi.unstubAllGlobals();});
 
 async function labels(before:Studio,after:Studio){
   const calls:string[]=[];
-  const f=Object.assign(Object.create(Forge.prototype),{kit:{controls:{say:(s:string)=>calls.push(s),add(){}}},pen:{enabled:false},
+  const f=Object.assign(Object.create(Forge.prototype),{kit:{controls:{say:(s:string)=>calls.push(s),add(){}}},pen:{enabled:false},blockout:{penFace:{back:()=>false}},
     cursor:1,requested:0,changes:[{at:0,before,after}],displayed:{history:[]},stepLayout:vi.fn(async()=>true),refused:{n:0}});
   Object.defineProperty(f,"ready",{value:true});
   const undo=f.historyHint();
@@ -67,7 +67,7 @@ function picker(baseMm=0){
   const water=Object.assign(Object.create(Water.prototype),{plan,coast});
   vi.spyOn(water,"which");
   const b={tool:"water",aim:Blockout.prototype.aim,begin:Blockout.prototype.begin,pointsAtWater:Blockout.prototype.pointsAtWater,
-    chooseFace:Blockout.prototype.chooseFace,aimFrom:new Vector3(),ray:new Ray(),at:new Vector3(),faceNormal:new Vector3(),aimDir:new Vector3(),state:studio(),water,penFace:{cancel(){}},handles:{mesh:{visible:false}},
+    chooseFace:Blockout.prototype.chooseFace,aimFrom:new Vector3(),ray:new Ray(),at:new Vector3(),faceNormal:new Vector3(),aimDir:new Vector3(),state:studio(),water,penFace:{cancel(){},eye:new Vector3(),take:()=>false},handles:{mesh:{visible:false}},
     ranges:[],shapeBoxes:[],sketches:{aim(){}},model:new Group(),highlight(){}};
   const say=vi.fn();
   const f=Object.assign(Object.create(Forge.prototype),{pointed:new Ray(),group:new Group(),inputBox:new Box3(new Vector3(-32,-8,-32),new Vector3(32,24,32)),
@@ -167,7 +167,7 @@ it("a rejected mesh undo must not be announced as successful",async()=>{
   const mesh=Object.assign(Object.create(MeshBench.prototype),{hands});
   expect(mesh.canUndo).toBe(true);
   const say=vi.fn();
-  const f=Object.assign(Object.create(Forge.prototype),{kit:{controls:{say,add(){}}},pen:{enabled:false},refused:{n:0},
+  const f=Object.assign(Object.create(Forge.prototype),{kit:{controls:{say,add(){}}},pen:{enabled:false},blockout:{penFace:{back:()=>false}},refused:{n:0},
     bench:{active:true,importedHistory:mesh,draft:{past:[]}}});
   const before=hands.committed;
   const pending=f.undo();

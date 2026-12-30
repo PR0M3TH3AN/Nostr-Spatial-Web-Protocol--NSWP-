@@ -165,7 +165,7 @@ it("runs Studio controls, protects the existing draft and requires review by the
   const {PaintedBench}=await import("../src/painted-model-bench.js");
   const errors:string[]=[];
   const f={panel:"studio",group:new T.Group(),view:{active:true},editorCamera:new T.PerspectiveCamera(),inXR:false,
-    blockout:{state:{}},warning:(s:string)=>errors.push(s)};
+    blockout:{state:{},skyState:{}},warning:(s:string)=>errors.push(s)};
   const kit={scene:new T.Scene(),head:new T.Vector3(0,1.6,0),controls:{add(){},say:(s:string)=>errors.push(s)}};
   const bench=new PaintedBench(f as never,kit as never);
   const rows=new Map<string,import("nswp-sdk/ui").UiAction>();
@@ -258,7 +258,7 @@ it("opens a generated GLB from Files in XR and privately saves the complete pain
   localImages();
   const errors:string[]=[];
   const f={panel:"studio",group:new T.Group(),view:{active:true},editorCamera:new T.PerspectiveCamera(),inXR:true,
-    blockout:{state:{}},warning:(s:string)=>errors.push(s)};
+    blockout:{state:{},skyState:{}},warning:(s:string)=>errors.push(s)};
   const kit={scene:new T.Scene(),head:new T.Vector3(0,1.6,0),controls:{add(){},say:(s:string)=>errors.push(s)}};
   const bench=new PaintedBench(f as never,kit as never);
   const rows=new Map<string,import("nswp-sdk/ui").UiAction>();
@@ -375,7 +375,7 @@ it("routes a headset trigger stroke through Studio and cancels a lost hand witho
   localImages();
   const errors:string[]=[];
   const f={panel:"studio",group:new T.Group(),view:{active:true},editorCamera:new T.PerspectiveCamera(),inXR:true,
-    blockout:{state:{}},warning:(s:string)=>errors.push(s)};
+    blockout:{state:{},skyState:{}},warning:(s:string)=>errors.push(s)};
   const kit={scene:new T.Scene(),head:new T.Vector3(0,1.6,0),controls:{add(){},say:(s:string)=>errors.push(s)}};
   const bench=new PaintedBench(f as never,kit as never);
   const rows=new Map<string,import("nswp-sdk/ui").UiAction>();
@@ -419,7 +419,7 @@ it("opens the fixed tour model only on entry, turns it in place, and releases it
   const group=new T.Group();
   expect(request).not.toHaveBeenCalled();
   const initial=JSON.stringify(scene.recipe);
-  await scene.enter({controls} as never,{group,groundBelow:()=>3.5} as never);
+  await scene.enter({controls} as never,{group,blockout:{atmosphere:{invalidate(){}}},groundBelow:()=>3.5} as never);
   expect(request).toHaveBeenCalledWith("/Tidekeeper.glb",{mode:"same-origin",credentials:"omit",redirect:"error"});
   const model=group.getObjectByName("quest-tidekeeper")!;
   expect(model.position.toArray()).toEqual([0,3.5,1.15]);
@@ -492,7 +492,7 @@ it("does not spend Undo on the same shared finish twice or clear Redo with a zer
 it("keeps imported edits separate from native grouping, clay studies and world copies on all three surfaces",async()=>{
   const {PaintedBench}=await import("../src/painted-model-bench.js");
   const f={panel:"studio",group:new T.Group(),view:{active:true},editorCamera:new T.PerspectiveCamera(),inXR:false,
-    studioShell:true,blockout:{state:{}},warning:(s:string)=>{throw Error(s);}};
+    studioShell:true,blockout:{state:{},skyState:{}},warning:(s:string)=>{throw Error(s);}};
   const kit={scene:new T.Scene(),head:new T.Vector3(0,1.6,0),controls:{add(){},say:(s:string)=>{throw Error(s);}}};
   const b=new PaintedBench(f as never,kit as never);
   const actions=new Map<string,import("nswp-sdk/ui").UiAction>();
