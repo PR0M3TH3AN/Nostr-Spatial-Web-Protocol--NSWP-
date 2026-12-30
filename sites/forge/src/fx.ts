@@ -890,7 +890,7 @@ export class Workshop {
       this.b.tool === "effect" &&
       ["Probe", "Paint", "Mask", "Gust", "Sound", "Cable"].includes(this.current.kind);
     // Its light is in the place's finished picture. A lamp that can't be seen isn't in the shaders either.
-    if (this.lamp && this.b.placeLit) this.lamp.visible = this.b.atmosphere.localShadow = false;
+    if (this.lamp && (this.b.placeLit || this.b.coatings.shade.rooms.place.ready)) this.lamp.visible = this.b.atmosphere.localShadow = false;
     else if (this.lamp) {
       const s = this.nodes.find((p) => p.kind === "Lamp")!,
         l = this.kit.light ?? lighting;

@@ -41,7 +41,7 @@ const read = () => {
   const { light, atmosphere, climate, sun, fill, azimuth, elevation, sky } = s;
   return {
     faults, playing: f.playing, programs: programs.length, studio: { light, atmosphere, climate, sun, fill, azimuth, elevation, sky },
-    walls: s.blocks.length, finished: !!b.placeLit,
+    walls: s.blocks.length, finished: !!b.placeLit || !!shade.rooms.place?.ready,
     bounce: { probes: ask("probes", () => +(shade.probes.uniforms.fgProbeEye?.value.w ?? shade.probes.uniforms.mode?.value ?? 0) > 0 && drawn("fgProbes", "fgProbeEye") > 0), room: ask("room bounce", () => shade.rooms.uniforms.fgRoomIndirect.value && drawn("fgRoomFlux") > 0) },
     sunShadow: ask("sun", () => b.roomSun.castShadow && r.shadowMap.enabled && !!b.roomSun.shadow.map),
     lamps: { hung: ask("lamps", () => b.lampTotal) ?? 0, spots: effects.filter(e => e.kind === "Lamp").length, fires: effects.filter(e => e.kind === "Fire").length, roomShadow: ask("lamp shadows", () => shade.rooms.uniforms.fgRoomOn.value && drawn("fgRoomDepth") > 0), spotShadow: drawn("spotShadowMap") > 0 },

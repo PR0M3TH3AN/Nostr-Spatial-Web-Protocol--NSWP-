@@ -2,13 +2,14 @@
 // made of. place-bake.ts works the light out, this puts it in order, and place-light.ts draws with it.
 import { roomStride, type RoomXYZ } from "./room-depth.js";
 import type { PlaceJob, PlaceLamp, RoomLight } from "./place-bake.js";
+import type { Studio } from "./voxel/studio.js";
 
 /** `turned`: it lies on its side in the picture, so that no shelf is as tall as a corridor is long. `w`, `h`, `u0`, `v0` are as it lies. */
 export type PlaceSpot = { room: number; dir: number; turned: boolean; offsets: number[]; w: number; h: number; u0: number; v0: number; x: number; y: number; layer: number };
 export type PlacePiece = { origin: RoomXYZ; min: RoomXYZ; size: RoomXYZ; at: RoomXYZ };
 export type PlaceBook = {
-  version: 1; mood: string; key: string;
-  rooms: { min: RoomXYZ; max: RoomXYZ; pitch: number; main: number; /** Where its main lamp is, or the middle of its ceiling. */ lamp: RoomXYZ; air: RoomXYZ; airAt: RoomXYZ }[];
+  version: 1; mood: string; key: string; /** Of which drawing it was made (`placeSource`), so that a page can tell before it builds. */ from?: string;
+  rooms: { min: RoomXYZ; max: RoomXYZ; pitch: number; main: number; /** Where its main lamp is, or the middle of its ceiling. */ lamp: RoomXYZ; air: RoomXYZ; airAt: RoomXYZ; /** The open air around a building, with the lamps' light alone. After all rooms. */ around?: true }[];
   sheets: PlaceSpot[]; pieces: PlacePiece[];
   /** Width, height and depth of the walls' picture, the furniture's and the air's. */
   walls: RoomXYZ; furniture: RoomXYZ; air: RoomXYZ;
@@ -34,6 +35,16 @@ export function placeKey(job: Pick<PlaceJob, "boxes" | "structureCount" | "color
   rows(job.boxes, roomStride, job.colors.subarray(0, job.structureCount));
   rows(job.shapes.triangles, 9);
   for (const l of job.lamps) { l.at.forEach(mm); mm(l.range); l.rgb.forEach(mm); l.half?.forEach(mm); }
+  return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
+}
+
+/** The same for a drawing: all in it that finished light is made of. What a page dresses a room with beside that is for the build's own check to watch. */
+export function placeSource(s: Studio) {
+  const { blocks, lights, atmosphere, climate, sky, fill, sun, azimuth, elevation, surface, paint } = s, plain = (v: unknown): string =>
+    Array.isArray(v) ? "[" + v.map(plain).join() + "]" : v && typeof v === "object" ? "{" + Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => a < b ? -1 : 1).map(([k, x]) => k + ":" + plain(x)).join() + "}" : JSON.stringify(v) ?? "";
+  const text = plain([blocks, lights, atmosphere, climate, sky, fill, sun, azimuth, elevation, surface, paint, s.models?.map(m => [m.hash, m.poses]), s.effects?.filter(e => e.kind === "Gate" || e.kind === "Lamp")]);
+  let a = 5381, b = 52711;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a, 33) ^ c; b = Math.imul(b, 37) ^ c; }
   return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
 }
 
@@ -93,8 +104,8 @@ export function placeFile(job: PlaceJob, rooms: readonly RoomLight[], mood: numb
   bodies.forEach((b, i) => { const [w, h, d] = b.size, [x, y, z] = heap.at[i]!; for (let c = 0; c < d; c++) for (let q = 0; q < h; q++) furniture.set(b.light[mood]!.subarray(4 * w * (q + h * c), 4 * w * (q + 1 + h * c)), 4 * (x + W * (y + q + H * (z + c)))); });
   const sky = pile(rooms.map(r => [r.air.size[0], r.air.size[1], 6 * r.air.size[2]])), [aw, ah] = sky.size, air = new Uint8Array(4 * aw * ah * sky.size[2]);
   rooms.forEach(({ air: { size: [w, h, d], light } }, i) => { const [x, y, z] = sky.at[i]!; for (let c = 0; c < 6 * d; c++) for (let q = 0; q < h; q++) air.set(light[mood]!.subarray(4 * w * (q + h * c), 4 * w * (q + 1 + h * c)), 4 * (x + aw * (y + q + ah * (z + c)))); });
-  return { walls: paint, furniture, air, book: { version: placeVersion, mood: job.moods[mood]!, key: placeKey(job), walls, furniture: heap.size, air: sky.size,
-    rooms: job.rooms.map((r, i) => ({ ...r, lamp: r.main >= 0 ? job.lamps[r.main]!.at : [(r.min[0] + r.max[0]) / 2, r.max[1] - .1, (r.min[2] + r.max[2]) / 2] as RoomXYZ, air: rooms[i]!.air.size, airAt: sky.at[i]! })),
+  return { walls: paint, furniture, air, book: { version: placeVersion, mood: job.moods[mood]!, key: placeKey(job), ...(job.from ? { from: job.from } : {}), walls, furniture: heap.size, air: sky.size,
+    rooms: job.rooms.map(({ step: _, ...r }, i) => ({ ...r, lamp: r.main >= 0 ? job.lamps[r.main]!.at : [(r.min[0] + r.max[0]) / 2, r.max[1] - .1, (r.min[2] + r.max[2]) / 2] as RoomXYZ, air: rooms[i]!.air.size, airAt: sky.at[i]! })),
     sheets: sheets.map(({ room, dir, turned, offsets, w, h, u0, v0 }, i) => ({ room, dir, turned, offsets: offsets.map(o => Math.round(o * 1e4) / 1e4), w, h, u0, v0, ...shelves.at[i]! })),
     pieces: bodies.map((b, i) => ({ origin: b.origin, min: b.min, size: b.size, at: heap.at[i]! })) } };
 }

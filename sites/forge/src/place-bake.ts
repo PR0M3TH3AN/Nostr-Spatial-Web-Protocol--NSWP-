@@ -22,8 +22,8 @@ const samples = 32;
 
 /** `power`: for each mood, how much of its built brightness the lamp has. `half`: half a long bulb, along it. `cone`: where a spotlight looks and the cosines of its inner and outer edge. */
 export type PlaceLamp = { at: RoomXYZ; range: number; rgb: RoomXYZ; power: number[]; half?: RoomXYZ; cone?: { way: RoomXYZ; inner: number; outer: number }; /** The sun: `at` is the way to it. */ sun?: boolean };
-export type PlaceRoom = { min: RoomXYZ; max: RoomXYZ; pitch: number; /** The lamp whose part is kept apart, or -1. */ main: number };
-export type PlaceJob = { rooms: PlaceRoom[]; lamps: PlaceLamp[]; moods: string[]; boxes: Float32Array; structureCount: number; colors: Uint32Array; shapes: ShareShapes; sky?: NonNullable<RoomJob["bounce"]>["sky"] };
+export type PlaceRoom = { min: RoomXYZ; max: RoomXYZ; pitch: number; /** The lamp whose part is kept apart, or -1. */ main: number; /** Metres a sample of its air, where that isn't `airPitch`. */ step?: number; /** The open air around the building: the lamps alone, and only what no room before it holds. */ around?: true };
+export type PlaceJob = { /** `placeSource` of its drawing. */ from?: string; rooms: PlaceRoom[]; lamps: PlaceLamp[]; moods: string[]; boxes: Float32Array; structureCount: number; colors: Uint32Array; shapes: ShareShapes; sky?: NonNullable<RoomJob["bounce"]>["sky"] };
 /** One plane of a room. `dir`: +x -x +y -y +z -z. `u0`, `v0`: its first sample, in samples from the place's origin. */
 export type PlaceSheet = { dir: number; offsets: number[]; w: number; h: number; u0: number; v0: number; light: Uint8Array[] };
 export type PlaceBody = { origin: RoomXYZ; min: RoomXYZ; size: RoomXYZ; light: Uint8Array[] };
@@ -79,7 +79,10 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
   const building = roomBoxes(job.boxes), coloured = roomBoxes(job.boxes, job.colors);
   let rays = 0, seed = 11;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  // Around a building it is the lamps' light and no more: the sun, the sky and what comes back are the world's own there.
+  const around = !!room.around, inner = around ? job.rooms.filter(r => !r.around) : [], taken = (q: readonly number[]) => inner.some(r => q.every((v, k) => v >= r.min[k]! && v <= r.max[k]!));
   const lamps = job.lamps.flatMap((l, lamp) => {
+    if (around && l.sun) return [];
     if (l.sun) {
       const boxed = boxTracer(building), shaped = shapeTracer(job.shapes.triangles), [ax, ay, az] = l.at;
       // As wide in the sky as it is, or a little more: a frame's shadow is soft by a centimetre for each metre behind it.
@@ -122,7 +125,7 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
   const fields: { at: RoomXYZ; all: Uint8Array[]; rest: Uint8Array[] }[] = [], centre = min.map((v, k) => (v + max[k]!) / 2) as RoomXYZ;
   const along = (k: number, step: number, room: number) => { const long = max[k]! - min[k]!, n = Math.max(1, Math.ceil((long - room) / step) + 1); return Array.from({ length: n }, (_, i) => centre[k]! + (i - (n - 1) / 2) * step); };
   const interior = { centre, half: min.map((v, k) => (max[k]! - v) / 2) as RoomXYZ, cos: 1, sin: 0 };
-  for (const y of along(1, 2.4, 3.2)) for (const x of along(0, 4.2, 6)) for (const z of along(2, 4.2, 6)) {
+  if (!around) for (const y of along(1, 2.4, 3.2)) for (const x of along(0, 4.2, 6)) for (const z of along(2, 4.2, 6)) {
     const at: RoomXYZ = [x, y, z], near = job.lamps.map((l, i) => ({ l, i })).filter(({ l }) => !l.sun && Math.hypot(...l.at.map((v, k) => v - at[k]!)) < l.range + 9);
     const sun = job.lamps.find(l => l.sun);
     const solve = (mood: number, without: number) => roomBounce({ room: 0, sun: sun && roomSun(sun.at, at), interior, structureCount: job.structureCount, gates: [], lamps: near.map(({ l, i }): RoomLamp => [...l.at, i === without || l.cone ? 0 : l.range]),
@@ -135,6 +138,7 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
   const thrown = (which: "all" | "rest", mood: number, dir: number) => {
     let weight = 0;
     sum.fill(0);
+    if (around) return;
     for (const f of fields) {
       if (Math.abs(p[0]! - f.at[0]) > 4.6 || Math.abs(p[2]! - f.at[2]) > 4.6) continue;
       fieldAt(f[which][mood]!, f.at, p, dir, got);
@@ -170,13 +174,20 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
       }
       const r = rgb[3 * k]! + back[0]!, g = rgb[3 * k + 1]! + back[1]!, b = rgb[3 * k + 2]! + back[2]!, all = bright(r, g, b);
       const own = room.main < 0 ? 0 : into.own[m]![k]! + Math.max(0, bright(back[0]!, back[1]!, back[2]!) - bright(rest[0]!, rest[1]!, rest[2]!));
+      // Dark for certain, and not a sample that is still to be filled from its neighbours.
+      if (around && !(r + g + b)) { out[m]!.set([1, 1, 1, 0], 4 * k); continue; }
       out[m]![4 * k] = step8(encode(r)); out[m]![4 * k + 1] = step8(encode(g)); out[m]![4 * k + 2] = step8(encode(b)); out[m]![4 * k + 3] = step8(all ? Math.min(1, own / all) * 254 / 255 : 0);
     }
   };
 
   const sheets: PlaceSheet[] = [];
   const { flats, square } = planes(job.boxes, min, max);
-  for (const flat of flats.flatMap(apart)) {
+  // Whose face it is goes by its middle, as in the shader.
+  const mine = (f: Flat) => {
+    const a = f.dir >> 1, at = [0, 0, 0];
+    return { dir: f.dir, faces: f.faces.filter(({ offset, rect }) => { at[a] = offset + (f.dir & 1 ? -.01 : .01); at[(a + 1) % 3] = (rect[0] + rect[2]) / 2; at[(a + 2) % 3] = (rect[1] + rect[3]) / 2; return !taken(at); }) };
+  };
+  for (const flat of (around ? flats.map(mine).filter(f => f.faces.length) : flats).flatMap(apart)) {
     const a = flat.dir >> 1, u = (a + 1) % 3, v = (a + 2) % 3, sign = flat.dir & 1 ? -1 : 1, rects = flat.faces.map(f => f.rect), offsets = flat.faces.map(f => f.offset);
     if (offsets.length > 255) throw Error("Too many faces in one plane.");
     // The outside of the room's own walls looks away from it.
@@ -241,7 +252,7 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
   job.shapes.origins.forEach((origin, i) => {
     const tris = job.shapes.triangles.subarray(9 * job.shapes.starts[i]!, 9 * (job.shapes.starts[i + 1] ?? job.shapes.triangles.length / 9)), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     tris.forEach((x, k) => { lo[k % 3] = Math.min(lo[k % 3]!, x); hi[k % 3] = Math.max(hi[k % 3]!, x); });
-    if (!tris.length || lo.some((v, k) => (v + hi[k]!) / 2 < min[k]! || (v + hi[k]!) / 2 >= max[k]!)) return;
+    if (!tris.length || lo.some((v, k) => (v + hi[k]!) / 2 < min[k]! || (v + hi[k]!) / 2 >= max[k]!) || taken(lo.map((v, k) => (v + hi[k]!) / 2))) return;
     const within = shapeTracer(tris);
     const from = lo.map(v => v - 3 * bodyPitch) as RoomXYZ, [w, h, d] = hi.map((v, k) => Math.ceil((v - from[k]!) / bodyPitch) + 3) as RoomXYZ, cells = w * h * d;
     const sure = new Float32Array(cells), cell = [0, 0, 0];
@@ -295,7 +306,7 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
   });
 
   // The air, for what moves. Six times the room, one after another along Z: the light on a face that looks +x, -x, +y ...
-  const size = min.map((v, k) => Math.max(2, Math.round((max[k]! - v) / airPitch))) as RoomXYZ, [w, h, d] = size, cells = w * h * d;
+  const size = min.map((v, k) => Math.max(2, Math.round((max[k]! - v) / (room.step ?? airPitch)))) as RoomXYZ, [w, h, d] = size, cells = w * h * d;
   const solid = new Uint8Array(cells), light = job.moods.map(() => new Uint8Array(24 * cells)), step = min.map((v, k) => (max[k]! - v) / size[k]!);
   const inside = (b: Box, x: number, y: number, z: number) => { x -= b.x; z -= b.z; return Math.abs(y - b.y) <= b.h && Math.abs(b.c * x - b.s * z) <= b.w && Math.abs(b.s * x + b.c * z) <= b.d; };
   const close = building.filter(b => [0, 1, 2].every(k => { const r = k === 1 ? b.h : Math.abs(k ? b.s : b.c) * b.w + Math.abs(k ? b.c : b.s) * b.d, at = [b.x, b.y, b.z][k]!; return at + r >= min[k]! && at - r <= max[k]!; }));

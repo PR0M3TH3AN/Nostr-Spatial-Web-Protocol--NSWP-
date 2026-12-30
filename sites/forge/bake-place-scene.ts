@@ -1,17 +1,12 @@
-// The guard tour's place, set up as the page does it but without a screen, for bake-place.ts and its check.
+// A level of ours, set up as its page does it but without a screen, for bake-place.ts and its check.
 import * as T from "three";
 import { lighting } from "./src/fx-data.js";
 import { eveningMood } from "./src/place-moods.js";
 import { asBuilt, placeJob } from "./src/place-job.js";
+import { placeSource } from "./src/place-file.js";
+import { placeLevels } from "./place-levels.js";
 
-/** The recipe as the tour's build makes it (quest-rooms.mjs). */
-async function guardRecipe() {
-  const { roomFittings, faceCuts } = await import("./src/new-kinds.js"), { previewLevel } = await import("./src/preview-levels.js"), was = [roomFittings.open, faceCuts.open] as const;
-  roomFittings.open = faceCuts.open = true;
-  try { return JSON.parse(JSON.stringify(await previewLevel("bunker"))); } finally { [roomFittings.open, faceCuts.open] = was; }
-}
-
-export async function guardScene() { return placeScene(await guardRecipe()); }
+export async function guardScene() { return placeScene(await placeLevels.guard!()); }
 
 /** Any room of the tour. `dress`: what the page puts in it that isn't saved with it. */
 export async function placeScene(recipe: unknown, dress?: import("./src/studio-instances.js").PlacedModels["previewDressing"]) {
@@ -29,9 +24,8 @@ export async function placeScene(recipe: unknown, dress?: import("./src/studio-i
   return { studio, scene, model, b, models };
 }
 
-export async function guardPlace() {
-  const { studio, b, models } = await guardScene();
-  // What fx.ts makes of the recipe's doors and its one spotlight.
+/** What fx.ts makes of a drawing's doors and its one spotlight. */
+function fixturesOf({ studio, models }: Awaited<ReturnType<typeof placeScene>>) {
   const list = studio.effects ?? [], fixtures = new Map<number, T.Object3D>(), root = new T.Group();
   const light = studio.paint?.effects?.light ?? lighting;
   list.forEach((s, i) => {
@@ -44,5 +38,17 @@ export async function guardPlace() {
       root.add(l, l.target);
     }
   });
-  return placeJob(b, { models, root, fixtures, list } as never, [asBuilt, eveningMood], 3);
+  return { models, root, fixtures, list } as never;
+}
+
+export async function guardPlace() {
+  const made = await guardScene();
+  return placeJob(made.b, fixturesOf(made), [asBuilt, eveningMood], 3);
+}
+/** Of any other level: all its rooms, each floor of them, and the air around. The first `fine` with 2 cm to a sample. */
+export async function levelPlace(id: string) {
+  const make = placeLevels[id];
+  if (!make) throw Error("No level called " + id);
+  const recipe = await make(), made = await placeScene(recipe, id === "cabin" ? (await import("./src/preview-levels.js")).cabinDressing(() => true) : undefined);
+  return { ...placeJob(made.b, fixturesOf(made), [asBuilt], 6, true), from: placeSource(made.studio) };
 }

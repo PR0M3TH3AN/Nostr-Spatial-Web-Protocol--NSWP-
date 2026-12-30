@@ -22,6 +22,8 @@ uniform bool fgPlaceOn;
 uniform highp usampler2D fgPlaceRows;
 uniform highp sampler2D fgPlaceBook;
 uniform ivec3 fgPlaceAt;
+// From this one on they are the open air around a building. There the picture holds the lamps alone, and the rest is lit as ever.
+uniform int fgPlaceInner;
 uniform vec4 fgPlaceMin[${placeRooms}],fgPlaceMax[${placeRooms}],fgPlaceHash;
 flat varying int fgPlaceK,fgPlaceRoom;
 flat varying vec4 fgPlaceA,fgPlaceB;
@@ -92,8 +94,9 @@ void fgPlaceLamps(){
 #else
 void fgPlaceLamps(){}
 #endif
-void fgSharePlane(vec3 p,vec3 n){fgPlanePlaced(p,n);fgPlaceLamps();}
-void fgSharePiece(vec3 origin,vec3 p,vec3 n){fgPiecePlaced(origin,p,n);fgPlaceLamps();}
+void fgPlaceAround(){if(fgPlaceK>=0&&fgPlaceRoom>=fgPlaceInner)fgPlaceK+=8;}
+void fgSharePlane(vec3 p,vec3 n){fgPlanePlaced(p,n);fgPlaceLamps();fgPlaceAround();}
+void fgSharePiece(vec3 origin,vec3 p,vec3 n){fgPiecePlaced(origin,p,n);fgPlaceLamps();fgPlaceAround();}
 `;
 
 /** Stands in for the live rooms' own names in shade.ts, and reads the picture. */
@@ -128,7 +131,7 @@ vec2 fgPlaceMoves(int room){return fgPlaceRow(5,room).xy;}
 const float fgRoomSlab=0.;
 const int fgPaneCount=0;
 const vec3 fgRoomAxis=vec3(0.,1.,0.);
-bool fgRoomUnder(vec3 p){return fgPlaceK>=0;}
+bool fgRoomUnder(vec3 p){return fgPlaceK>=0&&fgPlaceK<8;}
 float fgRoomSun(vec3 p){return 0.;}
 vec3 fgTransmitted(vec3 p,vec3 way,float far){return vec3(1.);}
 bool fgPlaceHit=false;
@@ -139,15 +142,16 @@ void fgPlaceRead(vec3 p,vec3 n){
   if(!fgRoomOn||fgPlaceK<0)return;
   fgPlaceHit=true;
   vec4 seen;
-  if(fgPlaceK<6){
-    vec2 t=fgPlaceK%3==0?p.yz:fgPlaceK%3==1?p.zx:p.xy;
-    t=(fgPlaceK>2?t.yx:t)*fgPlaceA.w-fgPlaceB.xy;
+  int lies=fgPlaceK&7;
+  if(lies<6){
+    vec2 t=lies%3==0?p.yz:lies%3==1?p.zx:p.xy;
+    t=(lies>2?t.yx:t)*fgPlaceA.w-fgPlaceB.xy;
     if(all(greaterThan(t,vec2(-.5)))&&all(lessThan(t,fgPlaceB.zw+.5))){
       seen=textureLod(fgPlaceWalls,vec3((fgPlaceA.xy+clamp(t,vec2(.5),fgPlaceB.zw-.5))/fgPlaceWide.xy,fgPlaceA.z),0.);
       fgPlaceLight=fgPlaceOpen(seen.rgb);fgPlacePart=seen.a;
       return;
     }
-  }else if(fgPlaceK==6){
+  }else if(lies==6){
     // One sample out from the face, where the picture was taken for just this face.
     vec3 a=abs(n),q=p*${(1 / bodyPitch).toFixed(1)}+n/max(a.x,max(a.y,a.z))+fgPlaceA.xyz;
     seen=textureLod(fgPlacePieces,q/fgPlacePiece,0.);
@@ -188,7 +192,8 @@ float fgPlaceMoving(vec3 bulb,vec3 p,ivec2 list){
 
 /** After three's own lights, of which none is left indoors but the sky's: the picture, along the surface's own relief. */
 const placeWalls = `
-if(fgPlaceHit){
+if(fgPlaceK>7&&fgPlaceHit)reflectedLight.directDiffuse+=fgPlaceLight*material.diffuseColor;
+else if(fgPlaceHit){
   vec4 lamp=fgPlaceLamp(fgPlaceRoom);
   vec3 way=lamp.xyz-fgRoomP;
   way/=max(length(way),.001);
@@ -207,13 +212,19 @@ if(fgPlaceHit){
   reflectedLight.directDiffuse+=light*material.diffuseColor;
 }
 `;
-export const placeChunk = (lights: string) => "fgPlaceRead(fgRoomP,fgRoomN);\n" + lights + placeWalls;
+/** A lamp that is in the picture falls off by this power and not by 2: nothing one could see, and the shaders know it by that. A fire or a flashlight isn't, and shines as ever. */
+export const pictured = 2.001;
+export const placeChunk = (lights: string) => {
+  const lamp = "if (any(notEqual(pointLight.color,vec3(0.))) &&";
+  if (!lights.includes(lamp)) throw Error("The lamp shader has changed.");
+  return "fgPlaceRead(fgRoomP,fgRoomN);\n" + lights.replace(lamp, "if (!(fgPlaceHit && pointLight.decay>2.0005) && any(notEqual(pointLight.color,vec3(0.))) &&") + placeWalls;
+};
 
 export const placeFill = `
 // The probes' part goes out with the rest of the ambient light, below.
 vec3 fgSpill=vec3(0.);
 void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,float inside,float openness) {
-  if(!fgPlaceHit)return;
+  if(!fgPlaceHit||fgPlaceK>7)return;
   // The sky's part, and what the walls throw back, are in the picture.
   ambient=vec3(0.);
   if(n.y<-.5){
@@ -276,7 +287,7 @@ export class PlaceLight {
   readonly beside = four();
   readonly uniforms = {
     fgPlaceOn: { value: false },
-    fgPlaceRows: { value: null as T.DataTexture | null }, fgPlaceBook: { value: null as T.DataTexture | null }, fgPlaceAt: { value: new T.Vector3() }, fgPlaceHash: { value: new T.Vector4() },
+    fgPlaceRows: { value: null as T.DataTexture | null }, fgPlaceBook: { value: null as T.DataTexture | null }, fgPlaceAt: { value: new T.Vector3() }, fgPlaceInner: { value: placeRooms }, fgPlaceHash: { value: new T.Vector4() },
     fgPlaceWalls: { value: null as T.DataArrayTexture | null }, fgPlacePieces: { value: null as T.Data3DTexture | null }, fgPlaceSky: { value: null as T.Data3DTexture | null },
     fgPlaceWide: { value: new T.Vector3(1, 1, 1) }, fgPlacePiece: { value: new T.Vector3(1, 1, 1) }, fgPlaceDeep: { value: new T.Vector3(1, 1, 1) },
     fgPlaceMin: { value: four() }, fgPlaceMax: { value: four() }, fgPlaceCells: { value: four() }, fgPlaceFirst: { value: four() }, fgPlaceLamp: { value: four() },
@@ -335,16 +346,12 @@ export class PlaceLight {
       u.fgPlaceCells.value[i]!.set(...r.air, 0); u.fgPlaceFirst.value[i]!.set(...r.airAt, 0);
       u.fgPlaceLamp.value[i]!.set(...r.lamp, 1);
     }
+    const inner = book.rooms.findIndex((r) => r.around);
+    u.fgPlaceInner.value = inner < 0 ? placeRooms : inner;
     u.fgPlaceOn.value = true;
     this.send();
     return true;
   }
-  /** Whether the rooms that stand here are those of the picture. That it is up to date in full is for the build to say (place-light.test.ts). */
-  fits(b: Pick<Blockout, "state">) {
-    const now = b.state.blocks.filter(r => r.type === "room" && !r.sketch);
-    return [...this.moods.values()].every(({ book }) => book.rooms.length === now.length && book.rooms.every((r, i) => { const q = now[i]!; return [q.x, q.y, q.z].every((v, k) => Math.abs(v / 1000 - r.min[k]!) < .001) && [q.w, q.h, q.d].every((v, k) => Math.abs(v / 1000 - r.max[k]! + r.min[k]!) < .001); }));
-  }
-
   /** How bright the lamp that hangs at a place is now, 1 as baked. Its light and its part of what comes back from the walls both follow, on everything. */
   level(at: { x: number; y: number; z: number }, bright: number) {
     this.shown?.book.rooms.forEach((r, i) => { if (r.main >= 0 && Math.hypot(r.lamp[0] - at.x, r.lamp[1] - at.y, r.lamp[2] - at.z) < .3) this.uniforms.fgPlaceLamp.value[i]!.w = bright; });

@@ -327,6 +327,7 @@ void startWorld({
         if (stop) {
           forge.prefix = "forge:tour:" + stop.id + ":";
           await scene?.beforeBuild?.(kit, forge);
+          await (await import("./place-open.js")).openPlace(stop.id, o.recipe, kit, forge);
         }
         forge.mapNamed=label?.open;
         kit.controls.add(...deviceInputRows(forge,visiting,()=>kit.controls.add()));

@@ -7,7 +7,7 @@ import {radians,toPlan} from "./voxel/frame.js";
 import {RoomMask,roomMaskPars,roomShareVertex,maskDark,maskLive} from "./room-mask.js";
 import {RoomNear} from "./room-near.js";
 import {original} from "./catalog.js";
-import {PlaceLight,placeChunk,placePars,placeVertex} from "./place-light.js";
+import {PlaceLight,pictured,placeChunk,placePars,placeVertex} from "./place-light.js";
 import { H, W, SITES } from "./probe-grid.js";
 import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
@@ -1041,12 +1041,15 @@ export class RoomLight {
     if(this.place.ready){
       const u=this.uniforms;
       this.place.frame(b,fx);
+      // These are in the picture. They go on shining on what isn't: the ground outside, leaves, water.
+      for(const l of b.roomLamps)l.decay=pictured;
       u.fgRoomInverse.value.copy(model.matrixWorld).invert();
       u.fgRoomOn.value=u.fgRoomIndirect.value=this.place.ready;
       u.fgRoomFade.value=1;
       this.plain(this.place.ready?0:1);
       return;
     }
+    for(const l of b.roomLamps)l.decay=2;
     if(this.fieldProgress<1)this.advanceField();
     this.update(b,fx,eye,model);
     this.plain(this.refused ? 1 : (this.enabled || this.bounce) && !b.state.atmosphere?.space && b.coatings.shade.contacts.sources.length ? 1-this.uniforms.fgRoomFade.value : 0);

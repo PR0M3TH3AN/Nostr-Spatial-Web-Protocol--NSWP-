@@ -299,7 +299,7 @@ export class Shade {
        ${rooms ? "float fgRoomCanopy=1.,fgRoomBeam=0.;" : ""}
        ${rooms && pixelWork.fieldSkip ? `#ifdef FG_PLACE
        // Finished ahead of time, a room says itself that it is one, and how much of the sun is left in it.
-       bool fgAsk=!(fgRoomOn && fgPlaceK>=0 && fgRoomFade>=1.);
+       bool fgAsk=!(fgRoomOn && fgPlaceK>=0 && fgPlaceK<8 && fgRoomFade>=1.);
        #else
        const bool fgAsk=true;
        #endif` : "const bool fgAsk=true;"}
