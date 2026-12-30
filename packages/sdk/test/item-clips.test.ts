@@ -7,7 +7,7 @@ import { buildItem, MODEL_CLIPS, parseItem, type Item, type ItemInput } from "@n
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import * as THREE from "three";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createItems } from "../src/items.js";
 
 const items = join(__dirname, "..", "..", "..", "sites", "items");
@@ -15,6 +15,26 @@ const input = ["drafts.json", "items.json"].flatMap((f) => JSON.parse(readFileSy
 const file = new Uint8Array(readFileSync(join(items, "models", `${input.model.sha256}.glb`)));
 const read = (over: Partial<ItemInput> = {}): Item => parseItem({ ...buildItem({ ...input, ...over, now: 1 })!, pubkey: "1".repeat(64), id: "0".repeat(64), sig: "0".repeat(128) })!;
 const kit = (bytes: Uint8Array) => createItems({ relays: [], fetchBytes: async () => bytes });
+
+// The rifle brings pictures of its metal. Node can't read a picture, and hasn't even the name three's reader asks for
+// (`self`): there the reader ends before it comes to the clips. No browser is without it.
+beforeEach(() => {
+  vi.stubGlobal("self", globalThis);
+  vi.stubGlobal("createImageBitmap", async () => { throw new Error("no picture can be read here"); });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it("shows a thing whose pictures can't be read without them, and keeps its clips", async () => {
+  const item = read(), store = kit(file), model = await store.model(item);
+  expect(vi.mocked(console.error).mock.calls.filter(([said]) => /Couldn't load texture/.test(String(said)))).toHaveLength(3);
+  // The rifle itself, not the box that stands for what can't be shown.
+  expect(model.getObjectByName("rounds16")).toBeTruthy();
+  let pictures = 0;
+  model.traverse((o) => { if (((o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined)?.map) pictures++; });
+  expect(pictures).toBe(0);
+  expect(store.clips(item)).toHaveLength(33);
+});
 
 it("keeps every clip of the rifle, and a pose leaves its magazine as the count says", async () => {
   const item = read();

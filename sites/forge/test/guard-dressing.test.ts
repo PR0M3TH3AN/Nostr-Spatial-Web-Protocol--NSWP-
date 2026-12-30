@@ -7,7 +7,7 @@ import { readModel } from "../src/studio-file.js";
 
 const file = readFileSync(new URL("../rifle-trial/rifle.forge-model.json", import.meta.url), "utf8");
 
-it("lays the trial rifle on its side, whole and on the desk", () => {
+it("lays the trial rifle on its right side, whole and on the desk", () => {
   const { model } = readModel(file), laid = onItsSide(model);
   const size = (m: typeof model) => {
     const of = (at: (p: (typeof m.parts)[number]) => number[]) => { const all = m.parts.flatMap(at); return Math.max(...all) - Math.min(...all); };
@@ -25,14 +25,19 @@ it("lays the trial rifle on its side, whole and on the desk", () => {
   const middle = (p: (typeof laid.parts)[number], q: typeof p) => [p.x - q.x, p.y - q.y, p.z - q.z];
   model.parts.forEach((p, i) => {
     const [x, y, z] = middle(p, model.parts[0]!), now = middle(laid.parts[i]!, laid.parts[0]!);
-    expect(now, p.name).toEqual([0 - y! || 0, x, z]);
+    expect(now, p.name).toEqual([y, 0 - x! || 0, z]);
   });
+  const top = (name: string) => { const p = laid.parts.find((p) => p.name === name)!; return p.y + p.height / 2; };
+  // The light looks up from it, and the laser is what it lies on.
+  expect(top("Flashlight")).toBe(Math.max(...laid.parts.map((p) => p.y + p.height / 2)));
+  expect(laid.parts.filter((p) => p.y - p.height / 2 < 5).map((p) => p.name)).toEqual(["Laser"]);
   const show = guardDressing(file), once = show([]);
   expect(once).toHaveLength(1);
   expect(show(once)).toBe(once);
+  expect(once[0]!.poses.map((p) => p.liftMm)).toEqual([760]);
 });
 
-it("lays the item there in its place where the world offers it: on its left side, on the desk, pointing the same way", async () => {
+it("lays the item there in its place where the world offers it: on its right side, on the desk, pointing the same way", async () => {
   const [item] = ["drafts.json", "items.json"].flatMap((f) => JSON.parse(readFileSync(new URL(`../../items/${f}`, import.meta.url), "utf8")) as { d: string; size: [number, number, number] }[]).filter((i) => i.d === "rifle");
   const room = new THREE.Group();
   const kit = {
@@ -44,8 +49,10 @@ it("lays the item there in its place where the world offers it: on its left side
       const base = new THREE.Object3D();
       const front = new THREE.Object3D();
       front.position.set(0, 0, -d / 2);
-      [base.name, front.name] = ["base", "front"];
-      place.add(body, base, front);
+      const left = new THREE.Object3D();
+      left.position.set(-w / 2, h / 2, 0);
+      [base.name, front.name, left.name] = ["base", "front", "left"];
+      place.add(body, base, front, left);
       queueMicrotask(() => o.drawn!(undefined as never));
       return { item: "", there: true, remove() {} };
     },
@@ -55,10 +62,12 @@ it("lays the item there in its place where the world offers it: on its left side
   await came;
   room.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(room);
-  // Down on the desk's top, no higher than the rifle is wide, and as long as it is along the desk.
+  // Down on the desk's top and nothing below it, no higher than the rifle is wide, and as long as it is along the desk.
   expect(box.min.y).toBeCloseTo(0.76, 3);
   expect(box.max.y).toBeCloseTo(0.76 + item!.size[0], 3);
   const at = (name: string) => room.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+  // The light is on its left side.
+  expect(at("left").y).toBeCloseTo(box.max.y, 3);
   const mid = box.getCenter(new THREE.Vector3());
   expect(Math.hypot(mid.x - 6.5, mid.z - 6.21)).toBeLessThan(0.07);
   // It points as the one that is only looked at does, within some degrees: its muzzle keeps clear of the radio's knobs.
