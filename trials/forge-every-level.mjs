@@ -6,7 +6,7 @@
 // The only reasons for a "no": the level has none of it, a hard limit of the shaders, or its maker's own choice. Never speed or an address.
 // After a build with --tree-gen --quest-tour, through the machine's lock:
 //   sh scripts/heavy.sh node --import tsx trials/forge-every-level.mjs <dist> <out> [desk|headset] [level …]
-// PART=2/6 does the second of six parts. PAGES=3 is how many pages it opens at once.
+// It took over from forge-every-world.mjs, which asked fewer levels and looks. PART=2/6 does the second of six parts. PAGES=3 is how many pages it opens at once.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -32,8 +32,13 @@ const inside = () => {
   const OLD = new Set(["oak", "pine", "fern", "swordfern", "grass", "longgrass"]);
   /** Which numbers and pictures each kind of thing in view really reads, asked of the graphics chip. */
   const kinds = () => {
-    // Placed models, and what a hall shows: does it throw a shadow in the sun?
-    const things = { solid: 0, cast: 0 }, casts = (o) => { if (/^forge-object-/.test(o.name || o.parent?.name || "") || exhibit(o)) { things.solid++; if (o.castShadow) things.cast++; } };
+    // Placed models, and what a hall shows: does it throw a shadow in the sun? A placed model has one simple shape for that, which no eye sees
+    // (studio-instances.ts), and is left out of it when it is too small or too far away: then it says nothing here.
+    const things = { solid: 0, cast: 0 }, casts = (o) => {
+      const hash = /^forge-object-(.+)$/.exec(o.name || o.parent?.name || "")?.[1], shape = hash && f.fx.models?.groups?.get(hash)?.shade;
+      if (!hash && !exhibit(o) || shape && !shape.count) return;
+      things.solid++; if (o.castShadow || shape) things.cast++;
+    };
     const exhibit = (o) => { while (o && !o.userData.hall) o = o.parent; return !!o; };
     const all = {}, seen = new Set();
     f.kit.scene.traverseVisible((o) => {
@@ -197,7 +202,7 @@ function judge(row) {
     "bounced light": finished ? yes("finished ahead") : probes ? yes(room ? "outside and in rooms" : "") : room ? part("only in the room one stands in") : no("off"),
     "sun shadows": some((x) => x.sun.drawn) ? yes() : quiet ? none(quiet) : no(!s.atmosphere ? "flat sky" : a.sun.wanted ? "off on this device" : "never asked for"),
     "models' sun shadows": !of("things", "solid") ? none("no models") : !some((x) => x.sun.drawn) ? quiet ? none(quiet) : no("no sun shadows") : of("things", "cast") === of("things", "solid") ? yes() : (of("things", "cast") ? part : no)("only the soft dark spot under them"),
-    "lamp shadows": !a.lamps ? none("no lamps") : finished ? yes("finished ahead") : some((x) => x.light.room) ? part("walls of the room one stands in") : no("lamps shine through"),
+    "lamp shadows": !a.lamps ? none("no lamps") : finished ? yes("finished ahead") : all.every((x) => x.light.room) ? yes() : some((x) => x.light.room) ? part("not everywhere one stood") : no("lamps shine through"),
     "fine walls": !walls ? none("no walls") : fine ? yes() : no(a.fine.there ? "sheets " + a.fine.state : "not made at this address"),
     "fine models": !there("models") ? none("no models") : fine && some((x) => x.fine.thingPrograms) ? yes() : no(!a.fine.there ? "not made at this address" : a.fine.things ? "sheets " + a.fine.state : "off on this device"),
     "fine ground": !there("ground") ? none("no ground") : of("ground", "fine") ? yes() : unbuilt(""),
