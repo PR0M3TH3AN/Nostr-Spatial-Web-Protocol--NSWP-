@@ -50,7 +50,7 @@ const inside = () => {
         const p = m && r.properties.get(m).currentProgram;
         if (!p) continue;
         const text = gl.getAttachedShaders(p.program).map((s) => gl.getShaderSource(s)).join("\n"), n = o.name || o.parent?.name || "";
-        const kind = o.isSkinnedMesh ? "people" : /^forge-object-/.test(n) ? "models" : /water|pond|sea|river|falls/i.test(n) ? "water" : /leaf|leaves|wood|tree|plant|grass|meadow|fern|flower|canopy|sprig|card/i.test(n) ? "plants" : /landWeights|forgeGrass|exposureMask/.test(text) ? "ground" : /styleId/.test(text) ? "walls" : "other";
+        const kind = o.isSkinnedMesh ? /handMesh/i.test(n) ? "hands" : "people" : /^forge-object-/.test(n) ? "models" : /water|pond|sea|river|falls/i.test(n) ? "water" : /leaf|leaves|wood|tree|plant|grass|meadow|fern|flower|canopy|sprig|card/i.test(n) ? "plants" : /landWeights|forgeGrass|exposureMask/.test(text) ? "ground" : /styleId/.test(text) ? "walls" : "other";
         const key = kind + p.id; if (seen.has(key)) continue; seen.add(key);
         const u = new Set(); for (let i = 0, c = gl.getProgramParameter(p.program, gl.ACTIVE_UNIFORMS); i < c; i++) u.add(gl.getActiveUniform(p.program, i).name.split(/[[.]/)[0]);
         const k = (all[kind] ??= { programs: 0, fine: 0, sunShadow: 0, bounce: 0, lampShadow: 0, names: [] });
