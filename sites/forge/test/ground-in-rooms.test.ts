@@ -50,7 +50,7 @@ const levels: [string, () => Promise<unknown> | unknown][] = [
 ];
 it.each(levels)("has no ground inside a room of %s", async (_, load) => {
   expect(found(checked(await load()))).toEqual([]);
-});
+}, 30_000); // Each builds a whole level, which takes over 5 s on a busy machine.
 
 // Signed, so what is in them changes only when they are signed again. Emberwick's hills were drawn through three of its houses:
 // once it is published again without that, this list has to be emptied.
