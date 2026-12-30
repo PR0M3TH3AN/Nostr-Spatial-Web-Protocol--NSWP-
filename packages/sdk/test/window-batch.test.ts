@@ -269,9 +269,11 @@ describe("a doorway far from the middle of its world", () => {
       camera.rotation.set(0, 0.06 * Math.sin(i * 0.4), 0);
       camera.updateMatrixWorld(true);
       const [p, v] = [floats(camera.projectionMatrix), floats(camera.matrixWorldInverse)];
+      const point = [f(0.2), f(1.3), 0, 1];
       const [veil, picture] = [0, 0.004].map((z) => {
-        const at = [f(0.2), f(1.3), f(out - ahead + z), 1];
-        const c = exact ? times(p, times(v, at, 1), 1) : times(times(p, v, 4), at, 1);
+        const place = floats(new THREE.Matrix4().makeTranslation(0, 0, out - ahead + z));
+        // As it was: the veil's shader multiplied all its matrices first, the picture's all but the place.
+        const c = exact ? times(p, times(v, times(place, point, 1), 1), 1) : z ? times(times(p, v, 4), times(place, point, 1), 1) : times(times(times(p, v, 4), place, 4), point, 1);
         return Math.round((c[2]! / c[3]! + 1) * 0.5 * (2 ** 24 - 1));
       });
       if (veil! <= picture!) n++;
