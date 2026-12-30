@@ -30,6 +30,7 @@ import { GROUND_HERE, NOT_WRITTEN, SOMETHING_HERE } from "./standing.js";
 import { ELSEWHERE } from "./stream-state.js";
 import { DarkMoment } from "./dark-moment.js";
 import { onlyFace, chosen } from "./delete-chosen.js";
+import { forField } from "./list-keys.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
@@ -135,6 +136,7 @@ import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
 import { noRoom, titleOf } from "./library-models.js";
 import { looseProp } from "./fx-data.js";
+import { editChosen, refusesMark } from "./model-choice.js";
 import { resizedMap, type MapSide } from "./map-size.js";
 import { putModel, assetId, studioStamps, type Pose } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
@@ -152,6 +154,7 @@ import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
 import { undone, type Undone } from "./undone.js";
 import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
+import { tapStays } from "./held-press.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -389,6 +392,8 @@ export class Forge {
   team?: Coop;
   readonly group = new THREE.Group();
   readonly objects=new PlacedModels(this.group);
+  /** Takes a placed model to the Studio, as a copy to work on (tools.ts). */
+  editModel?:(asset:import("./studio-assets.js").Asset)=>void;
   readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
   readonly roomView = new RoomView();
@@ -2296,13 +2301,16 @@ export class Forge {
     const { fx, blockout: b } = this, ground = fx.current.kind === "Paint" && fx.selected < 0;
     if (b.tool === "effect" ? fx.testing || fx.anchor || ground : b.tool !== "select" || b.penFace.mode || b.fitOpening) return false;
     if (!fx.choose || !this.ready&&!this.goesIn || this.stream || this.team?.outside || this.placing || this.pen.enabled || this.elevation.open || this.view.landing || this.treePen?.enabled()) return false;
-    const o = this.group.worldToLocal(this.pointed.origin.clone()), d = this.pointed.direction.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
-    const found = fx.pick(new THREE.Ray(o, d), at);
+    const found = fx.pick(this.pointedHere(), at);
     // A picture on a model is part of it: a press there takes the model.
     if (found < 0 || (b.tool === "select" && b.overModel && fx.list[found]?.studioFace)) return false;
     fx.choose(found);
     if (!this.inXR && matchMedia(desktop).matches) this.openInspector?.(undefined, true);
     return true;
+  }
+  /** The ray of the last `hit`, in the world's own metres. */
+  private pointedHere() {
+    return new THREE.Ray(this.group.worldToLocal(this.pointed.origin.clone()), this.pointed.direction.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize());
   }
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
     if(this.library?.active)return false;
@@ -2362,6 +2370,7 @@ export class Forge {
         return false;
       }
       if(this.blockout.tool==="decal"){
+        if(refusesMark(this,this.pointedHere(),at))return false;
         try {
           if(this.blockout.onSoil)this.blockout.faceNormal.copy(this.paintNormal(Math.round(at.x*1000),Math.round(at.y*1000),Math.round(at.z*1000)));
           const decals=this.stickers.place(this.blockout,at);
@@ -6090,10 +6099,8 @@ export class Forge {
       if(was&&!locked&&this.exploring&&!this.kit.editorCovered?.()&&!this.kit.closeDialogue?.())this.explore(false);
     },true);
     addEventListener("keydown",e=>{
-      const target=e.composedPath()[0];
       if(this.inXR||e.defaultPrevented||this.kit.editorCovered?.()||e.isComposing||
-         e.ctrlKey||e.metaKey||e.altKey||
-         (target instanceof HTMLElement&&(target.isContentEditable||target.matches("input,textarea,select"))))return;
+         e.ctrlKey||e.metaKey||e.altKey||forField(e))return;
       if(document.querySelector('[aria-label="Forge worlds"]:not([hidden])'))return;
       if(e.code!=="F2"&&!(e.code==="Escape"&&this.exploring))return;
       e.preventDefault();
@@ -6107,9 +6114,7 @@ export class Forge {
         e.preventDefault();e.stopImmediatePropagation();handles.cancel();
         return;
       }
-      const target=e.composedPath()[0];
-      if(e.code==="Escape"&&!e.defaultPrevented&&!this.kit.editorCovered?.()&&this.steers?.kept&&
-          !(target instanceof HTMLElement&&(target.isContentEditable||target.matches("input,textarea,select")))){
+      if(e.code==="Escape"&&!e.defaultPrevented&&!this.kit.editorCovered?.()&&this.steers?.kept&&!forField(e)){
         e.preventDefault();e.stopImmediatePropagation();this.steers.keep(undefined);
       }
     },true);
@@ -6180,6 +6185,10 @@ export class Forge {
     const eye=new THREE.Vector3();
     addEventListener("contextmenu",e=>{if(mine(e)&&this.view.active)e.preventDefault();},true);
     addEventListener("dblclick",e=>{
+      // The first of the two presses chose the model. A double press on one of its arrows isn't one on the model.
+      if(mine(e)&&e.button===0&&!this.bench?.active&&this.blockout.selectedCopy&&!this.handles.hovering&&aim(e)&&this.blockout.overModel&&editChosen(this)){
+        e.stopPropagation();e.preventDefault();return;
+      }
       if(!mine(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
       e.stopPropagation(); e.preventDefault();
       // Two short drags in a row aren't a wish to walk.
@@ -6199,6 +6208,7 @@ export class Forge {
       if (took && document.pointerLockElement === this.renderer?.domElement && performance.now() - took.at < 1000 && !this.inXR && !this.switching)
         this.displays.click(took.target);
     });
+    tapStays(window, () => this.renderer?.domElement);
     addEventListener(
       "pointerdown",
       (e) => {
@@ -6447,8 +6457,7 @@ export class Forge {
     );
     addEventListener("keydown", (e) => {
       const target = e.composedPath()[0];
-      if (this.kit.editorCovered?.() || e.defaultPrevented ||
-          (target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea,input,select")))) return;
+      if (this.kit.editorCovered?.() || e.defaultPrevented || forField(e)) return;
       if(e.code==="KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.modelInHand?.turn(e.shiftKey?-1:1)){
         this.modelInHand.turn(0);
         e.preventDefault();

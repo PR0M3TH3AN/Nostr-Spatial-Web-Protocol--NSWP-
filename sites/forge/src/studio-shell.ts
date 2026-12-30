@@ -9,6 +9,8 @@ import { desktop, frame } from "./panel-layout.js";
 import { REPLACE_KEPT, type Workbench } from "./studio-bench.js";
 import { shapeIcon, studioIcons } from "./studio-icons.js";
 import { layout, ONLY_BOXES, type Layout, type Tool } from "./studio-layout.js";
+import { heldPress, pressable } from "./held-press.js";
+import { keepsKeys } from "./list-keys.js";
 import { studioPanel, studioStyle } from "./studio-panel.js";
 import { nest, rename, rows, type Row } from "./studio-tree.js";
 import { toolStroke } from "./tool-icons.js";
@@ -119,18 +121,15 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
   const closed = new Set<string>(), open = new Set<string>();
   let dirty = true, shown: Layout | undefined, dragged: {row: Row; current: () => boolean} | undefined, renaming = "";
   const run = (id: string, value?: string, file?: File) => { closeMenu(); return c.run(id, value, file); };
-  const fields = studioPanel(props, (id, value) => { c.run(id, value); }, () => { dirty = true; });
+  const fields = studioPanel(props, (id, value) => { c.run(id, value); }, () => { dirty = true; }, words => c.say(words));
   c.subscribe(() => { dirty = true; });
 
   function closeMenu() { menu.hidden = true; for (const b of bar.querySelectorAll("[aria-expanded]")) b.setAttribute("aria-expanded", "false"); }
   addEventListener("pointerdown", e => { if (!menu.hidden && !e.composedPath().some(n => n === menu || n === bar)) closeMenu(); }, true);
 
-  // A button stays while it is held. Leaving a field for it takes the field's value, and drawing all of it anew then would lose the press.
-  let held = false;
-  root.addEventListener("pointerdown", e => { held = !!(e.target as Element).closest?.("button"); }, true);
-  for (const over of ["pointerup", "pointercancel"]) addEventListener(over, () => { held = false; }, true);
-  // The window's own only: a field left for a button says the same, and in Safari it is heard this far out.
-  addEventListener("blur", e => { if (e.target === window) held = false; });
+  // Leaving a field for a row of the list takes the field's value, and drawing the list anew then would lose the press.
+  const held = heldPress(root, window, () => {}, pressable);
+  root.addEventListener("pointerdown", () => { dragged = undefined; });
 
   /** A row that takes a file opens the computer's own chooser. */
   function press(item: UiItemView) {
@@ -364,7 +363,7 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     update(active: boolean) {
       const on = active && wide.matches && !f.inXR && !kit.editorCovered?.() && !document.pointerLockElement;
       if (host.hidden === on) { host.hidden = !on; dirty = true; closeMenu(); if (!on) fields.stop(); }
-      if (!on || !dirty || held || fields.busy() || renaming && root.activeElement?.matches("input[type=text]") && tree.contains(root.activeElement)) return;
+      if (!on || !dirty || held() || dragged || fields.busy() || renaming && root.activeElement?.matches("input[type=text]") && tree.contains(root.activeElement)) return;
       dirty = false;
       const items = c.view().sections.find(s => s.id === "forge")?.items.filter(i => i.id.startsWith("fg-studio-")) ?? [];
       const l = shown = layout(items, bench.draft, bench.selectionSize);
@@ -376,12 +375,15 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
         box.append(...tools);
         return [el("h2", g.title), box];
       }));
+      const list = root.activeElement?.matches("select") ? keepsKeys(root.activeElement) : undefined;
       drawTree(l);
       if (l.chosen !== lastChosen) {
         lastChosen = l.chosen;
         tree.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
       }
       drawProps(l);
+      // A list that is worked with the arrows is a new one now, and goes on.
+      if (list) props.querySelector<HTMLElement>('select[data-id="' + CSS.escape(list) + '"]')?.focus({ preventScroll: true });
       place();
     },
     get layout() { return shown; },

@@ -223,7 +223,7 @@ it("while an agent builds it opens on Stop, whatever was open last, and on nothi
 });
 
 it("opens the Studio's shapes and finishes at once, and says what is chosen", () => {
-  const ran: string[] = [], bench = { nextShape: "Box", draft: { part: { finish: "Enamel" } } };
+  const ran: string[] = [], bench = { nextShape: "Box", draft: { finish: "Enamel", members: [1] } };
   const editor = { panel: "studio", inXR: true, exploring: false, mode: "off", bench, pen: { enabled: false, reviews: { open: false } }, blockout: {} } as unknown as Forge;
   const wrist = new Wrist(editor), row = (id: string) => ({ id: "fg-studio-" + id, label: id, act() { ran.push(id); if (id === "shape-1") bench.nextShape = "Cylinder"; } });
   const list = [...wrist.navigation(), ...wrist.rows(...["title", "add", "shape-0", "shape-1", "finish-0", "finish-1", "save", "name", "sync", "open"].map(row))];
@@ -240,6 +240,8 @@ it("opens the Studio's shapes and finishes at once, and says what is chosen", ()
   press("fg-studio-shape-1");
   expect(ids()).toContain("add");
   expect(label("fg-wrist-shape")).toBe("Shape · Cylinder ›");
+  bench.draft.finish = ""; bench.draft.members.push(2);
+  expect(label("fg-wrist-finish")).toBe("Finish · Mixed · 2 parts ›");
   // One looks at a finish and tries the next.
   press("fg-wrist-finish");
   press("fg-studio-finish-1");

@@ -11,7 +11,7 @@ const reach = furniture ? 2000 : 400;
 const original = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
 export const building = ["Oak", "Walnut", "Plaster", "Steel", "Concrete", "Rust", "Cloth", "Brick", "Painted steel"] as const;
 const special = ["Old brass", "Glass", "Embers", "Linen"] as const;
-type Finish = (typeof original)[number] | (typeof building)[number] | (typeof special)[number];
+export type Finish = (typeof original)[number] | (typeof building)[number] | (typeof special)[number];
 const allFinishes = [...original, ...building, ...special];
 export const finishes: readonly Finish[] = furniture ? allFinishes : original;
 function ranges(reach: number, maxSide: number) { return {
@@ -218,6 +218,18 @@ export class Draft {
   get members() {
     return this.selection.members(this.model, this.part);
   }
+  /** The finish of everything chosen; "" where the parts differ. */
+  get finish() {
+    const { finish } = this.part;
+    return this.members.every((p) => p.finish === finish) ? finish : "";
+  }
+  /** Gives everything chosen this finish, as one step. What is chosen stays. */
+  coat(finish: Finish) {
+    const ids = new Set(this.members.map((p) => p.id));
+    this.change((m) => {
+      for (const p of m.parts) if (ids.has(p.id)) p.finish = finish;
+    });
+  }
   transform(pose: Pose) {
     const edits = this.selection.transform(this.model, this.part, pose);
     if (!edits) throw Error("Group would exceed Studio dimensions. Try a smaller adjustment.");
@@ -371,9 +383,8 @@ export class Draft {
             y: 220,
             z: 0,
             yaw: 0,
-            width: 60,
-            height: 60,
-            depth: 60,
+            // As deep as its band is wide: a deeper one is stretched into a pipe.
+            ...(shape === "Ring" ? { width: 100, height: 100, depth: 5 } : { width: 60, height: 60, depth: 60 }),
           }
         : { ...p, x: p.x > reach - 40 ? p.x - 40 : p.x + 40 };
       const copy = structuredClone({ ...part, id: m.next++ });

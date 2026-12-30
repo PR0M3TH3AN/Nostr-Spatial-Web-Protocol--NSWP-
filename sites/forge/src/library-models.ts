@@ -34,8 +34,8 @@ const shelved = (): Piece[] => onShelf.map(({ id, hash, title, tags }) => ({
 // until they look like the rest.
 export const pieces = (): Piece[] => onShelf.length ? shelved() : small;
 
-/** What a placed model is called: the name it got in the Studio, or the one it has in the Library. */
-export const titleOf = (model: Model) => nameOf(model) || small.find((p) => assetId(p.load() as Model) === assetId(model))?.title || "Model";
+/** What a placed model is called: the name it got in the Studio, or the one it has in the Library. One of a single part has that part's name. */
+export const titleOf = (model: Model) => nameOf(model) || small.find((p) => assetId(p.load() as Model) === assetId(model))?.title || (model.parts.length === 1 ? model.parts[0]!.name : "Model");
 
 /**
  * Why a level can't take one more of this, or nothing. `half`: half the map's width in millimeters, since the largest map holds
