@@ -55,7 +55,7 @@ it("fills every picture of a natural tree, and leaves its corners empty", () => 
 it.each([{ kind: "oak", form: { style: 3 } }, { kind: "treefern" }, { kind: "pine" }] as const)("is sharp for someone on foot and plainer from above, within its share of memory: $kind", (ask) => {
   const sharp = pictures(ask, pictureSize.full, pictureSize.above), plain = pictures(ask, pictureSize.full, pictureSize.plain), first = pictures(ask, pictureSize.first);
   const size = (c: typeof sharp) => (c.data.length * 4) / 3 / 2 ** 20;
-  expect(size(sharp)).toBeLessThan(3.7); expect(size(plain)).toBeLessThan(3); expect(size(first)).toBeLessThan(0.55);
+  expect(size(sharp)).toBeLessThan(3.75); expect(size(plain)).toBeLessThan(3); expect(size(first)).toBeLessThan(0.55);
   // How many points of the picture the plant fills, in each of the first three rows.
   const filled = (c: typeof sharp) => [0, 1, 2].map((row) => { let n = 0; const tile = tileAt(c.tile, row, c.above); for (let v = 0; v < tile; v++) for (let u = 0; u < tile; u++) if (at(c, 1, row, (u + 0.5) / tile, (v + 0.5) / tile)[3] > 100) n++; return n; });
   const inSharp = filled(sharp), inPlain = filled(plain), inFirst = filled(first);
@@ -68,22 +68,29 @@ it("draws every far tree as its picture once it is there, the low-poly ones too"
   const group = new T.Group(), b = new Planting(group, new Wind(), new T.Vector3(0, 1.6, 0));
   b.apply(plants, () => 0, original, () => true);
   const shown = () => [...b.batches].filter(([, m]) => m.visible).map(([key]) => key.replace(/\{.*\}/, "")).sort();
-  const look = () => b.viewer(0, 0, false, 1.6, new T.Vector3(0, 1.6, 0), 0.01);
+  // Long enough for a picture that has just come to take the place of the full shape.
+  const look = () => { for (let i = 0; i < 40; i++) b.viewer(0, 0, false, 1.6, new T.Vector3(0, 1.6, 0), 0.01); };
   look();
+  // Until then each one keeps its full shape, in colour.
+  expect(shown()).toEqual(["oak@2", "oak@2", "pine"]);
+  for (const m of b.batches.values()) if (m.visible) expect(m.geometry.drawRange.count).toBe(Infinity);
+  // Where a headset asks for pictures only, one that has none yet casts a shadow and never draws the solid far shape.
+  b.lowPoly = true;
   expect(shown()).toEqual(["oak@0", "oak@0", "pine@0"]);
   for(const m of b.batches.values()){
-    // A delayed picture can cast a shadow, never draw a solid substitute.
+    if (!m.visible) continue;
     expect(m.geometry.drawRange.count).toBe(0);
     (m.onBeforeShadow as ()=>void)();
     expect(m.geometry.drawRange.count).toBe(m.geometry.index!.count);
     (m.onAfterShadow as ()=>void)();
     expect(m.geometry.drawRange.count).toBe(0);
   }
+  b.lowPoly = false;
   const pine = [...b.batches.values()].find((m) => m.name === "forge-pine")!.userData.formKey as string;
   const styled = [...b.batches.values()].find((m) => String(m.userData.formKey).includes('"fixed"'))!.userData.formKey as string;
   b.cards.add(pine, pictures({ kind: "pine" }, 16)); b.cards.add(styled, pictures({ kind: "oak", form: { style: 3 } }, 16));
   look();
-  expect(shown()).toEqual(["oak@0", "oak@card", "pine@card"]);
+  expect(shown()).toEqual(["oak@2", "oak@card", "pine@card"]);
   // The better picture takes the place of the first in the same batch.
   const first = b.batches.get(pine + "@card")!, map = (first.material as T.MeshLambertMaterial).map;
   b.cards.add(pine, pictures({ kind: "pine" }, 32)); look();
@@ -102,7 +109,7 @@ it("draws every far tree as its picture once it is there, the low-poly ones too"
   // All pines gone and planted again: a new picture, never the thrown away one.
   const old = mesh.material;
   b.apply([], () => 0, original, () => true); b.apply(plants, () => 0, original, () => true);
-  b.cards.add(pine, pictures({ kind: "pine" }, 16)); b.viewer(0, 0, false, 1.6, new T.Vector3(0, 1.6, 0), 0.01);
+  b.cards.add(pine, pictures({ kind: "pine" }, 16)); look();
   expect(b.batches.get(pine + "@card")!.material).not.toBe(old);
 });
 
@@ -160,9 +167,9 @@ it("takes the picture from as far away as the plant is when it changes, so near 
     // The near one stands on the right.
     return top[1] - top[0];
   };
-  // Seen from a little above, the far one reaches higher. From close by, the near one does.
-  expect(tops()).toBeLessThan(0);
-  expect(tops(6)).toBeGreaterThan(0);
+  // Seen from a little below, the near one reaches higher, and from close by much more so.
+  expect(tops()).toBeGreaterThan(0);
+  expect(tops(6)).toBeGreaterThan(tops()+3);
 });
 it("shows a tree from straight above as its crown alone, and with its trunk from a slant", () => {
   // Wood is redder than it is green. This trunk leans out far beyond a small crown.

@@ -460,6 +460,8 @@ export interface UiView {
   level: Presence;
   /** A round is being played (`setPlaying`). */
   playing: boolean;
+  /** In a client's menu: the world below holds the mouse (core `MenuWorld.mouse`). A page's own menu asks the page itself. */
+  mouse?: boolean;
   /**
    * How the client's HUD is drawn now (protocol/11-the-visitors-console.md, "A world's skin"): the world's `ui.hud`,
    * but "restyled" while a HUD of its own means no action (core `uiHudNow`). At "own" the HUD is drawn as the quiet
@@ -776,7 +778,7 @@ export const standardTab = (id: string): { label: string; icon: IconName | null 
  * doors, the headset, the room and its chat, and jumping. A world's own things come after,
  * in the order it added them.
  */
-export const STANDARD_ORDER: readonly string[] = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+export const STANDARD_ORDER: readonly string[] = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-everyone", "room-mic", "room-chat", "jump"];
 const rank = (id: string): number => {
   const i = STANDARD_ORDER.indexOf(id);
   return i === -1 ? STANDARD_ORDER.length : i;

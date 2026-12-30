@@ -4,7 +4,7 @@
  * shown without opening an older version. How a whole world is read and written by names: stream-state.ts.
  */
 import { joinCast } from "./character-join.js";
-import { laterPaint, Numbers } from "./effect-join.js";
+import { laterPaint, LOOKS, Numbers, ownOf } from "./effect-join.js";
 import { farScenery } from "./far-switch.js";
 import { numberOf } from "./lasting-table.js";
 import type { Asset } from "./studio-assets.js";
@@ -34,6 +34,7 @@ export type EditRecord = { v: 1; n: string; by: string; who?: Author; prev?: num
 
 export type Lists = Record<What, Map<string, Content>>;
 type Hold = { effect: number; as: "studioBody" | "studioFace"; thing: string };
+const landscape = ["marks","atmosphere"] as const;
 const settings = [...(farScenery ? ["backdrop"] as const : []), "ranger", "rules", "dive", "atmosphere", "climate", "light", "sounds", "paint", "sky", "sun", "fill", "azimuth", "surface"] as const;
 /** A layout by names. `done`: the last record of each author in it. */
 export type State = { scene?: boolean; rest: Studio; lists: Lists; holds: Hold[]; done: Record<string, number> };
@@ -62,6 +63,7 @@ export function read(s: Studio, names: Names, done: State["done"] = {}): State {
     const pose = e[as] && s.models?.find((a) => a.hash === e[as]!.hash)?.poses[e[as]!.copy];
     return pose ? [{ effect, as, thing: name(pose) }] : [];
   }));
+  for(const k of landscape)if(s[k]!==undefined)lists.rest.set(k,{is:s[k]});
   return { rest: s, lists, holds, done };
 }
 /** The layout again, unchecked, in the order of the names. */
@@ -71,6 +73,10 @@ export function write({ rest, lists, holds, scene }: State): Studio {
   const at = new Map([...lists.block.keys()].map((n, i) => [n, i])), copies = new Map<string, number>(), models = new Map(all<Asset["model"]>("model").map((model, i) => { const hash = [...lists.model.keys()][i]; return [hash, { hash, model, poses: [] } as Asset]; }));
   for (const [name, { hash, ...pose }] of lists.thing) copies.set(name, models.get(hash as string)!.poses.push(pose as unknown as Asset["poses"][number]) - 1);
   const joints = all<[string, string]>("joint").map((pair) => pair.map((n) => at.get(n)!)).filter((pair) => !pair.includes(undefined!));
+  if(!scene)for(const k of landscape){
+    if(lists.rest.has(k))Object.assign(other,{[k]:lists.rest.get(k)!.is});
+    else delete other[k];
+  }
   let effects = rest.effects && [...rest.effects];
   if (scene) {
     for (const k of settings) {
@@ -150,9 +156,10 @@ function movedIn(a: Map<string, Content>, b: Map<string, Content>): Set<string> 
 }
 
 type Painted = Studio["paint"];
-const isPaint = ([, what, name]: RecordStep) => what === "rest" && name === "paint", paintIn = (lists: Lists) => lists.rest.get("paint")?.is as Painted;
+export const isPaint = ([, what, name]: RecordStep) => what === "rest" && name === "paint", paintIn = (lists: Lists) => lists.rest.get("paint")?.is as Painted;
 /** The paint before a step and after it. */
-const paints = (step: RecordStep) => { const is = step[3].is as Painted; return step[0] === "cut" ? { was: is, is: undefined } : { is, was: step[0] === "set" ? ((step[4] as Content).is as Painted) : undefined }; };
+export const paints = (step: RecordStep) => { const is = step[3].is as Painted; return step[0] === "cut" ? { was: is, is: undefined } : { is, was: step[0] === "set" ? ((step[4] as Content).is as Painted) : undefined }; };
+const looksIn = ([, what, name, value]: RecordStep) => (what === "rest" && name === LOOKS ? (value.is as Painted) : undefined);
 const paintNow = (lists: Lists, is: Painted) => { if (is) lists.rest.set("paint", { is }); else lists.rest.delete("paint"); };
 /** Whom a step placed, changed or took away among the characters. */
 const isCast = ([, what, name]: RecordStep) => what === "rest" && name === "cast";
@@ -165,7 +172,7 @@ const castIn = (lists: Lists) => lists.rest.get("cast")?.is as Studio["cast"];
 export function put(lists: Lists, step: RecordStep) {
   const [op, what, name, value, after] = step;
   // What others did to the paint, in a layout of before that had another.
-  if (isPaint(step)) return paintNow(lists, laterPaint(paints(step), paintIn(lists), lists.effect));
+  if (isPaint(step)) return paintNow(lists, laterPaint(paints(step), paintIn(lists), lists.effect, value.numbers as [number, number][] | undefined));
   if (isCast(step)) return putCast(lists, step);
   if (op === "cut") lists[what].delete(name);
   else if (op === "set") { if (lists[what].has(name)) lists[what].set(name, value); }
@@ -197,11 +204,13 @@ export function replay<S extends { lists: Lists; done: State["done"] }>(state: S
     numbers.next(r);
     if (tag === without) {
       // Its effects aren't there, and the others' have the numbers that they got beside them.
-      for (const step of r.steps) if (isPaint(step)) numbers.paint(r, paints(step), paintIn(lists));
+      for (const step of r.steps) if (isPaint(step)) numbers.paint(r, paints(step), paintIn(lists)); else numbers.look(r, looksIn(step), paintIn(lists));
       continue;
     }
     const here: RecordStep[] = [];
     for (const made of r.steps) {
+      const looks = looksIn(made);
+      if (looks) { numbers.look(r, looks, paintIn(lists)); continue; }
       if (isPaint(made)) {
         settle();
         const was = paintIn(lists), is = numbers.paint(r, paints(made), was);
@@ -225,6 +234,19 @@ export function replay<S extends { lists: Lists; done: State["done"] }>(state: S
     told?.(r, here);
   }
   return { ...state, lists, done };
+}
+/**
+ * The effects this author made that are in `was` and found no room in `now`, since others had made theirs at the same time: by
+ * their names. `told`: what each edit did there.
+ */
+export function noRoomFor(was: Painted, now: Painted, edits: readonly EditRecord[], told: ReadonlyMap<string, RecordStep[]>, by: string): string[] {
+  const names = new Set<string>(), made = (steps: readonly RecordStep[]) => steps.filter(isPaint).flatMap((s) => { const { was, is } = paints(s), had = new Set(ownOf(was).map((e) => e.id)); return ownOf(is).filter((e) => !had.has(e.id)).map((e) => e.name); });
+  for (const e of edits) if (e.by === by) {
+    const there = made(told.get(e.n) ?? []);
+    for (const name of made(e.steps)) { const at = there.indexOf(name); if (at < 0) names.add(name); else there.splice(at, 1); }
+  }
+  const alike = (a: object, b: object) => same({ ...a, id: 0 } as Content, { ...b, id: 0 } as Content);
+  return ownOf(was).filter((e) => names.has(e.name) && !ownOf(now).some((o) => alike(e, o))).map((e) => e.name);
 }
 export const copied = (lists: Lists) => Object.fromEntries(whats.map((w) => [w, new Map(lists[w])])) as Lists;
 /** Pure: the state after one record, or the same state where it is in already. */

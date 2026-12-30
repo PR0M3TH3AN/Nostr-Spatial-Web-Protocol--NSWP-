@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { expect, it, vi } from "vitest";
+import { GripGuard } from "../src/ux-precision.js";
 import { Forge } from "../src/forge.js";
 import { HandButtons } from "../src/hand-buttons.js";
 import { LatePress } from "../src/late-press.js";
@@ -18,7 +19,7 @@ function headset(handedness = "right", more: object = {}) {
   const f = { changes: [], cursor: 0, hand: undefined as number | undefined, begin: vi.fn((_at: unknown, i: number) => { f.hand = i; }), end: vi.fn(() => { f.hand = undefined; }),
     extend: vi.fn(), cancel: vi.fn(() => { f.hand = undefined; }), undo: vi.fn(), resize: vi.fn(), showBrush: vi.fn() };
   const own = {
-    ...f, hands: [right, null], renderer: { xr }, group: new Group(), offeredPalette: true, grabbing: false, ready: true, recipe: () => world.now, switching: false, playing: false, editing: true, mode: "add",
+    ...f, precisionGrip:new GripGuard(), hands: [right, null], renderer: { xr }, group: new Group(), offeredPalette: true, grabbing: false, ready: true, recipe: () => world.now, switching: false, playing: false, editing: true, mode: "add",
     kit: { head: new Vector3(), controls: { theme: { motion: 1 } } }, view: { active: false, reset() {}, stopArrival() {} }, wrist: {}, blockout: {penFace:{drawing:false}}, fx: { current: { kind: "Emitter" }, selected: -1 }, pen: { enabled: false }, elevation: {}, spherical: true, canUndo: true,
     displays: { offer: () => undefined, inputs: {} }, handButtons: new HandButtons({} as never),
     aimOrigin: new Vector3(), aimRotation: new Quaternion(), aimDirection: new Vector3(), grips: [new Vector3(), new Vector3()], thumb: new Vector3(),
@@ -29,7 +30,7 @@ function headset(handedness = "right", more: object = {}) {
   // `begin`, `end` and `cancel` say which hand draws, as Forge's own do.
   Object.defineProperty(forge, "hand", { get: () => f.hand });
   const press = (i: number, on: boolean) => { buttons[i].pressed = on; };
-  return { f, press, world, xr, frame: () => forge.headsetFrame(), lines: () => forge["buttonsNow"](), seen: (state: XRVisibilityState) => { session.visibilityState = state; } };
+  return { f, forge, press, world, xr, frame: () => forge.headsetFrame(), lines: () => forge["buttonsNow"](), seen: (state: XRVisibilityState) => { session.visibilityState = state; } };
 }
 
 it("draws with the trigger while the world is in front, and ends the stroke when the headset's keyboard comes up", () => {
@@ -95,12 +96,12 @@ it("does on a press what the name beside the button says", () => {
 
 it("takes a step back with no tool in hand too, in the world and in Studio, but not where that press is something else's", () => {
   const press = (h: ReturnType<typeof headset>) => { h.frame(); h.press(5, true); h.frame(); h.press(5, false); h.frame(); return [h.lines().right.upper?.word ?? "", h.f.undo.mock.calls.length]; };
-  const idle = { editing: false, mode: "off", brush: {} }, bench = (more = {}) => ({ ...idle, bench: { active: true, saving: false, edit: { dragging: false, end() {} }, transform: { active: false }, grab: () => false, ...more } });
+  const idle = { editing: false, mode: "off", brush: {} }, bench = (more = {}) => ({ ...idle, bench: { active: true, saving: false, edit: { dragging: false, active: () => false, end() {} }, transform: { active: false }, grab: () => false, ...more } });
   expect(press(headset("right", idle))).toEqual(["Undo", 1]);
   expect(press(headset("right", bench()))).toEqual(["Undo", 1]);
   expect(press(headset("right", { ...idle, canUndo: false }))).toEqual(["", 0]);
   // While a part is moved or a file is made, on a page of the arm that has the hands to itself, and while playing.
-  for (const more of [bench({ saving: true }), bench({ transform: { active: true } }), bench({ edit: { dragging: true, end() {} } }), { ...idle, wrist: { focused: true } }, { ...idle, playing: true }])
+  for (const more of [bench({ saving: true }), bench({ transform: { active: true } }), bench({ edit: { dragging: true, active: () => true, end() {} } }), { ...idle, wrist: { focused: true } }, { ...idle, playing: true }])
     expect(press(headset("right", more))).toEqual(["", 0]);
   // What that hand holds has the press: the Forge hears none, and the name beside the button is the thing's.
   const kit = { head: new Vector3(), controls: { theme: { motion: 1 } }, secondPress: () => "Reload" };
@@ -185,4 +186,51 @@ it("refuses at once on foot, and with what one press puts down", () => {
     h.now.on = new Vector3(); h.frame();
     expect(h.begun().length).toBe(0);
   }
+});
+
+it("keeps a held precision grip off the table after trigger release until a fresh squeeze",async()=>{
+  const {precision,GripGuard}=await import("../src/ux-precision.js");
+  const enabled=precision.enabled;
+  precision.enabled=true;
+  try{
+    const end=vi.fn(()=>{handles.dragging=false;});
+    const handles={dragging:true,xrOwner:true,owns:(id:number):boolean=>handles.dragging && id===-1,end,move:vi.fn(),cancel:vi.fn()};
+    const grab=vi.fn((a:Vector3|null,b:Vector3|null)=>!!(a||b));
+    const h=headset("right",{inXR:true,handles,precisionGrip:new GripGuard(),syncHandles(){},ray:{set(){}},
+      brush:{visible:false},view:{active:true,grab,reset(){},stopArrival(){},settle(){}},zoomed(){},note(){}});
+    h.press(0,true);h.press(1,true);h.frame();
+    expect(handles.move).toHaveBeenCalledWith(undefined,-1,true);
+    h.press(0,false);h.frame();
+    expect(end).toHaveBeenCalledOnce();
+    h.frame();h.frame();
+    expect(grab.mock.calls).toEqual([[null,null],[null,null]]);
+    h.press(1,false);h.frame();h.press(1,true);h.frame();
+    expect(grab.mock.calls.at(-1)![0]).toBeInstanceOf(Vector3);
+  }finally{precision.enabled=enabled;}
+});
+
+it("keeps a wrist number's grip off the table even if the menu blocked all table frames",async()=>{
+  const {precision,GripGuard}=await import("../src/ux-precision.js");
+  const {studioNumber}=await import("../src/studio-controls.js");
+  const enabled=precision.enabled;
+  precision.enabled=true;
+  try{
+    const put=vi.fn(),id="fg-studio-adjust-x";
+    const row=studioNumber({id,label:"X"},-100,100," mm",()=>0,put);
+    const controls={theme:{motion:1},view:()=>({sections:[{id:"forge",items:[row]}]}),run:(_:string,raw:string)=>row.act(raw)};
+    const grab=vi.fn(()=>false);
+    const h=headset("right",{inXR:true,precisionGrip:new GripGuard(),kit:{controls,head:new Vector3()},
+      handles:{dragging:false,visible:false,owns:()=>false},syncHandles(){},brush:{visible:false},
+      view:{active:true,grab,reset(){},stopArrival(){},settle(){}}});
+    h.press(0,true);h.press(1,true);
+    const edit=h.forge.beginNumber(id,0)!;
+    edit(.03,"drag");
+    h.press(0,false);
+    edit(.03,"release");
+    expect(put).toHaveBeenCalledExactlyOnceWith(3);
+    h.frame();
+    expect(grab).toHaveBeenCalledWith(null,null);
+    h.press(1,false);h.frame();h.press(1,true);h.frame();
+    expect(grab).toHaveBeenLastCalledWith(expect.any(Vector3),null);
+  }finally{precision.enabled=enabled;}
 });

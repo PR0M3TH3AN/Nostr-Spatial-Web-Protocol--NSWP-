@@ -5,6 +5,20 @@ import { chrExample, chrNames } from "./character-examples.js";
 import type { ChrDraft } from "./character-commands.js";
 import { ChrBatch } from "./character-draw.js";
 
+// Studio strips and distant views sample the same flat-ground walk.
+// A gesture preview holds the root and starts with a single greeting.
+export function chrCardStep(a: ChrActor, frames: number, ticks: number, gesture = false, greet = false) {
+  const w = a.pose.walk;
+  chrGait(w.gait, a.speed, w.length, a.draft.motion.dials);
+  const dt = gesture ? 0.045 : Math.min(0.09, 1 / (frames * 3 * w.gait.frequency));
+  if (greet) a.pose.play();
+  for (let k = 0; k < ticks; k++) {
+    if (!gesture) a.root.z += dt * a.speed;
+    a.pose.step(a.root, dt, chrFlat);
+  }
+  return dt;
+}
+
 // Bake a single short strip for the six tiles together, one frame per refresh.
 // All instances, including different figures, go through the world renderer.
 const chrSide = 144,
@@ -69,14 +83,8 @@ export class ChrCards {
         for (let k = 0; k < xyz.length; k += 3) width = Math.max(width, 2 * Math.abs(xyz[k]), 2 * Math.abs(xyz[k + 2]));
       }
       const scale = 0.79 / Math.max(h, width);
-      chrGait(w.gait, a.speed, w.length, d.motion.dials);
       const gesture = i >= this.gesturesFrom;
-      const dt = gesture ? 0.045 : Math.min(0.09, 1 / (chrFrames * 3 * w.gait.frequency));
-      if (gesture && !this.frames.length) a.pose.play();
-      for (let k = 0; k < (this.frames.length || gesture ? 3 : 60); k++) {
-        if (!gesture) a.root.z += dt * a.speed;
-        a.pose.step(a.root, dt, chrFlat);
-      }
+      chrCardStep(a, chrFrames, this.frames.length || gesture ? 3 : 60, gesture, gesture && !this.frames.length);
       b.solve();
       const angle = gesture ? 0.22 : 0.74;
       b.card = true;

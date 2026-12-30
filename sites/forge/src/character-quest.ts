@@ -99,7 +99,8 @@ class ChrMovementScene {
   private head?: Vector3;
   private elapsed = 0;
   private disposed = false;
-  readonly cast;
+  private host?: {group: Group; farPictures?: boolean};
+  cast;
 
   constructor(actors: ChrActor[]) {
     this.cast = new ChrCast(actors.length, actors);
@@ -124,9 +125,10 @@ class ChrMovementScene {
     });
   }
 
-  enter(kit: { head: Vector3 }, forge: { group: Group }) {
+  enter(kit: { head: Vector3 }, forge: { group: Group; farPictures?: boolean }) {
     if (this.disposed || this.head) return;
     this.head = kit.head;
+    this.host = forge;
     const group = this.cast.batch.group;
     group.name = "Walk with the cast";
     forge.group.add(group);
@@ -138,12 +140,14 @@ class ChrMovementScene {
     // Drop time spent outside the headset instead of racing to catch up.
     this.elapsed += Math.min(dt / chrStep, 2);
     const ticks = Math.floor(this.elapsed + 1e-9);
-    if (ticks < 1) return;
+    this.cast.setPictures(!!this.host?.farPictures);
+    if (ticks < 1 && !this.cast.needsDisplay) return;
     this.elapsed -= ticks;
     this.cast.batch.group.worldToLocal(this.eye.copy(this.head));
+    if (!ticks) this.cast.frame(this.eye, true);
     for (let tick = 0; tick < ticks; tick++) {
       for (let i = 0; i < this.circuits.length; i++) this.circuits[i].step(this.eye);
-      this.cast.frame(this.eye);
+      this.cast.frame(this.eye, false, tick === ticks - 1);
     }
   }
 
@@ -151,6 +155,7 @@ class ChrMovementScene {
     if (this.disposed) return;
     this.disposed = true;
     this.head = undefined;
+    this.host = undefined;
     this.cast.dispose();
   }
 }

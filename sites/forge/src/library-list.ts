@@ -6,12 +6,13 @@ import { pieces, type Piece } from "./library-models.js";
 import { isSlot } from "./tree-design.js";
 import { roomLooks } from "./room-looks.js";
 import type { Studio } from "./voxel/studio.js";
+import { chrLevelCards, chrPeople, chrWrites, type ChrPerson } from "./character-level-data.js";
 
-export const sections = ["Models","Plants","Materials","Lights","Effects","Sky and weather"] as const;
+export const sections = ["Models",...(chrWrites ? ["Characters"] as const : []),"Plants","Materials","Lights","Effects","Sky and weather"] as const;
 export type Section = typeof sections[number];
 export type Card = {
   id: string; title: string; section: Section; tags: string; action: string;
-  plant?: Choice; piece?: Piece; burst?: Burst; minutes?: number; weather?: typeof fronts[number] | "Clear";
+  plant?: Choice; piece?: Piece; burst?: Burst; minutes?: number; cast?: ChrPerson; weather?: typeof fronts[number] | "Clear";
 };
 /** Two thousand plants are too many to leaf through: these stand under their section. */
 export const plantGroups = ["All", ...Object.keys(families)] as const;
@@ -24,11 +25,18 @@ const words: Record<string,string> = {
   "plaster":"paint render stucco", "painted-wood":"boards planks timber", "bare-wood":"boards planks timber", "concrete":"cement", "metal":"steel iron panels",
 };
 
+const people: Record<ChrPerson,string> = {
+  villager:"person people npc", child:"person people npc kid", robot:"npc machine android", dog:"animal pet puppy", spider:"animal insect monster",
+  spirit:"ghost monster", mara:"person people npc", tobin:"person people npc", wolf:"animal monster dog",
+};
+
 export function catalog(state: Studio, designs: boolean): Card[] {
   const cards: Card[] = [];
   const add = (section: Section, id: string, title: string, tags: string, action: string, data: Partial<Card> = {}) =>
     cards.push({section,id,title,tags,action,...data});
   for (const piece of pieces()) add("Models","model-"+piece.id,piece.title,piece.tags,"",{piece});
+  if (chrWrites) for (const who of chrPeople)
+    add("Characters","character-"+who,chrLevelCards.find(c=>c.who===who)!.title,people[who],"",{cast:who});
   // A plant that grows in this level already keeps its place in the list. If it moved to the front, the page somebody
   // comes back to after planting would show other plants than before.
   const local = [...usedPlants(state)].map(k => existing(k,state.paint?.garden?.[k]));
@@ -59,8 +67,9 @@ export function catalog(state: Studio, designs: boolean): Card[] {
       "fg-day-preset-"+name.toLowerCase(),{minutes});
   if (!state.atmosphere?.space) for (const weather of ["Clear",...fronts] as const)
     add("Sky and weather","weather-"+weather,weather,weather==="Fog"?"volumetric haze mist":"","fg-day-weather-"+weather,{weather});
+  const order: readonly Section[] = sections;
   const rank = (c:Card) => { const n=best.indexOf(c.id); return n<0 ? best.length : n; };
-  return cards.sort((a,b)=>sections.indexOf(a.section)-sections.indexOf(b.section) || rank(a)-rank(b));
+  return cards.sort((a,b)=>order.indexOf(a.section)-order.indexOf(b.section) || rank(a)-rank(b));
 }
 
 /** The first look into the Library: the best of every section, in turns, so that a small page shows some of each. */
@@ -166,7 +175,7 @@ export function suggest(state:Studio,rehearsal:boolean,query:string,skip:number)
   }
   const items=found.slice(skip,skip+20).map(c=>{
     const build=step(c);
-    return {id:c.id,title:c.title,section:c.section,...(build?{step:build}:{requires:"Disposable rehearsal"})};
+    return {id:c.id,title:c.title,section:c.section,...(build?{step:build}:{requires:c.cast?"The cast command":"Disposable rehearsal"})};
   });
   return {ok:true as const,items,total:found.length,...(skip+items.length<found.length?{next:skip+items.length}:{})};
 }

@@ -132,10 +132,10 @@ export class GrassCovers {
     if(this.stroke)this.restore(this.stroke);
     this.stroke=undefined;
   }
-  undo() {
+  undo(accepted?:()=>void) {
     if(this.stroke)return this.cancel();
     const stroke=this.undoStack.pop();
-    if(stroke)this.restore(stroke);
+    if(stroke){this.restore(stroke);accepted?.();}
   }
   clear() {
     this.stroke=undefined;

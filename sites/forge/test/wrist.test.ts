@@ -7,6 +7,7 @@ import { Wrist } from "../src/wrist.js";
 function menu() {
   const editor = {
     panel: "terrain",
+    previewEntrance: vi.fn(),
     inXR: true,
     exploring: false,
     mode: "off",

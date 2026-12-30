@@ -12,7 +12,12 @@ import {chromium} from "playwright-core";
 import {GRAPHICS,SEALED,releaseRead} from "./lib.mjs";
 import {headset,origin,serveForge} from "./forge-seat-page.mjs";
 
-const [dist,out,device,part]=process.argv.slice(2);
+import {pathToFileURL} from "node:url";
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)await runLibrary(process.argv[5]);
+
+export async function runLibrary(part,walk){
+const [dist,out,device]=process.argv.slice(2);
 assert.ok(dist&&out&&["desk","phone","headset"].includes(device),"Expected <dist> <out> desk|phone|headset");
 mkdirSync(out,{recursive:true});
 const xr=device==="headset",phone=device==="phone",start=Date.now();
@@ -20,7 +25,8 @@ const xr=device==="headset",phone=device==="phone",start=Date.now();
 const result={device,errors:[],pictures:[],ways:{}};
 const file=name=>join(out,"library-"+device+"-"+(part?part+"-":"")+name);
 const record=()=>writeFileSync(file("results.json"),JSON.stringify({...result,ms:Date.now()-start},null,2));
-const deadline=setTimeout(()=>{result.errors.push("Over 115 seconds");record();process.exit(2);},115000);
+const seconds=walk?185:115;
+const deadline=setTimeout(()=>{result.errors.push("Over "+seconds+" seconds");record();process.exit(2);},seconds*1000);
 let browser,page;
 try{
   browser=await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
@@ -356,6 +362,17 @@ try{
       assert.equal(await ev(()=>window.__forge.theForge().placing?.scale),sized[i][3],"Shift and D duplicate it");
       await page.keyboard.press("Escape");await settle();
       assert.equal(await ev(()=>!!window.__forge.theForge().placing),false);
+      if(walk){
+        await page.waitForFunction(()=>window.__forge.theForge().handles.visible);
+        assert.deepEqual(await ev(()=>{const b=window.__forge.theForge().blockout;return [b.tool,b.copy?.copy];}),["select",i-start.length]);
+        await shot("escape-source");
+        const axis=await ev(()=>{const h=window.__forge.theForge().handles;return h.clear.x>h.clear.z?"x":"z";});
+        await page.keyboard.down("Shift");
+        try{await drag(axis,await ev(()=>window.__forge.theForge().handles.span*.45));}
+        finally{await page.keyboard.up("Shift");}
+        assert.notDeepEqual((await poses())[i],sized[i],"precision drag reached the model");
+        await undo();assert.deepEqual(await poses(),sized);
+      }
       await over(false);await page.waitForFunction(()=>!window.__forge.theForge().view.active&&!window.__forge.theForge().transitioning);
       await down();
     }
@@ -366,6 +383,7 @@ try{
     await lower();await shot("deleted");
     await undo();
     assert.deepEqual(await poses(),sized,"one Undo brings it back");
+    if(walk)return;
     // 63 more go in at once, and the next press by hand is the 65th.
     await ev(async()=>{
       const f=window.__forge.theForge(),s=structuredClone(f.blockout.state),a=s.models.at(-1),n=64-s.models.reduce((k,m)=>k+m.poses.length,0);
@@ -520,7 +538,11 @@ try{
     await press("Close Library");
     assert.deepEqual([(await now()).tool,await pressed("Wall")],["wall","true"]);
   }
-  if(part==="build"){
+  if(walk){
+    await walk({models,through,press,enter,shot});
+    assert.deepEqual(result.errors,[]);
+    result.passed=true;
+  }else if(part==="build"){
     await inBuild();
     assert.deepEqual(result.errors,[]);
     result.passed=true;
@@ -540,7 +562,9 @@ try{
   await enter("example=cabin-cuts");
   await open();
   const first=await rows();
-  assert.equal(new Set(await ev(()=>window.__forge.theForge().library.page.items.map(c=>c.section))).size,6,"the first page shows some of each section: "+first);
+  // Characters is a section of its own where the build places them.
+  const sections=await ev(()=>window.__forge.theForge().cast?.writable?7:6);
+  assert.equal(new Set(await ev(()=>window.__forge.theForge().library.page.items.map(c=>c.section))).size,sections,"the first page shows some of each section: "+first);
   if(!xr)result.layout=await layout(phone?2:4);else await pictured();
   await shot("front");
   if(device==="desk"){
@@ -630,4 +654,5 @@ try{
   process.exitCode=1;
 }finally{
   await browser?.close();clearTimeout(deadline);record();console.log(JSON.stringify(result,null,1));
+}
 }

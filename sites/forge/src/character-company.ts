@@ -296,6 +296,7 @@ export class ChrCompany {
       // Latch the edge here. Reduced-distance poses can skip this frame.
       const pulse = m.draft.when === "press" ? false : m.draft.when === "often" ? m.age % 8 < chrStep : m.near && !wasNear;
       if (m.cue || pulse) {
+        a.gesturePending = true;
         a.pose.play();
         m.cue = false;
       }

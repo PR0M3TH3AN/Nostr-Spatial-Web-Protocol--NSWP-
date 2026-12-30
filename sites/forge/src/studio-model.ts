@@ -5,7 +5,7 @@ import { Selection, type Pose } from "./studio-group.js";
 import { solid, operations, type Solid, type Operation } from "./studio-solid.js";
 import { coatings, type FinishLayer } from "./environment.js";
 import { cage, type Cage, type Op } from "./studio-cage.js";
-import { furniture, readFurniture, playback, maxFaces, maxPoints, maxSide } from "./studio-limits.js";
+import { furniture, onShelf, readFurniture, playback, maxFaces, maxPoints, maxSide } from "./studio-limits.js";
 export const forms = ["Box", "Cylinder", "Sphere", "Capsule", "Cone", "Plane", "Ring", "Shade"] as const;
 const reach = furniture ? 2000 : 400;
 const original = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
@@ -13,7 +13,9 @@ export const building = ["Oak", "Walnut", "Plaster", "Steel", "Concrete", "Rust"
 const special = ["Old brass", "Glass", "Embers", "Linen"] as const;
 export type Finish = (typeof original)[number] | (typeof building)[number] | (typeof special)[number];
 const allFinishes = [...original, ...building, ...special];
-export const finishes: readonly Finish[] = furniture ? allFinishes : original;
+// The furniture shelf already writes format 35. Its finishes don't need the
+// trial's larger parts, denser meshes or longer drafts.
+export const finishes: readonly Finish[] = furniture || onShelf.length ? allFinishes : original;
 function ranges(reach: number, maxSide: number) { return {
   x: [-reach, reach],
   y: [0, 2 * reach],
@@ -108,6 +110,7 @@ export function readDraft(raw: string, world = false) {
   )
     bad();
   const version: { needs35: boolean; dense?: boolean } = { needs35: raw.length > 12000 || m.parts.length > 64 };
+  let finish35 = false;
   if (m.glaze !== undefined) coatings({ finishes: { gray: m.glaze } });
   const seen = new Set<number>();
   for (const p of m.parts) {
@@ -131,7 +134,8 @@ export function readDraft(raw: string, world = false) {
       bad();
     for (const [key, [low, high]] of Object.entries(wide ? worldRanges : dimensions))
       if (!Number.isInteger(p[key]) || p[key] < low || p[key] > high) bad();
-    if (!original.includes(p.finish) || Math.max(p.width,p.height,p.depth) > 600 ||
+    if (!original.includes(p.finish)) finish35 = true;
+    if (Math.max(p.width,p.height,p.depth) > 600 ||
         Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800) version.needs35 = true;
     if (p.edits !== undefined) {
       if (!p.edits?.length) bad();
@@ -169,7 +173,8 @@ export function readDraft(raw: string, world = false) {
         p.edits[0][0] !== "Mesh"
       )
         bad();
-      if (readDraft(JSON.stringify({ version: 1, next: m.next, parts: p.recipe.slice(1) }), world).needs35) version.needs35 = true;
+      // Recursive reads have already checked their own geometry limits.
+      if (readDraft(JSON.stringify({ version: 1, next: m.next, parts: p.recipe.slice(1) }), world).needs35) finish35 = true;
     }
     seen.add(p.id);
   }
@@ -181,7 +186,7 @@ export function readDraft(raw: string, world = false) {
   if (!wide && version.needs35) bad();
   if (wide && m.parts.some((p: Part) => Math.max(p.width, p.height, p.depth) > 600 ||
       Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);
-  return { model: m as Model, meshes, needs35: version.needs35 };
+  return { model: m as Model, meshes, needs35: version.needs35 || finish35 };
 }
 /** `left`: the part that was chosen right after the step this one is the other side of. `choice`: that step only chose something. */
 type Snapshot = { restoreEdit?: () => void; model: Model; index: number; name: string; source: string; line: number; left?: number; choice?: true };
@@ -310,6 +315,11 @@ export class Draft {
   private snapshot(): Snapshot {
     return { restoreEdit: this.captureEdit?.(), model: this.model, index: this.index, name: this.name, source: this.source, line: this.line };
   }
+  /** A world edit moves the target of this drawing, including its Studio Undo and Redo steps. */
+  relink(line: number, from: string, to: string) {
+    for (const state of [this, ...this.past, ...this.future])
+      if (state.line === line && state.source === from) state.source = to;
+  }
   history(redo = false) {
     const state = (redo ? this.future : this.past).pop();
     if (!state) return;
@@ -392,6 +402,7 @@ export class Draft {
       return m.parts.push(copy) - 1;
     });
     this.selection.depth = 9;
+    this.selection.extra = [];
   }
   remove() {
     if (this.model.parts.length === 1) return;
@@ -404,12 +415,11 @@ export class Draft {
   /** `name`: what that one is called. Another thing's name never stays on it. */
   restore(raw: string, name = "", source = "") {
     const next = decodeDraft(raw);
-    this.change((m) => {
-      delete m.grip;
-      delete m.glaze;
-      Object.assign(m, next);
-      return 0;
-    });
+    // Even identical parts can belong to a different file, name or world version.
+    this.step();
+    this.model = next;
+    this.index = 0;
+    this.leaves(this.past);
     // One undo brings back the thing that was here and its name together.
     this.name = name;
     this.source = source;

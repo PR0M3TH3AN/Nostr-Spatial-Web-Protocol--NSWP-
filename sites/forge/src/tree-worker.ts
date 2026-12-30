@@ -232,7 +232,7 @@ function growPlant(ask:Request,starter:boolean) {
   const shape={normal:new Float32Array(normals),position:new Float32Array(positions),color:new Float32Array(colors),index:new Uint16Array(indices),uv:new Float32Array(tex)};
   if(!Object.values(shape).every(a=>a.every(Number.isFinite)))throw Error("Invalid plant.");
   const card=takePictures(shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},starter?(low?80:144):compact?(low?48:80):(low?80:160),
-    {under:.63,fall:1,light:1.04},starter?32:compact?48:80,Infinity,false);
+    {under:.63,fall:1,light:1.04},starter?32:compact?48:80,Infinity,false,low);
   return {shape,flex,middle:middlePlant(shape,flex,woodIndices,low),atlas,card,woodIndices,barkOffset,mips:atlasMips(atlas)};
 }
 if(typeof self!=="undefined" && typeof document==="undefined")self.onmessage=({data}:MessageEvent<Request>)=>{

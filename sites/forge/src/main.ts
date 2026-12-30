@@ -1,11 +1,14 @@
 // First, so that it hears each key before anything else does.
 import "./library-keys.js";
+import { precision } from "./ux-precision.js";
 import {mirrorPage} from "./mirror-light.js";
 import { touchpadRow } from "./touchpad.js";
 import { desktop } from "./panel-layout.js";
 import {buildEnabled,buildMode} from "./build-mode.js";
 import {chrDoor} from "./character-door.js";
+import { installRecoveryNotice, showStartupHelp, uxFixes } from "./ux-fixes.js";
 import { markBeside } from "./press-beside.js";
+import { speedAt } from "./speed-flag.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
 import { waterHeight } from "./landscape.js";
@@ -66,6 +69,7 @@ import { company } from "./company.js";
 const level = doorAt(location.pathname);
 const page = pageAddress()!;
 const route = tourAt(page);
+const speedPage = speedAt(page);
 const stop = typeof route === "object" ? route : undefined;
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
 const testMap=testMapAt(page);
@@ -74,6 +78,7 @@ const stress=stress640 || page.pathname==="/" && new URLSearchParams(page.search
 const highlands = stress || palmBay || page.pathname==="/" && new URLSearchParams(page.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
 const pump = page.pathname === "/" && new URLSearchParams(page.search).get("example") === "pump-dusk";
+declare const __forgeFar:boolean;
 declare const __chrExample:boolean;
 const chrVisit=typeof __chrExample!=="undefined" && __chrExample && page.pathname==="/" && new URLSearchParams(page.search).get("example")==="characters";
 const visiting=!!level || highlands || pump || chrVisit || !!stop;
@@ -89,7 +94,7 @@ if (!visiting) addEventListener("keydown", e => {
   if (e.target instanceof Element && e.target.closest("#forge-welcome")) e.stopImmediatePropagation();
 }, true);
 resumeFullscreen(undefined, "manual");
-const phoneNotice = visiting || route || mirrorDemo ? undefined : mobileWelcome();
+const phoneNotice = visiting || route || speedPage || mirrorDemo ? undefined : mobileWelcome();
 let firstVisit = phoneNotice;
 let forge: Forge | null = null;
 /** The test this page was opened for. Read once, so a page opened again starts nothing. */
@@ -97,7 +102,8 @@ const came = arrive();
 // Keep the signer frame stable while editing, walking or in XR.
 configure({ signerRetry: "in-place" });
 const label = mapLabel(() => short(runningBuild()));
-void startWorld({
+if (uxFixes.open && !window.WebGL2RenderingContext) showStartupHelp("WebGL 2 unavailable");
+else void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level && !stop,
   roomPresence: !!level || pump,
@@ -207,8 +213,8 @@ void startWorld({
           on: () => f.digging,
           act: () => (f.digging ? f.setMode("off") : f.useDig()),
         },
-        { id: "forge-undo", section, icon: "rewind", label: "Undo", act: () => void f.undo() },
-        { id: "forge-redo", section, icon: "forward", label: "Redo", act: () => void f.redo() },
+        { id: "forge-undo", section, icon: "rewind", label: () => f.historyHint(), act: () => void f.undo() },
+        { id: "forge-redo", section, icon: "forward", label: () => f.historyHint(true), act: () => void f.redo() },
         {
           id: "forge-view",
           section,
@@ -300,7 +306,7 @@ void startWorld({
     let failed = false;
     let offeredRetry = false;
     let openExample = tidekeeper, waitForStudio = false;
-    let showDirectory = route === "worlds";
+    let showDirectory = route === "worlds" || speedPage;
     let stage = "world data";
     let characters: ReturnType<typeof chrDoor> | undefined;
     // It loads at once, and goes on when the main door, the menu and the hands stand: a start behind the stars pauses.
@@ -330,6 +336,12 @@ void startWorld({
         }
         forge.mapNamed=label?.open;
         kit.controls.add(...deviceInputRows(forge,visiting,()=>kit.controls.add()));
+        const display=forge;
+        if(typeof __forgeFar!=="undefined" && __forgeFar)kit.controls.add({
+          id:"fg-access-far", section:visiting?"travel":"world-settings",
+          label:"Distant models as pictures · This visit", on:()=>display.farPictures,
+          act(){display.farPictures=!display.farPictures;},
+        });
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
         try { trees.lowPoly = localStorage.getItem(preference) === "1"; } catch { /* session only */ }
@@ -440,7 +452,8 @@ void startWorld({
           forge.inspectEntrance();
           authoring(kit, forge, rows(forge));
           forge.team = new Coop(kit, forge);
-          const linkedWorld = myWorlds(kit, forge, source, o.from === "new" && route !== "worlds");
+          const linkedWorld = myWorlds(kit, forge, source, o.from === "new" && route !== "worlds" && !speedPage);
+          if (o.from==="recovery" && o.refused) installRecoveryNotice(forge,o.refused);
           if (typeof __forgeErrorSharing !== "undefined" && __forgeErrorSharing) {
             try {
               const { installErrorSharing } = await import("./issue-controls.js");
@@ -477,7 +490,11 @@ void startWorld({
           sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
         }
         const sceneRows=stop ? undefined : sceneBenchmark(kit,forge,visiting);
-        if (sceneRows && !testMap) {
+        if (speedPage && sceneRows) {
+          const current=forge;
+          sceneRows("forge-speed","fg-speed-here",()=>!current.speedExtras?.());
+        }
+        if (sceneRows && !testMap && (!speedPage || visiting)) {
           const current = forge;
           // Use the normal My Worlds path for editable scenes. It preserves
           // drafts and verifies streaming overlays before leaving the map.
@@ -591,6 +608,7 @@ void startWorld({
       shortcuts: () => !forge?.playing,
       leftFree: () => !forge?.pressMeant,
       stickBusy: () => !!forge?.turnsModel,
+      xrNumber: precision.enabled ? (id,slot)=>forge?.beginNumber(id,slot) : undefined,
       xrEditor: () => stop?.id==="landforms" ? "tool" : visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
       editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge?.hasView),
@@ -610,7 +628,8 @@ void startWorld({
         if (!forge) return;
         if (showDirectory && !loading && !kit.crossingActive?.() && !kit.editingBlocked?.(true)) {
           showDirectory = false;
-          if (forge.inXR) kit.controls.signal("show:my-worlds");
+          if (speedPage) forge.speedCommand?.("open");
+          else if (forge.inXR) kit.controls.signal("show:my-worlds");
           else forge.openWorlds?.();
         }
         if(sharing?.busy){
@@ -681,9 +700,9 @@ void startWorld({
       canStand: (x, z) => forge?.canStand(x, z) ?? !visiting,
     };
   },
-});
+}).catch(showStartupHelp);
 
 // startWorld has now configured the trusted signer. Start the account check
 // while the terrain loads, before the first toolbar frame.
 if (!visiting) keepWorlds(() => !!forge?.keptHere, () => !!forge?.inXR);
-if (!visiting && !mirrorDemo && !route && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);
+if (!visiting && !mirrorDemo && !route && !speedPage && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);

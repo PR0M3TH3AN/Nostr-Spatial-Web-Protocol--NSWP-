@@ -1,3 +1,4 @@
+import { firstStroke, uxFixes } from "./ux-fixes.js";
 import { deviceForms, worldSigner } from "nswp-sdk/three";
 import { account } from "./cloud.js";
 import { toolPaths } from "./tool-icons.js";
@@ -42,7 +43,20 @@ function notice(phone: boolean, dismiss: () => void) {
     : "BitPortal worlds built in Forge are designed for VR. Play them with BitBrowser on Meta Quest and other standalone headsets."}</p>
   <footer><a href="https://browser.bitblocks.network/" target="_blank" rel="noopener noreferrer">Visit BitBrowser ↗</a>
     <button type="button" autofocus>${phone ? "Continue on mobile" : "Start creating"}</button></footer>`;
-  dialog.querySelector("button")!.onclick = dismiss;
+  const start = dialog.querySelector("button")!;
+  if (uxFixes.open) {
+    start.parentElement!.prepend(start);
+    start.textContent = "Start creating";
+    const visit=dialog.querySelector("a")!;
+    visit.removeAttribute("target");
+    visit.textContent="Visit BitBrowser";
+    visit.style.cssText="background:#383838;color:white";
+    start.style.cssText="background:#eee;color:#161616";
+  }
+  start.onclick = () => {
+    if (uxFixes.open) firstStroke.start();
+    dismiss();
+  };
   dialog.oncancel = e => { e.preventDefault(); dismiss(); };
   document.body.append(dialog);
   return dialog;
@@ -92,7 +106,13 @@ export const greetNow = (busy: boolean | undefined, waitedMs: number): "yes" | "
 export function forgeWelcome(phone = false, ready?: () => void, signedInLate?: () => boolean, atWork?: () => boolean | undefined) {
   let asking = -1;
   let hashing = false;
-  let pending = phone ? "phone" : "", dialog: HTMLDialogElement | undefined;
+  const phoneKey="forge:welcome:phone";
+  let pending = phone ? phoneKey : "", dialog: HTMLDialogElement | undefined;
+  if (phone && uxFixes.open) {
+    try {
+      if (localStorage.getItem(phoneKey)==="1" || localStorage.getItem("forge:first-stroke:closed")==="1") pending="";
+    } catch { /* session only */ }
+  }
   const seen = new Set<string>();
   if (!phone) {
     const signer = worldSigner();
@@ -115,7 +135,7 @@ export function forgeWelcome(phone = false, ready?: () => void, signedInLate?: (
     void refresh();
   }
   function dismiss() {
-    if (!phone && pending) {
+    if (pending && (!phone || uxFixes.open)) {
       seen.add(pending);
       try { localStorage.setItem(pending, "1"); } catch { /* session only */ }
     }
@@ -129,7 +149,7 @@ export function forgeWelcome(phone = false, ready?: () => void, signedInLate?: (
       if (now === "next visit") pending = "";
       asking = -1;
     }
-    if (!pending || busy) {
+    if (!pending || busy || (uxFixes.open && document.getElementById("forge-start-error"))) {
       if (dialog?.open) dialog.close();
       return hashing && !busy;
     }

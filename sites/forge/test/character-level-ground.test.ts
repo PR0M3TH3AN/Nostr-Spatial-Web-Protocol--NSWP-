@@ -23,7 +23,7 @@ async function level(recipe:object){
   const view=new ChrLevelRender(f,()=>{},()=>{}),inside=view as any;
   for(const [w,d] of drafts)inside.drafts.set(w,d);
   const eye=new T.Vector3(0,1.6,0),follow=new Set<number>();
-  const tick=(n=1)=>{for(let i=0;i<n;i++)view.update(1/72,eye,follow,undefined,false);};
+  const tick=(n=1)=>{for(let i=0;i<n;i++)view.update(1/72,eye,follow,undefined);};
   /** Another version of the level, as an edit leaves it: nothing in it is the same object. */
   const edit=(change:(r:Recipe)=>void)=>{const r=structuredClone(f.recipe());change(r);page.displayed={...page.displayed,recipe:checked(r)};
     page.blockout.state=page.displayed.recipe.studio;};
@@ -151,4 +151,25 @@ it("one that follows stays with them through an edit, also where it is made unde
   tick();
   expect(Math.hypot(pos().x-was.x,pos().z-was.z)).toBeLessThan(.05);
   expect(pos().y).toBeLessThan(-.35);
+});
+
+it("a follower passes through the opening without standing in either wall or blocking the visitor",async()=>{
+  const r=flat([one(1,0,0,-3500,"follow")]);
+  r.studio.blocks=[-6000,1000].map(x=>({type:"wall" as const,x,y:0,z:-150,w:5000,d:300,h:3000,thickness:200,finish:"gray" as const}));
+  const {f,inside,eye,follow,tick}=await level(r);
+  eye.set(0,1.6,3.5);
+  follow.add(1);
+  expect(f.blockout.bodyClear(2,0,0,1.6)).toBe(false);
+  let crossed=false;
+  for(let i=0;i<1500;i++){
+    tick();
+    const p=inside.members[0].pos;
+    if(Math.abs(p.z)<.15){
+      crossed=true;
+      expect(f.blockout.bodyClear(p.x,p.y,p.z,1)).toBe(true);
+      expect(f.canStand(0,0)).toBe(true);
+    }
+  }
+  expect(crossed).toBe(true);
+  expect(inside.members[0].pos.z).toBeGreaterThan(1);
 });

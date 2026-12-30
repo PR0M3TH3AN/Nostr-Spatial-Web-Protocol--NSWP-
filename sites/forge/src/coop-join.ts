@@ -2,13 +2,14 @@
  * An edit that was made while somebody else's came in: the same change in the world as it is now. Pieces go by names here, never by
  * their place in a list, so what points at one still points at it. Where its ground or its target has gone, it says so instead.
  */
+import { joinCast } from "./character-join.js";
 import { difference, applyEdit, editBytes, separate, type Edit } from "./collaboration.js";
 import { corners } from "./voxel/face-edit.js";
 import { strokeBox } from "./voxel/field.js";
 import { toPlan } from "./voxel/frame.js";
 import type { Recipe, Stroke } from "./voxel/recipe.js";
 import { contains } from "./voxel/sketch.js";
-import { studio, type Block } from "./voxel/studio.js";
+import { studio, type Block, type Studio } from "./voxel/studio.js";
 import { readWorld, writeWorld } from "./stream-state.js";
 import { allSorts, listOf, Names, text, type Content } from "./workshop-names.js";
 import { replay, stepsBetween } from "./workshop-records.js";
@@ -43,6 +44,22 @@ function touches(b: Block, p: { x: number; y: number; z: number }) {
   return contains(corners(b), q.x, q.z, reach);
 }
 
+// Characters share one list in a record. The two orders of applying a
+// move and a turn agree, but two moves to different places do not.
+function castConflict(was: Studio["cast"] = [], mine: Studio["cast"] = [], now: Studio["cast"] = []): Why | undefined {
+  const merged = joinCast(was, mine, now), other = joinCast(was, now, mine);
+  for (const old of was) {
+    const byId = (a: typeof old) => a.id === old.id;
+    const next = mine.find(byId), here = now.find(byId);
+    if (text(old) === text(next)) continue;
+    if (!here) return "gone";
+    if (!next ? text(old) !== text(here) : text(merged?.find(byId)) !== text(other?.find(byId))) return "changed";
+  }
+  const added = mine.filter(a => !was.some(b => b.id === a.id));
+  const kept = now.filter(a => !was.some(b => b.id === a.id) || mine.some(b => b.id === a.id));
+  if ((merged?.length ?? 0) < kept.length + added.filter(a => !kept.some(b => text(a) === text(b))).length) return "other";
+}
+
 /** `from`: the world it was made in. `own`: what came since is one's own as well, so the later one counts. */
 export function onto(edit: Edit, from: Recipe, now: Recipe, own = false): Edit | Why {
   if (from === now) return edit;
@@ -66,6 +83,13 @@ export function onto(edit: Edit, from: Recipe, now: Recipe, own = false): Edit |
   const ground = own ? [] : strokes.map(strokeBox);
   for (const step of steps) {
     const [op, what, n, value] = step;
+    if (what === "rest" && !own) {
+      if (n === "cast") {
+        const conflict = castConflict(from.studio?.cast, made.studio?.cast, now.studio?.cast);
+        if (conflict) return conflict;
+      } else if (n !== "paint" && text(was.rest.get(n)) !== text(lists.rest.get(n)) &&
+                 text(lists.rest.get(n)) !== text(op === "cut" ? undefined : value)) return "changed";
+    }
     if (op === "add") {
       const p = what === "model" || what === "rest" || what === "joint" || what === "stroke" ? undefined : placed(value);
       if (p && ground.some(([x0, y0, z0, x1, y1, z1]) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1 && p.y > y0 - reach && p.y < y1 + reach)) return "ground";

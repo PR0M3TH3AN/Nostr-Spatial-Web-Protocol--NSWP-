@@ -46,6 +46,8 @@ import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.j
 import { ASK_AGAIN, Caretaker } from "./copies.js";
 import { Handing } from "./handing.js";
 import { tourAt } from "./quest-tour.js";
+import { speedAt } from "./speed-flag.js";
+import { oldSpeedRow, rememberSpeedTool, speedScreen } from "./speed-tests.js";
 import { departForTour } from "./quest-departure.js";
 import { devMenu, goThrough } from "./dev-menu.js";
 import { devWorld, hasDevWorld, type DevDoor } from "./dev-list.js";
@@ -106,7 +108,8 @@ import { dayEnds, PACE } from "./stream-pace.js";
 import { Saver, type Here } from "./stream-saver.js";
 import { landsOn } from "./stream-state.js";
 import { Writer } from "./stream-writer.js";
-import type { EditRecord } from "./workshop-records.js";
+import { noRoomFor, type EditRecord } from "./workshop-records.js";
+import { maxOwn } from "./effect-fields.js";
 import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
 import { begunText, dayName, whole as wholeName } from "./day-names.js";
 import { takeOut, takeBackWords, whose, type Back } from "./take-back.js";
@@ -140,7 +143,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const c = kit.controls,
     signer = worldSigner();
   const params = new URLSearchParams(location.search);
-  const route = tourAt(pageAddress()!);
+  const route = tourAt(pageAddress()!), speedPage = speedAt(pageAddress()!);
   let tourOpen = route === "worlds";
   const link = level ? null : params.get("open") || params.get("nevent") || params.get("naddr");
   let who = account(signer),
@@ -279,7 +282,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function handOver() {
     openGuest = active;
     const root = f.root, session = f.recipe();
-    if (!f.ready || f.stream || !f.canUndo || !root || root === active?.root || root === together || root === level?.root) return;
+    if (!f.ready || f.stream || f.temporarySpeedScene || !f.canUndo || !root || root === active?.root || root === together || root === level?.root) return;
     let doc: Document;
     try {
       doc = snapshot();
@@ -557,7 +560,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const check = (owner: string | null, session = accountSession) => {
     if (session !== accountSession || owner !== who || who !== account(signer)) throw Error("Account changed. Try again.");
   };
-  async function run(text: string, task: () => Promise<void>) {
+  async function run(text: string, task: () => Promise<void>, test?: AbortSignal) {
     if (shutIn) return;
     // A version is being made by itself: that takes a moment, and nobody has to press twice for it.
     if (versioning) await versioning;
@@ -575,7 +578,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const unread = text === CHECKING && answer.silent && !answer.events;
       // Nothing is wrong when a maker takes a world down.
       // Above the list stands that the account doesn't answer, and beside the name of a world that it touches.
-      if (e instanceof Aside || unread) status = "";
+      if (e instanceof Aside || unread || test?.aborted) status = "";
       else if (!(e instanceof TakenDown)) f.warning(status,{tool:"world",operation:text.startsWith("Saving")?"save":text.startsWith("Opening")?"load":"other"});
     } finally {
       busy = false;
@@ -3068,7 +3071,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function preserveDraft(owner: string | null, root: string | null, tour = false) {
     check(owner);
     if (!f.ready || root !== f.root) throw Error("Landscape changed. Open again when ready.");
-    if (!f.stream && (f.world().edits.length || f.world().studio || (tour && !untouched(f.world()))) && root !== active?.root && root !== together && !rows.some((r) => r.root === root)) {
+    if (!f.stream && !f.temporarySpeedScene && (f.world().edits.length || f.world().studio || (tour && !untouched(f.world()))) && root !== active?.root && root !== together && !rows.some((r) => r.root === root)) {
       const draft = snapshot();
       // A guest drawing must not be silently promoted to an account save.
       const lib = new Library(device, f.prefix === "forge:" ? null : owner);
@@ -3097,7 +3100,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       menu() { if (menus === was && !kit.editingBlocked?.()) kit.closeEditor?.(); },
     };
   }
-  function load(get: () => Promise<{ recipe: Recipe; made?: Made; edits?: EditRecord[]; lacks?: string; kept?: Base; shut?: string; apart?: true; tell?: string; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640"|"fern-falls", example:string|undefined=sample) {
+  function load(get: () => Promise<{ recipe: Recipe; made?: Made; edits?: EditRecord[]; lacks?: string; kept?: Base; shut?: string; apart?: true; tell?: string; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640"|"palmbay640-2"|"fern-falls", example:string|undefined=sample, test?:AbortSignal) {
     const close = menusNow();
     return run("Opening landscape…", async () => {
       const owner = who, session = accountSession,
@@ -3108,11 +3111,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // What this device has of it, so that the first change brings along what it stands on and isn't here.
       const has = streamed.open && names ? await deviceEdits(owner, info!.world).catch(() => undefined) : undefined;
       const current = () => owner === account(signer) && session === accountSession;
+      test?.throwIfAborted();
       if (!current()) throw Error("Account changed.");
       await preserveDraft(owner, root);
+      test?.throwIfAborted();
       coming = info && { name: copy ? copyAs ?? title(Array.from(info.name).slice(0, 29).join("") + " copy") : info.name, after: f.stream ? undefined : root };
       if (coming) { status = "Opening " + coming.name + "…"; c.add(); }
-      await f.load(recipe, localPrefix(owner), current,stream);
+      if (test && f.speedCommand && test === f.sculptVisit?.signal && example === "lantern-tarn") rememberDrawing();
+      await f.load(recipe, localPrefix(owner), current,stream,test);
       maker.close();
       if (!current()) throw Error("Account changed.");
       if(sample)f.openSample(sample);
@@ -3208,7 +3214,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (active && apart) void findOther(active, { recipe, made });
       if (joinedNow()) c.say(JOINED + ".");
       void settleLeft();
-    });
+    },test);
   }
   const isNewest = (row: Entry) => rows.find((r) => r.world === row.world)?.root === row.root;
   /** A version with the edits this device has for it. An older one is shown as it was. */
@@ -3248,13 +3254,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!same() || !(await whenFree(() => f.ready && !busy && !sending && !f.hydrating, same, () => false))) return false;
     if (!landsOn(f.world(), got.recipe)) return false;
     landing = true;
-    let told = false, stands = false;
+    let told = false, stands = false, lost: string[] = [];
     try {
       const said = await f.takeIn(got.recipe, () => {
         const shown = f.world(), steps = same() && !busy && !sending ? names.take(shown, got.recipe, made, edits, got.told) : undefined;
         if (!steps) return;
         told = true;
         writer.arrived(edits, here);
+        lost = noRoomFor(shown.studio?.paint, got.recipe.studio?.paint, edits, got.told ?? new Map(), names.tag);
         return names.toPage(shown, steps);
       });
       stands = said === undefined;
@@ -3271,6 +3278,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     came = undefined;
     cameAt = Date.now();
     c.add();
+    if (lost.length) say(`A world holds ${maxOwn} effects of its own, and your other device had made one, too. There was no room for ${lost.map((n) => `"${n}"`).join(" and ")}: where you placed it, the ready-made one nearest to it plays.`);
     return true;
   }
   async function lookAfter(row: Entry, base: Base, shown: Base, lacks?: string) {
@@ -3926,6 +3934,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   );
   const actions: UiAction[] = [...browse.actions];
   const add = (a: UiAction) => {
+    if (speedPage && oldSpeedRow(a.id)) return;
     const hidden = a.hidden;
     actions.push({ ...a, section: "my-worlds", hidden: () => busy || browse.active() || (maker.page!=="library" && !main()) || !!hidden?.() });
   };
@@ -4021,7 +4030,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       motion().swim && "Below 50% buoyancy you sink.",
     ].filter(Boolean).join(" "), act() {},
   });
-  c.worldMenu({ name: "Forge", icon: "raise", deskArch: true, tabs: ["forge", "world-settings", "my-worlds", "forge-sculpt-test"] });
+  c.worldMenu({ name: "Forge", icon: "raise", deskArch: true, tabs: ["forge", "world-settings", "my-worlds", "forge-sculpt-test", ...(speedPage ? ["forge-speed"] : [])] });
   actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => (!busy && sendingNow) || status, hidden: () => !busy && !sendingNow, act() {} });
   for (const [id, name] of [
     ["official", "Official"],
@@ -4036,21 +4045,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       act: () => browse.show(name),
     });
   // True once the map is in. Where it was refused or failed, the builder has been told why.
-  const openOurs = (key: "lantern-tarn" | "crowded-1", name: string) => async () => {
+  const openOurs = (key: "lantern-tarn" | "crowded-1", name: string) => async (signal?:AbortSignal) => {
     const was=f.recipe();
     await load(async()=>{
-      const result=await opening(new URL("/?recipe=/"+key+".json",location.href));
+      const result=await opening(new URL("/?recipe=/"+key+".json",location.href),signal);
       if(result.refused)throw Error(name+" unavailable. Try again.");
       return result;
-    },false,false,undefined,key);
-    return f.recipe()!==was;
+    },false,false,undefined,key,signal);
+    return !signal?.aborted && f.recipe()!==was;
   };
   const openLantern = f.openLantern = openOurs("lantern-tarn", "Lantern Tarn");
   f.openCrowded = openOurs("crowded-1", "The crowded map");
   f.openBellwater = async (arrival) => {
     const was=f.recipe();
     f.arriving=arrival;
-    try{await load(async()=>({recipe:(await import("./stress640.js")).stressWorld640()}),false,true,undefined,"bellwater640");}finally{f.arriving=undefined;}
+    try{await load(async()=>({recipe:(await import("./stress640.js")).stressWorld640()}),false,true,undefined,"bellwater640",arrival.signal);}finally{f.arriving=undefined;}
     return f.recipe()!==was;
   };
   // A test's page, or back from one. Whatever is being drawn is kept on this device before the page changes.
@@ -4092,7 +4101,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     openForgePage(path, f.inXR);
   };
   // The station in the world starts it too, also where its row has stepped back.
-  f.speedTest = () => void leaveFor("/?example=stress640", "Opening performance test…", "starting a performance test", "speed");
+  if (!speedPage) f.speedTest = () => void leaveFor("/?example=stress640", "Opening performance test…", "starting a performance test", "speed");
   f.leaveTest = () => void leaveFor("/", "Opening Forge…", "going back");
   // Worlds that save by themselves, for those who may try it (saving-test.ts). It says what it does before it does anything.
   let explains = false;
@@ -5276,6 +5285,63 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     ...devMenu(kit, { tests: savingRows, hidden: () => !showingTour(), go: throughDoor, back: closeDoors,
       halls: () => depart("Dev Worlds", () => { noteDevDoor(null); openForgePage(DEV_WORLD, f.inXR); }) }),
   );
+  let speedOrigin: {root:string;session:symbol;undo:()=>void;empty?:Recipe} | undefined;
+  let speedView: {session:symbol;recipe:WeakRef<Recipe>} | undefined;
+  function rememberDrawing() {
+    if (!f.root || f.stream || f.temporarySpeedScene) return;
+    const history = f.undoMark(true), tool = rememberSpeedTool(f), world = f.world();
+    speedOrigin = {root:f.root,session:accountSession,undo(){ history(); tool(); },empty:untouched(world) ? world : undefined};
+  }
+  const speedDrawing = () => {
+    const origin = speedOrigin;
+    if (!origin || origin.session !== accountSession || f.root === origin.root && !f.temporarySpeedScene) return;
+    const row = living(rows,marks).find(row => row.root === origin.root);
+    if (row || origin.empty) return {origin,row};
+  };
+  if (speedPage) speedScreen(kit,f,() => !tourOpen && available(),{
+    async prepare(resuming) {
+      const owner = who, session = accountSession;
+      await departForTour(f, () => check(owner,session),
+        () => !!(sending || handing || tabHolds || shutIn || main() || (active && asksBack()?.world === active.world)),
+        key => device.getItem(key), () => preserveDraft(owner,f.root,true), () => {});
+      if (!resuming) speedView = {session,recipe:new WeakRef(f.recipe())};
+      // Even at the same root, editing and undoing during a pause changes Redo.
+      // Refresh the return mark on personal departures, never on a test map or stream.
+      rememberDrawing();
+      rows = merge(rows,local());
+    },
+    originalView: () => speedView?.session === accountSession && speedView.recipe.deref() === f.recipe(),
+    canReturn: () => !!speedDrawing(),
+    async restore() {
+      const drawing = speedDrawing();
+      if (!drawing) return;
+      const {origin,row} = drawing, owner = who, before = f.recipe();
+      await load(async () => {
+        const doc = row ? await complete(row,await retrieve(row)) : {recipe:origin.empty!};
+        check(owner,origin.session);
+        return doc;
+      },!!row && !isNewest(row));
+      if (origin.session === accountSession && before !== f.recipe() && origin.root === f.root) {
+        origin.undo();
+        speedOrigin = undefined;
+      }
+    },
+    manual: test => void leaveFor("/?example=stress640", "Opening performance test…", "starting a performance test", test),
+    async room(recipe,signal) {
+      const was = f.recipe();
+      await load(async () => { signal.throwIfAborted(); return {recipe}; },false,true,undefined,undefined,signal);
+      return was !== f.recipe();
+    },
+    async open(map,signal) {
+      await load(async () => {
+        signal.throwIfAborted();
+        const data = map === "fern-falls" ? await opening(new URL("/?recipe=/examples/fern-falls.json",location.href),signal) : await BlossomTiles.example(map,signal);
+        if (map === "fern-falls" && await stateRoot(data.recipe) !== fernRoot) throw Error("Test map unavailable.");
+        signal.throwIfAborted();
+        return data;
+      },false,map === "fern-falls",map,map,signal);
+    },
+  });
   c.add(...actions.sort((a, b) => place(a) - place(b)).map((a) => shutRow(a, () => !!shutIn)));
   let messages = signer.more.includes("messages");
   f.pen.reviews.restore(signer);

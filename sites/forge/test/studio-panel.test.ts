@@ -51,7 +51,7 @@ function sheet(say?: (words: string) => void) {
   return {draw,panel,turn,reshape,pick:()=>{version++;}};
 }
 
-const pointer = {pointerId:7,isPrimary:true,button:0,clientX:10} as PointerEvent;
+const pointer = {pointerId:7,isPrimary:true,button:0,clientX:10,preventDefault(){}} as PointerEvent;
 const arrow = {key:"ArrowRight"} as KeyboardEvent;
 function change(track:HTMLInputElement,value:number) {
   track.value = String(value);
@@ -100,7 +100,7 @@ it("discards typed and dragged deltas if the selected piece changes before relea
   expect(move.value).toBe("0");
   const [scale] = draw("stretch");
   scale.onpointerdown!(pointer);
-  scale.onpointermove!({...pointer,clientX:50} as PointerEvent);
+  scale.onpointermove!({...pointer,clientX:30} as PointerEvent);
   expect(scale.value).toBe("120");
   pick();
   scale.onpointerup!(pointer);
@@ -186,4 +186,24 @@ it("takes the limit for a number beyond it and says so, instead of putting the o
   type("", true); type("30", true);
   expect(turn).toHaveBeenCalledTimes(3);
   expect(said).toHaveLength(3);
+});
+
+it("drags the number itself by one step per pixel and holds one edit through Shift",async()=>{
+  const {precision}=await import("../src/ux-precision.js");
+  const before=precision.enabled;
+  try{
+    precision.enabled=true;
+    const {draw,reshape}=sheet();
+    const numbers=draw("offset");
+    expect(numbers).toHaveLength(1);
+    const [input]=numbers;
+    input.onpointerdown!({...pointer,preventDefault(){}} as PointerEvent);
+    for(const [clientX,shiftKey] of [[0,false],[0,true],[-20,true],[-20,false]] as const)
+      input.onpointermove!({...pointer,clientX,shiftKey} as PointerEvent);
+    expect(input.value).toBe("-12");
+    expect(reshape).not.toHaveBeenCalled();
+    input.onpointerup!(pointer);
+    input.onlostpointercapture!(pointer);
+    expect(reshape.mock.calls).toEqual([["y",-12,1]]);
+  }finally{precision.enabled=before;}
 });
