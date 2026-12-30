@@ -94,7 +94,7 @@ export function leafAt(x: number, y: number, { field, a, b }: Pick<Shoot, "field
     t = y - row; odd = col + row;
   } else {
     const half = sprayWidth * sizeOf(a), long = sizeOf(b), n = Math.max(1, Math.floor(half / .76 + .1)), g = Math.max(.8, Math.min(1.2, half / (.8 * n), long / 1.43));
-    const sine = Math.min(.8, half / g / n), cosine = Math.sqrt(1 - sine * sine), loose = Math.min(1.45, 1 + .13 * (n - 1)), gap = 2 * sprayWidth * loose / sine, top = long / g - 1;
+    const sine = Math.min(.8, half / g / n), cosine = Math.sqrt(1 - sine * sine), gap = 2 * sprayWidth / sine, top = long / g - 1;
     const px = x * 2 * sprayWidth / g, py = y / g, off = px < 0 && top > 1 ? .3 : 0, out = Math.abs(px);
     if (out < .012 && py < top + .1) return "stem";
     const down = (top - py + out * cosine / sine) / gap - off;
@@ -102,8 +102,8 @@ export function leafAt(x: number, y: number, { field, a, b }: Pick<Shoot, "field
     else {
       const k = Math.floor(down), foot = top - (k + .5 + off) * gap, along = out * sine + (py - foot) * cosine, j = Math.floor(along);
       const uneven = (k * .618 + field * .27 + (px < 0 ? .41 : 0)) % 1;
-      if (j < 0 || j >= Math.max(1, Math.round(n * (1 - .45 * uneven))) || j > k || foot < -.18) return;
-      s = (k + .5 - down) * loose + .5; if (s < 0 || s > 1) return; t = along - j; odd = k + j + (px < 0 ? 1 : 0);
+      if (j < 0 || j >= Math.max(1, Math.round(n * (1 - .4 * uneven))) || j > k || foot < -.18) return;
+      s = k + 1 - down; t = along - j; odd = k + j + (px < 0 ? 1 : 0);
     }
   }
   if (odd % 2) s = 1 - s;
@@ -164,7 +164,7 @@ export const leafFragment = `
         if (at.y < 0.) { leafStem = leafShown > .5 && abs(tile.x - .5) < .014; leafShown = 0.; }
       } else {
         float wing = ${sprayWidth} * wide * (wide + 10.) / 80., span = high * (high + 10.) / 80., n = max(1., floor(wing / .76 + .1)), g = clamp(min(wing / (.8 * n), span / 1.43), .8, 1.2);
-        float sine = min(.8, wing / g / n), cosine = sqrt(1. - sine * sine), loose = min(1.45, 1. + .13 * (n - 1.)), gap = ${2 * sprayWidth} * loose / sine, top = span / g - 1.;
+        float sine = min(.8, wing / g / n), cosine = sqrt(1. - sine * sine), gap = ${2 * sprayWidth} / sine, top = span / g - 1.;
         at *= vec2(${2 * sprayWidth}, 1.) / g;
         float off = at.x < 0. && top > 1. ? .3 : 0., out1 = abs(at.x), down = (top - at.y + out1 * cosine / sine) / gap - off;
         leafStem = out1 < .012 && at.y < top + .1;
@@ -174,9 +174,8 @@ export const leafFragment = `
         } else {
           float k = floor(down), foot = top - (k + .5 + off) * gap, along = out1 * sine + (at.y - foot) * cosine, j = floor(along);
           float uneven = fract(k * .618 + field * .27 + (at.x < 0. ? .41 : 0.));
-          leafShown = step(0., j) * step(j, min(max(1., floor(n * (1. - .45 * uneven) + .5)) - .5, k + .5)) * step(-.18, foot);
-          tile = vec2((k + .5 - down) * loose + .5, along - j);
-          leafShown *= step(abs(tile.x - .5), .5); odd = k + j + (at.x < 0. ? 1. : 0.);
+          leafShown = step(0., j) * step(j, min(max(1., floor(n * (1. - .4 * uneven) + .5)) - .5, k + .5)) * step(-.18, foot);
+          tile = vec2(k + 1. - down, along - j); odd = k + j + (at.x < 0. ? 1. : 0.);
         }
       }
       if (mod(odd, 2.) > .5) tile.x = 1. - tile.x;

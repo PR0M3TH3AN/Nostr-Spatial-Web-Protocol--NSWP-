@@ -68,11 +68,11 @@ function stems(a: number, b: number) {
   return { loose: count(wood, 1) / (count(wood, 1) + count(wood, 2)), full: count(leaves, 1) / (w * h) };
 }
 it("every twig on a quad grows from its foot: none hovers beside the branch", () => {
-  for (const [a, b] of [[1, 1], [1.2, 3], [1.3, 1.3], [1.6, 2], [1.9, 2.7], [2.2, 2], [2.6, 5.6], [3.4, 3.6], [4.1, 5.5], [5.2, 9]]) {
+  for (const [a, b] of [[1, 1], [1.2, 3], [1.3, 1.3], [1.6, 2], [1.9, 2.7], [2.2, 2], [2.6, 5.6], [3.4, 3.6], [4.1, 5.5], [4.5, 4.5], [5.2, 9], [5.5, 6], [6, 8], [8, 8], [10, 14]]) {
     const { loose, full } = stems(a, b);
     expect(loose, `${a} x ${b} loose`).toBeLessThan(.02);
-    // And there are enough of them: a crown stays a crown. A large piece has sky between uneven side shoots, or it shows its straight edges.
-    expect(full, `${a} x ${b} full`).toBeGreaterThan(a > 3 ? .4 : .45);
+    // And there are enough of them: a crown stays a crown.
+    expect(full, `${a} x ${b} full`).toBeGreaterThan(.45);
   }
 });
 it("never cuts a twig across its leaves nor begins another at its tip, and unpacks a quad for other programs", () => {
