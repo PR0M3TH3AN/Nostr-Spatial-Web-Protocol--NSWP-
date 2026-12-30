@@ -23,6 +23,12 @@ light is worked out itself, name the worlds to make again: the keys can't know o
 - **Lamps go on shining on what isn't in the picture**: the ground, leaves and water outside, and a room that was left out. They carry `pictured` in place of their fall-off, and
   only what the picture lights skips them. The guard quarters alone have none left in the shaders.
 - **Doors** are shut in the file, gates and sliding ones alike (`shutLeaves` in `place-job.ts`). How a door stands on the page never makes a file unfit.
+- **Outer walls have the live sun, sky and bounced light.** `fgPlaceIn` says of every point: in a room, under the open sky (-1), or indoors without a picture (-2). `shade.ts` knows what is
+  indoors only from a map seen from above, a meter or so to a sample, which spills over the walls. For a point under the open sky that map no longer counts. If somebody builds
+  another roof, "under the open sky" isn't certain any more, and the map counts again.
+- **Beams along a stairway** are boxes that lie level in the list the live light uses. `leaning` in `place-job.ts` takes them out and has them block light as they really lean.
+- **A file that takes longer than 8 s** still comes in: somebody enters with the live lamps, the walls' programs are made in the background, the lamps go down and the finished light comes up
+  (`arrive`, `come` and `risen` in `place-light.ts`).
 - **A lamp's strength is judged in finished light, beside the guard room.** There every lamp counts and the walls throw light back, so a lamp that was right as one of four is
   too strong. The strengths are in each world's own drawing.
 
@@ -53,7 +59,8 @@ nothing about a fixed lamp can fade, jump or be cut off.
 | The result, committed, with its size and time in `index.json` | `sites/forge/places/` |
 
 - **Walls, floors, trim:** 2 cm a sample in the entrance, the guard room and the corridor, 4 cm further in. One read for a pixel.
-- **Furniture at rest:** a block of 2 cm samples round each piece. One read.
+- **Furniture at rest:** a block of 2 cm samples round each piece. One read. Every point of its surface, a centimeter apart, gives its light to the samples around it, and what lies inside a
+  neighbor or a wall gives none. It is not counted as dark. **A small piece** (under 80 cm) has 3 cm samples from six sides, so that a thin thing isn't lit on one side by the light of the other.
 - **What moves** (crates, doors, anything else): the air of the room, 25 cm a sample, from six sides. Crates and other loose things also cast a clean shadow from the room's main lamp, sharp
   where they stand and softer further off.
 - **Flicker:** each sample keeps how much of its light is the room's main lamp. That part, direct and thrown back, can flicker at no cost.
@@ -94,7 +101,8 @@ laptop with lamps and bounced light left out of the shaders altogether (28 Decem
 
 ## Not done
 
-- **Opening a door lets no light through.** Doors are shut in the file. A door that moves is lit, but the light on the walls stays.
+- **Opening a door lets no light through.** Doors are shut in the file. A door that moves is lit, but the light on the walls stays. So the sun that fell in through an open front door is
+  missing: in the cabin a patch of it lay on the side of the stairs while somebody stood by the door.
 - **The ceiling, posters and vents** take the light of the air before them: right in brightness, without small shadows.
 - **A lamp that is moved, switched or recoloured** needs the light worked out again. There is no way yet to do that in the editor. The plan: while one builds, the live lamps as now; when one
   publishes, the light is worked out in the background and goes out with the world.
