@@ -4,10 +4,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **Our sites move to Cloudflare one by one; the Grove is the first** (`scripts/cloudflare-site.mjs`, `scripts/cloudflare-sound.js`, `scripts/send-site.mjs`).
-  A site with `cloudflare` in `sites/vercel-projects.json` is sent there by `deploy:sites` and `release:all`. Every file keeps the headers its
-  `vercel.json` gives it, which is worked out for each file and compared before anything is sent, and sound is still answered in pieces. Nothing to do for a world.
-
 ## 0.188.0
 
 - **The kit's plugin, cut for kit 0.188.0** (`plugins/bitportal-kit/`, version 0.188.0): changed since kit 0.187.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
