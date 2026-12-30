@@ -21,6 +21,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **What you hold stays in the hand that holds it, whichever controller was picked up last** (`packages/sdk/src/own-grips.ts`, `presence.ts`). In a headset a
   controller put down and taken up again comes back last in the browser's own list. The kit read by that list which hand holds the item from your Bag, so
   that item could then be pointed by the other hand. It now goes by what each controller's slot says it is. Nothing to do for a world.
+- **The doors you look at in a hall are the sharp ones** (`hall.update(dt, head, camera)`, `HALL_SIGHT`). A hall shows a few full pictures at a time, and gave
+  them to the nearest doors. Doors stand at the sides, so with a phone held upright the nearest ones are all out of sight, and the doors ahead stayed soft
+  or only water. With your camera the doors in sight come first, nearest first, and a quick turn of the head fetches nothing. **For a world with a hall:** hand `update` your camera; without it nothing changes.
 
 ## 0.188.0
 
@@ -1000,7 +1003,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **A signed-in visitor's post or follow in a world goes through BitLogin's "are you sure?" again** (`signer.sign`, `signer.follow`). BitLogin answers a world's first post or follow for a visitor signed in with no Allow with `asking`, then the answer at their yes. The kit took `asking` for no answer, so BitLogin's page never came up and the post ("your sign-in said no") or follow failed. Both now show the page and wait for the answer, as `propose` and `pay` do. NSWP-10's `sign` and `follow` rows say so. Tests: `signer-asking.test.ts`, with a `state` nobody asked for taken up at once (BitLogin's NA8).
 
 - **What a scene gains after the warm is held until its programs are made** (`holdUntilWarm`, `warm.ts`, from `nswp-sdk/three`): a hall's new doorways, the doors' shared draws, a door's offer tiles and the held hands and controllers stay undrawn until three has made their programs between frames (`compileAsync`, the browser's own threads), at once where they are made already, never past `WARM.withinMs` (the hands never past `WARM.handsWithinMs`, 150 ms, so a visitor entering a headset never waits for them). On BitPortal's Cyberspace these were 13 programs made inside frames, 58 to 133 ms of waiting in the first seconds and on entering a headset (made-up Quest 3, a quarter speed). Held, a thing's `visible` reads false and what its owner sets is kept. A world can hold its own late additions the same way.
-
 
 - **Every doorway's frame drawn together** (`packages/sdk/src/door-batch.ts`; docs/controls-kit.md, "Every doorway's veil, light and frame drawn together"): each doorway's frame was a draw of its own (its own alloy, or its own colour for a neon one); now every polished arch in a scene is one instanced draw and every neon frame another, each in its doorway's colour and answering its aim. The frame stays where it was, drawing nothing; the main place's door keeps its own.
 
@@ -2954,7 +2956,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   - **A test keeps it so** (`packages/sdk/test/entries.test.ts`): for `nswp-sdk`, `/ui`, `/menu`, `/menu-above`, `/bag` and the stand-in client, no file reached imports Three.js, used or not. It checks that it can see one, too: `nswp-sdk/three` does.
 
 ## 0.84.0
-
 
 - **Playback controls for a visitor's own music** (SDK `sound.ts`, `sound-store.ts`, `ui/hud.ts`, `ui/model.ts`, `ui/icons.ts`, `console.ts`, `menu-above.ts`, `visitor-switches.ts`; the engine script; `trials/menu-client.mjs`; `docs/backlog/own-music-everywhere.md`, the owner's ask of 2026-11-23). The names are proposed, for the orchestrator to give. The engine script's version is not changed.
   - The jukebox could play, pause and go to the next song. It now also goes to the song before, moves within a song, and says how far in it is and how long the song is.
