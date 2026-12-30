@@ -7,7 +7,7 @@ import { isLow } from "./flora.js";
 export type Far = { card: Card; material: ReturnType<typeof cardMaterial> };
 /**
  * A tree is its full shape close by and a picture of itself beyond that. A sharp picture takes about 3 MiB of graphics
- * memory (3.7 at most), and 2.4 (3 at most) where the views from above are plainer. A world can hold any number of designs, so the
+ * memory (3.75 at most), and 2.4 (3 at most) where the views from above are plainer. A world can hold any number of designs, so the
  * most planted ones have a good view from above too, the others the plainer one, and any beyond that borrow a picture
  * of their own kind: about 50 MiB, 64 at most, but for a kind that has none to borrow. A world with four designs takes about 13.
  */
@@ -15,27 +15,38 @@ export const pictureLimit = { full: 8, all: 20 };
 /** The sharp picture, its views from above where there is room and where there isn't, and the quick one that is shown until it is there. */
 export const pictureSize = { full: 256, above: 128, plain: 64, first: 64 };
 type Plan = { above: number; from: string };
-/** The far pictures, taken one plant at a time in a worker. Until one is there, only the shadow uses the solid far shape. */
+/**
+ * The far pictures, taken one plant at a time in a worker. Each is asked for as soon as its plant stands somewhere, long before anyone walks
+ * away from it. Until it is there the plant keeps its own full shape (planting.ts), never a rough stand-in.
+ */
 export class PlantCards {
   private readonly ready = new Map<string, Far>();
   private readonly asked = new Map<string, CardAsk>();
   private busy?: string;
   private worker?: Worker;
-  private off = typeof Worker === "undefined" || typeof document === "undefined";
+  private readonly off = typeof document === "undefined";
+  /** How often the worker has failed. It gets a second chance. After that the small pictures are taken here, one at a time. */
+  private failed = 0;
+  /** Designs no picture can be taken of. */
+  private readonly broken = new Set<string>();
   /** Plants whose picture came since the last look. */
   readonly arrived = new Set<string>();
   constructor(private readonly base: T.MeshLambertMaterial) {}
 
   /** A picture is still on its way. A speed test waits, or its steps would draw different trees. */
   get taking() { return this.busy !== undefined || this.asked.size > 0; }
+  /** Whether its picture is there. */
+  has(key: string) { return this.ready.has(this.plans.get(key)?.from ?? key); }
   get(ask: Omit<CardAsk, "tile">): Far | undefined {
     const plan = this.plans.get(ask.key), far = this.ready.get(plan?.from ?? ask.key);
     if (far || this.off) return far;
     // One that borrows only waits: the design it borrows from asks for itself, or is asked for here in its name.
-    const key = plan?.from ?? ask.key;
-    if (this.busy !== key && !this.asked.has(key)) this.asked.set(key, { ...(this.designs.get(key) ?? ask), key, tile: pictureSize.first });
+    this.want(this.designs.get(plan?.from ?? ask.key) ?? ask);
     this.next();
     return undefined;
+  }
+  private want({ key, kind, form }: Omit<CardAsk, "tile">) {
+    if (this.busy !== key && !this.asked.has(key) && !this.broken.has(key)) this.asked.set(key, { key, kind, ...(form ? { form } : {}), tile: pictureSize.first });
   }
   private readonly plans = new Map<string, Plan>();
   private readonly designs = new Map<string, Omit<CardAsk, "tile">>();
@@ -57,6 +68,9 @@ export class PlantCards {
       this.plans.set(d.key, lender ? { above: 0, from: lender.key } : { from: d.key, above: mine.filter(([, p]) => p.above === pictureSize.above).length < pictureLimit.full ? pictureSize.above : pictureSize.plain });
     }
     this.keep(alive);
+    if (this.off) return;
+    for (const [key, { from }] of this.plans) if (key === from && !this.ready.has(key)) this.want(this.designs.get(key)!);
+    this.next();
   }
   private keep(alive: { has(key: string): boolean }) {
     for (const key of this.asked.keys()) if (!alive.has(key)) this.asked.delete(key);
@@ -66,7 +80,7 @@ export class PlantCards {
     const far = this.ready.get(key), ask = this.designs.get(key), above = this.plans.get(key)?.above ?? pictureSize.plain;
     if (far) { far.card = card; far.material.show(card); return; }
     // The first picture is a quick one. The better one waits until every plant that is asked for has its first.
-    if (ask && card.tile < pictureSize.full) this.asked.set(key, { ...ask, tile: pictureSize.full, above });
+    if (ask && card.tile < pictureSize.full && this.failed < 2) this.asked.set(key, { ...ask, tile: pictureSize.full, above });
     this.ready.set(key, { card, material: cardMaterial(card, this.base) });
     this.arrived.add(key);
     for (const [other, { from }] of this.plans) if (from === key) this.arrived.add(other);
@@ -76,12 +90,29 @@ export class PlantCards {
     const [key, ask] = this.asked.entries().next().value!;
     this.asked.delete(key);
     this.busy = key;
-    const stop = () => { this.off = true; this.busy = undefined; this.asked.clear(); this.worker?.terminate(); this.worker = undefined; };
+    if (this.failed > 1) { this.here(ask); return; }
+    const stop = () => {
+      if (this.busy !== key) return;
+      this.failed++; this.busy = undefined; this.worker?.terminate(); this.worker = undefined;
+      // Only the small ones from now on, if it was the second time.
+      if (this.failed > 1) for (const [other, a] of this.asked) if (a.tile > pictureSize.first) this.asked.delete(other);
+      if (!this.ready.has(key)) this.asked.set(key, { ...ask, tile: pictureSize.first });
+      this.next();
+    };
     try {
       this.worker ??= new Worker(new URL("./plant-card-worker.js", document.baseURI), { type: "module" });
-      this.worker.onmessage = ({ data }: MessageEvent<{ key: string; card: Card }>) => { this.busy = undefined; this.add(data.key, data.card); this.next(); };
-      this.worker.onerror = (e) => { e.preventDefault(); stop(); };
+      this.worker.onmessage = ({ data }: MessageEvent<{ key: string; card: Card }>) => { if (this.busy !== data.key) return; this.busy = undefined; this.add(data.key, data.card); this.next(); };
+      this.worker.onerror = (e) => { e.preventDefault?.(); stop(); };
+      this.worker.onmessageerror = stop;
       this.worker.postMessage(ask);
     } catch { stop(); }
+  }
+  /** Without a worker: about a fifth of a second for each design on a laptop, with a rest between two. */
+  private here(ask: CardAsk) {
+    const done = () => { this.busy = undefined; this.next(); };
+    setTimeout(() => void import("./plant-card-worker.js").then(({ pictures }) => {
+      if (this.designs.has(ask.key)) this.add(ask.key, pictures(ask, ask.tile));
+      done();
+    }).catch((e: unknown) => { this.broken.add(ask.key); console.warn("The Forge could not take this plant's picture.", e); done(); }), 250);
   }
 }

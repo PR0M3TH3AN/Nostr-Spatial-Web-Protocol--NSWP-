@@ -1,3 +1,4 @@
+import { precision } from "./ux-precision.js";
 import { zoomed, type Steer } from "./view-steer.js";
 import { selecting } from "./studio-select.js";
 import { finishTitle, MIXED, studioChoice, studioNumber } from "./studio-controls.js";
@@ -222,7 +223,19 @@ export class Workbench {
   }
   /** What stands round the view at a desk. It hears of every frame, also the one that closes the Studio. */
   shell?: () => void;
+  private proposed: { line: number; was: string; hash: string; copies: number }[] = [];
   frame() {
+    // A co-op proposal has no local history callback. Wait for the host's
+    // result, including any edits to the same list that went in ahead of it.
+    if (this.proposed.length && (!this.f.team?.active || !this.f.team.waits)) {
+      const list = this.f.blockout.state.models ?? [];
+      if (this.f.team?.active) for (const {line,was,hash,copies} of this.proposed) {
+        if (!list.some(a => a.hash === was) && list.some(a => a.hash === hash && a.poses.length >= copies))
+          this.draft.relink(line,was,hash);
+      }
+      this.proposed.length = 0;
+      this.kit.controls.add();
+    }
     this.shell?.();
     const camera = this.f.editorCamera;
     this.wrist.frame(this.f.inXR && this.active && camera && !this.kit.crossingActive?.() ? this.f.headset : undefined);
@@ -502,7 +515,9 @@ export class Workbench {
       }catch(error){this.f.warning((error as Error).message);}
       return true;
     }
-    if(extend&&!this.edit.editing&&this.f.studioShell&&!this.f.inXR){
+    // A/X adds to a part selection just as Ctrl does in the list. From
+    // the whole model, keep the trigger shortcut for marking a cutter.
+    if(extend&&!this.edit.editing&&(this.f.inXR ? this.draft.selection.depth : this.f.studioShell)){
       const id=this.draft.part.id;
       this.draft.index=was;
       const row=rows(this.draft.model).find(r=>r.part?.id===id)!;
@@ -558,14 +573,24 @@ export class Workbench {
       this.kit.controls.add();
     }
   }
-  /** A press on empty space: no part is picked any more, and what the panel shows is the whole model. */
+  escape() {
+    if (this.importedHistory || this.holdingTool || this.preview || this.saving) return false;
+    if (this.edit.editing) {
+      this.edit.leaveMesh();
+      this.update();
+      return true;
+    }
+    return this.letGo();
+  }
+  /** A press on empty space or Escape returns to the whole model. */
   private letGo() {
     const s=this.draft.selection;
-    if(this.edit.editing||this.stamp||this.repeat?.active||!s.depth)return;
+    if(this.edit.editing||this.stamp||this.repeat?.active||!s.depth)return false;
     s.depth=0;
     s.extra=[];
     this.lastPick=undefined;
     this.update();
+    return true;
   }
   private turned = 0;
   /** From the buttons in the corner and a touchpad: as a drag of the mouse does it. */
@@ -689,16 +714,16 @@ export class Workbench {
     const scope=()=>root()?"Model":leaf()?d.part.name+" #"+d.part.id:"Group "+d.part.path![selection.depth-1];
     line("ruler",()=>scope()+" · "+this.dimensions+" · grid "+this.gridStep+" mm");
     line("group-trail",()=>["Model",...(d.part.path??[]).slice(0,selection.depth).map(id=>"Group "+id),...(leaf()?[d.part.name]:[])].join(" › "));
-    line("group-tip",()=>this.f.inXR?"Pick, then enter a group. Grip to move. Two grips to turn and size.":this.f.studioShell?"Double-click to enter. Right drag to turn. Space + drag to pan.":"Double-tap to enter. Drag beside it to turn.");
-    button("group-root","Select whole model",()=>{selection.depth=0;},()=>root()||this.edit.editing);
+    line("group-tip",()=>this.f.inXR?"Pick a part. Hold A or X and pick another, then Group. Grip to move. Two grips to turn and size.":this.f.studioShell?"Double-click to enter. Right drag to turn. Space + drag to pan.":"Double-tap to enter. Drag beside it to turn.");
+    button("group-root","Select whole model",()=>{selection.depth=0;selection.extra=[];},()=>root()||this.edit.editing);
     button("group-up","Up one level",()=>selection.up(d.part),()=>root()||this.edit.editing);
     button("group-enter",()=>"Enter "+scope(),()=>selection.enter(d.part),()=>leaf()||this.edit.editing);
-    button("group-part","Edit picked part",()=>{selection.depth=9;},()=>leaf()||this.edit.editing);
+    button("group-part","Edit picked part",()=>{selection.depth=9;selection.extra=[];},()=>leaf()||this.edit.editing);
     this.repeat?.actions(add,()=>this.edit.editing || !!this.preview || !!this.stamp || this.transform.active,
       ()=>{this.draw();c.add();},()=>this.update());
     button("group-mark",()=>"Mark "+scope(),()=>{selection.marked=d.members.map(p=>p.id);},()=>root()||this.edit.editing);
     button("group-join",()=>"Group with marked ("+selection.marked.length+")",()=>gather(d,[...selection.marked,...d.members.map(p=>p.id)]),()=>!selection.marked.length||this.edit.editing);
-    button("group-make","Group",()=>gather(d,d.members.map(p=>p.id)),()=>wrist()||root()||d.members.length<2||this.edit.editing);
+    button("group-make","Group",()=>gather(d,d.members.map(p=>p.id)),()=>root()||d.members.length<2||this.edit.editing);
     button("group-split","Ungroup",()=>d.change((m,p)=>selection.ungroup(m,p)),()=>root()||leaf()||this.edit.editing);
     button("group-clear","Clear mark",()=>{selection.marked=[];},()=>!selection.marked.length);
     button("recenter","Center view",()=>this.look("corner"));
@@ -715,10 +740,10 @@ export class Workbench {
       try { d.transform(pose); this.update(); }
       catch (error) { this.f.warning((error as Error).message); }
     };
-    // The original press actions remain available on the wrist and to clients.
-    for(const ratio of [.9,1.1])button("group-scale-"+(ratio<1?"down":"up"),()=>scope()+(ratio<1?" −10%":" +10%"),
+    // The wrist and inspector share the relative Scale by field.
+    if(!precision.enabled)for(const ratio of [.9,1.1])button("group-scale-"+(ratio<1?"down":"up"),()=>scope()+(ratio<1?" −10%":" +10%"),
       ()=>d.transform(scaled(ratio)),()=>this.edit.editing);
-    add(studioNumber({id:"fg-studio-adjust-uniform",label:"Scale by",hidden:()=>wrist() || this.edit.editing || !!this.repeat?.active},
+    add(studioNumber({id:"fg-studio-adjust-uniform",label:"Scale by",hidden:()=>this.edit.editing || !!this.repeat?.active},
       10,400,"%",()=>100,n=>transform(scaled(n/100)),{ relative:true, target:()=>d.selectionKey,
         preview:n=>this.previewNumber(n===null ? null : scaled(n/100)) }));
     line("solid-info",()=>d.part.recipe?"Live "+d.part.recipe[0]+" · Expand to edit faces":"Mark a cutter. Select another closed, axis-aligned box mesh.");
@@ -754,9 +779,21 @@ export class Workbench {
       const model = d.model, next = replaceModel(this.f.blockout.state, d.source, model), was = d.source;
       if (next === this.f.blockout.state) { c.say("The world already has this version."); return; }
       keepName(model, d.name);
-      void this.f.change(next).then(() => {
-        if (d.model === model && d.source === was) d.source = assetId(model);
-        c.say("Saved into the world.");
+      const line = d.line, hash = assetId(model);
+      const team = this.f.team?.active && this.f.team;
+      // A refusal resolves too. Only the world's accepted edit and its
+      // Undo/Redo know when the copies actually changed.
+      let applied = false;
+      void this.f.change(next, redo => {
+        d.relink(line, redo ? was : hash, redo ? hash : was);
+        applied = redo;
+        c.add();
+      }).then(() => {
+        if (applied) c.say("Saved into the world.");
+        else if (team && team.active && team === this.f.team && !team.outside) {
+          const copies = next.models!.find(a => a.hash === hash)!.poses.length;
+          this.proposed.push({line,was,hash,copies});
+        }
         c.add();
       }).catch((e) => this.f.refuse(e.message));
     }, () => !standing() || d.source === assetId(d.model));
@@ -836,6 +873,7 @@ export class Workbench {
       if (index>=d.model.parts.length || this.edit.dragging) return;
       if (selecting) this.edit.leaveMesh();
       selection.depth=9;
+      selection.extra=[];
       d.index=index;
     };
     add(studioNumber({id:"fg-studio-pick-part",label:"Part",hidden:wrist},

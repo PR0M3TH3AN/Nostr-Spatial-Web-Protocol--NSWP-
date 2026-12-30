@@ -36,7 +36,7 @@ function rig(){
   vi.stubGlobal("Image",class {naturalWidth=512;src="";});
   const state:{models?:Asset[]}={};
   const controls={add:vi.fn(),signal:vi.fn()};
-  const f={
+  const f={previewEntrance:vi.fn(),
     ready:true, soon:()=>false, inXR:true, view:{active:true}, blockout:{state},
     placing:undefined as {model:Model;yaw:number;scale:number}|undefined,
     setMode(){store.reset();this.placing=undefined;},

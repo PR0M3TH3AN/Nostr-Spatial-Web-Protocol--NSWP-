@@ -1,3 +1,4 @@
+import { precision } from "./ux-precision.js";
 // The kit keeps the same UiSlider object on the action and the inspector's
 // item. Keep physical units and desk-only display hints local to Studio.
 import type { UiAction } from "nswp-sdk/ui";
@@ -12,6 +13,7 @@ export type StudioSlider = Slider & {
     segments?: boolean;
     preview?: (value: number | null) => void;
     relative?: boolean;
+    pending?: number;
     // A relative delta reads the same neutral number after a new pick.
     target?: () => string;
   };
@@ -26,7 +28,7 @@ export function studioNumber(
     studio: { min, unit, ...hints },
     max: () => max - min,
     value: () => read() - min,
-    text: () => hints.choices ? hints.choices()[read()] ?? MIXED : read() + unit,
+    text: () => hints.choices ? hints.choices()[read()] ?? MIXED : (slider.studio?.pending ?? read()) + unit,
   };
   return {
     ...row, kind: "slider", slider,
@@ -55,7 +57,7 @@ export function studioChoice(
 // discard overshoot at either bound so reversing direction works at once.
 export function scrubNumber(x: number, value: number, min: number, max: number) {
   return (next: number, fine: boolean) => {
-    const step = fine || max - min < 30 ? 8 : 2;
+    const step = precision.enabled ? (fine ? 10 : 1) : fine || max - min < 30 ? 8 : 2;
     value = Math.max(min, Math.min(max, value + (next - x) / step));
     x = next;
     return Math.round(value);

@@ -1,3 +1,5 @@
+import { bindStudioFade, FarStudio } from "./far-studio.js";
+declare const __forgeFar: boolean;
 import { Contacts, feet } from "./studio-contact.js";
 import { buildingLayer } from "./studio-finishes.js";
 import { closeUp, furniture } from "./studio-limits.js";
@@ -18,6 +20,7 @@ export type PickedCopy = { hash: string; copy: number; at: T.Vector3 };
 type Copy = {
   slot: number;
   turn?: number;
+  picture?: number;
   motion?: Motion;
   pose?: Pose;
   matrix: T.Matrix4;
@@ -192,13 +195,24 @@ class Batch {
       }
     });
   }
-  viewer(eye: T.Vector3) {
-    this.detailFor(eye);
+  private fading = false;
+  pictures(on:boolean) {
+    if (typeof __forgeFar !== "undefined" && __forgeFar && on && !this.fading) {
+      bindStudioFade(this.levels);
+      this.fading = true;
+    }
+    if (!on && this.fading) {
+      for (const copy of this.copies) copy.picture = 0;
+      this.draw();
+    }
+  }
+  viewer(eye: T.Vector3, far?: FarStudio, hash="") {
+    this.detailFor(eye, far, hash);
     this.order(eye);
   }
-  private detailFor(eye: T.Vector3) {
+  private detailFor(eye: T.Vector3, far?: FarStudio, hash="") {
     const curved = !!this.levels[0].length;
-    if (!curved && !this.levels[3]) return;
+    if (!curved && !this.levels[3] && !far) return;
     // Only switch when every copy qualifies. Mixing the two would add
     // another draw. Keep moving and physical copies in the regular tiers.
     let miniature = !!this.levels[3] && this.copies.length > 0;
@@ -206,6 +220,10 @@ class Batch {
     let changed = false;
     for (const p of this.copies) {
       const distance = p.center.distanceToSquared(eye);
+      if (far) {
+        const picture=p.hidden ? 0 : far.place(hash,p,eye);
+        if (picture!==(p.picture??0)) { p.picture=picture; changed=true; }
+      }
       if (p.motion || p.body || distance < (threshold * p.radius) ** 2) miniature = false;
       if (!curved) continue;
       const near = this.bevels ? Math.min(3.6 * p.radius / this.bounds.radius, p.radius * 12) : p.radius * 12;
@@ -226,10 +244,12 @@ class Batch {
       for (const draw of level) draw.count = 0;
     }
     for (const copy of this.copies) {
-      if (copy.hidden) continue;
+      if (copy.hidden || copy.picture===1) continue;
       for (const draw of this.levels[this.miniature ? 3 : copy.detail]) {
         const i = draw.count++;
         draw.setMatrixAt(i, copy.matrix);
+        if (this.fading)
+          draw.geometry.attributes.forgeFade.setX(i,copy.picture??0);
         if (copy.body || draw.instanceColor) draw.setColorAt(i, tint.setScalar(copy.tint ?? 1));
       }
     }
@@ -242,6 +262,8 @@ class Batch {
         }
         if (!draw.parent) this.parent.add(draw);
         if (draw.instanceColor) draw.instanceColor.needsUpdate = true;
+        if (this.fading)
+          draw.geometry.attributes.forgeFade.needsUpdate=true;
         draw.instanceMatrix.clearUpdateRanges();
         draw.instanceMatrix.addUpdateRange(0, draw.count * 16);
         draw.instanceMatrix.needsUpdate = true;
@@ -490,12 +512,35 @@ export class PlacedModels {
   ) {
     for (const batch of this.moving) if (batch.animate(dt, playing, signal, selected, preview, send)) this.stirred.add(batch);
   }
+  pictures?: FarStudio;
+  private assets:Asset[] = [];
+  private optedIn = false;
+  get picturesOn() { return this.optedIn; }
+  // A display choice for this visit. Loading or streaming a recipe never makes it.
+  setPictures(on:boolean) {
+    if (typeof __forgeFar === "undefined" || !__forgeFar || this.optedIn===on) return;
+    this.optedIn=on;
+    for (const batch of this.groups.values()) batch.pictures(on);
+    this.syncPictures();
+    this.contacts.fade(0);
+    this.sample.invalidate();
+  }
+  private syncPictures() {
+    if (typeof __forgeFar === "undefined" || !__forgeFar) return;
+    if (this.optedIn && this.assets.length) (this.pictures ??= new FarStudio(this.parent)).sync(this.assets);
+    else { this.pictures?.dispose(); this.pictures=undefined; }
+  }
   constructor(private parent: T.Group) {}
   /** A kind was taken away: its shadow is to go with it. */
   private gone = false;
   viewer(eye: T.Vector3) {
-    if (!this.groups.size || !this.sample.moved(eye)) return;
-    for (const batch of this.groups.values()) batch.viewer(eye);
+    if (!this.groups.size || (!this.pictures && !this.sample.moved(eye))) return;
+    this.pictures?.begin(eye);
+    for (const [hash,batch] of this.groups) batch.viewer(eye,this.pictures,hash);
+    if (this.pictures) {
+      this.pictures.surface.finish();
+      this.contacts.fade(this.pictures.least);
+    }
   }
   prepare(assets: Asset[] = []) {
     if(this.previewDressing)assets=this.previewDressing(assets);
@@ -516,6 +561,10 @@ export class PlacedModels {
       this.tracks.length = 0;
     }
     this.sample.invalidate();
+    if (typeof __forgeFar !== "undefined" && __forgeFar) {
+      this.assets=assets;
+      this.syncPictures();
+    }
     for (const [hash, batch] of this.groups)
       if (!assets.some((a) => a.hash === hash)) {
         batch.dispose();
@@ -534,6 +583,7 @@ export class PlacedModels {
           for (const _ of batch.build(a)) { /* synchronous editor */ }
         }
         if(this.receive)batch.receive(this.receive);
+        if(this.optedIn)batch.pictures(true);
         this.groups.set(a.hash, batch);
       }
       batch.copies.length = 0;
@@ -558,6 +608,7 @@ export class PlacedModels {
       yield;
     }
     this.updateContacts(ground, effects);
+    if (this.pictures) this.contacts.fade(0);
   }
   private updateContacts(ground: (x: number, z: number, from: number) => number | null, effects?: Site[]) {
     if (!this.groups.size && !this.contacts.active) return;

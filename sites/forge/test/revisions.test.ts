@@ -500,6 +500,29 @@ it("keeps bends across a 640 m world with a 21.75 m Raise brush at 1:236",async(
   expect(f.root).toBe(initial);
 });
 
+it("only a previewed Raise may draw before its plants are installed, never Undo or Redo",async()=>{
+  const {f}=await fixture(false,true);
+  f.mode="add";
+  f.view.active=true;
+  f.showScale=false;
+  expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(true);
+  flush();
+  const restore=vi.spyOn(f.blockout.planting,"restore");
+  const refresh=f.blockout.refreshStroke.bind(f.blockout);
+  const steps:{deferred:boolean;restored:boolean}[]=[];
+  vi.spyOn(f.blockout,"refreshStroke").mockImplementation((...args)=>{
+    steps.push({deferred:!!args[5],restored:restore.mock.calls.length>0});
+    return refresh(...args);
+  });
+  for(const action of ["end","undo","redo"] as const){
+    restore.mockClear();
+    const pending=f[action]();
+    await prepareNext();flush();await pending;
+  }
+  expect(steps.map(s=>s.deferred)).toEqual([true,false,false]);
+  expect(steps.slice(1).every(s=>s.restored)).toBe(true);
+});
+
 it("commits a map-scale lift, picks below its extended sky and reverses the frame format with Undo",async()=>{
   const {f,say}=await fixture(false,true);
   const root=f.root;

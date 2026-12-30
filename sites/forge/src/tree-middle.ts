@@ -1,6 +1,7 @@
 // The worker emits complete branch and leaf grids in first-use vertex order.
 // Keep whole connected patches. Sampling triangles individually punches
 // holes in the bark and leaves open wedges in folded blades.
+import { fitOutline } from "./outline.js";
 export type Shape={position:Float32Array;normal:Float32Array;uv:Float32Array;color:Float32Array;index:Uint16Array};
 export type MeshData=Shape & {flex:Float32Array};
 type Patch={start:number;end:number;cost:number;area:number};
@@ -72,6 +73,7 @@ export function middlePlant(shape:Shape,flex:Float32Array,woodEnd:number,low:boo
     if(!used)return;
   }
   if(!index.length)return;
+  fitOutline(position,p);
   return {position:new Float32Array(position),normal:new Float32Array(normal),uv:new Float32Array(uv),
     color:new Float32Array(color),flex:new Float32Array(bend),index:new Uint16Array(index)};
 }

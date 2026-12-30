@@ -23,7 +23,7 @@ export async function pages(world:Recipe,{lost=()=>false,guests=1,heard=(_,v)=>v
     if(g.left<1)return false;
     g.left--;return true;
   };
-  const keys=["a","b","c"].map(k=>k.repeat(64));
+  const keys=["a","b","c","d"].map(k=>k.repeat(64));
   let next=0;
   vi.spyOn(room,"join").mockImplementation((async()=>{
     const self=keys[next++]!,events=new Map<string,(...a:any[])=>void>(),line={events,members:[] as {pubkey:string;name:string}[]};

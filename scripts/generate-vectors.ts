@@ -3342,6 +3342,8 @@ const files: Record<string, unknown> = {
         corner: "top-right",
       },
     },
+    { name: "the_worlds_page_holds_the_mouse", why: "A world whose page holds the mouse says so, and the client's button then names the menu's key.", world: { mouse: true }, expect: bare({ mouse: true }) },
+    { name: "a_mouse_said_any_other_way", why: "Only `true` is that word.", world: { mouse: "held" }, expect: bare({}) },
     {
       name: "how_far_something_is",
       why: "A `line` may say how far something is: 0 to 1 in whole hundredths, never rounded up to done, or null while nobody knows. Anything else, and on any other kind, isn't said.",

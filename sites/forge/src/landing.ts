@@ -75,6 +75,8 @@ export class Landing<M = unknown> {
   /** Off for a test: nothing of what it builds goes to the device. */
   keeps = true;
   rehearsal = false;
+  /** Only while installing an approved local plan, never set by a guest. */
+  plan?: { previous?: Recipe; installed?: Recipe; interrupted?: boolean };
   /** The exact rehearsal drawing installed, before later edits or command replies. */
   rehearsed?: (drawing: Recipe) => void;
   beforeSwap?: () => string | undefined;
@@ -123,7 +125,7 @@ export class Landing<M = unknown> {
     const { root, text } = this.site.saved(), was = (this.site.recipe().studio ?? studio()) as unknown as Record<string, unknown>, now = next as unknown as Record<string, unknown>;
     if (!text) return Promise.reject(Error("The world isn't ready yet."));
     const body = this.site.body(), tiles = this.site.tiles();
-    const land: LandAsk = { ...(this.rehearsal && !this.keeps ? {rehearsal:true} : {}), change: Object.fromEntries(Object.keys(now).filter((k) => !alike(was[k], now[k])).map((k) => [k, now[k]])), gone: Object.keys(was).filter((k) => was[k] !== undefined && now[k] === undefined),
+    const land: LandAsk = { ...(this.plan ? {localPlan:true} : {}), ...(this.rehearsal && !this.keeps ? {rehearsal:true} : {}), change: Object.fromEntries(Object.keys(now).filter((k) => !alike(was[k], now[k])).map((k) => [k, now[k]])), gone: Object.keys(was).filter((k) => was[k] !== undefined && now[k] === undefined),
       ...(only ? { only } : { body: body && { x: body.x, y: body.y, z: body.z }, focus: this.site.focus(), tiles: tiles && [...tiles.keys()] }), ...(root && this.sent === root ? {} : { text }) };
     const answer = this.post<T>({ land });
     this.sent = root;
@@ -167,15 +169,19 @@ export class Landing<M = unknown> {
    * The person's own Undo or Redo goes first: what is being prepared is worked out again after it, what is already going
    * in place comes to its end, and nothing lands between their press and their step.
    */
+  async drained(){await this.line;}
   giveWay<T>(step: () => Promise<T>): Promise<T> {
     this.stops++;
+    // Waiting on the worker is cancelable. An installation already swapping still
+    // finishes its save on this line before Forge performs the history step.
+    if(this.plan){this.plan.interrupted=true;this.end();}
     const one = this.line.then(step);
     this.line = one.catch(() => {});
     return one;
   }
   /** `firm`: the person's own step. It gives way to nobody, and isn't kept from what they hold or where they stand. */
   async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false, swap?: () => string | undefined, removeLayout = false): Promise<string | false | undefined> {
-    const stops = this.stops, site = this.site, patient = { ms: this.rehearsal && !this.keeps ? 1 : LANDING_MS, finish: false, asleep: () => this.resting }, stage = site.stage(patient);
+    const stops = this.stops, site = this.site, patient = { ms: this.plan || (this.rehearsal && !this.keeps) ? 1 : LANDING_MS, finish: false, asleep: () => this.resting }, stage = site.stage(patient);
     let made: M | undefined;
     try {
       // Ground that is being refined first comes to its end.
@@ -219,7 +225,7 @@ export class Landing<M = unknown> {
         if (!firm && made && valid() && body && a.built && !(await this.post<boolean>({ way: { x: body.x, y: body.y, z: body.z } }))) return CLOSED_IN;
         await stage.flush();
         if (made && valid() && site.ready()) {
-          if (a.scene && (this.keeps || !this.rehearsal)) return STOPPED;
+          if (a.scene && !this.plan && (this.keeps || !this.rehearsal)) return STOPPED;
           if (!firm && (no = (swap ? undefined : this.beforeSwap?.()) ?? site.held(r.studio!))) return no;
           const at = firm ? undefined : site.body();
           if (at && tooNear(a.rows, at, site.room)) no = STEP_BACK;
@@ -238,6 +244,7 @@ export class Landing<M = unknown> {
                 while (!install.next().done) await stage.flush();
                 if (branch && !firm) this.rehearsed?.(r);
               } else await stage.assemble(install, () => true);
+              if (branch && this.plan) this.plan.installed = r;
               this.show?.clear();
               await stage.flush();
               await site.write(a.hash, a.text);

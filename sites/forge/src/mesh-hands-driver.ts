@@ -94,7 +94,7 @@ export class HandDriver {
     this.port.changed();
   }
 
-  private change(job: Job, accept: (p: Picture) => void) {
+  private change(job: Job, accept: (p: Picture) => void, accepted?: () => void) {
     this.busy = true;
     this.error = "";
     this.epoch++;
@@ -108,6 +108,7 @@ export class HandDriver {
       this.committed = result.picture;
       this.port.show(result.picture, false);
       this.port.changed();
+      accepted?.();
     });
   }
 
@@ -131,7 +132,7 @@ export class HandDriver {
     });
   }
 
-  history(redo = false) {
+  history(redo = false, accepted?: () => void) {
     if (!this.ready || this.holding || !this.name || !(redo ? this.canRedo : this.canUndo)) return;
     this.cancel();
     const book = this.books.get(this.name)!;
@@ -144,7 +145,7 @@ export class HandDriver {
         book.next.push(book.steps.pop()!);
         book.undo--;
       }
-    });
+    }, accepted);
   }
 
   choose(tool: Tool) {

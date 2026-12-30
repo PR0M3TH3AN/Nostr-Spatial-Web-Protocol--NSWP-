@@ -65,9 +65,9 @@ export class Water {
   private plan?: Landscape;
   get visible(){return this.mesh.visible||this.rolling;}
   /** The water at a point, in millimetres, for settings of its own. None on dry ground: the sea's level lies under the land too. */
-  which(x:number,y:number,z:number){
+  which(x:number,y:number,z:number,bed=false){
     const plan=this.plan, level=plan?.wet ? Math.abs(x)>plan.half||Math.abs(z)>plan.half ? plan.sea??-Infinity : this.waterLevel(x,z) : -Infinity;
-    return plan && y<=level+20 ? whichWater(plan,x,z,this.coast,this.waters,this.own) : undefined;
+    return plan && (bed ? y<level : y<=level+20) ? whichWater(plan,x,z,this.coast,this.waters,this.own) : undefined;
   }
   /** Whether a water that was chosen is still there. */
   there(w:ChosenWater){

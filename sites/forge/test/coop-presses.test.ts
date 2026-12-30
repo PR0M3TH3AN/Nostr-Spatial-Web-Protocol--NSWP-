@@ -186,6 +186,8 @@ it("the page is closed while three presses still wait: they are there when the w
   const {guest}=await together(await lamps([-7000]));
   inHand(guest);press(guest,1);press(guest,2);press(guest,3);
   (guest.team as any).remember();
+  // A closed page writes nothing more. This one lives on here, and would clear its list as its presses arrive.
+  (guest.team as any).checkpoint=()=>{};
   const {f}=guest,kept=localStorage.getItem("forge-coop-waits")!,again=await buildPage(f.recipe());
   expect(JSON.parse(kept).root).toBe(again.f.root);
   localStorage.setItem("forge-coop-waits",kept);

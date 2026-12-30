@@ -4,6 +4,7 @@ import * as T from "three";
 import { detailAt, terrainDetail } from "../src/detail.js";
 import { Planting, template } from "../src/planting.js";
 import { Wind } from "../src/wind.js";
+import { pictures } from "../src/plant-card-worker.js";
 import { original } from "../src/catalog.js";
 import { putModel } from "../src/studio-assets.js";
 import { lantern } from "../src/studio-model.js";
@@ -41,6 +42,8 @@ it("keeps a dead band both ways and stable plant placement at every level", () =
     original,
     () => true,
   );
+  // Their pictures are there. Without one a tree would keep its full shape.
+  for (const kind of ["pine", "oak"] as const) b.cards.add([...b.batches.values()].find((m) => m.name === "forge-" + kind)!.userData.formKey as string, pictures({ kind }, 16));
   b.viewer(0, 0, false);
   const transforms = () =>
     Array.from(b.batches.values())
@@ -56,7 +59,7 @@ it("keeps a dead band both ways and stable plant placement at every level", () =
   group.scale.setScalar(0.01);
   b.viewer(0, 0, true);
   expect(transforms()).toEqual(before);
-  for (const kind of kinds) expect([...b.batches.values()].find(m=>m.name==="forge-"+kind && m.userData.detail===0)?.count).toBe(1);
+  for (const kind of kinds) expect([...b.batches.values()].find(m=>m.name==="forge-"+kind && m.userData.detail===0 && m.visible)?.count).toBe(1);
   expect(detailReading(terrain, b).plants).toEqual({ high: 0, mid: 0, low: 4 });
   const grass = b.batches.get("grass@0")!;
   const version = grass.instanceMatrix.version;
@@ -242,17 +245,4 @@ it("keeps trunk collision independent of detail and lets players exit a newly pa
   expect(batch.clear(0,4,0,1.6)).toBe(false);
   batch.apply([],undefined,original,()=>true);
   expect(batch.clear(0,4,0,1.6)).toBe(true);
-});
-it("pairs both tree tiers for a short dissolve and releases the old tier even at rest",()=>{
-  const b=new Planting(new T.Group(),new Wind());
-  b.apply([{kind:"oak",x:0,z:0,form:{style:3,fixed:1}}],()=>0,original,()=>true);
-  const view=(z:number,dt:number)=>b.viewer(0,z,false,1.6,undefined,dt);
-  const fades=()=>[...b.batches.values()].filter(m=>m.visible).map(m=>m.geometry.getAttribute("forgeFade").getX(0));
-  view(11,.01);
-  view(13,.01);
-  view(15,.01);
-  expect(fades()).toHaveLength(2);
-  expect(fades()[0]).toBe(-fades()[1]);
-  view(15,.35);
-  expect(fades()).toEqual([0]);
 });

@@ -1,3 +1,4 @@
+import { precision, Travel } from "./ux-precision.js";
 import { visibleFrom, blockedByPart, choices, Neighborhood, PickBox, selecting, type Choice } from "./studio-select.js";
 import { SelectionView } from "./studio-select-view.js";
 import type { SelectCommand } from "./studio-select-commands.js";
@@ -31,6 +32,7 @@ type Grab = {
   id: number;
   plane: T.Plane;
   start: T.Vector3;
+  travel?: Travel[];
   inverse: T.Matrix4;
   part: Part;
   mesh: T.Mesh;
@@ -698,6 +700,7 @@ export class MeshEdit {
       slots: this.group(data),
       plane: new T.Plane().setFromNormalAndCoplanarPoint(ray.direction, hit.point),
       start: hit.point.clone(),
+      travel: precision.enabled ? [new Travel(),new Travel(),new Travel()] : undefined,
       inverse: mesh.matrixWorld.clone().invert(),
     };
     this.grab.tool = this.toolDrag(ray, hit, mesh, data);
@@ -739,7 +742,7 @@ export class MeshEdit {
     const p = this.d.part;
     diff.sub(g.start);
     if (g.tool) {
-      const amount = T.MathUtils.clamp(g.tool.from + Math.round(g.tool.read(diff) * (fine ? 0.2 : 1)), 1, 100), op = this.tool;
+      const amount = T.MathUtils.clamp(g.tool.from + (g.travel ? g.travel[0].step(g.tool.read(diff),fine,1) : Math.round(g.tool.read(diff) * (fine ? 0.2 : 1))), 1, 100), op = this.tool;
       if (!op || amount === g.tool.amount) return;
       try {
         const data = this.region?.part===p ? reshapeRegion({...this.region.spec,amount}) :
@@ -754,6 +757,7 @@ export class MeshEdit {
     const delta = [0, 1, 2].map((i) => {
       const mm = [p.width, p.height, p.depth][i];
       const raw = (diff.x * a[i] + diff.y * a[4 + i] + diff.z * a[8 + i]) * mm;
+      if(g.travel)return Math.round(g.travel[i].step(raw,fine,this.snap,.1)*1000/mm)||0;
       const grid = fine ? 0.1 : this.snap;
       return Math.round((Math.round((raw * (fine ? 0.1 : 1)) / grid) * grid * 1000) / mm) || 0;
     }) as Point;
@@ -970,7 +974,7 @@ export class MeshEdit {
         const p = d.part, [x, y, z] = this.middle(this.group(this.data())), a = (p.yaw * Math.PI) / 180;
         return [p.x + x * Math.cos(a) + z * Math.sin(a), p.y + y, p.z + z * Math.cos(a) - x * Math.sin(a)][k];
       };
-      add(studioNumber({ id: "fg-studio-mesh-at-" + name.toLowerCase(), label: "Position " + name, hidden: () => wrist() || !this.editing || !this.selected.size }, -4000, 4000, " mm",
+      add(studioNumber({ id: "fg-studio-mesh-at-" + name.toLowerCase(), label: "Position " + name, hidden: () => !this.editing || !this.selected.size }, -4000, 4000, " mm",
         () => this.editing && this.selected.size ? Math.round(place()) : 0,
         (mm) => {
           try {
@@ -998,12 +1002,12 @@ export class MeshEdit {
       if (!delta[this.axis]) throw Error("Move farther for a part this large.");
       this.apply(this.movement(delta, this.group(this.data())));
     };
-    for (const dir of [-1, 1])
+    if(!precision.enabled)for (const dir of [-1, 1])
       button(dir > 0 ? "plus" : "minus", () => (dir > 0 ? "+ " : "− ") + axis(), () => offset(dir * this.amount),()=>this.editing && !!this.selected.size);
     const hidden = () => wrist() || !this.editing || !this.selected.size;
     add(studioChoice({id:"fg-studio-mesh-direction",label:"Local axis",hidden},
       ["X","Y","Z"], () => this.axis, n => { this.axis = n; notify(); }, true));
-    add(studioNumber({id:"fg-studio-mesh-offset",label:"Move by",hidden}, -100, 100, " mm", () => 0,
+    add(studioNumber({id:"fg-studio-mesh-offset",label:"Move by",hidden:()=>!this.editing || !this.selected.size || (!precision.enabled && wrist())}, -100, 100, " mm", () => 0,
       mm => {
         try { offset(mm); this.refresh(); }
         catch (error) { this.warn((error as Error).message); }
