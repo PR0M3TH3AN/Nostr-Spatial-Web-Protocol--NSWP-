@@ -108,6 +108,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **An item's model may have forty clips** (`packages/core/src/glb.ts`, `MODEL_CLIPS`; NSWP-17). It was eight, too few to show each round of a full magazine.
   Hats still keep eight. An older kit plays the first eight, so put `fire`, `reload` and the poses that matter most first.
 - **In a brisk world E uses things as F does,** and gives the same meanings, so F is free for a held thing's lamp.
+- **Forge, on a phone: a tap in the world that opens a sheet no longer presses a button on that sheet.**
 
 ## 0.188.0
 
