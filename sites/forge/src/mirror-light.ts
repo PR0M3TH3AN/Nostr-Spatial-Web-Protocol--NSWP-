@@ -285,7 +285,15 @@ export const waterMirrorLight=mirrored(`
   vec2 riverPhase=vec2(dot(p.xz,dir)*8.6,dot(p.xz,flow.xy-acrossFlow)*6.1);
   vec2 phaseWidth=fwidth(riverPhase);
   float plane=rainHalf.y>0.?0.:planeShare(p,lift,channelMix);
-  if(mirror>0. && (plane>0. || rainHalf.y>0.)){
+  bool atBank=plane>0. || rainHalf.y>0.;
+  if(mirror>0. && atBank){
+    // The bank shows through the same shallow water on both sides of a door.
+    float edge=smoothstep(.005,.155,min(coast.y*7.97,depth*1.6));
+    absorb*=edge;
+    mirror*=edge;
+    spec*=edge;
+  }
+  if(mirror>0. && atBank && localLight>0.){
     vec3 flatRay=vec3(-v.x,v.y,-v.z);
     float wind=max(smoothstep(.018,.23,mix(basin.x,stream.x,channelMix)),
       bankWeather.z*(.88-.45*bankWeather.y));
@@ -349,13 +357,8 @@ export const waterMirrorLight=mirrored(`
         land=plane*planeRead(p,bent,travel,free,wind,current,surface.y+min(.24,angle)+rain*.34);
       }
     }
-    // Let the bank show through the last hand-width of shallow water.
-    float edge=smoothstep(.005,.155,min(coast.y*7.97,depth*1.6));
-    absorb*=edge;
-    mirror*=edge;
-    spec*=edge;
     // The bank takes the sky's place in the water, by the same angle.
-    float calm=1.-smoothstep(.14,.87,white),covered=land.a*calm;
+    float calm=(1.-smoothstep(.14,.87,white))*localLight,covered=land.a*calm;
     if(covered>0.){
       sky=mirrorOver(sky,land,calm,roof);
       spec*=1.-covered;

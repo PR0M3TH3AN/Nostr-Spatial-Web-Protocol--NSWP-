@@ -201,6 +201,6 @@ export const bedLightApply=bedLightBuild?`
           // transmission and the local dye to keep it below the reflection.
           // It brightens what is there, so the bed keeps its color.
           float seen=1.-through*(.65+.3*optics.x);
-          c+=beam*(c*2.2+vec3(.11,.14,.12)*light)/max(.25,seen);
+          c+=beam*localLight*(c*2.2+vec3(.11,.14,.12)*light)/max(.25,seen);
         }
 `:"";
