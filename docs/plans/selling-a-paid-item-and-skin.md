@@ -158,7 +158,8 @@ section 5.6).
   - **The mark:** the first 16 bytes of sha256("bitunlock:cancelled:v1:" + the receipt's fulfillment id). It names a
     receipt without saying whose, or what it was for.
   - **Keeping it:** a kit keeps the newest copy whose signature it checked, never an older one, until its `validUntil`
-    (24 hours).
+    (the service's own choice: BitUnlock's is seven days, decided 2026-12-26; while it is silent, nobody can cancel
+    through it).
   - **Past `validUntil` with no newer copy,** a kit draws nothing paid on others: it can't tell then whether a receipt
     was taken back.
   - **The holder's own things** are still checked by their own kit, through the status route, as the front room does.
@@ -172,11 +173,12 @@ section 5.6).
     repeated mark the same way. Read against the sandbox in `trials/cancelled-sandbox.ts`. Nothing calls it yet:
     the proof check (step 3.2) will.
   - **How fresh, apart from how long (decided, the orchestrator, 2026-12-03).** `validUntil` is how long a copy may be
-    used when a newer one can't be had: a day. It is not how often to look. The kit fetches when a paid thing on
+    used when a newer one can't be had, as the note itself says. It is not how often to look. The kit fetches when a paid thing on
     someone else is about to be drawn and it has no copy in date, and again whenever the copy in hand is more than an
     hour old (`CANCELLED_FRESH_SECONDS`, 3600), still at most once in five minutes per service, and keeps using the
     copy in hand until `validUntil` where a fetch fails. So a cancel is seen by others within about an hour while the
-    service answers, and a day of no service is what it takes before paid things stop being drawn.
+    service answers. While it is silent, relays are asked for the same note, and the newest copy stays on the device
+    between visits.
 - **Until a kit reads that list,** others draw a cancelled receipt shown by a page that lies. That is accepted for
   stage 2's pretend sats only, and not for real sats.
 - **Built in the kit (closed by `SELLING_OPEN`):** the room word `proof:` (`RoomSession.setProofs`,

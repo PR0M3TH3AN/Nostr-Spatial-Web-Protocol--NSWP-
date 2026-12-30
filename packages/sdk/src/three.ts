@@ -32,6 +32,7 @@ export { createPressPointer, lastHit, noteHit, pointsTo, PRESS_POINTER, type Poi
 export { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type Aimable, type AimedMenus, type AimingHand, type MenuAim, type MenuAimFrame, type MenuOn, type MenuSeen } from "./menu-aim.js";
 export { SAID_MORE } from "./said-line.js";
 export { carefulRow, type PressBoard, type PressBox } from "./press-boxes.js";
+export { pressMeans } from "./ui/same-press.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
@@ -528,7 +529,7 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
       ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
-      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * (viewMatrix * w); }`,
     fragmentShader: windowFragment(false),
     side: THREE.DoubleSide,
   });
@@ -577,6 +578,8 @@ export interface PortalWindowNow {
   still: boolean;
   rippling: boolean;
 }
+/** Whether this is a window `createPortalWindow` made. */
+export const isPortalWindow = (o: THREE.Object3D): o is THREE.Mesh => waters.has(o);
 export function portalWindowNow(window: THREE.Object3D): PortalWindowNow | null {
   const hold = waters.get(window);
   if (!hold) return null;
@@ -990,7 +993,7 @@ export { agentsAction, AGENTS_ROW };
 // with a card of its own from nswp-sdk/comments.
 export type { CommentTool, CommentToolOptions, CommentToolWorld } from "./comment-tool.js";
 export type { CommentChoice, CommentResult, CommentTarget } from "./comment-choice.js";
-export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldPublish, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
+export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, signerWho, useWorldSigner, worldGate, worldPeople, worldPublish, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";
 export { addGateControls, createPaidGate, GATE_TIMES, type GateOffer, type GateReason, type GateSigner, type GateState, type PaidGate, type PaidGateOptions } from "./front-room.js";
@@ -1012,8 +1015,9 @@ export { createLitReady, type LitReady } from "./lit-ready.js";
 export { onSceneFrameEnd } from "./scene-frame.js";
 export { FROM_YOUR_PHONE, ONE_MOMENT, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedForNow, refusedWords } from "./refused.js";
 export { itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
-export { createSelling, salePrice, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner } from "./selling.js";
-export { createCancelled, fetchCancelled, CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, type CancelledKeeper, type CancelledOptions, type CancelledSource } from "./cancelled.js";
+export { forgetReceipts } from "./receipts-kept.js";
+export { createSelling, salePrice, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner, type SellingWho } from "./selling.js";
+export { createCancelled, fetchCancelled, CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, type CancelledKeeper, type CancelledOptions, type CancelledRelays, type CancelledSource } from "./cancelled.js";
 export { createPaidShown, type PaidShown, type PaidShownOptions, type Shower } from "./paid-shown.js";
 export { showsBought, setShowsBought, onBoughtChange } from "./shows-bought.js";
 // The Bag with each thing drawn as itself: this entry has the renderer. Without one, `nswp-sdk/bag`.

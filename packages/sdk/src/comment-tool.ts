@@ -30,7 +30,7 @@ import { createMenuAim, holdHands, MENU_AIM, type MenuAim } from "./menu-aim.js"
 import { freeMouseForTool } from "./mouse-free.js";
 import type { RayHit } from "./press-pointer.js";
 import { askWorldSigner } from "./signer-ask.js";
-import { COMMENT_CHOICE, COMMENT_CHOICE_SAYS, commentStandingSaid, commentWent, createCommentChoice, type CommentChoice, type CommentResult } from "./comment-choice.js";
+import { COMMENT_CHOICE, COMMENT_CHOICE_SAYS, commentNotYes, commentStandingSaid, commentWent, createCommentChoice, type CommentChoice, type CommentResult } from "./comment-choice.js";
 import type { CommentSessionsLine } from "./signer.js";
 import { outOfVr, windowsShownInVr } from "./ui/vr-aside.js";
 import { commentGoesUp, sendCommentToAgents, type CommentSent } from "./spatial-comment.js";
@@ -626,7 +626,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
         asked = choice().allow();
         void asked.then((yes) => {
           if (yes) return goOn(id);
-          if (stage === "words") note = COMMENT_CHOICE_SAYS.notYes;
+          if (stage === "words") note = commentNotYes();
           refresh();
         });
         return { shown: true, gone: asked.then(() => {}) };

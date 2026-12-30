@@ -145,6 +145,8 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
     if (r.live) return r.more?.();
     const live: DoorHall = (r.live = createDoorHall({
       look: "neon", color: r.hall.color, textColor: o.text, device: o.device, motion: o.motion, endWords: () => null,
+      // Names readable from far off are lettered here (`letter`), so the kit's own stay out.
+      farNames: false,
       // The large pictures are for the hall one is in.
       get sharpen() { return active === i ? "near" as const : "never" as const; },
       async feed(cursor) {
@@ -177,7 +179,7 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
     const want = shares(rows.map((r) => r.doors.length), HALL_DOORS_MOST[o.device()], active);
     return { doors: o.doors.length, gates: sum((x) => x.gates), pictures: sum((x) => x.pictures), softs: sum((x) => x.softs), still: sum((x) => x.still),
       asking: false, state: "done", says: null, to: Math.max(...rows.map((r) => Math.ceil(r.doors.length / 2))), arriving: sum((x) => x.arriving),
-      end: { at: 0, to: 0 }, walls: null, time: Math.max(0, ...all.map((x) => x.time)),
+      end: { at: 0, to: 0 }, walls: null, names: [], time: Math.max(0, ...all.map((x) => x.time)),
       // At the far end of a longer hall with an odd number of doors, one row holds a single door.
       settled: rows.every((r, i) => { const stand = r.live?.info().gates ?? 0; return stand === want[i] || (stand === want[i]! - 1 && r.doors.length > stand && r.doors.length % 2 === 1); }) };
   };

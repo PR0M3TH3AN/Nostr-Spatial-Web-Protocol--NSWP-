@@ -183,6 +183,9 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
   if (!asked && (came.immersive || o.immersive === true)) ask("arrival");
 }
 
+/** Whether a headset session has been asked for on arriving: whoever is here wears one, before a controller says so. */
+export const headsetComing = (): boolean => !!asked;
+
 /**
  * The session asked for on arriving, for the world's renderer to take over (`renderer.xr.setSession`, then
  * `sayInputSources(session)`, so its controllers reach the world): null if none

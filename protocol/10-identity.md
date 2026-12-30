@@ -658,7 +658,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `reach`, with `relays` | `signed`, with the list of where the visitor's messages reach them (kind 10050); or `refused` |
 | `score`, with `world`, `board` and `score` | `signed`, with the visitor's score for that world's board; or `refused` ([NSWP-15](15-scores.md)) |
 | `achieve`, with `world`, `achievement` and `title` | `signed`, with a note that the visitor holds that achievement of that world; or `refused` ([NSWP-16](16-achievements.md)) |
-| `relayPublish`, with `event`: a record of the visitor's, signed for this page a moment ago, or a save of this world's ([NSWP-12](12-saves.md)) from an earlier visit | `relayPublished`: `ok: true` once BitRelay has it; `ok: false` with `said`, BitRelay's own words, where it didn't take it, or with `why` where it wasn't sent: `full` (their storage there has no room for a record that adds to it; with `said` too where BitRelay said so), `limited` (no more goes today, until midnight UTC, or the same record was asked more than three times), `offline`, `unclaimed` or `not-ours`; or `refused`. Making room helps against `full` only. With no question put to anyone. Asked only where `state` says `supportsRelayPublish`, and only after BitRelay answered this page `auth-required:`, or for a save left over from an earlier visit. The signer sends such a save only where it opens as this world's own and nothing newer, and no deletion of it, is on the visitor's other relays (else `not-ours`, or `offline` where none of them answered), and only so many an hour: past that `said` begins `rate-limited:` and holds for older saves alone. The signer signs in there itself: a world is never given a relay sign-in for this |
+| `relayPublish`, with `event`: a record of the visitor's, signed for this page a moment ago, or a save of this world's ([NSWP-12](12-saves.md)) from an earlier visit | `relayPublished`: `ok: true` once BitRelay has it, where the signer says it with `room`, how full the visitor's room for worlds' records is by then: a whole number from 0 to 100 in steps of 5, rounded down, of what worlds may use, never a size or a plan; `ok: false` with `said`, BitRelay's own words, where it didn't take it, or with `why` where it wasn't sent: `full` (their storage there has no room for a record that adds to it; with `said` too where BitRelay said so), `limited` (no more goes today, until midnight UTC, or the same record was asked more than three times), `offline`, `unclaimed` or `not-ours`; or `refused`. Making room helps against `full` only. With no question put to anyone. Asked only where `state` says `supportsRelayPublish`, and only after BitRelay answered this page `auth-required:`, or for a save left over from an earlier visit. The signer sends such a save only where it opens as this world's own and nothing newer, and no deletion of it, is on the visitor's other relays (else `not-ours`, or `offline` where none of them answered), and only so many an hour: past that `said` begins `rate-limited:` and holds for older saves alone. The signer signs in there itself: a world is never given a relay sign-in for this |
 | `confirmed`, with `confirm`, `yes`, `file` for a pick, and `answer` and `account` for an Allow | The visitor's press on a question the signer put as `confirm`: what the ask was for, or `refused` ("The VR way", under "Asking the person") |
 | `vrOff` | `state`, without `vr` ("The VR way") |
 | `walletState`, `walletReceive`, `walletClaim`, `walletSend`, `walletTake`, `filesList`, `fileOpen`, `fileSave` | The VR way's wallet and files, where `vr` names them ("The VR way") |
@@ -1155,7 +1155,10 @@ buying.**
   its own listings (sold by a key its own manifest names) and of things
   bought through it. A world loaded again may hear `none` for something
   held, until the sign-in address has next been shown there; `buy` then
-  returns the receipt and charges nothing.
+  returns the receipt and charges nothing. So a world may keep a receipt it
+  has checked for that person's next visit, checks it again whenever it reads
+  it, and takes neither silence nor `none` for its end: a receipt ends on its
+  own last day, or by the service's list ("The receipts taken back").
 
 **A receipt is the only proof.** It is the selling service's own signed
 note: which key bought which listing, and until when. A world believes a
@@ -1208,10 +1211,14 @@ receipts: asked of everyone's, it would tell the service who stands in a
 room with whom. For others, the service publishes **one signed list**: a
 replaceable note signed by its service key, kind 30078, `d`
 `bitunlock:cancelled:v1`, also at `GET /v1/cancelled`, which answers with
-the signed note itself, to anyone, cached five minutes.
+the signed note itself, to anyone, cached five minutes at most.
 - **Its content:** `{ v, issuedAt, validUntil, cancelled }`, each entry
-  `[mark, expiresAt]` or `[mark]`, sorted by mark. `validUntil` is
-  `issuedAt` plus 24 hours. A receipt that has run out is left off.
+  `[mark, expiresAt]` or `[mark]`, sorted by mark. `validUntil` is the
+  service's own choice, and a reader goes by what the note says. BitUnlock has
+  settled on seven days after `issuedAt`, from the day it switches its list
+  on. It can be that long because nobody can
+  cancel anything through a service that is silent: while it is, its last
+  list is still the whole truth. A receipt that has run out is left off.
 - **A mark:** the first 16 bytes (32 lowercase hex) of
   sha256("bitunlock:cancelled:v1:" + the receipt's fulfillment id). It names a
   receipt without saying whose, or what for.
@@ -1224,16 +1231,22 @@ the signed note itself, to anyone, cached five minutes.
   `cancelled_list_split`, never an empty list a reader could take for "nothing
   cancelled". That 409 means: read the part. Anything else a reader can't read
   is no copy at all, never "clear". A reader's last copy of the whole list
-  stays good until its `validUntil`.
+  stays good until its `validUntil`, or until it holds a newer part: of two
+  copies that cover a mark, the newer decides.
 - **A copy is read whole or not at all.** One entry a reader can't read (a mark
   that isn't 32 lowercase hex, an end that isn't whole seconds, a mark on the
   wrong part) refuses the copy: one understood in part could leave out the
   very receipt taken back. The same mark twice: the later end counts, and an
   entry with no end beats any end.
 - **A reader keeps it:** the newest copy whose signature it checked, by
-  `created_at`, never an older one, until its `validUntil` (24 hours). It
-  refuses any receipt on it. A cancellation it has seen stays known past
-  `validUntil`.
+  `created_at`, never an older one, until its `validUntil`, also between
+  visits. It refuses any receipt on it. A cancellation it has seen stays
+  known past `validUntil`, until a newer list no longer names it: the service
+  gave that receipt back, and it counts again.
+- **Where the service doesn't answer,** a reader asks relays for the same
+  note, by its kind, `d` and the service's key. A copy from there is as good:
+  its signature and its date are checked, and it is never taken over a newer
+  one.
 - **How fresh, apart from how long.** `validUntil` is how long a copy may be
   used when a newer one can't be had, not how often to look. The kit fetches
   a copy when a paid thing on someone else is about to be drawn and it has
@@ -1241,8 +1254,10 @@ the signed note itself, to anyone, cached five minutes.
   by its `issuedAt` (`CANCELLED_FRESH_SECONDS`, 3600), never more than once in
   five minutes per service. Where a fetch fails it keeps using the copy in
   hand until that copy's `validUntil`. So a cancel is seen by others within
-  about an hour while the service answers, and only a day with no service
-  stops paid things being drawn on others.
+  about an hour while the service answers. A receipt on the list is asked
+  about again at the same pace, so one given back is seen as soon. Paid things
+  stop being drawn on others only where no copy in date can be had from
+  anywhere.
 - **Past `validUntil` with no newer copy,** a reader draws nothing paid on
   others.
 

@@ -198,7 +198,8 @@ const compare = (flat, drawn, keys) => {
 
 const PASSES = [
   { name: "desk", viewport: { width: 1400, height: 900 }, width: 780, worlds: WORLDS, scale: 1 },
-  { name: "phone width (the wrist's layout)", viewport: { width: 500, height: 900 }, width: 480, worlds: ["gallery"], scale: 1 },
+  // Tall enough for the clock over the sheet at its tallest: in a shorter window the flat sheet gives the clock its room.
+  { name: "phone width (the wrist's layout)", viewport: { width: 500, height: 1000 }, width: 480, worlds: ["gallery"], scale: 1 },
   { name: "desk, text larger", viewport: { width: 1400, height: 900 }, width: 780, worlds: ["gallery"], scale: 1.25 },
 ];
 

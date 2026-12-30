@@ -460,6 +460,8 @@ export interface UiView {
   level: Presence;
   /** A round is being played (`setPlaying`). */
   playing: boolean;
+  /** In a client's menu: the world below holds the mouse (core `MenuWorld.mouse`). A page's own menu asks the page itself. */
+  mouse?: boolean;
   /**
    * How the client's HUD is drawn now (protocol/11-the-visitors-console.md, "A world's skin"): the world's `ui.hud`,
    * but "restyled" while a HUD of its own means no action (core `uiHudNow`). At "own" the HUD is drawn as the quiet
@@ -557,6 +559,11 @@ export interface Controls {
    */
   say(text: string, more?: string): void;
   /**
+   * Take back a line said a moment ago that no longer holds (`text`, as it was said): it goes at once wherever it is
+   * still up, and nothing happens where it has gone. "Look in your wallet…" must not stand beside the next tip's answer.
+   */
+  unsay(text: string): void;
+  /**
    * The world is still loading, though the visitor is in it: a slim line in the HUD and the headset console says so,
    * in the world's own words (plain text, at most 80 characters) and with how far along it is (0 to 1) where it can
    * say. Nothing is held up by it: the console, the way home and everything else work throughout. Null ends it.
@@ -636,6 +643,8 @@ export interface Controls {
   subscribe(fn: () => void): () => void;
   /** Be told when there is something to say: the line, and the rest behind More where there is one. */
   onSay(fn: (text: string, more?: string) => void): () => void;
+  /** Be told when a line that was said is taken back (`unsay`): its words, as they were said. */
+  onUnsay(fn: (text: string) => void): () => void;
   /**
    * Say that something happened, by a short name: a control was pressed
    * (`press`, which `run` says itself), the menu opened, a room was joined.
@@ -895,6 +904,7 @@ export function createControls(opts: ControlsOptions): Controls {
   const actions: UiAction[] = [];
   const listeners = new Set<() => void>();
   const sayers = new Set<(text: string, more?: string) => void>();
+  const unsayers = new Set<(text: string) => void>();
   const signals = new Set<(name: string) => void>();
   let covered: ControlsCover = { top: 0, bottom: 0, left: 0, right: 0 };
   let movingAs: ControlsMoving = "casual";
@@ -1202,6 +1212,9 @@ export function createControls(opts: ControlsOptions): Controls {
       if (!text) return;
       for (const fn of sayers) fn(text, more || undefined);
     },
+    unsay(text) {
+      if (text) for (const fn of unsayers) fn(text);
+    },
     rowsNow,
     run(id, typed, file) {
       const a = actions.find((x) => x.id === id);
@@ -1393,6 +1406,10 @@ export function createControls(opts: ControlsOptions): Controls {
     onSay(fn) {
       sayers.add(fn);
       return () => sayers.delete(fn);
+    },
+    onUnsay(fn) {
+      unsayers.add(fn);
+      return () => unsayers.delete(fn);
     },
     chat,
     feed,

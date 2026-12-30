@@ -8,7 +8,7 @@
 import { addBagControls as addBag, type Bagging, type BaggingOptions } from "./bagging.js";
 import { createItemPreviews } from "./item-preview.js";
 import { createSelling } from "./selling.js";
-import { signerNamed, worldSigner } from "./ui/identity.js";
+import { signerNamed, signerWho, worldSigner } from "./ui/identity.js";
 import type { Controls } from "./ui/model.js";
 
 export function addBagControls(controls: Controls, opts: BaggingOptions): Bagging {
@@ -17,6 +17,6 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   // A world that passes no `selling` still never gives away what is for sale, and asks the visitor's own sign-in
   // address whether they have it.
   const signedIn = () => (signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null);
-  const selling = opts.selling ?? (opts.items.note ? createSelling({ note: (thing) => opts.items.note!(thing), signer: signedIn, me: opts.me }) : undefined);
+  const selling = opts.selling ?? (opts.items.note ? createSelling({ note: (thing) => opts.items.note!(thing), signer: signedIn, who: signerWho, me: opts.me }) : undefined);
   return addBag(controls, { ...opts, previews, ...(selling ? { selling } : {}) });
 }

@@ -10213,6 +10213,11 @@ ${roomName}`)));
   var CANCELLED_ROUTE = "/v1/cancelled";
   var CANCELLED_SPLIT_CODE = "cancelled_list_split";
   var CANCELLED_LIMITS = { chars: 4e5, entries: 8e3 };
+  function cancelledMark(fulfillment) {
+    if (typeof fulfillment !== "string" || !fulfillment || fulfillment.length > 300)
+      return "";
+    return bytesToHex(sha256(utf8ToBytes(`${CANCELLED_NAME}:${fulfillment}`))).slice(0, 32);
+  }
   var MARK2 = /^[0-9a-f]{32}$/;
   function cleanMark(input) {
     return typeof input === "string" && MARK2.test(input) ? input : "";
@@ -10549,8 +10554,9 @@ ${roomName}`)));
     if (d.t === "sessionsMessage" && d.message && typeof d.message === "object")
       return { t: "sessionsMessage", id: d.id, message: d.message };
     if (d.t === "relayPublished" && typeof d.ok === "boolean") {
+      const room3 = typeof d.room === "number" && d.room >= 0 && d.room <= 100 ? Math.floor(d.room / 5) * 5 : void 0;
       if (d.ok)
-        return { t: "relayPublished", id: d.id, ok: true };
+        return { t: "relayPublished", id: d.id, ok: true, ...room3 === void 0 ? {} : { room: room3 } };
       const said3 = cleanLine(d.said, RELAY_SAID);
       const why = RELAY_NOT_SENT.find((w) => w === d.why);
       return { t: "relayPublished", id: d.id, ok: false, ...said3 ? { said: said3 } : {}, ...why ? { why } : {} };
@@ -10828,6 +10834,8 @@ ${roomName}`)));
       world2.corner = input.corner;
     if (input.playing === true)
       world2.playing = true;
+    if (input.mouse === true)
+      world2.mouse = true;
     if (Array.isArray(input.target)) {
       const lines = input.target.slice(0, 6).map((t) => line2(t, MENU_LIMITS.label));
       if (lines[0])
@@ -11054,7 +11062,7 @@ ${roomName}`)));
     }
   }
   var isMenu = (data) => isObject2(data) && data.nswp === "menu";
-  var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
+  var UP_ONLY = ["world", "key", "say", "more", "unsay", "picture", "save", "id", "making", "show", "tabPress", "typed"];
   var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
   function readMenuWordDown(data) {
     if (!isMenu(data) || hasAny(data, UP_ONLY))
@@ -12057,7 +12065,7 @@ postMessage({ t: "started" });
   var PERFORMANCE_SECONDS_MOST = 4 * 3600;
 
   // packages/core/dist/where-it-ran.js
-  var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+  var HEADSET_BROWSERS = /\b(?:OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
   function numbers3(said3) {
     const parts4 = [];
     for (const p of (said3 ?? "").split(".").slice(0, 4)) {
@@ -14353,6 +14361,12 @@ postMessage({ t: "started" });
     says: { before: 6, pad: 18, after: 8 },
     /** The foot: keep this tab on the bar, and Close. */
     foot: { pad: [0, 12, 12], gap: 10, pin: { pad: [7, 12], corners: 10, text: 0.93, icon: 16, gap: 7, edge: 0.22, ink: 0.82 }, close: { height: 38, padX: 14, corners: 10, edge: 0.22 } },
+    /**
+     * The clock (ui/clock.ts): a plate `gap` over the sheet, its right edge the sheet's, with the date and the time
+     * `between` apart. A flat sheet gives it that room while `keeps` is left to it; with less, the clock stands in the
+     * foot beside Close, its time at `inside`.
+     */
+    clock: { gap: 8, pad: [6, 14], corners: 14, between: 10, day: 1.08, dayInk: 0.72, time: 1.7, weight: 700, line: 1.25, keeps: 330, inside: 1.38 },
     /** The bar of things at hand: its keys, each a small doorway on a sill. */
     bar: { corners: [20, 10], pad: [12, 14, 8], gap: 10, more: 30, theirs: 0.2 },
     key: { width: 62, gap: 7, arch: [52, 54], corners: [26, 7], sill: [60, 2], sillAt: -4, name: 0.84, line: 1.2, ink: 0.82, fill: 0.08, edge: 0.42, sillInk: 0.28, hoverFill: 0.2, onFill: 0.26 }
@@ -15490,6 +15504,7 @@ ${e.o.says}`;
     const actions = [];
     const listeners = /* @__PURE__ */ new Set();
     const sayers = /* @__PURE__ */ new Set();
+    const unsayers = /* @__PURE__ */ new Set();
     const signals = /* @__PURE__ */ new Set();
     let covered = { top: 0, bottom: 0, left: 0, right: 0 };
     let movingAs = "casual";
@@ -15768,6 +15783,9 @@ ${e.o.says}`;
         if (!text2) return;
         for (const fn of sayers) fn(text2, more || void 0);
       },
+      unsay(text2) {
+        if (text2) for (const fn of unsayers) fn(text2);
+      },
       rowsNow,
       run(id2, typed, file) {
         const a = actions.find((x) => x.id === id2);
@@ -15803,9 +15821,9 @@ ${e.o.says}`;
       },
       view() {
         const showing2 = inOrder(actions.filter((a) => !a.hidden?.()));
-        const pressable = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
-        const own3 = pressable.filter((a) => !a.kept);
-        const bar = [...barInOrder(own3.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
+        const pressable2 = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
+        const own3 = pressable2.filter((a) => !a.kept);
+        const bar = [...barInOrder(own3.filter((a) => a.hotbar)).slice(0, 6), ...pressable2.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
           const now = rowsNow.of(a.id);
@@ -15945,6 +15963,10 @@ ${e.o.says}`;
       onSay(fn) {
         sayers.add(fn);
         return () => sayers.delete(fn);
+      },
+      onUnsay(fn) {
+        unsayers.add(fn);
+        return () => unsayers.delete(fn);
       },
       chat,
       feed,
@@ -19207,13 +19229,14 @@ ${e.o.says}`;
   var FULL = "rejected: restricted: your storage on BitRelay is full";
   var NO_MORE_TODAY = "rejected: rate-limited: no more records today on BitRelay; more after 00:00 UTC";
   var SAME_MOST = 3;
+  var ANSWER_MS = 9e4;
   var REMEMBERED = 200;
   var DAY_MS = 24 * 3600 * 1e3;
   var handing = /* @__PURE__ */ new WeakMap();
   var handedBy = (signer) => {
     let mine = handing.get(signer);
     if (!mine) {
-      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve(), finished: null, given: Promise.resolve() };
+      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve(), finished: null, given: Promise.resolve(), sending: 0, again: null };
       handing.set(signer, mine = made);
       signer.onChange(() => {
         if (made.asked !== signer.pubkey) made.asked = null;
@@ -19308,6 +19331,7 @@ ${e.o.says}`;
     return new Set(Object.values(readOwed(store2)[who2] ?? {}).map((o) => o[0]));
   }
   var FINISH_AFTER_MS = 15e3;
+  var AGAIN = { firstMs: 5 * 6e4, mostMs: 30 * 6e4, soonMs: 5e3, apartMs: 6e4 };
   var FETCH = { saves: 6, relays: 4, most: 12, ms: 8e3 };
   var savesFrom = async (who2, publish, o) => {
     const own3 = await relaysOf(who2, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
@@ -19326,13 +19350,15 @@ ${e.o.says}`;
     return { found: found2, said: said3 };
   };
   var SWITCH_MS = 1e3;
-  var handOne = (s, mine, event, may, store2) => {
+  var handOne = (s, mine, event, may, store2, again = false) => {
     const turn2 = mine.last.then(async () => {
       if (!await may()) return "not-now";
-      if (mine.records.has(event.id)) return "elsewhere";
-      const now = { times: 1, said: mine.words };
+      const before = mine.records.get(event.id);
+      if (before && !(again && goesAgain(before))) return "elsewhere";
+      const now = { times: (before?.times ?? 0) + 1, said: mine.words, open: Date.now() + ANSWER_MS };
       mine.records.set(event.id, now);
       const answer = await s.relayPublish(event).catch(() => null);
+      now.open = 0;
       if (answer?.ok) now.said = "ok";
       if (answer?.why === "not-ours") await pause(SWITCH_MS);
       if (!answer?.ok && s.pubkey !== event.pubkey) return mine.records.delete(event.id), "not-now";
@@ -19343,21 +19369,37 @@ ${e.o.says}`;
     mine.last = Promise.race([turn2, pause(HAND_OVER_MS)]);
     return turn2;
   };
+  var goesAgain = (r) => Date.now() >= r.open && r.times < SAME_MOST && !settles(r.said);
   var unclear = (a) => !a || !a.ok && (a.why === "offline" || (!a.why || a.why === "full" && !!a.said) && !settles(`rejected: ${a.said}`) && !/^rate-limited:|\btoday\b/i.test(a.said ?? ""));
   var noMoreToday = (s, mine, who2) => void (s.pubkey === who2 && (mine.spent = { who: who2, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
-  async function finishSaves(s, publish, o) {
+  async function finishSaves(s, publish, o, again = false) {
     const who2 = s.pubkey;
     if (!who2 || !s.canRelayPublish) return;
     const mine = handedBy(s);
-    if (mine.finished === who2) return;
+    if (!again && mine.finished === who2) return;
     mine.finished = who2;
-    const goOn = () => s.pubkey === who2 && s.canRelayPublish && mine.unclaimed !== who2 && !(mine.spent?.who === who2 && Date.now() < mine.spent.until);
-    const ids = triedLast(o.store, [...savesOwed(who2, o.store)].filter((id2) => !mine.records.has(id2)));
+    const goOn = () => mayGoOn(s, mine, who2) && !(again && mine.sending > 0);
+    const ids = triedLast(o.store, [...savesOwed(who2, o.store)].filter((id2) => {
+      const r = mine.records.get(id2);
+      return !r || again && goesAgain(r);
+    }));
     if (!ids.length || !goOn()) return;
-    const from = await savesFrom(who2, publish, o);
+    let from = null;
     let unreached = 0;
-    for (let i = 0; i < ids.length && from.length; i += FETCH.saves) {
-      const some = ids.slice(i, i + FETCH.saves);
+    for (let i = 0; i < ids.length; i += FETCH.saves) {
+      const still = again ? savesOwed(who2, o.store) : null;
+      const some = ids.slice(i, i + FETCH.saves).filter((id2) => !still || still.has(id2));
+      if (again && some.length) {
+        const there = await o.query([BITRELAY], { ids: some, authors: [who2], kinds: [SAVE_KIND], limit: some.length }, FETCH.ms).catch(() => null);
+        for (const e of there?.events ?? []) {
+          const n = some.indexOf(e.id);
+          if (n >= 0) paid(o.store, who2, some.splice(n, 1)[0]);
+        }
+        if (there?.relays[BITRELAY] !== "eose") return;
+      }
+      if (!some.length) continue;
+      from ?? (from = await savesFrom(who2, publish, o));
+      if (!from.length) return;
       const { found: found2, said: said3 } = await fetchSaves(some, from, who2, o.query, goOn);
       for (const id2 of some) {
         if (!goOn()) return;
@@ -19366,7 +19408,7 @@ ${e.o.says}`;
           if (surelyNone(said3, Date.now())) paid(o.store, who2, id2);
           continue;
         }
-        const answer = await handOne(s, mine, event, goOn, o.store);
+        const answer = await handOne(s, mine, event, goOn, o.store, again);
         if (!answer || answer === "not-now") return;
         if (answer === "elsewhere") continue;
         if (answer.ok || answer.why === "full" && (!answer.said || ownRoomFull(answer.said)) || answer.why === "not-ours") paid(o.store, who2, id2);
@@ -19378,16 +19420,82 @@ ${e.o.says}`;
       }
     }
   }
+  var mayGoOn = (s, mine, who2) => s.pubkey === who2 && s.canRelayPublish && mine.unclaimed !== who2 && !(mine.spent?.who === who2 && Date.now() < mine.spent.until);
+  async function aloneAtOwed(run2) {
+    let mineToDo = true;
+    const locks = typeof navigator === "undefined" ? void 0 : navigator.locks;
+    if (!locks) return await run2(), true;
+    let begun = false;
+    try {
+      await locks.request("nswp:bitrelay-owed", { ifAvailable: true }, async (lock) => {
+        mineToDo = !!lock;
+        if (lock) begun = true, await run2();
+      });
+    } catch {
+      if (!begun) await run2().catch(() => {
+      });
+    }
+    return mineToDo;
+  }
+  function askAgainLater(s, finish, store2) {
+    const mine = handedBy(s);
+    const owed = () => s.pubkey ? savesOwed(s.pubkey, store2).size : 0;
+    const any = () => !!s.pubkey && mayGoOn(s, mine, s.pubkey) && [...savesOwed(s.pubkey, store2)].some((id2) => {
+      const r = mine.records.get(id2);
+      return !r || Date.now() < r.open || goesAgain(r);
+    });
+    if (mine.again) return mine.again.arm();
+    const stop = () => {
+      if (a.timer) clearTimeout(a.timer);
+      a.timer = null;
+    };
+    const wait = (ms) => {
+      stop();
+      a.timer = setTimeout(() => void look(), ms);
+      a.timer.unref?.();
+    };
+    const arm = () => void (!a.timer && !a.running && any() && wait(a.waitMs));
+    const a = mine.again = { timer: null, waitMs: AGAIN.firstMs, at: 0, running: false, arm };
+    const look = async () => {
+      a.timer = null;
+      if (a.running || !any()) return;
+      if (mine.sending || [...mine.records.values()].some((r) => Date.now() < r.open)) return wait(AGAIN.apartMs);
+      const before = owed();
+      a.running = true;
+      a.at = Date.now();
+      const alone = await aloneAtOwed(finish).catch(() => true);
+      a.running = false;
+      if (!any()) return void (a.waitMs = AGAIN.firstMs);
+      if (!alone || mine.sending) return wait(AGAIN.apartMs);
+      a.waitMs = owed() < before ? AGAIN.firstMs : Math.min(a.waitMs * 2, AGAIN.mostMs);
+      wait(a.waitMs);
+    };
+    const soon2 = () => void (!a.running && any() && wait(Math.max(AGAIN.soonMs, a.at + AGAIN.apartMs - Date.now())));
+    if (typeof document !== "undefined") document.addEventListener?.("visibilitychange", () => document.visibilityState === "visible" && soon2());
+    if (typeof window !== "undefined") window.addEventListener?.("online", soon2);
+    let known = s.pubkey;
+    s.onChange(() => {
+      if (s.pubkey === known) return;
+      known = s.pubkey;
+      stop();
+      a.waitMs = AGAIN.firstMs;
+      arm();
+    });
+    arm();
+  }
   function publishWithRoom(signer, publish = publishEvent, room3 = {}) {
     const store2 = room3.storage !== void 0 ? room3.storage : deviceStore();
     const send = sendWithRoom(signer, publish);
-    if (Object.keys(readOwed(store2)).length && (room3.query || typeof document !== "undefined")) {
+    const asks = { query: room3.query ?? queryRelays, usual: room3.usual ?? (() => DEFAULT_RELAYS), store: store2 };
+    const canAsk = !!room3.query || typeof document !== "undefined";
+    const askOwed = (s) => canAsk && askAgainLater(s, () => finishSaves(s, send, asks, true), store2);
+    if (canAsk && Object.keys(readOwed(store2)).length) {
       const later = (fn) => void setTimeout(fn, FINISH_AFTER_MS).unref?.();
       later(() => {
         const s = signer();
         if (!s) return;
-        const go2 = () => void finishSaves(s, send, { query: room3.query ?? queryRelays, usual: room3.usual ?? (() => DEFAULT_RELAYS), store: store2 }).catch(() => {
-        });
+        const go2 = () => void finishSaves(s, send, asks).catch(() => {
+        }).then(() => askOwed(s));
         go2();
         let known = s.pubkey;
         s.onChange(() => {
@@ -19401,9 +19509,16 @@ ${e.o.says}`;
       if (!url || event.kind !== SAVE_KIND || !s?.canRelayPublish || s.pubkey !== event.pubkey) return send(relays, event, timeoutMs, o);
       owe(store2, event);
       const hear = (said3) => void (said3[url] !== void 0 && settles(said3[url]) && paid(store2, event.pubkey, event.id));
-      const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
-      hear(sent.relays);
-      return sent;
+      const mine = handedBy(s);
+      mine.sending++;
+      try {
+        const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
+        hear(sent.relays);
+        return sent;
+      } finally {
+        mine.sending--;
+        askOwed(s);
+      }
     };
   }
   function sendWithRoom(signer, publish) {
@@ -19430,14 +19545,14 @@ ${e.o.says}`;
         };
         const turn2 = mine.last.then(async () => {
           if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return mine.words;
-          const before = mine.records.get(event.id) ?? { times: 0, said: mine.words };
+          const before = mine.records.get(event.id) ?? { times: 0, said: mine.words, open: 0 };
           if (before.said === "ok" || before.times >= SAME_MOST) return before.said;
           if (spent()) return NO_MORE_TODAY;
-          const now = { times: before.times + 1, said: before.said };
+          const now = { times: before.times + 1, said: before.said, open: Date.now() + ANSWER_MS };
           mine.records.delete(event.id);
           mine.records.set(event.id, now);
           if (mine.records.size > REMEMBERED) mine.records.delete(mine.records.keys().next().value);
-          const answer = s.relayPublish(event).then(read6).catch(() => mine.words).then((said3) => now.said = said3);
+          const answer = s.relayPublish(event).then(read6).catch(() => mine.words).then((said3) => (now.open = 0, now.said = said3));
           const soon2 = await Promise.race([answer, pause(HAND_OVER_MS)]);
           if (soon2 !== null) return soon2;
           void answer.then((said3) => said3 !== mine.words && said3 !== "timeout" && late(said3));
@@ -20211,6 +20326,62 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/receipts-kept.ts
+  var RECEIPTS_KEPT = {
+    key: "nswp:receipts",
+    /** So many things' receipts at most, the newest. */
+    most: 64,
+    /** A longer text than this isn't read, and isn't written. */
+    chars: 4e5
+  };
+  var receiptStore = () => {
+    try {
+      return typeof localStorage === "undefined" ? null : localStorage;
+    } catch {
+      return null;
+    }
+  };
+  function receiptsOf(me, store2) {
+    try {
+      const text2 = store2?.getItem(RECEIPTS_KEPT.key);
+      if (!text2 || text2.length > RECEIPTS_KEPT.chars) return [];
+      const kept3 = JSON.parse(text2);
+      if (!me || kept3?.me !== me || !Array.isArray(kept3.things)) return [];
+      return kept3.things.filter((e) => Array.isArray(e) && typeof e[0] === "string" && !!e[1] && typeof e[1] === "object" && (e[2] === null || typeof e[2] === "string")).slice(-RECEIPTS_KEPT.most);
+    } catch {
+      return [];
+    }
+  }
+  var writeReceipts = (me, things, store2) => {
+    try {
+      const text2 = JSON.stringify({ me, things: things.slice(-RECEIPTS_KEPT.most) });
+      if (!things.length) store2?.removeItem(RECEIPTS_KEPT.key);
+      else if (text2.length <= RECEIPTS_KEPT.chars) store2?.setItem(RECEIPTS_KEPT.key, text2);
+    } catch {
+    }
+  };
+  function readKeptReceipt(me, thing, store2) {
+    const got = receiptsOf(me, store2).find((e) => e[0] === thing);
+    return got ? { event: got[1], proof: got[2] } : null;
+  }
+  function keepReceipt(me, thing, got, store2) {
+    const all = receiptsOf(me, store2);
+    const had = all.find((e) => e[0] === thing);
+    if (had && had[1].id === got.event.id && had[2] === got.proof) return;
+    writeReceipts(me, [...all.filter((e) => e !== had), [thing, got.event, got.proof]], store2);
+  }
+  function dropReceipt(me, thing, id2, store2) {
+    const all = receiptsOf(me, store2);
+    const left = all.filter((e) => e[0] !== thing || e[1].id !== id2);
+    if (left.length < all.length) writeReceipts(me, left, store2);
+  }
+  function forgetReceipts(except = null, store2 = receiptStore()) {
+    try {
+      if (!except || !receiptsOf(except, store2).length) store2?.removeItem(RECEIPTS_KEPT.key);
+    } catch {
+    }
+  }
+
   // packages/sdk/src/signer.ts
   var vrMoney = (c) => c.what === "pay" || c.what === "buy" || c.what === "take";
   var howAnswered = (c, reply) => {
@@ -20298,6 +20469,7 @@ ${e.o.says}`;
     sessionsSeal: async () => null,
     sessionsOpen: async () => null,
     canRelayPublish: false,
+    relayRoom: null,
     relayPublish: async () => null,
     score: async () => null,
     achieve: async () => null,
@@ -20377,6 +20549,7 @@ ${e.o.says}`;
     let allowInVr = false;
     let filesAtOnce = false;
     let relayAsThem = false;
+    let relayRoom = null;
     let agentsHere = false;
     const lineHeard = /* @__PURE__ */ new Set();
     const answering = /* @__PURE__ */ new Map();
@@ -20728,6 +20901,7 @@ ${e.o.says}`;
         answered = true;
         asking = false;
         if (!reply.unlocked || (reply.pubkey ?? null) !== pubkey) letPast();
+        if (reply.unlocked || state === "unlocked") forgetReceipts(reply.unlocked ? reply.pubkey : null);
         const asThemselves = state === "unlocked" && guest !== true;
         state = reply.unlocked ? "unlocked" : "locked";
         pubkey = reply.unlocked ? reply.pubkey ?? null : null;
@@ -21341,7 +21515,14 @@ ${e.o.says}`;
       },
       relayPublish(event) {
         if (state !== "unlocked" || !frame2 || !relayAsThem || event.pubkey !== pubkey) return Promise.resolve(null);
-        return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => reply.t === "relayPublished" ? { ok: reply.ok, ...reply.said ? { said: reply.said } : {}, ...reply.why ? { why: reply.why } : {} } : null, 6e4);
+        return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => {
+          if (reply.t !== "relayPublished") return null;
+          if (reply.room !== void 0) relayRoom = { who: event.pubkey, share: reply.room };
+          return { ok: reply.ok, ...reply.room === void 0 ? {} : { room: reply.room }, ...reply.said ? { said: reply.said } : {}, ...reply.why ? { why: reply.why } : {} };
+        }, 6e4);
+      },
+      get relayRoom() {
+        return state === "unlocked" && relayRoom?.who === pubkey ? relayRoom.share : null;
       },
       sessionsAuth(relay, challenge2) {
         if (state !== "unlocked" || !frame2 || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge2)) return Promise.resolve(null);
@@ -21816,6 +21997,15 @@ ${e.o.says}`;
     signerInUse();
     return signerFace;
   }
+  var signerWho = {
+    heard: () => !signerNamed() || worldSigner().state !== "none",
+    ask: () => {
+      const signer = worldSigner();
+      if (signerNamed() && signer.unanswered && !signer.asking && !signer.signingIn) signer.retry();
+    },
+    onChange: (fn) => signerNamed() ? worldSigner().onChange(fn) : () => {
+    }
+  };
   var kept = null;
   function worldSaves() {
     return kept ?? (kept = createSaves({ signer: () => signerNamed() ? worldSigner() : null, onNews: (words2) => savesSay ? savesSay(words2) : void savesNews.push(words2) }));
@@ -22790,8 +22980,8 @@ ${e.o.says}`;
       const read6 = readReceipt(event, { listing, buyer, now: sec() });
       return read6.ok && !takenBack.has(read6.receipt.fulfillment) ? { ...read6.receipt, event } : null;
     };
-    const lasts = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now();
-    const best = (all) => all.filter((r) => !!r && lasts(r)).sort((a, b) => a.expiresAt === null ? -1 : b.expiresAt === null ? 1 : b.expiresAt - a.expiresAt)[0] ?? null;
+    const lasts2 = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now();
+    const best = (all) => all.filter((r) => !!r && lasts2(r)).sort((a, b) => a.expiresAt === null ? -1 : b.expiresAt === null ? 1 : b.expiresAt - a.expiresAt)[0] ?? null;
     const openUp = (r) => {
       held2 = r;
       clearTimeout(endTimer);
@@ -26388,6 +26578,9 @@ ${e.o.says}`;
   // packages/sdk/src/cancelled.ts
   var CANCELLED_RETRY_SEC = 300;
   var CANCELLED_FRESH_SECONDS = 3600;
+  var CANCELLED_KEPT = { key: "nswp:cancelled", chars: 6e5, most: 40 };
+  var CANCELLED_SLOW_MS = 1500;
+  var cancelledOnRelays = async (issuer, names) => (await queryRelays([...DEFAULT_RELAYS], { kinds: [CANCELLED_KIND], authors: [issuer.pubkey], "#d": [...names], limit: names.length })).events;
   async function fetchCancelled(issuer, part = null) {
     if (typeof fetch !== "function") return null;
     if (part !== null && !/^[0-9a-f]$/.test(part)) return null;
@@ -26409,11 +26602,16 @@ ${e.o.says}`;
   function createCancelled(o = {}) {
     const issuers = o.issuers ?? RECEIPT_ISSUERS;
     const source = o.source ?? fetchCancelled;
+    const relays = o.relays === void 0 ? o.source ? null : cancelledOnRelays : o.relays;
+    const store2 = o.storage === void 0 ? receiptStore() : o.storage;
     const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const kept3 = /* @__PURE__ */ new Map();
     const nextTry = /* @__PURE__ */ new Map();
     const fetching = /* @__PURE__ */ new Map();
+    const asking = /* @__PURE__ */ new Map();
     const split = /* @__PURE__ */ new Set();
+    const silent = /* @__PURE__ */ new Set();
+    const again = /* @__PURE__ */ new Map();
     const listeners = /* @__PURE__ */ new Set();
     const changed = () => {
       for (const fn of [...listeners]) {
@@ -26425,18 +26623,61 @@ ${e.o.says}`;
     };
     const said3 = (mark, issuer, at) => {
       const copies = [kept3.get(`${issuer} *`), kept3.get(`${issuer} ${mark[0]}`)].filter((c) => !!c);
-      const answers = copies.map((c) => cancelledAnswer(c, mark, at));
+      const newest2 = Math.max(...copies.map((c) => c.signedAt));
+      const answers = copies.filter((c) => c.signedAt === newest2).map((c) => cancelledAnswer(c, mark, at));
       const issued = copies.length ? Math.max(...copies.map((c) => c.issuedAt)) : null;
       return { said: answers.includes("cancelled") ? "cancelled" : answers.includes("clear") ? "clear" : "unknown", issued };
     };
     const take = (event) => {
       const read6 = readCancelled(event, { issuers });
-      if (!read6.ok) return false;
+      if (!read6.ok) return null;
       const k = `${read6.list.issuer.pubkey} ${read6.list.part ?? "*"}`;
       const had = kept3.get(k);
       if (had && had.signedAt >= read6.list.signedAt) return false;
       kept3.set(k, read6.list);
       return true;
+    };
+    const readStored = () => {
+      try {
+        const text2 = store2?.getItem(CANCELLED_KEPT.key);
+        const notes2 = text2 && text2.length <= CANCELLED_KEPT.chars ? JSON.parse(text2) : null;
+        if (!Array.isArray(notes2)) return;
+        for (const note of notes2.slice(0, CANCELLED_KEPT.most)) {
+          const read6 = readCancelled(note, { issuers });
+          if (read6.ok && now() < read6.list.validUntil) take(note);
+        }
+      } catch {
+      }
+    };
+    let looked = false;
+    const load3 = () => {
+      if (looked) return;
+      looked = true;
+      readStored();
+    };
+    const save2 = () => {
+      if (!store2) return;
+      readStored();
+      const notes2 = [];
+      let room3 = CANCELLED_KEPT.chars - 2;
+      for (const c of [...kept3.values()].filter((l) => now() < l.validUntil).sort((a, b) => b.signedAt - a.signedAt).slice(0, CANCELLED_KEPT.most)) {
+        const note = JSON.stringify(c.event);
+        if (note.length + 1 > room3) continue;
+        room3 -= note.length + 1;
+        notes2.push(note);
+      }
+      try {
+        store2.setItem(CANCELLED_KEPT.key, `[${notes2.join(",")}]`);
+      } catch {
+      }
+    };
+    const takeAll = (got) => {
+      const took = (Array.isArray(got) ? got.slice(0, CANCELLED_KEPT.most) : [got]).map(take);
+      if (took.includes(true)) {
+        save2();
+        changed();
+      }
+      return took.some((t) => t !== null);
     };
     const fetchOne = (issuer, part) => {
       const key = `${issuer.pubkey} ${part ?? "*"}`;
@@ -26451,37 +26692,85 @@ ${e.o.says}`;
         } catch {
           got = null;
         }
-        if (part === null && got === CANCELLED_SPLIT_CODE) return "split";
-        let any = false;
-        for (const copy of Array.isArray(got) ? got.slice(0, 16) : [got]) any = take(copy) || any;
+        if (part === null && got === CANCELLED_SPLIT_CODE) {
+          silent.delete(issuer.pubkey);
+          return "split";
+        }
+        const any = takeAll(got);
+        if (any) silent.delete(issuer.pubkey);
+        else silent.add(issuer.pubkey);
         if (part !== null && !any) split.delete(issuer.pubkey);
-        if (any) changed();
       })().finally(() => fetching.delete(key));
       fetching.set(key, going);
+      return going;
+    };
+    const fromRelays = (issuer, digit) => {
+      const key = `${issuer.pubkey} relays ${digit}`;
+      const under = asking.get(key);
+      if (under) return under;
+      if (!relays || now() < (nextTry.get(key) ?? 0)) return Promise.resolve();
+      nextTry.set(key, now() + CANCELLED_RETRY_SEC);
+      const going = (async () => {
+        try {
+          takeAll([...await relays(issuer, [CANCELLED_NAME, ...digit ? [`${CANCELLED_NAME}:${digit}`] : []])]);
+        } catch {
+        }
+      })().finally(() => asking.delete(key));
+      asking.set(key, going);
       return going;
     };
     const refresh = async (key, mark) => {
       const issuer = issuers.find((i) => i.pubkey === key);
       if (!issuer) return;
+      load3();
       const m = mark === void 0 ? "" : cleanMark(mark);
+      const service = fromService(issuer, m);
+      if (relays) {
+        let slow;
+        const late = new Promise((done) => slow = setTimeout(() => done(true), CANCELLED_SLOW_MS));
+        const waited = silent.has(key) || await Promise.race([service.then(() => false), late]);
+        clearTimeout(slow);
+        if (waited || silent.has(key)) await fromRelays(issuer, m.slice(0, 1));
+      }
+      await service;
+    };
+    const fromService = async (issuer, m) => {
+      const key = issuer.pubkey;
       if (!split.has(key)) {
         if (await fetchOne(issuer, null) !== "split") return;
         split.add(key);
       }
       if (m) await fetchOne(issuer, m[0]);
     };
+    const answer = (mark, issuer) => {
+      const m = cleanMark(mark);
+      if (!m || !issuers.some((i) => i.pubkey === issuer)) return "unknown";
+      load3();
+      const at = now();
+      const known = said3(m, issuer, at);
+      if (known.said === "unknown" || known.issued === null || at - known.issued >= CANCELLED_FRESH_SECONDS) void refresh(issuer, m);
+      const k = `${issuer} ${m}`;
+      if (known.said === "cancelled" && !again.has(k)) {
+        const left = known.issued === null ? 0 : known.issued + CANCELLED_FRESH_SECONDS - at;
+        again.set(
+          k,
+          setTimeout(() => {
+            again.delete(k);
+            if (said3(m, issuer, now()).said === "cancelled") answer(m, issuer);
+          }, Math.min(CANCELLED_FRESH_SECONDS, left > 0 ? left : CANCELLED_FRESH_SECONDS) * 1e3)
+        );
+      }
+      return known.said;
+    };
     return {
-      answer(mark, issuer) {
-        const m = cleanMark(mark);
-        if (!m || !issuers.some((i) => i.pubkey === issuer)) return "unknown";
-        const at = now();
-        const known = said3(m, issuer, at);
-        if (known.said !== "cancelled" && (known.said === "unknown" || known.issued === null || at - known.issued >= CANCELLED_FRESH_SECONDS)) void refresh(issuer, m);
-        return known.said;
-      },
+      answer,
       take(event) {
-        const took = take(event);
-        if (took) changed();
+        load3();
+        const took = take(event) === true;
+        if (took) {
+          save2();
+          changed();
+        }
         return took;
       },
       refresh,
@@ -63603,7 +63892,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         vWorld = w.xyz;
         vNormal = normalize(mat3(m) * normal);
         vTone = tone; vGlow = glow; vFlow = flow;
-        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position = projectionMatrix * (viewMatrix * w);
       }`,
       fragmentShader: `
       uniform vec3 uAccent; uniform vec3 uGround; uniform float uTime; uniform float uAim; uniform float uGloss; uniform float uSpeed; uniform float uSheen; uniform float uReach; uniform float uOpacity;
@@ -66077,6 +66366,7 @@ if (fuv.x <= 1.0) {
   function onSceneFrame(scene, run2) {
     hookScene(scene, "onBeforeRender", hooked, run2);
   }
+  var lasts = /* @__PURE__ */ new WeakMap();
   function hookScene(scene, key, lists2, run2) {
     let runs = lists2.get(scene);
     if (!runs) {
@@ -66105,6 +66395,8 @@ if (fuv.x <= 1.0) {
           depth = 0;
         }
         for (const r of list) r(args[0], scene, args[2]);
+        const last = key === "onBeforeRender" ? lasts.get(scene) : void 0;
+        if (last) for (const r of last) r(args[0], scene, args[2]);
       };
       Object.defineProperty(scene, key, {
         configurable: true,
@@ -66120,7 +66412,7 @@ if (fuv.x <= 1.0) {
         }
       });
     }
-    if (!runs.includes(run2)) runs.push(run2);
+    if (run2 && !runs.includes(run2)) runs.push(run2);
   }
 
   // packages/sdk/src/hyperspace.ts
@@ -66215,6 +66507,19 @@ void main() {
   })();
   var STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 };
   var turnAt = -STARS_TURN.afterMs;
+
+  // packages/sdk/src/card-copy.ts
+  function copyInFrame(renderer, run2) {
+    let copied = false;
+    try {
+      run2((from, to, at) => {
+        copied = true;
+        renderer.copyTextureToTexture(from, to, null, at);
+      });
+    } finally {
+      if (copied) renderer.setRenderTarget?.(renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel());
+    }
+  }
 
   // packages/sdk/src/batch-put.ts
   function batchPut(a, o, v2) {
@@ -66734,15 +67039,17 @@ void main() {
       let last = null;
       for (const l of this.labels) if (l.dirty && l.slot) (last ?? (last = /* @__PURE__ */ new Map())).set(l.slot.page, l);
       if (!last) return;
-      for (const l of this.labels) {
-        if (!l.dirty || !l.slot) continue;
-        const { page, rect } = l.slot;
-        const scratch = this.paint(l);
-        page.texture.mipmapsAutoUpdate = last.get(page) === l;
-        renderer.copyTextureToTexture(scratch, page.texture, null, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
-        page.texture.mipmapsAutoUpdate = true;
-        l.dirty = false;
-      }
+      copyInFrame(renderer, (copy) => {
+        for (const l of this.labels) {
+          if (!l.dirty || !l.slot) continue;
+          const { page, rect } = l.slot;
+          const scratch = this.paint(l);
+          page.texture.mipmapsAutoUpdate = last.get(page) === l;
+          copy(scratch, page.texture, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
+          page.texture.mipmapsAutoUpdate = true;
+          l.dirty = false;
+        }
+      });
     }
     /** A label's rectangle, drawn on a canvas of its size: its canvas, and its edges drawn again into the gutter. */
     paint(label) {
@@ -66809,12 +67116,31 @@ void main() {
     was.dispose();
   }
 
+  // packages/sdk/src/warm.ts
+  var WARM = {
+    /** The longest the warm waits for the browser to finish compiling, in ms: past it, the rest is left to the first frame. */
+    withinMs: 3e3,
+    /**
+     * The longest `holdUntilWarm` keeps the held hands and controllers undrawn, in ms. A visitor entering a headset who
+     * sees no hands reads it as broken, so past this they are shown and the rest of their programs is made in a frame.
+     */
+    handsWithinMs: 150,
+    /**
+     * The longest `holdUntilWarm` keeps a hall's doorways, each kind of the doors' shared draws (veils, lights, frames)
+     * and a door's offer tiles undrawn, in ms: a visitor looks at the hall first, and bare doors for half a second (81 to
+     * 473 ms at a Quest's speed, uncapped) read as broken. Past it they are shown, and what three hadn't finished is made
+     * in a frame: a shorter hitch than before, the browser having compiled for this long already.
+     */
+    doorsWithinMs: 200
+  };
+
   // packages/sdk/src/held-pair.ts
   var pairToOwn = new Matrix4();
   var pairLeftAt = new Vector3();
   var pairRightAt = new Vector3();
 
   // packages/sdk/src/held-hands.ts
+  var HAND_WAIT_MS = 1e3 - WARM.handsWithinMs;
   function heldModelOn(grip) {
     const group = grip?.children.find((c) => c.name === "nswp-held-hand");
     return group?.userData.nswpHeldModel ?? null;
@@ -67166,6 +67492,36 @@ void main() {
     return smaller;
   }
 
+  // packages/sdk/src/board-measure.ts
+  var boardBox = new Box3();
+  var boardBack = new Matrix4();
+  var boardPartIn = new Matrix4();
+  var boardPart = new Box3();
+  var boardNearest = new Vector3();
+  function measureBoard(board2) {
+    boardBox.makeEmpty();
+    board2.updateWorldMatrix(true, true);
+    boardBack.copy(board2.matrixWorld).invert();
+    board2.traverseVisible((o) => {
+      const g = o.geometry;
+      if (!g) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (g.boundingBox && !g.boundingBox.isEmpty()) boardBox.union(boardPart.copy(g.boundingBox).applyMatrix4(boardPartIn.multiplyMatrices(boardBack, o.matrixWorld)));
+    });
+    return !boardBox.isEmpty();
+  }
+  function boardDrawn(board2) {
+    for (let o = board2; o; o = o.parent) {
+      if (!o.visible) return false;
+      if (o.isScene) return true;
+    }
+    return false;
+  }
+  function boardNear(board2, head, metres, widths = 0) {
+    if (!boardDrawn(board2) || !measureBoard(board2)) return false;
+    return boardBox.clampPoint(boardNearest.copy(head).applyMatrix4(boardBack), boardNearest).applyMatrix4(board2.matrixWorld).distanceTo(head) <= Math.max(metres, widths * (boardBox.max.x - boardBox.min.x) * board2.matrixWorld.getMaxScaleOnAxis());
+  }
+
   // packages/sdk/src/held-over.ts
   var HELD_OVER = {
     /** The share of the depth range nearest the eye that a held thing is drawn in. */
@@ -67173,6 +67529,7 @@ void main() {
   };
   var HELD_OVER_LINE = `gl_Position.z = mix(-gl_Position.w, gl_Position.z, ${HELD_OVER.share.toFixed(4)});`;
   var madeFrom = /* @__PURE__ */ new WeakMap();
+  var isDrawnOver = (m) => madeFrom.has(m);
   var heldOverCopy = (from) => {
     const copy = from.clone();
     const before = from.onBeforeCompile;
@@ -67199,6 +67556,7 @@ void main() {
     return from;
   };
   function drawnOver(root, drawOver) {
+    heldSolidAgain(root);
     const copies = /* @__PURE__ */ new Map();
     const made = (m) => copies.get(m) ?? copies.set(m, heldOverCopy(m)).get(m);
     const done = /* @__PURE__ */ new Map();
@@ -67211,6 +67569,180 @@ void main() {
       if (now.every((m) => madeFrom.has(m) === drawOver || drawOver && m.isRawShaderMaterial)) return;
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(one) : one(mesh.material);
     });
+  }
+  var heldFaints = /* @__PURE__ */ new WeakMap();
+  var heldFaintCopy = (from) => {
+    const copy = from.clone();
+    const was = from;
+    copy.onBeforeCompile = from.onBeforeCompile.bind(from);
+    copy.customProgramCacheKey = from.customProgramCacheKey.bind(from);
+    for (const k of Object.keys(was)) if (was[k]?.isColor || k === "uniforms") copy[k] = was[k];
+    copy.depthWrite = false;
+    if (from.transmission) copy.transmission = 0;
+    if (from.transparent) {
+      if (from.isShaderMaterial) copy.visible = false;
+    } else {
+      copy.transparent = true;
+      copy.blending = CustomBlending;
+      copy.blendSrc = ConstantAlphaFactor;
+      copy.blendDst = OneMinusConstantAlphaFactor;
+    }
+    return copy;
+  };
+  function heldSolidAgain(root) {
+    const f = heldFaints.get(root);
+    if (!f?.under.size) return;
+    const ours = new Set(f.copies.values());
+    for (const [part, m] of f.under) if ([part.material].flat().every((x) => ours.has(x))) part.material = m;
+    f.under.clear();
+  }
+  function drawnFaint(root, share) {
+    heldSolidAgain(root);
+    const f = heldFaints.get(root) ?? { copies: /* @__PURE__ */ new Map(), under: /* @__PURE__ */ new Map() };
+    if (share === null) {
+      for (const copy of f.copies.values()) copy.dispose();
+      heldFaints.delete(root);
+      return;
+    }
+    if (share >= 1) return;
+    heldFaints.set(root, f);
+    const one = (m) => {
+      const copy = f.copies.get(m) ?? f.copies.set(m, heldFaintCopy(m)).get(m);
+      if (m.transparent) copy.opacity = m.opacity * share;
+      else copy.blendAlpha = share;
+      return copy;
+    };
+    root.traverse((o) => {
+      const part = o;
+      if (!part.material) return;
+      f.under.set(part, part.material);
+      part.material = Array.isArray(part.material) ? part.material.map(one) : one(part.material);
+    });
+  }
+
+  // packages/sdk/src/kit-boards.ts
+  var kitBoards = /* @__PURE__ */ new Set();
+  var kitBoardsNow = () => kitBoards;
+
+  // packages/sdk/src/held-clear.ts
+  var HELD_CLEAR2 = {
+    /** How much of the thing is still seen. */
+    share: 0.18,
+    /** Seconds between two looks, that it stays faint after it is out of the way, and that turning faint or solid takes. */
+    lookS: 0.1,
+    keepS: 0.3,
+    turnS: 0.12,
+    /** Metres round a board that count as the board. */
+    edge: 0.02,
+    /** A board whose nearest part is further than this, in metres, isn't being read (board-read.ts, `BOARD_READ.near`). */
+    near: 2.5,
+    /** Unless it is a wide one: that is read, and its keys are pressed, from this many times its own width. */
+    widths: 2.5
+  };
+  var heldCorner = new Vector3();
+  var heldEye = new Vector3();
+  var heldIntoBoard = new Matrix4();
+  var heldWithin = (o, root) => {
+    for (let p = o; p; p = p.parent) if (p === root) return true;
+    return false;
+  };
+  function heldCovers(thing, box, back, from) {
+    heldEye.copy(from).applyMatrix4(back);
+    const flat = (box.min.z + box.max.z) / 2;
+    const off = heldEye.z - flat;
+    if (Math.abs(off) < 0.01) return false;
+    const { edge } = HELD_CLEAR2;
+    const e = back.elements;
+    const ex = edge * Math.hypot(e[0], e[4], e[8]);
+    const ey = edge * Math.hypot(e[1], e[5], e[9]);
+    let found2 = false;
+    thing.traverseVisible((o) => {
+      const part = o;
+      const g = part.geometry;
+      if (found2 || !g || !part.material) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const b = g.boundingBox;
+      if (!b || b.isEmpty()) return;
+      let before = [part.material].flat().some(isDrawnOver);
+      let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+      heldIntoBoard.multiplyMatrices(back, o.matrixWorld);
+      for (let i = 0; i < 8; i++) {
+        heldCorner.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(heldIntoBoard);
+        const far = (heldEye.z - heldCorner.z) / off;
+        if (far <= 0.01) continue;
+        if (far < 1) before = true;
+        const x = heldEye.x + (heldCorner.x - heldEye.x) / far;
+        const y = heldEye.y + (heldCorner.y - heldEye.y) / far;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+      found2 = before && x1 > box.min.x - ex && x0 < box.max.x + ex && y1 > box.min.y - ey && y0 < box.max.y + ey;
+    });
+    return found2;
+  }
+  function createHeldClear(o) {
+    const now = /* @__PURE__ */ new Map();
+    const eyes = [new Vector3(), new Vector3()];
+    const things = [];
+    let clock = 0;
+    let looked = -Infinity;
+    const warm = (thing, n) => {
+      n.warmed = true;
+      let scene = thing;
+      while (scene.parent) scene = scene.parent;
+      if (!scene.isScene || !o.renderer.compile) return;
+      drawnFaint(thing, HELD_CLEAR2.share);
+      try {
+        o.renderer.compile(thing, o.camera, scene);
+      } finally {
+        drawnFaint(thing, 1);
+      }
+    };
+    const look = () => {
+      const cameras = o.renderer.xr.isPresenting && o.renderer.xr.getCamera?.().cameras || [];
+      if (cameras.length) cameras.slice(0, 2).forEach((c, i) => eyes[i].setFromMatrixPosition(c.matrixWorld));
+      else o.camera.getWorldPosition(eyes[0]);
+      const seeing = eyes.slice(0, Math.max(1, Math.min(2, cameras.length)));
+      let placed2 = false;
+      for (const board2 of kitBoardsNow()) {
+        if (!boardNear(board2, eyes[0], HELD_CLEAR2.near, HELD_CLEAR2.widths)) continue;
+        if (!placed2) for (const t of things) t.updateWorldMatrix(true, true);
+        placed2 = true;
+        for (const t of things) {
+          if (heldWithin(board2, t) || heldWithin(t, board2)) continue;
+          const n = now.get(t);
+          if (!n.warmed) warm(t, n);
+          if (seeing.some((at) => heldCovers(t, boardBox, boardBack, at))) n.until = clock + HELD_CLEAR2.keepS;
+        }
+      }
+    };
+    return {
+      tend(dt, held2) {
+        clock += dt;
+        things.length = 0;
+        for (const t of held2) if (t && !things.includes(t)) things.push(t);
+        for (const t of now.keys()) {
+          if (things.includes(t)) continue;
+          drawnFaint(t, null);
+          now.delete(t);
+        }
+        if (!things.length) return;
+        for (const t of things) if (!now.has(t)) now.set(t, { share: 1, until: -Infinity, warmed: false });
+        if (clock - looked >= HELD_CLEAR2.lookS) {
+          looked = clock;
+          look();
+        }
+        const step = dt / HELD_CLEAR2.turnS * (1 - HELD_CLEAR2.share);
+        for (const [t, n] of now) {
+          const was = n.share;
+          n.share = clock < n.until ? Math.max(HELD_CLEAR2.share, n.share - step) : Math.min(1, n.share + step);
+          if (n.share < 1 || was < 1) drawnFaint(t, n.share);
+        }
+      },
+      faint: (t) => (now.get(t)?.share ?? 1) < 1
+    };
   }
 
   // packages/sdk/src/view-covers.ts
@@ -70915,7 +71447,7 @@ void main(){
     let sendTimer;
     const roomMic = createRoomMic();
     setSpeakRoomOfPage(roomMic);
-    let offsetApplied = false;
+    let arrivedIn = null;
     let arriving = null;
     let clock = 0;
     const arrived3 = () => {
@@ -70938,9 +71470,9 @@ void main(){
       if (arriving.moving?.()) return;
       const i = pickEntryPlace(arriving.places, others, arriving.canStand);
       const to = arriving.places[i];
-      const jump = arriving.jump ?? ((fn) => fn());
+      const { canStand, jump = (fn) => fn() } = arriving;
       arrived3();
-      if (!to) return;
+      if (!to || canStand && !canStand(to.position[0], to.position[2])) return;
       const dx = to.position[0] - head.x;
       const dz = to.position[2] - head.z;
       jump(() => {
@@ -70982,6 +71514,7 @@ void main(){
     let mine = "";
     let holdTurn = Promise.resolve();
     let mineModel = null;
+    const heldClear = createHeldClear(d);
     let mineSha = "";
     let mineTints = {};
     let myHat = null;
@@ -71154,6 +71687,8 @@ void main(){
       const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
       const upper = source?.gamepad?.buttons[5];
       heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
+      const thing = heldThing();
+      if (thing && heldClear.faint(thing)) heldTag.group.visible = false;
     };
     const redrawMine = async (item) => {
       const described = d.items?.known(item);
@@ -71956,11 +72491,16 @@ void main(){
       s.start();
       session2 = s;
       roomSay2.attach(s);
-      if (!offsetApplied) {
-        offsetApplied = true;
+      const room3 = roomName ? `${roomOpen ? "open" : "own"}:${roomName}` : "";
+      if (arrivedIn !== room3) {
+        const first = arrivedIn === null;
+        arrivedIn = room3;
         const at = d.arrival?.() ?? null;
-        if (at && at.places.length) {
-          arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: /* @__PURE__ */ new Set(), from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
+        const head = d.camera.getWorldPosition(new Vector3());
+        if (!first) arrived3();
+        if (!first && !at?.places.some((p) => hypot(p.position[0] - head.x, p.position[2] - head.z) < ENTRY_CLEAR)) {
+        } else if (at && at.places.length) {
+          arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: /* @__PURE__ */ new Set(), from: head, places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
         } else {
           const off = spawnOffset(s.self.pubkey);
           (at?.jump ?? ((fn) => fn()))(() => {
@@ -72611,6 +73151,7 @@ void main(){
         tendMusic(dt);
         if (d.renderer.xr.isPresenting) tendSwap();
         placeMine(dt);
+        heldClear.tend(dt, [heldThing()]);
         if (d.renderer.xr.isPresenting) {
           ownGrips.tend();
           tendHeldTag(dt);
@@ -73670,6 +74211,15 @@ void main(){
     };
   }
 
+  // packages/sdk/src/ui/menu-key.ts
+  function menuKeySaid(view2, now) {
+    if (!now.mouse || now.open) return { menu: "", quiet: "" };
+    const quiet = "~";
+    if (view2.keys.menu) return { menu: view2.keys.menu.toUpperCase(), quiet };
+    return { menu: !view2.world?.toggle ? "Esc" : now.up ? "" : "~", quiet };
+  }
+  var pageHoldsMouse = () => typeof document !== "undefined" && !!document.pointerLockElement;
+
   // packages/sdk/src/menu-above.ts
   speakMenu(MENU_VERSION);
   async function bitmapOf(from) {
@@ -73852,7 +74402,7 @@ void main(){
       waiting3 = null;
       if (!has) return;
       const view2 = controls2.view();
-      const world2 = { ...describeWorld(view2, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
+      const world2 = { ...describeWorld(view2, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView(), ...pageHoldsMouse() ? { mouse: true } : {} };
       const text2 = JSON.stringify(world2);
       if (text2 !== last) {
         last = text2;
@@ -73897,12 +74447,16 @@ void main(){
       reported = comfortNow();
     };
     const stopView = controls2.subscribe(changed);
+    if (typeof document !== "undefined") document.addEventListener?.("pointerlockchange", changed);
     const stopAsking = controls2.onSignal((name2) => {
       if (has && name2.startsWith("show:")) above2.say({ show: name2.slice(5) });
     });
     const tick = setInterval(changed, 400);
     const stopSay = controls2.onSay((text2, more) => {
       if (has && text2) above2.say({ say: text2.slice(0, MENU_LIMITS.say), ...more ? { more: more.slice(0, MENU_LIMITS.sayMore) } : {} });
+    });
+    const stopUnsay = controls2.onUnsay?.((text2) => {
+      if (has) above2.say({ unsay: text2.slice(0, MENU_LIMITS.say) });
     });
     const setHas = (next) => {
       if (next === has) return know();
@@ -74149,8 +74703,10 @@ void main(){
         turnStop();
         if (leaving3) clearTimeout(leaving3);
         stopView();
+        if (typeof document !== "undefined") document.removeEventListener?.("pointerlockchange", changed);
         stopAsking();
         stopSay();
+        stopUnsay?.();
         above2.hear(null);
         above2.asked?.(null);
         setSaver(null);
@@ -74270,6 +74826,78 @@ void main(){
     };
   }
 
+  // packages/sdk/src/ui/same-press.ts
+  function pressMeans(label) {
+    const words2 = label.replace(/\s+/g, " ").trim();
+    return /\bsats?\b|[₿$€£]/i.test(words2) ? words2 : /^[^\d:]*/.exec(words2)[0].trim();
+  }
+  function samePressed(a, b) {
+    if (!a || !b) return a === b;
+    if (a.on !== b.on && (a.id === null || b.id === null)) return a.id === b.id && a.label === b.label;
+    return a.id === b.id && pressMeans(a.label) === pressMeans(b.label);
+  }
+  var PRESS_THEN_CLICK_MS = 1e3;
+  function pressKept() {
+    const from = /* @__PURE__ */ new Map();
+    let last = null;
+    let space = null;
+    const take = (pointer) => {
+      const was = from.get(pointer);
+      from.delete(pointer);
+      return was;
+    };
+    return {
+      down(pointer, on4, first) {
+        if (first) from.clear();
+        from.set(pointer, on4);
+        last = null;
+      },
+      up(pointer, now) {
+        if (from.has(pointer)) last = { pointer, at: now };
+      },
+      cancel: (pointer) => void from.delete(pointer),
+      spaceDown: (on4) => void (space = { on: on4 }),
+      spaceOver: () => void (space = null),
+      meant(pointer, on4, now) {
+        let was;
+        if (pointer === null) {
+          was = space?.on;
+          space = null;
+        } else if (pointer !== void 0) was = take(pointer);
+        else if (last && now - last.at <= PRESS_THEN_CLICK_MS) was = take(last.pointer);
+        return was === void 0 || samePressed(was, on4);
+      }
+    };
+  }
+  var pressable = (e) => {
+    const on4 = e.composedPath().find((n) => n.nodeType === 1 && n.matches("button, a, summary, [role=button]"));
+    return on4 ? { on: on4, id: on4.dataset.press ?? null, label: on4.dataset.means ?? on4.getAttribute("aria-label") ?? on4.textContent ?? "" } : null;
+  };
+  function keepPresses(root) {
+    const kept3 = pressKept();
+    const now = () => performance.now();
+    const heard = [
+      [root, "pointerdown", (e) => kept3.down(e.pointerId, pressable(e), e.isPrimary)],
+      [globalThis, "pointerup", (e) => kept3.up(e.pointerId, now())],
+      [globalThis, "pointercancel", (e) => kept3.cancel(e.pointerId)],
+      [root, "keydown", (e) => {
+        if (e.key === " " && !e.repeat) kept3.spaceDown(pressable(e));
+        else if (e.key === "Enter" && e.repeat && pressable(e)) e.preventDefault();
+      }],
+      // The click comes with the key's coming up. Off a button, or where the key was somebody else's (a jump), none does.
+      [globalThis, "keyup", (e) => void (e.key === " " && setTimeout(kept3.spaceOver, 0))],
+      [root, "click", (e) => {
+        if (kept3.meant(e.detail === 0 ? null : e.pointerId, pressable(e), now())) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }]
+    ];
+    for (const [on4, type, fn] of heard) on4.addEventListener(type, fn, true);
+    return () => {
+      for (const [on4, type, fn] of heard) on4.removeEventListener(type, fn, true);
+    };
+  }
+
   // packages/sdk/src/ui/bar-stays.ts
   var BAR_STAYS = { ms: 1500, most: 8e3, frame: 250, pressed: 1e3 };
   function createNearing() {
@@ -74331,6 +74959,7 @@ void main(){
       run: (id2, typed, file) => controls2.run(id2, typed, file),
       say: (text2, more) => controls2.say(text2, more),
       onSay: (fn) => controls2.onSay(fn),
+      onUnsay: (fn) => controls2.onUnsay(fn),
       signal: (name2) => controls2.signal(name2),
       onSignal: (fn) => controls2.onSignal(fn),
       setPinned: (tab, pinned) => controls2.setPinned(tab, pinned),
@@ -74454,6 +75083,33 @@ void main(){
     return x >= band.from - 0.5 && x + t.w <= band.to + 0.5;
   }
 
+  // packages/sdk/src/ui/clock.ts
+  function clockSays(now = /* @__PURE__ */ new Date(), locale) {
+    return {
+      day: now.toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" }),
+      time: now.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })
+    };
+  }
+  var MINUTE_MS = 6e4;
+  function createClock(now = Date.now) {
+    let minute = NaN;
+    let says = { day: "", time: "" };
+    return () => {
+      const at = now();
+      if (Math.floor(at / MINUTE_MS) !== minute) {
+        minute = Math.floor(at / MINUTE_MS);
+        says = clockSays(new Date(at));
+      }
+      return says;
+    };
+  }
+  function onTheMinute(tell2) {
+    let timer;
+    const next = () => timer = setTimeout(() => (next(), tell2()), MINUTE_MS - Date.now() % MINUTE_MS + 20);
+    next();
+    return () => clearTimeout(timer);
+  }
+
   // packages/sdk/src/ui/skin.ts
   var skinnable = (css) => css.replace(
     /(border(?:-[a-z]+)*-radius:\s*)([^;}]+)/g,
@@ -74463,7 +75119,7 @@ void main(){
   var ICON_WEIGHT = { line: 1, bold: 1.6 };
   var PIECE_SELECTORS = {
     bar: ".bar, .hotbar, .id, .menu, .quiet, .full",
-    console: ".sheet",
+    console: ".sheet, .clock",
     panels: ".chat",
     prompts: ".says, .as",
     meters: ".loading, .target"
@@ -74614,6 +75270,9 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
   background: rgba(var(--glass), .94); color: rgb(var(--ink)); border: 1px solid rgba(var(--ink), .14); }
 @media (hover: hover) and (pointer: fine) { :is(.menu, .quiet):hover .hint { display: block; } }
+/* Its key, while the page holds the mouse and nothing can be pointed at: on the corner, as the bar's keys have theirs. */
+:is(.menu, .quiet) .num { position: absolute; top: -6px; right: -2px; background: rgba(var(--glass), .94); pointer-events: none; }
+:is(.menu, .quiet) .num:empty { display: none; }
 :host([data-corner^="bottom"]) .quiet .hint { top: auto; bottom: calc(100% + 6px); }
 :host([data-corner$="left"]) .quiet .hint { right: auto; left: 0; }
 /* Fill the screen: small, top centre, on a desk while it isn't filled. */
@@ -74638,6 +75297,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .low { position: absolute; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
 .target { max-width: min(92vw, 640px); padding: 6px 14px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .target:empty { visibility: hidden; }
+.target[hidden] { display: none; }
 /* Still loading, though they are in (controls.setLoading): the world's words, how far, and a line that fills. Above
    what is pointed at, and pressing nothing. */
 .loading { position: relative; overflow: hidden; max-width: min(92vw, 520px); padding: 6px 16px 8px; border-radius: 999px;
@@ -74893,7 +75553,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line.far.unknown .track i { width: 30%; animation: loading-run 4s ease-in-out infinite; }
 :host(:not(.moving)) .line.far.unknown .track i { width: 100%; border-radius: 0; opacity: ${SHEET_LOOK.far.still}; background: repeating-linear-gradient(90deg, rgb(var(--accent)) 0 ${SHEET_LOOK.far.dash[0]}px, transparent ${SHEET_LOOK.far.dash[0]}px ${SHEET_LOOK.far.dash[0] + SHEET_LOOK.far.dash[1]}px); }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
-:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
+:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .clock, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
 .row .detail { display: block; margin-top: ${SHEET_LOOK.row.detailAt}px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
@@ -75001,6 +75661,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .close { min-height: ${SHEET_LOOK.foot.close.height}px; padding: 0 ${SHEET_LOOK.foot.close.padX}px; border-radius: ${SHEET_LOOK.foot.close.corners}px; border: 1px solid rgba(var(--ink), ${alpha(SHEET_LOOK.foot.close.edge)}); }
 .close:hover { border-color: rgb(var(--ink)); }
 
+/* ---- the clock (ui/clock.ts): over the sheet's top right corner, or in its foot beside Close where nothing fits above.
+   Read, never pressed: a press on it is a press on what is behind it. */
+.clock { position: absolute; right: 0; bottom: 0; display: flex; align-items: baseline; gap: ${SHEET_LOOK.clock.between}px; padding: ${lengths(SHEET_LOOK.clock.pad)}; border-radius: ${SHEET_LOOK.clock.corners}px;
+  white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.clock[hidden] { display: none; }
+.clock.no-room { visibility: hidden; }
+:is(.clock, .clock-in) span { font-size: ${alpha(SHEET_LOOK.clock.day)}em; color: rgba(var(--ink), ${alpha(SHEET_LOOK.clock.dayInk)}); }
+:is(.clock, .clock-in) b { font-size: ${alpha(SHEET_LOOK.clock.time)}em; line-height: ${SHEET_LOOK.clock.line}; font-weight: ${SHEET_LOOK.clock.weight}; }
+/* In the foot, the date goes to a second line, out of sight, where there is room for the time alone: the time is laid
+   first, at the right, and is never made narrower than it is. */
+.clock-in { flex: 0 1 auto; min-width: min-content; margin-left: auto; display: flex; flex-flow: row-reverse wrap; justify-content: flex-start; align-content: flex-start; align-items: baseline; column-gap: ${SHEET_LOOK.clock.between}px;
+  height: ${alpha(SHEET_LOOK.clock.inside * SHEET_LOOK.clock.line)}em; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.clock-in[hidden] { display: none; }
+.clock-in b { order: -1; font-size: ${alpha(SHEET_LOOK.clock.inside)}em; }
+.clock-in:not([hidden]) + .close { margin-left: 0; }
+
 /* ---- the world's own tile, just left of the menu's (controls.worldMenu): the same glass tile, in the world's colour,
    whatever look the visitor chose. A picture of the world's own is drawn inside its frame, never in place of it; its
    place is the kit's, and no world moves it. */
@@ -75013,7 +75689,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .world-tile[hidden] { display: none; }
 .world-tile .hint { right: 0; }
 /* The world's own menu in the sheet: the same sheet in the same place, in the world's colour. */
-.sheet.world { --accent: var(--world); }
+:is(.sheet, .clock).world { --accent: var(--world); }
 /* The way to the other menu, at the head of the tabs: the arch in the world's menu, the world's tile in BitPortal's. */
 .tab.switch { gap: 8px; }
 .tab.switch .mark { width: ${Math.round(A.w * 0.62)}px; height: ${Math.round(A.h * 0.62)}px; border-radius: ${Math.round(A.top * 0.62)}px ${Math.round(A.top * 0.62)}px ${Math.round(A.bottom * 0.62)}px ${Math.round(A.bottom * 0.62)}px; }
@@ -75099,7 +75775,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 :host(.moving.arriving) .key { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 45ms + 120ms); }
 :host(.moving.arriving) .id, :host(.moving.arriving) .menu { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; }
 :host(.moving) .sheet:not([hidden]) { animation: fill-in .16s ease-out both; }
-:host(.moving) .sheet:not([hidden]) > :not(.room) { animation: hold-in .16s ease-out both; }
+:host(.moving) :is(.sheet:not([hidden]) > :not(.room), .clock:not([hidden])) { animation: hold-in .16s ease-out both; }
 :host(.moving) .sheet:not([hidden])::after { content: ""; position: absolute; inset: 0; border: 1px solid rgba(var(--accent), .9); border-radius: inherit; pointer-events: none;
   animation: trace .14s ease-out both, trace-settle .3s ease-out .14s both; }
 /* Rows come in, when a tab is chosen or the menu comes up: by how they are seen, a few at a time, never where they are. */
@@ -75153,6 +75829,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const chatOnly = opts.only === "chat";
     if (chatOnly) host.classList.add("chat-only");
     const root = host.attachShadow({ mode: "open" });
+    const stopPresses = keepPresses(root);
     let style = "";
     let skinSheet = null;
     let skinStyle = null;
@@ -75179,8 +75856,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const barShown = (presence3, pad = false) => !pad && presence3 === "full";
     const hint2 = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
     const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
-    const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
-    const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
+    const keyTag = () => el("kbd", { class: "num mono", "aria-hidden": "true" });
+    const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2(), keyTag());
+    const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2(), keyTag());
     const worldFace = el("span", { class: "face", "aria-hidden": "true" });
     const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
     const worldTile = el("button", { class: "world-tile glass", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", hidden: "" }, worldFace, worldHint);
@@ -75360,6 +76038,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!item && !pin) return;
       setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
       setAttr(b, "aria-label", item ? item.world ? `${item.label}, from ${item.world}` : item.label : `${pin.label}: a tab you keep on your bar`);
+      setAttr(b, "data-press", item ? item.id : `pin ${pin.id}`);
+      setAttr(b, "data-means", item ? item.label : pin.label);
       setAttr(b, "aria-pressed", item ? item.on === null ? null : String(item.on) : String(!!s.on));
       if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
       setText(b.querySelector(".name"), item ? item.short : pin.label);
@@ -75411,7 +76091,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const close = el("button", { class: "close", type: "button" }, "Close");
     const pinWords = el("span");
     const pinIt = el("button", { class: "pin-it", type: "button", "aria-pressed": "false" }, icon("pin"), pinWords);
-    const foot = el("div", { class: "foot" }, pinIt, close);
+    const clockPlate = el("div", { class: "clock glass", hidden: "" }, el("span"), el("b"));
+    const clockInFoot = el("div", { class: "clock-in", hidden: "" }, el("span"), el("b"));
+    const foot = el("div", { class: "foot" }, pinIt, clockInFoot, close);
     const room3 = el("div", { class: "room", "aria-hidden": "true" });
     const measure = el("div", { class: "measure", "aria-hidden": "true", inert: "" });
     const sheet = el("section", { class: "sheet glass", role: "dialog", "aria-label": "Menu", hidden: "" }, tabbar, rows, note, said3, room3, foot);
@@ -75437,7 +76119,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let rowsFor = "";
     let rowsOpen = false;
     let arrivingTimer = null;
-    root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id2, worldTile, menu2, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine2, target2, bar));
+    root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id2, worldTile, menu2, quiet, asWho, full, says, chat, clockPlate, sheet, measure, el("div", { class: "low" }, loadingLine2, target2, bar));
     (opts.parent ?? document.body).append(host);
     let open3 = false;
     let section = "";
@@ -76236,6 +76918,39 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       return Math.min(ruled, Math.max(SHEET_LEAST, foot2 - all.top - TOP_GAP));
     };
+    const roomUnderClock = (across) => {
+      const all = host.getBoundingClientRect();
+      const foot2 = all.bottom - parseFloat(getComputedStyle(sheet).bottom);
+      const right = all.left + (all.width + across) / 2;
+      const left = right - clockPlate.offsetWidth;
+      let top = all.top + 4 - TOP_GAP;
+      for (const thing of [id2, menu2, worldTile, quiet, asWho, full]) {
+        const r = thing.getBoundingClientRect();
+        const low = thing === asWho ? r.bottom - asDown : r.bottom;
+        if (r.width > 0 && r.right + TOP_GAP > left && r.left - TOP_GAP < right && low < foot2) top = Math.max(top, low);
+      }
+      return foot2 - top - TOP_GAP - clockPlate.offsetHeight - SHEET_LOOK.clock.gap;
+    };
+    const standClock = () => {
+      if (sheet.hidden || !clockPlate.isConnected) return;
+      clockPlate.style.right = `${(host.clientWidth - sheet.offsetWidth) / 2}px`;
+      clockPlate.style.bottom = `${parseFloat(getComputedStyle(sheet).bottom) + sheet.offsetHeight + SHEET_LOOK.clock.gap}px`;
+    };
+    const clockWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(standClock);
+    clockWatch?.observe(sheet);
+    const clockNow = createClock();
+    const sayClock = () => {
+      const { day, time } = clockNow();
+      for (const [span, b] of [clockPlate.children, clockInFoot.children]) setText(span, day), setText(b, time);
+    };
+    let stopClock = null;
+    const tendClock = () => {
+      clockPlate.hidden = !open3;
+      if (!open3) return void (stopClock?.(), stopClock = null);
+      clockPlate.classList.toggle("world", controls2.menuOf === "world");
+      sayClock();
+      stopClock ?? (stopClock = onTheMinute(sayClock));
+    };
     const sizeSheet = (view2, layOut) => {
       lastView = view2;
       lastLayOut = layOut;
@@ -76253,12 +76968,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const inSheet = says.parentElement === sheet;
       if (inSheet) says.classList.add("one");
       const across = sheet.getBoundingClientRect().width;
-      const tallest = roomFor(across);
+      let tallest = roomFor(across);
       sheet.style.maxHeight = "none";
       const wide = Math.round(across);
       measure.style.width = `${across}px`;
       const here = tallOf(rows, note, said3);
-      const around = sheet.getBoundingClientRect().height - here;
+      let around = sheet.getBoundingClientRect().height - here;
       const at = placeOf(wide);
       let most = here;
       const still = /* @__PURE__ */ new Set();
@@ -76278,6 +76993,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       measure.replaceChildren();
       for (const key of [...measured.keys()]) if (!still.has(key)) measured.delete(key);
+      const under = tucked.size ? 0 : roomUnderClock(across);
+      const above2 = under >= Math.min(tallest, around + most, SHEET_LOOK.clock.keeps);
+      if (above2) tallest = Math.min(tallest, under);
+      clockPlate.classList.toggle("no-room", !above2);
+      if (clockInFoot.hidden !== above2) {
+        clockInFoot.hidden = above2;
+        around = sheet.getBoundingClientRect().height - here;
+      }
       sheet.style.maxHeight = `${tallest}px`;
       if (heldFor !== at) {
         heldFor = at;
@@ -76288,6 +77011,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (inSheet) says.classList.remove("one");
       rows.scrollTop = scrolled;
       cue();
+      standClock();
     };
     let resized = null;
     const onWindowSize = () => {
@@ -76297,6 +77021,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       untuck();
       heldFor = "";
       heldTall = 0;
+      standClock();
       if (resized) clearTimeout(resized);
       resized = setTimeout(() => {
         resized = null;
@@ -76412,8 +77137,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const words2 = b.querySelector(".hint");
         if (!b.classList.contains("back") && words2 && words2.textContent !== w) words2.textContent = w;
       }
-      title.textContent = view2.title;
-      address.textContent = view2.address;
+      const byKey = menuKeySaid(view2, { mouse: view2.mouse === true || pageHoldsMouse(), open: open3, up });
+      for (const [b, k] of [[menu2, byKey.menu], [quiet, byKey.quiet]]) setText(b.querySelector(".num"), k);
+      setText(title, view2.title);
+      setText(address, view2.address);
       const you = whole2.sections.find((section2) => section2.id === "you")?.card ?? null;
       sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
       const noFull = view2.presence === "quiet" && !whole2.world?.press && archSwaps(whole2) || !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");
@@ -76430,6 +77157,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         loadingLine2.classList.toggle("unknown", loads.fraction === null);
         loadingFill.style.setProperty("--f", String(loads.fraction ?? 0));
       }
+      target2.hidden = open3;
       const shown5 = [view2.target, ...view2.detail].join("\n");
       if (target2.dataset.shown !== shown5) {
         target2.dataset.shown = shown5;
@@ -76497,7 +77225,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       tabs.replaceChildren(
         ...switchTab(whole2),
         ...view2.sections.map((s) => {
-          return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
+          return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "data-press": `tab ${s.id}`, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
         })
       );
       const showing2 = open3 ? section : "";
@@ -76510,7 +77238,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
       const current = view2.sections.find((s) => s.id === section);
       const drawSwatch = (item) => {
-        const b = el("button", { class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
+        const b = el("button", { "data-press": item.id, "data-means": item.label, class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
         b.style.setProperty("--c", item.color);
         b.addEventListener("click", () => press2(item));
         return b;
@@ -76526,7 +77254,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         const b = el(
           "button",
-          { class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
+          { "data-press": item.id, "data-means": item.label, class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
           shown6,
           el("span", {}, item.label),
           ...item.mark ? [el("i", { class: "corner-mark", "aria-hidden": "true" }, icon(item.mark))] : []
@@ -76546,7 +77274,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const b = el(
           "button",
           // A world's row says whose it is to someone who can't see its look.
-          { "data-row": item.id, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...item.waits ? { "aria-disabled": "true" } : {}, ...item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
+          { "data-row": item.id, "data-press": item.id, "data-means": item.label, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...item.waits ? { "aria-disabled": "true" } : {}, ...item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
           icon(item.icon),
           el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
           item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
@@ -76663,6 +77391,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       said3.replaceChildren(...current?.said ? [el("b", {}, current.said.from), current.said.note] : []);
       sheet.hidden = !open3;
       outside.hidden = !open3;
+      tendClock();
       if (open3 ? says.parentElement !== sheet : says.parentElement === sheet) {
         for (const line3 of says.children) line3.classList.remove("coming");
         if (open3) sheet.insertBefore(says, foot);
@@ -76843,6 +77572,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const pin = view2.pins.find((p) => p.key && p.key === key);
       if (pin) openPin(pin.id);
     };
+    let escapeOurs = false;
     const onKey = (e) => {
       if (host.hidden || !plainPress(e)) return;
       const at = e.composedPath()[0];
@@ -76852,20 +77582,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return choose();
       }
       clearChoice();
+      if (e.repeat) return;
       if (e.key === "Escape" && !chatOnly && up && !open3) {
         e.preventDefault();
+        escapeOurs = true;
         return stepOut();
       }
       if (e.key === "Escape" && !chatOnly) {
         const does = escapeDoes({ menuOpen: open3, held: escapeHeld() });
-        if (does !== "nothing") e.preventDefault();
+        if (does !== "nothing") e.preventDefault(), escapeOurs = true;
         if (does === "close-menu") return setOpen2(false);
         if (does === "open-menu") return setOpen2(true);
         if (does === "leave-fullscreen") return void leaveFullscreen();
       }
       const view2 = controls2.view();
       if (!chatOnly && view2.keys.menu && e.key.toLowerCase() === view2.keys.menu && view2.presence !== "hidden") return setOpen2(!open3);
-      if (view2.keys.chat && view2.chat.ready && view2.presence !== "hidden" && !open3 && !e.repeat && (e.key.toLowerCase() === view2.keys.chat || e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A")) {
+      if (view2.keys.chat && view2.chat.ready && view2.presence !== "hidden" && !open3 && (e.key.toLowerCase() === view2.keys.chat || e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A")) {
         e.preventDefault();
         return setChatOpen(true);
       }
@@ -76877,12 +77609,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     addEventListener("keydown", onKey);
     const onEscapeFirst = (e) => {
-      if (e.key !== "Escape" || !open3 || chatOnly || host.hidden || !plainPress(e)) return;
+      if (e.key !== "Escape") return;
+      if (e.repeat) {
+        if (escapeOurs) e.preventDefault(), e.stopImmediatePropagation();
+        return;
+      }
+      escapeOurs = false;
+      if (!open3 || chatOnly || host.hidden || !plainPress(e)) return;
       const at = e.composedPath()[0];
       if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
       if (escapeDoes({ menuOpen: open3, held: escapeHeld() }) !== "close-menu") return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      escapeOurs = true;
       setOpen2(false);
     };
     addEventListener("keydown", onEscapeFirst, true);
@@ -76894,6 +77633,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       draw();
     });
     document.addEventListener("fullscreenchange", draw);
+    document.addEventListener("pointerlockchange", draw);
     const onTabKey = (e) => {
       if (!open3 || host.hidden || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const at = e.composedPath()[0];
@@ -77013,6 +77753,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       keepSaysClear();
       stay(whole2);
     });
+    const stopUnsay = controls2.onUnsay?.((text2) => {
+      for (const [key, up2] of [...saysUp]) if (JSON.parse(key)[0] === text2) up2.away();
+    });
     let framed2;
     let queued = false;
     const drawSoon = () => {
@@ -77110,6 +77853,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         framed2 = void 0;
         queued = false;
         stopAsking();
+        stopPresses();
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
         topWatch?.disconnect();
@@ -77120,6 +77864,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
         document.removeEventListener("visibilitychange", pressOver);
         stopSay();
+        stopUnsay?.();
         stopSeen?.();
         if (saysClear) clearInterval(saysClear);
         clearChoice();
@@ -77130,12 +77875,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         removeEventListener("keydown", onEscapeFirst, true);
         stopLeft();
         document.removeEventListener("fullscreenchange", draw);
+        document.removeEventListener("pointerlockchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
         for (const type of PRESSES2) removeEventListener(type, onAnyPress, true);
         removeEventListener("pointermove", onPointerAt, true);
         cancelAnimationFrame(stayFrame);
         rowsSized?.disconnect();
+        clockWatch?.disconnect();
+        stopClock?.();
         removeEventListener("keydown", onTabKey, true);
         removeEventListener("keyup", swallow, listening);
         for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) removeEventListener(type, onTouch, watching3);
@@ -78310,6 +79058,43 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     g.lineWidth = 1;
   }
   var groundOf = (o) => o.writing ? 1 : o.glass ?? 0.95;
+  function layClock(view2, says, measure) {
+    useSkin(view2, "console");
+    const C = SHEET_LOOK.clock;
+    const scale = (view2.theme.scale || 1) * skinNow.size;
+    const across = 1 + C.pad[1];
+    const day = measure(says.day, font(scale, C.day));
+    const time = measure(says.time, font(scale, C.time, C.weight));
+    return {
+      width: Math.ceil(2 * across + day + C.between + time),
+      height: Math.ceil(2 + 2 * C.pad[0] + C.time * S * scale * C.line),
+      day: { words: says.day, font: C.day, x: across },
+      time: { words: says.time, font: C.time, x: across + day + C.between }
+    };
+  }
+  function drawClock(g, view2, L2, o) {
+    const C0 = useSkin(view2, "console");
+    const scale = (view2.theme.scale || 1) * skinNow.size;
+    const C = SHEET_LOOK.clock;
+    g.setTransform(o.scale, 0, 0, o.scale, o.at?.[0] ?? 0, o.at?.[1] ?? 0);
+    g.clearRect(0, 0, L2.width, L2.height);
+    g.beginPath();
+    g.roundRect(0.5, 0.5, L2.width - 1, L2.height - 1, corners(C.corners));
+    g.fillStyle = `rgba(${rgb(C0.glass)}, ${groundOf(o)})`;
+    g.fill();
+    g.lineWidth = 1;
+    g.strokeStyle = `rgba(${rgb(C0.accent)}, ${SHEET_LOOK.glass.edge})`;
+    g.stroke();
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+    const base = L2.height / 2 + C.time * S * scale * 0.36;
+    g.font = font(scale, C.day);
+    g.fillStyle = `rgba(${rgb(C0.ink)}, ${C.dayInk})`;
+    g.fillText(L2.day.words, L2.day.x, base);
+    g.font = font(scale, C.time, C.weight);
+    g.fillStyle = `rgba(${rgb(C0.ink)}, 1)`;
+    g.fillText(L2.time.words, L2.time.x, base);
+  }
   function drawSheet(g, view2, L2, o) {
     const C0 = useSkin(view2, "console");
     const k = o.scale;
@@ -79092,6 +79877,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       saysOpened = false;
       saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
     });
+    controls2.onUnsay?.((text2) => {
+      if (text2 === says) saysUntil = 0;
+    });
     controls2.onSignal((name2) => {
       if (name2 !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
       saysOpened = true;
@@ -79471,6 +80259,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       canvas,
       g,
       measure,
+      clock: createClock(),
+      said: null,
+      top: 0,
       rows: [],
       stop: () => {
         stopView();
@@ -79481,7 +80272,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function composeSheet(m) {
     const { d, canvas, g } = m;
-    if (!d.paint() && canvas.width > 1) return false;
+    const says = m.clock();
+    if (!d.paint() && says === m.said && canvas.width > 1) return false;
     const L2 = d.sheetLayout;
     const B = d.barLayout;
     if (!L2) return false;
@@ -79489,17 +80281,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const view2 = m.controls.view();
     const withBar = view2.presence === "full" && !!B && B.keys.length > 0;
     const gap = SHEET_IN_ENGINES.barGap;
+    m.said = says;
+    const clock = layClock(view2, says, m.measure);
+    const top = m.top = clock.height + SHEET_LOOK.clock.gap;
     const W = Math.round(L2.width * k);
-    const H = Math.round((L2.height + (withBar && B ? gap + B.height : 0)) * k);
+    const H = Math.round((top + L2.height + (withBar && B ? gap + B.height : 0)) * k);
     canvas.width = W;
     canvas.height = H;
     g.clearRect(0, 0, W, H);
-    g.drawImage(d.sheet, 0, 0);
+    drawClock(g, view2, clock, { scale: k, glass: 0.95, at: [Math.round((L2.width - clock.width) * k), 0] });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(d.sheet, 0, Math.round(top * k));
     const barX = withBar && B ? (L2.width - B.width) / 2 : 0;
     const barY = L2.height + gap;
-    if (withBar) g.drawImage(d.bar, Math.round(barX * k), Math.round(barY * k));
+    if (withBar) g.drawImage(d.bar, Math.round(barX * k), Math.round((top + barY) * k));
     const lit = (corners2) => ({ fill: view2.theme.ink, fillAlpha: SHEET_LOOK.aimed.fill, stroke: view2.theme.ink, strokeAlpha: SHEET_LOOK.aimed.edge, line: SHEET_LOOK.aimed.line * k, corners: corners2.map((c) => c * k) });
-    const at = (b, dx = 0, dy = 0) => ({ x: (b.x + dx) * k, y: (b.y + dy) * k, w: b.w * k, h: b.h * k });
+    const at = (b, dx = 0, dy = 0) => ({ x: (b.x + dx) * k, y: (b.y + dy + top) * k, w: b.w * k, h: b.h * k });
     const rows = [];
     for (const t of L2.tabs) {
       const b = boxAt(L2, t.id, d.rowsScroll);
@@ -79543,7 +80340,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       d.rowsScroll = Math.max(0, Math.min(L2.rowsContent - (L2.rowsAt?.h ?? 0), d.rowsScroll + Math.max(-400, Math.min(400, ask.scroll))));
     }
     if (open2 && typeof ask.press === "string" && m.rows.some((r) => r.id === ask.press)) {
-      const where = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every((n) => typeof n === "number") ? { x: ask.at[0] / k, y: ask.at[1] / k } : void 0;
+      const where = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every((n) => typeof n === "number") ? { x: ask.at[0] / k, y: ask.at[1] / k - m.top } : void 0;
       controls2.signal("menuUsed");
       const said3 = pressMenu(controls2, d, ask.press, { ...where ? { at: where } : {}, measure: m.measure, section: () => d.section, setSection: (id2) => {
         d.section = id2;
@@ -79564,7 +80361,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const fresh = open2 && ask.have !== stamp;
     const tall = m.canvas.height / k;
     const wide = SHEET_IN_ENGINES.wide;
-    const place = { ...CONSOLE_PLACE, wide, drop: tall * wide / SHEET_LOOK.sheet.wide / 2 - SHEET_IN_ENGINES.top };
+    const place = { ...CONSOLE_PLACE, wide, drop: tall * wide / SHEET_LOOK.sheet.wide / 2 - SHEET_IN_ENGINES.top - m.top * wide / SHEET_LOOK.sheet.wide };
     return JSON.stringify({ open: open2, stamp, w: m.canvas.width, h: m.canvas.height, ...place, scrolls: true, ...fresh ? { rows: m.rows } : {} });
   }
   function armTiles(input) {
@@ -80005,14 +80802,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 
   // packages/sdk/src/selling.ts
   var LOOK_AGAIN_MS = [4e3, 1e4, 2e4, 4e4, 9e4];
-  var ASK_AGAIN_MS = [5e3, 15e3, 45e3, 12e4];
+  var ASK_AGAIN_MS = [5e3, 15e3, 45e3, 12e4, 3e5];
+  var askAgainAfter = (times) => ASK_AGAIN_MS[Math.min(times, ASK_AGAIN_MS.length) - 1];
   var UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
   var NOT_SOLD_HERE = "This world can't sell this yet.";
   var NOT_LOOKED = `Couldn't look for it just now. Press "Look again" in a moment.`;
   var SALE_WAITS = {
     "sign-in": "This is for sale. Sign in if you have it already.",
-    again: "Couldn't check whether you have this. Trying again.",
-    press: "Couldn't check whether you have this. Press Check again."
+    again: "Can't check right now whether this is yours. It tries again by itself."
   };
   function salePrice(thing) {
     const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
@@ -80060,34 +80857,101 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return read6.ok ? read6.thing : null;
     };
     const sold = (thing) => saysForSale(o.note(thing));
+    const store2 = o.storage === void 0 ? receiptStore() : o.storage;
+    let lists2 = null;
+    const cancelledLists = () => {
+      if (!lists2) {
+        lists2 = o.cancelled ?? createCancelled({ now, ...o.issuers ? { issuers: o.issuers } : {} });
+        lists2.onChange(changed);
+      }
+      return lists2;
+    };
     const check2 = (thing, event) => {
       const me = o.me();
       if (!event || !me) return null;
       const r = readReceipt(event, { listing: thing, buyer: me, now: now(), ...o.issuers ? { issuers: o.issuers } : {} });
-      return r.ok ? { until: r.receipt.expiresAt } : null;
+      if (!r.ok) return null;
+      if (cancelledLists().answer(cancelledMark(r.receipt.fulfillment), r.receipt.issuer.pubkey) !== "cancelled") return { until: r.receipt.expiresAt };
+      dropReceipt(me, thing, event.id, store2);
+      takenBack.add(key(thing));
+      return null;
+    };
+    const takenBack = /* @__PURE__ */ new Set();
+    const earlier = /* @__PURE__ */ new Map();
+    const theirs = (thing, k) => {
+      const me = o.me();
+      if (!me) return null;
+      if (!earlier.has(k)) earlier.set(k, readKeptReceipt(me, thing, store2));
+      for (const got of [answered.get(k), earlier.get(k)]) {
+        const held2 = got ? check2(thing, got.event) : null;
+        if (got && held2) {
+          if (takenBack.delete(k)) keepReceipt(me, thing, got, store2);
+          return { event: got.event, proof: got.proof, until: held2.until };
+        }
+      }
+      return null;
+    };
+    const keepHere = (thing, k, got) => {
+      const me = o.me();
+      if (me && key(thing) === k && check2(thing, got.event)) keepReceipt(me, thing, got, store2);
     };
     const key = (thing) => `${o.me() ?? ""} ${thing}`;
     const waits = (k) => {
-      if (!o.me()) return "sign-in";
-      const s = silent.get(k);
-      return !s ? null : s.timer || asking.has(k) ? "again" : "press";
+      if (!o.me()) return !unheard() ? "sign-in" : justCome() ? null : "again";
+      return silent.has(k) ? "again" : null;
+    };
+    const unheard = () => !o.me() && !!o.who && !o.who.heard();
+    let listening = null;
+    const justCome = () => unheard() && (!listening || listening.times < 2);
+    let hearing2 = false;
+    const heardNow = () => {
+      if (!listening || unheard()) return;
+      clearTimeout(listening.timer);
+      listening = null;
+      changed();
+    };
+    const listen = (atOnce) => {
+      if (!unheard()) return;
+      if (!hearing2) {
+        hearing2 = true;
+        o.who.onChange?.(heardNow);
+      }
+      if (atOnce) o.who.ask();
+      if (listening) return;
+      const next = (times) => {
+        const timer = setTimeout(() => {
+          if (!unheard()) return heardNow();
+          o.who.ask();
+          next(times + 1);
+          if (times === 1) changed();
+        }, askAgainAfter(times));
+        listening = { times, timer };
+      };
+      next(1);
     };
     const ask = (thing, atOnce = false) => {
+      if (!o.me()) return listen(atOnce);
       const signer = o.signer();
       const k = key(thing);
-      if (!signer || !o.me() || answered.get(k) || asking.has(k) || !atOnce && (answered.has(k) || silent.has(k))) return;
-      clearTimeout(silent.get(k)?.timer ?? void 0);
+      const before = silent.get(k);
+      if (!signer && before) return;
+      if (answered.get(k) || asking.has(k) || !atOnce && (answered.has(k) || before && before.asked)) return;
+      clearTimeout(before?.timer);
       asking.set(
         k,
-        haveFrom(signer, thing).then((r) => {
+        (signer ? haveFrom(signer, thing) : Promise.resolve({ is: "unanswered" })).then((r) => {
           asking.delete(k);
           if (r.is !== "unanswered" && !answered.get(k)) answered.set(k, r.is === "yours" ? { event: r.event, proof: r.proof } : null);
+          if (r.is === "yours") keepHere(thing, k, { event: r.event, proof: r.proof });
           if (answered.has(k)) silent.delete(k);
           else {
             const times = (silent.get(k)?.times ?? 0) + 1;
-            const wait = ASK_AGAIN_MS[times - 1];
-            const timer = wait === void 0 ? null : setTimeout(() => key(thing) === k ? ask(thing, true) : silent.delete(k), wait);
-            silent.set(k, { times, timer });
+            const again = () => {
+              if (key(thing) !== k) return void silent.delete(k);
+              if (o.signer()) return ask(thing, true);
+              silent.set(k, { times, timer: setTimeout(again, askAgainAfter(times)), asked: false });
+            };
+            silent.set(k, { times, timer: setTimeout(again, askAgainAfter(times)), asked: !!signer });
           }
           changed();
         })
@@ -80106,23 +80970,24 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (got?.is === "none") none.add(k);
         if (unfinished.get(k) !== mine || key(thing) !== k) return null;
         if (got?.is !== "yours" || !check2(thing, got.event)) continue;
-        keep7(k, got);
+        keep7(thing, k, got);
         return `The receipt came: ${name2} is yours, in every world.`;
       }
       return `No receipt for ${name2} yet. Press Buy again to look for it: what you paid is looked for first, and you see what is left to pay before anything goes.`;
     };
-    const keep7 = (k, got) => {
+    const keep7 = (thing, k, got) => {
       answered.set(k, { event: got.event, proof: got.proof ?? null });
+      keepHere(thing, k, { event: got.event, proof: got.proof ?? null });
       unfinished.delete(k);
       unsure.delete(k);
-      clearTimeout(silent.get(k)?.timer ?? void 0);
+      clearTimeout(silent.get(k)?.timer);
       silent.delete(k);
       changed();
     };
     const lookNow = async (thing, k, name2) => {
       const signer = o.signer();
       const got = signer ? await haveFrom(signer, thing) : { is: "unanswered" };
-      if (got.is === "yours" && key(thing) === k && check2(thing, got.event)) keep7(k, got);
+      if (got.is === "yours" && key(thing) === k && check2(thing, got.event)) keep7(thing, k, got);
       if (check2(thing, answered.get(k)?.event ?? null)) return { ok: true, said: `${name2} is yours, in every world.` };
       if (got.is === "unanswered") return { ok: false, said: NOT_LOOKED };
       if (unsure.has(k)) unsure.set(k, "looked");
@@ -80142,7 +81007,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         void later.then((a) => {
           if (unfinished.get(k) !== mine || key(thing) !== k) return;
           if (a.is === "bought" && check2(thing, a.event)) {
-            keep7(k, a);
+            keep7(thing, k, a);
             say3(`${name2} is yours, in every world.`);
           } else if (a.is === "bought" || a.is === "unconfirmed") {
             unsure.delete(k);
@@ -80161,6 +81026,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       async settled(thing, pressed = false) {
         if (!sold(thing)) return true;
         ask(thing, pressed);
+        if (theirs(thing, key(thing))) return true;
         await asking.get(key(thing));
         return answered.has(key(thing));
       },
@@ -80169,13 +81035,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const sale = forSale(thing);
         const k = key(thing);
         if (!answered.has(k)) ask(thing);
+        const held2 = theirs(thing, k);
+        if (held2) return { is: "yours", thing: sale, until: held2.until, receipt: held2.event, proof: held2.proof };
         if (!answered.has(k) && !(sale && (unfinished.has(k) || unsure.has(k)))) {
           const why = waits(k);
-          return { ...sale ? { is: "not-known", thing: sale } : { is: "not-here", asking: asking.has(k) }, ...why ? { waits: why } : {} };
+          return { ...sale ? { is: "not-known", thing: sale } : { is: "not-here", asking: asking.has(k) || justCome() }, ...why ? { waits: why } : {} };
         }
-        const got = answered.get(k) ?? null;
-        const held2 = check2(thing, got?.event ?? null);
-        if (held2 && got) return { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof };
         return sale ? { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {}, ...unsure.has(k) ? { closed: unsure.get(k) } : {} } : { is: "not-here", asking: false };
       },
       own(thing) {
@@ -80204,7 +81069,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (answer.is === "unanswered" && key(thing) === k) {
             const got = await haveFrom(signer, thing);
             if (key(thing) === k && got.is === "yours" && check2(thing, got.event)) {
-              keep7(k, got);
+              keep7(thing, k, got);
               return { ok: true, said: `${sale.name} is yours, in every world.` };
             }
             answer = certain(heard) ?? answer;
@@ -80224,7 +81089,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (answer.is === "refused") changed();
         }
         if (answer.is === "bought" && check2(thing, answer.event)) {
-          keep7(k, answer);
+          keep7(thing, k, answer);
           return { ok: true, said: `${sale.name} is yours, in every world.` };
         }
         if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
@@ -81227,7 +82092,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const model2 = opts.items.model;
     const previews = opts.previews === void 0 ? model2 ? createItemPreviews({ model: (item, tints) => model2(item, tints) }) : null : opts.previews;
     const signedIn = () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null;
-    const selling = opts.selling ?? (opts.items.note ? createSelling({ note: (thing) => opts.items.note(thing), signer: signedIn, me: opts.me }) : void 0);
+    const selling = opts.selling ?? (opts.items.note ? createSelling({ note: (thing) => opts.items.note(thing), signer: signedIn, who: signerWho, me: opts.me }) : void 0);
     return addBagControls(controls2, { ...opts, previews, ...selling ? { selling } : {} });
   }
 
@@ -81656,7 +82521,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       presses: null
     };
     const bag = createBag({ me, publish: worldPublish(), ...relays?.length ? { relays } : {} });
-    const selling = createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null, me });
+    const selling = createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null, who: signerWho, me });
     setEngineSelling(selling);
     const bagging = addBagControls2(controls2, {
       bag,
@@ -82650,9 +83515,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const tipper = opts.tip === null ? null : opts.tip ?? ((o) => worldSigner().tipAnswer(o));
     let tipping = null;
     const unsureTips = /* @__PURE__ */ new Map();
+    let lookLine = "";
+    const lookNoMore = () => {
+      if (lookLine) controls2.unsay?.(lookLine);
+      lookLine = "";
+    };
     const lookAtTip = (to) => {
       unsureTips.delete(to ?? "world");
-      if (!controls2.run("wallet")) tell2(`Look in your wallet at ${worldSigner().host ?? "your sign-in address"}: it shows whether the tip went.`);
+      if (!controls2.run("wallet")) tell2(lookLine = `Look in your wallet at ${worldSigner().host ?? "your sign-in address"}: it shows whether the tip went.`);
       refresh();
     };
     const sendTip = (key, to, name2, sats) => {
@@ -82671,6 +83541,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const host = notes2.host?.() ?? worldSigner().host ?? "your sign-in address";
       tipping = null;
       if (!tipper) return;
+      lookNoMore();
       tell2(row.working(`Asking ${askedName(host)}\u2026`, tipped));
       outOfVr(
         controls2,
@@ -82695,6 +83566,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             void answer.later.then((after2) => {
               if (after2.is === "unanswered" || after2.is === "refused" && !after2.words) return;
               if (unsureTips.get(who2) === mine) unsureTips.delete(who2);
+              lookNoMore();
               ended(after2);
               refresh();
             });

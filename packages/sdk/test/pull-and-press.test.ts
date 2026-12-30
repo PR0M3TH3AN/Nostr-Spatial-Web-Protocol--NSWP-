@@ -255,3 +255,28 @@ describe("a pull on an open menu always counts", () => {
     expect(r.pressed).toEqual(["map"]);
   });
 });
+
+describe("a row whose words change while the trigger is held", () => {
+  const pressing = async (from: string, to: string, held = true) => {
+    const r = room();
+    const done: string[] = [];
+    const says = (label: string) => r.controls.add({ id: "turns", section: "game", label, act: () => done.push(label) });
+    says(from);
+    r.open();
+    if (!held) says(to), r.frames();
+    r.aim.down(r.at("sheet:act:turns"), 1);
+    if (held) says(to), r.frames();
+    await r.release(r.at("sheet:act:turns"));
+    return done;
+  };
+  it("to the opposite isn't pressed, and the next pull on it is", async () => {
+    expect(await pressing("Join them", "Leave now")).toEqual([]);
+    expect(await pressing("Join them", "Leave now", false)).toEqual(["Leave now"]);
+  });
+  it("in a count only is pressed", async () => {
+    expect(await pressing("Notes: 2 new", "Notes: 3 new")).toEqual(["Notes: 3 new"]);
+  });
+  it("in a sum isn't", async () => {
+    expect(await pressing("Send 20 sats", "Send 200 sats")).toEqual([]);
+  });
+});
