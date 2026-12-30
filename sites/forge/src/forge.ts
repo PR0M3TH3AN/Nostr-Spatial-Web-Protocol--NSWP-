@@ -50,7 +50,7 @@ import type { AgentGuest } from "./agent-guest.js";
 import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
-import {briskPress,handsOff,heardPad,noteWorld,repliesUp,startingForm,type BriskGround} from "nswp-sdk/three";
+import {briskPress,handsOff,heardPad,isPhoto,noteWorld,repliesUp,startingForm,type BriskGround} from "nswp-sdk/three";
 import {SWIM_DEEP,VerticalMotion,motionOf} from "./motion.js";
 import {BedLine,Swimming,firstSwim} from "./swimming.js";
 import {keepStrokes} from "./stroke-place.js";
@@ -130,6 +130,7 @@ import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
 import { EditorEye, toMiddle, viewCentre } from "./editor-eye.js";
+import { atLens, Flashlight, spotAhead, torchAir, torchSpot, wallAhead } from "./flashlight.js";
 import { Overview, CLOSEST} from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
@@ -165,6 +166,7 @@ import { StrokeClock } from "./stroke-clock.js";
 import { undone, type Undone } from "./undone.js";
 import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
 import { tapStays } from "./held-press.js";
+import { HeldLight } from "./held-light.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -413,6 +415,7 @@ export class Forge {
   readonly roomView = new RoomView();
   readonly terrainStats={reduced:0,triangles:0,full:0};
   readonly frameBudget=new FrameBudget();
+  private readonly budgetEye=new THREE.Vector3();
   private terrainLoad=0;
   private readonly terrainSample=new ViewSample();
   private readonly terrainBatches=new TerrainBatches();
@@ -432,6 +435,9 @@ export class Forge {
     if (ch) this.displays.signals.send(ch, !this.fxSignal(ch), "impact");
   }
   readonly localEye=new THREE.Vector3();
+  /** What steel in a visitor's hand reflects of a place whose light is finished ahead of time. Not there before such a place is. */
+  private heldLight?:HeldLight;
+  private readonly heldLooks=new THREE.Vector3();
   private actionButtons = 0;
   private holdPointers = new Set<number>();
   private buttons(pressed: number, allowed: boolean) {
@@ -522,6 +528,10 @@ export class Forge {
   };
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
   private readonly editorEye=new EditorEye();
+  /** The flashlights on what people hold. */
+  readonly torch: Flashlight;
+  private readonly torchEnds: ReturnType<typeof wallAhead>;
+  private readonly torchStands: ReturnType<typeof atLens>;
   private readonly betweenEyes=new THREE.Vector3();
   private readonly fromHead=new THREE.Vector3();
   private viewOnMap=false;
@@ -548,6 +558,10 @@ export class Forge {
     this.surveyVans?.update(this.blockout.state.vans,eye,this.view.active);
     const budget=this.frameBudget;
     if(!this.inXR || !this.playing)budget.reset();
+    // Nobody walks or falls so far from one picture to the next.
+    const {fine,shade}=this.blockout.coatings,travelled=this.budgetEye.distanceTo(this.localEye)>4;
+    this.budgetEye.copy(this.localEye);
+    if(!this.inXR || !this.playing || !this.ready || travelled || fine?.preparing || shade.programs.preparing)budget.arrive();
     if(budget.level!==this.terrainLoad){
       this.terrainLoad=budget.level;
       this.terrainSample.invalidate();
@@ -1061,7 +1075,8 @@ export class Forge {
     const r=this.recipe();
     if (!this.tiles || this.woods || !r.studio?.paint) return;
     const ground=this.reader(r).top;
-    this.woods=groups.map(group=>{
+    // One planting for all of them: each has a worker, pictures and an allowance of whole trees of its own.
+    this.woods=[groups.flat()].map(group=>{
       const trees=new Planting(this.group,this.blockout.wind,this.localEye);
       trees.lowPoly=this.blockout.planting.lowPoly;
       trees.middleLOD=this.blockout.planting.middleLOD;
@@ -2001,6 +2016,8 @@ export class Forge {
       const part=material instanceof THREE.MeshStandardMaterial && fine?.studio(material);
       if(part)shade.programs.own(material,part);
     };
+    this.torch = new Flashlight(kit.scene, this.blockout.roomSun, this.group);
+    this.torchEnds = wallAhead(this.blockout, this.group); this.torchStands = atLens(this.blockout, this.group, (ray, far) => this.fx?.models?.pick(ray, far)?.at.distanceTo(ray.origin)); torchSpot.find = spotAhead(this.blockout, this.group);
     new LooseThings(kit.scene,shade);
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
@@ -2017,8 +2034,9 @@ export class Forge {
     }
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
+    this.displays.lampInHand=()=>!!kit.lamps?.has("").lamp;
     this.story=new StoryShow(kit,this);
-    this.blockout.coatings.fine?.automatic(()=>this.ready && !this.settling,()=>this.playing ? this.frameBudget.pressure : undefined);
+    this.blockout.coatings.fine?.automatic(()=>this.ready && !this.settling,()=>this.playing ? this.frameBudget.pressure : 0);
     if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
       if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||this.heldAway(e)||
         e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
@@ -6282,7 +6300,7 @@ export class Forge {
       const xr=args[0].xr;
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.after(this);
       if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
-        this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate);
+        this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate,this.ready && !this.settling);
       if(this.sceneFrame && (xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !args[0].getRenderTarget())) {
         const {calls,triangles}=this.drawnIn(args[0]), now=performance.now();
         this.testClock.gpu.end();
@@ -6319,7 +6337,10 @@ export class Forge {
         this.blockout.coatings.shade.rooms.sharpen(renderer,this.kit.scene,this.blockout,this.fx,this.localEye,this.group);
       const preview = this.previewMode.mode !== "game" && this.group.visible && !this.playing &&
         !this.bench?.active && (renderer.xr.isPresenting || !renderer.getRenderTarget());
+      this.torch.undo(renderer);
       this.blockout.atmosphere.before(renderer,this.view.active || preview);
+      this.torch.before(renderer,camera,this.kit.lamps,torchAir(this.blockout),this.ready && this.group.visible && !preview && !this.view.active,
+        renderer.xr.isPresenting ? camera===renderer.xr.getCamera() : !renderer.getRenderTarget(),this.torchEnds,this.torchStands,isPhoto(camera));
       if (this.group.visible) {
         const sky=this.blockout.atmosphere;
         const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity);
@@ -6342,6 +6363,8 @@ export class Forge {
         else if ((this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke || rooms.stands(this.blockout)) && this.group.visible)
           rooms.render(this.blockout, this.fx, this.viewOnMap ? this.editorEye.target : this.localEye, this.group);
       }
+      if(rooms.place.ready)(this.heldLight??=new HeldLight()).follow(rooms.place,this.blockout.roomFill,this.localEye,camera.getWorldDirection(this.heldLooks),this.group);
+      else this.heldLight?.rest();
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.before(this);
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps,renderer,this.fx);
       this.blockout.coatings.shade.programs.follow({renderer,scene:this.kit.scene,camera},!this.blockout.coatings.fine?.preparing);

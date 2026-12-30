@@ -56,7 +56,7 @@ export function highlands() {
   };
   function lodge(x:number,z:number,w:number,d:number,h:number,tint:number) {
     s.blocks.push({type:"room",x:mm(x-w/2),z:mm(z-d/2),y:4450,w:mm(w),d:mm(d),h:mm(h),
-      thickness:200,finish:"gray",tint,profile:"timber",door:"+Z",base:1200,steps:450,roof:true,trim:true,windows:true});
+      thickness:200,finish:"gray",tint,profile:"timber",door:"+Z",base:1200,steps:450,blend:1600,roof:true,trim:true,windows:true});
     beam(x+w*.24,z-.6,4.45+h-.2,.68,.76,2.5,0x71594d);
     beam(x+w*.24-.1,z-.7,4.45+h+2.2,.88,.96,.2,0x413a38);
   }

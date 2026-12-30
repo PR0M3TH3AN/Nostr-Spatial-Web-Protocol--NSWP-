@@ -29,12 +29,14 @@ export class Shade {
   readonly probes=new LightingProbes(this.air);
   readonly rooms = new RoomLight();
   readonly programs = new LightPrograms(()=>({
-    // Open land without a single wall has no room to light.
-    rooms:this.rooms.needed && (this.rooms.testing || this.contacts.sources.length>0),
+    // Open land without a single wall and without a lamp has nothing to light.
+    rooms:this.rooms.needed && (this.rooms.testing || this.contacts.sources.length>0 || this.lamps()>0),
     probes:this.probes.asked && !this.rooms.compare, finished:this.rooms.place.ready, oldShadows:this.rooms.compare,
     ...this.unused(),...(this.things() && {paint:true,metal:true,wood:true,cloth:true})}));
   /** Whether painted and metal things are to show their fine detail (things-choice.ts). */
   things:()=>boolean=()=>false;
+  /** How many lamps the world has. Whoever hangs them says so (blockout.ts). */
+  lamps:()=>number=()=>0;
   /** What the walls can go without just now. Whoever knows says so (coating-shader.ts). */
   unused:()=>Partial<Record<LightPart,boolean>>=()=>({});
   readonly contacts = new Contacts(this.air);
@@ -183,8 +185,10 @@ export class Shade {
     if(this.receivers.has(material) || this.programs.has(material) || material.transparent ||
       !(material instanceof T.MeshStandardMaterial || material instanceof T.MeshLambertMaterial))return;
     this.receivers.add(material);
-    const former=material.onBeforeCompile, key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+"-forge-loose";
+    const former=material.onBeforeCompile, own=material.customProgramCacheKey;
+    // Three's own names a program by the words of the hook, which is another one from here on. A key of its own is asked each time: an item's changes (sdk item-light.ts).
+    const plain=own===T.Material.prototype.customProgramCacheKey && own.call(material);
+    material.customProgramCacheKey=()=>(plain===false ? own.call(material) : plain)+"-forge-loose";
     material.onBeforeCompile=(shader,renderer)=>{
       former.call(material,shader,renderer);
       this.programs.compiled();

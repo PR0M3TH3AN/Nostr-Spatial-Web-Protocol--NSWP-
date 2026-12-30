@@ -5,6 +5,7 @@ import {MirrorGround} from "./mirror-ground.js";
 import {mirrorAirGLSL,mirrorAirVertex} from "./sky-horizon.js";
 import {woodVertex} from "./wood-shade.js";
 import {leafOf,turnedUp} from "./leaf-light.js";
+import {leafFragment,leafVertex} from "./leaf-size.js";
 
 export type Disc={x:number;z:number;radius:number};
 export type Bank=Disc&{y:number;surface?:Disc&{id:number;river:boolean;reach?:Disc[]}};
@@ -34,7 +35,8 @@ export function bankTarget(side:number){
 // No material hooks, shadows, fog, sky, water or visitors. Keep linear
 // colour premultiplied by coverage. Clear sky to transparent black so
 // bilinear and mip filtering soften the silhouette and colour together.
-type Surface="land"|"solid"|"leaf"|"card";
+/** "tree": a design of the plant library, with bark and twigs in one picture (leaf-size.ts). */
+type Surface="land"|"solid"|"leaf"|"tree"|"card";
 // The ground's colours without their grain: which material a slope has, the
 // floor of the woods and what was painted by hand, from the very map the
 // ground itself reads (weathering.ts). Under a wood on a plain green hill
@@ -83,7 +85,7 @@ const landInk=`
         return ink*(1.-landKind.y*worn.y);
       }`;
 function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
-  const card=kind==="card",map=card||kind==="leaf",land=kind==="land";
+  const card=kind==="card",tree=kind==="tree",map=card||tree||kind==="leaf",land=kind==="land";
   return new T.ShaderMaterial({
     uniforms:{...light,dye:{value:new T.Color()},picture:{value:null}},
     side:T.DoubleSide,
@@ -105,6 +107,7 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
       ${card?cardPars:""}
       void main(){
         vMapUv=uv;
+        ${tree?leafVertex:""}
         ${stereo?"int eyeIndex=gl_InstanceID & 1;":""}
         ${card?(stereo?"standCard(pairEye[eyeIndex]);":"standCard(cameraPosition);")+cardVertex:"vec3 transformed=position;"}
         vec4 q=vec4(transformed,1.);
@@ -165,10 +168,10 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
       void main(){
         if(height<clipLevel${stereo?"||insideEye<0.":""})discard;
         vec3 c=radiance;
-        ${map?"vec4 tex=texture2D(picture,vMapUv); if(tex.a<.4)discard;":""}
+        ${tree?"vec4 diffuseColor=vec4(1.);"+leafFragment.replace("textureGrad(map,","textureGrad(picture,")+"vec4 tex=diffuseColor; if(tex.a<.4)discard;":map?"vec4 tex=texture2D(picture,vMapUv); if(tex.a<.4)discard;":""}
         #ifdef PLANT
         vec3 own=dyed${map?"*tex.rgb":""};
-        c+=softer*${leafOf("own")};
+        c+=softer*${tree?"float(blade)":leafOf("own")};
         #endif
         ${map?"c*=tex.rgb;":""}
         ${land?"c*=groundInk();":""}
@@ -392,7 +395,7 @@ export class BankCamera {
     for(const m of b.planting.batches.values()){
       if(m.userData.low)continue;
       const surface=m.material as Source;
-      this.include(m,surface.bankCard?"card":surface.map?"leaf":"solid",model);
+      this.include(m,surface.bankCard?"card":surface.userData.twigs?"tree":surface.map?"leaf":"solid",model);
     }
   }
   private draw(r:T.WebGLRenderer,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,draw:()=>void,range=Infinity){

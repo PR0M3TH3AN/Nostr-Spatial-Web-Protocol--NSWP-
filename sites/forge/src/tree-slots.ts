@@ -39,7 +39,7 @@ export const treeControls={
   stubs:[0,100,0],stubLength:[0,100,35],host:[0,3,0],epiphytes:[0,100,0],hostScale:[25,300,100],
 } as const;
 export const controls = {
-  ...winterControls,
+  ...winterControls, whorled:[0,1,0],
   ...treeControls,
   day:[0,365,0],
   ...limbRanges,

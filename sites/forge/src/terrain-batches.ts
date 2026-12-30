@@ -42,6 +42,8 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
   m.userData.cluster=cell+":"+Math.round(cx*span/cell)+":"+Math.round(cz*span/cell);
   m.name = `chunk ${key}`;
   if (data.bands) trimGround(m,data.bands,data.fullCount);
+  // What a bullet strikes here (packages/sdk/src/bullets.ts).
+  m.userData.nswpMadeOf = "ground";
   return m;
 }
 

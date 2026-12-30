@@ -149,9 +149,9 @@ try {
       console.error(JSON.stringify(await page.locator("nswp-hud").getByRole("tab").allTextContents()));
     }
     await tile.click();
-    // The blaster runs code of its maker's: the kit asks once before it is held ("Press Hold again to let it"), as
+    // The blaster runs code of its maker's: the kit asks once before it is held ("Press it again to take it"), as
     // for any such item. That ask is the item's, not the bag's: the bag is added to in this same press.
-    const codeAsked = await until(async () => (await said()).some((t) => t.includes("Press Hold again to let it")), 10000);
+    const codeAsked = await until(async () => (await said()).some((t) => t.includes("Press it again to take it")), 10000);
     if (as === "account") {
       // Asked once: BitLogin's window is asked for `items`, and nothing is added until they allow it.
       const asked = await until(() => person.wanted.some((m) => m.includes("items")), 5000);

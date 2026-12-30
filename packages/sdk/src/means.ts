@@ -59,6 +59,17 @@ const ctrlCrouching = new Set<object>();
 const altWalking = new Set<object>();
 /** Say that Alt is held to walk slowly with, or no longer. */
 export const walkOnAlt = (who: object, on: boolean): void => void (on ? altWalking.add(who) : altWalking.delete(who));
+/** Whether a press is plain for a held thing's keys: as `plainPress`, and Alt held to walk slowly with stops nothing. */
+export const plainAtAnyPace = (e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKey">): boolean =>
+  plainPress(altWalking.size ? { ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: false } : e);
+// E uses things too: in a brisk world, and in any while the thing in hand has F for its flashlight (item-controls.ts,
+// which keeps F from everyone else then). It is told of here so that E does all that F does: the kit's own use (fps.ts)
+// and every meaning F gives below.
+const usingOnE = new Set<object>();
+/** Say that E uses things as F does, or no longer. */
+export const useOnE = (who: object, on: boolean): void => void (on ? usingOnE.add(who) : usingOnE.delete(who));
+/** Whether this key uses things now, moving the intense way. */
+export const usesThings = (code: string): boolean => code === "KeyF" || (code === "KeyE" && usingOnE.size > 0);
 const isCtrl = (code: string): boolean => code === "ControlLeft" || code === "ControlRight";
 /** Whether crouch is held on a Ctrl key just now, somewhere on this page. */
 export const crouchOnCtrl = (): boolean => ctrlCrouching.size > 0;
@@ -145,7 +156,7 @@ export function createMeansHub(o: { way(): PlayingWay; pauseBar(paused: boolean)
     if (e.repeat || (e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl()) || e.metaKey || (e.altKey && !altWalking.size) || e.code === "Escape" || o.quiet(e)) return;
     const way = keyWay();
     if (!way) return;
-    const gives = meaningsOfKey(e.code, way, meant());
+    const gives = meaningsOfKey(usesThings(e.code) ? "KeyF" : e.code, way, meant());
     if (!gives.length) return;
     down.set(e.code, gives);
     if (isCtrl(e.code) && gives.includes("crouch")) ctrlCrouching.add(down);

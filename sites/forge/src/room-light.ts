@@ -473,7 +473,7 @@ export class RoomLight {
       if(!this.enabled)this.uniforms.fgRoomOn.value=false;
       if(!this.bounce)this.uniforms.fgRoomIndirect.value=false;
     }
-    if(!this.running || b.state.atmosphere?.space || !b.coatings.shade.contacts.sources.length)return true;
+    if(!this.running || !this.serves(b))return true;
     if(this.revision!==b.structureRevision || (this.bounce && this.skyRevision!==b.atmosphere.roomRevision))return false;
     const probe=b.coatings.reflection;
     return this.ready && this.uniforms.fgRoomFade.value===1 && (!this.reflections || !this.live?.interior ||
@@ -493,6 +493,8 @@ export class RoomLight {
   get reflectionJob(){
     return this.ready || (this.wanted?.holdField && this.live?.holdField) ? this.solved : undefined;
   }
+  /** Whether there is anything here for it: a wall, or a lamp out in the open, which a bench or a rock stands in the light of too. */
+  serves(b:Blockout){ return !b.state.atmosphere?.space && (b.coatings.shade.contacts.sources.length>0 || b.lampTotal>0); }
   get running(){ return this.experiment??(this.active || this.indirect || this.reflect); }
   get bounce(){ return !this.spread() && (this.experiment??this.indirect); }
   /** Asked for, whoever works it out. */
@@ -651,7 +653,7 @@ export class RoomLight {
   // layout, sending it and uploading the answer on subsequent frames.
   warm(b:Blockout){
     if(this.place.ready)return;
-    if(this.running && !this.failed && !this.worker && !b.state.atmosphere?.space && b.coatings.shade.contacts.sources.length){
+    if(this.running && !this.failed && !this.worker && this.serves(b)){
       try { this.start(); } catch { this.fail(); }
     }
   }
@@ -1072,7 +1074,7 @@ export class RoomLight {
 
   private update(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
     const u=this.uniforms, sources=b.coatings.shade.contacts.sources;
-    if(!this.running || !sources.length || b.state.atmosphere?.space){
+    if(!this.running || !this.serves(b)){
       if(this.worker || this.gathering)this.release();
       this.failed=false;
       this.tries=0;

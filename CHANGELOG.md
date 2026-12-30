@@ -7,11 +7,25 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a world in which characters talk opens, and they do** (world format 58). They stand, turn to each other and to the visitor, and each line is shown
   and spoken at the same time for everybody there. Writing such lines follows in a later release. Our worlds' kit has `others()`: where everybody else has their head.
 - **Forge: world format 53 is read, kept and drawn: trees in winter** (`sites/forge/src/bare-controls.ts`, `bare-branches.ts`): crooked, bare, split or broken, hung with vines, fallen, or a pile of brush; and low plants from 5 cm to 4 m. No tool here makes one yet; that follows at least one release later. A world with a survey van too says 56, and whoever reads 56 reads 53.
+- **Forge: "Spruce" and "Palm" are kinds of their own in Plants** (`flora.ts`, `plant-shelf.ts`): the kinds `pine` and `coconut`, with the drawing they always had, in the first row beside the library's. Saved worlds keep the
+  same words. Classic, Low-poly and Painterly are only shown for an oak that has one of them.
+- **Forge: a leaf keeps its true size, however tall the tree** (`sites/forge/src/leaf-size.ts`, `leaf-lengths.json`). To save triangles a few leaves were blown up, and a tall tree stretched them once more: a
+  banyan of 10 m had leaves of about 0.8 m. Now a flat piece shows a twig with many leaves, repeated as often as its size in metres asks, so a taller tree has more leaves and not larger ones, near, at
+  middle distance and in the far picture. No more pictures, and fewer triangles than before. The true length is in a table for every tree offered by name, for needles too. "Leaf size" stays the maker's
+  choice; 100 % is true. Saved designs keep their bytes and look different. Ferns, grass, flowers and trees overgrown with other plants are as before. `trials/forge-leaf-size.mjs` takes the pictures.
+- **Forge: a design from the shelf is as wide as it is at its height** (`designForm`, `sites/forge/src/tree-design.ts`), also in the gardens of new lands. Height and width are both percent of 10 m, so a height alone stretched small kinds.
+- **Forge: no twig and no branch hovers** (`sites/forge/src/tree-wood.ts`). Every one is joined to the wood that carries it, near and at middle distance, and limbs and a banyan's hanging roots stay when you step back.
 - **The Forge has the same light in every world and on every device:** light that comes back from walls, floors and lamps' surroundings
   (`probe-field.ts`), lamps that stop at walls and furniture, on walls, models, people and what they hold, and the sun's shadows, also on headsets
   and phones, under a flat sky and in airless space. A room with a finished light file uses that (`roomWay` in `room-light.ts`): what a room has
   decides, no longer the page's address. Off only where a world's maker said so by hand, or a visitor with **Light that fills rooms · This visit**,
   **Bounced light · This device** and **Sun shadows · This device**. Saved worlds stay byte for byte.
+- **In the Forge, a headset that is late keeps the fine detail near by** (`near-reach.ts`, `frame-budget.ts`): walls, floors, and things of paint, metal, wood and cloth show
+  all of it up to 1.6 m, whatever the pressure; late pictures only bring its far end nearer, from 3 m to 2.2 m, slowly. Pictures count once a world has
+  stood for three seconds, and again so after each travel. A steady 65 of 72 gets everything back; before, it never did.
+- **In the Forge, a lamp throws shadows in a room drawn by hand, and on models out in the open** (`voxel/traced-boxes.ts`, `serves` in `room-light.ts`): walls, floors
+  and roofs somebody traced are walls to the light now, for lamps and for what comes back from them. Before, a world of only such rooms had no lamp shadows at all.
+  In a world without a single wall, furniture and other models shade themselves and each other from a lamp. The ground doesn't show lamp shadows yet, in any world.
 - **In the Forge, a shutter keeps the light that comes back out of a room too, and stained glass dyes it** (`lighting-probes.ts`, `stained.ts`): a shutter or a lift counts
   once it rests, and every 3 s where it never does. A closed room gets no light through its corners any more. Under finished light, a headset's walls have their
   short way for the one lamp that counts back (`surface-close.ts`), and `trials/forge-headset-limits.mjs` fails if it is lost.
@@ -77,6 +91,66 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   Whoever goes home from shut doors and then stays is back at them, no longer let into an unfinished place. The sign names the button that is there:
   "Press Go home on your menu" in a headset, "Press Home on your menu" on a screen (`createCrossing({ homeRow })`, `HOME_ROW`). Its third line is as large as the address.
   **Still to do with the kit's next release:** the template's own page doesn't pass `homeRow` yet, so its sign still says "Use Back to return".
+- **The rifle, an item to pick up, fire and carry between worlds, not signed yet** (`scripts/rifle-model.mjs`, `rifle-sounds.mjs`, `sites/items/drafts.json`).
+  Our own design, held in two hands: thirty rounds, one shot for each press, a small bright tracer, and a reload of 2.2 seconds you can see. The magazine shows
+  what is left. Its rate, spread and rounds stand in one place (`SHOOTS`). Its sounds are made in code, and the owner approved them by ear.
+  No world offers it until its note is signed and `items_offered` names it.
+  It is worn: bare metal along its edges, most where hands and the ground have been, scratches and dings on its flat sides, and dirt in its hollows. The wear is
+  worked out from its own shape (`scripts/rifle-wear.mjs`) and lies in the model's file, so it looks so in every world, for two draws fewer than before.
+- **A held thing may have a lamp and a laser.** They are parts of its model named `flashlight` and `laser` (NSWP-17, "A lamp and a laser"). At a desk F and T
+  turn them, and E does all that F does otherwise while a thing with a lamp is in hand; on a phone one button goes round them; in a headset the trigger of the hand on the
+  front grip does. The lamp is offered only in a world that makes its light and says so (`lightsLamps: true`); elsewhere F stays as it was. The others in the room see what is on. `kit.lamps` says where each is and which way it points, for a world that makes the light. The kit
+  draws the laser (`packages/sdk/src/laser.ts`): a red dot where the thing's bullet would strike, to 300 m (somebody else's to 60 m), and a beam that shows in fog.
+  It is looked for a piece of its way a picture, so on a far thing the dot follows a quick turn a few pictures late. For rain or dust, say how
+  much of it shows with `scene.userData.nswpBeams`, 0 to 1. The rifle has both.
+- **Nobody's flashlight can flash at you.** What somebody else has on changes at most twice in any second, lamp, laser and glowing lenses together, and ends as
+  they said it last (`kit.lamps.heard`); your own press shows at once. Muting their items turns their light and laser off for you too. A lamp whose lens lies more than 5 cm
+  off its thing, or that glows larger than it, isn't offered. Typing in the chat or a comment turns nothing on. A plain `keydown` listener of a world's own on the window isn't told of F
+  while a lamp is in hand: the lamp has the key first.
+- **In the Forge a flashlight's light starts at the lamp on the thing, on a flat screen too** (`atLens` in `sites/forge/src/flashlight.ts`), so light, beam and shadows fit the
+  rifle one sees, also while it sways or is reloaded. With the sights up it stands 13 cm beside the line of sight, or no shadow would show; before a wall or a table it steps back towards the eye.
+- **Turning a flashlight off doesn't stop the picture either**, nor does somebody else's going on or off, for things that came into the world while one shone. While a
+  lamp is only held, the scene is no longer gone through again and again. `createLitReady(…).step` takes several kinds, and `usual` names the one without the light. `isPhoto(camera)` tells a
+  world that makes its light itself that a picture is somebody's photo. In the Forge a photo has their flashlight in it, and the ground keeps its sun shadow over a district's edge.
+- **An item that asks before its maker's code runs names the press you made**: "Press it again to take it.", in a headset "Squeeze the grip again to take it.", and
+  Hold only on the Hold button. The question is short enough to be read whole in a headset.
+- **A rifle is held at the shoulder on a flat screen** (`HELD_HOLD_SHOULDER`): twice as large as before, its muzzle just below and right of the middle, its stock
+  past the eye and out of the picture, and its count low at the right (`heldCounter`), clear of the ring. Anything 0.6 m long or more with a sight or a muzzle has it; a blaster stays as it was, and so does a phone held upright.
+- **The laser is fixed to its gun.** Its beam begins at the lens in the very picture that is drawn, also while somebody walks or turns. While a reload turns the
+  gun in the hand, the beam lies along the barrel and the dot is where that meets something, and both come back with it. For a shot the dot is where the bullet goes, as before.
+  Run up to a wall that is nearer than the gun is long, there is a dot and no beam. One's own tracer, or anything else one sends, is likewise seen to leave the muzzle as
+  that is drawn, at a run too; where it starts and what it strikes are as they were. The tag over the holding hand in a headset is over the hand in the same picture.
+- **A flashlight on a held thing lights the world, with moving shadows** (`packages/sdk/src/held-light.ts`, `createHeldLight`). Everything solid in its cone throws a
+  shadow, also what a world leaves out of its sun's for the cost: walls, furniture, small things on a table, other visitors with their hands, items. Your own hands, gloves and controllers throw none in it, nor does anything else that says `nswpNoLampShadow` in its `userData`. The nearest two of other people's flashlights light as well, without shadows. It is made ready when
+  a thing with a lamp lies near for the taking (`kit.layItem`) or somebody takes one, so turning it on doesn't stop the picture, and off it costs nothing. Pressed before that,
+  the kit says "Flashlight warming up…" for up to five seconds, and the light comes by itself; pressed again, it is off. A world that makes the light itself says when it is ready in `kit.lamps.ready`. A world on the shared page has it with nothing to do;
+  one that makes the light itself says `lampLight: false` (the Forge does: `sites/forge/src/flashlight.ts`). A world on a page of its own calls
+  `createHeldLight({ scene, lamps })` once. For a light of its own, `castingBodies(scene, rules)` says what throws one: `leave` for grass and the like, `also` for
+  solid things that glow, `depth` for a shape made in a shader. Two things of the same material share which of their sides throw it, so a thin sheet
+  that has to throw one from behind needs a material of its own.
+- **Lay an item in your world for visitors to pick up: `kit.layItem(place, item)`** (`packages/sdk/src/laid-item.ts`, docs/a-game-with-items.md). The kit
+  draws the item where your scene says; a press on it, or a hand that takes it in a headset, holds it, and its place is empty until it is put away. At a desk
+  with the mouse taken, that is a click or F with the middle dot on it, from within 2 m. Only
+  what `items_offered` lists; for anything else it returns `null` and your scene stays as it was. Nothing to do for a world that doesn't use it.
+- **The white dot stands aside for a sight and for a laser** (`createFps`'s `middleDot`, `packages/sdk/src/middle-dot.ts`). At a desk it covered the laser's
+  red dot and sat in the middle of the sight. The dot, and the ring round it, go while either of them shows where you aim. The dot stays while a press would use what is under it, or while
+  the laser's dot can't be seen. Nothing to do for a world on the kit's own page.
+- **An item may send out a bullet** (NSWP-17, "A bullet"; core `bulletAt`, `shotAt`, `flownAs`; `packages/sdk/src/bullets.ts`). One word in its `sends`,
+  `bullet=<speed>,<slows>,<lift>,<spread>`: up to 1,000 m/s, slowed by the air, and falling as a real one does when sent near level. Nothing is flown through, however slowly a page
+  draws. One sees a streak on every fourth round, a mark (a share lighter or darker than what it is on, so it suits any light), and dust or sparks by what was struck: say what a mesh is with `mesh.userData.nswpMadeOf`
+  (`concrete`, `metal`, `wood`, `ground`, `water`, `glass`), or leave it to the kit. `tracers` in your world's settings shows the streak on every round, or on
+  none. The kit makes its sounds: what it strikes, the crack as it goes past, the case, and the shot from far off, late and dull. They are
+  made ahead, a millisecond or two at a time, once such an item is held or laid out. A magazine's count is said once a second at the most: a reader counts the shots. A body of
+  your world that fires (`sendFor`) shoots through no wall its barrel stands in, and hits somebody nose to nose. At a desk and on a phone a shot stops at a wall you stand right
+  up to, too. If your world draws a thing with another mesh close by, hidden until then, say so with `mesh.userData.nswpComesAndGoes = true`: it is struck as soon as it is drawn. Darts, balls and every other item fly as before, to the byte. An older kit flies such an item at 40 m/s.
+- **What people hold takes the light of the place: `itemLight()`** (`packages/sdk/src/item-light.ts`). For a world whose rooms are lit by its own programs,
+  where a held thing was nearly black. Ask for it once as the world starts, and each frame write in six colors, one for each way the light comes from, and
+  the strongest lamp. Every item drawn there takes them, for a few numbers a frame. Nothing to do for a world lit by three's own lights.
+- **One short line after picking a thing up** (`item-controls.ts`, `bagging.ts`). It says how to use it, and goes after three seconds or at the first press.
+  Before, up to three long ones stood over what you had just picked up. What went wrong is still said.
+- **An item's model may have forty clips** (`packages/core/src/glb.ts`, `MODEL_CLIPS`; NSWP-17). It was eight, too few to show each round of a full magazine.
+  Hats still keep eight. An older kit plays the first eight, so put `fire`, `reload` and the poses that matter most first.
+- **In a brisk world E uses things as F does,** and gives the same meanings, so F is free for a held thing's lamp.
 - **A world's 360° picture leaves the visitor's main door out.** It belongs to the visitor's client and is the same in every world, and it could stand in front
   of what the picture is of. The pictures in use stay as they are; it counts from the next time one is taken.
 
