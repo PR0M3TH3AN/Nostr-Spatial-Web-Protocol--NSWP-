@@ -473,3 +473,47 @@ it("moves X −12 mm and scales Y to 120%, then undoes twice and reopens both ve
     restored.dispose();
   }finally{precision.enabled=before;model.dispose();}
 });
+
+it("does not spend Undo on the same shared finish twice or clear Redo with a zero move",async()=>{
+  const input=source(), model=await PaintedModel.open(input);
+  model.finish("Iron");
+  const revised=model.revision;
+  model.finish("Iron");
+  expect(model.revision).toBe(revised);
+  model.history(false);
+  expect(await model.bytes()).toEqual(input);
+  model.reshape("x",0);
+  expect(model.dirty).toBe(false);
+  model.history(true);
+  expect(model.meshes[0].material.color.getHex()).toBe(0x35323a);
+  model.dispose();
+});
+
+it("keeps imported edits separate from native grouping, clay studies and world copies on all three surfaces",async()=>{
+  const {PaintedBench}=await import("../src/painted-model-bench.js");
+  const f={panel:"studio",group:new T.Group(),view:{active:true},editorCamera:new T.PerspectiveCamera(),inXR:false,
+    studioShell:true,blockout:{state:{}},warning:(s:string)=>{throw Error(s);}};
+  const kit={scene:new T.Scene(),head:new T.Vector3(0,1.6,0),controls:{add(){},say:(s:string)=>{throw Error(s);}}};
+  const b=new PaintedBench(f as never,kit as never);
+  const actions=new Map<string,import("nswp-sdk/ui").UiAction>();
+  b.actions(a=>actions.set(a.id.slice(10),a));
+  b.frame();
+  const original=b.draft.model;
+  await b.openModel(new Blob([source()]));
+  for(const [desk,xr] of [[true,false],[false,false],[false,true]]){
+    f.studioShell=desk; f.inXR=xr;
+    b.frame();
+    const ids=[...actions].filter(([,a])=>!a.hidden?.()).map(([id])=>id);
+    expect(ids).toContain("import-iron");
+    for (const key of ["add","group-make","solid-Union","mesh-Face","mesh-Edge","mesh-bench-smooth","place","world-save","recall"])
+      expect(ids).not.toContain(key);
+  }
+  await actions.get("import-iron")!.act();
+  f.inXR=false; f.studioShell=true; b.frame();
+  await actions.get("import-undo")!.act();
+  expect(b.importedHistory!.canRedo).toBe(true);
+  await actions.get("import-close")!.act();
+  expect(b.importedHistory).toBeUndefined();
+  expect(b.draft.model).toBe(original);
+  expect(actions.get("place")!.hidden?.()).toBeFalsy();
+});
