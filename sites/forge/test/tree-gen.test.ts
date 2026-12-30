@@ -102,7 +102,9 @@ it("offers woodland mixes without rewriting the artist's existing designs",()=>{
     const {next,mix}=woodDesigns(name,garden);
     expect(next).toMatchObject(garden);
     expect(woodDesigns(name,next)).toEqual({next,mix});
-    for(const [k] of mix)expect(()=>growth(next[k as keyof typeof next]!,k)).not.toThrow();
+    // The spruce ("pine") needs no design in the garden.
+    for(const [k] of mix)if(k!=="pine")expect(()=>growth(next[k as keyof typeof next]!,k)).not.toThrow();
+    expect(mix.some(([k])=>k==="pine"),name).toBe(name==="Mountain pines");
   }
   expect(Object.keys(garden)).toHaveLength(2);
 });

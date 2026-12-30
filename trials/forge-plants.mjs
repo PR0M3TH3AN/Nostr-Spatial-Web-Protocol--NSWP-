@@ -2,6 +2,7 @@
 // For each place the same trees and the same ground from 2, 10 and 40 metres and from the entrance, by day and at dusk.
 // MOVE=1 walks through it instead, and counts long frames and missing plants.
 // TIME=1 measures the graphics time instead, old designs and new ones in the same page (old, new, new, old).
+// LIGHT=night,torch is midnight, and midnight with a flashlight in this visitor's hand, 40 cm beside the eye.
 // Two builds make a pair: the views come from the world's own plants, which no build changes.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -14,7 +15,7 @@ if (!build || !output) throw Error("Expected <dist> <out> [desk|headset] [place 
 const dist = resolve(build), out = resolve(output), xr = device === "headset", timing = process.env.TIME === "1";
 const places = only.length ? only : ["orchard", "woodland", "lantern-tarn", "bellwater640", "ravine", "highlands", "ferry", "pump-house"];
 const lights = (process.env.LIGHT ?? "day,dusk").split(",");
-const minutes = { day: 720, dusk: 1050 };
+const minutes = { day: 720, dusk: 1050, night: 0, torch: 0 };
 mkdirSync(out, { recursive: true });
 const rows = [], errors = [];
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
@@ -197,7 +198,21 @@ try {
       for (const v of views.out) {
         if (process.env.VIEW && !new RegExp(process.env.VIEW).test(v[0])) continue;
         await pose(v);
+        if (light === "torch") await ev(() => {
+          const f = window.__forge.theForge(), c = f.kit.drawnWith.camera, Group = f.group.constructor, V = f.group.position.constructor;
+          let m = window.__lamp;
+          if (!m) { const lens = new Group(); m = window.__lamp = new Group(); lens.name = "flashlight"; lens.position.z = -.35; m.add(lens); f.kit.scene.add(m); f.kit.lamps.hold("", m); }
+          c.updateMatrixWorld(true);
+          const e = c.matrixWorld.elements, back = new V(e[8], e[9], e[10]);
+          m.position.set(e[12], e[13] - .12, e[14]).addScaledVector(new V(e[0], e[1], e[2]), .4);
+          m.lookAt(m.position.clone().add(back)); m.updateMatrixWorld(true);
+          f.kit.lamps.set("", { lamp: true });
+        });
         await settle();
+        if (light === "torch") {
+          await page.waitForTimeout(1500);
+          if (!await ev(() => window.__forge.theForge().torch.prepared)) errors.push(place + " " + v[0] + ": the flashlight doesn't shine");
+        }
         await ev(() => window.__quiet(true));
         const file = [place, light, v[0], ...(xr ? ["headset"] : [])].join("-") + ".png";
         await page.screenshot({ path: join(out, file) });

@@ -48,7 +48,7 @@ import {featured,library} from "./src/plant-shelf.ts";
 import {woods,designForm} from "./src/tree-design.ts";
 export function shelf(out){
   const headers=[],pixels=[];
-  const ids=new Set([...featured,...Object.values(woods).flatMap(rows=>rows.map(([model])=>model))]);
+  const ids=new Set([...featured,...Object.values(woods).flatMap(rows=>rows.map(([model])=>model)).filter(model=>typeof model==="number")]);
   for(const model of ids){
     const kind=library[model].family==="tree"?"treeA":"plantA";
     const {card}=buildPlant({kind,form:designForm(model),key:String(model)},true);

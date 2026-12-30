@@ -61,11 +61,13 @@ it("rejects wet roots, bank shoulders, snow and cliffs without moving unaffected
 // Taken from the Forge before new lands had plants of the library: each seed keeps its places, whatever grows there.
 const places={alpine:"d06833fae4ab",valley:"a068c19ad023",dunes:"cc146425c9c4",badlands:"90af6031882f",mesas:"413f4cb4768c",volcano:"598a33e9fc7b",
   islands:"3444d4e5de81",fjords:"e91e0d28888c",canyon:"40edc81b354f",rockies:"1756125b8cb6",moor:"e500deea71ec",fold:"1987f580223e"} as const;
-it("plants the same places as before with kinds of the library, never with the oldest trees and ferns",()=>{
+it("plants the same places as before with kinds of the library, the spruce where spruces belong, and never the oldest oak and fern",()=>{
   for(const [kind,hash] of Object.entries(places) as [keyof typeof places,string][]){
     const plants=biomePlants(landscapeWorld(73,320,kind)),garden=biomeGarden(kind);
     expect(createHash("sha256").update(JSON.stringify(plants.map(p=>[p.x,p.z]))).digest("hex").slice(0,12),kind).toBe(hash);
-    expect(plants.filter(p=>p.kind==="oak"||p.kind==="pine"||p.kind==="fern"),kind).toEqual([]);
+    expect(plants.filter(p=>p.kind==="oak"||p.kind==="fern"),kind).toEqual([]);
+    // "pine" is the spruce with a drawing of its own.
+    expect(plants.some(p=>p.kind==="pine"),kind).toBe(["alpine","fjords","rockies"].includes(kind));
     for(const [slot,form] of Object.entries(garden))expect(()=>checkSlot(slot as Plant["kind"],form)).not.toThrow();
   }
 });
