@@ -12,9 +12,9 @@
  * - The shaders are the doorway's own, with its colour and aim read from the instance instead of a uniform; the
  *   clock is every doorway's (they were all handed the same one). The lights add, so their order never mattered;
  *   the veils are solid.
- * - A veil a picture covers is not drawn (`covered`): the window stands 4 mm before it, too little for a headset to tell
- *   the two apart from every distance, and the veil came through the picture in patches as the head moved. It is there
- *   again in the first drawing the window isn't in.
+ * - A veil a picture covers is not drawn (`covered`): the window stands 4 mm before it, enough where distance is kept in
+ *   24 bits and too little in 16. Nothing is seen of it there either way. It is there again in the first drawing the
+ *   window isn't in.
  * - Their frames too: every polished arch (alloy) one draw, every neon one (`frame: "wire"`) another, each in its
  *   doorway's colour and answering its aim, as its own material did.
  * - The main place's door is not here: its frame, hyperspace, light and sign are its own two draws (main-door.ts).

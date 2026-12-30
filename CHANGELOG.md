@@ -9,10 +9,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   pointer to press the button with, and once the first line was gone nothing named the key. M now stands on its corner, as 1 to 4 do on the bar (the key you
   gave the menu, or Esc where it has none; ~ on the mark in the corner), and goes when the pointer is free. A world in a client's frame says that it holds
   the mouse (`mouse`, NSWP-02), and the client's button shows it. Nothing to do for a world.
-- **The pictures in doorways hold still in a headset** (`packages/sdk/src/window-batch.ts`, `door-batch.ts`). Two things could make them flicker as somebody moved. Each time
-  a door's small picture came to be drawn with the others', one whole frame missed the headset and came out empty. And the glowing veil behind a picture was drawn
-  too, 4 mm behind it, where a headset that measures distance coarsely can't tell the two apart: it came through in patches. A veil is now drawn only where no
-  picture covers it, in that very frame, so a door never stands open to nothing. The opening is pointed at and walked through as before. In a headset the fault
+- **The pictures in doorways hold still in a headset** (`packages/sdk/src/window-batch.ts`, `door-batch.ts`). Each time a door's small picture came to be drawn with the
+  others', one whole frame missed the headset and came out empty: mostly as somebody walked along the doors. And the glowing veil is no longer drawn behind a picture
+  that covers it, so that it can't show through on a device that measures distance coarsely. It is there in every frame the picture isn't, so a door never stands
+  open to nothing. The opening is pointed at and walked through as before. In a headset the fault
   log in Help notes once how finely its picture measures distance (`depth`, in bits). Nothing to do for a world.
 - **The Tour and the Arcade count how long an arrival takes**, with their other daily counts: from the page's start to the first picture, to the first in the headset for someone who arrives in VR, and how busy the page was in the ten seconds after. Each is a coarse step with the kind of device, never the time itself, and waits for the same notice and switch. A figure the browser can't give isn't counted.
 - **Your hands are there from the start in a headset** (`held-hands.ts`, `input.ts`). As a world came up, a Quest's controllers showed for a moment as the kit's
