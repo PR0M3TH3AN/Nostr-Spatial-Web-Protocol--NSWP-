@@ -1,6 +1,6 @@
 // What every shader program of the Forge asks of the graphics chip, against what a Quest 3S has. A laptop allows about twenty
 // times as much, so a program that is too large draws everywhere but on the headset, where it is refused and its walls are gone.
-// After building with --quest-tour: node trials/forge-headset-limits.mjs <dist> <out> [desk|headset] [place …]. No server, no login.
+// After building with --quest-tour: node trials/forge-headset-limits.mjs <dist> <out> desk|headset [place …]. No server, no login.
 // WATER=sky: with "Reflections in water" at "Sky only".
 // REFUSE=1 makes programs over the limit fail as they do there, so the pictures show what a visitor would see.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +16,9 @@ const elsewhere = new Set(JSON.parse(readFileSync(join(ROOT, "sites/forge/dev-do
 const LIMITS = { f: 224, v: 256, t: 16 };
 /** Names that a wall's corners may hand on: with fewer to give, a device reads those numbers in the pixels (pixel-work.ts). */
 const CORNERS = Number(/export const needs = (\d+);/.exec(readFileSync(join(ROOT, "sites/forge/src/pixel-work.ts"), "utf8"))[1]);
-const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode = "desk", ...only] = process.argv.slice(2);
+const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode, ...only] = process.argv.slice(2);
+// A headset and a computer get different programs. Left out, it once measured a computer's and was read as a headset's.
+if (mode !== "desk" && mode !== "headset") throw Error("Say which programs to measure: desk or headset.");
 const dist = resolve(distArg), headset = mode === "headset", origin = "https://forge.bitblocks.network", headers = siteRules(dist);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
@@ -223,5 +225,5 @@ try {
   await Promise.all(Array.from({ length: Math.min(3, places.length) }, async () => { while (todo.length) await open(todo.shift()); }));
 } finally { await browser.close(); }
 writeFileSync(join(out, "programs.json"), JSON.stringify(seen, null, 1));
-console.log(failed ? failed + " over the limit or not opened" : "every program fits a Quest 3S");
+console.log(failed ? failed + " over the limit or not opened" : "every program fits a Quest 3S, as a " + (headset ? "headset" : "computer") + " gets them");
 process.exitCode = failed ? 1 : 0;

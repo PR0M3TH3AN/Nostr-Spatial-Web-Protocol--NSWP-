@@ -104,6 +104,8 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           rooms.place.add(await (await import("./place-load.js")).loadPlace("guard", light));
           forge.blockout.placeLit = rooms.place.show(light);
         }
+        // The guard room as it is built is what its extras are held against, so there the closest layer waits for its switch too.
+        if (id === "guard" && !shapes) forge.blockout.coatings.fine?.closeUp(false);
         rooms.switched();
         rooms.enabled = rooms.bounce = true;
         forge.blockout.primeRoomDepth();
