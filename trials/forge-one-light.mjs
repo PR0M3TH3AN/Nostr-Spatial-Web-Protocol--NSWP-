@@ -9,7 +9,7 @@
 //   node --import tsx trials/forge-one-light.mjs moves <dist> <out> [level …]        does anything jump while a lamp moves, dims and the sun goes along
 //   node --import tsx trials/forge-one-light.mjs table <dist> <out> [stop …]        what lights what in each level, and how strongly
 // HEADSET=1: the page takes itself for a Quest's own browser (flat). HOURS=720,1050,0. TIME=1 also times A,B,B,A. PART=probes|shadows|both.
-// REACH=30: that shadow covers so many metres each way, in "opened". POINTS=2048: the sun's shadow with so many points across, in "opened".
+// VIEWS=a,b: only those views, in "opened". REACH=30: that shadow covers so many metres each way, in "opened". POINTS=2048: the sun's shadow with so many points across, in "opened".
 // FURNITURE=<a build made with --library-furniture>: where the pieces for "ferry" come from, if <dist> has none itself.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -52,6 +52,8 @@ const levels = {
   woodland: { path: "/?tour=woodland" }, orchard: { path: "/?tour=orchard", views: { outside: null, inside: from([0, -8.4], [0, -15]) } }, "lantern-tarn": { path: "/?tour=lantern-tarn" }, daylight: { path: "/?tour=daylight" }, crowded: { path: "/?tour=crowded-1" },
   // An ordinary level with six pieces of our own furniture put into its room. Needs a build with --library-furniture as well.
   ferry: { path: "/", furnish: { pieces: ["armchair", "table", "locker", "barrel", "crate", "lamp"], row: [0, -11.2], spread: .85 }, eye: [0, -8.4], views: { room: [0, -8.4, 0, -14] } },
+  // Furniture out in the sun, a chair with thin spindles among it: what the sun's shadow of models is judged by. Same build as for "ferry".
+  yard: { path: "/?example=pump-dusk", recipe: () => plainRooms(), furnish: { here: true, pieces: ["armchair", "table", "chair", "barrel", "crate", "bench"], row: [0, 6.4], spread: 1.7 }, eye: [0, 10.6], hours: [720, 1020], views: { sun: from([.6, 10.8], [0, 6.2], -14) } },
   // The guard quarters as a world of somebody's own, so without their finished light.
   bunk: { path: "/?example=pump-dusk", recipe: () => JSON.parse(readFileSync(join(site, "tour-guard.json"), "utf8")), views: { bunk: from([4.7, 7.3], [4.2, 4.9], -4), wall: from([3.2, 6.6], [4.8, 4.9], -8) } },
   // Plain rooms of 3 m walls in the open: what the sun's shadow on, under and beside a wall is judged by.
@@ -140,7 +142,7 @@ const inside = () => {
         if (odd > lone.by) lone = { ...where, by: +odd.toFixed(2) };
       }
       if (move === "sun") one.hour(noon); else if (move !== "still") await f.change(before);
-      return { pictures: tone.length, darkest: +Math.min(...tone.map(t => t.reduce((x, y) => x + y, 0) / t.length)).toFixed(1), worst, lone };
+      return { pictures: tone.length, darkest: +Math.min(...tone.map(t => t.reduce((x, y) => x + y, 0) / t.length)).toFixed(1), worst, lone, course: worst.patch ? tone.map(t => +t[worst.patch[0] + across * (down - 1 - worst.patch[1])].toFixed(1)) : [] };
     },
     /** Until the probes that belong here are in the picture, and stay as they are. */
     async probed(most = 9000) { const p = b.coatings.shade.probes, stop = performance.now() + most; while (performance.now() < stop) { if (p.resting ? p.resting() : p.ready && !p.pending && !p.collect) break; await wait(100); } await wait(300); },
@@ -190,7 +192,7 @@ export async function openLevel(path, { recipe, viewport = { width: 1280, height
 /** Our own furniture put into Ferry Inn, as somebody would who builds there. */
 async function furnished(l, name, furnish, eye) {
   const models = Object.fromEntries(furnish.pieces.map(id => [id, JSON.parse(readFileSync(join(process.env.FURNITURE ?? site, "shelf", id + ".json"), "utf8"))]));
-  await l.ev(() => window.__nswpTest.controls.run("fg-ferry")); await l.page.waitForTimeout(1500); await l.rest();
+  if (!furnish.here) await l.ev(() => window.__nswpTest.controls.run("fg-ferry")); await l.page.waitForTimeout(1500); await l.rest();
   if (await l.ev(() => window.__forge.theForge().view.active)) { await l.ev(() => window.__forge.theForge().toggleView(false)); await l.rest(); }
   await l.ev((at) => window.__one.look([...at, 0]), eye);
   console.log(name, JSON.stringify(await l.ev(async ({ pieces, row, spread, models }) => {
@@ -243,6 +245,7 @@ try {
     if (process.env.REACH) await l.ev((n) => { const b = window.__forge.theForge().blockout, s = b.sun.shadow; Object.assign(s.camera, { left: -n, right: n, top: n, bottom: -n }); s.camera.updateProjectionMatrix(); b.atmosphere.invalidate(); }, Number(process.env.REACH));
     const sky = await l.ev(() => !!window.__forge.theForge().blockout.state.atmosphere), hours = own ?? (process.env.HOURS && sky ? HOURS : [null]);
     for (const [view, at] of Object.entries(views)) for (const hour of hours) {
+      if (process.env.VIEWS && !process.env.VIEWS.split(",").includes(view)) continue;
       if (hour !== null) await l.ev((m) => window.__one.hour(m), hour);
       if (at) await l.ev((at) => window.__one.look(at), at.beside ? await l.ev(beside, at.beside) : at);
       const busy = await l.rest(25), p = await l.ev(() => { const p = window.__forge.theForge().blockout.coatings.shade.probes; return "here" in p ? window.__one.probed().then(() => true) : false; });

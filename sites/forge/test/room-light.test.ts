@@ -277,6 +277,8 @@ it("keeps fixed sampler counts with both shadows and leaves terrain alone",()=>{
   expect(binding(ground).fragmentShader).not.toContain("fgRoomCapture");
   expect(names(building.fragmentShader).length+2).toBe(12);
   expect(building.fragmentShader).toContain("fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN)");
+  // A lamp that moves lights from where it is now. Only its shadow may still be the last one.
+  expect(building.fragmentShader).toContain("float fgRoomLamp(vec3 p,vec3 receiver,vec3 position,vec3 n)");
   expect(building.fragmentShader).toContain("fgRoomP=dot(fgOff,fgOff)<.0576 ? roomP-fgOff : roomP");
   expect(roomSlots).toBe(MAX_LIGHTS);
   expect(binding(ground).fragmentShader).not.toContain("fgRoomDepth");

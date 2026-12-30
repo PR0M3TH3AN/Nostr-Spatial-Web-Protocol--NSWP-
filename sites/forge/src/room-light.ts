@@ -253,7 +253,7 @@ float fgRoomSolid(int slot,vec3 bulb,vec3 d){
   return max(smoothstep(-r,r,dist),smoothstep(-.018,-.001,end));
 }
 #endif
-float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
+float fgRoomLamp(vec3 p,vec3 receiver,vec3 position,vec3 n) {
   vec3 deltaView=receiver-position;
   vec3 delta=mat3(fgRoomInverse)*(vec4(deltaView,0.)*viewMatrix).xyz;
   vec3 bulb=p-delta;
@@ -274,8 +274,8 @@ float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
     if(source.w<0.)return 0.;
     vec3 d=p-source.xyz;
     if(source.w>1.5){
-      position=(viewMatrix*vec4(fgRoomHeld[slot],1.)).xyz;
-      d=mat3(fgRoomInverse)*(vec4(receiver-position,0.)*viewMatrix).xyz;
+      // The lamp moves. Its light goes along at once; only what stands in its way is asked of the last picture, from where it hung then.
+      d=mat3(fgRoomInverse)*(vec4(receiver-(viewMatrix*vec4(fgRoomHeld[slot],1.)).xyz,0.)*viewMatrix).xyz;
     }
     vec3 a=abs(d);
     int face;
