@@ -1,4 +1,6 @@
 import { expect, it, vi } from "vitest";
+// As in a build with --open-sky. Without the switch every world keeps the sky it has (deep-light.test.ts).
+vi.hoisted(() => { (globalThis as { __openSkyTrial?: boolean }).__openSkyTrial = true; });
 import { campsite } from "../../../trials/forge-ai-camp.mjs";
 import { made } from "./workshop-page.js";
 import { applyRecord, write } from "../src/workshop-records.js";
@@ -49,7 +51,7 @@ it("places a campsite in one step, replays the record, undoes and takes back aft
   t.redo();
   expect(t.state()).toEqual(camp);
   t.adam(s => { s.atmosphere!.minutes = 420; });
-  expect(await t.back("campsite")).toMatchObject({ ok: true, stays: [{ piece: "atmosphere" }] });
+  expect(await t.back("campsite")).toMatchObject({ ok: true, stays: [{ piece: "atmosphere" }, { piece: "azimuth", why: "kept with the changed sky" }] });
   expect(t.state().atmosphere?.minutes).toBe(420);
   expect(t.state().models).toBeUndefined();
   expect(t.state().marks).toBeUndefined();

@@ -42,6 +42,8 @@ const without: Record<string, string> = {
     "Crown", "Cat ears", "Light bulb", "Satellite dish", "Pilot flame", "Unihorn"].map((n) => ["item: " + n, item])),
   "sites/items/models/1ec9a7f25ee3851e7531a715e9a9a701b3ad4b1dacf927d19f33b8f07fe131be.glb": "Not an item any more. The hats' trial keeps it as its too large model.",
   "sites/items/models/4630d73db3924854409bf75232eb3320064bcf60c40d067966186e4367856085.glb": "An older dart blaster. No item in the catalog uses it now.",
+  "sites/items/models/c94fb049bf2d98b32bd497f7359dc45927a9ccf958847f2440a44f6c17c5629d.glb": "The rifle: something to hold, not a thing to place. It lies on the desk of the guard quarters and goes to the item catalog.",
+  "sites/items/models/32d420befbcddcfb807e44ed257ed81523de5d8081150d08c09497d8b0f82856.glb": "The streak of light the rifle's every fourth round leaves.",
   "docs/examples/held-item/lantern.glb": "The example in the guide to making an item.",
   "packages/sdk/assets/docent/docent.glb": "The guide who stands in worlds. The kit draws it.", "engines/godot/addons/nswp/web/docent/kit/docent.glb": "The same guide, for Godot.",
   ...Object.fromEntries(["controller-left", "controller-right", "hand-left", "hand-right"].map((n) => ["packages/sdk/assets/hands/" + n + ".glb", "The visitor's own hands and controllers in a headset."])),

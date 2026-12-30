@@ -1,4 +1,6 @@
 import {afterEach,expect,it,vi} from "vitest";
+// As in a build with --open-sky. Without the switch every world keeps the sky it has (deep-light.test.ts).
+vi.hoisted(() => { (globalThis as { __openSkyTrial?: boolean }).__openSkyTrial = true; });
 import {existsSync,readFileSync} from "node:fs";
 import {homedir} from "node:os";
 import {join} from "node:path";
@@ -23,7 +25,7 @@ it("recognizes only the unchanged start and preserves each single choice",()=>{
   const s=studio();
   expect(hasChosenSky(s)).toBe(false);
   expect(skyFor(s,0)).toBe(s);
-  expect(skyFor(s).atmosphere).toEqual(day);
+  expect(skyFor(s,1).atmosphere).toEqual(day);
   expect(skyFor(s,2).atmosphere?.minutes).toBe(990);
   for(const mode of [1,2] as const){
     expect(castsShadows(skyFor(s,mode))).toBe(true);

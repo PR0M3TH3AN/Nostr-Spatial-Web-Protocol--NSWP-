@@ -23,7 +23,7 @@ beforeEach(() => {
     drainHistory: [], commitQueued: false, changes: [], kept: [], entering: 0, worlds: 0, others: 0, cursor: 0, refused: { n: 0 }, built: true, switching: false, readers: new WeakMap(), lightLines: true,
     fresh: { landed: (s: Stroke) => light.push("on " + s.pointsMm.length), release: () => light.push("goes out"), clear() {} },
     kit: { crossingActive: () => crossing, controls: { say() {}, add() {} } }, note() {}, refuse(why: string) { throw Error(why); },
-    blockout: { planting: { preview() {}, restore() {} }, soil: () => 0, followSoil() {}, halfExtent: 16000 },
+    blockout: { penFace: { back: () => false }, planting: { preview() {}, restore() {} }, soil: () => 0, followSoil() {}, halfExtent: 16000 },
     draw(_: unknown, preview: boolean) { if (preview) { previews.set("0,0,0", null); seen.push(clock.batches.length + 1); } },
     jobs: { preview: () => new Promise<object[]>((go) => answers.push(() => go([{ key: "0,0,0", fieldMs: 1, meshMs: 1 }]))) },
     replace: (next: Recipe, history: Stroke[]) => new Promise<boolean>((go) => (finish = () => {

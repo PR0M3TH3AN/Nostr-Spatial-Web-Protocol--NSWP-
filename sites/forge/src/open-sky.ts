@@ -9,9 +9,10 @@ export function hasChosenSky(s?:Studio):boolean {
 
 export type SkyStart=0|1|2;
 declare const __openSkyTrial:boolean;
-const trial=typeof __openSkyTrial!=="undefined" && __openSkyTrial && typeof location!=="undefined"
-  ? new URLSearchParams(location.search).get("newSky") : null;
-export const skyStart:SkyStart=trial==="0"?0:trial==="2"?2:1;
+// Shut until its maker has seen it: without the build's switch every world keeps the sky it has.
+const open=typeof __openSkyTrial!=="undefined" && __openSkyTrial;
+const trial=open && typeof location!=="undefined" ? new URLSearchParams(location.search).get("newSky") : null;
+export const skyStart:SkyStart=!open||trial==="0"?0:trial==="2"?2:1;
 
 // Keep the bearing with the time. The first is the afternoon used in the
 // Quest halls. The second has a lower sun and longer shadows.

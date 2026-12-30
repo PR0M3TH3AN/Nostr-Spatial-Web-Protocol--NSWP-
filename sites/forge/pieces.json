@@ -10,6 +10,30 @@
   ],
   "pieces": [
     {
+      "name": "Free shapes",
+      "gives": "Build with wedges, cylinders, arches, domes and stairs at any angle",
+      "where": ["switch:--shapes", "switch:--free-shapes"],
+      "missing": "Release the reader first, then the drawing tool on every device",
+      "who": "Orchestrator",
+      "due": 76
+    },
+    {
+      "name": "Shape",
+      "gives": "Draw a wedge, a cylinder, an arch, a dome or stairs",
+      "where": ["tool:world:Shape"],
+      "missing": "mouse, touch, headset, agent",
+      "who": "Orchestrator",
+      "due": 76
+    },
+    {
+      "name": "Open sky for worlds without one",
+      "gives": "Give a world whose maker chose no sky an afternoon",
+      "where": ["switch:--open-sky"],
+      "missing": "The owner sees pictures of worlds before and after, then it opens",
+      "who": "Orchestrator",
+      "due": 76
+    },
+    {
       "name": "My models",
       "gives": "Keep Studio models and place independent copies in any world",
       "where": ["switch:--my-models"],

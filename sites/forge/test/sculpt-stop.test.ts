@@ -26,7 +26,7 @@ it.each(["Paint","Return","Workshop","plant","land","erode","off","raise","lower
   const start=path==="small gap"?4.75:14;
   const f:any={kit,get ready(){return !this.switching;},inXR:true,view:{active:true,zoom(){}},strokeClock:clock,
     mode:"off",radiusM:start,radii:{add:start,erode:9,dig:8},profile:{height:400},useShape:proto.useShape,toggleView(){},openLantern:async()=>true,
-    blockout:{state:r.studio,coatings:{},halfExtent:320000,maxHeightM:384,penFace:{cancel(){}},clearRoad(){},
+    blockout:{state:r.studio,coatings:{},halfExtent:320000,maxHeightM:384,penFace:{cancel(){},back:()=>false},clearRoad(){},
       alignment:{reset(){}},highlight(){},plantRadius:1200,landRadius:1700},
     brush:{visible:false,material:{color:{set(){}}}},resizable:()=>false,
     note(){},speedCounts(){},pen:{close(){}},recipe:()=>r,get strokes(){return r.edits.length;},requested:r.edits.length,displayed:{history:r.edits},changes:[],cursor:0,

@@ -15,7 +15,7 @@ export function desk(boxes:T.Box3[]=[],side:64|640=64){
   const canvas={getBoundingClientRect:()=>({left:0,top:0,width:1000,height:1000}),setPointerCapture(){}};
   const r=newRecipe(7,side);
   r.terrain={...r.terrain,baseMm:0,heightMm:0};
-  const blockout={standing:Blockout.prototype.standing,holds:Blockout.prototype.holds,soil:()=>0,hiddenFloor:()=>false,
+  const blockout={penFace:{},standing:Blockout.prototype.standing,holds:Blockout.prototype.holds,soil:()=>0,hiddenFloor:()=>false,
     ranges:boxes.map((bounds,start)=>({bounds,start,end:start+1,inverse:new T.Matrix4(),matrix:new T.Matrix4()})),
     colliders:boxes.map(box=>({box})),sketches:{aim(){return false;}},water:{crags:{hit(){return null;},holds(){return false;}}}};
   const f=Object.assign(Object.create(Forge.prototype),{camera,group,view,blockout,pointed:new T.Ray(),gizmo:new TransformHandles(),

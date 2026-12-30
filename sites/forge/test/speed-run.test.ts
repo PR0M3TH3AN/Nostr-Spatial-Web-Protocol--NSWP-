@@ -126,7 +126,7 @@ it("leaves progress and the world untouched if draft verification refuses", asyn
 
 it("starts the registered sky test through the same handle as a new test", async () => {
   const make = factoryFor("sky")!;
-  const test = await make({forge:{blockout:{state:{}}}} as never);
+  const test = await make({forge:{blockout:{state:{},skyState:{}}}} as never);
   const signal = new AbortController();
   await expect(runStep(test,signal.signal)).resolves.toEqual({outcome:"skipped",note:"No open sky here"});
   expect(plan("desk").slice(0,2)).toEqual(["map","sky"]);
