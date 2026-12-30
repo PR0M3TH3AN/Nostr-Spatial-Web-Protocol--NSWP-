@@ -6586,9 +6586,9 @@ var NSWP = (() => {
     };
     const has = { picture: !!member.picture, banner: !!member.banner };
     const said3 = (value) => typeof value === "string" && emojiOnly(value)?.length === 1 ? emojiOnly(value)[0] : "";
-    const written = member.written && member.written.until > now ? said3(member.written.emoji) : "";
+    const written2 = member.written && member.written.until > now ? said3(member.written.emoji) : "";
     const face = said3(member.face);
-    const eye = chat && written ? { shows: "emoji", emoji: written } : chat && face ? { shows: "emoji", emoji: face } : screen(cleanEye(look.eye) || LOOK_EYES[0], has);
+    const eye = chat && written2 ? { shows: "emoji", emoji: written2 } : chat && face ? { shows: "emoji", emoji: face } : screen(cleanEye(look.eye) || LOOK_EYES[0], has);
     return { eye, chest: screen(cleanChest(look.chest) || LOOK_CHESTS[0], has) };
   }
 
@@ -73033,6 +73033,7 @@ void main() {
     const from = /* @__PURE__ */ new Map();
     let last = null;
     let space = null;
+    let enter = false;
     const take = (pointer) => {
       const was = from.get(pointer);
       from.delete(pointer);
@@ -73048,11 +73049,20 @@ void main() {
         if (from.has(pointer)) last = { pointer, at: now };
       },
       cancel: (pointer) => void from.delete(pointer),
-      spaceDown: (on4) => void (space = { on: on4 }),
+      spaceDown(on4) {
+        space = { on: on4 };
+        enter = false;
+      },
       spaceOver: () => void (space = null),
+      enterDown: () => void (enter = true),
+      enterOver: () => void (enter = false),
       meant(pointer, on4, now) {
         let was;
         if (pointer === null) {
+          if (enter) {
+            enter = false;
+            return true;
+          }
           was = space?.on;
           space = null;
         } else if (pointer !== void 0) was = take(pointer);
@@ -73065,6 +73075,10 @@ void main() {
     const on4 = e.composedPath().find((n) => n.nodeType === 1 && n.matches("button, a, summary, [role=button]"));
     return on4 ? { on: on4, id: on4.dataset.press ?? null, label: on4.dataset.means ?? on4.getAttribute("aria-label") ?? on4.textContent ?? "" } : null;
   };
+  var written = (e) => {
+    const on4 = e.composedPath()[0];
+    return !!on4 && (on4.tagName === "INPUT" || on4.tagName === "TEXTAREA" || on4.isContentEditable === true);
+  };
   function keepPresses(root) {
     const kept3 = pressKept();
     const now = () => performance.now();
@@ -73073,11 +73087,16 @@ void main() {
       [globalThis, "pointerup", (e) => kept3.up(e.pointerId, now())],
       [globalThis, "pointercancel", (e) => kept3.cancel(e.pointerId)],
       [root, "keydown", (e) => {
-        if (e.key === " " && !e.repeat) kept3.spaceDown(pressable(e));
-        else if (e.key === "Enter" && e.repeat && pressable(e)) e.preventDefault();
+        if (e.key === " " && !e.repeat && !written(e)) kept3.spaceDown(pressable(e));
+        else if (e.key === "Enter" && !e.repeat) kept3.enterDown();
+        else if (e.key === "Enter" && pressable(e)) e.preventDefault();
       }],
-      // The click comes with the key's coming up. Off a button, or where the key was somebody else's (a jump), none does.
-      [globalThis, "keyup", (e) => void (e.key === " " && setTimeout(kept3.spaceOver, 0))],
+      // A space's click comes with the key's coming up. Off a button, or where the key was somebody else's (a jump), none
+      // does. Enter's comes as it goes down.
+      [globalThis, "keyup", (e) => {
+        if (e.key === " ") setTimeout(kept3.spaceOver, 0);
+        else if (e.key === "Enter") kept3.enterOver();
+      }],
       [root, "click", (e) => {
         if (kept3.meant(e.detail === 0 ? null : e.pointerId, pressable(e), now())) return;
         e.preventDefault();
@@ -76993,15 +77012,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const around = stripBottom + SHEET_LOOK.says.before + saysH + SHEET_LOOK.says.after + footH + 1;
     const tallest = Math.max(0, ...view2.sections.map((s) => needs(s).h));
     const height = Math.min(o.most ?? SHEET_LOOK.sheet.tall.desk, Math.ceil(around + tallest));
-    const written = o.writing && section ? layRows(o, section, scale, inner) : null;
-    const field = written?.boxes.find((b) => b.id === o.writing.id);
-    if (o.writing && written && field && section) {
+    const written2 = o.writing && section ? layRows(o, section, scale, inner) : null;
+    const field = written2?.boxes.find((b) => b.id === o.writing.id);
+    if (o.writing && written2 && field && section) {
       const content = 1 + 2 * SHEET_LOOK.rows.pad + field.y + field.h;
       const { height: keysH } = typing.layKeys(width, 0, o.writing);
       const rowsH2 = Math.min(content, Math.max(field.h + 2 * SHEET_LOOK.rows.pad, (o.most ?? SHEET_LOOK.sheet.tall.narrow) - stripBottom - keysH - 2));
       const top = stripBottom + rowsH2;
       const slid = content - rowsH2;
-      const rows2 = written.boxes.slice(0, written.boxes.indexOf(field) + 1).map((b) => ({ ...b, x: b.x + 1 + SHEET_LOOK.rows.pad, y: b.y + stripBottom + 1 + SHEET_LOOK.rows.pad }));
+      const rows2 = written2.boxes.slice(0, written2.boxes.indexOf(field) + 1).map((b) => ({ ...b, x: b.x + 1 + SHEET_LOOK.rows.pad, y: b.y + stripBottom + 1 + SHEET_LOOK.rows.pad }));
       const at = rows2.at(-1);
       const none = (id2) => ({ id: id2, kind: id2, x: 0, y: top, w: 0, h: 0 });
       return {

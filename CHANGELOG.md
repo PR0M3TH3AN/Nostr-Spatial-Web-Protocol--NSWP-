@@ -24,6 +24,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The doors you look at in a hall are the sharp ones** (`hall.update(dt, head, camera)`, `HALL_SIGHT`). A hall shows a few full pictures at a time, and gave
   them to the nearest doors. Doors stand at the sides, so with a phone held upright the nearest ones are all out of sight, and the doors ahead stayed soft
   or only water. With your camera the doors in sight come first, nearest first, and a quick turn of the head fetches nothing. **For a world with a hall:** hand `update` your camera; without it nothing changes.
+- **Words and Enter typed in one go are sent** (`ui/same-press.ts`). With a space among them and no pause before Enter, as a text expander or some dictation types, a box in the
+  flat menu or the chat kept the words. A person's own typing was hardly ever quick enough. Nothing to do for a world.
 
 ## 0.188.0
 
