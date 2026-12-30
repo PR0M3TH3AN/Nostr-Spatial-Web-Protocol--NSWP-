@@ -3,12 +3,13 @@
 //   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --own-hands --rifle-to-try=https://<a preview>/<folder>/
 //   node trials/forge-own-hands.mjs <folder built> <out> [desk|phone …]      about two minutes
 //
-// The page is served at the address it was built for; every other address is shut. It takes the rifle off the desk as a person does,
+// The page is served at the address it was built for; every other address is shut. It puts the rifle in hand,
 // draws it with each of the gloves, and closer from other sides with a second view. In numbers: the rifle stays where it is whatever is
 // worn, no other view has the hands in it, and what they add to a picture.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright-core";
+import { ITEM_KIND } from "../packages/core/dist/index.js";
 import { GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 
 const [distArg, outArg, ...asked] = process.argv.slice(2);
@@ -17,6 +18,7 @@ const dist = resolve(distArg), out = resolve(outArg), headers = siteRules(dist);
 const folder = readdirSync(dist).find((n) => existsSync(join(dist, n, "beside.js")));
 const code = ["app.js", ...readdirSync(join(dist, folder, "chunks")).map((n) => "chunks/" + n)].map((n) => readFileSync(join(dist, folder, n), "utf8"));
 const origin = code.map((c) => /(https:\/\/[a-z0-9.-]+)\/[a-z0-9-]+\/(?=items\/[0-9a-f]{64}\.glb)/.exec(c)?.[1]).find(Boolean);
+const maker = code.map((c) => /pubkey:\s*"([0-9a-f]{64})"/.exec(c)?.[1]).find(Boolean);
 if (folder === "hands") throw Error("That name is one of the build's own folders: give it another.");
 if (!origin) throw Error("This build carries no rifle to try.");
 mkdirSync(out, { recursive: true });
@@ -49,16 +51,10 @@ async function run(name) {
     await page.goto(`${origin}/${folder}/`, { waitUntil: "load" });
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
     await until(() => ev(() => { const f = window.__forge.theForge(); return f.blockout.placeLit === true && f.group.userData.evening?.on && window.__nswpTest.state["forge-fine"]?.state === "drawn"; }), 30000);
-    const at = (await until(lies, 30000)).world, [x, , z] = at;
-    if (phone) {
-      await ev(([x, z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(8, -38); }, [x, z]); await wait(1500);
-      for (let i = 0; i < 4 && (await lies()); i++) { const [px, py] = await ev(() => window.__nswpTest.screenOf("nswp-laid-rifle")); await page.touchscreen.tap(px + 80, py); await wait(1200); }
-    } else {
-      await ev(([x, z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(2, 0); }, [x - .1375, z]);
-      await page.mouse.move(640, 400 + 38 * Math.PI / 180 / .0022, { steps: 4 }); await wait(900);
-      for (let i = 0; i < 4 && (await lies()); i++) { await page.mouse.down(); await page.mouse.up(); await wait(1200); }
-      await page.mouse.move(640, 400, { steps: 4 });
-    }
+    // Put in hand by the page's own handle: that it is taken off the desk by a press is the rifle's own trial's (forge-rifle-to-try.mjs).
+    check(!!(await until(lies, 30000)), `${name}: the rifle lies on the desk`);
+    await ev((item) => window.__nswpTest.hold(item), `${ITEM_KIND}:${maker}:rifle`);
+    await until(async () => !(await lies()), 15000);
     check(!(await lies()), `${name}: the rifle is in hand`);
     // The scene's own handles, for what follows.
     const there = await until(() => ev(() => {
