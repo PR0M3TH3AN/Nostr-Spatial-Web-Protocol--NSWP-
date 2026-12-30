@@ -159,6 +159,20 @@ it("has the depths of each kind of thing drawn beforehand, with the lights as th
   // The first picture of the light finds the lights of the one before it. After that it finds its own.
   expect([...made].sort()).toEqual(["leaves with 1 lights, 0 shadows", "leaves with 2 lights, 1 shadows", "whole with 1 lights, 0 shadows", "whole with 2 lights, 1 shadows"]);
   expect([sunDrawn, seen]).toEqual([0, 0]);
+  // What comes later has them drawn too, before a press would: but only where they need a program of their own.
+  made.clear();
+  scene.add(new THREE.Mesh(box, new THREE.MeshLambertMaterial()));
+  for (let i = 0; i < 80; i++) ready.step(renderer, new THREE.PerspectiveCamera(), "own");
+  expect([...made]).toEqual([]);
+  const crates = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), 2);
+  scene.add(crates);
+  for (let i = 0; i < 80; i++) ready.step(renderer, new THREE.PerspectiveCamera(), "own");
+  expect([...made].sort()).toEqual(["whole with 1 lights, 0 shadows", "whole with 2 lights, 1 shadows"]);
+  // Its colors make it another one.
+  made.clear();
+  crates.setColorAt(0, new THREE.Color());
+  for (let i = 0; i < 80; i++) ready.step(renderer, new THREE.PerspectiveCamera(), "own");
+  expect(made.size).toBe(2);
 });
 
 it("draws with every program before it is ready, and again in a later picture: a browser ends its work on one only then", () => {

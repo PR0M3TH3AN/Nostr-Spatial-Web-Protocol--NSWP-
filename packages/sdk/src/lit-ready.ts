@@ -53,6 +53,8 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
   /** For each kind, the programs that have their other one: a material may change its own, and then needs another again. */
   const ready = new Map<Kind, WeakSet<Program>>();
   const done = new Set<Kind>();
+  /** For each kind, what has its program for depths: a thing that comes later, or gets its colors then, may need another. */
+  const deep = new Map<Kind, Set<string>>();
   const tried = new WeakSet<THREE.Object3D>();
   const slow: { kind: Kind; ms: number }[] = [];
   let work: { kind: Kind; steps: Generator<void, void> } | null = null;
@@ -183,7 +185,8 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
   function* making(renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind): Generator<void, void> {
     const made = ready.get(kind) ?? new WeakSet<Program>();
     ready.set(kind, made);
-    const first = !done.has(kind);
+    const drawn = deep.get(kind) ?? new Set<string>();
+    deep.set(kind, drawn);
     const list = new Map<string, Drawn>();
     const depths = new Map<string, Drawn>();
     for (const root of unseen())
@@ -196,7 +199,10 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       if (!m.isMesh) return;
       for (const material of materialsOf(m)) {
         // Also what is solid and unlit: a world may let a sign's face throw one (`castingBodies`).
-        if (first && (m.castShadow || isLit(material) || (!material.transparent && material.depthWrite && material.colorWrite))) depths.set(depthOf(m, material, depth?.(m)), m);
+        if (m.castShadow || isLit(material) || (!material.transparent && material.depthWrite && material.colorWrite)) {
+          const way = depthOf(m, material, depth?.(m));
+          if (!drawn.has(way)) depths.set(way, m);
+        }
         if (!isLit(material)) continue;
         const way = [!!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, m.receiveShadow, Object.keys(m.geometry.attributes)].join();
         // Not what has had no picture yet: that is made as it is first drawn, as ever, and found here after it.
@@ -204,15 +210,14 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
         if (program && !made.has(program)) list.set(material.uuid + way, m);
       }
     });
-    if (first) {
-      for (const mesh of depths.values()) {
-        // As they are now: while the light shines, one of them may throw a shadow that throws none yet.
-        const plain = shining().map((l) => (l.castShadow ? double(l) : (Object.create(l, { castShadow: { value: false } }) as THREE.Light)));
-        lit(kind, () => {
-          try { rehearse(renderer, mesh, plain); } catch { /* made with the first light then, as without this */ }
-        });
-        yield;
-      }
+    for (const [way, mesh] of depths) {
+      // As they are now: while the light shines, one of them may throw a shadow that throws none yet.
+      const plain = shining().map((l) => (l.castShadow ? double(l) : (Object.create(l, { castShadow: { value: false } }) as THREE.Light)));
+      drawn.add(way);
+      lit(kind, () => {
+        try { rehearse(renderer, mesh, plain); } catch { /* made with the first light then, as without this */ }
+      });
+      yield;
     }
     const programs = new Map<Program, Drawn>();
     // Many materials share a program. One that finds its own made already costs next to nothing, and doesn't wait for a picture.
