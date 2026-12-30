@@ -126,6 +126,25 @@ try {
     await page.waitForTimeout(500);
     await page.screenshot({ path: join(shots, `${name}.png`) });
   };
+  /** The same from the same eyes, turned to the arch and with a third of the view: how large and how clear it is, to be judged. */
+  const close = async (name) => {
+    const { at, eyes: from } = await seen();
+    if (!at) return;
+    const was = await ev(
+      ([x, y, z]) => {
+        const d = window.__xr;
+        const was = { fovy: d.fovy, q: [d.quaternion.x, d.quaternion.y, d.quaternion.z, d.quaternion.w] };
+        const [turn, tip] = [Math.atan2(-x, -z) / 2, Math.atan2(y, Math.hypot(x, z)) / 2];
+        d.fovy = 0.5;
+        d.quaternion.set(Math.cos(turn) * Math.sin(tip), Math.sin(turn) * Math.cos(tip), -Math.sin(turn) * Math.sin(tip), Math.cos(turn) * Math.cos(tip));
+        return was;
+      },
+      at.map((n, i) => n - from[i]),
+    );
+    await shot(name);
+    await ev(({ fovy, q }) => ((window.__xr.fovy = fovy), window.__xr.quaternion.set(...q)), was);
+    await page.waitForTimeout(300);
+  };
   // The left forearm across the body, as one holds it to be pointed at; the right hand beside the eyes.
   const LEFT = [0.1, -0.34, 0.4];
   const YAW = 70;
@@ -173,6 +192,7 @@ try {
     // One that a turned wrist brought by itself lies as it always has: on one of the two broad sides.
     check(`turned ${roll}: and the eyes can see it`, before || there.squarely > 0.45, there);
     await shot(`turned-${roll}-1-reached-for`);
+    if (!roll || roll === 150) await close(`turned-${roll}-1-close`);
     const opened = await pressArch();
     const s = await seen();
     check(`turned ${roll}: pressed, the menu is on that arm`, opened && s.mount === "wrist", s);
@@ -182,6 +202,7 @@ try {
     await page.waitForTimeout(3000);
     check(`turned ${roll}: the hand gone for three seconds, it is still there`, (await seen()).open, await seen());
     await shot(`turned-${roll}-3-hand-gone`);
+    if (!roll) await close("turned-0-3-close");
     check(`turned ${roll}: the arm down, it is put away`, await armDown(), await seen());
   }
   check("four of them brought nothing by themselves, or this proves less than it says", count === 4, count);
@@ -256,6 +277,7 @@ try {
   await reach(RIGHT, (await bareWrist()) ?? wristOf(LEFT));
   check("bare hands: the arch is there for the hand", !!(await until(async () => (await seen()).arch, 5000)), await seen());
   await shot("bare-1-reached-for");
+  await close("bare-1-close");
   const bareThere = await seen();
   check("bare hands: and the eyes can see it", bareThere.squarely > 0.45, bareThere);
   check("bare hands: a pinch on it opens the menu on that arm", (await pressArch()) && (await seen()).mount === "wrist", await seen());
@@ -264,6 +286,7 @@ try {
   check("bare hands: the hand gone, it is still there", (await seen()).open, await seen());
   check("bare hands: nobody was moved", moved(bareThere, await seen()) < 0.05, { bareThere, now: await seen() });
   await shot("bare-2-hand-gone");
+  await close("bare-2-close");
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();

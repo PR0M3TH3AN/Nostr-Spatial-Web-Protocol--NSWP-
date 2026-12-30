@@ -44,6 +44,7 @@
 import * as THREE from "three";
 import { createInFront } from "./in-front.js";
 import { setKeyLookOfPage } from "./key-sheet.js";
+import { setKeysSayOfPage } from "./keyboard-late.js";
 import type { AskWords } from "./menu-press.js";
 import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, KIT_QUESTION_TABS, type Controls, type PanelAnswer, type PanelAsk, type UiView } from "./ui/model.js";
@@ -168,6 +169,7 @@ export function createConsole(
   group.add(sm.root);
   // Words a scene asks for with no menu up are written on a sheet with this menu's look.
   setKeyLookOfPage(() => controls.view());
+  setKeysSayOfPage((line) => controls.say(line));
   /** A field of it was being written in as its arm went down: it is out of sight, and goes on in the same place with the next arm that comes up. */
   let armDown = false;
   /** Where the menu stands while a field of it is written in and no arm wears it: in front of the eyes. After it, back. */

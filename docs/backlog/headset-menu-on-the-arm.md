@@ -265,7 +265,7 @@
 - **Found by that trial:** the line came only once nothing else was being said, so the note from arriving held it back. It comes first now, and the note
   is back afterwards for the time it had left (`said-line.ts`). The same holds for "BitLogin is asking. Look at your wrist."
 - **Still in front of the eyes, on purpose:** without any hand or controller; the first-time note about moving, which the owner asked to float up
-  (2026-12-11); a field being written in, which goes home to the arm afterwards; "Menu on your arm: off"; and a world with its own HUD that calls the menu.
+  (2026-12-11); "Menu on your arm: off"; and a world with its own HUD that calls the menu.
 - **Later:** BitBrowser's window on the forearm (BitBrowser's part); "Leave it here", a button beside Close; the same standing still in an engine's world,
   where the engine places the menu.
 
@@ -280,5 +280,6 @@
 - **What a hand holds** is said by the kit's own presence and grabs (`hand-holds.ts`), so no page has to be changed for it.
 - **In another engine's world** the pads say where they point (`ray`) and, for a thing of the world's own, `holds` (engine script 34). An older world is
   answered as before.
+- **One limit, left as it is:** an arm that points straight away from the eyes has the arch behind its own hand, and hands are drawn over it.
 - **Trial:** `trials/arch-to-a-pointing-hand.mjs`. Quest check 177.
 - **Not tried yet:** on a headset, where the 45 cm and the 15° have to prove right; and in a Godot world.

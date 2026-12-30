@@ -2,7 +2,7 @@
 // large as BitPortal's BitAgents tab (1120 by 738), in an empty room. Bundled by the trial; never built into a site.
 import * as THREE from "three";
 import { createConsole } from "../../packages/sdk/src/console.js";
-import { createKeyboard } from "../../packages/sdk/src/keyboard.js";
+import { createKeyboard } from "../../packages/sdk/src/keyboard-late.js";
 import { createMenuAim } from "../../packages/sdk/src/menu-aim.js";
 import { createControls, type ConsolePanel, type PanelAnswer, type PanelKit } from "../../packages/sdk/src/ui/model.js";
 
@@ -24,7 +24,9 @@ scene.add(rig);
 const session = () => renderer.xr.getSession();
 const voice = { source: null, state: "idle", toggle() {}, cancel() {}, subscribe: () => () => {} };
 const controls = createControls({ title: "A world" });
-const state = { ran: [] as string[], heard: [] as string[], answers: [] as (PanelAnswer | null)[], order: [] as string[], room: null as number | null };
+const state = { ran: [] as string[], heard: [] as string[], answers: [] as (PanelAnswer | null)[], order: [] as string[], said: [] as string[], room: null as number | null };
+const sayIt = controls.say.bind(controls);
+controls.say = (line, ...how) => (state.said.push(line), sayIt(line, ...how));
 controls.add({ id: "look-for", section: "play", kind: "field", about: "search", fits: "plain", does: "Search", label: "Search the songs", act: (typed?: string) => void state.ran.push(typed ?? "") });
 controls.add({ id: "write", section: "play", icon: "chat", label: "Write answer", act: () => {
   const asked = con.ask({ title: "Shall the new door stand beside the fountain, or at the end of the path?", multiline: true, does: "Send it" });

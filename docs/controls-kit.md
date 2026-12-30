@@ -744,6 +744,10 @@ In a world made from the template, a scene asks with `ctx.ask({ title, maxLength
 box on the page on a flat screen, one at a time, and `null` where they gave up, went through a door or took the headset
 off. The console's own rows are written the same way.
 
+- **Its keys are a file of their own,** fetched as the headset's session begins (`createPanels({ session })`, `keyboard-late.ts`), so a
+  first visit doesn't carry them. Asked for sooner, the asking is kept and answered when they are here, and nothing is put up until
+  then. After 0.6 s the menu's line says that the keyboard is loading. Where the file doesn't come it says so, the answer is `null`,
+  and the next press fetches it again. A build that makes one file of everything has them in it.
 - **For a field of the console it is the lower part of the console.** The keys are on the menu's own sheet, right under the
   field that was pressed, with the menu's colours and corners. The menu stays on the arm that wears it, at its own width,
   and the other hand types; while that hand's trigger is held the menu stands still. Another tab or row

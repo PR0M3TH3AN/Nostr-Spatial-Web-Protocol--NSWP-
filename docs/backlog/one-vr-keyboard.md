@@ -23,7 +23,8 @@
   same place with the same words. Never two keyboards.
 - **It looks like the menu,** from the same values: dark sheet, light edges, white light on what you point at. A world's theme colours both.
 - **Large enough to hit.** From 45 cm, an arm held up to be read, a key on the wrist is 2.6° wide and 2.8° tall, and 4.1° by 2.5° in a
-  wide panel. In front of you, 5°. The Forge's small one on the wrist (1.3°) is gone.
+  wide panel. In front of you, 5°. The Forge's small one on the wrist (1.3°) is gone. So the smaller side of a key is 2.5° from 45 cm;
+  with the arm held 54 cm off, as in our trial, it is 2.1°. If the owner finds that small on the Quest, the keys grow. No more tuning before.
 - **One field.** You type into the menu's own field, which moves to stand right above the keys, with a cursor. It opens with what the
   field holds now.
 - **Presses count:** the key under the hand when the trigger goes down is typed at once, there are no gaps, each hand has its own white
@@ -40,6 +41,11 @@
 - **The kit holds the microphone and the recording.** Whoever listens only gets the sound and gives back words, so no page gains an ear.
 - **Who listens, best first:** BitBrowser on the headset itself, the person's own computer, the browser's own service. A small speech model
   in the page, for other browsers, is tried first. No server of ours hears anything.
+
+## When it loads
+
+- **It comes as somebody is in the headset,** not with the page: nobody types in the first second, and people at a desk or on a phone
+  never need it. BitPortal's first download is about 9 KB smaller for it. A press before it is there is kept and answered when it comes.
 
 ## Known limits today
 

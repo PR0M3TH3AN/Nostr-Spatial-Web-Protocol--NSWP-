@@ -13,6 +13,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   hang in the middle of a word and nothing is lost: raise it, and it goes on in the same place. A field in the world, such as a search on a wall, still has its keyboard standing in front of you.
   A client's own panel in the menu asks for words on its own sheet (`press(id, { ask })`, `room`), and a row whose press asks something does it with `xrConsole.ask`
   (docs/controls-kit.md, "A keyboard in the headset"). Nothing to do for a world.
+- **The headset's keyboard isn't in a first visit any more** (`keyboard-late.ts`, `menu-writing.ts`). Its keys, and what draws a field that is written in, are a file of their own,
+  fetched as a headset's session begins. A press on a field before it is there is kept and answered when it comes; where it doesn't come, the menu says so and the next press asks
+  again. `createKeyboard` and `panels.keyboard` are called as before. Pass `createPanels` its `session`, as the template does, so that the file is asked for in time.
 
 ## 0.188.0
 
