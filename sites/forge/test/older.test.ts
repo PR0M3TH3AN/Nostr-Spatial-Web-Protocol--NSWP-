@@ -838,8 +838,8 @@ test("how large the room is, where BitRelay says so, and what is asked then", ()
   const says = (s: string) => saysRoom("rejected: restricted: your " + s + " on BitRelay is full. Delete old records at https://relay.bitblocks.network/account");
   expect([says("2 MB"), says("1.5 MB"), says("1,000 MB"), says("storage")]).toEqual([2_000_000, 1_500_000, 1_000_000_000, undefined]);
   expect([saysRoom("restricted: the relay is full; we're adding room"), saysRoom("restricted: 4 MB is full")]).toEqual([undefined, undefined]);
-  expect(roomQuestion([entry(1, noon)])).not.toContain("storage is full");
-  expect(roomQuestion([entry(1, noon)], true)).toContain("While your storage is full, the earlier days go too.");
+  expect(roomQuestion([entry(1, noon)])).not.toContain("is full");
+  expect(roomQuestion([entry(1, noon)], true)).toContain("While it is full, the last saves of earlier days go too.");
 });
 
 test("a full account: named ones, open ones and the five newest never give way, and then nothing does", async () => {

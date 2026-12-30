@@ -98,20 +98,20 @@ try {
   let got, filled = 0;
   while (!filled && day < 9) {
     got = await save();
-    if (/storage is full/.test(got.said)) filled = day;
+    if (/room for worlds on BitRelay is full/.test(got.said)) filled = day;
     else check("day " + day + ": saved to the account", got.said.startsWith("Saved to your account") && whole(got.row), got.said);
   }
   const pieces = got.row && JSON.parse(kept.read(kept.slotOf(got.row.event)).data).ids.length + 1;
   console.log("     " + pieces + " pieces a version; BitRelay has " + used().toLocaleString("en-US") + " bytes of 2,000,000");
   check("the account is full after about six such versions", filled >= 6 && filled <= 8, filled);
-  check("the save says so, and where to go", got.said === "Saved, but your BitRelay storage is full. Only public relays have this version. My Worlds → Make room.", got.said);
+  check("the save says so, and where to go", got.said === "Saved, but your room for worlds on BitRelay is full. Only public relays have this version. My Worlds → Make room.", got.said);
   check("nothing went by itself", (await list()).length === filled && !kept.read("forge-older-v1"));
   check("My Worlds offers it", (await label("fg-room")) === "Make room…", await label("fg-room"));
   await page.waitForTimeout(400);
   await picture("full-1-offer");
   await press("fg-room");
   got = await label("fg-room-ask");
-  check("it says what goes and what stays", /^Your BitRelay storage is full\./.test(got) && /5 newest saves/.test(got) && got.includes("While your storage is full, the earlier days go too.") && /can't be undone/.test(got), got);
+  check("it says what goes and what stays", /^Your room for worlds on BitRelay is full\./.test(got) && got.includes("While it is full, the last saves of earlier days go too.") && /can't be undone/.test(got) && /5 newest saves/.test(await (press("fg-room-which"), label("fg-room-list"))), got);
   await page.waitForTimeout(300);
   await picture("full-2-question");
   await press("fg-room-yes");
@@ -176,7 +176,7 @@ try {
   kept.room = 1_000_000;
   for (let i = 0; i < 2; i++) {
     got = await save();
-    check("day " + day + ", with less room than before: it says where the save is", got.said === (forgot ? "Saved, but your BitRelay storage is full. Only public relays have this version. My Worlds → Make room." : "Saved on your other relays, but not on BitRelay: your room there is smaller than before."), got.said);
+    check("day " + day + ", with less room than before: it says where the save is", got.said === (forgot ? "Saved, but your room for worlds on BitRelay is full. Only public relays have this version. My Worlds → Make room." : "Saved on your other relays, but not on BitRelay: your room there is smaller than before."), got.said);
   }
   const left = await list();
   check("and nothing went for it, " + (forgot ? "and it asks" : "nor is asked for"), then.every((r) => left.some((l) => l.event === r.event)) && !!(await label("fg-room")) === forgot, left.length + " after " + then.length);

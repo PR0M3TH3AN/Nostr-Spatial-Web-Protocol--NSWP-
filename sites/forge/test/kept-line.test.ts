@@ -316,7 +316,7 @@ test("which version BitRelay lacks is read from this device, and only of that ve
   small.raw.set(prefix + "lacking", JSON.stringify([[row.world, row.root, "relay"]]));
   expect(page.f.keeping.said().more).toBe("Your other devices can open this version. BitRelay doesn't have it yet.");
   small.raw.set(prefix + "lacking", JSON.stringify([[row.world, row.root, "full"]]));
-  expect(page.f.keeping.said().more).toBe("Your BitRelay storage is full. Only public relays have this version.");
+  expect(page.f.keeping.said().more).toBe("Your room for worlds on BitRelay is full. Only public relays have this version.");
   small.raw.set(prefix + "lacking", JSON.stringify([[row.world, "ab".repeat(32), "full"]]));
   expect(page.f.keeping.said().more).toMatch(/^Saved at /);
   for (const text of [null, "{", "{}", '[["a"]]', '[["a","b","full"]]']) expect(readLacking(text)).toEqual([]);
@@ -435,7 +435,7 @@ test("BitRelay is still taking it in: said, and gone by itself once it has it", 
 }, 90_000);
 
 test("the room at BitRelay is full: Save pressed once more, with nothing changed, signs nothing and forgets nothing", async () => {
-  const page = await ready(), full = "Your BitRelay storage is full. Only public relays have this version.";
+  const page = await ready(), full = "Your room for worlds on BitRelay is full. Only public relays have this version.";
   Object.assign(signer, { canRelayPublish: true, relayPublish: async () => ({ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full: 10 MB kept." }) });
   account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
   await page.draw(strokes(1));
@@ -447,7 +447,7 @@ test("the room at BitRelay is full: Save pressed once more, with nothing changed
   await page.press("fg-save");
   expect(await page.until(() => page.said.slice(before).some((s) => /^Saved(?! on this)/.test(s)), 30_000)).toBe(true);
   expect([account.signed.length, small.raw.get(prefix + "full"), page.f.keeping.said().more]).toEqual([signed, note, full]);
-  expect(page.said.slice(before).filter((s) => /^Saved(?! on this)/.test(s))[0]).toMatch(/BitRelay storage is full/);
+  expect(page.said.slice(before).filter((s) => /^Saved(?! on this)/.test(s))[0]).toMatch(/room for worlds on BitRelay is full/);
 }, 60_000);
 
 test("BitLogin gave no answer for BitRelay: it is asked again on this visit, a record at a time, and stops at the first that gets none", async () => {
@@ -533,7 +533,7 @@ test("two saves of one world: what comes of the older one doesn't take away what
   await page.draw(strokes(2));
   await page.press("fg-save");
   expect(await page.until(() => lacking()[0]?.[2] === "full", 30_000)).toBe(true);
-  const [world, root] = lacking()[0]!, words = "Your BitRelay storage is full. Only public relays have this version.";
+  const [world, root] = lacking()[0]!, words = "Your room for worlds on BitRelay is full. Only public relays have this version.";
   expect(await page.until(() => page.f.keeping.said().more === words, 10_000)).toBe(true);
   expect([world === first[0], root === first[1]]).toEqual([true, false]);
   has = true;

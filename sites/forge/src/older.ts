@@ -1,5 +1,6 @@
 import { fitsInSave, isHex64 } from "@nswp/core";
 import { BACK_DAYS, id, pack, title, unpack, validId, type Entry } from "./library.js";
+import { levelOf, ROOM_FULL, shareWords } from "./room.js";
 
 /**
  * Older versions make room for new ones. A version's pieces stand in slots named after a random number, and a relay
@@ -206,13 +207,20 @@ export const lessRoom = (o: Older | undefined, size?: number) => !!o?.earlier &&
 /**
  * What the owner is asked before the first ones go. None now: the account is full, and the earlier days would. `full`: it
  * is, and that is asked as well. Before that nobody can know how large the room will be, and it isn't mentioned as agreed.
+ * `share`: how full it is, where that is known. What they agree to stands here; the rest is behind "Which ones?".
  */
-export function roomQuestion(going: Entry[], full = !going.length) {
+export function roomQuestion(going: Entry[], full = !going.length, share = 0) {
+  return (full ? ROOM_FULL + " " : levelOf(share) ? shareWords(share) + " " : "") +
+    (going.length ? "Make room by letting " + versions(going.length) + " go?" : "Let older versions make room for new ones?") +
+    (full ? " While it is full, the last saves of earlier days go too." : "") +
+    " New saves then take the place of older ones, now and from here on. That can't be undone.";
+}
+const versions = (n: number) => (n === 1 ? "1 older version" : n.toLocaleString("en-US") + " older versions");
+/** Which ones those are, by their worlds, and what stays. */
+export function whichOnes(going: Entry[]) {
   const worlds = new Map<string, { name: string; n: number }>();
   for (const r of going) worlds.set(r.world, { name: worlds.get(r.world)?.name ?? r.name, n: (worlds.get(r.world)?.n ?? 0) + 1 });
   const all = [...worlds.values()].sort((a, b) => b.n - a.n), some = all.slice(0, 4), rest = all.slice(4);
-  return (!going.length ? "Your BitRelay storage is full. Let older versions make room for new ones?" : "Make room by letting " + (going.length === 1 ? "1 older version" : going.length.toLocaleString("en-US") + " older versions") + " go? " +
-    some.map((w) => w.name + ": " + w.n).join(", ") + (rest.length ? ", and " + rest.reduce((n, w) => n + w.n, 0) + " in " + rest.length + " more" : "") + ".") +
-    " Each world keeps its " + STAY.newest + " newest saves, the last save of each of " + STAY.days + " earlier days, and every version you named." + (full ? " While your storage is full, the earlier days go too." : "") +
-    " New saves then take the place of older ones, now and from here on. That can't be undone, and links to those versions stop working.";
+  return (some.length ? some.map((w) => w.name + ": " + w.n).join(", ") + (rest.length ? ", and " + rest.reduce((n, w) => n + w.n, 0) + " in " + rest.length + " more" : "") + ". " : "") +
+    "Each world keeps its " + STAY.newest + " newest saves, the last save of each of " + STAY.days + " earlier days, and every version you named. Links to versions that go stop working.";
 }

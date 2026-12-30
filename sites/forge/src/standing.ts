@@ -1,3 +1,4 @@
+import { about, ROOM_IS, shareWords } from "./room.js";
 import { takeBackLabel, takeBackWords, whose, type Back } from "./take-back.js";
 
 /** One of two versions of the same world: "On screen now", and where and when it was saved. */
@@ -43,6 +44,11 @@ export interface Standing {
   later?: number;
   /** What BitRelay lacks of `saved`, though the other relays have it, and the words where it is full. */
   bitrelay?: { full?: string };
+  /**
+   * Their room for worlds at BitRelay. `share`: it is so many percent full, and older versions could make room, which is asked now.
+   * `full`: it is, and `go`: older versions can make room, or `stuck`: none can. `waits`: the last save of this world for that reason.
+   */
+  room?: { share: number } | { full: "go" | "stuck"; waits: boolean };
   /** Since when (ms) parts of `saved` are in one place only, as far as this device knows. */
   thin?: number;
   /**
@@ -104,15 +110,15 @@ export const whereOf = (line: string): Where | undefined => line === ONLY_THIS_D
 export const dots = (part: number) => { const n = Math.max(0, Math.min(10, Math.round(part * 10))); return Array.from({ length: 10 }, (_, i) => (i < n ? "●" : "○")).join(" "); };
 /** How far a save is, for its bar: the list and the look whether it all arrived take their share, so it is never full before it is done. */
 export const along = (done: number, of: number) => (of > 0 ? .06 + .84 * Math.min(1, Math.max(0, done / of)) : .06);
-export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own" | "see-other" | "go-on-this" | "keep-both" | "undo-choice" | "full-copy" | "files" | "ask-again" | "save-again" | "keep-this" | "make-room" | "by-itself" | "not-now" | "go-on" | "show-newer" | "later" | "undo-joined" | "show-ground" | "take-back" | "older";
+export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own" | "see-other" | "go-on-this" | "keep-both" | "undo-choice" | "full-copy" | "files" | "ask-again" | "save-again" | "keep-this" | "make-room" | "let-go" | "room-later" | "delete-world" | "more-room" | "by-itself" | "not-now" | "go-on" | "show-newer" | "later" | "undo-joined" | "show-ground" | "take-back" | "older";
 export const PRESSES: Record<Press, string> = {
   "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "keep-own": "Keep this as a world of its own",
   "see-other": "See the other one", "go-on-this": "Go on with the one on screen", "keep-both": "Keep both as two worlds", "undo-choice": "Undo",
-  "full-copy": "Save a full copy", files: "Save to Files", "ask-again": "Try again", "save-again": "Try again", "keep-this": "Name this version", "make-room": "Make room in Files",
+  "full-copy": "Save a full copy", files: "Save to Files", "ask-again": "Try again", "save-again": "Try again", "keep-this": "Name this version", "make-room": "Make room in Files", "let-go": "Make room…", "room-later": "Not now", "delete-world": "Delete a world…", "more-room": "Get more room",
   "by-itself": "Save by itself", "not-now": "Not now", "go-on": "Sign in", "show-newer": "Show them now", later: "Later", "undo-joined": "Undo", "show-ground": "Show it", "take-back": "Take it back", older: "Earlier versions",
 };
 /** The first press again, right beside the name, where there is little room. */
-const QUICK: Partial<Record<Press, string>> = { "show-ground": "Show it", "sign-in": "Sign in to save", save: "Save", download: "Download", "open-newer": "Open the newer one", "see-other": "See the other one", "undo-choice": "Undo", "ask-again": "Try again", "save-again": "Try again", "make-room": "Make room", "by-itself": "Save by itself", "go-on": "Sign in", "show-newer": "Show them now", "undo-joined": "Undo" };
+const QUICK: Partial<Record<Press, string>> = { "show-ground": "Show it", "sign-in": "Sign in to save", save: "Save", download: "Download", "open-newer": "Open the newer one", "see-other": "See the other one", "undo-choice": "Undo", "ask-again": "Try again", "save-again": "Try again", "make-room": "Make room", "let-go": "Make room", "delete-world": "Delete a world…", "by-itself": "Save by itself", "go-on": "Sign in", "show-newer": "Show them now", "undo-joined": "Undo" };
 export const quick = (s?: Said) => (s && s.where !== "going" && s.where !== "there" && s.presses[0] ? QUICK[s.presses[0]] : undefined);
 export interface Said {
   name: string;
@@ -158,6 +164,7 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   const said = words(s, now, locale);
   said.where ??= whereOf(said.line);
   if (s.also) said.also = s.also;
+  if (s.room) aboutRoom(said, s.room, s);
   // Beside whatever else there is to say, but never where work may be lost or a choice waits.
   if (s.came && !said.warn && !said.two && !s.arrived && !s.ground) {
     const press: Press = s.came.is === "goes" ? "take-back" : "older";
@@ -167,6 +174,25 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
     if (press === "take-back") said.called = { [press]: takeBackLabel(s.came.who) };
   }
   return said;
+}
+export const NONE_CAN_GO = "No older versions can go. Delete a world you don't need, or get more room.";
+/** In a headset no other page can be opened. */
+export const ROOM_LATER = "Outside VR, My Worlds has the page for more room.";
+/** Never over work that may be lost, a choice between two versions, or another question. */
+function aboutRoom(said: Said, room: NonNullable<Standing["room"]>, s: Standing) {
+  if (said.warn || said.two) return;
+  if ("share" in room) {
+    if (said.where !== "there") return;
+    said.since ??= said.line;
+    Object.assign(said, { where: "look", line: "Room for worlds about " + about(room.share) + " % full", more: shareWords(room.share) + " Older versions can make room for new ones.", presses: ["let-go", "room-later", ...said.presses] });
+    return;
+  }
+  const only = room.waits && (said.line === ONLY_THIS_DEVICE || said.line === CHANGES_HERE || said.line === KEPT_HERE);
+  if (!only && !(said.line === IN_ACCOUNT && s.bitrelay?.full)) return;
+  if (only) said.more = s.name + " is kept on this device. " + ROOM_IS + "full, so your other devices don't have this save yet.";
+  if (room.full === "stuck") said.more += " " + NONE_CAN_GO + (s.inXR ? " " + ROOM_LATER : "");
+  said.where = "look";
+  said.presses = [...(room.full === "go" ? ["let-go" as const] : s.inXR ? ["delete-world" as const] : ["delete-world" as const, "more-room" as const]), ...said.presses];
 }
 function words(s: Standing, now: number, locale?: string): Said {
   const say = (line: string, more = "", presses: Press[] = [], warn = false): Said => ({ name: s.name, line, more, presses, warn });

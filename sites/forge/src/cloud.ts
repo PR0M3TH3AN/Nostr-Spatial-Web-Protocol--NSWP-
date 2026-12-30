@@ -34,6 +34,7 @@ import { covers, holds, numberOf, type Made } from "./lasting-table.js";
 import { needsNewer } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
 import { maySign, ONLY_FOLDER, publishes } from "./saving-test.js";
+import { guessedBytes, savedBytes } from "./room.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
 import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Stuck, Today, Newer, Since, Unsigned, UNREACHED, Untabled } from "./sending.js";
@@ -656,6 +657,15 @@ export class Cloud {
     this.older = o;
     // Said to be kept is only what can be found.
     if (name !== null && (await this.index()).every((r) => r.event !== event)) throw new Late("Your list of worlds doesn't show this version just now. Try again in a moment.");
+  }
+  /** How many bytes the version last saved here takes at BitRelay. */
+  size = 0;
+  /** The same for one that is there already, as far as its first piece tells. */
+  async sizeOf(event: string): Promise<number | undefined> {
+    const e = (await this.read({ ids: [event] }))[0];
+    if (!e) return;
+    const { data } = await this.opened(e), o = JSON.parse(data) as { first?: unknown; ids?: unknown };
+    return typeof o?.first === "string" && Array.isArray(o.ids) ? guessedBytes(o.first.length, o.ids.length, PART_CHARS) : savedBytes([data.length]);
   }
   /** The versions that would go now, in all worlds. */
   async wouldGo() {
@@ -1396,6 +1406,7 @@ export class Cloud {
     const cut = (all: string) => { const { chars } = this.most; return Array.from({ length: Math.ceil(all.length / chars) }, (_, i) => all.slice(i * chars, (i + 1) * chars)); };
     // One with names never goes without them: the edits made on it speak of those names, and nobody could put them onto it again.
     const packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
+    this.size = savedBytes(parts.map((p) => p.length));
     if (!parts.length || parts.length > this.most.parts) throw new Stuck("Too large for your account. Save to Files keeps it.", true, Date.now() + 3600_000);
     note();
     this.told((this.going = { done: 0, of: parts.length }));
