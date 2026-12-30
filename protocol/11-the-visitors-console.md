@@ -197,6 +197,7 @@ The things a visitor has, by the names a world presses them by:
 | `sound-piece` | Says which piece of the place's music is playing, and goes on to the next |
 | `gate-buy`, `gate-buy-2`… | In a paid world, while its gate is shut: asks their sign-in address to sell them what the row names, or signs them in first ([NSWP-10](10-identity.md), "The front room"). Absent everywhere else |
 | `room-join`, `room-mic` | Joining the room here, and their microphone |
+| `room-everyone` | "Join everyone here": from a private room, or an invitation to one, to the open room ([NSWP-06](06-rooms.md), "Arriving in the room"). Absent everywhere else |
 | `room-chat` | What the people in the room have written, and a place to write ([NSWP-06](06-rooms.md), "Words") |
 | `room-chat-show` | Whether they see what people write at all |
 | `feed` | Their own public posts, and a place to send one out, where they have a signer ([NSWP-10](10-identity.md), "Posting from a world") |
