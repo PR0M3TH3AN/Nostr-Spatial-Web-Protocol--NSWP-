@@ -1,4 +1,5 @@
 // World format 54: what characters say, and when. Read and kept by every build, and by those who build along. Nothing writes it yet.
+import { fitsInSave } from "@nswp/core";
 import { expect, it } from "vitest";
 import { applyEdit, difference, editBytes, rebase } from "../src/collaboration.js";
 import { opening } from "../src/opening.js";
@@ -7,7 +8,7 @@ import { releaseOf } from "../src/release.js";
 import { assemble, branches, split, treeLeaves, type Pending, type Pin } from "../src/release-codec.js";
 import { asBackdrop } from "../src/scenery.js";
 import { fitsScene, lettersLeft, lineLimit, playable, readScenes, sceneFull, sceneOf, personOf, type Line, type Scene, type Person } from "../src/story-data.js";
-import { inOrder } from "../src/stream-edits.js";
+import { inOrder, packEdits, readEdits } from "../src/stream-edits.js";
 import { readWorld, writeWorld } from "../src/stream-state.js";
 import { formatNeeded, needsNewer, normalize, READS, recipeText, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
@@ -212,4 +213,21 @@ it("a character that one device took away while the other wrote for it: the worl
   const got = after(story, [{ ...story, cast: [cast[0]!] }], [scene([a, b, c, { ...d, text: "Doctor!" }])]);
   expect([got.cast, texts(got)]).toEqual([[cast[0]], [[a.text, b.text, c.text, "Doctor!"]]]);
   expect(playable(got)).toEqual([]);
+});
+it("as many scenes as a world takes, each as full as can be: ten changed lines still fit into one record for the account", async () => {
+  // A change says the whole list, before and after. Letters without any order pack worst.
+  let seed = 7; const letters = (n: number, of: string) => Array.from({ length: n }, () => of[(seed = (seed * 48271) % 2147483647) % of.length]).join("");
+  const any = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", most = 2147483647;
+  let now = Array.from({ length: 8 }, (_, i): Scene => ({ id: most - i, at: most, when: "near", lines: Array.from({ length: lineLimit }, (_, k) => ({ id: 999999 - k, by: most, to: most - 1, text: letters(100, any), clip: letters(64, "0123456789abcdef"), clipMs: 30000 })) }));
+  expect(now.every((s) => sceneOf(s) === s)).toBe(true);
+  expect(JSON.stringify(now).length).toBeGreaterThan(23900);
+  const lists = (scenes: Scene[]) => readWorld(world({ cast, scenes }), () => "-").lists as Lists, edits: EditRecord[] = [];
+  for (let n = 1; n <= 10; n++) {
+    const next = now.map((s, i) => (i === n % 8 ? { ...s, lines: [{ ...s.lines[0]!, text: letters(100, any) }, ...s.lines.slice(1)] } : s));
+    edits.push({ v: 1, n: "aaaaaaaa-" + n, by: "aaaaaaaa", t: n, at: n, prev: n - 1, on: "", steps: stepsBetween(lists(now), lists(next)) } as unknown as EditRecord);
+    now = next;
+  }
+  const data = await packEdits("a".repeat(64), edits);
+  expect(fitsInSave(data)).toBe(true);
+  expect((await readEdits(data)).edits).toEqual(edits);
 });
