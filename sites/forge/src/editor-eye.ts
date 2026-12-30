@@ -10,6 +10,12 @@ export function viewCentre(camera:Camera, position?:Vector3, direction?:Vector3)
   direction?.set(-a[8]-b[8],-a[9]-b[9],-a[10]-b[10]).normalize();
 }
 
+/**
+ * A headset's camera has no parent: three.js itself writes into it where the visitor stands. Any getter that asks for its world pose (`getWorldDirection`)
+ * would work that out again from the headset alone, and whoever reads it later in the frame is somewhere else. This keeps what three.js wrote.
+ */
+export function keepsRig(camera:Camera) { camera.matrixWorldAutoUpdate=false; }
+
 const centre=new Vector3();
 /**
  * From where the visitor's camera is said to be to the middle between the eyes. In a headset three.js puts that camera into the left eye, and

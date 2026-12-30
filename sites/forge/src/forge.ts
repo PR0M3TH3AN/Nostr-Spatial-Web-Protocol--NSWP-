@@ -130,7 +130,7 @@ import { facing, lastBuilt, LOOK_MS, standAt } from "./arriving.js";
 import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
-import { EditorEye, toMiddle, viewCentre } from "./editor-eye.js";
+import { EditorEye, toMiddle, viewCentre, keepsRig } from "./editor-eye.js";
 import { atLens, Flashlight, spotAhead, torchAir, torchSpot, wallAhead } from "./flashlight.js";
 import { Overview, CLOSEST} from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
@@ -6412,6 +6412,7 @@ export class Forge {
       // Never steer the editor from a reflection probe or thumbnail pass.
       if(renderer.xr.isPresenting ? camera!==renderer.xr.getCamera() : !!renderer.getRenderTarget())return;
       this.camera = camera;
+      if (renderer.xr.isPresenting) keepsRig(camera);
       if (this.away) camera.getWorldPosition(this.shroud.position);
       const rooms = this.blockout.coatings.shade.rooms;
       // Models and people find where they are in the world by this, whether or not a room is lit.
