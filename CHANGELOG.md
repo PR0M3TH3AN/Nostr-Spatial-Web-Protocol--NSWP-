@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Our sites move to Cloudflare one by one; eight worlds are there** (`scripts/cloudflare-site.mjs`, `scripts/cloudflare-sound.js`, `scripts/send-site.mjs`): the
+  Gallery, the Grove, the Tour, the Arcade, the Observatory, the Workshop, the Library and the Cathedral. A site with `cloudflare` in `sites/vercel-projects.json`
+  is sent there by `deploy:sites` and `release:all`. Every file keeps the headers its `vercel.json` gives it, which is worked out for each file and compared before
+  anything is sent, and sound is still answered in pieces. The addresses are the same. Nothing to do for a world.
+
 - **Forge: the oldest oaks, ferns and grass are drawn from the new plant library, in every world** (`old-plants.ts`), saved ones too. Their bytes, places and sizes stay.
   Spruce and palm keep the drawing they always had, and the new kinds stand beside them.
 - **Forge: the rifle can be taken from the guard quarters' desk** once its item is published. Until then it lies there to be looked at.
