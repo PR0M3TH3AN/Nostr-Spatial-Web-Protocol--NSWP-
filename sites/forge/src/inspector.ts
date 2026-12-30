@@ -684,7 +684,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   addEventListener(
     "keydown",
     (e) => {
-      if (host.hidden || e.code !== "Escape" || e.defaultPrevented || drawsPieces(f) && !fields.busy()) return;
+      if (host.hidden || e.code !== "Escape" || e.defaultPrevented || (drawsPieces(f) || f.placing) && !fields.busy()) return; // It puts away what is in hand first.
       if (fields.busy()) {
         e.stopPropagation();
         e.preventDefault();

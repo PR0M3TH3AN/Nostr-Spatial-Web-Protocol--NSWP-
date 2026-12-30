@@ -135,7 +135,7 @@ import { PlacedModels } from "./studio-instances.js";
 import { noRoom, titleOf } from "./library-models.js";
 import { looseProp } from "./fx-data.js";
 import { resizedMap, type MapSide } from "./map-size.js";
-import { putModel, assetId, studioStamps } from "./studio-assets.js";
+import { putModel, assetId, studioStamps, type Pose } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, countWork, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
@@ -156,7 +156,7 @@ import { tapStays } from "./held-press.js";
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
 type ElevationState=Pick<Recipe,"terrain"|"studio">;
-type DrawingEdit = {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[];others?:[Stroke[],Stroke[]];visit?:(redo:boolean)=>void} | { at: number; before?: Studio; after: Studio | undefined; theirs?: RecordStep[]; visit?:(redo:boolean)=>void };
+type DrawingEdit = {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[];others?:[Stroke[],Stroke[]];visit?:(redo:boolean)=>void} | { at: number; before?: Studio; after: Studio | undefined; gone?: Undone; theirs?: RecordStep[]; visit?:(redo:boolean)=>void };
 type Change = "layout" | "load" | "commit" | "undo" | "redo";
 
 // Requests can outpace the workers. Only the completed snapshot is public.
@@ -564,7 +564,7 @@ export class Forge {
     if(this.terrainBatches.dirty)this.terrainBatches.rebuild(this.meshes,!!this.tiles);
   }
   /** `back`: gives back the tool of Build that made way for it. */
-  placing?:{model:Model;yaw:number;scale:number;loose:boolean;back?:()=>void};
+  placing?:{model:Model;yaw:number;scale:number;loose:boolean;back?:()=>void;like?:Pose};
   /** `onFoot`: also at a person's own size, where they stand. Whoever asks for that says how it is put down. */
   placeModel(model:Model,yaw:number,scale:number,loose=false,onFoot=false){
     if(!(this.view.active||onFoot)||!this.ready&&!this.goesIn)return this.refuse("Open the overview and finish the current edit first.");
@@ -2312,12 +2312,12 @@ export class Forge {
     if(this.placing){
       if(!this.ready&&!this.goesIn)return false;
       try{
-        const {model,yaw,scale,loose}=this.placing;
+        const {model,yaw,scale,loose,like}=this.placing;
         const state=this.blockout.state;
         // Asked at each press: what fitted as it was taken in hand may be one too many by now.
         const full=noRoom(state.models,model,this.blockout.halfExtent,{x:at.x*1000,z:at.z*1000});
         if(full)return (this.refuse(full),false);
-        const models=putModel(state.models,model,{x:Math.round(at.x*1000),y:Math.round(at.y*1000),z:Math.round(at.z*1000),yaw,scale});
+        const models=putModel(state.models,model,{...like,x:Math.round(at.x*1000),y:Math.round(at.y*1000),z:Math.round(at.z*1000),yaw,scale});
         const next = {...state,models};
         if(loose){
           const hash = assetId(model), asset = models.find(a=>a.hash===hash)!;
@@ -3313,12 +3313,14 @@ export class Forge {
       if(this.team.propose(difference(state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)),from)&&apart)this.kit.controls.say("The openings no longer line up.");
       return;
     }
-    const before = this.recipe().studio;
+    const now = this.recipe(), before = now.studio;
+    // What Undo will take away, named while the pieces that stay are still the same objects: afterwards all of them are copies.
+    const gone = undone({ ...now, studio: value }, { ...now, studio: this.blockout.state });
     if (await this.setLayout(value, true, valid)) {
       warn();
       if(apart)this.kit.controls.say("The openings no longer line up. Undo to bring them back together.");
       this.changes.splice(this.cursor);
-      this.changes.push({ at: this.strokes, before, after: this.recipe().studio!, visit });
+      this.changes.push({ at: this.strokes, before, after: this.recipe().studio!, gone, visit });
       if (this.changes.length > 128) this.changes.shift();
       this.cursor = this.changes.length;
       visit?.(true);
@@ -6658,9 +6660,9 @@ export class Forge {
   }
   /** The last step taken back from a hand. What stands out of their sight is named: nothing else would show that it went. */
   private async undoByHand() {
-    const before = this.recipe();
+    const before = this.recipe(), { cursor } = this, edit = this.changes[cursor - 1];
     await this.undo();
-    const what = undone(before, this.recipe());
+    const what = (this.cursor < cursor && edit && "gone" in edit ? edit.gone : undefined) ?? undone(before, this.recipe());
     if (what && this.inXR && !this.sees(what.at)) this.kit.controls.say("Undone: " + what.name);
   }
   /** Whether this place of the drawing (mm) is in front of their eyes: anywhere on the map, and within 40 m on foot. */

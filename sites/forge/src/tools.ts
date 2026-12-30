@@ -63,6 +63,7 @@ import { connection, extendRoom, toggleConnection } from "./voxel/architecture.j
 import { resize } from "./voxel/joints.js";
 import { boxOfPath, each, isPath, piecesOf, refit, widen } from "./voxel/long-path.js";
 import { sharedWords } from "./material-links.js";
+import { duplicateRow } from "./duplicate-chosen.js";
 import { brushName, chosen, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import { hasLayers } from "./terrain-rules.js";
@@ -1438,6 +1439,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }});
   const rows = [...actions, ...basics];
   rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
+  if (libraryEnabled) rows.push(duplicateRow(f, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
   // My Worlds adds its own rows after this one.
   c.add(...f.wrist.stops().filter((a) => a.section !== "forge"));

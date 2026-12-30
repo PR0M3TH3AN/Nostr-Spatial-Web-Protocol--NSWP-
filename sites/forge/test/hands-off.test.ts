@@ -15,7 +15,7 @@ function headset(handedness = "right", more: object = {}) {
   const right = { handedness, gamepad: { axes: [0, 0, 0, 0], buttons } };
   const hand = Object.assign(new Group(), { visible: true });
   const xr = { isPresenting: true, getSession: () => session, getController: () => hand, getControllerGrip: () => hand };
-  const f = { hand: undefined as number | undefined, begin: vi.fn((_at: unknown, i: number) => { f.hand = i; }), end: vi.fn(() => { f.hand = undefined; }),
+  const f = { changes: [], cursor: 0, hand: undefined as number | undefined, begin: vi.fn((_at: unknown, i: number) => { f.hand = i; }), end: vi.fn(() => { f.hand = undefined; }),
     extend: vi.fn(), cancel: vi.fn(() => { f.hand = undefined; }), undo: vi.fn(), resize: vi.fn(), showBrush: vi.fn() };
   const own = {
     ...f, hands: [right, null], renderer: { xr }, group: new Group(), offeredPalette: true, grabbing: false, ready: true, recipe: () => world.now, switching: false, playing: false, editing: true, mode: "add",

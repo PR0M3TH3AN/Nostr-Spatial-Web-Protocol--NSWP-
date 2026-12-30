@@ -215,7 +215,8 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
         :b.penFace.mode==="Arch"?"One drag across the wall, from the floor to the top."
         :b.penFace.mode==="Outline"?"Press corner by corner, or draw the line in one go."
         :"Choose a shape, then drag on a wall, the floor or the ceiling.";
-      guide.append(tip,...named(/^fg-skin-draw-(real|close)$/));
+      guide.append(tip);
+      grid(guide,named(/^fg-skin-draw-(real|close)$/),"build-two");
       grid(guide,named(/^fg-skin-draw-way-/),"build-three");
       grid(guide,named(/^fg-skin-draw-top-/),"build-three");
       slider("fg-skin-draw-curve");

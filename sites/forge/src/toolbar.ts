@@ -19,7 +19,8 @@ import { fingerWords } from "./finger-words.js";
 import { compass } from "./compass.js";
 import type { Steer } from "./view-steer.js";
 import { steerWords, viewButtons, viewButtonStyle } from "./view-buttons.js";
-import { gripsNow, keyStep, toolKeys, transformStyle, transformToolbar } from "./transform-toolbar.js";
+import { canDuplicate } from "./duplicate-chosen.js";
+import { duplicateKey, gripsNow, keyStep, toolKeys, transformStyle, transformToolbar } from "./transform-toolbar.js";
 import { screenRight } from "./overview.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
@@ -45,7 +46,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
 
   const wide = matchMedia(desktop);
   const sheet=makeInspector(kit,f,host,wide);
-  const axes = compass(), grips = transformToolbar(f), steer = viewButtons(f);
+  const axes = compass(), grips = transformToolbar(f, libraryEnabled ? { hidden: () => !canDuplicate(f), act: () => void c.run("forge-duplicate") } : undefined), steer = viewButtons(f);
   // On a phone the panel lies over the map.
   f.clearMap=()=>{if(!wide.matches)sheet.dismiss();};
   f.openInspector=(palette,forTool=false)=>{
@@ -755,6 +756,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       const grip = e.shiftKey ? undefined : toolKeys[e.code], it = f.handles.source;
       if (!gripsNow(f) || f.placing || f.store?.active || f.library?.active) return;
       if (grip) { if (!e.repeat) f.setTransformTool(grip); }
+      else if (libraryEnabled && e.shiftKey && e.code === duplicateKey && canDuplicate(f)) { if (!e.repeat) c.run("forge-duplicate"); }
       else {
         const doing = f.handles.usable, change = !f.bench?.active && it && doing && f.editorCamera ? keyStep(e.code, e.shiftKey, doing, it, screenRight(f.editorCamera, f.group)) : undefined;
         if (!change) return;

@@ -175,13 +175,13 @@ it("says at the press why no more models go in, by the size of the map and by ho
   };
   // The 64th goes in, the 65th doesn't.
   expect(await full([many(seat,63)],seat)).toBe("placed");
-  expect(await full([many(seat,64)],seat)).toBe("This level holds 64 models already. Remove one first.");
+  expect(await full([many(seat,64)],seat)).toBe("This world holds 64 models already. Remove one first.");
   // The largest map holds more, but not more of one, nor more in one place.
   const largest={boundsMm:[-320000,-8000,-320000,320000,24000,320000]},two=[many(seat,40),many(lantern(),24)];
-  expect(await full([many(seat,64)],seat,largest)).toBe("This level holds 64 of this model already. Choose another one, or remove one of them first.");
+  expect(await full([many(seat,64)],seat,largest)).toBe("This world holds 64 of this model already. Choose another one, or remove one of them first.");
   expect(await full(two,seat,largest)).toBe("There are 64 models around here already. Place this one farther away, or remove one first.");
   expect(await full(two,seat,largest,new T.Vector3(200,4,200))).toBe("placed");
   // 480 triangles a capsule: 6 in each of 55 copies are all it holds.
   const round:Model={version:1,next:7,parts:Array.from({length:6},(_,i)=>({id:i+1,name:"Bead",shape:"Capsule",finish:"Brass",x:0,y:100*i+50,z:0,width:80,height:90,depth:80,yaw:0}))} as never;
-  expect(await full([many(round,55)],round)).toBe("The models in this level have as much detail as it can hold. Remove one first, or choose a simpler one.");
+  expect(await full([many(round,55)],round)).toBe("The models in this world have as much detail as it can hold. Remove one first, or choose a simpler one.");
 },60000);

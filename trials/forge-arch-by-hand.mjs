@@ -185,6 +185,8 @@ try {
     await tool("Draw & pull"); if (phone) await shut();
     await clear(); await choose(at(0, 1)); await shot("steps");
     assert.ok(await panel.getByText("That looks like an arch.").isVisible());
+    const [real, way, pull] = await Promise.all(["real", "way-in", "pull"].map((id) => panel.locator('[data-id="fg-skin-draw-' + id + '"]').boundingBox()));
+    assert.ok(Math.abs(way.y - real.y - real.height - (pull.y - way.y - way.height)) < 1, "one gap between the rows: " + JSON.stringify([real, way, pull]));
     await row("fg-skin-draw-real"); await page.getByText("Now it's a real arch.").first().waitFor({ state: "attached" }); assert.equal(await page.getByText("That looks like an arch").count(), 0); assert.equal((await cuts())[0].kind, "arch"); await shot("made-real");
     await row("fg-skin-look-brick"); assert.ok((await cuts())[0].skins?.length); console.log("its own material: " + JSON.stringify(await cuts()));
     if (phone) await shut();
