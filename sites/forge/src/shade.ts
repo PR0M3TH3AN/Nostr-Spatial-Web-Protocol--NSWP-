@@ -185,8 +185,10 @@ export class Shade {
     if(this.receivers.has(material) || this.programs.has(material) || material.transparent ||
       !(material instanceof T.MeshStandardMaterial || material instanceof T.MeshLambertMaterial))return;
     this.receivers.add(material);
-    const former=material.onBeforeCompile, key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+"-forge-loose";
+    const former=material.onBeforeCompile, own=material.customProgramCacheKey;
+    // Three's own names a program by the words of the hook, which is another one from here on. A key of its own is asked each time: an item's changes (sdk item-light.ts).
+    const plain=own===T.Material.prototype.customProgramCacheKey && own.call(material);
+    material.customProgramCacheKey=()=>(plain===false ? own.call(material) : plain)+"-forge-loose";
     material.onBeforeCompile=(shader,renderer)=>{
       former.call(material,shader,renderer);
       this.programs.compiled();

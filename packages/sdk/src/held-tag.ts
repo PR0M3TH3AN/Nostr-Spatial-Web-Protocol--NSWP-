@@ -81,6 +81,8 @@ export interface HeldTag {
    * the camera it faces, and the accent. `grip` null (nothing held, or not presenting) puts it away.
    */
   update(dt: number, o: { grip: THREE.Object3D | null; side: "left" | "right" | null; does: HeldDoes | null; touching: boolean; camera: THREE.Camera; accent?: string }): void;
+  /** Puts it over the hand again, as that is now: right before a picture, when whatever carries the hand has moved on. */
+  place(): void;
   /** What it shows now, for tests: its lines, the hand, and how far it has come in (0 away, 1 shown). */
   readonly shown: { lines: [string, string][]; side: "left" | "right" | null; k: number };
   dispose(): void;
@@ -109,6 +111,18 @@ export function createHeldTag(): HeldTag {
   let drawn = "";
   const at = new THREE.Vector3();
   const eye = new THREE.Vector3();
+  let over: { grip: THREE.Object3D; camera: THREE.Camera } | null = null;
+  // Just above the hand, turned to face the eye.
+  const place = (): void => {
+    if (!group.visible || !over) return;
+    over.grip.getWorldPosition(at);
+    at.y += HELD_TAG.above;
+    if (group.parent) group.parent.worldToLocal(group.position.copy(at));
+    else group.position.copy(at);
+    over.camera.getWorldPosition(eye);
+    group.lookAt(eye);
+    group.updateMatrixWorld();
+  };
 
   const draw = (accent: string) => {
     const sig = JSON.stringify([lines, accent]);
@@ -162,18 +176,15 @@ export function createHeldTag(): HeldTag {
       group.visible = state.k > 0.001 && !!o.grip;
       if (!group.visible || !o.grip) return;
       draw(o.accent ?? "#ffb65c");
-      // Just above the hand, turned to face the eye.
-      o.grip.getWorldPosition(at);
-      at.y += HELD_TAG.above;
-      if (group.parent) group.parent.worldToLocal(group.position.copy(at));
-      else group.position.copy(at);
-      o.camera.getWorldPosition(eye);
-      group.lookAt(eye);
+      over = { grip: o.grip, camera: o.camera };
+      place();
     },
+    place,
     get shown() {
       return { lines: state.k > 0 ? lines : [], side: state.k > 0 ? side : null, k: Math.round(state.k * 1000) / 1000 };
     },
     dispose() {
+      over = null;
       group.removeFromParent();
       plane.geometry.dispose();
       material.dispose();

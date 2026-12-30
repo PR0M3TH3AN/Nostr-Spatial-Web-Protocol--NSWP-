@@ -121,3 +121,26 @@ describe("the hat on a member's head (the `wear` word)", () => {
     expect(ben.sent.at(-1)).toBe("wear:");
   });
 });
+
+describe("the lamp and the laser of what a member holds (the `lit` word)", () => {
+  const rifle = `37303:${"a".repeat(64)}:rifle`;
+  it("is said to everyone, and to whoever comes in later while one is on; another thing in hand begins dark", () => {
+    const r = room();
+    const ben = r.arrive(2);
+    r.s.setHolding(rifle);
+    r.s.tellPlay("lit:");
+    expect(r.arrive(3).sent.some((t) => t.startsWith("lit:"))).toBe(false);
+    r.s.tellPlay("lit:lamp,laser");
+    expect(ben.sent).toContain("lit:lamp,laser");
+    expect(r.arrive(4).sent).toContain("lit:lamp,laser");
+    r.s.setHolding(`37303:${"a".repeat(64)}:dart-blaster`);
+    expect(r.arrive(5).sent.some((t) => t.startsWith("lit:"))).toBe(false);
+  });
+  it("is passed on to whoever draws the room", () => {
+    const r = room();
+    const heard: string[] = [];
+    r.s.on("play", (_m: Member, said: string) => heard.push(said));
+    r.arrive(1).say("lit:laser");
+    expect(heard).toEqual(["lit:laser"]);
+  });
+});

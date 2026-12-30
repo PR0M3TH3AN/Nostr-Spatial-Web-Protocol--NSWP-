@@ -84,9 +84,13 @@ import {
   bagIn,
   buildHit,
   buildShot,
+  BULLET_LIMITS,
+  bulletAt,
+  flownAs,
   cleanAsk,
   parseDid,
   parseHit,
+  parseLit,
   parseShot,
   parseState,
   PLAY_LIMITS,
@@ -2031,15 +2035,18 @@ const files: Record<string, unknown> = {
     { name: "rounds_out_of_limits", description: "A `rounds` of 500, or for a thing it doesn't send, is left out, that tag alone.", event: swap([["rounds", "dart", "500"], ["rounds", "ball", "5"]], ["rounds"]) },
     { name: "two_rounds_for_one_thing", description: "Only the first `rounds` for a thing is read.", event: swap([["rounds", "dart", "6"]], []) },
     { name: "plays_a_sound_it_lacks", description: "A `plays` naming a sound it doesn't have, at a count's moment, or at a moment not on the list, is left out.", event: swap([["plays", "use", "bang"], ["plays", "rounds", "fire"], ["plays", "juggle", "fire"]], ["plays"]) },
+    { name: "a_bullet", description: "The four numbers of a bullet, beside those an older reader flies it by.", event: swap([[...sendTag.slice(0, 6), "speed=40", "bullet=920,0.03544,0.0016,0.0003"]], ["sends"]) },
+    { name: "a_bullet_half_said", description: "A bullet with a number missing or past its limits is none: the rest is read.", event: swap([[...sendTag.slice(0, 6), "speed=40", "bullet=1200,0.03544,0.0016,0.0003", "bullet=920,0.03544"]], ["sends"]) },
     { name: "a_count_clip_with_no_hash", description: "A count's clip must have one `#` for how many are left; without it, it is left out.", event: swap([["clip", "rounds", "pose"]], ["clip"]) },
   ].map((v) => {
     const read = parseItem(v.event as NostrEvent);
-    return { ...v, expect: read && { sends: read.sends.map((x) => ({ name: x.name, speed: x.speed ?? null, stick: x.stick ?? null, spread: x.spread ?? null, lift: x.lift ?? null })), rounds: read.rounds, clips: read.clips, plays: read.plays } };
+    return { ...v, expect: read && { sends: read.sends.map((x) => ({ name: x.name, speed: x.speed ?? null, stick: x.stick ?? null, spread: x.spread ?? null, lift: x.lift ?? null, ...(x.bullet ? { bullet: x.bullet } : {}) })), rounds: read.rounds, clips: read.clips, plays: read.plays } };
   });
   const numbersOf = (name: string) => numbers.find((v) => v.name === name)!.expect!;
   expectEqual("items/numbers/a_blaster_says_it_all", [numbersOf("a_blaster_says_it_all").rounds, numbersOf("a_blaster_says_it_all").sends[0]!.speed, numbersOf("a_blaster_says_it_all").clips.rounds], [[{ of: "dart", count: 5, reload: 1.4, every: 0.3 }], 40, "pose#"]);
   expectEqual("items/numbers/says_none_of_it", [numbersOf("says_none_of_it").rounds, numbersOf("says_none_of_it").plays, numbersOf("says_none_of_it").sends[0]!.speed], [[], {}, null]);
   expectEqual("items/numbers/a_number_out_of_limits", numbersOf("a_number_out_of_limits").sends[0], { name: "dart", speed: null, stick: 3, spread: null, lift: 0.2 });
+  expectEqual("items/numbers/a_bullet", [numbersOf("a_bullet").sends[0]!.bullet?.speed, numbersOf("a_bullet_half_said").sends[0]!.bullet, numbersOf("a_bullet_half_said").sends[0]!.speed], [920, undefined, 40]);
   expectEqual("items/numbers/rounds_out_of_limits", numbersOf("rounds_out_of_limits").rounds, []);
   expectEqual("items/numbers/two_rounds_for_one_thing", numbersOf("two_rounds_for_one_thing").rounds.map((r) => r.count), [5]);
   expectEqual("items/numbers/plays_a_sound_it_lacks", numbersOf("plays_a_sound_it_lacks").plays, {});
@@ -2079,6 +2086,12 @@ const files: Record<string, unknown> = {
       { name: "more_than_full", text: "st:health,6,5" },
     ].map((v) => ({ ...v, expect: { shot: parseShot(v.text), hit: parseHit(v.text), did: parseDid(v.text), state: parseState(v.text) } })),
     arc: [0, 0.25, 0.5, 1].map((t) => ({ shot: shotSaid, t, expect: shotAt(parseShot(shotSaid)!, t).map((n) => Math.round(n * 1e6) / 1e6) })),
+    // A bullet, as its item lets it fly: where it is, and how fast (protocol/17-items.md, "A bullet").
+    bullets: [{ speed: 920, slows: 0.03544 }, { speed: 300, slows: 0.1 }].map((bullet) => {
+      const text = `shot:8,tracer,1,1.5,-2,${bullet.speed * 0.6},0,${-bullet.speed * 0.8},0.05`;
+      const flown = flownAs(parseShot(text, BULLET_LIMITS.speed)!, bullet);
+      return { text, bullet, at: [0, 0.01, 0.1, 0.5, 1.5].map((t) => ({ t, expect: shotAt(flown, t).map((n) => Math.round(n * 1e4) / 1e4), speed: Math.round(bulletAt(bullet.speed, bullet.slows, t).speed * 100) / 100 })) };
+    }),
     asks: (
       [
         ["play", ["fire"]],
@@ -2089,6 +2102,7 @@ const files: Record<string, unknown> = {
         ["play", ["../x"]],
       ] as const
     ).map(([name, args]) => ({ name, args, expect: cleanAsk(name, args) })),
+    lit: ["lit:lamp", "lit:laser", "lit:lamp,laser", "lit:", "lit:laser,lamp", "lit:sun"].map((text) => ({ text, expect: parseLit(text) })),
     health: [[5, 1], [1, 3], [5, 99]].map(([value, by]) => ({ value, by, expect: struck(value!, by!) })),
   };
   expectEqual("play/a_thing_sent_out", play.said[0]!.expect.shot?.velocity, [0, 3, -12]);
@@ -2279,7 +2293,7 @@ const files: Record<string, unknown> = {
   expectEqual("items/building_order", building.find((b) => b.name === "its_own_order")!.expect!.map((x) => x[0]), ["d", "title", "model", "size", "clip", "clip", "behavior", "behavior", "fits", "use", "guests", "license", "alt"]);
   files["items.json"] = {
     description:
-      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker. `building`: the tags a signer that writes them itself puts on a description, from what its maker said (`buildItem`; BitLogin's `item` ask): every tag in this order, whatever order the input came in, numbers to three places as written here, and null where `checking` finds an error. Kind 37303, `created_at` the signer's, content empty. A thing for sale (`sale`, from a platform's terms as selling.json's) also gives `maker`, the key that signs it: its share is written under that key, so a signer puts its own there.",
+      "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.lit`: what is on of a held thing's lamp and laser (`parseLit`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker. `building`: the tags a signer that writes them itself puts on a description, from what its maker said (`buildItem`; BitLogin's `item` ask): every tag in this order, whatever order the input came in, numbers to three places as written here, and null where `checking` finds an error. Kind 37303, `created_at` the signer's, content empty. A thing for sale (`sale`, from a platform's terms as selling.json's) also gives `maker`, the key that signs it: its share is written under that key, so a signer puts its own there.",
     testKeys,
     reading,
     held,

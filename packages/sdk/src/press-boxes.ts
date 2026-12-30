@@ -44,7 +44,7 @@ const PRESS_BESIDE = `
   wallet-copy-invoice wallet-refresh figure following-& following-again following-more messages-& messages-look
   messages-requests sessions-again person-& room-chat log-copy log-read refresh-later desk-casual desk-intense how-casual
   how-intense fov fps jump turn turn-mode vr-performance look-motion look-own look-size look-speed look-wrist move-fade
-  move-hand move-mode move-narrow move-style item-swap-hands item-thumbs seat-sit seat-stand your-look-back your-look-done
+  move-hand move-mode move-narrow move-style item-swap-hands item-thumbs item-lamp item-laser seat-sit seat-stand your-look-back your-look-done
   your-look-part-hat panel-hide panel-library panel-note sound-all sound-delay sound-echo sound-effects sound-hear sound-hum
   bag-check-again sound-music sound-nudge sound-piece sound-shared sound-voices sound-words juke-back juke-bar juke-forward juke-next
   juke-place juke-play juke-previous juke-repeat juke-shuffle wavlake-after wavlake-all wavlake-back wavlake-next

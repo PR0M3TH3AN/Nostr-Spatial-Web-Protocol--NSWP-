@@ -89,6 +89,7 @@ describe("the two held controllers", () => {
     // The same triangles: each side's, the right's after the left's.
     expect(pair.geometry.index!.count).toBe(sides[0]!.geometry.index!.count + sides[1]!.geometry.index!.count);
     expect(pair.renderOrder).toBe(sides[0]!.renderOrder);
+    expect(pair.userData.nswpNoLampShadow).toBe(true);
   });
 
   it("are drawn one by one while either side isn't shown: holding something, or not tracked", async () => {

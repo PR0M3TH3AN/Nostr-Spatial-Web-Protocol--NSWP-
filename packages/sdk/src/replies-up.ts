@@ -13,6 +13,9 @@ export function tellReplies(talk: object, byClick: (() => boolean) | null): void
   else talksWithReplies.delete(talk);
 }
 
+/** Whether replies are up at all, however one is said: F says one at a desk, moving either way. */
+export const repliesShown = (): boolean => talksWithReplies.size > 0;
+
 /** Whether replies are up that a click says. A press of your own listener's does nothing while they are. */
 export const repliesUp = (): boolean => {
   for (const byClick of talksWithReplies.values()) if (byClick()) return true;
