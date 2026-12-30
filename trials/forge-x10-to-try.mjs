@@ -69,7 +69,7 @@ try {
   if (vr) await wear();
   await page.waitForFunction(()=>{
     const f=window.__forge.theForge();
-    return f.ready && f.group.visible && !f.transitioning && !f.kit.crossingActive?.() && f.blockout.coatings.shade.rooms.place.ready;
+    return f.ready && f.group.visible && !f.transitioning && !f.kit.crossingActive?.() && f.blockout.coatings.shade.rooms.place.ready && !f.settling;
   });
   const rows = await ev(()=>{
     const f=window.__forge.theForge(), t=f.group.userData.x10Tour, controls=window.__nswpTest.controls;
@@ -79,9 +79,10 @@ try {
     const value=v=>typeof v==="function"?v():v;
     const rows=controls.view().sections.flatMap(s=>s.items).filter(i=>!value(i.hidden)).map(i=>[i.id,value(i.label)]);
     t.spots=t.spots.slice(0,1);
-    if (!controls.run("fg-x10-speed") || !t.running) throw Error("Travel did not start X10");
+    if (!controls.run("fg-x10-speed")) throw Error("Travel did not start X10");
     return rows;
   });
+  await page.waitForFunction(()=>window.__forge.theForge().group.userData.x10Tour.running);
   assert.ok(rows.some(([id])=>id==="back-to-forge"));
   assert.ok(!rows.some(([,name])=>/^(my worlds|publish|save to account|co-op|save world|save as)\b/i.test(name)),JSON.stringify(rows));
   await page.waitForFunction(()=>window.__forge.theForge().group.userData.costs.run?.phase==="count");
