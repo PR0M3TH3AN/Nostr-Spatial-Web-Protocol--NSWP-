@@ -1,3 +1,4 @@
+import { readVans,type Van } from "../van-placement.js";
 import { readFit } from "../far-switch.js";
 import {readFloors,levels,type Storeys} from "./storeys.js";
 import {readPlaced,compileDetails,type Placement} from "./placed.js";
@@ -267,6 +268,7 @@ function marks(input:Mark[]|undefined,half:number){
   return list.length?list:undefined;
 }
 export interface Studio {
+  vans?:Van[];
   entities?: Entity[];
   signs?:Sign[];
   models?:Asset[];
@@ -473,6 +475,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
   const inputs=s.inputs===undefined?undefined:readInputs(s.inputs);
   if(panels?.some(p=>p.input&&!inputs?.[p.input]))throw Error("Assign a world action to this button.");
   return {
+    ...(s.vans===undefined?{}:{vans:readVans(s.vans,half,bottom,top)}),
     ...(models?{models}:{}),
     ...(placed ? {entities:placed} : {}),
     ...(volumes?{zones:volumes}:{}),

@@ -1,3 +1,5 @@
+import { readVan, type Van } from "./van-placement.js";
+import { reflectionVan, vanSite } from "./van-probe.js";
 import { FireEnvelope, lightGain } from "./light-lod.js";
 import type { Refusal } from "./circuits.js";
 import { FixtureBatch, woodMaterial } from "./fixture-batch.js";
@@ -380,11 +382,11 @@ export class Workshop {
     else list.push(next);
     return list;
   }
-  bake(reset = false) {
-    this.probe.schedule(
-      this.nodes.find((p) => p.kind === "Probe"),
-      reset,
-    );
+  private vanProbe?: Van;
+  bake(reset = false, van = this.b.state.vans?.[0]) {
+    const authored = this.nodes.find((p) => p.kind === "Probe");
+    this.vanProbe = readVan && !authored ? van : undefined;
+    this.probe.schedule(authored ?? (this.vanProbe ? vanSite(this.vanProbe) : undefined), reset);
   }
   /** `moved`: where the ground can have changed since (mm), if somebody knows. */
   apply(load: boolean, region = false, moved?: (x: number, z: number) => boolean) {
@@ -852,6 +854,7 @@ export class Workshop {
     signal: (channel: number) => boolean,
     send?: (channel: number, on: boolean) => void,
     camera?: T.Camera | null,
+    detailEye = eye,
   ) {
     if (playing !== this.previous) {
       this.previous = playing;
@@ -861,11 +864,13 @@ export class Workshop {
       this.stickers.transient(this.b);
     }
     this.stickers.tick(this.b, dt);
-    if (!this.nodes.length && !this.batch.live && !this.batch.mesh.visible && !this.root.visible) {
-      this.time.value += dt;
-      return;
-    }
-    if (renderer && !this.probe.auto && !this.b.settling) {
+    // A parked van can provide a capture site even with an empty effects
+    // list. A finished cube still needs its inverse when the table moves.
+    if (renderer && this.probe.hasSite && !this.probe.auto && !this.b.settling) {
+      if (readVan && this.vanProbe && this.b.state.vans) {
+        const target = reflectionVan(this.vanProbe, this.b.state.vans, detailEye);
+        if (target !== this.vanProbe) this.bake(false, target);
+      }
       // The probe's key light has its own direction. Keep all six faces
       // independent of the visitor's current patch of sunlight.
       const {fgRoomOn:room,fgRoomIndirect:indirect} = this.b.coatings.shade.rooms.uniforms;
@@ -873,6 +878,10 @@ export class Workshop {
       indirect.value = room.value = false;
       try { this.probe.step(renderer, this.model, dt, () => [...this.b.captureObjects(), ...this.solids], this.b.water.sky); }
       finally { room.value = was; indirect.value = bounced; }
+    }
+    if (!this.nodes.length && !this.batch.live && !this.batch.mesh.visible && !this.root.visible) {
+      this.time.value += dt;
+      return;
     }
     this.marker.visible =
       !playing &&

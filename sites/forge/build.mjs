@@ -106,11 +106,14 @@ if (!preview && process.argv.includes("--with-runner")) {
   writeFileSync(join(out, "forge-runner.json"), sealed);
 } else writeFileSync(join(out, "forge-runner.json"), "null\n");
 const layers = process.argv.includes("--layers");
+const surveyVan = process.argv.includes("--survey-van"), readSurveyVan = surveyVan || process.argv.includes("--read-survey-van");
+if (readSurveyVan) cpSync(join(dir,"survey-van"),join(out,"survey-van"),{recursive:true});
+if (surveyVan) (await import("./store-pictures.mjs")).vanPicture(out);
 const common = {
   // Reflections of trees and shore on water. --water-mirror=off builds without them, for a comparison. Those in
   // walls, glass, metal and puddles are only in a build with --thing-mirrors.
   // Ripples round whoever wades, and sunlight on the bed: --water-ripples=off and --bed-light=off build without them.
-  define: { __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
+  define: { __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
     __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __shapes: JSON.stringify(process.argv.includes("--shapes")), __libraryShelf: JSON.stringify(libraryShelf),
     __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")),
     __waterMirror: JSON.stringify(!process.argv.includes("--water-mirror=off")), __anyHeight: JSON.stringify(process.argv.includes("--any-height")),

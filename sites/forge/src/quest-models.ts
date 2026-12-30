@@ -1,5 +1,7 @@
 import type { QuestScene } from "./quest-stops.js";
-import { newRecipe } from "./voxel/recipe.js";
+import { writeVan } from "./van-placement.js";
+import { studio } from "./voxel/studio.js";
+import { newRecipe,normalize } from "./voxel/recipe.js";
 
 function stand() {
   const recipe = newRecipe(1729);
@@ -17,6 +19,10 @@ function onExit(dispose: () => void) {
 
 export function van(): QuestScene {
   const recipe = stand();
+  if(writeVan)return {
+    recipe:normalize({...recipe,studio:{...studio(),vans:[{x:0,y:recipe.terrain.baseMm,z:-1000,yaw:323}]}}),
+    enter(_kit,forge){onExit(()=>forge.surveyVans?.dispose());},
+  };
   let update: (() => void) | undefined;
   return {
     recipe,

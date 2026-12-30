@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Worlds with a survey van open here.** The van itself comes to the Library in the next update.
 - **The Library now has 42 pieces of furniture.** Chairs, tables, beds, lamps, barrels, a stove, a well, a market stall and more, each as large as the real thing. Press one, put it down, then move it, turn it, make it larger or duplicate it, on a computer, a phone or in a headset.
 - **A world now holds 32 different models instead of eight.** You can put each of them down many times. If a friend you build with needs to reload before a piece can go in, a line says so, and it waits for them.
 - **Studio: what you choose is what changes, and the first press works.**
