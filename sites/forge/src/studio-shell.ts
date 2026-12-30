@@ -12,7 +12,7 @@ import { layout, ONLY_BOXES, type Layout, type Tool } from "./studio-layout.js";
 import { heldPress, pressable } from "./held-press.js";
 import { keepsKeys } from "./list-keys.js";
 import { studioPanel, studioStyle } from "./studio-panel.js";
-import { also, choose, nest, rename, rows, type Row } from "./studio-tree.js";
+import { nest, rename, rows, type Row } from "./studio-tree.js";
 import { toolStroke } from "./tool-icons.js";
 
 const style = `
@@ -30,7 +30,7 @@ svg{width:17px;height:17px;flex:none}
 .bar i{width:1px;height:20px;background:#484848;margin:0 6px}
 .bar [aria-pressed=true]{background:#eee;color:#181818;font-weight:600}
 .bar button[aria-disabled=true]{color:#8a8a8a;cursor:default;background:none}
-.menu{position:fixed;pointer-events:auto;z-index:3;min-width:236px;padding:6px;background:#202020;border:1px solid #555;border-radius:8px;box-shadow:0 8px 24px #0006}
+.menu{max-height:calc(100vh - 110px);overflow:auto;position:fixed;pointer-events:auto;z-index:3;min-width:236px;padding:6px;background:#202020;border:1px solid #555;border-radius:8px;box-shadow:0 8px 24px #0006}
 .menu button{display:block;width:100%;min-height:32px;padding:4px 10px}
 .menu hr{border:0;border-top:1px solid #414141;margin:6px 4px}
 .shelf{top:var(--below);left:var(--edge);width:var(--shelf);max-height:calc(100dvh - var(--below) - var(--edge));overflow-y:auto;padding:4px 8px 10px;scrollbar-width:thin;scrollbar-color:#666 transparent}
@@ -119,7 +119,7 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
   new ResizeObserver(place).observe(list, { box: "border-box" });
 
   const closed = new Set<string>(), open = new Set<string>();
-  let dirty = true, shown: Layout | undefined, dragged: Row | undefined, renaming = "";
+  let dirty = true, shown: Layout | undefined, dragged: {row: Row; current: () => boolean} | undefined, renaming = "";
   const run = (id: string, value?: string, file?: File) => { closeMenu(); return c.run(id, value, file); };
   const fields = studioPanel(props, (id, value) => { c.run(id, value); }, () => { dirty = true; }, words => c.say(words));
   c.subscribe(() => { dirty = true; });
@@ -144,7 +144,7 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     }
     // A thing goes out under a name: the press opens the field for it, and says why.
     if (item.id === "fg-studio-public" && bench.unnamed) {
-      choose(bench.draft, rows(bench.draft.model, "")[0]);
+      bench.pickRow(rows(bench.draft.model, "")[0]);
       open.add("name");
       asksName = true;
     }
@@ -187,7 +187,11 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
           const row = el("button", t.label);
           row.type = "button";
           row.dataset.id = t.id;
-          row.setAttribute("role", "menuitem");
+          if (t.item?.on != null) {
+            row.setAttribute("role","menuitemcheckbox");
+            row.setAttribute("aria-checked",String(t.item.on));
+            if (t.item.on) row.textContent="✓ "+t.label;
+          } else row.setAttribute("role", "menuitem");
           row.onclick = () => press(t.item!);
           return row;
         })]));
@@ -212,15 +216,15 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
       b.onclick = () => m.off ? c.say(ONLY_BOXES) : run(m.id);
       bar.append(b);
     }
-    bar.append(el("i"), opener(l.menus[1]));
+    bar.append(el("i"), ...l.menus.slice(1).map(opener));
   }
 
   function pick(row: Row, add: boolean) {
-    if (bench.edit.editing) c.run("fg-studio-mesh-Object");
-    (add ? also : choose)(bench.draft, row);
-    bench.update();
+    bench.pickRow(row,add);
   }
   function drawTree(l: Layout) {
+    const model = bench.draft.model, lineId = bench.draft.line;
+    const current = () => bench.draft.model === model && bench.draft.line === lineId;
     const old = tree.scrollTop;
     tree.replaceChildren();
     let hiddenBelow = Infinity;
@@ -253,9 +257,14 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
           if (renaming !== row.key) return;
           renaming = "";
           dirty = true;
-          if (!keep || input.value === was) return;
+          if (!keep || input.value === was || lineId !== bench.draft.line) return;
           if (!row.part) return void (bench.call(input.value) && bench.update());
-          try { choose(bench.draft, row); rename(bench.draft, input.value); bench.update(); }
+          if (!bench.draft.hasPart(row.part)) return;
+          try {
+            if (bench.draft.part.id!==row.part.id) bench.pickRow(row);
+            if (bench.draft.part.id!==row.part.id) return;
+            rename(bench.draft, input.value); bench.update();
+          }
           catch (e) { f.warning((e as Error).message); }
         };
         input.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); };
@@ -283,17 +292,17 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
       };
       // Dropped on a group a row goes into it, on a part beside that part, on the model out to the top.
       line.draggable = row.kind !== "model" && renaming !== row.key;
-      line.ondragstart = e => { dragged = row; e.dataTransfer?.setData("text/plain", row.label); };
+      line.ondragstart = e => { dragged = {row, current}; e.dataTransfer?.setData("text/plain", row.label); };
       line.ondragend = () => { dragged = undefined; };
-      line.ondragover = e => { if (dragged && dragged !== row) { e.preventDefault(); line.dataset.drop = ""; } };
+      line.ondragover = e => { if (dragged && dragged.row !== row) { e.preventDefault(); line.dataset.drop = ""; } };
       line.ondragleave = () => { delete line.dataset.drop; };
       line.ondrop = e => {
         e.preventDefault();
         delete line.dataset.drop;
         const from = dragged;
         dragged = undefined;
-        if (!from || from === row) return;
-        try { nest(bench.draft, from, row.path); bench.update(); }
+        if (!from?.current() || !current() || from.row === row) return;
+        try { nest(bench.draft, from.row, row.path); bench.update(); }
         catch (error) { f.warning((error as Error).message); }
       };
       tree.append(line);
@@ -310,8 +319,8 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     const head = el("header");
     head.append(el("strong", l.title), el("small", l.size));
     props.append(head);
-    const part = bench.draft.part.id, depth = bench.draft.selection.depth;
-    const same = () => !host.hidden && bench.draft.part.id === part && bench.draft.selection.depth === depth;
+    const selection = bench.draft.selectionKey;
+    const same = () => !host.hidden && bench.draft.selectionKey === selection;
     for (const fold of l.folds) {
       const box = el("details"), inside = el("div", "", "rows");
       box.open = open.has(fold.key) || !!fold.open && !closed.has("fold-" + fold.key);

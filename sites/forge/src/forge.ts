@@ -1,6 +1,10 @@
+import { Shadows } from "./coop-shadow.js";
 import { desktop } from "./panel-layout.js";
 import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
 import { ViewSteer, type Steer } from "./view-steer.js";
+import {Surroundings} from "./surroundings.js";
+import {WaterReflections} from "./water-reflections.js";
+import {mirrorThings} from "./mirror-light.js";
 import { buildEnabled, buildMode, drawsPieces, leaveStudio, resetBuild, roomDrawn } from "./build-mode.js";
 import { separated } from "./build-openings.js";
 import { anchorTransform } from "./build-anchor.js";
@@ -94,8 +98,9 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
-import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
+import { comingNext, tooHigh, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
+import type { SelectCommand } from "./studio-select-commands.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, recipeText, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
@@ -124,13 +129,15 @@ import type { Focus as Palette } from "./workspace.js";
 import { GroundBaker } from "./ground-bake.js";
 import { stalePages, volumePages } from "./bake-plan.js";
 import { difference } from "./collaboration.js";
+import { farScenery } from "./far-switch.js";
+import { FarScenery } from "./far-scenery.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
 import { noRoom, titleOf } from "./library-models.js";
 import { looseProp } from "./fx-data.js";
 import { editChosen, refusesMark } from "./model-choice.js";
 import { resizedMap, type MapSide } from "./map-size.js";
-import { putModel, assetId, studioStamps } from "./studio-assets.js";
+import { putModel, assetId, studioStamps, type Pose } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, countWork, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
@@ -144,11 +151,13 @@ import { MeshJobs } from "./jobs.js";
 import { groundAhead } from "./voxel/ahead.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
+import { undone, type Undone } from "./undone.js";
 import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
 type ElevationState=Pick<Recipe,"terrain"|"studio">;
+type DrawingEdit = {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[];others?:[Stroke[],Stroke[]];visit?:(redo:boolean)=>void} | { at: number; before?: Studio; after: Studio | undefined; gone?: Undone; theirs?: RecordStep[]; visit?:(redo:boolean)=>void };
 type Change = "layout" | "load" | "commit" | "undo" | "redo";
 
 // Requests can outpace the workers. Only the completed snapshot is public.
@@ -286,7 +295,7 @@ function shared(a: readonly Stroke[], b: readonly Stroke[]) {
   return n;
 }
 /** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
-export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** `r`'s layout with these steps in it, where they aren't on screen. `was`: the one before it. */ weave(was: Recipe, r: Recipe, steps: readonly RecordStep[]): Studio | undefined; /** The same layout made anew: its pieces have the names of these. */ again(from: Studio, to: Studio): void; /** Who made these. */ whose(list: readonly Stroke[], steps?: readonly RecordStep[]): string };
+export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** `r`'s layout with these steps in it, where they aren't on screen. `was`: the one before it. */ weave(was: Recipe, r: Recipe, steps: readonly RecordStep[], by?: Author): Studio | undefined; /** The same layout made anew: its pieces have the names of these. */ again(from: Studio, to: Studio): void; /** Who made these. */ whose(list: readonly Stroke[], steps?: readonly RecordStep[]): string };
 export type Arrival = { x: number; z: number; land(): boolean };
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
@@ -304,7 +313,7 @@ export class Forge {
   get steering(){
     return this.steers??=new ViewSteer({
       group:this.group,
-      free:()=>(this.view.active||!!this.bench?.active)&&!!this.camera&&!this.inXR&&!this.playing&&!this.switching,
+      free:()=>(this.view.active||!!this.bench?.active)&&!!this.camera&&!this.inXR&&!this.playing&&!this.shut,
       camera:()=>this.camera as THREE.PerspectiveCamera,
       studio:()=>this.bench?.active?this.bench:undefined,
       chosen:()=>{this.syncHandles();return this.handles.source?.center;},
@@ -328,6 +337,7 @@ export class Forge {
     this.kit.controls.add();
   }
   private syncHandles(){
+    if (this.far?.sync(this,!this.inXR && !!this.kit.editorCovered?.())) return;
     const b=this.blockout,grips=this.gripTool;
     if(b.grips!==grips&&!b.drawing){b.grips=grips;b.highlight();}
     if(this.gizmo||grips)this.handles.grip=grips;
@@ -337,11 +347,13 @@ export class Forge {
       !!this.team?.active||!!this.stream||this.view.landing||(!this.inXR&&!!this.kit.editorCovered?.()));
     if(!this.handles.source&&!this.bench?.active&&(this.playing||!b.tool||
       (b.tool==="land"&&!b.rockMode&&b.layer!=="road")))return;
-    this.handles.sync(this,this.playing||this.switching||!this.built||!!this.opening||!!this.pending||
-      !!this.team?.blocked||!!this.stream||!!this.placing||this.view.landing||this.pen.enabled||this.elevation.open||
+    this.handles.sync(this,this.playing||this.shut||!this.built||!!this.opening||!!this.pending||
+      !!this.team?.outside||!!this.stream||!!this.placing||this.view.landing||this.pen.enabled||this.elevation.open||
       (!this.inXR&&!!this.kit.editorCovered?.()));
   }
   library?: import("./library-panel.js").Library;
+  /** The plant panel's own part of the inspector: what a held slider tries out, and the way back to the brush (tree-tools.ts). */
+  plantMenu?: { trying(id: string, value: number): boolean; leave(): boolean };
   visitLibraryExamples?: () => void;
   store?: import("./store-panel.js").Store;
   modelInHand?: import("./model-in-hand.js").ModelInHand;
@@ -395,6 +407,7 @@ export class Forge {
     if (!this.playing || this.switching || this.view.active || this.blockout.state.visitors?.items === "none") return;
     this.group.worldToLocal(at);
     const direction = at.clone().sub(this.localEye);
+    this.blockout.water.ripples?.shot(this.localEye,direction);
     const hit = this.fx.strike(object, at, direction);
     if (!hit) return;
     if (hit.site.kind === "Crate") this.mechanics.impact(hit.id, direction);
@@ -433,8 +446,21 @@ export class Forge {
     return this.inXR && this.displays.inputs.vr === "A" &&
       !!this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
   }
+  readonly surroundings?:Surroundings;
+  /** What the water shows on this device, where this build can show more than the sky. */
+  readonly reflections?:WaterReflections;
   /** Set while Studio is open for somebody who came on foot (studio-return.ts). */
   afterStudio?:()=>void;
+  /** "Reflections in water" as it is set, or as this device can do it. */
+  private showWater(){
+    const {surroundings:water,reflections:shown}=this;
+    if(!water||!shown)return;
+    if(water.showing&&water.plane?.broken)shown.broken=true;
+    water.show(shown.shore);
+    // Only pictures with a reflection in them, and with nothing else on its way, tell how fast this device is for it.
+    if(water.plane?.count&&this.ready&&!this.settling&&!this.busyDrawing&&!document.hidden&&!this.frameBudget.holding)shown.drawn(performance.now());
+    else shown.rest();
+  }
   updateEffects(dt:number){
     this.dark.tick(dt);
     this.afterStudio?.();
@@ -447,6 +473,12 @@ export class Forge {
     else if(this.renderer && this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible &&
         (this.playing || this.previewMode.mode==="game") && (!this.bench?.active || rooms.testing))
       this.fx.roomCapture(this.renderer,dt);
+    if(this.surroundings&&this.renderer&&this.camera&&this.built){
+      this.showWater();
+      this.surroundings.step(this.renderer,this.meshes.values(),
+        this.recipe(),this.localEye,dt,!this.ready||this.busyDrawing||this.settling||!!this.fx.stroke||!!this.placing||
+        !!this.kit.crossingActive?.()||!!this.bench?.active);
+    }
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
     this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
@@ -456,6 +488,7 @@ export class Forge {
       this.inXR && !!this.pressing(this.hands[this.rightHand])?.[1]?.pressed);
     if(!this.playing)this.playedOn=undefined;
     this.mechanics.tick(dt,this.localEye,this.playing?this.playedOn??this.root:null,this.fxSignal,this.published,this.displays.signals);
+    if(this.renderer)this.blockout.water.ripples?.frame(this,this.renderer,dt,this.kit.controls.theme.motion&&!handsOff(this.headset),this.hands);
     this.fx.lines();
     if (ray) {
       const right = this.pressing(this.hands[this.rightHand]);
@@ -534,10 +567,10 @@ export class Forge {
     if(this.terrainBatches.dirty)this.terrainBatches.rebuild(this.meshes,!!this.tiles);
   }
   /** `back`: gives back the tool of Build that made way for it. */
-  placing?:{model:Model;yaw:number;scale:number;loose:boolean;back?:()=>void};
+  placing?:{model:Model;yaw:number;scale:number;loose:boolean;back?:()=>void;like?:Pose};
   /** `onFoot`: also at a person's own size, where they stand. Whoever asks for that says how it is put down. */
   placeModel(model:Model,yaw:number,scale:number,loose=false,onFoot=false){
-    if(!(this.view.active||onFoot)||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
+    if(!(this.view.active||onFoot)||!this.ready&&!this.goesIn)return this.refuse("Open the overview and finish the current edit first.");
     // In Studio nothing was in hand. What was before it comes back, and waits behind the thing to place.
     const studio=buildEnabled&&this.panel==="studio",back=studio||!buildEnabled||!this.blockout.building?undefined:this.placing?.back??this.toolInHand();
     if(studio)this.closeStudio();
@@ -576,6 +609,7 @@ export class Forge {
   roomLight(on?:boolean|null,reflections=false){
     return this.blockout.coatings.shade.rooms.preview(this.blockout,on,reflections);
   }
+  readonly far = farScenery ? new FarScenery() : undefined;
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
   showSigns = false;
   showScale = true;
@@ -622,7 +656,7 @@ export class Forge {
   treePen?: import("./tree-sketch-tools.js").TreePen;
   private building: number | "mouse" | null = null;
   private get hand() {
-    return this.elevation.hand ?? this.pen.hand ?? this.building ?? this.stroke?.hand;
+    return this.elevation.hand ?? this.pen.hand ?? this.building ?? this.stroke?.hand ?? this.early?.hand;
   }
   /** Something somebody built is kept on this device: the drawing in front of them, or a world on their shelf. */
   get keptHere(): boolean {
@@ -645,7 +679,7 @@ export class Forge {
     if(this.changes.length>128)this.changes.shift();
     this.cursor=this.changes.length;
   }
-  private readonly changes: ({at:number;local:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[];others?:[Stroke[],Stroke[]];visit?:(redo:boolean)=>void} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio; theirs?: RecordStep[]; visit?:(redo:boolean)=>void } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;local:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | DrawingEdit | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   /** An edit being put in, or its undoing; or another place, or the way up to the map and down again. */
@@ -692,7 +726,15 @@ export class Forge {
   beside?: (r: Recipe, by?: Author) => Beside | undefined;
   /** Who has something built just now: by a landing, or the usual way. */
   private lands?: Author;
+  /** What a builder has just put in, until the device writes it down: it is told as theirs before anything of anybody else is. */
+  private landed?: { r: Recipe; by?: Author };
+  /** Before anything is saved or comes in: what stands here already is its builder's. */
+  tellBuilt() { const l = this.landed; this.landed = undefined; return l && { r: l.r, beside: this.beside?.(l.r, l.by) }; }
+  /** What was done, for the device to write down beside the drawing: by hand, or by `by`. */
+  private tell(r: Recipe, by?: Author) { const built = this.tellBuilt(); return built?.r === r ? built.beside : this.beside?.(r, by); }
   private builds?: Author;
+  /** A command's change goes in, an agent's or one from the person's own rows, which has no author. */
+  private commanded=false;
   /** Drawings with a later change on them that is on its way to the device with its edit, and whether it got there. */
   private readonly passed = new WeakMap<Recipe, Promise<boolean>>();
   private readonly dotRay = new THREE.Ray();
@@ -784,6 +826,39 @@ export class Forge {
   readonly volumes:Volumes;
   prefix = "forge:";
   get ready() { return !this.pending && this.still; }
+  /** In co-op an edit is just going in, one's own or somebody else's. */
+  private get goesIn() { return !!this.team?.active && !!this.accepting; }
+  /** Nothing is pressed or looked round now. In co-op it is, while a change goes in. */
+  private get shut() { return this.switching && !this.goesIn; }
+  /** That world. Its things are on screen a moment before it is the open one, while the device writes it down. */
+  private going?: Recipe;
+  /** The world whose things are on screen: what a press now is meant for. */
+  get onScreen(): Recipe { const g=this.going; return g?.studio && g.studio===this.blockout.state ? g : this.recipe(); }
+  /** A press or a line that began just then. It is done as soon as that is in, at the place it was meant for. */
+  private early?: {hand:number|"mouse";path:{at:THREE.Vector3;ray:THREE.Ray}[];ended?:boolean};
+  private keepPress(at:THREE.Vector3) {
+    const {path}=this.early!;
+    if(path.length<240)path.push({at:at.clone(),ray:this.pointed.clone()});
+  }
+  private doEarly() {
+    const h=this.early;
+    if(!h)return;
+    this.early=undefined;
+    const now=this.pointed.clone(),again=({ray}:{ray:THREE.Ray})=>this.hit(ray.origin.clone(),ray.direction.clone()),[first,...rest]=h.path,at=again(first!);
+    // Something else is there by now: nothing is done to that instead.
+    if(!at||at.distanceTo(first!.at)>.5)this.refuse("What you pointed at just changed. Press again.");
+    else if(this.begin(at,h.hand)){
+      for(const p of rest)this.extend(again(p)??p.at);
+      if(h.ended)void this.end();
+    }
+    this.pointed.copy(now);
+  }
+  private shadows?: import("./coop-shadow.js").Shadows;
+  /** What one built and the others don't have yet stands there pale. */
+  showWaiting(all: import("./coop-shadow.js").Waits[]) {
+    if(!all.length&&!this.shadows)return;
+    (this.shadows??=new Shadows(this.group)).show(all);
+  }
   private get still() {
     return !this.handles.dragging && this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.stroke && this.building === null && !this.switching && !this.due?.counts;
   }
@@ -1833,6 +1908,16 @@ export class Forge {
     };
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
+    if(this.fx.probe.outside){
+      if(mirrorThings)this.material.coating.reflection=this.fx.probe;
+      this.surroundings=new Surroundings(this.blockout,this.group,this.fx.probe);
+      if(this.surroundings.plane){
+        this.reflections=new WaterReflections(()=>this.inXR);
+        // Before the first picture, so that no program is made for nothing.
+        this.surroundings.show(this.reflections.shore);
+        this.surroundings.plane.starts=(r,camera)=>this.clockStarts(r,camera);
+      }
+    }
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
     this.blockout.coatings.fine?.automatic(()=>this.ready && !this.settling,()=>this.playing ? this.frameBudget.pressure : undefined);
@@ -2211,7 +2296,7 @@ export class Forge {
   private takeEffect(at: THREE.Vector3 | null): boolean {
     const { fx, blockout: b } = this, ground = fx.current.kind === "Paint" && fx.selected < 0;
     if (b.tool === "effect" ? fx.testing || fx.anchor || ground : b.tool !== "select" || b.penFace.mode || b.fitOpening) return false;
-    if (!fx.choose || !this.ready || this.stream || this.team?.blocked || this.placing || this.pen.enabled || this.elevation.open || this.view.landing || this.treePen?.enabled()) return false;
+    if (!fx.choose || !this.ready&&!this.goesIn || this.stream || this.team?.outside || this.placing || this.pen.enabled || this.elevation.open || this.view.landing || this.treePen?.enabled()) return false;
     const found = fx.pick(this.pointedHere(), at);
     // A picture on a model is part of it: a press there takes the model.
     if (found < 0 || (b.tool === "select" && b.overModel && fx.list[found]?.studioFace)) return false;
@@ -2228,17 +2313,17 @@ export class Forge {
     if(this.elevation.open)return this.elevation.begin(at,hand);
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
-    if (this.team?.blocked) return (this.refuse("Waiting for co-op to sync."), false);
+    if (this.team?.outside) return (this.refuse("The host hasn't let you in yet."), false);
     if(this.cast?.active){if(this.ready&&this.cast.begin(at))this.building=hand;return this.building===hand;}
     if(this.placing){
-      if(!this.ready)return false;
+      if(!this.ready&&!this.goesIn)return false;
       try{
-        const {model,yaw,scale,loose}=this.placing;
+        const {model,yaw,scale,loose,like}=this.placing;
         const state=this.blockout.state;
         // Asked at each press: what fitted as it was taken in hand may be one too many by now.
         const full=noRoom(state.models,model,this.blockout.halfExtent,{x:at.x*1000,z:at.z*1000});
         if(full)return (this.refuse(full),false);
-        const models=putModel(state.models,model,{x:Math.round(at.x*1000),y:Math.round(at.y*1000),z:Math.round(at.z*1000),yaw,scale});
+        const models=putModel(state.models,model,{...like,x:Math.round(at.x*1000),y:Math.round(at.y*1000),z:Math.round(at.z*1000),yaw,scale});
         const next = {...state,models};
         if(loose){
           const hash = assetId(model), asset = models.find(a=>a.hash===hash)!;
@@ -2253,6 +2338,12 @@ export class Forge {
         (this.blockout.tool === "land" || this.blockout.tool === "plant" || this.mode !== "off")) {
       this.refuse("Enable ground terrain in Settings to use this brush.");
       return false;
+    }
+    if(this.goesIn&&(this.blockout.tool||this.mode!=="off")){
+      if(this.early)return false;
+      this.early={hand,path:[]};
+      this.keepPress(at);
+      return true;
     }
     if (this.landforms?.rocks.active) {
       if(!this.ready || this.team?.active || this.stream || this.building!==null)return false;
@@ -2488,6 +2579,7 @@ export class Forge {
   }
 
   extend(at: THREE.Vector3): void {
+    if(this.early){if(!this.early.ended)this.keepPress(at);return;}
     if(this.elevation.hand!==undefined)return this.elevation.extend(at);
     if(this.pen.enabled) return this.pen.move(at);
     if(this.fx.stroke)return this.fx.paint(at);
@@ -2762,6 +2854,7 @@ export class Forge {
   }
 
   cancel(): void {
+    this.early=undefined;
     this.handles.cancel();
     this.covers?.cancel();
     this.cast?.cancel();
@@ -2786,6 +2879,7 @@ export class Forge {
   }
 
   async end(): Promise<void> {
+    if(this.early){this.early.ended=true;return;}
     if(this.elevation.hand!==undefined)return this.elevation.end();
     if(this.pen.enabled) return this.pen.end();
     if (this.building !== null) {
@@ -3131,16 +3225,23 @@ export class Forge {
     return {line:edits.filter(s=>!is(s)),others:edits.filter(is)};
   }
   private async wholly(r:Recipe,history:Stroke[],others:Stroke[],valid=()=>true){
-    if(!await this.replace(r,history,this.mapSide===64?candidateChunks(r).map(keyOf):[],"load",true,valid,true,undefined,undefined,others))return false;
+    // A whole drawing brings its own layout history, even inside the same world.
+    const restored=this.restoredLayout;
+    if(this.far)this.restoredLayout??=r.studio;
+    this.exchanging=true;
+    try{if(!await this.replace(r,history,this.mapSide===64?candidateChunks(r).map(keyOf):[],"load",true,valid,true,undefined,undefined,others))return false;}
+    finally{this.restoredLayout=restored;this.exchanging=false;}
     this.requested=this.strokes;
     return true;
   }
+  /** Another drawing is taking this one's place under somebody who stays where they are. */
+  private exchanging=false;
   /** Undo and Redo of such a step: the very strokes come back, and what could be redone after them. */
-  private async exchangeBack(to:Recipe,later:Stroke[],theirs:Stroke[]=[]){
+  private async exchangeBack(to:Recipe,later:Stroke[],theirs:Stroke[]=[],current?:()=>boolean){
     if(this.due&&(!await this.allIn()||!this.ready))return false;
     this.switching=true;
     this.restoredLayout=to.studio;
-    try{const {line,others}=this.apart(to.edits,theirs);return await this.wholly(to,line.concat(later),others);}
+    try{const {line,others}=this.apart(to.edits,theirs);return await this.wholly(to,line.concat(later),others,current);}
     finally{this.restoredLayout=undefined;this.switching=false;this.note();this.kit.controls.add();}
   }
 
@@ -3181,10 +3282,19 @@ export class Forge {
     }
   }
 
-  async change(value: Studio, visit?:(redo:boolean)=>void) {
+  private takesBack=false;
+  /** What somebody else did is taken back: one step of the person's own, and what they have chosen stays chosen. */
+  async putBack(value:Studio){
+    this.takesBack=true;
+    try{await this.change(value);}finally{this.takesBack=false;}
+  }
+  async change(value: Studio, visit?:(redo:boolean)=>void, from=this.onScreen, valid?: () => boolean) {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
-    if (!this.ready) return this.refuse("Finish the current edit first.");
+    // In co-op it waits its turn (coop.ts), also while somebody else's is just going in.
+    if (!this.ready&&!this.team?.active) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
+    const high = tooHigh(value, this.blockout.state, this.blockout.maxHeightM > 24);
+    if (high) return this.refuse(high);
     validateClearance(value, this.blockout.state);
     let remains=false;
     const dug=excavation(this.recipe(),value,()=>{remains=true;});
@@ -3201,20 +3311,20 @@ export class Forge {
       }
       return;
     }
-    const {pick,state}=this.blockout,apart=this.blockout.building&&pick&&!pick.light&&!!state.blocks[pick.index]&&separated(state,value,pick.index);
+    const {pick}=this.blockout,state=this.team?.active?from.studio??studio():this.blockout.state,apart=this.blockout.building&&pick&&!pick.light&&!!state.blocks[pick.index]&&separated(state,value,pick.index);
     if (this.team?.active){
-      const free=!this.team.blocked;
-      this.team.propose(difference(state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
-      // On its way, if it went. In co-op Undo may not reach it.
-      if(apart&&free&&this.team.blocked)this.kit.controls.say("The openings no longer line up.");
+      // On its way, or in line. In co-op Undo may not reach it.
+      if(this.team.propose(difference(state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)),from)&&apart)this.kit.controls.say("The openings no longer line up.");
       return;
     }
-    const before = this.recipe().studio;
-    if (await this.setLayout(value, true)) {
+    const now = this.recipe(), before = now.studio;
+    // What Undo will take away, named while the pieces that stay are still the same objects: afterwards all of them are copies.
+    const gone = undone({ ...now, studio: value }, { ...now, studio: this.blockout.state });
+    if (await this.setLayout(value, true, valid)) {
       warn();
       if(apart)this.kit.controls.say("The openings no longer line up. Undo to bring them back together.");
       this.changes.splice(this.cursor);
-      this.changes.push({ at: this.strokes, before, after: this.recipe().studio!, visit });
+      this.changes.push({ at: this.strokes, before, after: this.recipe().studio!, gone, visit });
       if (this.changes.length > 128) this.changes.shift();
       this.cursor = this.changes.length;
       visit?.(true);
@@ -3306,7 +3416,7 @@ export class Forge {
       drop:made=>this.dropPrepared(made),
       held:next=>{
         // Built here while something waits near their feet: all of it has to fit into one world.
-        if(!theirs&&this.due)try{this.wholeOf({...this.recipe(),studio:next},this.line());}catch(e){return (e as Error).message;}
+        if(!theirs&&this.due)try{this.wholeOf({...this.recipe(),studio:next},this.line(),this.lands);}catch(e){return (e as Error).message;}
         const texts=new Set<string>(),all=[...next.blocks,...next.lights,...next.plants??[],...next.signs??[],...(next.models??[]).flatMap(m=>m.poses)];
         const held=this.held();
         if(!held.length)return;
@@ -3314,24 +3424,27 @@ export class Forge {
         return held.every(o=>texts.has(canonical(o)))?undefined:HELD;
       },
       install:(r,a,answers,made,branch)=>this.installLanding(r,a,answers,made,branch),
+      stood:()=>{const due=this.due;if(due?.counts){delete due.counts;due.root="";}},
       write:async(root,text)=>{
         const at=this.displayed,due=this.due;
         // Others' work that waited: the device has had it since it came.
         if(this.bringing&&device.getItem(this.prefix+"last")===this.root){at.saved=true;return;}
-        if(due){
-          const text=recipeText(due.r);
-          Object.assign(due,{text,root:await sha256Hex(text)});
-        }
+        if(due)try{due.root=await sha256Hex(due.text);}catch{
+          // Without its hash it can't be saved, and must not be saved under another one: the next change works it out again.
+          due.root="";
+          this.unwritten=true;
+          this.notWritten();
+          return;
+        }finally{delete due.counts;}
         // Somebody drew on it before it came to this: what they drew has it in it, and is the later one.
         const later=at.root!==root,passed=this.passed.get(at.recipe);
         if(passed){at.saved=await passed;return;}
         if(due){
-          delete due.counts;
           if(this.landing?.keeps!==false)await this.writeDue(due);
           return;
         }
         try{
-          if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));const beside=this.beside?.(at.recipe,later?undefined:this.lands);if(beside&&later)return;await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.(),beside?.entries);beside?.kept();at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
+          if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));const beside=this.tell(at.recipe);if(beside&&later)return;await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.(),beside?.entries);beside?.kept();at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
           this.unwritten=true;
           this.notWritten();
@@ -3349,9 +3462,9 @@ export class Forge {
   }
   /** A landing takes its place: first all that is stood on and walked into, together; then the rest, a step in a picture. */
   private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
-    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,again=this.holdChoice();
+    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,again=this.holdChoice(this.accepting==="own");
     // One built here while something waits near their feet.
-    const whole=this.due&&!this.taken?this.wholeOf(r,this.line()).r:undefined;
+    const by=branch?this.lands:undefined,whole=this.due&&!this.taken?this.wholeOf(r,this.line(),by):undefined;
     this.switching=true;
     try{
       if(this.playing&&this.playedOn===undefined)this.playedOn=this.root;
@@ -3394,7 +3507,8 @@ export class Forge {
       if(moved)b.terrainRevision++;
       const history=branch?before.history.slice(0,this.strokes):before.history;
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,others:before.others,root:a.hash,revision:before.revision+1,saved:false};
-      if(whole)this.due={...this.due!,r:whole,counts:true};
+      if(whole)this.due={...this.due!,...whole,counts:true};
+      if(by&&this.landing?.keeps!==false)this.landed={r:whole?.r??r,by};
       this.taken?.();
       // What a test builds is nobody's to keep.
       if(this.landing?.keeps!==false)this.unkept=true;
@@ -3425,7 +3539,6 @@ export class Forge {
         }
       }
       if(a.built||moved||was?.models!==s.models){
-        this.fx.poseIndex=-1;
         // Things that move or have physics are pinned as they are; a change to one of those is drawn afresh.
         const tied=(s.models??[]).some(m=>m.poses.some(p=>p.track)||s.effects?.some(e=>e.studioFace?.hash===m.hash||e.studioBody?.hash===m.hash))&&!!a.change.models;
         const work=this.objects.placing(s.models,(x,z,from)=>this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from),s.effects,!tied,maps.models);
@@ -3458,6 +3571,17 @@ export class Forge {
     return {
       get cast(){return forge.cast;},
       recipe:()=>this.recipe(),
+      studioMesh: Object.assign((input:SelectCommand) => {
+        const bench=this.bench;
+        if (!bench?.active || bench.saving || bench.importedHistory || bench.mesh || bench.transform.active || this.handles.dragging || this.playing || this.switching)
+          return {ok:false,error:"Open a Studio part and finish any current drag first."};
+        return bench.edit.command(input);
+      }, {captureTarget:(input:SelectCommand)=>{
+        const bench=this.bench, part=bench?.draft.partKey;
+        const active=!!bench?.active, distance=input.action==="distance" ? bench?.edit.distanceOperation : undefined;
+        return ()=>active && bench===this.bench && bench.draft.partKey===part &&
+          (distance===undefined || bench.edit.distanceOperation===distance);
+      }}),
       skyEffect: async (key,on) => { const answer = await previewSkyEffect(this,key,on); this.refreshActions(); return answer; },
       cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },
       rehearsing:()=>this.landing?.keeps===false,
@@ -3479,7 +3603,8 @@ export class Forge {
         this.published ? "This is somebody's published world." : this.playing && !this.landing ? "The world is being tried out." : !this.ready || this.busyDrawing ? "The person is in the middle of a change." : undefined,
       check:s=>this.landing?.check(s),
       breathe:()=>this.landing&&this.renderer?new Promise(done=>this.breathing.push(done)):undefined,
-      take:async (s,by,beforeSwap,visit)=>{
+      prepareScenery:source=>this.skybox.prepare(source),
+      take:async (s,by,beforeSwap,visit,removeLayout)=>{
         if(visit&&s===this.recipe().studio){
           const stop=beforeSwap?.();if(stop)return stop;
           this.localStep(visit);
@@ -3490,31 +3615,42 @@ export class Forge {
           this.lands=by;
           const landing=this.landing;
           landing.beforeSwap=beforeSwap;
-          const said=await landing.land(s,true).finally(()=>{this.lands=undefined;landing.beforeSwap=undefined;});
+          const said=await landing.land(s,true,undefined,removeLayout).finally(()=>{this.lands=undefined;landing.beforeSwap=undefined;});
           if(said!==false)return said;
           if(this.playing)this.playedOn??=this.root;
         }
         const stale=beforeSwap?.();if(stale)return stale;
-        const again=this.holdChoice();
-        const n=this.refused.n, before=this.recipe();
-        this.builds=by;
-        try{await this.change(s,visit);}finally{this.builds=undefined;}
-        if(this.recipe()!==before){
-          this.fx.poseIndex=-1;
-          again();
+        if (removeLayout) {
+          const before = this.recipe().studio;
+          const current = () => !!this.far && this.landing?.keeps === false && !beforeSwap?.() && this.recipe().studio === before;
+          if (!current() || !await this.setLayout(undefined,true,current)) return "The rehearsal changed. Try again.";
+          this.changes.splice(this.cursor);
+          this.changes.push({at:this.strokes,before,after:undefined});
+          if(this.changes.length>128)this.changes.shift();
+          this.cursor=this.changes.length;
           return;
         }
+        const n=this.refused.n, before=this.recipe();
+        this.builds=by;this.commanded=true;
+        try{await this.change(s,visit);}finally{this.builds=undefined;this.commanded=false;}
+        if(this.recipe()!==before)return;
         return this.refused.n===n ? undefined : this.refused.why;
       },
       kept:()=>this.displayed.saved,
       watch:seen=>{this.seen=seen;},
     };
   }
-  /** In co-op: whose edit goes in now. */
+  /** Whose edit goes in now: in co-op, and a step of the person's own Undo or Redo. */
   private accepting?: "own" | "theirs";
+  /** Cards of a panel that are open by their place in a list, such as a rule of the game: each finds its own again, or closes. */
+  readonly openCards:((own:boolean)=>()=>void)[]=[];
+  private holdOpen(own=false){
+    const finds=this.openCards.map(card=>card(own));
+    return ()=>{for(const find of finds)find();};
+  }
   /** Taken before an edit that isn't the person's own, to find what they chose again once it stands. */
   private holdChoice(own=false){
-    const finds=[this.blockout.holdChoice(own),this.fx.holdChoice(own),...this.cast?[this.cast.holdChoice(own)]:[]];
+    const finds=[this.blockout.holdChoice(own),this.fx.holdChoice(own),this.holdOpen(own),...this.cast?[this.cast.holdChoice(own)]:[]];
     return ()=>{for(const find of finds)find();};
   }
   // One atomic swap after host approval and hash verification. Mesh only changed stroke bounds.
@@ -3523,6 +3659,7 @@ export class Forge {
     if (this.stream || this.due || !this.ready || !this.view.active || !valid()) return false;
     this.switching = true;
     this.accepting = own ? "own" : "theirs";
+    this.going = r;
     try {
       const old = this.recipe().edits;
       const dirty = new Set<string>();
@@ -3538,8 +3675,9 @@ export class Forge {
       this.requested = this.historyLength = r.edits.length;
       return true;
     } finally {
-      this.accepting = undefined;
+      this.accepting = this.going = undefined;
       this.switching = false;
+      this.doEarly();
       this.note();
     }
   }
@@ -3599,6 +3737,7 @@ export class Forge {
   }
   /** The names say whose it is, and this person's own steps are told with it from now on. */
   private takes(swap:()=>Theirs|undefined,got:Recipe,text:string,root:string,waits:boolean):string|undefined{
+    this.tellBuilt();
     const theirs=swap();
     if(!theirs)return CHANGED;
     this.carries=theirs;
@@ -3672,9 +3811,9 @@ export class Forge {
   private fetching=false;
   private bringing=false;
   private lookingDue?:ReturnType<typeof setTimeout>;
-  /** The world with this layout and these strokes of the person, and all that is the others'. */
-  private wholeOf(r:Recipe,line:Stroke[]):{r:Recipe;text:string}{
-    const {steps,others}=this.due!,all=steps&&this.carries!.weave(this.recipe(),r,steps);
+  /** The world with this layout and these strokes of the person, and all that is the others'. What is new in it is `by`'s, or the person's. */
+  private wholeOf(r:Recipe,line:Stroke[],by?:Author):{r:Recipe;text:string}{
+    const {steps,others}=this.due!,all=steps&&this.carries!.weave(this.recipe(),r,steps,by);
     if(steps&&!all)throw Error("Somebody changed the world where you stand. Step aside first.");
     const whole=grounded(all?{...r,studio:all}:r,woven(line,others));
     if(!this.fits(whole.studio,whole,r,this.due!.r))throw Error(HIGH_UP);
@@ -3727,7 +3866,7 @@ export class Forge {
     const at=this.displayed;
     try{
       this.pen.becomes(root,()=>r);
-      const beside=this.beside?.(r,this.lands);
+      const beside=this.tell(r);
       await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.(),beside?.entries);
       beside?.kept();
       this.displayed.saved=true;
@@ -3897,28 +4036,51 @@ export class Forge {
    * One step of Undo or Redo. What others did after it was made stays: it is told with their work in it first, each time from
    * the step as it was made. Its pieces have their names there, however often others change something in between.
    */
-  private async stepWith(edit:{before?:Studio;after:Studio;theirs?:RecordStep[]},to:"before"|"after"){
+  private async stepWith(edit:{before?:Studio;after?:Studio;theirs?:RecordStep[]},to:"before"|"after",current?:()=>boolean){
     if(edit.theirs){
       const before=this.carries?.carry(edit.before,edit.theirs),after=this.carries?.carry(edit.after,edit.theirs);
       if(!before||!after){
         this.refuse("This step stays as it is, since somebody else changed the world after it.",{tool:"history"});
         return false;
       }
-      return this.stepLayout(to==="before"?before:after);
+      return this.stepLayout(to==="before"?before:after,current);
     }
-    return this.stepLayout(edit[to]);
+    return this.stepLayout(edit[to],current);
   }
 
   /** Undo and Redo of a layout: a little in each picture while a builder is there, else at once. */
-  private async stepLayout(to: Studio|undefined){
+  private async stepLayout(to: Studio|undefined,current?:()=>boolean){
     this.restoredLayout=to;
+    this.accepting="own";
     try {
-      if(this.landing){
-        const said=await this.landing.place(to??studio(),false,undefined,true);
+      if(this.landing&&(to||!this.far||this.landing.keeps)){
+        const said=await this.landing.place(to??studio(),false,undefined,true,current&&(()=>current()?undefined:CHANGED));
         if(said!==false)return said===undefined||(this.refuse(said,{tool:"history"}),false);
       }
-      return await this.setLayout(to,false);
-    } finally { this.restoredLayout=undefined; }
+      return await this.setLayout(to,false,current);
+    } finally { this.restoredLayout=this.accepting=undefined; }
+  }
+  /** Undo and Redo of what isn't a stroke. The drawing stays as it is until the other can be shown, with its far scenery. */
+  private async stepDrawing(edit: DrawingEdit, redo: boolean) {
+    const side = redo ? "after" : "before";
+    const to = "whole" in edit ? edit[side].studio : edit[side];
+    const source = this.far && to?.backdrop?.source;
+    let current: (() => boolean) | undefined;
+    if (source) {
+      const from = this.recipe(), key = JSON.stringify(source);
+      if (key !== JSON.stringify(from.studio?.backdrop?.source)) {
+        const cursor = this.cursor, at = this.requested, landing = this.landing, keeps = landing?.keeps;
+        current = () => this.recipe() === from && this.cursor === cursor && this.requested === at &&
+          this.changes[redo ? cursor : cursor - 1] === edit && this.landing === landing &&
+          landing?.keeps === keeps && !this.team?.active && this.skybox.prepared(key);
+        try { await this.skybox.prepare(source); }
+        catch (e) { this.refuse((e as Error).message, {tool:"history"}); return false; }
+        if (!this.ready || !current()) return false;
+      }
+    }
+    if (!("whole" in edit)) return this.stepWith(edit, side, current);
+    if (!redo) edit.later = this.displayed.history.slice(edit.at);
+    return this.exchangeBack(edit[side], redo ? edit.later ?? [] : [], edit.others?.[redo ? 1 : 0], current);
   }
   async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack()):this.stepBack(); }
   async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepOn()):this.stepOn(); }
@@ -3935,14 +4097,15 @@ export class Forge {
     if(this.pen.enabled && !built) return this.pen.undo();
     if (this.team?.active) {
       if (this.team.takeBack()) return;
-      if (!this.ready || !this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
-      return this.team.propose({ remove: this.team.removable });
+      if (!this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
+      this.team.propose({ remove: this.team.removable });
+      return;
     }
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
       if (this.letting) await this.pending;
       if("local" in edit){if(this.ready){this.cursor--;edit.local(false);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[],edit.others?.[0])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepWith(edit,"before")))) {
+      if (this.ready && (await ("mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepDrawing(edit,false)))) {
         this.cursor--;
         if("visit" in edit)edit.visit?.(false);
       }
@@ -3970,7 +4133,7 @@ export class Forge {
     if (edit && this.requested === ("whole" in edit ? edit.from : edit.at)) {
       if (this.letting) await this.pending;
       if("local" in edit){if(this.ready){this.cursor++;edit.local(true);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[],edit.others?.[1]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepWith(edit,"after")))) {
+      if (this.ready && (await ("mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepDrawing(edit,true)))) {
         this.cursor++;
         if("visit" in edit)edit.visit?.(true);
       }
@@ -4272,7 +4435,7 @@ export class Forge {
       root = stream?.index.info.root ?? hash;
       // What is written down has all that counts in it, also what waits near their feet.
       if (this.due && save && kind !== "load") {
-        const all = this.wholeOf(r, history.slice(0, r.edits.length - (others?.length ?? 0)));
+        const all = this.wholeOf(r, history.slice(0, r.edits.length - (others?.length ?? 0)), this.builds);
         whole = { ...all, root: await sha256Hex(all.text) };
       }
       if(stream?.editing){
@@ -4280,7 +4443,7 @@ export class Forge {
         stream.checkOverlay(overlay);
         if(overlay.length)root=await sha256Hex(canonical([root,overlay]));
       }
-      if (kind !== "load") await this.darkens(r);
+      if (kind !== "load" || this.exchanging) await this.darkens(r);
       // Where they stand now, after all that waiting. From here on it is one picture.
       if (kind !== "load" && !this.roomOn(r, previous)) {
         this.dropFinished();
@@ -4379,7 +4542,7 @@ export class Forge {
       this.mechanics.ground([...chunkColumns(keys,half)].map(c=>{const x=c%n*COLUMN-half,z=Math.floor(c/n)*COLUMN-half;return [x,z,x+COLUMN,z+COLUMN];}));
     }
     this.blockout.maxHeightM=r.boundsMm[4]/1000;
-    const again=kind!=="load"&&(this.accepting||this.othersWork)?this.holdChoice(this.accepting==="own"):undefined;
+    const again=kind!=="load"&&(this.accepting||this.othersWork||this.commanded||this.takesBack)?this.holdChoice(this.accepting==="own"):kind==="load"?this.holdOpen():undefined;
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
@@ -4417,10 +4580,12 @@ export class Forge {
       }
       const arrival=entrance(r.studio?.entities);
       const x=h?.x??this.kit.head?.x??0,z=h?.z??this.kit.head?.z??0;
-      const stay=resizing&&h&&r.studio?.blocks.some(b=>b.floors);
+      const stay=resizing&&h&&(this.exchanging||r.studio?.blocks.some(b=>b.floors));
       const from=stay?this.groundOffset+SLAB_STEP:arrival.floor!==undefined && Math.hypot(x-arrival.x/1000,z-arrival.z/1000)<3
         ? arrival.floor/1000+.4 : r.boundsMm[4]/1000;
-      this.groundOffset = this.footing(r,x,z,from) ??
+      // Another drawing under somebody on foot moves them like any edit does (`settleOnto`): in a cave they stay in it.
+      if(!(stay && this.exchanging && !this.view.active)) this.groundOffset = this.footing(r,x,z,from) ??
+        (stay ? this.footing(r,x,z,r.boundsMm[4]/1000) : null) ??
         (!ground && r.studio?.motion?.gravity === 0 ? (arrival.floor ?? 0)/1000 : 0);
       if (!this.view.active) this.group.position.y = -this.groundOffset;
       this.built = true;
@@ -4437,7 +4602,7 @@ export class Forge {
     }
     let saved = false;
     // The new ground is in the scene. The device writes it down now, and pictures are drawn meanwhile: the feet go by it already.
-    if(kind!=="load"){this.standsOn=r;this.settleOnto(r);}
+    if(kind!=="load"||this.exchanging){this.standsOn=r;this.settleOnto(r);}
     // Nobody drew this here, so no preview has lifted its plants yet.
     if(theirs&&inTurn)this.liftOn(made.map(a=>a.key));
     if(kind!=="load")this.unkept=true;
@@ -4460,7 +4625,7 @@ export class Forge {
         const all=this.taken?this.due!:whole??{r,root,text};
         this.pen.becomes(all.root,()=>all.r);
         // One that is opened again keeps the world it came from. What My Worlds names is still the one before.
-        const opens=kind==="load"&&!resizing,beside=opens?undefined:this.beside?.(all.r,this.builds);
+        const opens=kind==="load"&&!resizing,beside=opens?undefined:this.tell(all.r,this.builds);
         const written=writeDrawing(device,this.prefix,all.root,all.text,this.begun,opens?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.(),beside?.entries);
         if(beside)this.passed.set(previous,written.then(()=>true,()=>false));
         await written;
@@ -4482,7 +4647,7 @@ export class Forge {
     this.inputBox.max.y=r.boundsMm[4]/1000;
     const from=this.root;
     this.displayed = { recipe: r, frame, work: prepared?.work, history, ...(others?.length ? { others } : {}), root, revision: this.displayed.revision + 1, saved, text };
-    if (kind === "load" && !resizing) this.due = undefined;
+    if (kind === "load" && !resizing) this.due = this.landed = undefined;
     else if (whole && this.due) this.due = { ...this.due, ...whole, counts: undefined };
     this.taken?.();
     if(kind!=="load"||resizing)this.team?.goesOn(from,this.root!);
@@ -4773,7 +4938,7 @@ export class Forge {
     const h = this.standing;
     if (!h || !this.inXR || !this.built) return;
     const to = this.footing(r, h.x, h.z, h.y + h.head, h.y + SLAB_STEP), buried = to === null && !this.eyeClear(r, h.x, h.y + h.head, h.z);
-    if (!buried && !(this.othersWork && to !== null && Math.abs(to - h.y) > 0.1)) return;
+    if (!buried && !((this.othersWork || this.exchanging) && to !== null && Math.abs(to - h.y) > 0.1)) return;
     await new Promise<void>((go) => {
       // Taken off meanwhile, no picture comes, and it needn't be dark.
       const late = setTimeout(() => { this.dark.drop(); go(); }, 1500);
@@ -5530,8 +5695,8 @@ export class Forge {
         }
         const ground=b.soil!(x,z);
         if(floor===undefined)return ground;
-        const y=b.floor(x/1000,z/1000,(floor+25)/1000,-8);
-        return y!==null && y>-8 ? Math.round(y*1000) : ground;
+        const low=r.boundsMm[1]/1000,y=b.floor(x/1000,z/1000,(floor+25)/1000,low);
+        return y!==null && y>low ? Math.round(y*1000) : ground;
       },
       water:(x,z)=>waterHeight(b.plan,x,z),
       clear:(x,y,z)=>{
@@ -5693,6 +5858,7 @@ export class Forge {
 
   setMode(mode: Mode, tool: Tool | null = null, comments = false, oneRock = false, characters = false) {
     if(!characters)this.cast?.close();
+    this.far?.close();
     this.blockout.penFace.cancel();
     this.blockout.fitOpening=undefined;
     if(this.covers)this.covers.selected=undefined;
@@ -5805,6 +5971,22 @@ export class Forge {
     return this.group.visible && this.view.active && this.framedXR === xr;
   }
 
+  /** The clocks of a picture's graphics time. With trees in the water they start before the mirror is drawn; asked again by the main picture, they go on. */
+  private clockStarts(renderer:THREE.WebGLRenderer,camera:THREE.Camera){
+    if(this.frameProbe && renderer.xr.enabled && camera===renderer.xr.getCamera() && !this.kit.editingBlocked?.(true) && !this.kit.crossingActive?.())
+      this.frameProbe.begin(renderer.getContext(),performance.now());
+    // A local test samples the picture's GPU time, four queries a second at most.
+    if(this.sceneFrame ? (renderer.xr.isPresenting ? renderer.xr.enabled && camera===renderer.xr.getCamera() : !renderer.getRenderTarget()) :
+      this.benchmarkFrame && renderer.xr.enabled && camera===renderer.xr.getCamera())
+      this.testClock.gpu.begin(renderer.getContext(),performance.now());
+  }
+  /** What a speed test counts for one picture: the main one, and the one in the water that was drawn for it. */
+  private drawnIn(renderer:THREE.WebGLRenderer){
+    const {calls,triangles}=renderer.info.render,plane=this.surroundings?.plane;
+    this.testClock.saw(!!plane?.count);
+    return {calls:calls+(plane?.calls??0),triangles:triangles+(plane?.triangles??0)};
+  }
+
   /** The renderer and camera, as the frame is drawn (the kit hands them to the scene). */
   watch(blank: boolean): void {
     // Even on a very slow build, never reveal a partially loaded 1:1 landscape.
@@ -5821,12 +6003,12 @@ export class Forge {
       if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
         this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate);
       if(this.sceneFrame && (xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !args[0].getRenderTarget())) {
-        const {calls,triangles}=args[0].info.render, now=performance.now();
+        const {calls,triangles}=this.drawnIn(args[0]), now=performance.now();
         this.testClock.gpu.end();
         this.sceneFrame(this.testClock.started(now),calls,triangles,this.testClock.work(now));
       }
       if(this.benchmarkFrame && args[0].xr.enabled && args[2]===args[0].xr.getCamera()) {
-        const {calls,triangles}=args[0].info.render, now=performance.now();
+        const {calls,triangles}=this.drawnIn(args[0]), now=performance.now();
         this.testClock.gpu.end();
         this.benchmarkFrame(this.testClock.started(now),calls,triangles,this.testClock.work(now));
       }
@@ -5850,12 +6032,7 @@ export class Forge {
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
       this.roomView.end();
-      if(this.frameProbe && renderer.xr.enabled && camera===renderer.xr.getCamera() && !this.kit.editingBlocked?.(true) && !this.kit.crossingActive?.())
-        this.frameProbe.begin(renderer.getContext(),performance.now());
-      // A local test samples the main render's GPU time, four queries a second at most.
-      if(this.sceneFrame ? (renderer.xr.isPresenting ? renderer.xr.enabled && camera===renderer.xr.getCamera() : !renderer.getRenderTarget()) :
-        this.benchmarkFrame && renderer.xr.enabled && camera===renderer.xr.getCamera())
-        this.testClock.gpu.begin(renderer.getContext(),performance.now());
+      this.clockStarts(renderer,camera);
       // Ahead of the choice of what is in view: a shadow's cause can stand behind the viewer.
       if(this.ready && this.group.visible && (renderer.xr.isPresenting ? camera===renderer.xr.getCamera() : !renderer.getRenderTarget()))
         this.blockout.coatings.shade.rooms.sharpen(renderer,this.kit.scene,this.blockout,this.fx,this.localEye,this.group);
@@ -6015,7 +6192,7 @@ export class Forge {
     },true);
     const editorPointers = new Set<number>();
     const mine = (e: Event) =>
-      !this.switching && !this.kit.editorCovered?.() && (this.editing || this.view.active) && !this.renderer?.xr.isPresenting && e.target === this.renderer?.domElement;
+      !this.shut && !this.kit.editorCovered?.() && (this.editing || this.view.active) && !this.renderer?.xr.isPresenting && e.target === this.renderer?.domElement;
     // The click that gives the view the mouse uses what was under the dot as it was pressed, as every click after it does.
     const middle = new THREE.Vector2();
     let first: { target?: THREE.Object3D; at: number } | undefined;
@@ -6433,9 +6610,35 @@ export class Forge {
     return this.handButtons.table({
       blocked: this.switching || !!this.kit.crossingActive?.() || !!this.kit.editingBlocked?.(palette),
       playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, send: this.pen.enabled && this.pen.sendable, tool: toolWord(this),
-      brush: this.ready && this.resizable(), undo: !!this.landforms?.live || ((this.ready || this.waitsAside) && this.editing && this.canUndo), vertical: this.playing && this.customMotion,
+      brush: this.ready && this.resizable(), undo: this.handUndoes, leftHeld: this.heldPress("left"), rightHeld: this.heldPress("right"), vertical: this.playing && this.customMotion,
       use: offer ? shortWord(offer.word) : "", useOn: offer?.on ?? "", keepsA: this.displays.inputs.vr === "A",
     });
+  }
+  /** B and Y take the last step back while somebody builds, with or without a tool in hand, as Undo on the arm does. */
+  private get handUndoes() {
+    if (this.landforms?.live) return true;
+    if (!(this.ready || this.waitsAside) || !this.canUndo) return false;
+    // A part or a corner that is being dragged comes to its end first.
+    const bench = this.bench?.active ? this.bench : undefined;
+    return !bench?.saving && !bench?.edit.dragging && !bench?.transform.active && (this.editing || !this.wrist.focused);
+  }
+  private heldPress(side: "left" | "right") {
+    const i = this.hands.findIndex((h) => h?.handedness === side && !h.hand);
+    return (i >= 0 && this.kit.secondPress?.(i)) || "";
+  }
+  /** The last step taken back from a hand. What stands out of their sight is named: nothing else would show that it went. */
+  private async undoByHand() {
+    const before = this.recipe(), { cursor } = this, edit = this.changes[cursor - 1];
+    await this.undo();
+    const what = (this.cursor < cursor && edit && "gone" in edit ? edit.gone : undefined) ?? undone(before, this.recipe());
+    if (what && this.inXR && !this.sees(what.at)) this.kit.controls.say("Undone: " + what.name);
+  }
+  /** Whether this place of the drawing (mm) is in front of their eyes: anywhere on the map, and within 40 m on foot. */
+  private sees(at?: Undone["at"]) {
+    const camera = this.renderer?.xr.getCamera();
+    if (!at || !camera) return false;
+    const to = this.group.localToWorld(new THREE.Vector3(at[0], at[1] ?? this.blockout.soil?.(at[0], at[2]) ?? 0, at[2]).divideScalar(1000)).sub(camera.getWorldPosition(new THREE.Vector3())), far = to.length();
+    return (this.view.active || far < 40) && to.dot(camera.getWorldDirection(new THREE.Vector3())) > far * 0.75;
   }
   private readonly handNow = { left: { grip: null, buttons: undefined, onMenu: false } as HandNow, right: { grip: null, buttons: undefined, onMenu: false } as HandNow };
   /** The names beside the hands, each frame and after its presses: for a builder and for a visitor. */
@@ -6474,7 +6677,7 @@ export class Forge {
       if (!this.kit.editorPaletteOpen?.()) this.kit.controls.signal("show:forge");
     }
     const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused;
-    const blocked = this.playing || this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);
+    const blocked = this.playing || this.shut || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);
     if (blocked) this.view.reset();
     const movingPart=!this.handles.dragging && this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
       !!this.pressing(this.hands[0])?.[0]?.pressed||!!this.pressing(this.hands[1])?.[0]?.pressed,!!blocked);
@@ -6526,7 +6729,7 @@ export class Forge {
         if (this.pen.finish()) this.kit.controls.signal("show:forge");
         return;
       }
-      if (press === "undo") void this.undo();
+      if (press === "undo") void this.undoByHand();
       this.upper[i] = up;
       const c = x.getController(i);
       if (c.visible && (palette || (held && !this.triggerWas[i]) || this.late.waits(i)) && this.kit.editorRayBlocked?.(i)) {

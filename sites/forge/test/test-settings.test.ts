@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Atmosphere } from "../src/atmosphere.js";
 import { FrameBudget } from "../src/frame-budget.js";
 import { sculptReport } from "../src/sculpt-report.js";
+import { WaterReflections } from "../src/water-reflections.js";
 import { settingsTaken, switchedNow, testSettings } from "../src/test-settings.js";
 
 vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "b".repeat(32) }));
@@ -21,24 +22,26 @@ function theirs() {
     shadowsHere: true as boolean | undefined, weatherPreview: rain as object | undefined, get previewClimate() { return this.weatherPreview; },
     previewWeather(w?: object) { this.weatherPreview = w; }, holdStart: Atmosphere.prototype.holdStart,
   };
+  const reflections = new WaterReflections(() => true, false, "");
+  reflections.headset = false;
   const f = {
-    recipe: () => recipe, inXR: true, bakedGround: true, handButtons: { setting: "always" }, frameBudget: new FrameBudget(), widenDetail: vi.fn(),
+    recipe: () => recipe, inXR: true, reflections, bakedGround: true, handButtons: { setting: "always" }, frameBudget: new FrameBudget(), widenDetail: vi.fn(),
     blockout: { placeLit: false, planting: { lowPoly: true, middleLOD: false }, atmosphere, coatings: { shade: { rooms } } },
   };
   const session = { frameRate: 90, supportedFrameRates: [72, 90], updateTargetFrameRate: vi.fn(async (hz: number) => { session.frameRate = hz; }) };
   let inVR = true;
   const xr = { getSession: () => (inVR ? session : undefined) };
   const kit = { comfort: { narrow: false }, controls: { say: vi.fn() }, editorXR: () => xr, monitor: { active: true, toggle() { this.active = !this.active; } } };
-  const now = () => ({ ...f.blockout.planting, ...rooms, baked: f.bakedGround, names: f.handButtons.setting, sun: atmosphere.shadowsHere, weather: atmosphere.weatherPreview, board: kit.monitor.active, hz: session.frameRate });
+  const now = () => ({ ...f.blockout.planting, ...rooms, baked: f.bakedGround, names: f.handButtons.setting, water: reflections.shows, sun: atmosphere.shadowsHere, weather: atmosphere.weatherPreview, board: kit.monitor.active, hz: session.frameRate });
   return { end: () => { inVR = false; }, f, kit, session, atmosphere, rooms, now, set: (o = {}) => testSettings(kit as never, f as never, o) };
 }
-const wanted = { lowPoly: false, middleLOD: true, enabled: false, bounce: false, reflections: false, flicker: false, baked: false, names: "off", sun: undefined, weather: undefined, board: false, hz: 72 };
+const wanted = { lowPoly: false, middleLOD: true, enabled: false, bounce: false, reflections: false, flicker: false, baked: false, names: "off", water: "shore", sun: undefined, weather: undefined, board: false, hz: 72 };
 
 it("sets the whole list, gives all of it back, and writes nothing down", async () => {
   const w = theirs(), before = w.now(), t = w.set();
   await t.rate();
   expect(w.now()).toEqual(wanted);
-  expect([t.same(), t.word, w.f.frameBudget.holding]).toEqual([true, "set", true]);
+  expect([t.same(), t.word, t.water, w.f.frameBudget.holding]).toEqual([true, "set", "shore", true]);
   await t.release();
   expect(w.now()).toEqual(before);
   expect(w.f.frameBudget.holding).toBe(false);
@@ -98,7 +101,7 @@ it("leaves a narrowing view to whoever walks with it, and the lamps to a place t
 
 it("names what is switched, for a walk that changes nothing", () => {
   const w = theirs(), before = w.now();
-  expect(switchedNow(w.kit as never, w.f as never)).toEqual(["low-poly trees", "mid-range plants off", "baked ground", "light that fills rooms", "bounced light", "live reflections", "button names"]);
+  expect(switchedNow(w.kit as never, w.f as never)).toEqual(["low-poly trees", "mid-range plants off", "baked ground", "light that fills rooms", "bounced light", "live reflections", "button names", "reflections in water"]);
   expect(w.now()).toEqual(before);
   void w.set();
   expect(switchedNow(w.kit as never, w.f as never)).toEqual([]);

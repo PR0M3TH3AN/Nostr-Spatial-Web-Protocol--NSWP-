@@ -126,6 +126,24 @@ it.each(["room","wall","floor"] as const)("two drags draw two pieces, with %s in
   await p.row("forge-delete").act();await p.settled();
   expect(b.state.blocks).toHaveLength(3);
 });
+it.each(["room","wall","floor"] as const)("Undo right after drawing takes the piece away, and %s stays in hand for the next one",async tool=>{
+  const p=await inBuild(),{f,b}=p,hand=()=>[buildMode(f).name,b.building,b.tool,b.pick,f.panel];
+  f.setMode("off",tool);
+  await draw(p,[-10,-10],[-5,-5]);await p.settled();
+  expect([b.state.blocks.length,b.pick?.index]).toEqual([3,2]);
+  await f.undo();await p.settled();
+  expect(b.state.blocks).toHaveLength(2);
+  expect(hand()).toEqual(["Build",true,tool,null,"build"]);
+  // Two rooms are left, and neither is what Delete takes now.
+  const left=b.state;
+  await p.row("forge-delete").act();await p.settled();
+  expect(b.state).toBe(left);
+  await f.redo();await p.settled();
+  expect(b.state.blocks).toHaveLength(3);
+  expect(hand()).toEqual(["Build",true,tool,null,"build"]);
+  await draw(p,[-10,-20],[-5,-15]);await p.settled();
+  expect([b.state.blocks.length,b.tool,b.pick?.index]).toEqual([4,tool,3]);
+});
 it("a press on a piece takes it and ends drawing, a press on the ground doesn't",async()=>{
   const p=await inBuild(),{f,b}=p,before=b.state;
   f.setMode("off","wall");

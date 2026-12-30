@@ -183,7 +183,8 @@ export function readDraft(raw: string, world = false) {
       Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);
   return { model: m as Model, meshes, needs35: version.needs35 };
 }
-type Snapshot = { model: Model; index: number; name: string; source: string; line: number };
+/** `left`: the part that was chosen right after the step this one is the other side of. `choice`: that step only chose something. */
+type Snapshot = { restoreEdit?: () => void; model: Model; index: number; name: string; source: string; line: number; left?: number; choice?: true };
 export class Draft {
   model = lantern();
   index = 0;
@@ -194,6 +195,23 @@ export class Draft {
   /** Which model it is, however much it is edited: a new or opened one gets the next number, and undo gives the old one back. */
   line = 0;
   private lines = 0;
+  // Undo can rewind model.next. Keep creation identity on the actual parts
+  // held by each snapshot, outside the drawing, with a counter Undo never rewinds.
+  private births = new WeakMap<Part, number>();
+  private serial = 0;
+  private birth(part: Part) {
+    let id = this.births.get(part);
+    if (id === undefined) this.births.set(part, id = ++this.serial);
+    return id;
+  }
+  get partKey() { return this.line + "/" + this.birth(this.part); }
+  get selectionKey() {
+    return [this.partKey, this.selection.depth, ...this.members.map(part => this.birth(part))].join(",");
+  }
+  hasPart(part: Part) {
+    const now = this.model.parts.find(p => p.id === part.id);
+    return !!now && this.birth(now) === this.birth(part);
+  }
   readonly selection = new Selection();
   get members() {
     return this.selection.members(this.model, this.part);
@@ -283,32 +301,60 @@ export class Draft {
   get part() {
     return this.model.parts[this.index];
   }
-  private snapshot() {
-    return { model: this.model, index: this.index, name: this.name, source: this.source, line: this.line };
+  // Selection and display are local to the bench. Keep them with a history
+  // entry without putting anything into the model or its saved bytes.
+  captureEdit?: () => () => void;
+  rememberEdit() { this.step(); this.past[this.past.length - 1].choice = true; }
+  private snapshot(): Snapshot {
+    return { restoreEdit: this.captureEdit?.(), model: this.model, index: this.index, name: this.name, source: this.source, line: this.line };
   }
   history(redo = false) {
     const state = (redo ? this.future : this.past).pop();
     if (!state) return;
-    (redo ? this.past : this.future).push(this.snapshot());
-    Object.assign(this, state);
-    this.selection.marked = [];
-    this.selection.extra = [];
+    const { part, line, selection } = this, { left, choice, restoreEdit, ...was } = state, other = redo ? this.past : this.future, { marked, extra } = selection;
+    other.push({ ...this.snapshot(), ...(choice && { choice }) });
+    Object.assign(this, was);
+    selection.marked = [];
+    selection.extra = [];
+    if (choice) return restoreEdit?.();
+    // A part they chose since that step stays chosen while it is there. Else it is what was chosen on that side of the step.
+    // Another model numbers its parts from the start again: nothing of the choice is meant for those.
+    const there = this.line === line && this.hasPart(part);
+    if (there && part.id !== left) this.index = this.model.parts.findIndex((p) => p.id === part.id);
+    else restoreEdit?.();
+    const still = (ids: number[]) => ids.filter((id) => this.line === line && this.model.parts.some((p) => p.id === id));
+    if (still(marked).length) selection.marked = still(marked);
+    if (there && still(extra).length) selection.extra = still(extra);
+    this.leaves(other);
   }
   change(edit: (model: Model, part: Part) => number | void) {
     const next = structuredClone(this.model);
+    // Track the cloned objects across reordering or removal. A replacement,
+    // even one with exactly the same fields, has no entry here.
+    const origins = new Map(next.parts.map((part, i) => [part, this.model.parts[i]]));
     const i = edit(next, next.parts[this.index]);
     const raw = JSON.stringify(next);
     if (raw === JSON.stringify(this.model)) return;
     const checked = decodeDraft(raw);
+    checked.parts.forEach((part, index) => {
+      const source = origins.get(next.parts[index]);
+      if (source) this.births.set(part, this.birth(source));
+    });
     this.step();
     this.model = checked;
     this.index = i ?? this.index;
+    this.leaves(this.past);
+  }
+  private leaves(steps: Snapshot[]) {
+    const last = steps[steps.length - 1];
+    if (last) last.left = this.part.id;
   }
   /** A change to the change just made: one undo takes back both. */
   amend(edit: (model: Model, part: Part) => number | void) {
     const past = this.past;
     this.past = [];
     try { this.change(edit); } finally { this.past = past; }
+    this.leaves(past);
   }
   private step() {
     this.past.push(this.snapshot());
@@ -319,6 +365,7 @@ export class Draft {
   rename(name: string) {
     if (name === this.name) return;
     this.step();
+    this.leaves(this.past);
     this.name = name;
   }
   add(shape?: Shape) {

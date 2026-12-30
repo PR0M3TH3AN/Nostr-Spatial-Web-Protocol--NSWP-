@@ -1,9 +1,27 @@
 import type {Block,Face} from "./studio.js";
+import {topped} from "./shapes.js";
 
 // Numbered hosts follow the winding of a traced room. On a rectangle
 // offsets run along +X or +Z, before the building transform.
 export type Host=Face|number;
-export type Opening={wall:Host;offset:number;width:number;sill:number;height:number};
+/** From world format 52 on an opening can have a round or pointed top, or be a circle. */
+export type Topped={top?:"round"|"pointed"|"circle";
+  /** How much of its height is curve, in mm. Left out it is half a circle, or as much as fits. */
+  rise?:number};
+export type Opening={wall:Host;offset:number;width:number;sill:number;height:number}&Topped;
+const tops=["round","pointed","circle"];
+/** Its curve in mm, whether it was said or follows from the width. */
+export const riseOf=(o:Topped,width:number,height:number)=>o.top==="circle"?0:o.rise??Math.min(Math.round(width*(o.top==="pointed"?.866:.5)),height);
+/** The outline of an opening with a top of its own, along the wall and up from the floor. */
+export const toppedRim=(o:Topped,left:number,sill:number,width:number,height:number)=>topped([left,sill],[width,height],o.top!,riseOf(o,width,height),24);
+function readTop(b:Block,o:Topped,height:number,window:boolean):Topped{
+  const {top,rise}=o;
+  if(top===undefined){if(rise!==undefined)throw Error("A curve needs a round or pointed top.");return {};}
+  if(!tops.includes(top)||top==="circle"&&(!window||rise!==undefined))throw Error("Unknown top of an opening.");
+  if(b.sketch||b.loft)throw Error("Round tops need a room with four straight walls and no loft.");
+  if(rise!==undefined&&(!Number.isSafeInteger(rise)||rise<20||rise>height))throw Error("Keep the curve of an opening within its height.");
+  return {top,...(rise!==undefined?{rise}:{})};
+}
 export const walls=["-Z","+X","+Z","-X"] as const;
 export function hosts(b:Block):Host[]{
   return b.sketch?b.sketch.points.map((_,i)=>i):[...walls];
@@ -17,7 +35,7 @@ export function wallLength(b:Block,wall:Host){
 
 /** The passage between two joined rooms, and the entrance of a room that names no size of its own. In mm. */
 export const standardDoor={width:1500,height:2200} as const;
-type Doorway=Pick<Block,"doorWidth"|"doorHeight">;
+type Doorway=Pick<Block,"doorWidth"|"doorHeight"|"doorTop"|"doorRise">;
 /** How large a room's own entrance is. */
 export const entrance=(b:Doorway)=>({width:b.doorWidth??standardDoor.width,height:b.doorHeight??standardDoor.height});
 /** The stairs before it reach 15 cm further on both sides. */
@@ -33,8 +51,9 @@ export const wideDoor=(most:number)=>new OpeningError("This wall is too short fo
 /** Reads the entrance's own size (world format 22). The standard one is left out, so it is written as it always was. */
 export function readEntrance(b:Block):Doorway{
   const {doorWidth:w,doorHeight:h}=b;
-  if(w===undefined&&h===undefined)return {};
+  if(w===undefined&&h===undefined&&b.doorTop===undefined&&b.doorRise===undefined)return {};
   if(b.type!=="room")throw Error("doorWidth and doorHeight need a room.");
+  const {top:doorTop,rise:doorRise}=readTop(b,{top:b.doorTop,rise:b.doorRise},entrance(b).height,false);
   const tallest=(b.loft?.rise??b.h)-250;
   if(w!==undefined&&(!Number.isSafeInteger(w)||w<1000||w>6000))throw Error("doorWidth can be 1000 to 6000 mm.");
   if(h!==undefined&&(!Number.isSafeInteger(h)||h<2100||h>tallest))
@@ -42,7 +61,8 @@ export function readEntrance(b:Block):Doorway{
       "doorHeight can be 2100 to "+tallest+" mm here. 25 cm stay under the wall's top.");
   // A traced wall is measured with its trace.
   if(!b.sketch&&!doorFits(b,front(b)))throw wideDoor(widestDoor(b,front(b)));
-  return {...(w!==undefined&&w!==standardDoor.width?{doorWidth:w}:{}),...(h!==undefined&&h!==standardDoor.height?{doorHeight:h}:{})};
+  return {...(w!==undefined&&w!==standardDoor.width?{doorWidth:w}:{}),...(h!==undefined&&h!==standardDoor.height?{doorHeight:h}:{}),
+    ...(doorTop&&doorTop!=="circle"?{doorTop}:{}),...(doorRise!==undefined?{doorRise}:{})};
 }
 
 /** The walls taken out of a room, in the order they stand around it, or nothing. At least one stays: a room without any is a floor. */
@@ -71,13 +91,13 @@ export function readOpenings(b:Block){
   const available=hosts(b);
   return list.map(o=>{
     if(!o || typeof o!=="object" || !available.includes(o.wall) ||
-       Object.keys(o).some(k=>!["wall","offset","width","sill","height"].includes(k)) ||
+       Object.keys(o).some(k=>!["wall","offset","width","sill","height","top","rise"].includes(k)) ||
        ![o.offset,o.width,o.sill,o.height].every(Number.isSafeInteger) || Math.abs(o.offset)>91000 ||
        o.width<500||o.width>6000||o.sill<0||o.height<400||o.sill+o.height>(b.loft?.rise??b.h)-250)
       throw Error("Keep the cut inside the wall with 25 cm above it.");
     if(!o.sill && (o.height<2100 || o.width<1000))throw Error("Passages need at least 1 m width and 2.1 m headroom.");
     if(o.sill && o.sill<300)throw Error("Raise the sill to 30 cm or choose a passage.");
-    return {wall:o.wall,offset:o.offset||0,width:o.width,sill:o.sill||0,height:o.height};
+    return {wall:o.wall,offset:o.offset||0,width:o.width,sill:o.sill||0,height:o.height,...readTop(b,o,o.height,!!o.sill)};
   });
 }
 
@@ -89,14 +109,14 @@ export function fitted(b:Block,wall:Host,length:number,margin:number,linked=fals
   if(linked)throw new OpeningError("Rooms joined at this wall share one doorway. Remove its other doors and windows first, or choose another wall.",
     "Reset the fitted openings before connecting this wall.");
   const name=typeof wall==="number"?wall+1:wall,own=entrance(b),middle="the middle "+own.width/1000+" m of its wall";
-  const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill})),given=[...cuts];
+  const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill,top:o.top,rise:o.rise})),given=[...cuts];
   if(wall===front(b)){
     // A short traced wall holds its entrance without the frame at both ends, and then nothing beside it.
     // So below, the entrance always fits by itself: what fails first there is in the list, or has one of the list before it.
     if(length/2-own.width/2<margin || length/2+own.width/2>length-margin)
       throw new OpeningError("The entrance leaves no room beside it on this wall. Choose another wall.",
         "The entrance on wall "+name+" keeps "+middle+", and that leaves no room for an opening beside it.");
-    cuts.push({center:length/2,width:own.width,sill:0,head:own.height,door:true});
+    cuts.push({center:length/2,width:own.width,sill:0,head:own.height,door:true,top:b.doorTop,rise:b.doorRise});
   }
   cuts.sort((a,c)=>a.center-c.center);
   let left=margin;

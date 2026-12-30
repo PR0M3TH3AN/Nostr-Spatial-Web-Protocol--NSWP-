@@ -64,6 +64,15 @@ it("writes the two map lines and the Bellwater rows with every number a screensh
   );
   expect(identityLine({ ...r, hzSource: "measured" })).toMatch(/^2 eyes · about 72 Hz, from the frame times · /);
   expect(identityLine({ ...r, hzSource: "declared" })).toMatch(/^2 eyes · 72 Hz asked for by BitBrowser, not confirmed · /);
+  // What the water showed counts for its time, so the result names it.
+  expect(identityLine({ ...r, water: "sky" })).toMatch(/ · xr · reflections in water: sky only$/);
+  expect(identityLine({ ...r, water: "shore" })).toMatch(/ · xr · reflections in water: trees and shore$/);
+  const told = (mirrored: number | undefined, water: "shore" | "sky" = "shore") => identityLine({ ...r, water, mirrored }).split("water: ")[1];
+  expect([0, 0.001, 0.336, 0.99, 1, undefined].map((v) => told(v))).toEqual([
+    "trees and shore, none in view", "trees and shore, in 1 % of the pictures", "trees and shore, in 34 % of the pictures",
+    "trees and shore, in 99 % of the pictures", "trees and shore, in every picture", "trees and shore",
+  ]);
+  expect(told(0, "sky")).toBe("sky only");
   const views = [
     { ...row, name: "fires", fps: 72, p95Ms: 14.1, peakMs: 20 },
     { ...row, name: "forest", fps: 60.2, p95Ms: 22.75, peakMs: 41.5 },

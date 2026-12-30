@@ -1,0 +1,457 @@
+import * as T from "three";
+import type {Blockout} from "./blockout.js";
+import {cardPars,cardVertex} from "./plant-card-draw.js";
+import {MirrorGround} from "./mirror-ground.js";
+import {mirrorAirGLSL,mirrorAirVertex} from "./sky-horizon.js";
+import {woodVertex} from "./wood-shade.js";
+import {leafOf,turnedUp} from "./leaf-light.js";
+
+export type Disc={x:number;z:number;radius:number};
+export type Bank=Disc&{y:number;surface?:Disc&{id:number;river:boolean;reach?:Disc[]}};
+// Project the batch sphere from the mirrored eye through the water disc.
+// Multiply by height instead of dividing at the horizon. The last term
+// bounds the change in that distance anywhere inside the sphere.
+export function reachesWater(eye:T.Vector3,bounds:T.Sphere,bank:Bank){
+  const area=bank.surface!;
+  return through(eye,bounds,bank,area)&&(!area.reach||area.reach.some(d=>through(eye,bounds,bank,d)));
+}
+function through(eye:T.Vector3,bounds:T.Sphere,bank:Bank,area:Disc){
+  const h=bank.y-.09-eye.y,dx=area.x-eye.x,dz=area.z-eye.z;
+  const p=bounds.center,r=area.radius+.65,y=p.y-eye.y;
+  const x=h*(p.x-eye.x)-dx*y,z=h*(p.z-eye.z)-dz*y;
+  return Math.hypot(x,z)<=r*y+bounds.radius*Math.hypot(h,Math.hypot(dx,dz)+r);
+}
+export const bankBytes=(side:number)=>6*(side*side*4+(4*side*side-1)/3*4); // depth + RGBA8 mip pyramid
+export function bankTarget(side:number){
+  const target=new T.WebGLCubeRenderTarget(side,{
+    minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true,depthBuffer:true,
+  });
+  target.texture.name="Forge bank";
+  return target;
+}
+
+// The same instance matrices, tree pictures and triangles as the scene.
+// No material hooks, shadows, fog, sky, water or visitors. Keep linear
+// colour premultiplied by coverage. Clear sky to transparent black so
+// bilinear and mip filtering soften the silhouette and colour together.
+type Surface="land"|"solid"|"leaf"|"card";
+// The ground's colours without their grain: which material a slope has, the
+// floor of the woods and what was painted by hand, from the very map the
+// ground itself reads (weathering.ts). Under a wood on a plain green hill
+// the dark feet of its trunks would stand out like battlements.
+const landInk=`
+      varying vec3 site;
+      varying vec2 worn;
+      uniform vec3 landCover,landEarth,landStone,landSand,landShore;
+      uniform vec4 landSlopes,landPlain;
+      uniform vec3 landKind; // how uneven its edges are, how dark its hollows, and where the snow begins
+      uniform sampler2D landLayers;
+      uniform bool landPainted;
+      vec3 groundInk(){
+        // On the average the grain takes a tenth off the wear, and this much off the slope.
+        float exposure=.91*worn.x,up=site.z-.09*landKind.x,slope=1.-smoothstep(landSlopes.x,landSlopes.y,up);
+        vec3 ink=mix(mix(landCover,landEarth,max(smoothstep(.04,.5,exposure),1.-smoothstep(landSlopes.z,landSlopes.w,up))),
+          landStone,max(slope,smoothstep(.48,.95,exposure+.13*slope)))*(1.-.19*exposure);
+        ink=mix(ink,vec3(.81,.87,.95),smoothstep(landKind.z-.64,landKind.z+.91,height)*smoothstep(.31,.83,site.z-.21*exposure));
+        ink=mix(ink,landPlain.rgb,landPlain.a);
+        if(!landPainted)return ink;
+        ivec2 atlas=textureSize(landLayers,0);
+        bool paged=atlas.x!=256,large=atlas.y%130==20;
+        float width=paged?(large?640.:320.):64.;
+        float extent=1.-smoothstep(width*.5,width*.5+.25,max(abs(site.x),abs(site.y)));
+        vec2 cell=clamp((site.xy/width+.5)*(width*4.),vec2(.5),vec2(width*4.-.5)),pigment=cell+vec2(0.,256.);
+        bool hand=atlas.y>atlas.x;
+        if(paged){
+          ivec2 tile=ivec2(cell)/128;
+          vec4 slots=floor(texelFetch(landLayers,large?tile:ivec2(tile.x+10*tile.y,0),0)*255.+.5);
+          vec2 local=cell-vec2(tile)*128.+vec2(1.,large?21.:2.);
+          cell=slots.rg*130.+local;
+          pigment=slots.ba*130.+local;
+          hand=slots.b+slots.a>0.;
+        }
+        vec2 mask=texture2D(landLayers,cell/vec2(atlas)).ba;
+        float needles=smoothstep(0.,1.,mask.x*1.55)*smoothstep(.18,.65,site.z)*extent;
+        ink=mix(ink,mix(landEarth,vec3(.49,.245,.062),.46)*.8,.85*needles);
+        // The strip that the water has just left, beside water that has painted one.
+        float lies=height-waterLevel;
+        ink=mix(ink,landShore*mix(.56,1.08,smoothstep(-.08,.17,lies)),step(.006,mask.y)*(1.-smoothstep(.08,.55,lies)));
+        if(hand){
+          vec4 painted=texture2D(landLayers,pigment/vec2(atlas))*extent;
+          float total=dot(painted,vec4(1.));
+          ink=ink*max(0.,1.-total)+(painted.r*landCover+painted.g*landEarth+painted.b*landStone+painted.a*landSand)/max(1.,total);
+        }
+        return ink*(1.-landKind.y*worn.y);
+      }`;
+function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
+  const card=kind==="card",map=card||kind==="leaf",land=kind==="land";
+  return new T.ShaderMaterial({
+    uniforms:{...light,dye:{value:new T.Color()},picture:{value:null}},
+    side:T.DoubleSide,
+    vertexShader:`
+      ${stereo?"uniform mat4 pairVP[2]; uniform vec3 pairEye[2]; varying float insideEye;":""}
+      uniform vec3 toward,skyward,day,over,under,dye;
+      uniform float woodPower,crownPower;
+      uniform vec3 rainDamp; // where the rain has made things wet, and how much
+      ${mirrorAirVertex}
+      ${woodVertex}
+      varying float height;
+      ${land?"attribute vec4 wear; varying vec3 site; varying vec2 worn;":""}
+      #ifdef PLANT
+      attribute vec3 forgeFade;
+      varying vec3 dyed,softer; // its own color, and what a leaf gets on top (leaf-light.ts)
+      #endif
+      varying vec3 radiance;
+      varying vec2 vMapUv;
+      ${card?cardPars:""}
+      void main(){
+        vMapUv=uv;
+        ${stereo?"int eyeIndex=gl_InstanceID & 1;":""}
+        ${card?(stereo?"standCard(pairEye[eyeIndex]);":"standCard(cameraPosition);")+cardVertex:"vec3 transformed=position;"}
+        vec4 q=vec4(transformed,1.);
+        ${card?"vec3 n=normalize(cardRight*cardAt.x*.56+cardUp*cardAt.y*.4+vec3(0.,.22,0.)+cardEye*.65);":"vec3 n=normal;"}
+        vec3 ink=dye;
+        #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+        ink*=color.rgb;
+        #endif
+        #ifdef USE_INSTANCING_COLOR
+        ink*=instanceColor;
+        #endif
+        #ifdef USE_INSTANCING
+        q=instanceMatrix*q;
+        n=mat3(instanceMatrix)*n;
+        #endif
+        n=mat3(modelMatrix)*n;
+        n*=inversesqrt(max(.00001,dot(n,n)));
+        ${land?"ink=vec3(1.);site=vec3(position.xz,normal.y);worn=wear.yz;":""}
+        // The same light as in the scene, less of it inside a wood (wood-shade.ts).
+        float dark=${land?"wear.x*woodPower":"0."};
+        #ifdef PLANT
+        dark=(1.-forgeOpen(forgeFade.y,forgeFade.z,transformed.y*length(instanceMatrix[1].xyz)))*woodPower;
+        #endif
+        dark=clamp(dark,0.,1.);
+        float crown=${land?"wear.w*crownPower":"0."};
+        float facing=dot(n,skyward),open=(1.-.72*dark)*(1.-.959*crown)*(1.-.15*crown);
+        radiance=ink*(mix(under,over,.5+.5*facing)*open+
+          day*((1.-.82*dark)*(1.-crown)*max(0.,dot(n,toward))));
+        vec3 place=(modelMatrix*q).xyz;
+        height=place.y;
+        float damp=1.-.4*rainDamp.z*(1.-smoothstep(12.,15.5,distance(place.xz,rainDamp.xy)));
+        radiance*=damp;
+        #ifdef PLANT
+        dyed=ink;
+        softer=ink*(over-under)*(.5*(${turnedUp("facing")}-facing)*open*damp);
+        #endif
+        forgeWay(place,${stereo?"pairEye[eyeIndex]":"cameraPosition"});
+        ${stereo?`
+        // Each adjacent pair of instances is one object, seen from
+        // the two current eyes. Clip the inner edge of each viewport.
+        vec4 clip=pairVP[eyeIndex]*(modelMatrix*q);
+        float side=eyeIndex==0?-1.:1.;
+        insideEye=clip.w+side*clip.x;
+        gl_Position=vec4(.5*(clip.x+side*clip.w),clip.yzw);`:"gl_Position=projectionMatrix*modelViewMatrix*q;"}
+      }`,
+    fragmentShader:`
+      varying float height;
+      varying vec3 radiance;
+      #ifdef PLANT
+      varying vec3 dyed,softer;
+      #endif
+      varying vec2 vMapUv;
+      uniform sampler2D picture;
+      uniform float clipLevel;
+      ${mirrorAirGLSL}
+      ${stereo?"varying float insideEye;":""}
+      ${land?landInk:""}
+      void main(){
+        if(height<clipLevel${stereo?"||insideEye<0.":""})discard;
+        vec3 c=radiance;
+        ${map?"vec4 tex=texture2D(picture,vMapUv); if(tex.a<.4)discard;":""}
+        #ifdef PLANT
+        vec3 own=dyed${map?"*tex.rgb":""};
+        c+=softer*${leafOf("own")};
+        #endif
+        ${map?"c*=tex.rgb;":""}
+        ${land?"c*=groundInk();":""}
+        c=forgeMirrorAir(c);
+        // A nearly horizontal strip of soil on the far side of a wave
+        // can project over the entire horizon. Fade only the bottom of
+        // terrain into the clear background, never a post or stone.
+        ${land?"float cover=smoothstep(.003,.14,height-clipLevel); gl_FragColor=vec4(c*cover,cover);":"gl_FragColor=vec4(c,1.);"}
+      }`,
+  });
+}
+
+/** What a plant alone has, on each of its instances: the wood it stands in. */
+const planted=(o:T.Mesh)=>o instanceof T.InstancedMesh&&o.geometry.getAttribute("forgeFade") instanceof T.InstancedBufferAttribute;
+// One air's own numbers, handed over by reference while there is one.
+const airKeys=["airBase","airSun","airBreak","airShower","airLayer","airAxes","airBed","airCentre","airHeights","airEye"] as const;
+const airless=()=>({airBase:{value:new T.Color()},airSun:{value:new T.Color()},airBreak:{value:new T.Color()},airShower:{value:new T.Vector2()},
+  airLayer:{value:new T.Vector4(0,0,0,1)},airAxes:{value:new T.Vector4()},airBed:{value:new T.Vector4()},airCentre:{value:new T.Vector2()},
+  airHeights:{value:new T.Matrix4()},airEye:{value:new T.Vector3()}});
+type Source=T.Material & {color?:T.Color;map?:T.Texture;bankCard?:Record<string,T.IUniform>};
+
+export class BankCamera {
+  private scene=new T.Scene();
+  private clear=new T.Color();
+  private camera:T.CubeCamera;
+  private copies=new WeakMap<T.Mesh,T.Mesh>();
+  private ground=new MirrorGround();
+  private stereo=false;
+  private aperture?:Bank;
+  private aired=false;
+  private dusk=new T.Color();
+  private inverse=new T.Matrix4();
+  private noAir=new T.Vector4(0,0,0,1);
+  private pairs=new Map<T.Mesh,T.InstancedMesh>();
+  private used=new Set<T.Mesh>();
+  private frusta=[new T.Frustum(),new T.Frustum()];
+  private bounds=new T.Sphere();
+  private light={
+    pairVP:{value:[new T.Matrix4(),new T.Matrix4()]},
+    pairEye:{value:[new T.Vector3(),new T.Vector3()]},
+    clipLevel:{value:-1e6},
+    toward:{value:new T.Vector3()},skyward:{value:new T.Vector3(0,1,0)},day:{value:new T.Color()},over:{value:new T.Color()},under:{value:new T.Color()},
+    woodPower:{value:0},crownPower:{value:0},rainDamp:{value:new T.Vector3()},waterLevel:{value:0},plainAir:{value:new T.Vector4()},
+    ...airless(),
+    landCover:{value:new T.Color()},landEarth:{value:new T.Color()},landStone:{value:new T.Color()},landSand:{value:new T.Color()},landShore:{value:new T.Color()},landKind:{value:new T.Vector3()},
+    landSlopes:{value:new T.Vector4()},landPlain:{value:new T.Vector4()},landLayers:{value:null as T.Texture|null},landPainted:{value:false},
+  };
+  private materials=new Map<string,T.ShaderMaterial>();
+  constructor(target=new T.WebGLCubeRenderTarget(1)){
+    this.camera=new T.CubeCamera(.035,48,target);
+    this.camera.coordinateSystem=T.WebGLCoordinateSystem;
+    this.camera.updateCoordinateSystem();
+    this.scene.matrixWorldAutoUpdate=false;
+  }
+  dispose(){
+    for(const m of this.materials.values())m.dispose();
+    this.materials.clear();
+    this.ground.dispose();
+    for(const m of this.pairs.values())this.drop(m);
+    this.pairs.clear();this.used.clear();
+  }
+  // Two eyes read a plant's own numbers at half the pace as well. Everything else in its shape stays the scene's.
+  private twin(of:T.BufferGeometry){
+    const g=new T.BufferGeometry(),fade=of.getAttribute("forgeFade") as T.InstancedBufferAttribute;
+    g.index=of.index;g.morphAttributes=of.morphAttributes;g.morphTargetsRelative=of.morphTargetsRelative;
+    g.attributes={...of.attributes,forgeFade:new T.InstancedBufferAttribute(fade.array,fade.itemSize,fade.normalized,2)};
+    g.userData.of=of;
+    return g;
+  }
+  private drop(pair:T.InstancedMesh){
+    const g=pair.geometry;
+    // Never the buffers it shares with the scene.
+    if(g.userData.of){g.index=null;g.attributes={forgeFade:g.attributes.forgeFade};g.dispose();}
+    pair.dispose();
+  }
+  private include(o:T.Mesh,kind:Surface,model:T.Group){
+    const source=(Array.isArray(o.material)?o.material[0]:o.material) as Source;
+    if(!source?.visible||!o.visible||!o.geometry.drawRange.count)return;
+    const instances=o instanceof T.InstancedMesh;
+    if(instances&&!o.count)return;
+    const colors=!!o.geometry.attributes.color;
+    const plant=planted(o),fade=plant?o.geometry.getAttribute("forgeFade") as T.InstancedBufferAttribute:undefined;
+    const id=kind+(colors?"+":"")+(plant?" plant":"")+(this.stereo?" pair":"");
+    let material=this.materials.get(id);
+    if(!material){
+      material=paint(kind,this.light,this.stereo);
+      material.vertexColors=colors;
+      if(plant)material.defines.PLANT=1;
+      this.materials.set(id,material);
+    }
+    let copy=this.stereo?this.pairs.get(o):this.copies.get(o);
+    if(this.stereo&&instances&&copy instanceof T.InstancedMesh&&
+        (copy.instanceMatrix.array!==o.instanceMatrix.array||copy.instanceColor?.array!==o.instanceColor?.array||
+          (copy.geometry.userData.of??copy.geometry)!==o.geometry||fade&&copy.geometry.attributes.forgeFade?.array!==fade.array)){
+      this.drop(copy);this.pairs.delete(o);copy=undefined;
+    }
+    if(!copy){
+      if(this.stereo){
+        const pair=new T.InstancedMesh(fade?this.twin(o.geometry):o.geometry,material,1);
+        // A private divisor of two leaves the original batch untouched.
+        // Share its CPU arrays, including any reordering by visibility.
+        const twice=(a:T.InstancedBufferAttribute)=>new T.InstancedBufferAttribute(a.array,a.itemSize,a.normalized,2);
+        if(instances){
+          pair.instanceMatrix=twice(o.instanceMatrix);
+          if(o.instanceColor)pair.instanceColor=twice(o.instanceColor);
+        }else pair.instanceMatrix.meshPerAttribute=2;
+        this.pairs.set(o,pair);
+        copy=pair;
+      }else copy=instances?new T.InstancedMesh(o.geometry,material,0):new T.Mesh(o.geometry,material);
+      copy.matrixAutoUpdate=copy.matrixWorldAutoUpdate=false;
+      copy.onBeforeRender=(_r,_s,_c,_g,m)=>{
+        const source=(Array.isArray(o.material)?o.material[0]:o.material) as Source;
+        const shader=m as T.ShaderMaterial,u=shader.uniforms;
+        if(source.color)u.dye.value.copy(source.color);
+        else u.dye.value.setScalar(1);
+        u.picture.value=source.map??null;
+        if(source.bankCard)Object.assign(u,source.bankCard);
+        shader.uniformsNeedUpdate=true;
+      };
+      if(!this.stereo)this.copies.set(o,copy);
+    }
+    if(this.stereo&&fade){
+      copy.geometry.drawRange=o.geometry.drawRange;
+      copy.geometry.boundingSphere=o.geometry.boundingSphere;
+      (copy.geometry.attributes.forgeFade as T.InstancedBufferAttribute).version=fade.version;
+    }else copy.geometry=o.geometry;
+    copy.material=material;
+    const morph=o.geometry.morphAttributes.position;
+    if(morph)copy.morphTargetInfluences=o.morphTargetInfluences??morph.map(()=>0);
+    if(this.stereo&&copy instanceof T.InstancedMesh){
+      this.used.add(o);
+      copy.count=2*(instances?o.count:1);
+      if(instances){
+        copy.instanceMatrix.version=o.instanceMatrix.version;
+        if(copy.instanceColor&&o.instanceColor)copy.instanceColor.version=o.instanceColor.version;
+        if(!o.boundingSphere)o.computeBoundingSphere();
+        copy.boundingSphere=o.boundingSphere;
+      }else{
+        if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+        copy.boundingSphere=o.geometry.boundingSphere;
+      }
+      copy.frustumCulled=false;
+    }else if(instances&&copy instanceof T.InstancedMesh){
+      copy.instanceMatrix=o.instanceMatrix;copy.instanceColor=o.instanceColor;
+      copy.morphTexture=o.morphTexture;
+      copy.count=o.count;
+      copy.boundingSphere=o.boundingSphere;
+      copy.frustumCulled=!!o.boundingSphere;
+    }
+    if(o.matrixAutoUpdate)o.updateMatrix();
+    copy.matrixWorld.copy(o.matrix);
+    for(let p=o.parent;p&&p!==model;p=p.parent){
+      if(!p.visible)return;
+      if(p.matrixAutoUpdate)p.updateMatrix();
+      copy.matrixWorld.premultiply(p.matrix);
+    }
+    if(this.stereo||this.aperture){
+      const owner=instances?o:o.geometry;
+      if(!owner.boundingSphere)owner.computeBoundingSphere();
+      this.bounds.copy(owner.boundingSphere!).applyMatrix4(copy.matrixWorld);
+      if(this.bounds.center.y+this.bounds.radius<this.light.clipLevel.value||
+        !this.frusta.some((f,i)=>(!i||this.stereo)&&f.intersectsSphere(this.bounds)&&
+          (!this.aperture||reachesWater(this.light.pairEye.value[i],this.bounds,this.aperture))))return;
+    }
+    this.scene.children.push(copy);
+  }
+  private collect(b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,range:number){
+    const u=this.light,s=b.roomSun,f=b.roomFill;
+    u.toward.value.subVectors(s.position,s.target.position).normalize();
+    u.day.value.copy(s.color).multiplyScalar(Math.min(.98,s.intensity/Math.PI));
+    const fill=Math.min(.83,f.intensity/Math.PI);
+    // Three.js takes the sky light's direction from where the light stands in the world, and it moves with the model.
+    u.skyward.value.setFromMatrixPosition(f.matrixWorld).transformDirection(this.inverse.copy(model.matrixWorld).invert());
+    u.over.value.copy(f.color).multiplyScalar(fill);
+    u.under.value.copy(f.groundColor).multiplyScalar(fill);
+    const {wood,leaves}=b.coatings.shade,{rain,airNow,hazeNow}=b.atmosphere,patch=rain.uniforms.rainPatch.value;
+    u.woodPower.value=wood.uniforms.woodPower.value;
+    u.crownPower.value=leaves;
+    u.rainDamp.value.set(patch.x,patch.y,rain.damp);
+    // A stored picture is looked at from many places: how much air lies before it isn't known.
+    const air=this.aired?airNow:undefined,haze=this.aired?hazeNow:undefined;
+    if(air)for(const key of airKeys)(u[key] as T.IUniform).value=air[key].value;
+    else u.airLayer.value=this.noAir;
+    if(haze){
+      // Three.js lays its plain haze over the finished picture, in the screen's own colors.
+      const {r,g,b}=this.dusk.copy(haze.color).convertLinearToSRGB();
+      u.plainAir.value.set(r,g,b,haze.density*model.matrixWorld.getMaxScaleOnAxis());
+    }
+    else u.plainAir.value.w=0;
+    // The mean of each material's grain in weathering.ts.
+    const g=b.pigments,own=g.kind.x<0;
+    u.landCover.value.copy(g.grass).multiplyScalar(own?.96:1);
+    u.landEarth.value.copy(g.soil).multiplyScalar(.92);
+    u.landStone.value.copy(g.rock);
+    if(!own){
+      if(g.kind.z<.5)u.landCover.value.lerp(g.carpet,.36);else u.landCover.value.copy(g.carpet);
+      u.landCover.value.multiplyScalar(.885);
+      u.landEarth.value.copy(g.sediment).lerp(g.soil,.15).multiplyScalar(1-.34*T.MathUtils.clamp(g.climate.y-.17,0,1));
+      u.landStone.value.copy(g.bedrock).lerp(g.rock,.19).multiplyScalar(.9);
+    }
+    u.landSand.value.copy(g.sand).multiplyScalar(.97);
+    u.landShore.value.copy(g.shore).multiplyScalar(.97);
+    u.landKind.value.set(g.edges.value,own?0:.4,!own&&g.climate.x<25?g.climate.x:1e6);
+    u.landSlopes.value.copy(g.slopes);
+    const plain=b.plainColor;
+    if(plain)u.landPlain.value.set(plain.r,plain.g,plain.b,1);else u.landPlain.value.w=0;
+    u.landLayers.value=g.layers.value;
+    u.landPainted.value=g.painted.value;
+    for(const m of ground){
+      const box=m.geometry.boundingBox;
+      if(box&&box.distanceToPoint(this.camera.position)>range)continue;
+      this.include(m,"land",model);
+    }
+    for(const m of b.captureObjects())this.include(m,"solid",model);
+    for(const m of model.children)
+      if(m instanceof T.Mesh&&(m.name==="forge-crags"||m.name==="forge-chosen-rocks"||m.name.startsWith("forge-object-")))this.include(m,"solid",model);
+    for(const m of b.planting.batches.values()){
+      if(m.userData.low)continue;
+      const surface=m.material as Source;
+      this.include(m,surface.bankCard?"card":surface.map?"leaf":"solid",model);
+    }
+  }
+  private draw(r:T.WebGLRenderer,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,draw:()=>void,range=Infinity){
+    const old=r.getRenderTarget(),face=r.getActiveCubeFace(),level=r.getActiveMipmapLevel();
+    const xr=r.xr.enabled,shadows=r.shadowMap.enabled,alpha=r.getClearAlpha();
+    r.getClearColor(this.clear);
+    try{
+      this.collect(b,model,ground,range);
+      r.xr.enabled=r.shadowMap.enabled=false;
+      r.setClearColor(0,0);
+      draw();
+    }finally{
+      this.scene.children.length=0;
+      try{r.setClearColor(this.clear,alpha);r.setRenderTarget(old,face,level);}
+      finally{r.xr.enabled=xr;r.shadowMap.enabled=shadows;}
+    }
+  }
+  // Only the last face generates the rough levels. Keep this target
+  // private until every direction is ready, including after an edit.
+  face(r:T.WebGLRenderer,target:T.WebGLCubeRenderTarget,index:number,bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>){
+    this.camera.position.set(bank.x,bank.y,bank.z);
+    this.camera.updateMatrixWorld();
+    this.light.clipLevel.value=-1e6;
+    this.light.waterLevel.value=-1e6;
+    this.draw(r,b,model,ground,()=>{
+      target.texture.mipmapsAutoUpdate=index===5;
+      r.setRenderTarget(target,index);
+      if(!r.autoClear||!r.autoClearColor||!r.autoClearDepth)r.clear();
+      r.render(this.scene,this.camera.children[index] as T.Camera);
+    },48);
+  }
+  // Render both eyes into one atlas with paired instances. Every
+  // object gets both asymmetric projections on this very frame.
+  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true){
+    this.aperture=cull?bank:undefined;
+    this.camera.position.set(bank.x,bank.y,bank.z);
+    this.light.clipLevel.value=bank.y-.091;
+    this.light.waterLevel.value=bank.y-.09;
+    this.aired=true;
+    const tiles=this.ground.collect(ground,this.camera.position,this.light.clipLevel.value,b.coatings.shade);
+    let calls=0,triangles=0;
+    this.stereo=eyes.length===2;
+    try{
+      for(let i=0;i<eyes.length;i++){
+        const eye=eyes[i],vp=this.light.pairVP.value[i];
+        vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse);
+        this.light.pairEye.value[i].setFromMatrixPosition(eye.matrixWorld);
+        this.frusta[i].setFromProjectionMatrix(vp);
+      }
+      this.draw(r,b,model,tiles,()=>{
+        r.setRenderTarget(target);
+        if(!r.autoClear||!r.autoClearColor||!r.autoClearDepth)r.clear();
+        const now=r.info.render,before=r.info.autoReset?[0,0]:[now.calls,now.triangles];
+        r.render(this.scene,eyes[0]);
+        calls=now.calls-before[0];triangles=now.triangles-before[1];
+      });
+    }finally{
+      this.stereo=this.aired=false;this.aperture=undefined;
+      for(const [source,pair] of this.pairs)if(!this.used.has(source)){
+        this.drop(pair);this.pairs.delete(source);
+      }
+      this.used.clear();
+    }
+    return {calls,triangles};
+  }
+}
