@@ -400,6 +400,8 @@ export class Forge {
   readonly objects=new PlacedModels(this.group);
   /** Takes a placed model to the Studio, as a copy to work on (tools.ts). */
   editModel?:(asset:import("./studio-assets.js").Asset)=>void;
+  get farPictures(){return this.objects.picturesOn;}
+  set farPictures(on:boolean){this.objects.setPictures(on);}
   readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
   readonly roomView = new RoomView();

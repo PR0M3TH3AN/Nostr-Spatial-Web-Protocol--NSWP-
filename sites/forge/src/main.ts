@@ -74,6 +74,7 @@ const stress=stress640 || page.pathname==="/" && new URLSearchParams(page.search
 const highlands = stress || palmBay || page.pathname==="/" && new URLSearchParams(page.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
 const pump = page.pathname === "/" && new URLSearchParams(page.search).get("example") === "pump-dusk";
+declare const __forgeFar:boolean;
 declare const __chrExample:boolean;
 const chrVisit=typeof __chrExample!=="undefined" && __chrExample && page.pathname==="/" && new URLSearchParams(page.search).get("example")==="characters";
 const visiting=!!level || highlands || pump || chrVisit || !!stop;
@@ -330,6 +331,12 @@ void startWorld({
         }
         forge.mapNamed=label?.open;
         kit.controls.add(...deviceInputRows(forge,visiting,()=>kit.controls.add()));
+        const display=forge;
+        if(typeof __forgeFar!=="undefined" && __forgeFar)kit.controls.add({
+          id:"fg-access-far", section:visiting?"travel":"world-settings",
+          label:"Distant models as pictures · This visit", on:()=>display.farPictures,
+          act(){display.farPictures=!display.farPictures;},
+        });
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
         try { trees.lowPoly = localStorage.getItem(preference) === "1"; } catch { /* session only */ }

@@ -963,13 +963,15 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
         c.add();
       }
     }
+    const pictures = !!forge?.farPictures;
     if (company.version !== version) {
-      cast?.dispose();
-      cast = undefined;
       if (company.actors.length) {
-        cast = new ChrCast(company.actors.length, company.actors);
+        cast = cast ? cast.rebuild(company.actors, pictures) : new ChrCast(company.actors.length, company.actors, pictures);
         cast.batch.group.visible = visible;
         parent.add(cast.batch.group);
+      } else {
+        cast?.dispose();
+        cast = undefined;
       }
       version = company.version;
       debt = chrStep;
@@ -978,6 +980,7 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
       marker.visible = false;
       return;
     }
+    cast.setPictures(pictures);
     const preview = indexOf(trying);
     if (preview >= 0) {
       const binding = cast.batch.bindings[preview];
@@ -988,9 +991,10 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
     debt = Math.min(debt + dt, chrStep * 4);
     while (debt >= chrStep) {
       company.advance(people);
-      cast.frame(eye);
+      cast.frame(eye, false, debt - chrStep < chrStep);
       debt -= chrStep;
     }
+    if (cast.needsDisplay) cast.frame(eye, true);
     const i = indexOf(selected);
     if(visible && forge?.blockout.water?.ripples)for(const [index,actor] of company.actors.entries()){
       if(company.members[index].preview)continue;

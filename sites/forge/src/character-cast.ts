@@ -1,9 +1,12 @@
+import { FarCast } from "./far-cast.js";
+declare const __forgeFar: boolean;
 import { ChrActor, chrStep } from "./character-course.js";
 import { ChrBatch } from "./character-draw.js";
 import { chrNames, type ChrName, chrExample } from "./character-examples.js";
 import type { ChrPoint } from "../../../packages/sdk/src/characters/index.js";
 
 const chrIntervals = [1, 1, 4, 7];
+export type CastCost = { selection:number; movement:number; drawing:number };
 export class ChrCast {
   readonly actors: ChrActor[] = [];
   readonly batch: ChrBatch;
@@ -11,11 +14,15 @@ export class ChrCast {
   private order: number[] = [];
   private distances: Float64Array;
   private elapsed: Uint8Array;
+  private solved?: Uint8Array;
   private tick = 0;
+  private displayChanged = false;
+  pictures?: FarCast;
 
   constructor(
     count: number,
     private live?: ChrActor[],
+    pictures: boolean | FarCast = false,
   ) {
     const drafts = new Map<ChrName, ReturnType<typeof chrExample>>();
     this.distances = new Float64Array(count);
@@ -33,6 +40,34 @@ export class ChrCast {
       this.order.push(i);
     }
     this.batch = new ChrBatch(this.actors);
+    if (typeof __forgeFar !== "undefined" && __forgeFar && pictures && this.batch.skins.length) {
+      this.pictures = pictures === true ? new FarCast(this.batch, this.actors) : pictures.bind(this.batch, this.actors);
+      this.solved = new Uint8Array(count).fill(255);
+    }
+  }
+  // A display change keeps the cast, its sample cadence and elapsed fractions.
+  setPictures(on: boolean) {
+    if (typeof __forgeFar === "undefined" || !__forgeFar || !!this.pictures === on || !this.batch.skins.length) return;
+    if (on) {
+      this.pictures = new FarCast(this.batch, this.actors);
+      this.solved = new Uint8Array(this.actors.length).fill(255);
+    } else {
+      this.pictures?.detach();
+      this.pictures = undefined;
+      this.solved = undefined;
+    }
+    this.displayChanged = true;
+  }
+  get needsDisplay() {
+    return this.displayChanged || !!this.pictures?.needsDisplay;
+  }
+  // Transfer ownership before retiring the old meshes. When no fitted
+  // actor survives, disposal also stops any remaining capture work.
+  rebuild(actors: ChrActor[], enabled = !!this.pictures) {
+    const next = new ChrCast(actors.length, actors, enabled && (this.pictures ?? true));
+    if (next.pictures === this.pictures) this.pictures = undefined;
+    this.dispose();
+    return next;
   }
   private select(eye: ChrPoint) {
     for (let i = 0; i < this.actors.length; i++) {
@@ -75,30 +110,75 @@ export class ChrCast {
       } else this.tiers[i] = 3;
     }
   }
-  frame(eye: ChrPoint) {
+  // Before displaying a newly placed crowd, the caller can spread the
+  // first fixed tick across frames. No partial set of rows is presented.
+  *prepare(eye:ChrPoint) {
+    if (this.tick || !this.live || !this.pictures) return;
+    this.select(eye);
     this.batch.begin();
-    if (!this.live)
-      for (let i = 0; i < this.actors.length; i++) {
-        const actor = this.actors[i];
-        actor.route(this.tick * chrStep + Math.floor(i / 6) * 3.2, eye, i === 0);
-      }
-    if (this.tick % 14 === 0) this.select(eye);
-    for (let i = 0; i < this.actors.length; i++) {
-      const actor = this.actors[i],
-        tier = this.tiers[i],
-        binding = this.batch.bindings[i];
-      this.elapsed[i]++;
-      if (this.tick === 0 || (this.tick + i) % chrIntervals[tier] === 0 || this.elapsed[i] >= 7) {
-        actor.pose.step(actor.root, chrStep * this.elapsed[i], actor.ground, actor.input);
-        this.elapsed[i] = 0;
-        binding.solve(tier);
-      }
-      this.batch.draw(i, tier);
+    this.pictures.begin(eye);
+    for (let i=0;i<this.actors.length;i++) {
+      this.pose(i,eye,false,false,undefined,true);
+      yield;
     }
-    this.batch.finish();
     this.tick++;
   }
+  private pose(i:number,eye:ChrPoint,paused:boolean,redraw:boolean, cost?:CastCost, present=true) {
+    const actor=this.actors[i], tier=this.tiers[i];
+    const mix=this.pictures?.place(i,eye,paused) ?? 0;
+    const frozen=paused && this.tick!==0;
+    if (!frozen) this.elapsed[i]++;
+    const sample=!frozen && (this.tick===0 || (this.pictures?.enabled && actor.gesturePending) ||
+      (this.tick+i)%chrIntervals[tier]===0 || this.elapsed[i]>=7);
+    if (sample) {
+      actor.pose.step(actor.root,chrStep*this.elapsed[i],actor.ground,actor.input);
+      actor.gesturePending=false;
+      this.elapsed[i]=0;
+      if (this.solved) this.solved[i]=255;
+    }
+    const start=cost ? performance.now() : 0;
+    // Only the last tick needs a palette. A skipped sample leaves its
+    // row dirty until then, even if that actor is sampled every seventh tick.
+    if (mix<1 && (present || !this.pictures)) {
+      if (sample || redraw || this.pictures?.refresh(i) || this.solved?.[i]===255 ||
+          (frozen && this.solved?.[i]!==tier)) {
+        this.batch.bindings[i].solve(tier);
+        if (this.solved) this.solved[i]=tier;
+      }
+      this.batch.draw(i,tier);
+      this.pictures?.fade(i,tier);
+    }
+    if(cost) cost.drawing+=performance.now()-start;
+  }
+  frame(eye: ChrPoint, paused=false, present=true, cost?:CastCost) {
+    const start=cost ? performance.now() : 0;
+    const redraw=this.needsDisplay;
+    this.displayChanged=false;
+    this.batch.begin();
+    this.pictures?.begin(eye);
+    if (!this.live)
+      for (let i=0;i<this.actors.length;i++) {
+        const actor=this.actors[i];
+        actor.route(this.tick*chrStep+Math.floor(i/6)*3.2,eye,i===0);
+      }
+    // A paused comparison follows the viewer. A one-off redraw between
+    // ticks must keep the current tier, which controls the pose sample rate.
+    if (paused ? !redraw || !this.tick : this.tick%14===0) this.select(eye);
+    const selected=cost ? performance.now() : 0;
+    const drawing=cost?.drawing ?? 0;
+    for (let i=0;i<this.actors.length;i++) this.pose(i,eye,paused,redraw,cost,present);
+    if (cost) {
+      cost.selection+=selected-start;
+      cost.movement+=performance.now()-selected-(cost.drawing-drawing);
+    }
+    if (present) {
+      this.batch.finish();
+      this.pictures?.finish();
+    }
+    if (!paused || !this.tick) this.tick++;
+  }
   dispose() {
+    this.pictures?.dispose();
     this.batch.dispose();
   }
 }
