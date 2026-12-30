@@ -204,7 +204,7 @@ export class Library {
     // same-world edit, so a refusal leaves the same search available.
     // Building together nobody goes elsewhere: what the others change goes in while it stays open.
     const leaving=f.transitioning && !f.team?.active && !(this.choosing && f.applyingLayout);
-    if(!this.shelf?.current||this.onWrist!==f.inXR || f.playing || leaving || f.guest?.building || (!f.inXR && covered))this.close();
+    if(this.shelf&&!this.shelf.current||this.onWrist!==f.inXR || f.playing || leaving || f.guest?.building || (!f.inXR && covered))this.close();
     else if(this.meet()&&f.inXR)this.refresh();
   }
   back(){this.close();if(this.f.inXR){this.f.wrist.home();this.refresh();}}

@@ -25,7 +25,7 @@ it("Entities on the arm puts the previous tool away without arming the entrance"
 
 it("Undo restores a deleted path, replaces the old note and names Redo",async()=>{
   const clear=vi.fn(),say=vi.fn(),before={blocks:[{type:"floor",sketch:{width:1600}}]},after={blocks:[]};
-  const f=Object.assign(Object.create(Forge.prototype),{kit:{controls:{say,add(){}}},pen:{enabled:false},cursor:1,requested:0,
+  const f=Object.assign(Object.create(Forge.prototype),{kit:{controls:{say,add(){}}},pen:{enabled:false},blockout:{penFace:{back:()=>false}},cursor:1,requested:0,
     editFeedback:{clear},changes:[{at:0,before,after}],displayed:{history:[]},stepLayout:async()=>true,refused:{n:0}});
   Object.defineProperty(f,"ready",{value:true});
   await f.undo();
