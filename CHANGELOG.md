@@ -13,6 +13,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   hang in the middle of a word and nothing is lost: raise it, and it goes on in the same place. A field in the world, such as a search on a wall, still has its keyboard standing in front of you.
   A client's own panel in the menu asks for words on its own sheet (`press(id, { ask })`, `room`), and a row whose press asks something does it with `xrConsole.ask`
   (docs/controls-kit.md, "A keyboard in the headset"). Nothing to do for a world.
+
+## 0.188.0
+
+- **The kit's plugin, cut for kit 0.188.0** (`plugins/bitportal-kit/`, version 0.188.0): changed since kit 0.187.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **A world can hear how full its visitor's room at BitRelay is** (`packages/core/src/signing.ts`, `packages/sdk/src/signer.ts`, NSWP-10). A sign-in address may say it
   with each record it sent on (`relayPublished`, `room`): in percent, in steps of five, and nothing else about the account. The kit has it as `worldSigner().relayRoom`,
   null while nothing was said, so that a world can offer to make room before a save is refused. No sign-in address says it yet. Nothing to do for a world.

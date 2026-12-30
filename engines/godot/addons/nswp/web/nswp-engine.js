@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.187.0";
+  var KIT_VERSION = "0.188.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -26316,9 +26316,9 @@ ${e.o.says}`;
         if (place) seen2[h.side] = { seen: place.seen, edge: place.edge, sideways: place.sideways };
         const at = place?.tiles ?? h.at;
         const hand = armSub(at, by.at);
-        if (hypot3(hand[0], hand[1], hand[2]) > t.near) continue;
         const way = armSub(at, by.ray.at);
         const far = hypot3(way[0], way[1], way[2]);
+        if (Math.min(far, hypot3(hand[0], hand[1], hand[2])) > t.near) continue;
         if (far < 1e-6) continue;
         const off = (Math.acos(Math.min(1, Math.max(-1, armDot(way, by.ray.toward) / far))) - Math.atan(ARM_TILE.press / 2 / far)) * 180 / Math.PI;
         if (off > t.off || off >= least) continue;
@@ -78138,7 +78138,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             useSkin(view2, "console");
             const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box2, text2) => sliderTrack(box2, text2, measure, view2.theme.scale || 1));
             gs.restore();
-            if (asks && typed) drawAsk(gs, view2, asks.L, { scale: sheet.width / width * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: asks.L.height } });
+            if (asks && typed) drawAsk(gs, view2, asks.L, { scale: sheet.width / width * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: height / asks.by } });
             const seen2 = (list) => asks ? list.filter((b) => b.y + b.h <= asks.y) : [...list];
             const items2 = new Map(section.items.map((i) => ["act:" + i.id, i]));
             const box = (b) => {

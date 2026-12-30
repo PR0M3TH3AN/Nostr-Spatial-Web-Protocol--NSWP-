@@ -78,6 +78,24 @@ describe("a hand that reaches for the other's wrist", () => {
       }
   });
 
+  it("a bare hand is as near as its fingers, which point, not as its wrist", () => {
+    const arm = held("left", LEFT_AT, across(0));
+    const arch = new THREE.Vector3(...armPlace({ at: arm.at, palm: arm.palm, z: arm.z! }, "left", EYES, undefined, undefined, true).tiles);
+    const way = new THREE.Vector3(1, 0.35, 0.4).normalize();
+    const by = (wrist: number, fingers: number) => {
+      const from = arch.clone().addScaledVector(way, fingers);
+      return { ...held("right", three(arch.clone().addScaledVector(way, wrist)), rolled(0), { ray: { at: three(from), toward: three(way.clone().negate()) } }) };
+    };
+    const got = (wrist: number, fingers: number) => {
+      const p = createPointedArm();
+      let a = { arm: "" };
+      for (let i = 0; i < 20; i++) a = p.frame(1 / 72, [arm, by(wrist, fingers)], EYES, AHEAD, "", "away");
+      return a.arm;
+    };
+    expect(got(ARM_POINT.near + 0.05, ARM_POINT.near - 0.03)).toBe("left");
+    expect(got(ARM_POINT.near + 0.1, ARM_POINT.near + 0.02)).toBe("");
+  });
+
   it("lies on a side of that forearm the eyes can see, however it is turned, and doesn't flicker between two", () => {
     // Rolled all the way round and back again.
     const faces = (degrees: number, all: boolean, was?: ReturnType<typeof armPlace>) => {

@@ -408,9 +408,11 @@ export function createPointedArm(): {
       if (place) seen[h.side] = { seen: place.seen, edge: place.edge, sideways: place.sideways };
       const at = place?.tiles ?? h.at;
       const hand = armSub(at, by.at);
-      if (hypot3(hand[0], hand[1], hand[2]) > t.near) continue;
       const way = armSub(at, by.ray.at);
       const far = hypot3(way[0], way[1], way[2]);
+      // From the grip or from where it points, whichever is nearer: a bare hand points from its fingers, and its grip
+      // here is worked out from its wrist, 8 cm behind them.
+      if (Math.min(far, hypot3(hand[0], hand[1], hand[2])) > t.near) continue;
       if (far < 1e-6) continue;
       // From the edge of what is pressed, as the way to a menu is measured: near by, that is a good part of the view.
       const off = ((Math.acos(Math.min(1, Math.max(-1, armDot(way, by.ray.toward) / far))) - Math.atan(ARM_TILE.press / 2 / far)) * 180) / Math.PI;

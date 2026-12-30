@@ -12,7 +12,9 @@ import type { Voice } from "../src/speech.js";
 import { createControls, type ConsolePanel, type PanelAnswer, type PanelAsk, type PanelKit } from "../src/ui/model.js";
 
 const g = globalThis as Record<string, unknown>;
-const pen: object = new Proxy(function () {}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : () => pen), set: () => true, apply: () => pen });
+/** Every word painted since it was last emptied. */
+let painted: string[] = [];
+const pen: object = new Proxy(function () {}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "fillText" ? (s: string) => void painted.push(String(s)) : () => pen), set: () => true, apply: () => pen });
 beforeEach(() => {
   g.Path2D = class {};
   g.addEventListener = g.removeEventListener = () => {};
@@ -303,6 +305,25 @@ describe("a page's own panel asks", () => {
     r.frames(0.5);
     expect(r.rooms.at(-1)).toBe(null);
     expect(r.con.section).toBe("agents");
+  });
+
+  it("every key is painted there, from the first row to the last, whatever is written", async () => {
+    const r = room();
+    asking(r, { value: "" });
+    r.openOn("agents");
+    const rows = ["1", "0", "q", "p", "a", "l", "z", "m", "space"];
+    painted = [];
+    expect(r.con.pressLabelled("first")).toBe(true);
+    r.frames(1);
+    expect(painted.map((x) => x.toLowerCase())).toEqual(expect.arrayContaining(rows));
+    // As many lines of words as it shows: the field is taller, and all of it is painted anew.
+    const more = room();
+    asking(more, { value: "The lamps along the bridge are lit from dusk on. ".repeat(20) });
+    more.openOn("agents");
+    painted = [];
+    expect(more.con.pressLabelled("first")).toBe(true);
+    more.frames(1);
+    expect(painted.map((x) => x.toLowerCase())).toEqual(expect.arrayContaining(rows));
   });
 
   it("another field pressed ends this one first and begins the next; a press elsewhere hands over the words", async () => {

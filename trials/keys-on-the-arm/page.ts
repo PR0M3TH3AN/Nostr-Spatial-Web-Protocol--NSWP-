@@ -155,6 +155,22 @@ w.__t = {
   shake: (by: number) => void (shake = by),
   key: (id: string) => keyboard.pointOf(`kb:${id}`)?.toArray() ?? null,
   value: () => keyboard.info().value,
+  /** The keys on the menu's sheet that aren't in its picture, by reading it: a key that takes a press and isn't drawn. */
+  undrawn: () => {
+    const on = keyboard.boards()[0];
+    const from = ((on?.surface as THREE.Mesh | undefined)?.material as THREE.MeshBasicMaterial | undefined)?.map?.image as HTMLCanvasElement | undefined;
+    if (!on || !from?.width) return null;
+    const paper = Object.assign(document.createElement("canvas"), { width: from.width, height: from.height });
+    const g = paper.getContext("2d", { willReadFrequently: true })!;
+    g.drawImage(from, 0, 0);
+    const k = from.width / on.width;
+    return on.boxes.filter((b) => b.id.startsWith("kb:")).flatMap((b) => {
+      const { data } = g.getImageData(Math.round(b.x * k), Math.round(b.y * k), Math.max(1, Math.round(b.w * k)), Math.max(1, Math.round(b.h * k)));
+      let [low, high] = [255, 0];
+      for (let i = 0; i < data.length; i += 4) (low = Math.min(low, data[i + 1]!)), (high = Math.max(high, data[i + 1]!));
+      return high - low > 60 ? [] : [b.id];
+    });
+  },
   now: () => {
     const eyes = camera.getWorldPosition(new THREE.Vector3());
     const wrist = [0, 1].find((i) => sides[i] === "left");

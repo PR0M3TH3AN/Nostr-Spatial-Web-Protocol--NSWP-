@@ -5,7 +5,7 @@
 // In a made-up Quest 3 (iwer), the kit's menu opened on the left arm, everything pressed with the right hand's trigger while
 // the left arm, held across the body as to read a watch, trembles by four millimetres either way:
 //   own      a row that is typed into: the keys are on the menu's sheet, the menu stays on the arm at its own width, no key is
-//            under 2.5 degrees, and every letter struck is the letter written;
+//            under 2.5 degrees from 45 cm, every key is drawn, and every letter struck is the letter written;
 //   lowered  the arm goes down in the middle of a word: nothing in sight, nothing ended; raised, it goes on in the same place;
 //   panel    a page's own panel, as large as BitPortal's BitAgents tab: it keeps its place and its size with the field and the
 //            keys over its lower part, is told what is left above them, and stays pressable there; a second field pressed ends the
@@ -121,6 +121,13 @@ try {
       }
     }, up);
   const value = () => page.evaluate(() => window.__t.value());
+  /** Large enough on an arm held as one reads it, 45 cm off; this one is held further out, to be all in the picture. */
+  const large = (k) => !!k && Math.min(k.w, k.h) * (k.far / 0.45) >= 2.5;
+  /** Every key in the picture itself: one that takes a press and isn't drawn is found by nobody. */
+  const drawn = async (when) => {
+    const undrawn = await page.evaluate(() => window.__t.undrawn());
+    check(`${when}: every key is drawn`, Array.isArray(undrawn) && undrawn.length === 0, undrawn);
+  };
 
   // ---------------------------------------------------------------- own
   const opened = await openArmMenu(page);
@@ -138,7 +145,8 @@ try {
   await page.waitForTimeout(500);
   const own = await now();
   check("own: the keys are on the menu's own sheet, on the arm, and none stands in the room", own.mount === "wrist" && own.inMenu && !own.alone && Math.abs(own.far - before.far) < 0.12, { own, before: before.far });
-  check("own: no key is under 2.5 degrees where the arm is held", !!own.key && own.key.w >= 2.5 && own.key.h >= 2.5, own.key);
+  check("own: no key is under 2.5 degrees from 45 cm", large(own.key), own.key);
+  await drawn("own");
   await shot("1-own-field");
   await shake(0.004);
   await type("wave");
@@ -176,7 +184,8 @@ try {
   const findNow = await thing("Find");
   check("panel: the keys are on its own sheet, on the arm, and it hasn't moved", on.mount === "wrist" && on.inMenu && !on.alone && !!findNow && Math.hypot(...findNow.map((n, i) => n - find[i])) < 0.004, { on, find, findNow });
   check("panel: it is told what is left above the field, at least 220 of its 738 units", on.room >= 220 && on.room < 400, on.room);
-  check("panel: no key is under 2.5 degrees", !!on.key && on.key.w >= 2.5 && on.key.h >= 2.5, on.key);
+  check("panel: no key is under 2.5 degrees from 45 cm", large(on.key), on.key);
+  await drawn("panel");
   await shake(0.004);
   await type("a bench there");
   await headsetFrames(page, 2);
@@ -207,6 +216,7 @@ try {
   await headsetFrames(page, 2);
   const g2 = await key("g");
   check("long: 3,000 characters and two more, the keys where they were", (await value()).length === 3001 && (await value()).endsWith("ok") && Math.hypot(...g.map((n, i) => n - g2[i])) < 0.004, { length: (await value()).length, end: (await value()).slice(-12), room: (await now()).room });
+  await drawn("long");
   await shot("7-panel-3000-characters");
 
   // ------------------------------------------------------------- closed
@@ -232,6 +242,7 @@ try {
   check("row: a page's question is asked on the menu's sheet, on the arm", (await state()).order.at(-1) === "asked" && row.mount === "wrist" && row.inMenu && !row.alone, { row, order: (await state()).order.at(-1) });
   await type("beside it");
   await headsetFrames(page, 2);
+  await drawn("row");
   await shot("8-a-row-that-asks");
   await pull(() => key("done"));
   await until(async () => (await state()).answers.length === 4);

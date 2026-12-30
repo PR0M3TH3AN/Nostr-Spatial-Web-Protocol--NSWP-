@@ -224,6 +224,22 @@ try {
   check("over to bare hands", !!bare);
   await page.waitForTimeout(1500);
   await armDown();
+  /** The left wrist as its own joints say, and on up the forearm to where the arch goes: a bare hand's lies elsewhere on its ray. */
+  const bareWrist = () =>
+    ev((near) => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      let best = null;
+      top.traverse((o) => {
+        const w = o.joints?.wrist;
+        if (!w) return;
+        const at = w.getWorldPosition(w.position.clone());
+        const up = w.position.clone().set(0, 0, 1).applyQuaternion(w.getWorldQuaternion(w.quaternion.clone()));
+        const far = at.distanceTo(at.clone().set(...near));
+        if (!best || far < best.far) best = { far, at: at.addScaledVector(up, 0.08).toArray() };
+      });
+      return best?.at ?? null;
+    }, [eyes[0] + LEFT[0], eyes[1] + LEFT[1], eyes[2] - LEFT[2]]);
   let bareRoll = null;
   for (const r of [0, 60, 150, 210, 300, 330]) {
     await rest();
@@ -237,7 +253,7 @@ try {
     break;
   }
   check("bare hands: a way round that brings nothing by itself", bareRoll !== null, bareRoll);
-  await reach();
+  await reach(RIGHT, (await bareWrist()) ?? wristOf(LEFT));
   check("bare hands: the arch is there for the hand", !!(await until(async () => (await seen()).arch, 5000)), await seen());
   await shot("bare-1-reached-for");
   const bareThere = await seen();
