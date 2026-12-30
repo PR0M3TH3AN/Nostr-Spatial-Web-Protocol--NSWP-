@@ -23,7 +23,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gatedHere } from "./release-gated.mjs";
-import { deployPrebuilt, prebuild } from "./prebuilt.mjs";
+import { sendSite } from "./send-site.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const go = process.argv.includes("--go");
@@ -225,22 +225,18 @@ try {
   // Prebuilt, every one (scripts/prebuilt.mjs; the owner, 2026-12-15: "We should always build the sites ourselves. And
   // send vercel only the publish version."): each built folder laid out as Vercel's Build Output here, its content
   // rules checked into it, and only that uploaded. Vercel builds nothing, and bills no build minutes.
-  const deploy = (name, dist, projectId) =>
+  // A site that has moved to Cloudflare is sent there instead (scripts/send-site.mjs).
+  const deploy = (name, dist, site) =>
     step(name, () => {
-      const stage = prebuild(dist, { orgId: projects.orgId, projectId });
-      try {
-        deployPrebuilt(stage);
-      } finally {
-        rmSync(stage, { recursive: true, force: true });
-      }
+      sendSite(dist, site, projects.orgId);
       done.push(name);
     });
   // The worlds first and BitPortal last: a portal is never on a newer kit than the worlds it sends people to.
-  for (const name of WORLDS) deploy(name, join(root, "sites", name, "dist"), projects.sites[name].projectId);
-  deploy("starter", join(home, "dist"), projects.templateDemo.projectId);
-  deploy("foundry", join(root, "engines", "godot", "dist"), projects.godotDemo.projectId);
+  for (const name of WORLDS) deploy(name, join(root, "sites", name, "dist"), projects.sites[name]);
+  deploy("starter", join(home, "dist"), projects.templateDemo);
+  deploy("foundry", join(root, "engines", "godot", "dist"), projects.godotDemo);
   const portalProject = JSON.parse(readFileSync(join(portal, "vercel-project.json"), "utf8"));
-  deploy("portal", join(portal, "dist"), portalProject.projectId);
+  deploy("portal", join(portal, "dist"), portalProject);
 } catch {
   console.log(`\nStopped. Deployed so far: ${done.length ? done.join(", ") : "nothing"}. Not deployed: ${sites.map(([n]) => n).filter((n) => !done.includes(n)).join(", ")}.\nPut right what failed and run it again: sites already on this kit are deployed again, which is harmless.\n`);
   process.exitCode = 1;
