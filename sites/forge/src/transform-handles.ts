@@ -1,3 +1,4 @@
+import { precision, precisionWords, Travel } from "./ux-precision.js";
 import * as T from "three";
 import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {viewCentre} from "./editor-eye.js";
@@ -114,6 +115,7 @@ export class TransformHandles {
   private value=0;
   private previous=0;
   private sweep=0;
+  private travel?:Travel;
   hint="";
   /** Grips of one tool only. Undefined shows every grip at once, as a headset does until one is chosen there. */
   private only?:TransformTool;
@@ -288,6 +290,7 @@ export class TransformHandles {
     if(down){
       this.active=hit;this.owner=id;
       this.value=neutral(hit);this.sweep=0;
+      this.travel=precision.enabled?(hit==="size"?new Travel(-95,900):new Travel()):undefined;
       this.edge=false;
       if(hit==="turn"){
         this.plane.setFromNormalAndCoplanarPoint(unit,center);
@@ -329,10 +332,12 @@ export class TransformHandles {
         this.sweep+=Math.atan2(Math.sin(d),Math.cos(d));this.previous=angle;
       }
       const step=fine?1:s.angle;
-      value=Math.round(this.sweep*180/Math.PI/step)*step%360;
+      const degrees=this.sweep*180/Math.PI;
+      value=(this.travel?this.travel.step(degrees,fine,s.angle):Math.round(degrees/step)*step)%360;
     }else{
       const projected=delta.dot(this.along);
-      if(op==="size")value=T.MathUtils.clamp(Math.round((1+projected/this.span)*(fine?100:20))/(fine?100:20),.05,10);
+      if(this.travel)value=op==="size"?(100+this.travel.step(projected/this.span*100,fine,5))/100:this.travel.step(projected*1000,fine,s.step);
+      else if(op==="size")value=T.MathUtils.clamp(Math.round((1+projected/this.span)*(fine?100:20))/(fine?100:20),.05,10);
       else{
         const step=fine?1:s.step;
         value=Math.round(projected*1000/step)*step;
@@ -379,6 +384,9 @@ export class TransformHandles {
     g.scale.copy(s.extent).multiplyScalar(op==="size"?v:1);
     g.rotation.y=s.yaw+(op==="turn"?v*Math.PI/180:0);
     this.hint=op==="turn"?"Turn "+v+"°":op==="size"?"Scale "+Math.round(v*100)+"%":op.toUpperCase()+" "+v/1000+" m";
+    if(this.travel)this.hint=op==="turn"?"Turn "+precisionWords(v,"°"):
+      op==="size"?"Scale "+precisionWords(Math.round(v*100),"%")+(v===.05?" min":v===10?" max":""):
+      op.toUpperCase()+" "+precisionWords(v," mm");
     this.readout();
     s.preview?.(op,v);
   }

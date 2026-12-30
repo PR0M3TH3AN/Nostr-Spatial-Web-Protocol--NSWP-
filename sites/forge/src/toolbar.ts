@@ -1,6 +1,8 @@
 import { buildEnabled } from "./build-mode.js";
 import { drawInBuild, gridName } from "./build-tools.js";
 import { buildDesk } from "./build-desk.js";
+import { editFeedback } from "./edit-feedback.js";
+import { uxFixes } from "./ux-fixes.js";
 import { desktop, frame } from "./panel-layout.js";
 import { libraryEnabled } from "./library-switch.js";
 import { storeEnabled } from "./store-switch.js";
@@ -522,7 +524,15 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   volume.title="Invisible boundaries, audio, triggers and level doors";
   if(f.cast?.writable)button("Characters",()=>{f.cast?.open();sheet.open(true);},()=>!!f.cast?.active);
   const entities = button("Entities",
-    ()=>{f.panel="entities"; c.run("fg-spawn");sheet.open(true);},()=>f.blockout.tool==="spawn");
+    ()=>{
+      if (uxFixes.open) {
+        f.setMode("off");
+        f.panel="entities";
+        f.previewEntrance(true);
+        c.add();
+      } else { f.panel="entities"; c.run("fg-spawn"); }
+      sheet.open(true);
+    },()=>f.blockout.tool==="spawn" || !!f.browsingEntities);
   entities.title="Spawn, effects, decals, glass and animation";
   const test=button("Test arrival",()=>c.run("fg-spawn-test"));
   const reset=button("Restore",()=>c.run("fg-spawn-reset"));
@@ -658,6 +668,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     c.run("fg-tab-comments");
     sheet.open();
   });
+  if(uxFixes.open)f.editFeedback=editFeedback(f,kit,host);
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
   shadow.append(style, resume, nav, kept.box, kept.card, kept.told, meter, inspector, axes.canvas, grips.box, steer.box, views, legend, lightLegend);
   // With Build, one row leads to all three.
@@ -797,6 +808,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       host.toggleAttribute("data-expanded",expanded);
       dirty = true;
     }
+    f.editFeedback?.update(hidden || browsing || !!f.fullPanel || f.busyDrawing || !!f.startOffer?.visible());
     const panel = !wide.matches && (browsing || inspecting || layering || !!f.fullPanel);
     if (notes?.hasAttribute("data-forge-panel") !== panel) (notes ??= document.querySelector("nswp-hud"))?.toggleAttribute("data-forge-panel", panel);
     const showAxes = !expanded && !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
@@ -933,6 +945,12 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (walk.hidden !== !overview) walk.hidden = tilt.hidden = fit.hidden = guide.hidden = !overview;
     const idle = !f.bench?.active && !f.editing && !f.view.landing && !f.elevation.open;
     if (release.disabled !== idle) release.disabled = idle;
+    if (uxFixes.open) {
+      undo.title=f.historyHint();
+      redo.title=f.historyHint(true);
+      undo.setAttribute("aria-label",undo.title);
+      redo.setAttribute("aria-label",redo.title);
+    }
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
     const it = chosen(f);

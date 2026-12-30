@@ -318,6 +318,8 @@ export interface WorldHandle {
   freeCursor?(): boolean;
   /** Model editors own pointer motion and navigation while orbiting a tabletop. */
   editingCanvas?(): boolean;
+  /** Optional relative number edit. A tap opens the companion exact field. */
+  xrNumber?(id:string,slot:number): ((meters:number,phase:"drag"|"release"|"cancel")=>boolean)|undefined;
   /** What they stand on is being changed: no walk goes on meanwhile. The view, a crouch and the closer look stay theirs. */
   holdsStep?(): boolean;
   /** Opt in only while authoring, never in a playable world. */
@@ -2459,13 +2461,21 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Capture one slider and its world-space axis on trigger down. Turning the
   // pointer cannot steer this drag or press a different control on release.
   type Grab = NonNullable<ReturnType<NonNullable<XrConsole["grabSlider"]>>>;
-  let sliderDrag: { slot: number; pose: THREE.Object3D; start: THREE.Vector3; grab: Grab; last: number; next: number } | undefined;
+  let sliderDrag: { slot: number; pose: THREE.Object3D; start: THREE.Vector3; grab: Grab; number?: ReturnType<NonNullable<WorldHandle["xrNumber"]>>; last: number; next: number } | undefined;
   const delta = new THREE.Vector3();
   const slide = (release = false) => {
     const drag = sliderDrag;
     if (!drag) return;
-    if (release || !renderer.xr.isPresenting || !drag.pose.visible || crossing.state !== "none" ||
-        !xrConsole.open || !wristSheet(xrConsole.section) || panels?.keyboard.open || panels?.library.showing) {
+    const lost = !renderer.xr.isPresenting || !drag.pose.visible || crossing.state !== "none" ||
+        !xrConsole.open || !wristSheet(xrConsole.section) || panels?.keyboard.open || panels?.library.showing;
+    if (drag.number) {
+      if (release || lost) sliderDrag = undefined;
+      const meters = lost ? 0 : drag.pose.getWorldPosition(delta).sub(drag.start).dot(drag.grab.direction);
+      if (drag.number(meters, lost ? "cancel" : release ? "release" : "drag"))
+        xrConsole.press("sheet:act:" + drag.grab.id + "-exact");
+      return;
+    }
+    if (release || lost) {
       sliderDrag = undefined;
       if (!release) return;
     }
@@ -2518,7 +2528,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           const grip = renderer.xr.getControllerGrip(i);
           const pose = grip.visible ? grip : c;
           capture = "slider";
-          sliderDrag = { slot: i, pose, start: pose.getWorldPosition(new THREE.Vector3()), grab, last: -1, next: 0 };
+          sliderDrag = { slot: i, pose, start: pose.getWorldPosition(new THREE.Vector3()), grab, number: handle.xrNumber?.(grab.id,i), last: -1, next: 0 };
           slide();
         } else if (hit || panels?.pick(raycaster)) capture = "ui";
         // Not while words are being typed: a trigger beside the keys paints and digs nothing behind them.

@@ -1,4 +1,6 @@
+import { keepWorldTarget, worldTransform } from "./ux-precision.js";
 import { buildEnabled, drawsPieces } from "./build-mode.js";
+import { uxFixes } from "./ux-fixes.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import { panelLayout } from "./panel-layout.js";
 import { notesAbove } from "./full-panel.js";
@@ -74,7 +76,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
  canvas{height:36px;width:36px;vertical-align:middle;margin-right:12px;border-radius:8px}
  :host([data-layers]) main>button[data-id=fg-mat-preview]{display:flex;align-items:center;background:#171717}
  :host([data-layers]) main>button[data-id^=fg-mat-l-pick-]{font-size:12px;line-height:1.25}
- @media(max-width:780px) and (min-height:501px){:host([data-layout]){top:179px}}
+ @media(max-width:${uxFixes.open?940:780}px) and (min-height:501px){:host([data-layout]){top:179px}}
  @media(max-height:500px){:host([data-layout]){right:8px;top:6px;left:auto;bottom:8px;width:min(42vw,344px)}}
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
  @media ${wide.media}{
@@ -175,6 +177,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   window.addEventListener("pagehide",stopVoice);
   const fields = studioPanel(main, (id,value) => c.run(id,value), update, (words) => c.say(words));
   function dismiss() {
+    if (uxFixes.open) f.previewEntrance(false);
     fields.stop();
     f.commentsBack = false;
     restoreSky();
@@ -353,14 +356,14 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       // The brush profile editor under the curve row already has these four.
       if (compact && f.panel === "terrain" && /^fg-tune-(core|height|noise|scale)$/.test(id)) continue;
       if (!plants && browsing && /^fg-(?:plant-(?:climate|wind-|season-|group-|pick|studio)|range-plant|size-terrain)/.test(id)) continue;
-      if (isExactRow(id) || id.startsWith("fg-grip-")) continue;
+      if (isExactRow(id, item, parent => rows.find(row => row.id === parent)) || id.startsWith("fg-grip-")) continue;
       // Its own button stands beside Undo on every screen.
       if (id === "forge-delete" || /^fg-(build|lighting)-delete$/.test(id)) continue;
       if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-newer|fg-continue.*|fg-blank)$/.test(id)) continue;
       if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant" && current!=="land") continue;
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
-      if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
+      if (compact && ((!f.editing && !(uxFixes.open && f.panel==="entities")) || id === "forge-signs" || id === "fg-surface")) continue;
       if (compact && !focus && f.panel === "lighting" && palettes.Sky.test(id)) continue;
       const title = id.startsWith("fg-cast-pick-") ? "In this world" : id.startsWith("fg-cast-")||id.startsWith("fg-skin-") ? "" : focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : !compact ? "" :
         /^fg-(angle|size-[wdh]|size$)/.test(id) ? "Transform" :
@@ -392,6 +395,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       }
       for (const row of items) {
         if (studio && fields.draw(row,sameTarget)) continue;
+        if (!studio && worldTransform(row.id) && fields.draw(row,keepWorldTarget(f))) continue;
         // It stands in the line that every panel has.
         if (row.id === "fg-agent-stop") continue;
         if (f.panel==="comments" && !/^(fg-comment-|fg-agent-|fg-release$|forge-view$)/.test(row.id)) continue;
@@ -628,7 +632,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             const name=main.querySelector<HTMLInputElement>('input[data-id="fg-plant-mix-name"]');
             if(name)c.run("fg-plant-mix-name",name.value);
           }
-          if (c.run(row.id) && ["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
+          if (c.run(row.id) && ((uxFixes.open && !wide.matches && row.id==="fg-spawn") || ["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id)))
             dismiss();
         };
         if(focus==="Heightmap" && /^fg-elevation-(discard|apply)$/.test(row.id)){
@@ -715,7 +719,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       render();
     },
     update(covered: boolean) {
-      if (contextual && !host.hidden && !f.editing) dismiss();
+      if (contextual && !host.hidden && !f.editing && !(uxFixes.open && f.panel==="entities" && f.browsingEntities)) dismiss();
       if (covered && !host.hidden) { fields.stop(); f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-expanded"); document.querySelector("nswp-hud")?.removeAttribute("data-forge-building"); f.pen.reviews.cancelSend(); }
       if (f.commentsBack && !covered && host.hidden) {
         f.commentsBack = false;

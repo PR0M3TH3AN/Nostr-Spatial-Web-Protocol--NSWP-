@@ -5,6 +5,7 @@ import { drawInBuild } from "./build-tools.js";
 import { buildChoices,replaces,decalChoices } from "./build-choices.js";
 import { anchorTransform } from "./build-anchor.js";
 
+import { firstStroke, uxFixes } from "./ux-fixes.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {gripsFor,transformTools} from "./transform-handles.js";
 import {gripsNow,toolNames} from "./transform-toolbar.js";
@@ -91,7 +92,7 @@ declare const __terrainMaterials:boolean;
 export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   if (typeof __forgeLayers!=="undefined" && __forgeLayers && new URLSearchParams(location.search).get("layers")==="1"){
     const undo=basics.find(a=>a.id==="forge-undo"), prior=undo?.act;
-    if(undo&&prior)undo.act=()=>{if(!f.wrist.groundUndo?.(true))return prior();};
+    if(undo&&prior)undo.act=()=>{if(!f.wrist.groundUndo?.(true))return prior();if(uxFixes.open)kit.controls.say("Undid ground layer");};
     installLayers(kit,f);
   }
   const b = f.blockout,
@@ -118,6 +119,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Invite builders to edit the same revision." :
       f.panel==="entities" && f.cast?.active ? f.cast.hint :
+      uxFixes.open && f.panel==="entities" && !b.tool ? "Choose what to place. Place start moves the entrance." :
       f.panel==="entities" ? b.tool==="effect"?"Drag to paint or tap to place. Select a placed effect to move it.":b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
       f.panel==="nature" ? "Draw around a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
@@ -156,6 +158,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
+  if (uxFixes.open) actions.push(
+    {id:"fg-first-stroke",section:"forge",kind:"line",label:()=>firstStroke.words(kept()?.line),hidden:()=>!f.inXR||!firstStroke.active,act(){}},
+    {id:"fg-first-close",section:"forge",label:"Got it",hidden:()=>!f.inXR||!firstStroke.active,act(){firstStroke.dismiss();c.add();}},
+  );
   // Which widgets stand on the chosen thing. At a desk the small toolbar beside the axes has the same three (transform-toolbar.ts).
   for(const tool of transformTools)actions.push({id:"fg-grip-"+tool,section:"forge",icon:tool==="move"?"pin":tool==="scale"?"size":"repeat",label:toolNames[tool],
     hidden:()=>!f.inXR||f.playing||!gripsFor(gripsNow(f)??"",tool),on:()=>f.gripTool===tool,act:()=>f.setTransformTool(tool)});
@@ -184,6 +190,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       icon: panel === "terrain" ? "raise" : panel === "build" ? "room" : "look",
       on: () => f.panel === panel,
       act() {
+        if (uxFixes.open && panel === "entities") {
+          f.setMode("off"); f.panel=panel; f.previewEntrance(true); return;
+        }
         if (panel === "studio") return intoStudio();
         if (panel === "comments") {
           if (f.pen.enabled) return;
@@ -397,7 +406,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           if(buildEnabled&&b.building){armFrame(f,key,change,focusWall);c.add();return;}
           const pick=b.pick;
           b.fitOpening=(on,at)=>{
-            if(!pick||pick!==b.pick||on===undefined)return f.refuse("Point at a wall of this room.");
+            if(!pick||pick!==b.pick||on===undefined)return f.refuse("Point at a wall of this room.", uxFixes.open?{operation:"create"}:undefined);
             const p=b.selectedBlock!,opening=pointedOpening(p,on,at,key==="passage");
             const n=p.openings?.filter(o=>o.wall===on).length??0;
             void change(s=>{(s.blocks[pick.index].openings??=[]).push(opening);}).then(()=>{
@@ -1309,7 +1318,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   control({id:"fg-sign-delete",icon:"close",tone:"warn",hidden:()=>!panels.selected,label:"Delete selected sign",act:()=>change(s=>{s.signs=s.signs?.filter(p=>p.id!==panels.selected);})});
 
   const inactive=()=>b.tool!=="spawn";
-  add({id:"fg-spawn", icon:"step", label:"Player spawn", on:()=>!inactive(),
+  add({id:"fg-spawn", icon:"step", label:uxFixes.open?"Place start":"Player spawn", on:()=>!inactive(),
     act:()=>{f.panel="entities"; f.setMode("off",inactive()?"spawn":null);}});
   add({id:"fg-arrival-status",kind:"line",hidden:inactive,
     label:()=> "Main entrance · "+(f.arrival?.message??"Checking…"), act(){}});
@@ -1426,7 +1435,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     } catch { f.warning("Couldn’t open the Library. Try again."); }
   }});
   const rows = [...actions, ...basics];
-  rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
+  rows.push(deleteRow(f, rows, change, (words) => f.editFeedback && !f.inXR ? f.editFeedback.display(words) : c.say(words)));
   if (libraryEnabled) rows.push(duplicateRow(f, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
   // My Worlds adds its own rows after this one.

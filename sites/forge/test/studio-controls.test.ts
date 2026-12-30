@@ -70,7 +70,7 @@ it("previews a signed position without touching history, then commits once, rese
   close();
 });
 
-it("uses a single signed local mesh edit and keeps cycle and step actions on the wrist", () => {
+it("uses a single signed local mesh edit and keeps axis choice and signed distance on the wrist", () => {
   const {d,row,f,groups,close} = fixture();
   row("mesh-box").act();
   row("mesh-Vertex").act();
@@ -89,8 +89,9 @@ it("uses a single signed local mesh edit and keeps cycle and step actions on the
   oldVertex.finish();
   expect(d.model).toBe(before);
   f.inXR = true;
-  expect(row("mesh-offset").hidden!()).toBe(true);
-  expect(row("mesh-plus").hidden!()).toBe(false);
+  expect(row("mesh-offset").hidden!()).toBe(false);
+  expect(row("mesh-plus")).toBeUndefined();
+  expect(row("mesh-minus")).toBeUndefined();
   expect(row("mesh-axis").hidden!()).toBe(false);
   close();
 });
@@ -189,13 +190,13 @@ it("edits the clay brush as a percent of span even when the wrist shows millimet
 
 it("switches to fine scrubbing without jumping and releases either travel limit immediately", () => {
   const drag = scrubNumber(100, 0, -100, 100);
-  expect(drag(180,false)).toBe(40);
-  expect(drag(180,true)).toBe(40);
-  for(let x=181;x<188;x++) drag(x,true);
-  expect(drag(188,true)).toBe(41);
-  expect(drag(188,false)).toBe(41);
+  expect(drag(180,false)).toBe(80);
+  expect(drag(180,true)).toBe(80);
+  for(let x=181;x<190;x++) drag(x,true);
+  expect(drag(190,true)).toBe(81);
+  expect(drag(190,false)).toBe(81);
   expect(drag(800,false)).toBe(100);
-  expect(drag(798,false)).toBe(99);
+  expect(drag(799,false)).toBe(99);
   expect(drag(0,false)).toBe(-100);
-  expect(drag(8,true)).toBe(-99);
+  expect(drag(10,true)).toBe(-99);
 });

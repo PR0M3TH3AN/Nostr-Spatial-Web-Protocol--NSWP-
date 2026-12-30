@@ -1,3 +1,4 @@
+import { precision } from "./ux-precision.js";
 // The optional import bench borrows the Studio turntable. Its item and edit
 // history never enter the lantern draft or a saved world.
 import { MODEL_BUDGET } from "@nswp/core";
@@ -244,8 +245,7 @@ export class PaintedBench extends PaintedWorkbench {
     row("status",{kind:"line",label:()=>this.saving?"Checking model…":this.status||this.model?.label||"",act(){}});
     row("name",{kind:"field",holds:()=>this.title,label:()=>this.forge.inXR && this.title?"Name · "+this.title:"Model name",does:"Name it",
       act:v=>{this.title=cleanName(v??""); this.changed();}});
-    // The inspector commits one signed delta per gesture. Wrist and command
-    // actions below keep their existing step semantics and the same undo stack.
+    // Desk, wrist and command edits commit the same signed delta.
     paintedControls(row,{
       inXR:()=>this.forge.inXR, painting:()=>this.painting, pointMode:()=>this.pointMode,
       vertexSelected:()=>!!this.model?.vertexSelected,
@@ -264,9 +264,13 @@ export class PaintedBench extends PaintedWorkbench {
     const editing=()=>this.painting;
     row("point",{label:()=>this.pointMode?"Select whole pieces":"Edit points",on:()=>this.pointMode,hidden:editing,
       act:()=>{this.pointMode=!this.pointMode;this.model!.selectPiece();this.changed(this.pointMode?"Tap near a corner":"");}});
-    button("axis",()=>"Along · "+["Width","Height","Depth"][this.axis],()=>{this.axis=(this.axis+1)%3;},editing);
-    button("step",()=>"Move by · "+this.step+" mm",()=>{this.step=this.step===10?50:this.step===50?1:10;},editing);
-    for(const dir of [-1,1]) {
+    if(precision.enabled)for(const [axis,label] of ["X · Width","Y · Height","Z · Depth"].entries()){
+      row("axis-"+axis,{label,hidden:()=>!this.forge.inXR||editing(),on:()=>this.axis===axis,
+        act:()=>{this.axis=axis;controls.add();}});
+    }
+    else button("axis",()=>"Along · "+["Width","Height","Depth"][this.axis],()=>{this.axis=(this.axis+1)%3;},editing);
+    if(!precision.enabled)button("step",()=>"Move by · "+this.step+" mm",()=>{this.step=this.step===10?50:this.step===50?1:10;},editing);
+    if(!precision.enabled)for(const dir of [-1,1]) {
       button("move-"+dir,dir>0?"Move +":"Move −",m=>m.reshape(axes[this.axis],dir*this.step),()=>editing()||this.pointMode&&!this.model?.vertexSelected);
       button("scale-"+dir,dir>0?"Stretch 10%":"Shrink 10%",m=>m.reshape(axes[this.axis],0,1+dir*.1),()=>editing()||this.pointMode);
     }

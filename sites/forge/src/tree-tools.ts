@@ -1,3 +1,4 @@
+import { uxFixes } from "./ux-fixes.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {specimenKey} from "./voxel/studio.js";
 import {coverPictures} from "./grass-sprigs.js";
@@ -70,7 +71,8 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     const next=reset?{...patch}:{...form(),...patch};
     for(const k of Object.keys(next) as (keyof Growth)[])if(next[k]===undefined)delete next[k];
     const p=s.plants?.find(q=>q.form && specimenKey(q)===b.specimen);
-    if(p)p.form=next;
+    // The group is a default. The picked plant may have its own unrelated design.
+    if(p && (!group || !uxFixes.open))p.form=next;
     if(!p||group)s.paint={...(s.paint??original),garden:{...s.paint?.garden,[slot()]:next}};
   });
   type Page="library"|"forests"|"season"|"brush"|"mix"|"shape";
@@ -223,7 +225,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   row("shape-all",()=>selected()?"Shape all of these":"Shape plants",paintable,()=>{
     group=true;b.singlePlant=false;tab="Shape";show("shape");
   });
-  row("scope",()=>!group&&selected()?"Only this "+one().name:"All "+current().name+" plants · other individually shaped plants stay as they are",shaping,()=>{},{kind:"line"});
+  row("scope",()=>!group&&selected()?"Only this "+one().name:"All "+current().name+" plants · "+(uxFixes.open?"":"other ")+"individually shaped plants stay as they are",shaping,()=>{},{kind:"line"});
   row("copy","Duplicate",()=>paintable()&&!!selected(),()=>{
     b.copyPlant=structuredClone(selected()!.form!);b.specimen=undefined;b.singlePlant=true;show("brush");
   });

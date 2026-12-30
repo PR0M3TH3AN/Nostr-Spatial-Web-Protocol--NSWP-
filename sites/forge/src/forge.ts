@@ -1,3 +1,5 @@
+import { wristNumber } from "./precision-wrist.js";
+import { GripGuard, precision, worldTransform, keepWorldTarget } from "./ux-precision.js";
 import { Shadows } from "./coop-shadow.js";
 import { desktop } from "./panel-layout.js";
 import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
@@ -10,6 +12,9 @@ import { separated } from "./build-openings.js";
 import { anchorTransform } from "./build-anchor.js";
 import { readVan, VAN } from "./van-placement.js";
 import { VanLine } from "./van-line.js";
+import type { editFeedback } from "./edit-feedback.js";
+import { layoutName } from "./ux-history.js";
+import { uxFixes } from "./ux-fixes.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {excavation,FloorCover} from "./floor-tools.js";
@@ -2342,7 +2347,11 @@ export class Forge {
   }
   refuse(why: string, context?:IssueContext): void {
     this.refused = { why, n: this.refused.n + 1 };
-    this.warning(why, context);
+    if (this.editFeedback && (context?.operation==="move" || context?.operation==="create")) {
+      this.issues.record(this,why,context);
+      this.kit.sound("notice");
+      this.editFeedback.display(why);
+    } else this.warning(why, context);
     const m = this.brush.material as THREE.MeshBasicMaterial;
     m.color.set(0xff4a4a);
     setTimeout(() => m.color.set(brushColor(this.mode)), 450);
@@ -2369,6 +2378,8 @@ export class Forge {
   }
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
     if(this.library?.active)return false;
+    this.editFeedback?.clear();
+    this.editFeedback?.point(at);
     if(this.elevation.open)return this.elevation.begin(at,hand);
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
@@ -2468,6 +2479,12 @@ export class Forge {
         if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
         if(buildEnabled&&this.blockout.building&&this.blockout.penFace.mode)this.refuse("Draw on an inside face of the chosen room.");
         else if(this.blockout.selectedBlock?.type==="room")void this.library?.applyToRoom();
+        else if(uxFixes.open && !this.blockout.selectedCopy && !this.blockout.copy && this.blockout.tool==="select" && !this.blockout.pick && !this.blockout.penFace.mode &&
+          this.blockout.pointsAtWater(at)) {
+          const words="Water → Choose one water by pointing";
+          if(this.editFeedback)this.editFeedback.display(words);
+          else this.kit.controls.say(words);
+        }
         else this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : (this.blockout.copy && (this.blockout.copy.hash===VAN ? "Survey van" : titleOf(this.blockout.state.models!.find(a=>a.hash===this.blockout.copy!.hash)!.model))) ?? "Selection cleared"));
         this.kit.controls.add();
       }
@@ -2656,7 +2673,14 @@ export class Forge {
     if(this.covers?.painting)return this.covers.move(at);
     if (this.landforms?.rocks.drawing) return this.landforms.rocks.move(at);
     if(this.cast?.dragging)return this.cast.extend(at);
-    if (this.building !== null) return this.blockout.move(at);
+    if (this.building !== null) {
+      this.blockout.move(at);
+      if(this.editFeedback){
+        this.editFeedback.point(at);
+        if(this.blockout.tool==="room")this.editFeedback.display(this.blockout.dimensions,true);
+      }
+      return;
+    }
     const st = this.stroke;
     if (!st) return;
     // It waits at the edge of its reach, and goes on once one points nearer again.
@@ -2924,6 +2948,7 @@ export class Forge {
 
   cancel(): void {
     if(this.early)this.kept.pop();
+    this.editFeedback?.clear();
     this.handles.cancel();
     this.covers?.cancel();
     this.cast?.cancel();
@@ -2948,6 +2973,7 @@ export class Forge {
   }
 
   async end(): Promise<void> {
+    this.editFeedback?.finish();
     if(this.early){this.early.ended=true;return;}
     if(this.elevation.hand!==undefined)return this.elevation.end();
     if(this.pen.enabled) return this.pen.end();
@@ -4201,16 +4227,48 @@ export class Forge {
     if (!redo) edit.later = this.displayed.history.slice(edit.at);
     return this.exchangeBack(edit[side], redo ? edit.later ?? [] : [], edit.others?.[redo ? 1 : 0], current);
   }
-  async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack()):this.stepBack(); }
-  async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepOn()):this.stepOn(); }
+  historyHint(redo=false):string {
+    const verb=redo?"Redo":"Undo";
+    if(!uxFixes.open)return verb;
+    if(!redo && this.wrist?.groundUndo?.(false))return "Undo ground layer";
+    if(this.covers?.selected)return redo?verb:"Undo grass stroke";
+    if(this.bench?.active)return verb+(this.bench.importedHistory?" mesh edit":" model edit");
+    if(this.pen.enabled)return verb+" comment stroke";
+    if(this.team?.active)return redo?verb:"Undo your independent stroke";
+    const edit=this.changes[this.cursor-(redo?0:1)];
+    if(edit && this.requested===(redo && "whole" in edit?edit.from:edit.at)){
+      return verb+" "+("local" in edit?"last change":"resize" in edit?"map resize":"whole" in edit?"landscape change":
+        "elevation" in edit?"heightmap change":"mend" in edit?"water repair":layoutName(edit));
+    }
+    const stroke=this.displayed.history[this.requested-(redo?0:1)];
+    return stroke ? verb+" "+(stroke.profile?.form ?? ({add:"raise",dig:"dig",smooth:"smooth",erode:"erosion"})[stroke.op])+" stroke" : verb;
+  }
+  private async historyStep(redo:boolean){
+    if(!uxFixes.open)return redo?this.stepOn():this.stepBack();
+    const label=this.historyHint(redo), cursor=this.cursor, requested=this.requested, n=this.refused.n;
+    const draft=this.bench?.active?this.bench.draft:undefined, past=draft?.past.length, marks=this.pen.book?.draft;
+    const mesh=this.bench?.active && this.bench.importedHistory;
+    const accepted=()=>{
+      if(n!==this.refused.n || this.team?.active)return;
+      if(mesh && (!this.bench?.active || mesh!==this.bench.importedHistory))return;
+      this.editFeedback?.clear();
+      this.kit.controls.say((redo?"Redid":"Undid")+label.slice(4));
+      this.kit.controls.add();
+    };
+    if(redo)await this.stepOn(accepted);else await this.stepBack(false,accepted);
+    // Mesh and grass own their acceptance, which can arrive after dispatch.
+    if(!mesh && (cursor!==this.cursor || requested!==this.requested || draft?.past.length!==past || marks!==this.pen.book?.draft))accepted();
+  }
+  async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.historyStep(false)):this.historyStep(false); }
+  async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.historyStep(true)):this.historyStep(true); }
   /** The last step of what was built, also where Undo is for the pen just now. */
   async undoBuilt(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack(true)):this.stepBack(true); }
-  private async stepBack(built=false): Promise<void> {
+  private async stepBack(built=false,accepted?:()=>void): Promise<void> {
     this.particles?.editor.cancel();
     if (this.landforms?.live || this.landforms?.rocks.drawing) return this.cancel();
-    if(!built && this.covers?.selected){this.covers.undo();this.kit.controls.add();return;}
+    if(!built && this.covers?.selected){this.covers.undo(accepted);this.kit.controls.add();return;}
     this.ending = null;
-    if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.stepHistory(false);
+    if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.stepHistory(false,accepted);
     if(this.stream && (!this.stream.editing || this.hydrating || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled && !built) return this.pen.undo();
@@ -4240,11 +4298,11 @@ export class Forge {
     await this.schedule(this.displayed.history);
   }
 
-  private async stepOn(): Promise<void> {
+  private async stepOn(accepted?:()=>void): Promise<void> {
     this.particles?.editor.cancel();
     if(this.covers?.selected)return;
     this.ending = null;
-    if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.stepHistory(true);
+    if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.stepHistory(true,accepted);
     if(this.stream && (!this.stream.editing || this.hydrating))return;
     if (this.bench?.active) { this.bench.draft.history(true); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo(true);
@@ -5480,6 +5538,7 @@ export class Forge {
       if (!start || start.distanceTo(o) * this.group.scale.x > AIM_FAR_M) return null;
       o.copy(start);
     }
+    const far=this.view.active ? box.min.distanceTo(box.max) : AIM_FAR_M;
     const aim = (p: THREE.Vector3 | null) => {
       if(this.landforms?.rocks.active)return this.landforms.rocks.aim(o,d,p);
       if(this.cast?.active)return this.cast.aim(o,d,this.blockout.aim(o,d,p,true));
@@ -5490,7 +5549,7 @@ export class Forge {
       if(!this.view.landing && this.blockout.tool==="effect" && !this.fx.testing && this.fx.current.kind==="Paint")
         return this.fx.paintHit.aim(this.fx.list,this.fx.fixtures,o,d,this.blockout.aim(o,d,p,false),this.objects);
       const at = this.blockout.tool || this.view.landing
-        ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool === "spawn" || this.blockout.tool === "zone")
+        ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool === "spawn" || this.blockout.tool === "zone", far)
         : p;
       if(this.blockout.tool==="select"&&!this.view.landing&&this.building===null)this.cast?.seek(o,d,at);
       return at;
@@ -5499,7 +5558,6 @@ export class Forge {
     if(volume&&new THREE.Ray(o,d).intersectsBox(volume))return aim(null);
     if (this.building !== null && !this.cast?.active && !this.landforms?.rocks.drawing && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
     // A grid at zero is still available to start the first floor in empty space.
-    const far=this.view.active ? box.min.distanceTo(box.max) : AIM_FAR_M;
     const empty = r.studio?.motion?.ground === false;
     if (empty && this.view.landing && r.studio?.motion?.gravity) return aim(null);
     if (empty || (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length)) {
@@ -5842,8 +5900,16 @@ export class Forge {
       },
     },r.boundsMm[3],r.boundsMm[1],r.boundsMm[4]);
   }
+  editFeedback?: ReturnType<typeof editFeedback>;
+  browsingEntities = false;
+  previewEntrance(on:boolean) {
+    if(this.browsingEntities===on)return;
+    this.browsingEntities=on;
+    this.showEntrance();
+    this.note();
+  }
   private showEntrance(draft?:Spawn){
-    if(this.blockout.tool!=="spawn"){
+    if(this.blockout.tool!=="spawn" && !this.browsingEntities){
       if(this.markers)this.markers.mesh.visible=false;
       this.arrival=undefined;
       return;
@@ -5853,7 +5919,8 @@ export class Forge {
     this.previewAt=draft?now:0;
     const spawn=draft??entrance(this.blockout.state.entities);
     this.arrival=this.checkEntrance(spawn);
-    (this.markers??=new ArrivalMarkers(this.group)).show(spawn,this.arrival);
+    (this.markers??=new ArrivalMarkers(this.group)).show(spawn,this.arrival,
+      uxFixes.open && draft ? entrance(this.blockout.state.entities) : undefined);
   }
   testEntrance(){
     if(!this.ready||this.team?.active)return this.refuse("Finish editing and end co-op to test arrival.");
@@ -6016,6 +6083,7 @@ export class Forge {
     if(tool!=="plant"){this.blockout.pickPlant=false;this.blockout.specimen=undefined;}
     if(tool!=="land" || this.blockout.layer!=="river")this.blockout.pickedRock=undefined;
     if(tool!=="select")this.blockout.copy=undefined;
+    this.browsingEntities=false;
     this.blockout.tool = tool;
     this.volumes.showSounds(tool==="zone");
     this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
@@ -6440,7 +6508,7 @@ export class Forge {
         if (this.bench?.active) {
           if(this.bench.brushPointer===e.pointerId && this.camera){
             plane(new THREE.Vector2(e.clientX,e.clientY));
-            return this.bench.dragPaint?.(this.ray);
+            return this.bench.dragPaint?.(this.ray,e.shiftKey);
           }
           if(this.bench.transform.mouse===e.pointerId && this.camera){
             plane(new THREE.Vector2(e.clientX,e.clientY));
@@ -6714,6 +6782,7 @@ export class Forge {
   private readonly grips = [new THREE.Vector3(), new THREE.Vector3()];
   private readonly thumb = new THREE.Vector3();
   private grabbing = false;
+  private readonly precisionGrip=new GripGuard();
   private grip(x: THREE.WebXRManager, i: number) {
     const src = this.hands[i];
     if (!src) return null;
@@ -6728,7 +6797,9 @@ export class Forge {
       thumb.getWorldPosition(this.thumb);
       return p.distanceToSquared(this.thumb) < 0.0009 ? p.lerp(this.thumb, 0.5) : null;
     }
-    if (!this.pressing(src)?.[1]?.pressed) return null;
+    const buttons=this.pressing(src), squeezed=!!buttons?.[1]?.pressed;
+    if(precision.enabled && buttons && this.precisionGrip.blocks(i,squeezed,!!buttons[0]?.pressed || this.handles.owns(-1-i) || this.bench?.edit.active(-1-i)===true || this.hand===i))return null;
+    if (!squeezed) return null;
     const grip = x.getControllerGrip(i);
     const source = grip.visible ? grip : x.getController(i);
     return source.visible ? source.getWorldPosition(p) : null;
@@ -6792,6 +6863,22 @@ export class Forge {
     this.handButtons.frame(dt, this.handNow, this.kit.comfort, !this.playing && this.view.active, this.playing && !this.customMotion, x.getCamera());
   }
 
+  beginNumber(id:string,slot:number){
+    const world=worldTransform(id);
+    if(!world&&!id.startsWith("fg-studio-"))return;
+    const current=world?keepWorldTarget(this):undefined;
+    const controls=this.kit.controls;
+    const find=()=>controls.view().sections.find(s=>s.id==="forge")?.items.find(i=>i.id===id)?.slider;
+    const slider=find();
+    const src=this.hands[slot];
+    return wristNumber(slider,()=>{
+      // The menu can block table sampling for the entire number drag.
+      const buttons=this.pressing(src);
+      return !!buttons && this.precisionGrip.blocks(slot,!!buttons[1]?.pressed,true);
+    },
+      ()=>!!src && this.hands[slot]===src && (!current||current()) && slider===find(),
+      raw=>controls.run(id,raw));
+  }
   private offeredPalette = false;
   headsetFrame(dt = 1/72): void {
     if(this.handles.dragging&&this.handles.xrOwner!==this.inXR)this.handles.cancel();
@@ -6816,6 +6903,10 @@ export class Forge {
     const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused;
     const blocked = this.playing || this.shut || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);
     if (blocked) this.view.reset();
+    // Sample even during a handle drag, including its release frame.
+    if(precision.enabled && this.handles.dragging){
+      for(let i=0;i<2;i++)if(this.handles.owns(-1-i))this.grip(x,i);
+    }
     const movingPart=!this.handles.dragging && this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
       !!this.pressing(this.hands[0])?.[0]?.pressed||!!this.pressing(this.hands[1])?.[0]?.pressed,!!blocked);
     const scaleWas = this.view.grain;
@@ -6916,7 +7007,7 @@ export class Forge {
           if(!held || !c.visible)this.bench.release(id,!c.visible);
           else {
             this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
-            this.bench.dragPaint?.(this.ray);
+            this.bench.dragPaint?.(this.ray,!!down?.[1]?.pressed);
           }
         } else if (!held || !c.visible) this.bench.edit.end(id,!c.visible);
         else if (!this.triggerWas[i] || this.bench.edit.active(id)) {

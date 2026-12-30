@@ -3,6 +3,7 @@ import { canonical } from "./voxel/canonical.js";
 import { highlightPair } from "./build-openings.js";
 import { clearVans } from "./van-placement.js";
 import { posesOf } from "./van-choice.js";
+import { uxFixes } from "./ux-fixes.js";
 import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
@@ -438,6 +439,16 @@ export class Blockout {
   /** The chosen water while its own settings are shown. */
   get ownWater(){return this.oneWater ? this.chosenWater : undefined;}
   get isWet(){return !!this.plan?.wet;}
+  /** On a miss with Select, check the water surface before the riverbed.
+   * A shallow viewing angle can put the terrain hit on the opposite bank. */
+  pointsAtWater(at:THREE.Vector3) {
+    const {origin,direction}=this.ray;
+    const point=this.water.hit(origin,direction,origin.distanceTo(at));
+    if(point)return this.water.which(point.x*1000,point.y*1000,point.z*1000);
+    // The final fraction of the ray may be shorter than a water sample.
+    // Only a submerged bed counts here, without the Water tool's tolerance.
+    return this.water.which(at.x*1000,at.y*1000,at.z*1000,true);
+  }
   chooseWater(at:THREE.Vector3){
     const found=this.water.which(at.x*1000,at.y*1000,at.z*1000);
     if(found){this.chosenWater=found;this.oneWater=true;}
@@ -1216,6 +1227,8 @@ export class Blockout {
     if(this.penFace.editing||this.penFace.selected)return this.penFace.size;
     const p = this.pending;
     if (this.traceError) return this.traceError;
+    if (uxFixes.open && p?.type === "room" && this.tool === "room" && !p.sketch && (p.w < 3000 || p.d < 3000))
+      return (p.w/1000)+" × "+(p.d/1000)+" m · Drag to at least 3 × 3 m";
     if(this.draftZone)return [this.draftZone.w,this.draftZone.d,this.draftZone.h].map(n=>n/1000).join(" × ")+" m";
     if (this.draftSpawn) return "Main entrance";
     if(this.draftMark&&this.roadActive)return "Road · "+this.radius/500+" m wide";
@@ -2010,7 +2023,7 @@ export class Blockout {
   private readonly aimFrom=new THREE.Vector3();
   get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
-  aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
+  aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean, selectReach=1000) {
     if(!landing && this.tool==="land" && this.layer==="river" && this.riverMode!=="channel"){
       if(this.rockMode && this.start && Math.abs(d.y)>.001){
         // Hold the grab height so the first movement doesn't jump through the rock.
@@ -2124,6 +2137,12 @@ export class Blockout {
           this.hoverCopy = undefined;
           hit = this.at.copy(p);
         }
+      }
+      // A shallow ray can leave the map before reaching the riverbed.
+      // Only try water after every ordinary Select target has missed.
+      if(uxFixes.open && !hit && d.y<0 && !this.penFace.mode && !this.fitOpening){
+        const water=this.water.hit(o,d,Math.min(1000,selectReach));
+        if(water)return this.at.set(water.x,water.y,water.z);
       }
     }
     if(!landing && this.fitOpening?.preview){
