@@ -17,5 +17,12 @@
   "seconds": 25,
   "sendMB": 1.83,
   "chipMB": 22.13
+ },
+ "lantern-built": {
+  "rooms": 5,
+  "lamps": 14,
+  "seconds": 85,
+  "sendMB": 3.44,
+  "chipMB": 61.09
  }
 }
