@@ -107,6 +107,8 @@ try {
   report.spots = spots;
   const box = spots.things[0].at.map((v, i) => v - spots.hands.floor[i]);
   report.box = box;
+  const below = Math.atan2(spots.hands.head[1] - spots.things[0].at[1], Math.hypot(spots.things[0].at[0] - spots.hands.head[0], spots.things[0].at[2] - spots.hands.head[2])) * 180 / Math.PI;
+  check("on arrival the case is seen, looking straight ahead", spots.things[0].on && below < 36, below);
   await page.evaluate(() => window.__moves.wave(0));
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(out, "eyes-1-arrival.png"), clip: { x: 0, y: 0, width: 640, height: 860 } });
@@ -137,7 +139,7 @@ try {
         if (t > 14) return { stuck: true, began };
       }
     }, [name, box]);
-    if (name === "give") { await page.waitForTimeout(2300); await page.screenshot({ path: join(out, "eyes-2-take.png"), clip: { x: 0, y: 0, width: 640, height: 860 } }); }
+    if (name === "give") { await page.waitForTimeout(2800); await page.screenshot({ path: join(out, "eyes-2-take.png"), clip: { x: 0, y: 0, width: 640, height: 860 } }); }
     const seen = await played;
     await page.evaluate(() => window.__xr.quaternion.set(0, 0, 0, 1));
     check(name + ": the board says how it ends, and then how to try again", seen.words === (name === "give" ? "Hold it out to them, then let go" : "Wave, then lower your hand") && (await board())[1] === "Grab the case or wave to try again", [seen, await board()]);
@@ -203,8 +205,9 @@ try {
   }
   if (folder) {
     await page.evaluate(() => window.__nswpTest.controls.run("back-to-dev"));
+    await page.waitForURL((u) => u.href.startsWith("https://forge.bitblocks.network/dev/"), { timeout: 8000 }).catch(() => {});
     for (let i = 0; i < 50 && !left.length; i++) await page.waitForTimeout(100);
-    check("one leaves to Dev Worlds, in the headset", left[0]?.startsWith("https://forge.bitblocks.network/dev/#"), left);
+    check("one leaves to Dev Worlds, in the headset", page.url().startsWith("https://forge.bitblocks.network/dev/#"), [left, page.url()]);
     check("nothing was asked for outside the folder, and nothing sent", !strays.length, strays);
   }
   check("no fault on the page", !errors.length, errors);

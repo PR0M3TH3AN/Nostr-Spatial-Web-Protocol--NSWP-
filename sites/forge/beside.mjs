@@ -18,7 +18,7 @@ export function beside(out, folder, headers) {
   writeFileSync(join(out, "beside.js"), `const own = new Set(${JSON.stringify(own)});
 const here = (url) => { const u = new URL(url instanceof Request ? url.url : url, document.baseURI); return u.origin === location.origin && own.has(u.pathname.split("/")[1]) ? new URL("/${folder}" + u.pathname + u.search, u).href : null; };
 const { fetch: ask, Worker: Work } = window;
-window.fetch = (url, how) => { const at = here(url); return at && !(url instanceof Request) ? ask(at, how) : ask(url, how); };
+window.fetch = (url, how) => { const at = here(url); return ask(at ? (url instanceof Request ? new Request(at, url) : at) : url, how); };
 window.Worker = class extends Work { constructor(url, how) { super(here(url) ?? url, how); } };
 `);
   const page = join(out, "index.html"), first = '<script type="module" src="./saving-door.js', html = readFileSync(page, "utf8");

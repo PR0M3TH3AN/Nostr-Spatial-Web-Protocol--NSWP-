@@ -19,8 +19,9 @@ import { chrFlat } from "../../../packages/sdk/src/characters/index.js";
 const BEFORE = 1, AFTER = 1, LONGEST = 9, REST = 1.2;
 type Scene = "wave" | "give";
 const people = [["tobin", -0.75], ["robot", 0.85]] as const;
-/** Where they stand, and where the case lies. */
-const AWAY = -1.2, CASE = [0.36, 1.025, 0.9] as const;
+/** Where they stand, and where the case lies: an arm's length ahead of whoever arrives (at z 1.3), low in their view, sitting or standing. */
+const AWAY = -1.2, CASE = [0.3, 0.65] as const, LOW = 0.44;
+const LEAVE = "To leave: turn a hand palm up, press Act, then Back to Dev Worlds";
 type P = { x: number; y: number; z: number };
 type Body = { body: ActBody; thing: T.Mesh; stand: T.Mesh; left: number };
 /** The case, in metres. */
@@ -32,24 +33,26 @@ class Board {
   private readonly canvas = document.createElement("canvas");
   said = "";
   constructor() {
-    this.canvas.width = 1024; this.canvas.height = 320;
+    this.canvas.width = 1024; this.canvas.height = 384;
     const map = new T.CanvasTexture(this.canvas);
     map.colorSpace = T.SRGBColorSpace;
-    this.mesh = new T.Mesh(new T.PlaneGeometry(2.56, 0.8), new T.MeshBasicMaterial({ map, transparent: true, toneMapped: false }));
+    this.mesh = new T.Mesh(new T.PlaneGeometry(2.56, 0.96), new T.MeshBasicMaterial({ map, transparent: true, toneMapped: false }));
   }
-  /** What to do, and under it, smaller, what else one can do. */
-  say(text: string, more = "") {
-    if (text + "\n" + more === this.said) return;
-    this.said = text + "\n" + more;
+  /** What to do, and under it, smaller, what else one can do, and how to leave. */
+  say(text: string, more = "", leave = "") {
+    const said = [text, more, leave].join("\n");
+    if (said === this.said) return;
+    this.said = said;
     const g = this.canvas.getContext("2d")!, row = (words: string, size: number, y: number, color: string) => {
       do g.font = "600 " + size + "px system-ui, sans-serif"; while (g.measureText(words).width > 950 && (size -= 2) > 30);
       g.fillStyle = color; g.fillText(words, 512, y);
     };
-    g.clearRect(0, 0, 1024, 320);
-    g.fillStyle = "#101518e6"; g.beginPath(); g.roundRect(4, 4, 1016, 312, 36); g.fill();
+    g.clearRect(0, 0, 1024, 384);
+    g.fillStyle = "#101518e6"; g.beginPath(); g.roundRect(4, 4, 1016, 376, 36); g.fill();
     g.textAlign = "center"; g.textBaseline = "middle";
-    row(text, 78, more ? 118 : 160, "#f5f5f5");
-    if (more) row(more, 46, 226, "#ffd779");
+    row(text, 78, more ? 104 : 192, "#f5f5f5");
+    if (more) row(more, 46, 208, "#ffd779");
+    if (leave) row(leave, 36, 306, "#c3cbd1");
     (this.mesh.material.map as T.Texture).needsUpdate = true;
   }
 }
@@ -67,8 +70,11 @@ export async function actStop(): Promise<QuestScene> {
   } finally { worker.terminate(); }
   const batch = new ChrBatch(actors), bodies: Body[] = actors.map((a, i) => ({ body: new ActBody(a, batch.bindings[i]!), thing: new T.Mesh(box, orange), stand: new T.Mesh(post, steel), left: 0 })), mine = new T.Mesh(box, orange), table = new T.Mesh(post, steel);
   group.add(batch.group, board.mesh, mine, table, ...bodies.flatMap((b) => [b.thing, b.stand]));
-  board.mesh.position.set(0, 2.4, AWAY - 0.4);
-  mine.position.set(...CASE); table.position.set(CASE[0], CASE[1] / 2 - THICK / 4, CASE[2]);
+  board.mesh.position.set(0, 2.45, AWAY - 0.4);
+  /** The height of the case, for the eyes of whoever is here. */
+  let high = 1.2, here = 0;
+  const lay = () => { mine.position.set(CASE[0], high, CASE[1]); mine.quaternion.identity(); table.scale.y = high - THICK / 2; table.position.set(CASE[0], table.scale.y / 2, CASE[1]); };
+  lay();
 
   let kit: WorldKit, forge: Forge, take: ActTake | undefined, clock = 0, elapsed = 0;
   /** The last second, so that a take has the way to the case and the hand going up. `counted`: seconds since the first of its frames. */
@@ -128,7 +134,7 @@ export async function actStop(): Promise<QuestScene> {
   function finish() {
     const g = going!, [x, , z] = g.frames[0]!.head;
     going = undefined;
-    mine.position.set(...CASE); mine.quaternion.identity();
+    lay();
     // It was meant for them, wherever they looked as it began.
     const start: ActStart = { x, y: 0, z, yaw: Math.atan2(-x, AWAY - z) }, frames = actFilled(g.frames.map((f) => actFrom(f, start)));
     if (g.held) g.held.to = Math.min(g.held.to, (frames.length - 1) / actHz);
@@ -172,6 +178,8 @@ export async function actStop(): Promise<QuestScene> {
     let seconds = 0, eye = take?.eye ?? 1.6, f: ActFrame | undefined;
     if (inXR) {
       const now = read();
+      // Once they have the headset on and stand or sit.
+      if (here < 0.5 && (here += dt) >= 0.5) { high = Math.min(1.3, Math.max(0.6, now.head[1] - LOW)); lay(); }
       if (going) record(now, dt);
       else {
         for (counted += dt; counted >= 1 / actHz; counted -= 1 / actHz) past.push(now);
@@ -183,13 +191,13 @@ export async function actStop(): Promise<QuestScene> {
         seconds = clock % (actSeconds(take) + REST);
         eye = take.eye;
         if (seconds <= actSeconds(take)) f = actAt(take, seconds);
-        board.say("They do what you did", "Grab the case or wave to try again");
+        board.say("They do what you did", "Grab the case or wave to try again", LEAVE);
       } else {
         // They stand across from the actor: what one does is seen as in a mirror.
         f = actMirrored(actFrom(now, { x: now.head[0], y: 0, z: now.head[2], yaw: Math.PI })); eye = Math.max(1, now.head[1]);
-        board.say("Grab the case and hand it over", "Or wave. Then they do it by themselves.");
+        board.say("Grab the case and hand it over", "Or wave. Then they do what you did.", LEAVE);
       }
-    } else { going = undefined; past = []; }
+    } else { if (going) lay(); going = undefined; past = []; here = 0; }
     page.style.display = inXR ? "none" : "";
     board.mesh.visible = table.visible = mine.visible = inXR;
     batch.begin();
