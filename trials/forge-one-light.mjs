@@ -122,7 +122,7 @@ const inside = () => {
     /** What the picture does while something moves for five seconds. The largest step of any patch from one picture to the next, of 255; how far that patch
      *  went on the whole; and `lone`: the largest step that wasn't part of an even change, the pictures before and after it having gone the other way or not at all. */
     async moves(move, seconds = 5) {
-      const before = structuredClone(b.state), noon = before.atmosphere?.minutes, across = 16, down = 10, tone = [], power = b.lights.map(l => l.intensity);
+      const before = structuredClone(b.state), noon = before.atmosphere?.minutes, across = 16, down = 10, trace = [], tone = [], power = b.lights.map(l => l.intensity);
       const lamp = before.lights?.length ? before.lights.map((l, i) => [i, Math.hypot(l.x / 1000 - f.localEye.x, l.z / 1000 - f.localEye.z)]).sort((x, y) => x[1] - y[1])[0][0] : -1;
       if (move !== "still" && move !== "sun" && lamp < 0) return "no lamp"; if (move === "sun" && noon === undefined) return "no sun that moves";
       let sent = -1, going = Promise.resolve(); const start = performance.now();
@@ -130,7 +130,9 @@ const inside = () => {
         t = (performance.now() - start) / 1000 / seconds; const k = Math.min(1, t), step = Math.floor(k * 25);
         if (step !== sent && move !== "still") { sent = step; const part = step / 25;
           if (move === "sun") one.hour(noon + 90 * part);
-          else { const next = structuredClone(before), l = next.lights[lamp]; if (move === "lamp") l.x += Math.round(1000 * part); else l.power = Math.max(1, Math.round(l.power * (1 - .8 * part))); going = going.then(() => f.change(next)); } }
+          else { const next = structuredClone(before), l = next.lights[lamp]; if (move === "lamp") l.x += Math.round(1000 * part); else if (move === "undo") l.x += part > .2 ? 1000 : 0; else l.power = Math.max(1, Math.round(l.power * (1 - .8 * part))); going = going.then(() => f.change(next)); } }
+        const rooms = b.coatings.shade.rooms, slots = rooms.uniforms.fgRoomBulbs.value.map((v, i) => `${b.roomOwners[i]}:${v.w}` + (v.w === 2 ? "+" + Math.hypot(v.x - rooms.live.lamps[i][0], v.y - rooms.live.lamps[i][1], v.z - rooms.live.lamps[i][2]).toFixed(2) : "")).join(" ");
+        trace.push(`${Math.round(performance.now() - start)}ms #${rooms.live?.room}${rooms.live?.holdField ? "h" : ""} ${slots}`);
         tone.push(await main((draw) => { draw(); const d = read(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, sum = new Float64Array(across * down), n = new Float64Array(across * down);
           for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) { const k = 4 * (x + W * y), c = Math.floor(x / W * across) + across * Math.floor(y / H * down); sum[c] += (d[k] + d[k + 1] + d[k + 2]) / 3; n[c]++; } return sum.map((v, i) => v / n[i]); }));
       }
@@ -142,7 +144,7 @@ const inside = () => {
         if (odd > lone.by) lone = { ...where, by: +odd.toFixed(2) };
       }
       if (move === "sun") one.hour(noon); else if (move !== "still") await f.change(before);
-      return { pictures: tone.length, darkest: +Math.min(...tone.map(t => t.reduce((x, y) => x + y, 0) / t.length)).toFixed(1), worst, lone, course: worst.patch ? tone.map(t => +t[worst.patch[0] + across * (down - 1 - worst.patch[1])].toFixed(1)) : [] };
+      return { pictures: tone.length, darkest: +Math.min(...tone.map(t => t.reduce((x, y) => x + y, 0) / t.length)).toFixed(1), worst, lone, shadows: new Set(trace.map(t => t.split(" ")[1])).size, about: worst.picture ? trace.slice(Math.max(0, worst.picture - 4), worst.picture + 4) : [], course: worst.patch ? tone.map(t => +t[worst.patch[0] + across * (down - 1 - worst.patch[1])].toFixed(1)) : [] };
     },
     /** Until the probes that belong here are in the picture, and stay as they are. */
     async probed(most = 9000) { const p = b.coatings.shade.probes, stop = performance.now() + most; while (performance.now() < stop) { if (p.resting ? p.resting() : p.ready && !p.pending && !p.collect) break; await wait(100); } await wait(300); },
@@ -259,7 +261,7 @@ try {
     // patch that does much more in one picture than in those around it has jumped. The first row, with nothing moving, is the noise.
     const { path, recipe, views } = levels[name], l = await openLevel(path, { recipe: recipe?.() }), row = report[name] = {};
     await l.ev((at) => window.__one.look(at), Object.values(views)[0]); await l.rest(); await l.ev(() => window.__one.probed());
-    for (const move of ["still", "lamp", "dims", "sun"]) {
+    for (const move of (process.env.MOVES ?? "still,lamp,undo,dims,sun").split(",")) {
       row[move] = await l.ev((move) => window.__one.moves(move), move); console.log(name, move, JSON.stringify(row[move]));
       await l.rest(20);
     }
@@ -292,12 +294,14 @@ try {
     // The same room as a world of somebody's own: the finished light belongs to the tour's address only.
     if (only.length && !only.includes(path)) continue;
     const l = await openLevel(address, path === "live" ? { recipe: JSON.parse(readFileSync(join(site, "tour-guard.json"), "utf8")) } : {}), views = path === "cabin" ? { shelf: await l.ev(() => { const k = window.__nswpTest; return [...k.where().slice(0, 2), k.heading() - 25, 0]; }) } : { bunk: from([4.7, 7.3], [4.2, 4.9], -4), wall: from([3.2, 6.6], [4.8, 4.9], -8) };
-    const ways = path === "finished" ? { "": {} } : { "room-field": { probes: false, bounce: true }, both: { probes: true, bounce: true }, probes: { probes: true, bounce: false }, neither: { probes: false, bounce: false }, "as-opened": { probes: true, bounce: false, shadows: false } };
+    const ways = path === "finished" ? { "": {}, built: { mood: "built" } } : { "room-field": { probes: false, bounce: true }, both: { probes: true, bounce: true }, probes: { probes: true, bounce: false }, neither: { probes: false, bounce: false }, "as-opened": { probes: true, bounce: false, shadows: false } };
     report[path] = { level: await l.ev(() => { const { studio, ...rest } = window.__one.level(); return rest; }) };
     for (const [view, at] of Object.entries(views)) {
       await l.ev((at) => window.__one.look(at), at);
       for (const [name, way] of Object.entries(ways)) {
         const { png, light, state } = await l.ev(async (way) => { const f = window.__forge.theForge(), { rooms, probes } = f.blockout.coatings.shade;
+          // The lamps as they were built, without the evening: what a live room is compared with.
+          if (way.mood) { const p = rooms.place; p.show(way.mood); p.show = () => true; await window.__one.wait(1500); }
           if ("bounce" in way) { probes.here = way.probes; rooms.enabled = way.shadows !== false; rooms.bounce = way.bounce; if (rooms.running) rooms.warm(f.blockout); await window.__one.wait(6000); }
           return { ...await window.__one.shot(), state: { mode: probes.uniforms.fgProbeEye.value.w, roomOn: rooms.uniforms.fgRoomOn.value, roomField: rooms.uniforms.fgRoomIndirect.value, fade: rooms.uniforms.fgRoomFade.value } }; }, way);
         const file = [path, name, view].filter(Boolean).join("-"); writeFileSync(join(out, file + ".png"), Buffer.from(png, "base64"));
