@@ -1,5 +1,7 @@
 // From inside a closed room, the land, the woods, the sea and the sky are seen only through its openings. What no door, window, passage
 // or cut can show from where the visitor stands isn't sent to the graphics chip. Where that isn't certain, it is drawn as ever.
+import { waterWindows } from "./water-windows.js";
+import type { Bank } from "./mirror-capture.js";
 import { pageAddress } from "./address.js";
 import * as T from "three";
 import { viewCentre } from "./editor-eye.js";
@@ -13,7 +15,7 @@ type Walls = Blockout["roomGeometry"];
 /** A hole in one side of a room, as a rectangle. */
 export type Hole = { axis: Axis; far: boolean; min: T.Vector3; max: T.Vector3; /** The room behind it: undefined until asked for, null for the open. */ next?: Cell | null };
 /** A room as a box, a little way into its walls, and every hole in the box. Whoever looks out of it looks through one of them. */
-export type Cell = { box: T.Box3; /** Top of its floor. */ floor: number; holes: Hole[]; block: number };
+export type Cell = { box: T.Box3; /** Top of its floor. */ floor: number; holes: Hole[]; deck?: { at: number; gaps: Hole[] }; block: number };
 /** What can be seen through one opening: inside all of the planes and, where another closed room lies behind it, touching that room. */
 type Region = { planes: T.Vector4[]; room?: Cell };
 
@@ -57,6 +59,8 @@ const square = (m: T.Matrix4) => [0, 1, 2, 4, 5, 6, 8, 9, 10].every((i) => { con
 /** The rooms of a world and their holes, each worked out when somebody first stands in it. Made anew with every change of the walls. */
 export class Rooms {
   private readonly cells = new Map<number, Cell>();
+  private sliders?: Walls["parts"];
+  get leaves() { return this.sliders ??= this.walls.parts.filter(p => p.sliding); }
   /** How many rooms may still be worked out for this picture. Behind an opening whose room has to wait, all of the world is drawn. */
   may = Infinity;
   constructor(readonly walls: Walls, private readonly blocks: Blockout["state"]["blocks"]) {}
@@ -100,14 +104,23 @@ export class Rooms {
       sides.push({ axis, far, at });
       box[far ? "max" : "min"][axis] = at;
     }
-    const holes = sides.flatMap(({ axis, far, at }) => {
+    const openings = ({ axis, far, at }: typeof sides[number]) => {
       const [u, v] = axes.filter((a) => a !== axis) as [Axis, Axis];
       return cover(axis, at, box).map((r): Hole => {
         const min = new T.Vector3(), max = new T.Vector3();
         min[axis] = max[axis] = at; min[u] = r[0]; min[v] = r[1]; max[u] = r[2]; max[v] = r[3];
         return { axis, far, min, max };
       });
-    });
+    };
+    const holes = sides.flatMap(openings);
+    // A cellar shares the room's envelope. Look through the actual stair cut
+    // in the intervening slab, including any space beside a connecting door.
+    const host = this.blocks[block]!;
+    if (host.floors?.below) {
+      const at = new T.Vector3(0, host.y / 1000 - .05, 0)
+        .applyMatrix4(this.walls.plans[block]!.matrix).applyMatrix4(this.walls.plans[frame]!.inverse).y;
+      return { box, floor: air.min.y, holes, block, deck: { at, gaps: openings({ axis: "y", far: false, at }) } };
+    }
     return { box, floor: air.min.y, holes, block };
   }
   /** The room whose air this point is in, by at least the width of a hand. The point is in the frame of the walls. */
@@ -257,31 +270,15 @@ export class RoomView {
   }
   private last = -1;
   private enclosing?: Cell;
-  /** The mirror runs before begin(). Reuse only the shape of the room, never last frame's
-   * visibility. Both eyes must still be well inside and looking away from every opening. */
-  hidesWater(model: T.Group, eyes: T.Camera[], b: Blockout, level: number) {
-    const cell = this.enclosing;
-    if (!this.enabled || !cell || !this.rooms || b.groundCutaway || !b.solidRoomWalls) return false;
+  /** The mirror runs before begin(). Reuse only the shape, never last
+   * frame's pose, door positions or visibility. Unknown means draw in full. */
+  mirrorWindows(model: T.Group, eyes: T.Camera[], b: Blockout, bank: Bank) {
+    const cell = this.enclosing, rooms = this.rooms;
+    if (!this.enabled || !cell || !rooms || b.groundCutaway || !b.solidRoomWalls) return;
     const walls = b.roomGeometry;
-    if (this.rooms.walls.parts !== walls.parts || this.rooms.walls.plans !== walls.plans) return false;
-    const plan = walls.plans[cell.block]!;
-    // planeShare samples still water within .055 m of the bank. Even the largest
-    // permitted swell (.6 m) must be comfortably below the entire enclosure.
-    if (!(level + 1 < this.box.copy(cell.box).applyMatrix4(plan.matrix).min.y)) return false;
-    this.from.multiplyMatrices(model.matrixWorld, plan.matrix);
-    this.into.copy(this.from).invert();
-    for (const camera of eyes) {
-      if (!(camera instanceof T.PerspectiveCamera)) return false;
-      this.eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.into);
-      const margin = Math.max(spare, camera.near * 4 * this.into.getMaxScaleOnAxis());
-      if (!this.box.copy(cell.box).expandByScalar(-margin).containsPoint(this.eye)) return false;
-      this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-      for (const h of cell.holes) {
-        this.box.set(h.min, h.max);
-        if (this.view.intersectsBox(this.box.expandByScalar(spare + turn * this.box.distanceToPoint(this.eye)).applyMatrix4(this.from))) return false;
-      }
-    }
-    return true;
+    if (rooms.walls.parts !== walls.parts || rooms.walls.plans !== walls.plans) return;
+    rooms.may = 1;
+    return waterWindows(rooms, cell, model, eyes, bank, b.water.mirrorRise);
   }
   end() {
     for (const o of this.hidden) o.visible = true;

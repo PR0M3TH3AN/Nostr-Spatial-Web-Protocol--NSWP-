@@ -223,6 +223,7 @@ export class BankCamera {
   private ground=new MirrorGround();
   private stereo=false;
   private aperture?:Bank;
+  private windows?:T.Box2[];
   private readonly scales:number[][]=[[],[]];
   private aired=false;
   private dusk=new T.Color();
@@ -383,7 +384,7 @@ export class BankCamera {
       if(!owner.boundingSphere)owner.computeBoundingSphere();
       this.bounds.copy(owner.boundingSphere!).applyMatrix4(copy.matrixWorld);
       if(this.bounds.center.y+this.bounds.radius<this.light.clipLevel.value||
-        !this.frusta.some((f,i)=>(!i||this.stereo)&&f.intersectsSphere(this.bounds)&&
+        !this.frusta.some((f,i)=>(!i||this.stereo)&&!this.windows?.[i]?.isEmpty()&&f.intersectsSphere(this.bounds)&&
           (!this.aperture||intersectsWater(this.light.pairEye.value[i],this.bounds,this.aperture,this.scales[i]))))return;
     }
     this.scene.children.push(copy);
@@ -476,7 +477,8 @@ export class BankCamera {
   }
   // Render both eyes into one atlas with paired instances. Every
   // object gets both asymmetric projections on this very frame.
-  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true){
+  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[]){
+    this.windows=windows;
     this.aperture=cull?bank:undefined;
     this.camera.position.set(bank.x,bank.y,bank.z);
     this.light.clipLevel.value=bank.y-.091;
@@ -497,6 +499,13 @@ export class BankCamera {
         const eye=eyes[i],vp=this.vp;
         vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse);
         this.light.pairEye.value[i].setFromMatrixPosition(eye.matrixWorld);
+        // Narrow only object selection. Keep both texture projections,
+        // atlas size and every surviving draw exactly as they were.
+        const window=windows?.[i];
+        if(window&&!window.isEmpty()){
+          const {min,max}=window, x=max.x-min.x,z=max.y-min.y;
+          vp.premultiply(new T.Matrix4().makeScale(2/x,2/z,1).setPosition(-(min.x+max.x)/x,-(min.y+max.y)/z,0));
+        }
         this.frusta[i].setFromProjectionMatrix(vp);
       }
       this.draw(r,b,model,tiles,()=>{
@@ -507,7 +516,7 @@ export class BankCamera {
         calls=now.calls-before[0];triangles=now.triangles-before[1];
       });
     }finally{
-      this.stereo=this.aired=false;this.aperture=undefined;this.indoor=undefined;
+      this.stereo=this.aired=false;this.aperture=undefined;this.windows=undefined;this.indoor=undefined;
       for(const [source,pair] of this.pairs)if(!this.used.has(source)){
         this.drop(pair);this.pairs.delete(source);
       }

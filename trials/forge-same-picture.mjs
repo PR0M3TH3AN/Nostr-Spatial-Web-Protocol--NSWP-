@@ -1,5 +1,6 @@
-// node trials/forge-same-picture.mjs <joined dist> <out> headset
-// Same XR animation frame, same pose, production settings. Only pixelWork.fades changes.
+// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways]
+// Same XR animation frame and pose. Compare either pixelWork.fades or
+// full water captures against the room cuts at the same resolution.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -8,9 +9,11 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS } from "./program-limits.mjs";
 
-function install() {
+function install(doors) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
+  const plane = doors && f.surroundings.plane, inside = plane?.inside;
+  if (doors && !inside) throw Error("Missing mirror hook");
   if (work.fades !== true) throw Error("Missing default fade branches");
   const source = gl.shaderSource;
   gl.shaderSource = function (shader, text) {
@@ -23,6 +26,15 @@ function install() {
   };
   // Force distinct Three program keys, including on the first comparison against already warmed walls.
   function use(on) {
+    if (doors) {
+      plane.clear();
+      plane.inside = on ? inside : undefined;
+      plane.measure = "smaller"; // Same XR dimensions, no alternate-frame reuse.
+      // Schedule a fresh ground iterator. A second use of the old iterator would omit terrain.
+      f.surroundings.reflect(r, f.meshes.values(), f.localEye, 0);
+      if (!plane.work) throw Error("No scheduled mirror");
+      return;
+    }
     work.fades = on;
     scene.traverse(o => {
       for (const m of [o.material].flat()) if (m?.isMaterial) {
@@ -46,6 +58,7 @@ function install() {
         const result = direct.call(this, eye, world, g, m, o, ...rest);
         const i = r.xr.getCamera().cameras.indexOf(eye);
         if (world === scene && i >= 0 && r.info.render.calls > calls) {
+          if (doors) { walls[i].push([o.id, 0]); return result; }
           const variant = sources.get(r.properties.get(m).currentProgram?.fragmentShader);
           if (variant !== undefined) {
             if (variant.joint !== work.fades) throw Error("Stale wall program");
@@ -55,11 +68,17 @@ function install() {
         return result;
       };
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      const captures = [];
       const draw = (on, capture) => {
         use(on);
         walls = [[], []];
         render.call(r, s, c);
         if (!capture) return;
+        if (doors) {
+          if (plane.errors || plane.work || plane.reused || plane.status.water !== -2 || plane.status.share < 1)
+            throw Error("Mirror unavailable or unsettled");
+          captures.push({ on, eyes: plane.count, calls: plane.calls, triangles: plane.triangles });
+        }
         if (walls.some(a => !a.length)) throw Error("No verified wall draws in one or both eyes");
         const bytes = new Uint8ClampedArray(w * h * 4);
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
@@ -88,9 +107,9 @@ function install() {
           return { changed, unstable };
         });
         window.pair = { before: before.bytes, after: after.bytes, w, h };
-        done({ views, results, shorterBy: [...new Set(saved)] });
+        done({ views, results, captures, shorterBy: [...new Set(saved)] });
       } catch (e) { fail(e); }
-      finally { r.renderBufferDirect = direct; use(true); render.call(r, s, c); }
+      finally { r.renderBufferDirect = direct; use(true); render.call(r, s, c); if (doors) plane.measure = undefined; }
     };
   });
   window.png = async name => {
@@ -105,7 +124,7 @@ function install() {
   };
 }
 
-const [dist, out, mode] = process.argv.slice(2);
+const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorways";
 assert.ok(dist && out && mode === "headset", "Expected <joined dist> <out> headset");
 mkdirSync(resolve(out), { recursive: true });
 const timeout = setTimeout(() => { console.error("190 s deadline"); process.exit(2); }, 190000);
@@ -131,13 +150,17 @@ try {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install);
+  await page.evaluate(install, doors);
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
-  for (const [name, pose] of Object.entries({ control: {}, near: { x: 6.8, yaw: -90 }, fade: { x: 5.7, yaw: -90 }, floor: { pitch: -65 } })) {
+  const poses = doors ? {
+    lab: { id: "lab", yaw: 90 }, corridor: { id: "corridor", yaw: 0 }, plant: { id: "plant", yaw: -90 },
+    flooded: { id: "flooded", pitch: -28 }, edge: { id: "flooded", yaw: 90 },
+  } : { control: {}, near: { x: 6.8, yaw: -90 }, fade: { x: 5.7, yaw: -90 }, floor: { pitch: -65 } };
+  for (const [name, pose] of Object.entries(poses)) {
     const target = await page.evaluate(async ({ pitch = 0, ...pose }) => {
       const tour = window.__forge.theForge().group.userData.x10Tour, b = pitch * Math.PI / 360;
       window.__xr.quaternion.set(Math.sin(b), 0, 0, Math.cos(b));
-      const spot = { ...tour.spots.find(s => s.id === "control"), ...pose };
+      const spot = { ...tour.spots.find(s => s.id === (pose.id ?? "control")), ...pose };
       await tour.host.move(spot);
       return spot;
     }, pose);
@@ -153,6 +176,11 @@ try {
     }
     console.log(name, pair);
     for (const k of ["before", "after"]) writeFileSync(resolve(out, name + "-" + k + ".png"), Buffer.from(await page.evaluate(k => window.png(k), k), "base64"));
+    if (doors) {
+      const wet = pose.id === "flooded";
+      assert.deepEqual(pair.captures.map(m => m.eyes), [2, wet ? 2 : 0, 2]);
+      assert.ok(pair.captures[0].calls > 0 && pair.captures[1].calls <= pair.captures[0].calls);
+    }
     assert.equal(pair.results.length, 2);
     assert.ok(pair.results.every(r => !r.unstable && !r.changed), "Unstable or different picture");
   }
