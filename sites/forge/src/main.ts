@@ -644,7 +644,7 @@ void startWorld({
         }
         if(typeof __chrExample!=="undefined" && __chrExample) forge.chrUpdate?.(dt);
         refreshTools?.();
-        forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
+        forge.skybox.show(forge.view.active,forge.far?.moving);
         if (!visiting) forge.headsetFrame(dt);
         forge.buttonNames(dt);
         forge.follow(kit.head, dt);

@@ -4,6 +4,7 @@ import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
 import type { greetingDraft, DraftTarget } from "./ranger-draft.js";
 import type { radioFor } from "./ranger-radio.js";
+import { sameAgain } from "./held-choice.js";
 import { rehearse } from "./ranger-talk.js";
 import {
   connectedBeats,
@@ -49,6 +50,15 @@ export function dialogueTools(
   const current = () => lines().find((b) => b.id === id);
   const reply = () => current()?.replies[index];
   const open = () => !!page && !!actor();
+  // The reply in hand is a place in its line's list. Where it is gone, "missing" says so.
+  f.openCards.push((own) => {
+    const key = id, was = current()?.replies, at = index;
+    return () => {
+      if (!was || id !== key) return;
+      index = sameAgain(was, current()?.replies, at, own);
+      if (index !== at) c.add();
+    };
+  });
   function close() {
     page = practice = pending = phase = undefined;
     testSignals.clear();
@@ -111,8 +121,8 @@ export function dialogueTools(
     "back",
     () => {
       if (page === "line") return "‹ Dialogue  /  " + title(id);
-      if (page === "choice") return "‹ " + title(id) + "  /  Reply " + (index + 1);
-      if (page === "target" || page === "confirm") return "‹ Reply " + (index + 1);
+      if (page === "choice") return "‹ " + title(id) + (index < 0 ? "" : "  /  Reply " + (index + 1));
+      if (page === "target" || page === "confirm") return "‹ Reply" + (index < 0 ? "" : " " + (index + 1));
       return page === "list" ? "‹ Ranger radio" : playing() ? "‹ Rehearsal" : "‹ Dialogue";
     },
     back,

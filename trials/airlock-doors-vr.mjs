@@ -220,7 +220,8 @@ try {
       const retry = await v.until(() => v.ev(() => {
         const t = window.__nswpTest;
         return t.state["forge-error"] && t.state["forge-failure-stage"] === "terrain worker" &&
-          t.console.describe().open && t.console.describe().section === "travel" &&
+          // No wrist is up yet: the menu waits there, and a line says so (console.ts).
+          (t.console.describe().open ? t.console.describe().section === "travel" : !!t.controls.rowsNow?.waits) &&
           t.controls.view().sections.some(s => s.items.some(i => i.id === "forge-retry"));
       }), 5000);
       check("persistent terrain failure offers Retry Forge in Travel", !!retry, await v.ev(()=>window.__nswpTest.console.describe()));

@@ -159,6 +159,7 @@ export function installBenchmark(
       else drawn = new DrawnRun(xr, forge.tileSmoothing);
       const rows: Row[] = [],
         readings: ReadoutRow[] = [],
+        mirrored: number[] = [],
         gaps: number[][] = [];
       /** Lands and waits until all is still. `restart` counts frames anew, `pass` ends at once when anything interrupts. */
       const stand = async (x: number, z: number, yaw: number, limit: number) => {
@@ -449,6 +450,7 @@ export function installBenchmark(
           guard();
           const split = frames.length;
           forge.testClock.gpu.take();
+          forge.testClock.takeMirrored();
           log.start(view);
           drawn!.start(seconds);
           await pass(seconds);
@@ -457,6 +459,7 @@ export function installBenchmark(
           still();
           if (!steps) rows.push(sampleView(name, frames, split));
           readings.push(viewRow(view, frames, split, forge.testClock.gpu.take()));
+          mirrored.push(forge.testClock.takeMirrored() ?? 0);
           gaps.push(frames.slice(split).map((f) => f[0]));
           await drawn!.read();
           guard();
@@ -470,7 +473,7 @@ export function installBenchmark(
       const { hz, hzSource } = knownRate(reported, gaps, sessionOf(true));
       measured.forEach((r, i) => { r.refreshes = refreshCounts(gaps[i], hz); });
       const readout: Readout = {
-        settings: settings.word, water: settings.water,
+        settings: settings.word, water: settings.water, mirrored: mirrored.reduce((a, b) => a + b, 0) / mirrored.length,
         kind: "forge-readout",
         version: 1,
         test: steps ? "steps" : tested,

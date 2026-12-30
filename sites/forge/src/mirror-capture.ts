@@ -429,7 +429,7 @@ export class BankCamera {
     this.light.waterLevel.value=bank.y-.09;
     this.aired=true;
     const tiles=this.ground.collect(ground,this.camera.position,this.light.clipLevel.value,b.coatings.shade);
-    let calls=0;
+    let calls=0,triangles=0;
     this.stereo=eyes.length===2;
     try{
       for(let i=0;i<eyes.length;i++){
@@ -441,9 +441,9 @@ export class BankCamera {
       this.draw(r,b,model,tiles,()=>{
         r.setRenderTarget(target);
         if(!r.autoClear||!r.autoClearColor||!r.autoClearDepth)r.clear();
-        const previous=r.info.autoReset?0:r.info.render.calls;
+        const now=r.info.render,before=r.info.autoReset?[0,0]:[now.calls,now.triangles];
         r.render(this.scene,eyes[0]);
-        calls=r.info.render.calls-previous;
+        calls=now.calls-before[0];triangles=now.triangles-before[1];
       });
     }finally{
       this.stereo=this.aired=false;this.aperture=undefined;
@@ -452,6 +452,6 @@ export class BankCamera {
       }
       this.used.clear();
     }
-    return calls;
+    return {calls,triangles};
   }
 }

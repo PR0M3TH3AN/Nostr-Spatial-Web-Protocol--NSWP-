@@ -170,9 +170,9 @@ it("52 is needed only for these, read back the same, and undone to the byte", as
   }
   expect(formatNeeded(state({ cuts: [{ on: "-Z", depth: -200, points: [[2200, 0], [3800, 0], [3800, 2300], [2200, 2300]] }] }))).toBe(32);
   expect(READS).toContain(52);
-  expect(READS).not.toContain(51);
-  expect(() => normalize({ seed: 9, format: 51 })).toThrow(/newer/);
+  expect(READS).toContain(51);
   expect(() => normalize({ seed: 9, format: 53 })).toThrow(/newer/);
+  expect(() => normalize({ seed: 9, format: 55 })).toThrow(/newer/);
 });
 it.each([
   ["a slant without its version", { ...slanted(), v: undefined }], ["another version", { ...arch(), v: 2 }], ["an unknown field", { ...arch(), tilt: 3 }], ["a rise above its height", arch({ rise: 2400 })],
