@@ -1,3 +1,4 @@
+declare const __x10Try: boolean;
 import { x10Try } from "./address.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { closedAt, parts, whatItCosts, type CostTurn } from "./room-costs-plan.js";
@@ -26,7 +27,7 @@ export function sumOf(spot: CostSpot, turns: CostTurn[], note = ""): Result {
   const gpu = full.every(t => t.gpuMs !== null) ? full.reduce((n,t) => n + t.gpuMs!, 0) / full.length : undefined;
   const top = whatItCosts([turns], null).costs.find(c => c.part !== "nothing");
   const dearest = !top || top.ms <= 0 ? "No clear difference" : top.part === "reflections" ? "Water reflections" :
-    top.part === "furniture" ? "Furniture" : parts[top.part];
+    top.part === "furniture" ? "Furniture" : (parts as Record<string,string>)[top.part];
   const graphics = gpu === undefined ? "graphics time unavailable" : gpu.toFixed(1) + " ms graphics";
   // An unsettled pass can give a rate, but cannot name a reliable winner.
   return { spot, turns, fps, gpu, line: [spot.name, fps.toFixed(1) + " fps", graphics, note || dearest].join(" · ") };
@@ -36,6 +37,7 @@ const putOn = "Paused: put the headset on";
 /** Only the itinerary. The same RoomCosts instance warms, times, retries and reports each visit. */
 export class X10Tour {
   constructor(private readonly host: Host, readonly spots: readonly CostSpot[] = x10) {}
+  declare bare?: boolean;
   private generation = 0;
   private index = 0;
   private deadline?: ReturnType<typeof setTimeout>;
@@ -44,9 +46,20 @@ export class X10Tour {
   readonly list: Result[] = [];
   running = false;
   done?: Promise<void>;
-  get spot() { return this.spots[this.index]; }
+  get spot() {
+    if (typeof __x10Try !== "undefined" && __x10Try && this.bare) {
+      if(this.index)return undefined;
+      return {...x10.find(s=>s.id==="control")!,parts:["plain","side-pictures"]} satisfies CostSpot;
+    }
+    return this.spots[this.index];
+  }
   get slowest() {
     // A display holds many spots at one rate. Among those within 3 % of the lowest, the one with the most graphics work is the slowest.
+    if (typeof __x10Try !== "undefined" && __x10Try && this.list[0]?.spot.parts[0]==="plain") {
+      const result=whatItCosts([this.list[0].turns],null);
+      if(result.uneven)return "The two passes differed. Try again.";
+      return result.costs.map(c=> (c.part==="plain"?"Materials and lighting":"Other views")+" saved "+Math.max(0,c.ms).toFixed(1)+" ms").join(" · ");
+    }
     const known = this.list.filter(r => r.fps !== undefined), low = Math.min(...known.map(r => r.fps!)) * 1.03;
     const slow = known.filter(r => r.fps! <= low).sort((a,b) => (b.gpu ?? 0) - (a.gpu ?? 0) || a.fps! - b.fps!)[0];
     return slow ? "The slowest spot was " + slow.spot.name + "." : "No spot could be measured.";
@@ -71,6 +84,7 @@ export class X10Tour {
     clearTimeout(this.deadline);
     ++this.generation;
     this.paused = !!why && !!this.spot;
+    if(typeof __x10Try !== "undefined" && __x10Try && this.bare)this.paused=false;
     try {
       const closed = this.host.stop();
       if (this.spot && closed?.length) this.list[this.index] = sumOf(this.spot, closed, why);
@@ -79,6 +93,7 @@ export class X10Tour {
       this.host.restore();
       this.clock = undefined;
       this.running = false;
+      if(typeof __x10Try !== "undefined" && __x10Try)this.bare=false;
       this.host.finish(why);
     }
   }
@@ -120,9 +135,21 @@ export class X10Tour {
       { id: "fg-x10-how", section: "travel", kind: "line", hidden, act() {},
         label: "Stand still and look straight ahead. You will be moved to nine places. Each time the view goes dark for a moment. Then parts of it, such as fine textures or reflections in water, go away for a few seconds and come back: that is the test." + (x10Try ? " At 10 fps or below it also goes dark for about six seconds to measure an empty view." : "") },
       { id: "fg-x10-goes", section: "travel", kind: "line", hidden, act() {}, label: () => this.host.sharing() },
-      { id: "fg-x10-speed", section: "travel", hidden: () => !this.running && this.host.busy(),
+      { id: "fg-x10-speed", section: "travel", hidden: () => typeof __x10Try !== "undefined" && __x10Try && this.running && !!this.bare || !this.running && this.host.busy(),
         label: () => this.clock?.paused ? putOn + " · Stop" : this.running ? "Stop · " + (this.spot?.name ?? "Going back") : this.paused ? "Continue X10 speed test · " + this.spot!.name : "Speed test of all of X10 · about 8–12 minutes",
         act: () => { if (this.running) this.stop(); else void this.start(); } },
+      ...(typeof __x10Try !== "undefined" && __x10Try ? [
+        {id:"fg-x10-bare-how",section:"travel",kind:"line" as const,hidden,act(){},
+          label:"The room turns gray for a few seconds at a time. That is the test. Stand still and look ahead. This test skips the smaller picture."},
+        {id:"fg-x10-bare",section:"travel",hidden:()=>this.running ? !this.bare : this.host.busy(),
+          label:()=>this.running ? (this.clock?.paused ? putOn+" · Stop" : "Stop the bare room test") : "What the bare room costs · about 1 minute",
+          act:()=>{
+            if(this.running){if(this.bare)this.stop();return;}
+            if(this.host.busy())return;
+            this.bare=true;
+            void this.start(false);
+          }},
+      ] : []),
       ...this.spots.map((s,i) => ({ id: "fg-x10-" + s.id, section, kind: "line" as const, hidden: () => !this.list[i], label: () => this.list[i]?.line ?? "", act() {} })),
       { id: "fg-x10-slowest", section, kind: "line", hidden: () => this.running || !this.list.length || this.paused, label: () => this.slowest, act() {} },
     ];

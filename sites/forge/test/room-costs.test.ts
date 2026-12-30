@@ -673,8 +673,9 @@ async function measured(test: "costs" | "parts" | "effects", changed: boolean, s
     choices = JSON.parse(stored.get("forge:room-costs") ?? "{}").choices; list = costs.list;
   } else {
     const it = test === "parts" ? w.close : w.mood;
-    let now = performance.now(), n = 0;
     it.time();
+    // Integer ticks keep 50 ms steps exact across floating-point exponent boundaries.
+    let now = Math.ceil(performance.now()), n = 0;
     while (it.timing && n++ < 20000) { w.mood.frame(now += 50); w.close.frame(now); look(); await Promise.resolve(); if (n >= stopAt) it.time(); }
     await soon();
     list = it.lines.map((l) => l.replace(/[\d.]+ (?=frames)/, ""));

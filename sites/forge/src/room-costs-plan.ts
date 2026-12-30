@@ -1,3 +1,4 @@
+declare const __x10Try: boolean;
 // "What this room costs": in which order the parts of a room are taken away, and what the figures say. No page and no room in
 // here (room-costs.ts runs it, room-costs-switches.ts takes the parts away).
 
@@ -11,7 +12,8 @@ export const parts = {
   marks: "Painted marks", "contact-shadows": "Contact shadows", furniture: "Furniture and the rifle, without their shadows", "small-pieces": "Pipes and other small pieces", outside: "Land, sky and plants",
   "close-up": "All close-up detail", evening: "All of the evening", nothing: "Everything drawn",
 } as const;
-export type Part = keyof typeof parts;
+if (typeof __x10Try !== "undefined" && __x10Try) Object.assign(parts,{plain:"Materials and lighting","side-pictures":"Other views"});
+export type Part = keyof typeof parts | "plain" | "side-pictures";
 export type Away = Part | "full";
 /** One turn: what was away, and what the page counted. `gpuMs` and `MHz` only where a browser tells them. */
 export type CostTurn<N extends string = Away> = {
@@ -107,7 +109,7 @@ const holds: Record<Said["holds"], string> = {
 /** What stands in the menu: a line for each part, and one sentence on what holds it back. */
 export function costLines(said: Said) {
   return {
-    list: said.costs.map((c) => `${parts[c.part]} · ${Math.max(0, c.ms).toFixed(1)} ms · ${Math.max(0, Math.round(c.percent))}%`),
+    list: said.costs.map((c) => `${(parts as Record<Part,string>)[c.part]} · ${Math.max(0, c.ms).toFixed(1)} ms · ${Math.max(0, Math.round(c.percent))}%`),
     ends: [holds[said.holds], ...(said.uneven ? [UNEVEN] : []), ...(said.speed ? ["The headset's speed may have changed during the run."] : []), ...(said.by === "frame" ? ["This browser doesn't tell graphics time, so this is the time from one picture to the next. A screen's own rate can hide small costs."] : [])],
   };
 }

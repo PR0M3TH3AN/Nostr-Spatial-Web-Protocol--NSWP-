@@ -1,3 +1,4 @@
+declare const __x10Try: boolean;
 // One run of "What this room costs": it takes a part away, waits until the picture has settled, counts five seconds and puts the
 // part back. Whoever starts it can stop it, and wait for its end. What a page is and how a room is switched it is told.
 import { x10Try } from "./address.js";
@@ -91,7 +92,7 @@ export class MeasuredRun<N extends string> {
   constructor(
     private readonly room: RunRoom<N>, private readonly page: CostPage, readonly order: N[],
     /** A turn is closed. */ private readonly heard: (turns: readonly CostTurn<N>[]) => void,
-    protected readonly p: Pace, private readonly states: (sequence: readonly N[]) => (N | "full")[],
+    protected p: Pace, private readonly states: (sequence: readonly N[]) => (N | "full")[],
     protected readonly alreadyHeld = false, private readonly clock?: HeadsetClock,
   ) {
     this.warm = this.states(order);
@@ -174,6 +175,10 @@ export class MeasuredRun<N extends string> {
     if (!this.clock && this.broken()) return this.spoil(now);
     this.turnStart ??= now;
     if (this.phase === "warm") return this.warming(now);
+    // A retry would hide a compile after warming. Discard this comparison
+    // rather than silently accepting a second try with a different program set.
+    if (typeof __x10Try !== "undefined" && __x10Try && this.order.some(n=>n==="plain") &&
+        (this.page.programs() ?? 0) > (this.programs ?? 0)) return this.stop("The room was still loading. Please try again.");
     if (this.phase === "settle") return this.settling(now);
     this.counting(now, draws, triangles, work);
   }
@@ -203,6 +208,7 @@ export class MeasuredRun<N extends string> {
     this.since = undefined;
     this.waited = undefined;
     if (this.warm.length) return;
+    if (typeof __x10Try !== "undefined" && __x10Try && this.order.some(n=>n==="plain")) this.programs=this.page.programs();
     this.next();
   }
   protected next() {
@@ -295,8 +301,14 @@ export class CostRun extends MeasuredRun<Away> {
     clock?: HeadsetClock,
   ) {
     super(costRoom, page, turnsOf(sequence), heard, p, costStates, alreadyHeld, clock);
+    if (typeof __x10Try !== "undefined" && __x10Try && sequence[0]==="plain") {
+      // One closed pair. No extra full turn between identical side holds.
+      this.order.splice(0,this.order.length,"full",...sequence,"full");
+      if(p===pace)this.p={...p,countMs:6000,warmMs:2000};
+    }
   }
   protected override shorten(reason: string) {
+    if (typeof __x10Try !== "undefined" && __x10Try && this.order.includes("plain")) return this.stop(reason);
     this.stillChanging = reason;
     const closed = closedAt(this.order, this.at);
     // Already sent a full pass. Finish early with exactly that evidence.
@@ -332,6 +344,7 @@ export class CostRun extends MeasuredRun<Away> {
     super.warming(now);
   }
   protected override afterTurn() {
+    if (typeof __x10Try !== "undefined" && __x10Try && this.order.includes("plain")) return;
     // Use the first complete, settled reading, never a startup hitch. Close the
     // diagnostic pair before measuring individual parts, even if the page later stops.
     if (x10Try && this.alreadyHeld && !this.stillChanging && this.at === 1 && this.turns[0]!.frames <= 10 * this.turns[0]!.seconds) {

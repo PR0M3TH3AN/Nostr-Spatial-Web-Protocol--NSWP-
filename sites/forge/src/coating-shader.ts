@@ -174,6 +174,15 @@ export class CoatingShader {
     // Only the wall program with the close sheets reads the joint back. One
     // fragment's result, computed after the finish's rotation, warp and scale.
     const closest=preview && shader.fragmentShader.includes("uniform bool closeSheets;");
+    // Micro detail may have added shine to a matte finish. Test the final
+    // values here, keeping both powers inside the branches that consume them.
+    const skip=preview && pixelWork.fades;
+    const rim="pow(clamp(1.-abs(dot(v,normal)),0.,1.),3.)";
+    const half="normalize(v+directionalLights[0].direction)";
+    const shine=`pow(max(dot(${skip?half:"halfV"},normal),0.),mix(136.,6.,finishLight.x))`;
+    const sky=this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky,outgoingLight)":"coatSky";
+    const reflect=preview||mirrorThings ? "if(finishLight.z>0.)" : "";
+    const specular=skip?"if(finishLight.y!=0.)":`vec3 halfV=${half};\n       float shine=${shine};\n       `;
     shader.fragmentShader =
       `
      ${this.reflection?(receiver==="ground"?roomGroundGLSL:reflectionGLSL):""}
@@ -247,12 +256,9 @@ export class CoatingShader {
         `
      if(finishLight.w>.5){
        vec3 v=normalize(vViewPosition);
-       float rim=pow(clamp(1.-abs(dot(v,normal)),0.,1.),3.);
-       ${preview||mirrorThings ? "if(finishLight.z>0.)" : ""}outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky,outgoingLight)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
+       ${skip?"":`float rim=${rim};\n       `}${reflect}outgoingLight=mix(outgoingLight,${sky},openness*finishLight.z*(.08+.75*${skip?rim:"rim"})*(1.-.78*finishLight.x));
        #if NUM_DIR_LIGHTS > 0
-       vec3 halfV=normalize(v+directionalLights[0].direction);
-       float shine=pow(max(dot(halfV,normal),0.),mix(136.,6.,finishLight.x));
-       outgoingLight+=reflectedLight.directDiffuse*shine*finishLight.y*(2.-finishLight.x);
+       ${specular}outgoingLight+=reflectedLight.directDiffuse*${skip?shine:"shine"}*finishLight.y*(2.-finishLight.x);
        #endif
      }
      #include <opaque_fragment>`,
