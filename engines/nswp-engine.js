@@ -63390,14 +63390,48 @@ ${HELD_LIT_MAIN}`);
     return round3[(round3.findIndex((lit) => lit.lamp === now.lamp && lit.laser === now.laser) + 1) % round3.length];
   }
   var LAMP_NEAR = 8;
+  var FLASH_MS = 1e3;
+  var LENS_ROOM = 0.05;
   var lampTurnIn = (part, model2, out) => {
     out.identity();
     for (let o = part; o && o !== model2; o = o.parent) out.premultiply(o.quaternion);
     return out;
   };
   var lampRests = /* @__PURE__ */ new WeakMap();
+  var lampBox = (model2, part, leave) => {
+    const out = new Box3(), one = new Box3(), size = new Vector3(), back = model2.matrixWorld.clone().invert(), at = new Matrix4();
+    const look = (o) => {
+      if (leave(o)) return;
+      const { isMesh, geometry } = o;
+      if (isMesh && geometry?.attributes.position) {
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        one.copy(geometry.boundingBox).applyMatrix4(at.multiplyMatrices(back, o.matrixWorld));
+        if (one.getSize(size).length() > 1e-6) out.union(one);
+      }
+      for (const c of o.children) look(c);
+    };
+    look(part);
+    return out;
+  };
+  var lensOn = (model2, name2) => {
+    const part = model2.getObjectByName(name2);
+    if (!part) return null;
+    const glow = model2.getObjectByName(name2 + LAMP_PARTS.lit) ?? null;
+    const was = glow?.scale.clone();
+    glow?.scale.setScalar(1);
+    model2.updateWorldMatrix(true, true);
+    const lit = [LAMP_PARTS.lamp, LAMP_PARTS.laser].map((n) => n + LAMP_PARTS.lit);
+    const box = lampBox(model2, model2, (o) => lit.includes(o.name)), glows = glow ? lampBox(model2, glow, () => false) : new Box3();
+    if (box.isEmpty()) box.expandByPoint(new Vector3());
+    const long = Math.max(...box.getSize(new Vector3()).toArray());
+    box.expandByScalar(LENS_ROOM);
+    const at = model2.worldToLocal(part.getWorldPosition(new Vector3())), m = part.matrixWorld.elements;
+    const fits = box.containsPoint(at) && (glows.isEmpty() || box.containsBox(glows)) && Math.hypot(m[8], m[9], m[10]) > 0;
+    if (was) glow.scale.copy(was), glow.updateWorldMatrix(false, true);
+    return fits ? { part, glow, room: box.expandByScalar(long) } : null;
+  };
   function lampsOn(model2) {
-    return { lamp: !!model2?.getObjectByName(LAMP_PARTS.lamp), laser: !!model2?.getObjectByName(LAMP_PARTS.laser) };
+    return { lamp: !!model2 && !!lensOn(model2, LAMP_PARTS.lamp), laser: !!model2 && !!lensOn(model2, LAMP_PARTS.laser) };
   }
   function createHeldLamps({ lights = false } = {}) {
     const lamps = [];
@@ -63405,12 +63439,16 @@ ${HELD_LIT_MAIN}`);
     const told = /* @__PURE__ */ new Set();
     const lying = /* @__PURE__ */ new Set();
     const where = new Vector3();
+    const theirs = /* @__PURE__ */ new Map();
     const changed = () => told.forEach((fn) => fn());
     const of = (list, who2) => list.find((one) => one.who === who2);
     const place = (one) => {
       one.part.updateWorldMatrix(true, false);
       const m = one.part.matrixWorld.elements;
       one.at.set(m[12], m[13], m[14]);
+      one.model.worldToLocal(where.copy(one.at));
+      if (!one.room.containsPoint(where)) one.at.copy(one.model.localToWorld(one.room.clampPoint(where, where)));
+      if (one.glow) one.glow.scale.setScalar(one.on ? 1 : 0);
       one.way.set(-m[8], -m[9], -m[10]).normalize();
       lampTurnIn(one.part, one.model, one.turned).multiply(one.rest);
     };
@@ -63428,17 +63466,35 @@ ${HELD_LIT_MAIN}`);
       return true;
     };
     const take = (list, who2, model2, name2) => {
-      const part = model2.getObjectByName(name2);
-      if (!part) return false;
-      const glow = model2.getObjectByName(name2 + LAMP_PARTS.lit) ?? null;
+      const lens = lensOn(model2, name2);
+      if (!lens) {
+        model2.getObjectByName(name2 + LAMP_PARTS.lit)?.scale.setScalar(0);
+        return false;
+      }
+      const { part, glow, room: room3 } = lens;
       if (glow) glow.visible = false, glow.scale.setScalar(0);
       let rest = lampRests.get(part);
       if (!rest) lampRests.set(part, rest = lampTurnIn(part, model2, new Quaternion()).invert());
-      const one = { who: who2, own: who2 === "", on: false, at: new Vector3(), way: new Vector3(0, 0, -1), turned: new Quaternion(), model: model2, part, glow, rest };
+      const one = { who: who2, own: who2 === "", on: false, at: new Vector3(), way: new Vector3(0, 0, -1), turned: new Quaternion(), model: model2, part, glow, rest, room: room3 };
       if (one.own) list.unshift(one);
       else list.push(one);
       place(one);
       return true;
+    };
+    const litOf = (who2) => ({ lamp: !!of(lamps, who2)?.on, laser: !!of(lasers, who2)?.on });
+    const ofTheirs = (who2) => {
+      let one = theirs.get(who2);
+      if (!one) theirs.set(who2, one = { wish: { lamp: false, laser: false }, quiet: false, changed: -Infinity });
+      return one;
+    };
+    const catchUp = (who2, one) => {
+      const now = performance.now(), is = litOf(who2);
+      const lamp = !one.quiet && one.wish.lamp && !!of(lamps, who2), laser = !one.quiet && one.wish.laser && !!of(lasers, who2);
+      if (lamp === is.lamp && laser === is.laser || (lamp || laser) && now - one.changed < FLASH_MS) return;
+      turn2(of(lamps, who2), lamp);
+      turn2(of(lasers, who2), laser);
+      one.changed = now;
+      changed();
     };
     return {
       lamps,
@@ -63453,8 +63509,11 @@ ${HELD_LIT_MAIN}`);
         return false;
       },
       has: (who2) => ({ lamp: !!of(lamps, who2), laser: !!of(lasers, who2) }),
-      lit: (who2) => ({ lamp: !!of(lamps, who2)?.on, laser: !!of(lasers, who2)?.on }),
+      lit: litOf,
       hold(who2, model2) {
+        const said3 = theirs.get(who2), was = litOf(who2);
+        if (said3) said3.wish = { lamp: false, laser: false };
+        if (said3 && (was.lamp || was.laser)) said3.changed = performance.now();
         const had = [lamps, lasers].map((list) => drop(list, who2)).some(Boolean);
         const has = !!model2 && [lights && take(lamps, who2, model2, LAMP_PARTS.lamp), take(lasers, who2, model2, LAMP_PARTS.laser)].some(Boolean);
         if (had || has) changed();
@@ -63462,7 +63521,22 @@ ${HELD_LIT_MAIN}`);
       set(who2, lit) {
         if ([turn2(of(lamps, who2), lit.lamp), turn2(of(lasers, who2), lit.laser)].some(Boolean)) changed();
       },
+      heard(who2, lit) {
+        const one = ofTheirs(who2);
+        one.wish = { lamp: !!lit.lamp, laser: !!lit.laser };
+        catchUp(who2, one);
+      },
+      quiet(who2, on4) {
+        if ((theirs.get(who2)?.quiet ?? false) === on4) return;
+        const one = ofTheirs(who2);
+        one.quiet = on4;
+        catchUp(who2, one);
+      },
       update() {
+        for (const [who2, one] of theirs) {
+          catchUp(who2, one);
+          if (!one.quiet && !of(lamps, who2) && !of(lasers, who2) && performance.now() - one.changed > FLASH_MS) theirs.delete(who2);
+        }
         for (const one of lamps) place(one);
         for (const one of lasers) place(one);
       },
@@ -68376,6 +68450,8 @@ void main(){
     } catch {
     }
   }
+  var HOLD_AGAIN = "Press Hold again to let it.";
+  var shortTitle = (title) => title.length > 18 ? `${title.slice(0, 17).trimEnd()}\u2026` : title;
   function mayHold(described, o) {
     if (cleanItemsRule(o.rule) === "none") return { ok: false, said: "Nothing carried is drawn or works in this place." };
     if (!showsItems()) return { ok: false, said: "You have items turned off. Turn them on to hold one." };
@@ -68388,7 +68464,7 @@ void main(){
     if (described.script && o.scripts && !scriptAllowed(described.script.sha256)) {
       if (o.asked.sha !== described.script.sha256) {
         o.asked.sha = described.script.sha256;
-        return { ok: false, said: `${described.title} does things of its own, with code written by its maker (${described.maker.slice(0, 8)}\u2026). It runs shut away on your device: it can't reach the network, your account or anything of this world. Press Hold again to let it.` };
+        return { ok: false, said: `${shortTitle(described.title)} runs its maker's code (${described.maker.slice(0, 8)}\u2026), shut away from your account. ${HOLD_AGAIN}` };
       }
       allowScript(described.script.sha256);
     }
@@ -68567,6 +68643,16 @@ void main(){
     const countsOf = /* @__PURE__ */ new Map();
     const blinking = /* @__PURE__ */ new Set();
     const mixers = /* @__PURE__ */ new Map();
+    const movedOf = /* @__PURE__ */ new Map();
+    const stopMoving = (who2) => {
+      const model3 = movedOf.get(who2);
+      movedOf.delete(who2);
+      if (!model3) return;
+      const mixer = mixers.get(model3);
+      mixer?.stopAllAction();
+      mixer?.uncacheRoot(model3);
+      mixers.delete(model3);
+    };
     const soundsOf = /* @__PURE__ */ new Map();
     const ray = new Raycaster();
     const v2 = new Vector3();
@@ -68730,6 +68816,7 @@ void main(){
       if (!model3) return;
       const clip = o.items.clips(item2).find((c) => c.name === name2);
       if (!clip) return;
+      if (who2 && movedOf.get(who2) !== model3) stopMoving(who2), movedOf.set(who2, model3);
       let mixer = mixers.get(model3);
       if (!mixer) {
         mixer = new AnimationMixer(model3);
@@ -69796,6 +69883,7 @@ void main(){
         rates.delete(pubkey);
         countsOf.delete(pubkey);
         looksFor.delete(pubkey);
+        stopMoving(pubkey);
         for (const key of heardShots.keys()) if (key.startsWith(`${pubkey}:`)) heardShots.delete(key);
       },
       update(frame2) {
@@ -69804,6 +69892,10 @@ void main(){
         lastAt = at;
         clock += dt;
         bodiesShaped = null;
+        if (movedOf.size) {
+          const here = new Map(o.people().map((p) => [p.pubkey, p.held]));
+          for (const [who2, was] of movedOf) if ((bodies.get(who2)?.body.held ?? here.get(who2)) !== was) stopMoving(who2);
+        }
         for (const mixer of mixers.values()) mixer.update(dt);
         tendLoads();
         tendBodies();
@@ -70661,6 +70753,7 @@ void main(){
     sprite.scale.set(0.11, 0.11, 1);
     return sprite;
   }
+  var LIT_AHEAD_MS = 2e3;
   var SEND_EVERY_MS = 66;
   var FADE_START = 0.9;
   var FADE_END = 0.45;
@@ -70920,7 +71013,8 @@ void main(){
       const lit = parseLit(said3);
       if (!a || !lit) return;
       a.lit = lit;
-      lamps.set(a.member.pubkey, lit);
+      a.litAt = performance.now();
+      lamps.heard(a.member.pubkey, lit);
     };
     const lamps = d.lamps ?? createHeldLamps();
     const wasLit = /* @__PURE__ */ new Map();
@@ -71225,7 +71319,7 @@ void main(){
       if (!a) return;
       if (a.heldItem !== item) {
         delete a.tints;
-        delete a.lit;
+        if (performance.now() - (a.litAt ?? -Infinity) > LIT_AHEAD_MS) delete a.lit;
       }
       a.heldItem = item;
       a.held?.removeFromParent();
@@ -71243,7 +71337,7 @@ void main(){
       a.held = model2;
       play2?.seen(described);
       lamps.hold(a.member.pubkey, model2);
-      if (a.lit) lamps.set(a.member.pubkey, a.lit);
+      if (a.lit) lamps.heard(a.member.pubkey, a.lit);
       placeHeld(a);
       closeHandsOf(a);
     };
@@ -71700,6 +71794,7 @@ void main(){
       avatars.delete(pubkey);
       clearTimeout(a.faceTimer);
       lamps.hold(pubkey, null);
+      lamps.quiet(pubkey, false);
       play2?.left(pubkey);
       a.audio?.disconnect();
       stopTune(a);
@@ -72608,8 +72703,10 @@ void main(){
         const plan = docentPlan(docents.map((x) => x.far));
         docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i].level, plan[i].moves, plan[i].onScreen));
         tendModels(dt);
+        for (const pubkey of avatars.keys()) lamps.quiet(pubkey, itemMutes.has(pubkey) && itemsRule() === "allowed");
         lamps.update();
         play2?.update(dt);
+        lamps.update();
       },
       drawn() {
         return [...avatars.values()].filter((a) => a.target && a.placed && a.root.visible).map((a) => ({
@@ -80282,7 +80379,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       await selling?.settled(item, true);
       return notTheirs(item);
     };
-    const holdIt = async (item) => {
+    const holdIt = async (item, again = HOLD_AGAIN) => {
       if (maybeSold(item)) {
         taking = item;
         refresh();
@@ -80302,7 +80399,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         done = { ok: false, said: "That couldn't be taken in hand just now." };
       }
       taking = "";
-      asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
+      asking = !done.ok && done.said.includes(HOLD_AGAIN) ? item : "";
+      done = { ok: done.ok, said: done.said.replace(HOLD_AGAIN, again) };
       return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
     };
     const wearIt = async (item) => {
@@ -80349,7 +80447,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       return (await bag.add(item, titleOf(item))).said;
     };
-    const pressThing = (item) => async () => {
+    const pressThing = (item, again = "Press it again to take it.") => async () => {
       chosen = item;
       if (taking === item || puttingOn === item) return say3("It is on its way: its files are being fetched and checked.");
       if (opts.wear && wearing() === item) return takeOffNow();
@@ -80370,7 +80468,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const inBag = !!me && (bag.items() ?? []).includes(item);
       if (opts.wear && !items2.known(item)) await items2.describe(item);
       const own3 = !isHat(item) && !!items2.known(item)?.does?.use;
-      const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag || isTryingItem(item) ? Promise.resolve(null) : own3 ? bagQuietly(item, me) : bagIt(item, me)]);
+      const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item, again), inBag || isTryingItem(item) ? Promise.resolve(null) : own3 ? bagQuietly(item, me) : bagIt(item, me)]);
       if (askedWords) controls2.signal(`hush:${askedWords}`);
       askedWords = "";
       const words2 = [done.ok && own3 ? "" : done.said, bagged ?? ""].filter(Boolean).join(" ");
@@ -80952,7 +81050,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     watch2.unref?.();
     return {
       refresh,
-      press: (item) => pressThing(item)(),
+      press: (item, again) => pressThing(item, again)(),
       hats() {
         if (!opts.wear || !opts.me()) return [];
         const out = [];
@@ -81266,7 +81364,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var TAP_MS = PRESS.tapMs;
   var HINT_MS = 3e3;
   var LAMP_WARMING = "Flashlight warming up\u2026";
-  var WARMING_AGAIN = 4e3;
+  var WARMING_MS = 4700;
   function addItemControls(controls2, o) {
     let shown5 = "";
     let menuOpen = false;
@@ -81277,7 +81375,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let warming = 0;
     const sayWarms = () => (controls2.say(LAMP_WARMING), void (warming = Date.now()));
     const turnOver = (which) => {
-      if (which !== "lamp" || !warms()) o.lamps.set({ [which]: !o.lamps.lit()[which] });
+      o.lamps.set({ [which]: !o.lamps.lit()[which] });
       if (which === "lamp" && warms()) sayWarms();
       refresh();
     };
@@ -81311,8 +81409,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let padSaid = controls2.pad;
     const refresh = () => {
       controls2.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
-      if (warming && !warms()) warming = 0, controls2.signal(`hush:${LAMP_WARMING}`);
-      else if (warming && Date.now() - warming > WARMING_AGAIN) sayWarms();
+      if (warming && (!warms() || Date.now() - warming >= WARMING_MS)) warming = 0, controls2.signal(`hush:${LAMP_WARMING}`);
       const now = does();
       const onTouch = touch();
       thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? { ...now, light: lampWords() } : null, thumbSide(), controls2.theme);
@@ -81377,7 +81474,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     });
     const watching3 = typeof setInterval === "function" ? setInterval(refresh, 250) : null;
     const typing = (e) => {
-      const at = e.target;
+      const at = e.composedPath?.()[0] ?? e.target;
       return !!at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName ?? ""));
     };
     let sighting = false;

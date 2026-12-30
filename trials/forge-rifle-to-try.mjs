@@ -180,6 +180,7 @@ async function run(name) {
     const at = (await until(lies, 30000))?.world;
     check(!!at, `${name}: the rifle lies on the desk`);
     if (!at) return;
+    await ev(() => { window.__said = []; window.__nswpTest.controls.onSay((t) => window.__said.push(t)); });
     if (name.startsWith("warm")) {
       // Stood there and looked for a while, as anyone does before they reach for it.
       const early = await until(() => ev(() => window.__warm.ready), 12000), gaps = await ev(() => window.__warm.pictures.map((t, i, all) => t - (all[i - 1] ?? 0)));
@@ -445,6 +446,9 @@ async function run(name) {
       await page.setViewportSize({ width: 844, height: 390 }); await box("3-on-its-side"); await press("Reload").tap(); await wait(900); await shot("4-on-its-side-reloading");
       return;
     }
+    // The first press asked, and named itself.
+    const asking = await ev(() => window.__said.find((t) => /runs its maker's code/.test(t)));
+    check(!!asking?.includes(headset ? "Squeeze the grip again to take it." : "Press it again to take it."), `${name}: asked first, it says which press takes it (${asking})`);
     // By the bunk, looking at it.
     await ready(); await ev(() => { window.__nswpTest.teleport(4.9, 7.2); window.__nswpTest.face(16, -12); }); await wait(4000); await shot("2-in-hand");
     const full = await words(), first = await play();
@@ -467,6 +471,17 @@ async function run(name) {
     if (headset) { await press(); await look("6-flashlight"); await press(); await look("7-laser"); await press(); await look("8-both"); await press(); await look(); }
     else { await press("f"); await look("6-flashlight"); await press("t"); await look("8-both"); await press("f"); await look("7-laser"); await press("t"); await look(); }
     check(round.join() === (headset ? "10,01,11,00" : "10,11,01,00"), `${name}: flashlight and laser on and off, by ${headset ? "the front hand's trigger" : "F and T"}`, round);
+    if (name === "desk") {
+      // Written in the chat with the rifle in hand, its letters turn nothing on and reload nothing.
+      const ready = await ev(() => window.__nswpTest.controls.view().chat.ready), field = () => ev(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return { tag: a?.tagName, value: a?.value ?? null, outer: document.activeElement?.tagName }; });
+      await fire(); await wait(1500); const before = [await words(), await lit()];
+      await page.keyboard.press("Enter"); await wait(600); await page.keyboard.type("left flat for r", { delay: 60 }); await wait(600);
+      const typed = await field(), after = [await words(), await lit()]; await shot("9-chat");
+      check(ready && typed.outer === "NSWP-HUD" && typed.value === "left flat for r", `desk: "left flat for r" is written in the chat`, { ready, typed });
+      check(JSON.stringify(before) === JSON.stringify(after), `desk: and turns no lamp or laser on, nor reloads (${after[0]})`, { before, after });
+      await page.keyboard.press("Escape"); await wait(400); await page.keyboard.press("Escape"); await wait(400);
+      if (await ev(() => !document.pointerLockElement)) { await page.mouse.click(550, 350); await wait(400); }
+    }
     // Put away as from the Bag: a press on its tile there.
     const away = await ev((m) => [`bag-offer-${m}-rifle`, `bag-${m}-rifle`].some((id) => window.__nswpTest.controls.run(id)), maker.slice(0, 8));
     check(away && (await until(lies, 6000)) && !(await play())?.item, `${name}: put away, it lies on the desk again`, await play());
