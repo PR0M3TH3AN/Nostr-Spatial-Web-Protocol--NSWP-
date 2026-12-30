@@ -747,7 +747,7 @@ export class AgentWorkshop {
       // Nothing was done, so the same command may come again.
       if (a.error === STOPPED) return { ok: false, busy: true, error: STOPPED };
       if (a.error !== CHANGED) return a;
-      if (command === "cast") return {ok:false,error:"The level changed. List the characters again."};
+      if (command === "cast") return {ok:false,error:"The world changed. List the characters again."};
       if (n > 3) return { ok: false, busy: true, error: "The person keeps changing the world. Nothing was done. Send it again later." };
     }
   }

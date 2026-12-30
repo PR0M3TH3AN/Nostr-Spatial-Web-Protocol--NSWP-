@@ -10,6 +10,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   and phones, under a flat sky and in airless space. A room with a finished light file uses that (`roomWay` in `room-light.ts`): what a room has
   decides, no longer the page's address. Off only where a world's maker said so by hand, or a visitor with **Light that fills rooms · This visit**,
   **Bounced light · This device** and **Sun shadows · This device**. Saved worlds stay byte for byte.
+- **The Forge places characters** (`--cast`): people, animals, a robot and a spirit, up to twelve in a world. They are in the Library under Characters, and
+  Characters in the rail has them too. Whoever is put down looks at the person who does it. Each one stays, walks around or follows, and can be moved,
+  turned, sized, duplicated and deleted, each with one Undo. Building together, everybody sees them. Over the map, where they are only a few dots,
+  each stands under a pin with its portrait. Whoever walks turns over a few steps at a corner.
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
   of plants go in for everyone, and whoever has to reload first is named.
@@ -21,7 +25,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
-- **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
 - **Forge: every press counts while another change goes in,** your own, a friend's or one from your other device. What you press, draw or build then is done right after it,

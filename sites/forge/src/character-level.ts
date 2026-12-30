@@ -1,12 +1,14 @@
 import * as T from "three";
+import { desktop } from "./panel-layout.js";
 import { sliderText } from "./slider-steps.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { sameAgain } from "./held-choice.js";
 import type { Operation, Subject } from "./transform-handles.js";
-import { chrBehavior, chrHeight, chrLevelCards, chrLimit, chrPeople, chrRadius, chrWrites, type ChrAnchor, type ChrBehavior } from "./character-level-data.js";
-import { chrApply, ChrVisit, type ChrEdit } from "./character-level-edit.js";
+import { chrBehavior, chrHeight, chrLevelCards, chrLimit, chrPeople, chrRadius, chrWrites, type ChrAnchor, type ChrBehavior, type ChrPerson } from "./character-level-data.js";
+import { chrApply, chrShare, ChrVisit, type ChrEdit } from "./character-level-edit.js";
+import { ChrBadges } from "./character-badges.js";
 import { chrHome, chrLand } from "./character-level-route.js";
 import type { ChrLevelRender } from "./character-level-render.js";
 
@@ -19,6 +21,9 @@ const chrGold=0xffd779,chrCoral=0xff7654;
 const chrReach=.012;
 const chrLabel=(a:ChrAnchor)=>chrLevelCards.find(c=>c.who===a.who)!.title;
 const chrMm=(v:number)=>Math.round(v*1000);
+const chrFull="This world has "+chrLimit+" characters. Remove one first.";
+/** Half turns and more come back into the circle. */
+const chrAngle=(degrees:number)=>((Math.round(degrees)%360)+360)%360;
 
 export class ChrLevel {
   readonly writable=chrWrites;
@@ -29,10 +34,16 @@ export class ChrLevel {
   private pause=0;
   private view?:ChrLevelRender;
   private eye=new T.Vector3();
+  private badges?:ChrBadges;
   private session=-1;
   private local?:ChrVisit;
   private readonly none:ChrAnchor[]=[];
   private choice?:ChrCard;
+  /** The one that a copy is made of: the next has its size, its distance and what it does. */
+  private like?:ChrAnchor;
+  /** How far the one in hand was turned with the key or the stick, in degrees. */
+  private extra=0;
+  private stick=false;
   private selected=0;
   /** A change made here is on its way in. */
   private changing=false;
@@ -59,6 +70,19 @@ export class ChrLevel {
   private get list(){return this.f.recipe().studio?.cast??this.none;}
   private get current(){return this.list.find(a=>a.id===this.selected);}
   private get browsing(){return this.active&&!this.current;}
+  /** Somebody to put down is at the pointer, and turns there like a model in hand (model-in-hand.ts). */
+  get inHand(){return !!this.choice;}
+  /** The Library shows our characters: their pictures are drawn while it does. */
+  private shown=false;
+  get showing(){return this.shown;}
+  set showing(on:boolean){
+    if(this.shown===on)return;
+    this.shown=on;
+    if(on){this.load();this.view?.browse();}
+    else if(!this.browsing)this.view?.leaveShelf();
+  }
+  /** Somebody's picture, standing. None before it is drawn. */
+  portrait(who:ChrPerson){return this.view?.thumbnail(chrPeople.indexOf(who),false)??null;}
   floor(a:ChrAnchor){return chrLand(this.f,a).clear(a.x/1000,a.z/1000,a.y/1000);}
   get visit(){
     if(!this.local||this.session!==this.f.gameSession){
@@ -86,13 +110,13 @@ export class ChrLevel {
     this.loading=true;
     import("./character-level-render.js").then(({ChrLevelRender})=>{
       this.view=new ChrLevelRender(this.f,this.refresh,s=>{if(this.writable)this.say(s);});
-      if(this.browsing)this.view.browse();
+      if(this.browsing||this.shown)this.view.browse();
       if(this.choice)this.view.request(this.choice.who,true);
     }).catch(()=>{this.pause=10;if(this.active)this.say("Characters couldn’t open. Try again.");}).finally(()=>{this.loading=false;});
   }
   open(){
     if(!this.writable)return;
-    if(this.f.stream||this.f.team?.active||this.f.published){
+    if(this.f.stream||this.f.published){
       this.say("Open a full copy of the world to place characters.");return;
     }
     this.close();
@@ -112,9 +136,9 @@ export class ChrLevel {
   }
   cancel(){this.dragging=false;this.preview=this.pressed=this.held=undefined;if(this.tool!=="place")this.tool="choose";}
   private select(id:number,tool:ChrTool="choose"){
-    this.cancel();this.hit=0;this.choice=undefined;this.selected=id;this.tool=tool;
+    this.cancel();this.hit=0;this.choice=this.like=undefined;this.extra=0;this.selected=id;this.tool=tool;
     if(this.browsing)this.view?.browse();
-    else this.view?.leaveShelf();
+    else if(!this.shown)this.view?.leaveShelf();
     if(this.active)this.refresh();
   }
   /**
@@ -129,30 +153,34 @@ export class ChrLevel {
       if(sameAgain(was,now,at(was))<0)this.select(0);
     };
   }
-  // A Library card can arm the same gesture as a shelf tile.
-  chooseCard(id:string){
-    const card=chrLevelCards.find(item=>item.id===id);
+  /** From the Library: the same as a press on the shelf. */
+  chooseCard(who:ChrPerson){
+    const card=chrShelf.find(item=>item.who===who);
     if(!card||!this.writable)return false;
+    if(this.list.length>=chrLimit){this.say(chrFull);return false;}
     if(!this.active)this.open();
     if(!this.active)return false;
     if(this.choice!==card)this.choose(card);
     return this.choice===card;
   }
-  private choose(card:ChrCard){
+  private choose(card:ChrCard,like?:ChrAnchor){
     if(this.choice===card){this.select(0);return;}
-    if(this.list.length>=chrLimit){this.say("This world has 12 characters. Remove one first.");return;}
-    this.select(0,"place");this.choice=card;
+    if(this.list.length>=chrLimit){this.say(chrFull);return;}
+    this.select(0,"place");this.choice=card;this.like=like;
     this.view?.request(card.who,true);
     this.f.clearMap?.();
     this.refresh();
   }
-  get hint(){
+  /** Over the map. On a phone the choices lie behind a press on the character. */
+  get hint(){return this.words(!this.f.inXR&&!!globalThis.matchMedia&&!matchMedia(desktop).matches);}
+  private words(closed:boolean){
     if(this.choice)return this.choice.title+" · Press the ground to place. Drag to turn.";
     if(this.current){
-      if(this.view?.blocked(this.current.id))return chrLabel(this.current)+" needs a clear spot. Drag it to dry ground.";
+      if(this.view?.blocked(this.current.id))return chrLabel(this.current)+" needs a clear spot on dry ground. Drag to move.";
       const mode=this.behavior(this.current);
+      if(closed)return chrLabel(this.current)+" · Press to choose: stay, walk or follow. Drag to move.";
       return chrLabel(this.current)+" · "+(mode==="follow"?"Follows you on foot in Explore, just this visit.":
-        mode==="roam"?"Drag it to move it, or its ring to walk farther.":"Drag it to move it.");
+        mode==="roam"?"Drag to move. Pull the ring to walk farther.":"Drag to move.");
     }
     return this.list.length?"Choose a picture to place. Press a character to change it, or drag it.":"Choose a picture, then press the ground.";
   }
@@ -168,6 +196,8 @@ export class ChrLevel {
     this.hit=0;
     const list=this.list;
     if(!list.length||!this.view)return;
+    // Over the map its pin is what one sees, and presses.
+    if((this.hit=this.badges?.hit(o,d)??0))return;
     const ray=new T.Ray(o,d),end=ground?o.distanceTo(ground):Infinity,at=new T.Vector3(),box=new T.Box3();
     let best=Infinity;
     for(const a of list){
@@ -193,12 +223,31 @@ export class ChrLevel {
   hover(point:T.Vector3|null){
     if(this.dragging||this.f.handles.dragging)return;
     const c=this.choice;
-    this.preview=point&&c?{id:0,who:c.who,mode:c.mode,x:chrMm(point.x),y:chrMm(point.y),z:chrMm(point.z),size:100,turn:0,ring:3000}:undefined;
+    this.preview=point&&c?{size:100,ring:3000,mode:c.mode,...this.like,id:0,who:c.who,x:chrMm(point.x),y:chrMm(point.y),z:chrMm(point.z),
+      turn:this.facing(point)}:undefined;
+  }
+  /** Whoever is put down looks at the person who does it, turned by what they turned it. */
+  private facing(point:T.Vector3){
+    // In a headset the eye is the head's.
+    const eye=this.f.editorCamera&&!this.f.inXR?this.f.group.worldToLocal(this.f.editorCamera.getWorldPosition(new T.Vector3())):this.eye;
+    return chrAngle(15*Math.round(180*Math.atan2(eye.x-point.x,eye.z-point.z)/Math.PI/15)+this.extra);
+  }
+  /** The stick, a step for each push. The key pushes it once. */
+  turn(axis:number){
+    if(!this.choice)return false;
+    if(Math.abs(axis)<.3)this.stick=false;
+    if(Math.abs(axis)>.7&&!this.stick){
+      this.stick=true;
+      const by=15*Math.sign(axis);
+      this.extra=(this.extra+by)%360;
+      if(this.preview)this.preview.turn=chrAngle(this.preview.turn+by);
+    }
+    return true;
   }
   /** With Select in hand, a press on a character takes it, and its own tool opens. Not in Build: that is for the building. */
   taken(at:T.Vector3){
     const id=this.hit;
-    if(!id||!this.writable||this.f.blockout.building||this.f.stream||this.f.team?.active||this.f.published)return false;
+    if(!id||!this.writable||this.f.blockout.building||this.f.stream||this.f.published)return false;
     this.open();
     if(!this.active)return false;
     this.under.copy(at);
@@ -242,13 +291,19 @@ export class ChrLevel {
     if(!a)return;
     const dx=chrMm(at.x)-a.x,dz=chrMm(at.z)-a.z,d=Math.hypot(dx,dz);
     if(this.tool==="ring")a.ring=Math.max(1000,Math.min(10000,Math.round(d/100)*100));
-    else if(d>1000*this.reach)a.turn=(360+Math.round(180*Math.atan2(dx,dz)/Math.PI))%360;
+    else if(d>1000*this.reach)a.turn=chrAngle(180*Math.atan2(dx,dz)/Math.PI);
   }
   private async apply(step:ChrEdit){
     if(step.character!==undefined)step.character=this.visit.handle(step.character);
     this.changing=true;
-    const result=await chrApply(this.f.workshopPage(),[step]).finally(()=>{this.changing=false;});
-    if(!result.ok){this.say(result.error??"Choose another spot.");this.refresh();return;}
+    const {f}=this,team=f.team,page=f.workshopPage();
+    // While people build together it stands once the host has taken it. Where it doesn't, the co-op has said why.
+    const result=await (team?.active?chrShare(page,[step],async s=>{await f.change(s);await team.settled();}):
+      chrApply(page,[step])).finally(()=>{this.changing=false;});
+    if(!result.ok){
+      if(result.error)this.say(result.error);
+      this.refresh();return;
+    }
     if(this.active)this.select(this.list.find(a=>this.visit.handle(a.id)===(result.ids as number[])[0])?.id??0);
   }
   /** Puts it where it was let go. Its picture stays there meanwhile. */
@@ -291,7 +346,7 @@ export class ChrLevel {
       this.grips=[a,step];
       const r=chrRadius(a),h=chrHeight(a);
       const pose=(op:Operation,v:number)=>{
-        if(op==="turn")return {...a,turn:((Math.round(a.turn+v)%360)+360)%360};
+        if(op==="turn")return {...a,turn:chrAngle(a.turn+v)};
         if(op==="size")return {...a,size:Math.max(50,Math.min(200,Math.round(a.size*v)))};
         return op==="y"?a:this.stood({...a,[op]:a[op]+v});
       };
@@ -345,22 +400,27 @@ export class ChrLevel {
   update(dt:number){
     const {following}=this.visit, list=this.list;
     if(this.selected&&!this.current)this.select(0);
-    if(!this.active&&!list.length){
+    if(!this.active&&!list.length&&!this.shown){
+      this.badges?.update([]);
       if(this.view?.occupied)this.view.clear();return;
     }
     if(!this.view){if((this.pause-=dt)<=0)this.load();return;}
     this.f.group.worldToLocal(this.eye.copy(this.kit.head));
     this.showRing();
-    this.view.update(dt,this.eye,following,this.preview??this.settling,this.browsing,this.kit.drawnWith?.renderer);
+    const map=this.writable&&this.f.view.active&&!this.f.playing;
+    this.view.update(dt,this.eye,following,this.preview??this.settling,
+      this.browsing?"moving":this.shown||map?"still":undefined,this.kit.drawnWith?.renderer);
+    if(map)(this.badges??=new ChrBadges(this.f.group)).update(this.view.pins(this.active?this.selected:0),this.f.inXR?this.kit.drawnWith?.renderer.xr.getCamera():this.f.editorCamera);
+    else this.badges?.update([]);
   }
   stats(){return {active:this.active,tool:this.tool,selected:this.selected,preview:this.preview,ready:this.choice&&this.view?.ready(this.choice.who),
-    characters:this.list,...this.view?.stats()};}
+    characters:this.list,pins:this.badges?.shown??[],...this.view?.stats()};}
   actions(add:(a:UiAction)=>void){
     if(!this.writable)return;
     const closed=()=>!this.active,editing=()=>closed()||!this.current;
     const change=(values:Partial<ChrEdit>)=>this.apply({do:"change",character:this.selected,...values});
     add({id:"fg-cast-open",label:"Characters",hidden:()=>this.active||!!this.f.blockout.building,act:()=>this.open()});
-    add({id:"fg-cast-help",kind:"line",hidden:closed,label:()=>this.hint,act(){}});
+    add({id:"fg-cast-help",kind:"line",hidden:closed,label:()=>this.words(false),act(){}});
     add({id:"fg-cast-back",label:"All characters",hidden:()=>!this.active||this.browsing,act:()=>this.select(0)});
     for(const card of chrShelf)add({id:"fg-cast-"+card.id,kind:"tile",label:card.title,
       hidden:()=>!this.browsing,on:()=>this.choice===card,act:()=>this.choose(card),
@@ -377,6 +437,16 @@ export class ChrLevel {
     add({id:"fg-cast-ring",label:"Walking distance",kind:"slider",hidden:()=>editing()||this.current?.mode!=="roam",slider:{
       value:()=>(this.preview??this.current)?((this.preview??this.current)!.ring/500-2):0,max:()=>18,
       text:()=>((this.preview??this.current)?.ring??0)/1000+" m"},act:v=>change({ring:far(Number(v))})});
+    // From half as large to twice as large, 5 % at a time.
+    const large=(v:number)=>50+5*Number(v);
+    sliderText.set("fg-cast-size",v=>large(v)+" %");
+    add({id:"fg-cast-size",label:"Size",kind:"slider",hidden:editing,slider:{
+      value:()=>((this.preview??this.current)?.size??100)/5-10,max:()=>30,
+      text:()=>((this.preview??this.current)?.size??100)+" %"},act:v=>change({size:large(Number(v))})});
+    add({id:"fg-cast-copy",label:"Duplicate",hidden:editing,act:()=>{
+      const a=this.current;
+      if(a)this.choose(chrShelf.find(c=>c.who===a.who)!,a);
+    }});
     add({id:"fg-cast-remove",label:"Delete",tone:"warn",hidden:editing,act:()=>this.apply({do:"remove",character:this.selected})});
   }
 }
