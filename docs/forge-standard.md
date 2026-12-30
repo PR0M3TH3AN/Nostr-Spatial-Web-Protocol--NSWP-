@@ -5,6 +5,8 @@ everywhere." And: "Ok please make sure this isn't lost again. It should be forge
 
 Read this before you change how the Forge draws anything, and before you release it.
 
+It holds for the Forge's worlds: ours, and those people build with it. The owner, the same evening: "Yes I expect this only in forge worlds".
+
 ## The rule
 
 1. **The best we have is what every world gets.** No look belongs to one world, one address or one device, and none starts switched off. Style
@@ -30,10 +32,21 @@ State of 29 December 2026. Whoever finishes a row changes it in the same pull re
 | Bare brick, holes, cracks | Guard quarters | `close-room-stop.ts` | Guard quarters only. To become marks for any wall |
 | Fine detail on surfaces from close by | Guard quarters | `surface-detail`, `things-choice.ts` | Computers, some rooms. Headsets and the other worlds are missing |
 
-Water, sky, plants and characters get their rows from the check of every world that runs before a release.
+| Water: mirror, ripples, light on the bed | Bellwater (`?tour=bellwater`) | `mirror-plane.ts`, `ripples.ts` | Everywhere with the coming release. The mirror was seen in 19 of 21 worlds with water, not yet in Crowded and Lantern Tarn. Ripples were seen in 6, the others are to be touched and looked at again |
+| Real sky with a sun and an hour | Bellwater | `atmosphere.ts`, `solar.ts`, `quest-ground.ts` | Half of our worlds. The others have it on a branch that isn't joined yet, except Crowded, whose map may not change. Published worlds get it when they are published again. A new world still starts under one flat color |
+| Soft clouds, clouds that shade the land | none yet | `atmosphere.ts` | In no world. On a branch of its own that isn't joined yet |
+| Plants as the library draws them | Fern Falls (`?tour=fern-falls`) | `planting.ts`, `plant-*.ts` | Fern Falls. 30 other worlds still have old kinds; these are being drawn again for all of them |
+| Characters and models in the light of a room | The Wayfarer's Lantern (`?tour=lantern`) | `shade.ts`, `room-light.ts` | The Wayfarer's Lantern for characters, models only partly. Expected everywhere with the coming release, not looked at yet |
+| Fine detail on the ground and on characters | none yet | `surface-detail` | In no world. Planned, not started |
+| One's own hands with gloves and sleeves on what they hold | none yet | | Being made, for every world |
+
+The rows from water on come from the check of every world, on a computer, 29 December 2026, before the live light was joined. No world has been
+looked at in a headset with it yet.
 
 ## Before every release
 
 - Every world of ours that has a room with lamps or windows has its finished light, made of the walls and lamps it has now.
-- The check of every world prints which looks run where. A "no" without one of the three exceptions stops the release.
+- The check of every world, `trials/forge-every-level.mjs` (it comes in with the next Forge release), asks the running engine which looks run where, on a computer and in a headset, and
+  writes a table. A "no" without one of the three exceptions stops the release. So does finished light that is missing in a room, or was made of
+  other walls or lamps than stand there now, and a world that doesn't open. A new world of ours is in the check by itself.
 - One picture of the guard quarters and one of another room, from the same distance, looked at side by side.
