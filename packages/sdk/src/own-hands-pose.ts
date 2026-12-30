@@ -56,7 +56,7 @@ function chain(): (readonly [string, string])[] {
   ];
 }
 
-const DEG = Math.PI / 180;
+const DEG = 0.017453292519943295;
 
 /** The turn of one joint about its own axes: toward the palm, sideways, and round its bone. */
 function turnOf(joint: string, bends: readonly number[], out: THREE.Matrix4): boolean {

@@ -69,9 +69,8 @@ export const SWAP_REACH = 0.06;
 /** How near the front grip of what the other hand holds a free hand is on it, in metres: its trigger is the lamp's then. */
 export const FRONT_REACH = 0.16;
 
-/** A build's own switch for the visitor's own hands: where it is off or not said, nothing of them is in the page. */
+/** A build's own switch for the visitor's own hands: where it is off, nothing of them is in the page. Asked in place, so the build can take it out. */
 declare const __ownHands: boolean;
-const OWN_HANDS = typeof __ownHands !== "undefined" && __ownHands;
 
 export interface PresenceOptions {
   /**
@@ -1381,7 +1380,7 @@ export function createPresence(d: PresenceOptions): Presence {
     await play?.held(described, model);
   };
   /** Their own hands on it, where the page's build has them (own-hands.ts). */
-  const ownHands = OWN_HANDS ? (d.ownHands?.(d.camera) ?? null) : null;
+  const ownHands = typeof __ownHands !== "undefined" && __ownHands ? (d.ownHands?.(d.camera) ?? null) : null;
   // ---- A world's own thing, held as a Bag item is (`holdOwn`; docs/backlog/worlds-own-held-things.md). In a headset
   // it is put in the holding hand's palm by its grip each frame, as `mineModel` is; at a desk and on a phone the world
   // draws it itself, on the side it is told.
@@ -3042,7 +3041,7 @@ export function createPresence(d: PresenceOptions): Presence {
       tendMusic(dt);
       if (d.renderer.xr.isPresenting) tendSwap();
       placeMine(dt);
-      if (OWN_HANDS && ownHands) {
+      if (typeof __ownHands !== "undefined" && __ownHands && ownHands) {
         const held = mine && mineModel && hand() < 0 ? d.items?.known(mine) : null;
         ownHands.place(held ? { model: mineModel!, size: held.size, grips: held.grips ?? [], side: heldSide } : null);
       }
