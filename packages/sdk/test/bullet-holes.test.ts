@@ -159,9 +159,33 @@ it("is left by a shot at concrete, metal and wood, and takes the light any solid
 });
 
 it("cuts its ground small: never more than its share, however fine the shape", () => {
-  const fine = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4, 200, 200), solid());
-  const ground = cutGround(fine, new THREE.Matrix4(), new THREE.Matrix4(), HOLE_SIZE.concrete.rim * HOLE_SIZE.concrete.dust, new THREE.Vector3(0, 0, -1));
+  const reach = HOLE_SIZE.concrete.rim * HOLE_SIZE.concrete.dust;
+  const cutOf = (g: THREE.BufferGeometry) => cutGround(new THREE.Mesh(g, solid()), new THREE.Matrix4(), new THREE.Matrix4(), reach, new THREE.Vector3(0, 0, -1));
+  // Flat and very fine: one flat face, whole. Not where it ends: there it may not stand out into the air.
+  expect(cutOf(new THREE.PlaneGeometry(0.4, 0.4, 200, 200))).toMatchObject({ whole: reach, index: [0, 1, 2, 0, 2, 3] });
+  const end = cutOf(new THREE.PlaneGeometry(0.4, 0.4, 200, 200).translate(-0.19, 0, 0));
+  expect(Math.max(...end.at.filter((_, i) => i % 3 === 0))).toBeLessThan(0.0101);
+  // Bent and fine: as much of it as there is room for, round the hit on every side as far as it says. The dust runs out before that.
+  const ground = cutOf(new THREE.SphereGeometry(0.5, 400, 300).translate(0, 0, -0.5));
   expect(ground.at.length / 3).toBeLessThanOrEqual(HOLES.corners);
   expect(ground.index.length / 3).toBeLessThanOrEqual(HOLES.triangles);
-  expect(ground.index.length).toBeGreaterThan(0);
+  const on = (x: number, y: number) => {
+    for (let i = 0; i < ground.index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector2().fromArray(ground.at, ground.index[i + k]! * 3)) as [THREE.Vector2, THREE.Vector2, THREE.Vector2];
+      const left = (p: THREE.Vector2, q: THREE.Vector2) => (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x) >= -1e-9;
+      if (left(a, b) && left(b, c) && left(c, a)) return true;
+    }
+    return false;
+  };
+  expect(ground.whole).toBeGreaterThan(0.015);
+  expect(ground.whole).toBeLessThan(reach);
+  for (let i = 0; i < 24; i++) for (const r of [0.3, 0.7, 0.97]) expect(on(Math.cos(i * 0.2618) * r * ground.whole, Math.sin(i * 0.2618) * r * ground.whole)).toBe(true);
+});
+
+it("is cut in a moment, on a fine shape as well", () => {
+  const fine = new THREE.Mesh(new THREE.SphereGeometry(1, 400, 300), solid());
+  const [at, to, way] = [new THREE.Matrix4(), new THREE.Matrix4().setPosition(0, 0, 1), new THREE.Vector3(0, 0, -1)];
+  const times = Array.from({ length: 40 }, () => { const t = performance.now(); cutGround(fine, at, to, 0.084, way); return performance.now() - t; }).sort((a, b) => a - b);
+  console.log(`a fine shape's ground: ${times[20]!.toFixed(2)} ms`);
+  expect(times[20]).toBeLessThan(12);
 });

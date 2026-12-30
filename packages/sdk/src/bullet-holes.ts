@@ -33,6 +33,8 @@ export interface HoleGround {
   at: number[];
   normal: number[];
   index: number[];
+  /** How far from the hit it is all there, in meters: what is painted on it runs out before that. */
+  whole: number;
 }
 
 const cutA = new THREE.Vector3();
@@ -87,12 +89,41 @@ function awayFrom(x: number, y: number, z: number, piece: number[], face: readon
   return inside ? off * off : least;
 }
 
+interface CutPiece {
+  points: number[];
+  face: [number, number, number];
+  /** From where to where it goes, along each of the three ways. */
+  box: number[];
+  /** How far from the hit, squared. */
+  near: number;
+}
+/** Whether two pieces hang together: a corner of one lies on the other. */
+function touches(a: CutPiece, b: CutPiece): boolean {
+  for (let k = 0; k < 3; k++) if (a.box[k]! > b.box[k + 3]! || b.box[k]! > a.box[k + 3]!) return false;
+  for (const [p, q] of [[a, b], [b, a]] as const) {
+    for (let k = 0; k < p.points.length; k += 3) if (awayFrom(p.points[k]!, p.points[k + 1]!, p.points[k + 2]!, q.points, q.face) < TOUCH * TOUCH) return true;
+  }
+  return false;
+}
+
+/** One flat piece, as wide as a hole reaches. */
+const levelGround = (reach: number): HoleGround => ({ at: [-reach, -reach, 0, reach, -reach, 0, reach, reach, 0, -reach, reach, 0], normal: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], index: [0, 1, 2, 0, 2, 3], whole: reach });
+/** Whether these are level to half a millimeter, and leave nothing out as far as a hole reaches. */
+function isLevel(pieces: readonly CutPiece[], reach: number): boolean {
+  let covered = 0;
+  for (const { points, box } of pieces) {
+    if (box[5]! > 0.0005 || box[2]! < -0.0005 - TOUCH) return false;
+    for (let a = 0, n = points.length, b = n - 3; a < n; b = a, a += 3) covered += (points[b]! * points[a + 1]! - points[a]! * points[b + 1]!) / 2;
+  }
+  return Math.abs(covered / (4 * reach * reach) - 1) < 0.01;
+}
+
 /**
  * What a hole lies on: the part of a shape within `reach` of where it was struck, cut from its triangles as they are
  * drawn. `frame` is the hit's own space in the world (x and y along the face, z out of it), `way` where the shot went.
  */
 export function cutGround(mesh: THREE.Mesh, matrixWorld: THREE.Matrix4, frame: THREE.Matrix4, reach: number, way: THREE.Vector3): HoleGround {
-  const out: HoleGround = { at: [], normal: [], index: [] };
+  const out: HoleGround = { at: [], normal: [], index: [], whole: reach };
   const { geometry } = mesh;
   const position = geometry.attributes.position;
   if (!position) return out;
@@ -106,7 +137,7 @@ export function cutGround(mesh: THREE.Mesh, matrixWorld: THREE.Matrix4, frame: T
   const wide = reach * Math.sqrt(3) * Math.sqrt(Math.max(e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2, e[4]! ** 2 + e[5]! ** 2 + e[6]! ** 2, e[8]! ** 2 + e[9]! ** 2 + e[10]! ** 2));
   const turned = cutTo.determinant() < 0;
   const { index } = geometry;
-  const pieces: { points: number[]; face: [number, number, number]; near: number }[] = [];
+  let pieces: CutPiece[] = [];
   trianglesNear(geometry, cutAt, wide, (first) => {
     const corner = (k: number, to: THREE.Vector3) => to.fromBufferAttribute(position, index ? index.getX(first + k) : first + k).applyMatrix4(cutTo);
     corner(0, cutA);
@@ -121,30 +152,49 @@ export function cutGround(mesh: THREE.Mesh, matrixWorld: THREE.Matrix4, frame: T
     const points = clipToReach([cutA.x, cutA.y, cutA.z, cutA.x + cutB.x, cutA.y + cutB.y, cutA.z + cutB.z, cutA.x + cutC.x, cutA.y + cutC.y, cutA.z + cutC.z], reach);
     if (!points.length) return;
     const face: [number, number, number] = [cutFace.x, cutFace.y, cutFace.z];
-    pieces.push({ points, face, near: awayFrom(0, 0, 0, points, face) });
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < points.length; k++) {
+      const a = k % 3;
+      box[a] = Math.min(box[a]!, points[k]! - TOUCH);
+      box[a + 3] = Math.max(box[a + 3]!, points[k]!);
+    }
+    pieces.push({ points, face, box, near: awayFrom(0, 0, 0, points, face) });
   });
+  // Many small pieces that are one flat face on every side: that face.
+  if (pieces.length > 32 && isLevel(pieces, reach)) return levelGround(reach);
   pieces.sort((a, b) => a.near - b.near);
+  // A shape finer than there is room for: no farther than what there may be of it.
+  const most = HOLES.triangles * 2;
+  if (pieces.length > most) {
+    out.whole = Math.min(reach, Math.sqrt(pieces[most]!.near));
+    pieces = pieces.slice(0, most);
+  }
   const first = pieces.shift();
   if (!first || first.near > TOUCH * TOUCH * 4) return out;
   // From the one that was struck on to what touches it, and so on: the next slat behind the gap has nothing to do with it.
-  const taken = [first];
-  for (let i = 0; i < taken.length; i++) {
-    const { points, face } = taken[i]!;
+  const open = [first];
+  while (open.length) {
+    // The nearest of them next, so that what is left out for want of room is the farthest.
+    let next = 0;
+    for (let i = 1; i < open.length; i++) if (open[i]!.near < open[next]!.near) next = i;
+    const [piece] = open.splice(next, 1) as [CutPiece];
+    const { points, face } = piece;
     const base = out.at.length / 3;
     const n = points.length / 3;
-    if (base + n > HOLES.corners || out.index.length / 3 + n - 2 > HOLES.triangles) break;
+    if (base + n > HOLES.corners || out.index.length / 3 + n - 2 > HOLES.triangles) {
+      out.whole = Math.min(out.whole, Math.sqrt(piece.near));
+      break;
+    }
     for (let k = 0; k < points.length; k += 3) {
       out.at.push(points[k]!, points[k + 1]!, points[k + 2]!);
       out.normal.push(...face);
     }
     for (let k = 2; k < n; k++) out.index.push(base, base + k - 1, base + k);
-    for (let j = 0; j < pieces.length; j++) {
-      const other = pieces[j]!;
-      let touch = false;
-      for (let k = 0; k < other.points.length && !touch; k += 3) touch = awayFrom(other.points[k]!, other.points[k + 1]!, other.points[k + 2]!, points, face) < TOUCH * TOUCH;
-      for (let k = 0; k < points.length && !touch; k += 3) touch = awayFrom(points[k]!, points[k + 1]!, points[k + 2]!, other.points, other.face) < TOUCH * TOUCH;
-      if (touch) taken.push(...pieces.splice(j--, 1));
-    }
+    pieces = pieces.filter((other) => {
+      if (!touches(piece, other)) return true;
+      open.push(other);
+      return false;
+    });
   }
   return out;
 }
@@ -164,7 +214,9 @@ float holeNoise(vec2 p){
   vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);
   return 2.*mix(mix(holeHash(i),holeHash(i+vec2(1.,0.)),f.x),mix(holeHash(i+vec2(0.,1.)),holeHash(i+1.),f.x),f.y)-1.;
 }
-// vHoleHow: how wide to its rim in meters, its own number, what it is broken into, and that number once more for its fine grain.
+// vHoleHow: how wide to its rim in meters, its own number, what it is broken into, and how far from the hit its ground is all there.
+/** Its own number once more, for its fine grain. */
+float holeFine(){return vHoleHow.y*7.31+3.;}
 float holeWide(vec2 p){
   float r=length(p);vec2 d=p/max(r,1e-6);
   int kind=int(vHoleHow.z+.5);
@@ -186,9 +238,9 @@ float holeDish(vec2 at,out float q){
   int kind=int(vHoleHow.z+.5);
   float deep=holeDeep().x,up=1.-q;
   if(kind==${HOLE_KINDS.metal})return .0004+(deep-.0004)*pow(up,1.4);
-  if(kind==${HOLE_KINDS.wood})return .0012+(deep-.0012)*pow(up,.8)+.0016*holeNoise(vec2(at.x*420.,at.y*38.)+vHoleHow.w)*smoothstep(1.,.8,q);
-  if(kind==${HOLE_KINDS.ground})return deep*up*up*(3.-2.*up)+.002*holeNoise(at*110.+vHoleHow.w)*smoothstep(1.,.7,q);
-  return .0022+(deep-.0022)*pow(up,.75)+.0032*holeNoise(at*95.+vHoleHow.w)*smoothstep(1.,.75,q);
+  if(kind==${HOLE_KINDS.wood})return .0012+(deep-.0012)*pow(up,.8)+.0016*holeNoise(vec2(at.x*420.,at.y*38.)+holeFine())*smoothstep(1.,.8,q);
+  if(kind==${HOLE_KINDS.ground})return deep*up*up*(3.-2.*up)+.002*holeNoise(at*110.+holeFine())*smoothstep(1.,.7,q);
+  return .0022+(deep-.0022)*pow(up,.75)+.0032*holeNoise(at*95.+holeFine())*smoothstep(1.,.75,q);
 }
 `;
 const holeSurface = /* glsl */ `
@@ -228,19 +280,22 @@ vec3 holeNormal=vec3(0.),holePaint;
     shut=clamp(dish/deep.x,0.,1.)*(kind==${HOLE_KINDS.metal}?.25:.42);
     bore=deep.y>0.?1.-smoothstep(deep.y*.92,deep.y*1.08+fwidth(r),r):0.;
   }
-  vec3 stone=mix(mix(${linear(0x938c7e)},${linear(0xa19a8c)},.35+.35*holeNoise(at.xy*60.+vHoleHow.w)),${linear(0x6f675a)},.3+.3*holeNoise(at.xy*24.+vHoleHow.y));
-  vec3 steel=mix(${linear(0xa7a9a8)},${linear(0x6a4128)},.45*smoothstep(.35,1.,q)*(.5+.5*holeNoise(at.xy*150.+vHoleHow.w)));
-  vec3 timber=mix(${linear(0xc79f6b)},${linear(0x8d6438)},.4+.4*holeNoise(vec2(at.x*700.,at.y*45.)+vHoleHow.w));
-  vec3 soil=mix(${linear(0x4a3a2a)},${linear(0x6a553d)},.5+.5*holeNoise(at.xy*70.+vHoleHow.w));
+  vec3 stone=mix(mix(${linear(0x938c7e)},${linear(0xa19a8c)},.35+.35*holeNoise(at.xy*60.+holeFine())),${linear(0x6f675a)},.3+.3*holeNoise(at.xy*24.+vHoleHow.y));
+  vec3 steel=mix(${linear(0xa7a9a8)},${linear(0x6a4128)},.45*smoothstep(.35,1.,q)*(.5+.5*holeNoise(at.xy*150.+holeFine())));
+  vec3 timber=mix(${linear(0xc79f6b)},${linear(0x8d6438)},.4+.4*holeNoise(vec2(at.x*700.,at.y*45.)+holeFine()));
+  vec3 soil=mix(${linear(0x4a3a2a)},${linear(0x6a553d)},.5+.5*holeNoise(at.xy*70.+holeFine()));
   holePaint=kind==${HOLE_KINDS.metal}?steel:kind==${HOLE_KINDS.wood}?timber:kind==${HOLE_KINDS.ground}?soil:stone;
   if(kind==${HOLE_KINDS.concrete})holePaint*=1.12-.12*smoothstep(1.,.94,q);
-  if(grain>0.&&kind!=${HOLE_KINDS.metal})holePaint*=1.+grain*(.22*holeNoise(at.xy*420.+vHoleHow.w)+.16*holeNoise(at.xy*1100.+vHoleHow.y));
+  if(grain>0.&&kind!=${HOLE_KINDS.metal})holePaint*=1.+grain*(.22*holeNoise(at.xy*420.+holeFine())+.16*holeNoise(at.xy*1100.+vHoleHow.y));
   holePaint*=(1.-.72*shut);
   holePaint=mix(holePaint,${linear(0x0b0a09)}*.3,bore);
   // Round about it: dust that settled, or paint that is scorched and gone dull.
   float dust=kind==${HOLE_KINDS.metal}?2.6:kind==${HOLE_KINDS.wood}?2.2:2.4,out1=round1*(1.+.18*holeNoise(vHoleAt.xy*40.+vHoleHow.y));
   float lies=(1.-smoothstep(.8,dust,out1))*(kind==${HOLE_KINDS.metal}?.34:kind==${HOLE_KINDS.wood}?.22:.30);
   vec3 powder=kind==${HOLE_KINDS.metal}?${linear(0x2b2521)}:kind==${HOLE_KINDS.wood}?${linear(0x3a2c1d)}:kind==${HOLE_KINDS.ground}?${linear(0x33281c)}:${linear(0xa19a8c)};
+  // It runs out before its ground does, or the end of that would be seen.
+  float ends=1.-smoothstep(.72,.98,length(vHoleAt)/vHoleHow.w);
+  lies*=ends;inside*=ends;
   float cover=max(inside,lies*(1.-inside)+inside);
   holePaint=mix(powder,holePaint,inside/max(cover,1e-4));
   diffuseColor.a=cover;
@@ -378,7 +433,7 @@ export function createBulletHoles(scene: THREE.Scene, first?: (from: THREE.Vecto
       position.setXYZ(i, v.x, v.y, v.z);
       v.fromArray(ground.normal, k * 3).applyQuaternion(q);
       normal.setXYZ(i, v.x, v.y, v.z);
-      how.setXYZW(i, hole.size, hole.seed, HOLE_KINDS[hole.kind], hole.seed * 7.31 + 3);
+      how.setXYZW(i, hole.size, hole.seed, HOLE_KINDS[hole.kind], ground.whole);
       turn.setXYZW(i, q.x, q.y, q.z, q.w);
     }
     for (const a of [position, normal, at, how, turn]) {
@@ -410,7 +465,7 @@ export function createBulletHoles(scene: THREE.Scene, first?: (from: THREE.Vecto
     // What bends is only flat for the moment: a flat piece goes along with it.
     const bends = (on.mesh as THREE.SkinnedMesh).isSkinnedMesh || !!on.mesh.morphTargetInfluences?.length || !on.geometry;
     let ground = bends ? null : cutGround(on.mesh, world, frame, reach, v.copy(hole.way).transformDirection(world));
-    if (!ground?.index.length) ground = { at: [-reach, -reach, 0, reach, -reach, 0, reach, reach, 0, -reach, reach, 0], normal: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], index: [0, 1, 2, 0, 2, 3] };
+    if (!ground?.index.length) ground = levelGround(reach);
     hole.ground = ground;
     // From here on without the stretch, so that `write` puts each corner where it was cut.
     hole.frame.copy(world).invert().multiply(frame);
