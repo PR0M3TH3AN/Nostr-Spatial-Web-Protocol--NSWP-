@@ -110,3 +110,27 @@ it("finds each piece of furniture by its own place", async () => {
   for (let i = 0; i < 256; i++) if (pages[4 * (at[2] + 2 * i) + 3]) found++;
   expect(found).toBe(built.book.pieces.length);
 });
+
+it("says the light of the air for things its own programs don't draw", async () => {
+  const { PlaceLight } = await import("../src/place-light.js"), place = new PlaceLight(), light = new Float32Array(18), lamp = new Float32Array(18);
+  place.add(evening);
+  expect(place.air({ x: 0, y: 0, z: 0 }, light, lamp)).toBe(-1);
+  place.show(evening.book.mood);
+  // In front of the guard room's desk, at the height of what one holds.
+  const at = { x: 6.35, y: 1.3, z: 5.4 }, room = place.air(at, light, lamp);
+  expect(room).toBeGreaterThanOrEqual(0);
+  expect(Math.min(...light)).toBeGreaterThan(0);
+  expect(Math.max(...light)).toBeGreaterThan(.05);
+  light.forEach((v, i) => expect(lamp[i]!).toBeLessThanOrEqual(v + 1e-6));
+  // Its lamp out: that part goes, the rest stays.
+  const before = light.slice(), part = lamp.slice();
+  place.lampOf(room).w = 0;
+  place.air(at, light, lamp);
+  expect(Math.max(...lamp)).toBe(0);
+  light.forEach((v, i) => expect(v).toBeCloseTo(before[i]! - part[i]!, 5));
+  // No jump from one cell to the next.
+  place.lampOf(room).w = 1;
+  let last = before[7]!;
+  for (let x = 6.35; x > 5.6; x -= .01) { place.air({ ...at, x }, light, lamp); expect(Math.abs(light[7]! - last)).toBeLessThan(.12 * Math.max(last, .02)); last = light[7]!; }
+  expect(place.air({ x: 900, y: 1, z: 900 }, light, lamp)).toBe(-1);
+});

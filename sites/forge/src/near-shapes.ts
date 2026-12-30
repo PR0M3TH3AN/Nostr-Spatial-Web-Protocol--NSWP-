@@ -132,6 +132,8 @@ export class NearShapes{
       m.geometry.setAttribute("edgeRadius",this.radii);
     }else m.setMorphAt(0,this.weights);
     m.count=0;m.visible=false;m.frustumCulled=false;
+    // A wall is drawn by this one from 3.5 m on, and no longer by the other: it stops a shot at once.
+    m.userData.nswpComesAndGoes=true;
     m.castShadow=m.receiveShadow=true;
     this.lanes.push(m.instanceMatrix,m.instanceColor);
     for(const [name,size] of [["finishKind",1],["planCenter",2],["skinUp",4],["skinDown",4]] as const){
@@ -223,6 +225,8 @@ export class NearShapes{
       if(this.radii)this.radii.needsUpdate=true;
       else m.morphTexture!.needsUpdate=true;
       m.visible=true;
+      // Three keeps the ball round the copies from the first ray on: every wall after that one would let a shot through.
+      m.boundingSphere=null;
     }
     return first;
   }

@@ -26,6 +26,8 @@ import { waterHeight } from "./landscape.js";
  */
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
+import { controlHeld } from "./control-held.js";
+import { pageAddress, rifleToTry as toTry } from "./address.js";
 import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
 import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
@@ -63,17 +65,18 @@ import { countPublicVisit } from "./usage.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
-const route = tourAt(location);
+const page = pageAddress()!;
+const route = tourAt(page);
 const stop = typeof route === "object" ? route : undefined;
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
-const testMap=testMapAt(location);
+const testMap=testMapAt(page);
 const stress640=testMap==="bellwater640", palmBay=testMap==="palmbay640-2";
-const stress=stress640 || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
-const highlands = stress || palmBay || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
+const stress=stress640 || page.pathname==="/" && new URLSearchParams(page.search).get("example")==="stress";
+const highlands = stress || palmBay || page.pathname==="/" && new URLSearchParams(page.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
-const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
+const pump = page.pathname === "/" && new URLSearchParams(page.search).get("example") === "pump-dusk";
 declare const __chrExample:boolean;
-const chrVisit=typeof __chrExample!=="undefined" && __chrExample && location.pathname==="/" && new URLSearchParams(location.search).get("example")==="characters";
+const chrVisit=typeof __chrExample!=="undefined" && __chrExample && page.pathname==="/" && new URLSearchParams(page.search).get("example")==="characters";
 const visiting=!!level || highlands || pump || chrVisit || !!stop;
 // The trial stand for reflections on water, only in a build that has them.
 const mirrorDemo=!visiting&&!route&&(mirrorPage==="1"||mirrorPage==="today");
@@ -94,15 +97,21 @@ let forge: Forge | null = null;
 const came = arrive();
 // Keep the signer frame stable while editing, walking or in XR.
 configure({ signerRetry: "in-place" });
+// Nothing in a stop is the visitor's to lose. But crouched on Ctrl and walking with W, the browser closes the page: only then does it ask.
+const slipping = stop ? controlHeld() : undefined;
 const label = mapLabel(() => short(runningBuild()));
 void startWorld({
+  // Forge walls have no picture to spare for a light of the kit's: it makes this one itself (flashlight.ts).
+  lampLight: false,
+  lightsLamps: true,
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level && !stop,
   roomPresence: !!level || pump,
   title: stop ? stop.name + " · Dev Worlds" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
-  items: stop ? "none" : level?.items ?? "allowed",
+  ...(toTry ? { itemNotes: [toTry], itemsOffered: [`${toTry.kind}:${toTry.pubkey}:rifle`] } : {}),
+  items: stop ? stop.items ?? "none" : level?.items ?? "allowed",
   // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
-  ...(stop ? { comments: false as const } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
+  ...(stop ? { comments: false as const, leavingCosts: slipping } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,

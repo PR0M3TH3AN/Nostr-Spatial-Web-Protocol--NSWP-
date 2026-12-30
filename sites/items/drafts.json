@@ -1,1 +1,197 @@
-[]
+[
+  {
+    "d": "rifle",
+    "title": "Rifle",
+    "summary": "A game rifle. 30 rounds, one shot for each press, then a reload. Every fourth round leaves a streak of light.",
+    "model": {
+      "url": "https://grove.bitblocks.network/items/c94fb049bf2d98b32bd497f7359dc45927a9ccf958847f2440a44f6c17c5629d.glb",
+      "sha256": "c94fb049bf2d98b32bd497f7359dc45927a9ccf958847f2440a44f6c17c5629d"
+    },
+    "size": [
+      0.098,
+      0.275,
+      0.882
+    ],
+    "behaviors": [
+      "holdable"
+    ],
+    "fits": [
+      "hand-left",
+      "hand-right"
+    ],
+    "script": {
+      "url": "https://grove.bitblocks.network/items/8897eddfc7087d4197da5f2f78166e63c07910f736acb05c0abd94114355a08f.js",
+      "sha256": "8897eddfc7087d4197da5f2f78166e63c07910f736acb05c0abd94114355a08f"
+    },
+    "sounds": {
+      "equip": {
+        "url": "https://grove.bitblocks.network/items/9d908c822d96ca9acd1a67c0081c657aff800cbd503499e4167c342939503edc.ogg",
+        "sha256": "9d908c822d96ca9acd1a67c0081c657aff800cbd503499e4167c342939503edc"
+      },
+      "unequip": {
+        "url": "https://grove.bitblocks.network/items/afd300da401beb181d14f9c8cdbb321dbbb67d01e0a28c71006a6fbed6babf0b.ogg",
+        "sha256": "afd300da401beb181d14f9c8cdbb321dbbb67d01e0a28c71006a6fbed6babf0b"
+      },
+      "fire": {
+        "url": "https://grove.bitblocks.network/items/3f79e49d18463df25ea8bf9aa5cad5536d921b5543a375d1bb5c500a2f67449b.ogg",
+        "sha256": "3f79e49d18463df25ea8bf9aa5cad5536d921b5543a375d1bb5c500a2f67449b"
+      },
+      "fire-2": {
+        "url": "https://grove.bitblocks.network/items/13bd3c35902357e53d0a1d7402ad0b919e16b3869f688b46fb31e763ed385a39.ogg",
+        "sha256": "13bd3c35902357e53d0a1d7402ad0b919e16b3869f688b46fb31e763ed385a39"
+      },
+      "fire-3": {
+        "url": "https://grove.bitblocks.network/items/fd5ed799898e5cd65e92ae0884ef70e1733dcec4fa7104a206dcbc03782381f2.ogg",
+        "sha256": "fd5ed799898e5cd65e92ae0884ef70e1733dcec4fa7104a206dcbc03782381f2"
+      },
+      "fire-4": {
+        "url": "https://grove.bitblocks.network/items/1a215d199b8ed2267b630074e8957ee35fe99c82c5f6f2e6c0730c849a6e4e84.ogg",
+        "sha256": "1a215d199b8ed2267b630074e8957ee35fe99c82c5f6f2e6c0730c849a6e4e84"
+      },
+      "reload": {
+        "url": "https://grove.bitblocks.network/items/5275af1348f8e53f49b1d25659d95bacf84d02c05854096d73feff23616d4247.ogg",
+        "sha256": "5275af1348f8e53f49b1d25659d95bacf84d02c05854096d73feff23616d4247"
+      },
+      "dry": {
+        "url": "https://grove.bitblocks.network/items/2165c41cb509d53feb532bcc8d55fc23cba37d8b42e22ded3160f3e3c00020eb.ogg",
+        "sha256": "2165c41cb509d53feb532bcc8d55fc23cba37d8b42e22ded3160f3e3c00020eb"
+      },
+      "impact": {
+        "url": "https://grove.bitblocks.network/items/1e8eab8094f7fc4b7c31786b6df7933a3c318c47b759feb3666d8d3ddc793473.ogg",
+        "sha256": "1e8eab8094f7fc4b7c31786b6df7933a3c318c47b759feb3666d8d3ddc793473"
+      },
+      "hit": {
+        "url": "https://grove.bitblocks.network/items/cbf897b87b781af7f3b4f2737334d28d345dffaee9efa27876568458d79d22ec.ogg",
+        "sha256": "cbf897b87b781af7f3b4f2737334d28d345dffaee9efa27876568458d79d22ec"
+      },
+      "tick": {
+        "url": "https://grove.bitblocks.network/items/fb82fd3bc67ac0c56aff59964a09956abdd2e105a8348bfcb252d78c5841cbb8.ogg",
+        "sha256": "fb82fd3bc67ac0c56aff59964a09956abdd2e105a8348bfcb252d78c5841cbb8"
+      }
+    },
+    "sends": [
+      {
+        "name": "tracer",
+        "model": {
+          "url": "https://grove.bitblocks.network/items/32d420befbcddcfb807e44ed257ed81523de5d8081150d08c09497d8b0f82856.glb",
+          "sha256": "32d420befbcddcfb807e44ed257ed81523de5d8081150d08c09497d8b0f82856"
+        },
+        "size": [
+          0.005,
+          0.006,
+          0.052
+        ],
+        "lands": "impact",
+        "strikes": "hit",
+        "tells": "tick",
+        "speed": 40,
+        "spread": 0.004,
+        "lift": 0.031,
+        "stick": 0.05,
+        "trail": 0.12,
+        "bullet": {
+          "speed": 920,
+          "slows": 0.03544,
+          "lift": 0.0016,
+          "spread": 0.0003
+        }
+      }
+    ],
+    "rounds": [
+      {
+        "of": "tracer",
+        "count": 30,
+        "reload": 2.2,
+        "every": 0.086
+      }
+    ],
+    "clips": {
+      "use": "fire",
+      "reload": "reload",
+      "rounds": "pose#"
+    },
+    "plays": {
+      "use": "fire",
+      "reload": "reload",
+      "held": "equip",
+      "away": "unequip",
+      "empty": "dry"
+    },
+    "effects": [
+      {
+        "of": "tracer",
+        "state": "health",
+        "take": 1
+      }
+    ],
+    "does": {
+      "use": "Fire",
+      "second": "Reload"
+    },
+    "aim": {
+      "at": [
+        0.005,
+        0.256,
+        -0.063
+      ],
+      "zoom": 0.6
+    },
+    "grips": [
+      {
+        "at": [
+          0.036,
+          0.087,
+          0.221
+        ],
+        "palm": [
+          -1,
+          0,
+          0
+        ],
+        "fingers": [
+          0,
+          -0.3,
+          -1
+        ],
+        "close": "wrap",
+        "trigger": [
+          0.005,
+          0.117,
+          0.159
+        ]
+      },
+      {
+        "at": [
+          0.005,
+          0.155,
+          -0.075
+        ],
+        "palm": [
+          0,
+          1,
+          0
+        ],
+        "fingers": [
+          1,
+          0.15,
+          -0.15
+        ],
+        "close": "wrap",
+        "closed": 0.5
+      }
+    ],
+    "carry": "aimed",
+    "muzzle": [
+      0.005,
+      0.191,
+      -0.443
+    ],
+    "tints": [
+      {
+        "slot": "tracer",
+        "label": "Tracers",
+        "color": "#ff9a3d"
+      }
+    ]
+  }
+]

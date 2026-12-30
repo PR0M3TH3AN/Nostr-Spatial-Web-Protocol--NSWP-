@@ -89,6 +89,20 @@ export interface ItemSend {
   stick?: number;
   spread?: number;
   lift?: number;
+  /**
+   * It is a bullet: too fast to be seen as a thing, and slowed by the air (protocol/17-items.md, "A bullet"). Metres a
+   * second as it leaves, up to 1,000; how much the air slows it (`bulletAt` in play.ts); how far above the sight it is
+   * sent and how far its aim may be thrown off, in radians. All four, or it isn't one. A reader that doesn't know
+   * the word flies it by the numbers above.
+   */
+  bullet?: ItemBullet;
+}
+
+export interface ItemBullet {
+  speed: number;
+  slows: number;
+  lift: number;
+  spread: number;
 }
 
 /**
@@ -213,6 +227,24 @@ export const SEND_FLIGHT_LIMITS = { speed: 40, stick: 10, spread: 0.1, lift: 0.5
 const flightOk = (key: "speed" | "stick" | "spread" | "lift", n: unknown): n is number =>
   typeof n === "number" && Number.isFinite(n) && (key === "speed" ? n > 0 && n <= SEND_FLIGHT_LIMITS.speed : key === "lift" ? Math.abs(n) <= SEND_FLIGHT_LIMITS.lift : n >= 0 && n <= SEND_FLIGHT_LIMITS[key]);
 const FLIGHT_KEYS = ["speed", "stick", "spread", "lift"] as const;
+/** What a bullet may say, said again here as the numbers above are: `BULLET_LIMITS` in play.ts, held the same by a test. */
+export const SEND_BULLET_LIMITS = { speed: 1000, slows: [0.001, 1], lift: 0.05, spread: 0.1 } as const;
+const BULLET_KEYS = ["speed", "slows", "lift", "spread"] as const;
+const bulletOk = (b: unknown): b is ItemBullet => {
+  if (!b || typeof b !== "object" || Array.isArray(b)) return false;
+  const n = b as Record<string, unknown>;
+  if (!BULLET_KEYS.every((k) => typeof n[k] === "number" && Number.isFinite(n[k]))) return false;
+  const { speed, slows, lift, spread } = b as ItemBullet;
+  const most = SEND_BULLET_LIMITS;
+  return speed > 0 && speed <= most.speed && slows >= most.slows[0] && slows <= most.slows[1] && Math.abs(lift) <= most.lift && spread >= 0 && spread <= most.spread;
+};
+/** As it is written: five places, since how much the air slows it is a small number. */
+const saidBullet = (b: ItemBullet): string => BULLET_KEYS.map((k) => String(Math.round(b[k] * 1e5) / 1e5)).join(",");
+const readBullet = (text: string): ItemBullet | null => {
+  const [speed, slows, lift, spread, ...more] = text.split(",").map((x) => (x === "" ? NaN : Number(x)));
+  const b = { speed: speed!, slows: slows!, lift: lift!, spread: spread! };
+  return !more.length && bulletOk(b) ? b : null;
+};
 const roundsInRange = (n: unknown, [lo, hi]: readonly [number, number]): n is number => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
 const roundsOk = (r: ItemRounds) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === undefined || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === undefined || roundsInRange(r.every, ROUNDS_LIMITS.every));
 
@@ -455,6 +487,8 @@ function readSend(t: string[]): ItemSend | null {
     // How it flies: a number out of what anything may is left out, that word alone.
     const key = FLIGHT_KEYS.find((k) => k === moment);
     if (key && sound !== undefined && sound !== "" && flightOk(key, Number(sound))) send[key] = Number(sound);
+    const bullet = moment === "bullet" && sound ? readBullet(sound) : null;
+    if (bullet) send.bullet = bullet;
   }
   return send;
 }
@@ -594,6 +628,7 @@ export function itemProblems(input: unknown): { errors: Issue[]; warnings: Issue
     for (const m of SEND_MOMENTS) if (x[m] !== undefined && (typeof x[m] !== "string" || !PLAIN.test(x[m] as string))) bad(`${at}.${m}`, "plain-name", "names one of its own sounds by its plain word");
     if (x.trail !== undefined && !(typeof x.trail === "number" && x.trail > 0 && x.trail <= ITEM_LIMITS.trail)) bad(`${at}.trail`, "range", `is seconds of its flight, more than 0 and at most ${ITEM_LIMITS.trail}`);
     for (const k of FLIGHT_KEYS) if (x[k] !== undefined && !flightOk(k, x[k])) bad(`${at}.${k}`, "range", k === "speed" ? `is metres a second, more than 0 and at most ${SEND_FLIGHT_LIMITS.speed}` : k === "lift" ? `is radians, from -${SEND_FLIGHT_LIMITS.lift} to ${SEND_FLIGHT_LIMITS.lift}` : `is from 0 to ${SEND_FLIGHT_LIMITS[k]}`);
+    if (x.bullet !== undefined && !bulletOk(x.bullet)) bad(`${at}.bullet`, "bullet", `is { speed: up to ${SEND_BULLET_LIMITS.speed} m/s, slows: ${SEND_BULLET_LIMITS.slows[0]} to ${SEND_BULLET_LIMITS.slows[1]}, lift: -${SEND_BULLET_LIMITS.lift} to ${SEND_BULLET_LIMITS.lift} radians, spread: 0 to ${SEND_BULLET_LIMITS.spread} radians }, all four`);
   });
   const sentNames = new Set(Array.isArray(o.sends) ? o.sends.map((x) => (isObject(x) ? x.name : undefined)) : []);
   const roundsOf = new Set<unknown>();
@@ -703,7 +738,8 @@ export function buildItem(o: ItemInput & { now: number; maker?: string }): Event
     if (when.some((m) => !PLAIN.test(s[m]!))) return null;
     if (s.trail !== undefined && !(typeof s.trail === "number" && s.trail > 0 && s.trail <= ITEM_LIMITS.trail)) return null;
     if (FLIGHT_KEYS.some((k) => s[k] !== undefined && !flightOk(k, s[k]))) return null;
-    tags.push(["sends", s.name, model.url, "glb", model.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...(s.trail === undefined ? [] : [`trail=${said([s.trail])}`]), ...FLIGHT_KEYS.filter((k) => s[k] !== undefined).map((k) => `${k}=${said([s[k]!])}`)]);
+    if (s.bullet !== undefined && !bulletOk(s.bullet)) return null;
+    tags.push(["sends", s.name, model.url, "glb", model.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...(s.trail === undefined ? [] : [`trail=${said([s.trail])}`]), ...FLIGHT_KEYS.filter((k) => s[k] !== undefined).map((k) => `${k}=${said([s[k]!])}`), ...(s.bullet === undefined ? [] : [`bullet=${saidBullet(s.bullet)}`])]);
   }
   // How many of a thing it holds: one `rounds` for each thing it sends, at most.
   const sentNames = new Set((o.sends ?? []).map((x) => x.name));

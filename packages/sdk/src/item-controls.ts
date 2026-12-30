@@ -25,17 +25,22 @@
  *
  * Nothing is offered while the item in hand does nothing, or its logic isn't running.
  *
+ * **A thing with a lamp or a laser** (held-lamp.ts) has them on F and T at a desk, in either way of moving, and E uses
+ * things while such a thing is in hand, as F does with anything else; on a phone one button goes round them; in a headset
+ * the trigger of the hand on its front grip does (`lamps`, which the world calls from its own handling of a trigger).
+ *
  * And **"Swap hands"**, in the Bag tab while anything is held (`swap`): what is held goes into the other hand, nothing
  * dropped between. At a desk and on a phone it is drawn on the other side of the view; in a headset it is in the other
  * hand, as when the free hand grabs it (presence.ts, `SWAP_REACH`).
  */
 import type * as THREE from "three";
 import type { Play } from "./play.js";
-import { plainPress } from "./means.js";
+import { LAMP_KEYS, litWords, nextLit, type Lit } from "./held-lamp.js";
+import { plainAtAnyPace, useOnE } from "./means.js";
 import type { Controls } from "./ui/model.js";
 import { meaningBindings, PRESS } from "@nswp/core";
 import { currentForm } from "./form.js";
-import { repliesUp } from "./replies-up.js";
+import { repliesShown, repliesUp } from "./replies-up.js";
 import { createThumbPresses, setThumbSide, thumbSide } from "./thumb-presses.js";
 import { addViewCover } from "./view-covers.js";
 
@@ -55,10 +60,31 @@ export interface ItemControlsOptions {
    * the "Swap hands" press is offered while something is. Left out, it isn't offered.
    */
   swap?: { holds(): boolean; side(): "left" | "right"; swap(): void };
+  /**
+   * The lamp and the laser of what is in hand: which it has, what is on, and turning them (`presence.lamps`, `setLit`).
+   * While it has a flashlight F is that, and E does all that F does with anything else in hand (means.ts, `useOnE`).
+   * Left out, none are offered.
+   */
+  lamps?: {
+    has(): Lit;
+    lit(): Lit;
+    set(lit: Partial<Lit>): void;
+    /** Whether the lamp's light shows the moment it is turned on. Until it does, a press leaves it on and says so. Left out, it always does. */
+    ready?(): boolean;
+  };
+  /** The desk's keys are the page's own just now (a world being built, seen from above): the held thing's rest. */
+  keysAway?(): boolean;
 }
 
 /** A press shorter than this is a tap; one held longer is the visitor walking, as it always was. */
 export const TAP_MS = PRESS.tapMs;
+
+/** How long the line that says how a thing is pressed stands, in milliseconds. */
+export const HINT_MS = 3000;
+
+/** What is said while a lamp is on and its light is still being made ready, and how often, in milliseconds. */
+export const LAMP_WARMING = "Flashlight warming up…";
+const WARMING_AGAIN = 4000;
 
 export interface ItemControls {
   /** Call when what is held, or what it does, may have changed. */
@@ -72,6 +98,10 @@ export interface ItemControls {
    * the device they last pressed with decides.
    */
   tap(ray: { origin: THREE.Vector3; direction: THREE.Vector3 }, heldMs: number, pointerType?: string): boolean;
+  /** The next of light, laser, both and off, for what is in hand: false where it has neither. */
+  lamps(): boolean;
+  /** What a phone's button for them says now, or "" where what is in hand has neither. */
+  lampWords(): string;
   /** What is under the thumb now, for tests. */
   thumbs(): ReturnType<ReturnType<typeof createThumbPresses>["info"]>;
   dispose(): void;
@@ -82,28 +112,71 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   let menuOpen = false;
   const does = () => o.play()?.does ?? null;
   const touch = () => currentForm() === "touch";
-  const thumbs = createThumbPresses({ use: () => o.play()?.use(), second: () => o.play()?.second() });
+  const hasLamps = (): Lit => o.lamps?.has() ?? { lamp: false, laser: false };
+  /** On, and its light isn't there yet. */
+  const warms = () => o.lamps?.ready?.() === false && hasLamps().lamp && o.lamps.lit().lamp;
+  let warming = 0;
+  const sayWarms = () => (controls.say(LAMP_WARMING), void (warming = Date.now()));
+  /** One of the two turned over. Pressed again before its light has come, the lamp stays on: they press because they see nothing. */
+  const turnOver = (which: "lamp" | "laser") => {
+    if (which !== "lamp" || !warms()) o.lamps!.set({ [which]: !o.lamps!.lit()[which] });
+    if (which === "lamp" && warms()) sayWarms();
+    refresh();
+  };
+  const nextLamps = (): boolean => {
+    const has = hasLamps();
+    if (!has.lamp && !has.laser) return false;
+    o.lamps!.set(nextLit(o.lamps!.lit(), has));
+    if (warms()) sayWarms();
+    refresh();
+    return true;
+  };
+  const lampWords = (): string => (hasLamps().lamp || hasLamps().laser ? litWords(o.lamps!.lit(), hasLamps()) : "");
+  const thumbs = createThumbPresses({ use: () => useIt(), second: () => o.play()?.second(), light: () => void nextLamps() });
   /**
    * How what is held is pressed on a touch screen: under the thumb, and how they walk. With the kit's own stick and
    * buttons up (touch-pad.ts), Fire is on the pad's right and the stick walks; without, a tap walks.
    */
   const touchHint = (use: string) =>
-    controls.pad ? `${use} is by your right thumb, and goes where the ring in the middle is. The stick walks; drag to look round.` : `${use} is by your ${thumbSide()} thumb, and goes where the ring in the middle is. Tap to walk; drag to look round.`;
+    controls.pad ? `${use} goes where the ring is. The stick walks.` : `${use} goes where the ring is. Tap to walk.`;
+  /**
+   * How it is pressed, in one short line: gone after three seconds, or at the first press if that comes sooner. What
+   * they took up is drawn just there, low in the view, and longer or more lines hid it (the guard room's rifle, 2026-12-29).
+   */
+  let hinted = "";
+  let hintGone: ReturnType<typeof setTimeout> | undefined;
+  const hush = () => {
+    clearTimeout(hintGone);
+    if (hinted) controls.signal(`hush:${hinted}`);
+    hinted = "";
+  };
+  const hint = (words: string) => {
+    hush();
+    controls.say((hinted = words));
+    hintGone = setTimeout(hush, HINT_MS);
+  };
+  const useIt = (toward?: THREE.Vector3) => {
+    hush();
+    o.play()?.use(toward);
+  };
   /** Whether the pad was up when the hint was last said: said again, in its other words, when that changes. */
   let padSaid = controls.pad;
   const refresh = () => {
     // Held in the left: drawn low on the left of the view, and the lines said over it stand on the right (ui/hud.ts),
     // so a message the visitor needs to read never lies over what they hold.
     controls.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
+    // Its light has come, or it is off: the line is over. Still not, and the line stays up.
+    if (warming && !warms()) (warming = 0), controls.signal(`hush:${LAMP_WARMING}`);
+    else if (warming && Date.now() - warming > WARMING_AGAIN) sayWarms();
     const now = does();
     const onTouch = touch();
     // Under the thumb, on a touch screen, while there is something to press and nothing is over the view; not while
     // the kit's own stick and buttons are up, whose Fire and Reload are these (touch-pad.ts).
-    thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls.pad ? now : null, thumbSide(), controls.theme);
+    thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls.pad ? { ...now, light: lampWords() } : null, thumbSide(), controls.theme);
     // The pad comes up or goes while something is held: how it is pressed now, said again.
     if (controls.pad !== padSaid) {
       padSaid = controls.pad;
-      if (now?.use && onTouch && !o.presenting?.()) controls.say(touchHint(now.use));
+      if (now?.use && onTouch && !o.presenting?.()) hint(touchHint(now.use));
     }
     const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
     if (key === shown) return;
@@ -112,16 +185,16 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     controls.remove("item-use");
     controls.remove("item-second");
     // Nothing in hand that is aimed: the sight is down.
-    if (!now) return void sight(false);
+    if (!now) return hush(), void sight(false);
     // In the menu always, one press away; on the bar everywhere but a touch screen, where they are under the thumb.
-    if (now.use) controls.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => o.play()?.use() });
+    if (now.use) controls.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => useIt() });
     if (now.second) controls.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
     // Said once each time something that does something is taken up: how it is pressed.
     if (now.use && taken) {
       // In a headset there is nothing to click: the tag over the holding hand says its trigger and B or Y (held-tag.ts).
       if (o.presenting?.()) return;
-      if (onTouch) controls.say(touchHint(now.use));
-      else controls.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
+      if (onTouch) hint(touchHint(now.use));
+      else hint(typeof document !== "undefined" && document.pointerLockElement ? `Click to ${now.use.toLowerCase()}${now.second ? `, R to ${now.second.toLowerCase()}` : ""}.` : `Click where you want to ${now.use.toLowerCase()}. Hold to walk.`);
     }
   };
   // The other hand, for anyone holding anything: in the Bag tab, beside what they hold.
@@ -136,6 +209,19 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
       short: "Swap hands",
       act: () => swap.swap(),
     });
+  }
+  // Its lamp and its laser, in the Bag tab for everyone: how a visitor finds them, with the key at a desk beside them.
+  if (o.lamps) {
+    const lamps = o.lamps;
+    const row = (which: "lamp" | "laser", words: string, key: string) => ({
+      section: "bag",
+      icon: which,
+      hidden: () => !hasLamps()[which],
+      label: () => `${words}: ${which === "lamp" && warms() ? "warming up" : lamps.lit()[which] ? "on" : "off"}${touch() || o.presenting?.() ? "" : ` (${key})`}`,
+      short: words,
+    });
+    controls.add({ id: "item-lamp", ...row("lamp", "Flashlight", "F"), act: () => turnOver("lamp") });
+    controls.add({ id: "item-laser", ...row("laser", "Laser", "T"), act: () => turnOver("laser") });
   }
   // Which thumb, for someone on a touch screen: in the Bag tab, beside what they hold.
   controls.add({
@@ -174,7 +260,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     if (!document.pointerLockElement || !does()) return;
     // A character's replies are up: the click is theirs (talk.ts).
     if (e.button === desk.fire?.mouse && repliesUp()) return;
-    if (e.button === desk.fire?.mouse && does()?.use) o.play()?.use();
+    if (e.button === desk.fire?.mouse && does()?.use) useIt();
     // The other button brings the sight up and leaves it up, and the next press of it puts it down: nothing has
     // to be held while they aim (the owner, 2026-11-20).
     else if (e.button === desk.sight?.mouse) sight(!sighting);
@@ -186,9 +272,26 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   const onLock = () => {
     if (!document.pointerLockElement) sight(false);
   };
+  // A key the page took for itself is not this thing's too. One pressed with Ctrl or Alt is refused to the browser, which
+  // looks the same and means nothing here (keep-open.ts, brisk.ts).
+  const taken = (e: KeyboardEvent): boolean => !!o.keysAway?.() || (e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey);
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === desk.second?.code && !e.repeat && plainPress(e) && !typing(e) && does()?.second) o.play()?.second();
+    if (e.code === desk.second?.code && !e.repeat && plainAtAnyPace(e) && !typing(e) && !taken(e) && does()?.second) o.play()?.second();
   };
+  const eUses = {};
+  // Before anyone else's: F is the lamp's while the thing in hand has one, and using things is E's then.
+  const onLampKey = (e: KeyboardEvent) => {
+    const has = hasLamps();
+    const away = taken(e) || !!o.presenting?.();
+    useOnE(eUses, has.lamp && !away);
+    if (away || typing(e) || menuOpen || repliesUp()) return;
+    const which = e.code === LAMP_KEYS.lamp && has.lamp && !repliesShown() ? "lamp" : e.code === LAMP_KEYS.laser && has.laser ? "laser" : null;
+    if (!which || !plainAtAnyPace(e)) return;
+    // Held down, it is still this one's: it turns nothing twice, and is nobody else's either.
+    if (!e.repeat) turnOver(which);
+    e.stopImmediatePropagation();
+  };
+  if (o.lamps && typeof addEventListener === "function") addEventListener("keydown", onLampKey, true);
   o.dom?.addEventListener("mousedown", onDown);
   o.dom?.addEventListener("contextmenu", onMenu);
   if (typeof document !== "undefined") document.addEventListener("pointerlockchange", onLock);
@@ -202,16 +305,23 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
       // A touch is a walk, as it is with nothing in hand: the first press is under the thumb there.
       if ((pointerType ?? (touch() ? "touch" : "mouse")) === "touch") return false;
       if (heldMs >= TAP_MS || !does()?.use) return false;
-      o.play()?.use(ray.origin.clone().addScaledVector(ray.direction, 18));
+      useIt(ray.origin.clone().addScaledVector(ray.direction, 18));
       return true;
     },
     trigger(hand) {
       if (hand < 0 || hand !== o.holdingHand() || !does()?.use) return false;
-      o.play()?.use();
+      useIt();
       return true;
     },
+    lamps: nextLamps,
+    lampWords,
     thumbs: () => thumbs.info(),
     dispose() {
+      hush();
+      useOnE(eUses, false);
+      if (o.lamps && typeof removeEventListener === "function") removeEventListener("keydown", onLampKey, true);
+      controls.remove("item-lamp");
+      controls.remove("item-laser");
       if (watching) clearInterval(watching);
       stopSignals();
       stopCover();

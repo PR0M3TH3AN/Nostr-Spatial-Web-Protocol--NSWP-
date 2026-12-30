@@ -1,6 +1,7 @@
 // "What this room costs" in Travel: one press, and each part of the room goes away in turn and comes back. The list stands in a
 // tab of its own afterwards, and in a headset the figures go to BitPulse in pieces while it runs. Any tour stop can offer it
 // with a room of its own (CostRoom); the guard quarters do (quest-stops.ts).
+import { pageAddress } from "./address.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -230,7 +231,7 @@ const HOW = "Stand still and keep looking at the desk. Parts of the room go away
 
 /** Ours alone: turns of a second for a trial, never in a real headset, whose figures count. */
 const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
-export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = location.search) {
+export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = pageAddress()!.search) {
   const quick = /^\?tour=guard&costs=short\b/.test(search), costs = new RoomCosts(kit, forge, new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close)), () => mood.timing || close.timing, undefined,
     () => (quick && !(forge.inXR && sessionOf(true) === "xr") ? short : pace));
   kit.controls.addSection?.({ id: SECTION, label: "What this room costs", icon: "vr" });

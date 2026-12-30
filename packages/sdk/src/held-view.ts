@@ -26,6 +26,11 @@ export interface ViewHold {
   tallest: number;
   /** Its turn, radians about x, y and z: in toward the middle (y), a little tipped (x) and canted (z). */
   turn: [number, number, number];
+  /**
+   * How far its near end may run past the eye and out of the picture, in metres, for a long thing at the shoulder. Then
+   * `widest` and `tallest` don't hold it off. Without it, all of its near end is kept in front of the eye.
+   */
+  past?: number;
 }
 
 /**
@@ -40,6 +45,36 @@ export const HELD_HOLD: ViewHold = {
   tallest: 0.62,
   turn: [0.05, 0.07, 0.02],
 };
+
+/**
+ * A long gun at the shoulder (the owner, 2026-12-29: far too small, not placed right; after S.T.A.L.K.E.R., F.E.A.R. and
+ * Call of Duty 4). Its muzzle comes just below and right of the middle, its body is large beside it, and its stock runs
+ * past the eye, out at the foot and the right of the picture, where a shoulder has it. `HELD_HOLD` keeps the whole of a
+ * thing in front of the eye, which sets a rifle more than twice as far off as one is held.
+ */
+export const HELD_HOLD_SHOULDER: ViewHold = {
+  across: 0.63,
+  down: 0.87,
+  depth: 0.37,
+  widest: 1,
+  tallest: 1,
+  turn: [0.01, 0.03, 0],
+  past: 0.07,
+};
+
+/** From how long a thing with a sight or a muzzle is held at the shoulder, in metres: a rifle, not a pistol. */
+export const SHOULDER_LONG = 0.6;
+
+/** Whether a described thing is held at the shoulder: long, and something to aim. */
+export const atShoulder = (described: { size?: readonly number[]; aim?: unknown; muzzle?: unknown } | null | undefined): boolean =>
+  !!described && (described.size?.[2] ?? 0) >= SHOULDER_LONG && !!(described.aim || described.muzzle);
+
+/**
+ * The middle of its counter's card, in its own space. Over its top; of a gun at the shoulder that is right by the ring, so
+ * there it is out to the right of the gun and low, on a narrow view as far as that reaches (`aspect`: wide over tall).
+ */
+export const heldCounter = (size: { tall: number }, aspect: number | null = null): [number, number, number] =>
+  aspect === null ? [0, size.tall + 0.028, 0] : [Math.min(0.23, 0.18 * aspect), size.tall / 2, -0.07];
 
 /**
  * Held with a touch screen's stick and buttons up, the phone upright (docs/plans/intent-in-every-mode.md, section 5;
@@ -94,7 +129,10 @@ export function placeInView(view: HeldViewShape, hold: ViewHold, size: HeldSize)
   // No nearer than keeps it within its share of the view, across and up, measured at its near end: a thing held
   // from behind runs away from the eye, and its near end is what fills the view.
   const back = nearEnd(size, hold.turn);
-  const depth = Math.max(hold.depth, back + shown.wide / (2 * half * view.aspect * hold.widest), back + shown.tall / (2 * half * hold.tallest));
+  const depth =
+    hold.past !== undefined
+      ? Math.max(hold.depth, back - hold.past)
+      : Math.max(hold.depth, back + shown.wide / (2 * half * view.aspect * hold.widest), back + shown.tall / (2 * half * hold.tallest));
   return { x: (2 * hold.across - 1) * depth * half * view.aspect, y: (1 - 2 * hold.down) * depth * half, z: -depth, depth };
 }
 

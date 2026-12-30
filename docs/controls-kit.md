@@ -2518,6 +2518,17 @@ addBagControls(controls, {
 - Things an item sends out stick to any mesh of your scene. Nothing of
   yours has to be an item. Give `solid` to say what isn't solid, and
   `onStruck` to be told what was struck and decide what that means.
+- A bullet (NSWP-17, "A bullet") leaves a mark and dust or sparks by what it
+  strikes. The kit goes by the look and the name of your meshes. Say it
+  yourself with `mesh.userData.nswpMadeOf = "wood"` (or `concrete`, `metal`,
+  `ground`, `water`, `glass`), on the mesh or anything it stands in, or a
+  function of the hit where one mesh is made of several things.
+- The kit looks through your scene for what a shot can strike every 1.5
+  seconds, and leaves out what is hidden. A mesh you show now and then, such
+  as a wall's finer one close by, says `mesh.userData.nswpComesAndGoes = true`.
+  Then it is struck as soon as it is drawn, and never while it is hidden.
+- A visitor whose world has an older kit sees the same item send a slow dart
+  at 40 m/s. It falls sooner and lands elsewhere than the bullet you see.
 - In a world that says nothing about items, the tab still shows the bag,
   says nothing carried works there, and offers nothing to hold.
 
@@ -2974,7 +2985,10 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
 - **What a visitor holds sits in one place, the kit's, in every world.** On a
   flat screen it is placed by shares of the view (`held-view.ts`, `HELD_HOLD`):
   low to the right and near, seen from behind, turned in a little, its grip
-  off the foot of the view and behind the bar. On a touch screen held upright
+  off the foot of the view and behind the bar. A rifle (0.6 m or longer, with a
+  sight or a muzzle) is at the shoulder instead (`HELD_HOLD_SHOULDER`): large,
+  its muzzle just below and right of the middle, its stock past the eye and out
+  of the picture, as the owner asked on 2026-12-29. On a touch screen held upright
   it is `HELD_HOLD_TOUCH`; the kit knows which from the form it is used in and
   this page's own size (a frame's, under a client), never from the page.
   The owner chose it on 2026-12-03: "like cyberspace for the gun position".
@@ -3981,6 +3995,11 @@ const fps = createFps({
   hidden, and takes the pointer at the first key or click. Leave the
   canvas's `cursor` alone while `fps.enabled`. W A S D and the arrows
   walk, Shift runs, F or a click uses, Escape brings up the menu.
+- **The white dot** in the middle of the view is always there, unless you pass
+  `middleDot: () => boolean` and it says no. The kit's worlds hide it while
+  the visitor aims through the sight of what they hold, and while the dot of
+  its laser can be seen (`play.laserDotSeen`). It stays if a press would use
+  what is under it (`middleDotWanted`, `nswp-sdk/three`).
 - **The first click counts.** The click that takes the pointer also calls
   `onUse`, so a press on the thing under the dot is never lost. On empty air
   it only takes the pointer. A doorway is still walked into, never clicked.
@@ -4138,6 +4157,12 @@ return {
 | Start and stop | at once | about a tenth of a second |
 | Use, moving the intense way | F or a click | E, F or a click; a click held on nothing looks closer |
 
+- E gives every meaning F gives (`use`, `interact`, `take`, `throw`), so a
+  world that means one of them hears both keys.
+- A thing in hand with a flashlight has F, and its laser has T, in a brisk
+  world and in any other. E does all that F did then, also where E does nothing
+  otherwise. Its keys rest while `editingCanvas` is true, and when your own
+  listener took the press (`preventDefault`).
 - It is never on in a headset or on a phone, whatever is asked. There, and in
   every world that doesn't ask, moving is as the tables above say.
 - Under something low they stay crouched until there is room to stand up, also

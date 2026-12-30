@@ -935,7 +935,7 @@ export { floorIsClear, type FloorClearOptions } from "./floor-clear.js";
 export { PERSON_FACES } from "./docent-screens.js";
 export { heldModelOn, type HeldModel, type HeldSide } from "./held-hands.js";
 export { heldInPalm, heldTurn, holdInHand, howHeld, mirroredGrip, palmOnGrip, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";
-export { HELD_HOLD, HELD_HOLD_TOUCH, HELD_NUDGE_MOST, HELD_SMALLEST, clearParts, partOnView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
+export { HELD_HOLD, HELD_HOLD_SHOULDER, HELD_HOLD_TOUCH, HELD_NUDGE_MOST, HELD_SMALLEST, clearParts, partOnView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 export { drawnOver, HELD_OVER, isDrawnOver } from "./held-over.js";
 export { addViewCover, viewCovers, type ViewBox } from "./view-covers.js";
 export { createTouchPad, PAD_SIZES, RUN_PAST, STICK_REST, type PadButtons, type TouchPad } from "./touch-pad.js";
@@ -1003,6 +1003,12 @@ export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.j
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions, type Worn } from "./items.js";
 export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { offerItemFor, worldBagAdd, type WorldBagAdd } from "./bag-add.js";
+export { createItemLayer, type ItemLayer, type ItemLayerOptions, type LaidItem, type LayItemOptions } from "./laid-item.js";
+export { itemLight, takesItemLight, type ItemLight } from "./item-light.js";
+export { createHeldLamps, lampsOn, nextLit, LAMP_PARTS, type HeldLamp, type HeldLamps, type Lit } from "./held-lamp.js";
+// The light those lamps make (own shadows), and the ready-making a page's own way of lighting uses too.
+export { castingBodies, createHeldLight, HELD_LIGHT, isSolid, type CastingBodies, type CastingRules, type HeldLight, type HeldLightOptions } from "./held-light.js";
+export { createLitReady, type LitReady } from "./lit-ready.js";
 export { FROM_YOUR_PHONE, ONE_MOMENT, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedForNow, refusedWords } from "./refused.js";
 export { itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
 export { createSelling, salePrice, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner } from "./selling.js";
@@ -1037,6 +1043,7 @@ export { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn, t
 // The same client, with a window of its own over the world: whether the mouse is to be left free for it.
 export { clientFreesMouse, onClientFreesMouse } from "./mouse-free.js";
 export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceForms, type Form } from "./form.js";
+export { middleDotWanted, type MiddleDotAsks } from "./middle-dot.js";
 export { createFps, heldKey, lookAfter, strideOf, takingMouse, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";
 export { addSoundControls, createSounds, CUES, type Cue, type Jukebox, type Song, type SoundLevels, type Sounds, type SoundsOptions, type SoundTheme } from "./sound.js";
 export { addWavlakeControls, cleanRelease, cleanTrack, createWavlake, releaseTracks, searchWavlake, WAVLAKE, WAVLAKE_PREVIEW_SAID, wavlakeMatch, wavlakeSong, type WavlakeCatalog, type WavlakeControlsOptions, type WavlakeFound, type WavlakeOptions, type WavlakeRelease, type WavlakeTrack } from "./wavlake.js";

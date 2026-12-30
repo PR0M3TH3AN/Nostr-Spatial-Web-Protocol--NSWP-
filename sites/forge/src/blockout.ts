@@ -1854,6 +1854,10 @@ export class Blockout {
     }
   }
   // Test the segment to the face of the switch, without the walking capsule's margin.
+  /** Whether a place lies among what is built: within the bounds of a room, a house, a wall. */
+  amongBlocks(at: THREE.Vector3) {
+    return this.ranges.some(group => group.bounds.containsPoint(at));
+  }
   obstructed(origin: THREE.Vector3, target: THREE.Vector3) {
     const limit = origin.distanceTo(target)-.04;
     this.ray.origin.copy(origin);

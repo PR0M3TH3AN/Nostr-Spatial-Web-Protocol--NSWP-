@@ -361,8 +361,8 @@ interface Peer {
 }
 
 /** What may be said of an item in play, and how much of it one member may say. */
-const PLAY_WORD = /^(shot|hit|did|st|tint):/;
-const PLAY_SAID = { burst: 40, perSecond: 30 } as const;
+const PLAY_WORD = /^(shot|hit|did|st|tint|lit):/;
+export const PLAY_SAID = { burst: 40, perSecond: 30 } as const;
 /** What may be said of the room's jukebox (NSWP-18, "A jukebox"), and how much of it one member may say. */
 const JUKE_WORD = /^juke:(here|now|ping|pong):/;
 export const JUKE_SAID = { burst: 8, perSecond: 1, longest: 200 } as const;
@@ -600,6 +600,8 @@ export class RoomSession {
   private handsAgain: ReturnType<typeof setInterval> | undefined;
   /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
   private tints = "";
+  /** What is on of the thing they hold, its lamp and its laser, as it is said ("lit:…"), or "". */
+  private heldLit = "";
   private passUntil = 0;
   private recordingTimer: ReturnType<typeof setInterval> | undefined;
   /** This visitor's shared screen, while they share one. */
@@ -1343,6 +1345,8 @@ export class RoomSession {
         if (this.heldSide === "left") ch.send("hand:left");
         // And the colours they chose for it, which go with it.
         if (this.held && this.tints) ch.send(this.tints);
+        // And its lamp and its laser, where one is on.
+        if (this.held && this.heldLit && this.heldLit !== "lit:") ch.send(this.heldLit);
         // The emoji on their face, with their look, so someone who comes in later sees it.
         if (this.face) ch.send(`face:${this.face}`);
         // The hat on their head, with its colours.
@@ -1611,6 +1615,7 @@ export class RoomSession {
     const next = isTryingItem(named) ? "" : named;
     if (next === this.held) return;
     this.held = next;
+    this.heldLit = "";
     if (next) this.self.holding = next;
     else delete this.self.holding;
     // Said a few times, because the channel doesn't try again.
@@ -1800,6 +1805,7 @@ export class RoomSession {
     if (this.closed || typeof said !== "string" || said.length > 200 || !PLAY_WORD.test(said)) return;
     // The colours of what they hold are said again to whoever comes in later.
     if (said.startsWith("tint:")) this.tints = said;
+    if (said.startsWith("lit:")) this.heldLit = said;
     this.tellAll(said);
     // The channel doesn't try again, and a dart nobody else heard of can't reach them. So everything but a sound or
     // an animation (which would be heard twice) is said a second time a moment later; a reader takes the first.

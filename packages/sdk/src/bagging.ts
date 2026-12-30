@@ -385,6 +385,21 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    * can, the bag is unchanged, said in one plain line. A world with no client adds one thing it offers by the
    * visitor's signer (BitLogin's `bagAdd`, `bag.canAdd()`): an account is asked once to let it, a guest isn't.
    */
+  /** What a refused press said that the next one answers ("Press Hold again to let it"): put away once it is held. */
+  let askedWords = "";
+  /** The things it was said of that they aren't kept: once for each, however often it is taken up. */
+  const saidUnkept = new Set<string>();
+  /**
+   * The same, saying only what went wrong, or the first time that it isn't kept: for a thing whose own line says how it
+   * is pressed (item-controls.ts).
+   */
+  const bagQuietly = async (item: string, me: string | null): Promise<string | null> => {
+    if (!me || !bag.canAdd()) return saidUnkept.has(item) ? null : (saidUnkept.add(item), bagIt(item, me));
+    // An account that hasn't let the bag be changed yet is asked, as for anything else.
+    if (opts.allowed && !opts.allowed() && opts.ask) return bagIt(item, me);
+    const done = await bag.add(item, titleOf(item));
+    return done.ok ? null : done.said;
+  };
   const bagIt = async (item: string, me: string | null): Promise<string | null> => {
     if (!me) return "It isn't kept: no bag is kept on this visit.";
     if (!bag.canAdd()) return "Your bag isn't changed from here: it is kept by your own client.";
@@ -422,8 +437,15 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     const inBag = !!me && (bag.items() ?? []).includes(item);
     if (opts.wear && !items.known(item)) await items.describe(item);
     // An unsigned item tried here is never put in their bag: a bag is signed, and anyone can read it.
-    const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag || isTryingItem(item) ? Promise.resolve(null) : bagIt(item, me)]);
-    say(bagged ? `${done.said} ${bagged}` : done.said);
+    // A thing that does something says how it is pressed once it is in hand (item-controls.ts). That line is the only one,
+    // unless something went wrong: what they took up is drawn low in the view, where these lines stand.
+    const own = !isHat(item) && !!items.known(item)?.does?.use;
+    const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag || isTryingItem(item) ? Promise.resolve(null) : own ? bagQuietly(item, me) : bagIt(item, me)]);
+    if (askedWords) controls.signal(`hush:${askedWords}`);
+    askedWords = "";
+    const words = [done.ok && own ? "" : done.said, bagged ?? ""].filter(Boolean).join(" ");
+    if (words) say(words);
+    if (!done.ok) askedWords = words;
     refresh();
   };
 

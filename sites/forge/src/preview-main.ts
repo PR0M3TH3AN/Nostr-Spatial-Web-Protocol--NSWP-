@@ -28,6 +28,8 @@ function basics(f:Forge):UiAction[]{
 }
 
 void startWorld({
+  lampLight:false,
+  lightsLamps:true,
   site:"forge",quiet:true,title:"Forge preview",purpose:localNotice,roomPresence:false,sharedMusic:false,
   comments:false,items:"none",mainDoor:false,doors:[],middle:[0,0],reach:454,manualMusic:true,
   sounds:{music:["/sounds/kit/music/default.ogg","/sounds/kit/music/default-2.ogg"]},

@@ -3,6 +3,7 @@
 // smudge: long bulbs and lamps are worked out for each pixel instead, as a line or a point, and are as sharp as the water.
 //
 // It is one sheet over the floor, blended, and has four picture reads of its own at most. The floor's own shader knows nothing of it.
+import { torchSpot } from "./flashlight.js";
 import * as T from "three";
 import type { CoatingShader } from "./coating-shader.js";
 import { reflectionGLSL } from "./local-reflection.js";
@@ -96,16 +97,21 @@ void main(){
     this.mesh = new T.Mesh(g, m);
     this.mesh.name = "forge-wet-floor";
     this.mesh.renderOrder = 2;
+    // The round light of a held lamp on the wall ahead is seen in the water like any other.
+    let spot = false;
+    this.mesh.onBeforeRender = () => { const s = torchSpot.find?.(); if (s || spot) this.show(s ? [...this.lit, s] : this.lit); spot = !!s; };
     this.mesh.raycast = () => {};
     this.mesh.userData.nswpNoHit = true;
     g.computeBoundingSphere();
   }
+  private lit: readonly Glow[] = [];
   private how: WetMode = "full";
   get mode() { return this.how; }
   /** `light`: only the lamps, without the room. */
   set mode(how: WetMode) { this.how = how; this.mesh.visible = how !== "off"; this.own.wetRoom.value = how === "full"; }
   /** Once a frame: a lamp may flicker, or be turned down. */
-  glows(list: readonly Glow[]) {
+  glows(list: readonly Glow[]) { this.lit = list; this.show(list); }
+  private show(list: readonly Glow[]) {
     this.own.wetCount.value = Math.min(most, list.length);
     list.slice(0, most).forEach((g, i) => {
       this.own.wetFrom.value[i]!.set(g.from.x, g.from.y, g.from.z, g.thick);

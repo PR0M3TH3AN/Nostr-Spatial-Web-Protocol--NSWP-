@@ -1,4 +1,5 @@
 import * as T from "three";
+import { beforeTorch } from "./flashlight-shader.js";
 import { without } from "./light-programs.js";
 import type { Blockout } from "./blockout.js";
 import type { RoomBounds, RoomJob } from "./room-depth.js";
@@ -56,7 +57,7 @@ type RoomUniforms=ReturnType<typeof roomCaptureUniforms> & {
 
 export const roomProjection = `
   ${without("noMirrors","const bool roomAuto=false,roomJoin=false;","uniform bool roomAuto,roomJoin;")}  uniform vec3 roomOffsetNow,roomOffsetOld;
-  uniform samplerCube roomPrior;
+  ${beforeTorch("uniform samplerCube roomPrior;")}
   uniform float roomMix;
   uniform vec3 roomBox,roomHalf,roomOldBox,roomOldHalf;
   uniform vec4 roomTurn;
@@ -94,7 +95,9 @@ export const roomProjection = `
       a=roomVisible(textureLod(roomCube,lookup,lod),lookup,roomBox+roomOffsetNow-p,ray,fallback);
     }
     if(roomMix>=1. && (!roomJoin || here.w>=1.))return mix(sky,a,here.w);
-    if(roomOldHalf.y<=0.)return mix(sky,a,here.w*roomMix);
+    ${beforeTorch("if(roomOldHalf.y<=0.)")}
+    return mix(sky,a,here.w*roomMix);
+    ${beforeTorch(`
     vec4 old=roomProject(p,ray,roomOldBox,roomOldHalf,roomTurn.zw);
     vec3 b=sky;
     if(old.w>0.){
@@ -106,7 +109,7 @@ export const roomProjection = `
       float sum=here.w+old.w;
       goal=mix(sky,(a*here.w+b*old.w)/max(sum,.0001),min(1.,sum));
     }
-    return mix(mix(sky,b,old.w),goal,roomMix);
+    return mix(mix(sky,b,old.w),goal,roomMix);`)}
   }`;
 
 export class RoomCapture {

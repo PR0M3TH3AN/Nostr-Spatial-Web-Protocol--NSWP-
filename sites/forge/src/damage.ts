@@ -269,6 +269,8 @@ export class RoomDamage {
       const all = new Uint32Array(index), own = new T.BufferAttribute(all.slice(), 1).setUsage(T.DynamicDrawUsage);
       mesh.geometry.setIndex(own); mesh.geometry.setDrawRange(0, 0); mesh.geometry.computeBoundingSphere();
       mesh.raycast = () => {}; mesh.userData.nswpNoHit = true;
+      // They lie in a wall, which throws its shadow for them.
+      mesh.userData.nswpNoLampShadow = true;
       this.group.add(mesh);
       const window = typeof __guardCull !== "undefined" && __guardCull ? new DamageWindow(mesh, this.places, kind, all) : undefined;
       return { mesh, all, window };
