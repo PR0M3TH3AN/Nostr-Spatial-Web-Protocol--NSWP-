@@ -65,6 +65,9 @@ import type { Items } from "./items.js";
 import type { ForeignSound, Sounds } from "./sound.js";
 
 /** Someone else in the room, as this needs them: where they are, what to stick things to, what they hold. */
+/** Whether this build has the visitor's own hands (own-hands.ts). */
+declare const __ownHands: boolean;
+
 export interface PlayPerson {
   pubkey: string;
   /** Where their head is, in the world. */
@@ -735,6 +738,8 @@ export function createPlay(o: PlayOptions): Play {
     action.setLoop(THREE.LoopOnce, 1);
     action.clampWhenFinished = pose;
     action.play();
+    // The visitor's own hands go by its clock (own-hands.ts).
+    if (typeof __ownHands !== "undefined" && __ownHands && name === item.clips.reload) model.userData.nswpReload = action;
   };
 
   // ---------------------------------------------------------------- the shapes of the world

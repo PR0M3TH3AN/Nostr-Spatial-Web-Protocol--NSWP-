@@ -16,8 +16,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { drawnOver } from "./held-over.js";
 import { takesItemLight } from "./item-light.js";
 import { ELBOWS, WORN } from "./own-hands-fits.js";
-import { armThatFollows, FEEL, fingerOf, partsOf, type Parts } from "./own-hands-move.js";
-import { armOf, between, holdFor, jointsOf, mirrored, sleeveOf, through, wristOf, type HandLook, type ItemHold } from "./own-hands-pose.js";
+import { along, armThatFollows, eased, FEEL, fingerOf, opened, partsOf, wayOf, type Parts, type Place } from "./own-hands-move.js";
+import { armOf, between, holdFor, jointsOf, loosened, mirrored, sleeveOf, through, wristOf, type HandLook, type HandPose, type ItemHold, type LookHold } from "./own-hands-pose.js";
 import { handShade, placeShade, shadedByItem } from "./own-hands-shade.js";
 import { holdUntilWarm, WARM } from "./warm.js";
 
@@ -197,9 +197,18 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
   const [wrist, arm, cuff, sleeve, inItem, own, moved] = Array.from({ length: 7 }, () => new THREE.Matrix4()) as [THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4];
   /** The way from a wrist to its elbow. */
   const elbow = new THREE.Vector3();
+  const turned = new THREE.Matrix3();
+  const part = new THREE.Matrix4();
   const [at, palm] = [new THREE.Vector3(), new THREE.Vector3()];
   /** The item's parts, found once for each one drawn. */
   const known = new WeakMap<THREE.Object3D, Parts>();
+  /** Where the other hand lies at one of its places, in the item's space as it is this frame. */
+  const lies = (place: Place, hold: ItemHold, poses: LookHold, parts: Parts, out: THREE.Matrix4): { m: THREE.Matrix4; pose: HandPose } => {
+    const pose = poses[place === "taken" || place === "fresh" ? "magazine" : place === "pulled" ? "handle" : place];
+    out.copy(place === "magazine" ? parts.magazine : place === "handle" ? parts.handle : parts.body);
+    if (place === "taken" || place === "fresh" || place === "pulled") out.multiply(wristOf(hold.reload[place], part));
+    return { m: mirrored(out).multiply(wristOf(pose, part)), pose };
+  };
   const arms = { right: armThatFollows(), left: armThatFollows() };
   const first = fingerOf();
 
@@ -240,20 +249,42 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
       const poses = hold.looks[hands.look];
       const k = first.tend(parts.drawn, trigger, dt);
       const main = between(through(poses.grip, poses.over, poses.trigger, k), poses.pull, parts.drawn);
+      const clip = held.model.userData.nswpReload as THREE.AnimationAction | undefined;
+      const way = wayOf(hold.reload.legs, clip?.isRunning() ? clip.time : null);
       for (const side of ["right", "left"] as const) {
         const left = side === "left";
-        const pose = left ? poses.fore : main;
-        wristOf(pose, wrist);
+        let bends = main.bends;
+        // How much of the item's kick a hand feels, and how much its elbow is at the handle's.
+        let on = 1;
+        let high = 0;
+        moved.copy(parts.body);
+        if (left) {
+          mirrored(moved);
+          const from = lies(way.from, hold, poses, parts, wrist);
+          bends = from.pose.bends;
+          on = way.from === "fore" ? 1 - eased(way.k) : 0;
+          high = way.from === "handle" || way.from === "pulled" ? 1 : 0;
+          if (way.leg) {
+            const to = lies(way.to, hold, poses, parts, arm);
+            const s = eased(way.k);
+            if (way.to === "fore") on = s;
+            high += ((way.to === "handle" ? 1 : 0) - high) * s;
+            // The bow is told on the item: it goes with it, in the mirror.
+            const bow = (v: readonly number[]): number[] => at.set(-v[0]!, v[1]!, v[2]!).applyMatrix3(turned.setFromMatrix4(moved)).toArray();
+            bends = loosened(bends.map((v, i) => v + (to.pose.bends[i]! - v) * s), way.leg.open * opened(way.k));
+            along(from.m, to.m, bow(way.leg.off), bow(way.leg.onto), way.k, wrist);
+          }
+          // Back to where it would be at rest, for the give below.
+          wrist.premultiply(own.copy(moved).invert());
+        } else wristOf(main, wrist);
         // The palm goes with the item to the frame, and the hand gives a little round it.
         palm.set(...(left ? hold.palms.fore : hold.palms.main));
         at.setFromMatrixPosition(wrist);
-        moved.copy(parts.body);
-        if (left) mirrored(moved);
-        wrist.premultiply(arms[side].give(palm, at, moved, dt)).premultiply(moved);
-        const says = `${hands.look}|${hold.name}|${pose.bends}`;
+        wrist.premultiply(arms[side].give(palm, at, moved, dt, on)).premultiply(moved);
+        const says = `${hands.look}|${hold.name}|${bends}`;
         if (says !== bent[side]) {
           bent[side] = says;
-          jointsOf(pose.bends, hands.rest, joints);
+          jointsOf(bends, hands.rest, joints);
           for (const [name, bone] of hands[side].joints) {
             // The arm's joint goes where the elbow says, below.
             if (name === "forearm") continue;
@@ -265,7 +296,9 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
         put(hands[side].root, left ? mirrored(own) : own);
         // The elbow trails before the eye, where the arm is: a rifle that kicks, or is raised, takes the wrist along first.
         const [x, y, z] = left ? ELBOWS.front : ELBOWS.main;
-        elbow.set(held.side === "left" ? -x : x, y, z);
+        elbow.set(x, y, z);
+        if (high > 0) elbow.lerp(at.set(...ELBOWS.handle), high);
+        if (held.side === "left") elbow.x = -elbow.x;
         at.setFromMatrixPosition(own).applyMatrix4(held.model.matrix);
         const behind = arms[side].trail(at, dt);
         elbow.setLength(FEEL.elbow.arm);

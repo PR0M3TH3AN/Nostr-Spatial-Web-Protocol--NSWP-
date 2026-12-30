@@ -43,10 +43,9 @@ const play = (name) => {
   a.setLoop(THREE.LoopOnce, 1);
   a.clampWhenFinished = false;
   a.play();
-  if (name === "reload") reloading = a;
+  if (name === "reload") model.userData.nswpReload = a;
 };
-let reloading = null;
-const held = () => ({ model, size: hold.size, grips: hold.grips.map((at) => ({ at })), side: "right", ...(reloading?.isRunning() ? { reload: reloading.time } : {}) });
+const held = () => ({ model, size: hold.size, grips: hold.grips.map((at) => ({ at })), side: "right" });
 hands.place(held(), 0);
 for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
 // When something is pressed, in seconds; and how long it is looked at.

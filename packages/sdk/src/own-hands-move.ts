@@ -159,9 +159,10 @@ export function fingerOf(): { tend(drawn: number, wants: number, dt: number): nu
 export interface Arm {
   /**
    * The hand's own give, as a turn round its palm: laid between the item's movement and the hand's place on it.
-   * `palm`, `wrist`: where both lie on the item at rest; `moved`: how the part they lie on has gone from its rest.
+   * `palm`, `wrist`: where both lie on the item at rest; `moved`: how the part they lie on has gone from its rest;
+   * `share`: how much of it is felt, less as the hand comes off.
    */
-  give(palm: THREE.Vector3, wrist: THREE.Vector3, moved: THREE.Matrix4, dt: number): THREE.Matrix4;
+  give(palm: THREE.Vector3, wrist: THREE.Vector3, moved: THREE.Matrix4, dt: number, share?: number): THREE.Matrix4;
   /** How far the elbow is behind, for a wrist that is now here. */
   trail(wrist: THREE.Vector3, dt: number): THREE.Vector3;
   rest(): void;
@@ -177,7 +178,7 @@ export function armThatFollows(): Arm {
   const turn = new THREE.Matrix4();
   const back = new THREE.Matrix4();
   return {
-    give(palm, wrist, moved, dt) {
+    give(palm, wrist, moved, dt, share = 1) {
       now.copy(palm).applyMatrix4(moved);
       step.subVectors(now, palmWas);
       palmWas.copy(now);
@@ -190,8 +191,8 @@ export function armThatFollows(): Arm {
       const long = arm.lengthSq();
       arm.cross(lag).divideScalar(long);
       const angle = arm.length();
-      if (angle < 1e-7) return turn.identity();
-      turn.makeRotationAxis(arm.divideScalar(angle), angle);
+      if (angle * share < 1e-7) return turn.identity();
+      turn.makeRotationAxis(arm.divideScalar(angle), angle * share);
       return turn.premultiply(back.makeTranslation(palm.x, palm.y, palm.z)).multiply(back.makeTranslation(-palm.x, -palm.y, -palm.z));
     },
     trail(wrist, dt) {
@@ -208,4 +209,63 @@ export function armThatFollows(): Arm {
       elbow.rest();
     },
   };
+}
+
+/** Where the other hand can be: under the fore-end, round the magazine, on the handle; or where
+ * one was as it is let go or taken: the old magazine, the new one, the handle drawn back. */
+export type Place = "fore" | "magazine" | "handle" | "taken" | "fresh" | "pulled";
+/** One way of the other hand in a reload, by the clip's own time (seconds). Between two it stays where it came to. */
+export interface Leg {
+  from: Place;
+  to: Place;
+  leaves: number;
+  arrives: number;
+  /** Which way it goes off one and comes to the other (m, in the item's space): round the metal, not through it. */
+  off: readonly [number, number, number];
+  onto: readonly [number, number, number];
+  /** How far its fingers open on the way: 0 to 1. */
+  open: number;
+}
+export interface Way {
+  from: Place;
+  to: Place;
+  /** How far along it is, 0 to 1. */
+  k: number;
+  leg: Leg | null;
+}
+
+/** Where the other hand is on its way, so far into the reload; under the fore-end where there is none. */
+export function wayOf(legs: readonly Leg[], t: number | null): Way {
+  let at: Place = "fore";
+  if (t !== null)
+    for (const leg of legs) {
+      if (t < leg.leaves) break;
+      if (t < leg.arrives) return { from: leg.from, to: leg.to, k: (t - leg.leaves) / (leg.arrives - leg.leaves), leg };
+      // Handed a new magazine, it goes along with it from there.
+      at = leg.to === "fresh" ? "magazine" : leg.to;
+    }
+  return { from: at, to: at, k: 0, leg: null };
+}
+
+/** Off gently and onto gently. */
+export const eased = (k: number): number => k * k * k * (k * (k * 6 - 15) + 10);
+/** How open the fingers are along a way: open before the hand is off, closed as it is on. */
+export const opened = (k: number): number => {
+  const up = Math.min(1, k / 0.45);
+  const down = Math.min(1, (1 - k) / 0.35);
+  return Math.min(up * up * (3 - 2 * up), down * down * (3 - 2 * down));
+};
+
+const [p0, p1, p2, p3, one] = /* @__PURE__ */ Array.from({ length: 5 }, () => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+const [q0, q3] = /* @__PURE__ */ Array.from({ length: 2 }, () => new THREE.Quaternion()) as [THREE.Quaternion, THREE.Quaternion];
+/** A hand between two places, along a bow that leaves the one by `off` and comes to the other from `onto`. */
+export function along(a: THREE.Matrix4, b: THREE.Matrix4, off: readonly number[], onto: readonly number[], k: number, out: THREE.Matrix4): THREE.Matrix4 {
+  a.decompose(p0, q0, one);
+  b.decompose(p3, q3, one);
+  p1.set(off[0]!, off[1]!, off[2]!).add(p0);
+  p2.set(onto[0]!, onto[1]!, onto[2]!).add(p3);
+  const s = eased(k);
+  const r = 1 - s;
+  p0.multiplyScalar(r * r * r).addScaledVector(p1, 3 * r * r * s).addScaledVector(p2, 3 * r * s * s).addScaledVector(p3, s * s * s);
+  return out.compose(p0, q0.slerp(q3, s), one.set(1, 1, 1));
 }

@@ -8,7 +8,7 @@
  */
 import * as THREE from "three";
 import { BENDS, HOLDS, WRIST } from "./own-hands-fits.js";
-import type { PartNames } from "./own-hands-move.js";
+import type { Leg, PartNames } from "./own-hands-move.js";
 import type { Rod } from "./own-hands-shade.js";
 
 type V3 = readonly [number, number, number];
@@ -16,10 +16,13 @@ type V3 = readonly [number, number, number];
 export type HandLook = "work" | "bulky" | "bare";
 export const HAND_LOOKS: readonly HandLook[] = ["work", "bulky", "bare"];
 
-/** One hand on an item: its wrist in the item's space (m, and a turn as x, y, z, w), and its bends (`BENDS`, degrees). */
-export interface HandPose {
+/** A place: where, and turned how (x, y, z, w). */
+export interface Lies {
   at: V3;
   turn: readonly [number, number, number, number];
+}
+/** One hand on an item: its wrist in the item's space (m, and a turn as x, y, z, w), and its bends (`BENDS`, degrees). */
+export interface HandPose extends Lies {
   bends: readonly number[];
 }
 /**
@@ -38,6 +41,9 @@ export interface ItemHold {
   parts: PartNames;
   /** Where each palm lies on it: the hand gives round this. The other hand's is in the mirror. */
   palms: { main: V3; fore: V3 };
+  /** The other hand's ways through its reload, by its clip's time; and how far the
+   * magazine has gone from its rest as it lets go of the old one and has a new one, and the handle as it is let go. */
+  reload: { legs: readonly Leg[]; taken: Lies; fresh: Lies; pulled: Lies };
   looks: Record<HandLook, LookHold>;
 }
 /** How a sleeve is worn: slid along the arm from where the wrist bends (m), and how wide its cuff is. */
@@ -101,7 +107,7 @@ export function jointsOf(bends: readonly number[], rest: ReadonlyMap<string, THR
 }
 
 /** The wrist's place in the item's space. */
-export const wristOf = (p: HandPose, out = new THREE.Matrix4()): THREE.Matrix4 => out.compose(new THREE.Vector3(...p.at), new THREE.Quaternion(...p.turn), new THREE.Vector3(1, 1, 1));
+export const wristOf = (p: Lies, out = new THREE.Matrix4()): THREE.Matrix4 => out.compose(new THREE.Vector3(...p.at), new THREE.Quaternion(...p.turn), new THREE.Vector3(1, 1, 1));
 
 /** A pose between two of one hand, from 0 to 1. */
 export function between(a: HandPose, b: HandPose, k: number): HandPose {
@@ -111,6 +117,9 @@ export function between(a: HandPose, b: HandPose, k: number): HandPose {
   const mix = (x: number, y: number): number => x + (y - x) * k;
   return { at: [mix(a.at[0], b.at[0]), mix(a.at[1], b.at[1]), mix(a.at[2], b.at[2])], turn: [q.x, q.y, q.z, q.w], bends: a.bends.map((v, i) => mix(v, b.bends[i]!)) };
 }
+
+/** Fingers opened by `k` (0 to 1) from what they hold: each bend a share straighter, and nothing sideways. */
+export const loosened = (bends: readonly number[], k: number): number[] => bends.map((v, i) => (BENDS[i]!.endsWith("side") || BENDS[i] === "thumb.roll" ? v : v * (1 - k * (BENDS[i]!.startsWith("thumb") ? 0.6 : 0.75))));
 
 /** From one pose of a hand to another by way of a third, in one curve: only what bends, for a hand that stays where it is. */
 export function through(a: HandPose, over: HandPose, b: HandPose, k: number): HandPose {

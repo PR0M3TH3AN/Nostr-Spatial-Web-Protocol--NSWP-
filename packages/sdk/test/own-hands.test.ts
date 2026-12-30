@@ -6,7 +6,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createOwnHands, OWN_HANDS_LAYER, type HeldByMe } from "../src/own-hands.js";
 import { itemLight } from "../src/item-light.js";
 import { BENDS, ELBOWS, HOLDS } from "../src/own-hands-fits.js";
-import { fingerOf, follower } from "../src/own-hands-move.js";
+import { fingerOf, follower, opened, wayOf } from "../src/own-hands-move.js";
 import { armOf, between, CHAIN, HAND_LOOKS, holdFor, jointsOf, mirrored, wristOf } from "../src/own-hands-pose.js";
 
 /** A file without its pictures: Node has nothing to open them with. */
@@ -295,5 +295,75 @@ describe("what follows", () => {
     const f = follower(6.5, 0.5);
     for (let i = 0; i < 400; i++) f.follow(new THREE.Vector3(0.05 * (i % 2 ? 1 : -1), 0, 0), i % 3 ? 0.9 : 0.001);
     expect(f.behind.length()).toBeLessThan(0.2);
+  });
+});
+
+describe("a reload", () => {
+  const { legs } = rifle.reload;
+  it("goes from the fore-end to the magazine, a new one, the handle and back, each way from where the last one came to", () => {
+    expect(wayOf(legs, null)).toMatchObject({ from: "fore", k: 0, leg: null });
+    expect(wayOf(legs, 0)).toMatchObject({ from: "fore", leg: null });
+    expect(wayOf(legs, 0.45)).toMatchObject({ from: "magazine", leg: null });
+    expect(wayOf(legs, 0.8)).toMatchObject({ from: "taken", to: "fresh" });
+    // Along with the new magazine as it goes in, not where it was handed over.
+    expect(wayOf(legs, 1.1)).toMatchObject({ from: "magazine", leg: null });
+    expect(wayOf(legs, 1.6)).toMatchObject({ from: "handle", leg: null });
+    expect(wayOf(legs, 2.19)).toMatchObject({ from: "fore", leg: null });
+    legs.forEach((leg, i) => {
+      expect(leg.arrives).toBeGreaterThan(leg.leaves);
+      if (i) expect(leg.leaves).toBeGreaterThanOrEqual(legs[i - 1]!.arrives);
+    });
+    expect(opened(0)).toBe(0);
+    expect(opened(1)).toBe(0);
+  });
+  it("is one movement: the hand never jumps, holds the magazine while it is on it, and lies as before when it is over", async () => {
+    const m = moving();
+    const magazine = new THREE.Group();
+    magazine.name = "magazine";
+    m.gun.add(magazine);
+    const handle = new THREE.Group();
+    handle.name = "handle";
+    m.gun.add(handle);
+    for (const look of HAND_LOOKS) {
+      const hands = createOwnHands(m.camera, { at: "", load, look });
+      m.model.userData.nswpReload = undefined;
+      hands.place(m, 0);
+      await settle();
+      const dt = 1 / 120;
+      for (let i = 0; i < 90; i++) hands.place(m, dt);
+      const glove = meshes(hands.object).find((x) => x.name.includes("glove") && x.name.endsWith("left"))!;
+      const wrist = (of: THREE.Object3D): THREE.Matrix4 => { m.camera.updateMatrixWorld(true); return of.matrixWorld.clone().invert().multiply(glove.skeleton.bones.find((b) => b.name === "wrist")!.matrixWorld); };
+      const rest = wrist(m.model);
+      const clock = { time: 0, isRunning: () => true };
+      m.model.userData.nswpReload = clock;
+      let was = rest;
+      let on: THREE.Matrix4 | null = null;
+      for (; clock.time < 2.2; clock.time += dt) {
+        // As the rifle's clip has them where the hand goes from one to the other: still, but for the magazine and the handle.
+        const lie = clock.time < 0.62 ? null : clock.time < 0.98 ? rifle.reload.taken : clock.time < 1.12 ? rifle.reload.fresh : null;
+        const goes = (o: THREE.Object3D, l: { at: readonly [number, number, number]; turn: readonly [number, number, number, number] } | null): void => {
+          const g = m.gun.matrix.clone().setPosition(m.gun.position);
+          (l ? g.clone().invert().multiply(wristOf(l)).multiply(g) : new THREE.Matrix4()).decompose(o.position, o.quaternion, o.scale);
+        };
+        goes(magazine, lie);
+        goes(handle, clock.time > 1.5 && clock.time < 1.74 ? rifle.reload.pulled : null);
+        hands.place(m, dt);
+        const now = wrist(m.model);
+        const step = new THREE.Vector3().setFromMatrixPosition(now).distanceTo(new THREE.Vector3().setFromMatrixPosition(was));
+        // Where this rough clip itself puts a part elsewhere from one frame to the next, the hand on it goes along.
+        const parts = [0.62, 1.12, 1.5].some((at) => Math.abs(clock.time - at) < dt * 1.5);
+        if (!parts) expect(step, `${look} at ${clock.time.toFixed(3)} s`).toBeLessThan(5 * dt);
+        was = now;
+        if (clock.time > 1.13 && clock.time < 1.2) {
+          const lies = wrist(magazine);
+          on?.elements.forEach((v, i) => expect(lies.elements[i]).toBeCloseTo(v, 4));
+          on = lies;
+        }
+      }
+      m.model.userData.nswpReload = undefined;
+      for (let i = 0; i < 120; i++) hands.place(m, dt);
+      wrist(m.model).elements.forEach((v, i) => expect(v).toBeCloseTo(rest.elements[i]!, 4));
+      hands.dispose();
+    }
   });
 });
