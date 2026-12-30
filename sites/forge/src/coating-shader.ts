@@ -81,6 +81,8 @@ export class CoatingShader {
   private readonly tile = new Uint8Array(256);
   private code?: string;
   private active = { value: false };
+  // Land picks a ground, bank or road slot. Gray and orange belong to buildings.
+  groundActive = false;
   private sky = { value: new T.Color() };
   apply(p: Finishes, horizon?: T.Color) {
     this.fine?.coats.clear();
@@ -88,11 +90,15 @@ export class CoatingShader {
     this.atlas.apply(p);
     this.sky.value = horizon ?? new T.Color(0xbbd7ef);
     this.active.value = false;
+    this.groundActive = false;
     slots.forEach((slot, i) => {
       const f = p.finishes?.[slot];
       const on = !!f && Object.keys(f).some((k) => k !== "color" && k !== "layers");
       const stack = f?.layers?.some((l) => !l.off && l.opacity);
-      if ((on || stack) && slot !== "water" && slot !== "deep") this.active.value = true;
+      if ((on || stack) && slot !== "water" && slot !== "deep") {
+        this.active.value = true;
+        if (slot !== "gray" && slot !== "orange") this.groundActive = true;
+      }
       this.knobs[i]!.set(
         textures.indexOf(f?.pattern ?? "grain"),
         100 / (f?.scale ?? 100),
