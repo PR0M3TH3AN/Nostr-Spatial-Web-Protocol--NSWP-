@@ -78,7 +78,7 @@ export function counters() {
   function pixels(width,height,heat) {
     const hits=heat&&new Uint16Array(width*height), layers=heat&&new Uint16Array(width*height);
     return {
-      // Red adds all surviving fragments, green only visible transparent layers.
+      // Red adds all surviving fragments, green the samples passing depth in submission order.
       add(draw,rgba,[x,y,w,h]){
         for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++,k+=4){
           const n=rgba[k], seen=rgba[k+1];
@@ -86,11 +86,12 @@ export function counters() {
           draw.cover++;
           draw.fragments+=n;
           if(n===255)draw.saturated++;
-          if(seen)draw.seen++;
+          draw.passed=(draw.passed??0)+seen;
+          if(seen&&draw.transparent!==false)draw.seen++;
           if(hits){
             const at=(j+y)*width+i+x;
             hits[at]+=n;
-            if(seen)layers[at]++;
+            if(seen&&draw.transparent!==false)layers[at]++;
           }
         }
       },
@@ -127,8 +128,10 @@ export function counters() {
     }
     const rows=new Map(), objects=new Map();
     const add=(map,key,values,d)=>{
-      const v=map.get(key)??{...values,draws:0,triangles:0,inView:0,cover:0,seen:0,fragments:0,empty:0,saturated:0,opaqueSeen:0,transparentSeen:0,transparentDraws:0};
+      const v=map.get(key)??{...values,draws:0,triangles:0,inView:0,cover:0,seen:0,fragments:0,passed:0,shaded:0,empty:0,saturated:0,opaqueSeen:0,transparentSeen:0,transparentDraws:0};
       v.draws++;
+      v.passed+=d.passed??0;
+      if(!d.depthOnly)v.shaded+=d.passed??0;
       if(d.transparent){v.transparentDraws++;v.transparentSeen+=d.seen;}else v.opaqueSeen+=d.seen;
       for(const k of ["triangles","inView","cover","seen","fragments","saturated"])v[k]+=d[k];
       if(!d.seen)v.empty++;
@@ -142,7 +145,7 @@ export function counters() {
       wastedFragments:row.fragments-row.seen,noPixelShare:row.empty/row.draws});
     const table=[...rows.values()].map(metrics).sort((a,b)=>b.triangles-a.triangles);
     for(const part of ["Walls and floors","Furniture and models","Fittings and pipes","Land","Rock","Trees","Low plants","Grass","Water","Water mirror","Marks","Panes","Beams and dust","Particles","Sky","Hands and gear","Menus","Shadows"])
-      if(!rows.has(part))table.push({part,draws:0,triangles:0,inView:0,cover:0,seen:0,fragments:0,wastedFragments:0,empty:0,saturated:0,opaqueSeen:0,transparentSeen:0,transparentDraws:0,overdraw:null,noPixelShare:null});
+      if(!rows.has(part))table.push({part,draws:0,triangles:0,inView:0,cover:0,seen:0,fragments:0,passed:0,shaded:0,wastedFragments:0,empty:0,saturated:0,opaqueSeen:0,transparentSeen:0,transparentDraws:0,overdraw:null,noPixelShare:null});
     const worst=[...objects.values()].filter(o=>o.triangles&&!o.seen).sort((a,b)=>b.triangles-a.triangles);
     for(const s of sides){
       const totals=new Map();

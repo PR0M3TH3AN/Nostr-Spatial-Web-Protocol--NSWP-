@@ -142,7 +142,7 @@ export class GuardCosts implements CostRoom {
   }
   away(what: Away) {
     if (typeof __x10Try !== "undefined" && __x10Try) {
-      if(this.spot?.id==="control" && (what==="plain" || what==="side-pictures"))
+      if(this.spot?.id==="control" && (this.spot.parts[0]==="plain" || what==="plain" || what==="side-pictures"))
         this.picture??=new BarePicture(this.forge as Forge,this.scene);
       this.picture?.away(what);
     }
@@ -220,10 +220,11 @@ class BarePicture {
   }
   away(name:Away){
     this.restore();
-    if(name!=="plain" && name!=="side-pictures")return;
     const f=this.forge, r=f["renderer"];
-    if(!r)throw Error("The room has no renderer.");
     try{
+      if(f.roomView)this.replace(f.roomView,"wallsOnce",name==="walls-once");
+      if(name!=="plain" && name!=="side-pictures")return;
+      if(!r)throw Error("The room has no renderer.");
       if(name==="plain"){
         // Change only the final eye submission. Scene.overrideMaterial would
         // also replace glass, shadows and the materials used to trim geometry.

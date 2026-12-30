@@ -53,6 +53,7 @@ async function calibration(){
   const got=result.draws.map(d=>[d.triangles,d.inView,d.cover,d.seen]);
   const expected=[[2,2,384,384],[2,2,256,0],[2,2,256,128],[2,2,128,128],[2,2,256,256],[2,2,256,256],[6,2,256,256]];
   if(!queries||JSON.stringify(got)!==JSON.stringify(expected))throw Error("Calibration failed "+JSON.stringify(got));
+  if(result.draws.some((d,i)=>d.passed!==expected[i][3]))throw Error("Unexpected passing samples");
   return {queries,got};
 }
 
@@ -63,6 +64,7 @@ async function capture(id){
   const gl=r.getContext(), probe=window.x10Probe(gl), session=r.xr.getSession();
   const tick=()=>new Promise(done=>session.requestAnimationFrame(done));
   host.begin();
+  if(window.wallsBaseline)f.roomView.wallsOnce=false;
   await host.move(spot);
   // Only the tour's pose lock. Release the test's budget override.
   f.frameBudget.release();
@@ -93,7 +95,8 @@ async function capture(id){
     if(asset)names.unshift(asset);
     if(m.name)names.push(m.name);
     const name=names.join(" / ")||[o.type,g.type,m.type,"#"+o.id].join(" ");
-    const source=o===b.boxes||o===b.near?.mesh||b.roofs?.meshes?.includes(o)?"Walls and floors":
+    const root=o.wallSource??o;
+    const source=root===b.boxes||root===b.near?.mesh||b.roofs?.meshes?.includes(root)?"Walls and floors":
       /^(Pipe|Valve)\b/.test(asset)?"Fittings and pipes":window.x10Counts.part(name,o.userData?.low);
     const part=main?source:/water mirror/i.test(title)?"Water mirror":
       m.isMeshDepthMaterial||m.isMeshDistanceMaterial||m.colorWrite===false||target===b.sun?.shadow?.map?"Shadows":
@@ -145,8 +148,8 @@ function fingerprint(dir){
   return digest.digest("hex");
 }
 function table(result){
-  const lines=["Part | Draws | Triangles | In view | Covered | Seen | Excess / seen | Empty"];
-  for(const r of result.table)lines.push([r.part,r.draws,r.triangles,r.inView,r.cover,r.seen,
+  const lines=["Part | Draws | Triangles | In view | Covered | Fragments | Passed | Color passed | Seen | Excess / seen | Empty"];
+  for(const r of result.table)lines.push([r.part,r.draws,r.triangles,r.inView,r.cover,r.fragments,r.passed,r.shaded,r.seen,
     r.overdraw?.toFixed(2)??"—",r.draws?(100*r.noPixelShare).toFixed(1)+"%":"—"].join(" | "));
   lines.push("","Most triangles with neither eye seeing a pixel");
   for(const o of result.worst)lines.push(o.triangles+"  "+o.name+" #"+o.object+" at "+o.at.join(", "));
@@ -174,7 +177,7 @@ try {
       userAgent:"Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36"});
     try{
       await ctx.routeWebSocket(/^wss?:/,w=>w.close());
-      await ctx.addInitScript({content:"window.x10Counts=("+counters.toString()+")();("+install.toString()+")(window.x10Counts);"});
+      await ctx.addInitScript({content:"window.wallsBaseline="+(process.env.WALLS_BASELINE==="1")+";window.x10Counts=("+counters.toString()+")();("+install.toString()+")(window.x10Counts);"});
       await headset(ctx);
       await serveForge(ctx,dist);
       const page=await ctx.newPage(), errors=[];
@@ -200,6 +203,7 @@ try {
       result.notes=[
         "Counts for these two simulated eye views. No Quest timing inference. Single sample, no compositor, MSAA edge or real headset pose.",
         "In view means clip intersection after vertex work, before face culling, discard or subpixel loss. Coverage sums distinct pixels per draw. Fragments saturate at 255 per pixel per draw.",
+        "Passed counts depth successes at submission, including within a draw. Color passed excludes depth-only draws. No claim of actual shader invocations.",
         "Seen means final opaque ID or transparent coverage passing opaque depth and blend-neutral checks. Transparency never occludes. Excess is fragments minus seen, not measured shader executions.",
         "Side seen is local to that target. Active sampler bindings are possible consumers. Same compares consecutive available base images, null if unavailable.",
         "Locations are model meters, first instance for batches. Red marks excess layers in the eye image."

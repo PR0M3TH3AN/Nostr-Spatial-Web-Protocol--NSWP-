@@ -302,7 +302,7 @@ export class CostRun extends MeasuredRun<Away> {
   ) {
     super(costRoom, page, turnsOf(sequence), heard, p, costStates, alreadyHeld, clock);
     if (typeof __x10Try !== "undefined" && __x10Try && sequence[0]==="plain") {
-      // One closed pair. No extra full turn between identical side holds.
+      // One closed pair. No extra full turn between the two wall turns.
       this.order.splice(0,this.order.length,"full",...sequence,"full");
       if(p===pace)this.p={...p,countMs:6000,warmMs:2000};
     }

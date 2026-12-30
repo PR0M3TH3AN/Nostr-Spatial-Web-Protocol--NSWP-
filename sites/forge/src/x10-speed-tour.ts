@@ -49,7 +49,7 @@ export class X10Tour {
   get spot() {
     if (typeof __x10Try !== "undefined" && __x10Try && this.bare) {
       if(this.index)return undefined;
-      return {...x10.find(s=>s.id==="control")!,parts:["plain","side-pictures"]} satisfies CostSpot;
+      return {...x10.find(s=>s.id==="control")!,parts:["plain","side-pictures","walls-once"]} satisfies CostSpot;
     }
     return this.spots[this.index];
   }
@@ -58,7 +58,7 @@ export class X10Tour {
     if (typeof __x10Try !== "undefined" && __x10Try && this.list[0]?.spot.parts[0]==="plain") {
       const result=whatItCosts([this.list[0].turns],null);
       if(result.uneven)return "The two passes differed. Try again.";
-      return result.costs.map(c=> (c.part==="plain"?"Materials and lighting":"Other views")+" saved "+Math.max(0,c.ms).toFixed(1)+" ms").join(" · ");
+      return result.costs.map(c=> (c.part==="plain"?"Materials and lighting":c.part==="walls-once"?"Visible walls":"Other views")+" saved "+Math.max(0,c.ms).toFixed(1)+" ms").join(" · ");
     }
     const known = this.list.filter(r => r.fps !== undefined), low = Math.min(...known.map(r => r.fps!)) * 1.03;
     const slow = known.filter(r => r.fps! <= low).sort((a,b) => (b.gpu ?? 0) - (a.gpu ?? 0) || a.fps! - b.fps!)[0];

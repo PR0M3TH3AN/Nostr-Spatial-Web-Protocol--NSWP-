@@ -70,7 +70,8 @@ void main(){
       gl.activeTexture(unit);
       return {paint,reads};
     }
-    // Two color planes share depth. The counter pass never writes depth.
+    // Independent depth histories. Additive green counts each passing fragment
+    // as triangles update depth. A separate replay writes final color owners.
     function make(meta){
       const {width:w,height:h}=meta, old=get(gl.RENDERBUFFER_BINDING);
       function attachment(format){
@@ -79,20 +80,20 @@ void main(){
         gl.renderbufferStorage(gl.RENDERBUFFER,format,w,h);
         return a;
       }
-      const depth=attachment(gl.DEPTH_COMPONENT24);
       function plane(){
+        const depth=attachment(gl.DEPTH_COMPONENT24);
         const fb=gl.createFramebuffer();
         gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,attachment(gl.RGBA8));
         if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error("Incomplete diagnostic target");
         gl.clearBufferfv(gl.COLOR,0,zeros);
+        gl.clearBufferfv(gl.DEPTH,0,new Float32Array([get(gl.DEPTH_CLEAR_VALUE)]));
         return fb;
       }
       gl.disable(gl.SCISSOR_TEST);
       gl.depthMask(true);
       const ids=plane(), coverage=plane();
-      gl.clearBufferfv(gl.DEPTH,0,new Float32Array([get(gl.DEPTH_CLEAR_VALUE)]));
       gl.bindRenderbuffer(gl.RENDERBUFFER,old);
       return {ids,coverage,pixels:count.pixels(w,h,meta.pass==="eyes")};
     }
@@ -145,7 +146,10 @@ void main(){
       const scissor=gl.isEnabled(gl.SCISSOR_TEST), box=get(gl.SCISSOR_BOX), dither=gl.isEnabled(gl.DITHER);
       const color=get(gl.COLOR_WRITEMASK), eq=[get(gl.BLEND_EQUATION_RGB),get(gl.BLEND_EQUATION_ALPHA)];
       const factors=[gl.BLEND_SRC_RGB,gl.BLEND_DST_RGB,gl.BLEND_SRC_ALPHA,gl.BLEND_DST_ALPHA].map(get);
-      d.transparent=blend||meta.transparent;
+      d.transparent=!!(blend||meta.transparent);
+      d.depthOnly=!color.some(Boolean);
+      d.passed=0;
+      d.depthState={test:depth,write:mask,func:get(gl.DEPTH_FUNC),blend,alphaToCoverage:gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE)};
       // Dust, beams and light pools often have alpha=1 even where they add
       // black or multiply by white. Count those fragments but no contribution.
       const [src,dst]=factors;
@@ -182,19 +186,18 @@ void main(){
         gl.uniform4f(paint,1/255,0,0,1);
         measured("coverageQuery",submit);
         cap(gl.DEPTH_TEST,depth);
-        if(d.transparent){
-          gl.uniform4f(paint,0,1/255,0,visible);
-          measured("depthQuery",submit);
-        }
+        gl.depthMask(mask);
+        gl.uniform4f(paint,0,1/255,0,d.transparent?visible:1);
+        measured("depthQuery",submit);
         target.pixels.add(d,read(rect),rect);
-        if(!d.transparent){
+        if(!d.transparent || mask){
           gl.bindFramebuffer(gl.FRAMEBUFFER,target.ids);
           gl.disable(gl.BLEND);
           gl.depthMask(mask);
           // A camera depth prepass changes the depth test but owns no color.
-          if(meta.pass==="eyes"&&!color.some(Boolean))gl.colorMask(false,false,false,false);
+          if(d.transparent || (meta.pass==="eyes"&&!color.some(Boolean)))gl.colorMask(false,false,false,false);
           gl.uniform4f(paint,(id&255)/255,(id>>8)/255,0,1);
-          measured("depthQuery",submit);
+          submit();
         }
       } finally {
         gl.uniform4f(paint,0,0,0,0);
@@ -331,7 +334,7 @@ void main(){
         d[key]=!!gl.getQueryParameter(q,gl.QUERY_RESULT);
         gl.deleteQuery(q);
         // An opaque draw may pass now and be hidden by a later draw.
-        if(key==="coverageQuery"?d[key]!==!!d.cover:(!d[key]&&d.seen)||(d.transparent&&d[key]!==!!d.seen))
+        if(key==="coverageQuery"?d[key]!==!!d.cover:d[key]!==!!d.passed)
           throw Error("Occlusion mismatch at "+d.name);
       }
       return queries.length;

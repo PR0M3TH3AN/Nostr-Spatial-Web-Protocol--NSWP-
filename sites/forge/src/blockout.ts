@@ -295,6 +295,9 @@ export class Blockout {
       !surface.transparent && !this.slice && !this.masked.length && !this.roofs.cutaway;
   }
   get roomGeometry(){ return {parts:this.colliders,plans:this.ranges}; }
+  get roomBatches(){
+    return this.near.mesh.geometry.hasAttribute("edgeRadius") ? {boxes:this.boxes,near:this.near,cap:this.roofs.cap} : undefined;
+  }
   primeRoomDepth(){this.near.primeRoomDepth();}
   /** A traced wall is about to show: what is made only once, its shadow and the reflections, waits for it. */
   settling=false;

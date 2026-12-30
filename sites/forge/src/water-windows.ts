@@ -108,15 +108,21 @@ function inRoom(poly: Polygon, cell: Cell, eye: T.Vector3, rise: number, entry?:
 }
 
 export type WaterWindows = { pieces: Polygon[][]; rise: number };
-export function waterWindows(rooms: Rooms, cell: Cell, model: T.Group, eyes: T.Camera[], bank: Bank, rise: number): WaterWindows | undefined {
+export function waterWindows(rooms: Rooms, cell: Cell, model: T.Group, eyes: T.Camera[], bank: Bank | T.Box3, rise: number): WaterWindows | undefined {
   const plan=rooms.walls.plans[cell.block]!, from=new T.Matrix4().multiplyMatrices(model.matrixWorld,plan.matrix);
   const into=from.clone().invert(), scale=into.getMaxScaleOnAxis();
-  const area=bank.surface!, level=bank.y-.09;
+  const area=bank instanceof T.Box3?undefined:bank.surface!;
+  const center=bank instanceof T.Box3?bank.getCenter(new T.Vector3()):new T.Vector3(area!.x,bank.y-.09,area!.z);
+  if(bank instanceof T.Box3)rise+=(bank.max.y-bank.min.y)/2;
   if (!Number.isFinite(rise) || Math.abs(plan.matrix.elements[5]!-1)>1e-7 || !from.determinant()) return;
-  const center=new T.Vector3(area.x,level,area.z).applyMatrix4(plan.inverse);
+  center.applyMatrix4(plan.inverse);
   // The 4 m samples in stillBank select a sheet, they don't bound it.
   // Circumscribe the actual planeShare disc including its 30 cm fade.
-  const sheet=outline.map(v=>v.clone().multiplyScalar(area.radius+.301).add(center));
+  // Main-view water can extend well past the local mirror footprint.
+  const sheet=bank instanceof T.Box3 ? [bank.min.x,bank.max.x].flatMap((x,i)=>
+    (i?[bank.max.z,bank.min.z]:[bank.min.z,bank.max.z]).map(z=>
+      new T.Vector3(x,(bank.min.y+bank.max.y)/2,z).applyMatrix4(plan.inverse))) :
+    outline.map(v=>v.clone().multiplyScalar(area!.radius+.301).add(center));
   const pieces: Polygon[][]=[];
   let doors: T.Box3[] | undefined;
   for (const camera of eyes) {
