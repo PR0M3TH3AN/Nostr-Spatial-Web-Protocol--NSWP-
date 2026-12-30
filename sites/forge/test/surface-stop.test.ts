@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { surfaceTile } from "../src/finishes.js";
 import { FineWalls } from "../src/surface-detail.js";
 import { createSurfaceStop } from "../src/surface-stop.js";
+import {allSheets} from "../src/wall-sheets.js";
 
 async function settled(){for(let i=0;i<6;i++)await Promise.resolve();}
 class Job {
@@ -14,7 +15,7 @@ class Job {
     expect(kind).toBe("close-walls");
     Job.pending.push(this);
   }
-  finish(){this.onmessage?.({data:new Uint8Array(10*4*256*256)});return settled();}
+  finish(){this.onmessage?.({data:new Uint8Array(allSheets*4*256*256)});return settled();}
 }
 const labels:string[]=[];
 beforeEach(()=>{
@@ -154,7 +155,7 @@ it("borrows an extended array without importing a wall-only shader",async()=>{
   const {wall}=parts(stop);
   expect(wall.material.fragmentShader).not.toContain("wall_only");
   expect(wall.material.fragmentShader.match(/textureGrad\(fineSheet/g)).toHaveLength(1);
-  const extended=new T.DataArrayTexture(null,256,256,10);
+  const extended=new T.DataArrayTexture(null,256,256,allSheets);
   const release=vi.spyOn(extended,"dispose");
   fine.uniforms.fineSheet.value=extended;
   original.dispose();

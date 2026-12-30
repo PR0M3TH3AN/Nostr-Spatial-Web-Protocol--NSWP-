@@ -4,14 +4,17 @@
 // Each has the layout of a fine sheet: slopes in red and green, light and dark in blue, polish in alpha, 128 for none.
 import { side } from "./surface-tiles.js";
 
-/** Behind the four fine sheets, in the same order, and two that only damage shows. */
-export const closeSheets = ["wood", "mineral", "metal", "cloth", "brick", "broken"] as const;
+/** Behind the four fine sheets, in the same order, and two that only damage shows. The last two are for whole walls: `wood` and `mineral` are what
+ * furniture and cast concrete have, and stay as they are. */
+export const closeSheets = ["wood", "mineral", "metal", "cloth", "brick", "broken", "boards", "plaster"] as const;
 export type CloseSheet = (typeof closeSheets)[number];
 export const fineSheets = 4, sheetBytes = side * side * 4;
 /** The slice in the array that both share. */
 export const closeSlice = (name: CloseSheet) => fineSheets + closeSheets.indexOf(name);
 /** Metres before a close sheet repeats. */
 export const closeSpan = .128;
+/** The same for a wall's boards, along and across them, and for plaster. */
+export const boardSpan = [.384, .128] as const, plasterSpan = .176;
 
 const mask = side - 1, area = side * side, tau = Math.PI * 2;
 const at = (x: number, y: number) => (y & mask) * side + (x & mask);
@@ -106,6 +109,36 @@ export function closeTiles() {
       else { height[i] = .28 + .42 * Math.sqrt(1 - q * q) + .16 * (dx - dy) + .08 * field[i]!; tone[i] = tint + .12 * field[i]!; }
     }; })());
   pack("broken", .95, .85, .5);
+
+  // Boards: rings that stand up a little where the wood is hard, fibres, pores as short deep strokes, and a few long cracks from drying.
+  // Three times longer along the board than across it, so a stroke of 10 points is 15 mm.
+  const fibre = (x: number, y: number, long: number, shift: number) => {
+    const u = x / long, i = Math.floor(u), n = side / long, cell = (k: number) => field[((y & mask) * 31 + ((k % n + n) % n) * 1987 + shift) & (area - 1)]!;
+    return mix(cell(i), cell(i + 1), smooth(u - i));
+  };
+  fill((x, y, i) => {
+    const ring = Math.sin(tau * (y / side * 13 + 2.6 * lumps(x, y, 2, 9) + 1.1 * lumps(x, y, 4, 3))), hard = Math.max(0, ring) ** 3;
+    return [.62 * hard + .34 * fibre(x, y, 16, 0) + .16 * fibre(x, y, 4, 77) + .06 * field[i]!, -.26 * hard + .42 * fibre(x, y, 32, 5) + .22 * fibre(x, y, 8, 311) + .06 * field[i]!];
+  });
+  const stroke = (n: number, deep: number, dark: number, wander: number) => {
+    let y = random() * side;
+    const x0 = Math.floor(random() * side);
+    for (let j = 0; j < n; j++) {
+      const f = Math.sin(Math.PI * Math.min(1, (j + .5) / n)) ** .6, row = Math.floor(y), part = y - row;
+      y += (random() - .5) * wander;
+      // Between two rows it is shared by both: no steps along the stroke.
+      for (const [k, w] of [[row, 1 - part], [row + 1, part]] as const) { const i = at(x0 + j, k); height[i]! -= deep * f * w; tone[i]! -= dark * f * w; }
+    }
+  };
+  for (let k = 0; k < 330; k++) stroke(4 + random() * 12, .35 + .6 * random(), .3 + .45 * random(), .12);
+  for (let k = 0; k < 9; k++) stroke(36 + random() * 90, 1.5 + .7 * random(), 1.1 + .5 * random(), .55);
+  pack("boards", .68, .66, .9);
+
+  // Plaster: sand of two sizes in a skin of lime, some grains rubbed out again, others standing up.
+  fill((x, y, i) => [.20 * lumps(x, y, 128, 11) + .14 * field[i]! + .12 * lumps(x, y, 32, 13), .20 * lumps(x, y, 128, 15) + .16 * field[i]! + .16 * lumps(x, y, 16, 17)]);
+  strew(900, () => .8 + .9 * random(), (i, q) => { const f = smooth(1 - q); height[i]! += .34 * f; tone[i]! += (field[(i * 17) & (area - 1)]! > .1 ? -.22 : .12) * f; });
+  strew(110, () => .8 + 1.5 * random() ** 2, (i, q) => { const f = smooth(Math.min(1, (1 - q) * 1.6)); height[i]! -= .7 * f; tone[i]! -= .4 * f; });
+  pack("plaster", .95, .8, .8);
   return out;
 }
 

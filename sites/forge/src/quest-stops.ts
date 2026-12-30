@@ -107,7 +107,6 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
             const [{ shapesBeside }, { guardDamage }] = await Promise.all([import("./damage.js"), import("./close-room.js")]), { fine } = forge.blockout.coatings;
             shapes = shapesBeside(guardDamage);
             shapes.catch(() => { /* said where the damage is asked for */ });
-            fine?.closeUp(true);
             sheets = fine?.begin();
           }
           // One of its two lights. The other is fetched when somebody changes the switch.
@@ -116,6 +115,8 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           rooms.place.add(await (await import("./place-load.js")).loadPlace("guard", light));
           forge.blockout.placeLit = rooms.place.show(light);
         }
+        // The guard room as it is built is what its extras are held against, so there the closest layer waits for its switch too.
+        if (id === "guard" && !shapes) forge.blockout.coatings.fine?.closeUp(false);
         rooms.switched();
         rooms.enabled = rooms.bounce = true;
         forge.blockout.primeRoomDepth();

@@ -16,14 +16,12 @@ import { headset as wear, origin, serveForge } from "./forge-seat-page.mjs";
 import { newLandscape } from "../sites/forge/src/new-landscape.ts";
 import { recipeText } from "../sites/forge/src/voxel/recipe.ts";
 import * as placeFile from "../sites/forge/src/place-file.ts";
+import { old } from "./forge-old-room.mjs";
 import { judge, named, stops } from "./forge-level-judge.mjs";
 
 const [site = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/every-level"), device = "desk", ...only] = process.argv.slice(2);
 const dist = resolve(site), worn = device === "headset", QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
 mkdirSync(out, { recursive: true });
-/** A world somebody saved long before any of this. */
-const old = { seed: 5, terrain: { baseMm: 0, heightMm: 0 }, edits: [], studio: { blocks: [{ type: "room", x: -3000, y: 0, z: -6000, w: 6000, d: 5000, h: 3000, thickness: 200, finish: "gray", door: "+Z", roof: true }],
-  lights: [{ x: 0, y: 2300, z: -3500, color: 0xffd9a0, power: 40, range: 9000 }], surface: "natural", sky: 0xaed2ea, sun: 195, fill: 115, azimuth: 45, elevation: 50 } };
 /** Worlds as somebody makes them today: the empty start, and land from the New World panel. */
 const NEW = { "new-empty": "/", "new-hills": "/?recipe=/made-new.json", "saved-long-ago": "/?recipe=/long-ago.json" };
 const made = recipeText(newLandscape(73, 320, "alpine", 100, 75, { erosion: 0, rivers: true, vegetation: true, sea: null }));

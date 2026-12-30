@@ -71,16 +71,25 @@ export class FineWalls {
   readonly base = fineBase;
   get pars() { return this.close.on ? finePars + CloseUp.pars : finePars; }
   readonly vertex = fineVertex;
-  get coordinates() { return (this.oneFrame ? fineCoordinates.replace(fineSlopes,"#define fineX (sheetX*scaleToMetres)\n  #define fineY (sheetY*scaleToMetres)") : fineCoordinates).replace("/*close*/",this.close.on ? CloseUp.relief : ""); }
+  get coordinates() {
+    const frame=this.oneFrame ? fineCoordinates.replace(fineSlopes,"#define fineX (sheetX*scaleToMetres)\n  #define fineY (sheetY*scaleToMetres)") : fineCoordinates;
+    return frame.replace("/*render*/",this.close.on ? "closeMortar.x<0. && " : "")
+      .replace("/*close*/",this.close.on ? CloseUp.relief : "");
+  }
   /** Close up, a wall works its frame out once (pixel-work.ts), and its new normal comes from that. */
   get oneFrame() { return this.close.on && pixelWork.oneFrame; }
-  get sample() { return fineSample.replace("/*close*/",this.close.on ? CloseUp.sample : ""); }
+  get sample() {
+    return fineSample.replace("/*brick*/",this.close.on ? "bool brick=closeMortar.x>=0. && styleId<1.5; if(brick)kind=1.;" : "")
+      .replace("/*close*/",this.close.on ? CloseUp.sample : "");
+  }
   /** Another shader, so that a wall without it pays nothing at all. */
   closeUp(on:boolean) {
-    if(on===this.close.on)return;
+    if(on===this.close.on || on && this.plainOnly)return;
     this.close.on=on;
     if(this.enabled)this.show(true);
   }
+  /** This device's graphics chip turned the closest layer down. The walls keep the fine one. */
+  private plainOnly=false;
   readonly normal = fineNormal;
   private users = new Set<T.Material>();
   /** One try on its way, and the pause before the next. */
@@ -114,6 +123,7 @@ export class FineWalls {
     fineFinish: { value: new Float32Array(slots.length).fill(1) },
     fineStrength: { value: 1 },
     protectPlaster: { value: true },
+    /** 1 is plaster, -1 cast concrete: only that has holes from its formwork. */
     plasterSlot: { value: new Float32Array(slots.length) },
   };
   private enabled = false;
@@ -237,7 +247,7 @@ export class FineWalls {
     slots.forEach((slot,i) => {
       const assigned = slot === "gray" || slot === "orange" ? p.effects?.assign?.[slot] : undefined;
       this.kinds[i] = fineKind(p.finishes?.[slot], assigned);
-      this.uniforms.plasterSlot.value[i] = +(assigned==="Plaster" || slot==="sidewalk");
+      this.uniforms.plasterSlot.value[i] = assigned==="Concrete" ? -1 : +(assigned==="Plaster" || slot==="sidewalk");
       this.uniforms.fineFinish.value[i] = assigned==="Concrete" ? .638 :
         assigned==="Plaster" || slot==="sidewalk" ? .53 : slot==="rock" ? .594 : 1;
     });
@@ -267,6 +277,16 @@ export class FineWalls {
   }
   private fail(why:FineFault) {
     this.fault=why;
+    if(why==="refused" && this.close.on){
+      // Once more without the closest layer, before the walls go without any.
+      this.plainOnly=true;
+      this.close.on=false;
+      this.drop();
+      this.tries=0;
+      if(this.enabled)this.show(true);
+      else this.attempt();
+      return;
+    }
     this.failed=true;
     this.drop();
     if(this.enabled)this.show(false);
@@ -451,7 +471,7 @@ const fineCoordinates = `
   fineUV *= fineScale;
   #endif
   int fineSlot=max(0,coatSlot);
-  bool plaster=fineWeight>0. && styleId<1.5 && plasterSlot[fineSlot]>.5 && fineKind[fineSlot]==1.;
+  bool plaster=fineWeight>0. && /*render*/styleId<1.5 && plasterSlot[fineSlot]>.5 && fineKind[fineSlot]==1.;
   vec2 sheetUV=plaster ? plasterUV(fineUV) : fineUV*2.;
   vec2 sheetX=dFdx(sheetUV),sheetY=dFdy(sheetUV);
   float scaleToMetres=plaster ? 1./plasterScale : .5;
@@ -471,6 +491,7 @@ const fineSample = `
       if(coatSlot==${slots.indexOf("sidewalk")})kind=1.;
     }else if(blocks) kind=1.;
     else if(boards) kind=0.;
+    /*brick*/
     if(blocks)amount=.55;
     else if(boards || styleId>6.5)amount=timberDoor ? .75 : 1.;
     float gain=fineStrength*amount*(kind==2. ? .90 : (kind==3. ? .76 : 1.));
