@@ -8,6 +8,8 @@ import {headset,origin,serveForge} from "./forge-seat-page.mjs";
 
 function pretend(backendPath) {
   const log=window.visitLog={calls:[],settings:[],labels:[],probes:0};
+  // Only the builds made for this test are asked, and the made-up headset names itself a Quest's own browser.
+  Object.defineProperty(navigator,"userAgent",{configurable:true,get:()=>"Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-30-speed VR Safari/537.36"});
   let level=0;
   window.labelFor=id=>{
     const item=window.__nswpTest.controls.view().sections.flatMap(s=>s.items).find(i=>i.id===id);
