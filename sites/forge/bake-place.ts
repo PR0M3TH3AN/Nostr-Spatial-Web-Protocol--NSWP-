@@ -1,11 +1,11 @@
 // Works out the light of our levels' rooms and saves it beside the source, so that nobody who visits has to:
-//   node --import "./place-switches.js";
-import tsx sites/forge/bake-place.ts level … [--rooms=0,1] [--threads=4]      `rooms`: only these, the file's others stay
+//   node --import tsx sites/forge/bake-place.ts level … [--rooms=0,1] [--threads=4]      `rooms`: only these, the file's others stay
 //   … --missing    of all our worlds, only the rooms whose light is missing or was made for other walls
 //   … --check      makes nothing, and fails with a sentence where that is so. The build asks this (build.mjs)
 // Run it with --missing after a change to a place, its lamps or its furniture. After a change to the way light is worked out, name the
 // levels: the keys don't know of that. The page checks that the light was made of the place it has (place-open.ts). How long each took and how large it is
 // goes into places/index.json.
+import "./place-switches.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";

@@ -1,5 +1,6 @@
 // Bake the three read-only exhibits. Their authoring flags are never enabled
 // in the editor, and generating the pub costs no headset CPU time.
+import "./place-switches.ts";
 import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wayfarer } from "./wayfarer.mjs";
