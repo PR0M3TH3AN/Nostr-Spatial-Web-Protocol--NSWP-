@@ -15,7 +15,8 @@ import { fulfill, GRAPHICS, ROOT, SEALED, siteRules } from "./lib.mjs";
 import { headset as wear, origin, serveForge } from "./forge-seat-page.mjs";
 import { newLandscape } from "../sites/forge/src/new-landscape.ts";
 import { recipeText } from "../sites/forge/src/voxel/recipe.ts";
-import { castsShadows, resolveSky } from "../sites/forge/src/solar.ts";
+import * as placeFile from "../sites/forge/src/place-file.ts";
+import { judge, stops } from "./forge-level-judge.mjs";
 
 const [site = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/every-level"), device = "desk", ...only] = process.argv.slice(2);
 const dist = resolve(site), worn = device === "headset", QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
@@ -65,11 +66,18 @@ const inside = () => {
   };
   // Each reading by itself: what a build hasn't, or has by another name, is told in its place and the rest is still read.
   let faults = [];
+  /** The middle of a room on the plan, mm, however it is turned. */
+  const middle = (q) => {
+    const x = q.x + q.w / 2, z = q.z + q.d / 2, t = q.frame;
+    if (!t) return [x, z];
+    const a = t.angle * Math.PI / 18000, u = x - t.x, v = z - t.z;
+    return [t.x + Math.cos(a) * u - Math.sin(a) * v, t.z + Math.sin(a) * u + Math.cos(a) * v];
+  };
   const get = (what, way) => { try { return way(); } catch (e) { faults.push(what + ": " + e.message); } };
   window.__level = {
     busy() {
       const p = b.planting;
-      return Object.entries({ ground: !f.ready, landing: f.switching, refining: f.refining, crossing: f.kit.crossingActive?.(), settling: b.settling, cards: p.cards?.taking, trees: p.generated.taking || p.generated.arrived.size, room: rooms.running && !rooms.ready && !b.placeLit, sheets: fine?.preparing, bounce: probes.resting && !probes.resting(), programs: !shade.programs.settled })
+      return Object.entries({ ground: !f.ready, landing: f.switching, refining: f.refining, crossing: f.kit.crossingActive?.(), settling: b.settling, cards: p.cards?.taking, trees: p.generated.taking || p.generated.arrived.size, room: rooms.running && !rooms.ready && !rooms.place?.ready, sheets: fine?.preparing, bounce: probes.resting && !probes.resting(), programs: !shade.programs.settled })
         .filter(([, on]) => !!on).map(([n]) => n);
     },
     /** What is on, here and now. */
@@ -84,7 +92,9 @@ const inside = () => {
         xr: f.inXR, at: kit.where?.(),
         faults,
         // Before 29 December 2026 the bounced light had no fgProbeEye, and its switch was put back after every picture.
-        light: get("light", () => ({ finished: !!b.placeLit && rooms.place.ready, asked: !!rooms.running, room: !!rooms.uniforms.fgRoomOn.value, bounce: !!rooms.uniforms.fgRoomIndirect.value, failed: rooms.failed, refused: rooms.refused, probes: probes.uniforms?.fgProbeEye?.value.w ?? +!!probes.ready, reflections: rooms.reflections })) ?? {},
+        light: get("light", () => ({ finished: !!rooms.place?.ready, asked: !!rooms.running, room: !!rooms.uniforms.fgRoomOn.value, bounce: !!rooms.uniforms.fgRoomIndirect.value, failed: rooms.failed, refused: rooms.refused, probes: probes.uniforms?.fgProbeEye?.value.w ?? +!!probes.ready, reflections: rooms.reflections })) ?? {},
+        // The finished light: whether it is what is drawn, why not, of which drawing it was made, and which rooms it knows, in meters.
+        place: get("finished light", () => ({ ready: !!rooms.place?.ready, why: rooms.place?.why || "", from: rooms.place?.shown?.book.from, rooms: (rooms.place?.shown?.book.rooms ?? []).filter((q) => !q.around).map((q) => [q.min, q.max]) })), homes: this.homes(),
         lamps: b.lampTotal + effects.filter((x) => x.kind === "Lamp" || x.kind === "Fire").length, rooms: (s.blocks ?? []).filter((x) => x.type === "room").length, blocks: (s.blocks ?? []).length,
         sun: { light: s.light ?? "deep", ...get("sun", () => ({ drawn: air.shadowsDrawn(), map: !!b.roomSun?.shadow?.map, wanted: air.requested, power: air.sun.intensity })) },
         fine: { there: !!fine, ...get("fine", () => ({ ...(fine ? fine.told : {}), drawnNow: !!fine?.on, close: !!fine?.close?.on, things: !!fine?.things, thingPrograms: !!shade.programs.shown.paint, lean: !!fine?.thingsLean })) },
@@ -95,6 +105,14 @@ const inside = () => {
         people: { cast: s.cast?.length ?? 0, ranger: !!s.ranger }, playing: f.playing,
         studio: { light: s.light, atmosphere: s.atmosphere, climate: s.climate, sun: s.sun, fill: s.fill, azimuth: s.azimuth, elevation: s.elevation, sky: s.sky }, models: (s.models ?? []).length, kinds: kinds(),
       };
+    },
+    /** Every room with a roof or a floor above it: a point in each of its stories, and whether the sky's light gets in by a door, a window or a hole. */
+    homes() {
+      const blocks = b.state.blocks ?? [], over = (r) => r.roof || blocks.some((p) => p.type === "floor" && p.y === r.y + r.h && p.x < r.x + r.w && p.x + p.w > r.x && p.z < r.z + r.d && p.z + p.d > r.z);
+      return blocks.filter((r) => r.type === "room" && over(r)).map((r) => {
+        const [x, z] = middle(r), at = (y) => [x / 1000, y / 1000, z / 1000];
+        return { open: !!(r.windows || r.door || r.openings?.length || r.cuts?.length || r.gone?.length), floors: [at(r.y + r.h / 2), ...(r.floors?.above ? [at(r.y + r.h + 1200)] : []), ...(r.floors?.below ? [at(r.y - 1200)] : [])] };
+      });
     },
     /** A dry spot at the edge of the nearest water, and which way it lies. */
     shore() {
@@ -125,8 +143,7 @@ const inside = () => {
     /** The middle of a room, the nearest first, with a lamp in or beside it if there is one. */
     room() {
       const [ax, az] = kit.where(), lamps = b.renderLamps, list = (b.state.blocks ?? []).filter((x) => x.type === "room" && Math.min(x.w, x.d) > 1800).map((q) => {
-        let x = q.x + q.w / 2, z = q.z + q.d / 2; const t = q.frame;
-        if (t) { const a = t.angle * Math.PI / 18000, u = x - t.x, v = z - t.z; x = t.x + Math.cos(a) * u - Math.sin(a) * v; z = t.z + Math.sin(a) * u + Math.cos(a) * v; }
+        const [x, z] = middle(q);
         return { wide: Math.hypot(q.w, q.d) / 2000, high: q.h / 1000, x: x / 1000, z: z / 1000, floor: q.y / 1000 + .05, far: Math.hypot(x / 1000 - ax, z / 1000 - az) + Math.abs(q.y) / 100 - (lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 6000) ? 1000 : 0) };
       });
       const best = list.sort((p, q) => p.far - q.far)[0];
@@ -201,6 +218,9 @@ async function open(id, path) {
     const stand = (where, at, turn, pitch) => known[where] ? go(known[where].at, known[where].yaw, known[where].pitch) : go(at, turn, pitch);
     if (known.arrival) await stand("arrival");
     row.arrival = await look("arrival");
+    // The level as it stands, named as its finished light names the one it was made of. Worked out here, not asked of the page.
+    const studio = await page.evaluate(() => window.__forge.theForge().recipe().studio);
+    row.drawing = studio && placeFile.placeSource?.(studio);
     const room = row.arrival.rooms ? await page.evaluate(() => window.__level.room()) : undefined, front = room && await page.evaluate((r) => window.__level.outside(r), room);
     if (room) { row.roomBusy = await stand("room", room.at); row.within = await page.evaluate(() => window.__level.within()); row.room = await look("room"); }
     if (front || known.outside) { row.outsideBusy = await stand("outside", front?.at, front?.turn, -2); row.outside = await look("outside"); }
@@ -209,44 +229,12 @@ async function open(id, path) {
     console.log(id.padEnd(22), line(row));
   } catch (e) { report[id] = { ...report[id], path, failed: String(e.message).split("\n")[0], errors }; red++; console.log(id.padEnd(22), "FAILED", report[id].failed, errors.slice(0, 2)); } finally { await ctx.close(); }
 }
-const yes = (why = "") => ["yes", why], none = (why) => ["none", why], no = (why) => ["NO", why], part = (why) => ["PART", why], unbuilt = (why) => ["unbuilt", why];
-/** Every piece of tech, from everywhere one stood. NO and PART are red. "none": the level has none of it, or its maker chose so. "unbuilt": no level has it, for the engine hasn't. */
-function judge(row) {
-  const all = [row.arrival, row.room, row.outside, row.water].filter(Boolean), a = row.arrival, some = (is) => all.some(is), s = a.studio;
-  const of = (kind, what) => all.reduce((n, x) => n + (x.kinds[kind]?.[what] ?? 0), 0), there = (kind) => of(kind, "programs") > 0, share = (kind, what, why) => !there(kind) ? none("none here") : of(kind, what) === of(kind, "programs") ? yes() : of(kind, what) ? part(why) : no(why);
-  const sky = s.atmosphere ? resolveSky(s, s.climate) : undefined, w = row.water?.water, olds = Object.entries(a.plants.old).map(([k, n]) => n + " " + k).join(", ");
-  const finished = some((x) => x.light.finished), probes = some((x) => x.light.probes > 0), room = some((x) => x.light.bounce), fine = some((x) => x.fine.state === "drawn"), walls = a.blocks > 0;
-  const shore = row.shore && !row.shore.wet ? none("water only under the ground") : ["?", "no shore found"];
-  const quiet = a.sun.light === "bare" ? "its maker chose bare light" : a.sun.light === "soft" && !castsShadows(s) ? "its maker chose soft light" : sky && sky.sunPower <= 0 ? "no sun at this hour" : sky?.deep && sky.shade <= .2 ? "overcast" : "";
-  return {
-    // The guard quarters' look: the light of every lamp and the sky worked out ahead. The live light of the rows below is not yet that.
-    "finished light": finished ? yes() : !a.rooms ? none("no rooms") : no("live light only"),
-    "bounced light": finished ? yes("finished ahead") : probes ? yes(room ? "outside and in rooms" : "") : room ? part("only in the room one stands in") : no("off"),
-    "sun shadows": some((x) => x.sun.drawn) ? yes() : quiet ? none(quiet) : no(!s.atmosphere ? "flat sky" : a.sun.wanted ? "off on this device" : "never asked for"),
-    "models' sun shadows": !of("things", "solid") ? none("no models") : !some((x) => x.sun.drawn) ? quiet ? none(quiet) : no("no sun shadows") : of("things", "cast") === of("things", "solid") ? yes() : (of("things", "cast") ? part : no)("only the soft dark spot under them"),
-    "lamp shadows": !a.lamps ? none("no lamps") : finished ? yes("finished ahead") : all.every((x) => x.light.room) ? yes() : some((x) => x.light.room) ? part("not everywhere one stood") : no("lamps shine through"),
-    "fine walls": !walls ? none("no walls") : fine ? yes() : no(a.fine.there ? "sheets " + a.fine.state : "not made at this address"),
-    "fine models": !there("models") ? none("no models") : fine && some((x) => x.fine.thingPrograms) ? yes() : no(!a.fine.there ? "not made at this address" : a.fine.things ? "sheets " + a.fine.state : "off on this device"),
-    "fine ground": !there("ground") ? none("no ground") : of("ground", "fine") ? yes() : unbuilt(""),
-    // Gloves and sleeves on what one holds. This row asks the engine once there is something to ask.
-    "own hands": unbuilt("not started"),
-    "fine people": !there("people") ? none("nobody") : of("people", "fine") ? yes() : unbuilt(""),
-    "models in room light": !there("models") || !a.rooms ? none(there("models") ? "no rooms" : "no models") : share("models", "bounce", "lit as if outdoors"),
-    "people in room light": !there("people") || !a.rooms ? none(there("people") ? "no rooms" : "nobody") : share("people", "bounce", "lit as if outdoors"),
-    "new plants": a.plants.lowPoly ? none("chosen low") : olds ? (a.plants.chosen ? part : no)(olds) : a.plants.chosen ? yes() : none(a.plants.other ? "palms and such" : "no plants"),
-    "water mirror": !a.water.has ? none("no water") : !w ? shore : w.plane?.share > 0 && w.plane.frames > 0 ? yes() : no(w.shows === null ? "not in this build" : "nothing mirrored"),
-    "ripples": !a.water.has ? none("no water") : !w ? shore : w.ripples?.active ? yes() : no(w.ripples?.failed ? "refused by the graphics chip" : w.ripples ? "still when touched" : "not in this build"),
-    "sky": a.sky.space ? none("space") : a.sky.air ? yes() : no("one flat color"),
-    "soft clouds": a.sky.space || a.sky.air && !a.sky.cover ? none("clear") : a.sky.soft ? yes() : no(a.sky.air ? "flat clouds" : "flat sky"),
-    "clouds shade the land": a.sky.space || a.sky.air && !a.sky.cover ? none("clear") : a.sky.shade ? yes() : no(""),
-  };
-}
 /** What is the level's own, and stays: never red. */
 const style = ({ arrival: a }) => [a.sky.air ? "at " + Math.floor(a.sky.minutes / 60) + ":" + String(a.sky.minutes % 60).padStart(2, "0") + ", clouds " + Math.round(a.sky.cover * 100) : "no hour", a.weather ? a.weather.kind + " " + a.weather.amount : "dry", a.lamps + " lamps", a.plants.chosen + Object.values(a.plants.old).reduce((n, v) => n + v, 0) + a.plants.other + " plants"].join(", ");
 let red = 0;
 function line(row) {
   row.tech = judge(row); row.style = style(row) + (row.within === false ? ", NOT INSIDE ITS ROOM" : "");
-  const bad = Object.entries(row.tech).filter(([, [say]]) => say === "NO" || say === "PART" || say === "?"); if (bad.length || row.errors.length || row.arrival.faults.length) red++;
+  const bad = Object.entries(row.tech).filter(([, verdict]) => stops(verdict)); if (bad.length || row.errors.length || row.arrival.faults.length) red++;
   return `${bad.length ? "RED" : "ok "} ${bad.map(([n, [say, why]]) => `${say === "PART" ? "part of " : say === "?" ? "unknown " : "no "}${n}${why ? " (" + why + ")" : ""}`).join(" | ")} || ${row.style}${row.busy.length ? " | still busy: " + row.busy.join() : ""}${row.arrival.faults.length ? " | NOT READ " + row.arrival.faults.join("; ") : ""}${row.errors.length ? " | ERRORS " + row.errors[0] : ""} | ${row.seconds} s`;
 }
 try {
