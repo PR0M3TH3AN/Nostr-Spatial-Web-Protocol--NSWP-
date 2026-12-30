@@ -33,7 +33,7 @@ it("Undo restores a deleted path, replaces the old note and names Redo",async()=
   expect(clear).toHaveBeenCalledOnce();
   expect(f.historyHint(true)).toMatch(/redo.*delet.*path/i);
   await f.redo();
-  expect(say).toHaveBeenLastCalledWith(expect.stringMatching(/redid.*delet.*path/i));
+  expect(say).toHaveBeenLastCalledWith(expect.stringMatching(/redone.*delet.*path/i));
   f.stepLayout=async()=>false;
   await f.undo();
   expect(say).toHaveBeenCalledTimes(2);
