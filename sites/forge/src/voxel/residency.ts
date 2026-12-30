@@ -2,7 +2,7 @@
 // A patch is a column of 32-cell cubes. Resolve detail before sampling.
 import { profileHeight } from "./profile-height.js";
 import type { KeptHeights } from "./kept-heights.js";
-import { foundationChunks,bedChunks,chunkField, parseKey, strokeBox, hillRange, liftedBox } from "./field.js";
+import { foundationChunks,bedChunks,chunkField, parseKey, strokeBox, hillRange, liftedBox, FIELD_MAX, mostAdded, pathMeets, verticalReach } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
 import type { Recipe, Stroke } from "./recipe.js";
 
@@ -90,7 +90,8 @@ function dependencies(r:Recipe) {
     const cx=Math.round(id/128),cz=id-cx*128;
     pinned.push([cx*8000,r.boundsMm[1],cz*8000,(cx+1)*8000,r.boundsMm[4],(cz+1)*8000]);
   }
-  return {blends,boxes:boxes.filter((_,i)=>!r.edits[i].profile?.pitchMm),pinned,contacts,footings,beds,volumes,limits,west,north};
+  const converted=new Map<number,number[]>();
+  return {blends,boxes:boxes.filter((_,i)=>!r.edits[i].profile?.pitchMm),pinned,contacts,footings,beds,volumes,limits,west,north,converted};
 }
 const revisions=new WeakMap<Recipe,ReturnType<typeof dependencies>>();
 function index(r:Recipe) {
@@ -373,6 +374,53 @@ function occupiedLayers(r:Recipe,p:Rect){
   return sorted;
 }
 
+// A first tunnel replaces the *whole* height grid. Keep even distant old
+// surfaces, but not blocks whose own corners are provably all solid or all
+// air (the crosses test in chunkField). Every surviving block still builds
+// its own independent halo. Never narrow the finished plan or its keys.
+function conversionLayers(r:Recipe,p:Tile) {
+  if(p.span!==base || !alone(r,p,false))return occupiedLayers(r,p);
+  const cache=index(r).converted, key=p.x*1024+p.z, known=cache.get(key);
+  if(known)return known;
+  const layers=occupiedLayers(r,p);
+  const [bottom,top]=hillRange(r,p.x,p.z,base);
+  const x=p.x*1000,z=p.z*1000,span=base*1000;
+  const near:{s:Stroke;b:ReturnType<typeof liftedBox>}[]=[];
+  for(const s of r.edits){
+    if(s.profile?.pitchMm)continue; // already in hillRange
+    const b=liftedBox(r,s);
+    if(b[0]>x+span || b[3]<x || b[2]>z+span || b[5]<z)continue;
+    if(!s.profile || s.flow || s.profile.form)return layers;
+    near.push({s,b});
+  }
+  const kept=layers.filter(cy=>{
+    const y=cy*span,Y=y+span;
+    let low=Math.min(FIELD_MAX,Math.max(-FIELD_MAX,y-top)),high=Math.min(FIELD_MAX,Math.max(-FIELD_MAX,Y-bottom));
+    // Each bound also includes an untouched sample. Once they straddle
+    // zero no later stroke can prove the entire layer empty this way.
+    for(const {s,b} of near){
+      if(low<0 && high>=0)return true;
+      if(b[1]>Y || b[4]<y)continue;
+      // Invert strokeBox to bound y - target, including any later lifts.
+      const far=verticalReach(s), lo=y-(b[4]-far), hi=Y-(b[1]+far);
+      if(s.op==="smooth" || s.profile!.curve==="level"){
+        low=Math.min(low,lo);
+        high=Math.max(high,hi);
+      }else{
+        // applyProfile fades with at least |y - target|. Bound the
+        // change even at full horizontal weight, rounding outwards.
+        const t=Math.max(0,Math.min(1,2-2*Math.max(0,lo,-hi)/far));
+        const delta=Math.ceil(mostAdded(s)*t*t*(3-2*t));
+        if(s.op==="add")low-=delta;
+        else high+=delta;
+      }
+    }
+    return low<0 && high>=0;
+  });
+  cache.set(key,kept);
+  return kept;
+}
+
 const ceilings=new WeakMap<Recipe,Map<number,number>>();
 // Distance to the next column face or first possible hit, whichever is nearer.
 // The caller rounds down to the existing ray step and retains its bisection.
@@ -448,6 +496,7 @@ export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus,scale=1
  */
 export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Stroke,wanted:Map<string,Tile>,over?:Map<string,string>,there?:(key:string)=>boolean) {
   const [x0,y0,z0,x1,y1,z1]=strokeBox(segment);
+  const firstPoint=segment.pointsMm.length===1 && !segment.skin && !segment.flow;
   const residentOnly=segment.profile && y1-y0>32000 && r.boundsMm[4]>24000;
   // tilePlan emits the layers in a column consecutively.
   let previous:Tile|undefined;
@@ -456,15 +505,23 @@ export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Str
     if(!residentOnly && previous && previous.x===x && previous.z===z)continue;
     previous=tile;
     const stride=span*1000, step=stride/32;
-    const halo=pieceHalo(tile,segment);
+    let halo=pieceHalo(tile,segment);
     if(x*1000>x1+halo || z*1000>z1+halo || x*1000+stride<x0-halo || z*1000+stride<z0-halo)continue;
+    // Profile contact is radial in plan. Expand the rectangle (including
+    // diagonal halo samples), not the radius. Leave recut banks, lattice
+    // lifts and the signed-distance margins of tunnels to their box tests.
+    if(firstPoint && segment.profile && !segment.profile.pitchMm){
+      const pad=Math.max(halo,stride/(tile.cells??32));
+      if(!pathMeets(segment.pointsMm,x*1000-pad,z*1000-pad,x*1000+stride+pad,z*1000+stride+pad,segment.radiusMm+1) &&
+         alone(r,tile,false))continue;
+    }
     if(!solid(tile)){
       const flat=tileKey(tile,0);
       if(segment.profile)wanted.set(flat,tile);
       // From far away a tunnel is thinner than the samples, and a very large sphere takes hundreds of blocks at every step:
       // those come with the finished ground.
       else if(over && segment.radiusMm<=8000 && span<=(segment.radiusMm<500?8:segment.radiusMm<2000?16:32)){
-        const {surface:_,...rest}=tile, block:Tile=span>base?{...rest,volume:true}:rest, layers=new Set(occupiedLayers(r,block));
+        const {surface:_,...rest}=tile, block:Tile=span>base?{...rest,volume:true}:rest, layers=new Set(conversionLayers(r,block));
         const low=Math.floor((y0-halo)/stride), high=Math.floor((y1+halo)/stride);
         for(let cy=low;cy<=high;cy++)if(cy>=Math.floor(r.boundsMm[1]/stride) && cy<Math.ceil(r.boundsMm[4]/stride))layers.add(cy);
         // The finished plan makes a flat piece solid from a metre away (`dependencies`): here the same ones. What is solid already
@@ -478,6 +535,13 @@ export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Str
         }
       }
       continue;
+    }
+    // On a first sphere strokeBox already includes the signed-distance
+    // margin. An existing fine block reads just one more row. Keep the
+    // extra metre for mixed seams, flat conversions and growing strokes.
+    if(firstPoint && !segment.profile && halo>step && tile.edges.every(e=>e===.25) && span===base && alone(r,tile,false)){
+      halo=step;
+      if(x*1000>x1+halo || z*1000>z1+halo || x*1000+stride<x0-halo || z*1000+stride<z0-halo)continue;
     }
     // Never request every vertical layer of a mountain for a moving hand.
     // On release the new plan atomically replaces mixed terrain columns.
