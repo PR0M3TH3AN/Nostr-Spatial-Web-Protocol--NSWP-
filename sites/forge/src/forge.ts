@@ -2041,6 +2041,7 @@ export class Forge {
         this.reflections=new WaterReflections(()=>this.inXR);
         // Before the first picture, so that no program is made for nothing.
         this.surroundings.show(this.reflections.shore);
+        this.surroundings.plane.inside=()=>this.playing && this.ready && !this.view.active && !this.viewOnMap ? this.roomView : undefined;
         this.surroundings.plane.starts=(r,camera)=>this.clockStarts(r,camera);
       }
     }

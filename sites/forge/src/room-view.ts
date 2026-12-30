@@ -219,6 +219,7 @@ export class RoomView {
     this.end();
     this.stats.left = this.stats.openings = 0;
     this.stats.room = -1;
+    this.enclosing = undefined;
     if (!this.enabled || !b.solidRoomWalls || b.groundCutaway) return;
     const walls = b.roomGeometry;
     if (this.rooms?.walls.parts !== walls.parts || this.rooms.walls.plans !== walls.plans) this.rooms = new Rooms(walls, b.state.blocks);
@@ -227,6 +228,7 @@ export class RoomView {
     viewCentre(camera, this.eye);
     const cell = this.rooms.at(this.eye.applyMatrix4(this.into.copy(model.matrixWorld).invert()), this.last);
     this.last = cell?.block ?? -1;
+    this.enclosing = cell;
     if (!cell) return;
     this.restoreBeforeShadows(renderer);
     const plan = walls.plans[cell.block]!, view = (camera as T.ArrayCamera).isArrayCamera ? this.views.setFromArrayCamera(camera as T.ArrayCamera)
@@ -254,6 +256,33 @@ export class RoomView {
     this.stats.left = this.hidden.length;
   }
   private last = -1;
+  private enclosing?: Cell;
+  /** The mirror runs before begin(). Reuse only the shape of the room, never last frame's
+   * visibility. Both eyes must still be well inside and looking away from every opening. */
+  hidesWater(model: T.Group, eyes: T.Camera[], b: Blockout, level: number) {
+    const cell = this.enclosing;
+    if (!this.enabled || !cell || !this.rooms || b.groundCutaway || !b.solidRoomWalls) return false;
+    const walls = b.roomGeometry;
+    if (this.rooms.walls.parts !== walls.parts || this.rooms.walls.plans !== walls.plans) return false;
+    const plan = walls.plans[cell.block]!;
+    // planeShare samples still water within .055 m of the bank. Even the largest
+    // permitted swell (.6 m) must be comfortably below the entire enclosure.
+    if (!(level + 1 < this.box.copy(cell.box).applyMatrix4(plan.matrix).min.y)) return false;
+    this.from.multiplyMatrices(model.matrixWorld, plan.matrix);
+    this.into.copy(this.from).invert();
+    for (const camera of eyes) {
+      if (!(camera instanceof T.PerspectiveCamera)) return false;
+      this.eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.into);
+      const margin = Math.max(spare, camera.near * 4 * this.into.getMaxScaleOnAxis());
+      if (!this.box.copy(cell.box).expandByScalar(-margin).containsPoint(this.eye)) return false;
+      this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+      for (const h of cell.holes) {
+        this.box.set(h.min, h.max);
+        if (this.view.intersectsBox(this.box.expandByScalar(spare + turn * this.box.distanceToPoint(this.eye)).applyMatrix4(this.from))) return false;
+      }
+    }
+    return true;
+  }
   end() {
     for (const o of this.hidden) o.visible = true;
     this.hidden.length = 0;

@@ -718,7 +718,6 @@ export class PlaceLight {
   }
 
   private readonly rowsNow: number[] = [];
-  private readonly restNow: number[] = [];
   private revision = -1;
   private roofs?: string;
   /** Outside the picture's rooms is the open air, as long as nobody has put up another roof since. */
@@ -739,19 +738,18 @@ export class PlaceLight {
       this.shown.lampsSet = true;
     }
     this.outdoors(b);
-    const u = this.uniforms, rows = this.rowsNow, rest = this.restNow, { rooms } = this.shown.book;
-    rows.length = rest.length = 0;
+    const u = this.uniforms, rows = this.rowsNow, { rooms } = this.shown.book;
+    rows.length = 0;
     for (const [id, m] of fx.fixtures) {
       const site = fx.list[id];
       if (m.visible && site?.kind === "Crate" && !site.studioBody) rows.push(m.position.x, m.position.y, m.position.z, m.scale.x / 2, m.scale.y / 2, m.scale.z / 2, Math.cos(m.rotation.y), Math.sin(m.rotation.y));
     }
-    fx.models?.roomCasters(rows, rest);
+    fx.models?.roomCasters(rows, "moving");
     let n = 0;
     for (let i = 0; i < rooms.length; i++) {
       const r = rooms[i]!, from = n;
       if (r.main >= 0) for (let at = 0; at < rows.length && n < bodies; at += roomStride) {
-        // Furniture at rest is in the picture.
-        if (rest.includes(at) || [0, 1, 2].some(k => rows[at + k]! < r.min[k]! || rows[at + k]! > r.max[k]!)) continue;
+        if ([0, 1, 2].some(k => rows[at + k]! < r.min[k]! || rows[at + k]! > r.max[k]!)) continue;
         u.fgPlaceBody.value[n]!.set(rows[at]!, rows[at + 1]!, rows[at + 2]!, rows[at + 6]!);
         u.fgPlaceHalf.value[n++]!.set(rows[at + 3]!, rows[at + 4]!, rows[at + 5]!, rows[at + 7]!);
       }

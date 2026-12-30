@@ -52,6 +52,7 @@ export class PlaneMirror {
   private fade=0;
   private switching=false;
   enabled=true;
+  inside?:()=>import("./room-view.js").RoomView|undefined;
   /** Errors in a row, and when it may try again. A minute without one, and earlier ones no longer count. */
   private errors=0;
   private again=0;
@@ -180,6 +181,11 @@ export class PlaneMirror {
         const bank=typeof choose==="function"?choose(this.visible):choose;
         if(!bank||!this.visible(bank)){this.unseen++;this.cached=undefined;this.count=0;return;}
         const area=bank.surface!;
+        // Keep selection and fades live. On the first glimpse through an opening
+        // take a new picture, even if the camera has barely moved.
+        if(area.id===-2 && this.inside?.()?.hidesWater(model,eyes,b,bank.y-.09)){
+          this.unseen++;this.cached=undefined;this.count=0;return;
+        }
         const viewport=(eyes[0] as T.PerspectiveCamera).viewport;
         r.getDrawingBufferSize(this.size);
         const xr=r.xr.isPresenting;
