@@ -274,9 +274,12 @@ try{
       assert.deepEqual(await poses(),those,"both are there after the reload");
       await down();
     }
+    // Pressed while it is in hand, Select is put away, as every tool is. A copy that was put away gives it back already.
+    const select=async()=>{if(await ev(()=>window.__forge.theForge().blockout.tool)!=="select")await press("Select",true);
+      assert.equal(await ev(()=>window.__forge.theForge().blockout.tool),"select","Select is in hand");};
     async function choose(){
       if(xr)await workspace();
-      await press("Select",true);await lower();
+      await select();await lower();
       // On the seat, as high as it is now: between the legs one presses the floor behind.
       const [x,z,,scale]=(await poses()).at(-1);
       await place([x/1000,(result.card==="Oak seat"?.25:.44)*scale/100,z/1000]);
@@ -348,7 +351,10 @@ try{
     assert.deepEqual(twice.at(-1).slice(2),sized[i].slice(2),"turned and sized like the first");
     result.twice=twice.at(-1);
     if(xr)await workspace();
-    await press("Clear",true);await lower();await shot("duplicated");
+    await press("Clear",true);
+    assert.deepEqual(await ev(()=>{const b=window.__forge.theForge().blockout;return [b.tool,b.copy?.copy];}),["select",i-start.length],
+      "with the duplicate put away, what it was made from is chosen again");
+    await lower();await shot("duplicated");
     await undo();
     assert.deepEqual(await poses(),sized,"one Undo takes it back");
     await lower();
@@ -356,7 +362,7 @@ try{
       // In the overview by its keys, as in the Studio.
       const over=on=>ev(async on=>{const f=window.__forge.theForge();if(f.view.active!==on)await f.toggleView(on);},on);
       await over(true);await page.waitForFunction(()=>window.__forge.theForge().view.active&&!window.__forge.theForge().transitioning);
-      await press("Select",true);
+      await select();
       await ev(k=>{const f=window.__forge.theForge(),a=f.blockout.state.models.at(-1);f.blockout.copy={hash:a.hash,copy:k};f.blockout.highlight();},i-start.length);
       await settle();await page.keyboard.press("Shift+D");await settle();
       assert.equal(await ev(()=>window.__forge.theForge().placing?.scale),sized[i][3],"Shift and D duplicate it");
