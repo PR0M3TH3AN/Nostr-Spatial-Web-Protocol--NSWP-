@@ -15360,7 +15360,7 @@ ${e.o.says}`;
   ];
   var KEEPERS = { id: "guests", label: "Who comes in", icon: "people" };
   var STANDARD_TABS = STANDARD.flatMap((s) => s.id === "people" ? [s.id, KEEPERS.id] : [s.id]);
-  var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+  var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-everyone", "room-mic", "room-chat", "jump"];
   var rank = (id2) => {
     const i = STANDARD_ORDER.indexOf(id2);
     return i === -1 ? STANDARD_ORDER.length : i;
@@ -80642,6 +80642,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     return null;
   }
+  function hashWithoutRoom(hash) {
+    const rest = hash.replace(/^#/, "").split("&").filter((part) => part && !part.startsWith("room="));
+    return rest.length ? `#${rest.join("&")}` : "";
+  }
   var JOINED_KEY = () => `nswp:joined:${location.pathname}`;
   function addRoomControls(controls2, presence3, opts = {}) {
     const useTone = new URLSearchParams(opts.search ?? location.search).get("mic") === "tone";
@@ -80653,6 +80657,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const offline = opts.arrive === "offline";
     let invited = offline ? null : roomNameFromHash(location.hash);
     let busy = false;
+    let toEveryone = false;
     const joining = () => !presence3.session && (busy || presence3.joining === true);
     const notYet = (what = "") => controls2.say(`Still joining the room.${what}`);
     let leftHere = false;
@@ -81462,6 +81467,44 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             } else tell2(why);
           } finally {
             busy = false;
+            refresh();
+          }
+        }
+      },
+      // The way out of a private room to everybody: its name goes from the address and is forgotten, so Join and a refresh
+      // mean the open room from here on. Leave alone keeps the invitation. Never on the bar, where it would move the keys.
+      {
+        id: "room-everyone",
+        section: "room",
+        icon: "people",
+        label: "Join everyone here",
+        hidden: () => offline || !(toEveryone || (presence3.session ? presence3.roomPrivate : invited !== null)),
+        faint: () => busy,
+        act: async () => {
+          if (offline) return;
+          if (busy) return void controls2.say("Still joining the room.");
+          busy = toEveryone = true;
+          invited = null;
+          history.replaceState(history.state, "", `${location.pathname}${location.search}${hashWithoutRoom(location.hash)}`);
+          for (const key of [...watching3.keys()]) stopWatching(key);
+          const heard = presence3.micOn;
+          try {
+            if (heard) {
+              await presence3.setMicrophone(null);
+              controls2.signal("micOff");
+            }
+            await presence3.join(null);
+            leftHere = false;
+            if (VISITOR_DEFAULTS.notificationSounds) controls2.signal("join");
+            tell2("You're with everyone here now", `Others here can see you.${heard ? " Your microphone is off: Mic, beside Leave, turns it on." : ""}`);
+          } catch (err) {
+            const why = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
+            if (/Sign in, then join\.$/.test(why)) {
+              last = why;
+              signInFirst(controls2, why, { then: joinSignedIn });
+            } else tell2(why);
+          } finally {
+            busy = toEveryone = false;
             refresh();
           }
         }
