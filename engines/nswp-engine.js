@@ -55,7 +55,7 @@ var NSWP = (() => {
         notificationSounds: false
       });
       WELL_KNOWN_PATH = "/.well-known/nswp.json";
-      KIT_VERSION = "0.188.0";
+      KIT_VERSION = "0.189.0";
       MODES = ["2d", "inline-3d", "immersive-vr", "immersive-ar"];
       ITEM_RULES = ["none", "allowed", "play"];
       SELLING_OPEN = false;

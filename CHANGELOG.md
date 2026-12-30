@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.189.0
+
+- **The kit's plugin, cut for kit 0.189.0** (`plugins/bitportal-kit/`, version 0.189.0): nothing in it changed since kit 0.188.0, so there is nothing new to publish.
 - **The arch comes to a wrist you reach for** (`arm-up.ts`, `console.ts`, `hand-holds.ts`, `engine-hands.ts`). In a headset, one hand near the other's wrist and pointing at it finds
   the arch there, however that arm is turned, and the menu opened there stays while the arm is near and in view. It doesn't come from or to a hand that holds something, nor
   from one that is pressing or walking. Turning the wrist up brings it as before. Nothing to do for a world of the kit's; a world of another engine gives each pad its `ray`,
