@@ -2,7 +2,7 @@ import {buildEnabled,buildMode} from "./build-mode.js";
 import {noMaterialYet,track} from "./build-tools.js";
 import {kinds,names,perRoom,stair,type Piece,type Placement} from "./voxel/placed.js";
 import {outlinePicture} from "./shape-guide.js";
-import { roomFittings } from "./new-kinds.js";
+import { roomParts } from "./new-kinds.js";
 import { fittingPicture,labels,setFittings,pointedPiece,setPlaced } from "./room-pieces.js";
 import { fittings } from "./voxel/fittings.js";
 import { changeCut,localPoint } from "./face-pen.js";
@@ -182,14 +182,14 @@ export function skinTools(f: Forge, { add, change, environment, wall, named: nam
   });
   for(const kind of fittings)add({
     id:"fg-fitting-"+kind,label:labels[kind],kind:"tile",picture:fittingPicture(kind),
-    hidden:()=>noRoom()||!roomFittings.open||!!room().sketch||!!room().loft||kind==="cornice"&&!room().roof,
+    hidden:()=>noRoom()||!roomParts.open||!!room().sketch||!!room().loft||kind==="cornice"&&!room().roof,
     on:()=>!!room().fittings?.includes(kind),
     act:()=>{b.fitOpening=undefined;return change(s=>{
       const p=s.blocks[b.pick!.index],old=p.fittings??[];
       setFittings(p,old.includes(kind)?old.filter(k=>k!==kind):[...old,kind]);
     });}
   });
-  const noPieces=()=>noRoom()||!roomFittings.open||!!room().sketch||!!room().loft;
+  const noPieces=()=>noRoom()||!roomParts.open||!!room().sketch||!!room().loft;
   let selected:Placement|undefined;
   const selectedPiece=()=>selected&&room().placed?.includes(selected)?selected:undefined;
   function place(kind:Piece,old?:Placement){

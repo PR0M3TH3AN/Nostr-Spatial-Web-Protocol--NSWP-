@@ -1,5 +1,5 @@
 import type {Box3,Mesh} from "three";
-import {roomFittings} from "./new-kinds.js";
+import {roomParts} from "./new-kinds.js";
 import {LIMITS} from "./voxel/strokes.js";
 import {architecture,validateClearance} from "./voxel/architecture.js";
 import {cellar,type Direction} from "./voxel/storeys.js";
@@ -16,7 +16,7 @@ export function putFloor(b:Block,dir:Direction,wall:Face|"auto",s?:Studio){
   putFloors(b,{[dir]:wall},s);
 }
 export function putFloors(b:Block,changes:Partial<Record<Direction,Face|"auto">>,s?:Studio){
-  if(!roomFittings.open)throw Error("Adding floors isn't open in this build.");
+  if(!roomParts.open)throw Error("Adding floors isn't open in this build.");
   if(b.type!=="room"||b.sketch||b.loft)throw Error("Choose a rectangular room without a loft.");
   let reason="No space for stairs.";
   const choices=(dir:Direction)=>{
@@ -94,7 +94,7 @@ export function excavation(source:Recipe,s:Studio,unmatched?:()=>void):Recipe|un
 
 export function floorTools(f:Forge,add:(row:UiAction)=>void,change:(edit:(s:Studio)=>void)=>Promise<void>,refresh:()=>void){
   const b=f.blockout,room=()=>b.selectedBlock;
-  const hidden=()=>!roomFittings.open||b.tool!=="select"||room()?.type!=="room"||!!room()?.sketch||!!room()?.loft;
+  const hidden=()=>!roomParts.open||b.tool!=="select"||room()?.type!=="room"||!!room()?.sketch||!!room()?.loft;
   for(const dir of ["above","below"] as const){
     const host=()=>room()?.floors?.[dir];
     const move=(wall:Face|"auto")=>change(s=>putFloor(s.blocks[b.pick!.index],dir,wall,s));

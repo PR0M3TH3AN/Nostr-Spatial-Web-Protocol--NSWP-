@@ -23,7 +23,7 @@ import { near } from "./device.js";
 import { whole } from "./day-names.js";
 import { dots, PRESSES, pressWords, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
-import { highWater,newKinds,roomFittings,roundShapes } from "./new-kinds.js";
+import { highWater,newKinds,roomParts,roundShapes } from "./new-kinds.js";
 import { onTallMaps } from "./heights.js";
 import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
@@ -593,7 +593,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     },
   });
   add({
-    id:"fg-room-loft",icon:"room",hidden:()=>!room()||!!b.selectedBlock?.sketch||!!b.selectedBlock?.floors||roomFittings.open&&!loft(),
+    id:"fg-room-loft",icon:"room",hidden:()=>!room()||!!b.selectedBlock?.sketch||!!b.selectedBlock?.floors||roomParts.open&&!loft(),
     label:()=>loft()?"Remove upper floor and stairs":"Add upper floor and stairs",
     act:()=>change(s=>{const p=s.blocks[b.pick!.index];setLoft(p,!p.loft);}),
   });

@@ -29,6 +29,10 @@ export const faceCuts: { open: boolean } = { open: true };
 /** Formats 33 and 34 are read everywhere. Only --fittings enables new pieces. */
 declare const __roomFittings:boolean;
 export const roomFittings={open:typeof __roomFittings!=="undefined"&&__roomFittings};
+declare const __buildMode:boolean;
+const inBuild=typeof __buildMode!=="undefined"&&__buildMode;
+/** A room's own share of it, its trim, pieces and floors, is open in Build too. The examples, furniture and store aren't. */
+export const roomParts={get open(){return roomFittings.open||inBuild;}};
 /**
  * Arches, circles, slanted and bent outlines, and round tops for doors and windows. Format 52 is read everywhere. Only --shapes
  * makes them, for one release, so that the Forge we would go back to reads them.

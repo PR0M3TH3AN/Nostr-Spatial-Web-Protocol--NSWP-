@@ -155,6 +155,25 @@ it("says it after the entrance leaves the next room's opening, and names Undo on
   await vi.waitFor(()=>expect(said).toHaveBeenCalledWith(apart));
   expect(said).not.toHaveBeenCalledWith(apart+undo);
 });
+it("opens trim, more floors and a cellar for the chosen room, each one Undo, and none of the rest behind that switch",async()=>{
+  const {roomFittings}=await import("../src/new-kinds.js");
+  const p=await buildPage(),{f,b,row}=p;
+  chooseMode(f,"Build");f.setMode("off","select");b.pick={index:0,light:false};
+  const first=recipeText(f.recipe()),room=()=>b.state.blocks[0];
+  const shown=(id:string)=>{const h=row(id).hidden;return !(typeof h==="function"?h():h);};
+  for(const [id,made,format] of [
+    ["fg-fitting-skirting",()=>expect(room().fittings).toEqual(["skirting"]),33],
+    ["fg-room-floor-above",()=>expect(room().floors?.above).toBeTruthy(),34],
+    ["fg-room-floor-below",()=>expect(room().floors?.below).toBeTruthy(),34],
+  ] as const){
+    expect(shown(id),id).toBe(true);
+    await row(id).act();
+    made();expect(f.recipe().format).toBe(format);
+    await f.undo();
+    expect(recipeText(f.recipe()),id).toBe(first);
+  }
+  expect(roomFittings.open).toBe(false);
+});
 
 it("Wall, Room and Floor asked for in World open Build with that tool in hand, and World comes back as it was",async()=>{
   const p=await buildPage(),{f,b}=p;

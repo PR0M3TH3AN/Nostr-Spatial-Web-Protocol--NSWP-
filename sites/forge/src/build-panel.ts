@@ -1,7 +1,7 @@
 import { buildEnabled,buildMode } from "./build-mode.js";
 import { shapeGuide } from "./shape-guide.js";
 import type { Forge } from "./forge.js";
-import { roomFittings, faceCuts, roundShapes, wallMaterials } from "./new-kinds.js";
+import { roomParts, faceCuts, roundShapes, wallMaterials } from "./new-kinds.js";
 import type { Focus } from "./workspace.js";
 import { drawPlan, roomPlan } from "./room-plan.js";
 import { sockets } from "./voxel/joints.js";
@@ -112,7 +112,7 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     tabs.className = "build-tabs";
     for (const name of pages) {
       if(name==="Draw & pull" && (!faceCuts.open||b.selectedBlock?.sketch||b.selectedBlock?.loft))continue;
-      if(name==="Pieces" && (!roomFittings.open||b.selectedBlock?.sketch||b.selectedBlock?.loft))continue;
+      if(name==="Pieces" && (!roomParts.open||b.selectedBlock?.sketch||b.selectedBlock?.loft))continue;
       if (name === "Materials" && !wallMaterials.open) continue;
       const button = document.createElement("button");
       button.textContent = side ? words[name] : name;
