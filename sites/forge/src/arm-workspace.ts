@@ -212,7 +212,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           if(typeof __forgePreview!=="undefined"&&__forgePreview&&(key==="Team"||key==="Comments"))continue;
           const w = lengths[key];
           if (!w || (name === "View" && key !== "View" && !f.view.active)) continue;
-          const label = uxFixes.open && (key==="Undo"||key==="Redo") ? items.get("arm-"+key.toLowerCase())?.label ?? key : key === "View" ? (f.view.active ? "Ground" : "Overview") :
+          // Undo and Redo keep their names, as at a desk. The line under the tools says which edit it is (below).
+          const label = key === "View" ? (f.view.active ? "Ground" : "Overview") :
             key === "Preview" && f.previewMode.mode !== "game" ? (f.previewMode.mode === "wire" ? "LOD" : "Neutral") : key;
           const on =
             key === "XYZ"

@@ -132,7 +132,8 @@ await guest(async ({page,phone,xr,check,shot,settle,press,drag,state,openWrist})
   async function history(name){
     const words=xr?await row("arm-"+name.toLowerCase()):await button(name).getAttribute("title");
     check("8 · "+name+" identifies the model",words===name+" model edit");
-    if(xr)await trigger(words);else await press(button(name));
+    // The wrist's button keeps its name too, whatever the last edit was.
+    if(xr)await trigger(name);else await press(button(name));
   }
   await history("Undo");
   check("9 · Undo restores the whole model",(await read()).model===start.model);

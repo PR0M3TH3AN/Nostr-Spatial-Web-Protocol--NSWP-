@@ -207,3 +207,29 @@ it("puts the model's name, what is kept and its saves first in the Studio, then 
     expect(told).toEqual(["studio-title","studio-name","studio-save","studio-sync","wrist-finish","wrist-shape","studio-add","studio-ruler","studio-recenter","studio-load","wrist-groups"]);
   }finally{vi.unstubAllGlobals();}
 });
+
+it("keeps the names of Undo and Redo while the line under the tools says which edit it is", () => {
+  const f = {
+    panel: "studio", mode: "off", editing: true,
+    blockout: { tool: null, alignment: { mode: "Magnet" } },
+    previewMode: { mode: "game" }, view: { active: false },
+  } as unknown as Forge;
+  const said: string[] = [];
+  const section = {items: ["Undo", "Redo"].map(k => ({id: "arm-" + k.toLowerCase(), label: k + " model edit", kind: "button"}))} as unknown as UiSectionView;
+  const g = new Proxy({measureText: (s: string) => ({width: s.length * 10}), fillText: (s: string) => { said.push(s); }},
+    {get: (o, k) => Reflect.get(o, k) ?? (() => {})}) as unknown as CanvasRenderingContext2D;
+  vi.stubGlobal("Path2D", class {});
+  try {
+    const sheet = armWorkspace(f, false);
+    for (const name of ["Undo", "Redo"]) {
+      const id = "act:arm-" + name.toLowerCase();
+      said.length = 0;
+      const {fixed} = sheet.draw(g, section, id, 0, () => ({left: 0, wide: 1}));
+      // Whoever looks for the button by its name finds it, whatever the last edit was.
+      expect(fixed.find(b => b.id === id)?.label).toBe(name);
+      expect(said).toContain(name + " model edit");
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
