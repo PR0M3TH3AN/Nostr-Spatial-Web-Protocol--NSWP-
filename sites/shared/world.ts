@@ -1830,8 +1830,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     icon: "home",
     hotbar: true,
     // Home is wherever the visitor's own client starts them: its own room, or a world of theirs they chose.
-    label: HOME_ROW,
-    short: "Home",
+    ...HOME_ROW,
     // Offered when the visitor came from a client that said where to send them back to.
     hidden: () => !arrival.returnAirlock(),
     act: () => void goHome(),
@@ -1864,13 +1863,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const reach = cfg.reach ?? 14;
   /** How the doors of this arrival wait for the world. */
   let entrance: ReturnType<typeof arrivalWait> | undefined;
+  /** What leads home is called here: the menu in a headset has room for the whole words, the bar on a screen for one. */
+  const homeRow = () => (!arrival.returnAirlock() ? undefined : renderer.xr.isPresenting ? HOME_ROW.label : HOME_ROW.short);
   // Leaving and arriving happen in the kit's chamber: the same small room at both ends of every trip.
   // The room is drawn over everything where it stands; the visitor's own hands and console are drawn over it.
   // Its card (`crossing.ask`) is a client's Airlock's, never a world's: this page never asks with it. Its presses are
   // routed here all the same, for a client's page made from this one, and for the trial that stands in for one.
   const crossing = createCrossing({
     ...(wormhole ? { style: "wormhole" as const, showControls: () => offered || !!entrance?.late, animated: new URLSearchParams(location.search).get("crossing") === "static" ? false : undefined } : {}),
-    scene, camera, accent, textColor: cfg.palette.text, motion: () => controls.theme.motion, keep: [rig, xrConsole.group], look: () => controls.theme, session: () => renderer.xr.getSession(), homeRow: () => !!arrival.returnAirlock() });
+    scene, camera, accent, textColor: cfg.palette.text, motion: () => controls.theme.motion, keep: [rig, xrConsole.group], look: () => controls.theme, session: () => renderer.xr.getSession(), homeRow });
   hooks.crossing = () => crossing.state;
   // Only where a trial stands in for a client (a local host, as `trialClients`): a live page carries no hook that draws
   // a card.
@@ -3437,7 +3438,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     };
     const wait = arrivalWait(() => !frame || !prepare || prepare(frame, renderer.xr.isPresenting), (words) => {
       if (words === "waiting") return crossing.say([cfg.title, location.host, "Still getting ready…"]);
-      crossing.say(unableToOpen(!!arrival.returnAirlock()));
+      const lost = () => crossing.say(unableToOpen(homeRow()));
+      lost();
+      for (const change of ["sessionstart", "sessionend"] as const) renderer.xr.addEventListener(change, lost);
       noteWorld("open", { step: "entrance", result: "failed", ms: performance.now() });
     });
     entrance = wait;

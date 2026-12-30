@@ -19,10 +19,10 @@ export const CROSSING_SIGN = {
   ground: "#101e34", edge: "#6784a5", soft: "#b2c7df", corner: 66, line: 4,
 } as const;
 
-/** The menu's row that leads back to where they came from: the sign names it as the menu does. */
-export const HOME_ROW = "Go home";
-/** The sign over a place that can't be opened. `homeRow`: whether the menu has that row now. */
-export const unableToOpen = (homeRow: boolean): string[] => ["Unable to open this place", "", homeRow ? `Press ${HOME_ROW} on your menu` : "Use Back to return"];
+/** The words of the button that leads back to where they came from: whole in the headset's menu, short on the bar of a screen. */
+export const HOME_ROW = { label: "Go home", short: "Home" } as const;
+/** The sign over a place that can't be opened. `homeRow`: what that button is called where they are now, if there is one. */
+export const unableToOpen = (homeRow?: string): string[] => ["Unable to open this place", "", homeRow ? `Press ${homeRow} on your menu` : "Use Back to return"];
 
 export interface CrossingSignRow {
   text: string;

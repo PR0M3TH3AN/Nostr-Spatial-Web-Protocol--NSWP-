@@ -11,14 +11,15 @@
 //   D. came at a desk: the doors open, and nothing is asked.
 // With FORGE_EDITOR=1, on Forge's own build:
 //   E. the landscape's worker fails once, and for good: then "Retry Forge" is on the arm that is turned up;
-//   F. the landscape never comes: "Go home" on the arm leads back, under "Still getting ready…" and under "Unable to open this place".
+//   F. the landscape never comes: "Go home" on the arm leads back, under "Still getting ready…" and under "Unable to open this place";
+//   G. the same at a desk: the sign names "Home", as the button on the bar is called, and that leads back.
 // The doors have 30 s, for a busy machine. How long they took is printed.
 //
 // Sealed: no host resolves, every request answered from the world's build, every relay answered with nothing. Made up:
 // the headset (iwer), and the browser's refusal in B and C. Presses are the mouse's own.
 //
 //   node scripts/build-sites.mjs grove && npm run trial -- trials/airlock-doors-vr.mjs
-//   ... trials/airlock-doors-vr.mjs A F     (only these; SHOTS=<folder> keeps pictures of F)
+//   ... trials/airlock-doors-vr.mjs A F     (only these, and it fails if one didn't run; SHOTS=<folder> keeps pictures of F and G)
 //   WORLD_DIST=<a world's dist> WORLD_ORIGIN=https://<its address> npm run trial -- trials/airlock-doors-vr.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -35,6 +36,8 @@ const DIST = process.env.WORLD_DIST ?? join(NSWP, "sites", "grove", "dist");
 /** From the world ready (or the press) to its doors open and the room sunk: the shut room's dwell is 0.7 s. */
 const OPEN_MS = 30_000;
 const only = process.argv.slice(2), runs = (name) => !only.length || only.includes(name);
+/** The cases that were asked for, and those that went through to their end. One that is missing is a failure. */
+const asked = only.length ? only : ["A", "B", "C", "D", ...(process.env.FORGE_EDITOR === "1" ? ["E", "F", "G"] : [])], ran = new Set();
 const AIRLOCK = "https://airlock.test";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wasm": "application/wasm" };
 if (!existsSync(join(DIST, "index.html"))) throw new Error(`no build at ${DIST}`);
@@ -204,6 +207,7 @@ try {
     check("A: no page errors", v.errors.length === 0, v.errors);
     if (process.env.FORGE_EDITOR === "1") await (await import("./forge-arrival.mjs")).checkForge(v, check);
     await v.ctx.close();
+    ran.add("A");
   }
   // B. In a headset, the at-once ask refused: offered, held while offered, then a real press.
   if (runs("B")) {
@@ -222,6 +226,7 @@ try {
     if (process.env.FORGE_EDITOR === "1") await (await import("./forge-arrival.mjs")).checkForge(v, check, true);
     check("B: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();
+    ran.add("B");
   }
   // C. In a headset, refused, and they choose the screen.
   if (runs("C")) {
@@ -232,6 +237,7 @@ try {
     check(`C: "Look around on this screen" pressed: the doors open within ${OPEN_MS / 1000} s, on the screen`, pressed && o.opened && (await v.xr()) !== "presenting", { pressed, ...o, xr: await v.xr() });
     check("C: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();
+    ran.add("C");
   }
   // D. At a desk.
   if (runs("D")) {
@@ -240,6 +246,7 @@ try {
     check(`D: came at a desk: the doors open within ${OPEN_MS / 1000} s, and nothing is asked`, !!v.ready && o.opened && (await v.asks()).length === 0, { ...o, asks: await v.asks() });
     check("D: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();
+    ran.add("D");
   }
   // E. The shared room may finish before the editor. A failed worker must not leave
   // a floating welcome sign as the only indication of where the visitor arrived.
@@ -282,6 +289,7 @@ try {
       }));
     check("no page errors during recovery, persistent=" + persistent, !v.errors.length, v.errors);
     await v.ctx.close();
+    if (persistent) ran.add("E");
   }
   if (process.env.FORGE_EDITOR === "1" && runs("F")) for (const [name, words, ms] of [["calm", "Still getting ready\u2026", 30_000], ["lost", "Press Go home on your menu", 100_000]]) {
     const v = await visit({ immersive: true, terrain: { never: true, requests: [] } });
@@ -296,6 +304,21 @@ try {
     const home = await v.page.waitForURL((u) => u.origin === AIRLOCK, { timeout: 15_000 }).then(() => true, () => false);
     check(`F ${name}: "Go home" on the arm leads back`, pressed && home, { pressed, at: v.page.url().slice(0, 60) });
     await v.ctx.close();
+    if (name === "lost") ran.add("F");
+  }
+  // G. The same at a desk, where the button on the bar has the short word.
+  if (process.env.FORGE_EDITOR === "1" && runs("G")) {
+    const v = await visit({ immersive: false, terrain: { never: true, requests: [] } }), words = "Press Home on your menu";
+    const said = await v.until(() => v.ev((w) => window.__drawn?.includes(w), words), 100_000);
+    check(`G: at a desk the sign says "${words}"`, !!said && (await v.crossing()) === "arriving", await v.crossing());
+    if (process.env.SHOTS) await v.page.screenshot({ path: join(process.env.SHOTS, "arrival-desk-lost.png") });
+    const shown = await v.page.getByRole("button", { name: "Home" }).first().innerText({ timeout: 10_000 }).catch(() => null);
+    check('G: the button there reads "Home"', shown?.trim() === "Home", shown);
+    const pressed = await v.press("Home");
+    const home = await v.page.waitForURL((u) => u.origin === AIRLOCK, { timeout: 15_000 }).then(() => true, () => false);
+    check('G: "Home" on the bar leads back', pressed && home, { pressed, at: v.page.url().slice(0, 60) });
+    await v.ctx.close();
+    ran.add("G");
   }
 } catch (e) {
   check("ran to the end", false, String(e?.message ?? e).slice(0, 400));
@@ -304,6 +327,9 @@ try {
 }
 // The world's own asks of other hosts (its sign-in, its rooms' meeting service) are refused here, so nothing leaves.
 if (elsewhere.size) console.log(`refused here, as sealed: ${[...elsewhere].join(", ")}`);
+const missing = asked.filter((name) => !ran.has(name));
+console.log(`airlock-doors-vr: cases that ran: ${[...ran].join(" ") || "none"}${missing.length ? `; missing: ${missing.join(" ")}` : ""}`);
+if (missing.length) fail.push(`never ran to the end: ${missing.join(" ")}`);
 if (fail.length) {
   console.error(`airlock-doors-vr: ${fail.length} failed: ${fail.join("; ")}`);
   process.exit(1);

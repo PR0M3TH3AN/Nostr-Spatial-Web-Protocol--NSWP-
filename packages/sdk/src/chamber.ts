@@ -349,8 +349,8 @@ export interface CrossingOptions {
   keep?: THREE.Object3D[];
   /** Show the visitor's controls for an explicit prompt during a hold, never just to warm a scene. */
   showControls?: () => boolean;
-  /** Whether the visitor's menu has the row "Go home" now: the sign of a place that can't be opened names it then. */
-  homeRow?: () => boolean;
+  /** What the button that leads home is called on the visitor's menu now (`HOME_ROW`), if there is one. The sign of a place that can't be opened names it. */
+  homeRow?: () => string | undefined;
   /** The card's colours, as the visitor's menu is drawn (`controls.theme`). Left out, the kit's own. */
   look?: () => { accent: string; ink: string; glass: string; warn: string };
   /** The headset's session, for the thumbsticks that scroll the card while a ray rests on it. */
@@ -462,6 +462,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
   let prepared: (() => void) | undefined;
   let probeWhileHeld = false;
   let failure = false;
+  /** What the sign of a failure calls the way home. */
+  let homeNow: string | undefined;
   let sign: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   let words: string[] = [];
   /** How the sign was made: over a card that asks or stops, under the far end on a screen, or the headset's own. */
@@ -548,7 +550,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
     enter(next);
   };
   const fail = (error: unknown) => {
-    protect("shut", unableToOpen(!!o.homeRow?.()));
+    homeNow = o.homeRow?.();
+    protect("shut", unableToOpen(homeNow));
     failure = true;
     noteWorld("open", { step: "entrance", result: "failed", ms: performance.now() });
     // Offer recovery only after installing the fallback. An error in the caller must not skip the clear.
@@ -842,6 +845,11 @@ export function createCrossing(o: CrossingOptions): Crossing {
     },
     renderFrame(renderer, drawWorld) {
       const mode = frameMode();
+      if (failure && homeNow !== o.homeRow?.()) {
+        homeNow = o.homeRow?.();
+        dropSign();
+        words = unableToOpen(homeNow);
+      }
       if (!tunnel) return drawWorld();
       if (mode === "world") return tunnel.world(renderer, drawWorld, streaming(), fieldStep);
       const id = generation;
