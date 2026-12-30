@@ -60,7 +60,7 @@ function overlap(a:Van,b:Van){
 }
 export function readVans(input:unknown,half:number,bottom:number,top:number):Van[]{
   if(!readVan)throw Error("This world has a survey van. Open it in a newer Forge.");
-  if(!Array.isArray(input)||input.length<1||input.length>3)throw Error("A level can have up to three vans.");
+  if(!Array.isArray(input)||input.length<1||input.length>3)throw Error("A world can have up to three vans.");
   const out:Van[]=[];
   for(const raw of input){
     if(!raw||typeof raw!=="object"||Object.keys(raw).some(k=>!["x","y","z","yaw"].includes(k)))

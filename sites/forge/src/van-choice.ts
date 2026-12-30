@@ -62,7 +62,7 @@ export async function vanSample() {
   group.add(mesh);
   return { group, dispose: () => pack.dispose() };
 }
-export const vansFull = (s: Studio) => (s.vans?.length ?? 0) >= 3 ? "This level holds three vans already. Remove one first." : undefined;
+export const vansFull = (s: Studio) => (s.vans?.length ?? 0) >= 3 ? "This world holds three vans already. Remove one first." : undefined;
 export async function putVan(f: Forge, at: { x: number; z: number }, yaw: number) {
   const s = f.blockout.state, vans = [...(s.vans ?? [])], full = vansFull(s);
   if (full) throw Error(full);

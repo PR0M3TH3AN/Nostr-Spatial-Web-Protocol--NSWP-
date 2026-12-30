@@ -380,7 +380,7 @@ try{
     await lower();
     await place(spots[0]);
     result.full=await ev(()=>window.__forge.theForge().refused?.why);
-    assert.equal(result.full,"This level holds 64 models already. Remove one first.");
+    assert.equal(result.full,"This world holds 64 models already. Remove one first.");
     assert.equal((await poses()).length,64);
     await shot("full");
   }
@@ -414,7 +414,7 @@ try{
     // As many different ones as every Forge with the Library reads.
     await fill("chair table bar barrel stool lantern tankard bottles lamp rug stove trestle bench sign chandelier bottle bookshelf mug firewood clock picture coat trunk desk locker bunk crate radio cart well gate fence".split(" ").map(id=>[id,1]));await settle();
     assert.equal(await total(),32);
-    await refused("kinds","Oak bed","This level holds 32 different models already. Use one of those again, or remove all copies of one.");
+    await refused("kinds","Oak bed","This world holds 32 different models already. Use one of those again, or remove all copies of one.");
     // One of those goes in still.
     await open();await press("Models");await find("chair");await press("Spindle chair");await lower();
     if(!xr)await look();
@@ -423,10 +423,10 @@ try{
     await press("Clear",true);
     await fill([["bunk",41]]);await settle();
     assert.equal(await total(),41);
-    await refused("detail","Steel bunk","The models in this level have as much detail as it can hold. Remove one first, or choose a simpler one.");
+    await refused("detail","Steel bunk","The models in this world have as much detail as it can hold. Remove one first, or choose a simpler one.");
     await fill([["bench",64]]);await settle();
     assert.equal(await total(),64);
-    await refused("count","Long bench","This level holds 64 models already. Remove one first.");
+    await refused("count","Long bench","This world holds 64 models already. Remove one first.");
   }
   /** The van: no Studio model, but the same card, the same press and the same grips. */
   async function van(){
@@ -471,7 +471,7 @@ try{
     assert.equal((await vans()).length,3);
     await open();await press("Models");await find("truck");await press("Survey van");
     result.said=await ev(()=>window.__forge.theForge().refused.why);
-    assert.equal(result.said,"This level holds three vans already. Remove one first.");
+    assert.equal(result.said,"This world holds three vans already. Remove one first.");
     assert.equal(await ev(()=>!!window.__forge.theForge().placing),false);
     await shot("full");
   }

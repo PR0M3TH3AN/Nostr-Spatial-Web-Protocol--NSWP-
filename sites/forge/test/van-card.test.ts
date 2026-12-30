@@ -47,7 +47,7 @@ it("stands where it was put, is chosen by a press, moves, turns, and goes with D
 
 it("holds three, and says so before one is in hand", () => {
   const v = { x: 0, y: 0, z: 0, yaw: 0 };
-  expect([vansFull({ ...studio(), vans: [v, v] }), vansFull({ ...studio(), vans: [v, v, v] })]).toEqual([undefined, "This level holds three vans already. Remove one first."]);
+  expect([vansFull({ ...studio(), vans: [v, v] }), vansFull({ ...studio(), vans: [v, v, v] })]).toEqual([undefined, "This world holds three vans already. Remove one first."]);
 });
 
 it("leaves the models to Select as they were", () => {

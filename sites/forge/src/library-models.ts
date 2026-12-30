@@ -52,13 +52,13 @@ export const titleOf = (model: Model) => nameOf(model) || small.find((p) => asse
  */
 export function noRoom(models: readonly Asset[] | undefined, model: Model, half = 32000, at?: { x: number; z: number }): string | undefined {
   const all = models ?? [], poses = all.flatMap((a) => a.poses), most = half === 320000 ? largeLimits.objects : 64, own = all.find((a) => a.hash === assetId(model));
-  if (poses.length >= most) return "This level holds " + most + " models already. Remove one first.";
-  if (own && own.poses.length >= 64) return "This level holds 64 of this model already. Choose another one, or remove one of them first.";
+  if (poses.length >= most) return "This world holds " + most + " models already. Remove one first.";
+  if (own && own.poses.length >= 64) return "This world holds 64 of this model already. Choose another one, or remove one of them first.";
   if (all.length >= writeVersions && !own)
-    return "This level holds " + inWords(writeVersions) + " different models already. Use one of those again, or remove all copies of one.";
+    return "This world holds " + inWords(writeVersions) + " different models already. Use one of those again, or remove all copies of one.";
   if (at && poses.length >= 64 && poses.filter((p) => regionIndex(p.x, p.z) === regionIndex(at.x, at.z)).length >= 64)
     return "There are 64 models around here already. Place this one farther away, or remove one first.";
   if (all.reduce((n, a) => n + modelTriangles(a.model) * a.poses.length, modelTriangles(model)) > modelBudget)
-    return "The models in this level have as much detail as it can hold. Remove one first, or choose a simpler one.";
+    return "The models in this world have as much detail as it can hold. Remove one first, or choose a simpler one.";
   return undefined;
 }

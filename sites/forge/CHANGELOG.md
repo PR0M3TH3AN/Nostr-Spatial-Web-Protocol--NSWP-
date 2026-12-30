@@ -2,7 +2,9 @@
 
 ## Next
 
-- **A survey van in the Library.** It is a card like every other model: press it, put it down on level ground, turn it, move it, delete it. It keeps its own size and stands on its wheels. A level holds up to three.
+- **A survey van in the Library.** It is a card like every other model: press it, put it down on level ground, turn it, move it, delete it. It keeps its own size and stands on its wheels. A world holds up to three.
+- **The Library now has 42 pieces of furniture.** Chairs, tables, beds, lamps, barrels, a stove, a well, a market stall and more, each as large as the real thing. Press one, put it down, then move it, turn it, make it larger or duplicate it, on a computer, a phone or in a headset.
+- **A world now holds 32 different models instead of eight.** You can put each of them down many times. If a friend you build with needs to reload before a piece can go in, a line says so, and it waits for them.
 - **Building together: every press counts.** A press right after somebody else's change used to be lost with "Waiting for co-op to sync." Now you go on building while the changes travel. What the others don't have yet stands there pale, and goes in by itself, in the order you made it. If something you pressed on is gone meanwhile, one line says so.
 - **Building together: a line you draw while a friend's change arrives no longer ends co-op.** The change waits until your hand is free.
 - **Building together: what still waits is kept.** Close the page or lose the host, and it goes into your own copy. Undo takes back the last of what waits first.

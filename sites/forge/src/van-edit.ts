@@ -46,7 +46,7 @@ export function parked(page:Page,x:number,z:number,yaw:number,vans:readonly Van[
   return v;
 }
 
-export const vanChanged="The level changed. Select the van again.";
+export const vanChanged="The world changed. Select the van again.";
 
 export async function editVan(page:Page,input:Content,by?:Author):Promise<Answer>{
   if(!writeVan)return {ok:false,error:"This Forge can only show vans."};
@@ -58,7 +58,7 @@ export async function editVan(page:Page,input:Content,by?:Author):Promise<Answer
     if(action!=="place"&&!old)throw Error("Select a van first.");
     if(action==="remove")vans.splice(index,1);
     else{
-      if(action==="place"&&vans.length>=3)throw Error("A level can have up to three vans.");
+      if(action==="place"&&vans.length>=3)throw Error("A world can have up to three vans.");
       const move=action==="place"||action==="move";
       if(move&&(!Number.isFinite(input.x)||!Number.isFinite(input.z)))throw Error("Choose a spot with x and z in meters.");
       if(action==="turn"&&!Number.isFinite(input.yaw))throw Error("Choose a direction in degrees.");
