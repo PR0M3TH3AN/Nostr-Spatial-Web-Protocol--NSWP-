@@ -77,7 +77,7 @@ menus.hide();
 **Letting go presses only what was there at the pull.** After `down`, `up` also answers true where the hand is now on a menu, a page of it,
 a row or a panel that came up while the trigger was held: that release presses nothing, and the next pull counts. The same goes for a row that
 has come to mean something else meanwhile ("Join them", now "Leave"); one in whose words only a count changed ("Chat: 2 new") is the same row. A panel
-of your own says what a button means with `means` in its boxes (`pressMeans(label)` in `ui/same-press.ts` is the kit's rule), or leaves it out.
+of your own says what a button means with `means` in its boxes (`pressMeans(label)`, from `nswp-sdk/three`, is the kit's rule), or leaves it out.
 On a flat screen the menu and the bar go by the same rule, and a key held down is one press. The kit's console says which page is up by itself. A menu or a panel of your own with several pages says it with `onPage`, any text that differs from page
 to page. Hand over the same object for a panel each time: a new one counts as a panel that has just come. A menu just opened takes no ray before its first `update`.
 
