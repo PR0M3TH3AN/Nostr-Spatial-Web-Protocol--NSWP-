@@ -123,6 +123,16 @@ const whole = lobes.reduce((sum, l) => sum.map((v, i) => v + l[i]!), [0, 0, 0, 0
 const beyond = 64;
 type Kept = { ground: number; bytes: Uint8Array };
 
+/** Whether nothing stands between a lamp and this place. The glass the bulb itself sits in doesn't count, as in room-raster.ts. */
+export function lampReaches(trace: ReturnType<typeof probeTracer>, l: { x: number; y: number; z: number }, x: number, y: number, z: number) {
+  const dx = l.x - x, dy = l.y - y, dz = l.z - z, far = Math.hypot(dx, dy, dz), box = trace(x, y, z, dx / far, dy / far, dz / far, far).box;
+  if (!box) return true;
+  const u = l.x - box.x, v = l.z - box.z;
+  if (Math.abs(l.y - box.y) >= box.h || Math.abs(box.c * u - box.s * v) >= box.w || Math.abs(box.s * u + box.c * v) >= box.d) return false;
+  // From the bulb outwards a box it starts in stops nothing.
+  return !trace(l.x, l.y, l.z, -dx / far, -dy / far, -dz / far, far - 2 * epsilon).box;
+}
+
 /** Keeps what it reckoned: a grid that goes along with somebody asks only for the places it hasn't had. */
 export class ProbeSolver {
   private boxes: Box[] = [];
@@ -210,7 +220,7 @@ export class ProbeSolver {
           const u = l.x - px, v = l.y - py, w = l.z - pz, dist = Math.hypot(u, v, w);
           if (dist < epsilon || dist >= l.range || l.cone !== undefined && v / dist < l.cone) continue;
           const slant = (a * u + b * v + c * w) / dist;
-          if (slant <= 0 || trace(px, py, pz, u / dist, v / dist, w / dist, dist).box) continue;
+          if (slant <= 0 || !lampReaches(trace, l, px, py, pz)) continue;
           const k = slant * (1 - (dist / l.range) ** 4) ** 2 / Math.max(.25, dist * dist);
           dyed(u / dist, v / dist, w / dist, dist);
           red += k * l.rgb[0] * dye[0]; green += k * l.rgb[1] * dye[1]; blue += k * l.rgb[2] * dye[2];
