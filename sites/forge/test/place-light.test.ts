@@ -120,10 +120,13 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   expect(place.uniforms.fgPlaceLamp.value.slice(0, 14).every((l) => l.w === 1)).toBe(true);
   // A room that changed holds no point any more, on walls or furniture. The next picture has it again.
   place.leave(1);
-  expect([place.left, place.uniforms.fgPlaceMin.value[1]!.x > 1e8, place.uniforms.fgPlaceMin.value[2]!.x]).toEqual([1, true, evening.book.rooms[2]!.min[0]]);
+  const kept = () => [1, 2].map((i) => place.uniforms.fgPlaceMax.value[i]!.w > 0);
+  expect([place.left, kept()]).toEqual([1, [false, true]]);
+  // It is a room all the same: its walls get no sun and no sky as if they stood outside.
+  expect(place.uniforms.fgPlaceMin.value[1]!.x).toBe(evening.book.rooms[1]!.min[0]);
   expect(place.why).toContain("1 of 14 rooms");
   place.show("built");
-  expect([place.left, place.uniforms.fgPlaceMin.value[1]!.x]).toEqual([0, built.book.rooms[1]!.min[0]]);
+  expect([place.left, kept()]).toEqual([0, [true, true]]);
 });
 
 it("finds each piece of furniture by its own place", async () => {

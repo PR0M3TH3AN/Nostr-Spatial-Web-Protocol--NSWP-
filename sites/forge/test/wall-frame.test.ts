@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import * as T from "three";
 
 // The guard room's walls, whose light was finished ahead of time (place-light.ts). In a file of its own: the address decides, once.
@@ -25,7 +24,8 @@ it("works a wall's frame out once, and lets go of it before the lamps", async ()
   // As the stop does it (quest-stops.ts): a wall stands, the finished light comes and is shown, and the walls ask what they are to carry.
   const { contacts, rooms } = b.coatings.shade, one = new T.Vector3(1, 1, 1);
   contacts.add(new T.Vector3(), one, new T.Quaternion());
-  rooms.place.add((await import("../src/place-file.js")).readPlace(gunzipSync(readFileSync(new URL("../places/guard-evening.light", import.meta.url)))));
+  const { gather, readPlace } = await import("../src/place-file.js");
+  rooms.place.add(gather(await readPlace(readFileSync(new URL("../places/guard-evening.light", import.meta.url)))));
   b.placeLit = rooms.place.show("evening");
   rooms.enabled = true;
   fine.close.on = true;
