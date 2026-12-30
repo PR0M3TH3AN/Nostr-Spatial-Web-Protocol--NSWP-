@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.187.0";
+  var KIT_VERSION = "0.188.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -78015,7 +78015,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             useSkin(view2, "console");
             const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box2, text2) => sliderTrack(box2, text2, measure, view2.theme.scale || 1));
             gs.restore();
-            if (asks && typed) drawAsk(gs, view2, asks.L, { scale: sheet.width / width * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: asks.L.height } });
+            if (asks && typed) drawAsk(gs, view2, asks.L, { scale: sheet.width / width * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: height / asks.by } });
             const seen2 = (list) => asks ? list.filter((b) => b.y + b.h <= asks.y) : [...list];
             const items2 = new Map(section.items.map((i) => ["act:" + i.id, i]));
             const box = (b) => {
