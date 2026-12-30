@@ -6,7 +6,8 @@
 // Sealed: every address there is leads to one server on 127.0.0.1. Made up: the relays, a page at the Forge's address with the
 // kit's signer and some buttons, a throwaway account, and its computer, which answers in this process.
 //
-//   asked  nothing before the yes; a no and a closed window are a no; the yes; a comment gets there once; loaded again it is
+//   asked  nothing before the yes; a no and a closed window are a no; a third press within a minute puts nothing to them,
+//          since BitLogin puts two a minute, and after it the next one does; the yes; a comment gets there once; loaded again it is
 //          still allowed and the comment is found; a computer that offers no new chat shows none
 //   build  leave to build goes along whole, and what the computer says of it is what the page hears; a leave that is over
 //          sends nothing; a session that can't build is told apart
@@ -254,6 +255,8 @@ const visit = async (them, who) => {
   await at.close();
   const p = watch(await ctx.newPage(), who);
   let windows = 0;
+  /** When each question had its window: BitLogin puts two a minute to a person for a site, and no more. */
+  const askedAt = [];
   ctx.on("page", () => windows++);
   const ready = async () => void (await p.waitForFunction(() => window.trial && window.trial.signer.state !== "none", null, { timeout: 60_000 }));
   await p.goto(`${FORGE}/`);
@@ -276,6 +279,7 @@ const visit = async (them, who) => {
     /** A press on `id`, and what BitLogin's window is answered: `yes`, `no`, or the window closed. */
     async answer(id, press, shot) {
       const win = await windowOf(id);
+      askedAt.push(Date.now());
       await win.locator("#confirm").waitFor({ state: "visible", timeout: 60_000 });
       const title = await win.locator("#confirm-title").innerText();
       if (shot) await win.screenshot({ path: join(SHOTS, shot) });
@@ -285,6 +289,18 @@ const visit = async (them, who) => {
       return title;
     },
     allowed: () => p.evaluate(() => window.trial.allowed),
+    /** A third press on `id` within the minute, heard to its end by `heard`: no window comes, and the page knows that it was only too soon. */
+    async pressedTooSoon(id, heard) {
+      const before = windows, since = Date.now() - askedAt.at(-2);
+      await p.click(id);
+      const said = await heard();
+      // Read at once: the next thing the page asks clears it.
+      const tooSoon = await p.evaluate(() => window.trial.tooSoon());
+      await p.waitForTimeout(1500);
+      return { said, tooSoon, inTheMinute: since < 55_000, window: windows !== before };
+    },
+    /** Until the one before the last question is a minute old, so that the next one is put to them. */
+    minuteOver: () => p.waitForTimeout(Math.max(0, askedAt.at(-2) + 62_000 - Date.now())),
     /** Lay a comment ready, choose whom it is for by name or "new", and press Send. */
     async lay(c, to, leaveToBuild) {
       const h = await how(), one = to === "new" ? h.starts[0] : h.targets.find((t) => t.name === to);
@@ -312,6 +328,9 @@ const parts = {
       await v.answer("#allow", press, press === "no" && "question.png");
       check(`asked: ${press === "no" ? "a no" : "the window closed"} is a no`, (await v.allowed()) === false && (await v.look()) === "ask", await v.how());
     }
+    const third = await v.pressedTooSoon("#allow", v.allowed);
+    check("asked: a third press within the minute puts nothing to them, and the page knows why", third.inTheMinute && third.said === false && !third.window && third.tooSoon, third);
+    await v.minuteOver();
     await v.answer("#allow", "yes");
     check("asked: a yes is a yes", (await v.allowed()) === true, await v.allowed());
     const h = await until(v.how, (h) => h.targets.length === 2);
@@ -379,6 +398,9 @@ const parts = {
     }
     const kept = await v.how();
     check("start: and the sessions are all still there, the new chat still chosen", kept.targets.length === 2 && kept.chosen?.starts === true, kept);
+    const third = await v.pressedTooSoon("#send", v.sent);
+    check("start: a third press within the minute starts nothing, and the page knows why", third.inTheMinute && third.said.asked === "no" && !third.window && third.tooSoon && !cameFor(them, c.id).length, third);
+    await v.minuteOver();
     await v.answer("#send", "yes");
     const went = await v.sent();
     check("start: a yes, and the same press goes on, with its leave to build", went.went === true && went.build === true, went);

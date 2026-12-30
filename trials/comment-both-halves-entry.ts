@@ -1,6 +1,7 @@
 // The page of trials/comment-both-halves.mjs: the kit's signer and its choice of a session, and a button for each press.
 import type { CommentBuild, SpatialComment } from "../packages/core/src/index.js";
 import { createCommentChoice } from "../packages/sdk/src/comment-choice.js";
+import { refusedForNow } from "../packages/sdk/src/refused.js";
 import { createWorldSigner } from "../packages/sdk/src/signer.js";
 
 const at = "https://bitlogin.network";
@@ -30,6 +31,8 @@ const trial = {
   look: () => choice.look(true),
   choose: (id: string) => choice.choose(id),
   standing: (ids: string[]) => choice.standing(ids),
+  /** Whether the last no was only "not so fast": nothing was put to them. */
+  tooSoon: () => refusedForNow(),
   how: () => ({ state: signer.state, guest: signer.guest, offered: choice.offered, choice: choice.state, targets: choice.targets, starts: choice.starts, chosen: choice.chosen, news }),
 };
 Object.assign(window, { trial });
