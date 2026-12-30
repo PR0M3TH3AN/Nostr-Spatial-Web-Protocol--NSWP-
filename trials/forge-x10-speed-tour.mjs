@@ -1,12 +1,16 @@
 // node trials/forge-x10-speed-tour.mjs <dist> <out> desk|headset. PART=1 or 2. X10_SEND=0 for an unflagged build.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 
 const [dist, pictures, mode] = process.argv.slice(2), vr = mode === "headset";
 assert.ok(dist && pictures && (vr || mode === "desk"), "Expected <quest-tour build> <pictures> desk|headset");
+// The page beside the Forge where the folder has it: what people open is what is tried.
+const beside = existsSync(resolve(dist, "x10/index.html"));
+if (beside) assert.ok(existsSync(resolve(dist, "vercel.json")), "Give the joined folder with its site rules");
 mkdirSync(pictures, { recursive: true });
 setTimeout(() => { console.log("Out of time"); process.exit(2); }, 200000).unref();
 const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
@@ -26,7 +30,7 @@ try {
   page.setDefaultTimeout(90000);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (/THREE\.WebGL|shader error|GL_INVALID|CONTEXT_LOST/i.test(m.text()) && !/KHR_parallel/.test(m.text())) errors.push(m.text().slice(0, 300)); });
-  const open = () => page.goto(origin + "/?tour=guard&costs=short");
+  const open = () => page.goto(origin + (beside ? "/x10/?costs=short" : "/?tour=guard&costs=short"));
   const ready = () => page.waitForFunction(() => window.__nswpTest?.state["forge-ready"] && window.__forge.theForge().group.userData.costs);
   const wear = async () => { await ready(); await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); }); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting"); };
   const part = process.env.PART;
@@ -166,7 +170,10 @@ try {
       try {
         t.spots = places.slice(0,1);
         room.inPlace = () => false;
-        if (!window.__nswpTest.controls.run("fg-x10-speed") || !t.running) throw Error("Could not restart from Travel");
+        if (!window.__nswpTest.controls.run("fg-x10-speed")) throw Error("Could not restart from Travel");
+        // The kit does what a row asks a moment after the press.
+        for (let i = 0; i < 100 && !t.running; i++) await new Promise(r => setTimeout(r, 50));
+        if (!t.running) throw Error("The row was pressed and the test never began");
         await t.done;
         return t.list[0];
       } finally {

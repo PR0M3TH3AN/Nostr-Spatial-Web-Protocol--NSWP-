@@ -118,7 +118,7 @@ export class X10Tour {
     const section = tourSection, hidden = () => this.running || this.host.busy();
     return [
       { id: "fg-x10-how", section: "travel", kind: "line", hidden, act() {},
-        label: "Stand still and look straight ahead. You will be moved to nine places. Each time the view goes dark for a moment." + (x10Try ? " At 10 fps or below it also goes dark for about six seconds to measure an empty view." : "") },
+        label: "Stand still and look straight ahead. You will be moved to nine places. Each time the view goes dark for a moment. Then parts of it, such as fine textures or reflections in water, go away for a few seconds and come back: that is the test." + (x10Try ? " At 10 fps or below it also goes dark for about six seconds to measure an empty view." : "") },
       { id: "fg-x10-goes", section: "travel", kind: "line", hidden, act() {}, label: () => this.host.sharing() },
       { id: "fg-x10-speed", section: "travel", hidden: () => !this.running && this.host.busy(),
         label: () => this.clock?.paused ? putOn + " · Stop" : this.running ? "Stop · " + (this.spot?.name ?? "Going back") : this.paused ? "Continue X10 speed test · " + this.spot!.name : "Speed test of all of X10 · about 8–12 minutes",
