@@ -17,6 +17,7 @@ const dist = resolve(distArg), out = resolve(outArg), headers = siteRules(dist);
 const folder = readdirSync(dist).find((n) => existsSync(join(dist, n, "beside.js")));
 const code = ["app.js", ...readdirSync(join(dist, folder, "chunks")).map((n) => "chunks/" + n)].map((n) => readFileSync(join(dist, folder, n), "utf8"));
 const origin = code.map((c) => /(https:\/\/[a-z0-9.-]+)\/[a-z0-9-]+\/(?=items\/[0-9a-f]{64}\.glb)/.exec(c)?.[1]).find(Boolean);
+if (folder === "hands") throw Error("That name is one of the build's own folders: give it another.");
 if (!origin) throw Error("This build carries no rifle to try.");
 mkdirSync(out, { recursive: true });
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
@@ -64,7 +65,7 @@ async function run(name) {
       const f = window.__forge.theForge(); let scene = f.group; while (scene.parent) scene = scene.parent;
       const o = scene.getObjectByName("nswp-own-hands"), hands = o?.userData.hands;
       if (!hands?.shown) return null;
-      const camera = o.parent, model = camera.children.find((c) => c !== o && c.isObject3D && c.position.distanceTo(o.position) < 1e-4 && c.getObjectByProperty("isMesh", true));
+      const camera = o.parent, model = camera.children.find((c) => c !== o && c.matrix.elements.every((v, i) => Math.abs(v - o.matrix.elements[i]) < 1e-6) && c.getObjectByProperty("isMesh", true));
       window.__h = { f, scene, o, hands, camera, model, renderer: f.renderer };
       return !!model;
     }), 20000);
@@ -75,7 +76,7 @@ async function run(name) {
     /** A picture from a place in the rifle's own space. */
     const from = async (n, eye, to, fov, finger = 0) => {
       const url = await ev(([eye, to, fov, finger]) => {
-        const { scene, camera, model, renderer, hands, o } = window.__h, V = camera.position.constructor, c = camera.clone(false);
+        const { scene, camera, model, renderer, hands, o } = window.__h, V = camera.position.constructor, c = new camera.constructor(); c.layers.mask = camera.layers.mask; c.far = camera.far;
         hands.finger(finger); hands.place({ model, size: [.098, .275, .882], grips: [{ at: [.036, .087, .221] }, { at: [.005, .155, -.075] }], side: "right" });
         scene.updateMatrixWorld(true);
         c.fov = fov; c.near = .02; c.aspect = renderer.domElement.width / renderer.domElement.height; c.updateProjectionMatrix();
@@ -123,6 +124,8 @@ async function run(name) {
     console.log(`     ${name}: ${JSON.stringify(cost)}`);
     check(cost.calls > 0 && cost.calls <= 4 && cost.triangles <= 12000, `${name}: they add ${cost.calls} draws and ${cost.triangles} triangles, and only to the visitor's own view`);
     check(cost.placeMs95 < 1, `${name}: putting them in place takes ${cost.placeMs95.toFixed(3)} ms at the 95th percentile`);
+  } catch (e) {
+    check(false, `${name}: ${String(e).slice(0, 400)}`); await shot("0-stopped").catch(() => {});
   } finally {
     check(!faults.length, `${name}: nothing went wrong in the page`, faults.slice(0, 6));
     await ctx.close();
