@@ -6,7 +6,7 @@ import type { ActionBinding, Inputs } from "../src/input-map.js";
 
 function beside(inputs: Inputs = {}, action?: ActionBinding) {
   const used: (string | undefined)[] = [];
-  let open = false;
+  let open = false, lamp = false;
   const d = Object.create(Displays.prototype) as Displays;
   Object.defineProperties(d, {
     inputs: { value: { desktop: "E / F", ...inputs } },
@@ -15,10 +15,12 @@ function beside(inputs: Inputs = {}, action?: ActionBinding) {
     binding: { value: () => action },
     use: { value: (_: unknown, key?: string) => used.push(key) },
     talking: { value: () => open },
+    lampInHand: { value: () => lamp },
   });
   return {
     d, used,
     talk: (on: boolean) => void (open = on),
+    light: (on: boolean) => void (lamp = on),
     names: () => (d as unknown as { keysFor(a?: ActionBinding): string }).keysFor(action),
   };
 }
@@ -48,4 +50,19 @@ it("names only the keys that work", () => {
   only.talk(true);
   expect(both.names()).toBe("E");
   expect(only.names()).toBe("");
+});
+
+it("leaves F to a flashlight in hand: E uses then, also where only F did", () => {
+  for (const desktop of ["E / F", "F", "E"] as const) {
+    const it = beside({ desktop });
+    it.light(true);
+    expect([it.names(), it.d.activate("KeyF"), it.d.activate("KeyE")]).toEqual(["E", false, true]);
+    expect(it.used).toEqual(["KeyE"]);
+  }
+});
+
+it("keeps the key a world gave to an action of its own, with a flashlight in hand too", () => {
+  const it = beside({ desktop: "E" }, { name: "Valve", desktop: "F", vr: "B" });
+  it.light(true);
+  expect([it.names(), it.d.activate("KeyE"), it.d.activate("KeyF")]).toEqual(["F", false, true]);
 });

@@ -1,4 +1,5 @@
 import * as T from "three";
+import {leavesShadow,sprigDepth} from "./flashlight-casters.js";
 import { shape, stream } from "./plant-recipe.js";
 import { forgeLighting } from "./light-lod.js";
 import { windGLSL, type Wind } from "./wind.js";
@@ -128,6 +129,29 @@ export function sprigShape(kind:Cover,xr:boolean) {
   return done();
 }
 
+/** What a part does to its own shape, and how it leans: for the eye, and for a flashlight's shadow. */
+const sprigShapeOf=(kind:Cover)=>`#include <begin_vertex>
+        ${kind==="flowers"?`
+          if(part==3.) {
+            // Narrow rays, cupped yellow petals, blue notched tips, broad red petals.
+            float t=uv.y;
+            vec2 axis=normalize(position.xz);
+            transformed.xz+=vec2(-axis.y,axis.x)*uv.x*t*
+              (variety<.25?-.002:variety<.5?.001:variety<.75?-.001:.003);
+            transformed.y+=t*(variety<.25?-.005:variety<.5?.005:variety<.75?.004*abs(uv.x):.009);
+          }`:""}
+        vec2 root=instanceMatrix[3].xz;
+        float phase=forgeWindClock*2.2+dot(root,vec2(.67,.31));
+        vec2 wind=forgeWind.xy*forgeWindAt(root)*forgeFlex.x*(.71+.29*sin(phase));
+        transformed.xz+=vec2(dot(instanceMatrix[0].xz,wind),dot(instanceMatrix[2].xz,wind))
+          /length(instanceMatrix[0].xz);
+        if(part>=2. && instanceColor.b==0.)transformed=vec3(0.);`;
+/** A clover's leaf is cut round. Leaves its block open. */
+const cloverCut=`if(cloverUV.z>.5){
+        float side=abs(cloverUV.x), v=cloverUV.y;
+        float notch=.084*exp(-side*side*45.);
+        vec2 leaf=vec2(side*(1.24-.52*v),2.05*(v+notch-.49));
+        if(dot(leaf,leaf)>1.)discard;`;
 // Keep all the parts of one cover in one draw. Instance colour stores
 // variety, dryness and bloom. The two flex channels hold bend and part.
 function sprigMaterial(kind:Cover,wind:Wind) {
@@ -152,33 +176,14 @@ function sprigMaterial(kind:Cover,wind:Wind) {
           if(part==4. && variety>.75)pigment*=vec3(.065,.055,.12);`:""}
         ${kind==="clover"?"cloverUV=vec3(uv,part==1.?1.:0.);":""}
         vColor=vec4(pigment,1.);`)
-      .replace("#include <begin_vertex>",`#include <begin_vertex>
-        ${kind==="flowers"?`
-          if(part==3.) {
-            // Narrow rays, cupped yellow petals, blue notched tips, broad red petals.
-            float t=uv.y;
-            vec2 axis=normalize(position.xz);
-            transformed.xz+=vec2(-axis.y,axis.x)*uv.x*t*
-              (variety<.25?-.002:variety<.5?.001:variety<.75?-.001:.003);
-            transformed.y+=t*(variety<.25?-.005:variety<.5?.005:variety<.75?.004*abs(uv.x):.009);
-          }`:""}
-        vec2 root=instanceMatrix[3].xz;
-        float phase=forgeWindClock*2.2+dot(root,vec2(.67,.31));
-        vec2 wind=forgeWind.xy*forgeWindAt(root)*forgeFlex.x*(.71+.29*sin(phase));
-        transformed.xz+=vec2(dot(instanceMatrix[0].xz,wind),dot(instanceMatrix[2].xz,wind))
-          /length(instanceMatrix[0].xz);
-        if(part>=2. && instanceColor.b==0.)transformed=vec3(0.);
+      .replace("#include <begin_vertex>",`${sprigShapeOf(kind)}
       `);
     shader.fragmentShader=varying+shader.fragmentShader
       .replace("#include <lights_fragment_begin>",forgeLighting)
       .replace("#include <normal_fragment_begin>","#include <normal_fragment_begin>\nnormal*=faceDirection;");
     if(kind==="clover")shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>",`
       #include <color_fragment>
-      if(cloverUV.z>.5){
-        float side=abs(cloverUV.x), v=cloverUV.y;
-        float notch=.084*exp(-side*side*45.);
-        vec2 leaf=vec2(side*(1.24-.52*v),2.05*(v+notch-.49));
-        if(dot(leaf,leaf)>1.)discard;
+      ${cloverCut}
         float pale=1.-smoothstep(.015,.095,abs(v-.66+.24*side));
         diffuseColor.rgb*=.92+.36*pale+.08*cos(30.*(v-.35*side))+.11*(1.-smoothstep(0.,.07,side));
       }`);
@@ -205,6 +210,7 @@ export class CoverDrawing {
       if(!batch) {
         batch=new ViewInstances(sprigShape(p.kind,xr),sprigMaterial(p.kind,this.wind),this.capacity);
         batch.name="forge-cover-"+p.kind;
+        leavesShadow(batch,sprigDepth(batch.material as T.Material,p.kind,this.wind,sprigShapeOf(p.kind),p.kind==="clover"?cloverCut+"}":""));
         batch.receiveShadow=true;
         batch.count=0;
         this.group.add(batch);

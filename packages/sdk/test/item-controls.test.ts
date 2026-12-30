@@ -3,8 +3,9 @@ import { tellReplies } from "../src/replies-up.js";
 import * as THREE from "three";
 import { MEANING_TABLE } from "@nswp/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addItemControls, TAP_MS } from "../src/item-controls.js";
+import { addItemControls, TAP_MS, LAMP_WARMING } from "../src/item-controls.js";
 import { resetForm } from "../src/form.js";
+import { usesThings } from "../src/means.js";
 import { DEFAULT_THEME } from "../src/ui/theme.js";
 import type { Play } from "../src/play.js";
 import type { Controls, UiAction } from "../src/ui/model.js";
@@ -14,7 +15,7 @@ const set = (does: { use: string; second: string } | null, presenting = false) =
   const said: string[] = [];
   const used: (THREE.Vector3 | undefined)[] = [];
   let seconds = 0;
-  const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: (t: string) => void said.push(t), onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+  const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: (t: string) => void said.push(t), signal: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
   const play = { does, use: (toward?: THREE.Vector3) => void used.push(toward), second: () => void seconds++ } as unknown as Play;
   const sights: boolean[] = [];
   const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, sight: (on) => void sights.push(on), presenting: () => presenting });
@@ -67,7 +68,7 @@ describe("a press on the view, with something in hand that does something", () =
     const s = set({ use: "Fire", second: "Reload" });
     expect(s.actions.get("item-use")).toMatchObject({ label: "Fire", hotbar: true, lead: true });
     expect(s.actions.get("item-second")).toMatchObject({ label: "Reload", hotbar: true, lead: true });
-    expect(s.said).toEqual(["Click where you want to fire. Hold a press to walk."]);
+    expect(s.said).toEqual(["Click where you want to fire. Hold to walk."]);
     const none = set(null);
     // Nothing to press: only the choice of thumb, which isn't shown with nothing in hand.
     expect([...none.actions.keys()]).toEqual(["item-thumbs"]);
@@ -78,7 +79,7 @@ describe("a press on the view, with something in hand that does something", () =
   it("offers Swap hands in the Bag tab while anything is held, saying which hand it goes into, and swaps", () => {
     const actions = new Map<string, UiAction>();
     const sides: string[] = [];
-    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, setHeldSide: (s: string) => void sides.push(s), theme: DEFAULT_THEME } as unknown as Controls;
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, signal: () => {}, onSignal: () => () => {}, setHeldSide: (s: string) => void sides.push(s), theme: DEFAULT_THEME } as unknown as Controls;
     let holds = false;
     let side: "left" | "right" = "right";
     const item = addItemControls(controls, { play: () => null, holdingHand: () => -1, swap: { holds: () => holds, side: () => side, swap: () => void (side = side === "right" ? "left" : "right") } });
@@ -120,7 +121,7 @@ describe("a press on the view, with something in hand that does something", () =
     vi.stubGlobal("document", { pointerLockElement: {}, addEventListener: () => {}, removeEventListener: () => {} });
     try {
       const actions = new Map<string, UiAction>();
-      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, signal: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
       let does: { use: string; second: string } | null = { use: "Fire", second: "Reload" };
       const play = { get does() { return does; }, use: () => {}, second: () => {} } as unknown as Play;
       const sights: boolean[] = [];
@@ -151,7 +152,7 @@ describe("a press on the view, with something in hand that does something", () =
     vi.stubGlobal("removeEventListener", (type: string, fn: (e: unknown) => void) => void keys.delete(fn));
     try {
       const actions = new Map<string, UiAction>();
-      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+      const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, signal: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
       const done: string[] = [];
       const play = { does: { use: "Fire", second: "Reload" }, use: () => void done.push("use"), second: () => void done.push("second") } as unknown as Play;
       const dom = new EventTarget();
@@ -189,7 +190,7 @@ describe("on a touch screen, with something in hand that does something", () => 
       const s = set({ use: "Fire", second: "Reload" });
       expect(s.actions.get("item-use")).toMatchObject({ label: "Fire", section: "bag", hotbar: false, lead: false });
       expect(s.actions.get("item-second")).toMatchObject({ label: "Reload", section: "bag", hotbar: false, lead: false });
-      expect(s.said).toEqual(["Fire is by your right thumb, and goes where the ring in the middle is. Tap to walk; drag to look round."]);
+      expect(s.said).toEqual(["Fire goes where the ring is. Tap to walk."]);
       // A tap on the view is a walk, whatever the press says it was: the device they are on decides.
       expect(s.item.tap(ray, 80)).toBe(false);
       // Which thumb is theirs to choose, beside what they hold.
@@ -214,6 +215,120 @@ describe("on a touch screen, with something in hand that does something", () => 
     } finally {
       resetForm();
     }
+  });
+});
+
+it("says how it is pressed in one line, put away by the first press, or after three seconds", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  try {
+    const at = (press: boolean) => {
+      const said: string[] = [];
+      const hushed: string[] = [];
+      const controls = { add: () => {}, remove: () => {}, say: (t: string) => void said.push(t), signal: (n: string) => void hushed.push(n), onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+      const item = addItemControls(controls, { play: () => ({ does: { use: "Fire", second: "Reload" }, use: () => {} }) as unknown as Play, holdingHand: () => 1 });
+      if (press) item.trigger(1);
+      const first = hushed.length;
+      vi.advanceTimersByTime(3100);
+      item.dispose();
+      return { said, first, hushed };
+    };
+    const line = "Click where you want to fire. Hold to walk.";
+    expect(at(true)).toEqual({ said: [line], first: 1, hushed: [`hush:${line}`] });
+    expect(at(false)).toEqual({ said: [line], first: 0, hushed: [`hush:${line}`] });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+describe("a thing in hand with a lamp and a laser", () => {
+  const withLamps = (has: { lamp: boolean; laser: boolean }, ready: () => boolean = () => true) => {
+    const said: string[] = [], hushed: string[] = [];
+    vi.stubGlobal("document", { pointerLockElement: {}, addEventListener: () => {}, removeEventListener: () => {} });
+    const keys: ((e: unknown) => void)[] = [];
+    vi.stubGlobal("addEventListener", (type: string, fn: (e: unknown) => void) => void (type === "keydown" && keys.push(fn)));
+    vi.stubGlobal("removeEventListener", (_type: string, fn: (e: unknown) => void) => void keys.splice(keys.indexOf(fn), 1));
+    const actions = new Map<string, UiAction>();
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: (w: string) => void said.push(w), signal: (n: string) => void hushed.push(n), onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+    let lit = { lamp: false, laser: false };
+    const play = { does: { use: "Fire", second: "Reload" }, use: () => {}, second: () => void seconds++ } as unknown as Play;
+    let seconds = 0;
+    const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, lamps: { ready, has: () => has, lit: () => lit, set: (l) => void (lit = { ...lit, ...l }) } });
+    /** Pressed: whether anyone after this one would hear it. `uses`: whether it uses things then, for whoever does. */
+    const key = (code: string) => {
+      let goesOn = true;
+      for (const fn of [...keys]) if (goesOn) fn({ code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null, stopImmediatePropagation: () => void (goesOn = false) });
+      return goesOn;
+    };
+    return { item, actions, key, lit: () => lit, uses: () => usesThings("KeyE"), keys, said, hushed, seconds: () => seconds };
+  };
+
+  it("has them on F and T, and uses things with E", () => {
+    const s = withLamps({ lamp: true, laser: true });
+    expect([s.key("KeyF"), s.lit(), s.key("KeyT"), s.lit()]).toEqual([false, { lamp: true, laser: false }, false, { lamp: true, laser: true }]);
+    expect([s.key("KeyE"), s.uses(), s.key("KeyF"), s.lit()]).toEqual([true, true, false, { lamp: false, laser: true }]);
+    s.item.dispose();
+    expect([s.keys.length, s.uses(), s.actions.has("item-lamp"), s.actions.has("item-laser")]).toEqual([0, false, false, false]);
+  });
+  it("leaves F, T and E to everyone else where the thing has neither", () => {
+    const s = withLamps({ lamp: false, laser: false });
+    expect([s.key("KeyF"), s.key("KeyT"), s.key("KeyE"), s.uses(), s.item.lamps(), s.item.lampWords()]).toEqual([true, true, true, false, false, ""]);
+    expect(s.actions.get("item-lamp")!.hidden!()).toBe(true);
+  });
+
+  it("leaves F and E to the world where no flashlight is lit there, and has only the laser's key, row and round", () => {
+    const s = withLamps({ lamp: false, laser: true });
+    expect([s.key("KeyF"), s.key("KeyE"), s.uses(), s.lit()]).toEqual([true, true, false, { lamp: false, laser: false }]);
+    expect([s.actions.get("item-lamp")!.hidden!(), s.actions.get("item-laser")!.hidden!()]).toEqual([true, false]);
+    expect([1, 2, 3].map(() => (s.item.lamps(), s.lit()))).toEqual([{ lamp: false, laser: true }, { lamp: false, laser: false }, { lamp: false, laser: true }]);
+    expect([s.key("KeyT"), s.lit()]).toEqual([false, { lamp: false, laser: false }]);
+    s.item.dispose();
+  });
+  it("types into the chat and a comment, whose boxes lie inside an element of the page's: nothing is turned, nor reloaded", () => {
+    const s = withLamps({ lamp: true, laser: true });
+    const e = { repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: { tagName: "NSWP-HUD" }, composedPath: () => [{ tagName: "INPUT" }, { tagName: "NSWP-HUD" }], stopImmediatePropagation: () => void s.said.push("stopped") };
+    for (const letter of "leftflatr") for (const fn of [...s.keys]) fn({ ...e, code: `Key${letter.toUpperCase()}` });
+    expect([s.lit(), s.said, s.seconds()]).toEqual([{ lamp: false, laser: false }, expect.not.arrayContaining(["stopped"]), 0]);
+    s.item.dispose();
+  });
+  it("goes off whenever it is pressed again, says that its light is on its way, and never says so for longer than five seconds", () => {
+    vi.useFakeTimers();
+    try {
+      let ready = false;
+      const s = withLamps({ lamp: true, laser: true }, () => ready);
+      const warm = () => s.said.filter((w) => w === LAMP_WARMING).length, over = () => s.hushed.filter((n) => n === `hush:${LAMP_WARMING}`).length;
+      s.key("KeyF");
+      expect([s.lit().lamp, warm()]).toEqual([true, 1]);
+      s.key("KeyF");
+      expect([s.lit().lamp, over()]).toEqual([false, 1]);
+      s.key("KeyF");
+      // Its row says it too.
+      expect([s.lit().lamp, warm(), (s.actions.get("item-lamp")!.label as () => string)()]).toEqual([true, 2, expect.stringMatching(/^Flashlight: warming up/)]);
+      // The laser needs nothing made for it.
+      s.key("KeyT");
+      expect([s.lit().laser, warm()]).toEqual([true, 2]);
+      vi.advanceTimersByTime(4000);
+      expect(over()).toBe(1);
+      // A light that never comes: said long enough, and not again.
+      vi.advanceTimersByTime(1000);
+      expect([warm(), over()]).toEqual([2, 2]);
+      vi.advanceTimersByTime(60_000);
+      expect([s.lit().lamp, warm(), over()]).toEqual([true, 2, 2]);
+      s.key("KeyF"), s.key("KeyF");
+      expect([s.lit().lamp, warm()]).toEqual([true, 3]);
+      ready = true;
+      vi.advanceTimersByTime(300);
+      expect([s.lit().lamp, warm(), over()]).toEqual([true, 3, 3]);
+      s.key("KeyF"), s.key("KeyF");
+      expect([s.lit().lamp, warm()]).toEqual([true, 3]);
+      s.item.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("goes round them by one press, and says which is on", () => {
+    const s = withLamps({ lamp: true, laser: true });
+    expect([1, 2, 3, 4].map(() => (s.item.lamps(), s.item.lampWords()))).toEqual(["Light: on", "Laser: on", "Both: on", "Light: off"]);
+    s.item.dispose();
   });
 });
 

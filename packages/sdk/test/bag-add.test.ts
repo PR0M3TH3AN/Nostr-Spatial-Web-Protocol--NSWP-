@@ -100,7 +100,7 @@ describe("one press on a thing offered", () => {
   const menu = () => {
     const actions = new Map<string, UiAction>();
     const said: string[] = [];
-    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t) } as unknown as Controls;
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t), signal: () => {} } as unknown as Controls;
     return { controls, said };
   };
   const tab = (allowed: () => boolean) => {

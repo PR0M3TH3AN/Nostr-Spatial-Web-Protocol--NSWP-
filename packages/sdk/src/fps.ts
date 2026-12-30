@@ -25,7 +25,7 @@
 import { VISITOR_DEFAULTS } from "@nswp/core";
 import type * as THREE from "three";
 import { aimScale, lookScale } from "./desk.js";
-import { plainPress } from "./means.js";
+import { plainPress, usesThings } from "./means.js";
 import { briskPress, type Brisk } from "./brisk.js";
 import { startingForm } from "./form.js";
 import { headsetBrowser } from "./headset-browser.js";
@@ -200,6 +200,8 @@ export interface FpsOptions {
   crouched?(): boolean;
   /** They walked into something. */
   onBlocked?(): void;
+  /** Whether the white dot in the middle of the view is wanted now (middle-dot.ts), asked each frame it would show. Left out, it always is. */
+  middleDot?(): boolean;
   /** Start in it: their own client says they were moving this way where they came from. */
   arrived?: boolean;
   /** Keep the choice under this name, for this site. */
@@ -422,7 +424,7 @@ export function createFps(o: FpsOptions): Fps {
       return;
     }
     const brisk = !!o.brisk?.();
-    if ((e.code === "KeyF" || (brisk && e.code === "KeyE")) && !e.repeat && (brisk ? briskPress(e) : plainPress(e))) o.onUse("key");
+    if (usesThings(e.code) && !e.repeat && (brisk ? briskPress(e) : plainPress(e))) o.onUse("key");
   };
   const onKeyUp = (e: KeyboardEvent) => {
     const which = heldKey(e.code);
@@ -580,8 +582,8 @@ export function createFps(o: FpsOptions): Fps {
       const aiming = !o.hud?.open && (looking() || !repliesUp());
       if (aiming !== shown) {
         shown = aiming;
-        dot.style.display = aiming ? "block" : "none";
       }
+      dot.style.display = aiming && (o.middleDot?.() ?? true) ? "block" : "none";
       o.dom.style.cursor = aiming ? "none" : "";
       if (o.hud?.open) return true;
       const brisk = o.brisk?.();

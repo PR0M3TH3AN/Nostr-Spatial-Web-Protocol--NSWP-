@@ -40,6 +40,8 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
   const cell=Math.max(64,span*2);
   m.userData.cluster=cell+":"+Math.round(cx*span/cell)+":"+Math.round(cz*span/cell);
   m.name = `chunk ${key}`;
+  // What a bullet strikes here (packages/sdk/src/bullets.ts).
+  m.userData.nswpMadeOf = "ground";
   return m;
 }
 

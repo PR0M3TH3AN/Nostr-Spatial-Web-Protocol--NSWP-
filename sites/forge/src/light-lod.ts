@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { sunLighting } from "./shadow-edge.js";
+import { torchLighting } from "./flashlight-shader.js";
 
 // One smooth viewer attenuation in model metres for both eyes. Keep full
 // contribution until well outside the pool of light on the ground.
@@ -50,4 +50,4 @@ function localLighting(source:string){
     #endif
   `+source.slice(close);
 }
-export const forgeLighting=localLighting(sunLighting);
+export const forgeLighting=localLighting(torchLighting);

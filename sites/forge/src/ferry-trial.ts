@@ -40,6 +40,9 @@ export function ferryTrial(){
   // The ridge shelter exercises the high-altitude foundation, a bevel,
   // and the far silhouette without baking a mesh into the sample.
   const summit=hillsHeight(normalize(r),104000,-204000);
+  // It stands on a terrace dug into the slope, or the hillside would come up through its floor.
+  r.edits.push({id:r.edits.length+1,op:"add",radiusMm:8000,pointsMm:[[104000,summit,-204000]],
+    profile:{curve:"level",core:65,height:2000,noise:0,scale:2000}});
   s.blocks.push(clipCorner({type:"room",x:101000,z:-207000,y:summit+100,w:6000,d:6000,h:3100,
     thickness:220,finish:"gray",profile:"timber",windows:true,roof:true,base:3600,blend:2300},0,1350));
   s.lights.push({x:104000,y:summit+2100,z:-204000,color:0xffc078,power:6,range:4700});
