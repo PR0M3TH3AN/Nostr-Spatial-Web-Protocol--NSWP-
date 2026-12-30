@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Trees and plants no longer change in front of you.** A tree takes on more detail little by little as you walk up to it, and gives it back the same way as you walk away. Stand still and it stays as it is. Far trees are also as tall as the near ones now.
 - **Worlds with a survey van open here.** The van itself comes to the Library in the next update.
 - **The same light in every world.** Lamps stop at walls and furniture and throw soft shadows, the light comes back from walls and floors, and the sun throws shadows: in every world and every new one, on a computer, a phone and in a headset. Models, furniture, people and what they hold are lit by the room they are in, as its walls are. If a device is too slow for it, **Light that fills rooms · This visit**, **Bounced light · This device** and **Sun shadows · This device** in the settings leave it out. A world whose maker chose the bare light keeps it, and nothing in your worlds is changed.
 - **The Library now has 42 pieces of furniture.** Chairs, tables, beds, lamps, barrels, a stove, a well, a market stall and more, each as large as the real thing. Press one, put it down, then move it, turn it, make it larger or duplicate it, on a computer, a phone or in a headset.
