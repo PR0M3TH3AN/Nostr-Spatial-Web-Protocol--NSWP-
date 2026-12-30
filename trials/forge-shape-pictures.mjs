@@ -34,7 +34,9 @@ try {
     await page.evaluate((y) => window.__xr.position.set(0, y, 0), EYE);
     if (await page.evaluate(() => window.__nswpTest.state.xr !== "presenting")) await page.getByLabel("Forge workspace", { exact: true }).locator('[data-tool="VR"]').click();
     await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 });
-    await page.evaluate(() => { window.__nswpTest.controls.signal("hide:forge"); const f = window.__forge.theForge(); if (f.view.active) return f.toggleView(false); });
+    await settle();
+    // Without the editor's panel in front of the view.
+    await page.evaluate(() => { window.__forge.theForge().explore(true); window.__nswpTest.controls.signal("hide:forge"); });
   } else {
     await page.getByRole("button", { name: "Explore", exact: true }).first()[phone ? "tap" : "click"]();
     await page.waitForFunction(() => window.__forge.theForge().exploring, null, { timeout: 30000 });
@@ -47,11 +49,11 @@ try {
   }, [yaw, pitch]) : page.evaluate((v) => window.__nswpTest.face(...v), [yaw, pitch]);
   const wrong = [];
   // Where one stands, where one looks, and what is under one's feet there.
-  for (const [name, x, z, yaw, pitch, floor] of [["bridge-side", 3, 9, 18, -4, 0], ["bridge-ramp", -10.5, 0, -90, -2, 0], ["bridge-top", -2.5, 0, -90, -6, 1.6], ["slanted-wall-arch", -10, 15, 0, 2, 0], ["slanted-wall-side", -4.5, 12.5, 65, 2, 0], ["buttresses", 13, -6, -25, 2, 0]]) {
+  for (const [name, x, z, yaw, pitch, floor] of [["bridge-side", 3, 9, 18, -4, 0], ["bridge-ramp", -10.5, 0, -90, -2, 0], ["bridge-top", -2.5, 0, -90, -6, 1.6], ["bridge-under", 0, 4, 0, 14, -2], ["slanted-wall-arch", -10, 15, 0, 2, 0], ["slanted-wall-side", -4.5, 12.5, 65, 2, 0], ["buttresses", 13, -6, -25, 2, 0]]) {
     await page.evaluate(([x, z, floor]) => { window.__forge.theForge().groundOffset = floor + .1; window.__nswpTest.teleport(x, z); }, [x, z, floor]);
     await look(yaw, pitch);
     await page.waitForTimeout(1200);
-    const eye = await page.evaluate(() => { const f = window.__forge.theForge(), v = f.camera.getWorldPosition(f.camera.position.clone()); f.group.worldToLocal(v); return [v.x, v.y, v.z]; });
+    const eye = await page.evaluate(() => { const f = window.__forge.theForge(), seen = f.renderer.xr.isPresenting ? f.renderer.xr.getCamera() : f.camera, v = f.camera.position.clone().setFromMatrixPosition(seen.matrixWorld); f.group.worldToLocal(v); return [v.x, v.y, v.z]; });
     await page.screenshot({ path: join(SHOTS, `shape-${device}-${name}.png`) });
     console.log(`${name}: the eye is ${(eye[1] - floor).toFixed(2)} m above the floor, at ${eye.map((n) => n.toFixed(2)).join(", ")}`);
     wrong.push(...(Math.abs(eye[1] - floor - EYE) < .25 && Math.hypot(eye[0] - x, eye[2] - z) < .6 ? [] : [name + " isn't seen from a person's eyes there"]));

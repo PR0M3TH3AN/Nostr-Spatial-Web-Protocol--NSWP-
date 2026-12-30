@@ -37,12 +37,32 @@ export function stand<B extends Block>(b: B, q: Quaternion, c = middleOf(b)): B 
 /** Turns a shape about a line through its middle. `degrees` as three.js counts them. */
 export const turnShape = (b: Block, about: Vector3, degrees: number) => stand(b, new Quaternion().setFromAxisAngle(about, degrees * Math.PI / 180).multiply(standing(b)));
 
+/** In how many pieces a new arch is made: none turns by more than 6° or is longer than 15 cm, as far as 64 go. */
+function roundSides(s: FreeShape, { w, h }: Pick<Block, "w" | "h">) {
+  const [wide, high] = s.open!, rise = s.rise ?? 0;
+  if (s.crown === "flat" || !rise) return 2;
+  const pieces = (half: number, up: number) => {
+    // A pointed one is two arcs of 60°, each stretched to its rise.
+    if (s.crown === "pointed") { const across = 2 * half, tall = up / Math.sin(Math.PI / 3); return 2 * need(Math.PI / 3, across, tall); }
+    return up < half ? need(2 * Math.asin(2 * half * up / (half * half + up * up)), (half * half + up * up) / (2 * up)) : need(Math.PI, half, up);
+  };
+  const need = (angle: number, a: number, b = a) => Math.max(angle * Math.max(a / b, b / a) / (Math.PI / 30), angle * Math.max(a, b) / 150);
+  const n = Math.max(pieces(wide / 2, rise), s.fill ? 0 : pieces(w / 2, h - high + rise));
+  return clamp(2 * Math.ceil(n / 2 - 1e-6), 4, 64);
+}
+/** An arch that is as round as it began stays so in another size. A number that somebody picked stays. */
+export const asRound = (was: Block, now: Block): Block => {
+  const a = was.shape, b = now.shape;
+  return a?.kind === "arch" && b?.kind === "arch" && a.sides === b.sides && a.sides === roundSides(a, was) ? { ...now, shape: { ...b, sides: roundSides(b, now) } } : now;
+};
+
 /** The numbers a new shape starts with, for a box of this size. */
 export function firstShape(kind: ShapeKind, { w, h }: Pick<Block, "w" | "h">): FreeShape {
   if (kind === "cylinder") return { v: 1, kind, sides: 24 };
   if (kind !== "arch") return { v: 1, kind };
   const wall = clamp(Math.round(Math.min(w, h) * .15 / 50) * 50, 100, 500), open: [number, number] = [Math.max(100, w - 2 * wall), Math.max(100, h - wall)];
-  return { v: 1, kind, sides: 16, open, crown: "round", rise: clamp(whole(open[0] / 2), 50, open[1]), fill: true };
+  const s: FreeShape = { v: 1, kind, sides: 2, open, crown: "round", rise: clamp(whole(open[0] / 2), 50, open[1]), fill: true };
+  return { ...s, sides: roundSides(s, { w, h }) };
 }
 /** A footprint that was drawn from `from` to `to` becomes a shape. An arch spans its long side, and a wedge rises the way it was drawn. */
 export function drawnShape(b: Block, kind: ShapeKind, from: readonly number[], to: readonly number[]): Block {
@@ -82,7 +102,7 @@ export function sizeShape(b: Block, size: Partial<Pick<Block, "w" | "h" | "d">>,
   if (!isShape(b)) return b;
   const now = { w: size.w ?? b.w, h: size.h ?? b.h, d: size.d ?? b.d }, q = standing(b);
   const off = new Vector3(hold[0] * (b.w - now.w) / 2, hold[1] * (b.h - now.h) / 2, hold[2] * (b.d - now.d) / 2).applyQuaternion(q);
-  return stand({ ...b, ...now, shape: fitted(b.shape, b, now) }, q, middleOf(b).add(off));
+  return stand(asRound(b, { ...b, ...now, shape: fitted(b.shape, b, now) }), q, middleOf(b).add(off));
 }
 /** Puts the foot of a shape on a face: `at` in mm in the world, `normal` out of it. It turns no further than it has to. */
 export function layOn(b: Block, at: Vector3, normal: Vector3): Block {

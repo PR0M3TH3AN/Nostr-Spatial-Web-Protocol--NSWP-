@@ -2,7 +2,7 @@ import { Vector3 } from "three";
 import { finishShape, type FinishChange } from "./room-material.js";
 import { MOST_CUTS, shapeKinds, type FreeShape, type ShapeKind, type ShapeSide } from "./voxel/free-shapes.js";
 import { angleFrame, shifted } from "./voxel/frame.js";
-import { changeCut, cutShape, firstShape, layOn, middleOf, roundest, sizeShape } from "./voxel/shape-edit.js";
+import { asRound, changeCut, cutShape, firstShape, layOn, middleOf, roundest, sizeShape } from "./voxel/shape-edit.js";
 import type { Block } from "./voxel/studio.js";
 import type { Content } from "./workshop-names.js";
 
@@ -52,7 +52,7 @@ export function shapeFrom(old: Block | undefined, set: Content, y: number, finis
   }
   if (has("filled")) { if (set.filled) s.fill = true; else delete s.fill; }
   if (has("lean")) s.lean = (set.lean as number[]).map(hundredths) as [number, number];
-  b = { ...b, shape: s };
+  b = has("sides") ? { ...b, shape: s } : asRound(b, { ...b, shape: s });
   if (has("finish")) b.finish = set.finish as Block["finish"];
   if (has("color")) { if (set.color === "none") delete b.tint; else b.tint = paint(set.color); }
   if (has("y")) b.y = mm(set.y);

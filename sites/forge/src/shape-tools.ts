@@ -4,7 +4,7 @@ import { freeShapes } from "./new-kinds.js";
 import { finishShape } from "./room-material.js";
 import { roomLooks } from "./room-looks.js";
 import { MOST_CUTS, shapeKinds, type FreeShape, type ShapeKind, type ShapeSide } from "./voxel/free-shapes.js";
-import { changeCut, copyPiece, firstShape, placeOf, roundest } from "./voxel/shape-edit.js";
+import { asRound, changeCut, copyPiece, firstShape, placeOf, roundest } from "./voxel/shape-edit.js";
 import type { Block } from "./voxel/studio.js";
 
 // The rows of a piece that stands by itself: what it is, how round, how it leans, its cuts and what is on its sides. The same rows at a
@@ -50,7 +50,7 @@ export function shapeRows(f: Forge, add: (row: UiAction) => void, slider: Change
   const b = f.blockout, refresh = () => f.refreshActions(), metres = (mm: number) => mm / 1000 + " m";
   /** The shape the rows are about. With the tool in hand that is the one just drawn. */
   const at = () => (freeShapes.open && (b.tool === "select" || b.tool === "shape") && !b.drawing ? b.selectedBlock : undefined), form = () => at()?.shape;
-  const edit = (change: (s: FreeShape, b: Block) => FreeShape) => f.editShape((p) => ({ ...p, shape: change(p.shape!, p) }));
+  const edit = (change: (s: FreeShape, b: Block) => FreeShape) => f.editShape((p) => asRound(p, { ...p, shape: change(p.shape!, p) }));
   const none = () => !form(), not = (kind: ShapeKind) => () => form()?.kind !== kind;
   const making = () => b.tool === "shape";
   for (const kind of shapeKinds) add({

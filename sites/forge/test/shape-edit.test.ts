@@ -1,7 +1,7 @@
 import { Vector3 } from "three";
 import { expect, it } from "vitest";
 import { freeShape, shapeKinds, type FreeShape } from "../src/voxel/free-shapes.js";
-import { changeCut, coatShape, copyPiece, cutShape, drawnShape, firstShape, layOn, middleOf, sizeShape, stand, standing, turnShape } from "../src/voxel/shape-edit.js";
+import { asRound, changeCut, coatShape, copyPiece, cutShape, drawnShape, firstShape, layOn, middleOf, sizeShape, stand, standing, turnShape } from "../src/voxel/shape-edit.js";
 import { toPlan } from "../src/voxel/frame.js";
 import { footprint, layout, studio, type Block, type Studio } from "../src/voxel/studio.js";
 
@@ -89,4 +89,22 @@ it("a copy stands beside it, turned and leaning alike", () => {
   const want = structuredClone(n.blocks[0]!);
   expect(corners(n.blocks[1]!).map((p) => p.sub(new Vector3(2000, 100, -500)).distanceTo(corners(want)[0]!)).sort((a, b) => a - b)[0]).toBeLessThan(1);
   expect(far(stand(n.blocks[1]!, standing(want), middleOf(want)), want)).toBeLessThan(2);
+});
+it("an arch begins as round as its size asks for, and stays so until somebody picks a number", () => {
+  /** The longest flat piece under it in mm, and the most that one turns from the next in degrees. */
+  const roughest = (b: Block) => {
+    const under = freeShape(b, b.shape!).sides.filter((s) => s.name === "in" && s.lay), long = under.map((s) => Math.abs(s.lay![2]![1] - s.lay![0]![1]));
+    const turn = under.slice(1).map((s, i) => Math.acos(Math.min(1, s.normal.reduce((n, v, k) => n + v * under[i]!.normal[k]!, 0))) * 180 / Math.PI);
+    return [Math.max(...long), Math.max(...turn)] as const;
+  };
+  const drawn = (w: number, h: number, more: Partial<FreeShape> = {}) => { const s = { ...firstShape("arch", { w, h }), ...more }; return asRound(piece(firstShape("arch", { w, h }), { w, h, d: 500 }), piece(s, { w, h, d: 500 })); };
+  for (const b of [drawn(1500, 2300), drawn(3000, 3000), drawn(7000, 4500, { open: [2400, 3300], rise: 1200 }), drawn(8000, 3600, { open: [6000, 3000], rise: 3000 }), drawn(3000, 3000, { rise: 400 })]) {
+    const [long, turn] = roughest(b);
+    expect(long).toBeLessThan(155); expect(turn).toBeLessThan(6.2);
+  }
+  const small = drawn(1500, 2300), large = sizeShape(small, { w: 6000, h: 5000 });
+  expect(large.shape!.sides).toBeGreaterThan(small.shape!.sides!);
+  expect(roughest(large)[0]).toBeLessThan(155);
+  expect(sizeShape({ ...small, shape: { ...small.shape!, sides: 6 } }, { w: 6000, h: 5000 }).shape!.sides).toBe(6);
+  for (const w of [400, 12000]) expect(drawn(w, 12000).shape!.sides).toBeLessThanOrEqual(64);
 });
