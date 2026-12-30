@@ -1,7 +1,8 @@
 // A real arch drawn on a wall by hand, in one drag: the picture Arch, a press where one foot stands, and up to the other side.
 // Then its material, a walk through it, and an alley with an arch at each end.
-// After node --import tsx sites/forge/build.mjs --build-mode --library --shapes: node --import tsx trials/forge-arch-by-hand.mjs [desk|phone|headset] [more]
+// After node --import tsx sites/forge/build.mjs --build-mode --library --shapes: node --import tsx trials/forge-arch-by-hand.mjs [desk|phone|headset] [more|rooms]
 // more: a circle, a slanted and a bent outline, an arch in steps made a real one with its own material, and the tops of a door and a window.
+// rooms: trim, a floor above and a cellar for a room, Curve beside Wall, and a wall as thick as it goes.
 // DIST selects the build. SHOTS selects the picture directory. No account or relay. The test harness only stands and looks.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -13,7 +14,7 @@ import { goTo, pressTool, roomPage } from "./forge-tools.mjs";
 import { normalize, recipeText } from "../sites/forge/src/voxel/recipe.ts";
 import { layout, studio } from "../sites/forge/src/voxel/studio.ts";
 
-const device = ["phone", "headset"].find((d) => process.argv.includes(d)) ?? "desk", phone = device === "phone", vr = device === "headset", more = process.argv.includes("more");
+const device = ["phone", "headset"].find((d) => process.argv.includes(d)) ?? "desk", phone = device === "phone", vr = device === "headset", more = process.argv.includes("more"), rooms = process.argv.includes("rooms");
 const flat = { ...studio(), surface: "natural", azimuth: 20, atmosphere: { minutes: 840, clouds: 5, scale: 65, speed: 0, haze: 8, shadows: true } };
 const world = (block) => normalize({ seed: 17, terrain: { baseMm: 0, heightMm: 0 }, studio: layout({ ...flat, blocks: [{ type: "room", y: 100, thickness: 300, finish: "gray", ...block }] }) });
 const stone = (on) => ({ on, side: "in", finish: "cobble", cladding: "stone" });
@@ -225,7 +226,35 @@ try {
     await page_("Window 1"); await stick(.6); await press("Circle"); await shot("8-window-page"); await wrist(false); await shot("9-round-window");
     assert.equal(await page.evaluate(() => window.__forge.theForge().blockout.state.blocks[0].openings[0].top), "circle");
   }
-  if (more) await (vr ? restInHand : rest)(); else {
+  /** What a room takes besides its walls, and the thickness of a wall that is still to be drawn. */
+  async function parts() {
+    const room = () => page.evaluate(() => { const { fittings, floors } = window.__forge.theForge().blockout.state.blocks[0]; return { fittings, floors }; });
+    const thick = () => page.evaluate(() => { const b = window.__forge.theForge().blockout; return [b.tool, b.tracing, b.thickness]; });
+    await open("/wall.json"); await stand(0, phone ? 3.6 : 2.4, 0); await build();
+    if (vr) {
+      await wrist(true); await press("Select"); await wrist(false); await choose([.4, 1.7, -1.2]);
+      await wrist(true); await shot("rooms-1-chosen"); await press("Pieces"); await press("Skirting"); await shot("rooms-2-trim");
+      await press("Build"); await press("Room"); await press("Add a floor above"); await shot("rooms-3-floors"); await press("Add a cellar"); await shot("rooms-4-cellar");
+    } else {
+      await tool("Select"); await choose([.4, 1.7, -1.2]); await shot("rooms-1-chosen");
+      if (phone) { assert.equal(await panel.isVisible(), false, "a phone keeps the wall in sight"); await dock.locator(".drawer-toggle").tap(); await shot("rooms-1-tools"); await dock.locator('.bm.rack [data-build="Properties"]').tap(); await settle(); }
+      await roomPage(panel, "Pieces", phone); await settle(); await row("fg-fitting-skirting"); await row("fg-fitting-cornice"); await shot("rooms-2-trim");
+      await roomPage(panel, "Room", phone); await settle(); await row("fg-room-floor-above"); await shot("rooms-3-floors"); await row("fg-room-floor-below"); await shot("rooms-4-cellar");
+    }
+    const has = await room(); console.log("room: " + JSON.stringify(has));
+    assert.ok(has.fittings.includes("skirting")); assert.ok(has.floors.above && has.floors.below);
+    if (phone) await shut();
+    await stand(-3, 3.2, -35, 0); if (vr) await wrist(false); await shot("rooms-5-inside");
+    await stand(-1, 9.5, 12, 4); await shot("rooms-6-outside");
+    await tool("Curve"); assert.deepEqual((await thick()).slice(0, 2), ["wall", true]);
+    await tool("Wall"); assert.deepEqual((await thick()).slice(0, 2), ["wall", false]);
+    if (!vr && !phone) {
+      const field = panel.locator('[data-id="thickness"]'); await field.fill("9"); await field.press("Enter"); await settle();
+      assert.equal((await thick())[2], 3000); assert.ok(await panel.getByText("the most").isVisible());
+    }
+    await shot("rooms-7-thickness");
+  }
+  if (rooms) await parts(); else if (more) await (vr ? restInHand : rest)(); else {
     await open("/wall.json");
     await stand(phone ? 0 : -.4, phone ? 3.6 : 2.2, 0, 0);
     await shot("0-the-wall");
