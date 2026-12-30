@@ -5,6 +5,7 @@ import { notesAbove } from "./full-panel.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
 import { studioPanel, studioGroups, studioButton, studioStyle, studioJump } from "./studio-panel.js";
 import { buildPanel, buildStyle } from "./build-panel.js";
+import { keepsKeys } from "./list-keys.js";
 import { piecePanel, pieceStyle } from "./piece-panel.js";
 import { foldHeadings } from "./full-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
@@ -19,7 +20,6 @@ import { commentVoice } from "./comment-voice.js";
 import { commentLook, kitColours } from "./comment-look.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { ownPresses } from "./own-presses.js";
 
 const radiusEntry = /^fg-range-(land|sculpt)-entry$/;
 
@@ -31,7 +31,6 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   host.hidden = true;
   let focus:Focus|undefined;
   let contextual = false;
-  const own = ownPresses(host);
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
@@ -174,7 +173,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden){restoreSky();stopVoice();f.pen.reviews.cancelSend();}});
   window.addEventListener("pagehide",stopVoice);
-  const fields = studioPanel(main, (id,value) => c.run(id,value), update);
+  const fields = studioPanel(main, (id,value) => c.run(id,value), update, (words) => c.say(words));
   function dismiss() {
     fields.stop();
     f.commentsBack = false;
@@ -283,7 +282,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     host.toggleAttribute("data-catalog",browsing);
     const samePanel = previous === panel;
     previous = panel;
-    const key = (root.activeElement as HTMLElement | null)?.dataset.id;
+    const key = keepsKeys(root.activeElement);
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
     const field = nameField(), typed = field && field.value !== field.defaultValue ? field.value : undefined;
     host.toggleAttribute("data-layout", !composing && f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
@@ -709,7 +708,6 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if(palette!=="Materials")f.materialsOpen=false;
       if(palette!=="Heightmap" && f.elevation.open)f.elevation.close();
       focus=palette;
-      if (host.hidden) own.opened();
       contextual = forTool && wide.matches;
       host.hidden = false;
       workspace.hidden = !wide.matches;

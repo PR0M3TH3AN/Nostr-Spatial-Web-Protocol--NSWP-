@@ -1,5 +1,5 @@
 import type {Block,Face} from "./studio.js";
-import {topped} from "./shapes.js";
+import {curvePieces,topped} from "./shapes.js";
 
 // Numbered hosts follow the winding of a traced room. On a rectangle
 // offsets run along +X or +Z, before the building transform.
@@ -13,7 +13,7 @@ const tops=["round","pointed","circle"];
 /** Its curve in mm, whether it was said or follows from the width. */
 export const riseOf=(o:Topped,width:number,height:number)=>o.top==="circle"?0:o.rise??Math.min(Math.round(width*(o.top==="pointed"?.866:.5)),height);
 /** The outline of an opening with a top of its own, along the wall and up from the floor. */
-export const toppedRim=(o:Topped,left:number,sill:number,width:number,height:number)=>topped([left,sill],[width,height],o.top!,riseOf(o,width,height),24);
+export const toppedRim=(o:Topped,left:number,sill:number,width:number,height:number)=>topped([left,sill],[width,height],o.top!,riseOf(o,width,height),curvePieces(o.top!));
 function readTop(b:Block,o:Topped,height:number,window:boolean):Topped{
   const {top,rise}=o;
   if(top===undefined){if(rise!==undefined)throw Error("A curve needs a round or pointed top.");return {};}

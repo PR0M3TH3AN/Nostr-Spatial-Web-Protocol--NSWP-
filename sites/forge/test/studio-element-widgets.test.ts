@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { UiAction } from "nswp-sdk/ui";
 import * as T from "three";
 import { Workbench } from "../src/studio-bench.js";
@@ -133,4 +133,32 @@ it("goes on after 48 steps by writing the mesh once", () => {
   expect(d.part.edits![0][0]).toBe("Mesh");
   expect(Math.max(...shape().points.map(p => p[1]))).toBe(1000);
   expect(elements(shape(), "Face")).toHaveLength(6);
+});
+
+it("lets go of the part at a press on empty space, but not at a drag that turns the view", () => {
+  const { bench, d, run } = fixture();
+  run("new-Box");
+  const mesh = bench.view!.parts.meshes[0], ray = (hit: boolean) => {
+    bench.view!.root.updateMatrixWorld(true);
+    const to = new T.Vector3().setFromMatrixPosition(mesh.matrixWorld), from = to.clone().add(new T.Vector3(0, hit ? 0 : 5, 2));
+    return new T.Raycaster(from, new T.Vector3(0, 0, -1));
+  };
+  const at = (x: number, more = {}) => ({ button: 0, pointerId: 1, clientX: x, clientY: 0, detail: 1, ...more }) as PointerEvent;
+  const press = (hit: boolean, to = 0, more = {}, cancel = false) => { bench.down(at(0, more), ray(hit)); if (to) bench.move(at(to, more)); bench.release(1, cancel); };
+  vi.stubGlobal("window", { innerWidth: 1000, innerHeight: 800 });
+  const part = () => { d.selection.depth = 9; };
+  part(); press(true);
+  expect(d.selection.depth).toBe(9);
+  for (const [to, more, cancel] of [[60, {}, false], [0, { ctrlKey: true }, false], [0, { shiftKey: true }, false], [0, { button: 1 }, false], [0, {}, true]] as const) {
+    press(false, to, more, cancel);
+    expect(d.selection.depth, JSON.stringify([to, more, cancel])).toBe(9);
+  }
+  // A hand is never quite still.
+  press(false, 2);
+  expect(d.selection.depth).toBe(0);
+  // Faces and points stay open.
+  part(); run("mesh-Face"); press(false);
+  expect(bench.edit.editing).toBe(true);
+  expect(d.selection.depth).toBe(9);
+  vi.unstubAllGlobals();
 });

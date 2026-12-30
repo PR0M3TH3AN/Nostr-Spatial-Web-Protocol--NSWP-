@@ -109,14 +109,9 @@ export class StudioSurface {
     const hide = () => !showing || layers.visible();
     row({
       id: "coat",
-      label: () => "Coat part #" + d.part.id + " in enamel",
-      hidden: () => hide() || d.part.finish === "Enamel",
-      act: () =>
-        commit(() =>
-          d.change((_, p) => {
-            p.finish = "Enamel";
-          }),
-        ),
+      label: () => "Coat " + (d.members.length > 1 ? d.members.length + " parts" : "part #" + d.part.id) + " in enamel",
+      hidden: () => hide() || d.finish === "Enamel",
+      act: () => commit(() => d.coat("Enamel")),
     });
     row({
       id: "reset",
@@ -184,10 +179,10 @@ export class StudioSurface {
     }
     row({
       id: "paint",
-      label: () => (f.bench?.stamp ? "Stop stamping " + f.bench.stamp : "Paint particles on parts"),
+      label: () => (f.bench?.stamp ? "Stop adding " + f.bench.stamp.toLowerCase() : "Add fire or sparks"),
       act: () => {
         if (f.bench) {
-          if (f.bench.edit.editing) return f.warning("Switch to Object mode before painting particles.");
+          if (f.bench.edit.editing) return f.warning("Switch to Object mode before adding fire or sparks.");
           f.bench.stamp = f.bench.stamp ? undefined : "Fire";
           refresh();
         }
@@ -196,7 +191,7 @@ export class StudioSurface {
     row({
       id: "help",
       kind: "line",
-      label: "Tap a top or side to stamp. One per part, up to eight per model.",
+      label: "Choose one, then press a top or a side of a part. One per part, up to eight per model.",
       hidden: () => !f.bench?.stamp,
       act() {},
     });

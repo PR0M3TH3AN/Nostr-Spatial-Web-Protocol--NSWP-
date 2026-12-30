@@ -20,7 +20,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
 - **Forge: a world with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
-- **Forge, on a phone: the tap that opens a panel presses nothing in it** that comes to lie under the finger.
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
 - **Forge: putting something down leaves the view where it was.**

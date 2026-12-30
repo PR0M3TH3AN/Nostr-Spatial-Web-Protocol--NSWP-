@@ -1,10 +1,10 @@
 import { zoomed, type Steer } from "./view-steer.js";
 import { selecting } from "./studio-select.js";
-import { studioChoice, studioNumber } from "./studio-controls.js";
+import { finishTitle, MIXED, studioChoice, studioNumber } from "./studio-controls.js";
 import { StudioWrist } from "./studio-wrist.js";
 import { repeatEnabled, RepeatTool } from "./studio-repeat.js";
 import { sliderStep } from "./slider-steps.js";
-import { assetId } from "./studio-assets.js";
+import { assetId, type Asset } from "./studio-assets.js";
 import { readVersions } from "./studio-limits.js";
 import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
 import { MODEL_BUDGET } from "@nswp/core";
@@ -22,7 +22,7 @@ import { removeLastCopy } from "./fx-tools.js";
 import { Parts } from "./studio-mesh.js";
 import { operations } from "./studio-solid.js";
 import { StudioSurface } from "./studio-surface.js";
-import { decodeDraft, Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
+import { decodeDraft, Draft, draftKey, dimensions, finishes, forms, limit, type Finish } from "./studio-model.js";
 import { also, blank, choose, duplicate, erase, gather, NEW_MODEL, rename, rows, type Row } from "./studio-tree.js";
 import { modelFileName, modelEnding, readModel, writeModel } from "./studio-file.js";
 import { replaceModel } from "./studio-place.js";
@@ -138,7 +138,7 @@ export class Workbench {
   saving = false;
   private review?:{model:Draft["model"];name:string;who:string;made:Awaited<ReturnType<typeof import("./studio-export.js").prepareModel>>};
   private previous = true;
-  protected drag?: { id: number; x: number; y:number; yaw: number; pitch: number; pan:boolean; offset:T.Vector2 };
+  protected drag?: { id: number; x: number; y:number; yaw: number; pitch: number; pan:boolean; offset:T.Vector2; away?:boolean };
   private offset=new T.Vector2();
   private dimensions="";
   get selectionSize() {
@@ -463,7 +463,10 @@ export class Workbench {
     (extend ? also : choose)(this.draft,row);
     this.update();
   }
+  /** The last press met no part. */
+  private missed=false;
   pick(ray: T.Raycaster, id: number, extend=false, fine=false, enter=false) {
+    this.missed=false;
     if (this.mesh || this.preview || !this.view || this.edit.dragging || this.transform.active) return;
     this.view.parts.group.updateWorldMatrix(true,true);
     const parts = this.view.parts.meshes;
@@ -479,7 +482,7 @@ export class Workbench {
       return true;
     }
     const hit = ray.intersectObjects(parts, false)[0];
-    if (!hit) return;
+    if (!hit) { this.missed=true; return; }
     const mesh = hit.object as (typeof parts)[number];
     const was = this.draft.index;
     this.draft.index = parts.indexOf(mesh);
@@ -527,11 +530,13 @@ export class Workbench {
     if (this.mesh) return this.mesh.down(e, ray.ray, pan);
     if (!pan&&e.button === 0 && this.pick(ray,e.pointerId,e.ctrlKey||e.metaKey||(selecting&&this.edit.editing&&e.shiftKey),e.shiftKey,e.detail===2)) return;
     if(this.edit.dragging)return;
-    this.drag = { id: e.pointerId, x: e.clientX, y:e.clientY,yaw: this.yaw,pitch:this.pitch,pan,offset:this.offset.clone() };
+    this.drag = { id: e.pointerId, x: e.clientX, y:e.clientY,yaw: this.yaw,pitch:this.pitch,pan,offset:this.offset.clone(),
+      away:!pan&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&this.missed };
   }
   move(e: PointerEvent) {
     if (this.mesh) return this.mesh.move(e);
     if (this.drag?.id === e.pointerId) {
+      if(Math.hypot(e.clientX-this.drag.x,e.clientY-this.drag.y)>4)this.drag.away=false;
       if(this.drag.pan){
         const unit=1/(Math.max(1,Math.min(window.innerWidth,window.innerHeight))*1.9);
         this.offset.set(this.drag.offset.x+(e.clientX-this.drag.x)*unit,this.drag.offset.y-(e.clientY-this.drag.y)*unit);
@@ -547,9 +552,20 @@ export class Workbench {
     if(this.transform.mouse===id)this.finishTransform(cancel);
     this.edit.end(id,cancel);
     if (this.drag?.id === id) {
+      const away=this.drag.away&&!cancel;
       this.drag = undefined;
+      if(away)this.letGo();
       this.kit.controls.add();
     }
+  }
+  /** A press on empty space: no part is picked any more, and what the panel shows is the whole model. */
+  private letGo() {
+    const s=this.draft.selection;
+    if(this.edit.editing||this.stamp||this.repeat?.active||!s.depth)return;
+    s.depth=0;
+    s.extra=[];
+    this.lastPick=undefined;
+    this.update();
   }
   private turned = 0;
   /** From the buttons in the corner and a touchpad: as a drag of the mouse does it. */
@@ -577,6 +593,12 @@ export class Workbench {
     this.zoom = T.MathUtils.clamp(this.zoom * Math.exp(-delta * 0.001), 0.2, 5);
     this.pose();
     this.kit.controls.add();
+  }
+  /** A model of the world on the stand, to work on. What was there comes back with one Undo. */
+  editCopy(asset: Asset) {
+    if (this.importedHistory) return this.f.refuse("Finish with the model that is open first.");
+    this.draft.restore(JSON.stringify(asset.model), nameOf(asset.model), asset.hash);
+    this.selectionDepth = -1;
   }
   actions(register: (row: UiAction) => void) {
     const add = (row: UiAction) => register(this.wrist.wrap(row));
@@ -764,7 +786,7 @@ export class Workbench {
     button(
       "recall",
       () => "Edit copy · " + (furnitureTitle(asset()?.hash) ?? asset()?.hash.slice(0, 8) ?? ""),
-      () => { d.restore(JSON.stringify(asset().model), nameOf(asset().model), asset().hash); this.selectionDepth = -1; },
+      () => this.editCopy(asset()),
       () => !asset(),
     );
     button(
@@ -825,17 +847,16 @@ export class Workbench {
       button(direction < 0 ? "prev" : "next", direction < 0 ? "Previous" : "Next", () => {
         switchPart((d.index + direction + d.model.parts.length) % d.model.parts.length);
       }, wrist); // In a headset one points at a part.
-    const finish = (i: number) => d.change((_, p) => {
-      selection.depth = 9;
-      p.finish = finishes[i];
-    });
-    button("finish", () => "Finish · " + d.part.finish,
-      () => finish((finishes.indexOf(d.part.finish) + 1) % finishes.length), wrist);
+    const finish = (i: number) => d.coat(finishes[i]);
+    button("finish", () => "Finish · " + (d.finish || MIXED),
+      () => finish((finishes.indexOf(d.finish as Finish) + 1) % finishes.length), wrist);
     // In a headset all of them at once, on a page of their own (wrist.ts). It stays open: one looks at the part and tries the next.
     for (const [i, name] of finishes.entries()) add({ id: "fg-studio-finish-" + i, label: name, hidden: () => !wrist(),
-      on: () => d.part.finish === name, act: () => { finish(i); this.update(); } });
-    add(studioChoice({id:"fg-studio-pick-finish", label:"Finish", hidden:wrist},
-      finishes, () => finishes.indexOf(d.part.finish), i => { finish(i); this.update(); }));
+      on: () => d.finish === name, act: () => { finish(i); this.update(); } });
+    add(studioChoice({id:"fg-studio-pick-finish", label:()=>
+      // Faces have no finish of their own yet.
+      this.edit.editing ? "Finish of the whole " + d.part.shape.toLowerCase() : finishTitle(d.members.length), hidden:wrist},
+      finishes, () => finishes.indexOf(d.finish as Finish), i => { finish(i); this.update(); }));
     add(studioChoice({id:"fg-studio-pick-shape", label:"Shape", hidden:wrist},
       forms, () => this.shape, i => { this.shape = i; c.add(); }));
     add({

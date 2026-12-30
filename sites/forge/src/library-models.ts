@@ -34,8 +34,8 @@ const shelved = (): Piece[] => onShelf.map(({ id, hash, title, tags }) => ({
 // until they look like the rest.
 export const pieces = (): Piece[] => onShelf.length ? shelved() : small;
 
-/** What a placed model is called: the name it got in the Studio, or the one it has in the Library. */
-export const titleOf = (model: Model) => nameOf(model) || small.find((p) => assetId(p.load() as Model) === assetId(model))?.title || "Model";
+/** What a placed model is called: the name it got in the Studio, or the one it has in the Library. One of a single part has that part's name. */
+export const titleOf = (model: Model) => nameOf(model) || small.find((p) => assetId(p.load() as Model) === assetId(model))?.title || (model.parts.length === 1 ? model.parts[0]!.name : "Model");
 
 /**
  * Why a level can't take one more of this, or nothing. `half`: half the map's width in millimeters, since the largest map holds
@@ -43,13 +43,13 @@ export const titleOf = (model: Model) => nameOf(model) || small.find((p) => asse
  */
 export function noRoom(models: readonly Asset[] | undefined, model: Model, half = 32000, at?: { x: number; z: number }): string | undefined {
   const all = models ?? [], poses = all.flatMap((a) => a.poses), most = half === 320000 ? largeLimits.objects : 64, own = all.find((a) => a.hash === assetId(model));
-  if (poses.length >= most) return "This level holds " + most + " models already. Remove one first.";
-  if (own && own.poses.length >= 64) return "This level holds 64 of this model already. Choose another one, or remove one of them first.";
+  if (poses.length >= most) return "This world holds " + most + " models already. Remove one first.";
+  if (own && own.poses.length >= 64) return "This world holds 64 of this model already. Choose another one, or remove one of them first.";
   if (all.length >= writeVersions && !own)
-    return "This level holds " + inWords(writeVersions) + " different models already. Use one of those again, or remove all copies of one.";
+    return "This world holds " + inWords(writeVersions) + " different models already. Use one of those again, or remove all copies of one.";
   if (at && poses.length >= 64 && poses.filter((p) => regionIndex(p.x, p.z) === regionIndex(at.x, at.z)).length >= 64)
     return "There are 64 models around here already. Place this one farther away, or remove one first.";
   if (all.reduce((n, a) => n + modelTriangles(a.model) * a.poses.length, modelTriangles(model)) > modelBudget)
-    return "The models in this level have as much detail as it can hold. Remove one first, or choose a simpler one.";
+    return "The models in this world have as much detail as it can hold. Remove one first, or choose a simpler one.";
   return undefined;
 }
