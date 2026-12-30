@@ -75,7 +75,7 @@ async function run(name) {
     const from = async (n, eye, to, fov, finger = 0) => {
       const url = await ev(([eye, to, fov, finger]) => {
         const { scene, camera, model, renderer, hands, o } = window.__h, V = camera.position.constructor, c = new camera.constructor(); c.layers.mask = camera.layers.mask; c.far = camera.far;
-        hands.finger(finger); hands.place({ model, size: [.098, .275, .882], grips: [{ at: [.036, .087, .221] }, { at: [.005, .155, -.075] }], side: "right" });
+        hands.finger(finger); hands.place({ model, size: [.098, .275, .882], grips: [{ at: [.036, .087, .221] }, { at: [.005, .155, -.075] }], side: "right" }, 1);
         scene.updateMatrixWorld(true);
         c.fov = fov; c.near = .02; c.aspect = renderer.domElement.width / renderer.domElement.height; c.updateProjectionMatrix();
         const at = model.localToWorld(new V(...eye)), up = new V(0, 1, 0);
@@ -134,6 +134,45 @@ async function run(name) {
       check(cast.lit && cast.light > 20 && cast.off <= 2, `${name}: with the flashlight on, their hands throw no shadow on the room (${cast.off} of 255 apart)`, cast);
       await page.keyboard.press("f"); await wait(500);
     }
+    if (!phone) {
+      // A real press, five, and a reload by its key, filmed as they are drawn; and in every frame drawn, how far each palm is from where it lay on the rifle.
+      await stand(4.9, 7.2, 16, -12);
+      const cdp = await ctx.newCDPSession(page);
+      const film = async (n, act, ms) => {
+        const pictures = join(out, `film-${n}`), kept = []; mkdirSync(pictures, { recursive: true });
+        const keep = ({ data, metadata, sessionId }) => { kept.push([metadata.timestamp, data]); void cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {}); };
+        cdp.on("Page.screencastFrame", keep);
+        await ev(() => {
+          const { o, model } = window.__h, gun = model.getObjectByName("gun"), trigger = model.getObjectByName("trigger"), bone = (side) => { let b; o.traverse((x) => { if (x.isSkinnedMesh && x.name.includes("glove") && x.name.endsWith(side)) b = x.skeleton.bones.find((k) => k.name === "wrist"); }); return b; };
+          const V = model.position.constructor, M = model.matrix.constructor, wrists = { left: bone("left"), right: bone("right") }, palms = { left: new V(-.002, .148, -.076), right: new V(.02, .09, .225) };
+          const inHand = {}, onGun = {}; for (const s of ["left", "right"]) { inHand[s] = model.localToWorld(palms[s].clone()); onGun[s] = gun.worldToLocal(inHand[s].clone()); wrists[s].worldToLocal(inHand[s]); }
+          const rest = trigger.quaternion.clone(), was = model.matrix.clone(), eye = new M(), seen = [];
+          const look = () => { const r = { t: performance.now(), drawn: trigger.quaternion.angleTo(rest), aim: Math.max(...model.matrix.elements.map((v, i) => Math.abs(v - was.elements[i]))) };
+            for (const s of ["left", "right"]) r[s] = wrists[s].localToWorld(inHand[s].clone()).distanceTo(gun.localToWorld(onGun[s].clone())) * 1000;
+            seen.push(r); window.__film = requestAnimationFrame(look); };
+          window.__seen = seen; window.__film = requestAnimationFrame(look);
+        });
+        await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 });
+        await wait(300); await act(); await wait(ms);
+        await cdp.send("Page.stopScreencast"); cdp.off("Page.screencastFrame", keep);
+        const seen = await ev(() => { cancelAnimationFrame(window.__film); return window.__seen; });
+        let list = ""; kept.forEach(([at, data], i) => { const f = join(pictures, String(i).padStart(3, "0") + ".jpg"); writeFileSync(f, Buffer.from(data, "base64")); list += `file '${f}'\nduration ${((kept[i + 1]?.[0] ?? at + .033) - at).toFixed(4)}\n`; });
+        writeFileSync(join(pictures, "list.txt"), list);
+        const most = (k) => Math.max(...seen.map((r) => r[k]));
+        console.log(`     ${name}: ${n}: ${kept.length} pictures, ${seen.length} frames, trigger drawn in ${seen.filter((r) => r.drawn > .01).length}, palms at most ${most("left").toFixed(3)} and ${most("right").toFixed(3)} mm off`);
+        return { seen, most };
+      };
+      const press = async () => { await page.mouse.down(); await page.mouse.up(); };
+      // The first press only catches the mouse.
+      await page.mouse.move(size.width / 2, size.height / 2); await press(); await wait(1500);
+      const one = await film("shot", press, 1500);
+      check(one.most("drawn") > .2, `${name}: a press fires the rifle`);
+      check(one.most("left") < .05 && one.most("right") < .05, `${name}: through a shot both palms stay on the rifle in every frame drawn`, [one.most("left"), one.most("right")]);
+      await film("five", async () => { for (let i = 0; i < 5; i++) { await press(); await wait(220); } }, 1500);
+      const full = await film("reload", () => page.keyboard.press("r"), 3000);
+      check(full.most("left") > 100, `${name}: the front hand leaves the fore-end to reload`, full.most("left"));
+      check(full.most("right") < .05 && full.seen.at(-1).left < .05, `${name}: the main hand stays, and the front one is back where it lay`, [full.most("right"), full.seen.at(-1).left]);
+    }
     const cost = await ev(() => {
       const { scene, camera, renderer, hands, o, model } = window.__h, gl = renderer.getContext(), px = new Uint8Array(4), info = renderer.info;
       const draw = () => { info.autoReset = false; info.reset(); const t = performance.now(); renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const ms = performance.now() - t, r = { ms, calls: info.render.calls, triangles: info.render.triangles }; info.autoReset = true; return r; };
@@ -142,7 +181,7 @@ async function run(name) {
       for (let i = 0; i < 60; i++) { camera.layers.mask = layer; const a = draw(); camera.layers.mask = layer & ~(1 << 29); const b = draw(); if (i > 9) { w.push(a); n.push(b); } }
       camera.layers.mask = layer;
       const mid = (a) => a.map((x) => x.ms).sort((p, q) => p - q)[a.length >> 1], each = [];
-      for (let i = 0; i < 600; i++) { const t = performance.now(); for (let k = 0; k < 10; k++) hands.place(held); each.push((performance.now() - t) / 10); }
+      for (let i = 0; i < 600; i++) { const t = performance.now(); for (let k = 0; k < 10; k++) hands.place(held, .016); each.push((performance.now() - t) / 10); }
       each.sort((p, q) => p - q);
       return { withMs: mid(w), withoutMs: mid(n), calls: w[0].calls - n[0].calls, triangles: w[0].triangles - n[0].triangles, placeMs95: each[570], textures: info.memory.textures };
     });
