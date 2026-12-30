@@ -872,6 +872,7 @@ export class Workshop {
     send?: (channel: number, on: boolean) => void,
     camera?: T.Camera | null,
     detailEye = eye,
+    holdMotion = false,
   ) {
     if (playing !== this.previous) {
       this.previous = playing;
@@ -923,8 +924,8 @@ export class Workshop {
       this.lampY = this.model.position.y;
       this.b.atmosphere.localShadow = this.lamp.castShadow = enabled;
     }
-    if (playing && this.motions.length) this.phases.fill("");
-    for (const m of this.motions) {
+    if (!holdMotion && playing && this.motions.length) this.phases.fill("");
+    if (!holdMotion) for (const m of this.motions) {
       const enabled = !m.site.channel || signal(m.site.channel);
       const preview =
         !playing && !this.pose && this.b.tool === "effect" && this.current === m.site && this.preview !== undefined
@@ -957,7 +958,7 @@ export class Workshop {
           this.phases[ch] = m.state;
       } else m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);
     }
-    if (playing && this.motions.length) for (let ch = 1; ch <= 16; ch++) this.report(ch, this.phases[ch]);
+    if (!holdMotion && playing && this.motions.length) for (let ch = 1; ch <= 16; ch++) this.report(ch, this.phases[ch]);
     this.batch.configureView(camera);
     if (this.paused) {
       this.batch.tick(0, 0, 0);

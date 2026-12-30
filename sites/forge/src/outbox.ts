@@ -6,7 +6,7 @@ import type { Load } from "./headset-load.js";
 import { assumed, inBitBrowser, namedQuest, quests, whatRan, type Quest } from "./ran.js";
 import { asksNotToBeTracked, sharing } from "./share-tests.js";
 import type { HouseReport } from "./house-report.js";
-import type { RoomCostsReport } from "./room-costs-body.js";
+import { tellsTour, type RoomCostsReport } from "./room-costs-body.js";
 import type { RoomReport } from "./room-timings.js";
 import type { CrowdedReport, SculptReport } from "./sculpt-report.js";
 import type { CostReport, OrderReport, ShadowReport, SizeReport, SpeedReport, StepsReport } from "./speed-report.js";
@@ -46,6 +46,7 @@ const why: Record<State, string> = {
 const answers: Record<number, State> = { 204: "sent", 400: "refused", 413: "refused", 415: "refused", 429: "limit", 503: "closed", 507: "closed" };
 const KEPT = "forge:unsent-tests", QUEST = "forge:speed-quest", SENT = "forge:speed-sent", most = speedTests ? 16 : 5, largest = 4096;
 /** "What this room costs" goes in up to ten pieces. They have room of their own: neither they nor the others push each other out. */
+const isTour = (r: Result) => r.body.v === 16 && typeof r.body.map === "string" && r.body.map.startsWith("x10-");
 const pieces = 10, isPiece = (r: Result) => r.body.v === 16;
 const newest = (all: Result[]) => { let piece = 0, other = 0; return all.filter((r) => (isPiece(r) ? ++piece <= pieces : ++other <= most)); };
 
@@ -71,7 +72,7 @@ const fits = (r: Result) => {
 // available for retry even if the whole next route is recorded offline.
 // A rollback still shows five rows. Never truncate an existing larger queue.
 const retained = (results: Result[], prior: Result[]) =>
-  speedTests || prior.filter(r => !isPiece(r)).length > most ? results : newest(results);
+  speedTests || results.some(isTour) || prior.filter(r => !isPiece(r)).length > most ? results : newest(results);
 /** What this browser keeps, the newest first. */
 export function kept() {
   const now = read(KEPT);
@@ -152,6 +153,7 @@ function whole(r: Result) {
 }
 /** One try: by the test's end, by itself on a later arrival (sendKept), or by a press. */
 export async function send(r: Result, changed: () => void) {
+  if (!tellsTour && isTour(r)) return r.state;
   const { nonce } = r.body;
   if (arrived.has(nonce)) r.state = "sent";
   if (going.has(nonce) || r.state === "sent" || !mayPost()) return r.state;
@@ -194,7 +196,7 @@ export function status(r: Result) {
 }
 /** Whether it has been on its way before, so that a press sends it again. */
 export const wasTried = (r: Result) => !!r.tried || !!r.again || !["asks", "off", "unconfirmed"].includes(r.state);
-export const canSend = (r: Result) => !has(r) && !going.has(r.body.nonce) && mayPost();
+export const canSend = (r: Result) => (tellsTour || !isTour(r)) && !has(r) && !going.has(r.body.nonce) && mayPost();
 /**
  * One after another, the oldest first, and no further when BitPulse isn't answering. Each is looked up again when its turn comes: one that was
  * removed or that mustn't go any more is left out. The last one tried.

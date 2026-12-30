@@ -169,10 +169,15 @@ else void startWorld({
       kit.controls.add({ id: "back-to-dev", section: "my-worlds", icon: "door", tone: "primary", label: "Back to Dev Worlds", act: () => openForgePage(liveDevWorlds, !!xr?.isPresenting) });
       kit.controls.worldMenu({ name: "Act", icon: "list", tabs: ["my-worlds"] });
     } else if (stop) {
-      const go = (path: Parameters<typeof openForgePage>[0]) => openForgePage(path, !!xr?.isPresenting);
+      const canLeave = () => {
+        if (!forge?.standingTest) return true;
+        kit.controls.say("Stop the speed test in Travel first.");
+        return false;
+      };
+      const go = (path: Parameters<typeof openForgePage>[0]) => { if (canLeave()) openForgePage(path, !!xr?.isPresenting); };
       kit.controls.addSection({ id: "my-worlds", label: "Worlds", icon: "list", note: stop.detail });
       const { halls, doors } = devWorld();
-      kit.controls.add(...travelRows(stop, go, doorRows(halls, doors, door => goThrough(kit, door, !!xr?.isPresenting), () => kit.controls.add(), { section: "my-worlds", here: stop.id, head: { tests: testNotes(kit, "my-worlds") } })), ...waysOut(go, () => "/?tour=return"));
+      kit.controls.add(...travelRows(stop, go, doorRows(halls, doors, door => { if (canLeave()) goThrough(kit, door, !!xr?.isPresenting); }, () => kit.controls.add(), { section: "my-worlds", here: stop.id, head: { tests: testNotes(kit, "my-worlds") } })), ...waysOut(go, () => "/?tour=return"));
       kit.controls.worldMenu({ name: "Worlds", icon: "list", tabs: ["my-worlds"] });
     } else if (highlands || pump) kit.controls.add(...waysOut((path) => openForgePage(path, !!xr?.isPresenting)));
     const hands: (XRInputSource | null)[] = [null, null];
@@ -617,19 +622,20 @@ else void startWorld({
         return true;
       },
       doorPanels: () => forge?.volumes.panels(),
-      jumpEnabled: () => !!forge && (forge.playing || !!kit.briskBody?.()) && !forge.usingPrimary && !forge.customMotion,
+      jumpEnabled: () => !!forge && !forge.standingTest && (forge.playing || !!kit.briskBody?.()) && !forge.usingPrimary && !forge.customMotion,
       // On foot at a desk, playing or building: the kit's livelier way of moving, over this landscape's own ground.
       feel: () => forge?.brisk ? "brisk" : undefined,
       swims: () => !!forge?.swimsNow,
       get ground() { return forge?.ground; },
       shortcuts: () => !forge?.playing,
       leftFree: () => !forge?.pressMeant,
-      stickBusy: () => !!forge?.turnsModel,
+      standingTest: () => !!forge?.standingTest,
+      stickBusy: () => !!forge?.standingTest || !!forge?.turnsModel,
       xrNumber: precision.enabled ? (id,slot)=>forge?.beginNumber(id,slot) : undefined,
       xrEditor: () => stop?.id==="landforms" ? "tool" : visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
       editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge?.hasView),
-      holdsStep:()=>!!forge?.holdsStep,
+      holdsStep:()=>!!forge?.standingTest || !!forge?.holdsStep,
       freeCursor: stop?.id==="landforms" ? () => true : visiting ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
         return forge?.previewExclusions() ?? [];
@@ -681,7 +687,7 @@ else void startWorld({
         if(typeof __chrExample!=="undefined" && __chrExample) forge.chrUpdate?.(dt);
         refreshTools?.();
         forge.skybox.show(forge.view.active,forge.far?.moving);
-        if (!visiting) forge.headsetFrame(dt);
+        if (!visiting && !forge.standingTest) forge.headsetFrame(dt);
         forge.buttonNames(dt);
         forge.follow(kit.head, dt);
         characters?.update(dt);
@@ -711,7 +717,7 @@ else void startWorld({
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.
         tests?.(performance.now());
-        if (!level || !kit.crossingActive?.()) updateHud?.(dt);
+        if (!forge.standingTest && (!level || !kit.crossingActive?.())) updateHud?.(dt);
         if (!loading) scene?.frame?.(dt);
         guests?.(dt);
       },

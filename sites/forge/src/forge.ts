@@ -491,7 +491,7 @@ export class Forge {
     this.builder?.update(dt);
     this.guest?.update();
     if(this.particles?.frame(dt))return;
-    this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
+    if (!this.standingTest) this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
     const rooms=this.blockout.coatings.shade.rooms;
     if(!rooms.reflections)this.fx.probe.endRoom();
     else if(this.renderer && this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible &&
@@ -504,7 +504,8 @@ export class Forge {
         !!this.kit.crossingActive?.()||!!this.bench?.active);
     }
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera,
-      readVan && this.view.active && this.camera ? this.editorEye.position : this.localEye);
+      readVan && this.view.active && this.camera ? this.editorEye.position : this.localEye, !!this.standingTest);
+    if (this.standingTest) return;
     this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
     const ray = this.inXR && this.playing && this.rightHand >= 0
@@ -5402,7 +5403,9 @@ export class Forge {
    * standing (sculpting), it is kept as it is while a stroke is made, and settled onto once the edit is done
    * (`settleOnto`). In rock, they come up out of it at once.
    */
+  standingTest?: () => void;
   follow(head: THREE.Vector3, dt: number): void {
+    if (this.standingTest) { this.standingTest(); return; }
     this.blockout.rescale();
     this.fresh?.update(performance.now(),this.previews,this.meshes);
     if (this.view.active) {
@@ -5532,6 +5535,7 @@ export class Forge {
    * once they stand there.
    */
   canStand(x: number, z: number): boolean {
+    if (this.standingTest) return false;
     // Only gate artificial steps. Head tracking, Travel and Retry remain live during the first build.
     if (!this.built || this.opening || this.view.active || (this.stream && !this.stream.covered(x,z))) return false;
     const r = this.seenGround, b = r.boundsMm;

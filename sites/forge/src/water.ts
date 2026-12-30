@@ -51,6 +51,9 @@ export class Water {
     return this.waters ? { ...fx, surf: this.comes ? this.seaLook.surf : undefined } : fx;
   }
   private surface = new T.Vector4();
+  // Shared by the water materials. A test may borrow it without editing a finish.
+  get reflectionAmount() { return this.surface.w; }
+  set reflectionAmount(value: number) { this.surface.w = value; }
   readonly sky = new T.Color();
   readonly ambient = new T.Color(1,1,1);
   readonly sunlight = new T.Vector4(0, 1, 0, -1);
