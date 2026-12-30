@@ -5,6 +5,7 @@
  */
 import { shotAt, type Shot } from "@nswp/core";
 import * as THREE from "three";
+import { createBulletHoles, HOLE_KINDS, type BulletHoles, type HoleKind } from "./bullet-holes.js";
 import { itemLightNow } from "./item-light.js";
 
 /** Which bullets glow as they fly: every one, every fourth and the last three of a magazine, or none. A world's choice. */
@@ -160,7 +161,7 @@ export interface Strikes {
   /** Something struck this, going this way. Says what it was made of. */
   hit(hit: THREE.Intersection, way: THREE.Vector3): MadeOf;
   update(dt: number): void;
-  readonly info: { marks: number; bits: number; last: MadeOf | null };
+  readonly info: { marks: number; bits: number; last: MadeOf | null; holes: BulletHoles["info"] | null };
   dispose(): void;
 }
 
@@ -201,7 +202,9 @@ const markInk = (): THREE.MeshBasicMaterial => {
   return ink;
 };
 
-export function createStrikes(scene: THREE.Scene): Strikes {
+/** `first`: the first thing on the way from one place to another, as a bullet meets it. */
+export function createStrikes(scene: THREE.Scene, first?: (from: THREE.Vector3, to: THREE.Vector3) => THREE.Intersection | null | undefined): Strikes {
+  let holes: BulletHoles | null = null;
   const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), markInk(), STRIKES.marks);
   // Where each is on what it struck, so that a door that opens takes its marks along.
   const put: ({ on: THREE.Object3D; at: THREE.Matrix4 } | null)[] = Array.from({ length: STRIKES.marks }, () => null);
@@ -279,7 +282,9 @@ void main(){
     mesh.raycast = () => {};
     scene.add(mesh);
   }
-  const info = { marks: 0, bits: 0, last: null as MadeOf | null };
+  /** The flat ones, and with the holes all there are now. */
+  let flat = 0;
+  const info = { get marks() { return flat + (holes ? holes.info.holes + holes.info.waiting : 0); }, bits: 0, last: null as MadeOf | null, holes: null as BulletHoles["info"] | null };
   const [normal, side, up, m, c, v] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Matrix4(), new THREE.Color(), new THREE.Vector3()];
 
   /** About how bright the place is, for dust that no lamp of three's reaches: the light the place says, else as it is. */
@@ -303,7 +308,10 @@ void main(){
       side.set(0, 1, 0).cross(normal);
       if (side.lengthSq() < 1e-4) side.set(1, 0, 0).cross(normal);
       side.normalize();
-      if (what.mark) {
+      if (kind in HOLE_KINDS && kind !== "ground") {
+        if (!holes) (holes = createBulletHoles(scene, first)), (info.holes = holes.info);
+        holes.add(hit, way, kind as HoleKind);
+      } else if (what.mark) {
         const turn = Math.random() * Math.PI * 2;
         const size = what.mark * (0.85 + Math.random() * 0.3);
         side.applyAxisAngle(normal, turn);
@@ -316,7 +324,7 @@ void main(){
         marks.instanceMatrix.needsUpdate = true;
         marks.instanceColor!.needsUpdate = true;
         marks.visible = true;
-        info.marks = Math.min(STRIKES.marks, info.marks + 1);
+        flat = Math.min(STRIKES.marks, flat + 1);
       }
       const own = struckMaterial(hit);
       const light = lit();
@@ -341,6 +349,7 @@ void main(){
     },
     update(dt) {
       now.value += dt;
+      holes?.update();
       if (air.visible && now.value > quietAt) {
         air.visible = false;
         // Begun again from nothing, so that the time stays a small number.
@@ -369,6 +378,7 @@ void main(){
       if (moved) marks.instanceMatrix.needsUpdate = true;
     },
     dispose() {
+      holes?.dispose();
       for (const mesh of [marks, air]) {
         mesh.removeFromParent();
         mesh.geometry.dispose();

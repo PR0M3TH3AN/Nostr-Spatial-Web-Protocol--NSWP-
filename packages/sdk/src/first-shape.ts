@@ -335,6 +335,34 @@ function makeCopies(mesh: THREE.InstancedMesh, ball: THREE.Sphere, until = Infin
   return copies;
 }
 
+/**
+ * Each triangle of a shape that may come within `reach` of a place, both in the shape's own space: `tell` hears where its
+ * first corner is in the order they are drawn in. Only of what is set to be drawn.
+ */
+export function trianglesNear(geometry: THREE.BufferGeometry, { x, y, z }: { x: number; y: number; z: number }, reach: number, tell: (first: number) => void): void {
+  const position = geometry.attributes.position as ShapePoints;
+  const { index, drawRange } = geometry;
+  const count = index?.count ?? position.count;
+  const from = Math.ceil(drawRange.start / 3) * 3;
+  const to = Math.min(count, drawRange.start + drawRange.count);
+  const step = RUN_TRIANGLES * 3;
+  const boxes = count / 3 < SHAPE_SMALL ? null : makeRuns(geometry, position)!.boxes;
+  for (let at = 0; at < count; at += step) {
+    const b = (at / step) * 6;
+    if (boxes && (boxes[b]! > x + reach || boxes[b + 3]! < x - reach || boxes[b + 1]! > y + reach || boxes[b + 4]! < y - reach || boxes[b + 2]! > z + reach || boxes[b + 5]! < z - reach)) continue;
+    for (let i = Math.max(at, from), end = Math.min(at + step, to); i + 2 < end + 0.5; i += 3) {
+      const [p, q, r] = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
+      const [x1, x2, x3] = [position.getX(p), position.getX(q), position.getX(r)];
+      if (Math.min(x1, x2, x3) > x + reach || Math.max(x1, x2, x3) < x - reach) continue;
+      const [y1, y2, y3] = [position.getY(p), position.getY(q), position.getY(r)];
+      if (Math.min(y1, y2, y3) > y + reach || Math.max(y1, y2, y3) < y - reach) continue;
+      const [z1, z2, z3] = [position.getZ(p), position.getZ(q), position.getZ(r)];
+      if (Math.min(z1, z2, z3) > z + reach || Math.max(z1, z2, z3) < z - reach) continue;
+      tell(i);
+    }
+  }
+}
+
 /** A shape's runs as they were last made, or null. */
 function runsMade(geometry: THREE.BufferGeometry, position: ShapePoints): ShapeRuns | null {
   const known = runsKnown.get(geometry);

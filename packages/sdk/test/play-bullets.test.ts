@@ -899,10 +899,10 @@ describe("where it strikes", () => {
     expect(madeOf(hitOn(said))).toBe("water");
   });
 
-  it("keeps 32 marks, moves them with what they are on, and takes them away with it", () => {
+  it("keeps 32 flat marks on what has no holes of its own yet, moves them with it, and takes them away with it", () => {
     const scene = new THREE.Scene();
     const strikes = createStrikes(scene);
-    const door = box(new THREE.MeshStandardMaterial());
+    const door = box(new THREE.MeshStandardMaterial({ name: "soil" }));
     scene.add(door);
     for (let i = 0; i < 40; i++) strikes.hit(hitOn(door), new THREE.Vector3(0, 0, -1));
     expect(strikes.info.marks).toBe(STRIKES.marks);
