@@ -6,11 +6,11 @@ import type { Point } from "./sketch.js";
 export type Spot = [number, number, number];
 export type Box = { x: number; y: number; z: number; w: number; h: number; d: number };
 /** One flat side as it is drawn. An edge follows the outline: it brings smooth normals and its place along the curve. */
-export type Side = { on: "face" | "edge"; rim: Spot[]; normal: Spot; soft?: Spot[]; lay?: Point[] };
+export type Side = { on: "face" | "edge"; rim: Spot[]; normal: Spot; soft?: Spot[]; lay?: Point[]; /** Which side of a free shape it is (free-shapes.ts). */ name?: string };
 /** One convex piece of it: its planes as [nx, ny, nz, c], inside where n·p <= c, and its outline on the plan. */
 export type Solid = { box: Box; plan: Point[]; planes: [number, number, number, number][] };
 /** `flush`: it fills the wall around a hole, level with it, so it casts no shade on that wall. */
-export type Shape = { box: Box; sides: Side[]; solids: Solid[]; flush?: true };
+export type Shape = { box: Box; sides: Side[]; solids: Solid[]; flush?: true; /** It stands by itself, and may lean any way. */ free?: true };
 
 /** An outline on a face, with the curve each of its edges belongs to (0: a straight line). */
 export type Rim = { points: Point[]; curve: number[] };
