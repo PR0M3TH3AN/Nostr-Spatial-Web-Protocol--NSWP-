@@ -16,6 +16,7 @@ import { shifted, type Layer } from "./keys.js";
 import { createListHold, type RowNowView } from "./ui/row-now.js";
 import { carefulRow, type PressBox } from "./press-boxes.js";
 import { ICONS, type IconName } from "./ui/icons.js";
+import { pressMeans } from "./ui/same-press.js";
 import { chatParts } from "./ui/chat.js";
 import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 import { litProgress } from "./ui/how-far.js";
@@ -2364,6 +2365,12 @@ export function sliderTrack(b: Pick<MenuBox, "x" | "w">, words: string, measure:
   return { left: b.x + 1 + D.pad[1], wide: b.w - 2 - 2 * D.pad[1] - tw - D.gap[1] };
 }
 
+/** What a press on it does, for a trigger held while its words change (menu-aim.ts, `up`): a button's own words, or its row's. */
+const meansOf = (b: MenuBox): { means?: string } => {
+  const words = b.kind === "nowkey" ? b.lines?.[0] : b.item?.label;
+  return words ? { means: pressMeans(words) } : {};
+};
+
 /**
  * Everything on the sheet that can be pressed as it is slid now, where `sheetAt` finds it: for a hand pointing beside
  * one, and the way to it (menu-aim.ts). Something new to press belongs here as well as in `sheetAt`; menu-aim.test.ts
@@ -2376,7 +2383,7 @@ export function sheetPresses(L: SheetLayout, rowsScroll: number): PressBox[] {
   const plain = (id: string) => ["close", "pin", "tabs-left", "tabs-right"].includes(id) || id.startsWith("tab:");
   const careful = (b: MenuBox) => b.careful ?? (b.item ? carefulRow(b.item) : !!L.workspace && !plain(b.id));
   const add = (b: MenuBox | null) => {
-    if (b && b.w > 0 && b.h > 0) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(careful(b) ? { careful: true } : {}), ...(b.off ? { off: true } : {}) });
+    if (b && b.w > 0 && b.h > 0) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(careful(b) ? { careful: true } : {}), ...(b.off ? { off: true } : {}), ...meansOf(b) });
   };
   for (const t of L.tabs) add(L.local ? { ...t, x: t.x - L.tabsScroll } : boxAt(L, t.id, rowsScroll));
   for (const id of ["tabs-left", "tabs-right"]) add(boxAt(L, id, rowsScroll));
@@ -2398,7 +2405,7 @@ export function sheetPresses(L: SheetLayout, rowsScroll: number): PressBox[] {
 }
 
 /** The same for the bar: a key takes a press a little above it too, as `barAt` does. */
-export const barPresses = (B: { keys: MenuBox[] }): PressBox[] => B.keys.map((k) => ({ id: k.id, x: k.x, y: k.y - 6, w: k.w, h: k.h + 6, ...(carefulRow(k.item) ? { careful: true } : {}) }));
+export const barPresses = (B: { keys: MenuBox[] }): PressBox[] => B.keys.map((k) => ({ id: k.id, x: k.x, y: k.y - 6, w: k.w, h: k.h + 6, ...(carefulRow(k.item) ? { careful: true } : {}), ...meansOf(k) }));
 
 /**
  * And for the panel of chat, posts and letters. Its suggestion is sent with one press, and a link somebody wrote leads away:

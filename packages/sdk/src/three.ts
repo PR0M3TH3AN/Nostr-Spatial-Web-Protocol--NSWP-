@@ -32,6 +32,7 @@ export { createPressPointer, lastHit, noteHit, pointsTo, PRESS_POINTER, type Poi
 export { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type Aimable, type AimedMenus, type AimingHand, type MenuAim, type MenuAimFrame, type MenuOn, type MenuSeen } from "./menu-aim.js";
 export { SAID_MORE } from "./said-line.js";
 export { carefulRow, type PressBoard, type PressBox } from "./press-boxes.js";
+export { pressMeans } from "./ui/same-press.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";

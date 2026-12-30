@@ -15738,9 +15738,9 @@ ${e.o.says}`;
       },
       view() {
         const showing2 = inOrder(actions.filter((a) => !a.hidden?.()));
-        const pressable = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
-        const own3 = pressable.filter((a) => !a.kept);
-        const bar = [...barInOrder(own3.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
+        const pressable2 = showing2.filter((a) => a.kind !== "line" && a.kind !== "slider");
+        const own3 = pressable2.filter((a) => !a.kept);
+        const bar = [...barInOrder(own3.filter((a) => a.hotbar)).slice(0, 6), ...pressable2.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
           const now = rowsNow.of(a.id);
@@ -72853,6 +72853,78 @@ void main() {
     };
   }
 
+  // packages/sdk/src/ui/same-press.ts
+  function pressMeans(label) {
+    const words2 = label.replace(/\s+/g, " ").trim();
+    return /\bsats?\b|[₿$€£]/i.test(words2) ? words2 : /^[^\d:]*/.exec(words2)[0].trim();
+  }
+  function samePressed(a, b) {
+    if (!a || !b) return a === b;
+    if (a.on !== b.on && (a.id === null || b.id === null)) return a.id === b.id && a.label === b.label;
+    return a.id === b.id && pressMeans(a.label) === pressMeans(b.label);
+  }
+  var PRESS_THEN_CLICK_MS = 1e3;
+  function pressKept() {
+    const from = /* @__PURE__ */ new Map();
+    let last = null;
+    let space = null;
+    const take = (pointer) => {
+      const was = from.get(pointer);
+      from.delete(pointer);
+      return was;
+    };
+    return {
+      down(pointer, on4, first) {
+        if (first) from.clear();
+        from.set(pointer, on4);
+        last = null;
+      },
+      up(pointer, now) {
+        if (from.has(pointer)) last = { pointer, at: now };
+      },
+      cancel: (pointer) => void from.delete(pointer),
+      spaceDown: (on4) => void (space = { on: on4 }),
+      spaceOver: () => void (space = null),
+      meant(pointer, on4, now) {
+        let was;
+        if (pointer === null) {
+          was = space?.on;
+          space = null;
+        } else if (pointer !== void 0) was = take(pointer);
+        else if (last && now - last.at <= PRESS_THEN_CLICK_MS) was = take(last.pointer);
+        return was === void 0 || samePressed(was, on4);
+      }
+    };
+  }
+  var pressable = (e) => {
+    const on4 = e.composedPath().find((n) => n.nodeType === 1 && n.matches("button, a, summary, [role=button]"));
+    return on4 ? { on: on4, id: on4.dataset.press ?? null, label: on4.dataset.means ?? on4.getAttribute("aria-label") ?? on4.textContent ?? "" } : null;
+  };
+  function keepPresses(root) {
+    const kept3 = pressKept();
+    const now = () => performance.now();
+    const heard = [
+      [root, "pointerdown", (e) => kept3.down(e.pointerId, pressable(e), e.isPrimary)],
+      [globalThis, "pointerup", (e) => kept3.up(e.pointerId, now())],
+      [globalThis, "pointercancel", (e) => kept3.cancel(e.pointerId)],
+      [root, "keydown", (e) => {
+        if (e.key === " " && !e.repeat) kept3.spaceDown(pressable(e));
+        else if (e.key === "Enter" && e.repeat && pressable(e)) e.preventDefault();
+      }],
+      // The click comes with the key's coming up. Off a button, or where the key was somebody else's (a jump), none does.
+      [globalThis, "keyup", (e) => void (e.key === " " && setTimeout(kept3.spaceOver, 0))],
+      [root, "click", (e) => {
+        if (kept3.meant(e.detail === 0 ? null : e.pointerId, pressable(e), now())) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }]
+    ];
+    for (const [on4, type, fn] of heard) on4.addEventListener(type, fn, true);
+    return () => {
+      for (const [on4, type, fn] of heard) on4.removeEventListener(type, fn, true);
+    };
+  }
+
   // packages/sdk/src/ui/bar-stays.ts
   var BAR_STAYS = { ms: 1500, most: 8e3, frame: 250, pressed: 1e3 };
   function createNearing() {
@@ -73741,6 +73813,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const chatOnly = opts.only === "chat";
     if (chatOnly) host.classList.add("chat-only");
     const root = host.attachShadow({ mode: "open" });
+    const stopPresses = keepPresses(root);
     let style = "";
     let skinSheet = null;
     let skinStyle = null;
@@ -73949,6 +74022,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!item && !pin) return;
       setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
       setAttr(b, "aria-label", item ? item.world ? `${item.label}, from ${item.world}` : item.label : `${pin.label}: a tab you keep on your bar`);
+      setAttr(b, "data-press", item ? item.id : `pin ${pin.id}`);
+      setAttr(b, "data-means", item ? item.label : pin.label);
       setAttr(b, "aria-pressed", item ? item.on === null ? null : String(item.on) : String(!!s.on));
       if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
       setText(b.querySelector(".name"), item ? item.short : pin.label);
@@ -75089,7 +75164,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       tabs.replaceChildren(
         ...switchTab(whole2),
         ...view2.sections.map((s) => {
-          return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
+          return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "data-press": `tab ${s.id}`, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
         })
       );
       const showing2 = open3 ? section : "";
@@ -75102,7 +75177,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
       const current = view2.sections.find((s) => s.id === section);
       const drawSwatch = (item) => {
-        const b = el("button", { class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
+        const b = el("button", { "data-press": item.id, "data-means": item.label, class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
         b.style.setProperty("--c", item.color);
         b.addEventListener("click", () => press2(item));
         return b;
@@ -75118,7 +75193,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         const b = el(
           "button",
-          { class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
+          { "data-press": item.id, "data-means": item.label, class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
           shown6,
           el("span", {}, item.label),
           ...item.mark ? [el("i", { class: "corner-mark", "aria-hidden": "true" }, icon(item.mark))] : []
@@ -75138,7 +75213,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const b = el(
           "button",
           // A world's row says whose it is to someone who can't see its look.
-          { "data-row": item.id, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...item.waits ? { "aria-disabled": "true" } : {}, ...item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
+          { "data-row": item.id, "data-press": item.id, "data-means": item.label, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...item.waits ? { "aria-disabled": "true" } : {}, ...item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
           icon(item.icon),
           el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
           item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
@@ -75435,6 +75510,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const pin = view2.pins.find((p) => p.key && p.key === key);
       if (pin) openPin(pin.id);
     };
+    let escapeOurs = false;
     const onKey = (e) => {
       if (host.hidden || !plainPress(e)) return;
       const at = e.composedPath()[0];
@@ -75444,20 +75520,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return choose();
       }
       clearChoice();
+      if (e.repeat) return;
       if (e.key === "Escape" && !chatOnly && up && !open3) {
         e.preventDefault();
+        escapeOurs = true;
         return stepOut();
       }
       if (e.key === "Escape" && !chatOnly) {
         const does = escapeDoes({ menuOpen: open3, held: escapeHeld() });
-        if (does !== "nothing") e.preventDefault();
+        if (does !== "nothing") e.preventDefault(), escapeOurs = true;
         if (does === "close-menu") return setOpen2(false);
         if (does === "open-menu") return setOpen2(true);
         if (does === "leave-fullscreen") return void leaveFullscreen();
       }
       const view2 = controls2.view();
       if (!chatOnly && view2.keys.menu && e.key.toLowerCase() === view2.keys.menu && view2.presence !== "hidden") return setOpen2(!open3);
-      if (view2.keys.chat && view2.chat.ready && view2.presence !== "hidden" && !open3 && !e.repeat && (e.key.toLowerCase() === view2.keys.chat || e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A")) {
+      if (view2.keys.chat && view2.chat.ready && view2.presence !== "hidden" && !open3 && (e.key.toLowerCase() === view2.keys.chat || e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A")) {
         e.preventDefault();
         return setChatOpen(true);
       }
@@ -75469,12 +75547,19 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     addEventListener("keydown", onKey);
     const onEscapeFirst = (e) => {
-      if (e.key !== "Escape" || !open3 || chatOnly || host.hidden || !plainPress(e)) return;
+      if (e.key !== "Escape") return;
+      if (e.repeat) {
+        if (escapeOurs) e.preventDefault(), e.stopImmediatePropagation();
+        return;
+      }
+      escapeOurs = false;
+      if (!open3 || chatOnly || host.hidden || !plainPress(e)) return;
       const at = e.composedPath()[0];
       if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
       if (escapeDoes({ menuOpen: open3, held: escapeHeld() }) !== "close-menu") return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      escapeOurs = true;
       setOpen2(false);
     };
     addEventListener("keydown", onEscapeFirst, true);
@@ -75705,6 +75790,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         framed2 = void 0;
         queued = false;
         stopAsking();
+        stopPresses();
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
         topWatch?.disconnect();

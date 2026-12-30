@@ -14,6 +14,8 @@ export interface PressBox {
   h: number;
   /** It leaves, deletes, pays or the like: only a press on the thing itself is one, never a press beside it. */
   careful?: boolean;
+  /** What a press on it does, in a word or two (`pressMeans`): a key that came to mean something else as the trigger was held takes nothing. */
+  means?: string;
   /** It is there, and does nothing now: a press on it isn't given to the one beside it. */
   off?: boolean;
 }

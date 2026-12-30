@@ -235,8 +235,9 @@ export interface MenuAim {
   down(raycaster: THREE.Raycaster, hand: number): boolean;
   /**
    * It was let go, as a press. True where that press is nobody else's: it began on the keyboard, or it is let go on what
-   * wasn't there as it began (a menu since opened, another page of it, a row or a panel that came). Where it began
-   * otherwise doesn't matter, nor that a row's words have changed since.
+   * wasn't there as it began (a menu since opened, another page of it, a row or a panel that came), or on what has come to
+   * mean something else since (`PressBox.means`: "Join them", now "Leave"). Where it began otherwise doesn't matter, nor a
+   * count that has changed in its words.
    */
   up(raycaster: THREE.Raycaster, hand: number): boolean;
   /** It ended, with or without a press. */
@@ -296,8 +297,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const at = new THREE.Vector3();
   const toward = new THREE.Vector3();
   const wasDown = new Set<number>();
-  /** What stood there to press as each hand's trigger went down: of each menu and panel, its page and its buttons. */
-  const pulls = new Map<number, Map<Aimable, { page: string; buttons: Set<string> }>>();
+  /** What stood there to press as each hand's trigger went down: of each menu and panel, its page, its buttons and what each meant. */
+  const pulls = new Map<number, Map<Aimable, { page: string; buttons: Map<string, string | undefined> }>>();
   const places: HandFound[] = [];
   /** Whether a tool of another's has the hands (`holdHands`): only the menu, its arch and the card are this one's then. */
   const resting = () => !!handsHeldBy && handsHeldBy !== made;
@@ -514,10 +515,10 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       return on?.id === SAID_MORE && through.some((at, i) => i < throughs && at.distanceToSquared(raycaster.ray.origin) < 0.01) ? null : on;
     },
     down(raycaster, hand) {
-      const there = new Map<Aimable, { page: string; buttons: Set<string> }>();
+      const there = new Map<Aimable, { page: string; buttons: Map<string, string | undefined> }>();
       for (const [who, its] of layers()) {
-        const known = there.get(who) ?? { page: who.onPage ?? "", buttons: new Set<string>() };
-        for (const b of its) for (const box of b.boxes) known.buttons.add(box.id);
+        const known = there.get(who) ?? { page: who.onPage ?? "", buttons: new Map<string, string | undefined>() };
+        for (const b of its) for (const box of b.boxes) known.buttons.set(box.id, box.means);
         there.set(who, known);
       }
       pulls.set(hand, there);
@@ -536,7 +537,10 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       const who = whoseIs(on);
       const was = who && began!.get(who);
       // The word More is a line's, not a page's.
-      return !was?.buttons.has(on.id) || (on.id !== SAID_MORE && was.page !== (who!.onPage ?? ""));
+      if (!was?.buttons.has(on.id)) return true;
+      const now = layers().filter(([its]) => its === who).flatMap(([, b]) => b).flatMap((b) => b.boxes).find((b) => b.id === on.id);
+      if (now && now.means !== was.buttons.get(on.id)) return true;
+      return on.id !== SAID_MORE && was.page !== (who!.onPage ?? "");
     },
     drop(hand) {
       pulls.delete(hand);
