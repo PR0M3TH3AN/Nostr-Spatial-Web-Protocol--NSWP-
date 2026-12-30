@@ -14,6 +14,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
   of plants go in for everyone, and whoever has to reload first is named.
+- **What you point at isn't named over the open menu** (`ui/hud.ts`). On a phone "Sit on the bench" lay over "Keep this tab on your bar" at the foot of the sheet. The words go while the menu is up, where a press beside it only puts it away, and are back with the world.
 - **"Join everyone here" leads out of a private room** (`packages/sdk/src/room-controls.ts`, the row `room-everyone`). In the Room tab, directly beside Join and
   Leave, for somebody in a private room or with an invitation to one. It takes them to the open room and forgets the private one, in the page's address too, so
   Join and a refresh mean the open room from then on. Their microphone is turned off first. Leave alone keeps the invitation, as before. Nothing to do for a
