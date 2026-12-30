@@ -110,7 +110,7 @@ it("sends nothing from a screen, or where VR was left on the way", async () => {
 });
 
 it("goes at once from BitBrowser, as an assumed Quest 3S where nobody has said", async () => {
-  page("Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36");
+  page("Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Wolvic/1.5-2026-12-22-overlap Safari/537.36");
   const w = room();
   await w.run();
   expect(sent()).toHaveLength(1);
@@ -166,7 +166,7 @@ it("says whether the room's light came finished, or how the lamps' shadows are w
 });
 
 it("leaves out a figure that can't be right", async () => {
-  page("Mozilla/5.0 (X11; Linux x86_64; Quest 3S) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36");
+  page("Mozilla/5.0 (X11; Linux x86_64; Quest 3S) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Wolvic/1.5-2026-12-22-overlap Safari/537.36");
   const w = room();
   await w.run(undefined, turns.map((t, i) => ({ ...t, ...(i === 1 ? { gpuMs: 700 } : i === 2 ? { MHz: 4000 } : i === 3 ? { readings: 30, overlap: false } : {}) })));
   if (w.shown().includes("Quest 3S")) await w.press("Quest 3S");

@@ -120,7 +120,7 @@ the save on the device, and says so.
   Where BitRelay asks for a sign-in as the author, the signer may send the
   save there itself (`relayPublish`, [NSWP-10](10-identity.md)). A world
   closed halfway through remembers which saves BitRelay hasn't said it has,
-  and hands those over at the next visit, once it has loaded.
+  and hands those over at the next visit, once it has loaded, or later in the same visit where the page stays open.
 - **Loads the newer** of the device's copy and the account's. A world that
   needs more than "newest wins" keeps what it needs to decide in `data`.
 - **Never signs an old save as if it were new.** Opening a world makes no

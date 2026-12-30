@@ -1760,6 +1760,9 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
     saysOpened = false;
     saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
   });
+  controls.onUnsay?.((text) => {
+    if (text === says) saysUntil = 0;
+  });
   controls.onSignal((name) => {
     if (name !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
     saysOpened = true;

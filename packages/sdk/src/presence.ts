@@ -20,6 +20,7 @@ import { heldModelOn, type HeldModel } from "./held-hands.js";
 import { createRoomSay } from "./room-say.js";
 import { createHeldTag } from "./held-tag.js";
 import { clearParts, HELD_HOLD, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
+import { createHeldClear } from "./held-clear.js";
 import { drawnOver } from "./held-over.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
@@ -68,7 +69,9 @@ export interface PresenceOptions {
   /**
    * Where the visitor arrived, for stepping them aside if they join and find themselves inside someone (protocol/
    * 01-worlds.md, "Places to arrive"): the places of the entry point they came by (`entryPlaces`), where they may
-   * stand, and whether they are stepping or turning now. Asked when they join. Only the one arriving is ever moved,
+   * stand, and whether they are stepping or turning now. Asked when they join, and again when they join another
+   * room than the last: somebody who walks from their own room into a place many are in arrives there too, where they
+   * stand at one of its places. Anywhere else in it they are left where they are. Only the one arriving is ever moved,
    * once, soon after they join, and never while they are stepping or turning; in a headset it is the same jump a
    * step is, never a slide, made through `jump` where it is given (the headset input's, which fades it for someone
    * whose `fade` is on). Left out, they are stepped a little way round their spot as before (`spawnOffset`).
@@ -1003,7 +1006,8 @@ export function createPresence(d: PresenceOptions): Presence {
   let sendTimer: ReturnType<typeof setInterval> | undefined;
   const roomMic = createRoomMic();
   setSpeakRoomOfPage(roomMic);
-  let offsetApplied = false;
+  /** The room they last arrived in, by its name: "" for the place's own lobby. Null before the first. */
+  let arrivedIn: string | null = null;
   /** Their arrival, while it can still be put right: until when, and where they stood when they joined. */
   let arriving: { until: number; still: ArrivalStill; met: Set<string>; from: THREE.Vector3; places: readonly EntryPlace[]; canStand?: (x: number, z: number) => boolean; moving?: () => boolean; jump?: (fn: () => void) => void } | null = null;
   let clock = 0;
@@ -1038,9 +1042,10 @@ export function createPresence(d: PresenceOptions): Presence {
     if (arriving.moving?.()) return;
     const i = pickEntryPlace(arriving.places, others, arriving.canStand);
     const to = arriving.places[i];
-    const jump = arriving.jump ?? ((fn: () => void) => fn());
+    const { canStand, jump = (fn: () => void) => fn() } = arriving;
     arrived();
-    if (!to) return;
+    // None they may stand on (a page's places can be wrong for where it is now): better beside someone than off the floor.
+    if (!to || (canStand && !canStand(to.position[0], to.position[2]))) return;
     // Moved so that their head, not the rig's middle, is on the place: in a headset the head is off the middle. The
     // way they face is theirs, and stays. A jump, as a step is: nothing slides, and it fades for someone who fades.
     const dx = to.position[0] - head.x;
@@ -1093,6 +1098,8 @@ export function createPresence(d: PresenceOptions): Presence {
   /** The last hold asked for, so the next waits its turn. */
   let holdTurn: Promise<unknown> = Promise.resolve();
   let mineModel: THREE.Object3D | null = null;
+  // Faint while it is before a card or a key (held-clear.ts).
+  const heldClear = createHeldClear(d);
   /** The hash the held model was made from, for a trial (`heldDrawn`). */
   let mineSha = "";
   let mineTints: Record<string, string> = {};
@@ -1306,6 +1313,9 @@ export function createPresence(d: PresenceOptions): Presence {
     // The thumb on B or Y (xr-standard's sixth button), touched or pressed.
     const upper = source?.gamepad?.buttons[5];
     heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
+    // Nor does its tag cover what is read through it.
+    const thing = heldThing();
+    if (thing && heldClear.faint(thing)) heldTag.group.visible = false;
   };
   /** What the visitor holds, drawn again in their hand: its files may have come since it was drawn as a box. */
   const redrawMine = async (item: string) => {
@@ -2261,12 +2271,19 @@ export function createPresence(d: PresenceOptions): Presence {
     s.start();
     session = s;
     roomSay.attach(s);
-    if (!offsetApplied) {
-      offsetApplied = true;
+    const room = roomName ? `${roomOpen ? "open" : "own"}:${roomName}` : "";
+    if (arrivedIn !== room) {
+      const first = arrivedIn === null;
+      arrivedIn = room;
       const at = d.arrival?.() ?? null;
-      if (at && at.places.length) {
+      const head = d.camera.getWorldPosition(new THREE.Vector3());
+      // A second room: an arrival only where they stand at one of its places, else they are in the middle of something.
+      if (!first) arrived();
+      if (!first && !at?.places.some((p) => hypot(p.position[0] - head.x, p.position[2] - head.z) < ENTRY_CLEAR)) {
+        // Left where they stand.
+      } else if (at && at.places.length) {
         // Where they stand is checked against the people in the room as they come in (`tendArrival`).
-        arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: new Set(), from: d.camera.getWorldPosition(new THREE.Vector3()), places: at.places, ...(at.jump ? { jump: at.jump } : {}), ...(at.canStand ? { canStand: at.canStand } : {}), ...(at.moving ? { moving: at.moving } : {}) };
+        arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: new Set(), from: head, places: at.places, ...(at.jump ? { jump: at.jump } : {}), ...(at.canStand ? { canStand: at.canStand } : {}), ...(at.moving ? { moving: at.moving } : {}) };
       } else {
         // A world that says nothing of its places: stepped a little way round its spot, as before.
         const off = spawnOffset(s.self.pubkey);
@@ -2934,6 +2951,7 @@ export function createPresence(d: PresenceOptions): Presence {
       tendMusic(dt);
       if (d.renderer.xr.isPresenting) tendSwap();
       placeMine(dt);
+      heldClear.tend(dt, [heldThing()]);
       // A tracked hand's grip, read from the frame being drawn; and how closed each hand is, said to the room.
       if (d.renderer.xr.isPresenting) {
         ownGrips.tend();

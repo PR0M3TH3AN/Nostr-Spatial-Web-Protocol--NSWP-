@@ -226,6 +226,7 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     presence: world.level === "hidden" ? "hidden" : world.playing ? "quiet" : "full",
     level: world.level,
     playing: world.playing === true,
+    mouse: world.mouse === true,
     // Held in the world's left, drawn low on the left of its view: this page's lines stand on the right (ui/hud.ts).
     heldSide: world.state.heldSide === "left" ? "left" : base.heldSide,
     corner: world.corner ?? base.corner,
@@ -494,6 +495,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   const watchers = new Set<() => void>();
   const viewers = new Set<() => void>();
   const sayers = new Set<(text: string, more?: string) => void>();
+  const unsayers = new Set<(text: string) => void>();
   let origin = "";
   let speaks = false;
   let world: MenuWorld | null = null;
@@ -869,9 +871,15 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       return;
     }
     // Shown under the world's name: a world's words are never put in the client's mouth.
+    const under = (words: string) => `${world?.title || new URL(origin!).host}: ${words}`;
     if (word.what === "say") {
-      const text = `${world?.title || new URL(origin).host}: ${word.say}`;
+      const text = under(word.say);
       for (const fn of [...sayers]) fn(text, word.more);
+      return;
+    }
+    if (word.what === "unsay") {
+      const text = under(word.unsay);
+      for (const fn of [...unsayers]) fn(text);
       return;
     }
     // Only while its headset session runs, where only the world can draw the console.
@@ -1049,6 +1057,14 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
         stop();
       };
     },
+    onUnsay(fn) {
+      unsayers.add(fn);
+      const stop = controls.onUnsay(fn);
+      return () => {
+        unsayers.delete(fn);
+        stop();
+      };
+    },
     signal(name) {
       controls.signal(name);
       // The visitor changed tab with the menu up: the world is told which, so that it sends a turning card's pictures
@@ -1158,6 +1174,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       watchers.clear();
       viewers.clear();
       sayers.clear();
+      unsayers.clear();
       menu = null;
     },
   };

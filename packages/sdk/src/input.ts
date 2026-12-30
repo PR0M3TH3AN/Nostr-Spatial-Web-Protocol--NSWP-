@@ -28,7 +28,11 @@ import { pinchTaken } from "./pinch-taken.js";
 import * as THREE from "three";
 import { FADE_S, Locomotion, NO_PAD, readPad, type Comfort, type Handedness, type HeldPad, type PadLike, type PadState, isIntense } from "./actions.js";
 import { createAlloy, type Alloy } from "./alloy.js";
-import { heldHand, wantsHeldHands, type HeldModel } from "./held-hands.js";
+import { createHeldClear } from "./held-clear.js";
+import { fetchHeldHands, HAND_WAIT_MS, heldHand, wantsHeldHands, type HeldModel } from "./held-hands.js";
+import { headsetComing } from "./arrive.js";
+import { headsetBrowser } from "./headset-browser.js";
+import { onceQuiet } from "./late.js";
 import { MeshBuilder } from "./mesh.js";
 import { turnVisitor } from "./turn.js";
 import { keepComfort, MOVE_NOTE, MOVE_QUESTION } from "./comfort-controls.js";
@@ -342,23 +346,28 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     const ray = renderer.xr.getController(i);
     const grip = renderer.xr.getControllerGrip(i);
     const hand = renderer.xr.getHand(i);
-    const slot = { ray, grip, hand, source: null as Source | null, model: null as ReturnType<typeof controllerModel> | null, held: null as HeldModel | null };
+    const slot = { ray, grip, hand, source: null as Source | null, model: null as ReturnType<typeof controllerModel> | null, held: null as HeldModel | null, plainAt: 0 };
     listen(ray, "connected", ((e: { data?: Source }) => {
       const source = e.data ?? null;
       slot.source = source;
       takeBack(i);
+      slot.plainAt = 0;
       // A Quest's controller, where the world serves the kit's held hands: the artist's hand and controller on its grip.
       const side = source?.handedness;
-      if (opts.handsAt && opts.models !== false && source?.gamepad && !source.hand && (side === "left" || side === "right") && wantsHeldHands(source.profiles))
+      if (opts.handsAt && opts.models !== false && source?.gamepad && !source.hand && (side === "left" || side === "right") && wantsHeldHands(source.profiles)) {
+        // The kit's own drawing isn't shown for the moment before it, only where that moment gets long.
+        slot.plainAt = performance.now() + HAND_WAIT_MS;
         void heldHand(opts.handsAt, side, (root) => {
           unpointable(root);
           drawnLast(root);
         }).then((held) => {
-          if (!held || slot.source !== source) return;
+          if (slot.source !== source) return;
+          if (!held) return void (slot.plainAt = 0);
           held.group.parent?.remove(held.group);
           grip.add(held.group);
           slot.held = held;
         });
+      }
     }) as never);
     listen(ray, "disconnected", (() => {
       slot.source = null;
@@ -371,11 +380,19 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     for (const o of [ray, grip, hand]) if (!o.parent) rig.add(o);
     if (opts.models !== false) {
       slot.model = controllerModel(accent);
-      slot.model.group.visible = false;
+      // Never beside the hand, in the very picture that shows it too: that is decided as the picture is drawn (warm.ts),
+      // after `update` has run.
+      let plain = false;
+      Object.defineProperty(slot.model.group, "visible", { configurable: true, enumerable: true, get: () => plain && !slot.held?.group.visible, set: (on: boolean) => void (plain = on) });
       grip.add(slot.model.group);
     }
     return slot;
   });
+  // Somebody known to wear a headset has the hands' files on the way before their controllers are told of: carried here in
+  // one, at once; in a headset's own browser, once the place stands still.
+  const handsAhead = opts.models === false ? undefined : opts.handsAt;
+  if (handsAhead && headsetComing()) fetchHeldHands(handsAhead);
+  else if (handsAhead && headsetBrowser()) stops.push(onceQuiet(() => fetchHeldHands(handsAhead), { frames: () => renderer.info.render.frame }));
   const kindOf = (s: (typeof slots)[number]): "controller" | "hand" | "none" => (!s.source ? "none" : s.source.hand ? "hand" : "controller");
   const handOf = (s: (typeof slots)[number]): Handedness => (s.source?.handedness === "left" || s.source?.handedness === "right" ? s.source.handedness : "none");
 
@@ -537,6 +554,8 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   const handSamples = new Map<number, HandSample[]>();
   let lastThrow: { slot: number; thrown: HandThrow } | null = null;
   /** Things thrown, in the air: their way and speed, their spin, and the floor they come to rest on. */
+  // What a hand picked up is faint while it is before a card or a key (held-clear.ts).
+  const heldClear = createHeldClear({ renderer, camera });
   const flying: { object: THREE.Object3D; velocity: THREE.Vector3; spin: THREE.Vector3; floor: number; t: number }[] = [];
   const spun = new THREE.Quaternion();
   const spinAxis = new THREE.Vector3();
@@ -939,7 +958,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
             if (s.held.group.visible) s.held.pose(s.source?.gamepad, opts.solidHands?.());
           }
           if (s.model) {
-            s.model.group.visible = kind === "controller" && !s.held;
+            s.model.group.visible = kind === "controller" && performance.now() >= s.plainAt;
             const pad = pads.find((p) => p.index === i)?.pad ?? NO_PAD;
             (s.model.trigger.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.trigger);
             (s.model.squeeze.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.squeeze);
@@ -1055,6 +1074,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
         r.object.quaternion.slerpQuaternions(r.fromQ, r.toQ, k);
         if (r.t === 1) returning.splice(i, 1);
       }
+      heldClear.tend(dt, [...held.values()].map((h) => h.thing.object));
     });
   };
 

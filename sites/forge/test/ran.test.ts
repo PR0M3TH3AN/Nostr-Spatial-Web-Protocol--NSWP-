@@ -1,6 +1,6 @@
 import { KIT_VERSION } from "@nswp/core";
 import { expect, it } from "vitest";
-import { loadLine, ranLine, whatRan, type Quest } from "../src/ran.js";
+import { inBitBrowser, loadLine, ranLine, whatRan, type Quest } from "../src/ran.js";
 
 // The first two as the headset's own browsers sent them.
 const quest = "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/158.0.0.43.14.1137530722 Chrome/158.0.8127.107 VR Safari/537.36";
@@ -22,9 +22,21 @@ it("reads the Quest's own browser and BitBrowser from what they really say, in B
   expect(ran(bit.replace("1.5-2026-12-21-engine Wolvic", "1.5 Wolvic"))).toMatchObject({ browserVersion: "1.5", browserBuild: null });
 });
 
-it("never calls BitBrowser another browser or a computer, whatever its text looks like", () => {
+it("never calls BitBrowser in a headset another browser or a computer, whatever its text looks like", () => {
   expect(ran(linux, null, { bitBrowser: true })).toMatchObject({ browser: "bitbrowser", browserVersion: null, browserBuild: null, device: "unspecified", deviceFrom: null });
-  expect(ran(linux + " BitBrowser/1.5-2026-12-21-vrstart")).toMatchObject({ browser: "bitbrowser", browserVersion: "1.5", browserBuild: "2026-12-21-vrstart", device: "unspecified" });
+  expect(ran(linux + " BitBrowser/1.5-2026-12-21-vrstart Wolvic/1.5-2026-12-21-vrstart")).toMatchObject({ browser: "bitbrowser", browserVersion: "1.5", browserBuild: "2026-12-21-vrstart", device: "unspecified" });
+});
+
+it("reads BitBrowser on a computer as a computer's browser, which isn't asked how hard a headset worked", () => {
+  const page = { agent: linux.replace("X11; Linux x86_64", "Windows NT 10.0; Win64; x64") + " BitBrowser/2.0-2027-03-01", brave: false };
+  for (const bitBrowser of [false, true]) {
+    expect(inBitBrowser({ ...page, bitBrowser })).toBe(false);
+    const r = ran(page.agent, null, { bitBrowser });
+    expect(r).toMatchObject({ browser: "bitbrowser", browserVersion: "2.0", browserBuild: "2027-03-01", device: "desktop", deviceFrom: "browser" });
+    expect(loadLine(r)).toBe("");
+  }
+  expect([inBitBrowser({ agent: bit, bitBrowser: false, brave: false }), inBitBrowser({ agent: linux, bitBrowser: true, brave: false })]).toEqual([true, true]);
+  expect(loadLine(ran(bit))).toContain("BitBrowser didn't give");
 });
 
 it("takes the person's word for the headset over a browser's, and says whose it was", () => {
@@ -40,13 +52,13 @@ it("takes the person's word for the headset over a browser's, and says whose it 
 
 it("takes a headset in BitBrowser for a Quest 3S where nobody says, and nothing else for one", () => {
   const inside = (agent: string, person: Quest | null = null, more = {}, emulated = false) => { const r = ran(agent, person, more, emulated, true); return [r.device, r.deviceFrom]; };
-  for (const agent of [bit, linux + " BitBrowser/1.5-2026-12-22-overlap"]) expect(inside(agent)).toEqual(["quest_3s", null]);
+  for (const agent of [bit, linux + " BitBrowser/1.5-2026-12-22-overlap Wolvic/1.5-2026-12-22-overlap"]) expect(inside(agent)).toEqual(["quest_3s", null]);
   expect(ranLine(ran(bit, null, {}, false, true))).toContain(" · Quest 3S, assumed · ");
   // What a person or the browser says counts first.
   expect(inside(bit, "quest_2")).toEqual(["quest_2", "person"]);
   expect(inside(bit.replace("Android 10; K", "Android 14; Quest 3"))).toEqual(["quest_3", "browser"]);
   // Not a computer, a made-up headset, another browser or a page nobody wears a headset for.
-  expect(inside("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36")).toEqual(["unspecified", null]);
+  expect(inside("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36")).toEqual(["desktop", "browser"]);
   expect(inside(bit, null, {}, true)[0]).not.toBe("quest_3s");
   expect(inside(linux)).toEqual(["desktop", "browser"]);
   expect(inside("")).toEqual(["unspecified", null]);

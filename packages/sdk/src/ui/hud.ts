@@ -49,6 +49,7 @@ import { ago } from "./feed.js";
 import { chatParts } from "./chat.js";
 import { archSwaps, sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiPinView, type UiView } from "./model.js";
 import { createHoldWatch, isSummons } from "./summon.js";
+import { menuKeySaid, pageHoldsMouse } from "./menu-key.js";
 import { escapeDoes, escapeHeld, fullPlace, type FullPlace, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
@@ -150,6 +151,9 @@ svg { width: ${LOOK.text.icon}em; height: ${LOOK.text.icon}em; fill: none; strok
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
   background: rgba(var(--glass), .94); color: rgb(var(--ink)); border: 1px solid rgba(var(--ink), .14); }
 @media (hover: hover) and (pointer: fine) { :is(.menu, .quiet):hover .hint { display: block; } }
+/* Its key, while the page holds the mouse and nothing can be pointed at: on the corner, as the bar's keys have theirs. */
+:is(.menu, .quiet) .num { position: absolute; top: -6px; right: -2px; background: rgba(var(--glass), .94); pointer-events: none; }
+:is(.menu, .quiet) .num:empty { display: none; }
 :host([data-corner^="bottom"]) .quiet .hint { top: auto; bottom: calc(100% + 6px); }
 :host([data-corner$="left"]) .quiet .hint { right: auto; left: 0; }
 /* Fill the screen: small, top centre, on a desk while it isn't filled. */
@@ -174,6 +178,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .low { position: absolute; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
 .target { max-width: min(92vw, 640px); padding: 6px 14px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .target:empty { visibility: hidden; }
+.target[hidden] { display: none; }
 /* Still loading, though they are in (controls.setLoading): the world's words, how far, and a line that fills. Above
    what is pointed at, and pressing nothing. */
 .loading { position: relative; overflow: hidden; max-width: min(92vw, 520px); padding: 6px 16px 8px; border-radius: 999px;
@@ -753,8 +758,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // Where the arch is a toggle with a game's own interface (`worldMenu`'s `toggle`), the game's face, worn in the
   // arch's spot while BitPortal's menu is open.
   const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
-  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
-  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
+  const keyTag = () => el("kbd", { class: "num mono", "aria-hidden": "true" });
+  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint(), keyTag());
+  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint(), keyTag());
   // The world's own tile, just left of the menu's (`controls.worldMenu`): its face is the world's icon or picture.
   const worldFace = el("span", { class: "face", "aria-hidden": "true" });
   const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
@@ -2330,6 +2336,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const quietWords = "Menu, ~";
     // Not while the arch's spot is the way back to a game: its hint says so (drawWorldTile).
     for (const [b, w] of [[menu, hintWords], [quiet, quietWords]] as const) { const words = b.querySelector(".hint"); if (!b.classList.contains("back") && words && words.textContent !== w) words.textContent = w; }
+    const byKey = menuKeySaid(view, { mouse: view.mouse === true || pageHoldsMouse(), open, up });
+    for (const [b, k] of [[menu, byKey.menu], [quiet, byKey.quiet]] as const) setText(b.querySelector(".num"), k);
     title.textContent = view.title;
     address.textContent = view.address;
     // "Signed in as" only for an account: You's card also says "Guest", or "Not signed in" (ui/identity.ts, youCard).
@@ -2353,6 +2361,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       loadingLine.classList.toggle("unknown", loads.fraction === null);
       loadingFill.style.setProperty("--f", String(loads.fraction ?? 0));
     }
+    // What is pointed at, the same way: a press beside the sheet only puts it away, and on a phone the words lay over its foot.
+    target.hidden = open;
     const shown = [view.target, ...view.detail].join("\n");
     if (target.dataset.shown !== shown) {
       target.dataset.shown = shown;
@@ -2941,6 +2951,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     draw();
   });
   document.addEventListener("fullscreenchange", draw);
+  document.addEventListener("pointerlockchange", draw);
 
   // Left and right go along the menu's tabs while it is up, wherever the keys are: unless they are somewhere with
   // a use of its own for them (a box being typed in, a slider). Home and End go to the first and the last. Heard
@@ -3083,6 +3094,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
     stay(whole);
   });
+  // A line that no longer holds goes at once.
+  const stopUnsay = controls.onUnsay?.((text) => {
+    for (const [key, up] of [...saysUp]) if ((JSON.parse(key) as string[])[0] === text) up.away();
+  });
   // At most one redraw a frame for what the controls say changed (Performance, 2026-12-15): on Cyberspace's arrival the
   // HUD redrew 15 to 50 times a second, 113 of 270 redraws within a frame of the last, each building the whole view. The
   // first change in a frame draws at once, as before; any more in that frame are drawn once, a frame's time later. Draws the
@@ -3212,6 +3227,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
+      stopUnsay?.();
       stopSeen?.();
       if (saysClear) clearInterval(saysClear);
       clearChoice();
@@ -3222,6 +3238,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       removeEventListener("keydown", onEscapeFirst, true);
       stopLeft();
       document.removeEventListener("fullscreenchange", draw);
+      document.removeEventListener("pointerlockchange", draw);
       removeEventListener("keydown", onSummonKey, listening);
       removeEventListener("pointerdown", onGamePress, true);
       for (const type of PRESSES) removeEventListener(type, onAnyPress, true);

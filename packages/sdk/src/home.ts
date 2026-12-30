@@ -23,6 +23,7 @@ import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, 
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
 import { batchPortalWindows } from "./window-batch.js";
 import { makeLabel, setLabelText, type LabelMaker } from "./label-atlas.js";
+import { createFarSign, type FarSign } from "./far-sign.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
 import { batchDoor, DRAWS_NOTHING, noticeDoor, unbatchDoor, type BatchedDoor } from "./door-batch.js";
 import { skipWhileHidden } from "./hidden-skip.js";
@@ -68,7 +69,16 @@ export interface PortalGate {
   readonly main: boolean;
   /** 1 while a visitor is aiming at the portal, 0 otherwise. The glow follows it. */
   aimed: number;
+  /** What the place is called: the first line of its sign. */
+  readonly name: string;
   setLabel(label: string): void;
+  /**
+   * Its name alone, large, in its sign's place while the visitor is far off (far-names.ts), or null for its sign as
+   * ever. `words`: its lines. `letter`: their size, in metres. `down`: how far down it hangs, from the sign's first line
+   * (0) to the sign's foot (1). `name` and `sign`: how much of each shows, 0 to 1. The door to the main place keeps its
+   * sign.
+   */
+  setFarName(far: { words: string; letter: number; down: number; name: number; sign: number } | null): void;
   /** Say what kind of place it leads to, on the sign: one of the core's `CATEGORIES`. Anything else says nothing. */
   setCategory(category: string | null | undefined): void;
   /**
@@ -428,6 +438,20 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
     group.add(sign);
   };
   setLabel(said);
+  let farSign: FarSign | null = null;
+  const setFarName: PortalGate["setFarName"] = (far) => {
+    if (!sign) return;
+    sign.material.opacity = far?.sign ?? 1;
+    if (!far || !far.words || far.name <= 0) {
+      if (farSign) farSign.sprite.visible = false;
+      return;
+    }
+    if (!farSign) {
+      farSign = createFarSign(far.words, textColor);
+      group.add(farSign.sprite);
+    }
+    farSign.place(far, PORTAL_SIGN_HEIGHT, sign.scale.y);
+  };
   /**
    * The sign drawn again for its kind, items or rating: once for all of them a page sets together (a hall's page sets
    * each on every doorway that comes), at the end of what it is doing, not a canvas for each.
@@ -452,7 +476,11 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
     destination,
     main,
     aimed: 0,
+    get name() {
+      return said.split("\n", 1)[0]!.trim();
+    },
     setLabel,
+    setFarName,
     offers,
     setOffers(next) {
       offers.set(next);
@@ -534,6 +562,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
         sign.material.map?.dispose();
         sign.material.dispose();
       }
+      farSign?.dispose();
       if (batched) unbatchDoor(batched);
       oneDraw?.dispose();
       plane.dispose();

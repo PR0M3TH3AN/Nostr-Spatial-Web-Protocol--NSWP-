@@ -8,6 +8,9 @@
 // and for contrast the near wall again with the squeeze taken off in the page: then it is cut away.
 // Then a made-up Quest 3: in a headset the blaster is in the hand, and nothing in the scene is drawn over.
 //
+// And it never covers a card (held-clear.ts): a panel of the kit's is hung behind the blaster, at a desk and in the
+// headset. The blaster turns faint and the panel is read through it; the panel taken away, it is itself again.
+//
 // Real: this checkout's Grove (sites/grove/dist), the kit, the dart blaster's model and note (sites/items/items.json).
 // Stand-ins: the blaster's note signed by a key made for the run, answered by this script as every relay; the wall.
 // Sealed: no host resolves, every request answered here. Pictures in SHOTS/held-over-wall/ (never committed).
@@ -120,6 +123,45 @@ const wall = (page, metres) =>
     return true;
   }, metres);
 
+/** How many parts are drawn faint (held-clear.ts), and how much of them is still seen. */
+const faint = (page) =>
+  page.evaluate(() => {
+    let top = window.__nswpTest.console.group;
+    while (top.parent) top = top.parent;
+    let parts = 0;
+    let share = 1;
+    top.traverse((o) => {
+      for (const m of o.isMesh ? [o.material].flat() : []) if (m?.blendAlpha > 0) parts++, (share = Math.min(share, m.blendAlpha));
+    });
+    return { parts, share };
+  });
+/** Hang a panel 0.8 m from the eyes, straight behind the blaster, and look; take it away, and look again. */
+const card = async (page, name, until) => {
+  await page.evaluate(() => {
+    const t = window.__nswpTest;
+    let top = t.console.group;
+    while (top.parent) top = top.parent;
+    let cam = null;
+    top.traverse((o) => {
+      if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+    });
+    const at = cam.getWorldPosition(cam.position.clone());
+    const panel = t.panels.open({ kind: "note", title: "Little trefoil", text: "Made by Ada\n\n# 900 sats\nYours to keep. Its colours move as you turn it.\nDon't pay twice: look again first.\nOne more line to read through it." }, { keep: false, place: { width: 0.6 } });
+    const way = window.__trialWay ? cam.position.clone().fromArray(window.__trialWay) : cam.getWorldDirection(cam.position.clone());
+    panel.group.position.copy(at).addScaledVector(way.normalize(), 0.8);
+    panel.group.lookAt(at);
+    window.__trialPanel = panel;
+  });
+  const on = await until(async () => ((await faint(page)).share === 0.18 ? faint(page) : null), 5000);
+  check(`${name}: before a card it is faint`, !!on?.parts, await faint(page));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(out, `${name}-card.png`) });
+  await page.evaluate(() => window.__trialPanel.close());
+  const off = await until(async () => ((await faint(page)).parts === 0 ? "solid" : null), 5000);
+  check(`${name}: the card away, it is itself again`, off === "solid", await faint(page));
+  await page.screenshot({ path: join(out, `${name}-card-away.png`) });
+};
+
 /** Of the blaster's own box on the view, the share that isn't wall. Decoded by the page itself from a picture. */
 const notWall = async (page, path) => {
   const box = await page.evaluate(() => window.__nswpTest.heldOnView());
@@ -182,9 +224,22 @@ try {
     { name: "desk", viewport: { width: 1100, height: 700 } },
     { name: "phone", viewport: { width: 390, height: 844 }, touch: true },
   ]) {
-    const { ctx, page, held } = await open(screen.name, screen);
+    const { ctx, page, held, until } = await open(screen.name, screen);
     check(`${screen.name}: the blaster in hand`, held, held);
     check(`${screen.name}: drawn over the world (its materials its own copies)`, (await overCount(page)) > 0, await overCount(page));
+    // The way from the eyes to the middle of it on the view.
+    await page.evaluate(() => {
+      const b = window.__nswpTest.heldOnView();
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => {
+        if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+      });
+      const to = cam.position.clone().set(((b.x + b.w / 2) / innerWidth) * 2 - 1, Math.max(-0.7, 1 - ((b.y + b.h / 2) / innerHeight) * 2), 0.5).unproject(cam);
+      window.__trialWay = to.sub(cam.getWorldPosition(cam.position.clone())).toArray();
+    });
+    await card(page, screen.name, until);
     // 1 m: behind it (it is held 0.38 m off at the least), and near enough that no floor shows under it.
     await wall(page, 1);
     await page.waitForTimeout(600);
@@ -230,6 +285,13 @@ try {
     const back = await until(async () => ((await overCount(page)) === 0 ? "none" : null), 10000);
     check("headset: nothing drawn over: the held thing is true to depth", back === "none", await overCount(page));
     await page.screenshot({ path: join(out, "headset.png") });
+    // The hand held up before the eyes, as somebody pointing at a card does.
+    await page.evaluate(() => {
+      const x = window.__xr;
+      x.controllers.right.position.set(x.position.x + 0.08, x.position.y - 0.12, x.position.z - 0.35);
+    });
+    await page.waitForTimeout(500);
+    await card(page, "headset", until);
     await ctx.close();
   }
   check("nothing went wrong on the pages, and every shader compiled", errors.length === 0, errors);
