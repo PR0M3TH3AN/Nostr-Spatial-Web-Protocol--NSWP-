@@ -95,8 +95,8 @@ export { SCHEMA } from "./strokes.js";
  *  Forge without one of them, and nobody is told. 54, 55 and 57 were never saved and stay unused.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
-// of them holds something this editor doesn't know. New features go on from 57, so that saying 46 never hides one of them: 53 (fields
-// of bare trees), 54 (scenes of a story), 55 (free shapes) and 56 (vehicles) are given away already, each to its own reader.
+// of them holds something this editor doesn't know. 53 is kept for the fields of
+// bare trees, 56 for survey vans, 58 for the scenes of a story, 59 for free shapes and 60 for more about doors, each with its own reader.
 const current = 52;
 export const FORMAT = farScenery ? FORMAT_WAITING : current;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > current && format !== FORMAT && !(readVan && format === VAN_FORMAT);
