@@ -32,9 +32,9 @@ try {
     const at=await ev(()=>window.__nswpTest.framesDrawn());
     await wait(k=>window.__nswpTest.framesDrawn()>=k,at+n);
   };
-  const run=async id=>{
+  const run=async (id,value)=>{
     await wait(id=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id===id)),id);
-    assert(await ev(id=>window.__nswpTest.controls.run(id),id),id);
+    assert(await ev(([id,value])=>window.__nswpTest.controls.run(id,value),[id,value]),id);
     await frames();
   };
   await page.goto(origin+"/",{waitUntil:"domcontentloaded"});
@@ -178,7 +178,8 @@ try {
   await select("all");
   const all=await status();
   assert.equal(all.selected.length,all.count);
-  if(xr) await press("mesh-plus");
+  // "Move by" counts from its lowest, −100 mm: 15 mm.
+  if(xr) await run("fg-studio-mesh-offset","115");
   else {
     const field=ui.locator('input[id="fg-studio-mesh-turn"]');
     if(!await field.isVisible())await ui.locator("summary").filter({hasText:"Transform"}).click();
