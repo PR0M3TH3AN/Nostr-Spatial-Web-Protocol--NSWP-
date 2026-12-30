@@ -8,6 +8,8 @@ import {mirrorThings} from "./mirror-light.js";
 import { buildEnabled, buildMode, drawsPieces, leaveStudio, resetBuild, roomDrawn } from "./build-mode.js";
 import { separated } from "./build-openings.js";
 import { anchorTransform } from "./build-anchor.js";
+import { readVan, VAN } from "./van-placement.js";
+import { VanLine } from "./van-line.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {excavation,FloorCover} from "./floor-tools.js";
@@ -30,6 +32,7 @@ import { GROUND_HERE, NOT_WRITTEN, SOMETHING_HERE } from "./standing.js";
 import { ELSEWHERE } from "./stream-state.js";
 import { DarkMoment } from "./dark-moment.js";
 import { onlyFace, chosen } from "./delete-chosen.js";
+import { forField } from "./list-keys.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
@@ -132,8 +135,10 @@ import { farScenery } from "./far-switch.js";
 import { FarScenery } from "./far-scenery.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
-import { noRoom, titleOf } from "./library-models.js";
+import { noRoom, titleOf, type Piece } from "./library-models.js";
+import { withVans } from "./van-choice.js";
 import { looseProp } from "./fx-data.js";
+import { editChosen, refusesMark } from "./model-choice.js";
 import { resizedMap, type MapSide } from "./map-size.js";
 import { putModel, assetId, studioStamps, type Pose } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
@@ -151,6 +156,7 @@ import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
 import { undone, type Undone } from "./undone.js";
 import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
+import { tapStays } from "./held-press.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -388,6 +394,8 @@ export class Forge {
   team?: Coop;
   readonly group = new THREE.Group();
   readonly objects=new PlacedModels(this.group);
+  /** Takes a placed model to the Studio, as a copy to work on (tools.ts). */
+  editModel?:(asset:import("./studio-assets.js").Asset)=>void;
   readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
   readonly roomView = new RoomView();
@@ -475,7 +483,8 @@ export class Forge {
         this.recipe(),this.localEye,dt,!this.ready||this.busyDrawing||this.settling||!!this.fx.stroke||!!this.placing||
         !!this.kit.crossingActive?.()||!!this.bench?.active);
     }
-    this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
+    this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera,
+      readVan && this.view.active && this.camera ? this.editorEye.position : this.localEye);
     this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
     const ray = this.inXR && this.playing && this.rightHand >= 0
@@ -515,6 +524,7 @@ export class Forge {
     // All the way in, trees in the narrow view are as good as nearer. Not on the way, or every frame would choose again.
     const closer=this.kit.closerLook?.()??1;
     this.blockout.planting.closer=closer>3?closer:1;
+    this.surveyVans?.update(this.blockout.state.vans,eye,this.view.active);
     const budget=this.frameBudget;
     if(!this.inXR || !this.playing)budget.reset();
     if(budget.level!==this.terrainLoad){
@@ -563,7 +573,7 @@ export class Forge {
     if(this.terrainBatches.dirty)this.terrainBatches.rebuild(this.meshes,!!this.tiles);
   }
   /** `back`: gives back the tool of Build that made way for it. */
-  placing?:{model:Model;yaw:number;scale:number;loose:boolean;back?:()=>void;like?:Pose};
+  placing?:{model:Model;yaw:number;scale:number;loose:boolean;back?:()=>void;like?:Pose;own?:Piece["own"]};
   /** `onFoot`: also at a person's own size, where they stand. Whoever asks for that says how it is put down. */
   placeModel(model:Model,yaw:number,scale:number,loose=false,onFoot=false){
     if(!(this.view.active||onFoot)||!this.ready&&!this.goesIn)return this.refuse("Open the overview and finish the current edit first.");
@@ -600,6 +610,7 @@ export class Forge {
     return true;
   }
   readonly fx:Workshop;
+  readonly surveyVans?:VanLine;
   readonly stickers=new Stickers(this.group);
   readonly blockout: Blockout;
   roomLight(on?:boolean|null,reflections=false){
@@ -1402,6 +1413,7 @@ export class Forge {
   private installPieces(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     const before=this.recipe();
     const redo=this.displayed.history.slice(this.strokes),waits=this.aside?.waits&&{after:this.drainHistory.slice(this.strokes),more:this.requested-this.strokes};
+    this.vanSurface(recipe);
     this.displayed={...this.displayed,recipe,text:undefined,saveBytes:undefined,frame:undefined,work:undefined,history:recipe.edits.concat(redo)};
     this.requested=this.strokes;
     this.historyLength=this.displayed.history.length;
@@ -1894,7 +1906,7 @@ export class Forge {
     this.requested = recipe.edits.length;
     cornersCarry(kit.drawnWith?.renderer.capabilities.maxVaryings);
     this.blockout = new Blockout(kit.scene, this.group, this.material);
-    this.blockout.models=this.objects;
+    this.blockout.models=readVan?withVans(this.objects,()=>this.blockout.state.vans):this.objects;
     const {shade,fine}=this.blockout.coatings;
     if(fine){openThings(fine);shade.things=()=>fine.thingsAsked;}
     this.objects.receive=material=>{
@@ -1904,6 +1916,7 @@ export class Forge {
     };
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
+    if(readVan)this.surveyVans=new VanLine(this.group,this.fx.probe,line=>this.warning(line));
     if(this.fx.probe.outside){
       if(mirrorThings)this.material.coating.reflection=this.fx.probe;
       this.surroundings=new Surroundings(this.blockout,this.group,this.fx.probe);
@@ -2051,6 +2064,11 @@ export class Forge {
 
   /** The top of the ground in mm at places the helpers read in this very recipe, by `x * 1048576 + z` in mm: the first question to a reader of its own costs the page a tenth of a second. */
   private readonly tops = new WeakMap<Recipe, ReadonlyMap<number, number>>();
+  // Bind to the actual mesh installation. A device write can leave
+  // recipe() on the preceding drawing for several more rendered frames.
+  private vanSurface(r:Recipe){
+    this.surveyVans?.setGround((x,z)=>r.studio?.motion?.ground===false?NaN:this.reader(r).top(x,z));
+  }
   private reader(r: Recipe) {
     let reader = this.readers.get(r);
     if (!reader) {
@@ -2293,13 +2311,16 @@ export class Forge {
     const { fx, blockout: b } = this, ground = fx.current.kind === "Paint" && fx.selected < 0;
     if (b.tool === "effect" ? fx.testing || fx.anchor || ground : b.tool !== "select" || b.penFace.mode || b.fitOpening) return false;
     if (!fx.choose || !this.ready&&!this.goesIn || this.stream || this.team?.outside || this.placing || this.pen.enabled || this.elevation.open || this.view.landing || this.treePen?.enabled()) return false;
-    const o = this.group.worldToLocal(this.pointed.origin.clone()), d = this.pointed.direction.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
-    const found = fx.pick(new THREE.Ray(o, d), at);
+    const found = fx.pick(this.pointedHere(), at);
     // A picture on a model is part of it: a press there takes the model.
     if (found < 0 || (b.tool === "select" && b.overModel && fx.list[found]?.studioFace)) return false;
     fx.choose(found);
     if (!this.inXR && matchMedia(desktop).matches) this.openInspector?.(undefined, true);
     return true;
+  }
+  /** The ray of the last `hit`, in the world's own metres. */
+  private pointedHere() {
+    return new THREE.Ray(this.group.worldToLocal(this.pointed.origin.clone()), this.pointed.direction.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize());
   }
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
     if(this.library?.active)return false;
@@ -2311,7 +2332,8 @@ export class Forge {
     if(this.placing){
       if(!this.ready&&!this.goesIn)return false;
       try{
-        const {model,yaw,scale,loose,like}=this.placing;
+        const {model,yaw,scale,loose,like,own}=this.placing;
+        if(own){void own.put(this,at,yaw).catch(e=>this.refuse(e.message));return false;}
         const state=this.blockout.state;
         // Asked at each press: what fitted as it was taken in hand may be one too many by now.
         const full=noRoom(state.models,model,this.blockout.halfExtent,{x:at.x*1000,z:at.z*1000});
@@ -2359,6 +2381,7 @@ export class Forge {
         return false;
       }
       if(this.blockout.tool==="decal"){
+        if(refusesMark(this,this.pointedHere(),at))return false;
         try {
           if(this.blockout.onSoil)this.blockout.faceNormal.copy(this.paintNormal(Math.round(at.x*1000),Math.round(at.y*1000),Math.round(at.z*1000)));
           const decals=this.stickers.place(this.blockout,at);
@@ -2394,7 +2417,7 @@ export class Forge {
         if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
         if(buildEnabled&&this.blockout.building&&this.blockout.penFace.mode)this.refuse("Draw on an inside face of the chosen room.");
         else if(this.blockout.selectedBlock?.type==="room")void this.library?.applyToRoom();
-        else this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : (this.blockout.copy && titleOf(this.blockout.state.models!.find(a=>a.hash===this.blockout.copy!.hash)!.model)) ?? "Selection cleared"));
+        else this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : (this.blockout.copy && (this.blockout.copy.hash===VAN ? "Survey van" : titleOf(this.blockout.state.models!.find(a=>a.hash===this.blockout.copy!.hash)!.model))) ?? "Selection cleared"));
         this.kit.controls.add();
       }
       this.note();
@@ -3498,6 +3521,7 @@ export class Forge {
       if(!later)refresh();
       if(moved)b.terrainRevision++;
       const history=branch?before.history.slice(0,this.strokes):before.history;
+      this.vanSurface(r);
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,others:before.others,root:a.hash,revision:before.revision+1,saved:false};
       if(whole)this.due={...this.due!,...whole,counts:true};
       if(by&&this.landing?.keeps!==false)this.landed={r:whole?.r??r,by};
@@ -4533,6 +4557,7 @@ export class Forge {
       const half=r.boundsMm[3],n=2*half/COLUMN;
       this.mechanics.ground([...chunkColumns(keys,half)].map(c=>{const x=c%n*COLUMN-half,z=Math.floor(c/n)*COLUMN-half;return [x,z,x+COLUMN,z+COLUMN];}));
     }
+    this.vanSurface(r);
     this.blockout.maxHeightM=r.boundsMm[4]/1000;
     const again=kind!=="load"&&(this.accepting||this.othersWork||this.commanded||this.takesBack)?this.holdChoice(this.accepting==="own"):kind==="load"?this.holdOpen():undefined;
     if(interfaceOnly)this.blockout.state=r.studio!;
@@ -6085,10 +6110,8 @@ export class Forge {
       if(was&&!locked&&this.exploring&&!this.kit.editorCovered?.()&&!this.kit.closeDialogue?.())this.explore(false);
     },true);
     addEventListener("keydown",e=>{
-      const target=e.composedPath()[0];
       if(this.inXR||e.defaultPrevented||this.kit.editorCovered?.()||e.isComposing||
-         e.ctrlKey||e.metaKey||e.altKey||
-         (target instanceof HTMLElement&&(target.isContentEditable||target.matches("input,textarea,select"))))return;
+         e.ctrlKey||e.metaKey||e.altKey||forField(e))return;
       if(document.querySelector('[aria-label="Forge worlds"]:not([hidden])'))return;
       if(e.code!=="F2"&&!(e.code==="Escape"&&this.exploring))return;
       e.preventDefault();
@@ -6102,9 +6125,7 @@ export class Forge {
         e.preventDefault();e.stopImmediatePropagation();handles.cancel();
         return;
       }
-      const target=e.composedPath()[0];
-      if(e.code==="Escape"&&!e.defaultPrevented&&!this.kit.editorCovered?.()&&this.steers?.kept&&
-          !(target instanceof HTMLElement&&(target.isContentEditable||target.matches("input,textarea,select")))){
+      if(e.code==="Escape"&&!e.defaultPrevented&&!this.kit.editorCovered?.()&&this.steers?.kept&&!forField(e)){
         e.preventDefault();e.stopImmediatePropagation();this.steers.keep(undefined);
       }
     },true);
@@ -6175,6 +6196,10 @@ export class Forge {
     const eye=new THREE.Vector3();
     addEventListener("contextmenu",e=>{if(mine(e)&&this.view.active)e.preventDefault();},true);
     addEventListener("dblclick",e=>{
+      // The first of the two presses chose the model. A double press on one of its arrows isn't one on the model.
+      if(mine(e)&&e.button===0&&!this.bench?.active&&this.blockout.selectedCopy&&!this.handles.hovering&&aim(e)&&this.blockout.overModel&&editChosen(this)){
+        e.stopPropagation();e.preventDefault();return;
+      }
       if(!mine(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
       e.stopPropagation(); e.preventDefault();
       // Two short drags in a row aren't a wish to walk.
@@ -6194,6 +6219,7 @@ export class Forge {
       if (took && document.pointerLockElement === this.renderer?.domElement && performance.now() - took.at < 1000 && !this.inXR && !this.switching)
         this.displays.click(took.target);
     });
+    tapStays(window, () => this.renderer?.domElement);
     addEventListener(
       "pointerdown",
       (e) => {
@@ -6442,8 +6468,7 @@ export class Forge {
     );
     addEventListener("keydown", (e) => {
       const target = e.composedPath()[0];
-      if (this.kit.editorCovered?.() || e.defaultPrevented ||
-          (target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea,input,select")))) return;
+      if (this.kit.editorCovered?.() || e.defaultPrevented || forField(e)) return;
       if(e.code==="KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.modelInHand?.turn(e.shiftKey?-1:1)){
         this.modelInHand.turn(0);
         e.preventDefault();

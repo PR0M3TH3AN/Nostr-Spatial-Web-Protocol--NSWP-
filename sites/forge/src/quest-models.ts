@@ -1,5 +1,7 @@
 import type { QuestScene } from "./quest-stops.js";
 import { exhibit, inTheSun, levelGround as stand } from "./quest-ground.js";
+import { writeVan } from "./van-placement.js";
+import { normalize } from "./voxel/recipe.js";
 
 function onExit(dispose: () => void) {
   const close = (event: PageTransitionEvent) => {
@@ -12,6 +14,10 @@ function onExit(dispose: () => void) {
 
 export function van(): QuestScene {
   const recipe = stand();
+  if(writeVan)return {
+    recipe:normalize({...recipe,studio:{...recipe.studio!,vans:[{x:0,y:recipe.terrain.baseMm,z:-1000,yaw:323}]}}),
+    enter(_kit,forge){onExit(()=>forge.surveyVans?.dispose());},
+  };
   let update: (() => void) | undefined;
   return inTheSun({
     recipe,
@@ -39,6 +45,7 @@ export function cast(): QuestScene {
       const { FigureGallery, figureCast } = await import("./figure-gallery.js");
       const gallery = new FigureGallery(forge.group, "/figure-worker.js");
       gallery.root.position.set(0, forge.groundBelow(recipe,0,0,recipe.boundsMm[4]/1000) ?? forge.groundOffset, 4);
+      exhibit(forge, gallery.root);
       onExit(() => gallery.dispose());
       let elapsed = 0;
       update = dt => gallery.update(kit.head, elapsed += dt);

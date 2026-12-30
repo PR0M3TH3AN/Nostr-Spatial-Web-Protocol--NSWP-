@@ -117,6 +117,7 @@ export class LocalReflection {
       if(!this.uniforms.roomAuto.value)this.uniforms.roomCube.value = null;
     }
   }
+  get hasSite() { return !!this.site; }
   get status() {
     return this.error
       ? "Sky fallback"

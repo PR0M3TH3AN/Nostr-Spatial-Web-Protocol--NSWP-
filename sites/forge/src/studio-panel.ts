@@ -1,5 +1,6 @@
 import type { UiItemView } from "nswp-sdk/ui";
-import { numberGesture, scrubNumber, studioSlider } from "./studio-controls.js";
+import { letGo } from "./list-keys.js";
+import { MIXED, numberGesture, scrubNumber, studioSlider } from "./studio-controls.js";
 
 // Keep the selection above long tool lists, also on a narrow sheet. The
 // anchor uses the outline colour on the stand; cyan is the mesh highlight.
@@ -102,17 +103,21 @@ export function studioButton(button: HTMLButtonElement, row: UiItemView) {
 // Keep the destination list in the fixed header, outside the scrolling tools.
 // Only offer groups visible for the current mode. Tab continues from the heading.
 export function studioJump(main: HTMLElement, before: HTMLElement) {
-  const select = document.createElement("select");
+  const select = letGo(document.createElement("select"));
   select.className = "studio-jump";
   select.setAttribute("aria-label","Jump to Studio section");
   select.hidden = true;
   before.before(select);
+  let mouse = false;
+  select.addEventListener("pointerdown", () => { mouse = true; });
+  select.addEventListener("keydown", () => { mouse = false; });
   select.onchange = () => {
     const index = select.selectedIndex - 2;
     select.selectedIndex = 0;
     if (index < 0) {
       main.scrollTop = 0;
-      main.querySelector<HTMLElement>("button:not([hidden]),select,input")?.focus({preventScroll:true});
+      // Only the keyboard goes on from there. After a press with the mouse the keys belong to the tools.
+      if (!mouse) main.querySelector<HTMLElement>("button:not([hidden]),select,input")?.focus({preventScroll:true});
       return;
     }
     const heading = main.querySelectorAll("h3")[index];
@@ -153,11 +158,17 @@ function choice(row: UiItemView, choices: readonly string[], segments: boolean, 
       box.append(b);
     });
   } else {
-    const select = document.createElement("select");
+    const select = letGo(document.createElement("select"));
     select.dataset.id = row.id;
     select.setAttribute("aria-label", row.label);
     choices.forEach((text,i) => select.add(new Option(text, String(i))));
-    select.selectedIndex = selected;
+    if (!choices[selected]) {
+      // The parts differ: the list says so, and any finish can be chosen.
+      const mixed = new Option(MIXED, "");
+      mixed.disabled = mixed.hidden = true;
+      select.prepend(mixed);
+    }
+    select.selectedIndex = Math.max(0, selected);
     select.onchange = () => run(row.id, select.value);
     box.append(select);
   }
@@ -166,7 +177,7 @@ function choice(row: UiItemView, choices: readonly string[], segments: boolean, 
 
 // The main sheet is redrawn by control notifications. Keep a held field
 // alive, and discard its preview if the sheet closes or the target changes.
-export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
+export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, say: (words: string) => void = () => {}) {
   let cancel: (() => void) | undefined;
   const stop = () => { cancel?.(); };
   window.addEventListener("blur", stop);
@@ -200,7 +211,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
     const box = document.createElement("div"), label = document.createElement("label"),
       input = document.createElement("input"), unit = document.createElement("small");
     const gesture = numberGesture(slider, raw => run(row.id,raw));
-    const {min,max} = gesture;
+    const {min,max,value:before} = gesture;
     const clay = row.id === "fg-studio-mesh-bench-size";
     const title = clay ? "Brush radius (% of longest side)" : row.label + (spec.unit ? " ("+spec.unit.trim()+")" : "");
     const axis = /^Position ([XYZ])$/.exec(row.label)?.[1];
@@ -286,18 +297,28 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
         if (range) range.value = input.value;
       }
     };
+    /** Takes what was typed. Past a limit it takes the limit and says so, for the old number back would look like a refusal. */
+    const typed = (keepFocus = false) => {
+      const n = input.valueAsNumber, none = !input.value || !Number.isFinite(n) || n === before;
+      if (!none) {
+        gesture.move(n);
+        if (n > max) say(max + " is the most");
+        else if (n < min) say(min + " is the least");
+      }
+      finish(none, keepFocus);
+    };
     input.onblur = () => {
-      if (cancel === abort && pointer === undefined) finish(!input.validity.valid || !input.value);
+      if (cancel === abort && pointer === undefined) typed();
     };
     input.onkeydown = e => {
       if (e.key === "Enter") {
         e.preventDefault();
-        if (!input.reportValidity()) return;
-        finish();
+        if (!input.value && !input.reportValidity()) return;
+        typed();
       }
     };
     input.onkeyup = e => {
-      if (e.key === "ArrowUp" || e.key === "ArrowDown") finish(!input.validity.valid, true);
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") typed(true);
     };
     for (const target of [label,input]) {
       target.onpointerdown = e => {

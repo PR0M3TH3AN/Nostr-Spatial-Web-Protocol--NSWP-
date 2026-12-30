@@ -15,6 +15,7 @@ import { studio, type Studio } from "./voxel/studio.js";
 
 const fields = [
   "models",
+  "vans",
   "entities",
   "signs",
   "effects", "decals",
@@ -338,7 +339,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         applyEffect(next, p);
         continue;
       }
-      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints", "cast"].includes(field)) {
+      if (["models", "vans", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints", "cast"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -355,7 +356,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         list.splice(p[1], p[2], ...((field === "models" ? p[3].map((row) => unpackModel(row, next)) : p[3]) as typeof list));
         if (
           !list.length &&
-          (field === "rules" || field === "models" ||
+          (field === "rules" || field === "models" || field === "vans" ||
             field === "effects" || field === "decals" ||
             field === "zones" ||
             field === "signs" ||

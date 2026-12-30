@@ -6,6 +6,7 @@ import type { Forge } from "./forge.js";
 import { corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
 import { removeCopy } from "./remove-copy.js";
+import { VAN } from "./van-placement.js";
 import { removeBrush } from "./voxel/joints.js";
 import { piecesOf } from "./voxel/frame.js";
 import { chosenCut, hosts, readGone, type Host } from "./voxel/openings.js";
@@ -75,7 +76,7 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   if (b.tool === "effect") return f.fx.selected >= 0 ? { name: f.fx.current.studioBody ? "physics" : f.fx.current.kind.toLowerCase(), row: "fg-fx-remove" } : undefined;
   if (b.tool === "land") return b.pickedRock ? { name: "rock", row: "fg-water-remove" } : undefined;
   if (b.tool === "plant") return b.selectedPlant ? { name: isSlot(b.selectedPlant.kind) ? treeName(b.selectedPlant.kind, b.selectedPlant.form) : b.selectedPlant.kind } : undefined;
-  if (b.selectedCopy) return { name: "model" };
+  if (b.selectedCopy) return { name: b.copy!.hash === VAN ? "van" : "model" };
   if (b.selectedLight) return { name: "light", row: "fg-lighting-delete" };
   const piece = b.selectedBlock;
   if (!piece) return;
@@ -121,6 +122,11 @@ export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio)
       else {
         const spot = b.specimen, copy = b.selectedCopy && b.copy;
         await change((s) => {
+          if (copy && copy.hash === VAN) {
+            s.vans!.splice(copy.copy, 1);
+            if (!s.vans!.length) delete s.vans;
+            return;
+          }
           if (copy) {
             const { models, effects } = removeCopy(s, copy.hash, copy.copy);
             if (models) s.models = models; else delete s.models;
@@ -139,7 +145,7 @@ export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio)
           s.plants=s.plants!.filter(q=>q!==p);
         });
       }
-      if (it.name === "model" && b.state !== before) b.copy = undefined;
+      if ((it.name === "model" || it.name === "van") && b.state !== before) b.copy = undefined;
       if (b.state !== before) say(it.name[0].toUpperCase() + it.name.slice(1) + " deleted · Undo brings it back");
     },
   };

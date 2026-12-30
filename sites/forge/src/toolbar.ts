@@ -14,6 +14,8 @@ import { releaseWord, toolLabels, topGroups } from "./workspace.js";
 import { railStyle, toolRail } from "./tool-rail.js";
 import { foldStyle, keepFolded } from "./top-fold.js";
 import { onlyFace, chosen } from "./delete-chosen.js";
+import { chosenModel, editAtDesk } from "./model-choice.js";
+import { forField } from "./list-keys.js";
 import { belowTools } from "./below-tools.js";
 import { fingerWords } from "./finger-words.js";
 import { compass } from "./compass.js";
@@ -569,6 +571,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (f.studioShell) sheet.dismiss(); else queueMicrotask(() => sheet.open());
   }, () => f.panel === "studio");
   studio.title = "Work on a model";
+  editAtDesk(f, sheet);
   const effects = button("Particles", () => {
     if (f.openParticles) { sheet.dismiss(); return f.openParticles(); }
     f.panel = "entities";
@@ -736,8 +739,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   addEventListener("keydown", e => {
     if (host.hidden || !wide.matches || !f.view.active || f.playing || f.inXR || f.transitioning ||
         f.busyDrawing || kit.editorCovered?.() || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
-    const target = e.composedPath()[0];
-    if (target instanceof HTMLElement && (target.isContentEditable || target.closest("textarea,input,select,[role=textbox]"))) return;
+    if (forField(e)) return;
     const step = e.code === "BracketLeft" ? -1 : e.code === "BracketRight" ? 1 : 0;
     const name = keys.get(e.code);
     if (step && (f.mode !== "off" || !e.shiftKey && (f.blockout.plantBrush || (f.blockout.tool==="effect"&&f.fx.current.kind==="Paint") || f.blockout.tool === "land"))) {
@@ -803,7 +805,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const flat = showAxes && !f.inXR;
     if (host.hasAttribute("data-axes") !== flat) host.toggleAttribute("data-axes", flat);
     grips.update(!hidden && !expanded && !f.inXR && !f.playing && !f.exploring && !f.transitioning);
-    if (host.hasAttribute("data-grips") !== !grips.box.hidden) host.toggleAttribute("data-grips", !grips.box.hidden);
+    const row = grips.box.hidden ? null : grips.model ? "model" : "";
+    if (host.getAttribute("data-grips") !== row) { if (row === null) host.removeAttribute("data-grips"); else host.setAttribute("data-grips", row); }
     steer.update(wide.matches && !hidden && !expanded && f.steering.free);
     const beside = !!f.bench?.active || inspecting || layering || !inspector.hidden;
     if (host.hasAttribute("data-beside") !== beside) host.toggleAttribute("data-beside", beside);
@@ -973,7 +976,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
         f.handles.usable==="scale" ? "Gold pulls a side · Mint sets the height · The cube scales it all" : f.handles.usable==="rotate" ? "Drag the ring to turn · Shift for single degrees" :
         "Drag it, or an arrow · Shift for fine steps") :
-      tool === "select" ? (b.pick || b.selectedCopy ? "Drag a widget · Shift for fine steps" : "Pick a piece, a light or a model.") :
+      tool === "select" ? (chosenModel(f) ? "Drag a widget · " + (touch ? "Edit copy" : "Double-click") + " opens it in the Studio" : b.pick || b.selectedCopy ? "Drag a widget · Shift for fine steps" : "Pick a piece, a light or a model.") :
       tool === "water" ? "Tap a lake, a river or the sea to give it settings of its own" :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :

@@ -7,6 +7,7 @@ import {sameAgain} from "../src/held-choice.js";
 import {applyEdit,difference} from "../src/collaboration.js";
 import {site} from "../src/fx-data.js";
 import {removeLastCopy} from "../src/fx-tools.js";
+import {selection} from "../src/transform-selection.js";
 import {assetId} from "../src/studio-assets.js";
 import {lantern} from "../src/studio-model.js";
 
@@ -99,6 +100,26 @@ it("no copy is chosen once a friend deleted that one",async()=>{
   me.f.fx.poseIndex=0;
   await hears(()=>friend.f.change(removeLastCopy(friend.b.state,friend.b.state.models!.find(m=>m.poses[0].x===0)!)));
   expect([me.f.fx.poseIndex,me.f.fx.pose]).toEqual([-1,undefined]);
+});
+it("the model chosen with Select stays that one when a friend deletes or moves another, and Delete takes it alone",async()=>{
+  const [one]=models();
+  one!.poses=[0,2000,4000].map(x=>({...one!.poses[0]!,x}));
+  const {friend,me,hears}=await twoForges({...rooms(),models:[one!]}),xs=()=>me.b.state.models?.flatMap(m=>m.poses.map(p=>p.x))??[];
+  for(const {f} of [friend,me]){f.setMode("off","select");f.panel="build";}
+  me.b.copy={hash:one!.hash,copy:1};friend.b.copy={hash:one!.hash,copy:0};
+  await hears(()=>selection(friend.f)!.commit("x",-500));
+  expect(me.b.selectedCopy?.x).toBe(2000);
+  await hears(()=>friend.row("forge-delete").act());
+  expect(xs()).toEqual([2000,4000]);
+  expect(me.b.selectedCopy?.x).toBe(2000);
+  await me.row("forge-delete").act();await me.settled();
+  expect(xs()).toEqual([4000]);
+  await me.f.undo();await me.settled();
+  expect(xs()).toEqual([2000,4000]);
+  me.b.copy={hash:one!.hash,copy:0};friend.b.copy={hash:one!.hash,copy:0};
+  await hears(()=>friend.row("forge-delete").act());
+  expect(me.b.selectedCopy).toBeUndefined();
+  expect(me.row("forge-delete").hidden?.()).toBe(true);
 });
 it("Remove takes the chosen effect when a friend removed an earlier one",async()=>{
   const effects=[1000,2000,3000].map(x=>({...site("Crate"),x,y:4000,z:4000}));

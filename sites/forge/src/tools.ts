@@ -4,6 +4,7 @@ import { buildEnabled,buildMode } from "./build-mode.js";
 import { drawInBuild } from "./build-tools.js";
 import { buildChoices,replaces,decalChoices } from "./build-choices.js";
 import { anchorTransform } from "./build-anchor.js";
+
 import { landscapeWriter } from "./landscape-writer.js";
 import {gripsFor,transformTools} from "./transform-handles.js";
 import {gripsNow,toolNames} from "./transform-toolbar.js";
@@ -42,6 +43,8 @@ import { hudTools } from "./hud-tools.js";
 import { skinTools } from "./skin-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
+import { chosenModel, editChosen } from "./model-choice.js";
+import type { Asset } from "./studio-assets.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
@@ -156,6 +159,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   // Which widgets stand on the chosen thing. At a desk the small toolbar beside the axes has the same three (transform-toolbar.ts).
   for(const tool of transformTools)actions.push({id:"fg-grip-"+tool,section:"forge",icon:tool==="move"?"pin":tool==="scale"?"size":"repeat",label:toolNames[tool],
     hidden:()=>!f.inXR||f.playing||!gripsFor(gripsNow(f)??"",tool),on:()=>f.gripTool===tool,act:()=>f.setTransformTool(tool)});
+  // At a desk the button stands where the widgets' toolbar is.
+  actions.push({ id: "fg-model-edit", section: "forge", icon: "raise", tone: "primary", label: () => "Edit copy · " + (chosenModel(f)?.name ?? ""),
+    hidden: () => !f.inXR || f.playing || !chosenModel(f), act: () => void editChosen(f) });
   if(storeEnabled) actions.push({
     id:"fg-tab-store", section:"forge", label:"Store", icon:"bag",
     async act(){
@@ -178,21 +184,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       icon: panel === "terrain" ? "raise" : panel === "build" ? "room" : "look",
       on: () => f.panel === panel,
       act() {
-        if (panel === "studio") {
-          if (!f.ready) return f.refuse("Finish editing the ground first.");
-          if (buildEnabled) buildMode(f).remember();
-          const back = fromFoot(f);
-          const enter = () => {
-            if (back) f.afterStudio = back;
-            f.setMode("off");
-            f.panel = panel;
-            if (!f.bench) void openStudio();
-            c.add();
-          };
-          // On foot the view fades first, so the map is there only some frames later.
-          if (f.view.active) enter(); else f.toggleView(true, undefined, false, enter);
-          return;
-        }
+        if (panel === "studio") return intoStudio();
         if (panel === "comments") {
           if (f.pen.enabled) return;
           f.panel = panel;
@@ -1369,18 +1361,40 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   hudTools(f, kit, add, change);
   section = "studio";
   add({ id: "fg-studio-loading", kind: "line", label: "Opening Studio…", hidden: () => !!f.bench, act() {} });
-  async function openStudio() {
+  // With a model of the world, that one is on the stand once the Studio is there.
+  function intoStudio(asset?: Asset) {
+    if (!f.ready) return f.refuse("Finish editing the ground first.");
+    if (buildEnabled) buildMode(f).remember();
+    const back = fromFoot(f);
+    const enter = () => {
+      if (back) f.afterStudio = back;
+      f.setMode("off");
+      f.panel = "studio";
+      if (!f.bench) void openStudio(asset);
+      else if (asset) f.bench.editCopy(asset);
+      c.add();
+    };
+    // On foot the view fades first, so the map is there only some frames later.
+    if (f.view.active) enter(); else f.toggleView(true, undefined, false, enter);
+  }
+  f.editModel = (asset) => {
+    if (f.transitioning || f.busyDrawing) return;
+    intoStudio(asset);
+    if (f.inXR) f.wrist.open();
+  };
+  async function openStudio(asset?: Asset) {
     try {
       const Workbench = typeof __paintedModels !== "undefined" && __paintedModels
         ? (await import("./painted-model-bench.js")).PaintedBench
         : (await import("./studio-bench.js")).Workbench;
-      if (f.bench) return;
+      if (f.bench) { if (asset) f.bench.editCopy(asset); return; }
       const bench = new Workbench(f, kit);
       const controls: UiAction[] = [];
       bench.actions(row => controls.push({
         ...row, section: "forge", hidden: () => f.panel !== "studio" || !!row.hidden?.(),
       }));
       f.bench = bench;
+      if (asset) bench.editCopy(asset);
       // The Studio's own panels at a desk, before its first frame.
       // Without them the sheet still has every row.
       try {

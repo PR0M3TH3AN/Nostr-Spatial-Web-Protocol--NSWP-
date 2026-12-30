@@ -17,7 +17,7 @@ const level = (n: number) => Array.from({ length: n }, (_, i) => ({ hash: assetI
 it("takes 32 different models and says so at the 33rd", () => {
   expect(noRoom(level(31), block(31))).toBeUndefined();
   expect(putModel(level(31), block(31), { x: 0, y: 0, z: 0, yaw: 0, scale: 100 })).toHaveLength(32);
-  expect(noRoom(level(32), block(32))).toBe("This level holds 32 different models already. Use one of those again, or remove all copies of one.");
+  expect(noRoom(level(32), block(32))).toBe("This world holds 32 different models already. Use one of those again, or remove all copies of one.");
   expect(noRoom(level(32), block(3))).toBeUndefined();
   expect(() => putModel(level(32), block(32), { x: 0, y: 0, z: 0, yaw: 0, scale: 100 })).toThrow("Use up to 32 Studio versions per world.");
   expect(() => readAssets(level(33))).toThrow();
@@ -43,7 +43,7 @@ it("duplicates the chosen one as it stands: size, turn and all, one step each, u
   expect([canDuplicate(f), row.hidden!()]).toEqual([true, false]);
   await row.act!();
   expect(f.placing).toMatchObject({ yaw: 45, scale: 180, loose: false });
-  expect(said.at(-1)).toBe("Model · Click to put it down. R turns it, Escape puts it away.");
+  expect(said.at(-1)).toBe("Block 1 · Click to put it down. R turns it, Escape puts it away.");
   for (const x of [4, 6]) {
     f.begin(new T.Vector3(x, 4, 0), "mouse");
     await vi.waitFor(() => expect(poses()).toHaveLength(x / 2 + 1));
