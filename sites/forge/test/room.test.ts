@@ -171,8 +171,8 @@ test("little is there, or nothing older could go: nobody is asked, and nothing i
   await new Promise((r) => setTimeout(r, 100));
   small.raw.clear(), large.raw.clear(), account.reset();
   signer.state = "unlocked";
-  // Five large ones, which all stay.
-  await saved(5, 40);
+  // Five large ones, which all stay. 34 pieces are the most whose addresses still fit into the first one.
+  await saved(5, 34);
   page = await ready();
   await save(page, 1, "Island");
   expect([asks(page), page.label("fg-room")]).toEqual([false, ""]);
