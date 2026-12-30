@@ -22,7 +22,7 @@ function yard(){
 }
 
 it("shipped sky keeps the same fog distance across eight bearings and a shifted world with cloud shadows",async()=>{
-  const {a,b,kit,eye,model,weather,u}=yard();
+  const {a,b,kit,eye,model,sun:light,weather,u}=yard();
   const climate={kind:"Fog" as const,amount:75,channel:1,sound:0};
   await a.setCloudShadows(true);
   for(const minutes of [720,undefined,1050,0]){
@@ -38,6 +38,8 @@ it("shipped sky keeps the same fog distance across eight bearings and a shifted 
     expect(u.airAxes.value.y).toBeCloseTo(bearing.y);
     expect(u.airSun.value.r>0).toBe(minutes!==0);
     expect(u.airLayer.value.y).toBeCloseTo(.117*.75);
+    // The picture's own work: the sun's shadows are drawn, and lie ready.
+    light.shadow.map??={} as T.WebGLRenderTarget;light.shadow.needsUpdate=false;
     expect(a.terrainDepth()*weather.fog).toBeCloseTo(2.64);
     expect(u.airLayer.value.z).toBe(32);
     for(let i=0;i<8;i++){
@@ -46,7 +48,7 @@ it("shipped sky keeps the same fog distance across eight bearings and a shifted 
       model.position.set(4,-i,7);
       model.scale.setScalar(i%2 ? .012 : 1);
       model.updateMatrixWorld();
-      a.before({} as T.WebGLRenderer,false);
+      a.before({shadowMap:{enabled:true}} as T.WebGLRenderer,false);
       const ray=new T.Vector3(Math.sin(angle),0,-Math.cos(angle)).multiplyScalar(60);
       const delta=ray.clone().applyMatrix3(new T.Matrix3().setFromMatrix4(model.matrixWorld));
       const hit=delta.applyMatrix3(new T.Matrix3().setFromMatrix4(u.airFromWorld.value)).add(u.airEye.value);
@@ -59,7 +61,7 @@ it("shipped sky wraps the shadow field smoothly in both axes and keeps the water
   const {a,u,sun,glint}=yard();
   const fullGlint=glint.w;
   await a.setCloudShadows(true);
-  a.before({} as T.WebGLRenderer,false);
+  a.before({shadowMap:{enabled:true}} as T.WebGLRenderer,false);
   const {cloudX:{value:x},cloudZ:{value:z}}=u;
   u.drift.value.set(-.31,.87);
   const sample=(s:number,t:number)=>{
