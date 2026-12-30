@@ -1,6 +1,6 @@
 // The Forge's standard (docs/forge-standard.md): a level whose rooms haven't their finished light, or one made of other walls, stops a release.
 import { expect, it } from "vitest";
-import { finishedLight, stops } from "../../../trials/forge-level-judge.mjs";
+import { finishedLight, newPlants, stops } from "../../../trials/forge-level-judge.mjs";
 
 const room = (x: number, open = false, floors = [[x, 1.5, 0]]) => ({ open, floors }), box = (x: number, top = 3) => [[x - 2, 0, -2], [x + 2, top, 2]];
 const level = (homes: unknown[], lamps: number, place: object | undefined, drawing: string | undefined = "as it stands") => finishedLight({ arrival: { homes, lamps, place }, drawing } as never);
@@ -40,4 +40,13 @@ it("counts every room and every story", () => {
   const tall = [room(0, true, [[0, 1.5, 0], [0, 4.2, 0]])];
   expect(level(tall, 1, made(box(0)))).toEqual(["NO", "1 of 1 rooms without it"]);
   expect(level(tall, 1, made(box(0), [[-2, 3, -2], [2, 6, 2]]))).toEqual(["yes", ""]);
+});
+
+it("leaves the old spruces and palms as they are, and stops on old oaks, ferns and grass", () => {
+  const plants = (old: Record<string, number>, chosen = 0, other = 0) => newPlants({ lowPoly: false, chosen, other, old });
+  expect(plants({ pine: 40 })[0]).toBe("none");
+  expect(plants({}, 0, 12)[0]).toBe("none");
+  expect(plants({ pine: 40 }, 300)).toEqual(["yes", ""]);
+  for (const kind of ["oak", "fern", "swordfern", "grass", "longgrass"]) expect(plants({ [kind]: 3, pine: 40 })).toEqual(["NO", "3 " + kind]);
+  expect(stops(plants({ oak: 3 }, 300))).toBe(true);
 });

@@ -20,11 +20,20 @@ export function finishedLight({ arrival: { homes, lamps, place }, drawing }) {
   const without = lit.filter((h) => !h.floors.every((at) => place.rooms.some(([min, max]) => at.every((v, i) => v >= min[i] && v <= max[i])))).length;
   return !without ? yes() : (without === lit.length ? no : part)(without + " of " + lit.length + " rooms without it");
 }
+/** The old spruce, by the name the engine has for it. It keeps its drawing in every world, as the old palms do; the new conifers and palms stand beside them as kinds of their own. */
+const stays = new Set(["pine"]);
+/** Whether oaks, ferns and grass are the new ones. */
+export function newPlants({ lowPoly, chosen, other, old }) {
+  const olds = Object.entries(old).filter(([kind]) => !stays.has(kind)).map(([kind, n]) => n + " " + kind).join(", ");
+  if (lowPoly) return none("chosen low");
+  if (olds) return (chosen ? part : no)(olds);
+  return chosen ? yes() : none(other || Object.keys(old).length ? "spruces, palms and such, which stay as they are" : "no plants");
+}
 /** Every piece of tech, from everywhere one stood. NO and PART are red. "none": the level has none of it, or its maker chose so. "unbuilt": no level has it, for the engine hasn't. */
 export function judge(row) {
   const all = [row.arrival, row.room, row.outside, row.water].filter(Boolean), a = row.arrival, some = (is) => all.some(is), s = a.studio;
   const of = (kind, what) => all.reduce((n, x) => n + (x.kinds[kind]?.[what] ?? 0), 0), there = (kind) => of(kind, "programs") > 0, share = (kind, what, why) => !there(kind) ? none("none here") : of(kind, what) === of(kind, "programs") ? yes() : of(kind, what) ? part(why) : no(why);
-  const sky = s.atmosphere ? resolveSky(s, s.climate) : undefined, w = row.water?.water, olds = Object.entries(a.plants.old).map(([k, n]) => n + " " + k).join(", ");
+  const sky = s.atmosphere ? resolveSky(s, s.climate) : undefined, w = row.water?.water;
   const finished = some((x) => x.light.finished), probes = some((x) => x.light.probes > 0), room = some((x) => x.light.bounce), fine = some((x) => x.fine.state === "drawn"), walls = a.blocks > 0;
   const shore = row.shore && !row.shore.wet ? none("water only under the ground") : ["?", "no shore found"];
   const quiet = a.sun.light === "bare" ? "its maker chose bare light" : a.sun.light === "soft" && !castsShadows(s) ? "its maker chose soft light" : sky && sky.sunPower <= 0 ? "no sun at this hour" : sky?.deep && sky.shade <= .2 ? "overcast" : "";
@@ -45,7 +54,7 @@ export function judge(row) {
     "fine people": !there("people") ? none("nobody") : of("people", "fine") ? yes() : unbuilt(""),
     "models in room light": !there("models") || !a.rooms ? none(there("models") ? "no rooms" : "no models") : share("models", "bounce", "lit as if outdoors"),
     "people in room light": !there("people") || !a.rooms ? none(there("people") ? "no rooms" : "nobody") : share("people", "bounce", "lit as if outdoors"),
-    "new plants": a.plants.lowPoly ? none("chosen low") : olds ? (a.plants.chosen ? part : no)(olds) : a.plants.chosen ? yes() : none(a.plants.other ? "palms and such" : "no plants"),
+    "new plants": newPlants(a.plants),
     "water mirror": !a.water.has ? none("no water") : !w ? shore : w.plane?.share > 0 && w.plane.frames > 0 ? yes() : no(w.shows === null ? "not in this build" : "nothing mirrored"),
     "ripples": !a.water.has ? none("no water") : !w ? shore : w.ripples?.active ? yes() : no(w.ripples?.failed ? "refused by the graphics chip" : w.ripples ? "still when touched" : "not in this build"),
     "sky": a.sky.space ? none("space") : a.sky.air ? yes() : no("one flat color"),
