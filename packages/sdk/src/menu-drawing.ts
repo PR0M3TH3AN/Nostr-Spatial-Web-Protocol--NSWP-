@@ -20,6 +20,7 @@ import { pressMeans } from "./ui/same-press.js";
 import { chatParts } from "./ui/chat.js";
 import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 import { litProgress } from "./ui/how-far.js";
+import type { ClockSays } from "./ui/clock.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 import { tabMovedAway, type TabStands, wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
@@ -858,6 +859,53 @@ function lightAimed(g: G, box: Paint["box"], ink: Paint["ink"], b: { x: number; 
 const groundOf = (o: DrawOptions): number => (o.writing ? 1 : (o.glass ?? 0.95));
 
 /** Paint a laid-out sheet onto `g`, at `o.scale`. The canvas is the layout's size times the scale. */
+/** The clock's plate (ui/clock.ts), in the flat menu's pixels. */
+export interface ClockLayout {
+  width: number;
+  height: number;
+  day: { words: string; font: number; x: number };
+  time: { words: string; font: number; x: number };
+}
+export function layClock(view: UiView, says: ClockSays, measure: Measure): ClockLayout {
+  useSkin(view, "console");
+  const C = LOOK.clock;
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const across = 1 + C.pad[1]!;
+  const day = measure(says.day, font(scale, C.day));
+  const time = measure(says.time, font(scale, C.time, C.weight));
+  return {
+    width: Math.ceil(2 * across + day + C.between + time),
+    height: Math.ceil(2 + 2 * C.pad[0]! + C.time * S * scale * C.line),
+    day: { words: says.day, font: C.day, x: across },
+    time: { words: says.time, font: C.time, x: across + day + C.between },
+  };
+}
+/** Draw it, `at` so many of the canvas's own pixels in from its top left. */
+export function drawClock(g: G, view: UiView, L: ClockLayout, o: { scale: number; glass?: number; at?: readonly [number, number] }): void {
+  const C0 = useSkin(view, "console");
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const C = LOOK.clock;
+  g.setTransform(o.scale, 0, 0, o.scale, o.at?.[0] ?? 0, o.at?.[1] ?? 0);
+  g.clearRect(0, 0, L.width, L.height);
+  g.beginPath();
+  g.roundRect(0.5, 0.5, L.width - 1, L.height - 1, corners(C.corners));
+  g.fillStyle = `rgba(${rgb(C0.glass)}, ${groundOf(o)})`;
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = `rgba(${rgb(C0.accent)}, ${LOOK.glass.edge})`;
+  g.stroke();
+  // Both on the line the time's letters stand on.
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  const base = L.height / 2 + C.time * S * scale * 0.36;
+  g.font = font(scale, C.day);
+  g.fillStyle = `rgba(${rgb(C0.ink)}, ${C.dayInk})`;
+  g.fillText(L.day.words, L.day.x, base);
+  g.font = font(scale, C.time, C.weight);
+  g.fillStyle = `rgba(${rgb(C0.ink)}, 1)`;
+  g.fillText(L.time.words, L.time.x, base);
+}
+
 export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): void {
   const C0 = useSkin(view, "console");
   const k = o.scale;
