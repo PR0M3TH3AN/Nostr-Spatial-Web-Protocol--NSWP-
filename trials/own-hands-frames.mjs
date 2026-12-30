@@ -9,7 +9,6 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createOwnHands } from "../packages/sdk/src/own-hands.ts";
 import { HOLDS } from "../packages/sdk/src/own-hands-fits.ts";
-import { createHeldCarry } from "../packages/sdk/src/held-carry.ts";
 import { HELD_HOLD_SHOULDER, HELD_HOLD_TOUCH, heldSize, placeInView } from "../packages/sdk/src/held-view.ts";
 
 const [file, offset, out, look, what, rate = "60", shape = "1280x800"] = process.argv.slice(2);
@@ -43,7 +42,7 @@ camera.add(model);
 const hold = HOLDS[0];
 const hands = createOwnHands(camera, { at: "", look, load: async (n) => (await read(new URL(`../packages/sdk/assets/own-hands/${n}.glb`, import.meta.url))).scene });
 const item0 = { size: hold.size, grips: hold.grips.map((at) => ({ at })) };
-const carry = createHeldCarry(camera, hands);
+const carry = hands.carry;
 /** Up to the eye, as the kit raises it: the sight's mark an arm's length off (scripts/rifle-model.mjs, `aim.at`). */
 const EYE = [-0.005, -0.256, -0.297];
 let far = 0, sight = 0, away = false;

@@ -24,7 +24,7 @@ const addon = join(root, "engines", "godot", "addons", "nswp");
 
 // The script.
 const script = join(work, "nswp-engine.js");
-execFileSync(esbuild, [join(root, "packages/sdk/src/engine.ts"), "--bundle", "--format=iife", "--global-name=NSWP", "--target=es2020", "--legal-comments=inline", "--log-level=warning", `--outfile=${script}`], {
+execFileSync(esbuild, [join(root, "packages/sdk/src/engine.ts"), "--bundle", "--format=iife", "--global-name=NSWP", "--define:__ownHands=false", "--target=es2020", "--legal-comments=inline", "--log-level=warning", `--outfile=${script}`], {
   stdio: "inherit",
   cwd: root,
 });

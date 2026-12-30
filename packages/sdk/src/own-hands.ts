@@ -19,6 +19,7 @@ import { ELBOWS, WORN } from "./own-hands-fits.js";
 import { along, armThatFollows, eased, FEEL, fingerOf, opened, partsOf, tapped, wayOf, type Parts, type Place } from "./own-hands-move.js";
 import { armOf, between, holdFor, jointsOf, lifted, loosened, mirrored, sleeveOf, through, wristOf, type HandLook, type HandPose, type ItemHold, type LookHold } from "./own-hands-pose.js";
 import { handShade, placeShade, shadedByItem } from "./own-hands-shade.js";
+import { createHeldCarry, type HeldCarry } from "./held-carry.js";
 import { holdUntilWarm, WARM } from "./warm.js";
 
 /** The layer only the visitor's own view draws. */
@@ -43,6 +44,8 @@ export interface OwnHands {
   /** All that is drawn of them. */
   readonly object: THREE.Group;
   readonly look: HandLook;
+  /** How what they hold is carried on a screen, and they on it. */
+  readonly carry: HeldCarry;
   /** Whether they are on something and drawn. */
   readonly shown: boolean;
   /** Other gloves: they are put on once they have come, and until then the old ones stay. */
@@ -128,7 +131,7 @@ function restOf(file: THREE.Object3D): Map<string, THREE.Matrix4> {
   return rest;
 }
 
-export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHands {
+export function createOwnHands(camera: THREE.PerspectiveCamera, o: OwnHandsOptions): OwnHands {
   const object = new THREE.Group();
   object.name = "nswp-own-hands";
   object.visible = false;
@@ -220,8 +223,11 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
   /** How long ago each switch was pressed. */
   const taps = { lamp: 9, laser: 9 };
 
-  return {
+  const theirs: OwnHands = {
     object,
+    get carry() {
+      return carry;
+    },
     get look() {
       return look;
     },
@@ -338,4 +344,6 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
       hands = sleeves = null;
     },
   };
+  const carry = createHeldCarry(camera, theirs);
+  return theirs;
 }
