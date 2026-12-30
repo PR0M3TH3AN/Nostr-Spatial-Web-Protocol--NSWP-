@@ -78,7 +78,7 @@ import { chips, inWay, scaled, struck, touches, underfoot, type Shape, type Spot
 import { shownParts } from "./voxel/backed-trim.js";
 import { Handles, pull } from "./handles.js";
 import type { TransformTool } from "./transform-handles.js";
-import { copyPiece, cutShape, drawnShape, layOn, middleOf, standing } from "./voxel/shape-edit.js";
+import { copyPiece, cutShape, drawnShape, layOn, middleOf, placeOf, standing } from "./voxel/shape-edit.js";
 import { readShape, type ShapeKind, type ShapeSide } from "./voxel/free-shapes.js";
 import {sampleMaps,applyNormal} from "./packed-maps.js";
 import * as THREE from "three";
@@ -1027,6 +1027,8 @@ export class Blockout {
   }
   /** Ctrl is held: what is dragged stays, and a second one goes along. */
   copying = false;
+  /** The last copy, and how far from its original it stands. */
+  copied?: { at: string; by: { x?: number; y?: number; z?: number } };
   private usualThickness: number = construction[0].settings.thickness;
   private thick: Partial<Record<Tool, number>> = {};
   /** In Build each tool remembers its own. */
@@ -3186,8 +3188,9 @@ export class Blockout {
         const line = piecesOf(s.blocks, this.pick.index);
         if (typeof pulled === "number" && line.length > 1) refit(s, line, this.follow ? this.terrain : undefined);
       } else if (pulled === "move" && this.copying) {
-        const to = copyPiece(s, this.pick.index, { x: b.x-p.x, z: b.z-p.z }), next = layout(s,this.halfExtent,this.maxHeightM>24);
+        const by = { x: b.x-p.x, z: b.z-p.z }, to = copyPiece(s, this.pick.index, by), next = layout(s,this.halfExtent,this.maxHeightM>24);
         this.pick = { light: false, index: to };
+        this.copied = { at: placeOf(to, next.blocks[to]!), by };
         return next;
       } else if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);

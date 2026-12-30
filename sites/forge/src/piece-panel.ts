@@ -4,6 +4,7 @@ import type { Forge } from "./forge.js";
 import type { Focus } from "./workspace.js";
 import type { Block, Studio } from "./voxel/studio.js";
 import { faces, MOST_THICK, THICKEST } from "./voxel/studio.js";
+import { grids } from "./build-tools.js";
 import { choices, construction, original } from "./catalog.js";
 import { letGo } from "./list-keys.js";
 import { brushName } from "./delete-chosen.js";
@@ -211,7 +212,7 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
   }
   function aids(at: Shown) {
     const { el: box, body } = section("Drawing aids", false, b.free ? "Free" : "Grid " + metres(b.snap) + " m");
-    body.append(choose("fg-snap", "Grid", [["0", "Off"], ...choices.snap.map((mm) => [String(mm), metres(mm) + " m"] as const)], b.free ? "0" : String(b.snap), (v) => { b.free = v === "0"; if (!b.free) b.snap = Number(v); c.add(); }),
+    body.append(choose("fg-snap", "Grid", [["0", "Off"], ...(b.building ? grids : choices.snap).map((mm) => [String(mm), metres(mm) + " m"] as const)], b.free ? "0" : String(b.snap), (v) => { b.free = v === "0"; if (!b.free) b.snap = Number(v); c.add(); }),
       choose("fg-align", "Line up with others", [["Hints", "Show lines"], ["Magnet", "Snap to them"], ["Off", "Off"]], b.alignment.mode, (v) => { b.alignment.mode = v as typeof b.alignment.mode; b.alignment.reset(); c.add(); }),
       toggle("fg-guides", "Measurements", !!b.guides.value, () => run("fg-guides")));
     if (!at.chosen && at.piece !== "path") {

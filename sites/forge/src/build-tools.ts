@@ -3,6 +3,9 @@ import type { Forge } from "./forge.js";
 import type { ArmTool } from "./arm-workspace.js";
 import { libraryEnabled } from "./library-switch.js";
 import { roomLooks } from "./room-looks.js";
+import { choices } from "./catalog.js";
+import { shapeNames } from "./shape-tools.js";
+import { shapeKinds } from "./voxel/free-shapes.js";
 import { freeShapes, roundShapes } from "./new-kinds.js";
 import { offered } from "./decal-data.js";
 import { canClip,corners } from "./voxel/face-edit.js";
@@ -23,9 +26,19 @@ export const rack=[
 ] as const;
 export type ToolName=typeof rack[number][1][number];
 export const symbols:Partial<Record<ToolName,ArmTool>>={Pan:"Pan",Library:libraryEnabled?"Library":"Kits","Doors & windows":"Room","Draw & pull":"Raise",Shapes:"Raise",Curve:"Trace",Material:"Surfaces",Decal:"Paint"};
+/** Build goes down to 5 cm. */
+export const grids=[50,100,...choices.snap];
+/** The next smaller or larger grid. Below the smallest it is off. */
+export function stepGrid(b:{free:boolean;snap:number},by:-1|1){
+  const i=b.free?-1:grids.filter(mm=>mm<=b.snap).length-1,to=Math.min(grids.length-1,i+by);
+  b.free=to<0;
+  if(to>=0)b.snap=grids[to]!;
+}
 export const gridName=(b:{free:boolean;snap:number})=>"Grid "+(b.free?"off":b.snap/1000+" m");
 export const tabs=["Materials","Pieces","Decals"] as const;
 export type Tab=typeof tabs[number];
+/** Rooms, walls and floors stand in the rack already. With shapes to build the strip has those. */
+export const tabName=(tab:Tab)=>tab==="Pieces"&&freeShapes.open?"Shapes":tab;
 export function track(list:string[],name:string){
   const i=list.indexOf(name);
   if(i>=0)list.splice(i,1);
@@ -34,7 +47,7 @@ export function track(list:string[],name:string){
 export function recent(f:Forge,tab:Tab){
   const s=buildMode(f);
   return tab==="Materials"?[...new Set([...s.looks,...Object.keys(roomLooks)])]:
-    tab==="Decals"?[...new Set([...s.stamps,...offered])]:s.pieces;
+    tab==="Decals"?[...new Set([...s.stamps,...offered])]:freeShapes.open?Object.values(shapeNames):s.pieces;
 }
 export function partTool(f:Forge,part:Part){
   const b=f.blockout,s=buildMode(f);
@@ -105,7 +118,12 @@ export function drawInBuild(f:Forge,tool:string|null){
 }
 export function reuse(f:Forge,tab:Tab,label:string,native:(name:ArmTool)=>void,invoke:(id:string)=>void){
   if(!label||f.busyDrawing)return;
-  if(tab==="Pieces")return useTool(f,label as ToolName,native);
+  if(tab==="Pieces"){
+    const kind=freeShapes.open&&shapeKinds.find(k=>shapeNames[k]===label);
+    if(!kind)return useTool(f,label as ToolName,native);
+    f.blockout.shapeKind=kind;
+    return useTool(f,"Shapes",native);
+  }
   if(tab==="Decals"){
     useTool(f,"Decal",native);f.stickers.kind=label as typeof offered[number];f.stickers.erase=false;
     track(buildMode(f).stamps,label);buildMode(f).update();return;

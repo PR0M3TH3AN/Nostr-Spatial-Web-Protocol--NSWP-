@@ -1,8 +1,9 @@
 import { buildView } from "./build-view.js";
 import {decalPicture} from "./build-choices.js";
-import {choices} from "./catalog.js";
+import {freeShapes} from "./new-kinds.js";
+import {picture} from "./shape-tools.js";
 import { buildMode,drawsPieces,chooseMode,modes,parts,type Workspace } from "./build-mode.js";
-import { gridName,partFits,partTool,projection,rack,recent,reuse,symbols,tabs,toolOn,useTool } from "./build-tools.js";
+import { gridName,grids,partFits,partTool,projection,rack,recent,reuse,stepGrid,symbols,tabName,tabs,toolOn,useTool } from "./build-tools.js";
 import { forField } from "./list-keys.js";
 import { roomLooks } from "./room-looks.js";
 import { toolPaths } from "./tool-icons.js";
@@ -226,6 +227,12 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     if(host.hidden||f.playing||f.inXR||f.transitioning||kit.editorCovered?.()||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||forField(e))return;
     if(e.code==="Escape"&&host.hasAttribute("data-tools-open")){setDrawer(false);e.stopImmediatePropagation();return;}
     if(e.code==="Escape"&&!menu.hidden){close();e.stopImmediatePropagation();return;}
+    if((e.code==="BracketLeft"||e.code==="BracketRight")&&!e.shiftKey&&f.mode==="off"&&!f.exploring&&b.building){
+      e.preventDefault();e.stopImmediatePropagation();
+      stepGrid(b,e.code==="BracketLeft"?-1:1);
+      s.update();
+      return;
+    }
     const i=Number(/^Digit([1-4])$/.exec(e.code)?.[1])-1;
     if(!(e.shiftKey?modes[i]:s.name==="Build"&&parts[i])||f.exploring)return;
     e.preventDefault();e.stopImmediatePropagation();
@@ -240,7 +247,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
   }
   function gridMenu(el:HTMLElement){
     menu.replaceChildren();
-    for(const mm of [0,...choices.snap])menu.append(button(mm?mm/1000+" m":"Off",()=>{b.free=!mm;if(mm)b.snap=mm;close();s.update();},mm?!b.free&&b.snap===mm:b.free));
+    for(const mm of [0,...grids])menu.append(button(mm?mm/1000+" m":"Off",()=>{b.free=!mm;if(mm)b.snap=mm;close();s.update();},mm?!b.free&&b.snap===mm:b.free));
     place(el);
   }
   function paint(){
@@ -276,15 +283,21 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       projection(f,canvas.getContext("2d")!,420,270,view);
       plan.append(button(view+"  ×",()=>showPlan(undefined)),canvas);
     }
-    for(const tab of tabs)strip.append(button(tab,()=>{s.recent=tab;s.update();},s.recent===tab));
+    for(const tab of tabs)strip.append(button(tabName(tab),()=>{s.recent=tab;s.update();},s.recent===tab));
     for(const label of recent(f,s.recent).slice(0,5)){
-      const el=button(label,()=>{setDrawer(false);reuse(f,s.recent,label,native,id=>kit.controls.run(id));},undefined,s.recent==="Pieces"?symbols[label as keyof typeof symbols]??label as ArmTool:undefined);
+      const el=button(label,()=>{setDrawer(false);reuse(f,s.recent,label,native,id=>kit.controls.run(id));},undefined,s.recent==="Pieces"&&!freeShapes.open?symbols[label as keyof typeof symbols]??label as ArmTool:undefined);
       if(s.recent==="Materials"){
         const tile=document.createElement("i");
         tile.style.backgroundColor="#"+roomLooks[label as keyof typeof roomLooks].tint.toString(16).padStart(6,"0");
         el.prepend(tile);
       }else if(s.recent==="Decals"){
         const tile=decalPicture(label);
+        tile.style.cssText="width:26px;height:26px;border-radius:5px";
+        el.prepend(tile);
+      }
+      else if(freeShapes.open){
+        const tile=document.createElement("canvas"),drawn=picture(label.toLowerCase())();
+        tile.width=drawn.width;tile.height=drawn.height;tile.getContext("2d")!.drawImage(drawn,0,0);
         tile.style.cssText="width:26px;height:26px;border-radius:5px";
         el.prepend(tile);
       }

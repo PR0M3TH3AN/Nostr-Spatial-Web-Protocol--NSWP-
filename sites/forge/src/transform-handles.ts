@@ -140,7 +140,42 @@ export class TransformHandles {
     if(!s)return "";
     if (s.heightDot) return s.axes;
     const tool=this.usable;
+    // A hand turns a shape by itself. Three rings round it would only be in the way.
+    if(this.xr&&s.lean)return this.byHand?"":tool?gripsFor(s.axes,tool):s.axes.replace(/[uv]/g,"");
     return tool?gripsFor(s.axes,tool):s.axes;
+  }
+  private xr=false;
+  /** Whether a hand that takes the piece turns it with the wrist. */
+  get byHand(){return this.xr&&!!this.subject?.lean&&this.usable==="rotate";}
+  private readonly held=new T.Quaternion();
+  private readonly turned=new T.Quaternion();
+  private inHand=false;
+  /** Whether a hand is turning the piece now. */
+  get turning(){return this.inHand&&this.dragging;}
+  /** A hand takes the piece. `q`: how the hand is held, in the world. */
+  take(q:T.Quaternion,id:number){
+    if(!this.byHand||this.dragging)return false;
+    this.held.copy(q).invert();
+    this.owner=id;this.inHand=true;this.active=undefined;this.value=0;
+    return true;
+  }
+  /** The hand is held another way. The strongest direction wins, and it takes a clearly stronger one to change it. */
+  turnBy(q:T.Quaternion,id:number,fine=false){
+    if(!this.owns(id)||!this.turning)return;
+    const s=this.subject!,d=this.turned.copy(q).multiply(this.held);
+    if(d.w<0)d.set(-d.x,-d.y,-d.z,-d.w);
+    const sine=Math.hypot(d.x,d.y,d.z),by=sine<1e-6?0:2*Math.atan2(sine,d.w)*180/Math.PI/sine;
+    s.parent.getWorldQuaternion(this.q).invert();
+    this.a.set(d.x,d.y,d.z).multiplyScalar(by).applyQuaternion(this.q);
+    const about=(op:Ring)=>this.b.copy(unit).applyQuaternion(this.ringTurn(op)).dot(this.a);
+    let op=this.active as Ring|undefined,most=op?Math.abs(about(op))*1.4:5;
+    for(const ring of rings){const n=Math.abs(about(ring));if(n>most){most=n;op=ring;}}
+    if(!op)return;
+    const step=fine?1:s.angle,value=Math.round(about(op)/step)*step||0;
+    if(op===this.active&&value===this.value)return;
+    this.active=op;this.value=value;
+    this.guide!.visible=true;
+    this.preview();
   }
   constructor(){this.root.visible=false;this.root.name="forge-transform-overlay";}
   get xrOwner(){return this.owner!==undefined&&this.owner<0;}
@@ -159,6 +194,7 @@ export class TransformHandles {
       this.root.visible=false;
     }
     if(!subject||this.dragging)return;
+    if(xr!==this.xr){this.xr=xr;this.last.x=Infinity;}
     const {parent,center}=subject;
     if(!this.art){
       this.art=makeHandles();
@@ -414,13 +450,13 @@ export class TransformHandles {
   }
   end(id:number,cancel=false){
     if(!this.owns(id))return;
-    const op=this.active!,s=this.subject!,v=this.value;
-    this.active=undefined;this.owner=undefined;this.hint="";
+    const op=this.active,s=this.subject!,v=this.value;
+    this.active=undefined;this.owner=undefined;this.inHand=false;this.hint="";
     this.over=undefined;this.paint();
     this.guide!.visible=false;
     if(this.reading)this.reading.visible=false;
     this.root.position.copy(s.center);
-    if(cancel||v===neutral(op))s.restore?.();
+    if(!op||cancel||v===neutral(op))s.restore?.();
     else if(op==="leanx"||op==="leanz")s.lean?.commit(op==="leanx"?"x":"z",v);
     else s.commit(op,v);
   }

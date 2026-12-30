@@ -4,7 +4,7 @@ import { freeShapes } from "./new-kinds.js";
 import { finishShape } from "./room-material.js";
 import { roomLooks } from "./room-looks.js";
 import { MOST_CUTS, shapeKinds, type FreeShape, type ShapeKind, type ShapeSide } from "./voxel/free-shapes.js";
-import { changeCut, copyPiece, firstShape, roundest } from "./voxel/shape-edit.js";
+import { changeCut, copyPiece, firstShape, placeOf, roundest } from "./voxel/shape-edit.js";
 import type { Block } from "./voxel/studio.js";
 
 // The rows of a piece that stands by itself: what it is, how round, how it leans, its cuts and what is on its sides. The same rows at a
@@ -17,7 +17,7 @@ export const sidesOf = (s: FreeShape): ShapeSide[] => ["side", "top", "bottom", 
 
 /** Small and drawn once each. */
 const drawn = new Map<string, HTMLCanvasElement>();
-function picture(key: string) {
+export function picture(key: string) {
   return () => {
     const known = drawn.get(key);
     if (known) return known;
@@ -128,15 +128,16 @@ export function shapeRows(f: Forge, add: (row: UiAction) => void, slider: Change
   add({ id: "fg-shape-look-none", label: "Material of the piece", hidden: () => !form()?.skins?.some((k) => chosen().includes(k.on)), act: () => f.editShape((p) => chosen().reduce((q, on) => finishShape(q, on, { reset: true }), p)) });
 }
 
-/** A second one of the chosen piece beside it, which is then the chosen one. */
+/** A second one of the chosen piece, which is then the chosen one. Copied again it goes as far once more, and the first time beside it. */
 export async function copyChosen(f: Forge, by?: { x?: number; y?: number; z?: number }) {
   const b = f.blockout, i = b.pick?.index, p = b.selectedBlock;
   if (i === undefined || !p) return f.refuse("Choose a piece first.");
   try {
-    const next = structuredClone(b.state), to = copyPiece(next, i, by ?? { x: Math.ceil((p.w + 200) / b.interval) * b.interval }), n = f.refused.n;
+    const next = structuredClone(b.state), way = by ?? (b.copied?.at === placeOf(i, p) ? b.copied.by : { x: Math.ceil((p.w + 200) / b.interval) * b.interval }), to = copyPiece(next, i, way), n = f.refused.n;
     await f.change(next);
     if (f.refused.n !== n || b.state.blocks.length !== next.blocks.length) return;
     b.pick = { light: false, index: to };
+    b.copied = { at: placeOf(to, next.blocks[to]!), by: way };
     b.highlight();
     f.refreshActions();
   } catch (e) { f.refuse((e as Error).message); }

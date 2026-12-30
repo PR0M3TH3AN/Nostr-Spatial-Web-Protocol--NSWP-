@@ -107,6 +107,7 @@ import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, recipeText, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
+import { copyChosen } from "./shape-tools.js";
 import { waterName } from "./water-choice.js";
 import { picturesFor } from "./leaf-pictures.js";
 import { FreshGround } from "./fresh-ground.js";
@@ -6555,6 +6556,7 @@ export class Forge {
       if (!(e.ctrlKey || e.metaKey)) return;
       if (e.code === "KeyZ" && !e.shiftKey) void this.undo();
       else if (e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey)) void this.redo();
+      else if (e.code === "KeyD" && !e.shiftKey && freeShapes.open && this.blockout.building && this.blockout.selectedBlock) { if (!e.repeat) void copyChosen(this); }
       else return;
       e.preventDefault();
     });
@@ -6830,7 +6832,8 @@ export class Forge {
           else if(!held)this.handles.end(pointer);
           else{
             this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
-            this.handles.move(this.ray.ray,pointer,!!down[1]?.pressed);
+            if(this.handles.turning)this.handles.turnBy(q,pointer,!!down[1]?.pressed);
+            else this.handles.move(this.ray.ray,pointer,!!down[1]?.pressed);
           }
         }
         this.triggerWas[i]=held;
@@ -6892,6 +6895,8 @@ export class Forge {
         return;
       } else if (pressed && this.editing) {
         this.view.stopArrival();
+        const {hover,pick}=this.blockout;
+        if (at&&this.handles.byHand&&hover&&!hover.light&&hover.index===pick?.index&&!this.blockout.shapeAct&&this.handles.take(q,pointer)) continue;
         if (this.takeEffect(at)) continue;
         if (!at && this.drawsOnMap && this.hand === undefined) this.late.miss(i, performance.now());
         else if (!at) this.refuse(this.noSpot);

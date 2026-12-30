@@ -1,7 +1,8 @@
 import {Vector3} from "three";
 import {afterEach,expect,it,vi} from "vitest";
 import {chooseMode} from "../src/build-mode.js";
-import {rack,toolOn,useTool} from "../src/build-tools.js";
+import {rack,recent,reuse,stepGrid,tabName,toolOn,useTool} from "../src/build-tools.js";
+import {copyChosen} from "../src/shape-tools.js";
 import {newRecipe} from "../src/voxel/recipe.js";
 import {middleOf,standing} from "../src/voxel/shape-edit.js";
 import {shapeKinds} from "../src/voxel/free-shapes.js";
@@ -123,6 +124,29 @@ it("changes an arch, and puts a material on one side or on all",async()=>{
   expect(last().shape!.skins).toBeUndefined();
   await act("fg-shape-kind-cylinder");await act("fg-shape-column");
   expect(last().shape).toMatchObject({kind:"cylinder",base:250,cap:250});
+});
+it("the strip has the four shapes, and a press takes one in hand",async()=>{
+  const {f,b}=await page(floor);
+  expect(tabName("Pieces")).toBe("Shapes");
+  expect(recent(f,"Pieces")).toEqual(["Block","Wedge","Cylinder","Arch"]);
+  reuse(f,"Pieces","Wedge",()=>{},()=>{});
+  expect([b.tool,b.shapeKind]).toEqual(["shape","wedge"]);
+});
+it("a copy of a copy goes as far once more, until something else is chosen",async()=>{
+  const {f,b,last,count,choose}=await page(wedge);
+  choose(1);
+  await copyChosen(f,{z:1500});await copyChosen(f);await copyChosen(f);
+  expect(count()).toBe(5);
+  expect(b.state.blocks.slice(1).map(p=>p.z-wedge.z)).toEqual([0,1500,3000,4500]);
+  choose(1);await copyChosen(f);
+  expect([last().z,last().x>=wedge.x+wedge.w]).toEqual([wedge.z,true]);
+});
+it("the grid goes down to 5 cm on one key, and then it is off",()=>{
+  const b={free:false,snap:500},seen=[];
+  for(let i=0;i<5;i++){stepGrid(b,-1);seen.push(b.free?0:b.snap);}
+  expect(seen).toEqual([250,100,50,0,0]);
+  for(let i=0;i<7;i++)stepGrid(b,1);
+  expect(b).toEqual({free:false,snap:2000});
 });
 it("Copy stands a second one beside it, and Ctrl leaves the first where it was",async()=>{
   const {f,b,act,last,count,choose}=await page(wedge);

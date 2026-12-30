@@ -112,6 +112,8 @@ export function coatShape(b: Block, on: ShapeSide, coat?: Omit<ShapeSkin, "on">)
   if (!skins.length) delete (shape as FreeShape).skins;
   return { ...b, shape };
 }
+/** Which piece it is and where, so that another one in its place is no copy. */
+export const placeOf = (i: number, p: Block) => [i, p.x, p.y, p.z].join();
 /** Stands a second one beside a piece. It has no doors in common with anything. */
 export function copyPiece(s: Studio, index: number, by: { x?: number; y?: number; z?: number }) {
   const b = structuredClone(s.blocks[index]!), x = by.x ?? 0, z = by.z ?? 0;

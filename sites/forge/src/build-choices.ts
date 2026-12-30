@@ -1,7 +1,7 @@
 import { offered } from "./decal-data.js";
 import { decalSheet } from "./decals.js";
 import { buildMode } from "./build-mode.js";
-import { track } from "./build-tools.js";
+import { grids,track } from "./build-tools.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import { choices,construction,forms,profiles } from "./catalog.js";
@@ -83,7 +83,7 @@ export function buildChoices(f:Forge,add:(row:UiAction)=>void,change:Change,wall
     on:()=>b.height===settings.height&&b.thickness===settings.thickness&&b.snap===settings.snap,
     act(){b.profile=undefined;Object.assign(b,settings);f.refreshActions();}
   }));
-  for(const mm of choices.snap)add({id:"fg-new-card-grid-"+mm,label:mm/1000+" m grid",
+  for(const mm of grids)add({id:"fg-new-card-grid-"+mm,label:mm/1000+" m grid",
     hidden:()=>!f.inXR||!b.building||b.free||!b.tool||b.tool==="light",
     on:()=>b.snap===mm,act(){b.snap=mm;f.refreshActions();}});
   title("look","Room style");
