@@ -37,6 +37,19 @@ const levels = {
 // Straight at the closed leaf, beyond its 2.7 m opening range. The whole facade can pass while the door fails.
 levels.lantern.leaf = near([0, 1.6, 8], [0, 1.3, 4.44]);
 levels.cabin.leaf = near([-2, 1.6, 3.5], [-2, 1.3, -.06]);
+/** A room from two of its corners, its lowest and highest x and z as the light's file has them. */
+const across = (name, [x0, z0, x1, z1], floor, inset = .9) => ({ [name]: at([x0 + inset, z1 - inset], [x1 - inset, z0 + inset], floor), [name + "-back"]: at([x1 - inset, z0 + inset], [x0 + inset, z1 - inset], floor) });
+Object.assign(levels, {
+  arches: across("hall", [-5, -4, 5, 4], 0),
+  daylight: { ...across("room", [-3, -3, 3, 3], .1), ...around([0, 0], [3, 3], 0, 6) },
+  weather: { ...across("left", [-5, -5, 1, 0], .1), ...across("right", [1, -5, 5, 0], .1), ...around([0, -2.5], [5, 2.5], 0, 6) },
+  ferry: { ...across("room", [-4.5, -14.5, 4.5, -5.5], 4), ...across("shed", [101.1, -206.9, 106.9, -201.1], 102.8), ...around([0, -10], [4.5, 4.5], 4, 6) },
+  "pump-dusk": { ...across("hall", [-4, -10.5, 4, -3], 4.1), ...around([0, -6.75], [4, 3.75], 4, 5) },
+  orchard: { ...across("cottage", [-5.4, -15.5, 5.4, -7.5], 4.8), ...around([0, -11.5], [5.4, 4], 4.8, 6) },
+  "lantern-tarn": { ...across("tower", [-34.5, 51, -26.5, 58], 5.25), ...across("west", [-63.9, 48.4, -56.6, 54.9], 5.45), ...across("shed", [-31.5, 63.5, -25.5, 68.5], 5.55), ...around([-30.5, 54.5], [4, 3.5], 5.25, 6) },
+  bellwater: { ...across("hall", [3.5, -15.5, 9.5, -10.5], 4.45), ...across("tower", [9.6, -16, 13.6, -12], 4.45), ...across("store", [12.5, -12, 17.5, -8], 4.45),
+    ...across("street-1", [20.5, -3.1, 25.95, 1.8], 4.3), ...across("street-last", [86.2, 11.3, 91.65, 16.2], 4.3), ...around([10.5, -12], [7, 4], 4.4, 6) },
+});
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED("127.0.0.1"), ...GRAPHICS, "--mute-audio"] }), report = {};
 let bad = 0;
