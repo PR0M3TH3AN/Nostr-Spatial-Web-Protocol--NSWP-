@@ -115,8 +115,10 @@ class ChrMovementScene {
         ...studio(),
         surface: "natural",
         sky: 0xb7d8e7,
-        azimuth: 132,
+        // The sun stands where the flat light of old stood.
+        azimuth: 205,
         elevation: 38,
+        atmosphere: { minutes: 915, clouds: 24, scale: 60, speed: 20, haze: 14, shadows: true },
         marks: this.circuits.map((c) => c.trail()),
       },
     });

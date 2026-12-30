@@ -1,5 +1,6 @@
 import type * as T from "three";
 import { fabricGLSL } from "./surface-fabric.js";
+import { nearFade } from "./near-reach.js";
 
 // Call last on ChrSkin's colour pass. Keep its palette, joint blend,
 // chrFinish and vertex colours. The depth pass needs no surface work.
@@ -30,7 +31,7 @@ export function figureDetail(shader:T.WebGLProgramParametersWithUniforms,range:T
     #undef RE_Direct
     #define RE_Direct figureDirect
   `).replace("#include <lights_fragment_begin>",`
-    float closeUp=(1.-smoothstep(.65,figureRange.x,length(vViewPosition)))*figureRange.y;
+    float closeUp=${nearFade("figureRange","length(vViewPosition)")};
     float footprint=length(fwidth(restPoint));
     float bend=length(fwidth(normal))/max(.0001,footprint);
     if(closeUp>0. && surfaceId>=1 && surfaceId<=7){

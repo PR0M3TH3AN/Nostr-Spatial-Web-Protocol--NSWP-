@@ -21,7 +21,7 @@ it("keeps the finished programs until the walls have been drawn when it gives up
   vi.stubGlobal("document",{baseURI:"https://example.invalid/"});
   vi.stubGlobal("Worker",class{onmessage:any;postMessage(){jobs.push(this);}terminate(){}});
   const {log,renderer,stop}=made(),fine=new FineWalls(),scene=new T.Scene(),cam=new T.PerspectiveCamera();
-  fine.automatic(()=>true,()=>0);
+  fine.automatic(()=>true);
   const ms=[1,2,3].map(()=>{const m=new T.MeshLambertMaterial();fine.register(m);return m;});
   for(const m of ms)fine.prepare.remember(m,renderer as never,scene,cam,new T.Mesh(new T.BufferGeometry(),m));
   void fine.begin().then(()=>log.push("published"));
@@ -43,7 +43,7 @@ it("doesn't call a chip that is away for a moment unable to draw the walls",asyn
   vi.stubGlobal("document",{baseURI:"https://example.invalid/"});
   vi.stubGlobal("Worker",class{onmessage:any;postMessage(){jobs.push(this);}terminate(){}});
   const {renderer}=made(true),fine=new FineWalls();
-  fine.automatic(()=>true,()=>0);
+  fine.automatic(()=>true);
   const m=new T.MeshLambertMaterial();fine.register(m);
   fine.prepare.remember(m,renderer as never,new T.Scene(),new T.PerspectiveCamera(),new T.Mesh(new T.BufferGeometry(),m));
   void fine.begin();

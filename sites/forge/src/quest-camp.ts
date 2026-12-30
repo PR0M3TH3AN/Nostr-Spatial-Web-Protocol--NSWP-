@@ -1,6 +1,7 @@
 import type { Spawn } from "./entities.js";
 import type { QuestStop } from "./quest-stops.js";
 import type { Page } from "./workshop.js";
+import { castShadows } from "./solar.js";
 
 const spawn: Spawn = { id: "main-entrance", kind: "spawn", x: 0, z: 4400, yaw: 0 };
 
@@ -44,7 +45,10 @@ async function makeCamp() {
   if (cost?.fits !== true || cost.shadows !== 1) throw Error("The camp needs a new budget check.");
   const built = await run("build", { ...plan, id: "camp-tour" });
   if (built.kept !== false || workshop.records().length !== 1) throw Error("The camp rehearsal did not finish.");
-  const recipe = checked({ ...drawing, studio: { ...drawing.studio, entities: [spawn] } });
+  // An agent's own plan counts shadows and leaves the sun's out. The level has them, as every level does (Decision 525).
+  const studio = { ...drawing.studio!, entities: [spawn] };
+  castShadows(studio, true);
+  const recipe = checked({ ...drawing, studio });
   return { recipe, draws: cost.draws, steps: plan.steps.length };
 }
 
