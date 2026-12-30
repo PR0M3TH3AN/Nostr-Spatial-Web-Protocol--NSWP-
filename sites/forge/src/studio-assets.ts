@@ -1,4 +1,4 @@
-import { furniture, onShelf, readVersions, writeVersions } from "./studio-limits.js";
+import { furniture, inWords, onShelf, readVersions, writeVersions } from "./studio-limits.js";
 import { bodyBounds } from "./studio-bounds.js";
 export { bodyBounds } from "./studio-bounds.js";
 import {checkRegions,largeLimits} from "./regional-budget.js";
@@ -81,7 +81,7 @@ export function readAssets(input: Asset[],half=32000,preflight=false,at:Heights=
 // still writes a new version even when the total goes down.
 export function checkVersions(before: readonly string[], next: readonly Asset[]) {
   if (next.length > writeVersions && next.some(a => !before.includes(a.hash)))
-    throw Error("Use up to eight Studio versions per world.");
+    throw Error("Use up to " + inWords(writeVersions) + " Studio versions per world.");
 }
 
 // Apply the editor's limits to another copy too, even on a hash hit.

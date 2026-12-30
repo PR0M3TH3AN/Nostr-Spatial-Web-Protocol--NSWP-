@@ -4,6 +4,7 @@ import { nearest } from "./effect-style.js";
 import { bursts, type Burst, type OwnEffect, type Site, type Recipe as EffectRecipe } from "./fx-data.js";
 import { assetId, type Asset } from "./studio-assets.js";
 import { lantern, type Model } from "./studio-model.js";
+import { fromShelf, keepShelved, loadShelved, SHELVED, shelfHas } from "./shelf-models.js";
 import { checked, MAX_BYTES, sculptWork } from "./library.js";
 import { canonical } from "./voxel/canonical.js";
 import { nextStrokeId } from "./voxel/basins.js";
@@ -62,12 +63,15 @@ export type RecordOfEdit = { seq: number; by: string; request: number; edit: Edi
 // Keep the co-op envelope unchanged. Refer to a known version by hash and
 // send edited parts as tuples only on the first use of that content hash.
 const originalLamp = assetId(lantern());
-function packModel(a: Asset, before: Studio) {
-  const known = a.hash === originalLamp || before.models?.some((m) => m.hash === a.hash);
+/** `whole`: also a piece of the shelf with all its parts, for a page that hasn't got it. */
+function packModel(a: Asset, before: Studio, whole = false) {
+  const known = a.hash === originalLamp || before.models?.some((m) => m.hash === a.hash), shelf = !known && !whole && shelfHas(a.hash);
+  if (shelf) keepShelved(a.hash, a.model);
   return {
     hash: a.hash,
     poses: a.poses,
-    ...(known
+    ...(shelf ? { shelf } : {}),
+    ...(known || shelf
       ? {}
       : {
           next: a.model.next,
@@ -97,7 +101,7 @@ function unpackModel(raw: unknown, before: Studio): Asset {
       }
     : a.hash === originalLamp
       ? lantern()
-      : before.models?.find((m) => m.hash === a.hash)?.model;
+      : before.models?.find((m) => m.hash === a.hash)?.model ?? (a.shelf ? fromShelf(a.hash) : undefined);
   if (!model) throw Error("Missing model version");
   return { hash: a.hash, poses: a.poses, model };
 }
@@ -212,8 +216,25 @@ export const newWords = (edit: Edit) => "patch" in edit && edit.patch.some((p) =
  * color, or with parts that are drawn, joined or painted. A page that doesn't know them would build another model from it.
  */
 export const COATED = 1001;
+type Sent = ReturnType<typeof packModel>;
+/** The pieces of the shelf that this edit only names. */
+const shelved = (edit: Edit) => ("patch" in edit ? edit.patch : []).flatMap((p) =>
+  p[0] === "models" && p.length === 4 && Array.isArray(p[3]) ? (p[3] as Sent[]).filter((m) => m?.shelf) : []);
+/** Those of them that this page hasn't read yet. */
+export const unreadPieces = (edit: Edit) => shelved(edit).some((m) => !fromShelf(m.hash));
+/** They are read from this page's own address before such an edit is applied. */
+export const readShelved = async (edit: Edit) => { for (const m of shelved(edit)) await loadShelved(m.hash); };
+/** The same edit with all the parts in it, for a page without this shelf. Only the smaller pieces fit into one change. */
+export function wholePieces(edit: Edit): Edit {
+  if (!("patch" in edit) || !shelved(edit).length) return edit;
+  const whole = { patch: edit.patch.map((p) => p[0] === "models" && p.length === 4 ? [p[0], p[1], p[2], (p[3] as Sent[]).map((m) => {
+    const model = m.shelf && fromShelf(m.hash);
+    return model ? packModel({ hash: m.hash, poses: m.poses, model }, studio(), true) : m;
+  })] as Patch : p) };
+  return fits(whole) ? whole : edit;
+}
 /** The new words in this edit, as the numbers a page says it reads. */
-export const wordsIn = (edit: Edit): number[] => [...(newWords(edit) ? [48] : []), ...("patch" in edit && edit.patch.some((p) =>
+export const wordsIn = (edit: Edit): number[] => [...(newWords(edit) ? [48] : []), ...(shelved(edit).length ? [SHELVED ?? 0] : []), ...("patch" in edit && edit.patch.some((p) =>
   p[0] === "models" && p.length === 4 && (p[3] as ReturnType<typeof packModel>[]).some((m) => m?.glaze || m?.parts?.some((row) => row.length > 12))) ? [COATED] : [])];
 /** The same change to the effects, said as every page knows it: the whole paint, and the whole list of what is placed. */
 export function plainWords(edit: Edit, now: Studio = studio()): Edit {

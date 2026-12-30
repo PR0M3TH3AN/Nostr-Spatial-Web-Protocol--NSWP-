@@ -2,12 +2,11 @@ import type { UiAction, WorldSheet } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { treeTools } from "./tree-tools.js";
-import { releaseWord } from "./workspace.js";
 import { desktop } from "./panel-layout.js";
 import { portraits } from "./plant-pictures.js";
 import { bursts } from "./fx-data.js";
 import { samples } from "./library-art.js";
-import { ModelInHand } from "./model-in-hand.js";
+import { inHandWords, ModelInHand } from "./model-in-hand.js";
 import { noRoom } from "./library-models.js";
 import { Browse, catalog, plantGroups, sections, type Card } from "./library-list.js";
 import { showDestination } from "./library-switch.js";
@@ -149,12 +148,6 @@ export class Library {
   back(){this.close();if(this.f.inXR){this.f.wrist.home();this.refresh();}}
   destinationPress(){if(this.destination){this.close();this.visit?.();}}
   /** What one does with whatever is in hand now, on this device. A finger turns a character as it is put down. */
-  private putDown(title:string,character=false){
-    const {f}=this;
-    return title+" · "+(f.inXR?"The trigger puts it down, the stick turns it, "+releaseWord(f)+" puts it away.":
-      matchMedia("(pointer:coarse)").matches?"Tap to put it down. "+(character?"Drag":"Turn")+" turns it, "+(matchMedia(desktop).matches?releaseWord(f):"Done")+" puts it away.":
-      "Click to put it down. R turns it, Escape puts it away.");
-  }
   private async run(id:string){
     const action=this.byId.get(id);
     if(!action)throw Error("This tool is unavailable.");
@@ -191,12 +184,12 @@ export class Library {
         if(full)return f.refuse(full);
         // Taking it in hand puts every other tool away, and this panel with it.
         if(!this.hand.take(model,c.piece.scale,true))return;
-        this.kit.controls.say(this.putDown(c.title));
+        this.kit.controls.say(inHandWords(f,c.title));
       } else if(c.cast){
         if(!f.cast)return f.refuse("Characters couldn’t open. Try again.");
         // As with a model: this puts every other tool away, and this panel with it.
         if(!f.cast.chooseCard(c.cast))return;
-        this.kit.controls.say(this.putDown(c.title,true));
+        this.kit.controls.say(inHandWords(f,c.title,true));
       } else if(c.section==="Materials"){
         f.panel="build";
         if(this.hasSurface() && !this.byId.get(c.action)?.hidden?.()){
