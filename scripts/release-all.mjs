@@ -23,15 +23,17 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gatedHere } from "./release-gated.mjs";
-import { sendSite } from "./send-site.mjs";
+import { sendSite, WRANGLER } from "./send-site.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const go = process.argv.includes("--go");
 const portal = join(root, "..", "bitportal");
 const template = join(root, "..", "nswp-world-template");
 const projects = JSON.parse(readFileSync(join(root, "sites", "vercel-projects.json"), "utf8"));
-/** How many deployments this makes: the worlds, the Starter Home, The Foundry, BitPortal. */
-const NEEDED = WORLDS.length + 3;
+/** The sites that live at Cloudflare (sites/vercel-projects.json); every other one is a deployment at Vercel. */
+const AT_CLOUDFLARE = [...WORLDS.map((name) => projects.sites[name]), projects.templateDemo, projects.godotDemo].filter((site) => site.cloudflare).length;
+/** How many deployments this makes at Vercel: of the worlds, the Starter Home, The Foundry and BitPortal, those still there. */
+const NEEDED = WORLDS.length + 3 - AT_CLOUDFLARE;
 /**
  * How many deployments Vercel allows in any 24 hours, by the plan the team is on (vercel.com/docs/limits,
  * "Deployments Created per Day"). The plan is asked for each time, and a plan this doesn't know, or one that
@@ -169,6 +171,17 @@ try {
   used = null;
 }
 need(used !== null && used + NEEDED <= DAILY, used === null ? "Vercel couldn't be asked how many deployments were made today" : `${used} deployments in the last 24 hours; this makes ${NEEDED} more, of ${DAILY} allowed on the ${plan} plan`, used === null ? "the Vercel CLI didn't answer: is it installed and logged in?" : `only ${DAILY - used} deployments are left today, and this needs ${NEEDED}`);
+
+// Asked before the tests and the builds: without it the release would stop at the first world, an hour later.
+if (AT_CLOUDFLARE) {
+  let signedIn = false;
+  try {
+    signedIn = /logged in/i.test(run("npx", ["--yes", WRANGLER, "whoami"], root, { env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, timeout: 60000 }));
+  } catch {
+    /* not signed in, or not reachable */
+  }
+  need(signedIn, `signed in at Cloudflare, for the ${AT_CLOUDFLARE} sites that live there`, `Cloudflare doesn't know this computer: run \`npx ${WRANGLER} login\``);
+}
 
 if (problems.length) {
   console.log(`\nNothing was deployed. To put right first:\n${problems.map((p) => `  - ${p}`).join("\n")}\n`);
