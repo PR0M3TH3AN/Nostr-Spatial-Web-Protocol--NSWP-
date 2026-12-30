@@ -16,6 +16,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   after a second at most, and at once where they can't be had. Nothing to do for a world.
 - **A line that no longer holds goes at once** (`controls.unsay(text)`; `ui/model.ts`, `room-controls.ts`). "Look in your wallet at …: it shows whether the tip went." could still stand under the answer to the next tip, up to ten seconds long. It is now taken away as they tip again, or as soon as that tip's answer is heard, at a desk, on a phone and in a headset. A world in its client's frame says it with a new word, `{ nswp: "menu", unsay }` (protocol/02-doors.md); a client that doesn't know it leaves the line up for its few seconds, as before.
 - **A link to one of our worlds shows what's there.** Pasted into a chat, the address of the Grove, the Gallery, the Tour, the Arcade, the Observatory, the Workshop, the Cathedral, the Library or the Foundry now shows a picture of that world, a title that says what one does there, and one line in plain words. The pictures are taken in the worlds themselves and only cropped. Each stands at the world's own address, and the page's own name stays as it was. The words and pictures are in `sites/links/`; a build stops when one is missing, the wrong size or too heavy (`scripts/link-card.mjs`, `scripts/capture-links.mjs`).
+- **A press means the key it began on** (`packages/sdk/src/ui/same-press.ts`, `ui/hud.ts`, `menu-aim.ts`). It counts where it goes down and comes up on the same key of the menu
+  or the bar, and that key still means the same. A key held down, the menu's own, a number, Enter or Escape, is one press, however often a keyboard repeats it. A mouse, a finger, Space
+  or a headset's trigger held while another key has come there, or while the same one has come to say something else, presses nothing. A count that changed in its words, as in "Chat: 2 new",
+  is the same key; a sum isn't. Nothing to do for a world. A client's own bar drawn by the kit has it too.
 - **Walking from one room into another, you don't arrive inside somebody.** Where a page goes from one place to another without loading again, you are stepped
   aside there too, if you stand where people arrive. In the middle of a place nobody is moved. And nobody is ever moved to a spot they can't stand on.
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
@@ -46,10 +50,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   its address. Names never cover each other or a doorway. A hall can leave it out (`farNames: false`).
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
-- **A press means the key it began on** (`packages/sdk/src/ui/same-press.ts`, `ui/hud.ts`, `menu-aim.ts`). It counts where it goes down and comes up on the same key of the menu
-  or the bar, and that key still means the same. A key held down, the menu's own, a number, Enter or Escape, is one press, however often a keyboard repeats it. A mouse, a finger, Space
-  or a headset's trigger held while another key has come there, or while the same one has come to say something else, presses nothing. A count that changed in its words, as in "Chat: 2 new",
-  is the same key; a sum isn't. Nothing to do for a world. A client's own bar drawn by the kit has it too.
 - **Forge: putting something down leaves the view where it was.**
 - **A world's 360° picture leaves the visitor's main door out.** It belongs to the visitor's client and is the same in every world, and it could stand in front
   of what the picture is of. The pictures in use stay as they are; it counts from the next time one is taken.
