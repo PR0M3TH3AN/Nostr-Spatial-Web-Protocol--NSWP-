@@ -440,6 +440,23 @@ it("waits through edits, never shows a partial cube, then idles and replaces the
   expect(m.bytes).toBe(0);
 });
 
+it("does not wait forever for a disabled outdoor capture and resumes it when enabled",()=>{
+  const {renderer,b,model,recipe}=setup(), m=new Surroundings(b,model,new LocalReflection());
+  b.atmosphere.rain.uniforms.rainMap.value=new T.Texture();
+  const eye=new T.Vector3(-14,5.62,21.4);
+  const tick=()=>m.step(renderer,[],recipe,eye,1/15,false);
+  m.enabled=false;
+  for(let i=0;i<30;i++)tick();
+  expect(m.status.wanted.length).toBeGreaterThan(0);
+  expect(m.busy).toBe(false);
+  m.enabled=true;
+  expect(m.busy).toBe(true);
+  for(let i=0;i<10;i++)tick();
+  expect(m.busy).toBe(false);
+  expect(m.status.photos).toHaveLength(1);
+  m.dispose();
+});
+
 it("settles the trial views including the wet road, then reuses the pool on returning to the post",()=>{
   const {renderer,b,model,recipe,draws}=setup(),probe=new LocalReflection();
   const m=new Surroundings(b,model,probe);

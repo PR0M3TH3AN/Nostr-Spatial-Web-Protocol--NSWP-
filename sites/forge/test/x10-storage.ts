@@ -65,6 +65,7 @@ export const writers: Record<string,string[]> = {
   "speed-run, speed-tests":["forge:speed-run:1"],
   "outbox":["forge:speed-quest","forge:speed-sent","forge:unsent-tests"],
   "room-costs-stop":["forge:room-costs"],
+  "softer-edges":["forge:softer-edges"],
   "room-timings":["forge:room-timings"],
   "share-tests":["forge:share-tests","forge:share-told"],
   "usage-client":["bitpulse.usage.v1","bitpulse.usage.pressed","bitpulse.usage.words","bitpulse.usage.across"],

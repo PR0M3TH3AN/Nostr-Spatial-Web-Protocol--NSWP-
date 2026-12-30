@@ -14,12 +14,13 @@ import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
 import { visit } from "./x10-visit.js";
 import { X10Tour, tourSection } from "./x10-speed-tour.js";
-import type { CostSpot, X10Map } from "./x10-spots.js";
+import { shortOrder, type CostSpot, type X10Map } from "./x10-spots.js";
 import { freshHex, roomCosts, tellsTour, tellsChanges, type RunHead } from "./room-costs-body.js";
 import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
 import { wallsRead } from "./pixel-work.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
 import { guardOpening } from "./room-opening.js";
+import { SofterEdges, softerPace } from "./softer-edges.js";
 import { goesWhere, shareSwitch, sharing, told } from "./share-tests.js";
 import { drawnNow, pictureAndEdges, rateBefore } from "./speed-report.js";
 import { clock } from "./standing.js";
@@ -82,6 +83,7 @@ export class RoomCosts {
     const { kit, forge, page } = this, c = kit.controls;
     let trip: ReturnType<typeof visit> | undefined;
     this.tour = new X10Tour({
+      page, say: message => c.say(message),
       busy: () => this.running || this.busy() || !forge.ready || forge.transitioning || !forge.group.visible ||
         !!forge.sceneFrame || !!forge.benchmarkFrame || !!forge.standingTest || !!kit.crossingActive?.() || !kit.drawnWith?.camera.parent,
       begin: () => {
@@ -90,9 +92,13 @@ export class RoomCosts {
         room.lend(true);
         c.say("Measuring all of X10. " + this.tourSharing());
       },
-      move: s => trip!.move(s),
+      move: (s, clock) => trip!.move(s, clock),
       measure: s => { room.spot = s; return this.measure(false, s); },
-      stop: () => this.stop(),
+      stop: () => {
+        const closed = this.run?.running ? this.run.closed : undefined;
+        this.stop();
+        return closed;
+      },
       restore: () => {
         trip?.restore(); trip = undefined;
         room.away("full"); room.spot = undefined;
@@ -129,6 +135,7 @@ export class RoomCosts {
     this.read();
   }
   get running() { return !!this.run?.running; }
+  get measured() { return this.last?.at ?? 0; }
   private get rate() { return rateBefore(this.kit.editorXR?.(), sessionOf(this.forge.inXR)); }
   private get hz() { return this.rate.hz; }
   /** What a stopped run left, if the same room of the same build is still there to go on with, seen the same way. */
@@ -157,8 +164,8 @@ export class RoomCosts {
     if (!forge.ready || forge.transitioning || forge.sceneFrame || forge.benchmarkFrame || !forge.group.visible || this.busy()) { c.say("Wait until the room is open, and stop any other test first."); return; }
     this.sequence = undefined;
     const sequence = spot ? thereAndBack(this.room.parts()) : goOn ? [...this.left] : this.all, earlier = goOn ? this.last?.turns ?? [] : [];
-    if (!sequence.length) return;
-    const xr = this.kit.editorXR?.(), session = sessionOf(forge.inXR), run = (this.run = new CostRun(this.room, this.page, sequence, () => this.turn(run, spot), this.p(), !!spot));
+    if (!sequence.length && !spot) return;
+    const xr = this.kit.editorXR?.(), session = sessionOf(forge.inXR), run = (this.run = new CostRun(this.room, this.page, sequence, () => this.turn(run, spot), this.p(), !!spot, spot && shortOrder(spot), spot && this.tour?.clock));
     const prior = { results: this.results, unstored: this.unstored };
     this.results = []; this.unstored = []; this.sentTurns = 0; this.head = undefined;
     if (!spot) { this.list = []; this.ends = []; }
@@ -196,7 +203,11 @@ export class RoomCosts {
     }
     const { head } = this;
     if (!head) return;
-    if (spot) { head.lamps = this.room.lamps(); head.planned = run.order.length; }
+    if (spot) {
+      head.lamps = this.room.lamps();
+      // The first piece fixes the plan, even if a later pass ends early.
+      if (!this.sentTurns) head.planned = run.order.length;
+    }
     if (!this.results.length) { head.overlap = run.overlap; head.picture = { ...head.picture, ...run.told }; head.drawing = run.drawing; }
     // Something left as the person has it stays said for the rest of the run.
     if (head.settings !== "partly") head.settings = this.room.settings?.();
@@ -291,12 +302,19 @@ const HOW = "Stand still and keep looking at the desk. Parts of the room go away
 const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
 export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = pageAddress()!.search) {
   const room = new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close));
-  const quick = /^\?tour=guard&costs=short\b/.test(search), costs = new RoomCosts(kit, forge, room, () => mood.timing || close.timing, undefined,
-    () => (quick && !(forge.inXR && sessionOf(true) === "xr") ? short : pace));
+  const page = costPage(kit, forge), quick = /^\?tour=guard&costs=short\b/.test(search);
+  const hurry = () => quick && !(forge.inXR && sessionOf(true) === "xr"), timing = () => mood.timing || close.timing;
+  const costs: RoomCosts = new RoomCosts(kit, forge, room, () => timing() || softer.running, page, () => hurry() ? short : pace);
+  // The tour owns the rig even between rooms, when no CostRun is listening.
+  const softer: SofterEdges = new SofterEdges(kit, forge, room, page, () => timing() || costs.running || !!costs.tour?.running,
+    () => hurry() ? { ...short, countMs: 3000 } : softerPace, () => costs.measured);
   kit.controls.addSection?.({ id: SECTION, label: "What this room costs", icon: "vr" });
   const tour = costs.attachTour(room);
   kit.controls.addSection?.({ id: tourSection, label: "X10 speed test", icon: "vr" });
-  kit.controls.add(...costs.rows(/&costs=/.test(search)), ...tour.rows());
+  const rows = costs.rows(/&costs=/.test(search));
+  rows.splice(rows.findIndex(r => r.section === SECTION), 0, ...softer.first());
+  kit.controls.add(...rows, ...tour.rows(), ...softer.rows());
+  forge.group.userData.softer = softer;
   forge.group.userData.x10Tour = tour;
   // Where a trial and a list of tests that start by themselves find it: start(), stop(), and a promise for the end.
   forge.group.userData.costs = costs;

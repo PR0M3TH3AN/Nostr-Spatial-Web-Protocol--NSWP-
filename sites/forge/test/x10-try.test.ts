@@ -128,6 +128,61 @@ it.each([2,4,10])("finishes nine slow stops at %i FPS, sends full and nothing fi
   unchanged();
 });
 
+it.each(["steady","all waiting","late changes"])("runs all nine at 12 fps with real pacing and 400 ms readback, %s", async mode => {
+  vi.useFakeTimers();
+  const start = performance.now(), names: string[] = [];
+  let frame: Parameters<CostPage["listen"]>[0], active: CostRun | undefined;
+  const page: CostPage = {
+    inXR: () => true, picture: () => "base", interruptions: () => 0, seen: () => true, programs: () => 144,
+    graphics: () => 64, listen: f => { frame = f; }, hold() {},
+    load: () => ({ end: () => new Promise(done => setTimeout(() => done({load:null, overlap:false}), 400)) }),
+  };
+  const tour = new X10Tour({
+    begin(){}, move: () => new Promise(done => setTimeout(done, 200)), stop(){active?.stop();}, busy:()=>false,
+    restore(){}, finish(){}, refresh(){}, sharing:()=>"",
+    measure(spot) {
+      const room = { map:"guard" as const, parts:()=>[...spot.parts], away(){}, whole:()=>true, choices:()=>"", lamps:()=>"finished" as const,
+        ready:()=> mode === "steady" || mode === "late changes" && active!.at < spot.parts.length + 1, inPlace:()=>true, lend(){} };
+      active = new CostRun(room, page, thereAndBack(spot.parts), () => {}, undefined, true);
+      names.push(spot.id);
+      return active.start();
+    },
+  });
+  const done = tour.start();
+  for (let i=0; tour.running && i<12*60*12; i++) {
+    vi.advanceTimersByTime(1000/12);
+    frame?.(performance.now(), 600, 1e6, 32);
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  }
+  expect(tour.running).toBe(false);
+  await done;
+  expect(names).toEqual(x10.map(s=>s.id));
+  expect(tour.list.flatMap(r=>r.turns)).toHaveLength(mode === "steady" ? 73 : 36);
+  const seconds = (performance.now()-start)/1000;
+  expect(seconds).toBeGreaterThan(440);
+  expect(seconds).toBeLessThan(720);
+});
+
+it("keeps the closed dark control and shortens only the remaining order", async () => {
+  const source = ["furniture","evening"] as const;
+  let frame: Parameters<CostPage["listen"]>[0];
+  const page:CostPage={inXR:()=>true,picture:()=>"base",interruptions:()=>0,seen:()=>true,programs:()=>8,
+    graphics:()=>120,listen:f=>{frame=f;},hold(){},load:()=>undefined};
+  const room = { map:"guard" as const, parts:()=>[...source], away(){}, ready:()=>run.at < 3, inPlace:()=>true, whole:()=>true, choices:()=>"", lamps:()=>"finished" as const, lend(){} };
+  const pieces: number[][] = [];
+  const run:CostRun=new CostRun(room,page,thereAndBack(source),()=>{
+    if(run.closed.length===run.at) pieces.push([run.at,run.order.length]);
+  },undefined,true);
+  const done = run.start();
+  for(let n=0;run.running && n<900;n++){
+    frame?.(n*125,100,1e6,32);
+    await Promise.resolve();
+  }
+  expect(run.running).toBe(false);
+  expect((await done).turns.map(t=>t.name)).toEqual(["full","nothing","full","furniture","evening","full"]);
+  expect(pieces).toEqual([[3,9],[6,6]]);
+});
+
 it("keeps each inventoried writer private, including aliases, iteration, clear and future keys",()=>{
   const {page,unchanged}=open();
   for (const area of [page.localStorage,page.sessionStorage]) {

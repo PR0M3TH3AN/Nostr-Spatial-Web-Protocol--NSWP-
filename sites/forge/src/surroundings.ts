@@ -209,7 +209,7 @@ export class Surroundings {
   private dry=0;
   get showing(){return this.shore;}
   holdMirror = false;
-  get mirrorReady() { return !this.shore || !!this.waterRoom.value || !this.plane?.enabled || !!this.plane.count; }
+  get mirrorReady() { return !this.enabled || !this.shore || !!this.waterRoom.value || !this.plane?.enabled || !!this.plane.count; }
   show(on:boolean){
     if(!this.plane||on===this.shore)return;
     this.shore=on;
@@ -237,7 +237,9 @@ export class Surroundings {
     this.show(true);
   }
   get bytes(){return bankBytes(this.side)*(this.photos.length+Number(!!this.scratch));}
-  get busy(){return !!this.request||this.wanted.some(w=>!this.saved(w));}
+  // step() cannot take a face while disabled or after failure. Keep the wanted
+  // bank for re-enabling, but don't wait for it or copy the terrain every frame.
+  get busy(){return this.enabled&&!this.failed&&(!!this.request||this.wanted.some(w=>!this.saved(w)));}
   get status(){return {faces:this.faces,published:this.published,bytes:this.bytes,side:this.side,
     busy:this.busy,settled:this.quiet>=.16,error:this.failed,maxFaceMs:this.maxFaceMs,photos:this.photos.map(p=>p.from),wanted:this.wanted.map(w=>w.from)};}
   private saved(w:Wanted){return this.photos.find(p=>same(p.from,w.from)&&p.stamp===w.stamp);}
@@ -455,7 +457,7 @@ export class Surroundings {
     this.groundPicture(b,eye,room);
     this.waterRoom.value=this.film?.rainHalf.value.y?this.film.rainBank.value:null;
     // Only snapshot the iterator when the material cube also needs a face.
-    if(!this.failed&&(this.request||this.busy))ground=Array.from(ground);
+    if(this.busy)ground=Array.from(ground);
     this.reflect(renderer,ground,eye,dt);
     // A stored photograph is taken once, so it waits for every tree's picture.
     if(!this.enabled||this.failed||b.planting.cards.taking||b.planting.generated.taking)return;
