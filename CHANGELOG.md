@@ -10,7 +10,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   and phones, under a flat sky and in airless space. A room with a finished light file uses that (`roomWay` in `room-light.ts`): what a room has
   decides, no longer the page's address. Off only where a world's maker said so by hand, or a visitor with **Light that fills rooms · This visit**,
   **Bounced light · This device** and **Sun shadows · This device**. Saved worlds stay byte for byte.
-- **In the Forge, a headset that is late keeps the fine detail near by** (`near-reach.ts`, `frame-budget.ts`): walls, floors, things, cloth and skin show
+- **In the Forge, a headset that is late keeps the fine detail near by** (`near-reach.ts`, `frame-budget.ts`): walls, floors, and things of paint, metal, wood and cloth show
   all of it up to 1.6 m, whatever the pressure; late pictures only bring its far end nearer, from 3 m to 2.2 m, slowly. Pictures count once a world has
   stood for three seconds, and again so after each travel. A steady 65 of 72 gets everything back; before, it never did.
 - **In the Forge, a lamp throws shadows in a room drawn by hand, and on models out in the open** (`voxel/traced-boxes.ts`, `serves` in `room-light.ts`): walls, floors
