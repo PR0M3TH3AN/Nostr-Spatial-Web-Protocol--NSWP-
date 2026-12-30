@@ -85,7 +85,7 @@ function hands() {
       scene().add(post); post.updateMatrixWorld(true);
     },
     /** Behind a post of the bunk's ladder in the guard room: the wall where its shadow has to be, and beside it. */
-    behind() { post = { position: new (V())(4.92, .92, 5.4) }; return this.places(.05); },
+    behind() { post = { position: new (V())(4.92, 1.14, 5.4) }; return this.places(.07); },
     /** The same places as they are seen now. */
     again: (places) => places.map(({ at }) => ({ at, seen: eyesNow().map((c) => seenBy(c, new (V())(...at))) })),
     /** Where on the wall the shadow's middle and a place on each side of it are, and those in each eye's picture, 0 to 1. */

@@ -80,6 +80,9 @@ vec3 fgTorchAir(vec3 o,vec3 way,vec3 color,float reach,bool shaded,float thick,v
   bool thin=${fine ? "thick<.003" : "false"};
   int looks=${fine ? "thin?3:5" : "3"};
   float mid=-dot(o,ray),off=max(.06,length(o+ray*mid)),t0=atan((from-mid)/off),t1=atan((to-mid)/off),part=(t1-t0)/float(looks);
+  // Whoever holds it looks along the beam from right behind the lens, and its first meter would lie like a haze over every shadow. From
+  // farther off it begins at the lens.
+  float behind=1.-smoothstep(.9,1.5,length(o));
   vec3 side,top,sum=vec3(0.);
   fgTorchAxes(way,side,top);
   for(int i=0;i<looks;i++){
@@ -87,6 +90,7 @@ vec3 fgTorchAir(vec3 o,vec3 way,vec3 color,float reach,bool shaded,float thick,v
     float z=dot(p,way),far2=dot(p,p);
     if(z<.03)continue;
     float seen=shaded&&!thin?texture(${map},fgTorchPlace(p,way,side,top,z)):1.;
+    if(shaded)seen*=${fine ? "mix(1.,smoothstep(.45,1.3,z),behind)" : "1."};
     // The part of 1/d² that the spacing doesn't have, less of it within a hand of the lens: a beam that is brightest there draws the eye away from what it lights.
     sum+=fgTorchShape(sqrt(max(0.,far2-z*z))/(z*${f(wide)}))*(seen*fgTorchLeft(far2,reach)*far2/(far2+.06));
   }
