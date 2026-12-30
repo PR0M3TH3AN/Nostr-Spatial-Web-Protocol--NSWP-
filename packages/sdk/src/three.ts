@@ -578,6 +578,8 @@ export interface PortalWindowNow {
   still: boolean;
   rippling: boolean;
 }
+/** Whether this is a window `createPortalWindow` made. */
+export const isPortalWindow = (o: THREE.Object3D): o is THREE.Mesh => waters.has(o);
 export function portalWindowNow(window: THREE.Object3D): PortalWindowNow | null {
   const hold = waters.get(window);
   if (!hold) return null;

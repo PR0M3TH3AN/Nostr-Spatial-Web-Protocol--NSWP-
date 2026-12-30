@@ -514,7 +514,7 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       if (keepPicture) through.userData.keepPicture = true;
       // The main place's door shows hyperspace, never a picture: the window is kept, for whoever asked, and not drawn.
       if (main) (through.material as THREE.Material).visible = false;
-      through.position.z = 0.004; // just in front of the veil, which stays as the fallback and the target
+      through.position.z = 0.004; // just in front of the veil, which isn't drawn while this is (door-batch.ts), and stays as the target
       target.add(through);
       windows.push(through);
       return through;

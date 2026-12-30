@@ -22883,8 +22883,8 @@ ${e.o.says}`;
       const read6 = readReceipt(event, { listing, buyer, now: sec() });
       return read6.ok && !takenBack.has(read6.receipt.fulfillment) ? { ...read6.receipt, event } : null;
     };
-    const lasts = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now();
-    const best = (all) => all.filter((r) => !!r && lasts(r)).sort((a, b) => a.expiresAt === null ? -1 : b.expiresAt === null ? 1 : b.expiresAt - a.expiresAt)[0] ?? null;
+    const lasts2 = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now();
+    const best = (all) => all.filter((r) => !!r && lasts2(r)).sort((a, b) => a.expiresAt === null ? -1 : b.expiresAt === null ? 1 : b.expiresAt - a.expiresAt)[0] ?? null;
     const openUp = (r) => {
       held2 = r;
       clearTimeout(endTimer);
@@ -65976,6 +65976,7 @@ if (fuv.x <= 1.0) {
   function onSceneFrame(scene, run2) {
     hookScene(scene, "onBeforeRender", hooked, run2);
   }
+  var lasts = /* @__PURE__ */ new WeakMap();
   function hookScene(scene, key, lists2, run2) {
     let runs = lists2.get(scene);
     if (!runs) {
@@ -66004,6 +66005,8 @@ if (fuv.x <= 1.0) {
           depth = 0;
         }
         for (const r of list) r(args[0], scene, args[2]);
+        const last = key === "onBeforeRender" ? lasts.get(scene) : void 0;
+        if (last) for (const r of last) r(args[0], scene, args[2]);
       };
       Object.defineProperty(scene, key, {
         configurable: true,
@@ -66019,7 +66022,7 @@ if (fuv.x <= 1.0) {
         }
       });
     }
-    if (!runs.includes(run2)) runs.push(run2);
+    if (run2 && !runs.includes(run2)) runs.push(run2);
   }
 
   // packages/sdk/src/hyperspace.ts

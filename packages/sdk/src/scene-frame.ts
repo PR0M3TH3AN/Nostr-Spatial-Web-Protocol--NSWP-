@@ -29,11 +29,25 @@ export function onSceneFrame(scene: THREE.Scene, run: SceneFrame): void {
   hookScene(scene, "onBeforeRender", hooked, run);
 }
 
+/** The runs that come after every other of their scene's, whenever each was added (`onSceneFrameLast`). */
+const lasts = new WeakMap<THREE.Scene, SceneFrame[]>();
+/** The same, after everything `onSceneFrame` runs: for what goes by what the others chose to draw. */
+export function onSceneFrameLast(scene: THREE.Scene, run: SceneFrame): void {
+  let runs = lasts.get(scene);
+  if (!runs) {
+    const list: SceneFrame[] = [];
+    runs = list;
+    lasts.set(scene, list);
+  }
+  if (!runs.includes(run)) runs.push(run);
+  hookScene(scene, "onBeforeRender", hooked, null);
+}
+
 /**
  * Makes `scene[key]` one function for good, which calls what a world sets there and then every run added for
  * `scene`. See `onSceneFrame` for how a world's own functions, chained or not, are kept.
  */
-function hookScene(scene: THREE.Scene, key: "onBeforeRender" | "onAfterRender", lists: WeakMap<THREE.Scene, SceneFrame[]>, run: SceneFrame): void {
+function hookScene(scene: THREE.Scene, key: "onBeforeRender" | "onAfterRender", lists: WeakMap<THREE.Scene, SceneFrame[]>, run: SceneFrame | null): void {
   type Own = THREE.Scene["onBeforeRender"];
   let runs = lists.get(scene);
   if (!runs) {
@@ -63,6 +77,8 @@ function hookScene(scene: THREE.Scene, key: "onBeforeRender" | "onAfterRender", 
         depth = 0;
       }
       for (const r of list) r(args[0], scene, args[2]);
+      const last = key === "onBeforeRender" ? lasts.get(scene) : undefined;
+      if (last) for (const r of last) r(args[0], scene, args[2]);
     };
     Object.defineProperty(scene, key, {
       configurable: true,
@@ -78,7 +94,7 @@ function hookScene(scene: THREE.Scene, key: "onBeforeRender" | "onAfterRender", 
       },
     });
   }
-  if (!runs.includes(run)) runs.push(run);
+  if (run && !runs.includes(run)) runs.push(run);
 }
 
 const ended = new WeakMap<THREE.Scene, SceneFrame[]>();
@@ -90,7 +106,7 @@ const drawnOnly = new WeakSet<SceneFrame>();
  * Without what only wants to know of a drawing (`onSceneDrawn`): there is none then.
  */
 export const sceneFrames = (scene: THREE.Scene): { before: readonly SceneFrame[]; after: readonly SceneFrame[] } => ({
-  before: [...(hooked.get(scene) ?? [])],
+  before: [...(hooked.get(scene) ?? []), ...(lasts.get(scene) ?? [])],
   after: (ended.get(scene) ?? []).filter((run) => !drawnOnly.has(run)),
 });
 

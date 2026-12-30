@@ -1,0 +1,66 @@
+// The pictures in the kit's doorways hold still while a head moves, drawn as a headset's frame is: into a picture of its
+// own, not straight to the page (packages/sdk/src/window-batch.ts, door-batch.ts).
+//   - a frame in which a door's picture is copied for the doors' shared draw is drawn whole, never left empty;
+//   - the veil behind a picture never comes through it, at 4, 10 and 20 m, 600 m out, whether the distance is kept in 16
+//     bits or 24, and whether the shared draw or the window itself draws the picture;
+//   - and with the picture hidden, the veil is there.
+//
+// What is real: the kit's doorways, three.js, Chrome's WebGL. Made up: the picture drawn into, in place of a headset's,
+// and the head's moves. It measures no times, so it draws in software. Nothing is fetched from anywhere but this script.
+//
+//   npm run trial -- trials/door-pictures.mjs
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { build } from "esbuild";
+import { fulfill, ROOT as NSWP, SEALED, SHOTS, SOFTWARE } from "./lib.mjs";
+
+const PAGE = "https://doors.test";
+const fail = [];
+const check = (name, ok, got) => {
+  console.log(`${ok ? "ok    " : "FAILED"} ${name}: ${JSON.stringify(got)}`);
+  if (!ok) fail.push(name);
+};
+const work = mkdtempSync(join(tmpdir(), "door-pictures-"));
+let browser;
+try {
+  await build({ entryPoints: [join(NSWP, "trials", "door-pictures", "page.ts")], bundle: true, format: "esm", target: "es2022", outfile: join(work, "page.js"), logLevel: "warning", alias: { "@nswp/core": join(NSWP, "packages/core/src/index.ts") } });
+  const script = readFileSync(join(work, "page.js"));
+  browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...SOFTWARE] });
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 700, height: 520 } });
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin !== PAGE) return route.abort();
+    if (url.pathname === "/page.js") return fulfill(route, { status: 200, contentType: "text/javascript; charset=utf-8", body: script });
+    return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: '<!doctype html><title>doors</title><body><script type="module" src="/page.js"></script>' });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto(`${PAGE}/`);
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
+
+  const come = await page.evaluate(() => window.__come());
+  check("the three doors' pictures are drawn together", come.together === 3, come.together);
+  check("no frame is empty as a door's picture comes", come.frames === 12 && come.empty.length === 0, come);
+  for (const bits of [16, 24])
+    for (const by of ["shared", "own"]) {
+      const m = await page.evaluate(([b, how]) => window.__move(b, how), [bits, by]);
+      const name = `${bits} bits, drawn ${by === "own" ? "by the window itself" : "together"}`;
+      check(`${name}: no veil through a picture in 60 frames`, m.together === (by === "own" ? 0 : 3) && m.framesWithVeil === 0, m);
+      check(`${name}: the veil is there with the picture hidden`, m.hidden > 500, m.hidden);
+    }
+  const shots = join(SHOTS, "door-pictures");
+  mkdirSync(shots, { recursive: true });
+  writeFileSync(join(shots, "doors.png"), Buffer.from((await page.evaluate(() => window.__show())).split(",")[1], "base64"));
+  console.log(`picture: ${join(shots, "doors.png")}`);
+  check("nothing went wrong in the page", errors.length === 0, errors);
+} finally {
+  await browser?.close();
+  rmSync(work, { recursive: true, force: true });
+}
+console.log(fail.length ? `door-pictures: ${fail.length} failed` : "door-pictures: all ok");
+process.exit(fail.length ? 1 : 0);

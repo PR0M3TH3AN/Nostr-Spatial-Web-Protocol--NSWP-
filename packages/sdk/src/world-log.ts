@@ -67,7 +67,7 @@ const storeOf = (which: "localStorage" | "sessionStorage"): Storage | null => {
   }
 };
 
-type LogRenderer = Pick<THREE.WebGLRenderer, "domElement" | "info" | "xr">;
+type LogRenderer = Pick<THREE.WebGLRenderer, "domElement" | "info" | "xr"> & Partial<Pick<THREE.WebGLRenderer, "getContext" | "getRenderTarget">>;
 
 export function createWorldLog(renderer: LogRenderer, opts: WorldLogOptions = {}): WorldLog {
   const page = opts.page ?? window;
@@ -143,9 +143,12 @@ export function createWorldLog(renderer: LogRenderer, opts: WorldLogOptions = {}
     if (!s || s === session) return;
     session = s;
     me.onHeadset?.();
+    let frames = 0;
     const inHeadset = (t: number) => {
       if (over || session !== s) return;
       count(t);
+      // Once, when a picture has been drawn there: what is drawn to is then the headset's own.
+      if (++frames === 3) noteDepth();
       s.requestAnimationFrame(inHeadset);
     };
     const hz = s.frameRate ?? 0;
@@ -179,6 +182,13 @@ export function createWorldLog(renderer: LogRenderer, opts: WorldLogOptions = {}
       { once: true },
     );
     s.requestAnimationFrame(inHeadset);
+  };
+  /** How many bits the headset's picture keeps each point's distance in: the browser chooses, and only it can say. */
+  const noteDepth = () => {
+    const gl = renderer.getRenderTarget?.() ? renderer.getContext?.() : null;
+    if (!gl) return;
+    const bits = gl.getParameter(gl.DEPTH_BITS) as unknown;
+    if (typeof bits === "number") log.add("view", { on: "headset", depth: bits });
   };
   const lost = () => log.add("graphics", { state: "lost" });
   const restored = () => log.add("graphics", { state: "restored" });

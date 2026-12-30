@@ -12,6 +12,9 @@
  * - The shaders are the doorway's own, with its colour and aim read from the instance instead of a uniform; the
  *   clock is every doorway's (they were all handed the same one). The lights add, so their order never mattered;
  *   the veils are solid.
+ * - A veil a picture covers is not drawn (`covered`): the window stands 4 mm before it, too little for a headset to tell
+ *   the two apart from every distance, and the veil came through the picture in patches as the head moved. It is there
+ *   again in the first drawing the window isn't in.
  * - Their frames too: every polished arch (alloy) one draw, every neon one (`frame: "wire"`) another, each in its
  *   doorway's colour and answering its aim, as its own material did.
  * - The main place's door is not here: its frame, hyperspace, light and sign are its own two draws (main-door.ts).
@@ -20,8 +23,9 @@ import * as THREE from "three";
 import { DOOR_GLOW_STRENGTH, PORTAL_HEIGHT, PORTAL_SPRING as SPRING, PORTAL_WIDTH } from "./gate-size.js";
 import { createAlloy } from "./alloy.js";
 import { batchPut, batchPut3, batchPutMatrix } from "./batch-put.js";
-import { onSceneFrame } from "./scene-frame.js";
+import { onSceneFrameLast } from "./scene-frame.js";
 import { holdUntilWarm, WARM } from "./warm.js";
+import { windowDrawnNow } from "./window-batch.js";
 
 /** A doorway drawn here: its opening and light meshes, their colours (read each frame) and how aimed at it is. */
 export interface BatchedDoor {
@@ -279,8 +283,29 @@ function shownIn(mesh: THREE.Object3D, scene: THREE.Scene): boolean {
   return top === scene;
 }
 
+/** How far before its veil a window may stand and still be the one that covers it (home.ts `showThrough`: 4 mm). */
+const COVERS_WITHIN = 0.05;
+const eye = new THREE.Vector3();
+const at = new THREE.Vector3();
+const ahead = new THREE.Vector3();
+/**
+ * Whether what fills this doorway from where they look is a window drawn in this drawing, so that its veil isn't: one of
+ * the doorway's own (its opening's own shape, where `showThrough` puts it), seen from its front. From behind, the veil
+ * is the nearer of the two and is what they see, as it always was.
+ */
+function covered(veil: THREE.Mesh, scene: THREE.Scene, camera: THREE.Camera): boolean {
+  for (const w of veil.children as THREE.Mesh[]) {
+    if (w.geometry !== veil.geometry || !windowDrawnNow(w, scene)) continue;
+    const { position: p, quaternion: q, scale: s } = w;
+    if (p.x || p.y || p.z <= 0 || p.z > COVERS_WITHIN || Math.abs(q.w) < 1 || s.x !== 1 || s.y !== 1) continue;
+    ahead.setFromMatrixColumn(w.matrixWorld, 2);
+    if (eye.setFromMatrixPosition(camera.matrixWorld).sub(at.setFromMatrixPosition(w.matrixWorld)).dot(ahead) > 0) return true;
+  }
+  return false;
+}
+
 const drawn = KINDS.map(() => ({ meshes: [] as THREE.Mesh[], colors: [] as THREE.Color[], aims: [] as number[] }));
-function frame(scene: THREE.Scene): void {
+function frame(scene: THREE.Scene, camera: THREE.Camera): void {
   let own = scenes.get(scene);
   if (!own) {
     const root = new THREE.Group();
@@ -296,7 +321,7 @@ function frame(scene: THREE.Scene): void {
   for (const door of doors) {
     for (let k = 0; k < KINDS.length; k++) {
       const mesh = KINDS[k]!.mesh(door);
-      if (!mesh || !shownIn(mesh, scene)) continue;
+      if (!mesh || !shownIn(mesh, scene) || (mesh === door.veil && covered(mesh, scene, camera))) continue;
       const d = drawn[k]!;
       d.meshes.push(mesh);
       d.colors.push(KINDS[k]!.color(door));
@@ -305,7 +330,8 @@ function frame(scene: THREE.Scene): void {
   }
   for (let k = 0; k < KINDS.length; k++) own.batches[k]!.write(drawn[k]!.meshes, drawn[k]!.colors, drawn[k]!.aims);
 }
-const run = (_renderer: THREE.WebGLRenderer, scene: THREE.Scene) => frame(scene);
+// After the windows' shared draw has chosen what it draws: a veil goes by that.
+const run = (_renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => frame(scene, camera);
 
 /**
  * A doorway drawn by its scene's shared veil, light and frame from now on. `doorShapes` are the shapes every doorway
@@ -324,7 +350,7 @@ export function noticeDoor(door: BatchedDoor, t: number): void {
   shared.time.value = t;
   let root: THREE.Object3D = door.veil;
   while (root.parent) root = root.parent;
-  if ((root as THREE.Scene).isScene) onSceneFrame(root as THREE.Scene, run);
+  if ((root as THREE.Scene).isScene) onSceneFrameLast(root as THREE.Scene, run);
 }
 /** This scene's meshes (veils, lights, polished frames, neon frames), for tests and the draw-budget trial. */
 export function doorBatchesOf(scene: THREE.Scene): THREE.InstancedMesh[] {

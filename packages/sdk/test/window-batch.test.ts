@@ -18,11 +18,20 @@ const mask = new THREE.Texture();
 /** A renderer as the batch and the hold use one: every program made already, copies written down. */
 const rig = () => {
   const copies: { from: THREE.Texture; layer: number }[] = [];
+  // What is being drawn to, and whether it is bound: three's copy leaves it unbound (WebGLRenderer.copyTextureToTexture).
+  const target = { now: null as THREE.WebGLRenderTarget | null, bound: true };
   const renderer = {
+    getRenderTarget: () => target.now,
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    setRenderTarget: (t: THREE.WebGLRenderTarget | null) => void ((target.now = t), (target.bound = true)),
     extensions: { has: () => false },
     properties: { get: () => ({}) },
     initTexture: () => {},
-    copyTextureToTexture: (from: THREE.Texture, _to: THREE.Texture, _r: unknown, at: THREE.Vector3) => copies.push({ from, layer: at.z }),
+    copyTextureToTexture: (from: THREE.Texture, _to: THREE.Texture, _r: unknown, at: THREE.Vector3) => {
+      target.bound = false;
+      copies.push({ from, layer: at.z });
+    },
   } as unknown as THREE.WebGLRenderer;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
@@ -46,7 +55,7 @@ const rig = () => {
     scene.onAfterRender(renderer, scene, camera, null as unknown as THREE.WebGLRenderTarget);
     return own;
   };
-  return { renderer, scene, copies, make, draw };
+  return { renderer, scene, copies, make, draw, target };
 };
 const soft = (width: number = WINDOW_SOFT_LAYER.width, height: number = WINDOW_SOFT_LAYER.height) => {
   const t = new THREE.Texture({ width, height } as unknown as HTMLImageElement);
@@ -174,6 +183,28 @@ describe("every portal window in a scene, one draw", () => {
     expect(copies.map((c) => c.from)).toEqual([one, two]);
     draw();
     expect(copies).toHaveLength(2);
+  });
+
+  it("draws to the headset's picture still, in the drawing that copies a door's soft picture", () => {
+    const { make, draw, copies, target, scene } = rig();
+    const headset = new THREE.WebGLRenderTarget(4, 4);
+    target.now = headset;
+    make(0);
+    for (let i = 0; i < 3; i++) draw();
+    const seen: { copied: number; bound: boolean; to: unknown }[] = [];
+    const shared = windowBatchesOf(scene)[0]!;
+    expect(shared.count).toBe(1);
+    // Two more doors, their pictures come one after the other: a copy each, and never a drawing with nothing bound.
+    for (const x of [3, 6]) {
+      make(x, { soft: soft() });
+      for (let i = 0; i < 2; i++) {
+        const before = copies.length;
+        draw();
+        seen.push({ copied: copies.length - before, bound: target.bound, to: target.now });
+      }
+    }
+    expect(seen.map((s) => s.copied)).toEqual([0, 1, 0, 1]);
+    expect(seen.every((s) => s.bound && s.to === headset)).toBe(true);
   });
 
   it("forgets a window given back", () => {
