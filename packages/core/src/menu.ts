@@ -290,6 +290,8 @@ export interface MenuWorld {
   /** A round is being played: the bar and the title step aside until it ends (protocol/02-doors.md). */
   playing?: true;
   corner?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  /** The world's page holds the mouse just now: there is no pointer to press the client's menu with, so its button names its key. */
+  mouse?: true;
   /** False while the world has taken every key. */
   keys: boolean;
   state: MenuState;
@@ -575,6 +577,7 @@ export function cleanMenuWorld(input: unknown, opts: MenuReadOptions = {}): Menu
   };
   if ((CORNERS as readonly unknown[]).includes(input.corner)) world.corner = input.corner as NonNullable<MenuWorld["corner"]>;
   if (input.playing === true) world.playing = true;
+  if (input.mouse === true) world.mouse = true;
   if (Array.isArray(input.target)) {
     const lines = input.target.slice(0, 6).map((t) => line(t, MENU_LIMITS.label));
     // Without a name for what is pointed at, the lines about it say nothing.

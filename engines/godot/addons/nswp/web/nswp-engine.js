@@ -10759,6 +10759,8 @@ ${roomName}`)));
       world2.corner = input.corner;
     if (input.playing === true)
       world2.playing = true;
+    if (input.mouse === true)
+      world2.mouse = true;
     if (Array.isArray(input.target)) {
       const lines = input.target.slice(0, 6).map((t) => line2(t, MENU_LIMITS.label));
       if (lines[0])
@@ -19134,13 +19136,14 @@ ${e.o.says}`;
   var FULL = "rejected: restricted: your storage on BitRelay is full";
   var NO_MORE_TODAY = "rejected: rate-limited: no more records today on BitRelay; more after 00:00 UTC";
   var SAME_MOST = 3;
+  var ANSWER_MS = 9e4;
   var REMEMBERED = 200;
   var DAY_MS = 24 * 3600 * 1e3;
   var handing = /* @__PURE__ */ new WeakMap();
   var handedBy = (signer) => {
     let mine = handing.get(signer);
     if (!mine) {
-      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve(), finished: null, given: Promise.resolve() };
+      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve(), finished: null, given: Promise.resolve(), sending: 0, again: null };
       handing.set(signer, mine = made);
       signer.onChange(() => {
         if (made.asked !== signer.pubkey) made.asked = null;
@@ -19235,6 +19238,7 @@ ${e.o.says}`;
     return new Set(Object.values(readOwed(store2)[who2] ?? {}).map((o) => o[0]));
   }
   var FINISH_AFTER_MS = 15e3;
+  var AGAIN = { firstMs: 5 * 6e4, mostMs: 30 * 6e4, soonMs: 5e3, apartMs: 6e4 };
   var FETCH = { saves: 6, relays: 4, most: 12, ms: 8e3 };
   var savesFrom = async (who2, publish, o) => {
     const own3 = await relaysOf(who2, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
@@ -19253,13 +19257,15 @@ ${e.o.says}`;
     return { found: found2, said: said3 };
   };
   var SWITCH_MS = 1e3;
-  var handOne = (s, mine, event, may, store2) => {
+  var handOne = (s, mine, event, may, store2, again = false) => {
     const turn2 = mine.last.then(async () => {
       if (!await may()) return "not-now";
-      if (mine.records.has(event.id)) return "elsewhere";
-      const now = { times: 1, said: mine.words };
+      const before = mine.records.get(event.id);
+      if (before && !(again && goesAgain(before))) return "elsewhere";
+      const now = { times: (before?.times ?? 0) + 1, said: mine.words, open: Date.now() + ANSWER_MS };
       mine.records.set(event.id, now);
       const answer = await s.relayPublish(event).catch(() => null);
+      now.open = 0;
       if (answer?.ok) now.said = "ok";
       if (answer?.why === "not-ours") await pause(SWITCH_MS);
       if (!answer?.ok && s.pubkey !== event.pubkey) return mine.records.delete(event.id), "not-now";
@@ -19270,21 +19276,37 @@ ${e.o.says}`;
     mine.last = Promise.race([turn2, pause(HAND_OVER_MS)]);
     return turn2;
   };
+  var goesAgain = (r) => Date.now() >= r.open && r.times < SAME_MOST && !settles(r.said);
   var unclear = (a) => !a || !a.ok && (a.why === "offline" || (!a.why || a.why === "full" && !!a.said) && !settles(`rejected: ${a.said}`) && !/^rate-limited:|\btoday\b/i.test(a.said ?? ""));
   var noMoreToday = (s, mine, who2) => void (s.pubkey === who2 && (mine.spent = { who: who2, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
-  async function finishSaves(s, publish, o) {
+  async function finishSaves(s, publish, o, again = false) {
     const who2 = s.pubkey;
     if (!who2 || !s.canRelayPublish) return;
     const mine = handedBy(s);
-    if (mine.finished === who2) return;
+    if (!again && mine.finished === who2) return;
     mine.finished = who2;
-    const goOn = () => s.pubkey === who2 && s.canRelayPublish && mine.unclaimed !== who2 && !(mine.spent?.who === who2 && Date.now() < mine.spent.until);
-    const ids = triedLast(o.store, [...savesOwed(who2, o.store)].filter((id2) => !mine.records.has(id2)));
+    const goOn = () => mayGoOn(s, mine, who2) && !(again && mine.sending > 0);
+    const ids = triedLast(o.store, [...savesOwed(who2, o.store)].filter((id2) => {
+      const r = mine.records.get(id2);
+      return !r || again && goesAgain(r);
+    }));
     if (!ids.length || !goOn()) return;
-    const from = await savesFrom(who2, publish, o);
+    let from = null;
     let unreached = 0;
-    for (let i = 0; i < ids.length && from.length; i += FETCH.saves) {
-      const some = ids.slice(i, i + FETCH.saves);
+    for (let i = 0; i < ids.length; i += FETCH.saves) {
+      const still = again ? savesOwed(who2, o.store) : null;
+      const some = ids.slice(i, i + FETCH.saves).filter((id2) => !still || still.has(id2));
+      if (again && some.length) {
+        const there = await o.query([BITRELAY], { ids: some, authors: [who2], kinds: [SAVE_KIND], limit: some.length }, FETCH.ms).catch(() => null);
+        for (const e of there?.events ?? []) {
+          const n = some.indexOf(e.id);
+          if (n >= 0) paid(o.store, who2, some.splice(n, 1)[0]);
+        }
+        if (there?.relays[BITRELAY] !== "eose") return;
+      }
+      if (!some.length) continue;
+      from ?? (from = await savesFrom(who2, publish, o));
+      if (!from.length) return;
       const { found: found2, said: said3 } = await fetchSaves(some, from, who2, o.query, goOn);
       for (const id2 of some) {
         if (!goOn()) return;
@@ -19293,7 +19315,7 @@ ${e.o.says}`;
           if (surelyNone(said3, Date.now())) paid(o.store, who2, id2);
           continue;
         }
-        const answer = await handOne(s, mine, event, goOn, o.store);
+        const answer = await handOne(s, mine, event, goOn, o.store, again);
         if (!answer || answer === "not-now") return;
         if (answer === "elsewhere") continue;
         if (answer.ok || answer.why === "full" && (!answer.said || ownRoomFull(answer.said)) || answer.why === "not-ours") paid(o.store, who2, id2);
@@ -19305,16 +19327,82 @@ ${e.o.says}`;
       }
     }
   }
+  var mayGoOn = (s, mine, who2) => s.pubkey === who2 && s.canRelayPublish && mine.unclaimed !== who2 && !(mine.spent?.who === who2 && Date.now() < mine.spent.until);
+  async function aloneAtOwed(run2) {
+    let mineToDo = true;
+    const locks = typeof navigator === "undefined" ? void 0 : navigator.locks;
+    if (!locks) return await run2(), true;
+    let begun = false;
+    try {
+      await locks.request("nswp:bitrelay-owed", { ifAvailable: true }, async (lock) => {
+        mineToDo = !!lock;
+        if (lock) begun = true, await run2();
+      });
+    } catch {
+      if (!begun) await run2().catch(() => {
+      });
+    }
+    return mineToDo;
+  }
+  function askAgainLater(s, finish, store2) {
+    const mine = handedBy(s);
+    const owed = () => s.pubkey ? savesOwed(s.pubkey, store2).size : 0;
+    const any = () => !!s.pubkey && mayGoOn(s, mine, s.pubkey) && [...savesOwed(s.pubkey, store2)].some((id2) => {
+      const r = mine.records.get(id2);
+      return !r || Date.now() < r.open || goesAgain(r);
+    });
+    if (mine.again) return mine.again.arm();
+    const stop = () => {
+      if (a.timer) clearTimeout(a.timer);
+      a.timer = null;
+    };
+    const wait = (ms) => {
+      stop();
+      a.timer = setTimeout(() => void look(), ms);
+      a.timer.unref?.();
+    };
+    const arm = () => void (!a.timer && !a.running && any() && wait(a.waitMs));
+    const a = mine.again = { timer: null, waitMs: AGAIN.firstMs, at: 0, running: false, arm };
+    const look = async () => {
+      a.timer = null;
+      if (a.running || !any()) return;
+      if (mine.sending || [...mine.records.values()].some((r) => Date.now() < r.open)) return wait(AGAIN.apartMs);
+      const before = owed();
+      a.running = true;
+      a.at = Date.now();
+      const alone = await aloneAtOwed(finish).catch(() => true);
+      a.running = false;
+      if (!any()) return void (a.waitMs = AGAIN.firstMs);
+      if (!alone || mine.sending) return wait(AGAIN.apartMs);
+      a.waitMs = owed() < before ? AGAIN.firstMs : Math.min(a.waitMs * 2, AGAIN.mostMs);
+      wait(a.waitMs);
+    };
+    const soon2 = () => void (!a.running && any() && wait(Math.max(AGAIN.soonMs, a.at + AGAIN.apartMs - Date.now())));
+    if (typeof document !== "undefined") document.addEventListener?.("visibilitychange", () => document.visibilityState === "visible" && soon2());
+    if (typeof window !== "undefined") window.addEventListener?.("online", soon2);
+    let known = s.pubkey;
+    s.onChange(() => {
+      if (s.pubkey === known) return;
+      known = s.pubkey;
+      stop();
+      a.waitMs = AGAIN.firstMs;
+      arm();
+    });
+    arm();
+  }
   function publishWithRoom(signer, publish = publishEvent, room3 = {}) {
     const store2 = room3.storage !== void 0 ? room3.storage : deviceStore();
     const send = sendWithRoom(signer, publish);
-    if (Object.keys(readOwed(store2)).length && (room3.query || typeof document !== "undefined")) {
+    const asks = { query: room3.query ?? queryRelays, usual: room3.usual ?? (() => DEFAULT_RELAYS), store: store2 };
+    const canAsk = !!room3.query || typeof document !== "undefined";
+    const askOwed = (s) => canAsk && askAgainLater(s, () => finishSaves(s, send, asks, true), store2);
+    if (canAsk && Object.keys(readOwed(store2)).length) {
       const later = (fn) => void setTimeout(fn, FINISH_AFTER_MS).unref?.();
       later(() => {
         const s = signer();
         if (!s) return;
-        const go2 = () => void finishSaves(s, send, { query: room3.query ?? queryRelays, usual: room3.usual ?? (() => DEFAULT_RELAYS), store: store2 }).catch(() => {
-        });
+        const go2 = () => void finishSaves(s, send, asks).catch(() => {
+        }).then(() => askOwed(s));
         go2();
         let known = s.pubkey;
         s.onChange(() => {
@@ -19328,9 +19416,16 @@ ${e.o.says}`;
       if (!url || event.kind !== SAVE_KIND || !s?.canRelayPublish || s.pubkey !== event.pubkey) return send(relays, event, timeoutMs, o);
       owe(store2, event);
       const hear = (said3) => void (said3[url] !== void 0 && settles(said3[url]) && paid(store2, event.pubkey, event.id));
-      const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
-      hear(sent.relays);
-      return sent;
+      const mine = handedBy(s);
+      mine.sending++;
+      try {
+        const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
+        hear(sent.relays);
+        return sent;
+      } finally {
+        mine.sending--;
+        askOwed(s);
+      }
     };
   }
   function sendWithRoom(signer, publish) {
@@ -19357,14 +19452,14 @@ ${e.o.says}`;
         };
         const turn2 = mine.last.then(async () => {
           if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return mine.words;
-          const before = mine.records.get(event.id) ?? { times: 0, said: mine.words };
+          const before = mine.records.get(event.id) ?? { times: 0, said: mine.words, open: 0 };
           if (before.said === "ok" || before.times >= SAME_MOST) return before.said;
           if (spent()) return NO_MORE_TODAY;
-          const now = { times: before.times + 1, said: before.said };
+          const now = { times: before.times + 1, said: before.said, open: Date.now() + ANSWER_MS };
           mine.records.delete(event.id);
           mine.records.set(event.id, now);
           if (mine.records.size > REMEMBERED) mine.records.delete(mine.records.keys().next().value);
-          const answer = s.relayPublish(event).then(read6).catch(() => mine.words).then((said3) => now.said = said3);
+          const answer = s.relayPublish(event).then(read6).catch(() => mine.words).then((said3) => (now.open = 0, now.said = said3));
           const soon2 = await Promise.race([answer, pause(HAND_OVER_MS)]);
           if (soon2 !== null) return soon2;
           void answer.then((said3) => said3 !== mine.words && said3 !== "timeout" && late(said3));
@@ -66443,12 +66538,31 @@ void main() {
     was.dispose();
   }
 
+  // packages/sdk/src/warm.ts
+  var WARM = {
+    /** The longest the warm waits for the browser to finish compiling, in ms: past it, the rest is left to the first frame. */
+    withinMs: 3e3,
+    /**
+     * The longest `holdUntilWarm` keeps the held hands and controllers undrawn, in ms. A visitor entering a headset who
+     * sees no hands reads it as broken, so past this they are shown and the rest of their programs is made in a frame.
+     */
+    handsWithinMs: 150,
+    /**
+     * The longest `holdUntilWarm` keeps a hall's doorways, each kind of the doors' shared draws (veils, lights, frames)
+     * and a door's offer tiles undrawn, in ms: a visitor looks at the hall first, and bare doors for half a second (81 to
+     * 473 ms at a Quest's speed, uncapped) read as broken. Past it they are shown, and what three hadn't finished is made
+     * in a frame: a shorter hitch than before, the browser having compiled for this long already.
+     */
+    doorsWithinMs: 200
+  };
+
   // packages/sdk/src/held-pair.ts
   var pairToOwn = new Matrix4();
   var pairLeftAt = new Vector3();
   var pairRightAt = new Vector3();
 
   // packages/sdk/src/held-hands.ts
+  var HAND_WAIT_MS = 1e3 - WARM.handsWithinMs;
   function heldModelOn(grip) {
     const group = grip?.children.find((c) => c.name === "nswp-held-hand");
     return group?.userData.nswpHeldModel ?? null;
@@ -69049,7 +69163,7 @@ void main() {
     let sendTimer;
     const roomMic = createRoomMic();
     setSpeakRoomOfPage(roomMic);
-    let offsetApplied = false;
+    let arrivedIn = null;
     let arriving = null;
     let clock = 0;
     const arrived3 = () => {
@@ -69072,9 +69186,9 @@ void main() {
       if (arriving.moving?.()) return;
       const i = pickEntryPlace(arriving.places, others, arriving.canStand);
       const to = arriving.places[i];
-      const jump = arriving.jump ?? ((fn) => fn());
+      const { canStand, jump = (fn) => fn() } = arriving;
       arrived3();
-      if (!to) return;
+      if (!to || canStand && !canStand(to.position[0], to.position[2])) return;
       const dx = to.position[0] - head.x;
       const dz = to.position[2] - head.z;
       jump(() => {
@@ -70055,11 +70169,16 @@ void main() {
       s.start();
       session2 = s;
       roomSay2.attach(s);
-      if (!offsetApplied) {
-        offsetApplied = true;
+      const room3 = roomName ? `${roomOpen ? "open" : "own"}:${roomName}` : "";
+      if (arrivedIn !== room3) {
+        const first = arrivedIn === null;
+        arrivedIn = room3;
         const at = d.arrival?.() ?? null;
-        if (at && at.places.length) {
-          arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: /* @__PURE__ */ new Set(), from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
+        const head = d.camera.getWorldPosition(new Vector3());
+        if (!first) arrived3();
+        if (!first && !at?.places.some((p) => hypot(p.position[0] - head.x, p.position[2] - head.z) < ENTRY_CLEAR)) {
+        } else if (at && at.places.length) {
+          arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: /* @__PURE__ */ new Set(), from: head, places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
         } else {
           const off = spawnOffset(s.self.pubkey);
           (at?.jump ?? ((fn) => fn()))(() => {
@@ -71739,6 +71858,15 @@ void main() {
     };
   }
 
+  // packages/sdk/src/ui/menu-key.ts
+  function menuKeySaid(view2, now) {
+    if (!now.mouse || now.open) return { menu: "", quiet: "" };
+    const quiet = "~";
+    if (view2.keys.menu) return { menu: view2.keys.menu.toUpperCase(), quiet };
+    return { menu: !view2.world?.toggle ? "Esc" : now.up ? "" : "~", quiet };
+  }
+  var pageHoldsMouse = () => typeof document !== "undefined" && !!document.pointerLockElement;
+
   // packages/sdk/src/menu-above.ts
   speakMenu(MENU_VERSION);
   async function bitmapOf(from) {
@@ -71921,7 +72049,7 @@ void main() {
       waiting3 = null;
       if (!has) return;
       const view2 = controls2.view();
-      const world2 = { ...describeWorld(view2, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
+      const world2 = { ...describeWorld(view2, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView(), ...pageHoldsMouse() ? { mouse: true } : {} };
       const text2 = JSON.stringify(world2);
       if (text2 !== last) {
         last = text2;
@@ -71966,6 +72094,7 @@ void main() {
       reported = comfortNow();
     };
     const stopView = controls2.subscribe(changed);
+    if (typeof document !== "undefined") document.addEventListener?.("pointerlockchange", changed);
     const stopAsking = controls2.onSignal((name2) => {
       if (has && name2.startsWith("show:")) above2.say({ show: name2.slice(5) });
     });
@@ -72221,6 +72350,7 @@ void main() {
         turnStop();
         if (leaving3) clearTimeout(leaving3);
         stopView();
+        if (typeof document !== "undefined") document.removeEventListener?.("pointerlockchange", changed);
         stopAsking();
         stopSay();
         stopUnsay?.();
@@ -72688,6 +72818,9 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
   background: rgba(var(--glass), .94); color: rgb(var(--ink)); border: 1px solid rgba(var(--ink), .14); }
 @media (hover: hover) and (pointer: fine) { :is(.menu, .quiet):hover .hint { display: block; } }
+/* Its key, while the page holds the mouse and nothing can be pointed at: on the corner, as the bar's keys have theirs. */
+:is(.menu, .quiet) .num { position: absolute; top: -6px; right: -2px; background: rgba(var(--glass), .94); pointer-events: none; }
+:is(.menu, .quiet) .num:empty { display: none; }
 :host([data-corner^="bottom"]) .quiet .hint { top: auto; bottom: calc(100% + 6px); }
 :host([data-corner$="left"]) .quiet .hint { right: auto; left: 0; }
 /* Fill the screen: small, top centre, on a desk while it isn't filled. */
@@ -72712,6 +72845,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .low { position: absolute; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
 .target { max-width: min(92vw, 640px); padding: 6px 14px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .target:empty { visibility: hidden; }
+.target[hidden] { display: none; }
 /* Still loading, though they are in (controls.setLoading): the world's words, how far, and a line that fills. Above
    what is pointed at, and pressing nothing. */
 .loading { position: relative; overflow: hidden; max-width: min(92vw, 520px); padding: 6px 16px 8px; border-radius: 999px;
@@ -73253,8 +73387,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const barShown = (presence3, pad = false) => !pad && presence3 === "full";
     const hint2 = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
     const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
-    const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
-    const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
+    const keyTag = () => el("kbd", { class: "num mono", "aria-hidden": "true" });
+    const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2(), keyTag());
+    const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2(), keyTag());
     const worldFace = el("span", { class: "face", "aria-hidden": "true" });
     const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
     const worldTile = el("button", { class: "world-tile glass", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", hidden: "" }, worldFace, worldHint);
@@ -74486,6 +74621,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const words2 = b.querySelector(".hint");
         if (!b.classList.contains("back") && words2 && words2.textContent !== w) words2.textContent = w;
       }
+      const byKey = menuKeySaid(view2, { mouse: view2.mouse === true || pageHoldsMouse(), open: open3, up });
+      for (const [b, k] of [[menu2, byKey.menu], [quiet, byKey.quiet]]) setText(b.querySelector(".num"), k);
       title.textContent = view2.title;
       address.textContent = view2.address;
       const you = whole2.sections.find((section2) => section2.id === "you")?.card ?? null;
@@ -74504,6 +74641,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         loadingLine2.classList.toggle("unknown", loads.fraction === null);
         loadingFill.style.setProperty("--f", String(loads.fraction ?? 0));
       }
+      target2.hidden = open3;
       const shown5 = [view2.target, ...view2.detail].join("\n");
       if (target2.dataset.shown !== shown5) {
         target2.dataset.shown = shown5;
@@ -74968,6 +75106,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       draw();
     });
     document.addEventListener("fullscreenchange", draw);
+    document.addEventListener("pointerlockchange", draw);
     const onTabKey = (e) => {
       if (!open3 || host.hidden || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const at = e.composedPath()[0];
@@ -75207,6 +75346,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         removeEventListener("keydown", onEscapeFirst, true);
         stopLeft();
         document.removeEventListener("fullscreenchange", draw);
+        document.removeEventListener("pointerlockchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
         for (const type of PRESSES2) removeEventListener(type, onAnyPress, true);

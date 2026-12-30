@@ -226,6 +226,7 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
     presence: world.level === "hidden" ? "hidden" : world.playing ? "quiet" : "full",
     level: world.level,
     playing: world.playing === true,
+    mouse: world.mouse === true,
     // Held in the world's left, drawn low on the left of its view: this page's lines stand on the right (ui/hud.ts).
     heldSide: world.state.heldSide === "left" ? "left" : base.heldSide,
     corner: world.corner ?? base.corner,

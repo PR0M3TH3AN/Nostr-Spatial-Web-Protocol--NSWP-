@@ -519,6 +519,38 @@ describe("the visitor's few keys", () => {
   });
 });
 
+describe("a mouse held by this page", () => {
+  it("is said to the page above as it is taken and as it is let go, and no more after the end", async () => {
+    const heard = new Map<string, () => void>();
+    const page = { pointerLockElement: null as unknown, addEventListener: (t: string, fn: () => void) => void heard.set(t, fn), removeEventListener: (t: string) => void heard.delete(t) };
+    (globalThis as { document?: unknown }).document = page;
+    try {
+      const sent: Record<string, unknown>[] = [];
+      let hear: ((word: unknown) => void) | null = null;
+      const above = portAbove(createControls({ title: "The Gallery" }), {
+        above: { framed: () => true, sinceHere: () => 0, say: (word) => sent.push(word), hear: (fn) => (hear = fn) },
+        keys: { addEventListener: (() => {}) as never, removeEventListener: (() => {}) as never },
+      });
+      const said = () => sent.filter((w) => w.world).map((w) => (w.world as { mouse?: unknown }).mouse);
+      hear!(HAS);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(said().at(-1)).toBeUndefined();
+      page.pointerLockElement = {};
+      heard.get("pointerlockchange")!();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(said().at(-1)).toBe(true);
+      page.pointerLockElement = null;
+      heard.get("pointerlockchange")!();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(said().at(-1)).toBeUndefined();
+      above.dispose();
+      expect(heard.has("pointerlockchange")).toBe(false);
+    } finally {
+      delete (globalThis as { document?: unknown }).document;
+    }
+  });
+});
+
 describe("pictures", () => {
   /** A world with a tile that has a picture, and a card with someone's picture by its address. */
   const withPictures = () => {

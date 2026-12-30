@@ -16,6 +16,7 @@
  * - A save that BitRelay hasn't said it has is remembered on the device, by its id, until it has. Where the page was
  *   closed halfway, the next visit finds it on the person's other relays and hands it over, a while after the world has
  *   loaded, saying nothing to anyone (`finishSaves`). `savesOwed` says which those are.
+ * - A page that stays open doesn't wait for a next visit: while something is owed, BitRelay is asked again (`AGAIN`).
  * - What was saved before any of this stands in no such note. A page that knows which records those are gives their ids
  *   (`handOverSaves`), and says before each whether it may go now.
  */
@@ -31,6 +32,8 @@ const FULL = "rejected: restricted: your storage on BitRelay is full";
 const NO_MORE_TODAY = "rejected: rate-limited: no more records today on BitRelay; more after 00:00 UTC";
 /** One record is handed over this often at most. The sign-in address refuses a fourth, in the word it has for the day's end too. */
 const SAME_MOST = 3;
+/** The sign-in address says nothing for a minute at most (signer.ts, `relayPublish`): after this long there is no answer to come. */
+const ANSWER_MS = 90_000;
 /** How many records' answers are remembered. */
 const REMEMBERED = 200;
 const DAY_MS = 24 * 3600 * 1000;
@@ -47,21 +50,25 @@ interface HandedOver {
   unclaimed: string | null;
   /** Whose records go no more today, and until when (ms). */
   spent: { who: string; until: number } | null;
-  /** Records handed over: how often, and what was last heard of each. */
-  records: Map<string, { times: number; said: string }>;
+  /** Records handed over: how often, what was last heard of each, and until when its answer may still come (ms; 0: it has). */
+  records: Map<string, { times: number; said: string; open: number }>;
   /** The record before this one, once it has been answered or given up on. */
   last: Promise<unknown>;
   /** Whose saves of an earlier visit have been looked after in this one. */
   finished: string | null;
   /** The list a page gave before this one (`handOverSaves`), once it is through. */
   given: Promise<unknown>;
+  /** So many saves of this visit are on their way just now. */
+  sending: number;
+  /** The next look at what is still owed: its timer, how long it waits, and when the last one was. Null until something was. */
+  again: { timer: ReturnType<typeof setTimeout> | null; waitMs: number; at: number; running: boolean; arm: () => void } | null;
 }
 /** One row for each signer, whoever sends: saves and a page's own records take turns in it. */
 const handing = new WeakMap<WorldSigner, HandedOver>();
 const handedBy = (signer: WorldSigner): HandedOver => {
   let mine = handing.get(signer);
   if (!mine) {
-    const made: HandedOver = { asked: null, words: ASKED, unclaimed: null, spent: null, records: new Map(), last: Promise.resolve(), finished: null, given: Promise.resolve() };
+    const made: HandedOver = { asked: null, words: ASKED, unclaimed: null, spent: null, records: new Map(), last: Promise.resolve(), finished: null, given: Promise.resolve(), sending: 0, again: null };
     handing.set(signer, (mine = made));
     // Signed out, or someone else: what was learned was theirs.
     signer.onChange(() => {
@@ -200,6 +207,12 @@ export interface RoomOptions {
 
 /** So long after the page began to save, or after they signed in, before an earlier visit's saves are looked after. */
 export const FINISH_AFTER_MS = 15_000;
+/**
+ * While a save is still owed and the page stays open: so long until BitRelay is asked again, twice as long after each time in
+ * vain, up to `mostMs`. Back in sight or online it is asked `soonMs` after that, though no sooner than `apartMs` after the last
+ * time. With a save on its way, or another tab at it, the look waits `apartMs` more.
+ */
+export const AGAIN = { firstMs: 5 * 60_000, mostMs: 30 * 60_000, soonMs: 5000, apartMs: 60_000 } as const;
 /** So many saves are fetched at once, from so many relays first: one can be 45 KB. */
 const FETCH = { saves: 6, relays: 4, most: 12, ms: 8000 } as const;
 
@@ -232,13 +245,15 @@ const SWITCH_MS = 1000;
  * would. `may` is asked as its turn comes. `elsewhere`: handed over meanwhile, by a page that read it: its answer comes there.
  * `not-now` also where someone else is signed in by the time of a no: that says nothing of this save.
  */
-const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () => boolean | Promise<boolean>, store: Store | null): Promise<RelayPublished | "elsewhere" | "not-now" | null> => {
+const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () => boolean | Promise<boolean>, store: Store | null, again = false): Promise<RelayPublished | "elsewhere" | "not-now" | null> => {
   const turn = mine.last.then(async () => {
     if (!(await may())) return "not-now" as const;
-    if (mine.records.has(event.id)) return "elsewhere" as const;
-    const now = { times: 1, said: mine.words };
+    const before = mine.records.get(event.id);
+    if (before && !(again && goesAgain(before))) return "elsewhere" as const;
+    const now = { times: (before?.times ?? 0) + 1, said: mine.words, open: Date.now() + ANSWER_MS };
     mine.records.set(event.id, now);
     const answer = await s.relayPublish(event).catch(() => null);
+    now.open = 0;
     if (answer?.ok) now.said = "ok";
     // "Not ours" is also what is said where someone else was signed in by then, and the page can hear of that a moment later.
     if (answer?.why === "not-ours") await pause(SWITCH_MS);
@@ -251,25 +266,43 @@ const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () =>
   mine.last = Promise.race([turn, pause(HAND_OVER_MS)]);
   return turn;
 };
+/** One handed over in this visit that may go once more: it was answered, or given up on, with nothing that settles it. */
+const goesAgain = (r: { times: number; said: string; open: number }): boolean => Date.now() >= r.open && r.times < SAME_MOST && !settles(r.said);
 /** No answer, or one that says neither yes, nor a no that holds, nor when: it may be the record, or the way there. */
 const unclear = (a: RelayPublished | null): boolean => !a || (!a.ok && (a.why === "offline" || ((!a.why || (a.why === "full" && !!a.said)) && !settles(`rejected: ${a.said}`) && !/^rate-limited:|\btoday\b/i.test(a.said ?? ""))));
 const noMoreToday = (s: WorldSigner, mine: HandedOver, who: string) => void (s.pubkey === who && (mine.spent = { who, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
 
-/** Hand over what BitRelay still lacks of an earlier visit's saves. Ends by itself where asking more would be in vain today. */
-async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { query: typeof queryRelays; usual: () => string[]; store: Store | null }): Promise<void> {
+/**
+ * Hand over what BitRelay still lacks of an earlier visit's saves. Ends by itself where asking more would be in vain today.
+ * `again`: later in the same visit, and what this visit sent is among them, unless its answer is still to come. BitRelay is
+ * then asked first which it has: silent, it is given nothing, and one it took without a word isn't given twice.
+ */
+async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { query: typeof queryRelays; usual: () => string[]; store: Store | null }, again = false): Promise<void> {
   const who = s.pubkey;
   if (!who || !s.canRelayPublish) return;
   const mine = handedBy(s);
-  if (mine.finished === who) return;
+  if (!again && mine.finished === who) return;
   mine.finished = who;
-  const goOn = () => s.pubkey === who && s.canRelayPublish && mine.unclaimed !== who && !(mine.spent?.who === who && Date.now() < mine.spent.until);
-  // What this visit sent has its own answer coming.
-  const ids = triedLast(o.store, [...savesOwed(who, o.store)].filter((id) => !mine.records.has(id)));
+  const goOn = () => mayGoOn(s, mine, who) && !(again && mine.sending > 0);
+  const ids = triedLast(o.store, [...savesOwed(who, o.store)].filter((id) => { const r = mine.records.get(id); return !r || (again && goesAgain(r)); }));
   if (!ids.length || !goOn()) return;
-  const from = await savesFrom(who, publish, o);
+  let from: string[] | null = null;
   let unreached = 0;
-  for (let i = 0; i < ids.length && from.length; i += FETCH.saves) {
-    const some = ids.slice(i, i + FETCH.saves);
+  for (let i = 0; i < ids.length; i += FETCH.saves) {
+    // Another tab may have brought some of them meanwhile.
+    const still = again ? savesOwed(who, o.store) : null;
+    const some = ids.slice(i, i + FETCH.saves).filter((id) => !still || still.has(id));
+    if (again && some.length) {
+      const there = await o.query([BITRELAY], { ids: some, authors: [who], kinds: [SAVE_KIND], limit: some.length }, FETCH.ms).catch(() => null);
+      for (const e of there?.events ?? []) {
+        const n = some.indexOf(e.id);
+        if (n >= 0) paid(o.store, who, some.splice(n, 1)[0]!);
+      }
+      if (there?.relays[BITRELAY] !== "eose") return;
+    }
+    if (!some.length) continue;
+    from ??= await savesFrom(who, publish, o);
+    if (!from.length) return;
     const { found, said } = await fetchSaves(some, from, who, o.query, goOn);
     for (const id of some) {
       if (!goOn()) return;
@@ -279,7 +312,7 @@ async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { qu
         if (surelyNone(said, Date.now())) paid(o.store, who, id);
         continue;
       }
-      const answer = await handOne(s, mine, event, goOn, o.store);
+      const answer = await handOne(s, mine, event, goOn, o.store, again);
       if (!answer || answer === "not-now") return;
       if (answer === "elsewhere") continue;
       // "full" is BitRelay as a whole where its words say so.
@@ -292,6 +325,75 @@ async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { qu
       else if (++unreached > 1) return;
     }
   }
+}
+
+/** Whether there is any use in handing over more for this person today. */
+const mayGoOn = (s: WorldSigner, mine: HandedOver, who: string): boolean => s.pubkey === who && s.canRelayPublish && mine.unclaimed !== who && !(mine.spent?.who === who && Date.now() < mine.spent.until);
+
+/** One tab of this browser at a time looks after what is owed there. False where another is at it. */
+async function aloneAtOwed(run: () => Promise<void>): Promise<boolean> {
+  let mineToDo = true;
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  if (!locks) return await run(), true;
+  let begun = false;
+  try {
+    await locks.request("nswp:bitrelay-owed", { ifAvailable: true }, async (lock) => {
+      mineToDo = !!lock;
+      if (lock) (begun = true), await run();
+    });
+  } catch {
+    // A page that isn't given locks looks after it as if it were alone.
+    if (!begun) await run().catch(() => {});
+  }
+  return mineToDo;
+}
+
+/** Something is owed still, and the page is open: BitRelay is asked again after a while, until nothing is. */
+function askAgainLater(s: WorldSigner, finish: () => Promise<void>, store: Store | null): void {
+  const mine = handedBy(s);
+  const owed = () => (s.pubkey ? savesOwed(s.pubkey, store).size : 0);
+  /** Whether there is one that could go at all: each goes so often in a visit, and those are left to the next. */
+  const any = () => !!s.pubkey && mayGoOn(s, mine, s.pubkey) && [...savesOwed(s.pubkey, store)].some((id) => { const r = mine.records.get(id); return !r || Date.now() < r.open || goesAgain(r); });
+  if (mine.again) return mine.again.arm();
+  const stop = () => {
+    if (a.timer) clearTimeout(a.timer);
+    a.timer = null;
+  };
+  const wait = (ms: number) => {
+    stop();
+    a.timer = setTimeout(() => void look(), ms);
+    (a.timer as { unref?: () => void }).unref?.();
+  };
+  const arm = () => void (!a.timer && !a.running && any() && wait(a.waitMs));
+  const a: NonNullable<HandedOver["again"]> = (mine.again = { timer: null, waitMs: AGAIN.firstMs, at: 0, running: false, arm });
+  const look = async (): Promise<void> => {
+    a.timer = null;
+    if (a.running || !any()) return;
+    // Said to be kept already, one can still be on its way to BitRelay.
+    if (mine.sending || [...mine.records.values()].some((r) => Date.now() < r.open)) return wait(AGAIN.apartMs);
+    const before = owed();
+    a.running = true;
+    a.at = Date.now();
+    const alone = await aloneAtOwed(finish).catch(() => true);
+    a.running = false;
+    if (!any()) return void (a.waitMs = AGAIN.firstMs);
+    // Broken off for a save of theirs, or another tab's turn: that says nothing of BitRelay.
+    if (!alone || mine.sending) return wait(AGAIN.apartMs);
+    a.waitMs = owed() < before ? AGAIN.firstMs : Math.min(a.waitMs * 2, AGAIN.mostMs);
+    wait(a.waitMs);
+  };
+  const soon = () => void (!a.running && any() && wait(Math.max(AGAIN.soonMs, a.at + AGAIN.apartMs - Date.now())));
+  if (typeof document !== "undefined") document.addEventListener?.("visibilitychange", () => document.visibilityState === "visible" && soon());
+  if (typeof window !== "undefined") window.addEventListener?.("online", soon);
+  let known = s.pubkey;
+  s.onChange(() => {
+    if (s.pubkey === known) return;
+    known = s.pubkey;
+    stop();
+    a.waitMs = AGAIN.firstMs;
+    arm();
+  });
+  arm();
 }
 
 /** Before one of a page's older saves goes: now, not now (asked again in a while), or never (deleted meanwhile, say). */
@@ -426,14 +528,17 @@ async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: A
 export function publishWithRoom(signer: () => WorldSigner | null | undefined, publish: typeof publishEvent = publishEvent, room: RoomOptions = {}): typeof publishEvent {
   const store = room.storage !== undefined ? room.storage : deviceStore();
   const send = sendWithRoom(signer, publish);
-  // Nothing is begun, and no signer asked for, where this device owes nothing. Outside a browser only with the caller's
-  // own way to ask: a test or a script reaches no relay by this.
-  if (Object.keys(readOwed(store)).length && (room.query || typeof document !== "undefined")) {
+  const asks = { query: room.query ?? queryRelays, usual: room.usual ?? (() => DEFAULT_RELAYS), store };
+  /** Outside a browser only with the caller's own way to ask: a test or a script reaches no relay by this. */
+  const canAsk = !!room.query || typeof document !== "undefined";
+  const askOwed = (s: WorldSigner) => canAsk && askAgainLater(s, () => finishSaves(s, send, asks, true), store);
+  // Nothing is begun, and no signer asked for, where this device owes nothing.
+  if (canAsk && Object.keys(readOwed(store)).length) {
     const later = (fn: () => void) => void (setTimeout(fn, FINISH_AFTER_MS) as { unref?: () => void }).unref?.();
     later(() => {
       const s = signer();
       if (!s) return;
-      const go = () => void finishSaves(s, send, { query: room.query ?? queryRelays, usual: room.usual ?? (() => DEFAULT_RELAYS), store }).catch(() => {});
+      const go = () => void finishSaves(s, send, asks).catch(() => {}).then(() => askOwed(s));
       go();
       // They sign in, or change who is signed in, after that.
       let known = s.pubkey;
@@ -449,9 +554,16 @@ export function publishWithRoom(signer: () => WorldSigner | null | undefined, pu
     // Noted before it goes: the page may be closed at any moment.
     owe(store, event);
     const hear = (said: Record<string, string>) => void (said[url] !== undefined && settles(said[url]!) && paid(store, event.pubkey, event.id));
-    const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
-    hear(sent.relays);
-    return sent;
+    const mine = handedBy(s);
+    mine.sending++;
+    try {
+      const sent = await send(relays, event, timeoutMs, { ...o, onLate: (late) => (hear(late), o.onLate?.(late)) });
+      hear(sent.relays);
+      return sent;
+    } finally {
+      mine.sending--;
+      askOwed(s);
+    }
   };
 }
 
@@ -483,14 +595,14 @@ function sendWithRoom(signer: () => WorldSigner | null | undefined, publish: typ
       };
       const turn = mine.last.then(async () => {
         if (s.pubkey !== event.pubkey || mine.unclaimed === event.pubkey) return mine.words;
-        const before = mine.records.get(event.id) ?? { times: 0, said: mine.words };
+        const before = mine.records.get(event.id) ?? { times: 0, said: mine.words, open: 0 };
         if (before.said === "ok" || before.times >= SAME_MOST) return before.said;
         if (spent()) return NO_MORE_TODAY;
-        const now = { times: before.times + 1, said: before.said };
+        const now = { times: before.times + 1, said: before.said, open: Date.now() + ANSWER_MS };
         mine.records.delete(event.id);
         mine.records.set(event.id, now);
         if (mine.records.size > REMEMBERED) mine.records.delete(mine.records.keys().next().value!);
-        const answer = s.relayPublish(event).then(read).catch(() => mine.words).then((said) => (now.said = said));
+        const answer = s.relayPublish(event).then(read).catch(() => mine.words).then((said) => ((now.open = 0), (now.said = said)));
         const soon = await Promise.race([answer, pause(HAND_OVER_MS)]);
         if (soon !== null) return soon;
         // A late no counts as well: a page makes room at "full". Not where nothing was learned.
