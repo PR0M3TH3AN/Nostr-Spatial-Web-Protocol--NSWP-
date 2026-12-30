@@ -125,7 +125,9 @@ try {
   if (quick) {
     for (const name of ["tree", "oak", "meadow"]) {
       const { at: [x, z], stops } = walks[name];
-      await go(page, x, z + stops[0]);
+      // Near first, as in the walks below. From 24 m no plant of the meadow is to be seen, so the Forge has not asked for their shape yet.
+      // These steps of 0.8 m a picture are on it before it comes. At a walk it is there long before the plants have faded in (23 m to 16 m).
+      await go(page, x, z + stops.at(-1)); await go(page, x, z + stops[0]);
       for (const [frame, i] of [0, 2, 5, 7, 5, 2, 0].entries()) {
         const d = stops[i];
         await page.evaluate(([x, z]) => window.walkTo(x, z, .8), [x, z + d]);
