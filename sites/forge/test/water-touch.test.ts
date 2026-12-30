@@ -108,6 +108,9 @@ it("in dull light, without sun or lamp, a ring two metres off is seen from strai
     expect(shade([0,.03,0,0],aslant,dull,.003)).toBeLessThan(-.1);
     // Still water, and rings finer than the picture's dots, get nothing.
     expect(shade([0,0,0,0],down,dull,.003)).toBe(0);expect(shade([.03,0,0,1],down,dull,.2)).toBe(0);
+    // Never a white band: at most half as bright again and half as dark, and a steep ring no brighter than that.
+    expect(shade([0,-.6,0,2],aslant,dull,.003)).toBeLessThanOrEqual(.5);
+    expect(text).toContain("ringLight(");
     expect(text).toContain("lampsOnWater(p,r,");
   }
 });
@@ -182,8 +185,7 @@ it("what is dropped stirs the water by its size and speed, and what floats while
 function ringAt(w:number,r:number,distance:number){
   const n=112,cell=.0625,hold=new RippleClock();
   hold.wake();
-  const line=/h=vec2\((h\.x\+drag\*\(h\.x-h\.y\)\+lap\*c\*c),h\.x\);/.exec(rippleStep)!;
-  expect(line).toBeTruthy();
+  expect(rippleStep).toContain("h=vec2(h.x+drag*(h.x-h.y)+lap.x*c*c+.006*(lap.x-lap.y),h.x);");
   let a=new Float64Array(n*n),b=new Float64Array(n*n),most=0;
   const mid=n/2;
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){const s=Math.max(0,1-((i-mid)**2+(j-mid)**2)*cell*cell/r/r);a[i+j*n]=b[i+j*n]=w*s*s;}
@@ -191,7 +193,8 @@ function ringAt(w:number,r:number,distance:number){
   for(let t=0;t<60*distance*1.3;t++){
     const next=new Float64Array(n*n);
     for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){const k=i+j*n;
-      next[k]=a[k]!+drag*(a[k]!-b[k]!)+(a[k-1]!+a[k+1]!+a[k-n]!+a[k+n]!-4*a[k]!)*c*c;}
+      const lap=(h:Float64Array)=>(4*(h[k-1]!+h[k+1]!+h[k-n]!+h[k+n]!)+h[k-n-1]!+h[k-n+1]!+h[k+n-1]!+h[k+n+1]!-20*h[k]!)/6,now=lap(a);
+      next[k]=a[k]!+drag*(a[k]!-b[k]!)+now*c*c+.006*(now-lap(b));}
     b=a;a=next;most=Math.max(most,Math.abs(a[Math.round(mid+distance/cell)+mid*n]!));
   }
   return most;

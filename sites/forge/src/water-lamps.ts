@@ -91,13 +91,18 @@ void lampsOnWater(vec3 at,vec3 r,float gloss,out vec3 lit,out vec3 glint,out vec
     vec3 e=waterLamps[i+1].rgb*power;
     lit+=e*to.y;
     toward+=to.xz*min(1.,power*6.);
-    glint+=min(e*8.,vec3(1.4))*pow(max(0.,dot(r,to)),gloss);
+    // Never white by being strong: it keeps the lamp's color.
+    e*=8.;
+    glint+=e*(min(1.,1.1/max(.001,max(e.r,max(e.g,e.b))))*pow(max(0.,dot(r,to)),gloss));
   }
 }
 float ringShade(vec4 rings,vec3 v,vec2 toward,float pixels){
   float down=smoothstep(.55,.95,v.y);
-  float lit=dot(rings.xy,toward*.5-v.xz/max(.2,length(v.xz)))-.3*length(rings.xy)+rings.w*.05*down;
+  float lit=dot(rings.xy,toward*.5-v.xz*(1.-.5*down)/max(.2,length(v.xz)))-.15*length(rings.xy)+rings.w*.035*down;
   lit*=1.-smoothstep(.04,.16,pixels);
-  return lit*(.62-.22*down)*smoothstep(.001,.007,abs(lit))/(.045+abs(lit));
+  // Graded from crest to hollow, so that it looks round and not painted on.
+  return .5*lit*inversesqrt(lit*lit+.0025);
 }
+// It shades the water's own color. Only a little of the light above lies on it.
+vec3 ringLight(vec3 color,vec3 glow,float lit){return mix(color*(1.+1.3*lit),glow,.25*max(0.,lit));}
 `;

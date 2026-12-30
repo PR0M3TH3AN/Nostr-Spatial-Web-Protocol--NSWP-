@@ -13,7 +13,7 @@ const clamp=(x:number,a:number,b:number)=>Math.min(b,Math.max(a,x));
 const dot=(a:V,b:V)=>[a].flat().reduce((s,v,i)=>s+v*[b].flat()[i]!,0);
 export const glsl={
   vec2:vec(2),vec3:vec(3),vec4:vec(4),mat2:(...m:number[])=>new Turn(m),dot,length:(a:V)=>Math.sqrt(dot(a,a)),
-  sin:each(Math.sin),cos:each(Math.cos),exp:each(Math.exp),sqrt:each(Math.sqrt),abs:each(Math.abs),max:each(Math.max),min:each(Math.min),pow:each(Math.pow),
+  sin:each(Math.sin),cos:each(Math.cos),exp:each(Math.exp),sqrt:each(Math.sqrt),inversesqrt:each(x=>1/Math.sqrt(x)),abs:each(Math.abs),max:each(Math.max),min:each(Math.min),pow:each(Math.pow),
   clamp:each(clamp),mix:each((a,b,t)=>a+(b-a)*t),smoothstep:each((a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);}),
 };
 const swizzle=(v:V,names:string)=>{const at=[...names].map(c=>(v as number[])["xyzwrgba".indexOf(c)%4]!);return at.length===1?at[0]!:at;};

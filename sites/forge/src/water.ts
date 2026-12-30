@@ -340,7 +340,7 @@ export class Water {
         }
         float mirror=submerged?0.:(1.-cascade)*surface.w*waterShine(abs(dot(v,facet)))*(1.-.46*surface.y*surface.y);
         vec3 lampLit,lampGlint;vec2 toward;
-        lampsOnWater(p,r,mix(220.,24.,surface.y),lampLit,lampGlint,toward);
+        lampsOnWater(p,r,mix(420.,60.,surface.y),lampLit,lampGlint,toward);
         vec3 light=ambientTint;
         light+=lampLit;
         vec3 c=mix(waterColor,depthColor,absorb)*light*(.83+.22*a.r+.12*b.g);
@@ -357,7 +357,7 @@ export class Water {
         if(!submerged){
           float lit=ringShade(rings,v,(sunlight.w<0.?vec2(0.):sunlight.xz)+toward,length(fwidth(p.xz)));
           vec3 glow=(waterRoom.x>-1e8?light*.5:skyTint)+lampLit*.6;
-          c=mix(c,lit>0.?glow:depthColor*light*.25,lit>0.?lit*.85:-lit);
+          c=ringLight(c,glow,lit);
           mirror=max(mirror,abs(lit));
         }`:""}
         float crest=smoothstep(.72,.94,1.-abs(a.r+b.g-1.)*4.);

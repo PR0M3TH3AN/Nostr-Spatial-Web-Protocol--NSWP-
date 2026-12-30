@@ -149,7 +149,7 @@ export const seaFragment = `
         }
         float mirror=submerged?0.:surface.w*waterShine(face)*(1.-.46*surface.y*surface.y);
         vec3 lampLit,lampGlint;vec2 toward;
-        lampsOnWater(p,r,mix(420.,40.,surface.y),lampLit,lampGlint,toward);
+        lampsOnWater(p,r,mix(420.,60.,surface.y),lampLit,lampGlint,toward);
         vec3 light=ambientTint;
         light+=lampLit;
         vec3 color=mix(waterColor,depthColor,absorb)*light*(.9+.35*clamp(lift,-.4,.6));
@@ -160,7 +160,7 @@ export const seaFragment = `
           glint=max(glint,max(lampGlint.r,max(lampGlint.g,lampGlint.b)));${rippleBuild?`
           float lit=ringShade(rings,v,(sunlight.w<0.?vec2(0.):sunlight.xz)+toward,pixels);
           vec3 glowing=(waterRoom.x>-1e8?light*.5:skyTint)+lampLit*.6;
-          color=mix(color,lit>0.?glowing:depthColor*light*.25,lit>0.?lit*.85:-lit);
+          color=ringLight(color,glowing,lit);
           mirror=max(mirror,abs(lit));`:""}
         }
         // Foam is a web of bubbles: thick where the wave falls over, torn into threads as it gets old.

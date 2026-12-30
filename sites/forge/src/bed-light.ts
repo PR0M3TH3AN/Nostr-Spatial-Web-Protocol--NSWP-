@@ -124,10 +124,10 @@ float bedNet(vec2 site,float time,float down,float pixels,float lens){
   vec4 wide=textureLod(grain,site*.049+time*vec2(.0031,-.0023),1.6);
   vec4 near=textureLod(grain,mat2(.8,-.6,.6,.8)*site*.23+time*vec2(-.004,.005),2.5);
   vec4 fine=textureLod(grain,mat2(.28,.96,-.96,.28)*site*.61+time*vec2(.011,-.009),3.);
-  vec2 q=site+1.2*(near.rb-vec2(.4,.45))+.36*(fine.rb-vec2(.4,.45));
+  vec2 q=site+1.2*(near.rb-vec2(.4,.45))+.55*(fine.rb-vec2(.4,.45));
   const vec4 k=vec4(10.3,14.1,21.7,32.7);
   vec4 turn=k*(vec4(.952,-.398,.372,-.908)*q.x+vec4(.305,.917,.928,.418)*q.y);
-  vec4 wave=sin(turn+time*vec4(3.9,5.1,6.7,8.3)+vec4(0.,1.7,3.4,5.1))*vec4(.9,.75,.75,.6)*
+  vec4 wave=sin(turn+time*vec4(3.9,5.1,6.7,8.3)+vec4(0.,1.7,3.4,5.1))*vec4(.85,.85,.5,.35)*
     (.45+1.4*smoothstep(.25,.6,vec4(near.r,fine.b,near.b,fine.r)))*
     smoothstep(0.,1.,down*k*k*.0059)*exp(-.0012*k*k*down)*(1.-smoothstep(.12,.42,pixels*k*.159));
   vec3 bend=vec3(dot(wave,vec4(.907,.158,.138,.825)),dot(wave,vec4(.093,.842,.862,.175)),dot(wave,vec4(.291,-.365,.345,-.38)));
@@ -135,9 +135,9 @@ float bedNet(vec2 site,float time,float down,float pixels,float lens){
   area=.5*(area+sqrt(area*area+.05));
   // Sharp in some places and blurred away in others. Patches with little
   // of it wander over the bed, and only one's own rings show in them.
-  float blur=mix(1.05,.27,smoothstep(.3,.55,wide.b*.6+fine.r*.4))+.2*down;
+  float blur=mix(1.1,.28,smoothstep(.3,.55,wide.b*.6+fine.r*.4))+.4*down;
   float much=.22+.78*smoothstep(.17,.47,wide.r*.7+near.r*.3);
-  return clamp(max(0.,1./(area+blur)-.62)*.42*much+.5*max(0.,-lens),0.,1.);
+  return clamp(max(0.,1./(area+blur)-.62)*.47*much+.5*max(0.,-lens),0.,1.);
 }
 // The last one is the share of the bed that the water lets through and the mirror leaves.
 float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,float foam,float clearWater,float pixels,float through){
