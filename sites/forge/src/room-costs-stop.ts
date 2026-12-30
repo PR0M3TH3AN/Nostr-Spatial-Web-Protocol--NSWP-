@@ -21,7 +21,7 @@ import { wallsRead } from "./pixel-work.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
 import { guardOpening } from "./room-opening.js";
 import { goesWhere, shareSwitch, sharing, told } from "./share-tests.js";
-import { drawnNow, pictureSaid, rateBefore } from "./speed-report.js";
+import { drawnNow, pictureAndEdges, rateBefore } from "./speed-report.js";
 import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
 
@@ -69,8 +69,8 @@ export function costPage(kit: WorldKit, forge: Forge): CostPage {
       if (!forge.inXR || !tellsLoad()) return undefined;
       const load = new HeadsetLoad();
       load.start();
-      const told = words ? pictureSaid() : null;
-      return { end: async () => ({ load: await load.end(), overlap: vrOf(load.vr)?.overlapFrames ?? null, told: await told }) };
+      const said = words ? pictureAndEdges() : null;
+      return { end: async () => ({ load: await load.end(), overlap: vrOf(load.vr)?.overlapFrames ?? null, ...(await said) }) };
     },
   };
 }
@@ -197,7 +197,7 @@ export class RoomCosts {
     const { head } = this;
     if (!head) return;
     if (spot) { head.lamps = this.room.lamps(); head.planned = run.order.length; }
-    if (!this.results.length) { head.overlap = run.overlap; head.picture = { ...head.picture, ...run.told }; }
+    if (!this.results.length) { head.overlap = run.overlap; head.picture = { ...head.picture, ...run.told }; head.drawing = run.drawing; }
     // Something left as the person has it stays said for the rest of the run.
     if (head.settings !== "partly") head.settings = this.room.settings?.();
     const body = roomCosts(head, this.sentTurns, run.turns.slice(this.sentTurns, closed));

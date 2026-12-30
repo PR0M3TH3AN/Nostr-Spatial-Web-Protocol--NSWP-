@@ -4,6 +4,7 @@ import { x10Try } from "./address.js";
 import type { Load } from "./headset-load.js";
 import { closedAt, turnsOf, type Away, type CostTurn, type Part } from "./room-costs-plan.js";
 import type { CostRoom } from "./room-costs-switches.js";
+import type { Drawing } from "./drawn-by.js";
 import type { Drawn } from "./speed-report.js";
 
 /** What a run needs of the page. */
@@ -16,7 +17,7 @@ export interface CostPage {
   /** Every main picture from here on, by when its frame began: draws, triangles and the page's own work in ms. */ listen(frame?: (now: number, draws: number, triangles: number, work: number) => void): void;
   /** A headset under strain gives up nothing by itself in between. */ hold(on: boolean): void;
   /** The page's own reading of the graphics chip since the last one, ms. */ graphics(): number | null;
-  /** Our own browser's reading of the headset, where it has one. `words`: ask it about the picture too, as a turn goes by. */ load(words: boolean): { end(): Promise<{ load: Load | null; overlap: boolean | null; told?: Partial<Drawn> | null }> } | undefined;
+  /** Our own browser's reading of the headset, where it has one. `words`: ask it about the picture too, as a turn goes by. */ load(words: boolean): { end(): Promise<{ load: Load | null; overlap: boolean | null; told?: Partial<Drawn> | null; drawing?: Drawing | null }> } | undefined;
 }
 export type Pace = { settleMs: number; countMs: number; warmMs: number };
 export const pace: Readonly<Pace> = { settleMs: 1000, countMs: 5000, warmMs: 350 };
@@ -37,6 +38,8 @@ export class CostRun {
   overlap: boolean | null = null;
   /** What our own browser said of the picture, with the first turn it answered in. */
   told: Partial<Drawn> | null = null;
+  /** And how sharp it draws the edges of the view. */
+  drawing: Drawing | null = null;
   private over = false;
   private finished!: (end: CostEnd) => void;
   private phase: "warm" | "settle" | "count" | "read" | "away" = "warm";
@@ -175,6 +178,7 @@ export class CostRun {
     const load = said?.load, own = load?.gpuMs ? load.gpuMs[0] / 100 : null;
     this.overlap ??= said?.overlap ?? null;
     this.told ??= said?.told ?? null;
+    this.drawing ??= said?.drawing ?? null;
     this.turns.push({
       name: this.order[this.at]!, frames: c.frames, seconds: (c.last - c.from) / 1000, longestMs: c.longest,
       gpuMs: own ?? page, MHz: own === null ? null : load!.gpuMHz?.[1] ?? null, readings: own === null ? 0 : load!.seconds ?? 0,
