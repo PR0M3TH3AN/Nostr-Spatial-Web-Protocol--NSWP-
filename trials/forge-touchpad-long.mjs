@@ -178,7 +178,7 @@ try {
     check("Space in a text field writes, and the slide turns as without it", await d.ev(() => window.__field.type === "number" || window.__field.value === " ") && turned(now, was) > .1, field);
     await d.ev(() => window.__field.blur()); was = await pose(d); await slide(d, 30, 0); check("and Space isn't still held afterwards", turned(await pose(d), was) > .1);
     // The way out.
-    await page.keyboard.press("Escape"); await page.locator("[data-tool=Settings]").first().click(); await d.settled();
+    await page.keyboard.press("Escape"); await pressTool(page.getByLabel("Forge workspace", { exact: true }), "Settings"); await d.settled();
     const row = page.getByText("Two fingers on a touchpad", { exact: false }).first(); await row.scrollIntoViewIfNeeded(); await d.pic("row"); await row.click(); await page.waitForTimeout(300);
     was = await pose(d); await slide(d, 0, -30); now = await pose(d); check("set to Zoom, two fingers zoom", turned(now, was) < 1e-3 && (now.size !== was.size || off(now, was) > 1e-3)); await row.click(); await page.waitForTimeout(300);
     was = await pose(d); await slide(d, 0, 30); check("and set back, they turn", turned(await pose(d), was) > .05);
@@ -203,7 +203,7 @@ try {
       await drag(page, [X - 300, Y + 150], [X - 220, Y + 120]); await note("plain drag");
       await page.keyboard.down("Control"); await wheel(-100); await wheel(100); await wheel(-100); await page.keyboard.up("Control"); await note("Ctrl and wheel");
       await d.settled(); shots.push(await page.screenshot({ path: `${process.env.SHOTS ?? ".shots"}/touch-mouse-${name}-1.png` }));
-      await page.locator("[data-tool=Raise]").first().click(); await d.settled(); await page.mouse.move(X, Y);
+      await pressTool(page.getByLabel("Forge workspace", { exact: true }), "Raise"); await d.settled(); await page.mouse.move(X, Y);
       await page.keyboard.down("Shift"); await wheel(-100); await wheel(-100); await wheel(100); await page.keyboard.up("Shift"); await note("Shift and wheel: the brush");
       await wheel(-100); await note("wheel with a brush"); await drag(page, [X, Y], [X + 80, Y + 10]); await page.waitForTimeout(500); await d.settled(); await note("a stroke");
       out.push(["the ground after it", await d.ev(() => JSON.stringify(window.__forge.it().recipe().edits.map(({ id, ...e }) => e)))]);
