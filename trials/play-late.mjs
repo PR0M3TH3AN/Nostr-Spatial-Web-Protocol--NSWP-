@@ -1,7 +1,7 @@
 // What runs the things that shoot and act is a file of its own (packages/sdk/src/play-late.ts), walked in the Grove as built:
 //
-//   late      Nobody has anything of the kind: it is never asked for. Then the dart blaster's note is read, and it is, before
-//             anybody has pressed anything. Taken in hand while the file is held back for three seconds: it is said that it
+//   late      In a Grove that offers nothing, and with nobody who has anything of the kind, it is never asked for. Then the dart
+//             blaster's note is read, and it is, before anybody has pressed anything. Taken in hand while the file is held back for three seconds: it is said that it
 //             takes a moment, the world is drawn on, and once in hand the first press fires one dart, and only one.
 //   refused   The file is refused: the world goes on, the blaster is in hand and says so, a press asks again, and as it comes
 //             that press is carried out, once.
@@ -47,7 +47,8 @@ async function visit(file, headset = false) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1100, height: 700 } });
   if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.addInitScript(() => {
-    window.__nswpTrial = { gate: true };
+    // The Grove offers the dart blaster to whoever comes, so that it reads its note at once: here it offers nothing.
+    window.__nswpTrial = { gate: true, itemsOffered: [] };
     window.__drawn = 0;
     const count = () => { window.__drawn++; requestAnimationFrame(count); };
     requestAnimationFrame(count);
@@ -166,11 +167,11 @@ await part("headset", async () => {
   // Its note is read, so the file is on its way; nothing else is happening when it comes.
   await v.hold();
   await v.held(20000);
-  await v.page.waitForTimeout(2500);
+  await v.page.waitForTimeout(4000);
   check("headset: asked for before anything of it was in hand", file.asks.length === 1, file.asks);
   // The page's own tasks that aren't a picture: a file that comes is read, run and set up in those.
   const tasks = async (during) => {
-    await browser.startTracing(v.page, { categories: ["toplevel", "disabled-by-default-devtools.timeline", "devtools.timeline"] });
+    await browser.startTracing(v.page, { categories: ["toplevel", "v8", "disabled-by-default-devtools.timeline", "devtools.timeline"] });
     await v.page.waitForTimeout(300);
     await during();
     await v.page.waitForTimeout(2500);
@@ -180,13 +181,18 @@ await part("headset", async () => {
     const pictures = mine.filter((e) => e.name === "FireAnimationFrame");
     const run = mine.filter((e) => e.name === "RunTask" || e.name === "ThreadControllerImpl::RunTask");
     const others = run.filter((t) => !pictures.some((p) => p.pid === t.pid && p.ts >= t.ts && p.ts < t.ts + t.dur));
-    return { counted: others.length, pictures: pictures.length, longestMs: Math.round(Math.max(0, ...others.map((t) => t.dur)) / 100) / 10 };
+    // What the longest of them did, by the browser's own names for it: a millisecond or more each, the outer ones first.
+    const long = others.filter((t) => t.dur >= 5000).sort((a, b) => b.dur - a.dur).slice(0, 4);
+    const did = long.map((t) => ({ ms: Math.round(t.dur / 100) / 10, did: mine.filter((e) => e !== t && e.pid === t.pid && e.tid === t.tid && e.dur >= 1000 && e.ts >= t.ts && e.ts + e.dur <= t.ts + t.dur && !/RunTask/.test(e.name)).sort((a, b) => a.ts - b.ts || b.dur - a.dur).slice(0, 24).map((e) => `${e.name} ${Math.round(e.dur / 100) / 10}${e.args?.data?.functionName ? ` ${e.args.data.functionName}` : ""}${e.args?.data?.url ? ` ${String(e.args.data.url).split("/").at(-1)}:${e.args.data.lineNumber ?? ""}:${e.args.data.columnNumber ?? ""}` : ""}`) }));
+    return { did, counted: others.length, pictures: pictures.length, longestMs: Math.round(Math.max(0, ...others.map((t) => t.dur)) / 100) / 10 };
   };
   const quiet = await tasks(async () => {});
   const comes = await tasks(async () => open());
-  said("headset: the longest task that isn't a picture, with nothing coming, and as the file comes", { quiet, comes });
-  check("headset: tasks and pictures were counted", quiet.counted > 0 && comes.counted > 0 && comes.pictures > 0, { quiet, comes });
-  check("headset: as it comes, nothing takes a tenth of a second, nor 30 ms more than without", comes.longestMs < 100 && comes.longestMs < quiet.longestMs + 30, { quiet, comes });
+  const brief = ({ did: _, ...rest }) => rest;
+  said("headset: the longest task that isn't a picture, with nothing coming, and as the file comes", { quiet: brief(quiet), comes: brief(comes) });
+  for (const one of comes.did) said("headset: as it came, a task of 5 ms or more", one);
+  check("headset: tasks and pictures were counted", quiet.counted > 0 && comes.counted > 0 && comes.pictures > 0, { quiet: brief(quiet), comes: brief(comes) });
+  check("headset: as it comes, nothing takes a tenth of a second, nor 30 ms more than without", comes.longestMs < 100 && comes.longestMs < quiet.longestMs + 30, { quiet: brief(quiet), comes: brief(comes) });
   await v.hold();
   const got = await v.held(10000);
   check("headset: taken in hand", got?.ok === true, got);

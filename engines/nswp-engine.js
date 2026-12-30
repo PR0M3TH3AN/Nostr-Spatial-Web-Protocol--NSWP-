@@ -52768,7 +52768,7 @@ void main(){
     mayHold: () => mayHold,
     scriptAllowed: () => scriptAllowed
   });
-  function drawn(width, height, paint2) {
+  function drawn(width, height, paint2, later) {
     if (typeof document === "undefined") {
       const blank = new Sprite(new SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
       blank.userData.nswpNoHit = true;
@@ -52777,9 +52777,15 @@ void main(){
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    const g = canvas.getContext("2d");
-    if (g) paint2(g);
     const map = new CanvasTexture(canvas);
+    const draw = () => {
+      const g = canvas.getContext("2d");
+      g?.clearRect(0, 0, width, height);
+      if (g) paint2(g);
+      map.needsUpdate = true;
+    };
+    if (later) later.push(draw);
+    else draw();
     map.colorSpace = SRGBColorSpace;
     const sprite = new Sprite(new SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
     sprite.renderOrder = 999;
@@ -52823,6 +52829,7 @@ void main(){
     const active = () => cleanItemsRule(o.rule()) !== "none" && showsItems();
     const muted = (pubkey) => cleanItemsRule(o.rule()) === "allowed" && !!o.itemsMuted?.(pubkey);
     const hud2 = new Group();
+    const unpainted = [];
     hud2.userData.nswpNoHit = true;
     if (!o.deferred) o.camera.add(hud2);
     const cross = drawn(64, 64, (g) => {
@@ -52833,7 +52840,7 @@ void main(){
       g.stroke();
       g.fillStyle = "rgba(255,255,255,0.9)";
       g.fillRect(31, 31, 2, 2);
-    });
+    }, unpainted);
     cross.position.set(0, 0, -1);
     cross.scale.setScalar(0.035);
     cross.visible = false;
@@ -52847,7 +52854,7 @@ void main(){
         g.lineTo(c, e);
         g.stroke();
       }
-    });
+    }, unpainted);
     mark.position.set(0, 0, -1);
     mark.scale.setScalar(0.07);
     mark.visible = false;
@@ -52855,7 +52862,7 @@ void main(){
     const accent = () => o.theme?.().accent ?? "#7be495";
     const lively = () => (o.theme?.().motion ?? true) && !isPresenting();
     const own3 = { value: HEALTH.full, full: HEALTH.full, struckAt: -1e9, downUntil: 0, shownUntil: 0, regenAt: 0, flash: 0, painted: -1, shown: 0 };
-    const ownBar = drawn(384, 64, (g) => paintHealth(g, 384, 64, { value: own3.value, full: own3.full, accent: accent() }));
+    const ownBar = drawn(384, 64, (g) => paintHealth(g, 384, 64, { value: own3.value, full: own3.full, accent: accent() }), unpainted);
     ownBar.scale.set(0.3, 0.05, 1);
     ownBar.material.opacity = 0;
     ownBar.visible = false;
@@ -52865,7 +52872,7 @@ void main(){
       fade.addColorStop(1, "rgba(255,70,60,0.95)");
       g.fillStyle = fade;
       g.fillRect(0, 0, 256, 256);
-    });
+    }, unpainted);
     edge.position.set(0, 0, -0.6);
     edge.renderOrder = 997;
     edge.visible = false;
@@ -52877,7 +52884,7 @@ void main(){
         g.fillRect(0, y, 8, tall);
         y += tall;
       }
-    });
+    }, unpainted);
     if (glitch.material.map) glitch.material.map.wrapT = RepeatWrapping;
     glitch.position.set(0, 0, -0.58);
     glitch.renderOrder = 998;
@@ -54048,6 +54055,7 @@ void main(){
         const dt = at === null || lastAt === null ? frame2 : Math.min(1, Math.max(0, (at - lastAt) / 1e3));
         lastAt = at;
         clock += dt;
+        unpainted.shift()?.();
         bodiesShaped = null;
         if (movedOf.size) {
           const here = new Map(o.people().map((p) => [p.pubkey, p.held]));
@@ -72488,7 +72496,7 @@ void main() {
     let gone = false;
     let wanted = false;
     let coming = null;
-    let begun = 0;
+    let waits = null;
     let failures = 0;
     let nextAt = 0;
     let hand = null;
@@ -72532,12 +72540,11 @@ void main() {
       seenItems.clear();
       bodies.clear();
       supplies.clear();
-      o.onChange?.();
+      setTimeout(() => void (gone || o.onChange?.()));
     };
     const come = (asked2 = false) => {
       wanted = true;
       if (real || coming || gone || !active() || !asked2 && now() < nextAt) return;
-      begun = now();
       coming = load3().then((file) => new Promise((ok) => setTimeout(() => ok(file)))).then(({ createPlay: createPlay2 }) => {
         coming = null;
         if (!gone) make(createPlay2);
@@ -72549,11 +72556,16 @@ void main() {
       });
     };
     const ready2 = async (item) => {
-      if (!real) come(true);
+      come(true);
+      const until = now() + PLAY_LATE.waitMs;
+      if (item) waits = { item: item.id, until };
+      return wait(until, item);
+    };
+    const wait = async (until, item) => {
       if (real || !coming) return !!real;
       const slow = item && setTimeout(() => playSays?.(PLAY_LATE.coming(item.title)), PLAY_LATE.slowMs);
       let late;
-      await Promise.race([coming, new Promise((ok) => late = setTimeout(ok, Math.max(0, begun + PLAY_LATE.waitMs - now())))]);
+      await Promise.race([coming, new Promise((ok) => late = setTimeout(ok, Math.max(0, until - now())))]);
       clearTimeout(slow);
       clearTimeout(late);
       return !!real;
@@ -72577,7 +72589,10 @@ void main() {
         if (real) return real.held(item, model2);
         if (!mine) return;
         if (!itemActs(mine.item)) return come(true);
-        if (await ready2()) return handing2;
+        come(true);
+        const waited = waits;
+        waits = null;
+        if (await wait(waited?.item === mine.item.id ? waited.until : now() + PLAY_LATE.waitMs)) return handing2;
         if (hand !== mine || real || !active()) return;
         without = true;
         playSays?.(words2(mine.item));

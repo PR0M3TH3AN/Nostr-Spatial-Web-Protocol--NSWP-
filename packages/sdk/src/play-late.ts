@@ -54,7 +54,8 @@ export function latePlay(o: PlayOptions, load: () => Promise<Pick<typeof import(
   /** There was a sign of something that acts: it is fetched as soon as items are drawn here at all. */
   let wanted = false;
   let coming: Promise<void> | null = null;
-  let begun = 0;
+  /** Until when what is taken in hand waits for it: from the moment that was asked, however long it was on its way by then. */
+  let waits: { item: string; until: number } | null = null;
   let failures = 0;
   let nextAt = 0;
 
@@ -105,13 +106,13 @@ export function latePlay(o: PlayOptions, load: () => Promise<Pick<typeof import(
     seenItems.clear();
     bodies.clear();
     supplies.clear();
-    o.onChange?.();
+    // What the page draws anew for it is drawn in a turn of its own too.
+    setTimeout(() => void (gone || o.onChange?.()));
   };
   /** Fetch it, where it isn't here or on its way. `asked`: somebody is waiting, so not held back by a failure just now. */
   const come = (asked = false): void => {
     wanted = true;
     if (real || coming || gone || !active() || (!asked && now() < nextAt)) return;
-    begun = now();
     coming = load()
       // Made in a turn of its own, after the one its code ran in: a picture may be drawn between the two.
       .then((file) => new Promise<typeof file>((ok) => setTimeout(() => ok(file))))
@@ -127,11 +128,16 @@ export function latePlay(o: PlayOptions, load: () => Promise<Pick<typeof import(
       });
   };
   const ready = async (item?: Item): Promise<boolean> => {
-    if (!real) come(true);
+    come(true);
+    const until = now() + PLAY_LATE.waitMs;
+    if (item) waits = { item: item.id, until };
+    return wait(until, item);
+  };
+  const wait = async (until: number, item?: Item): Promise<boolean> => {
     if (real || !coming) return !!real;
     const slow = item && setTimeout(() => playSays?.(PLAY_LATE.coming(item.title)), PLAY_LATE.slowMs);
     let late: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([coming, new Promise<void>((ok) => (late = setTimeout(ok, Math.max(0, begun + PLAY_LATE.waitMs - now()))))]);
+    await Promise.race([coming, new Promise<void>((ok) => (late = setTimeout(ok, Math.max(0, until - now()))))]);
     clearTimeout(slow);
     clearTimeout(late);
     return !!real;
@@ -157,7 +163,11 @@ export function latePlay(o: PlayOptions, load: () => Promise<Pick<typeof import(
       if (!mine) return;
       // A thing that does nothing is in hand at once: only its sounds and the like wait.
       if (!itemActs(mine.item)) return come(true);
-      if (await ready()) return handing;
+      come(true);
+      // Waited for already on its way into the hand (`ready`): what is left of that, and not once more.
+      const waited = waits;
+      waits = null;
+      if (await wait(waited?.item === mine.item.id ? waited.until : now() + PLAY_LATE.waitMs)) return handing;
       if (hand !== mine || real || !active()) return;
       without = true;
       playSays?.(words(mine.item));

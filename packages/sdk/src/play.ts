@@ -418,8 +418,8 @@ const LEAD = { far: 8, seconds: 0.25, most: 0.6 } as const;
 /** How far the view climbs with a bullet's shot, in radians (0.6 degrees), and how soon it is back, in seconds. */
 export const BULLET_KICK = { climbs: 0.0105, seconds: 0.15 } as const;
 
-/** A flat picture that always faces the viewer, drawn by a small function. */
-function drawn(width: number, height: number, paint: (g: CanvasRenderingContext2D) => void): THREE.Sprite {
+/** A flat picture that always faces the viewer, drawn by a small function: at once, or when `later` is given that to do. */
+function drawn(width: number, height: number, paint: (g: CanvasRenderingContext2D) => void, later?: (() => void)[]): THREE.Sprite {
   if (typeof document === "undefined") {
     // Nothing to draw on (a test): the thing is there, and blank.
     const blank = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
@@ -429,9 +429,15 @@ function drawn(width: number, height: number, paint: (g: CanvasRenderingContext2
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const g = canvas.getContext("2d");
-  if (g) paint(g);
   const map = new THREE.CanvasTexture(canvas);
+  const draw = (): void => {
+    const g = canvas.getContext("2d");
+    g?.clearRect(0, 0, width, height);
+    if (g) paint(g);
+    map.needsUpdate = true;
+  };
+  if (later) later.push(draw);
+  else draw();
   map.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
   sprite.renderOrder = 999;
@@ -504,6 +510,8 @@ export function createPlay(o: PlayOptions): Play {
 
   // ---------------------------------------------------------------- what this visitor sees of themself
   const hud = new THREE.Group();
+  /** What of it is still to be painted: one a picture, since this may be made while a headset is drawing (play-late.ts). None of it is seen at first. */
+  const unpainted: (() => void)[] = [];
   hud.userData.nswpNoHit = true;
   // In a world drawn by another engine nothing here is drawn: these are kept as the state of what to draw there.
   if (!o.deferred) o.camera.add(hud);
@@ -515,7 +523,7 @@ export function createPlay(o: PlayOptions): Play {
     g.stroke();
     g.fillStyle = "rgba(255,255,255,0.9)";
     g.fillRect(31, 31, 2, 2);
-  });
+  }, unpainted);
   cross.position.set(0, 0, -1);
   cross.scale.setScalar(0.035);
   cross.visible = false;
@@ -529,7 +537,7 @@ export function createPlay(o: PlayOptions): Play {
       g.lineTo(c, e);
       g.stroke();
     }
-  });
+  }, unpainted);
   mark.position.set(0, 0, -1);
   mark.scale.setScalar(0.07);
   mark.visible = false;
@@ -538,7 +546,7 @@ export function createPlay(o: PlayOptions): Play {
   /** Whether things may move for this visitor: not where they asked for none of it, and gently in a headset. */
   const lively = (): boolean => (o.theme?.().motion ?? true) && !isPresenting();
   const own = { value: HEALTH.full as number, full: HEALTH.full as number, struckAt: -1e9, downUntil: 0, shownUntil: 0, regenAt: 0, flash: 0, painted: -1, shown: 0 };
-  const ownBar = drawn(384, 64, (g) => paintHealth(g, 384, 64, { value: own.value, full: own.full, accent: accent() }));
+  const ownBar = drawn(384, 64, (g) => paintHealth(g, 384, 64, { value: own.value, full: own.full, accent: accent() }), unpainted);
   ownBar.scale.set(0.3, 0.05, 1);
   ownBar.material.opacity = 0;
   ownBar.visible = false;
@@ -549,7 +557,7 @@ export function createPlay(o: PlayOptions): Play {
     fade.addColorStop(1, "rgba(255,70,60,0.95)");
     g.fillStyle = fade;
     g.fillRect(0, 0, 256, 256);
-  });
+  }, unpainted);
   edge.position.set(0, 0, -0.6);
   edge.renderOrder = 997;
   edge.visible = false;
@@ -563,7 +571,7 @@ export function createPlay(o: PlayOptions): Play {
       g.fillRect(0, y, 8, tall);
       y += tall;
     }
-  });
+  }, unpainted);
   if (glitch.material.map) glitch.material.map.wrapT = THREE.RepeatWrapping;
   glitch.position.set(0, 0, -0.58);
   glitch.renderOrder = 998;
@@ -2031,6 +2039,7 @@ export function createPlay(o: PlayOptions): Play {
       const dt = at === null || lastAt === null ? frame : Math.min(1, Math.max(0, (at - lastAt) / 1000));
       lastAt = at;
       clock += dt;
+      unpainted.shift()?.();
       bodiesShaped = null;
       if (movedOf.size) {
         const here = new Map(o.people().map((p) => [p.pubkey, p.held]));

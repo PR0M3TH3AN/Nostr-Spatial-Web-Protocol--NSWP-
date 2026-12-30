@@ -182,6 +182,32 @@ describe("a thing taken in hand", () => {
     expect(p.real.told).toEqual([["held", "Dart blaster"], ["use", undefined]]);
   });
 
+  it("it is waited for from when a thing is taken in hand, however long the file was on its way by then, and once", async () => {
+    const p = open();
+    p.play.seen(blaster);
+    await tick(PLAY_LATE.waitMs - 500);
+    let there: boolean | null = null;
+    void p.play.ready!(blaster).then((is) => (there = is));
+    await tick(PLAY_LATE.waitMs - 100);
+    expect([there, p.asks.length, p.said]).toEqual([null, 1, ["Dart blaster isn't ready yet. One moment…"]]);
+    await tick(200);
+    expect(there).toBe(false);
+    // What was in hand before is put away first, as the presence does it; the thing is then in hand without waiting anew.
+    void p.play.held(null, null);
+    let inHand = false;
+    void p.play.held(blaster, new THREE.Group()).then(() => (inHand = true));
+    await tick();
+    expect([inHand, p.play.does]).toEqual([true, { use: "Fire", second: "Reload" }]);
+    // Taken in hand again, it is waited for again.
+    void p.play.held(null, null);
+    inHand = false;
+    void p.play.held(blaster, new THREE.Group()).then(() => (inHand = true));
+    await tick(PLAY_LATE.waitMs - 100);
+    expect(inHand).toBe(false);
+    await p.asks[0]!.come();
+    expect(inHand).toBe(true);
+  });
+
   it("one that does nothing doesn't wait", async () => {
     const p = open();
     await p.play.held(lantern, new THREE.Group());
