@@ -69,7 +69,7 @@ export interface ItemControlsOptions {
     has(): Lit;
     lit(): Lit;
     set(lit: Partial<Lit>): void;
-    /** Whether the lamp's light shows the moment it is turned on. Until it does, a press leaves it on and says so. Left out, it always does. */
+    /** Whether the lamp's light shows the moment it is turned on. Until it does, turning it on says so. Left out, it always does. */
     ready?(): boolean;
   };
   /** The desk's keys are the page's own just now (a world being built, seen from above): the held thing's rest. */
@@ -82,9 +82,9 @@ export const TAP_MS = PRESS.tapMs;
 /** How long the line that says how a thing is pressed stands, in milliseconds. */
 export const HINT_MS = 3000;
 
-/** What is said while a lamp is on and its light is still being made ready, and how often, in milliseconds. */
+/** What is said when a lamp is turned on whose light is still being made ready, and how long it stands at most, in milliseconds: some worlds never get that light. */
 export const LAMP_WARMING = "Flashlight warming up…";
-const WARMING_AGAIN = 4000;
+const WARMING_MS = 4700;
 
 export interface ItemControls {
   /** Call when what is held, or what it does, may have changed. */
@@ -117,9 +117,9 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   const warms = () => o.lamps?.ready?.() === false && hasLamps().lamp && o.lamps.lit().lamp;
   let warming = 0;
   const sayWarms = () => (controls.say(LAMP_WARMING), void (warming = Date.now()));
-  /** One of the two turned over. Pressed again before its light has come, the lamp stays on: they press because they see nothing. */
+  /** One of the two turned over. Off is always off, also before its light has come. */
   const turnOver = (which: "lamp" | "laser") => {
-    if (which !== "lamp" || !warms()) o.lamps!.set({ [which]: !o.lamps!.lit()[which] });
+    o.lamps!.set({ [which]: !o.lamps!.lit()[which] });
     if (which === "lamp" && warms()) sayWarms();
     refresh();
   };
@@ -165,9 +165,8 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     // Held in the left: drawn low on the left of the view, and the lines said over it stand on the right (ui/hud.ts),
     // so a message the visitor needs to read never lies over what they hold.
     controls.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
-    // Its light has come, or it is off: the line is over. Still not, and the line stays up.
-    if (warming && !warms()) (warming = 0), controls.signal(`hush:${LAMP_WARMING}`);
-    else if (warming && Date.now() - warming > WARMING_AGAIN) sayWarms();
+    // Its light has come, or it is off, or it has been said long enough: the line is over.
+    if (warming && (!warms() || Date.now() - warming >= WARMING_MS)) (warming = 0), controls.signal(`hush:${LAMP_WARMING}`);
     const now = does();
     const onTouch = touch();
     // Under the thumb, on a touch screen, while there is something to press and nothing is over the view; not while
@@ -244,7 +243,8 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   // few times a second, and nothing is redrawn unless it changed.
   const watching = typeof setInterval === "function" ? setInterval(refresh, 250) : null;
   const typing = (e: Event): boolean => {
-    const at = e.target as HTMLElement | null;
+    // A listener on the window is told of the page's own element only: the chat's and a comment's box are inside one (a shadow root).
+    const at = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null;
     return !!at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName ?? ""));
   };
   let sighting = false;

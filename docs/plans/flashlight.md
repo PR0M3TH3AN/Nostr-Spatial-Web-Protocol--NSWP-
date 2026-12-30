@@ -34,7 +34,7 @@ old picture back.
 **The first press.** As soon as a thing with a lamp lies within 8 m for the taking (`kit.layItem`), or somebody takes one, the second set of programs is made beside the one in
 use, one in a picture, and the drawing of depths is made ready as well. Each is also drawn with once where it covers
 nothing: a browser that is new to a program ends its work on it only when it is used again after its first drawing. Pressed
-earlier, the lens glows, the lamp stays on however often it is pressed, "Flashlight warming up…" says why it is dark, and the light comes by itself
+earlier, the lens glows, "Flashlight warming up…" says for up to five seconds why it is dark, and the light comes by itself; pressed again, it is off
 (`HeldLamps.ready`, which whoever makes the light sets; `awaits` and `nearby` for what lies there).
 
 **Who casts:** everything solid the lamp lights, however the sun treats it: `castingBodies` lends a shadow to what the sun's

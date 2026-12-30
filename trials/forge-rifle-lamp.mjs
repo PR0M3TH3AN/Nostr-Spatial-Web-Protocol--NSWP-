@@ -98,11 +98,11 @@ try {
   await go(0, 10);
   for (let i = 0; i < 3 && !(await ev((c) => window.__nswpTest.hold(c), TRIED))?.ok; i++) await wait(400);
   check("the rifle is in hand, with a lamp", !!(await until(() => ev(() => window.__nswpTest.play()?.script === "running" && window.__forge.it().kit.lamps.has("").lamp), 20000)));
-  // Pressed at once, before its light is ready, and once more: it stays on, something says so, and the light comes by itself.
+  // Pressed at once, before its light is ready: something says so. Pressed again it is off, and once more on; the light comes by itself.
   const early = await ev(() => { const { controls } = window.__nswpTest, { say } = controls; window.__R.said = []; controls.say = (...a) => (window.__R.said.push(a[0]), say(...a)); return window.__forge.it().torch.prepared; });
-  await keyboard.press("KeyF"); await wait(60); const once = (await now()).lamp; await keyboard.press("KeyF");
+  await keyboard.press("KeyF"); await wait(60); const once = (await now()).lamp; await keyboard.press("KeyF"); await wait(60); const off = !(await now()).lamp; await keyboard.press("KeyF");
   const twice = await ev(() => ({ prepared: window.__forge.it().torch.prepared, lamp: window.__nswpTest.lit().lamp, said: window.__R.said }));
-  check("pressed twice before its light is ready, the flashlight stays on and says that it is warming up", !early && !twice.prepared && once && twice.lamp && twice.said.includes("Flashlight warming up…"), { early, once, twice });
+  check("before its light is ready F turns the flashlight on, off and on, and it says that it is warming up", !early && !twice.prepared && once && off && twice.lamp && twice.said.includes("Flashlight warming up…"), { early, once, off, twice });
   check("and its light comes by itself", !!(await until(() => ev(() => window.__forge.it().torch.shines && window.__nswpTest.lit().lamp), 30000)));
   await keyboard.press("KeyF"); await wait(200); check("then F puts it out", !(await now()).lamp);
   await wait(3200);

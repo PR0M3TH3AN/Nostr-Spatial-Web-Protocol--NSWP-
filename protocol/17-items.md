@@ -798,6 +798,11 @@ the thing with both off.
   and buttons: the item's script is not asked and not told.
 - **What is on is said to the room** (`lit:`, above), and everyone draws it
   from the part's own place.
+- **Nobody's lamp may flash at others.** A renderer shows at most two changes
+  a second of what one person has on, and the last word wins: fast flashing
+  light can harm. A lens lies on its thing (within 5 cm of its box) and what
+  glows is no larger than it; a renderer offers no lamp otherwise. Somebody
+  whose items a visitor muted shows that visitor neither light nor glow.
 
 In the kit, `kit.lamps` (`packages/sdk/src/held-lamp.ts`) says each frame which
 held things have one, whether it is on, where it is and which way it points.

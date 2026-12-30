@@ -29,7 +29,7 @@ function hands() {
   const forge = () => window.__forge.theForge(), scene = () => forge().kit.scene, V = () => forge().group.position.constructor, // In a headset the one that stands in the visitor's own frame; three's own for the two eyes has no parent.
   camera = () => forge().kit.drawnWith.camera;
   const eyesNow = () => { const f = forge(), { xr } = f.renderer, c = camera(); return xr.isPresenting ? xr.getCamera().cameras.map((e) => ({ seen: c.parent.matrixWorld.clone().multiply(e.matrix).invert(), projectionMatrix: e.projectionMatrix })) : [{ seen: c.matrixWorldInverse, projectionMatrix: c.projectionMatrix }]; };
-  const lampOn = (who) => { const G = forge().group.constructor, m = new G(), p = new G(); p.name = "flashlight"; p.position.z = -.35; m.add(p); scene().add(m); forge().kit.lamps.hold(who, m); return m; };
+  const lampOn = (who) => { const G = forge().group.constructor, m = new G(), p = new G(); p.name = "flashlight"; m.add(p); scene().add(m); forge().kit.lamps.hold(who, m); return m; };
   let model, post;
   const seenBy = (c, p) => { const q = p.clone().applyMatrix4(c.seen).applyMatrix4(c.projectionMatrix); return [q.x * .5 + .5, .5 - q.y * .5]; };
   window.__hand = {
@@ -65,7 +65,7 @@ function hands() {
     aim(turn) {
       const e = camera().matrixWorld.elements, P = V(), x = new P(e[0], 0, e[2]).normalize(), z = new P(e[8], 0, e[10]).normalize();
       model.position.set(e[12], e[13] - .12, e[14]).addScaledVector(x, forge().renderer.xr.isPresenting ? .22 : .32).addScaledVector(z, -.1);
-      model.lookAt(model.position.clone().add(z)); model.rotateY(turn * Math.PI / 180); model.updateMatrixWorld(true);
+      model.lookAt(model.position.clone().add(z)); model.rotateY(turn * Math.PI / 180); model.translateZ(-.35); model.updateMatrixWorld(true);
     },
     stand() {
       // Of the kit's own scene, like a visitor: what throws no shadow in the room's own light.

@@ -170,7 +170,7 @@ it("borrows the sampler of a sun that throws no shadow, and gives it back", () =
 
 it("lights with the nearest two of other people's lamps", () => {
   const r = room();
-  const far = [9, 2, 5].map((z, i) => { const m = new T.Group(), l = new T.Group(); l.name = "flashlight"; l.position.z = -z; m.add(l); r.scene.add(m); r.lamps.hold("p" + i, m); r.lamps.set("p" + i, { lamp: true }); return z; });
+  const far = [9, 2, 5].map((z, i) => { const m = new T.Group(), l = new T.Group(); l.name = "flashlight"; m.position.z = -z; m.add(l); r.scene.add(m); r.lamps.hold("p" + i, m); r.lamps.set("p" + i, { lamp: true }); return z; });
   expect(far).toHaveLength(3);
   r.frame(60);
   const lit: number[] = [];

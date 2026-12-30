@@ -27,7 +27,7 @@ import { onItemsChange, setShowsItems, showsItems, type ItemStore } from "./item
 import { setShowsBought, showsBought } from "./shows-bought.js";
 import type { Items } from "./items.js";
 import type { Keyboard } from "./keyboard.js";
-import { allowScript, scriptAllowed } from "./hold.js";
+import { allowScript, HOLD_AGAIN, scriptAllowed } from "./hold.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 import type { Controls, UiAction } from "./ui/model.js";
 import { rowHere } from "./ui/row-here.js";
@@ -165,9 +165,10 @@ export interface Bagging {
   /**
    * One press on a thing, as on its tile: the thing held is put away, a thing in their bag is held, a thing offered
    * here is held and put in their bag in the same press where this page can. For a thing in the world a scene offers
-   * (`kit.offerItem`).
+   * (`kit.offerItem`). `again` is how that press is made once more, for a thing that asks first whether its code may run:
+   * "Press it again to take it." where left out.
    */
-  press(item: string): Promise<void>;
+  press(item: string, again?: string): Promise<void>;
   /**
    * The hats in their bag that can be put on here, in the bag's order, by coordinate and name: for "Your look"'s Hat
    * row (`addLookEditor`, `hats`). Empty where hats aren't worn here (no `wear`), for a guest, or with nothing that fits
@@ -323,7 +324,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     await selling?.settled(item, true);
     return notTheirs(item);
   };
-  const holdIt = async (item: string): Promise<{ ok: boolean; said: string }> => {
+  const holdIt = async (item: string, again = HOLD_AGAIN): Promise<{ ok: boolean; said: string }> => {
     if (maybeSold(item)) {
       // On its way already, while its note is read and their sign-in address is asked.
       taking = item;
@@ -345,7 +346,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     }
     taking = "";
     // An item that does things of its own runs its maker's code, shut away: the second press is their yes.
-    asking = !done.ok && /Press Hold again/.test(done.said) ? item : "";
+    asking = !done.ok && done.said.includes(HOLD_AGAIN) ? item : "";
+    done = { ok: done.ok, said: done.said.replace(HOLD_AGAIN, again) };
     return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
   };
   /**
@@ -385,7 +387,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    * can, the bag is unchanged, said in one plain line. A world with no client adds one thing it offers by the
    * visitor's signer (BitLogin's `bagAdd`, `bag.canAdd()`): an account is asked once to let it, a guest isn't.
    */
-  /** What a refused press said that the next one answers ("Press Hold again to let it"): put away once it is held. */
+  /** What a refused press said that the next one answers ("Press it again to take it"): put away once it is held. */
   let askedWords = "";
   /** The things it was said of that they aren't kept: once for each, however often it is taken up. */
   const saidUnkept = new Set<string>();
@@ -414,7 +416,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    * put away; a thing in their bag is held; a thing offered here is held, and put in their bag in the same press
    * where this page can. Its card opens with it, with what else there is to do with it.
    */
-  const pressThing = (item: string) => async (): Promise<void> => {
+  const pressThing = (item: string, again = "Press it again to take it.") => async (): Promise<void> => {
     chosen = item;
     if (taking === item || puttingOn === item) return say("It is on its way: its files are being fetched and checked.");
     // A hat: one press puts it on, a press on the one worn takes it off (the owner's hats, docs/backlog/hats.md).
@@ -440,7 +442,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     // A thing that does something says how it is pressed once it is in hand (item-controls.ts). That line is the only one,
     // unless something went wrong: what they took up is drawn low in the view, where these lines stand.
     const own = !isHat(item) && !!items.known(item)?.does?.use;
-    const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag || isTryingItem(item) ? Promise.resolve(null) : own ? bagQuietly(item, me) : bagIt(item, me)]);
+    const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item, again), inBag || isTryingItem(item) ? Promise.resolve(null) : own ? bagQuietly(item, me) : bagIt(item, me)]);
     if (askedWords) controls.signal(`hush:${askedWords}`);
     askedWords = "";
     const words = [done.ok && own ? "" : done.said, bagged ?? ""].filter(Boolean).join(" ");
@@ -1097,7 +1099,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   (watch as { unref?: () => void }).unref?.();
   return {
     refresh,
-    press: (item) => pressThing(item)(),
+    press: (item, again) => pressThing(item, again)(),
     hats() {
       if (!opts.wear || !opts.me()) return [];
       const out: { item: string; title: string; price?: string; bought?: true; elsewhere?: true }[] = [];

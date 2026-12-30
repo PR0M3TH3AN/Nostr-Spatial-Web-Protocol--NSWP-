@@ -785,6 +785,8 @@ interface Avatar {
   tints?: Record<string, string>;
   /** What they say is on of its lamp and laser. */
   lit?: Lit;
+  /** When they said it (`performance.now()`). */
+  litAt?: number;
   /** When they first appeared here, in milliseconds (`performance.now()`): a size said soon after is theirs at once. */
   madeAt?: number;
   /** The floor they stood on when last seen standing at their size (their head less their eye height): what they sit over. */
@@ -814,6 +816,8 @@ interface Avatar {
   analyser?: AnalyserNode;
 }
 
+/** How long before word of what somebody holds may come what of it is on: that word is said three times, 700 ms apart. */
+const LIT_AHEAD_MS = 2000;
 const SEND_EVERY_MS = 66; // 15 poses a second
 /** Personal space: avatars fade out between these distances from your head (metres). */
 const FADE_START = 0.9;
@@ -1167,7 +1171,8 @@ export function createPresence(d: PresenceOptions): Presence {
     const lit = parseLit(said);
     if (!a || !lit) return;
     a.lit = lit;
-    lamps.set(a.member.pubkey, lit);
+    a.litAt = performance.now();
+    lamps.heard(a.member.pubkey, lit);
   };
   /** What was on of each thing this visitor had in hand, by its coordinate: on again when it is taken up again. */
   const lamps = d.lamps ?? createHeldLamps();
@@ -1561,7 +1566,8 @@ export function createPresence(d: PresenceOptions): Presence {
     // Their colours were for what they held before: what they hold now comes as its maker made it, until they say.
     if (a.heldItem !== item) {
       delete a.tints;
-      delete a.lit;
+      // What is on is said right after what they hold. Where that word was lost and comes again (room.ts), what is on came first.
+      if (performance.now() - (a.litAt ?? -Infinity) > LIT_AHEAD_MS) delete a.lit;
     }
     a.heldItem = item;
     a.held?.removeFromParent();
@@ -1583,7 +1589,7 @@ export function createPresence(d: PresenceOptions): Presence {
     a.held = model;
     play?.seen(described);
     lamps.hold(a.member.pubkey, model);
-    if (a.lit) lamps.set(a.member.pubkey, a.lit);
+    if (a.lit) lamps.heard(a.member.pubkey, a.lit);
     placeHeld(a);
     closeHandsOf(a);
   };
@@ -2130,6 +2136,7 @@ export function createPresence(d: PresenceOptions): Presence {
     avatars.delete(pubkey);
     clearTimeout(a.faceTimer);
     lamps.hold(pubkey, null);
+    lamps.quiet(pubkey, false);
     play?.left(pubkey);
     a.audio?.disconnect();
     stopTune(a);
@@ -3135,8 +3142,12 @@ export function createPresence(d: PresenceOptions): Presence {
       const plan = docentPlan(docents.map((x) => x.far));
       docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i]!.level, plan[i]!.moves, plan[i]!.onScreen));
       tendModels(dt);
+      // Muted, their things can't be seen to do anything: neither lamp, laser nor lens (play.ts, `muted`: only where items aren't the game).
+      for (const pubkey of avatars.keys()) lamps.quiet(pubkey, itemMutes.has(pubkey) && itemsRule() === "allowed");
       lamps.update();
       play?.update(dt);
+      // Once more after its clips have moved what is held.
+      lamps.update();
     },
     drawn() {
       return [...avatars.values()]

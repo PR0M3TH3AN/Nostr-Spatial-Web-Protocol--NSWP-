@@ -1139,13 +1139,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const itemsHere = itemsOffered({ items_offered: trialOffered ?? cfg.itemsOffered ?? [] }).filter((e) => itemAllowed({ items: itemsRule, ...itemLists() }, offeredCoordinate(e)));
   /** The item they followed a link to see, once it stands (`itemInReach`). */
   let cameToSee = "";
-  let pressOffered: (item: string) => Promise<void> = async () => {};
+  let pressOffered: (item: string, again?: string) => Promise<void> = async () => {};
   const offerItem = offerItemFor(controls, { offered: () => itemsHere, press: (item) => pressOffered(item) });
   const laidItems = createItemLayer({
     items,
     offered: () => itemsHere,
     holding: () => presenceNow?.holding ?? "",
-    press: (item) => pressOffered(item),
+    press: (item, again) => pressOffered(item, again),
     seen: (item) => playNow?.seen(item),
     lies: (thing, there) => heldLamps.awaits(thing, there),
     offerItem,
@@ -1157,6 +1157,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         const hand = input?.info().slots[slot]?.hand;
         return hand === "left" || hand === "right" ? hand : null;
       },
+      bare: (slot) => input?.info().slots[slot]?.kind === "hand",
       swap: () => presenceNow?.swapHands(),
     },
   });
@@ -3186,7 +3187,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     allowed: adding.allowed,
     ask: adding.ask,
   });
-  pressOffered = (item) => bagging.press(item);
+  pressOffered = (item, again) => bagging.press(item, again);
   if (signerNamed()) worldSigner().onChange(() => bagging.refresh());
   // The one item they followed a link to see (`Arrival.item`; protocol/02-doors.md, "A door to one thing"), in reach of
   // where they arrive: for this visitor alone and this arrival. A press on it is the press on any thing offered here.

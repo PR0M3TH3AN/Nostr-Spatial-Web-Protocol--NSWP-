@@ -138,3 +138,14 @@ it("says what lies there for the taking once it is drawn, not when it is only in
   laid.remove();
   expect(lies).toEqual([true, false]);
 });
+
+it("says how a hand takes it once more, for a thing that asks first: by the grip, or by a pinch with no controller", async () => {
+  for (const [bare, words] of [[false, "Squeeze the grip again to take it."], [true, "Pinch it again to take it."]] as const) {
+    const press = vi.fn(async () => {}), grabs: GrabOptions[] = [];
+    const layer = createItemLayer({ items: { describe: async () => ({ id: RIFLE }) as unknown as Item, model: async () => solid() }, offered: () => [RIFLE], holding: () => "", press, offerItem: () => true, grabbable: (_o, options = {}) => (grabs.push(options), () => {}), letGo: () => true, hands: { side: () => "right", of: () => "right", swap: () => {}, bare: () => bare } });
+    layer.lay(new THREE.Group(), "rifle");
+    await settled();
+    grabs[0]!.onGrab!(1);
+    expect(press).toHaveBeenCalledWith(RIFLE, words);
+  }
+});

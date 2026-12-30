@@ -560,7 +560,7 @@ describe("the Bag tab, as it is laid out", () => {
     const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => rule, holding: () => "", hold, place: () => "The Gallery" });
     await bag.load();
     bagging.refresh();
-    return m;
+    return { ...m, bagging };
   };
 
   it("shows what they have as things side by side, and keeps its housekeeping for last", async () => {
@@ -825,11 +825,21 @@ describe("the Bag tab, as it is laid out", () => {
     const m = await tab("allowed", async () => (asked++ === 0 ? { ok: false, said: "It runs shut away on your device. Press Hold again to let it." } : { ok: false, said: "Not this time." }));
     // The one press on the thing asks first, on the button itself.
     await m.press(tile);
-    expect(m.said.at(-1)).toBe("It runs shut away on your device. Press Hold again to let it.");
+    // It was no button called Hold that they pressed.
+    expect(m.said.at(-1)).toBe("It runs shut away on your device. Press it again to take it.");
     expect(m.actions.get("bag-hold")?.label).toBe("Let it run, and hold brass-lantern");
     // Another thing pressed: its button is the plain one again.
     await m.press(`bag-${maker.slice(0, 8)}-old-book`);
     expect(m.actions.get("bag-hold")?.label).toBe("Hold old-book");
+  });
+
+  it("names the press they made: Hold's own button says Hold, and a hand that reached for it in a headset the grip", async () => {
+    const m = await tab("allowed", async () => ({ ok: false, said: "It asks. Press Hold again to let it." }));
+    await m.press(tile);
+    await m.press("bag-hold");
+    expect(m.said.at(-1)).toBe("It asks. Press Hold again to let it.");
+    await m.bagging.press(LANTERN, "Squeeze the grip again to take it.");
+    expect(m.said.at(-1)).toBe("It asks. Squeeze the grip again to take it.");
   });
 
   it("has no picture where there is nothing to draw one with, and says a thing's name all the same", async () => {
