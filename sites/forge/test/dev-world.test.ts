@@ -27,7 +27,7 @@ it("has a door for every tour stop and every world of ours, each with a name, a 
   const count = (id: string) => doors.filter((d) => d.hall === id).length;
   expect(["worlds", "rooms", "lands", "tests"].map(count)).toEqual([14, 17, 14, 12]);
   // A hall may hold more doors than a headset stands at once (16): the nearest are lit, and the rest light up as one walks.
-  expect(count("works")).toBe(23);
+  expect(count("works")).toBe(24);
   for (const stop of tour) {
     const door = doors.find((d) => d.id === stop.id)!;
     expect(tourAt(new URL(door.to.path!, "https://forge.bitblocks.network"))).toBe(stop);
@@ -60,9 +60,10 @@ it("has a door for each thing in the works on the preview site, with a picture: 
     expect(d.to, d.id).toEqual({ url: new URL("/?tour=" + d.id, newRooms).href });
     expect(d.picture && d.soft, d.id).toBeTruthy();
   }
-  expect(works.slice(next.length).map((d) => d.id)).toEqual(["try-rifle", "pump-together"]);
+  expect(works.slice(next.length).map((d) => d.id)).toEqual(["try-rifle", "try-acting", "pump-together"]);
   // In a folder of its own there, with the guard room's picture.
   expect(works.find((d) => d.id === "try-rifle")).toMatchObject({ to: { url: new URL("/rifle/", newRooms).href }, picture: expect.any(String), soft: expect.any(String) });
+  expect(works.find((d) => d.id === "try-acting")).toMatchObject({ to: { url: new URL("/acting/", newRooms).href }, picture: expect.any(String), soft: expect.any(String) });
 });
 
 it("shows the same doors in My Worlds as in the dev world's own Travel list", () => {

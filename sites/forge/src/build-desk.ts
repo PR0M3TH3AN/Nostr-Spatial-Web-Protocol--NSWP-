@@ -3,6 +3,7 @@ import {decalPicture} from "./build-choices.js";
 import {choices} from "./catalog.js";
 import { buildMode,drawsPieces,chooseMode,modes,parts,type Workspace } from "./build-mode.js";
 import { gridName,partTool,projection,rack,recent,reuse,symbols,tabs,toolOn,useTool } from "./build-tools.js";
+import { forField } from "./list-keys.js";
 import { roomLooks } from "./room-looks.js";
 import { toolPaths } from "./tool-icons.js";
 import type { inspector } from "./inspector.js";
@@ -221,8 +222,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     if(!wide.matches && host.hasAttribute("data-tools-open") && !e.composedPath().includes(host))setDrawer(false);
   },true);
   window.addEventListener("keydown",e=>{
-    if(host.hidden||f.playing||f.inXR||f.transitioning||kit.editorCovered?.()||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||
-       e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||/INPUT|TEXTAREA|SELECT/.test(el.tagName))))return;
+    if(host.hidden||f.playing||f.inXR||f.transitioning||kit.editorCovered?.()||e.isComposing||e.metaKey||e.ctrlKey||e.altKey||forField(e))return;
     if(e.code==="Escape"&&host.hasAttribute("data-tools-open")){setDrawer(false);e.stopImmediatePropagation();return;}
     if(e.code==="Escape"&&!menu.hidden){close();e.stopImmediatePropagation();return;}
     const i=Number(/^Digit([1-4])$/.exec(e.code)?.[1])-1;

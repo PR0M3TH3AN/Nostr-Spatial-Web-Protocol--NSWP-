@@ -93,7 +93,7 @@ export class ChrLevel {
   open(){
     if(!this.writable)return;
     if(this.f.stream||this.f.team?.active||this.f.published){
-      this.say("Open a full copy of the level to place characters.");return;
+      this.say("Open a full copy of the world to place characters.");return;
     }
     this.close();
     this.f.exploring=false;
@@ -140,7 +140,7 @@ export class ChrLevel {
   }
   private choose(card:ChrCard){
     if(this.choice===card){this.select(0);return;}
-    if(this.list.length>=chrLimit){this.say("This level has 12 characters. Remove one first.");return;}
+    if(this.list.length>=chrLimit){this.say("This world has 12 characters. Remove one first.");return;}
     this.select(0,"place");this.choice=card;
     this.view?.request(card.who,true);
     this.f.clearMap?.();
