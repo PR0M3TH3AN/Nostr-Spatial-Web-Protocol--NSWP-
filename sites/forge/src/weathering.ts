@@ -204,6 +204,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     prepare(shader, renderer);
     // Share coatNoise so the probe volume costs no extra terrain sampler slot.
     coating.bind(shader,weatherTile());
+    // On older ground without geology, coatOn also enables the normal calculation.
+    // Keep that path and the shared building uniform intact across palette changes.
+    const all = shader.uniforms.coatOn;
+    shader.uniforms.coatOn = { get value() { return kind.x < 0 ? all.value : coating.groundActive; } };
     land.bind(renderer);
     Object.assign(shader.uniforms, {
       terrainPressure,forgeLandOn:land.on,

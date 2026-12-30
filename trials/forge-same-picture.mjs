@@ -1,4 +1,5 @@
-// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside]
+// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside|land]
+// LAND_FINISH_BASELINE=1 keeps the old finish branch in both pictures of the land control run.
 // Same XR animation frame and pose. Compare either pixelWork.fades or
 // full water captures against the room cuts at the same resolution.
 import assert from "node:assert/strict";
@@ -7,11 +8,33 @@ import { resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
-import { watch, LIMITS } from "./program-limits.mjs";
+import { watch, LIMITS, holdLights } from "./program-limits.mjs";
 
-function install({doors,once,outside}) {
+function install({doors,once,outside,land,baseline}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
+  const ground = land && f.blockout.terrainMaterial(false);
+  if (land && ground.coating?.groundActive !== false) throw Error("Expected X10 ground without finishes");
+  // Read the submitted range while the per-eye cut is still in force, including packed
+  // terrain whose source keys are absent from the outside draw tables. Both windings.
+  function countLand(bands, eye, o, g, triangles) {
+    const a = o.position.clone(), b = a.clone(), c = a.clone(), center = a.clone();
+    const vertex = (v, i) => v.fromBufferAttribute(g.attributes.position, g.index.getX(i)).applyMatrix4(o.modelViewMatrix);
+    const inside = p => Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) <= 1;
+    const start = g.drawRange.start, end = start + 3 * triangles;
+    if (o.isInstancedMesh || !g.index || end > g.index.count) throw Error("Unexpected land geometry");
+    for (let i = start; i < end; i += 3) {
+      vertex(a, i); vertex(b, i+1); vertex(c, i+2);
+      const d = center.copy(a).add(b).add(c).length() / 3;
+      const band = bands[d < 10 ? 0 : d < 40 ? 1 : d < 100 ? 2 : 3];
+      band.sent++;
+      a.applyMatrix4(eye.projectionMatrix); b.applyMatrix4(eye.projectionMatrix); c.applyMatrix4(eye.projectionMatrix);
+      if (!inside(a) || !inside(b) || !inside(c)) continue;
+      band.inside++;
+      const area = Math.abs((b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x)) * 1680 * 1760 / 8;
+      if (area < 2) band.small++;
+    }
+  }
   const plane = (doors||outside) && f.surroundings.plane, inside = plane?.inside;
   if ((doors||outside) && !inside) throw Error("Missing mirror hook");
   if (work.fades !== true) throw Error("Missing default fade branches");
@@ -26,6 +49,8 @@ function install({doors,once,outside}) {
   };
   // Force distinct Three program keys, including on the first comparison against already warmed walls.
   function use(on) {
+    // X10's two wall finishes held coatOn true in the original shader.
+    if (land) { ground.coating.groundActive = !on || baseline; return; }
     if (once) { f.roomView.wallsOnce = on; return; }
     if (doors||outside) {
       plane.clear();
@@ -55,12 +80,25 @@ function install({doors,once,outside}) {
     r.render = function (s, c) {
       if (s !== scene || c !== drawnWith.camera || !r.xr.enabled) return render.call(this, s, c);
       r.render = render;
-      let walls;
+      let walls, measureLand;
+      const sizes = land && [0,1].map(() => [0,10,40,100].map(from => ({ from, sent: 0, inside: 0, small: 0 })));
       r.renderBufferDirect = function (eye, world, g, m, o, ...rest) {
         const {calls,triangles} = r.info.render;
         const result = direct.call(this, eye, world, g, m, o, ...rest);
         const i = r.xr.getCamera().cameras.indexOf(eye);
         if (world === scene && i >= 0 && r.info.render.calls > calls) {
+          if (land) {
+            if (m !== ground) return result;
+            if (!walls[i].length) {
+              const program = r.properties.get(m).currentProgram.program;
+              const loc = gl.getUniformLocation(program, "coatOn");
+              if (!loc || gl.getUniform(program, loc) !== ground.coating.groundActive) throw Error("Stale land uniform");
+            }
+            const count = r.info.render.triangles - triangles;
+            if (measureLand) countLand(sizes[i], eye, o, g, count);
+            walls[i].push([o.id, 0, count]);
+            return result;
+          }
           if (once) {
             walls[i].push([o.id,0,r.info.render.triangles-triangles,!!o.wallSource,o.name==="forge-water"]);
             return result;
@@ -78,9 +116,13 @@ function install({doors,once,outside}) {
       const captures = [];
       const draw = (on, capture) => {
         use(on);
+        measureLand = land && on && capture;
         walls = [[], []];
         render.call(r, s, c);
         if (!capture) return;
+        if (land) captures.push(walls.map(list => ({
+          coatOn: ground.coating.groundActive, calls: list.length, triangles: list.reduce((n, a) => n + a[2], 0)
+        })));
         if (once) captures.push(walls.map(list=>({
           triangles:list.reduce((n,a)=>n+a[2],0),compact:list.some(a=>a[3]),water:list.reduce((n,a)=>n+(a[4]?a[2]:0),0),programs:r.info.programs.length
         })));
@@ -90,7 +132,7 @@ function install({doors,once,outside}) {
             throw Error("Mirror unavailable or unsettled");
           captures.push({ on, eyes: plane.count, calls: plane.calls, triangles: plane.triangles });
         }
-        if (walls.some(a => !a.length)) throw Error("No verified wall draws in one or both eyes");
+        if (walls.some(a => !a.length)) throw Error("No verified draws in one or both eyes");
         const bytes = new Uint8ClampedArray(w * h * 4);
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
         if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw Error("GL error or lost context");
@@ -117,7 +159,7 @@ function install({doors,once,outside}) {
         }
         draw(false); draw(true);
         const before = draw(false, true), after = draw(true, true), repeat = draw(false, true);
-        if ((!once && !outside && before.ids !== after.ids) || before.ids !== repeat.ids) throw Error("Different wall draws");
+        if ((!once && !outside && before.ids !== after.ids) || before.ids !== repeat.ids) throw Error("Different draw lists");
         const saved = before.lengths.map((n, i) => n - after.lengths[i]);
         if (saved.some(n => n < 0)) throw Error("Longer fragment source");
         const views = r.xr.getCamera().cameras.map(c => c.viewport.toArray());
@@ -136,7 +178,7 @@ function install({doors,once,outside}) {
           return { changed, unstable };
         });
         window.pair = { before: before.bytes, after: after.bytes, w, h };
-        done({ views, results, captures, shorterBy: [...new Set(saved)] });
+        done({ views, results, captures, sizes, shorterBy: [...new Set(saved)] });
       } catch (e) { fail(e); }
       finally {
         r.renderBufferDirect = direct;
@@ -158,6 +200,7 @@ function install({doors,once,outside}) {
 }
 
 const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorways", once = check === "walls-once", outside=check==="outside";
+const land = check === "land", baseline = process.env.LAND_FINISH_BASELINE === "1";
 assert.ok(dist && out && mode === "headset", "Expected <joined dist> <out> headset");
 mkdirSync(resolve(out), { recursive: true });
 const timeout = setTimeout(() => { console.error("190 s deadline"); process.exit(2); }, 190000);
@@ -183,9 +226,12 @@ try {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,once,outside});
+  await page.evaluate(install, {doors,once,outside,land,baseline});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
-  const poses = outside ? Object.fromEntries(["desk","corridor","control","lab","plant","flooded","yard","road","mountain"].map(id=>[id,{id}])) : once ? {
+  const poses = land ? {
+    yard: { id: "yard" }, road: { id: "road" }, mountain: { id: "mountain" },
+    turn: { id: "mountain", turn: 90 }, ahead: { id: "mountain", forward: 3 },
+  } : outside ? Object.fromEntries(["desk","corridor","control","lab","plant","flooded","yard","road","mountain"].map(id=>[id,{id}])) : once ? {
     desk:{id:"desk"},corridor:{id:"corridor"},control:{},turn:{yaw:105},lab:{id:"lab"},gate:{id:"lab",yaw:90},
     plant:{id:"plant"},flooded:{id:"flooded",pitch:-28},yard:{id:"yard"},road:{id:"road"},mountain:{id:"mountain"},cut:{yaw:0}
   } : doors ? {
@@ -194,10 +240,13 @@ try {
   } : { control: {}, near: { x: 6.8, yaw: -90 }, fade: { x: 5.7, yaw: -90 }, floor: { pitch: -65 } };
   let mirrored = 0;
   for (const [name, pose] of Object.entries(poses)) {
-    const target = await page.evaluate(async ({ pitch = 0, ...pose }) => {
+    const target = await page.evaluate(async ({ pitch = 0, turn = 0, forward = 0, ...pose }) => {
       const tour = window.__forge.theForge().group.userData.x10Tour, b = pitch * Math.PI / 360;
       window.__xr.quaternion.set(Math.sin(b), 0, 0, Math.cos(b));
       const spot = { ...tour.spots.find(s => s.id === (pose.id ?? "control")), ...pose };
+      spot.yaw += turn;
+      spot.x -= forward * Math.sin(spot.yaw * Math.PI / 180);
+      spot.z -= forward * Math.cos(spot.yaw * Math.PI / 180);
       await tour.host.move(spot);
       return spot;
     }, pose);
@@ -211,7 +260,13 @@ try {
       pair = await page.evaluate(name => window.compare(name),name);
       if (pair.results.every(r => !r.unstable)) break;
     }
-    console.log(name, pair);
+    console.log(name, land ? JSON.stringify(pair) : pair);
+    if (land) for (let i = 0; i < 2; i++) {
+      const [a,b,c] = pair.captures.map(rows => rows[i]);
+      assert.equal(a.coatOn, true);
+      assert.deepEqual(a, c);
+      assert.deepEqual(b, { ...a, coatOn: baseline });
+    }
     for (const k of ["before", "after"]) writeFileSync(resolve(out, name + "-" + k + ".png"), Buffer.from(await page.evaluate(k => window.png(k), k), "base64"));
     if (doors) {
       const wet = pose.id === "flooded";
@@ -234,6 +289,14 @@ try {
     assert.ok(pair.results.every(r => !r.unstable && !r.changed), "Unstable or different picture");
   }
   if (outside) assert.ok(mirrored > 0, "Outdoors nothing was mirrored before either, so this showed nothing");
+  if (land) {
+    await page.evaluate(holdLights);
+    await page.waitForFunction(() => {
+      let n = 0;
+      window.__forge.theForge().kit.scene.traverseVisible(o => { if (o.name === "forge-flashlight") n++; });
+      return n === 3 && window.__limits().some(p => p.shown && p.torch && p.pictures.includes("forgeLayers"));
+    }, undefined, { timeout: 20000, polling: 300 });
+  }
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.restore());
   const limits = await page.evaluate(() => {
     const rows = window.__limits();
