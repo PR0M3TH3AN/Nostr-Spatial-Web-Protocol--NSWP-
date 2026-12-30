@@ -1146,7 +1146,7 @@ export class RoomLight {
       }
       const props=gates.length;
       if(this.compare)this.stillAt.length=0;
-      fx.models?.roomCasters(gates,this.compare?this.stillAt:undefined);
+      fx.models?.roomCasters(gates,this.compare?this.stillAt:undefined,!this.compare);
       for(let i=props;i<gates.length;i+=roomStride)retainPose(gates,this.gates,i);
       if(pane && panes.length){
         if(panes.length>roomPaneLimit){

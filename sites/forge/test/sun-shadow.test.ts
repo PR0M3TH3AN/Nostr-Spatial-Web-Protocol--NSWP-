@@ -145,6 +145,13 @@ it("gives every placed model one shadow of its own, on a layer no eye has, and l
   const shade = group.children.find((o) => o.name === "forge-shade-a") as T.InstancedMesh;
   // Two finishes, one draw. The tiny one and the one out of reach are not in it.
   expect([shade.count, shade.castShadow, asked, shade.layers.isEnabled(0), shade.layers.isEnabled(shadeLayer)]).toEqual([2, true, 1, false, true]);
+  // To the lamps each part is a box of its own, so nothing lies in the shade of a box around the whole.
+  const rows: number[] = [], whole: number[] = []; models.roomCasters(rows, undefined, true); models.roomCasters(whole);
+  expect([rows.length / 8, whole.length / 8]).toEqual([8, 4]);
+  expect(rows.slice(0, 6).map((v) => +v.toFixed(2))).toEqual([0, .45, 0, .25, .45, .25]);
+  const { lampBoxesOf } = await import("../src/shadow-edge.js"), ball = lampBoxesOf([new T.Mesh(new T.SphereGeometry(1, 32, 16), new T.MeshBasicMaterial())])[0]!;
+  expect(ball.half.length()).toBeLessThanOrEqual(1.001); expect(ball.half.length()).toBeGreaterThan(.9);
+  expect(lampBoxesOf([new T.Mesh(new T.TorusGeometry(1, .1), new T.MeshBasicMaterial())])).toEqual([]);
   const sun = new T.DirectionalLight(); new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight());
   expect(sun.shadow.camera.layers.isEnabled(shadeLayer) && sun.shadow.camera.layers.isEnabled(0)).toBe(true);
   models.shades(at, () => { asked++; return true; }); expect(asked).toBe(1);

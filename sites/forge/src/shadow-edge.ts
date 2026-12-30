@@ -142,6 +142,36 @@ export function shadeOf(pieces: readonly T.Mesh[], capacity: number) {
  */
 export const worthShade = (radius: number, away: number, reach = shadowReach) => away - radius < 1.5 * reach && radius > Math.max(.1, .004 * away);
 
+/** A box of a model for the lamps: where its middle lies, half its size, and the way from there into the model. */
+export type LampBox = { at: T.Vector3; half: T.Vector3; matrix: T.Matrix4 };
+/** How many boxes stand for a model where the lamps look for what is in their way. */
+const lampBoxes = 12;
+/**
+ * A model as the lamps see it: its largest solid parts, each by a box that lies within it. One box around a whole bed would hold the bed's own
+ * mattress in its shade. A round part gets the smaller box that still fits inside, or its own skin would lie in it. A ring lets light through.
+ */
+export function lampBoxesOf(parts: readonly T.Mesh[]): LampBox[] {
+  const found: (LampBox & { size: number })[] = [], a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), scale = new T.Vector3();
+  for (const mesh of parts) {
+    if ([mesh.material].flat().some((m) => m.transparent)) continue;
+    const g = mesh.geometry, p = g.attributes.position!, box = new T.Box3().setFromBufferAttribute(p as T.BufferAttribute), at = box.getCenter(new T.Vector3()), half = box.getSize(new T.Vector3()).multiplyScalar(.5);
+    let fits = 1;
+    for (let i = 0, n = g.index?.count ?? p.count; i + 2 < n; i += 3) {
+      const v = (k: number) => g.index ? g.index.getX(i + k) : i + k;
+      a.fromBufferAttribute(p, v(0)); b.fromBufferAttribute(p, v(1)).sub(a); c.fromBufferAttribute(p, v(2)).sub(a); b.cross(c);
+      const across = Math.abs(b.x) * half.x + Math.abs(b.y) * half.y + Math.abs(b.z) * half.z;
+      if (b.lengthSq() > 1e-16 && across > 1e-12) fits = Math.min(fits, b.dot(a.sub(at)) / across);
+    }
+    // Hollow, or shaped inwards somewhere: most of it is still there, unless it is a ring.
+    if (fits < .35) { if (fits <= 0 && g.type.includes("Torus")) continue; fits = .6; }
+    half.multiplyScalar(fits);
+    scale.setFromMatrixScale(mesh.matrixWorld);
+    const [, middle, long] = [half.x * scale.x, half.y * scale.y, half.z * scale.z].sort((x, y) => x - y) as [number, number, number];
+    if (middle > .015) found.push({ at, half, matrix: mesh.matrixWorld.clone(), size: middle * long });
+  }
+  return found.sort((x, y) => y.size - x.size).slice(0, lampBoxes);
+}
+
 const across = new T.Vector3(), along = new T.Vector3(), up = new T.Vector3(0, 1, 0);
 /**
  * Moves a place by less than a shadow point, so that the points of the next shadow lie exactly on those of the last one.

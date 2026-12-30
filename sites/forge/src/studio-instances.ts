@@ -8,7 +8,7 @@ import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
 import type { Asset, Pose } from "./studio-assets.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
-import { shadeOf, worthShade } from "./shadow-edge.js";
+import { lampBoxesOf, shadeOf, worthShade, type LampBox } from "./shadow-edge.js";
 import { BEFORE_WALLS } from "./before-ground.js";
 
 const turnScale = new T.Vector3();
@@ -41,6 +41,7 @@ class Batch {
   private shade?: T.InstancedMesh;
   private bounds = new T.Sphere();
   readonly half=new T.Vector3();
+  boxes:LampBox[]=[];
   private miniature = false;
   private bevels = false;
   copies: Copy[] = [];
@@ -62,6 +63,7 @@ class Batch {
     const box = new T.Box3().setFromObject(this.parts.group);
     box.getBoundingSphere(this.bounds);
     box.getSize(this.half).multiplyScalar(.5);
+    this.boxes = lampBoxesOf(this.parts.meshes);
     this.bevels = this.parts.meshes.some(m => m.userData.chamfer);
     const curved = this.bevels || this.parts.meshes.some(m => m.userData.subdivided) || asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
@@ -308,11 +310,28 @@ export class PlacedModels {
   // One stable proxy per placement across all three mesh tiers. Keep
   // the copy's rotation for upright objects and enclose a tumbling body.
   // `still`: where in `out` a copy starts that has no track and no body.
-  roomCasters(out:number[],still?:number[]){
+  // `apart`: by its larger parts instead, for the lamps' live shadows. A finished light file knows each copy by its one box.
+  roomCasters(out:number[],still?:number[],apart=false){
+    const all=new T.Matrix4(),mid=new T.Vector3();
     for(const batch of this.groups.values()){
       const h=batch.half;
       for(const copy of batch.copies){
         if(copy.hidden)continue;
+        if(apart && batch.boxes.length){
+          for(const part of batch.boxes){
+            const e=all.multiplyMatrices(copy.matrix,part.matrix).elements,p=part.half;
+            mid.copy(part.at).applyMatrix4(all);
+            const wide=Math.hypot(e[0],e[1],e[2]),tall=Math.hypot(e[4],e[5],e[6]),deep=Math.hypot(e[8],e[9],e[10]);
+            if(wide<.0001)continue;
+            if(Math.abs(e[1])+Math.abs(e[9])+Math.abs(e[4])+Math.abs(e[6])<.0001)
+              out.push(mid.x,mid.y,mid.z,Math.max(.005,p.x*wide),Math.max(.005,p.y*tall),Math.max(.005,p.z*deep),e[0]/wide,-e[2]/wide);
+            else{
+              const reach=(i:number)=>Math.abs(e[i])*p.x+Math.abs(e[i+4])*p.y+Math.abs(e[i+8])*p.z;
+              out.push(mid.x,mid.y,mid.z,reach(0),reach(1),reach(2),1,0);
+            }
+          }
+          continue;
+        }
         const m=copy.matrix.elements,c=copy.center,at=out.length;
         if(Math.abs(m[1])+Math.abs(m[9])<.0001){
           const scale=Math.hypot(m[0],m[2]);
