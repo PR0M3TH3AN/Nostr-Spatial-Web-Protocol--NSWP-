@@ -213,7 +213,8 @@ async function judge(page, place, name, own = false) {
   // Under the finished light, a headset's walls have a short way for the one lamp that counts (surface-close.ts). Lost once without a word.
   const short = list.filter(r => r.short !== undefined), long = short.filter(r => !r.short).length;
   if (short.length) console.log("      the short way for one lamp:", short.length - long, "of", short.length, "programs");
-  if (short.length && long === short.length) { failed++; console.log("        no wall has it"); }
+  // Without its extras the guard room has no closest layer until it is pressed, so nothing to go the short way for.
+  if (short.length && long === short.length && place !== "?tour=guard&extras=off") { failed++; console.log("        no wall has it"); }
   if (own) { const drawn = list.filter(r => r.own && r.used); if (!drawn.length) throw Error("No wall was drawn with a pattern of its own."); console.log("      with patterns of their own:", drawn.map(r => r.f + " fragment, " + r.v + " vertex, " + r.t + " pictures").join("; ")); }
   console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures;", Math.max(0, ...list.filter(r => r.corners).map(r => r.c)), "of", CORNERS, "from a wall's corners");
   for (const r of list) if (r.corners && r.c > CORNERS) { failed++; console.log("        corners hand on", r.c, r.handed.join(" ")); }
