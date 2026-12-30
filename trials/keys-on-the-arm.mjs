@@ -3,7 +3,7 @@
 // that works reliably", and not "some large panel in front of me".
 //
 // In a made-up Quest 3 (iwer), the kit's menu opened on the left arm, everything pressed with the right hand's trigger while
-// the left arm trembles by a centimetre:
+// the left arm, held across the body as to read a watch, trembles by four millimetres either way:
 //   own      a row that is typed into: the keys are on the menu's sheet, the menu stays on the arm at its own width, no key is
 //            under 2.5 degrees, and every letter struck is the letter written;
 //   lowered  the arm goes down in the middle of a word: nothing in sight, nothing ended; raised, it goes on in the same place;
@@ -112,8 +112,9 @@ try {
     page.evaluate((u) => {
       const l = window.__xr.controllers.left;
       if (u) {
-        l.position.set(-0.06, 1.3, -0.32);
-        l.quaternion.set(0, 0, Math.SQRT1_2, Math.SQRT1_2);
+        // Across the body, the palm to the eyes: the menu's words are upright, and all of it is in the picture.
+        l.position.set(0.12, 1.22, -0.4);
+        l.quaternion.set(-0.2041, -0.6314, 0.3183, 0.677);
       } else {
         l.position.set(-0.25, 0.85, -0.1);
         l.quaternion.set(0, 0, 0, 1);
@@ -122,8 +123,15 @@ try {
   const value = () => page.evaluate(() => window.__t.value());
 
   // ---------------------------------------------------------------- own
-  check("the menu opens on the arm", (await openArmMenu(page))?.mount === "wrist", await now());
+  const opened = await openArmMenu(page);
+  await arm(true);
+  await page.waitForTimeout(800);
+  // The row is on the Play tab, and the menu opened on the tab the page added: a press for it there found nothing.
+  await page.evaluate(() => window.__t.controls.signal("show:play"));
+  const played = await until(async () => (await now()).section === "play" && !!(await thing("Search the songs")));
+  await page.waitForTimeout(1200);
   const before = await now();
+  check("the menu opens on the arm, and shows the row that is typed into", opened?.mount === "wrist" && before.open && before.mount === "wrist" && !!played, before);
   await shot("0-the-menu");
   await press("Search the songs");
   await until(async () => (await now()).keys);
@@ -132,7 +140,7 @@ try {
   check("own: the keys are on the menu's own sheet, on the arm, and none stands in the room", own.mount === "wrist" && own.inMenu && !own.alone && Math.abs(own.far - before.far) < 0.12, { own, before: before.far });
   check("own: no key is under 2.5 degrees where the arm is held", !!own.key && own.key.w >= 2.5 && own.key.h >= 2.5, own.key);
   await shot("1-own-field");
-  await shake(0.0035);
+  await shake(0.004);
   await type("wave");
   await headsetFrames(page, 2);
   check("own: each press is the letter meant, with the arm trembling", (await value()) === "wave", await value());
@@ -169,7 +177,7 @@ try {
   check("panel: the keys are on its own sheet, on the arm, and it hasn't moved", on.mount === "wrist" && on.inMenu && !on.alone && !!findNow && Math.hypot(...findNow.map((n, i) => n - find[i])) < 0.004, { on, find, findNow });
   check("panel: it is told what is left above the field, at least 220 of its 738 units", on.room >= 220 && on.room < 400, on.room);
   check("panel: no key is under 2.5 degrees", !!on.key && on.key.w >= 2.5 && on.key.h >= 2.5, on.key);
-  await shake(0.0035);
+  await shake(0.004);
   await type("a bench there");
   await headsetFrames(page, 2);
   check("panel: each press is the letter meant, and it hears every change", (await value()) === "A bench there" && (await state()).heard.at(-1) === "A bench there", { value: await value(), heard: (await state()).heard.length });
@@ -213,6 +221,7 @@ try {
   await arm(false);
   await page.waitForTimeout(900);
   await openArmMenu(page);
+  await arm(true);
   await page.evaluate(() => window.__t.controls.signal("show:play"));
   await until(async () => (await now()).section === own.section);
   await page.waitForTimeout(1200);
