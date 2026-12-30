@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **What you hold stays in the hand that holds it, whichever controller was picked up last** (`packages/sdk/src/own-grips.ts`, `presence.ts`). In a headset a
+  controller put down and taken up again comes back last in the browser's own list. The kit read by that list which hand holds the item from your Bag, so
+  that item could then be pointed by the other hand. It now goes by what each controller's slot says it is. Nothing to do for a world.
+
+## 0.188.0
+
+- **The kit's plugin, cut for kit 0.188.0** (`plugins/bitportal-kit/`, version 0.188.0): changed since kit 0.187.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **A world can hear how full its visitor's room at BitRelay is** (`packages/core/src/signing.ts`, `packages/sdk/src/signer.ts`, NSWP-10). A sign-in address may say it
   with each record it sent on (`relayPublished`, `room`): in percent, in steps of five, and nothing else about the account. The kit has it as `worldSigner().relayRoom`,
   null while nothing was said, so that a world can offer to make room before a save is refused. No sign-in address says it yet. Nothing to do for a world.
@@ -12,9 +19,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   pointer to press the button with, and once the first line was gone nothing named the key. M now stands on its corner, as 1 to 4 do on the bar (the key you
   gave the menu, or Esc where it has none; ~ on the mark in the corner), and goes when the pointer is free. A world in a client's frame says that it holds
   the mouse (`mouse`, NSWP-02), and the client's button shows it. Nothing to do for a world.
-- **What you hold stays in the hand that holds it, whichever controller was picked up last** (`packages/sdk/src/own-grips.ts`, `presence.ts`). In a headset a
-  controller put down and taken up again comes back last in the browser's own list. The kit read by that list which hand holds the item from your Bag, so
-  that item could then be pointed by the other hand. It now goes by what each controller's slot says it is. Nothing to do for a world.
 - **A door shows its picture from behind too** (`packages/sdk/src/door-batch.ts`). Seen from behind, a door showed its glowing veil and no picture, as if the
   picture were missing. It now shows the other half of the same place, what lies the way you look, never the front mirrored. A door with a flat picture keeps
   its veil there, as the picture would stand the wrong way round. Going through a door from behind is as it was. Nothing to do for a world.
