@@ -9,7 +9,7 @@ import { Landscape, waterHeight } from "../src/landscape.js";
 import { x10 } from "../src/x10-spots.js";
 import type { BankCamera } from "../src/mirror-capture.js";
 
-it("skips basement captures behind solid walls and resumes in the same picture either eye sees a way out", async () => {
+it("skips basement captures behind solid walls and resumes in the same picture either eye leaves the enclosure", async () => {
   const { scene, model, b, studio } = await (await import("../bake-place-scene.js")).guardScene();
   const plan = new Landscape(1280);
   plan.refreshChannels(studio);
@@ -45,12 +45,24 @@ it("skips basement captures behind solid walls and resumes in the same picture e
   // Without another main render, turn one eye past the door and then leave the room.
   eye.lookAt(1.78, 1.6, 0);
   eye.updateMatrixWorld();
+  // A cold adjoining room hasn't been resolved yet. Keep drawing until
+  // the chain is known and the short hold has elapsed.
   expect(draw()).toBe(2);
+  let now=performance.now();
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  const settle=(frame:()=>number)=>{
+    for(let i=0;i<10;i++){ now+=150; frame(); }
+    return frame();
+  };
+  try {
+    expect(settle(draw)).toBe(0);
+    // The generator cellar extends through the water level behind a solid deck.
+    expect(settle(stand("plant"))).toBe(0);
+  } finally { clock.mockRestore(); }
+  stand("control");
   eye.position.z += 30;
   eye.updateMatrixWorld();
   expect(draw()).toBe(2);
-  // The generator room extends down through the water level, even facing a blank wall.
-  expect(stand("plant")()).toBe(2);
   expect(stand("flooded")()).toBe(2);
   expect(stand("road")()).toBe(2);
   room.enabled = false;
