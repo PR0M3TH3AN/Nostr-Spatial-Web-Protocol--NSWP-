@@ -303,6 +303,7 @@ export class BankCamera {
     if(g.userData.of){g.index=null;g.attributes=Object.fromEntries(g.userData.lanes.map((k:string)=>[k,g.attributes[k]]));g.dispose();}
     pair.dispose();
   }
+  private omit?: (mesh:T.Mesh,terrain:boolean)=>boolean;
   private include(o:T.Mesh,kind:Surface,model:T.Group,b?:Blockout,receiver?:Receiver){
     const source=(Array.isArray(o.material)?o.material[0]:o.material) as Source;
     if(!source?.visible||!o.visible||!o.geometry.drawRange.count)return;
@@ -458,12 +459,13 @@ export class BankCamera {
     for(const m of ground){
       const box=m.geometry.boundingBox;
       if(box&&box.distanceToPoint(this.camera.position)>range)continue;
-      this.include(m,"land",model);
+      if(!this.omit?.(m,true))this.include(m,"land",model);
     }
     for(const m of b.captureObjects())this.include(m,"solid",model,b,m instanceof T.InstancedMesh?"wall":"slab");
     for(const m of model.children)
       if(m instanceof T.Mesh&&(m.name==="forge-crags"||m.name==="forge-chosen-rocks"||m.name.startsWith("forge-object-")))
-        this.include(m,"solid",model,b,m.name.startsWith("forge-object-")?"piece":undefined);
+        if(!m.name.startsWith("forge-object-")||!this.omit?.(m,false))
+          this.include(m,"solid",model,b,m.name.startsWith("forge-object-")?"piece":undefined);
     for(const m of b.planting.batches.values()){
       if(m.userData.low)continue;
       const surface=m.material as Source;
@@ -501,7 +503,7 @@ export class BankCamera {
   }
   // Render both eyes into one atlas with paired instances. Every
   // object gets both asymmetric projections on this very frame.
-  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[]){
+  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[],omit?:(mesh:T.Mesh,terrain:boolean)=>boolean){
     this.windows=windows;
     this.aperture=cull?bank:undefined;
     this.camera.position.set(bank.x,bank.y,bank.z);
@@ -510,6 +512,7 @@ export class BankCamera {
     this.aired=true;
     const tiles=this.ground.collect(ground,this.camera.position,this.light.clipLevel.value,b.coatings.shade);
     let calls=0,triangles=0;
+    this.omit=omit;
     this.stereo=eyes.length===2;
     try{
       const roof=b.water.lamps.uniforms.waterRoof.value;
@@ -544,7 +547,7 @@ export class BankCamera {
         calls=now.calls-before[0];triangles=now.triangles-before[1];
       });
     }finally{
-      this.stereo=this.aired=false;this.aperture=undefined;this.windows=undefined;this.indoor=undefined;
+      this.omit=undefined;this.stereo=this.aired=false;this.aperture=undefined;this.windows=undefined;this.indoor=undefined;
       for(const [source,pair] of this.pairs)if(!this.used.has(source)){
         this.drop(pair);this.pairs.delete(source);
       }
