@@ -84,6 +84,7 @@ export class Displays {
   private machines = new Map<T.Object3D, { channel: number; kind: string }>();
   private focus?: T.Object3D;
   private prompt?: HTMLButtonElement;
+  private tap?: { target: T.Object3D; pointer: number; crate?: number; action: string };
   private badge?: UseBadge;
   readonly device = new DeviceInputs();
   /** Whether somebody here is being talked with. F then says the lit reply (the kit's `addTalk`), never the thing in front. */
@@ -107,6 +108,8 @@ export class Displays {
   private normal = new T.Vector3();
   private signature = "";
   private playing = false;
+  // Two presses can start another visit in the same world between frames.
+  playSession = 0;
   /** The sign under the last aim, or "". */
   hit = "";
   private ray = new T.Raycaster();
@@ -179,7 +182,10 @@ export class Displays {
     if (on === this.playing) return;
     this.release();
     this.playing = on;
-    if (on) this.signals.trace.length = 0;
+    if (on) {
+      this.playSession++;
+      this.signals.trace.length = 0;
+    } else this.carrying?.endPlay();
     this.signals.reset();
     if (on) this.signals.startRules(this.b.state.rules);
     this.b.wind.direct(null);
@@ -266,6 +272,7 @@ export class Displays {
     if (!this.reachable(t)) {
       const machine = this.machines.get(t);
       this.signals.refused(machine?.channel ?? panel?.channel ?? 0, machine?.kind ?? panel!.id, "OUT OF REACH");
+      this.kit.controls.say("Move closer with a clear view.");
       return;
     }
     if (panel?.input && !this.binding(t)) {
@@ -403,6 +410,7 @@ export class Displays {
         this.travel(target),
       );
     } else this.badge?.hide();
+    if (previous !== this.focus || ray) this.tap = undefined;
     if (!this.focus || ray) {
       if (this.prompt && !this.prompt.hidden) this.prompt.hidden = true;
       return;
@@ -416,13 +424,23 @@ export class Displays {
       b.style.touchAction = "none";
       b.onpointerdown = (e) => {
         e.stopPropagation();
-        if (e.button !== 0 || !this.focus || !this.panel(this.focus)?.hold) return;
+        if (e.button !== 0 || !this.focus) return;
+        if (!this.panel(this.focus)?.hold) {
+          this.tap = { target: this.focus, pointer: e.pointerId, crate: this.carrying?.held, action: this.title(this.focus) };
+          return;
+        }
         b.setPointerCapture(e.pointerId);
         this.use(this.focus, "pointer:" + e.pointerId);
       };
+      b.onpointercancel = () => { this.tap = undefined; };
       b.onlostpointercapture = (e) => this.release("pointer:" + e.pointerId);
       b.onclick = (e) => {
         e.stopPropagation();
+        // The same button can now be offering a different action. Keyboard clicks have no down event.
+        const tap = this.tap;
+        this.tap = undefined;
+        if (e.detail && (!tap || tap.target !== this.focus || tap.crate !== this.carrying?.held ||
+          tap.action !== this.title(tap.target) || ("pointerId" in e && e.pointerId !== tap.pointer))) return;
         this.activate();
       };
       document.body.append(b);
@@ -491,6 +509,7 @@ export class Displays {
   private all: T.Object3D[] = [];
   private bind() {
     this.release();
+    this.tap = undefined;
     this.means?.done();
     this.means = undefined;
     this.focus = undefined;
