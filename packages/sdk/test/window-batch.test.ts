@@ -261,7 +261,7 @@ describe("a doorway far from the middle of its world", () => {
     });
   const floats = (m: THREE.Matrix4) => m.elements.map(f);
   /** In how many of 60 frames of a moving head the veil, 4 mm behind the picture, comes out nearer in 24 bits. */
-  const veilWins = (out: number, ahead: number, exact: boolean) => {
+  const veilWins = (out: number, [aside, ahead]: readonly [number, number], exact: boolean) => {
     const camera = new THREE.PerspectiveCamera(62, 4 / 3, 0.05, 700);
     let n = 0;
     for (let i = 0; i < 60; i++) {
@@ -271,7 +271,7 @@ describe("a doorway far from the middle of its world", () => {
       const [p, v] = [floats(camera.projectionMatrix), floats(camera.matrixWorldInverse)];
       const point = [f(0.2), f(1.3), 0, 1];
       const [veil, picture] = [0, 0.004].map((z) => {
-        const place = floats(new THREE.Matrix4().makeTranslation(0, 0, out - ahead + z));
+        const place = floats(new THREE.Matrix4().makeTranslation(aside, 0, out - ahead + z));
         // As it was: the veil's shader multiplied all its matrices first, the picture's all but the place.
         const c = exact ? times(p, times(v, times(place, point, 1), 1), 1) : z ? times(times(p, v, 4), times(place, point, 1), 1) : times(times(times(p, v, 4), place, 4), point, 1);
         return Math.round((c[2]! / c[3]! + 1) * 0.5 * (2 ** 24 - 1));
@@ -281,10 +281,12 @@ describe("a doorway far from the middle of its world", () => {
     return n;
   };
   it("has its picture before its veil in every frame, which needs each point brought before the eye before it is projected", () => {
-    for (const ahead of [4, 10, 20]) expect(veilWins(600, ahead, true)).toBe(0);
+    // Where the doors of trials/door-pictures.mjs stand.
+    const doors = [[-1.28, 4], [0, 10], [6.4, 20]] as const;
+    for (const door of doors) expect(veilWins(600, door, true)).toBe(0);
     // Why the order matters: the matrices multiplied first lose it, and only far out.
-    expect(veilWins(600, 20, false)).toBeGreaterThan(0);
-    expect(veilWins(0, 20, false)).toBe(0);
+    expect(veilWins(600, doors[2], false)).toBeGreaterThan(3);
+    expect(veilWins(0, doors[2], false)).toBe(0);
   });
   it("so no shader of the kit multiplies the projection with the view, or with an instance's place, first", () => {
     const src = fileURLToPath(new URL("../src/", import.meta.url));
