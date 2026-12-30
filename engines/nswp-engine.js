@@ -63524,7 +63524,17 @@ void main() {
       const i = said3 >= 0 ? said3 : slots.every((s) => sideOf(s) === null) ? side === "left" ? 0 : 1 : -1;
       return i >= 0 ? slots[i] : void 0;
     };
+    const carried2 = (i) => {
+      const list = [...o.renderer.xr.getSession?.()?.inputSources ?? []];
+      const known = (s) => s.source && list.includes(s.source) ? s.source : void 0;
+      const own3 = slots[i] && known(slots[i]);
+      if (own3 || !slots[i]) return own3;
+      const free = list.filter((source) => !slots.some((s) => known(s) === source));
+      return free[slots.slice(0, i).filter((s) => !known(s)).length];
+    };
     return {
+      source: carried2,
+      slot: (side) => slots.findIndex((_, i) => carried2(i)?.handedness === side),
       of(side) {
         const s = slotOf(side);
         if (!s) return null;
@@ -69790,11 +69800,9 @@ void main() {
     let heldSide = "right";
     const hand = () => {
       if (!d.renderer.xr.isPresenting || !d.controllers.length) return -1;
-      const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
-      const inSide = sources2.findIndex((s) => s.handedness === heldSide);
-      if (inSide >= 0 && inSide < d.controllers.length) return inSide;
-      const right = sources2.findIndex((s) => s.handedness === "right");
-      return right >= 0 && right < d.controllers.length ? right : 0;
+      const inSide = ownGrips.slot(heldSide);
+      if (inSide >= 0) return inSide;
+      return Math.max(0, ownGrips.slot("right"));
     };
     let inHand = -2;
     let sightWant = false;
@@ -69835,7 +69843,7 @@ void main() {
       ownHeld = null;
     };
     const holdInOwnHand = (i, thing, how) => {
-      const handed = [...d.renderer.xr.getSession()?.inputSources ?? []][i]?.handedness;
+      const handed = ownGrips.source(i)?.handedness;
       const side = handed === "left" || handed === "right" ? handed : null;
       const grip = side ? gripOf(side) : null;
       const ray = d.controllers[i];
@@ -69905,7 +69913,7 @@ void main() {
     };
     tellHolds(d.rig, (side) => {
       if (!mine && !own3) return false;
-      const on4 = [...d.renderer.xr.getSession()?.inputSources ?? []][hand()]?.handedness;
+      const on4 = ownGrips.source(hand())?.handedness;
       return side === (on4 === "left" || on4 === "right" ? on4 : heldSide);
     });
     const swapTo = (side) => {
@@ -69918,7 +69926,7 @@ void main() {
     };
     const tendHeldTag = (dt) => {
       const i = mine || own3 ? hand() : -1;
-      const source = i >= 0 ? [...d.renderer.xr.getSession()?.inputSources ?? []][i] : void 0;
+      const source = i >= 0 ? ownGrips.source(i) : void 0;
       const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
       const upper = source?.gamepad?.buttons[5];
       heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
@@ -71105,7 +71113,7 @@ void main() {
         if (!ownHeld || !mineModel || !described || i < 0) return null;
         const r = (n) => Math.round(n * 1e3) / 1e3;
         const how = howHeld(described);
-        const handed = [...d.renderer.xr.getSession()?.inputSources ?? []][i]?.handedness;
+        const handed = ownGrips.source(i)?.handedness;
         const handGrip = handed === "left" ? mirroredGrip(how.grips[0]) : how.grips[0];
         mineModel.updateWorldMatrix(true, false);
         const controller = ownHeld.model?.group.children[0] ?? null;

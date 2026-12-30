@@ -16,6 +16,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The headset's keyboard isn't in a first visit any more** (`keyboard-late.ts`, `menu-writing.ts`). Its keys, and what draws a field that is written in, are a file of their own,
   fetched as a headset's session begins. A press on a field before it is there is kept and answered when it comes; where it doesn't come, the menu says so and the next press asks
   again. `createKeyboard` and `panels.keyboard` are called as before. Pass `createPanels` its `session`, as the template does, so that the file is asked for in time.
+- **What you hold stays in the hand that holds it, whichever controller was picked up last** (`packages/sdk/src/own-grips.ts`, `presence.ts`). In a headset a
+  controller put down and taken up again comes back last in the browser's own list. The kit read by that list which hand holds the item from your Bag, so
+  that item could then be pointed by the other hand. It now goes by what each controller's slot says it is. Nothing to do for a world.
 
 ## 0.188.0
 
