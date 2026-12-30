@@ -140,7 +140,7 @@ export class X10Tour {
         act: () => { if (this.running) this.stop(); else void this.start(); } },
       ...(typeof __x10Try !== "undefined" && __x10Try ? [
         {id:"fg-x10-bare-how",section:"travel",kind:"line" as const,hidden,act(){},
-          label:"The room turns gray for a few seconds at a time. That is the test. Stand still and look ahead. This test skips the smaller picture."},
+          label:"The room turns gray for a few seconds at a time. That is the test. Stand still and look ahead."},
         {id:"fg-x10-bare",section:"travel",hidden:()=>this.running ? !this.bare : this.host.busy(),
           label:()=>this.running ? (this.clock?.paused ? putOn+" · Stop" : "Stop the bare room test") : "What the bare room costs · about 1 minute",
           act:()=>{
