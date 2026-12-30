@@ -151,6 +151,7 @@ import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
 import { undone, type Undone } from "./undone.js";
 import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
+import { tapStays } from "./held-press.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -6194,6 +6195,7 @@ export class Forge {
       if (took && document.pointerLockElement === this.renderer?.domElement && performance.now() - took.at < 1000 && !this.inXR && !this.switching)
         this.displays.click(took.target);
     });
+    tapStays(window, () => this.renderer?.domElement);
     addEventListener(
       "pointerdown",
       (e) => {

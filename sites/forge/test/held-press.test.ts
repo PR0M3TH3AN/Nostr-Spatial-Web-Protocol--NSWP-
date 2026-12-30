@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { heldPress } from "../src/held-press.js";
+import { heldPress, tapStays } from "../src/held-press.js";
 
 const from = (type: string, target: object) => {
   const e = new Event(type);
@@ -65,4 +65,22 @@ test("let go elsewhere, and a second press right after the first", async () => {
 test("what isn't a button holds nothing", () => {
   panel.dispatchEvent(from("pointerdown", field));
   expect(held()).toBe(false);
+});
+
+test("a finger's click stays with the canvas when its tap opened a sheet there", () => {
+  const canvas = {}, sheet = {}, pressed = vi.fn(), win = new EventTarget();
+  tapStays(win, () => canvas as EventTarget);
+  win.addEventListener("click", (e) => pressed(e.target));
+  const press = (down: object, click: object, pointerType = "touch", detail = 1) => {
+    pressed.mockClear();
+    win.dispatchEvent(Object.assign(from("pointerdown", down), { pointerType }));
+    win.dispatchEvent(Object.assign(from("click", click), { detail }));
+    return pressed.mock.calls.length;
+  };
+  expect(press(canvas, sheet)).toBe(0);
+  expect(press(canvas, canvas)).toBe(1);
+  // The next press on the sheet counts, as do a mouse's and one from a keyboard or a screen reader.
+  expect(press(sheet, sheet)).toBe(1);
+  expect(press(canvas, sheet, "mouse")).toBe(1);
+  expect(press(canvas, sheet, "touch", 0)).toBe(1);
 });
