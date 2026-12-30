@@ -10,7 +10,12 @@ import { recipeText } from "./src/voxel/recipe.ts";
 const out = process.argv[2];
 roomFittings.open = faceCuts.open = true;
 for (const id of ["lantern","guard","cabin"]) {
-  const recipe = id==="lantern" ? await wayfarer() : await previewLevel(id==="guard"?"bunker":"cabin");
+  let recipe = id==="lantern" ? await wayfarer() : await previewLevel(id==="guard"?"bunker":"cabin");
+  // The Guard quarters show all of the engine: the mountain and the gate, the way down, and the machines in the rooms.
+  if (id==="guard" && globalThis.__forgeLibrary) {
+    const [{ guardLand }, { guardDepths }, { guardThings }] = await Promise.all([import("./src/guard-land.ts"), import("./src/guard-depths.ts"), import("./src/guard-things.ts")]);
+    recipe = guardThings(guardDepths(guardLand(recipe)));
+  }
   // Keep the entire eight-person formation inside the furnished room.
   const spawn = recipe.studio.entities.find(e=>e.kind==="spawn");
   if (id==="guard") Object.assign(spawn,{x:4400,z:7200});

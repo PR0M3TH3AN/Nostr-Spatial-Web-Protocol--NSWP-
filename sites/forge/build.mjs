@@ -57,7 +57,7 @@ if (paintedModels) {
 }
 if (tour) {
   const { execFileSync } = await import("node:child_process");
-  execFileSync(process.execPath,["--import","tsx",join(dir,"quest-rooms.mjs"),out,...process.argv.filter(a=>a==="--speed-tests")],{cwd:root});
+  execFileSync(process.execPath,[...(process.argv.includes("--library")?["--import","data:text/javascript,globalThis.__forgeLibrary=true"]:[]),"--import","tsx",join(dir,"quest-rooms.mjs"),out,...process.argv.filter(a=>a==="--speed-tests")],{cwd:root});
   cpSync(join(dir,"field-party-07"),join(out,"field-party-07"),{recursive:true});
   // The guard bunker's light, finished ahead of time (bake-place.ts).
   cpSync(join(dir,"places"),join(out,"places"),{recursive:true});
