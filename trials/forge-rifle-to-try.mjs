@@ -480,8 +480,11 @@ async function run(name) {
       const typed = await field(), after = [await words(), await lit()]; await shot("9-chat");
       check(ready && typed.outer === "NSWP-HUD" && typed.value === "left flat for r", `desk: "left flat for r" is written in the chat`, { ready, typed });
       check(JSON.stringify(before) === JSON.stringify(after), `desk: and turns no lamp or laser on, nor reloads (${after[0]})`, { before, after });
-      await page.keyboard.press("Escape"); await wait(400); await page.keyboard.press("Escape"); await wait(400);
-      if (await ev(() => !document.pointerLockElement)) { await page.mouse.click(550, 350); await wait(400); }
+      // One Escape closes the chat, a second would open the menu. The browser lets a page catch the mouse again only a moment after that.
+      await page.keyboard.press("Escape"); await wait(1500);
+      const caught = () => ev(() => !!document.pointerLockElement);
+      let clicks = 0; for (; clicks < 4 && !(await caught()); clicks++) { await page.mouse.click(550, 350); await wait(900); }
+      const again = await caught(); check(again, `desk: the chat closed, a click catches the mouse again (${clicks} clicks)`); if (!again) await shot("9-chat-closed");
     }
     // Put away as from the Bag: a press on its tile there.
     const away = await ev((m) => [`bag-offer-${m}-rifle`, `bag-${m}-rifle`].some((id) => window.__nswpTest.controls.run(id)), maker.slice(0, 8));
