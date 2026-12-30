@@ -1046,7 +1046,8 @@ export class RoomLight {
       u.fgRoomInverse.value.copy(model.matrixWorld).invert();
       u.fgRoomOn.value=u.fgRoomIndirect.value=this.place.ready;
       u.fgRoomFade.value=1;
-      this.plain(this.place.ready?0:1);
+      // A room that the picture has left has no light from its walls but this.
+      this.plain(this.place.left?1:0);
       return;
     }
     for(const l of b.roomLamps)l.decay=2;

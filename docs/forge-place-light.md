@@ -1,11 +1,30 @@
-# Light finished ahead of time: the guard bunker
+# Light finished ahead of time
 
 > 29 December 2026: which light a room gets no longer hangs on the page's address. `roomWay` in `room-light.ts` reads it off the material when its
 > shader is made: a room with a finished light file has that one, every other room the live lamps with their shadows and the bounced light of
 > [the probes](plans/forge-lighting-probes.md). The tour stop itself reads `light=old` and `extras=off` (`quest-stops.ts`), for trials.
 
-28 December 2026. Branch `claude/project-thread-cfyxal`. Nothing here is merged or released, and it is open in one tour stop only: `?tour=guard`. The
-light that was there before is still at `?tour=guard&light=old`, to compare with.
+It began in the guard quarters (28 December 2026) and is [the Forge's standard](forge-standard.md) for every world of ours with a room. At any stop
+`light=old` shows the live lamps instead, to compare with.
+
+## A new or a changed world of ours
+
+    node --import tsx sites/forge/bake-place.ts --missing
+
+It goes through the tour's own list of worlds (`place-levels.ts`), and works out only the rooms whose walls, lamps or furniture have changed. The build stops where a
+file is missing or no longer fits, and `test/place-levels.test.ts` is red. A world may be without only by name and with a reason, in `withoutLight`. After a change to the way
+light is worked out itself, name the worlds to make again: the keys can't know of that.
+
+- **A room is its own part of the file**, with a key of what its light is made of: its walls and furniture, every lamp that gets into it, straight or by one turn at a door, and
+  whatever stands in between (`place-keys.ts`). A moved lamp costs its own room and those it shines into. `gather` puts the rooms' parts together for the graphics chip, and
+  `PlaceLight.leave(room)` gives one room back to the live lamps.
+- **Every floor** of a building is a room, and so is **the air around it**: there the picture holds the lamps' light alone, so that a lamp by a door lights the wall it hangs on. Sun, sky and
+  bounced light are the world's own out there. Rooms with free outlines take their light from finer air (12.5 cm), for the sheets are for straight walls.
+- **Lamps go on shining on what isn't in the picture**: the ground, leaves and water outside, and a room that was left out. They carry `pictured` in place of their fall-off, and
+  only what the picture lights skips them. The guard quarters alone have none left in the shaders.
+- **Doors** are shut in the file, gates and sliding ones alike (`shutLeaves` in `place-job.ts`). How a door stands on the page never makes a file unfit.
+- **A lamp's strength is judged in finished light, beside the guard room.** There every lamp counts and the walls throw light back, so a lamp that was right as one of four is
+  too strong. The strengths are in each world's own drawing.
 
 ## Why
 
@@ -29,7 +48,9 @@ nothing about a fixed lamp can fade, jump or be cut off.
 | Puts it in one file and reads it back | `place-file.ts`, `place-load.ts` |
 | Draws with it | `place-light.ts`, through the hooks that `shade.ts` already had |
 | The command, and the scene without a screen | `sites/forge/bake-place.ts`, `bake-place-scene.ts` |
-| The result, committed | `sites/forge/places/guard-built.light`, `guard-evening.light` |
+| Which worlds, and whether their light fits | `place-levels.ts`, `src/place-keys.ts` |
+| Puts it into any other world as it opens | `src/place-open.ts` |
+| The result, committed, with its size and time in `index.json` | `sites/forge/places/` |
 
 - **Walls, floors, trim:** 2 cm a sample in the entrance, the guard room and the corridor, 4 cm further in. One read for a pixel.
 - **Furniture at rest:** a block of 2 cm samples round each piece. One read.
@@ -73,11 +94,12 @@ laptop with lamps and bounced light left out of the shaders altogether (28 Decem
 
 ## Not done
 
-- **Opening a door lets no light through.** Doors are worked out as they stand when one arrives (the outer door is ajar). A door that moves is lit, but the light on the walls stays.
+- **Opening a door lets no light through.** Doors are shut in the file. A door that moves is lit, but the light on the walls stays.
 - **The ceiling, posters and vents** take the light of the air before them: right in brightness, without small shadows.
 - **A lamp that is moved, switched or recoloured** needs the light worked out again. There is no way yet to do that in the editor. The plan: while one builds, the live lamps as now; when one
   publishes, the light is worked out in the background and goes out with the world.
 - **Only the main lamp of a room** can flicker, and only it gives a shine on metal. In other rooms its spill stays steady.
-- **The ground outside** gets nothing from the lamp by the door.
+- **The ground outside** gets nothing from the lamp by the door in the guard quarters. Elsewhere the live lamps light it, without the shadows of walls.
 - **Larger worlds:** one file for a place of up to 16 rooms. A town needs one for each building, loaded as one comes near.
-- Not on: every other world and tour stop.
+- **An hour that changes** (the stops for daylight and weather): the sun has to leave the file and shine live there.
+- Still being made: the worlds in `withoutLight`.

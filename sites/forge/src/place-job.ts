@@ -17,13 +17,13 @@ export const asBuilt: PlaceMood = { name: "built", dim: () => 1 };
 /** How finely the air of a room is told whose walls are no boxes: they take all their light from it. */
 const closeAir = .125;
 /** Every room as a box: each floor of one by itself, up to the next one's, so that a stairway belongs to somebody. What has no roof is no room. */
-export function roomsOf({ blocks }: Pick<Studio, "blocks">): Pick<PlaceRoom, "min" | "max" | "step">[] {
+export function roomsOf({ blocks }: Pick<Studio, "blocks">): (Pick<PlaceRoom, "min" | "max" | "step"> & { first: boolean })[] {
   return blocks.flatMap(r => {
     if (r.type !== "room" || !r.roof && !blocks.some(p => p.type === "floor" && p.y === r.y + r.h && p.x < r.x + r.w && p.x + p.w > r.x && p.z < r.z + r.d && p.z + p.d > r.z)) return [];
     const turned = radians(r.frame), free = !!r.sketch || Math.abs(Math.sin(2 * turned)) > 1e-3;
     const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, k]) => toPlan(r.frame, r.x + i! * r.w, r.z + k! * r.d)), x = corners.map(c => c.x), z = corners.map(c => c.z);
     const floors = [[r.y, r.y + r.h], ...(r.floors?.above ? [[r.y + r.h, r.y + r.h + deck + bedroom]] : []), ...(r.floors?.below ? [[r.y - cellar, r.y]] : [])];
-    return floors.map(([y, top]) => ({ min: [Math.min(...x), y!, Math.min(...z)].map(v => v / 1000) as RoomXYZ, max: [Math.max(...x), top!, Math.max(...z)].map(v => v / 1000) as RoomXYZ, ...(free ? { step: closeAir } : {}) }));
+    return floors.map(([y, top]) => ({ min: [Math.min(...x), y!, Math.min(...z)].map(v => v / 1000) as RoomXYZ, max: [Math.max(...x), top!, Math.max(...z)].map(v => v / 1000) as RoomXYZ, ...(free ? { step: closeAir } : {}), first: y === r.y }));
   });
 }
 type Rooms = readonly Pick<PlaceRoom, "min" | "max">[];
@@ -50,21 +50,23 @@ function openAir(all: Rooms, own: readonly number[], lamps: readonly PlaceLamp[]
   return { min: lo as RoomXYZ, max: hi as RoomXYZ, pitch: .04, main: -1, step: .5, around: true };
 }
 
+/** Every door shut, as rows of boxes: gates, and doors that slide in their wall. It is what a place's light is made with. How a door stands on the page never
+ *  comes into its key, so an open door doesn't make a room's light a stranger's. A door of another kind adds its leaves here. */
+function shutLeaves(b: Blockout, fx: Pick<Workshop, "fixtures" | "list">): number[] {
+  const rows: number[] = [], at = new T.Vector3(), size = new T.Vector3(), { parts, plans } = b.roomGeometry;
+  for (const [id, m] of fx.fixtures) if (fx.list[id]?.kind === "Gate") rows.push(m.position.x, m.position.y, m.position.z, m.scale.x / 2, m.scale.y / 2, m.scale.z / 2, Math.cos(m.rotation.y), Math.sin(m.rotation.y));
+  for (const part of parts) if ("sliding" in part && part.sliding) {
+    const m = plans[part.index]!.matrix;
+    part.box.getCenter(at).applyMatrix4(m); part.box.getSize(size).multiplyScalar(.5);
+    rows.push(at.x, at.y, at.z, size.x, size.y, size.z, m.elements[0]!, m.elements[8]!);
+  }
+  return rows;
+}
+
 /** Two centimetres in these many first rooms, where one spends time or walks close by. Four in the others. `whole`: every floor, rooms with free outlines, and the air around them. The guard quarters were made without. */
 export function placeJob(b: Blockout, fx: Pick<Workshop, "models" | "root" | "fixtures" | "list">, moods: readonly PlaceMood[], fine: number, whole = false): PlaceJob {
   const rooms = b.coatings.shade.rooms, { boxes: still, colors, structureCount } = rooms.standing(b), shapes = fx.models?.roomShapes() ?? { triangles: new Float32Array(), starts: [], origins: [], tubes: [] };
-  // Doors count as they stand when one arrives.
-  const doors: number[] = [];
-  for (const [id, m] of fx.fixtures) if (fx.list[id]?.kind === "Gate") doors.push(m.position.x, m.position.y, m.position.z, m.scale.x / 2, m.scale.y / 2, m.scale.z / 2, Math.cos(m.rotation.y), Math.sin(m.rotation.y));
-  // So does a door that slides in its wall.
-  if (whole) {
-    const { parts, plans } = b.roomGeometry, at = new T.Vector3(), size = new T.Vector3();
-    for (const part of parts) if ("sliding" in part && part.sliding) {
-      const m = plans[part.index]!.matrix;
-      part.box.getCenter(at).applyMatrix4(m); part.box.getSize(size).multiplyScalar(.5);
-      doors.push(at.x, at.y, at.z, size.x, size.y, size.z, m.elements[0]!, m.elements[8]!);
-    }
-  }
+  const doors = shutLeaves(b, fx);
   const boxes = new Float32Array(still.length + doors.length), paint = new Uint32Array(boxes.length / roomStride).fill(0x808080);
   boxes.set(still); boxes.set(doors, still.length); paint.set(colors);
   const colour = new T.Color(), rgb = (c: T.Color, power: number) => c.toArray().map(v => v * power) as RoomXYZ;
@@ -80,9 +82,9 @@ export function placeJob(b: Blockout, fx: Pick<Workshop, "models" | "root" | "fi
   // The sun comes in through a window or an open door. It is as strong as it is between two clouds.
   const { roomSun: sun } = b, way = sun.position.clone().sub(sun.target.position).normalize(), strength = rooms.sunNow(b);
   if (way.y > .02 && strength > 0) lamps.push({ at: way.toArray() as RoomXYZ, range: Infinity, rgb: rgb(sun.color, strength), power: moods.map(() => 1), sun: true });
-  // The guard quarters' rooms in the order they were made in, and their lower floor after them.
+  // The guard quarters' rooms in the order they were made in, and their lower floor after them. Elsewhere the floors one comes in on are first: they get the finest samples.
   const floors = roomsOf(b.state), ground = b.state.blocks.filter(r => r.type === "room" && !r.sketch).map(r => ({ min: [r.x, r.y, r.z].map(v => v / 1000) as RoomXYZ, max: [r.x + r.w, r.y + r.h, r.z + r.d].map(v => v / 1000) as RoomXYZ }));
-  const list: PlaceRoom[] = (whole ? floors : [...ground, ...floors.filter(f => !ground.some(g => f.min.every((v, k) => Math.abs(v - g.min[k]!) < .01)))])
+  const list: PlaceRoom[] = (whole ? floors.map(({ first, ...f }) => ({ f, first })).sort((a, b) => +b.first - +a.first).map(({ f }) => f) : [...ground, ...floors.map(({ first: _, ...f }) => f).filter(f => !ground.some(g => f.min.every((v, k) => Math.abs(v - g.min[k]!) < .01)))])
     .map((r, i) => ({ ...r, pitch: i < fine ? .02 : .04, main: mainLamp(r, lamps) }));
   if (whole) {
     const blocked = boxTracer(roomBoxes(boxes)), rooms = list.slice();

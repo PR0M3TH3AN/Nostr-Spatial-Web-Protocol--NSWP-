@@ -23,6 +23,6 @@ For whoever compares this with other work on Forge's light and decides what goes
   `fgPlaceLamp[fgPlaceRoom]` (where that lamp is) after `fgPlaceRead`.
 - The normal at `lights_fragment_begin` still bends the light, so a close-up detail normal works by itself. A material that shifts where it reads its texture (parallax) must leave `fgRoomP` alone.
 - `rooms.mask`, `rooms.near` and the lamp slots do nothing there. Use `rooms.place` (`ready`, `show(mood)`, `level(place, brightness)`).
-- After a change to the bunker, its lamps or furniture: `node --import tsx sites/forge/bake-place.ts`, about a minute. A test says so if it is forgotten.
+- After a change to the bunker, its lamps or furniture: `node --import tsx sites/forge/bake-place.ts --missing`, about a minute. A test says so if it is forgotten.
 
 **Not done:** see the end of [how it works](forge-place-light.md). The largest: working the light out in the editor, doors that let light through, and worlds of more than 16 rooms.

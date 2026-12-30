@@ -249,10 +249,11 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
 
   // Each piece of furniture that stands in this room: samples one step out from its faces, lit as the face next to each is.
   const bodies: PlaceBody[] = [];
-  job.shapes.origins.forEach((origin, i) => {
+  // What stands outside takes the light of the air there.
+  if (!around) job.shapes.origins.forEach((origin, i) => {
     const tris = job.shapes.triangles.subarray(9 * job.shapes.starts[i]!, 9 * (job.shapes.starts[i + 1] ?? job.shapes.triangles.length / 9)), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     tris.forEach((x, k) => { lo[k % 3] = Math.min(lo[k % 3]!, x); hi[k % 3] = Math.max(hi[k % 3]!, x); });
-    if (!tris.length || lo.some((v, k) => (v + hi[k]!) / 2 < min[k]! || (v + hi[k]!) / 2 >= max[k]!) || taken(lo.map((v, k) => (v + hi[k]!) / 2))) return;
+    if (!tris.length || lo.some((v, k) => (v + hi[k]!) / 2 < min[k]! || (v + hi[k]!) / 2 >= max[k]!)) return;
     const within = shapeTracer(tris);
     const from = lo.map(v => v - 3 * bodyPitch) as RoomXYZ, [w, h, d] = hi.map((v, k) => Math.ceil((v - from[k]!) / bodyPitch) + 3) as RoomXYZ, cells = w * h * d;
     const sure = new Float32Array(cells), cell = [0, 0, 0];

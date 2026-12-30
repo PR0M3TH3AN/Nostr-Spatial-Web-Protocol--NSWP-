@@ -66,6 +66,19 @@ for (const [level, views] of Object.entries(levels)) {
         writeFileSync(file, Buffer.from(png, "base64"));
         row.views[view] = { tones: tones.join("/"), eye: await page.evaluate(() => window.__forge.theForge().localEye.toArray().map((v) => +v.toFixed(2)).join()) };
       }
+      // One room's picture is taken away: that room has the live lamps again, and the others stay as they are.
+      if (way === "now" && level === "cabin") for (const view of ["study", "lounge", "doorway"]) {
+        const { from, floor, yaw, pitch } = views[view];
+        await page.evaluate(async ([from, floor, yaw, pitch]) => {
+          const f = window.__forge.theForge(), { place } = f.blockout.coatings.shade.rooms, kit = window.__nswpTest;
+          if (!place.left) place.leave(place.shown.book.rooms.findIndex((r) => r.min[0] >= .9 && r.min[1] < 1 && !r.around));
+          f.groundOffset = 0; f.kit.drawnWith.camera.parent.position.y = floor; kit.teleport(...from); kit.face(yaw, pitch);
+          await new Promise((r) => setTimeout(r, 900));
+        }, [from, floor, yaw, pitch]);
+        const { png, tones } = await page.evaluate(shot);
+        writeFileSync(join(out, `${name}-${view}-left.png`), Buffer.from(png, "base64"));
+        row.views[view + "-left"] = { tones: tones.join("/"), why: await page.evaluate(() => window.__forge.theForge().blockout.coatings.shade.rooms.place.why) };
+      }
       row.errors = errors.slice(0, 3); row.said = said;
     } catch (e) { bad++; report[name] = { ...report[name], failed: e.message.slice(0, 400), errors: errors.slice(0, 3) }; }
     console.log(name, JSON.stringify(report[name]));

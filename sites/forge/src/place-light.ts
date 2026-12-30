@@ -76,7 +76,7 @@ void fgPiecePlaced(vec3 origin,vec3 p,vec3 n){
   ivec3 cell=ivec3(floor(origin*20.+fgPlaceHash.x));
   int slot=((cell.x*73+cell.y*179+cell.z*283)*int(fgPlaceHash.y)>>int(fgPlaceHash.z))&${slots - 1};
   vec4 of=fgPlacePage(fgPlaceAt.z+2*slot);
-  if(of.w==0.||distance(of.xyz,origin)>.004)return;
+  if(of.w==0.||distance(of.xyz,origin)>.004||fgPlaceMin[int(of.w)-1].x>1e8)return;
   fgPlaceK=6;fgPlaceA=fgPlacePage(fgPlaceAt.z+2*slot+1);
   fgPlaceRoom=int(of.w)-1;
 }
@@ -349,8 +349,20 @@ export class PlaceLight {
     const inner = book.rooms.findIndex((r) => r.around);
     u.fgPlaceInner.value = inner < 0 ? placeRooms : inner;
     u.fgPlaceOn.value = true;
+    this.left = 0;
     this.send();
     return true;
+  }
+  /** How many of its rooms have the live lamps again. */
+  left = 0;
+  /** A room whose walls or lamps are no longer those of its picture. It holds no point any more, so the live lamps shine in it, and in the others the picture stays. */
+  leave(room: number) {
+    const u = this.uniforms, min = u.fgPlaceMin.value[room];
+    if (!this.shown?.book.rooms[room] || !min || min.x === noSheet) return;
+    min.set(noSheet, noSheet, noSheet, 0); u.fgPlaceMax.value[room]!.set(-noSheet, -noSheet, -noSheet, 0);
+    this.left++;
+    this.why = `${this.left} of ${this.shown.book.rooms.length} rooms have changed since their light was made.`;
+    this.send();
   }
   /** How bright the lamp that hangs at a place is now, 1 as baked. Its light and its part of what comes back from the walls both follow, on everything. */
   level(at: { x: number; y: number; z: number }, bright: number) {

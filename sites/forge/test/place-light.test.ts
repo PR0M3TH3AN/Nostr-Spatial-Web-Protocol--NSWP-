@@ -83,7 +83,11 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   expect(roomShares("finished")).toBe(placeVertex);
   // The eye turns up once: in the shine of the main lamp on metal and paint, as it does in the real thing.
   expect((placePars + placeVertex + placeFill).match(/cameraPosition|geometryViewDir|vViewPosition/)).toBeNull();
-  expect(placeChunk("").match(/geometryViewDir/g)).toHaveLength(1);
+  const lamp = "if (any(notEqual(pointLight.color,vec3(0.))) && true)", chunk = placeChunk(lamp);
+  expect(chunk.match(/geometryViewDir/g)).toHaveLength(1);
+  // A lamp that is in the picture isn't counted a second time, and shines on where there is no picture. Any other shines everywhere.
+  expect(chunk).toContain("if (!(fgPlaceHit && pointLight.decay>2.0005) &&");
+  expect(() => placeChunk("")).toThrow("has changed");
   const place = new PlaceLight();
   place.add(built); place.add(evening);
   expect(place.show("built")).toBe(true);
@@ -106,6 +110,12 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   expect(place.uniforms.fgPlaceLamp.value.map((l) => l.w).filter((w) => w === .3)).toHaveLength(1);
   place.show("evening");
   expect(place.uniforms.fgPlaceLamp.value.slice(0, 14).every((l) => l.w === 1)).toBe(true);
+  // A room that changed holds no point any more, on walls or furniture. The next picture has it again.
+  place.leave(1);
+  expect([place.left, place.uniforms.fgPlaceMin.value[1]!.x > 1e8, place.uniforms.fgPlaceMin.value[2]!.x]).toEqual([1, true, evening.book.rooms[2]!.min[0]]);
+  expect(place.why).toContain("1 of 14 rooms");
+  place.show("built");
+  expect([place.left, place.uniforms.fgPlaceMin.value[1]!.x]).toEqual([0, built.book.rooms[1]!.min[0]]);
 });
 
 it("finds each piece of furniture by its own place", async () => {

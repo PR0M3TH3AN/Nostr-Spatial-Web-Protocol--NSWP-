@@ -50,5 +50,5 @@ export async function guardPlace(recipe?: Recipe) {
 export async function levelPlace(id: string, recipe?: Recipe) {
   if (id === "guard") return guardPlace(recipe);
   const made = await placeScene(recipe ?? await levelRecipe(id), id === "cabin" ? (await import("./src/preview-levels.js")).cabinDressing(() => true) : undefined);
-  return { ...placeJob(made.b, fixturesOf(made), [asBuilt], 6, true), from: placeSource(made.studio) };
+  return { ...placeJob(made.b, fixturesOf(made), [asBuilt], 3, true), from: placeSource(made.studio) };
 }

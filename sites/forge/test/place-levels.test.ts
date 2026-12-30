@@ -42,3 +42,12 @@ it("goes red when a lamp is moved, for its own room and those its light gets int
   expect(room.stale).toContain(12);
   expect(room.stale).not.toContain(1);
 }, 60000);
+
+it("is made with every door shut", async () => {
+  const { levelPlace } = await import("../bake-place-scene.js"), { boxTracer } = await import("../src/room-share-bake.js"), { roomBoxes } = await import("../src/room-bounce.js");
+  // The heavy door that slides by itself: through its thin side, at the height of one's chest.
+  for (const [id, x, z, u, w] of [["guard", -1.65, -1, 1, 0], ["cabin", -2, -.1, 0, 1], ["lantern", 0, 4.4, 0, 1]] as const) {
+    const { boxes } = await levelPlace(id);
+    expect(boxTracer(roomBoxes(boxes))(x - .6 * u, 1.1, z - .6 * w, u, 0, w, 1.2), id).toBe(true);
+  }
+}, 60000);
