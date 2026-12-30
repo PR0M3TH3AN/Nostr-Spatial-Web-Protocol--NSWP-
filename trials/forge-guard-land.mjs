@@ -1,5 +1,5 @@
 // node trials/forge-guard-land.mjs <Forge dist> <out> desk|headset
-// Bring the recipe to the unmodified editor, before the showcase is wired.
+// Open the editable road entrance in Play. The tour stop starts inside.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -28,11 +28,13 @@ try {
   const recipe = guardLand(await furnishedExample("bunker")), body = recipeText(recipe);
   const { top } = fieldReader(recipe);
   const surface = (x,z) => top(Math.round(x*1000), Math.round(z*1000))/1000;
-  // x,z, yaw,pitch in degrees. Optional camera base for the lintel and aerial inspections.
+  // Inspect both returns with feet on the yard and room to look up.
+  // The two low curb ends and the walk are visible from the foot.
   const views = [
     ["arrival",0,20,-6,10], ["ten-meters",0,18,0,10],
-    ["left-seam",-2.75,9.44,18,6,2.3], ["right-seam",7.65,9.45,-18,6,2.3],
-    ["top-down",2,7.97,171,-59], ["yard-up",1,11.8,0,87,0],
+    ["steps",0,17.55,0,-24], ["yard-up",0,11.8,0,87,0],
+    ["left-seam",-1.55,10.8,27,42,0], ["right-seam",6.4,10.8,-26,42,0],
+    ["top-down",2,7.97,171,-59],
     ["east-door",20.8,-13.5,90,6,0], ["east-view",18,10,109,-9],
     ["above",12,26,21,-64,48],
   ];
@@ -69,12 +71,43 @@ try {
   }
   await ev(()=>{
     const f=window.__forge.theForge();
-    if(f.view.active) f.toggleView(false);
     window.__nswpTest.console?.setOpen(false);
-    window.__nswpTest.controls.signal("hide:forge");
+    if(!f.playing) f.explore(true);
   });
   await rest();
+  await page.waitForFunction(()=>{
+    const f=window.__forge.theForge();
+    return f.playing && !f.view.active && !document.querySelector('[aria-label="Forge inspector"]')?.getClientRects().length;
+  },null,{polling:150,timeout:8000});
+  results.arrival=await ev(()=>window.__forge.theForge().checkEntrance());
+  if(!results.arrival.ok) results.errors.push(results.arrival.message);
+  // Play leaves a strip of shortcuts (Edit, Jump, Bag) on wide screens.
+  // Keep it out of the photographs after verifying the inspector closed.
+  await ev(()=>document.querySelector('[aria-label="Forge workspace"]')?.style.setProperty("visibility","hidden","important"));
   results.openMs=Date.now()-start;
+  // A short stride at a time. Use the same clearance and footing tests as walking.
+  // Only the separate overhead inspection needs its height held against gravity.
+  await ev(()=>{
+    const f=window.__forge.theForge(), follow=f.follow.bind(f);
+    f.follow=(head,dt)=>{
+      if(window.aerial===undefined) return follow(head,dt);
+      f.groundOffset=window.aerial;
+      f.group.position.y=-window.aerial;
+      follow(head,0);
+    };
+  });
+  const walkTo=z=>ev(async z=>{
+    const f=window.__forge.theForge(), session=f.renderer.xr.getSession();
+    const frame=()=>new Promise(done=>session?session.requestAnimationFrame(done):requestAnimationFrame(done));
+    const start=f.lastHead.z, count=Math.ceil(Math.abs(start-z)/.24);
+    for(let i=1;i<=count;i++) {
+      const at=performance.now();
+      const next=start+(z-start)*i/count;
+      if(!f.canStand(0,next)) return "Walk blocked at z="+next;
+      window.__nswpTest.teleport(0,next);
+      do { await frame(); } while(performance.now()-at<90);
+    }
+  },z);
   for(const light of ["dusk","noon"]) {
     if(light==="noon") await ev(()=>{
       const b=window.__forge.theForge().blockout,s=b.state;
@@ -82,17 +115,23 @@ try {
     });
     for(const [name,x,z,yaw,pitch,base] of views) {
       const y=base??surface(x,z);
-      await ev(([x,y,z,yaw,pitch])=>{
+      const walking=["ten-meters","steps","yard-up"].includes(name);
+      const blocked=walking && await walkTo(z);
+      if(blocked) results.errors.push(blocked);
+      await ev(([x,y,z,yaw,pitch,walked,above])=>{
         const kit=window.__nswpTest, f=window.__forge.theForge(), d=window.__xr;
         if(d) {
           const p=pitch*Math.PI/360;
           d.quaternion.set(Math.sin(p),0,0,Math.cos(p));
         }
-        kit.teleport(x,z);
+        window.aerial=above?y:undefined;
+        if(!walked) {
+          kit.teleport(x,z);
+          f.groundOffset=y;
+          f.lastFoot=f.settle=f.walkingTarget=null;
+        }
         kit.face(yaw,d?0:pitch);
-        f.groundOffset=y;
-        f.lastFoot=f.settle=f.walkingTarget=null;
-      },[x,y,z,yaw,pitch]);
+      },[x,y,z,yaw,pitch,walking&&!blocked,name==="above"]);
       await page.waitForTimeout(name==="arrival"?1500:500);
       await rest();
       // Let the new pose reach both eyes, even with a slow software renderer.
@@ -103,15 +142,15 @@ try {
       });
       const stats=await ev(()=>{
         const f=window.__forge.theForge(), r=f.renderer.info.render;
-        return {where:window.__nswpTest.where(),floor:f.groundOffset,draws:r.calls,triangles:r.triangles,
+        return {where:window.__nswpTest.where(),floor:f.groundOffset,playing:f.playing,draws:r.calls,triangles:r.triangles,
           rocks:f.blockout.water.crags.triangles,terrain:{...f.terrainStats},eyes:f.inXR?f.renderer.xr.getCamera().cameras.length:1};
       });
       const png=light+"-"+name+".png";
       await page.screenshot({path:file(png)});
       results.shots.push({png,x,y,z,yaw,pitch,...stats,ms:Date.now()-start});
       save();
-      assert.equal(stats.eyes,xr?2:1,png);
-      assert(Math.hypot(stats.where[0]-x,stats.where[1]-z)<.2 && Math.abs(stats.floor-y)<.35,"Missed "+png);
+      if(!stats.playing || stats.eyes!==(xr?2:1)) results.errors.push("Not in Play or wrong eyes at "+png);
+      if(Math.hypot(stats.where[0]-x,stats.where[1]-z)>=.2 || Math.abs(stats.floor-y)>=.35) results.errors.push("Missed "+png);
     }
   }
   assert.deepEqual(results.errors,[]);
