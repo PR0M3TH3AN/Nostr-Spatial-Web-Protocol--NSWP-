@@ -5,6 +5,7 @@
 - **Worlds with characters open here.** People, a dog and other animals that somebody puts into a level with the coming Forge stand and walk in this one, too, and stay in the world when you change it, copy it or send it. The tool to place your own comes with the next version.
 - **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
 - **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.
+- **Undo and Redo keep what you have chosen.** When one of them brought back or took away an earlier room, light, effect, model, river rock, opening or drawn shape, the next one was chosen in its place, and Delete removed that one. Now yours stays chosen. If yours is what goes, Delete has nothing to take until you choose something again. A tool in hand stays there.
 - **The sculpting test and "Watch a house go up" say how the picture was drawn.** As the speed tests do: how wide and high for each eye, and how its edges were smoothed. So a result is compared only with others drawn the same way.
 - **Studio puts you back where you stood.** Open it on foot, and you are back in the same spot, looking the same way, whichever way you leave it. What you had selected or in hand is still there.
 - **Notes stay above what stands at the lower edge.** They no longer lie on the line about your account.
@@ -113,6 +114,7 @@
   - The line beside the world's name says **All saved** only when nothing waits. Otherwise it says up to when it is saved, or what is needed to go on.
   - What two devices built meanwhile is put together, and **Undo** takes that back.
   - What the other device shaped or built shows in the open world by itself, a little in each picture. Your own **Undo** still takes back only what you did.
+  - One press takes back what your other device or an agent did, all of it in one step, and your **Undo** brings it back. What was changed or built on since stays, and the button says how much. Once it can't go by itself any more, **Earlier versions** stands there instead.
   - In a headset, ground never changes under your feet or within their reach while you stand there. Only that spot waits. It shows once you stand somewhere else, or at a press on **Show it**, and then the picture goes dark for a moment and you stand on top.
   - While you try a world, the game you are in goes on when the other device changes the ground. Crates there come up with it.
   - A mountain stays for as long as something stands high up on it, and the Forge says so when you press **Undo**.

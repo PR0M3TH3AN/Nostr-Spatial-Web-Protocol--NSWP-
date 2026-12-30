@@ -2120,6 +2120,7 @@ export class Blockout {
       const selected = this.selectedBlock;
       const hit = this.hover;
       this.chooseFace();
+      this.went = undefined;
       this.contactFace = hit && !hit.light ? {
         pick: hit, target: touched(this.state.blocks[hit.index], at, this.wallAt(hit.index, at)),
       } : undefined;
@@ -2749,15 +2750,24 @@ export class Blockout {
     this.contactFace=this.pick&&hit?{pick:this.pick,target:hit}:undefined;
     this.chooseFace(choice);
   }
-  /** Taken before somebody else's edit stands. What it gives back finds what is chosen again afterwards, or chooses nothing. */
+  /**
+   * An Undo took away the opening or shape that was chosen in this piece. Its panel and the tool in hand stay, but until something
+   * is pressed again Delete has nothing to take: never the wall or the room around it.
+   */
+  private went?:{pick:Blockout["pick"];wall:Blockout["wallTarget"]};
+  get nothingLeft(){return !!this.went&&!!this.pick&&this.went.pick===this.pick&&this.went.wall===this.wallTarget;}
+  /**
+   * Taken before somebody else's edit stands, or a step of Undo or Redo. What it gives back finds what is chosen again
+   * afterwards, or chooses nothing.
+   */
   holdChoice(own=false){
-    const {pick,wallTarget:wall,contactFace:face,chosenFace,pickedRock:rock,copy,state:was}=this,shape=this.penFace.selected;
+    const {pick,wallTarget:wall,contactFace:face,chosenFace,nothingLeft,pickedRock:rock,copy,state:was}=this,shape=this.penFace.selected;
     return ()=>{
       const now=this.state;
-      // Their own edit has found its copy already, or let it go (keepCopy).
-      if(copy&&!own){
+      // Also for their own Undo and Redo: a change to nothing but models never passes keepCopy.
+      if(copy){
         const poses=(s:Studio)=>s.models?.find(a=>a.hash===copy.hash)?.poses;
-        const at=sameAgain(poses(was),poses(now),copy.copy);
+        const at=sameAgain(poses(was),poses(now),copy.copy,own);
         this.copy=at<0?undefined:{...copy,copy:at};
         this.highlight();
       }
@@ -2767,13 +2777,31 @@ export class Blockout {
       }
       if(!pick)return;
       const index=pick.light?sameAgain(was.lights,now.lights,pick.index,own):sameAgain(was.blocks,now.blocks,pick.index,own);
-      if(index===pick.index&&this.pick===pick)return;
-      this.pick=index<0?null:{...pick,index};
-      this.wallTarget=this.pick&&wall?.index===pick.index?{...wall,index}:undefined;
+      const before=pick.light?undefined:was.blocks[pick.index],after=pick.light?undefined:now.blocks[index];
+      let cut=wall?.cut,drawn:number|undefined,gone=nothingLeft;
+      // One's own step may have changed what is in its walls: the chosen opening or shape is followed there.
+      if(before&&after){
+        if(wall&&wall.index===pick.index&&wall.cut>=0){
+          const on=(b:Block)=>b.openings?.filter(o=>o.wall===wall.wall)??[],from=on(before);
+          cut=sameAgain(from,on(after),from[wall.cut]?wall.cut:from.length?0:-1,own);
+          // Without an opening it was the wall itself that was chosen.
+          if(cut<0&&from.length)gone=true;
+        }
+        if(wall&&wall.index===pick.index&&!hosts(after).includes(wall.wall))gone=true;
+        if(shape){
+          drawn=sameAgain(before.cuts,after.cuts,shape.index,own);
+          if(drawn<0)gone=true;
+        }
+      }
+      const same=index===pick.index&&this.pick===pick,shown=drawn===undefined||drawn<0||this.penFace.selected?.cut===after!.cuts![drawn];
+      if(same&&cut===wall?.cut&&shown&&gone===nothingLeft)return;
+      if(!same)this.pick=index<0?null:{...pick,index};
+      this.wallTarget=this.pick&&wall?.index===pick.index?{...wall,index,cut:cut!}:undefined;
       this.contactFace=this.pick&&face?.pick===pick?{pick:this.pick,target:face.target}:undefined;
       this.chooseFace(this.pick?chosenFace:undefined);
       if(!this.pick)this.fitOpening=undefined;
-      if(this.pick&&shape)this.penFace.select(now.blocks[index],index,shape.index);
+      if(this.pick&&drawn!==undefined&&drawn>=0&&(!same||!shown))this.penFace.select(after!,index,drawn);
+      this.went=gone?{pick:this.pick,wall:this.wallTarget}:undefined;
       this.highlight();
     };
   }
@@ -2808,11 +2836,12 @@ export class Blockout {
   get chosenWords(){
     const t=this.wallTarget,b=this.selectedBlock;
     if(!b)return "Selection cleared";
+    if(this.nothingLeft)return "Nothing chosen to delete";
     return t&&t.index===this.pick?.index&&t.cut<0?"One wall chosen · Delete takes only this wall":b.type;
   }
   private highlightWall(b:Block) {
     const target=this.wallTarget;
-    if(!target || this.tool!=="select" || target.index!==this.pick?.index || b.type!=="room")return;
+    if(!target || this.tool!=="select" || target.index!==this.pick?.index || b.type!=="room" || this.nothingLeft)return;
     const i=hosts(b).indexOf(target.wall);
     if(i<0)return;
     const pts=corners(b),a=pts[i],c=pts[(i+1)%pts.length],dx=c[0]-a[0],dz=c[1]-a[1];
