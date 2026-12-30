@@ -3,7 +3,7 @@
 // A point on the lamp's side of every plane sees the lamp along the WHOLE
 // segment. A second opening elsewhere in the same wall may be left out.
 import type { RoomXYZ } from "./room-depth.js";
-import type { boxTracer } from "./room-share-bake.js";
+import { holdsLamp, type boxTracer } from "./room-share-bake.js";
 
 type Box = Parameters<typeof boxTracer>[0][number];
 type Plane = [number, number, number, number];
@@ -19,6 +19,7 @@ export function glintOpening(boxes: readonly Box[], lamp: RoomXYZ, min: RoomXYZ,
   const floor = [ray[0], lo[1]! + .05, ray[2]];
   const planes = new Map<number, Plane>();
   for (const b of boxes) {
+    if (holdsLamp(b, lamp)) continue;
     // A rotated box's envelope errs on the side of shadow.
     const p = [b.x-lamp[0], b.y-lamp[1], b.z-lamp[2]];
     const r = [Math.abs(b.c)*b.w + Math.abs(b.s)*b.d, b.h, Math.abs(b.s)*b.w + Math.abs(b.c)*b.d];

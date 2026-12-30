@@ -178,13 +178,18 @@ export function insideTracer(tris: Float32Array): (x: number, y: number, z: numb
   return (x, y, z) => { out = 0; again = false; count(x, y, z, .2713, .8127, .5157, 50); return out > 0; };
 }
 
+/** Whether a bulb sits in this box. Its own glass doesn't stand in its way, as in room-raster.ts. */
+export function holdsLamp(b: { x: number; y: number; z: number; w: number; h: number; d: number; c: number; s: number }, [x, y, z]: readonly number[]) {
+  const u = x! - b.x, v = z! - b.z;
+  return Math.abs(y! - b.y) < b.h && Math.abs(b.c * u - b.s * v) < b.w && Math.abs(b.s * u + b.c * v) < b.d;
+}
 /** Only what can stand between a lamp and a room, with half a long bulb and the bulb's own size to spare. A smaller tree is a quicker one. */
 export function between(lamp: RoomLamp, min: readonly number[], max: readonly number[]) {
   const lo = min.map((v, k) => Math.min(v, lamp[k]! - tubeMost / 2 - .1) - .05), hi = max.map((v, k) => Math.max(v, lamp[k]! + tubeMost / 2 + .1) + .05);
   return {
     boxes: <B extends { x: number; y: number; z: number; w: number; h: number; d: number; c: number; s: number }>(all: readonly B[]) => all.filter(b => {
       const rx = Math.abs(b.c) * b.w + Math.abs(b.s) * b.d, rz = Math.abs(b.s) * b.w + Math.abs(b.c) * b.d;
-      return b.x + rx >= lo[0]! && b.x - rx <= hi[0]! && b.y + b.h >= lo[1]! && b.y - b.h <= hi[1]! && b.z + rz >= lo[2]! && b.z - rz <= hi[2]!;
+      return b.x + rx >= lo[0]! && b.x - rx <= hi[0]! && b.y + b.h >= lo[1]! && b.y - b.h <= hi[1]! && b.z + rz >= lo[2]! && b.z - rz <= hi[2]! && !holdsLamp(b, lamp);
     }),
     shapes(tris: Float32Array) {
       const kept: number[] = [];

@@ -452,7 +452,7 @@ function setGleams({ book, index }: Mood, b?: Blockout, fixed?: Blockout["roomFi
       const u = at[0] - x, v = at[1] - y, w = at[2] - z, d = Math.hypot(u, v, w);
       // A partially loaded street cannot prove an opening. Bellwater has
       // no such external paths in its complete drawing either.
-      if (!local && (!b || d >= range || blocked(x, y, z, u / d, v / d, w / d, d - .02))) return [];
+      if (!local && (!b || d >= range || blocked(at[0], at[1], at[2], -u / d, -v / d, -w / d, d - .02))) return [];
       const score = (.3 * rgb.r + .5 * rgb.g + .2 * rgb.b) / (1 + d * d);
       return [{ at, range, rgb, local, own: i === main, rank: i === main ? 2 : local ? 1 : 0, score }];
     });

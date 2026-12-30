@@ -7,6 +7,7 @@ import { ballFaces } from "../src/room-near.js";
 import { flickerAt } from "../src/room-light.js";
 import { H, SITES, W } from "../src/probe-grid.js";
 import { roomPitch, type RoomLamp } from "../src/room-depth.js";
+import { glintOpening } from "../src/place-glint.js";
 
 type V = [number, number, number];
 const box = (x: number, y: number, z: number, w: number, h: number, d: number) => [x, y, z, w, h, d, 1, 0];
@@ -150,4 +151,15 @@ it("never quite puts a flickering lamp out", () => {
   expect(flickerAt("maz", 100)).toBe(.02);
   expect(flickerAt("maz", 250)).toBeCloseTo(25 / 12);
   expect(lampHousing).toBeGreaterThan(.3);
+});
+
+it("gives a lamp in a block of glass the light and the gleam it has without one, and a cap over it still shades", () => {
+  const glass = box(lamp[0], lamp[1] - .05, lamp[2], .13, .185, .13), cap = box(lamp[0], lamp[1] + .2, lamp[2], .21, .05, .21), base = box(lamp[0], lamp[1] - .29, lamp[2], .19, .055, .19);
+  const lit = (...more: number[][]) => { const all = Float32Array.from([...shell, ...more.flat()]); return Buffer.from(bakeShares(min, max, [lamp], all, shapes, roomBoxes(all), size).data); };
+  expect(lit(glass).equals(lit())).toBe(true);
+  expect(lit(base).equals(lit())).toBe(false);
+  const outside: V = [3, 1.2, 0], way = (...more: number[][]) => glintOpening(roomBoxes([...more, box(5, 1, 0, .1, 1, 1)].flat()), outside, min, max, [-3, -.6, 0]);
+  expect(way()).toBeDefined();
+  expect(way(box(3, 1.15, 0, .13, .185, .13))).toEqual(way());
+  expect(way(box(2.4, 1.1, 0, .05, .4, .4))).toBeUndefined();
 });
