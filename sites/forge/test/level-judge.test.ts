@@ -1,6 +1,6 @@
 // The Forge's standard (docs/forge-standard.md): a level whose rooms haven't their finished light, or one made of other walls, stops a release.
 import { expect, it } from "vitest";
-import { finishedLight, newPlants, stops } from "../../../trials/forge-level-judge.mjs";
+import { finishedLight, named, newPlants, stops } from "../../../trials/forge-level-judge.mjs";
 
 const room = (x: number, open = false, floors = [[x, 1.5, 0]]) => ({ open, floors }), box = (x: number, top = 3) => [[x - 2, 0, -2], [x + 2, top, 2]];
 const level = (homes: unknown[], lamps: number, place: object | undefined, drawing: string | undefined = "as it stands") => finishedLight({ arrival: { homes, lamps, place }, drawing } as never);
@@ -49,4 +49,14 @@ it("leaves the old spruces and palms as they are, and stops on old oaks, ferns a
   expect(plants({ pine: 40 }, 300)).toEqual(["yes", ""]);
   for (const kind of ["oak", "fern", "swordfern", "grass", "longgrass"]) expect(plants({ [kind]: 3, pine: 40 })).toEqual(["NO", "3 " + kind]);
   expect(stops(plants({ oak: 3 }, 300))).toBe(true);
+});
+
+it("names openly what is still to come, and it stays a no", () => {
+  const all = { "finished light": ["NO", "live light only"], sky: ["NO", "one flat color"], "sun shadows": ["NO", "flat sky"], ripples: ["NO", "still when touched"] } as const;
+  const orchard = named("orchard", all as never), other = named("cabin", all as never);
+  expect(orchard).toEqual({ "finished light": ["NO", "still to come: live light only"], sky: ["NO", "still to come: one flat color"], "sun shadows": ["NO", "still to come: flat sky"], ripples: ["NO", "still when touched"] });
+  expect(other.sky).toEqual(["NO", "one flat color"]);
+  for (const verdict of Object.values(orchard)) expect(stops(verdict as never)).toBe(true);
+  // What a level has, or has no use for, never gets the word.
+  expect(named("orchard", { sky: ["yes", ""], "finished light": ["none", "no rooms"] } as never)).toEqual({ sky: ["yes", ""], "finished light": ["none", "no rooms"] });
 });

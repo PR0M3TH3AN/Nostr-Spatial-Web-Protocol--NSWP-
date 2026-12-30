@@ -20,6 +20,9 @@ export function finishedLight({ arrival: { homes, lamps, place }, drawing }) {
   const without = lit.filter((h) => !h.floors.every((at) => place.rooms.some(([min, max]) => at.every((v, i) => v >= min[i] && v <= max[i])))).length;
   return !without ? yes() : (without === lit.length ? no : part)(without + " of " + lit.length + " rooms without it");
 }
+/** What the next update brings, named openly: by the row, everywhere or for one level. The word is added to a "no" and takes nothing from it; it stays red, and a "yes" never gets it. */
+const later = { "finished light": true, "sky": ["orchard"], "sun shadows": ["orchard"] };
+export const named = (id, tech) => Object.fromEntries(Object.entries(tech).map(([row, [say, why]]) => [row, stops([say]) && (later[row] === true || later[row]?.includes(id)) ? [say, "still to come" + (why ? ": " + why : "")] : [say, why]]));
 /** The old spruce, by the name the engine has for it. It keeps its drawing in every world, as the old palms do; the new conifers and palms stand beside them as kinds of their own. */
 const stays = new Set(["pine"]);
 /** Whether oaks, ferns and grass are the new ones. */

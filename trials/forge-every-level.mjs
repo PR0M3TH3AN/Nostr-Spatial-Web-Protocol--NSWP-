@@ -16,7 +16,7 @@ import { headset as wear, origin, serveForge } from "./forge-seat-page.mjs";
 import { newLandscape } from "../sites/forge/src/new-landscape.ts";
 import { recipeText } from "../sites/forge/src/voxel/recipe.ts";
 import * as placeFile from "../sites/forge/src/place-file.ts";
-import { judge, stops } from "./forge-level-judge.mjs";
+import { judge, named, stops } from "./forge-level-judge.mjs";
 
 const [site = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/every-level"), device = "desk", ...only] = process.argv.slice(2);
 const dist = resolve(site), worn = device === "headset", QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
@@ -226,14 +226,14 @@ async function open(id, path) {
     if (front || known.outside) { row.outsideBusy = await stand("outside", front?.at, front?.turn, -2); row.outside = await look("outside"); }
     if (row.arrival.water.has) { const s = (row.shore = await page.evaluate(() => window.__level.shore())); if (s.at) { row.waterBusy = await stand("water", s.at, s.turn); row.touched = await page.evaluate((at) => window.__level.touch(at), s.touch); row.water = await look("water"); } }
     row.errors = errors; row.seconds = Math.round((Date.now() - began) / 1000);
-    console.log(id.padEnd(22), line(row));
+    console.log(id.padEnd(22), line(id, row));
   } catch (e) { report[id] = { ...report[id], path, failed: String(e.message).split("\n")[0], errors }; red++; console.log(id.padEnd(22), "FAILED", report[id].failed, errors.slice(0, 2)); } finally { await ctx.close(); }
 }
 /** What is the level's own, and stays: never red. */
 const style = ({ arrival: a }) => [a.sky.air ? "at " + Math.floor(a.sky.minutes / 60) + ":" + String(a.sky.minutes % 60).padStart(2, "0") + ", clouds " + Math.round(a.sky.cover * 100) : "no hour", a.weather ? a.weather.kind + " " + a.weather.amount : "dry", a.lamps + " lamps", a.plants.chosen + Object.values(a.plants.old).reduce((n, v) => n + v, 0) + a.plants.other + " plants"].join(", ");
 let red = 0;
-function line(row) {
-  row.tech = judge(row); row.style = style(row) + (row.within === false ? ", NOT INSIDE ITS ROOM" : "");
+function line(id, row) {
+  row.tech = named(id, judge(row)); row.style = style(row) + (row.within === false ? ", NOT INSIDE ITS ROOM" : "");
   const bad = Object.entries(row.tech).filter(([, verdict]) => stops(verdict)); if (bad.length || row.errors.length || row.arrival.faults.length) red++;
   return `${bad.length ? "RED" : "ok "} ${bad.map(([n, [say, why]]) => `${say === "PART" ? "part of " : say === "?" ? "unknown " : "no "}${n}${why ? " (" + why + ")" : ""}`).join(" | ")} || ${row.style}${row.busy.length ? " | still busy: " + row.busy.join() : ""}${row.arrival.faults.length ? " | NOT READ " + row.arrival.faults.join("; ") : ""}${row.errors.length ? " | ERRORS " + row.errors[0] : ""} | ${row.seconds} s`;
 }
