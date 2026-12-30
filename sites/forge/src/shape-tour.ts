@@ -10,7 +10,7 @@ import { studio, type Block } from "./voxel/studio.js";
 
 const X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
 
-/** Everything that shapes are for, in one place: a stone bridge with ramps over a ditch, a wall with six leaning buttresses, and the four by themselves. */
+/** Everything that shapes are for, in one place: a stone bridge with ramps over a ditch, a wall with six leaning buttresses, a leaning wall with an arch, and the four by themselves. */
 export function shapeTour() {
   const r = newRecipe(59, 64), s = studio();
   r.terrain.heightMm = 0;
@@ -33,6 +33,10 @@ export function shapeTour() {
   const column = made("cylinder", [-7000, 0, -8800], [1400, 4000, 1400], "Stone");
   Object.assign(column.shape!, { base: 300, cap: 300 });
   s.blocks.push(column, cutShape(made("cylinder", [-5000, 0, -8800], [1400, 4000, 1400], "Stone"), new Vector3(-4300, 2600, -8100), new Vector3(.5, 1, 0)));
+  // A wall that leans away, with an arch to walk through.
+  const gate = turnShape(made("arch", [-13500, -300, 9000], [7000, 4500, 500], "Brick"), X, 12);
+  Object.assign(gate.shape!, { open: [2400, 3300], rise: 1200 });
+  s.blocks.push(gate);
   s.entities = [{ ...defaultEntrance, x: -12000, z: 6000, yaw: 300 }];
   return normalize({ ...r, studio: s });
 }
