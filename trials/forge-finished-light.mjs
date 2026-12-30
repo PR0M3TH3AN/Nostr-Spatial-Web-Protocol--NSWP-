@@ -89,6 +89,8 @@ for (const [level, views] of Object.entries(levels)) {
             const x = from[0] + off * back[0] + along * back[1], z = from[1] + off * back[1] - along * back[0];
             f.groundOffset = floor; kit.teleport(x, z); kit.face(yaw, pitch);
             await new Promise((r) => setTimeout(r, 500));
+            // On a steep slope one stands for a moment and is then set back: it has to hold.
+            if (side) await new Promise((r) => setTimeout(r, 900));
             const eye = f.localEye;
             if (!side) return { from: [x, z], floor };
             // Not under water, nor down in a ditch.
@@ -111,7 +113,7 @@ for (const [level, views] of Object.entries(levels)) {
         await rest();
         // Two pictures from two places say nothing about their light.
         const eye = await page.evaluate(() => window.__forge.theForge().localEye.toArray()), first = stood[view].eye ??= eye;
-        if (Math.hypot(...eye.map((v, k) => v - first[k])) > .3) { bad++; (row.moved ??= []).push(view); }
+        if (Math.hypot(eye[0] - stood[view].from[0], eye[2] - stood[view].from[1]) > .5 || Math.hypot(...eye.map((v, k) => v - first[k])) > .3) { bad++; (row.moved ??= []).push(view); }
         const { png, tones, squares } = await page.evaluate(shot), file = join(out, `${name}-${view}.png`);
         writeFileSync(file, Buffer.from(png, "base64"));
         // From outside, by day, a house has at least half of what the live lamps, the sun and the sky give it. A square that is dark in both says nothing.
