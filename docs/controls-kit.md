@@ -1462,7 +1462,8 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
   one at their next press.
 
 A page with a card of its own takes these from `nswp-sdk/comments` (`createCommentChoice`, `COMMENT_CHOICE_SAYS`, `commentStandingSaid`, `commentWent`, `commentSpent`,
-`sendCommentToAgents`, `addCommentTool`). They are then in that page's first files.
+`commentNotYes`, `sendCommentToAgents`, `addCommentTool`). They are then in that page's first files. Where `allow()` answers `false`, say
+`commentNotYes()`: it knows whether they said no, or were asked a moment ago and so weren't asked now.
 
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 

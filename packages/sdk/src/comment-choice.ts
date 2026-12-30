@@ -7,6 +7,7 @@
  * changes meanwhile. Where it is gone, none is chosen.
  */
 import { COMMENT_NOT_GONE, SESSION_KIND_NAMES, SESSION_KINDS, SESSION_STATE_WORDS, type CommentBuild, type CommentedWorld, type CommentSessions, type CommentStanding, type CommentStartsNot, type CommentStep, type SessionKind, type SpatialComment } from "@nswp/core";
+import { refusedForNow, refusedWords } from "./refused.js";
 import type { CommentSessionNo, CommentSessionsLine } from "./signer.js";
 
 export const COMMENT_CHOICE = {
@@ -30,6 +31,8 @@ export const COMMENT_CHOICE_SAYS = {
   /** In a headset where no page of BitLogin's can be shown. */
   onPhone: (site: string) => `Allow ${site} on your phone, under Sites you allowed. Then press again.`,
   notYes: "Not allowed yet, so nothing went. Press again to be asked.",
+  /** The question wasn't put to them: their sign-in puts only so many in a minute, and pressing again at once brings none up. */
+  tooSoon: "You were asked a moment ago, so nothing went. Try again in a minute.",
   off: "Your computer is off. It gets there when it's back on.",
   quiet: "Sent. Your computer hasn't answered yet.",
   unsure: "Not confirmed. Look at the chat before you send it again.",
@@ -80,6 +83,9 @@ export const COMMENT_CHOICE_SAYS = {
   /** The button beside `notProven` (`CommentChoice.look` with `check`). */
   tryAgain: "Try again",
 } as const;
+
+/** What a press that asked for their yes is told where none came (`CommentChoice.allow`): what to do about it is true, also where they weren't asked at all. */
+export const commentNotYes = (): string => (refusedForNow() ? COMMENT_CHOICE_SAYS.tooSoon : refusedWords(COMMENT_CHOICE_SAYS.notYes));
 
 /** How far ahead an hour is believed, in seconds: an allowance opens again within a week. */
 const SPENT_MOST_S = 8 * 86_400;
