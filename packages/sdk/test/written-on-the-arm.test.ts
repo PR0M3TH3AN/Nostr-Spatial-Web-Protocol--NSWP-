@@ -6,7 +6,8 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createConsole } from "../src/console.js";
-import { createKeyboard } from "../src/keyboard.js";
+import { createKeys } from "../src/keyboard.js";
+import { createKeyboard } from "../src/keyboard-late.js";
 import { createMenuAim } from "../src/menu-aim.js";
 import type { Voice } from "../src/speech.js";
 import { createControls, type ConsolePanel, type PanelAnswer, type PanelAsk, type PanelKit } from "../src/ui/model.js";
@@ -30,7 +31,7 @@ const settled = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 };
 
-function room({ hands = true } = {}) {
+function room({ hands = true, load }: { hands?: boolean; load?: () => Promise<{ createKeys: typeof createKeys }> } = {}) {
   const scene = new THREE.Scene();
   const rig = new THREE.Group();
   const camera = new THREE.PerspectiveCamera(90, 1, 0.05, 100);
@@ -62,7 +63,8 @@ function room({ hands = true } = {}) {
     room: (h) => void rooms.push(h),
     scroll: (_x, _y, d) => void scrolled.push(d),
   };
-  const keyboard = createKeyboard({ scene, camera, voice, session: () => session as unknown as XRSession });
+  const made = { scene, camera, voice, session: () => session as unknown as XRSession };
+  const keyboard = load ? createKeyboard(made, load) : createKeys(made);
   const con = createConsole(controls, { renderer, rig, ask: (a) => keyboard.ask(a), localPanel: (s) => (s === "agents" ? panel : undefined) });
   scene.add(con.group);
   const menus = createMenuAim(scene, { console: con, panels: { keyboard, pick: (r) => keyboard.pick(r), aim: (h) => keyboard.aim(h), press: (h) => keyboard.press(h), boards: () => keyboard.boards() } as never });
@@ -487,5 +489,48 @@ describe("a page asks for a row of its own (XrConsole.ask)", () => {
   it("is null at once, no promise, while the menu is put away", () => {
     const r = room();
     expect(r.con.ask({ title: "Anything" })).toBe(null);
+  });
+});
+
+describe("the keys are still on their way", () => {
+  const coming = () => {
+    let come = () => {};
+    const load = () => new Promise<{ createKeys: typeof createKeys }>((ok) => (come = () => ok({ createKeys })));
+    return { load, come: async () => (come(), await settled()) };
+  };
+
+  it("the field pressed meanwhile gets them on the arm as they come, and nothing else has moved", async () => {
+    const file = coming();
+    const r = room({ load: file.load });
+    const { got } = asking(r);
+    r.openOn("agents");
+    r.con.press("sheet:local:first");
+    r.frames(0.3);
+    expect([r.con.open, r.keyboard.open, r.alone(), r.rooms.at(-1) ?? null]).toEqual([true, false, false, null]);
+    await file.come();
+    r.frames(0.3);
+    expect([r.con.open, r.keyboard.open, r.keyboard.inMenu, r.alone()]).toEqual([true, true, true, false]);
+    r.strike("h", "i", "done");
+    await settled();
+    expect(got.first).toEqual({ text: "Hi", by: "done" });
+  });
+
+  it("on another tab by then, no keys come up, the asker hears that it was left, and the next press writes", async () => {
+    const file = coming();
+    const r = room({ load: file.load });
+    const { got } = asking(r, { value: "Owl" });
+    r.openOn("agents");
+    r.con.press("sheet:local:first");
+    r.frames(0.1);
+    r.controls.signal("show:play");
+    r.frames(0.3);
+    await file.come();
+    r.frames(0.3);
+    expect([r.keyboard.open, r.alone(), got.first]).toEqual([false, false, { text: "Owl", by: "left" }]);
+    r.controls.signal("show:agents");
+    r.frames(0.3);
+    r.con.press("sheet:local:second");
+    r.frames(0.1);
+    expect([r.keyboard.open, r.keyboard.inMenu]).toEqual([true, true]);
   });
 });

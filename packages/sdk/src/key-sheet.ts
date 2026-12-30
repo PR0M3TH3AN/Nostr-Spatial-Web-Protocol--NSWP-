@@ -17,6 +17,8 @@ export interface KeySheet {
   readonly keys: SheetKeys | null;
   /** Its menu is out of sight with the arm that wears it: the keyboard waits for it with the words, and nothing presses it. */
   readonly waits?: boolean;
+  /** False once what was asked for is out of sight before its keys had come: they don't come up for it then (keyboard-late.ts). */
+  readonly there?: boolean;
   /** The arm that wears the menu: it presses none of its keys. */
   readonly worn?: "left" | "right" | undefined;
 }

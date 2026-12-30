@@ -23,7 +23,7 @@
  * as it is let go. The key under the hand then is the one typed, at once, however the hand moves while it pulls.
  */
 import * as THREE from "three";
-import { copiedRefused } from "./client-frame.js";
+import { PASTE_SAID } from "./keyboard-late.js";
 import { endsWriting, keyMeant, kindOfKey, TextEntry, type FieldFits, type PlacedKey } from "./keys.js";
 import { createKeyMarks, type KeyMark } from "./key-marks.js";
 import { createVoice, type Voice } from "./speech.js";
@@ -126,19 +126,6 @@ export interface Keyboard {
   dispose(): void;
 }
 
-/**
- * What the keyboard says when Paste gets nothing, in the headset, in place of its title. Refused with no keyboard of
- * the headset's own to hand over to, it says what every row that reads what was copied says (`copiedRefused`,
- * client-frame.ts): in a world shown inside another page, why, and what does work.
- */
-export const PASTE_SAID = {
-  empty: "Nothing to paste: the clipboard is empty.",
-  /** The browser refused, and the headset has its own keyboard: handed over to it. */
-  toSystem: "This browser keeps its clipboard from the page. Paste with the headset's keyboard, open now.",
-  /** The browser refused, and there is no keyboard of the headset's own: `copiedRefused`'s words, for "the words". */
-  refused: (inFrame?: boolean): string => copiedRefused("Copy the words", inFrame),
-} as const;
-
 const ENDING_SAID = "Working out what you said… Press again to go on without it.";
 
 const W = 1024;
@@ -155,7 +142,8 @@ const AT_THE_END = new Set(["mic", "paste", "system", "clear"]);
 /** A key's corner and edge on the terminal's board, in its pixels; on a sheet the edge is the menu's own. */
 const BOARD_KEY = { round: 16, edge: 5 } as const;
 
-export function createKeyboard(o: KeyboardOptions): Keyboard {
+/** The keyboard itself. A page makes it through `createKeyboard` (keyboard-late.ts), which fetches this file. */
+export function createKeys(o: KeyboardOptions & { group?: THREE.Group }): Keyboard {
   const accent = `#${new THREE.Color(o.accent ?? 0xffb65c).getHexString()}`;
   const ink = o.textColor ?? "#eef5fb";
   const canvas = document.createElement("canvas");
@@ -167,7 +155,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   texture.anisotropy = 8;
   const board = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, (WIDTH * canvas.height) / W), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: true }));
   board.name = "keyboard";
-  const group = new THREE.Group();
+  const group = o.group ?? new THREE.Group();
   group.name = "keyboard";
   group.add(board);
   const marks = createKeyMarks();

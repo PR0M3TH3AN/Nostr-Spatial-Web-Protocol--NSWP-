@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createConsole } from "../src/console.js";
 import { createInFront, IN_FRONT } from "../src/in-front.js";
-import { createKeyboard } from "../src/keyboard.js";
+import { createKeys } from "../src/keyboard.js";
 import { createMenuAim } from "../src/menu-aim.js";
 import { createControls } from "../src/ui/model.js";
 import type { WorldSigner } from "../src/signer.js";
@@ -66,7 +66,7 @@ function world(o: { olderPage?: boolean; session?: EventTarget } = {}) {
   const ran: string[] = [];
   controls.add({ id: "look-for", section: "play", kind: "field", about: "search", label: "Search the songs", act: (typed) => void ran.push(typed ?? "") });
   controls.add({ id: "other", section: "play", label: "Something else", act: () => void ran.push("other") });
-  const keyboard = createKeyboard({ scene, camera, voice: voice as unknown as Voice, ...(o.session ? { session: () => o.session as XRSession } : {}) });
+  const keyboard = createKeys({ scene, camera, voice: voice as unknown as Voice, ...(o.session ? { session: () => o.session as XRSession } : {}) });
   const renderer = { xr: { getControllerGrip: () => new THREE.Group(), getSession: () => null, isPresenting: true } } as unknown as THREE.WebGLRenderer;
   const xr = createConsole(controls, { renderer, rig, ask: (a) => keyboard.ask(a) });
   scene.add(xr.group);

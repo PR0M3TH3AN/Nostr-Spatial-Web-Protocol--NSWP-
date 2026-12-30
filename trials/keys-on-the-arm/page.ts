@@ -2,7 +2,7 @@
 // large as BitPortal's BitAgents tab (1120 by 738), in an empty room. Bundled by the trial; never built into a site.
 import * as THREE from "three";
 import { createConsole } from "../../packages/sdk/src/console.js";
-import { createKeyboard } from "../../packages/sdk/src/keyboard.js";
+import { createKeyboard } from "../../packages/sdk/src/keyboard-late.js";
 import { createMenuAim } from "../../packages/sdk/src/menu-aim.js";
 import { createControls, type ConsolePanel, type PanelAnswer, type PanelKit } from "../../packages/sdk/src/ui/model.js";
 

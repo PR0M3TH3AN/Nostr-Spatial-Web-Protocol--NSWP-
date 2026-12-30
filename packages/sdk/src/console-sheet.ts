@@ -399,7 +399,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     return said?.by === "done" ? said.text : null;
   };
   /** The words, and what ended the writing (`PanelAnswer`). `id`: which field they are kept for; `box`: where on the sheet it is. */
-  const answered = async (on: "sheet" | "chat" | "panel", id: string, o: Parameters<AskWords>[0], box = id, onText?: (text: string) => void): Promise<PanelAnswer | null> => {
+  const answered = async (on: "sheet" | "chat" | "panel", id: string, o: Parameters<AskWords>[0], box = id, onText?: (text: string) => void, wanted: () => boolean = () => true): Promise<PanelAnswer | null> => {
     const spot = o.about ? JSON.stringify([id, o.about]) : null;
     const held = o.value ?? "";
     const was = spot ? unsent.get(spot) : undefined;
@@ -408,6 +408,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     let left = value ?? "";
     let gaveUp = false;
     const under = keySheet(on);
+    const section = desk.section;
     const heard = (words: string) => {
       if (words === left) return;
       left = words;
@@ -417,7 +418,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     if (left !== held) onText?.(left);
     const text = await opts.ask!({
       ...o, ...(value ? { value } : {}), id: box, gaveUp: () => (gaveUp = true),
-      on: { write: (w, end) => (w && heard(w.words), under.write(w, end)), get keys() { return under.keys; }, get waits() { return under.waits ?? false; }, get worn() { return under.worn; } },
+      on: { write: (w, end) => (w && heard(w.words), under.write(w, end)), get keys() { return under.keys; }, get waits() { return under.waits ?? false; }, get worn() { return under.worn; }, get there() { return root.visible && opts.shown() && desk.section === section && wanted(); } },
     });
     if (text !== null) heard(text);
     if (spot && by === typist) {
@@ -435,13 +436,17 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     const on = drawing().sheetLayout?.local ? "panel" : "sheet";
     const mine: NonNullable<typeof asked> = { title: o.title };
     asked = mine;
-    const answer = answered(on, o.id ?? "", words, ASKED_BOX, onText);
+    const answer = answered(on, o.id ?? "", words, ASKED_BOX, onText, () => asked === mine && !until?.aborted);
     mine.answer = answer;
     const stop = () => {
       if (asked === mine) writing?.end();
     };
     until?.addEventListener("abort", stop);
-    void answer.then(() => until?.removeEventListener("abort", stop));
+    void answer.then(() => {
+      until?.removeEventListener("abort", stop);
+      // Its keys never came: nothing was put up that would have taken it back.
+      if (asked === mine && !writing) asked = null;
+    });
     return answer;
   };
   /** Who writes on a side of the chat panel, and to whom: the room, their own feed, or the one person. */
