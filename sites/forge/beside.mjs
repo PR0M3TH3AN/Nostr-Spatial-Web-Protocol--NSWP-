@@ -24,7 +24,9 @@ window.Worker = class extends Work { constructor(url, how) { super(here(url) ?? 
   const page = join(out, "index.html"), first = '<script type="module" src="./saving-door.js', html = readFileSync(page, "utf8");
   if (!html.includes(first)) throw Error("The page has no place for its first script.");
   writeFileSync(page, html.replace(first, '<script src="./beside.js"></script>\n' + first));
-  const shut = ({ key, value }) => ({ key, value: key === "Content-Security-Policy" ? value.replace(/connect-src [^;]*/, "connect-src 'self' blob:") : value });
+  // Who may frame it stays as it was: BitPortal does.
+  const shut = ({ key, value }) => ({ key, value: key !== "Content-Security-Policy" ? value
+    : value.split("; ").map((rule) => rule.startsWith("frame-ancestors") ? rule : rule.split(" ").filter((word) => !/^(https?|wss?):/.test(word)).join(" ")).join("; ") });
   const rules = headers.filter((rule) => !others.includes(rule.source.split("/")[1])).map((rule) => ({ ...rule, headers: rule.headers.map(shut), source: "/" + folder + rule.source }));
   rmSync(join(out, "vercel.json"));
   writeFileSync(join(out, "..", "vercel.json"), JSON.stringify({ headers: rules }, null, 2) + "\n");

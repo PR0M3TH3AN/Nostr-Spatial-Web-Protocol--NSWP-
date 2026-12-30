@@ -88,6 +88,7 @@ try {
     check(way + ": they are turned to each other", facing > 150, y);
     report[way].voiced = first.map((r) => !!r?.voiced);
     console.log("      voices heard: " + JSON.stringify(report[way].voiced));
+    check(way + ": the first line is heard", report[way].voiced[0] === true, report[way].voiced);
     const box = await page.evaluate(() => { const b = document.querySelector(".forge-story-words"); return [b?.textContent, b?.style.opacity]; });
     check(way + ": the words are gone afterwards", box[0] === "" && box[1] === "0", box);
     if (way !== "headset") {
