@@ -1,6 +1,7 @@
 // The pond of ?mirror=plane at headset size, from fixed places with one clock, so that two builds can be laid side by side.
 //   sh scripts/heavy.sh node trials/forge-water-touch.mjs <out> before=<dist> after=<dist>
 // ONLY=angles,clarity,bed,touch,film (all without it), LIGHTS=sun,dull,lamp,room, FILM=dull,room (a folder of pictures for ffmpeg).
+// MOVES=legs,tap: only those of slap, drawn and falls too. WALK=1: the film is a walk of four seconds, looking down.
 // ONLY=cost OLD=<file with the earlier fragment shader of the water>: both shaders in turn within one page. DESK=1 without the headset.
 import {mkdir,writeFile} from "node:fs/promises";
 import {readFileSync} from "node:fs";
@@ -77,6 +78,7 @@ for(const entry of builds){
     await ev(()=>{const f=window.__forge.theForge();window.__nswpTest.console?.setOpen(false);f.kit.closeEditor?.();if(f.view.active)f.toggleView();});
     await page.waitForFunction(()=>{const f=window.__forge.theForge();return !f.view.active&&!f.settling&&!f.transitioning;});
     await ev(install);
+    const move=n=>!process.env.MOVES||process.env.MOVES.split(",").includes(n),walk=!!process.env.WALK;
     const want=n=>only?only.split(",").includes(n):n!=="cost";
     await ev(()=>window.look.sky(720));
     const kinds={sun:async()=>ev(()=>window.look.sky(720)),dull:async()=>ev(()=>window.look.sky(720,100)),lamp:async()=>ev(async()=>{await window.look.sky(1380);await window.look.lamps(true);}),room:async()=>ev(async()=>{await window.look.sky(1080);await window.look.lamps(true);await window.look.room();})};
@@ -100,17 +102,20 @@ for(const entry of builds){
         await shot(light+"-bed-"+d,at);
       }
       if(want("touch")){
-        await place(17.4,-80);await shot(light+"-legs-stand");
+        if(move("legs")){await place(17.4,-80);await shot(light+"-legs-stand");
         await ev(async()=>{const l=window.look;for(let i=1;i<=24;i++){l.move(-14,17.4-i*.06);await l.advance(3);}});
-        await shot(light+"-legs-walk");
+        await shot(light+"-legs-walk");}
         for(const [label,speed] of [["tap",.5],["slap",3]]){
+          if(!move(label))continue;
           await place();
           await ev(async v=>{const l=window.look;let y=.75;l.hand(.1,y,-.75);await l.advance(2);while(y>.5){y-=v/60*2;l.hand(.1,y,-.75);await l.advance(2);}await l.advance(16);},speed);
           await shot(light+"-"+label);
         }
+        if(move("drawn")){
         await place();
         await ev(async()=>{const l=window.look;l.hand(-.6,.52,-.8);await l.advance(4);for(let i=0;i<=26;i++){l.hand(-.6+i*.04,.52,-.8);await l.advance(2);}});
-        await shot(light+"-drawn",{pulses:await ev(()=>window.look.pulses())});
+        await shot(light+"-drawn",{pulses:await ev(()=>window.look.pulses())});}
+        if(!move("falls"))continue;
         // A thing falls in, and floats.
         await place(17.4,-34);
         await ev(async()=>{const l=window.look;await l.crate();await l.things(true);for(let i=0;i<260;i++){await l.advance(1);if(l.low()<3.9)break;}await l.advance(20);});
@@ -121,17 +126,18 @@ for(const entry of builds){
     }
     if(want("film")){for(const light of (process.env.FILM??"dull").split(",")){await kinds[light]();
 
-      await ev(async()=>{const l=window.look;l.hand(.3,1.3,-.1);await l.stand(-14,17.6,3.39,-38);await l.quiet();});
+      await ev(async p=>{const l=window.look;l.hand(.3,1.3,-.1);await l.stand(-14,17.6,3.39,p);await l.quiet();},walk?-58:-38);
       // Stand still, wade, tap, tap, slap, draw along, lift out, watch.
       let n=0;const dir=join(out,"film-"+light+"-"+name);await mkdir(dir,{recursive:true});
       const path=s=>{
+        if(walk)return {z:17.6-1.2*Math.max(0,s-.4),x:.3,y:1.3,hz:-.1};
         const z=17.6-1.1*Math.max(0,Math.min(1.8,s-.6));let x=.15,y=1.0,hz=-.75;
         const down=(at,v,low=.46)=>{if(s>=at&&s<at+.5){y=Math.max(low,.95-v*(s-at)*2);if(s>at+.35)y=Math.min(1,low+(s-at-.35)*3);}};
         down(3,.6);down(3.9,.6);if(s>=4.8&&s<5.4){y=s<5?.95-(s-4.8)*2.6:Math.min(1,.46+(s-5.1)*2);if(s>=5&&s<5.1)y=.44;}
         if(s>=6.2&&s<7.6){x=.55-Math.min(1,(s-6.2))*1.1;y=s<7.2?.5:.5+(s-7.2)*1.2;}
         return {z,x,y,hz};
       };
-      for(let i=0;i<8.6*30;i++){
+      for(let i=0;i<(walk?4.2:8.6)*30;i++){
         await ev(async p=>{const l=window.look;l.move(-14,p.z);l.hand(p.x,p.y,p.hz);await l.advance(2);},path(i/30));
         await page.screenshot({path:join(dir,String(n++).padStart(4,"0")+".jpg"),type:"jpeg",quality:88,clip});
         if(Date.now()-t0>440000){said.notes.film="stopped at "+n;break;}

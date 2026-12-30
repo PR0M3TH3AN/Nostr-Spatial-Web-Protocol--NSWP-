@@ -105,6 +105,10 @@ float ringShade(vec4 rings,vec3 v,vec2 toward,float pixels){
 }
 // How much of what lies above shows in the bright side: a third at most, or it turns to milk.
 float ringShine(float lit){return min(.35,.7*max(0.,lit));}
-// The dark side is the water's own color. The bright side has what it mirrors there, and in the dark at least more of its own.
-vec3 ringLight(vec3 color,vec3 above,float lit){return mix(color*(1.+1.3*min(0.,lit)),max(above,color*1.4),ringShine(lit));}
+// Both sides are the water's own color, darker and brighter. The bright one has a little of what it mirrors there: with more
+// of a blue sky it looked painted.
+vec3 ringLight(vec3 color,vec3 above,float lit){
+  color*=1.+lit*(lit>0.?.9:1.3);
+  return mix(color,max(above,color),.5*ringShine(lit));
+}
 `;

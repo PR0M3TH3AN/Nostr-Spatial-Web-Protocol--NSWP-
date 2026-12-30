@@ -115,6 +115,8 @@ it("in dull light, without sun or lamp, a ring two metres off is seen from strai
     most.forEach((v,i)=>expect((v-teal[i]!)/(1-teal[i]!)).toBeLessThanOrEqual(.3501));
     // At night it is still the bright side, and the dark side stays dark.
     expect(light(teal,[0,0,0],.5)[1]).toBeGreaterThan(teal[1]!);expect(light(teal,white,-.5)[1]).toBeLessThan(.4*teal[1]!+.001);
+    // Under a blue sky it stays water and doesn't turn blue.
+    const under=light(teal,[.1,.3,.8],.5);expect(under[2]!/under[1]!).toBeLessThan(1.6);
     expect(text).toContain("ringLight(");
     expect(text).toContain("lampsOnWater(p,r,");
   }

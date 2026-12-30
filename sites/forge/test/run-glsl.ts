@@ -39,7 +39,9 @@ function compile(text:string){
     while(names[tokens[i]!]){const op=names[eat()]!;const right=next();left=/^\w+$/.test(op)?"$."+op+"("+left+","+right+")":"("+left+op+right+")";}
     return left;
   };
-  const expression=chain(chain(chain(chain(primary,{"*":"mul","/":"div"}),{"+":"add","-":"sub"}),{"<":"<",">":">","<=":"<=",">=":">="}),{"&&":"&&","||":"||"});
+  const either=chain(chain(chain(chain(primary,{"*":"mul","/":"div"}),{"+":"add","-":"sub"}),{"<":"<",">":">","<=":"<=",">=":">="}),{"&&":"&&","||":"||"});
+  // One value or the other: a ? b : c.
+  const expression=():string=>{const when=either();if(tokens[i]!=="?")return when;eat();const yes=expression();eat(":");return "("+when+"?"+yes+":"+expression()+")";};
   const statement=():string=>{
     if(tokens[i]==="if"){eat();eat("(");const when=expression();eat(")");return "if("+when+")"+statement();}
     if(tokens[i]==="{"){eat();let out="{";while(tokens[i]!=="}")out+=statement();eat();return out+"}";}
