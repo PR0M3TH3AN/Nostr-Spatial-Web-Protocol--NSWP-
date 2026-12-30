@@ -339,15 +339,25 @@ function makeCopies(mesh: THREE.InstancedMesh, ball: THREE.Sphere, until = Infin
  * Each triangle of a shape that may come within `reach` of a place, both in the shape's own space: `tell` hears where its
  * first corner is in the order they are drawn in. Only of what is set to be drawn.
  */
-export function trianglesNear(geometry: THREE.BufferGeometry, { x, y, z }: { x: number; y: number; z: number }, reach: number, tell: (first: number) => void): void {
+export function trianglesNear(geometry: THREE.BufferGeometry, at: {x:number;y:number;z:number}, reach: number, tell: (first: number) => void): void {
+  for (const _ of trianglesNearInTurns(geometry, at, reach, tell, () => Infinity)) { /* no deadline */ }
+}
+
+export function* trianglesNearInTurns(geometry: THREE.BufferGeometry, { x, y, z }: {x:number;y:number;z:number}, reach: number, tell: (first: number) => void, until: () => number): Generator<void> {
   const position = geometry.attributes.position as ShapePoints;
   const { index, drawRange } = geometry;
   const count = index?.count ?? position.count;
   const from = Math.ceil(drawRange.start / 3) * 3;
   const to = Math.min(count, drawRange.start + drawRange.count);
   const step = RUN_TRIANGLES * 3;
-  const boxes = count / 3 < SHAPE_SMALL ? null : makeRuns(geometry, position)!.boxes;
+  let boxes: Float64Array | undefined;
+  if (count / 3 >= SHAPE_SMALL) {
+    let runs;
+    while (!(runs = makeRuns(geometry, position, until()))) yield;
+    boxes = runs.boxes;
+  }
   for (let at = 0; at < count; at += step) {
+    if (at && at % (step * 8) === 0 && performance.now() >= until()) yield;
     const b = (at / step) * 6;
     if (boxes && (boxes[b]! > x + reach || boxes[b + 3]! < x - reach || boxes[b + 1]! > y + reach || boxes[b + 4]! < y - reach || boxes[b + 2]! > z + reach || boxes[b + 5]! < z - reach)) continue;
     for (let i = Math.max(at, from), end = Math.min(at + step, to); i + 2 < end + 0.5; i += 3) {

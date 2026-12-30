@@ -50,15 +50,21 @@ export function watch({ limits, refuse }) {
     const text = Object.fromEntries((parts.get(p) ?? []).map(([k, a]) => [k, sources.get(a) ?? ""]));
     const body = Object.fromEntries(["v", "f"].map(k => [k, (text[k] ?? "").replace(/\/\/.*$/gm, "").replace(/uniform [^;{]*;/g, " ")]));
     const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], pictures: [], size: (text.f ?? "").length, own: /\bownLook\b/.test(text.f ?? ""), holes: /\bvHoleAt\b/.test(text.f ?? ""), torch: /\bfgTorchLight\b/.test(text.f ?? "") && torchIn(text.f), short: /#define FG_CHEAP_CLOSE\b/.test(text.f ?? "") && /#define FG_FINISHED\b/.test(text.f ?? "") ? /#define FG_ONE_LAMP\b/.test(text.f) && /closeShade=1\.-smoothstep/.test(text.f) : undefined, ...handed(text.f ?? ""), corners: /flat varying vec4 coatKnobs/.test(text.f ?? "") };
+    if (r.holes) r.spots = 0;
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), block = n ? gl.getActiveUniforms(p, [...Array(n).keys()], gl.UNIFORM_BLOCK_INDEX) : [];
     for (let i = 0; i < n; i++) {
       // What lies in a uniform block has room of its own.
       if (block[i] >= 0) continue;
       const a = gl.getActiveUniform(p, i), base = a.name.split(/[[.]/)[0], word = new RegExp("\\b" + base + "\\b");
+      if (r.holes && base === "spotLights") {
+        const first = Number(/\[(\d+)\]/.exec(a.name)?.[1] ?? 0);
+        r.spots = Math.max(r.spots, first + a.size);
+      }
       const takes = plain.has(a.type) ? a.size : (rows[a.type] ?? 0) * a.size;
       if (!takes) { r.t += a.size; r.pictures.push(a.name); continue; }
       for (const k of ["v", "f"]) if (word.test(body[k])) { r[k] += takes; if (k === "f" && a.size > 3) r.most.push([base, takes]); }
     }
+    if (r.holes) r.finished = /#define FG_FINISHED\b/.test(text.f) && r.pictures.includes("fgPlacePieces");
     r.most.sort((x, y) => y[1] - x[1]);
     r.over = Object.keys(limits).filter(k => r[k] > limits[k]);
     return r;
@@ -66,7 +72,14 @@ export function watch({ limits, refuse }) {
   const wrap = (name, fn) => { const was = P[name]; P[name] = function (...a) { return fn.call(this, was, ...a); }; };
   wrap("shaderSource", function (was, a, t) { sources.set(a, t); return was.call(this, a, t); });
   wrap("attachShader", function (was, p, a) { if (!parts.has(p)) parts.set(p, []); parts.get(p).push([this.getShaderParameter(a, this.SHADER_TYPE) === this.VERTEX_SHADER ? "v" : "f", a]); return was.call(this, p, a); });
-  wrap("useProgram", function (was, p) { if (p) { used.add(p); if (across > 32) shown.add(p); } return was.call(this, p); });
+  const current = new WeakMap();
+  let indexed = new WeakSet();
+  wrap("drawElements", function (was, ...args) {
+    const p = current.get(this);
+    if (p && args[1] > 0 && across > 32) indexed.add(p);
+    return was.apply(this, args);
+  });
+  wrap("useProgram", function (was, p) { current.set(this,p); if (p) { used.add(p); if (across > 32) shown.add(p); } return was.call(this, p); });
   wrap("viewport", function (was, x, y, w, h) { across = w; return was.call(this, x, y, w, h); });
   // One that never linked is thrown away too, and would be forgotten.
   wrap("deleteProgram", function (was, p) {
@@ -81,8 +94,8 @@ export function watch({ limits, refuse }) {
     // Linked again without its colour part, it fails for good, and everything drawn with it is refused.
     if (entry.r?.over.length) { for (const [k, a] of parts.get(p)) if (k === "f") this.detachShader(p, a); was.call(this, p); }
   });
-  window.__limits = () => all.flatMap(e => { const r = e.r ?? (e.gl.isProgram(e.p) ? measure(e.gl, e.p) : undefined); return r && !r.unlinked ? [{ ...r, used: used.has(e.p), shown: shown.has(e.p) }] : []; });
-  window.__limits.fresh = () => { shown = new WeakSet(); };
+  window.__limits = () => all.flatMap(e => { const r = e.r ?? (e.gl.isProgram(e.p) ? measure(e.gl, e.p) : undefined); return r && !r.unlinked ? [{ ...r, used: used.has(e.p), shown: shown.has(e.p), ...(r.holes && { drawn: indexed.has(e.p) }) }] : []; });
+  window.__limits.fresh = () => { shown = new WeakSet(); indexed = new WeakSet(); };
   /** What the chip refused to put together, by name and with its reason: with one of these, what is counted above isn't all there is. */
   window.__limits.unlinked = () => [...lost, ...all.flatMap(e => { const r = !e.r && e.gl.isProgram(e.p) && !e.gl.isContextLost() ? measure(e.gl, e.p) : undefined; return r?.unlinked ? [r] : []; })];
 }

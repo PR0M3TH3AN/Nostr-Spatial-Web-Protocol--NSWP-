@@ -177,6 +177,10 @@ async function shine(page) {
   await page.evaluate(() => {
     const e = window.__forge.it().camera?.matrixWorld.elements ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.6, 0, 1], eye = [e[12], e[13], e[14]], met = [];
     for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, down = i % 3 - 1; met.push(window.__nswpTest.strike?.(eye, [eye[0] + 40 * Math.sin(a), eye[1] - 12 * down, eye[2] - 40 * Math.cos(a)]) ?? "nothing"); }
+    if (window.__nswpTest.state["forge-tour"] === "guard") {
+      const hit = window.__nswpTest.strike([6.7,1.65,7.05],[7.35,1.65,7.05]);
+      if (!["metal","wood","concrete"].includes(hit)) throw Error("No depth hit in the guard room: " + hit);
+    }
     return met.length;
   });
   await settled(page);
@@ -204,7 +208,9 @@ async function judge(page, place, name, own = false) {
   if (short.length) console.log("      the short way for one lamp:", short.length - long, "of", short.length, "programs");
   if (short.length && long === short.length) { failed++; console.log("        no wall has it"); }
   const holes = list.filter(r => r.holes);
-  if (lamps) console.log("      bullet holes:", holes.length ? holes.map(r => r.f + " fragment, " + r.v + " vertex, " + r.t + " pictures" + (r.torch ? ", with the flashlights" : "") + (r.used ? "" : ", not drawn")).join("; ") : "none met");
+  if (lamps && place === guard[0] && !holes.some(r => r.drawn && r.finished && r.torch && r.spots >= 3))
+    throw Error("Expected a drawn bullet hole with finished light and three flashlights: " + JSON.stringify(holes));
+  if (lamps) console.log("      bullet holes:", holes.length ? holes.map(r => r.f + " fragment, " + r.v + " vertex, " + r.t + " pictures" + (r.torch ? ", with the flashlights" : "") + (r.finished ? ", finished" : "") + ", " + r.spots + " spots" + (r.drawn ? "" : ", not drawn")).join("; ") : "none met");
   if (own) { const drawn = list.filter(r => r.own && r.used); if (!drawn.length) throw Error("No wall was drawn with a pattern of its own."); console.log("      with patterns of their own:", drawn.map(r => r.f + " fragment, " + r.v + " vertex, " + r.t + " pictures").join("; ")); }
   console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures;", Math.max(0, ...list.filter(r => r.corners).map(r => r.c)), "of", CORNERS, "from a wall's corners" + (lamps && "; " + lamps));
   for (const r of list) if (r.corners && r.c > CORNERS) { failed++; console.log("        corners hand on", r.c, r.handed.join(" ")); }

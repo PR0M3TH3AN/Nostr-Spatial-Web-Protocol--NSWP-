@@ -12,7 +12,7 @@
  * All of them are one draw. Nothing is saved or sent: everybody cuts their own from the same hit.
  */
 import * as THREE from "three";
-import { trianglesNear } from "./first-shape.js";
+import { trianglesNearInTurns } from "./first-shape.js";
 
 /** At most this many, the oldest going first. Of one of them: corners and triangles. And ms a picture for cutting them. */
 export const HOLES = { most: 32, corners: 192, triangles: 128, ms: 0.5 } as const;
@@ -41,9 +41,7 @@ const cutA = new THREE.Vector3();
 const cutB = new THREE.Vector3();
 const cutC = new THREE.Vector3();
 const cutFace = new THREE.Vector3();
-const cutTo = new THREE.Matrix4();
 const cutBack = new THREE.Matrix4();
-const cutAt = new THREE.Vector3();
 /** Two pieces hang together that come this near each other, meters. */
 const TOUCH = 0.001;
 /** Of how many triangles about a hit its ground is made, at most. Two in three of them lie outside: they are looked for in a larger box. */
@@ -134,6 +132,15 @@ function isLevel(pieces: readonly CutPiece[], reach: number): boolean {
  * drawn. `frame` is the hit's own space in the world (x and y along the face, z out of it), `way` where the shot went.
  */
 export function cutGround(mesh: THREE.Mesh, matrixWorld: THREE.Matrix4, frame: THREE.Matrix4, reach: number, way: THREE.Vector3): HoleGround {
+  const work = cutInTurns(mesh, matrixWorld, frame, reach, way, () => Infinity);
+  let part = work.next();
+  while (!part.done) part = work.next();
+  return part.value;
+}
+
+function* cutInTurns(mesh: THREE.Mesh, matrixWorld: THREE.Matrix4, frame: THREE.Matrix4, reach: number, way: THREE.Vector3, until: () => number): Generator<void, HoleGround> {
+  // Only these two scratch values survive a yield. Other shots can cut between turns.
+  const cutTo = new THREE.Matrix4(), cutAt = new THREE.Vector3();
   const out: HoleGround = { at: [], normal: [], index: [], whole: reach };
   const { geometry } = mesh;
   const position = geometry.attributes.position;
@@ -150,15 +157,17 @@ export function cutGround(mesh: THREE.Mesh, matrixWorld: THREE.Matrix4, frame: T
   const { index } = geometry;
   let pieces: CutPiece[] = [];
   const near: number[] = [];
-  trianglesNear(geometry, cutAt, reach * stretch, (first) => near.push(first));
+  yield* trianglesNearInTurns(geometry, cutAt, reach * stretch, (first) => near.push(first), until);
   // So fine that looking at all of it would take too long: only what is nearer.
   for (let i = 0; near.length > MOST_NEAR && i < 4; i++) {
     reach *= Math.sqrt(MOST_NEAR / near.length) * 0.95;
     near.length = 0;
-    trianglesNear(geometry, cutAt, reach * stretch, (first) => near.push(first));
+    yield* trianglesNearInTurns(geometry, cutAt, reach * stretch, (first) => near.push(first), until);
   }
   out.whole = reach;
+  let examined = 0;
   for (const first of near) {
+    if (++examined % 8 === 0 && performance.now() >= until()) yield;
     const corner = (k: number, to: THREE.Vector3) => to.fromBufferAttribute(position, index ? index.getX(first + k) : first + k).applyMatrix4(cutTo);
     corner(0, cutA);
     corner(turned ? 2 : 1, cutB);
@@ -210,11 +219,14 @@ export function cutGround(mesh: THREE.Mesh, matrixWorld: THREE.Matrix4, frame: T
       out.normal.push(...face);
     }
     for (let k = 2; k < n; k++) out.index.push(base, base + k - 1, base + k);
-    pieces = pieces.filter((other) => {
-      if (!touches(piece, other)) return true;
-      open.push(other);
-      return false;
-    });
+    let kept = 0;
+    for (let j = 0; j < pieces.length; j++) {
+      if (++examined % 64 === 0 && performance.now() >= until()) yield;
+      const other = pieces[j]!;
+      if (touches(piece, other)) open.push(other);
+      else pieces[kept++] = other;
+    }
+    pieces.length = kept;
   }
   return out;
 }
@@ -258,13 +270,13 @@ float holeDish(vec2 at,out float q){
   int kind=int(vHoleHow.z+.5);
   float deep=holeDeep().x,up=1.-q;
   if(kind==${HOLE_KINDS.metal})return .0004+(deep-.0004)*pow(up,1.4);
-  if(kind==${HOLE_KINDS.wood})return .0012+(deep-.0012)*pow(up,.8)+.0016*holeNoise(vec2(at.x*420.,at.y*38.)+holeFine())*smoothstep(1.,.8,q);
-  if(kind==${HOLE_KINDS.ground})return deep*up*up*(3.-2.*up)+.002*holeNoise(at*110.+holeFine())*smoothstep(1.,.7,q);
-  return .0022+(deep-.0022)*pow(up,.75)+.0032*holeNoise(at*95.+holeFine())*smoothstep(1.,.75,q);
+  if(kind==${HOLE_KINDS.wood})return .0012+(deep-.0012)*pow(up,.8)+.0016*holeNoise(vec2(at.x*420.,at.y*38.)+holeFine())*(1.-smoothstep(.8,1.,q));
+  if(kind==${HOLE_KINDS.ground})return deep*up*up*(3.-2.*up)+.002*holeNoise(at*110.+holeFine())*(1.-smoothstep(.7,1.,q));
+  return .0022+(deep-.0022)*pow(up,.75)+.0032*holeNoise(at*95.+holeFine())*(1.-smoothstep(.75,1.,q));
 }
 `;
 const holeSurface = /* glsl */ `
-vec3 holeNormal=vec3(0.),holePaint;
+vec3 holeNormal=vec3(0.),holePaint;float cover;
 {
   float far=length(vViewPosition),amount=1.-smoothstep(1.8,3.,far),q;
   int kind=int(vHoleHow.z+.5);
@@ -305,7 +317,7 @@ vec3 holeNormal=vec3(0.),holePaint;
   vec3 timber=mix(${linear(0xc79f6b)},${linear(0x8d6438)},.4+.4*holeNoise(vec2(at.x*700.,at.y*45.)+holeFine()));
   vec3 soil=mix(${linear(0x4a3a2a)},${linear(0x6a553d)},.5+.5*holeNoise(at.xy*70.+holeFine()));
   holePaint=kind==${HOLE_KINDS.metal}?steel:kind==${HOLE_KINDS.wood}?timber:kind==${HOLE_KINDS.ground}?soil:stone;
-  if(kind==${HOLE_KINDS.concrete})holePaint*=1.12-.12*smoothstep(1.,.94,q);
+  if(kind==${HOLE_KINDS.concrete})holePaint*=1.12-.12*(1.-smoothstep(.94,1.,q));
   if(grain>0.&&kind!=${HOLE_KINDS.metal})holePaint*=1.+grain*(.22*holeNoise(at.xy*420.+holeFine())+.16*holeNoise(at.xy*1100.+vHoleHow.y));
   holePaint*=(1.-.72*shut);
   holePaint=mix(holePaint,${linear(0x0b0a09)}*.3,bore);
@@ -316,7 +328,7 @@ vec3 holeNormal=vec3(0.),holePaint;
   // It runs out before its ground does, or the end of that would be seen.
   float ends=1.-smoothstep(.72,.98,length(vHoleAt)/vHoleHow.w);
   lies*=ends;inside*=ends;
-  float cover=max(inside,lies*(1.-inside)+inside);
+  cover=inside+lies*(1.-inside);
   holePaint=mix(powder,holePaint,inside/max(cover,1e-4));
   diffuseColor.a=cover;
   if(cover<.004)discard;
@@ -338,7 +350,7 @@ export function holeMaterial(steps = 12): THREE.MeshLambertMaterial {
     shader.fragmentShader = `#define HOLE_STEPS ${steps}\n` + HOLE_COMMON + HOLE_TURN + holeShape + shader.fragmentShader
       .replace("#include <color_fragment>", "#include <color_fragment>\n" + holeSurface)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif(holeNormal.z>0.)normal=normalize((viewMatrix*vec4(holeTurned(vHoleTurn,holeNormal),0.)).xyz);")
-      .replace("#include <opaque_fragment>", "outgoingLight*=holePaint;\n#include <opaque_fragment>");
+      .replace("#include <opaque_fragment>", "outgoingLight*=holePaint;\n#include <opaque_fragment>\n// Preserve the rim even when the room capture writes face depth here.\ngl_FragColor.a=cover;");
   };
   m.customProgramCacheKey = () => "nswp-bullet-holes-" + steps;
   return m;
@@ -349,9 +361,10 @@ interface HoleOn {
   mesh: THREE.Mesh;
   /** The copy of it, of many that are drawn together. */
   copy: THREE.Matrix4 | null;
+  instance?: { index: number };
+  shape: ReturnType<typeof shapeAt>;
   matrix: THREE.Matrix4;
   geometry: THREE.BufferGeometry;
-  versions: string;
 }
 interface Hole {
   on: HoleOn;
@@ -363,20 +376,36 @@ interface Hole {
   seed: number;
   /** Which of them it is, from the first on: the later one lies on top. */
   nth: number;
-  corners: number;
-  index: number[];
+  radius: number;
+  work?: Generator<void, HoleGround>;
+  retry?: number;
+  missed?: ReturnType<typeof shapeAt>;
   /** As it was cut: three numbers a corner in the hit's own space, and which way the face looks. */
   ground: HoleGround | null;
   shown: boolean;
 }
 
-const versionsOf = ({ attributes: { position }, index, drawRange }: THREE.BufferGeometry): string =>
-  [(position as THREE.BufferAttribute | undefined)?.version, position?.count, index?.version, index?.count, drawRange.start, drawRange.count].join();
+/** Buffer replacement can leave the version and count unchanged. */
+export function shapeAt(g: THREE.BufferGeometry) {
+  const p = g.attributes.position;
+  return { p, version: pointVersion(p), index:g.index, order:g.index?.version, count:p?.count, indices:g.index?.count, start:g.drawRange.start, length:g.drawRange.count };
+}
+const pointVersion = (p?: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => p && ("data" in p ? p.data.version : p.version);
+export function sameShape(s: ReturnType<typeof shapeAt>, g: THREE.BufferGeometry) {
+  return s.p === g.attributes.position && s.version === pointVersion(s.p) && s.index === g.index && s.order === g.index?.version &&
+    s.count === s.p?.count && s.indices === g.index?.count && s.start === g.drawRange.start && s.length === g.drawRange.count;
+}
+export function instanceSlot(hit: THREE.Intersection) {
+  const batch = hit.object as THREE.InstancedMesh & { nswpInstanceSlot?(index:number): {index:number} };
+  const i = hit.instanceId;
+  if (i !== undefined && batch.isInstancedMesh) return batch.nswpInstanceSlot?.(i) ?? { index:i };
+}
 
 export interface BulletHoles {
   readonly mesh: THREE.Mesh;
   /** Something struck this, going this way. It is seen from the next `update` on. */
-  add(hit: THREE.Intersection, way: THREE.Vector3, kind: HoleKind, size?: number): void;
+  add(hit: THREE.Intersection, way: THREE.Vector3, kind: HoleKind, size?: number, slot?: number): void;
+  forget(slot:number): void;
   /** Once a picture. */
   update(): void;
   readonly info: { holes: number; triangles: number; waiting: number; cutMs: number };
@@ -407,7 +436,9 @@ export function createBulletHoles(scene: THREE.Scene, first?: (from: THREE.Vecto
   const slots: (Hole | null)[] = Array.from({ length: most }, () => null);
   const waiting: number[] = [];
   let nth = 0;
-  let again = 0;
+  let again = 0, picture = 0, until = 0;
+  const deadline = () => until;
+  let reorder = false;
   const info = { holes: 0, triangles: 0, waiting: 0, cutMs: 0 };
   const [world, frame, v, n, side, up, from, to] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const q = new THREE.Quaternion();
@@ -419,7 +450,7 @@ export function createBulletHoles(scene: THREE.Scene, first?: (from: THREE.Vecto
     mesh.updateWorldMatrix(true, false);
     let copy: THREE.Matrix4 | null = null;
     if ((mesh as THREE.InstancedMesh).isInstancedMesh && hit.instanceId !== undefined) (mesh as THREE.InstancedMesh).getMatrixAt(hit.instanceId, (copy = new THREE.Matrix4()));
-    const on: HoleOn = { mesh, copy, matrix: new THREE.Matrix4(), geometry: mesh.geometry, versions: mesh.geometry ? versionsOf(mesh.geometry) : "" };
+    const on: HoleOn = { mesh, copy, instance: instanceSlot(hit), matrix: new THREE.Matrix4(), geometry: mesh.geometry, shape: shapeAt(mesh.geometry) };
     matrixOf(on, on.matrix);
     return on;
   };
@@ -475,24 +506,32 @@ export function createBulletHoles(scene: THREE.Scene, first?: (from: THREE.Vecto
     info.holes = shown.length;
     info.triangles = k / 3;
   };
-  const cut = (slot: number): void => {
-    const hole = slots[slot]!;
-    const reach = hole.size * HOLE_SIZE[hole.kind].dust;
-    const { on } = hole;
-    frame.multiplyMatrices(matrixOf(on, world), hole.frame);
-    frame.decompose(v, q, ones);
-    frame.compose(v, q, ones.set(1, 1, 1));
-    // What bends is only flat for the moment: a flat piece goes along with it.
-    const bends = (on.mesh as THREE.SkinnedMesh).isSkinnedMesh || !!on.mesh.morphTargetInfluences?.length || !on.geometry;
-    let ground = bends ? null : cutGround(on.mesh, world, frame, reach, v.copy(hole.way).transformDirection(world));
-    if (!ground?.index.length) ground = levelGround(reach);
-    hole.ground = ground;
-    // Little of it there: a smaller hole, rather than one that ends before its rim.
-    hole.size = Math.min(hole.size, ground.whole / 1.4);
-    // From here on without the stretch, so that `write` puts each corner where it was cut.
-    hole.frame.copy(world).invert().multiply(frame);
+  const resume = (slot:number) => {
+    const hole = slots[slot]!, {on} = hole;
+    if (!hole.work) {
+      frame.multiplyMatrices(matrixOf(on, world), hole.frame);
+      frame.decompose(v, q, ones);
+      frame.compose(v, q, ones.set(1, 1, 1));
+      hole.frame.copy(world).invert().multiply(frame);
+      const reach = hole.radius * HOLE_SIZE[hole.kind].dust;
+      const bends = (on.mesh as THREE.SkinnedMesh).isSkinnedMesh || !!on.mesh.morphTargetInfluences?.length;
+      if (bends) hole.ground = levelGround(reach);
+      else hole.work = cutInTurns(on.mesh, world, frame, reach, v.copy(hole.way).transformDirection(world), deadline);
+    }
+    if (hole.work) {
+      const part = hole.work.next();
+      if (!part.done) return false;
+      hole.work = undefined;
+      hole.ground = part.value;
+    }
+    const ground = hole.ground!;
+    if (!ground.index.length || ground.whole <= 0) return true;
+    hole.size = Math.min(hole.radius, ground.whole / 1.4);
+    on.matrix.copy(matrixOf(on, world));
     hole.shown = true;
     write(slot);
+    reorder = true;
+    return true;
   };
   /** Whether a thing is there and to be seen. */
   const there = (o: THREE.Object3D): boolean => {
@@ -502,7 +541,7 @@ export function createBulletHoles(scene: THREE.Scene, first?: (from: THREE.Vecto
     return seen && top === scene;
   };
   /** Whether what it is on is the very same as when it was cut. */
-  const same = ({ on }: Hole): boolean => on.mesh.geometry === on.geometry && on.versions === versionsOf(on.geometry);
+  const same = ({ on }: Hole): boolean => on.mesh.geometry === on.geometry && sameShape(on.shape, on.geometry);
   /** Looks again where a hole is, once something about its ground is different. Whether it is there still. */
   const lookAgain = (slot: number): boolean => {
     const hole = slots[slot]!;
@@ -511,76 +550,95 @@ export function createBulletHoles(scene: THREE.Scene, first?: (from: THREE.Vecto
     n.setFromMatrixColumn(frame, 2).normalize();
     const hit = first?.(from.copy(v).addScaledVector(n, 0.02), to.copy(v).addScaledVector(n, -0.01));
     const lies = !!hit?.face && hit.point.distanceTo(v) < 0.012;
-    if (lies) {
+    if (lies && there(hit.object)) {
       const on = onOf(hit);
       hole.way.transformDirection(world).transformDirection(up2.copy(on.matrix).invert());
       hole.frame.copy(up2).multiply(frame.setPosition(hit.point));
       hole.on = on;
-      cut(slot);
+      hole.ground = null;
+      hole.retry = undefined;
+      hole.missed = undefined;
+      waiting.push(slot);
+      return true;
     }
-    return lies;
+    return false;
   };
   const up2 = new THREE.Matrix4();
 
+  const unqueue = (slot:number) => {
+    const had = waiting.indexOf(slot);
+    if (had >= 0) waiting.splice(had, 1);
+  };
+  const forget = (slot:number) => {
+    if (slots[slot]?.shown) reorder = true;
+    slots[slot] = null;
+    unqueue(slot);
+    info.waiting = waiting.length;
+  };
+
   return {
-    mesh,
-    info,
-    add(hit, way, kind, size = HOLE_SIZE[kind].rim) {
-      const slot = nth % most;
+    mesh, info, forget,
+    add(hit, way, kind, size = HOLE_SIZE[kind].rim, slot = nth % most) {
+      forget(slot);
       const on = onOf(hit);
       const inv = new THREE.Matrix4().copy(on.matrix).invert();
-      const seed = Math.random() * 90 + 1;
-      slots[slot] = { on, frame: inv.clone().multiply(frameOf(hit, on, way)), way: way.clone().normalize().transformDirection(inv), kind, size: size * (0.88 + Math.random() * 0.24), seed, nth: nth++, corners: 0, index: [], ground: null, shown: false };
-      const had = waiting.indexOf(slot);
-      if (had >= 0) waiting.splice(had, 1);
+      const seed = Math.random() * 90 + 1, radius = size * (0.88 + Math.random() * 0.24);
+      slots[slot] = { on, frame: inv.clone().multiply(frameOf(hit, on, way)), way: way.clone().normalize().transformDirection(inv), kind, size: radius, radius, seed, nth: nth++, ground: null, shown: false };
       waiting.push(slot);
       info.waiting = waiting.length;
     },
     update() {
       for (const a of [position, normal, at, how, turn]) a.clearUpdateRanges();
-      let changed = false;
-      const began = performance.now();
-      const until = began + HOLES.ms;
-      // At least one a picture, and as many more as there is time for.
-      let done = 0;
-      while (waiting.length && (!done || performance.now() < until)) {
-        const slot = waiting.shift()!;
-        if (!there(slots[slot]!.on.mesh)) slots[slot] = null; else cut(slot);
-        done++;
-        changed = true;
-      }
-      if (done) info.cutMs = performance.now() - began;
-      info.waiting = waiting.length;
-      let looked = false;
+      picture++;
+      let check = -1;
+      // Hide every stale face immediately. A replacement may arrive later, including on Undo.
       for (let k = 0; k < most; k++) {
         const slot = (again + k) % most;
         const hole = slots[slot];
-        if (!hole?.ground) continue;
+        if (!hole) continue;
         const { on } = hole;
-        if (!there(on.mesh)) {
-          // Gone for good, or only out of the picture. Another one may have been put in its place.
-          const gone = !on.mesh.parent;
-          if (hole.shown) (hole.shown = false), (changed = true);
-          if (!looked && first) (looked = true), (again = (slot + 1) % most), lookAgain(slot) ? (changed = true) : gone && (slots[slot] = null);
-          else if (gone && !first) slots[slot] = null;
+        const many = on.mesh as THREE.InstancedMesh;
+        const present = !on.instance || on.instance.index < many.count;
+        if (present && on.instance) many.getMatrixAt(on.instance.index, on.copy!);
+        if (!present || !there(on.mesh) || !same(hole)) {
+          if (hole.shown) { hole.shown = false; reorder = true; }
+          if (hole.retry === undefined) { unqueue(slot); hole.work = undefined; hole.retry = picture; }
+          if (first && check < 0 && (hole.retry <= picture || (hole.missed && !sameShape(hole.missed,on.mesh.geometry)))) check = slot;
           continue;
         }
-        if (!same(hole)) {
-          if (looked || !first) { if (!first && hole.shown) (hole.shown = false), (changed = true); continue; }
-          looked = true;
-          again = (slot + 1) % most;
-          if (lookAgain(slot)) changed = true;
-          else if (hole.shown) (hole.shown = false), (changed = true);
-          continue;
+        if (hole.retry !== undefined) {
+          hole.retry = undefined;
+          hole.missed = undefined;
+          if (!hole.ground) waiting.push(slot);
         }
-        if (!hole.shown) (hole.shown = true), (changed = true);
+        if (!hole.ground?.index.length || hole.ground.whole <= 0) continue;
+        if (!hole.shown) { hole.shown = true; reorder = true; }
         matrixOf(on, world);
         if (!closeTo(world, on.matrix)) {
           on.matrix.copy(world);
           write(slot);
         }
       }
-      if (changed) order();
+      const began = performance.now();
+      // Leave the last tenth for finishing a small group and copying its corners.
+      // A ray into a replaced world must not monopolize every turn of a burst.
+      until = began + HOLES.ms - .1;
+      if (check >= 0 && (!waiting.length || picture % 2 === 0)) {
+        again = (check + 1) % most;
+        if (!lookAgain(check)) {
+          const h = slots[check]!;
+          h.retry = picture + 30;
+          h.missed = shapeAt(h.on.mesh.geometry);
+        }
+      }
+      while (waiting.length && performance.now() < until) {
+        const slot = waiting[0]!;
+        if (!resume(slot)) break;
+        waiting.shift();
+      }
+      info.cutMs = performance.now() - began;
+      info.waiting = waiting.length;
+      if (reorder) { order(); reorder = false; }
     },
     dispose() {
       mesh.removeFromParent();

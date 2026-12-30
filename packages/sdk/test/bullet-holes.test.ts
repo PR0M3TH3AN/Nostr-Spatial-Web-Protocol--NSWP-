@@ -21,7 +21,9 @@ function world(...things: THREE.Object3D[]) {
     const [a, b] = [new THREE.Vector3(...from), new THREE.Vector3(...to)];
     const hit = first(a, a.clone().lerp(b, 2))!;
     holes.add(hit, b.clone().sub(a).normalize(), kind);
-    holes.update();
+    // A single shot can now span frames, including a cold shape's first index.
+    for (let i = 0; i < 100 && holes.info.waiting; i++) holes.update();
+    expect(holes.info.waiting).toBe(0);
     return hit;
   };
   /** The corners of what is drawn, in the world. */
@@ -115,6 +117,7 @@ it("goes with what it was on, comes back with it, and is cut again when that has
   // The same wall in other pieces, as the ground is from nearer by: it lies on those, a little farther in.
   wall.geometry = new THREE.PlaneGeometry(2, 2, 40, 40).translate(0, 0, -0.004);
   holes.update();
+  for (let i = 0; i < 100 && holes.info.waiting; i++) holes.update();
   expect(drawn().length).toBeGreaterThan(30);
   for (const p of drawn()) expect(p.z).toBeCloseTo(-0.004, 5);
   // A piece cut out of it there.
@@ -142,8 +145,15 @@ it("cuts no more in a picture than there is time for, and the rest in the next o
   const hit = first(new THREE.Vector3(0, 0, 3), new THREE.Vector3(0, 0, 0))!, way = new THREE.Vector3(0, 0, -1);
   for (let i = 0; i < 30; i++) holes.add(hit, way, "metal");
   holes.update();
-  expect(holes.info.holes).toBeGreaterThan(0);
-  for (let i = 0; i < 30 && holes.info.waiting; i++) holes.update();
+  expect(holes.info.waiting).toBeGreaterThan(0);
+  const times = [holes.info.cutMs];
+  for (let i = 0; i < 2000 && holes.info.waiting; i++) {
+    holes.update();
+    times.push(holes.info.cutMs);
+    expect(holes.info.waiting + holes.info.holes).toBe(30);
+  }
+  times.sort((a,b)=>a-b);
+  console.log("30 dense hits, turns / median / p95 / max ms",times.length, times[times.length>>1], times[Math.floor(times.length*.95)],times.at(-1));
   expect([holes.info.waiting, holes.info.holes]).toEqual([0, 30]);
 });
 
