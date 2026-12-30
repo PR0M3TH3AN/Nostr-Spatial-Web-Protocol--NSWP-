@@ -1,12 +1,14 @@
 import * as T from "three";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { orchard } from "../orchard.mjs";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { Contacts } from "../src/contact.js";
 import type { Workshop } from "../src/fx.js";
 import { checked } from "../src/library.js";
 import { clearance } from "../src/region-cover.js";
-import { roomStride, type RoomJob } from "../src/room-depth.js";
+import { lampReaches, probeTracer } from "../src/probe-solve.js";
+import { roomBoxes } from "../src/room-bounce.js";
+import { roomLayout, roomStride, type RoomJob } from "../src/room-depth.js";
 import { RoomRaster } from "../src/room-raster.js";
 import { putModel } from "../src/studio-assets.js";
 import { PlacedModels } from "../src/studio-instances.js";
@@ -99,4 +101,28 @@ it("starts nothing where there is neither a wall nor a lamp, and says so", async
   expect(w.shade.programs.shown.rooms).toBe(false);
   expect(jobs).toHaveLength(0);
   expect(w.rooms.serves(w.b)).toBe(false);
+});
+
+describe("the lantern by Bellwater's door", () => {
+  // Its lamp sits in a block that is its glass, between a base and a cap, 40 cm before the wall. Centre, half size, no turn.
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number) => [x, y, z, w, h, d, 1, 0], glass = box(5.43, 6.115, -10.12, .13, .185, .13);
+  const cap = box(5.43, 6.35, -10.12, .21, .05, .21), base = box(5.43, 5.875, -10.12, .19, .055, .19), wall = box(6.5, 6.15, -10.6, 3, 1.7, .1), at: [number, number, number] = [5.43, 6.06, -10.12];
+  /** What the middle of each side of the lamp's picture meets first: +X -X +Y -Y +Z -Z. */
+  const sides = (rows: number[][], focus?: number) => {
+    const { pixels } = new RoomRaster().draw({ room: 1, boxes: new Float32Array(rows.flat()), gates: [], lamps: [[...at, 4.2]], ...(focus !== undefined && { focus, staticRoom: true }) } as RoomJob), { start, size } = roomLayout(0, focus), mid = size >> 1;
+    return [0, 1, 2, 3, 4, 5].map((f) => { const i = 4 * (start + (f * size + mid) * size + mid); return pixels[i]! === 255 ? Infinity : ((pixels[i]! & 63) * 256 + pixels[i + 1]!) / 512; });
+  };
+
+  it.each([["out in the open", undefined], ["in a room", 0]] as const)("shines through its own glass %s, and its cap, base and wall still stand in its way", (_, focus) => {
+    const [right, left, up, down, front, back] = sides([glass, cap, base, wall], focus);
+    expect([right, left, front]).toEqual([Infinity, Infinity, Infinity]);
+    expect(up).toBeCloseTo(.24, 1); expect(down).toBeCloseTo(.13, 1); expect(back).toBeCloseTo(.38, 1);
+  });
+
+  it("gives its light back from the wall behind it, and not through that wall", () => {
+    const trace = probeTracer(roomBoxes([glass, cap, base, wall].flat())), l = { x: at[0], y: at[1], z: at[2] };
+    expect(lampReaches(trace, l, 5.9, 6.1, -10.498)).toBe(true);
+    expect(lampReaches(trace, l, 5.9, 6.1, -10.8)).toBe(false);
+    expect(lampReaches(trace, l, 5.43, 7.4, -10.12)).toBe(false);
+  });
 });
