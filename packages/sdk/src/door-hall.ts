@@ -32,6 +32,7 @@ import * as THREE from "three";
 import { checkPreviewBytes, doorGlowOf, findable, hasEventShape, LED_THROUGH, PREVIEW_LIMITS, type FoundThrough, type NostrEvent, type PortalDestination } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
 import { DOOR_SPACING, PORTAL_HEIGHT } from "./gate-size.js";
+import { createFarNames, type FarNames } from "./far-names.js";
 import { createPortalGate, DOOR_GLOW_FADE_S, wireFrameGeometry, type PortalGate } from "./home.js";
 import { textSprite } from "./presence.js";
 import { createGlowWalls, GLOW_WALL_COLOR, type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";
@@ -165,6 +166,11 @@ export interface DoorHallOptions {
    */
   walls?: boolean | Pick<GlowWallsOptions, "color" | "height" | "density" | "fade" | "motes" | "moteColor">;
   /**
+   * Whether the nearest of its far doors show their name alone, large enough to read from where the visitor stands
+   * (far-names.ts). On, unless `false`.
+   */
+  farNames?: boolean;
+  /**
    * What feeds it, where it gathers worlds (`FoundThrough`, @nswp/core's discovery.ts): `"search"`, `"feed"`,
    * `"ranked"`, `"starter"`, `"shop"` or `{ list: <its signer> }`. A door whose own announcement says it is found only
    * through doors (`["discovery", "doors"]`) is then left out (`hallMayShow`). Left out, a hall of the world's own doors,
@@ -269,6 +275,8 @@ export interface DoorHall {
     end: { at: number; to: number };
     /** Its glowing walls (`walls`), or null where it has none. */
     walls: ReturnType<GlowWalls["info"]> | null;
+    /** Its far doors that show their name alone, or nothing (`farNames`). */
+    names: ReturnType<FarNames["info"]>;
     settled: boolean;
     /** The hall's own clock, in seconds: what its arriving is timed by, whatever the page's frame rate. For trials. */
     time: number;
@@ -420,6 +428,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   const fetchFn = o.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const device = (): HallDevice => o.device?.() ?? "desk";
 
+  const farNames = o.farNames === false ? null : createFarNames();
   const doors: HallDoor[] = [];
   let cursor: string | null = null;
   let done = false;
@@ -915,6 +924,7 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
         fadingOut.splice(i, 1);
       }
     for (const gate of standing.values()) gate.update(t, dt);
+    farNames?.update(dt, [...standing].filter(([index]) => !arriving.has(index)).map(([, gate]) => gate), head);
     if (moved || settledNow) changed();
     putAway();
   };
@@ -1023,12 +1033,14 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       arriving: arriving.size,
       end: { at: Math.round(end.at * 1000) / 1000, to: Math.round(end.to * 1000) / 1000 },
       walls: walls ? walls.info() : null,
+      names: farNames?.info() ?? [],
       settled: answered && arriving.size === 0 && leaving.length === 0 && end.at === end.to && !asking,
       time: Math.round(t * 1000) / 1000,
     }),
     dispose() {
       if (disposed) return;
       disposed = true;
+      farNames?.dispose();
       for (const index of [...standing.keys()]) takeAway(index, false);
       changed();
       putAway();

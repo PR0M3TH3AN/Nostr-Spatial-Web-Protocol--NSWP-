@@ -36,6 +36,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   other buttons, or the next step of a talk that came while the trigger was held takes nothing from its release, however long it was held. The next pull
   counts. A line, a switch or the countdown that changes meanwhile is the same card. Nothing to do for a world, nor for a client that hands its crossing to
   `createMenuAim`.
+- **The names of far doors can be read.** From about six metres on, the nearest doors in a hall show their name alone, large, where their sign hangs: at least two
+  or three can be read from where you arrive, on a phone held upright too. As you walk up, the name shrinks to the sign's own letters and the sign is back with
+  its address. Names never cover each other or a doorway. A hall can leave it out (`farNames: false`).
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
 - **Forge: putting something down leaves the view where it was.**
