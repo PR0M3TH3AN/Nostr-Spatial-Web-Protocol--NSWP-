@@ -4,6 +4,6 @@
  * here is in the page's first files instead.
  */
 export { addCommentTool, type CommentTool, type CommentToolOptions, type CommentToolWorld } from "./comment-tool.js";
-export { COMMENT_CHOICE_SAYS, commentSpent, commentStandingSaid, commentWent, createCommentChoice, type CommentBuilders, type CommentChoice, type CommentNoStart, type CommentResult, type CommentTarget, type CommentWent } from "./comment-choice.js";
+export { COMMENT_CHOICE_SAYS, commentNotYes, commentSpent, commentStandingSaid, commentWent, createCommentChoice, type CommentBuilders, type CommentChoice, type CommentNoStart, type CommentResult, type CommentTarget, type CommentWent } from "./comment-choice.js";
 // A comment made in this world, laid ready in the visitor's BitAgents at their press (protocol/19-spatial-comments.md).
 export { COMMENT_SAID, sendCommentToAgents, type CommentSent, type CommentToSend } from "./spatial-comment.js";

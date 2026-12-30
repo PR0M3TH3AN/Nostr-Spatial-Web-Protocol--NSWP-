@@ -9,7 +9,9 @@ import type { Forge } from "./forge.js";
 import type { ChrPoint, ChrRoot, ChrGround } from "../../../packages/sdk/src/characters/index.js";
 
 export type ChrFloor = (x:number,z:number,hint:number)=>number|null;
-export type ChrRoute = {points:ChrPoint[]; along:number[]; length:number};
+export type ChrRoute = {points:ChrPoint[]; along:number[]; length:number;
+  /** Which way each part goes, in radians counted on, and the sum of that up to each point. `around`: what a circuit turns in one lap. */
+  headings:number[]; swept:number[]; around?:number};
 export const chrGap = (p:ChrPoint,q:ChrPoint)=>Math.hypot(p.x-q.x,p.z-q.z);
 export const chrHome = (a:ChrAnchor):ChrRoot=>({x:a.x/1000,y:a.y/1000,z:a.z/1000,yaw:a.turn*Math.PI/180});
 
@@ -202,10 +204,48 @@ export function* chrPath(start:ChrPoint,target:ChrPoint,floor:ChrFloor,center:Ch
   return result;
 }
 
+/** The shorter way around. Straight back is always the same side, whatever the last digit says. */
+const chrTurn=(from:number,to:number)=>{
+  const by=Math.atan2(Math.sin(to-from),Math.cos(to-from));
+  return Math.abs(by)>Math.PI-1e-6?Math.PI:by;
+};
 export function chrTrack(points:ChrPoint[]):ChrRoute {
   const along=[0];
   for(let i=1;i<points.length;i++)along.push(along[i-1]+chrGap(points[i-1],points[i]));
-  return {points,along,length:along[along.length-1]};
+  const length=along[along.length-1],headings:number[]=[],swept=[0];
+  let heading=0,begun=false;
+  for(let i=1;i<points.length;i++){
+    const x=points[i].x-points[i-1].x,z=points[i].z-points[i-1].z;
+    if(along[i]>along[i-1]){
+      const to=Math.atan2(x,z);
+      // Always the shorter way around, counted on: a circuit walked once has turned by 360 degrees.
+      heading=begun?heading+chrTurn(heading,to):to;
+      begun=true;
+    }
+    headings.push(heading);
+    swept.push(swept[i-1]+heading*(along[i]-along[i-1]));
+  }
+  // Where the way is a circuit, its last corner is the one at the start.
+  const first=headings.find((_,i)=>along[i+1]>along[i])??0,last=headings.at(-1)??0;
+  const around=length>0&&chrGap(points[0],points[points.length-1])<.001
+    ?last+chrTurn(last,first)-first:undefined;
+  return {points,along,length,headings,swept,around};
+}
+/** Meters before and behind a corner on which somebody turns: a few steps, and never at once. */
+const chrBend=.45;
+/** The sum of all headings on the way so far. Before its start and behind its end it goes on. */
+function chrSwept({along,length,headings,swept,around}:ChrRoute,d:number):number {
+  if(around!==undefined&&(d<0||d>=length)){
+    const lap=Math.floor(d/length),rest=d-lap*length;
+    // Each time around, every heading is `around` more than the time before.
+    return lap*swept[swept.length-1]+around*length*lap*(lap-1)/2+chrSweptOnce(along,headings,swept,rest)+around*lap*rest;
+  }
+  return chrSweptOnce(along,headings,swept,d);
+}
+function chrSweptOnce(along:number[],headings:number[],swept:number[],d:number){
+  let lo=0,hi=along.length-1;
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(along[mid]<=d)lo=mid;else hi=mid;}
+  return swept[lo]+headings[lo]*(d-along[lo]);
 }
 
 export function* chrCircuit(a:ChrAnchor,start:ChrRoot,floor:ChrFloor) {
@@ -232,9 +272,9 @@ export function chrTravel(route:ChrRoute,distance:number,out:ChrRoot) {
   while(hi-lo>1){const mid=(lo+hi)>>1;if(along[mid]<=d)lo=mid;else hi=mid;}
   const p=points[lo],q=points[hi],t=(d-along[lo])/(along[hi]-along[lo]);
   out.x=p.x+t*(q.x-p.x);out.z=p.z+t*(q.z-p.z);out.y=p.y+t*(q.y-p.y);
-  const next=points[hi+1]??q,prev=points[lo-1]??p;
-  out.yaw=Math.atan2(q.x-p.x+(q.x-prev.x)*(1-t)+(next.x-p.x)*t,
-                     q.z-p.z+(q.z-prev.z)*(1-t)+(next.z-p.z)*t);
+  // The mean of the headings around it. A place, a time and a way give the same one on every device.
+  const yaw=(chrSwept(route,d+chrBend)-chrSwept(route,d-chrBend))/(2*chrBend);
+  out.yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
   return out;
 }
 export function chrRoam(route:ChrRoute,a:ChrAnchor,seconds:number,speed:number,out:ChrRoot){

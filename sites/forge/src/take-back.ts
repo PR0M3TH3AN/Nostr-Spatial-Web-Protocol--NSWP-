@@ -4,7 +4,6 @@
  * stands on it. Of the paint each color, and each effect of the world's own, is a piece.
  */
 import { original, type Paint } from "./catalog.js";
-import { separate } from "./collaboration.js";
 import type { Effects } from "./fx-data.js";
 import { strokeBox } from "./voxel/field.js";
 import { toPlan, type Frame } from "./voxel/frame.js";
@@ -75,19 +74,36 @@ function over([x0, , z0, x1, , z1]: ReturnType<typeof strokeBox>, c: Content): b
 
 /** `edits`: theirs, in the order they were made. */
 export function goesBack(world: Lists, edits: readonly Theirs[]): GoesBack {
+  const work = goingBack(world, edits);
+  for (;;) { const at = work.next(); if (at.done) return at.value; }
+}
+/** The same in pieces of well under a millisecond, for a page that has pictures to draw meanwhile. */
+export function* goingBack(world: Lists, edits: readonly Theirs[]): Generator<undefined, GoesBack> {
   const now = opened(world), theirs = new Map<string, Piece>(), models = new Map<string, Content>();
+  let n = 0;
   for (const { steps, seen } of edits) for (const step of steps.flatMap(inParts)) {
+    if (++n % 64 === 0) yield;
     const [op, what, name, value] = step;
     if (what === "model") { models.set(name, value); continue; }
     const from = op === "set" ? step[4] : op === "cut" ? value : what === "rest" ? first.get(name) : undefined, key = what + " " + name, had = theirs.get(key);
     // Changed by somebody else between two of theirs: only what they did after that can go.
     theirs.set(key, { what, name, was: had && alike(had.is, from) ? had.was : from, is: op === "cut" ? (what === "rest" ? first.get(name) : undefined) : value, seen });
   }
-  const all = [...theirs.values()].filter((p) => !alike(p.was, p.is));
-  let going = all.filter((p) => alike(now[p.what].get(p.name) ?? (p.what === "rest" ? first.get(p.name) : undefined), p.is) && (p.what !== "thing" || !p.was || now.model.has(p.was.hash as string) || models.has(p.was.hash as string)));
-  for (;;) {
-    const then = copied(now), goes = new Set(going.map((p) => p.what + " " + p.name));
-    for (const s of stepsOf(going, models, now)) put(then, s);
+  const all: Piece[] = [], still: Piece[] = [], ground: Piece[] = [];
+  for (const p of theirs.values()) {
+    if (++n % 64 === 0) yield;
+    if (alike(p.was, p.is)) continue;
+    all.push(p);
+    if (alike(now[p.what].get(p.name) ?? (p.what === "rest" ? first.get(p.name) : undefined), p.is) && (p.what !== "thing" || !p.was || now.model.has(p.was.hash as string) || models.has(p.was.hash as string)))
+      (p.what === "stroke" ? ground : still).push(p);
+  }
+  // Nothing holds on to a stroke, so what stands on the ground is settled first, without the many strokes.
+  let going = still;
+  const small = { ...now, stroke: new Map() } as Lists;
+  while (going.length) {
+    yield;
+    const then = copied(small);
+    for (const s of stepsOf(going, models, small)) put(then, s);
     const missing = new Set<string>();
     for (const what of ["effect", "joint"] as const) for (const [name, c] of then[what]) for (const [w, n] of holdsOn(what, c)) {
       if (then[w].has(n)) continue;
@@ -95,11 +111,14 @@ export function goesBack(world: Lists, edits: readonly Theirs[]): GoesBack {
       missing.add(w + " " + n);
       missing.add(what + " " + name);
     }
-    for (const p of going) if (p.what === "stroke" && builtOn(p, now, goes, theirs)) missing.add("stroke " + p.name);
     const left = going.filter((p) => !missing.has(p.what + " " + p.name));
     if (left.length === going.length) break;
     going = left;
   }
+  if (ground.length) going = [...going, ...yield* loose(ground, now, new Set(going.map((p) => p.what + " " + p.name)), theirs)];
+  // In the order they were done.
+  if (ground.length && still.length) { const goes = new Set(going); going = all.filter((p) => goes.has(p)); }
+  yield;
   const steps = stepsOf(going, models, now), plain = steps.filter(([, what, name]) => what !== "rest" || !name.startsWith(PAINT));
   if (plain.length < steps.length) {
     const then = copied(now), was = world.rest.get("paint");
@@ -110,14 +129,34 @@ export function goesBack(world: Lists, edits: readonly Theirs[]): GoesBack {
   }
   return { steps: plain, count: going.length, stay: all.length - going.length };
 }
+/** Where each stroke reaches. The strokes of a world stay the same ones from change to change. */
+const boxes = new WeakMap<Content, ReturnType<typeof strokeBox>>();
+const boxOf = (c: Content) => { let b = boxes.get(c); if (!b) boxes.set(c, b = strokeBox(drawn(c))); return b; };
 /** A stroke goes only while no later one that stays touches its place, and nothing has been put there since. */
-function builtOn({ name, was, is, seen }: Piece, now: Lists, goes: ReadonlySet<string>, theirs: ReadonlyMap<string, Piece>): boolean {
-  const s = drawn((now.stroke.get(name) ?? is ?? was)!), box = strokeBox(s);
-  for (const [n, c] of now.stroke) if (n !== name && !goes.has("stroke " + n) && drawn(c).id > s.id && !separate(s, drawn(c))) return true;
-  return allSorts.some((sort) => sort !== "stroke" && [...now[sort]].some(([n, c]) => {
-    const key = sort + " " + n;
-    return !goes.has(key) && (theirs.has(key) || (!!seen && !alike(seen[sort].get(n), c))) && over(box, c);
-  }));
+function* loose(ground: readonly Piece[], now: Lists, goes: Set<string>, theirs: ReadonlyMap<string, Piece>): Generator<undefined, Piece[]> {
+  let n = 0;
+  const strokes: { key: string; id: number; box: ReturnType<typeof strokeBox>; lift: boolean }[] = [];
+  const of = (key: string, c: Content) => ({ key, id: drawn(c).id, box: boxOf(c), lift: !!drawn(c).profile?.pitchMm });
+  for (const [name, c] of now.stroke) { if (++n % 64 === 0) yield; strokes.push(of("stroke " + name, c)); }
+  const others = allSorts.flatMap((sort) => (sort === "stroke" ? [] : [...now[sort]].map(([name, c]) => ({ sort, name, key: sort + " " + name, c }))));
+  // From the last one back: whether one goes depends only on those after it.
+  const mine = ground.map((p) => ({ p, ...of("stroke " + p.name, (now.stroke.get(p.name) ?? p.is ?? p.was)!) })).sort((a, b) => b.id - a.id), stay = new Set<Piece>();
+  strokes.sort((a, b) => b.id - a.id);
+  for (const m of mine) goes.add(m.key);
+  for (const { p, key, id, box: a, lift } of mine) {
+    if (++n % 4 === 0) yield;
+    let held = false;
+    for (const s of strokes) {
+      if (s.id <= id) break;
+      const b = s.box;
+      if (a[3] < b[0] || b[3] < a[0] || a[5] < b[2] || b[5] < a[2] || !lift && !s.lift && (a[4] < b[1] || b[4] < a[1]) || s.key === key || goes.has(s.key)) continue;
+      held = true;
+      break;
+    }
+    held ||= others.some((o) => !goes.has(o.key) && over(a, o.c) && (theirs.has(o.key) || (!!p.seen && !alike(p.seen[o.sort].get(o.name), o.c))));
+    if (held) { goes.delete(key); stay.add(p); }
+  }
+  return ground.filter((p) => !stay.has(p));
 }
 function stepsOf(going: readonly Piece[], models: ReadonlyMap<string, Content>, now: Lists): RecordStep[] {
   const lacking = new Set(going.flatMap((p) => (p.what === "thing" && p.was && !now.model.has(p.was.hash as string) ? [p.was.hash as string] : [])));
@@ -134,21 +173,28 @@ export const whoKey = (who: Author) => (who.kind === "agent" ? "agent " + who.na
 export class CameIn {
   private edits: { e: EditRecord; who: Author; kept: boolean; seen: Lists }[] = [];
   private took = new Set<string>();
+  /** Another number: the answer may be another one, in the same world, too. */
+  turn = 0;
   /** `seen`: the world with it in. */
-  add(e: EditRecord, who: Author, seen: Lists) { this.edits.push({ e, who, kept: false, seen }); this.took.delete(whoKey(who)); }
+  add(e: EditRecord, who: Author, seen: Lists) { this.turn++; this.edits.push({ e, who, kept: false, seen }); this.took.delete(whoKey(who)); }
   /** Part of a version now: from here on that version's own older ones are the way back. */
-  kept(has: (e: EditRecord) => boolean) { for (const it of this.edits) if (has(it.e)) it.kept = true; }
-  taken(key: string) { this.took.add(key); }
+  kept(has: (e: EditRecord) => boolean) { for (const it of this.edits) if (!it.kept && has(it.e)) { it.kept = true; this.turn++; } }
+  taken(key: string) { this.turn++; this.took.add(key); }
   get any() { return this.edits.length > 0; }
   /** Of whoever came in last. Taken back already, with nothing of theirs left standing: those before them. */
   now(lists: Lists): Back | undefined {
+    const work = this.looking(lists);
+    for (;;) { const at = work.next(); if (at.done) return at.value; }
+  }
+  /** The same in pieces. */
+  *looking(lists: Lists): Generator<undefined, Back | undefined> {
     const seen = new Set<string>();
     for (const { who } of [...this.edits].reverse()) {
       const key = whoKey(who);
       if (seen.has(key)) continue;
       seen.add(key);
       const its = this.edits.filter((i) => whoKey(i.who) === key), fresh = its.filter((i) => !i.kept).map((i) => ({ steps: i.e.steps, seen: i.seen }));
-      const back = goesBack(lists, fresh);
+      const back = yield* goingBack(lists, fresh);
       if (back.count) return { who, key, is: "goes", ...back };
       if (!this.took.has(key)) return { who, key, is: "older" };
     }
@@ -169,7 +215,7 @@ export const whose = (who: Author) => (who.kind === "agent" ? who.name : "your o
 /** The button, and what stands above it. */
 export const takeBackLabel = (who: Author) => "Take back what " + whose(who) + " did";
 export function takeBackWords(b: Back): string {
-  if (b.is === "older") return "What " + whose(b.who) + " did can't be taken back by itself any more. Earlier versions have the world as it was.";
+  if (b.is === "older") return "What " + whose(b.who) + " did is part of a saved version now. Earlier versions have the world as it was.";
   const n = b.count === 1 ? "1 change" : b.count + " changes";
   return "Take back " + n + " by " + whose(b.who) + ". Undo brings " + (b.count === 1 ? "it" : "them") + " back." + (b.stay ? " " + (b.stay === 1 ? "1 stays, since it was" : b.stay + " stay, since they were") + " changed or built on afterwards." : "");
 }

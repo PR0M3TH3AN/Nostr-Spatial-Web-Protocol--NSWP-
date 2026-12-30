@@ -25,6 +25,8 @@ function input(recipe:ReturnType<typeof roomFrame>, fixtures=new Map<number,T.Me
   b.apply(s);
   const fx={fixtures,list:s.effects??[],models} as unknown as Workshop;
   const rooms=b.coatings.shade.rooms;
+  // Its own field, for whoever has the probes off.
+  b.coatings.shade.probes.here=false;
   let job:RoomJob|undefined;
   vi.stubGlobal("document",{baseURI:"https://forge.test/"});
   vi.stubGlobal("Worker",class{
@@ -261,6 +263,8 @@ it("refreshes the moving shutter first and settles its field at rest",()=>{
   const fx={fixtures:new Map([[0,gate]]),list:studio.effects} as unknown as Workshop;
   const {jobs,advance}=roomClock();
   const r=b.coatings.shade.rooms;
+  // Its own field, for whoever has the probes off.
+  b.coatings.shade.probes.here=false;
   const frame=()=>{
     for(let i=0;i<12;i++)r.render(b,fx,new T.Vector3(1,1.7,1),model);
     return r.preview(b);
@@ -352,6 +356,7 @@ it("presents all three Pump House panes and a complete reflection during sustain
   const fx={fixtures,list} as unknown as Workshop;
   const {advance}=roomClock();
   const probe=b.coatings.reflection=new LocalReflection(),r=b.coatings.shade.rooms;
+  b.coatings.shade.probes.here=false;
   const renderer={getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
     xr:{enabled:false},shadowMap:{enabled:false},setRenderTarget(){},clear(){},render(){}};
   const crate=fixtures.get(list.findIndex(s=>s.kind==="Crate" && s.buoyancy===165))!;
@@ -378,6 +383,7 @@ it("measures slow prop travel and rotation from the submitted pose",()=>{
   crate.scale.set(1,1,1);
   const fx={fixtures:new Map([[0,crate]]),list:[site("Crate")]} as unknown as Workshop;
   const {jobs,advance}=roomClock(),r=b.coatings.shade.rooms;
+  b.coatings.shade.probes.here=false;
   r.preview(b,true);
   const tick=()=>{
     advance(100);

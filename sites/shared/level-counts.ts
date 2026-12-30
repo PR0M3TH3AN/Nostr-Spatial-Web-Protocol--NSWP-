@@ -1,7 +1,7 @@
 /**
  * Daily counts of our own levels (the Tour, the Arcade): whether people start, how far they get, whether they finish,
- * and how smoothly it ran in a headset. Each is a name and at most two words from fixed lists, added to a day's total.
- * Nothing says who, where they stood, or that two counts belong together.
+ * how smoothly it ran in a headset, and how long the arrival took (the kit's `onArrivalTimed`). Each is a name and at
+ * most two words from fixed lists, added to a day's total. Nothing says who, where they stood, or that two counts belong together.
  *
  * BitPulse's own script (`usage-client.js` beside each world's main.ts) does the sending, and refuses any name or word
  * that isn't on its list. It sends nothing on another address, with Do Not Track or Global Privacy Control on, once
@@ -11,6 +11,7 @@
  * in front of no door and nothing the level names, and goes by itself once it has been read.
  */
 import * as THREE from "three";
+import { onArrivalTimed } from "nswp-sdk/three";
 import type { WorldKit } from "./world.js";
 
 type Usage = { enabled(): boolean; setEnabled(on: boolean): void };
@@ -18,6 +19,9 @@ export interface UsageClient {
   install(o: { app: "worlds"; surface: string; eligible(): boolean }): Usage;
   count(name: string, a: string, b?: string): void;
   played(ms: number): string | undefined;
+  /** A time from the page's start to a first picture, and long tasks added up, each as a step; nothing for what is no time. */
+  arrived(ms: number): string | undefined;
+  busy(ms: number): string | undefined;
   words: string;
   /** The same in a sentence or two, for a small notice with the whole text one press away. */
   shortWords: string;
@@ -48,6 +52,9 @@ export const deviceWord = (agent: string): string =>
   : /BitBrowser|Wolvic|OculusBrowser|Quest|\bVR\b/i.test(agent) ? "unknown"
   : /Android|iPhone|iPad|\bMobile\b/i.test(agent) ? "phone"
   : "desktop";
+
+/** For how long an arrival took, BitBrowser has a word of its own: "quest-3s" is the Quest's own browser there. */
+export const arrivalDevice = (agent: string): string => (/BitBrowser|Wolvic/i.test(agent) ? "bitbrowser" : deviceWord(agent));
 
 export const shareWord = (part: number): string => (part > 0.95 ? "over-95" : part >= 0.8 ? "80-95" : part >= 0.5 ? "50-80" : "under-50");
 
@@ -311,19 +318,29 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade", keep: readon
     kit.controls.add({
       id: "daily-counts",
       section: "view",
-      label: "Daily counts across bitblocks.network",
+      label: () => (client.switchWords() ? "Daily counts on this site" : "Daily counts across bitblocks.network"),
+      detail: () => client.switchWords(),
       short: "Daily counts",
       careful: false,
       on: usage.enabled,
       act() {
-        usage.setEnabled(!usage.enabled());
+        const on = !usage.enabled();
+        usage.setEnabled(on);
         kit.controls.add();
-        // Where the browser itself asks sites not to count, what this press did about that.
-        kit.controls.say(usage.enabled() ? "Daily counts on" : "Daily counts off", client.switchWords() || undefined);
+        // Against the browser's wish the script takes only a press in this page, and a menu drawn by a client's page above
+        // isn't one.
+        if (on && !usage.enabled()) return kit.controls.say("Daily counts are still off", "Open this world in a tab of its own to turn them on.");
+        kit.controls.say(on ? "Daily counts on" : "Daily counts off");
         start();
         // Switched on by somebody who was never told: told now, as on a first visit. Nothing goes before that.
         if (client.needsNotice() && !up) stand();
       },
+    });
+
+    // Both worlds are whole before their first picture (`build` waits for nothing), so none asks for `arrivalWaits`.
+    onArrivalTimed((figure, ms) => {
+      const step = figure === "busy" ? client.busy(ms) : client.arrived(ms);
+      if (step) client.count(`world-${figure}`, step, arrivalDevice(navigator.userAgent));
     });
 
     /**

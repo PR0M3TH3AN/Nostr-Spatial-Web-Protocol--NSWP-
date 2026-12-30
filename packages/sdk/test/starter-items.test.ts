@@ -34,7 +34,7 @@ describe("the starter items", () => {
       expect(item.model).toEqual(input.model);
       expect(item.use).toBe("anyone");
       // Only the blaster does anything of its own. The rest are shapes, and nothing of theirs runs.
-      expect(item.script === null).toBe(item.d !== "dart-blaster");
+      expect(item.script === null).toBe(!["dart-blaster", "rifle"].includes(item.d));
     }
   });
 

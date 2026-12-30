@@ -5,6 +5,7 @@ import { notesAbove } from "./full-panel.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
 import { studioPanel, studioGroups, studioButton, studioStyle, studioJump } from "./studio-panel.js";
 import { buildPanel, buildStyle } from "./build-panel.js";
+import { keepsKeys } from "./list-keys.js";
 import { piecePanel, pieceStyle } from "./piece-panel.js";
 import { foldHeadings } from "./full-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
@@ -172,7 +173,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden){restoreSky();stopVoice();f.pen.reviews.cancelSend();}});
   window.addEventListener("pagehide",stopVoice);
-  const fields = studioPanel(main, (id,value) => c.run(id,value), update);
+  const fields = studioPanel(main, (id,value) => c.run(id,value), update, (words) => c.say(words));
   function dismiss() {
     fields.stop();
     f.commentsBack = false;
@@ -190,7 +191,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
     if(studio)f.closeStudio();
   }
-  close.onclick = dismiss;
+  // While a plant is shaped, Done goes back to the brush with that plant in hand.
+  close.onclick = () => { if (host.dataset.plants && f.plantMenu?.leave()) update(); else dismiss(); };
   const text = (s: string) => {
     const p = document.createElement("p");
     p.textContent = s;
@@ -280,7 +282,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     host.toggleAttribute("data-catalog",browsing);
     const samePanel = previous === panel;
     previous = panel;
-    const key = (root.activeElement as HTMLElement | null)?.dataset.id;
+    const key = keepsKeys(root.activeElement);
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
     const field = nameField(), typed = field && field.value !== field.defaultValue ? field.value : undefined;
     host.toggleAttribute("data-layout", !composing && f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
@@ -360,7 +362,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
       if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
       if (compact && !focus && f.panel === "lighting" && palettes.Sky.test(id)) continue;
-      const title = id.startsWith("fg-cast-pick-") ? "In this level" : id.startsWith("fg-cast-")||id.startsWith("fg-skin-") ? "" : focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : !compact ? "" :
+      const title = id.startsWith("fg-cast-pick-") ? "In this world" : id.startsWith("fg-cast-")||id.startsWith("fg-skin-") ? "" : focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : !compact ? "" :
         /^fg-(angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-room-wall-/.test(id) ? "Walls & openings" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
@@ -448,7 +450,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             });
             control.onblur = control.onpointercancel = restoreSky;
           }
-          control.addEventListener("input",()=>{if(live)c.run(row.id,control.value)});
+          control.addEventListener("input",()=>{if(live)c.run(row.id,control.value);else f.plantMenu?.trying(row.id,control.valueAsNumber);});
           control.onchange=()=>{if(!live)c.run(row.id,control.value);update()};
           // While a number is being typed the panel stands still. It is drawn again once that is done.
           box.el.addEventListener("focusout",()=>queueMicrotask(update));
@@ -527,6 +529,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           b.style.cssText = "display:inline-block;width:32%;margin:2px .6%;padding-inline:2px;text-align:center";
         if (row.on !== null) b.setAttribute("aria-pressed", String(row.on));
         if (riverChoice(row.id)) b.style.cssText="display:inline-block;width:31%;padding:5px 1px;text-align:center;margin:2px 1%;font-size:12px";
+        if(row.id.startsWith("fg-far-tile-"))b.style.cssText="display:inline-flex;flex-direction:column;width:31%;margin:2px 1%;padding:5px;vertical-align:top;overflow-wrap:anywhere";
         if(row.id.startsWith("fg-day-preset-"))b.style.cssText="display:inline-block;width:24%;margin:2px .5%;padding:5px 1px;text-align:center;font-size:12px";
         if(/^fg-day-(weather|orbit-body)-/.test(row.id))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%";
         if(row.id.startsWith("fg-cast-mode-"))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%;font-size:12px";
@@ -657,8 +660,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   const held = heldPress(host, window, () => update());
   function update() {
-    if (held() || (fields.busy() && !host.hidden && previous === panelKey())) return;
     if(!host.hidden && dirty && draggingElevation(main)){dirty=false;return;}
+    if (held() || (fields.busy() && !host.hidden && previous === panelKey())) return;
     if (
       !host.hidden &&
       dirty &&
@@ -681,7 +684,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   addEventListener(
     "keydown",
     (e) => {
-      if (host.hidden || e.code !== "Escape" || e.defaultPrevented || drawsPieces(f) && !fields.busy()) return;
+      if (host.hidden || e.code !== "Escape" || e.defaultPrevented || (drawsPieces(f) || f.placing) && !fields.busy()) return; // It puts away what is in hand first.
       if (fields.busy()) {
         e.stopPropagation();
         e.preventDefault();

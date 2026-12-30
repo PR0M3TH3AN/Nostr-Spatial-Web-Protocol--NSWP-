@@ -6,7 +6,7 @@ import { corners } from "./voxel/face-edit.js";
 import { entrance, front, hosts, OpeningError, readOpenings, wallLength, type Host, type Opening } from "./voxel/openings.js";
 import { intersectRims, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { worldBasis } from "./voxel/skins.js";
-import { architecture, validateClearance } from "./voxel/architecture.js";
+import { architecture, hulls, validateClearance } from "./voxel/architecture.js";
 import { sockets } from "./voxel/joints.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
@@ -110,7 +110,7 @@ function pathClear(s:Studio,index:number,o:Opening,ports:ReturnType<typeof socke
     const crosses=(rim:Point[])=>intersectRims(path,rim.map(p=>worldPoint(q,p)));
     const blocks=(low:number,high:number)=>low<b.y+2100&&high>b.y;
     if(q.sketch ? solids(q).some(p=>p.role!=="trim"&&p.role!=="band"&&blocks(p.bottom,p.top)&&crosses(p.rim))
-      :architecture(q,ports[j]).some(({x,y,z,w,h,d,detail})=>!detail&&blocks(y,y+h)&&crosses([[x,z],[x+w,z],[x+w,z+d],[x,z+d]])))
+      :architecture(q,ports[j]).flatMap(hulls).some(({x,y,z,w,h,d,detail})=>!detail&&blocks(y,y+h)&&crosses([[x,z],[x+w,z],[x+w,z+d],[x,z+d]])))
       return false;
   }
   return true;

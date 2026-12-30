@@ -3,8 +3,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { buildPage, room } from "./build-page.js";
 import { buildMode, chooseMode } from "../src/build-mode.js";
 import { ownLooks } from "../src/new-kinds.js";
-import { layout, studio } from "../src/voxel/studio.js";
-import { newRecipe } from "../src/voxel/recipe.js";
+import { layout, studio, type Block } from "../src/voxel/studio.js";
+import { newRecipe, normalize, READS } from "../src/voxel/recipe.js";
 import { front } from "../src/voxel/openings.js";
 import { onFace, patternAt, worldBasis, type Skin } from "../src/voxel/skins.js";
 import { anchorTransform } from "../src/build-anchor.js";
@@ -13,8 +13,8 @@ vi.hoisted(() => { vi.stubGlobal("__buildMode", true); vi.stubGlobal("__ownLooks
 beforeEach(() => { ownLooks.open = true; });
 
 const brick = (on: Skin["on"]): Skin => ({ on, side: "in", finish: "gray", pattern: "brick", joint: 0x123456, scale: 50 });
-async function inBuild() {
-  const r = room(0), p = await buildPage({ ...newRecipe(7), studio: layout({ ...studio(), blocks: [{ ...r, skins: [brick(front(r))] }] }) }), { f, b } = p;
+async function inBuild(more: Partial<Block> = {}) {
+  const r = { ...room(0), ...more }, p = await buildPage({ ...newRecipe(7), studio: layout({ ...studio(), blocks: [{ ...r, skins: [brick(front(r))] }] }) }), { f, b } = p;
   chooseMode(f, "Build"); f.setMode("off", "select"); b.pick = { index: 0, light: false }; b.wallTarget = undefined; b.chooseFace(); b.highlight();
   const shown = (id: string) => { const h = p.row(id).hidden; return !(typeof h === "function" ? h() : h); };
   return { ...p, shown, refused: vi.spyOn(f, "refuse") };
@@ -55,4 +55,15 @@ it("bricks on a wall keep their place in the world or on the room, as Build says
     const a = at(was, [3000, 5400, 4000]), c = at(now, [3000 + along * 1000, 5400, 4000 + along * 250]);
     a.forEach((v, i) => expect(c[i]).toBeCloseTo(v, 3));
   }
+});
+
+it("bricks on a room with a round window leave the window as it is, and the world still says that it needs a Forge that reads both", async () => {
+  const wall = front(room(0)) === "-X" ? "+X" : "-X", openings: Block["openings"] = [{ wall, offset: 0, width: 1200, sill: 900, height: 1200, top: "circle" }];
+  const { b, f, row, settled } = await inBuild({ openings });
+  b.wallTarget = { index: 0, wall, cut: -1 };
+  await row("fg-skin-look-brick").act(); await settled();
+  const kept = normalize(JSON.parse(JSON.stringify({ ...f.recipe(), studio: b.state })));
+  expect([kept.format, READS.includes(47), READS.includes(52)]).toEqual([52, true, true]);
+  expect(kept.studio!.blocks[0]!.openings).toEqual(openings);
+  expect(kept.studio!.blocks[0]!.skins!.find((k) => k.on === wall)!.pattern).toBe("brick");
 });

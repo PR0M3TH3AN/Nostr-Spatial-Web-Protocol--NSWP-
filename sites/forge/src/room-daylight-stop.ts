@@ -68,7 +68,7 @@ export class RoomDaylightStop {
     if(rooms.refused || (rooms.failed && !rooms.trying)) return this.fallback();
     if(this.state === "ready" || !rooms.preview(b)) return this.state;
     const job = rooms.reflectionJob;
-    if(job?.interior && job.sun && rooms.uniforms.fgRoomIndirect.value) this.state = "ready";
+    if(job?.interior && job.sun && (rooms.uniforms.fgRoomIndirect.value || rooms.spread())) this.state = "ready";
     return this.state;
   }
 

@@ -4,13 +4,23 @@ import {createHash} from "node:crypto";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {gzipSync} from "node:zlib";
 import {cards,half,makeOld} from "./src/vehicle-tools.js";
+import {grainPatch} from "./src/van-grain.js";
+import {cabGlass} from "./src/van-fracture.js";
+import {survey} from "./src/vehicle-recipe.js";
+import {unwrap,form,bake} from "./src/vehicle-sheet.js";
 import {cabPanes,glazing,windscreen} from "./src/vehicle-glass.js";
 import {abandoned} from "./src/vehicle-wear.js";
 import type {BufferSet} from "./src/vehicle-skin.js";
 
-const root=new URL("./field-party-07/",import.meta.url);
-const {levels,maps}=makeOld(abandoned);
-const panes=glazing(cabPanes(),windscreen);
+const level=process.argv.includes("--survey-van");
+const root=new URL(level?"./survey-van/":"./field-party-07/",import.meta.url);
+function revised(){
+  const tiles=unwrap(survey(true),2048,144);
+  return {...bake(tiles,2048,{...abandoned,coachwork:true}),levels:[0,1,2].map(i=>form(tiles,2048,i))};
+}
+const {levels,maps}=level?revised():makeOld(abandoned);
+const glass=level?cabGlass():undefined;
+const panes=glass??glazing(cabPanes(),windscreen);
 const [colour,normal,finish]=maps;
 
 // Keep the variation in the oxide and contact shade in a single colour
@@ -27,7 +37,7 @@ for(let k=0;k<colour.length;k+=4){
   const ao=finish[k+2]/255,up=normal[k+1]/127.5-1;
   const shade=Math.sqrt(.14+.86*ao)*(.96+.09*up);
   for(let c=0;c<3;c++)colour[k+c]=Math.min(255,Math.round(colour[k+c]*shade));
-  colour[k+3]=255;
+  colour[k+3]=level?finish[k]:255;
 }
 const paint=half(colour);
 const farPaint=half(half(paint));
@@ -66,7 +76,7 @@ function pack(name:string,meshes:BufferSet[],pixels:Uint8Array[][]){
     const uv=Uint16Array.from(g.uv,(x,i)=>{
       // The other panes use plain dusty glass. Reserve the upper half
       // of U to distinguish them from the cracked driver's pane.
-      const t=g===panes.geo&&i%2===0?(x>1?1:x*.5):x;
+      const t=!level&&g===panes.geo&&i%2===0?(x>1?1:x*.5):x;
       return Math.round(t*65535);
     });
     arrays.push(g.p,normals,new Uint8Array((-normals.byteLength)&3),uv,Uint16Array.from(g.index),
@@ -84,7 +94,15 @@ function pack(name:string,meshes:BufferSet[],pixels:Uint8Array[][]){
 }
 mkdirSync(root,{recursive:true});
 const far=pack("far",[levels[2]],[chain(farPaint,256,256),chain(atlas,512,256)]);
-const near=pack("near",[levels[0],levels[1],panes.geo],[chain(paint,1024,1024),chain(panes.map,512,512,true)]);
-writeFileSync(new URL("./src/vehicle-tour-assets.ts",import.meta.url),
-  "// Generated with bake-vehicle-tour.ts. Copy field-party-07/ beside the tour page.\n"+
-  "export const fieldPartyAssets = "+JSON.stringify({far,near},null,2)+" as const;\n");
+if(glass){
+  grainPatch(colour,abandoned.seed);
+  const near=pack("near",[levels[0],levels[1],glass.geo],[chain(colour,2048,2048)]);
+  writeFileSync(new URL("./src/van-assets.ts",import.meta.url),
+    "// Generated with bake-vehicle-tour.ts --survey-van.\nexport const vanAssets = "+
+    JSON.stringify({far,near,runs:glass.runs},null,2)+" as const;\n");
+}else if("map" in panes){
+  const near=pack("near",[levels[0],levels[1],panes.geo],[chain(paint,1024,1024),chain(panes.map,512,512,true)]);
+  writeFileSync(new URL("./src/vehicle-tour-assets.ts",import.meta.url),
+    "// Generated with bake-vehicle-tour.ts. Copy field-party-07/ beside the tour page.\n"+
+    "export const fieldPartyAssets = "+JSON.stringify({far,near},null,2)+" as const;\n");
+}

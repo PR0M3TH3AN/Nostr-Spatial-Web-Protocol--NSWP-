@@ -14,9 +14,10 @@
 ## Why rooms look light and flat (read from the code, 26 December 2026)
 
 - **No sunlight comes through a window.** Under a roof `shade.ts` takes away over 99 % of the sun, wherever the windows are.
-- **Lamps have no shadows and shine through walls.** One lamp, made for the Pump House, is the exception. So every side of a room gets
+- **Lamps have no shadows and shine through walls.** (Since 29 December every lamp stops at walls, on walls, models and people. Not yet on
+  the ground and on plants.) One lamp, made for the Pump House, is the exception. So every side of a room gets
   much the same light.
-- **The bounced light is a preview only**, and normal play doesn't use it. It is one color for each place, without a direction, so it
+- **The bounced light is a preview only** (since 29 December it is on everywhere, with a direction), and normal play doesn't use it. It is one color for each place, without a direction, so it
   makes a room warmer and brighter, not deeper. It also gives up where more than 96 walls and beams stand near: the bunker gets none.
 - Shiny things in a room without a reflection probe reflect the color of the sky.
 

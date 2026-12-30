@@ -118,6 +118,22 @@ it("reuses the kit layer format, batches by finish and omits the preview transfo
   parts.dispose();
 });
 
+it("adds a ring that looks like one: a round band with a hole to see through", () => {
+  const d = new Draft(), parts = new Parts();
+  d.add("Ring");
+  parts.draw(d.model);
+  const mesh = parts.meshes.at(-1)!, at = mesh.geometry.attributes.position!, size = new T.Vector3(), p = new T.Vector3();
+  const out: number[] = [], deep: number[] = [];
+  mesh.updateMatrix();
+  size.setFromMatrixScale(mesh.matrix);
+  for (let i = 0; i < at.count; i++) { p.fromBufferAttribute(at, i).multiply(size); out.push(Math.hypot(p.x, p.y)); deep.push(p.z); }
+  const band = Math.max(...out) - Math.min(...out), depth = Math.max(...deep) - Math.min(...deep);
+  expect(depth / band).toBeGreaterThan(.7);
+  expect(depth / band).toBeLessThan(1.4);
+  expect(Math.min(...out) * 2).toBeGreaterThan(.08);
+  parts.dispose();
+  expect(decodeDraft(JSON.stringify(d.model))).toEqual(d.model);
+});
 it("keeps a grip attached to a valid part and restores place-only versions exactly", () => {
   const draft = new Draft(), original = JSON.stringify(draft.model);
   draft.index = draft.model.parts.findIndex(p => p.name === "Bail");

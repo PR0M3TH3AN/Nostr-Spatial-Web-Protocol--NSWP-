@@ -1,3 +1,4 @@
+import { usual, type Heights } from "./heights.js";
 // Pure recipe data. No script, URLs, remote fonts or markup in an imported sign.
 export const fonts = ["sans-serif", "serif", "monospace", "cursive"] as const;
 export const styles = ["Plaque", "Glass", "Letters"] as const;
@@ -49,7 +50,7 @@ export const comparisonButton = {
   action: "benchmark", text: "Quest 3S test", idleLabel: "BitPulse", next: "",
   switch: "Right", style: "Glass", color: 0x9cf5e3, width: 1050,
 } as const;
-export function signs(list?: Sign[]) {
+export function signs(list?: Sign[], at: Heights = usual) {
   if (list === undefined) return;
   if (!Array.isArray(list) || list.length > 16) throw Error("This scene supports up to 16 signs.");
   const ids = new Set<string>();
@@ -112,7 +113,7 @@ export function signs(list?: Sign[]) {
           id: p.id,
           x: num(p.x, -320000, 320000),
           z: num(p.z, -320000, 320000),
-          y: num(p.y, -8000, 24000),
+          y: num(p.y, at.low, at.high),
           yaw: num(p.yaw, 0, 359),
           tilt: num(p.tilt, -90, 90),
           width: num(p.width, 200, 8000),

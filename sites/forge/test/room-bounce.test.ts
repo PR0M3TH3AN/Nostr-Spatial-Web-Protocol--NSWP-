@@ -14,7 +14,8 @@ import {probeTracer} from "../src/probe-solve.js";
 import { daylight } from "../src/solar.js";
 
 const fixture=(name:string)=>JSON.parse(readFileSync(new URL("../../../trials/forge-room-"+name+".json",import.meta.url),"utf8"));
-const blockout=()=>new Blockout(new T.Scene(),new T.Group(),groundMaterial());
+// The room's own bounced light: what stands in where a visitor has the probes off.
+const blockout=()=>{const b=new Blockout(new T.Scene(),new T.Group(),groundMaterial());b.coatings.shade.probes.here=false;return b;};
 const box=(x:number,y:number,z:number,w:number,h:number,d:number):Box=>({x,y,z,w,h,d,c:1,s:0,tint:[.6,.4,.2]});
 const shell=[box(0,0,0,4,.05,4),box(0,3,0,4,.05,4),
   ...[-1,1].flatMap(s=>[box(s*4,1.5,0,.05,1.5,4),box(0,1.5,s*4,4,1.5,.05)])];
@@ -105,6 +106,7 @@ it("keeps the displayed field while a newer hour replaces a pending one, indepen
   };
   const field=()=>rooms.uniforms.fgRoomFlux.value?.image.data;
   try{
+    rooms.enabled=rooms.bounce=false;
     expect(rooms.running).toBe(false);
     rooms.bounce=true;
     render();
@@ -169,7 +171,9 @@ it("returns warm light along the cabin panel's side and reads the floor and ceil
 });
 
 it("binds the room to opaque loose materials after their own vertex work",()=>{
-  const shade=blockout().coatings.shade, metal=new T.MeshPhysicalMaterial();
+  const place=blockout(), {shade}=place.coatings, metal=new T.MeshPhysicalMaterial();
+  // Open land has no room to light.
+  place.apply(checked(roomScene(720)).studio!);
   metal.onBeforeCompile=s=>{s.vertexShader="// painted\n"+s.vertexShader;};
   shade.rooms.bounce=true;
   shade.loose(metal);shade.loose(metal);

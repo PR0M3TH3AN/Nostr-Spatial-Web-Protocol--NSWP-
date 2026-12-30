@@ -32,6 +32,7 @@ export { createPressPointer, lastHit, noteHit, pointsTo, PRESS_POINTER, type Poi
 export { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type Aimable, type AimedMenus, type AimingHand, type MenuAim, type MenuAimFrame, type MenuOn, type MenuSeen } from "./menu-aim.js";
 export { SAID_MORE } from "./said-line.js";
 export { carefulRow, type PressBoard, type PressBox } from "./press-boxes.js";
+export { pressMeans } from "./ui/same-press.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
@@ -528,7 +529,7 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
       ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
-      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * (viewMatrix * w); }`,
     fragmentShader: windowFragment(false),
     side: THREE.DoubleSide,
   });
@@ -577,6 +578,8 @@ export interface PortalWindowNow {
   still: boolean;
   rippling: boolean;
 }
+/** Whether this is a window `createPortalWindow` made. */
+export const isPortalWindow = (o: THREE.Object3D): o is THREE.Mesh => waters.has(o);
 export function portalWindowNow(window: THREE.Object3D): PortalWindowNow | null {
   const hold = waters.get(window);
   if (!hold) return null;
@@ -935,7 +938,7 @@ export { floorIsClear, type FloorClearOptions } from "./floor-clear.js";
 export { PERSON_FACES } from "./docent-screens.js";
 export { heldModelOn, type HeldModel, type HeldSide } from "./held-hands.js";
 export { heldInPalm, heldTurn, holdInHand, howHeld, mirroredGrip, palmOnGrip, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";
-export { HELD_HOLD, HELD_HOLD_TOUCH, HELD_NUDGE_MOST, HELD_SMALLEST, clearParts, partOnView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
+export { HELD_HOLD, HELD_HOLD_SHOULDER, HELD_HOLD_TOUCH, HELD_NUDGE_MOST, HELD_SMALLEST, clearParts, partOnView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 export { drawnOver, HELD_OVER, isDrawnOver } from "./held-over.js";
 export { addViewCover, viewCovers, type ViewBox } from "./view-covers.js";
 export { createTouchPad, PAD_SIZES, RUN_PAST, STICK_REST, type PadButtons, type TouchPad } from "./touch-pad.js";
@@ -990,7 +993,7 @@ export { agentsAction, AGENTS_ROW };
 // with a card of its own from nswp-sdk/comments.
 export type { CommentTool, CommentToolOptions, CommentToolWorld } from "./comment-tool.js";
 export type { CommentChoice, CommentResult, CommentTarget } from "./comment-choice.js";
-export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldPublish, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
+export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, signerWho, useWorldSigner, worldGate, worldPeople, worldPublish, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";
 export { addGateControls, createPaidGate, GATE_TIMES, type GateOffer, type GateReason, type GateSigner, type GateState, type PaidGate, type PaidGateOptions } from "./front-room.js";
@@ -1003,10 +1006,18 @@ export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.j
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions, type Worn } from "./items.js";
 export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { offerItemFor, worldBagAdd, type WorldBagAdd } from "./bag-add.js";
+export { createItemLayer, type ItemLayer, type ItemLayerOptions, type LaidItem, type LayItemOptions } from "./laid-item.js";
+export { itemLight, takesItemLight, type ItemLight } from "./item-light.js";
+export { createHeldLamps, lampsOn, nextLit, LAMP_PARTS, type HeldLamp, type HeldLamps, type Lit } from "./held-lamp.js";
+// The light those lamps make (own shadows), and the ready-making a page's own way of lighting uses too.
+export { castingBodies, createHeldLight, HELD_LIGHT, isSolid, type CastingBodies, type CastingRules, type HeldLight, type HeldLightOptions } from "./held-light.js";
+export { createLitReady, type LitReady } from "./lit-ready.js";
+export { onSceneFrameEnd } from "./scene-frame.js";
 export { FROM_YOUR_PHONE, ONE_MOMENT, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedForNow, refusedWords } from "./refused.js";
 export { itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
-export { createSelling, salePrice, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner } from "./selling.js";
-export { createCancelled, fetchCancelled, CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, type CancelledKeeper, type CancelledOptions, type CancelledSource } from "./cancelled.js";
+export { forgetReceipts } from "./receipts-kept.js";
+export { createSelling, salePrice, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner, type SellingWho } from "./selling.js";
+export { createCancelled, fetchCancelled, CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, type CancelledKeeper, type CancelledOptions, type CancelledRelays, type CancelledSource } from "./cancelled.js";
 export { createPaidShown, type PaidShown, type PaidShownOptions, type Shower } from "./paid-shown.js";
 export { showsBought, setShowsBought, onBoughtChange } from "./shows-bought.js";
 // The Bag with each thing drawn as itself: this entry has the renderer. Without one, `nswp-sdk/bag`.
@@ -1037,6 +1048,7 @@ export { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn, t
 // The same client, with a window of its own over the world: whether the mouse is to be left free for it.
 export { clientFreesMouse, onClientFreesMouse } from "./mouse-free.js";
 export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceForms, type Form } from "./form.js";
+export { middleDotWanted, type MiddleDotAsks } from "./middle-dot.js";
 export { createFps, heldKey, lookAfter, strideOf, takingMouse, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";
 export { addSoundControls, createSounds, CUES, type Cue, type Jukebox, type Song, type SoundLevels, type Sounds, type SoundsOptions, type SoundTheme } from "./sound.js";
 export { addWavlakeControls, cleanRelease, cleanTrack, createWavlake, releaseTracks, searchWavlake, WAVLAKE, WAVLAKE_PREVIEW_SAID, wavlakeMatch, wavlakeSong, type WavlakeCatalog, type WavlakeControlsOptions, type WavlakeFound, type WavlakeOptions, type WavlakeRelease, type WavlakeTrack } from "./wavlake.js";
@@ -1048,11 +1060,12 @@ export { createKeyboard, PASTE_SAID, type AskOptions, type Keyboard, type Keyboa
 export { outOfVr, whenWindowGone, type Opened, type VrAsideWhy } from "./ui/vr-aside.js";
 export { createLibrary, type Library, type LibraryOptions } from "./library.js";
 export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type ArriveOptions, type Chamber, type Crossing, type CrossingOptions, type CrossingRead, type CrossingState, type SignRow } from "./chamber.js";
+export { HOME_ROW, unableToOpen } from "./crossing-sign.js";
 // The client's Airlock card in the chamber (`crossing.ask`): its shape, its answer, and what a trial reads.
 export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, fetchWorldFile, layDetails, markdownToText, priceWords, type DetailsFetch, type DetailsHandle, type DetailsOpen, type DetailsPanel, type DetailsPanelOptions, type DetailsTarget } from "./world-details-panel.js";
 
-export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
+export { addCameraControls, canRecord, isPhoto, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
 export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, CLICK_AFTER_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";
 export { repliesUp } from "./replies-up.js";
 export { createPortalThreshold, createPortalProbe, createPortalWalk, type DoorSurface, type Contact, type Sample, type Decision, type Threshold } from "./portal-threshold.js";

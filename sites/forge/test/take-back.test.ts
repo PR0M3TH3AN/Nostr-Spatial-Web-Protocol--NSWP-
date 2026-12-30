@@ -1,6 +1,6 @@
 // Which of somebody's edits can go back (take-back.ts): only what still stands as they left it, and what nothing else holds on to.
 import { expect, it } from "vitest";
-import { goesBack, takeBackLabel, takeBackWords } from "../src/take-back.js";
+import { goesBack, goingBack, takeBackLabel, takeBackWords } from "../src/take-back.js";
 import { standing, pressWords, type Standing } from "../src/standing.js";
 import { copied, put, type EditRecord, type Lists, type RecordStep, whats } from "../src/workshop-records.js";
 import type { Content } from "../src/workshop-names.js";
@@ -61,4 +61,30 @@ it("says whose it is, how many go and why others stay, and has no dead button", 
   expect(standing({ ...base, came: { who, key: "", is: "older" } }).presses).toEqual(["older"]);
   // Where work may be lost, or a choice waits, that comes alone.
   expect(standing({ ...base, kept: false, came: goes }).presses).not.toContain("take-back");
+});
+
+const dig = (id: number, x: number, r = 1000) => c({ id, op: "dig", radiusMm: r, pointsMm: [[x, 4000, 0]] });
+it("ground goes only from the top: what the person did on it keeps all that lies under it, and the rest goes", () => {
+  // Theirs at 0, 1.5 and 3 m, each over the one before; the person's on the last. And theirs far off, with nothing on it.
+  const theirs = [0, 1500, 3000, 50000].map((x, i) => edit(["add", "stroke", "b-" + x, dig(i + 1, x)]));
+  let now = none();
+  for (const e of theirs) now = after(now, e.steps);
+  now = after(now, [["add", "stroke", "a-1", dig(5, 4500)]]);
+  expect(goesBack(now, theirs)).toEqual({ steps: [["cut", "stroke", "b-50000", dig(4, 50000)]], count: 1, stay: 3 });
+  // Without it they all go, and in the order they were made.
+  expect(goesBack(after(now, [["cut", "stroke", "a-1", dig(5, 4500)]]), theirs).steps.map((s) => s[2])).toEqual(["b-0", "b-1500", "b-3000", "b-50000"]);
+});
+it("a very large world is looked through in many small pieces, and each stroke is only measured once", () => {
+  let now = none(), read = 0;
+  const all = Array.from({ length: 2000 }, (_, i) => {
+    const s = { id: i + 1, op: "dig", radiusMm: 1000, get pointsMm() { read++; return [[i * 100, 4000, 0]]; } };
+    return ["add", "stroke", (i < 1000 ? "a-" : "b-") + i, c(s)] as RecordStep;
+  });
+  for (const s of all) now.stroke.set(s[2], s[3] as Content);
+  const theirs = all.slice(1000).map((s) => edit(s)), work = goingBack(now, theirs);
+  let pieces = 0, got = work.next();
+  while (!got.done) { pieces++; got = work.next(); }
+  expect(got.value).toMatchObject({ count: 1000, stay: 0 });
+  expect(pieces).toBeGreaterThan(200);
+  expect(read).toBeLessThan(20000);
 });

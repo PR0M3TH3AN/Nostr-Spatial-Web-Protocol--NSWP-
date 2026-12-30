@@ -1,7 +1,7 @@
 import * as T from "three";
 import { baseColor } from "./appearance-tools.js";
 import { original, type Paint } from "./catalog.js";
-import type { Part } from "./voxel/architecture.js";
+import type { BoxPart } from "./voxel/architecture.js";
 import type { Host } from "./voxel/openings.js";
 import { patterns, skinOf, wallSlots, type Skin } from "./voxel/skins.js";
 import { Rows } from "./voxel/skin-rows.js";
@@ -48,13 +48,16 @@ export class SkinTable {
   on = false;
   /** Whether one of them has a pattern of its own (format 47). That is a third program, so a world without one keeps its own. */
   own = false;
+  /** Whether something in this world is measured along a curve. Then every corner of the traced pieces' mesh says where it lies in the pattern. */
+  laid = false;
   readonly users: T.Material[] = [];
   private sheet(lines: number) {
     return new T.DataTexture(new Float32Array(width * lines * 4), width, lines, T.RGBAFormat, T.FloatType);
   }
-  install(rows?: SkinRows) {
+  install(rows?: SkinRows, laid = false) {
     const { skinRows } = this.uniforms, on = !!rows && rows.count > 1, own = on && rows!.own;
-    if (on !== this.on || own !== this.own) {
+    if (on !== this.on || own !== this.own || laid !== this.laid) {
+      this.laid = laid;
       this.on = on;
       this.own = own;
       for (const m of this.users) m.needsUpdate = true;
@@ -101,7 +104,7 @@ const panel = 10;
  * The roof slab is drawn with the roofs, which have no materials. A ceiling with one is a thin panel under it, drawn by the
  * box that the slab leaves unused here.
  */
-export function ceilingPanel(b: Block): Part {
+export function ceilingPanel(b: Block): BoxPart {
   const inset = (w: Host) => (b.gone?.includes(w) ? panel : b.thickness);
   const x = b.x + inset("-X"), z = b.z + inset("-Z");
   return { x, z, y: b.y + b.h - panel, w: b.x + b.w - inset("+X") - x, d: b.z + b.d - inset("+Z") - z, h: panel };

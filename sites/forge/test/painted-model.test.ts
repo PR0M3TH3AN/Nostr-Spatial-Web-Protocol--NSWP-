@@ -409,7 +409,7 @@ it("opens the fixed tour model only on entry, turns it in place, and releases it
   const group=new T.Group();
   expect(request).not.toHaveBeenCalled();
   const initial=JSON.stringify(scene.recipe);
-  await scene.enter({controls} as never,{group,groundBelow:()=>3.5} as never);
+  await scene.enter({controls} as never,{group,blockout:{atmosphere:{invalidate(){}}},groundBelow:()=>3.5} as never);
   expect(request).toHaveBeenCalledWith("/Tidekeeper.glb",{mode:"same-origin",credentials:"omit",redirect:"error"});
   const model=group.getObjectByName("quest-tidekeeper")!;
   expect(model.position.toArray()).toEqual([0,3.5,1.15]);

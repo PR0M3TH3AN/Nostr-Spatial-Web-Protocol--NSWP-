@@ -100,7 +100,7 @@ result without leaving VR, and finds it in BitPulse without having sent it.
   result.
 - **Built, not live yet** (`sites/forge/src/test-settings.ts`): the speed test and its kinds, "Test this map", Fern Falls, the grass and sky
   comparisons, sculpting and "Watch a house go up" set one list: detailed trees, mid-range plants, sun shadows as the map asks, no weather
-  being tried out, no light that fills rooms, no reflections, live ground instead of baked, no frame-rate board, no button names, 72 asked.
+  being tried out, the light that fills rooms and the bounced light as every world opens, no reflections, live ground instead of baked, no frame-rate board, no button names, 72 asked.
   Nothing goes into storage. A test that compares one of these switches it itself. Sculpting and the house keep detail that gives way.
   The guard room's three tests have their own list (`room-opening.ts`), on which this one builds.
 - **Left alone on purpose:** a view that narrows while walking, and a flicker somebody switched off. Both are for their own comfort. With a

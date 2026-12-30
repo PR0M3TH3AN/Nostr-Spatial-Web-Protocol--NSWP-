@@ -138,7 +138,7 @@ describe("the Bag tab", () => {
   const menu = () => {
     const actions = new Map<string, UiAction>();
     const said: string[] = [];
-    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t) } as unknown as Controls;
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t), signal: () => {} } as unknown as Controls;
     return { controls, actions, said, press: (id: string) => actions.get(id)?.act?.() };
   };
   const tab = async (rule: string) => {
@@ -412,6 +412,28 @@ describe("the Bag tab", () => {
     expect(held).toBe(BOOK);
     expect(m.said.at(-1)).toBe("Held. It isn't kept: no bag is kept on this visit.");
   });
+
+  it("says once of a thing that fires that it isn't kept: with no bag, and with one their client keeps", async () => {
+    for (const [who, words] of [[null, "It isn't kept: no bag is kept on this visit."], [me, "Your bag isn't changed from here: it is kept by your own client."]] as const) {
+      const { bag } = set({ had: bagEvent([LANTERN]), readOnly: true });
+      const m = menu();
+      let held = "";
+      const items = { known: () => ({ does: { use: "Fire" } }), describe: async () => null } as unknown as Parameters<typeof addBagControls>[1]["items"];
+      const bagging = addBagControls(m.controls, { bag, items, me: () => who, rule: () => "allowed", holding: () => held, hold: async (item) => ((held = item), { ok: true, said: "Held." }), offered: () => [BOOK] });
+      await bag.load();
+      bagging.refresh();
+      const unkept: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        await m.press(`bag-offer-${maker.slice(0, 8)}-old-book`);
+        expect(held).toBe(BOOK);
+        unkept.push(m.said.filter((t) => t === words).length);
+        await m.press(`bag-offer-${maker.slice(0, 8)}-old-book`);
+        expect(held).toBe("");
+      }
+      // How it is pressed is said by its own line, so "Held." isn't.
+      expect(unkept).toEqual([1, 1, 1]);
+    }
+  });
 });
 
 describe("fetching an item", () => {
@@ -483,7 +505,7 @@ describe("the Bag card, where a thing is shown as a plain box", () => {
       add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)),
       remove: (id: string) => void actions.delete(id),
       addSection: (s: { card?: () => { text: string; acts?: string[] } | null }) => void (card = s.card ?? null),
-      say: (t: string) => void said.push(t),
+      say: (t: string) => void said.push(t), signal: () => {},
       theme: { motion: true },
     } as unknown as Controls;
     const lantern = { id: LANTERN, title: "Brass lantern", maker, summary: "A lantern.", model: { url: "https://maker.example/x.glb", sha256: "a".repeat(64) }, script: null, size: [0.2, 0.4, 0.2], tints: [], behaviors: [], fits: [], clips: {}, sends: [], sounds: {} };
@@ -527,7 +549,7 @@ describe("the Bag tab, as it is laid out", () => {
   const menu = () => {
     const actions = new Map<string, UiAction>();
     const said: string[] = [];
-    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t), theme: { motion: true } } as unknown as Controls;
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t), signal: () => {}, theme: { motion: true } } as unknown as Controls;
     return { controls, actions, said, order: () => [...actions.keys()], press: (id: string) => actions.get(id)?.act?.() };
   };
   const tile = `bag-${maker.slice(0, 8)}-brass-lantern`;
@@ -538,7 +560,7 @@ describe("the Bag tab, as it is laid out", () => {
     const bagging = addBagControls(m.controls, { bag, items, me: () => me, rule: () => rule, holding: () => "", hold, place: () => "The Gallery" });
     await bag.load();
     bagging.refresh();
-    return m;
+    return { ...m, bagging };
   };
 
   it("shows what they have as things side by side, and keeps its housekeeping for last", async () => {
@@ -803,11 +825,21 @@ describe("the Bag tab, as it is laid out", () => {
     const m = await tab("allowed", async () => (asked++ === 0 ? { ok: false, said: "It runs shut away on your device. Press Hold again to let it." } : { ok: false, said: "Not this time." }));
     // The one press on the thing asks first, on the button itself.
     await m.press(tile);
-    expect(m.said.at(-1)).toBe("It runs shut away on your device. Press Hold again to let it.");
+    // It was no button called Hold that they pressed.
+    expect(m.said.at(-1)).toBe("It runs shut away on your device. Press it again to take it.");
     expect(m.actions.get("bag-hold")?.label).toBe("Let it run, and hold brass-lantern");
     // Another thing pressed: its button is the plain one again.
     await m.press(`bag-${maker.slice(0, 8)}-old-book`);
     expect(m.actions.get("bag-hold")?.label).toBe("Hold old-book");
+  });
+
+  it("names the press they made: Hold's own button says Hold, and a hand that reached for it in a headset the grip", async () => {
+    const m = await tab("allowed", async () => ({ ok: false, said: "It asks. Press Hold again to let it." }));
+    await m.press(tile);
+    await m.press("bag-hold");
+    expect(m.said.at(-1)).toBe("It asks. Press Hold again to let it.");
+    await m.bagging.press(LANTERN, "Squeeze the grip again to take it.");
+    expect(m.said.at(-1)).toBe("It asks. Squeeze the grip again to take it.");
   });
 
   it("has no picture where there is nothing to draw one with, and says a thing's name all the same", async () => {

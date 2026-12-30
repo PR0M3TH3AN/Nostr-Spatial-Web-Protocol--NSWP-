@@ -212,10 +212,13 @@ const flat = async (kind) => {
   check(name("then not known, with OK and Look again, and never that it failed"), JSON.stringify(unknown?.now.buttons.map((b) => b.label)) === '["OK","Look again"]' && unknown.now.small === "Your 21 sats may have gone.", unknown ?? (await row("world-tip")));
   check(name("Look again is pressed"), await press("world-tip", "Look again"));
   check(name("and only then it can be tipped again"), await until(async () => /^Tip /.test((await row("world-tip"))?.label ?? ""), 3000), await row("world-tip"));
+  const looking = page.locator("nswp-hud").getByText(/^Look in your wallet at /).first();
+  check(name("the line says to look in their wallet"), await until(() => looking.isVisible(), 2000));
 
   await press("world-tip");
   await press("world-tip-21");
   await is("world-tip", "asking");
+  check(name("and is gone as they tip again: it says nothing of this one"), !(await looking.isVisible()));
   await page.waitForTimeout(1200);
   await windows()[0]?.close();
   await is("world-tip", "working", 4000);

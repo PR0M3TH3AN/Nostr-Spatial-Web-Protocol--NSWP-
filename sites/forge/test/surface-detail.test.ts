@@ -2,6 +2,7 @@ import {afterEach, expect, it, vi} from "vitest";
 import * as T from "three";
 import {fineTiles, side} from "../src/surface-tiles.js";
 import {sheetBytes} from "../src/close-tiles.js";
+import {FineWalls} from "../src/surface-detail.js";
 import {starterMaterials} from "../src/finish-presets.js";
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -76,34 +77,12 @@ function setup() {
   return FakeWorker.jobs;
 }
 
-it("fetches the sheets for things in a busy headset only where somebody asked, and doesn't take their detail away again",async()=>{
-  const {FineWalls}=await import("../src/surface-detail.js");
-  const jobs=setup(),detail=new FineWalls(),wall=new T.MeshLambertMaterial();
-  detail.register(wall);
-  detail.automatic(()=>true,()=>1);
-  let frame=0;
-  const view=()=>(wall.onBeforeRender as Function)({xr:{isPresenting:true},getRenderTarget:()=>null,info:{render:{frame:frame++}}});
-  detail.things=true;
-  view();
-  expect(jobs).toHaveLength(0);
-  detail.thingsHeld=true;
-  view(); view();
-  expect(detail.preparing).toBe(true);
-  await answer(jobs[0]);
-  view(); view();
-  // The walls give theirs up, as before.
-  expect(detail.on).toBe(false);
-  expect(detail.thingsAsked).toBe(true);
-  expect((detail as unknown as {thingRange:T.Vector2}).thingRange.y).toBe(1);
-});
-
-it("cancels preparation, ignores a stale reply, recovers from failure and sheds work in XR",async()=>{
+it("cancels preparation, ignores a stale reply, recovers from failure and is the same in a headset",async()=>{
   const {FineWalls}=await import("../src/surface-detail.js");
   const jobs=setup(), detail=new FineWalls(), m=new T.MeshLambertMaterial();
   detail.register(m);
-  let pressure=0;
   let ready=false,frame=0;
-  detail.automatic(()=>ready,()=>pressure);
+  detail.automatic(()=>ready);
   const view=(isPresenting:boolean)=>{
     (m.onBeforeRender as Function)({xr:{isPresenting},getRenderTarget:()=>null,info:{render:{frame:frame++}}});
     return detail.uniforms.fineRange.value.toArray();
@@ -113,10 +92,9 @@ it("cancels preparation, ignores a stale reply, recovers from failure and sheds 
   ready=true;
   view(true);
   expect(detail.preparing).toBe(true);
-  pressure=1;
-  view(true);
+  detail.set(false);
   expect(jobs[0].terminated).toBe(true);
-  pressure=0;
+  detail.automatic(()=>ready);
   view(true);
   await answer(jobs[0]);
   expect(detail.on).toBe(false);
@@ -136,16 +114,7 @@ it("cancels preparation, ignores a stale reply, recovers from failure and sheds 
   expect(sheet.wrapS).toBe(T.RepeatWrapping);
   expect(sheet.wrapT).toBe(T.RepeatWrapping);
   expect(view(false)).toEqual([3,1]);
-  expect(view(true)).toEqual([2.6,1]);
-  pressure=.5;
-  expect(view(true)).toEqual([1.8,.5]);
-  pressure=1;
-  expect(view(true)).toEqual([1,0]);
-  expect(detail.on).toBe(false);
-  pressure=.85;
-  view(true);
-  expect(detail.on).toBe(false);
-  expect(view(false)).toEqual([3,1]);
+  expect(view(true)).toEqual([3,1]);
   expect(detail.on).toBe(true);
   expect(detail.uniforms.fineSheet.value).toBe(sheet);
   expect(jobs).toHaveLength(3);
@@ -185,7 +154,8 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
   const b=new Blockout(new T.Scene(),new T.Group(),new T.MeshBasicMaterial());
   const {boxes,ground,wornGrid}=b as unknown as {boxes:T.Mesh<T.BoxGeometry,T.Material>,ground:T.Material,wornGrid:T.Material};
   // With all that a wall can carry: the light in rooms and the probe view too.
-  b.coatings.shade.rooms.enabled=b.coatings.shade.probes.asked=true;
+  b.coatings.shade.rooms.expect();
+  Object.defineProperty(b.coatings.shade.rooms,"testing",{value:true});
   b.coatings.shade.programs.touch();
   const mats=[boxes.material,b.sketches.mesh.material as T.Material];
   const fine=b.coatings.fine!;
@@ -214,7 +184,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     expect(key).toMatch(/-fine$/);
     expect(f.match(/uniform highp sampler2DArray fineSheet/g)).toHaveLength(1);
     expect(f.match(/textureGrad\(fineSheet/g)).toHaveLength(1);
-    expect(f).toContain("smoothstep(.65,fineRange.x,fineDistance)");
+    expect(f).toContain("smoothstep(1.6,fineRange.x,fineDistance)");
     expect(f.indexOf("dFdx(sheetUV)")).toBeLessThan(f.indexOf("discard;"));
     expect(f).toContain("fineSlope = micro.rg");
     expect(f).toContain("if(boards && k.x<.5)detail*=1.-fineClose;");
@@ -245,11 +215,11 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     // All room textures, including both cubes during a reflection handoff.
     const names=(source:string)=>[...source.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)].flatMap(m=>m[1].split(","));
     expect(names(v).sort()).toEqual(["skinRows","woodField"]);
-    expect(names(f).sort()).toEqual(["contactMap","roomField","fgProbes","roomCube","roomPrior",
-      "fgRoomDepth","fgRoomFlux","fgMaps","coatTable","coatStack","buildingTiles","fineSheet"].sort());
+    expect(names(f).sort()).toEqual(["fgAir","roomField","roomCube","roomPrior",
+      "fgRoomDepth","fgMaps","coatTable","coatStack","buildingTiles","fineSheet"].sort());
     expect(f).not.toMatch(/forgeTile|coatNoise/);
     const shadows=2; // one directional, one spot
-    expect(names(f).length+shadows).toBe(14);
+    expect(names(f).length+shadows).toBe(12);
     expect(names(v).length+names(f).length+shadows).toBeLessThanOrEqual(16);
     expect(f).toContain("#define FG_FINE_SKIN");
     expect(f).toContain("fineUV *= fineScale");
@@ -446,8 +416,8 @@ it("limits the new light response to a chosen wall and compiles only the selecte
   expect(()=>coats.adjust("angle",180)).toThrow();
   expect(()=>coats.adjust("rough",NaN)).toThrow();
   coats.adjust("angle",90);
-  coats.budget(true,1);
-  expect(u.dressBudget.value.toArray()).toEqual([1,0]);
+  coats.budget(true);
+  expect(u.dressBudget.value.toArray()).toEqual([1,1]);
   expect(u.dressAngle.value.y).toBeCloseTo(1);
   expect(program(mats[1])).toEqual(old[1]);
   {
@@ -555,7 +525,7 @@ it("gathers driver data over frames and starts compilation before the sheet arri
   const fine=new FineWalls(),jobs=setup();
   const m=new T.MeshLambertMaterial(),o=new T.Mesh(new T.BufferGeometry(),m);
   fine.register(m);
-  fine.automatic(()=>true,()=>0);
+  fine.automatic(()=>true);
   const queue:(()=>void)[]=[],calls:string[]=[];
   const gl={
     LINK_STATUS:1,ACTIVE_UNIFORMS:2,ACTIVE_ATTRIBUTES:3,
@@ -635,85 +605,31 @@ it("uses one filtered thickness curve for wax, skin and leaves after direct ligh
   }
 });
 
-it("waits for play to be ready and spends recovery time only on main stereo pictures",async()=>{
+it("keeps the walls' detail whole however late a headset's pictures are, in play and in the editor",async()=>{
   const {FineWalls}=await import("../src/surface-detail.js");
   const jobs=setup(),fine=new FineWalls(),material=new T.MeshLambertMaterial();
-  let pressure=0,ready=true,now=1;
+  let now=1,frame=0,ready=false;
   vi.spyOn(performance,"now").mockImplementation(()=>now);
   fine.register(material);
-  fine.automatic(()=>ready,()=>pressure);
-  let frame=0;
+  fine.automatic(()=>ready);
   const draw=(gap:number,main=true)=>{
-    now+=gap;
-    const renderer={info:{render:{frame:++frame}},xr:{isPresenting:true},
-      getRenderTarget:()=>({isXRRenderTarget:main})};
-    (material.onBeforeRender as Function)(renderer);
-    return fine.uniforms.fineRange.value.y;
+    now+=gap;frame++;
+    for(let eye=0;eye<2;eye++)(material.onBeforeRender as Function)({info:{render:{frame}},getRenderTarget:()=>({isXRRenderTarget:main}),xr:{isPresenting:true,getSession:()=>({frameRate:72})}});
+    return [fine.on,...fine.uniforms.fineRange.value.toArray()];
   };
   draw(13);
-  await answer(jobs[0]);
-  pressure=1;
-  expect(draw(13)).toBe(0);
-  pressure=.65;
-  draw(13);
-  expect(fine.on).toBe(false);
-  ready=false;
-  pressure=0;
-  expect(draw(1200)).toBe(0);
+  expect(jobs).toHaveLength(0);
   ready=true;
+  // A thumbnail or a mirror asks for nothing.
   draw(13,false);
-  expect(fine.on).toBe(false);
-  expect(draw(13)).toBe(0);
-  expect(fine.on).toBe(true);
-  expect(draw(1000)).toBeCloseTo(40/800);
-  expect(draw(13,false)).toBeCloseTo(40/800);
-  pressure=1;
-  expect(draw(13)).toBe(0);
-  pressure=0;
+  expect(jobs).toHaveLength(0);
   draw(13);
-  expect(draw(13)).toBeCloseTo(13/800);
-  for(let i=0;i<62;i++)draw(13);
-  expect(fine.uniforms.fineRange.value.toArray()).toEqual([2.6,1]);
+  await answer(jobs[0]);
+  // Ten seconds, every picture late.
+  for(let i=0;i<300;i++)expect(draw(33)).toEqual([true,3,1]);
   expect(jobs).toHaveLength(1);
   fine.uniforms.fineSheet.value!.dispose();
   material.dispose();
-});
-
-it("sheds detail in a slow stereo editor, then reuses the sheet when it recovers",async()=>{
-  const {FineWalls}=await import("../src/surface-detail.js");
-  const jobs=setup(),fine=new FineWalls(),material=new T.MeshLambertMaterial();
-  let now=1;
-  vi.spyOn(performance,"now").mockImplementation(()=>now);
-  fine.register(material);
-  fine.automatic(()=>true,()=>undefined);
-  const renderer={info:{render:{frame:0}},getRenderTarget:()=>null,
-    xr:{isPresenting:true,getSession:()=>({frameRate:72})}};
-  const draw=(gap:number)=>{
-    now+=gap;
-    renderer.info.render.frame++;
-    for(let eye=0;eye<2;eye++)(material.onBeforeRender as Function)(renderer);
-  };
-  draw(13);
-  await answer(jobs[0]);
-  const sheet=fine.uniforms.fineSheet.value;
-  expect(fine.on).toBe(true);
-  for(let i=0;i<95;i++)draw(33);
-  expect(fine.on).toBe(false);
-  expect(fine.uniforms.fineRange.value.y).toBe(0);
-  // At half a metre plaster, timber and stone all get the full range.y
-  // multiplier. Include the switch back to the cached shader in the bound.
-  let previous=0,largest=0;
-  for(let i=0;i<550;i++){
-    draw(13);
-    const gain=fine.on ? fine.uniforms.fineRange.value.y : 0;
-    largest=Math.max(largest,gain-previous);
-    previous=gain;
-  }
-  expect(largest).toBeLessThanOrEqual(13/800+1e-9);
-  expect(fine.on).toBe(true);
-  expect(fine.uniforms.fineRange.value.toArray()).toEqual([2.6,1]);
-  expect(jobs).toHaveLength(1);
-  expect(fine.uniforms.fineSheet.value).toBe(sheet);
 });
 
 it("lets warm light through all three webs, a little palm and the upper third of the wax",async()=>{
@@ -791,13 +707,13 @@ it("carries all seven figure finishes in one draw without a texture, UVs or a se
   sample.dispose();
 });
 
-it("gives a room its close-up walls before its first picture, in one go, and keeps them on a slow headset while they are asked for",async()=>{
+it("gives a room its close-up walls before its first picture, in one go",async()=>{
   const {FineWalls}=await import("../src/surface-detail.js");
   const jobs=setup(),fine=new FineWalls(),material=new T.MeshLambertMaterial();
-  let pressure=0,frame=0,came=false;
+  let frame=0,came=false;
   fine.register(material);
   // Not ready yet: the ground is still on its way.
-  fine.automatic(()=>false,()=>pressure);
+  fine.automatic(()=>false);
   fine.closeUp(true);
   const begun=fine.begin().then(()=>{came=true;});
   expect(jobs).toHaveLength(1);
@@ -808,12 +724,7 @@ it("gives a room its close-up walls before its first picture, in one go, and kee
   expect([fine.on,fine.close.uniforms.closeSheets.value,jobs.length]).toEqual([true,true,1]);
   await fine.begin();
   const draw=()=>{(material.onBeforeRender as Function)({info:{render:{frame:++frame}},xr:{isPresenting:true},getRenderTarget:()=>null});return [fine.on,...fine.uniforms.fineRange.value.toArray()];};
-  fine.kept=true;pressure=1;
-  expect(draw()).toEqual([true,2.6,1]);
-  // Without the switch the walls' own fine surface goes first, as in any other room.
-  fine.kept=false;
-  draw();
-  expect(fine.on).toBe(false);
+  expect(draw()).toEqual([true,3,1]);
   fine.uniforms.fineSheet.value!.dispose();
   material.dispose();
 });
@@ -874,7 +785,7 @@ async function headset(o:{stuck?:boolean;links?:boolean}={}){
   };
   const draw=()=>{renderer.info.render.frame++;(m.onBeforeRender as Function)(renderer,new T.Scene(),new T.PerspectiveCamera(),mesh.geometry,mesh);};
   fine.register(m);
-  fine.automatic(()=>true,()=>0);
+  fine.automatic(()=>true);
   fine.closeUp(fine.kept=true);
   return {fine,jobs,draw};
 }
@@ -924,4 +835,20 @@ it("goes on when VR begins, though the page itself then gets no more pictures",a
   for(const f of [...heard])f();
   await Promise.resolve();
   expect([came,heard.size]).toEqual([true,0]);
+});
+
+it("never lets a warm lamp take light away from a bright plaster wall", () => {
+  const shader = { uniforms: {}, fragmentShader: "#include <opaque_fragment>" } as unknown as T.WebGLProgramParametersWithUniforms;
+  new FineWalls().lighting(shader, false);
+  // The program's own lines, one colour at a time: nothing in them but `paint` mixes the three.
+  const js = shader.fragmentShader.match(/vec3 pigment=[^]*?;\s*outgoingLight=[^;]*;/)![0].replace(/vec3\(([\d.]+)\)/g, "$1").replace(/\b(max|min)\(/g, "Math.$1(").replace("vec3 pigment", "let pigment").replace("outgoingLight=totalEmissiveRadiance+", "return ");
+  const channel = new Function("lit", "paint", js) as (lit: number, paint: number) => number, cream = [1, .93, .78], shown = (light: number[]) => cream.map((p, k) => channel(light[k]! * p, p));
+  const room = [.9, .88, .82], lamp = [1, .6, .28];
+  for (let k = 0, before = shown(room); k < 12; k++) {
+    const now = shown(room.map((v, i) => v + lamp[i]! * .25 * (k + 1)));
+    now.forEach((v, i) => expect(v).toBeGreaterThan(before[i]!));
+    before = now;
+  }
+  // White light leaves the paint its colour, however strong.
+  for (const power of [.3, 1, 6]) { const [r, g, b] = shown([power, power, power]); expect(g! / r!).toBeCloseTo(.93, 5); expect(b! / r!).toBeCloseTo(.78, 5); }
 });

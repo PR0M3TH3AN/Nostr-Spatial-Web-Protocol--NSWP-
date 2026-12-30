@@ -31,7 +31,7 @@ export function chrRead(value:unknown, half:number): ChrAnchor[] {
        Object.keys(p).some(k=>!["id","who","x","y","z","turn","size","mode","ring"].includes(k)) ||
        !int(p.id,1,2147483647)||ids.has(p.id)||!chrPeople.includes(p.who)||
        typeof p.mode!=="string"||!Object.hasOwn(chrBehavior,p.mode)) throw Error("Choose distinct characters and a listed behavior.");
-    if(!int(p.x,-half,half)||!int(p.y,bottom,top)||!int(p.z,-half,half)) throw Error("Keep each character inside the level.");
+    if(!int(p.x,-half,half)||!int(p.y,bottom,top)||!int(p.z,-half,half)) throw Error("Keep each character inside the world.");
     if(!int(p.turn,0,359)||!int(p.size,50,200)||!int(p.ring,1000,10000)) throw Error("Use 0–359 degrees, 50–200% size and a 1–10 m ring.");
     ids.add(p.id);
     return {...p};

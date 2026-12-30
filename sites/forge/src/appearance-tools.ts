@@ -1158,7 +1158,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     slider("fg-day-bearing", "Sun path", () => !d(), () => state().azimuth,
       (n) => change(s => { s.azimuth = n; }), 359, 0, n => n + "°");
     add({
-      id: "fg-day-shadow", label: "Sun shadows", hidden: () => !d(),
+      id: "fg-day-shadow", label: "Sun shadows",
       on: () => castsShadows(state()),
       act: () => change(s => castShadows(s, !castsShadows(s))),
     });

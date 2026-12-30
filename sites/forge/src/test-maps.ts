@@ -9,7 +9,8 @@ export type Stop = [name: string, x: number, z: number, yaw: number];
  * A result names its map and its route, so two maps, or a map before and after a change, are never compared as one.
  */
 export const testMaps = {
-  bellwater640: { example: "stress640", name: "Bellwater 640 m", route: "bellwater640-1", stops: bellwater as Stop[], entrance: defaultEntrance },
+  // Route 2: from 30 December 2026 the ground is levelled under its houses. Route 1 is the map before that.
+  bellwater640: { example: "stress640", name: "Bellwater 640 m", route: "bellwater640-2", stops: bellwater as Stop[], entrance: defaultEntrance },
   // The same address as the map before it, which had no river: its results are another map's.
   "palmbay640-2": { example: "palmbay640", name: "Palm Bay 640 m, with a river and a lake", route: "palmbay640-2", stops: palmBay as Stop[], entrance: { ...defaultEntrance, x: 131000, z: -78000, yaw: 290 } satisfies Spawn },
 } as const;

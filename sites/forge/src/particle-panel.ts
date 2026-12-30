@@ -4,6 +4,7 @@ import { fromTrack, parts, spoken, toTrack, typed, type Control } from "./effect
 import { titleLength, maxLayers } from "./effect-fields.js";
 import { styleOf, type FullEffect, type FullLayer } from "./effect-style.js";
 import type { Forge } from "./forge.js";
+import { letGo } from "./list-keys.js";
 import { notesAbove } from "./full-panel.js";
 import { backdrops, type Backdrop } from "./particle-stage.js";
 import type { Choice, ParticleTool } from "./particle-tool.js";
@@ -164,7 +165,7 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
   const again = button("Start again", () => tool.view.play(editor.shown, true), "again", true);
   const wind = button("Wind", () => { tool.view.wind = !tool.view.wind; wind.setAttribute("aria-pressed", String(tool.view.wind)); }, "wind");
   wind.setAttribute("aria-pressed", "false");
-  const behind = make("select");
+  const behind = letGo(make("select"));
   behind.setAttribute("aria-label", "Backdrop");
   for (const name of Object.keys(backdrops)) behind.append(new Option(name, name));
   behind.onchange = () => { tool.view.backdrop = behind.value as Backdrop; };
@@ -298,7 +299,7 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
       row.append(looks);
       shown(() => { const now = editor.value(it.id); each.forEach((b, i) => b.setAttribute("aria-pressed", String(it.options[i] === now))); });
     } else {
-      const list = make("select", "whole");
+      const list = letGo(make("select", "whole"));
       list.id = id;
       for (const o of it.options) list.append(new Option(o, o));
       list.onchange = () => set(list.value);

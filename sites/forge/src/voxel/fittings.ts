@@ -1,12 +1,13 @@
 import type { Block, Face } from "./studio.js";
 import type { Part } from "./architecture.js";
-import { strips } from "./face-cuts.js";
-import { entrance } from "./openings.js";
+import { faceOf, isRound, strips } from "./face-cuts.js";
+import { entrance, riseOf, toppedRim, type Topped } from "./openings.js";
+import { band } from "./shapes.js";
 import { roomStyle } from "../catalog.js";
 
 export const fittings=["skirting","cornice","frames","door"] as const;
 export type Fitting=typeof fittings[number];
-export type Bay={center:number;width:number;sill:number;head:number};
+export type Bay={center:number;width:number;sill:number;head:number}&Topped;
 export type Run={side:Face;bays:Bay[];linked:boolean};
 export function readFittings(b:Block){
   const list=b.fittings;
@@ -43,7 +44,7 @@ export function fitRoom(b:Block,runs:Run[],parts:Part[],max:number){
     const holes=bays.slice();
     const cuts=(b.cuts??[]).filter(c=>c.on===side);
     for(const c of cuts){
-      if(c.depth!==-t||c.points.length!==4)continue;
+      if(c.depth!==-t||isRound(c)||c.bends||c.points.length!==4||strips(b,c).length!==1)continue;
       const u=c.points.map(p=>p[0]),v=c.points.map(p=>p[1]);
       holes.push({center:(Math.min(...u)+Math.max(...u))/2,width:Math.max(...u)-Math.min(...u),sill:Math.min(...v),head:Math.max(...v)});
     }
@@ -75,10 +76,16 @@ export function fitRoom(b:Block,runs:Run[],parts:Part[],max:number){
         rail("frames",u,y,w,height,depth);
         rail("frames",u+10,y+8,w-20,height-16,12,depth,false);
       }
-      frame(a-casing,s,casing,h-s,42);
-      frame(end,s,casing,h-s,42);
-      frame(a-casing,h,o.width+2*casing,casing,63);
-      if(s)frame(a-casing,s-60,o.width+2*casing,60,112);
+      const rise=o.top==="circle"?h-s:o.top?riseOf(o,o.width,h-s):0;
+      frame(a-casing,s,casing,h-s-rise,42);
+      frame(end,s,casing,h-s-rise,42);
+      if(!o.top)frame(a-casing,h,o.width+2*casing,casing,63);
+      else if(a-casing>=t&&end+casing<=span-t&&!interruptions.some(p=>p.from<end+casing&&p.to>a-casing&&p.lo<h+casing&&p.hi>h-rise)){
+        const rim=toppedRim(o,a,s,o.width,h-s),place=faceOf(b,side);
+        parts.push({shape:band(rim,place,0,42,casing),on:side,accent:true,detail:true,fitting:"frames"},
+          {shape:band(rim,place,42,54,casing-10),on:side,detail:true,fitting:"frames"});
+      }
+      if(s&&o.top!=="circle")frame(a-casing,s-60,o.width+2*casing,60,112);
     }
     if(list.includes("door")&&front===side){
       const {width:w,height:h}=entrance(b),a=(span-w)/2;

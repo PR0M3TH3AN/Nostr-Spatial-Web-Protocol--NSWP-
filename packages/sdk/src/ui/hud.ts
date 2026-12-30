@@ -28,6 +28,7 @@ import { VR_ASKS_TAB, createListHold, type RowNowView } from "./row-now.js";
 import { createChatBox, readersOf } from "./chat-box.js";
 import { signerKeyNow } from "./identity.js";
 import { keysKept } from "./bar-keys.js";
+import { keepPresses } from "./same-press.js";
 import { createBarStays, createNearing, createVrMay } from "./bar-stays.js";
 import { headsetBrowser } from "../headset-browser.js";
 import { ICONS, type IconName } from "./icons.js";
@@ -48,6 +49,8 @@ import { ago } from "./feed.js";
 import { chatParts } from "./chat.js";
 import { archSwaps, sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiPinView, type UiView } from "./model.js";
 import { createHoldWatch, isSummons } from "./summon.js";
+import { menuKeySaid, pageHoldsMouse } from "./menu-key.js";
+import { createClock, onTheMinute } from "./clock.js";
 import { escapeDoes, escapeHeld, fullPlace, type FullPlace, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
@@ -149,6 +152,9 @@ svg { width: ${LOOK.text.icon}em; height: ${LOOK.text.icon}em; fill: none; strok
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
   background: rgba(var(--glass), .94); color: rgb(var(--ink)); border: 1px solid rgba(var(--ink), .14); }
 @media (hover: hover) and (pointer: fine) { :is(.menu, .quiet):hover .hint { display: block; } }
+/* Its key, while the page holds the mouse and nothing can be pointed at: on the corner, as the bar's keys have theirs. */
+:is(.menu, .quiet) .num { position: absolute; top: -6px; right: -2px; background: rgba(var(--glass), .94); pointer-events: none; }
+:is(.menu, .quiet) .num:empty { display: none; }
 :host([data-corner^="bottom"]) .quiet .hint { top: auto; bottom: calc(100% + 6px); }
 :host([data-corner$="left"]) .quiet .hint { right: auto; left: 0; }
 /* Fill the screen: small, top centre, on a desk while it isn't filled. */
@@ -173,6 +179,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .low { position: absolute; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
 .target { max-width: min(92vw, 640px); padding: 6px 14px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .target:empty { visibility: hidden; }
+.target[hidden] { display: none; }
 /* Still loading, though they are in (controls.setLoading): the world's words, how far, and a line that fills. Above
    what is pointed at, and pressing nothing. */
 .loading { position: relative; overflow: hidden; max-width: min(92vw, 520px); padding: 6px 16px 8px; border-radius: 999px;
@@ -428,7 +435,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line.far.unknown .track i { width: 30%; animation: loading-run 4s ease-in-out infinite; }
 :host(:not(.moving)) .line.far.unknown .track i { width: 100%; border-radius: 0; opacity: ${LOOK.far.still}; background: repeating-linear-gradient(90deg, rgb(var(--accent)) 0 ${LOOK.far.dash[0]}px, transparent ${LOOK.far.dash[0]}px ${LOOK.far.dash[0] + LOOK.far.dash[1]}px); }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
-:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
+:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .clock, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
 .row .detail { display: block; margin-top: ${LOOK.row.detailAt}px; font-size: ${a(LOOK.row.detail)}em; line-height: ${LOOK.text.line}; color: rgba(var(--ink), ${a(LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
@@ -536,6 +543,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .close { min-height: ${LOOK.foot.close.height}px; padding: 0 ${LOOK.foot.close.padX}px; border-radius: ${LOOK.foot.close.corners}px; border: 1px solid rgba(var(--ink), ${a(LOOK.foot.close.edge)}); }
 .close:hover { border-color: rgb(var(--ink)); }
 
+/* ---- the clock (ui/clock.ts): over the sheet's top right corner, or in its foot beside Close where nothing fits above.
+   Read, never pressed: a press on it is a press on what is behind it. */
+.clock { position: absolute; right: 0; bottom: 0; display: flex; align-items: baseline; gap: ${LOOK.clock.between}px; padding: ${lengths(LOOK.clock.pad)}; border-radius: ${LOOK.clock.corners}px;
+  white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.clock[hidden] { display: none; }
+.clock.no-room { visibility: hidden; }
+:is(.clock, .clock-in) span { font-size: ${a(LOOK.clock.day)}em; color: rgba(var(--ink), ${a(LOOK.clock.dayInk)}); }
+:is(.clock, .clock-in) b { font-size: ${a(LOOK.clock.time)}em; line-height: ${LOOK.clock.line}; font-weight: ${LOOK.clock.weight}; }
+/* In the foot, the date goes to a second line, out of sight, where there is room for the time alone: the time is laid
+   first, at the right, and is never made narrower than it is. */
+.clock-in { flex: 0 1 auto; min-width: min-content; margin-left: auto; display: flex; flex-flow: row-reverse wrap; justify-content: flex-start; align-content: flex-start; align-items: baseline; column-gap: ${LOOK.clock.between}px;
+  height: ${a(LOOK.clock.inside * LOOK.clock.line)}em; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.clock-in[hidden] { display: none; }
+.clock-in b { order: -1; font-size: ${a(LOOK.clock.inside)}em; }
+.clock-in:not([hidden]) + .close { margin-left: 0; }
+
 /* ---- the world's own tile, just left of the menu's (controls.worldMenu): the same glass tile, in the world's colour,
    whatever look the visitor chose. A picture of the world's own is drawn inside its frame, never in place of it; its
    place is the kit's, and no world moves it. */
@@ -548,7 +571,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .world-tile[hidden] { display: none; }
 .world-tile .hint { right: 0; }
 /* The world's own menu in the sheet: the same sheet in the same place, in the world's colour. */
-.sheet.world { --accent: var(--world); }
+:is(.sheet, .clock).world { --accent: var(--world); }
 /* The way to the other menu, at the head of the tabs: the arch in the world's menu, the world's tile in BitPortal's. */
 .tab.switch { gap: 8px; }
 .tab.switch .mark { width: ${Math.round(A.w * 0.62)}px; height: ${Math.round(A.h * 0.62)}px; border-radius: ${Math.round(A.top * 0.62)}px ${Math.round(A.top * 0.62)}px ${Math.round(A.bottom * 0.62)}px ${Math.round(A.bottom * 0.62)}px; }
@@ -634,7 +657,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 :host(.moving.arriving) .key { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 45ms + 120ms); }
 :host(.moving.arriving) .id, :host(.moving.arriving) .menu { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; }
 :host(.moving) .sheet:not([hidden]) { animation: fill-in .16s ease-out both; }
-:host(.moving) .sheet:not([hidden]) > :not(.room) { animation: hold-in .16s ease-out both; }
+:host(.moving) :is(.sheet:not([hidden]) > :not(.room), .clock:not([hidden])) { animation: hold-in .16s ease-out both; }
 :host(.moving) .sheet:not([hidden])::after { content: ""; position: absolute; inset: 0; border: 1px solid rgba(var(--accent), .9); border-radius: inherit; pointer-events: none;
   animation: trace .14s ease-out both, trace-settle .3s ease-out .14s both; }
 /* Rows come in, when a tab is chosen or the menu comes up: by how they are seen, a few at a time, never where they are. */
@@ -709,6 +732,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const chatOnly = opts.only === "chat";
   if (chatOnly) host.classList.add("chat-only");
   const root = host.attachShadow({ mode: "open" });
+  // Before every listener of the menu's own: what is no press reaches none of them.
+  const stopPresses = keepPresses(root);
   // A constructed stylesheet, not a <style> element: a site with a strict
   // content security policy forbids inline styles, and this isn't one.
   let style: HTMLStyleElement | "" = "";
@@ -750,8 +775,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // Where the arch is a toggle with a game's own interface (`worldMenu`'s `toggle`), the game's face, worn in the
   // arch's spot while BitPortal's menu is open.
   const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
-  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
-  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
+  const keyTag = () => el("kbd", { class: "num mono", "aria-hidden": "true" });
+  const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint(), keyTag());
+  const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint(), keyTag());
   // The world's own tile, just left of the menu's (`controls.worldMenu`): its face is the world's icon or picture.
   const worldFace = el("span", { class: "face", "aria-hidden": "true" });
   const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
@@ -967,6 +993,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (!item && !pin) return;
     setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
     setAttr(b, "aria-label", item ? (item.world ? `${item.label}, from ${item.world}` : item.label) : `${pin!.label}: a tab you keep on your bar`);
+    // What a press on it is (ui/same-press.ts): its row, and its words without whose it is.
+    setAttr(b, "data-press", item ? item.id : `pin ${pin!.id}`);
+    setAttr(b, "data-means", item ? item.label : pin!.label);
     setAttr(b, "aria-pressed", item ? (item.on === null ? null : String(item.on)) : String(!!s.on));
     if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
     setText(b.querySelector(".name"), item ? item.short : pin!.label);
@@ -1023,7 +1052,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // Keep the tab that is open on the bar, or take it off: the visitor's own doing, and nobody else's.
   const pinWords = el("span");
   const pinIt = el("button", { class: "pin-it", type: "button", "aria-pressed": "false" }, icon("pin"), pinWords);
-  const foot = el("div", { class: "foot" }, pinIt, close);
+  // The clock, above the sheet, and in the foot where it can't be: one of the two is seen (`roomUnderClock`, below).
+  const clockPlate = el("div", { class: "clock glass", hidden: "" }, el("span"), el("b"));
+  const clockInFoot = el("div", { class: "clock-in", hidden: "" }, el("span"), el("b"));
+  const foot = el("div", { class: "foot" }, pinIt, clockInFoot, close);
   // The room left over on a tab shorter than the largest: the sheet is one size on every tab (`sizeSheet`), and a
   // short tab is not stretched to fill it. It is above the strip of said lines and the foot, which stay where they are.
   const room = el("div", { class: "room", "aria-hidden": "true" });
@@ -1062,7 +1094,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   let rowsFor = "";
   let rowsOpen = false;
   let arrivingTimer: ReturnType<typeof setTimeout> | null = null;
-  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, worldTile, menu, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
+  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, worldTile, menu, quiet, asWho, full, says, chat, clockPlate, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
   (opts.parent ?? document.body).append(host);
 
   let open = false;
@@ -2093,6 +2125,47 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     }
     return Math.min(ruled, Math.max(SHEET_LEAST, foot - all.top - TOP_GAP));
   };
+  /**
+   * The clock over the sheet's top right corner: how tall the sheet may be under it, clear of whatever stands at the
+   * top over that corner (the menu's tile, on a phone). Their own places, as `roomFor` reads them, shown or not.
+   */
+  const roomUnderClock = (across: number): number => {
+    const all = host.getBoundingClientRect();
+    const foot = all.bottom - parseFloat(getComputedStyle(sheet).bottom);
+    const right = all.left + (all.width + across) / 2;
+    const left = right - clockPlate.offsetWidth;
+    // Nothing over it: up to 4 px from the window's edge.
+    let top = all.top + 4 - TOP_GAP;
+    for (const thing of [id, menu, worldTile, quiet, asWho, full]) {
+      const r = thing.getBoundingClientRect();
+      const low = thing === asWho ? r.bottom - asDown : r.bottom;
+      if (r.width > 0 && r.right + TOP_GAP > left && r.left - TOP_GAP < right && low < foot) top = Math.max(top, low);
+    }
+    return foot - top - TOP_GAP - clockPlate.offsetHeight - LOOK.clock.gap;
+  };
+  /** Put the clock where the sheet's corner is: the sheet stands on its foot, in the middle. */
+  const standClock = () => {
+    if (sheet.hidden || !clockPlate.isConnected) return;
+    clockPlate.style.right = `${(host.clientWidth - sheet.offsetWidth) / 2}px`;
+    clockPlate.style.bottom = `${parseFloat(getComputedStyle(sheet).bottom) + sheet.offsetHeight + LOOK.clock.gap}px`;
+  };
+  // Any change of the sheet's size moves its corner: a tab, a line said, a window let go of and held again.
+  const clockWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(standClock);
+  clockWatch?.observe(sheet);
+  const clockNow = createClock();
+  const sayClock = () => {
+    const { day, time } = clockNow();
+    for (const [span, b] of [clockPlate.children, clockInFoot.children]) (setText(span!, day), setText(b!, time));
+  };
+  let stopClock: (() => void) | null = null;
+  /** With the menu up it says the time, and is told of each minute; put away, nothing runs. */
+  const tendClock = () => {
+    clockPlate.hidden = !open;
+    if (!open) return void (stopClock?.(), (stopClock = null));
+    clockPlate.classList.toggle("world", controls.menuOf === "world");
+    sayClock();
+    stopClock ??= onTheMinute(sayClock);
+  };
   const sizeSheet = (view: UiView, layOut: LayOut) => {
     lastView = view;
     lastLayOut = layOut;
@@ -2116,13 +2189,13 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const inSheet = says.parentElement === sheet;
     if (inSheet) says.classList.add("one");
     const across = sheet.getBoundingClientRect().width;
-    const tallest = roomFor(across);
+    let tallest = roomFor(across);
     sheet.style.maxHeight = "none";
     const wide = Math.round(across);
     // The measuring box is as wide as the sheet by its own rule; while the sheet is up it is made exactly so.
     measure.style.width = `${across}px`;
     const here = tallOf(rows, note, said);
-    const around = sheet.getBoundingClientRect().height - here;
+    let around = sheet.getBoundingClientRect().height - here;
     const at = placeOf(wide);
     let most = here;
     const still = new Set<string>();
@@ -2142,6 +2215,16 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     }
     measure.replaceChildren();
     for (const key of [...measured.keys()]) if (!still.has(key)) measured.delete(key);
+    // The clock above it where the sheet still has what it needs, or enough of it to be used well; else in the foot.
+    const under = tucked.size ? 0 : roomUnderClock(across);
+    const above = under >= Math.min(tallest, around + most, LOOK.clock.keeps);
+    if (above) tallest = Math.min(tallest, under);
+    clockPlate.classList.toggle("no-room", !above);
+    if (clockInFoot.hidden !== above) {
+      // Come into the foot or gone from it: the foot may have another height now (its words on more lines).
+      clockInFoot.hidden = above;
+      around = sheet.getBoundingClientRect().height - here;
+    }
     // As tall as the room under the top row lets it be, and never taller than its own rule.
     sheet.style.maxHeight = `${tallest}px`;
     if (heldFor !== at) {
@@ -2154,6 +2237,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (inSheet) says.classList.remove("one");
     rows.scrollTop = scrolled;
     cue();
+    standClock();
   };
   // The window changed size with the menu up: what fits has changed, and no drawing follows a window's change by
   // itself. The size held is let go at once, so the sheet is never left taller or shorter than its tab needs at
@@ -2167,6 +2251,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     untuck();
     heldFor = "";
     heldTall = 0;
+    standClock();
     if (resized) clearTimeout(resized);
     resized = setTimeout(() => {
       resized = null;
@@ -2324,8 +2409,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const quietWords = "Menu, ~";
     // Not while the arch's spot is the way back to a game: its hint says so (drawWorldTile).
     for (const [b, w] of [[menu, hintWords], [quiet, quietWords]] as const) { const words = b.querySelector(".hint"); if (!b.classList.contains("back") && words && words.textContent !== w) words.textContent = w; }
-    title.textContent = view.title;
-    address.textContent = view.address;
+    const byKey = menuKeySaid(view, { mouse: view.mouse === true || pageHoldsMouse(), open, up });
+    for (const [b, k] of [[menu, byKey.menu], [quiet, byKey.quiet]] as const) setText(b.querySelector(".num"), k);
+    setText(title, view.title);
+    setText(address, view.address);
     // "Signed in as" only for an account: You's card also says "Guest", or "Not signed in" (ui/identity.ts, youCard).
     const you = whole.sections.find((section) => section.id === "you")?.card ?? null;
     sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
@@ -2347,6 +2434,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       loadingLine.classList.toggle("unknown", loads.fraction === null);
       loadingFill.style.setProperty("--f", String(loads.fraction ?? 0));
     }
+    // What is pointed at, the same way: a press beside the sheet only puts it away, and on a phone the words lay over its foot.
+    target.hidden = open;
     const shown = [view.target, ...view.detail].join("\n");
     if (target.dataset.shown !== shown) {
       target.dataset.shown = shown;
@@ -2442,7 +2531,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       ...view.sections.map((s) => {
         // One stop for the Tab key, on the tab that is up: left and right go along the rest (below).
         // Pressed through the row's one listener (below), by its `data-tab`: none of its own to make each time.
-        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
+        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "data-press": `tab ${s.id}`, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
       }),
     );
     // The section that is up is brought into sight when it is chosen or the menu comes up, and where the strip was laid
@@ -2459,7 +2548,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     });
     const current = view.sections.find((s) => s.id === section);
     const drawSwatch = (item: UiItemView) => {
-      const b = el("button", { class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
+      const b = el("button", { "data-press": item.id, "data-means": item.label, class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
       b.style.setProperty("--c", item.color);
       b.addEventListener("click", () => press(item));
       return b;
@@ -2476,7 +2565,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       }
       const b = el(
         "button",
-        { class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
+        { "data-press": item.id, "data-means": item.label, class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
         shown,
         el("span", {}, item.label),
         ...(item.mark ? [el("i", { class: "corner-mark", "aria-hidden": "true" }, icon(item.mark))] : []),
@@ -2497,7 +2586,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       const b = el(
         "button",
         // A world's row says whose it is to someone who can't see its look.
-        { "data-row": item.id, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...(item.waits ? { "aria-disabled": "true" } : {}), ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
+        { "data-row": item.id, "data-press": item.id, "data-means": item.label, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...(item.waits ? { "aria-disabled": "true" } : {}), ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
         icon(item.icon),
         el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
         item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
@@ -2636,6 +2725,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     said.replaceChildren(...(current?.said ? [el("b", {}, current.said.from), current.said.note] : []));
     sheet.hidden = !open;
     outside.hidden = !open;
+    tendClock();
     // Words said for a moment stand where they can be read: in the sheet's own strip, above its foot, while the menu
     // is up, and at the lower left otherwise. Lines already up move with them, and go when their moment is over.
     // A line put into the page again would come in again, sliding and fading as if newly said: words the visitor
@@ -2861,6 +2951,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const pin = view.pins.find((p) => p.key && p.key === key);
     if (pin) openPin(pin.id);
   };
+  /** The Escape that is down did something here: what a keyboard repeats of it is ours too, and does nothing more. */
+  let escapeOurs = false;
   const onKey = (e: KeyboardEvent) => {
     if (host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0] as HTMLElement | undefined;
@@ -2870,16 +2962,19 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       return choose();
     }
     clearChoice();
+    // A key held down is one press, however often a keyboard repeats it.
+    if (e.repeat) return;
     // Escape: in fullscreen, where the page holds the key, the first opens the menu and the next leaves fullscreen
     // (ui/fullscreen.ts, `escapeDoes`). Otherwise it closes an open menu whatever the world has done with the other
     // keys: a way out of our own sheet is ours to keep.
     if (e.key === "Escape" && !chatOnly && up && !open) {
       e.preventDefault();
+      escapeOurs = true;
       return stepOut();
     }
     if (e.key === "Escape" && !chatOnly) {
       const does = escapeDoes({ menuOpen: open, held: escapeHeld() });
-      if (does !== "nothing") e.preventDefault();
+      if (does !== "nothing") e.preventDefault(), (escapeOurs = true);
       if (does === "close-menu") return setOpen(false);
       if (does === "open-menu") return setOpen(true);
       if (does === "leave-fullscreen") return void leaveFullscreen();
@@ -2887,7 +2982,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const view = controls.view();
     if (!chatOnly && view.keys.menu && e.key.toLowerCase() === view.keys.menu && view.presence !== "hidden") return setOpen(!open);
     // Enter, or the chat key, opens the chat to write in. Enter on a button is that button's, and is left alone.
-    if (view.keys.chat && view.chat.ready && view.presence !== "hidden" && !open && !e.repeat && (e.key.toLowerCase() === view.keys.chat || (e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A"))) {
+    if (view.keys.chat && view.chat.ready && view.presence !== "hidden" && !open && (e.key.toLowerCase() === view.keys.chat || (e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A"))) {
       // Or the letter that opened it would be the first thing written.
       e.preventDefault();
       return setChatOpen(true);
@@ -2904,12 +2999,19 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // (its back or pause) doesn't act on the same press under it (docs/world-owned-interface.md: "Consume dismissal").
   // Only while the sheet is open and the key isn't being written into a field; everything else is as onKey says.
   const onEscapeFirst = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || !open || chatOnly || host.hidden || !plainPress(e)) return;
+    if (e.key !== "Escape") return;
+    if (e.repeat) {
+      if (escapeOurs) e.preventDefault(), e.stopImmediatePropagation();
+      return;
+    }
+    escapeOurs = false;
+    if (!open || chatOnly || host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0] as HTMLElement | undefined;
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     if (escapeDoes({ menuOpen: open, held: escapeHeld() }) !== "close-menu") return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    escapeOurs = true;
     setOpen(false);
   };
   addEventListener("keydown", onEscapeFirst, true);
@@ -2923,6 +3025,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     draw();
   });
   document.addEventListener("fullscreenchange", draw);
+  document.addEventListener("pointerlockchange", draw);
 
   // Left and right go along the menu's tabs while it is up, wherever the keys are: unless they are somewhere with
   // a use of its own for them (a box being typed in, a slider). Home and End go to the first and the last. Heard
@@ -3065,6 +3168,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
     stay(whole);
   });
+  // A line that no longer holds goes at once.
+  const stopUnsay = controls.onUnsay?.((text) => {
+    for (const [key, up] of [...saysUp]) if ((JSON.parse(key) as string[])[0] === text) up.away();
+  });
   // At most one redraw a frame for what the controls say changed (Performance, 2026-12-15): on Cyberspace's arrival the
   // HUD redrew 15 to 50 times a second, 113 of 270 redraws within a frame of the last, each building the whole view. The
   // first change in a frame draws at once, as before; any more in that frame are drawn once, a frame's time later. Draws the
@@ -3093,6 +3200,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   };
   addEventListener("focus", onPageFocus);
   const stopAsking = controls.onSignal((name) => {
+    // A line said, put away before its time: what it said is over (item-controls.ts, bagging.ts).
+    if (name.startsWith("hush:")) return saysUp.get(JSON.stringify([name.slice(5), ""]))?.away();
     if (name === `show:${VR_ASKS_TAB}` && !(open && section === VR_ASKS_TAB)) cameBy = { open, section, chose, at: rows.scrollTop };
     if (name === `away:${VR_ASKS_TAB}` && cameBy) {
       const by = cameBy;
@@ -3183,6 +3292,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       framed = undefined;
       queued = false;
       stopAsking();
+      stopPresses();
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);
       topWatch?.disconnect();
@@ -3193,6 +3303,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
+      stopUnsay?.();
       stopSeen?.();
       if (saysClear) clearInterval(saysClear);
       clearChoice();
@@ -3203,12 +3314,15 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       removeEventListener("keydown", onEscapeFirst, true);
       stopLeft();
       document.removeEventListener("fullscreenchange", draw);
+      document.removeEventListener("pointerlockchange", draw);
       removeEventListener("keydown", onSummonKey, listening);
       removeEventListener("pointerdown", onGamePress, true);
       for (const type of PRESSES) removeEventListener(type, onAnyPress, true);
       removeEventListener("pointermove", onPointerAt, true);
       cancelAnimationFrame(stayFrame);
       rowsSized?.disconnect();
+      clockWatch?.disconnect();
+      stopClock?.();
       removeEventListener("keydown", onTabKey, true);
       removeEventListener("keyup", swallow, listening);
       for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) removeEventListener(type, onTouch, watching);

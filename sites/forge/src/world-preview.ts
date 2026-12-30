@@ -1,6 +1,8 @@
 // A low-resolution oblique illustration of a saved recipe. No session camera,
 // moving objects, editor overlays, new WebGL context or image in the event.
 import { isLow, tallness } from "./flora.js";
+import { conifer } from "./landscape-biomes.js";
+import { isSlot } from "./tree-slots.js";
 import { resolveSky } from "./solar.js";
 import { original, waters } from "./catalog.js";
 import { pavements } from "./road-data.js";
@@ -165,7 +167,7 @@ export function worldPreview(r: Recipe) {
     });
   }
   for(const p of s?.plants ?? []) if(!isLow(p.kind))
-    tree(col(p.x),row(p.z),p.kind==="pine",tallness(p.kind)*(p.scale??100)/100);
+    tree(col(p.x),row(p.z),conifer(p.kind,s?.paint?.garden),tallness(p.kind)*(isSlot(p.kind)?(s?.paint?.garden?.[p.kind]?.height??100)/100:1)*(p.scale??100)/100);
   for(let j=1;j<n;j+=3)for(let i=1;i<n;i+=3) {
     if(forest[4*(j*n+i)+3]<90)continue;
     const t=noise(i,j,r.seed);

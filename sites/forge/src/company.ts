@@ -246,6 +246,7 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
       const guide = role === "guide";
       const d = Math.hypot(kit.head.x - v.body.position.x, kit.head.z - v.body.position.z);
       v.figure.group.visible = current() && v.ready && (guide || asked) && d > 0.62 && d < 16;
+      if(v.figure.group.visible)f.blockout.water.ripples?.body(v,v.body.position.x,v.anchor.position.y,v.body.position.z,.32,1.5,35);
       if (v.figure.group.visible && !v.interact) {
         v.interact = c.means([{ meaning: "use", says: "Talk to " + role, things: [v.target] }]);
         v.interact.on("use", (on, which) => {

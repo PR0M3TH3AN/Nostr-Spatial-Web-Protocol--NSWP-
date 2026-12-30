@@ -86,3 +86,38 @@ npm run test:forge -- --maxWorkers=1 sites/forge/test/tree-*.test.ts
 ```
 
 Omit the commit to reproduce the current pin. Check the vendor manifest, third-party license, frozen catalog prefix, growth stages, adapter option ordering and geometry fingerprints from every category. Review newly added models before extending the format bound in `tree-slots.ts`. Repeat the browser trial above and compare close, middle, far and overhead views. A fingerprint change needs investigation before a new rule can ship.
+
+## The oldest kinds, drawn from the library
+
+`src/old-plants.ts` holds the table: for oak, pine, fern and sword fern two to four designs each. `Planting` puts them on an instance as it is placed (`dress`), so a recipe, its garden and its slots are never touched. Long grass is the meadow of `src/grass.ts`, taller. `lookOf` gives nothing for palms and other tropical plants, and for an oak in Classic, Low-poly or Painterly.
+
+A stand-in may have a recipe of its own (`Stand.recipe`). The usual thrift is 20 limbs a tree. A conifer has twice as many with fewer forks on each, or it is a pole with tufts; the triangles stay the same.
+
+- **Choice:** by the number a place gives its leaves' shade (`pickOf`), which comes of the place where the plant first stood. A neighbor changes nothing, and every device chooses the same.
+- **Lighter than a design a maker picks** (`Stand`): 4,700 triangles for a tree and 900 for a fern at most, pictures from 23 m on.
+- **Ready-made:** the build grows each design once (`stands` in `tree-start.mjs`) and writes `plant-<name>-<hash>.bin`, plus `plants-start-<hash>.bin` with all far pictures. The worker only stretches, leans and tints them. Roots, thin foliage and a season need the plant grown on the device, and until then its plain picture stands there.
+- **If a design can't come,** the old plant is drawn. A build without the packs, such as a unit test, draws the old ones, too.
+
+To change a design, edit the table and build. Compare two builds with `node trials/forge-plants.mjs <dist> <out> [desk|headset] [place …]`. `TIME=1` measures graphics time, old and new in one page, and `MOVE=1` counts long frames and missing plants on a walk.
+
+`node --import tsx sites/forge/levels.mjs` lists every level of ours against what the Forge can do. Run it at each release: a level that still has the oldest kinds has a species nobody chose.
+
+## A leaf's true size
+
+`leaf-lengths.json` has the length of a middling leaf in centimetres for every tree offered by name; a needle tree has its needle there, and what is painted as one leaf is a small shoot with needles. A new tree
+needs its row: `test/leaf-size.test.ts` names those without one.
+
+A tree's leaves are flat pieces that show a twig. `leaf-size.ts` writes into each piece's texture coordinates which twig it shows and how often that repeats at scale 1, and the vertex shader multiplies by the size
+the plant was placed in. So one shape serves every size and no leaf grows with its tree. Anything else that reads these coordinates has to unpack them (`unpackLeaf`), as the far picture does. An exported file gets one twig
+per piece (`plainLeaves`), because other programs don't know the packing, so its leaves are not true to size on a tall tree.
+
+A piece wide enough isn't covered in rows like wallpaper: all but the middle row would hover beside the branch, and the piece's straight edge would show. The shader lays the twigs out as a shoot, with a dark stem from the foot, a twig at its tip and twigs off to both sides, still one picture lookup for each point. A narrow piece is one shoot, twig after twig; a very long one (a willow's) hangs in strands. `leafAt` in the same file does the same for the far pictures and the tests: "every twig on a quad grows from its foot".
+
+Thinning straightens a limb, so what grew on its curve would hover beside it. `tree-wood.ts` puts every branch and every twig back on what carries it, near and at middle distance. The middle shape (`middleTree`) saves on
+the trunk and keeps the limbs and a banyan's hanging roots, with fewer sides; a twig nothing reaches is left out there. `crown-light.ts` gives a crown its lit side and its dark side.
+
+## Winter trees (world format 53)
+
+Low plants may be 5 to 400 % of a metre high there, 30 to 180 before: 848 of the low designs already come in within a quarter of their natural height, small spring flowers and tall shrubs need the wider range. A design may say `gnarled`, `bare`, `splitStem`, `brokenTop`, `hangingVines` and `winterForm` (`src/bare-controls.ts`). This Forge reads, keeps and draws them. A Norway Spruce, European Silver Fir or Scots Pine may also say `whorled`: read and kept, and drawn as the kind always was until the next release has the drawing. No tool, file or recipe makes one yet: the one that does has to come
+at least a release later, so that nobody meets a world their page can't open. From 65 % bare on, or with a split trunk or a broken top, the tree is drawn from the axes of its wood down to its twigs (`bare-branches.ts`). Otherwise it
+keeps its leaves, in their true size; its vines use the quarter of the leaf picture that no twig shows.

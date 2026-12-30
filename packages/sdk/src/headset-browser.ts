@@ -6,7 +6,7 @@ import { HEADSET_BROWSERS } from "@nswp/core";
  * page, with no mouse to look round with and no keys to walk by (the owner's Quest 3S in BitBrowser, 2026-12-21).
  *
  * By name, not by asking whether a headset can be used: that is answered later, and a computer with a headset plugged
- * in says yes too. BitBrowser names no Quest. A browser that says nothing of its headset is taken for what it says.
+ * in says yes too. BitBrowser names no Quest, and on a computer it is a computer's (`whichBitBrowser` in core). A browser that says nothing of its headset is taken for what it says.
  */
 export function headsetBrowser(agent: string = typeof navigator === "undefined" ? "" : (navigator.userAgent ?? "")): boolean {
   return HEADSET_BROWSERS.test(agent);

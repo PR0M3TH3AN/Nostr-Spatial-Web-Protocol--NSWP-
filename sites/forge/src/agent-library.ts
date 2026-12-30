@@ -1,4 +1,6 @@
 // Loaded only for a rehearsal. Search returns instructions for one checked step, never model data or library codes.
+import { farScenery } from "./far-switch.js";
+import { sceneryTool } from "./far-workshop.js";
 import { baseColor } from "./appearance-tools.js";
 import { slots } from "./environment.js";
 import { treeGenWrite } from "./tree-tools.js";
@@ -27,7 +29,7 @@ type Asset = {
 };
 type Source = { model: Model; hash: string } | { species: Species; design?: number } | { effect: Site } |
   { material: Material } | { kit: Collection } | { setting: "atmosphere" | "climate" | "sounds"; value: object } | { wind: keyof typeof voices; voice: string } |
-  { tool: "bartender" | "light" | "clear" | "sky" };
+  { tool: "bartender" | "light" | "clear" | "sky" | "far-scenery" };
 export type Choice = { info: Asset; source: Source };
 const length = (v: number) => v / 1000;
 const size = ({ w, h, d }: { w: number; h: number; d: number }) => ({ w: length(w), h: length(h), d: length(d) });
@@ -70,6 +72,7 @@ function designAt(i: number) {
     "Individual " + family + " from the plant library.", i);
 }
 const tools: Choice[] = [
+  ...(farScenery ? [sceneryTool] : []),
   { info: { asset: "bartender", name: "Bartender", category: "library",
     description: "An innkeeper and a beacon quest. Set both plaques at height y. Light the beacon on 2 and grant the reward on 3. Reserve 1–4 and 16.",
     size: { w:1.18, h:1.9 }, cost: { actors:1, signs:2, rules:8 }, needs: [...at,"y","beaconX","beaconZ"],

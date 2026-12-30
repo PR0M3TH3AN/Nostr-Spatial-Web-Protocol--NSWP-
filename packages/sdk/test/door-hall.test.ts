@@ -826,3 +826,49 @@ describe("a hall's frame", () => {
     expect(plain).not.toEqual([...plain].sort());
   });
 });
+
+describe("the names of its far doors", () => {
+  const seenFrom = async (z: number, o: { farNames?: boolean } = {}) => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const { WARM } = await import("../src/warm.js");
+    const scene = new THREE.Scene();
+    const hall = createDoorHall({ feed: feeder({ size: 4, pages: 1 }).feed, fetch: counting().fetchFn, ...o });
+    scene.add(hall.group);
+    const eyes = new THREE.Vector3(0, 1.6, z);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      hall.update(0.016, eyes);
+      await settled(hall);
+      hall.update(0.016, eyes);
+      vi.advanceTimersByTime(WARM.doorsWithinMs);
+    } finally {
+      vi.useRealTimers();
+    }
+    const step = (at: number, times = 40) => {
+      eyes.z = at;
+      for (let i = 0; i < times; i++) hall.update(0.05, eyes);
+    };
+    step(z);
+    /** Over each door: how much of its sign shows, and its name alone. */
+    const over = () =>
+      hall.gates().map((g) => {
+        const [sign, far] = g.group.children.filter((c) => (c as THREE.Sprite).isSprite) as THREE.Sprite[];
+        return { sign: sign!.material.opacity, name: far?.visible ? far.material.opacity : 0 };
+      });
+    return { hall, step, over };
+  };
+  it("stand in their signs' place from afar, and the signs are back as one walks up", async () => {
+    const { hall, step, over } = await seenFrom(9);
+    expect(hall.info().names.filter((n) => n.shows === "name").length).toBeGreaterThanOrEqual(2);
+    expect(over().filter((o) => o.name === 1 && o.sign === 0).length).toBeGreaterThanOrEqual(2);
+    step(-1);
+    expect(over().slice(0, 2)).toEqual([{ sign: 1, name: 0 }, { sign: 1, name: 0 }]);
+    hall.dispose();
+  });
+  it("are left out where the hall says so", async () => {
+    const { hall, over } = await seenFrom(9, { farNames: false });
+    expect(hall.info().names).toEqual([]);
+    expect(over().every((o) => o.sign === 1 && o.name === 0)).toBe(true);
+    hall.dispose();
+  });
+});

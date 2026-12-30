@@ -64,6 +64,25 @@ const make = (o: { origin?: string; home?: (left: boolean) => void; more?: Parti
   return { controls, below, sent, from, here, pressed, load: () => frameFns.get("load")?.(), focused: () => focused, words: () => sent.map((s) => s.word) };
 };
 
+describe("a mouse held by the world's page", () => {
+  it("is in the client's view while the world says so, and gone with the world's page", () => {
+    const c = make();
+    // The first page says here as it starts, and its own load comes after.
+    c.here();
+    c.load();
+    const world = (extra: Record<string, unknown>) => ({ nswp: "menu", world: { title: "The Arcade", level: "full", keys: true, state: {}, sections: [], ...extra } });
+    c.from(world({}));
+    expect(!!c.below.port.view().mouse).toBe(false);
+    c.from(world({ mouse: true }));
+    expect(c.below.port.view().mouse).toBe(true);
+    c.from(world({}));
+    expect(!!c.below.port.view().mouse).toBe(false);
+    c.from(world({ mouse: true }));
+    c.load();
+    expect(!!c.below.port.view().mouse).toBe(false);
+  });
+});
+
 describe("a round being played, above a world", () => {
   it("draws a quiet world as a full one, and has the bar step aside only while it says a round is being played", () => {
     const c = make();
@@ -746,6 +765,14 @@ describe("the menu coming up and going, keys, and words for a moment", () => {
     c.from({ nswp: "menu", world: described() });
     c.from({ nswp: "menu", say: "Saved to your bag." });
     expect(said).toEqual(["The Gallery: Saved to your bag."]);
+    // And takes them back by the same words, the client's own as well.
+    const back: string[] = [];
+    const stop = c.below.port.onUnsay!((t) => back.push(t));
+    c.from({ nswp: "menu", unsay: "Saved to your bag." });
+    c.controls.unsay("A line of the client's own.");
+    stop();
+    c.from({ nswp: "menu", unsay: "Saved to your bag." });
+    expect(back).toEqual(["The Gallery: Saved to your bag.", "A line of the client's own."]);
   });
 
   it("says a setting down when the visitor changes one here, and not when nothing changed", () => {

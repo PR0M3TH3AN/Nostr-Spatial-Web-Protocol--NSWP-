@@ -29,7 +29,7 @@ export function nearest(a: Point, b: Point, p: Point) {
   const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1);
   return lerp(a, b, Math.max(0, Math.min(1, t)));
 }
-function meets(a: Point, b: Point, c: Point, d: Point) {
+export function meets(a: Point, b: Point, c: Point, d: Point) {
   for (const i of [0, 1])
     if (Math.max(a[i], b[i]) < Math.min(c[i], d[i]) || Math.max(c[i], d[i]) < Math.min(a[i], b[i])) return false;
   return cross(a, b, c) * cross(a, b, d) <= 0 && cross(c, d, a) * cross(c, d, b) <= 0;

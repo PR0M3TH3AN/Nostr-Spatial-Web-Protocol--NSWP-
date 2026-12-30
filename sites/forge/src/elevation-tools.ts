@@ -123,13 +123,15 @@ export class ElevationEditor {
     const local=()=>hidden() || !this.draft?.local;
     const d=()=>this.draft!;
     const update=()=>{this.update();refresh();};
-    add({id:"fg-elevation-open",label:"Heightmap",icon:"raise",hidden:()=>this.open,act:()=>{
+    const open=():void=>{
+      if(!f.playing&&f.soon(open))return;
       if(!f.ready||f.playing)return f.refuse("Finish the current edit first.");
       f.setMode("off");
       this.open=true;
       this.reset();
       refresh();
-    }});
+    };
+    add({id:"fg-elevation-open",label:"Heightmap",icon:"raise",hidden:()=>this.open,act:open});
     add({id:"fg-elevation-note",kind:"line",hidden:()=>!this.open,act(){},label:()=>
       this.applying?"Applying heightmap…":this.warning ||
       (this.paintingRegion?"Drag to paint the amber area. Space + drag pans.":"Preview shows base terrain, broad lifts and sea. Apply to rebuild fine detail.")});

@@ -1,7 +1,7 @@
 // Local fittings build only. Render the checked Studio parts once. The trial
 // and both Store surfaces use the same PNG bytes, without a second WebGL view.
-import { crc32, deflateSync } from "node:zlib";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { crc32, deflateSync, gunzipSync } from "node:zlib";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tsImport } from "tsx/esm/api";
 import * as T from "three";
@@ -10,6 +10,8 @@ const { furnitureModels } = await tsImport("./src/furniture-models.ts",import.me
 const { Parts } = await tsImport("./src/studio-mesh.ts",import.meta.url);
 const { describe, shelf } = await tsImport("./src/store-shelf.ts",import.meta.url);
 const { pieces } = await tsImport("./src/library-models.ts",import.meta.url);
+const { Baked } = await tsImport("./src/vehicle-tour.ts",import.meta.url);
+const { vanAssets } = await tsImport("./src/van-assets.ts",import.meta.url);
 const { feet } = await tsImport("./src/studio-contact.ts",import.meta.url);
 const angles = {
   signpost:[-17,11], streetlamp:[23,12], stall:[-29,14], ladder:[-35,17], woodpile:[20,12],
@@ -17,7 +19,7 @@ const angles = {
   rug:[-12,64], clock:[-10,9], picture:[12,9], coat:[-13,9], sign:[14,9],
   lamp:[-18,13], tankard:[21,25], mug:[20,32], firewood:[-24,19],
   chandelier:[23,24], bottles:[17,14], lantern:[-33,13], cart:[-59,22],
-  bed:[-36,26], bunk:[31,16], stool:[-31,20], barrel:[17,23], well:[26,18],
+  van:[34,14], bed:[-36,26], bunk:[31,16], stool:[-31,20], barrel:[17,23], well:[26,18],
 };
 const size=512, W=size*2,H=W*3/4;
 const light=new T.Vector3(-.52,.87,.56).normalize();
@@ -40,7 +42,7 @@ function setup(parts,name) {
       bounds.expandByPoint(v);
       return {...v,p,n,u:uv.getX(i),v:uv.getY(i)};
     });
-    return {pts,index:index.array,m:mesh.material};
+    return {pts,index:index.array,m:mesh.material,both:mesh.userData.both};
   }).sort((a,b)=>b.m.opacity-a.m.opacity);
   const mid=bounds.getCenter(new T.Vector3()), span=bounds.getSize(new T.Vector3());
   const scale=.82*Math.min(W/span.x,H/span.y);
@@ -53,13 +55,13 @@ function setup(parts,name) {
   return {project,scale,meshes,look,half};
 }
 
-function triangles({pts,index},shadow,visit) {
+function triangles({pts,index,both},shadow,visit) {
   const x=shadow?"s":"x",y=shadow?"t":"y";
   for(let i=0;i<index.length;i+=3) {
     const a=pts[index[i]],b=pts[index[i+1]],c=pts[index[i+2]];
     const X=a[x], Y=a[y], dx=b[x]-X,dy=b[y]-Y, ex=c[x]-X,ey=c[y]-Y;
     const area=dx*ey-dy*ex;
-    if(shadow?Math.abs(area)<1e-7:area>=-1e-7)continue;
+    if(shadow||both?Math.abs(area)<1e-7:area>=-1e-7)continue;
     const x0=Math.max(0,Math.ceil(Math.min(X,b[x],c[x]))), x1=Math.min(W-1,Math.floor(Math.max(X,b[x],c[x])));
     const y0=Math.max(0,Math.ceil(Math.min(Y,b[y],c[y]))), y1=Math.min(H-1,Math.floor(Math.max(Y,b[y],c[y])));
     for(let j=y0;j<=y1;j++) for(let k=x0;k<=x1;k++){
@@ -69,7 +71,7 @@ function triangles({pts,index},shadow,visit) {
   }
 }
 
-function ground(parts,scene,rgb) {
+function ground(resting,scene,rgb) {
   let cast=new Float32Array(W*H), tmp=new Float32Array(W*H);
   for(const mesh of scene.meshes) if(!mesh.m.transparent)
     triangles(mesh,true,i=>{cast[i]=1;});
@@ -90,7 +92,7 @@ function ground(parts,scene,rgb) {
   // Tighten at the actual resting vertices. Combine by maximum where
   // adjacent staves or stones would otherwise stamp the same patch twice.
   const contact=new Float32Array(W*H);
-  for(const matrix of feet(parts)) {
+  for(const matrix of resting) {
     const center=new T.Vector3().setFromMatrixPosition(matrix);
     const [x,y]=scene.project(center.x,0,center.z);
     const [ux,uy]=scene.project(center.x+matrix.elements[0],0,center.z+matrix.elements[2]);
@@ -108,9 +110,9 @@ function ground(parts,scene,rgb) {
   }
 }
 
-function render(parts,name) {
+function render(parts,name,resting=()=>feet(parts)) {
   const scene=setup(parts,name),rgb=new Uint8ClampedArray(W*H*3),depth=new Float32Array(W*H).fill(-Infinity);
-  ground(parts,scene,rgb);
+  ground(resting(),scene,rgb);
   for(const mesh of scene.meshes) {
     const m=mesh.m, tex=m.map?.image, base=m.color.clone().convertLinearToSRGB().toArray();
     const n=new T.Vector3();
@@ -119,6 +121,7 @@ function render(parts,name) {
       if(z<=depth[i])return;
       depth[i]=z;
       n.copy(a.n).multiplyScalar(r).addScaledVector(b.n,s).addScaledVector(c.n,t).normalize();
+      if(mesh.both && n.dot(scene.look)<0)n.negate();
       const diffuse=.67+.53*Math.max(0,n.dot(light))+.065*n.y;
       const rim=(1-Math.abs(n.dot(scene.look)))**4;
       const alpha=m.transparent?m.opacity+.76*rim:1;
@@ -177,6 +180,20 @@ export function shelfPictures(out) {
     } finally { parts.dispose(); }
   }
   return index;
+}
+
+/** The van from its own near mesh and sheet, in the same light as every other card. */
+export function vanPicture(out) {
+  const spec=vanAssets.near,file=gunzipSync(readFileSync(new URL("./survey-van/"+spec.filename,import.meta.url)));
+  const pack=new Baked();
+  pack.read("near",file.buffer.slice(file.byteOffset,file.byteOffset+file.length),spec);
+  const paint=new T.MeshStandardMaterial({map:pack.textures[0],roughness:.62,metalness:0}),glass=new T.MeshStandardMaterial({color:0x9fb6bd,roughness:.1,transparent:true,opacity:.34});
+  const meshes=[new T.Mesh(pack.geometry[0],paint),new T.Mesh(pack.geometry[2],glass)];
+  // Its panels are single sheets, seen from either side.
+  for(const mesh of meshes)mesh.userData.both=true;
+  const wheels=()=>[[-.72,-1.33],[.72,-1.33],[-.72,1.33],[.72,1.33]].map(([x,z])=>new T.Matrix4().makeScale(.16,1,.3).setPosition(x,0,z));
+  mkdirSync(join(out,"shelf"),{recursive:true});
+  writeFileSync(join(out,"shelf","van.png"),render({meshes},"van",wheels));
 }
 
 /** The Library's own pictures, and with `furniture` the forty pieces beside theirs. Returns those forty, for the page to know. */

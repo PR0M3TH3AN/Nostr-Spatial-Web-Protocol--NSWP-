@@ -1,7 +1,7 @@
 import { DoubleSide, Mesh, MeshBasicMaterial, ShapeUtils, Vector2, BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, Plane, Vector3, type Ray } from "three";
 import { buildEnabled } from "./build-mode.js";
 import { faceCuts } from "./new-kinds.js";
-import { limits, flatFace, readCuts, type FaceCut, type CutFace } from "./voxel/face-cuts.js";
+import { isRound, limits, flatFace, movedCut, readCuts, rimOf, straight, type FaceCut, type CutFace } from "./voxel/face-cuts.js";
 import { toPlan } from "./voxel/frame.js";
 import type { Point } from "./voxel/sketch.js";
 import type { Block, Studio } from "./voxel/studio.js";
@@ -65,7 +65,7 @@ export class FacePen {
   }
   select(b:Block,room:number,index:number,at?:Vector3){
     this.cancel();
-    const cut=b.cuts![index],{on,points,depth}=cut;
+    const cut=b.cuts![index],{on,depth}=cut,{points}=rimOf(cut);
     this.selection={room,index,cut};
     this.face={b,index:room,on,grid:50};
     this.points=points;
@@ -78,7 +78,8 @@ export class FacePen {
       const p=localPoint(b,on,at);
       let distance=75;
       // Keep a strip down the middle of even a very thin shelf for moving it.
-      points.forEach((a,i)=>{
+      // An arch and a slanted outline move as a whole.
+      if(straight(cut))points.forEach((a,i)=>{
         const q=points[(i+1)%points.length],k=a[0]===q[0]?0:1,j=1-k;
         if(p[j]<Math.min(a[j],q[j])-1||p[j]>Math.max(a[j],q[j])+1)return;
         const d=Math.abs(a[k]-p[k]),prev=points[(i+points.length-1)%points.length];
@@ -107,11 +108,12 @@ export class FacePen {
   constructor(){
     this.body.geometry.setAttribute("position",this.fill);
     this.body.visible=this.body.frustumCulled=false;
-    this.body.renderOrder=999;
+    this.body.renderOrder=29.1;
     this.mesh.add(this.body);
     this.mesh.geometry.setAttribute("position",this.attribute);
     this.mesh.visible=this.mesh.frustumCulled=false;
-    this.mesh.renderOrder=1000;
+    // Over the arrows, and behind the menu that a headset shows.
+    this.mesh.renderOrder=29.2;
   }
   // A released outline is still a drawing. Hold only its local geometry
   // between tools. The shared preview mesh stays with the live scene.
@@ -217,7 +219,7 @@ export class FacePen {
       this.depth=Math.max(-thickness,Math.min(max,this.initial+Math.round(d*40)*25));
     }else if(this.drag==="move"||this.drag==="edge"){
       const from=localPoint(b,on,this.start),delta=[x,y].map((v,k)=>Math.round((v-from[k])/grid)*grid);
-      const ps=this.selection!.cut.points,i=this.edge,j=(i+1)%ps.length;
+      const ps=rimOf(this.selection!.cut).points,i=this.edge,j=(i+1)%ps.length;
       this.points=ps.map((p,n)=>{
         const q:Point=[...p];
         for(const k of [0,1])if(this.drag==="move"||((n===i||n===j)&&ps[i][k]===ps[j][k]))q[k]+=delta[k];
@@ -236,8 +238,16 @@ export class FacePen {
     }
     this.preview();
   }
+  private room(points:number){
+    if(this.attribute.count>=points*6)return;
+    this.attribute=new Float32BufferAttribute(new Float32Array(points*6*3),3);
+    this.fill=new Float32BufferAttribute(new Float32Array(points*12*3),3);
+    this.mesh.geometry.setAttribute("position",this.attribute);
+    this.body.geometry.setAttribute("position",this.fill);
+  }
   private preview(){
     const {b,on}=this.face!,ps=this.points;
+    this.room(ps.length);
     let n=0;
     const add=(p:Point,d:number)=>{const v=world(b,on,p,d);this.attribute.setXYZ(n++,v.x,v.y,v.z);};
     ps.forEach((p,i)=>{
@@ -282,7 +292,9 @@ export class FacePen {
       this.drag=undefined;
       return s;
     }
-    const cut={on:f.on,points:this.points,depth:this.depth},sel=this.selection;
+    const sel=this.selection,old=sel&&rimOf(sel.cut).points[0];
+    const cut:FaceCut=!sel||!isRound(sel.cut)&&straight(sel.cut)?{...sel?.cut,on:f.on,points:this.points,depth:this.depth}:
+      {...movedCut(sel.cut,this.points[0][0]-old![0],this.points[0][1]-old![1]),depth:this.depth};
     if(!cut.depth || sel && JSON.stringify(sel.cut)===JSON.stringify(cut)){
       if(sel)this.select(f.b,f.index,sel.index);else this.cancel();
       return s;

@@ -1,4 +1,5 @@
 import { HEADSET_BROWSERS } from "@nswp/core";
+import { pageAddress } from "./address.js";
 import { campStop } from "./quest-camp.js";
 import { terrainStops } from "./quest-terrain.js";
 import { collections } from "./quest-collections.js";
@@ -28,6 +29,8 @@ export interface QuestStop {
   group: "Rooms" | "Models" | "Weather" | "Landscapes" | "Games" | "Tests";
   /** The recipe's entrance in mm, for initial terrain focus before hydration. */
   spawn?: Spawn;
+  /** What people carry works here. Left out, it doesn't: a tour's stop is for looking at. */
+  items?: "allowed";
   load(): Promise<QuestScene>;
 }
 
@@ -44,6 +47,7 @@ const rifle = async () => {
 };
 const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x:number, z:number, yaw:number): QuestStop => ({
   id, name, detail, group: "Rooms", spawn: {id:"main-entrance",kind:"spawn",x,z,yaw},
+  ...(id === "guard" ? { items: "allowed" as const } : {}),
   async load() {
     const response = await fetch("/tour-" + id + ".json", {mode:"same-origin",credentials:"omit",redirect:"error"});
     if (!response.ok) throw Error("The room could not be opened.");
@@ -71,7 +75,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           if (!extras) return;
           // Both are there in the first picture, not a moment after it. What takes too long comes in later by itself.
           mood.frame(); close.frame();
-          await Promise.race([Promise.allSettled([shapes, sheets]), new Promise((late) => setTimeout(late, extrasWithin))]);
+          await Promise.race([Promise.allSettled([shapes, sheets]), new Promise((done) => setTimeout(done, extrasWithin))]);
           close.frame();
         },
         frame() { shadows?.frame(); mood?.frame(); close?.frame(); },
@@ -81,14 +85,23 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           const { cabinDressing } = await import("./preview-levels.js");
           forge.fx.models.previewDressing = cabinDressing(() => true);
         }
-        if (id === "guard" && forge.fx.models) forge.fx.models.previewDressing = (await import("./guard-dressing.js")).guardDressing(await rifle());
+        if (id === "guard" && forge.fx.models) {
+          const desk = await import("./guard-dressing.js");
+          // The one to pick up, where this world offers it (its world.json). Until its files have come, the one that is only looked at.
+          const offered = desk.rifleOnDesk(kit, forge.group), looked = rifle();
+          const file = await looked.catch((fault) => { if (offered) return ""; throw fault; });
+          if (file) desk.dressDesk(forge.fx.models, file, offered);
+        }
         // Use the visitor's switches, not the measurement overrides. Fine
         // surfaces already respond to the headset frame budget in Forge.
         const rooms = forge.blockout.coatings.shade.rooms;
         // The light comes with the room. It is there before the first frame, so nothing about it changes as one walks in.
-        const { roomPlace, roomExtras } = await import("./room-light.js");
-        if (id === "guard" && roomPlace) {
-          if (roomExtras) {
+        // How this stop opens, by its own address, for trials: `light=old` without its finished light, to hold the lamp shadows baked on
+        // the page against the live ones, and `extras=off` as it is built. How anything is lit goes by what is there, never by this.
+        const asked = new URLSearchParams(pageAddress()?.search), bare = asked.get("extras") === "off";
+        rooms.compare = id === "guard" && asked.get("light") === "old";
+        if (id === "guard" && !rooms.compare) {
+          if (!bare) {
             const [{ shapesBeside }, { guardDamage }] = await Promise.all([import("./damage.js"), import("./close-room.js")]), { fine } = forge.blockout.coatings;
             shapes = shapesBeside(guardDamage);
             shapes.catch(() => { /* said where the damage is asked for */ });
@@ -96,11 +109,12 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
             sheets = fine?.begin();
           }
           // One of its two lights. The other is fetched when somebody changes the switch.
-          const light = roomExtras ? "evening" : "built";
+          const light = bare ? "built" : "evening";
           rooms.place.watch(kit.drawnWith?.renderer.domElement);
           rooms.place.add(await (await import("./place-load.js")).loadPlace("guard", light));
           forge.blockout.placeLit = rooms.place.show(light);
         }
+        rooms.switched();
         rooms.enabled = rooms.bounce = true;
         forge.blockout.primeRoomDepth();
         // A moving cubemap can re-render the whole room. Let the visitor
