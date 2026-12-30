@@ -9,7 +9,7 @@ import { bed, chair, desk, locker, stove, table } from "../src/furniture-models.
 import { bakeRows, maskWeight, sampler } from "../src/material-bake.js";
 import { furnitureTitle } from "../src/furniture-labels.js";
 import { assetId, readAssets } from "../src/studio-assets.js";
-import { chooseThings, openThings, refuseThings, thingsOpen } from "../src/things-choice.js";
+import { chooseThings, openThings, refuseThings } from "../src/things-choice.js";
 import { closeRows } from "../src/close-room-stop.js";
 
 beforeEach(() => { vi.stubGlobal("document", { baseURI: "https://example.invalid/" }); });
@@ -221,27 +221,24 @@ it("rust is matte and paint and metal are not", () => {
   }
 });
 
-it("opens with it on a computer and without it in a headset, and keeps what somebody chose there", () => {
+it("opens with it on every device, and keeps what somebody chose there", () => {
   const kept = new Map<string, string>(), quest = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
   const visit = (userAgent: string) => { vi.stubGlobal("navigator", { userAgent }); const fine = new FineWalls(); openThings(fine); return fine; };
-  const says = (fine: FineWalls) => [fine.things, fine.thingsHeld];
-  expect([thingsOpen("Mozilla/5.0 (X11; Linux x86_64) Chrome/146.0.0.0 Safari/537.36"), thingsOpen(quest)]).toEqual([true, false]);
-  expect([says(visit("Chrome/146")), says(visit(quest))]).toEqual([[true, false], [false, false]]);
+  expect([visit("Chrome/146").things, visit(quest).things]).toEqual([true, true]);
   // Each device has its own kind, whatever is chosen.
   expect([visit("Chrome/146").thingsLean, visit(quest).thingsLean]).toEqual([false, true]);
   chooseThings(visit(quest), true);
-  // Chosen there, it stays when the headset gives other things up.
-  expect(says(visit(quest))).toEqual([true, true]);
+  expect(visit(quest).things).toBe(true);
   // A chip that can't isn't asked anew on the next visit.
   refuseThings(visit(quest));
-  expect(says(visit(quest))).toEqual([false, false]);
+  expect(visit(quest).things).toBe(false);
   chooseThings(visit("Chrome/146"), false);
-  expect(says(visit("Chrome/146"))).toEqual([false, false]);
+  expect(visit("Chrome/146").things).toBe(false);
   // Nothing may be kept here: it holds for the page.
   vi.stubGlobal("localStorage", undefined);
-  const fine = visit(quest); chooseThings(fine, true);
-  expect(says(fine)).toEqual([true, true]);
+  const fine = visit(quest); chooseThings(fine, false);
+  expect(fine.things).toBe(false);
 });
 
 it("asks for it only once the sheets are there", () => {

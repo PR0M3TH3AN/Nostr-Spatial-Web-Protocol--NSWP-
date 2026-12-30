@@ -157,9 +157,9 @@ async function open(place) {
     await settled(page);
     if (!guard.includes(place)) {
       await judge(page, place, name);
-      // Its things with their fine detail too: a headset opens without, and the guard room's row for it holds for every room.
+      // Its things with their fine detail too, also where this browser had it switched off.
       if (!FURNISHED.test(place)) return;
-      const has = await page.evaluate(() => { const { fine } = window.__forge.it().blockout.coatings; if (!fine) return false; fine.things = fine.thingsHeld = true; return true; });
+      const has = await page.evaluate(() => { const { fine } = window.__forge.it().blockout.coatings; if (!fine) return false; fine.things = true; return true; });
       if (!has) throw Error("Its things have no fine detail to judge.");
       await page.waitForFunction(() => { const { shade } = window.__forge.it().blockout.coatings; return shade.programs.shown.paint && shade.programs.settled; }, undefined, { timeout: 60000 }).catch(() => { throw Error("Its things never got their fine detail."); });
       await settled(page);
@@ -174,7 +174,7 @@ async function open(place) {
     if (opens && !kinds.includes("Wall shading · " + (headset ? "Cheaper" : "Full"))) throw Error("The room doesn't open with the kind meant for this device.");
     if (opens && !kinds.includes("Wet floor and glaze · Off")) throw Error("The wet floor is on as the room opens.");
     const things = (await row("fg-things"))?.label;
-    if (things !== "Fine detail on things · " + (headset ? "Off" : "On")) throw Error("Fine detail on things opens as: " + things);
+    if (things !== "Fine detail on things · On") throw Error("Fine detail on things opens as: " + things);
     // Judged here as well: a program can be gone again once more is switched on.
     await judge(page, place, name + "-as-it-opens");
     // Everything a visitor can add to its walls, at once: that is where the programs are largest. By the menu's own rows, as a visitor does it.
