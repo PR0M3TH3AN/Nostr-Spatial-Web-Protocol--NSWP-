@@ -10480,8 +10480,9 @@ ${roomName}`)));
     if (d.t === "sessionsMessage" && d.message && typeof d.message === "object")
       return { t: "sessionsMessage", id: d.id, message: d.message };
     if (d.t === "relayPublished" && typeof d.ok === "boolean") {
+      const room3 = typeof d.room === "number" && d.room >= 0 && d.room <= 100 ? Math.floor(d.room / 5) * 5 : void 0;
       if (d.ok)
-        return { t: "relayPublished", id: d.id, ok: true };
+        return { t: "relayPublished", id: d.id, ok: true, ...room3 === void 0 ? {} : { room: room3 } };
       const said3 = cleanLine(d.said, RELAY_SAID);
       const why = RELAY_NOT_SENT.find((w) => w === d.why);
       return { t: "relayPublished", id: d.id, ok: false, ...said3 ? { said: said3 } : {}, ...why ? { why } : {} };
@@ -20312,6 +20313,7 @@ ${e.o.says}`;
     sessionsSeal: async () => null,
     sessionsOpen: async () => null,
     canRelayPublish: false,
+    relayRoom: null,
     relayPublish: async () => null,
     score: async () => null,
     achieve: async () => null,
@@ -20391,6 +20393,7 @@ ${e.o.says}`;
     let allowInVr = false;
     let filesAtOnce = false;
     let relayAsThem = false;
+    let relayRoom = null;
     let agentsHere = false;
     const lineHeard = /* @__PURE__ */ new Set();
     const answering = /* @__PURE__ */ new Map();
@@ -21355,7 +21358,14 @@ ${e.o.says}`;
       },
       relayPublish(event) {
         if (state !== "unlocked" || !frame2 || !relayAsThem || event.pubkey !== pubkey) return Promise.resolve(null);
-        return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => reply.t === "relayPublished" ? { ok: reply.ok, ...reply.said ? { said: reply.said } : {}, ...reply.why ? { why: reply.why } : {} } : null, 6e4);
+        return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => {
+          if (reply.t !== "relayPublished") return null;
+          if (reply.room !== void 0) relayRoom = { who: event.pubkey, share: reply.room };
+          return { ok: reply.ok, ...reply.room === void 0 ? {} : { room: reply.room }, ...reply.said ? { said: reply.said } : {}, ...reply.why ? { why: reply.why } : {} };
+        }, 6e4);
+      },
+      get relayRoom() {
+        return state === "unlocked" && relayRoom?.who === pubkey ? relayRoom.share : null;
       },
       sessionsAuth(relay, challenge2) {
         if (state !== "unlocked" || !frame2 || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge2)) return Promise.resolve(null);
