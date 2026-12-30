@@ -78,7 +78,7 @@ import { Handles, pull } from "./handles.js";
 import type { TransformTool } from "./transform-handles.js";
 import {sampleMaps,applyNormal} from "./packed-maps.js";
 import * as THREE from "three";
-import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MOST_THICK, MAX_LIGHTS, MAX_GRASS, MAX_TREES, type Plant, type Mark, type Layer, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
+import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MOST_THICK, THICKEST, MAX_LIGHTS, MAX_GRASS, MAX_TREES, type Plant, type Mark, type Layer, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 import { isReal } from "./environment.js";
@@ -1021,7 +1021,7 @@ export class Blockout {
     else this.usualThickness = n;
   }
   /** What the walls of a room and a curve are saved with ends at half a metre. A straight wall and a floor are as thick as their box. */
-  get thickest() { return this.building && !this.tracing && (this.tool === "wall" || this.tool === "floor") ? 3000 : MOST_THICK; }
+  get thickest() { return this.building && !this.tracing && (this.tool === "wall" || this.tool === "floor") ? THICKEST : MOST_THICK; }
   finish: Finish = construction[0].settings.finish;
   light = { color: 0xffdda0, power: 55, range: 8000 };
   lightHeight = 2000;

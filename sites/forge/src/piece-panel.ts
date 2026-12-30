@@ -3,7 +3,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Focus } from "./workspace.js";
 import type { Block, Studio } from "./voxel/studio.js";
-import { faces } from "./voxel/studio.js";
+import { faces, MOST_THICK, THICKEST } from "./voxel/studio.js";
 import { choices, construction, original } from "./catalog.js";
 import { letGo } from "./list-keys.js";
 import { brushName } from "./delete-chosen.js";
@@ -96,9 +96,9 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
     return { box, input };
   }
   /** A name at the left, its value at the right to type in, and its track under both. */
-  function value(o: { id: string; name: string; mm: number; min: number; max: number; step: number; set(mm: number): void }) {
+  function value(o: { id: string; name: string; mm: number; min: number; max: number; step: number; unit?: string; set(mm: number): void }) {
     const row = el("div", "val"), head = el("div", "line"), label = el("label", "", o.name), track = el("input"), top = Math.max(o.max, o.mm);
-    const { box, input } = number(o.id, o.name, o.mm / 1000, "m", (v) => o.set(Math.round(v * 1000)));
+    const { box, input } = number(o.id, o.name, o.mm / 1000, o.unit ?? "m", (v) => o.set(Math.round(v * 1000)));
     label.htmlFor = input.id;
     track.type = "range"; track.min = String(o.min); track.max = String(top); track.step = String(o.step); track.value = String(o.mm);
     track.dataset.id = o.id + "-track";
@@ -144,12 +144,13 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
 
   // A room needs its door, so its walls and those of the next wall start at 2.5 m. A wall that stands can be cut lower.
   const height = (mm: number, set: (mm: number) => void, min = 2500) => value({ id: "height", name: "Height", mm, min: Math.min(min, mm), max: 12000, step: 50, set });
-  const thickness = (mm: number, set: (mm: number) => void) => value({ id: "thickness", name: "Thickness", mm, min: 100, max: 500, step: 10, set });
+  const thickness = (mm: number, set: (mm: number) => void, max = b.building ? THICKEST : MOST_THICK) =>
+    value({ id: "thickness", name: "Thickness", mm, min: 100, max, step: 10, unit: b.building && mm === max ? "m, the most" : "m", set });
   const width = (mm: number, set: (mm: number) => void) => value({ id: "width", name: "Width", mm, min: 400, max: 6000, step: 50, set });
 
   /** Always open. What is set on a chosen piece also goes for the next one drawn. */
   function main(at: Shown): HTMLElement[] {
-    const p = at.chosen ? b.selectedBlock : undefined, drawing = b.tool !== "select", tell = () => c.add();
+    const p = at.chosen ? b.selectedBlock : undefined, drawing = b.tool !== "select", tell = () => c.add(), most = b.building ? b.thickest : MOST_THICK;
     if (!at.piece) return [];
     if (p) {
       const size = (axis: "w" | "d" | "h") => (mm: number) => run("fg-size-" + axis, metres(mm));
@@ -164,7 +165,7 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
         // The walls, windows and the roof belong to Select. The room stays chosen.
         ...(drawing ? [link("fg-room-more", "Doors, windows and roof ›", () => f.setTransformTool(f.transformTool))] : [])];
     }
-    const next = { height: height(b.height, (mm) => { b.height = Math.min(12500, Math.max(2500, mm)); tell(); }), thickness: thickness(b.thickness, (mm) => { b.thickness = Math.min(500, Math.max(100, mm)); tell(); }) };
+    const next = { height: height(b.height, (mm) => { b.height = Math.min(12500, Math.max(2500, mm)); tell(); }), thickness: thickness(b.thickness, (mm) => { b.thickness = Math.min(most, Math.max(100, mm)); tell(); }, most) };
     if (at.piece === "floor") return [next.thickness];
     if (at.piece === "path") return [width(b.pathWidth, (mm) => run("fg-path-width", metres(mm))), ...hand()];
     if (at.piece === "wall") return [next.height, next.thickness];
