@@ -180,10 +180,14 @@ export class Library {
     this.choosing=true;
     try {
       if(c.piece){
-        const model=await c.piece.load(),own=c.piece.own,no=own?.full(b.state);
-        if(no)return f.refuse(no);
+        const page=this.page,session=f.gameSession;
+        const current=()=>this.active && this.page===page && f.gameSession===session;
+        const model=await c.piece.load(),own=c.piece.own;
+        if(!current())return;
         const look=await own?.art();
-        if(!this.active)return look?.dispose();
+        if(!current())return look?.dispose();
+        const no=own?.full(b.state);
+        if(no){look?.dispose();return f.refuse(no);}
         const full=own?undefined:noRoom(b.state.models,model,b.halfExtent);
         if(full)return f.refuse(full);
         // Taking it in hand puts every other tool away, and this panel with it.

@@ -137,11 +137,12 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   const pageText=()=>!found.length?"No plants found. Try All.":(page*pageSize+1)+"–"+Math.min((page+1)*pageSize,found.length)+" of "+found.length;
   row("count",pageText,picking,()=>{},{kind:"line"});
   const saveGarden=async(next:Garden)=>{
+    const removed=Object.keys(garden()).filter(k=>!(k in next));
     if(JSON.stringify(garden())===JSON.stringify(next))return true;
     await change(s=>{s.paint={...(s.paint??original),garden:next};});
     // While building together it is in once the host has said so.
     if(f.team?.active)await f.team.settled();
-    return Object.keys(next).every(k=>{
+    return !removed.some(k=>k in garden()) && Object.keys(next).every(k=>{
       const key=k as Species,actual=garden()[key];
       return JSON.stringify(growth(next[key]!,key))===JSON.stringify(growth(actual??{},key));
     });

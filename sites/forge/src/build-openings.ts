@@ -3,7 +3,7 @@
 import { canonical } from "./voxel/canonical.js";
 import { connected, toPlan } from "./voxel/frame.js";
 import { corners } from "./voxel/face-edit.js";
-import { entrance, front, hosts, OpeningError, readOpenings, wallLength, type Host, type Opening } from "./voxel/openings.js";
+import { entrance, front, hosts, OpeningError, readOpenings, riseOf, wallLength, type Host, type Opening } from "./voxel/openings.js";
 import { intersectRims, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { worldBasis } from "./voxel/skins.js";
 import { architecture, hulls, validateClearance } from "./voxel/architecture.js";
@@ -67,11 +67,12 @@ function across(s:Studio,index:number,o:Opening){
 }
 
 function same(a:Opening,b:Opening){
-  return a.wall===b.wall && a.sill===b.sill && a.width===b.width && a.height===b.height && Math.abs(a.offset-b.offset)<=1;
+  return a.top===b.top && (!a.top || riseOf(a,a.width,a.height)===riseOf(b,b.width,b.height)) &&
+    a.wall===b.wall && a.sill===b.sill && a.width===b.width && a.height===b.height && Math.abs(a.offset-b.offset)<=1;
 }
 
 function required(b:Block,o:Opening){
-  return o.wall===front(b)&&same(o,{...entrance(b),wall:o.wall,offset:0,sill:0});
+  return o.wall===front(b)&&same(o,{...entrance(b),wall:o.wall,offset:0,sill:0,top:b.doorTop,rise:b.doorRise});
 }
 /** The next room's opening that still matches this one, and its slot there. The entrance has none: -1. */
 function mate(s:Studio,i:number,o:Opening){

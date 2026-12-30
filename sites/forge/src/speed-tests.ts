@@ -107,10 +107,17 @@ export function speedScreen(kit: WorldKit, f: Forge, available: () => boolean, t
   const home = () => hide() || busy();
   const manualHidden = () => home() || pending() || !!f.sculptVisit;
   f.speedExtras = () => !manualHidden();
+  function freeToLeave() {
+    if (available()) return true;
+    error = "Finish the current task in My Worlds first.";
+    c.say(error);
+    c.add();
+    return false;
+  }
   const extra = (test:"size"|"costs", label:string): UiAction => ({
     id:"fg-speed-"+test, section, label, icon:"play",
     hidden:()=>manualHidden() || !trip.manual || !!f.sceneFrame,
-    act:()=>{ if (!manualHidden() && available() && !f.sceneFrame) trip.manual?.(test); }
+    act:()=>{ if (!manualHidden() && freeToLeave() && !f.sceneFrame) trip.manual?.(test); }
   });
   const suspend=()=>run.suspend();
   const hidden = () => { if (f.unseen || f.headset?.visibilityState === "visible-blurred") suspend(); };
@@ -162,7 +169,7 @@ export function speedScreen(kit: WorldKit, f: Forge, available: () => boolean, t
     else f.openWorlds?.();
   };
   const restore = () => {
-    if (busy() || pending() || !available() || !trip.canReturn()) return;
+    if (busy() || pending() || !freeToLeave() || !trip.canReturn()) return;
     f.sculptVisit?.abort();
     back(false);
     void trip.restore();
@@ -222,7 +229,7 @@ export function speedScreen(kit: WorldKit, f: Forge, available: () => boolean, t
     line("limits",() => "Optional tests · Sculpting needs your hands. The smaller picture and full cost comparison open separate BitBrowser sessions.",manualHidden),
     {id:"fg-speed-sculpt",section,icon:"raise",label:"Sculpting · Lantern Tarn and a crowded map",
       hidden:()=>manualHidden() || !f.sculptTest || !!f.sceneFrame,
-      act:()=>{ if (!manualHidden() && available() && !f.sceneFrame) f.sculptTest?.(); }},
+      act:()=>{ if (!manualHidden() && freeToLeave() && !f.sceneFrame) f.sculptTest?.(); }},
     line("restart",() => "For the next two tests, restart BitBrowser first and leave Agents closed.",manualHidden),
     extra("size","Smaller picture · BitBrowser"),
     extra("costs","What costs what · Both sizes · BitBrowser"),

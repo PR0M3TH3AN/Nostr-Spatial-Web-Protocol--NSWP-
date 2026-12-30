@@ -92,7 +92,7 @@ export class StoryPlay implements Stage {
   }
   private gap(id: number, eye: Point) {
     const p = this.at(id);
-    return p ? Math.hypot(p.x - eye.x, p.z - eye.z) : Infinity;
+    return p ? Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) : Infinity;
   }
   private somebody(i: number, eyes: Point[], reach: number) {
     return eyes.some((e) => [...this.who[i]!].some((id) => this.goes(id) || this.gap(id, e) <= reach));
