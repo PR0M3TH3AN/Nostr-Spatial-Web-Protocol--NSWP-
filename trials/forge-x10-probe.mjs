@@ -327,7 +327,8 @@ void main(){
       }
       for(const {q,d,key} of queries){
         if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))throw Error("Occlusion query timed out");
-        d[key]=gl.getQueryParameter(q,gl.QUERY_RESULT);
+        // A number by WebGL's own rules, 1 for yes.
+        d[key]=!!gl.getQueryParameter(q,gl.QUERY_RESULT);
         gl.deleteQuery(q);
         // An opaque draw may pass now and be hidden by a later draw.
         if(key==="coverageQuery"?d[key]!==!!d.cover:(!d[key]&&d.seen)||(d.transparent&&d[key]!==!!d.seen))

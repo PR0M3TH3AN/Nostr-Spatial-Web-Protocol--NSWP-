@@ -1,7 +1,7 @@
 // node trials/forge-x10-seen.mjs <dist> <out> headset <spot …>
 // One page per spot. Never use these diagnostic frames to estimate Quest time.
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync, mkdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync, statSync } from "node:fs";
 import { join, resolve, relative } from "node:path";
 import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED } from "./lib.mjs";
@@ -185,7 +185,7 @@ try {
         await page.goto("about:blank");
         checked=await page.evaluate(calibration);
       }
-      await page.goto(origin+"/?tour=guard&costs=short");
+      await page.goto(origin+(existsSync(join(dist,"x10/index.html"))?"/x10/?costs=short":"/?tour=guard&costs=short"));
       await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"]&&!!window.__forge.theForge().group.userData.x10Tour);
       await page.evaluate(()=>{window.__xr.position.set(0,1.6,0);window.__nswpTest.controls.run("vr");});
       await page.waitForFunction(()=>{
