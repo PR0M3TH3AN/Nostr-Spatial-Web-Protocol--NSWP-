@@ -74,9 +74,11 @@ export function orchard() {
     surface: "natural",
     sun: 240,
     fill: 144,
-    azimuth: 42,
+    // A mild early afternoon. Its sun stands where the flat light of old stood.
+    azimuth: 106,
     elevation: 50,
     sky: 0xbad7f4,
+    atmosphere: { minutes: 860, clouds: 28, scale: 60, speed: 20, haze: 14, shadows: true },
     plants,
     blocks: [room, path],
     lights: [{ x: -2000, y: 7000, z: -10200, power: 24, color: 0xffdfaf, range: 6000 }],

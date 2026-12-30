@@ -1,0 +1,50 @@
+import type { Mesh, Object3D } from "three";
+import type { Forge } from "./forge.js";
+import type { QuestScene } from "./quest-stops.js";
+import { newRecipe, normalize } from "./voxel/recipe.js";
+import { studio } from "./voxel/studio.js";
+
+/** The level ground our models and samples stand on, under a clear early afternoon with a real sun (Decision 525). The sun stands where the
+ *  flat light of old stood, so that what was lit from the left still is. */
+export const levelGround = () => normalize({
+  ...newRecipe(1729), terrain: { heightMm: 0 },
+  studio: { ...studio(), azimuth: 109, atmosphere: { minutes: 860, clouds: 20, scale: 65, speed: 20, haze: 12, shadows: true } },
+});
+
+/** Puts what a hall shows on its ground. */
+export function exhibit(forge: Forge, root: Object3D) {
+  root.userData.hall = true;
+  forge.group.add(root);
+}
+
+/** What a hall shows stands in its sun: everything solid throws a shadow and takes one. A model can come late, or change its
+ *  parts as one steps closer, so each picture asks whether anything is new or has moved, and only then is the sun's picture made again. */
+export function inTheSun(scene: QuestScene): QuestScene {
+  let look: (() => void) | undefined;
+  return {
+    ...scene,
+    async enter(kit, forge) {
+      let last = "";
+      look = () => {
+        let now = "";
+        const visit = (o: Object3D) => {
+          if (!o.visible) return;
+          const mesh = o as Mesh;
+          if (mesh.isMesh && !(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).every((m) => m.transparent)) {
+            mesh.castShadow = mesh.receiveShadow = true;
+            now += mesh.geometry.id + ";";
+          }
+          for (const child of o.children) visit(child);
+        };
+        for (const o of forge.group.children) if (o.userData.hall) {
+          now += [...o.position.toArray(), o.rotation.y, o.scale.x].join() + ":";
+          visit(o);
+        }
+        if (now !== last) { last = now; forge.blockout.atmosphere.invalidate(); }
+      };
+      await scene.enter?.(kit, forge);
+      look();
+    },
+    frame(dt) { scene.frame?.(dt); look?.(); },
+  };
+}
