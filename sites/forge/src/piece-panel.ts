@@ -5,6 +5,7 @@ import type { Focus } from "./workspace.js";
 import type { Block, Studio } from "./voxel/studio.js";
 import { faces } from "./voxel/studio.js";
 import { choices, construction, original } from "./catalog.js";
+import { letGo } from "./list-keys.js";
 import { brushName } from "./delete-chosen.js";
 import { sharedWords } from "./material-links.js";
 import { boxOfPath, isPath } from "./voxel/long-path.js";
@@ -119,11 +120,11 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
     return row;
   }
   function choose(id: string, name: string, options: readonly (readonly [string, string])[], at: string, act: (value: string) => void) {
-    const row = el("div", "line"), label = el("label", "", name), list = el("select");
+    const row = el("div", "line"), label = el("label", "", name), list = letGo(el("select"));
     list.id = "pp-" + id; list.dataset.id = id; label.htmlFor = list.id; list.setAttribute("aria-label", name);
     for (const [v, words] of options) { const o = el("option", "", words); o.value = v; o.selected = v === at; list.append(o); }
     list.value = at;
-    list.onchange = () => { list.blur(); act(list.value); };
+    list.onchange = () => act(list.value);
     row.append(label, list);
     return row;
   }

@@ -320,3 +320,22 @@ it("keeps an invalid distance out of history and reopens the two-tool trial shap
   expect(bytes()).toBe(inset);
   expect(warnings).toEqual([]);
 });
+
+it("starts several faces of a thin part with a distance that fits, and keeps one that somebody set",()=>{
+  const {bench,d,e,press,rows,warnings}=setup();
+  const step=()=>rows.get("fg-studio-mesh-step")!.slider!.text!();
+  d.transform({x:0,y:100,z:0,width:200,height:20,depth:200,yaw:0});
+  bench.update();
+  press("mesh-Face");
+  e.command({action:"pick",ids:[0,2]});
+  expect(step()).toBe("5 mm");
+  press("mesh-Inset");
+  expect(warnings).toEqual([]);
+  expect(e.tool?.slice(0,3)).toEqual(["Inset",0,5]);
+  press("mesh-step","7");
+  expect(step()).toBe("8 mm");
+  // The one just used is changed, not another one made.
+  expect(e.tool?.[2]).toBe(8);
+  d.history();bench.update();
+  expect(e.tool).toBeUndefined();
+});
