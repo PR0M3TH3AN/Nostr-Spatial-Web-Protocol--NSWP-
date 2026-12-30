@@ -1,6 +1,7 @@
 import {roomWindowPars,type RoomWindow} from "./room-window.js";
 import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
+import { sameGlass,stainedGlass } from "./stained.js";
 import * as T from "three";
 import { carries,without } from "./light-programs.js";
 import {radians,toPlan} from "./voxel/frame.js";
@@ -1157,15 +1158,9 @@ export class RoomLight {
           panes.length=roomPaneLimit;
           panes.sort((a,b)=>a.id-b.id);
         }
-        const planes:number[]=[];
-        for(const m of panes)planes.push(m.position.x,m.position.y,m.position.z,Math.cos(m.rotation.y),
-          Math.sin(m.rotation.y),1/m.scale.x,1/m.scale.y);
-        const old=this.glass,lead=pane.lead*.01,strength=Math.min(1,pane.opacity*.035);
-        const tint=new T.Color(pane.tint).lerp(new T.Color(1,1,1),.45).toArray() as RoomXYZ;
-        if(!old || old.planes.length!==planes.length || planes.some((n,i)=>Math.abs(n-old.planes[i])>1e-5) ||
-          old.seed!==pane.seed || old.scale!==pane.scale || old.lead!==lead || old.strength!==strength ||
-          tint.some((n,i)=>n!==old.tint[i])){
-          this.glass={planes,scale:pane.scale,seed:pane.seed,lead,strength,tint};
+        const glass=stainedGlass(pane,panes);
+        if(!sameGlass(this.glass,glass)){
+          this.glass=glass;
           this.refresh=now+135;
         }
       }else this.glass=undefined;

@@ -325,6 +325,7 @@ export class Shade {
        vec3 fgOff=contactP-roomP;
        vec3 fgRoomP=${receiver==="traced" ? "roomP" : "dot(fgOff,fgOff)<.0576 ? roomP-fgOff : roomP"};
        vec3 fgRoomN=normalize(fgOff);
+       /*faced*/
        if((fgRoomOn||fgRoomIndirect) && roomInside<1. && fgRoomUnder(roomP)){
          roomInside=mix(roomInside,1.,fgRoomFade);
          float covered=fgRoomCanopy*(1.-roomShade.x)*(1.-roomShade.x);
