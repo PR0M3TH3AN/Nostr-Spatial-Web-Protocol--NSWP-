@@ -52,5 +52,61 @@
   "seconds": 499,
   "sendMB": 4.18,
   "chipMB": 154.93
+ },
+ "arches-built": {
+  "rooms": 1,
+  "lamps": 1,
+  "seconds": 9,
+  "sendMB": 0.31,
+  "chipMB": 5
+ },
+ "daylight-built": {
+  "rooms": 1,
+  "lamps": 1,
+  "seconds": 2,
+  "sendMB": 0.1,
+  "chipMB": 2.42
+ },
+ "weather-built": {
+  "rooms": 3,
+  "lamps": 3,
+  "seconds": 6,
+  "sendMB": 0.36,
+  "chipMB": 5.12
+ },
+ "ferry-built": {
+  "rooms": 4,
+  "lamps": 5,
+  "seconds": 38,
+  "sendMB": 1.12,
+  "chipMB": 16.03
+ },
+ "pump-dusk-built": {
+  "rooms": 2,
+  "lamps": 1,
+  "seconds": 8,
+  "sendMB": 0.14,
+  "chipMB": 5.23
+ },
+ "orchard-built": {
+  "rooms": 2,
+  "lamps": 2,
+  "seconds": 29,
+  "sendMB": 0.91,
+  "chipMB": 10.07
+ },
+ "lantern-tarn-built": {
+  "rooms": 5,
+  "lamps": 6,
+  "seconds": 20,
+  "sendMB": 1.34,
+  "chipMB": 21.46
+ },
+ "bellwater-built": {
+  "rooms": 14,
+  "lamps": 4,
+  "seconds": 7,
+  "sendMB": 0.9,
+  "chipMB": 15.46
  }
 }
