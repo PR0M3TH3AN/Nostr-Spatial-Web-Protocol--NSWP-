@@ -328,6 +328,10 @@ const headers = [
 if (x10) {
   headers.splice(1);
   headers[0].source = "/(.*)";
+  // The speed test's results go to BitPulse, and this page asks no other site for anything.
+  const said = headers[0].headers.find((h) => h.key === "Content-Security-Policy"), reach = said.value.replace("connect-src ", "connect-src https://collect.relay.bitblocks.network ");
+  if (reach === said.value) throw Error("The page's rule has no connect-src");
+  said.value = reach;
   headers.push(...keepForGood(out,"chunks",CHUNK), ...keepForGood(out,"walls",SHEETS));
   const scoped = prepareX10(out,headers), html = join(out,"index.html");
   writeFileSync(html,stampPage(readFileSync(html,"utf8"),KIT_VERSION,scoped));

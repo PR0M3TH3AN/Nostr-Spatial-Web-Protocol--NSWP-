@@ -1,13 +1,15 @@
 // Sealed local route, never visits the live site. X10_OFF=1 also checks a real opt-out.
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 
 const [dist, pictures, mode] = process.argv.slice(2), vr = mode === "headset";
 assert.ok(dist && pictures && (vr || mode === "desk"), "Expected <quest-tour build> <pictures> desk|headset");
+// Without its rules a folder passes that could send nothing once it is live.
+assert.ok(existsSync(resolve(dist, "vercel.json")), "Give the joined folder, with its vercel.json");
 mkdirSync(pictures, { recursive: true });
 setTimeout(() => { console.log("Out of time"); process.exit(2); }, 79500).unref();
 const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36";
@@ -60,7 +62,7 @@ try {
     db.close();
     const bucket=await caches.open("forge-assets");
     if (seed) await bucket.put("/sentinel",new Response("original"));
-    const snapshot = area => Object.entries(area).filter(([k])=>k!=="x10-try:unsent-tests").sort();
+    const snapshot = area => Object.entries(area).filter(([k])=>!k.startsWith("x10-try:")).sort();
     return [snapshot(localStorage),snapshot(sessionStorage),rows,await indexedDB.databases(),await caches.keys(),await (await bucket.match("/sentinel")).text()];
   },{seed,off});
   await page.goto(origin+"/");
@@ -122,6 +124,13 @@ try {
   if (vr) {
     await ev(()=>window.__forge.theForge().kit.editorXR().getSession().end());
     await page.waitForFunction(()=>window.__nswpTest.state.xr!=="presenting");
+  }
+  if (!vr && !off) {
+    // Off on this page is off after a reload too, and the live Forge's own switch stays as it was.
+    await ev(()=>{ if (localStorage.getItem("forge:share-tests")==="0") throw Error("Off before it was switched off"); if (!window.__nswpTest.controls.run("fg-costs-share")) throw Error("No switch"); });
+    await page.waitForFunction(()=>localStorage.getItem("forge:share-tests")==="0");
+    await page.reload(); await ready();
+    assert.equal(await ev(()=>localStorage.getItem("forge:share-tests")),"0");
   }
   await Promise.all([page.waitForURL(origin+"/"),ev(()=>{window.__nswpTest.controls.run("back-to-forge");})]);
   assert.deepEqual(await witness(false),before);

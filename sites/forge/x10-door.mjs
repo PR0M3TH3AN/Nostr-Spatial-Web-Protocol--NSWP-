@@ -16,13 +16,19 @@ export function isolate(page) {
         try { return native ? native.getItem(key) : "0"; } catch { return "0"; }
       };
       const queued = "x10-try:unsent-tests";
+      // The two switches that hold results back. Off here or off in the live Forge is off, also after a reload. The live one is only read.
+      const switches = { "forge:share-tests": ["x10-try:share-tests", "0"], "nswp:unseen": ["x10-try:unseen", "1"] };
+      const held = (key) => local && Object.hasOwn(switches, key) ? switches[key] : null;
       const outbox = key => local && key === "forge:unsent-tests";
       return {
         getItem(key) {
           key = String(key);
           // The real visitor's choices can veto a send at any time. Nothing here can undo them.
-          if (local && key === "forge:share-tests" && read(key) === "0") return "0";
-          if (local && key === "nswp:unseen" && read(key) === "1") return "1";
+          const choice = held(key);
+          if (choice) {
+            const mine = values.get(key) ?? (native ? read(choice[0]) : null);
+            return read(key) === choice[1] || mine === choice[1] ? choice[1] : mine;
+          }
           if (outbox(key)) return native?.getItem(queued) ?? null;
           return values.get(key) ?? null;
         },
@@ -31,12 +37,20 @@ export function isolate(page) {
           if (outbox(key)) {
             if (!native) throw Error("No outbox storage");
             native.setItem(queued, String(value));
-          } else values.set(key, String(value));
+          } else {
+            values.set(key, String(value));
+            const choice = held(key);
+            if (choice) try { native?.setItem(choice[0], String(value)); } catch { /* It holds for this visit. */ }
+          }
         },
         removeItem(key) {
           key = String(key);
           if (outbox(key)) native?.removeItem(queued);
-          else values.delete(key);
+          else {
+            values.delete(key);
+            const choice = held(key);
+            if (choice) native?.removeItem(choice[0]);
+          }
         },
         clear() { values.clear(); if (local) native?.removeItem(queued); },
         get length() { return values.size; },

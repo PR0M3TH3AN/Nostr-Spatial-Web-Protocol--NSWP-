@@ -28,7 +28,7 @@ function open() {
   isolate(page);
   page.top=page;
   for(const [key,value] of Object.entries({window:page,localStorage:page.localStorage,sessionStorage:page.sessionStorage,navigator:page.navigator,location:new URL(address),fetch:vi.fn()})) vi.stubGlobal(key,value);
-  return {page,local,unchanged:()=>expect([new Map([...local.data].filter(([key])=>key!=="x10-try:unsent-tests")),tab.data]).toEqual(before)};
+  return {page,local,unchanged:()=>expect([new Map([...local.data].filter(([key])=>!key.startsWith("x10-try:"))),tab.data]).toEqual(before)};
 }
 it("accepts only the one address with both flags and no other try",()=>{
   const flags=["--quest-tour","--x10-speed-tour"], arg="--x10-to-try="+address;
@@ -55,6 +55,24 @@ it("keeps future names, deletes, databases, workers, locks, channels and both st
   expect(sharing.on).toBe(false);
   local.data.set("forge:share-tests","1");
   unchanged();
+});
+it("keeps off off after a reload, whichever page said it, and never writes the live switch",()=>{
+  const local=live(), visit=()=>{
+    const page:any={localStorage:local,sessionStorage:live(),indexedDB:{},caches:{},BroadcastChannel:class {},navigator:{locks:{},storage:{}},document:{},addEventListener:vi.fn()};
+    isolate(page); return page.localStorage;
+  };
+  for(const [key,off,on] of [["forge:share-tests","0","1"],["nswp:unseen","1","0"]] as const){
+    visit().setItem(key,off);
+    expect(visit().getItem(key)).toBe(off);
+    visit().clear();
+    expect(visit().getItem(key)).toBe(off);
+    expect(local.data.get(key)).toBe(on);
+    visit().setItem(key,on);
+    expect(visit().getItem(key)).toBe(on);
+    local.data.set(key,off);
+    expect(visit().getItem(key)).toBe(off);
+    local.data.set(key,on);
+  }
 });
 it("routes requests and workers to this folder only",()=>{
   const page={document:{baseURI:address},location:new URL(address),fetch:vi.fn(),Worker:class {constructor(readonly url:string){}}};
