@@ -1,3 +1,4 @@
+import { pageAddress } from "./address.js";
 import {worldsSheet} from "./worlds-sheet.js";
 import { lateWords, offerWords, openedWords, SLOW_MS, type OfferWords, type Step } from "./offer.js";
 import { comingNext, tooNew } from "./new-kinds.js";
@@ -138,7 +139,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const c = kit.controls,
     signer = worldSigner();
   const params = new URLSearchParams(location.search);
-  const route = tourAt(location);
+  const route = tourAt(pageAddress()!);
   let tourOpen = route === "worlds";
   const link = level ? null : params.get("open") || params.get("nevent") || params.get("naddr");
   let who = account(signer),

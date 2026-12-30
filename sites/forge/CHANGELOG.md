@@ -3,8 +3,12 @@
 ## Next
 
 - **Worlds with a survey van open here.** The van itself comes to the Library in the next update.
+- **The same light in every world.** Lamps stop at walls and furniture and throw soft shadows, the light comes back from walls and floors, and the sun throws shadows: in every world and every new one, on a computer, a phone and in a headset. Models, furniture, people and what they hold are lit by the room they are in, as its walls are. If a device is too slow for it, **Light that fills rooms · This visit**, **Bounced light · This device** and **Sun shadows · This device** in the settings leave it out. A world whose maker chose the bare light keeps it, and nothing in your worlds is changed.
 - **The Library now has 42 pieces of furniture.** Chairs, tables, beds, lamps, barrels, a stove, a well, a market stall and more, each as large as the real thing. Press one, put it down, then move it, turn it, make it larger or duplicate it, on a computer, a phone or in a headset.
 - **A world now holds 32 different models instead of eight.** You can put each of them down many times. If a friend you build with needs to reload before a piece can go in, a line says so, and it waits for them.
+- **Furniture and everything built in Studio throws a shadow in the sun,** as people, trees and walls do. What moves takes its shadow along.
+- **The sun's shadow has no scales and no teeth on walls.** A wall turned from the sun is evenly in the shade, and the shadow meets the ground at its foot. Beams, sills and eaves throw a whole one.
+- **Cellars and bunkers are as light as other rooms.** Light comes back from their walls too, though they lie under the land.
 - **Studio: what you choose is what changes, and the first press works.**
   - A finish, or a coat of enamel, goes on everything you have chosen: several parts, a group or the whole model. The panel says on how many, and "Mixed" where they differ. One Undo takes it back.
   - With a face, an edge or a point picked, the panel says that the finish is for the whole part.

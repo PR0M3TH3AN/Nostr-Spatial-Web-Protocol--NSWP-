@@ -1,0 +1,17 @@
+/**
+ * Which page of the Forge this is, said in one place: whatever asks for a stop, an example or what goes with one (its light, its limits)
+ * asks here and not the address bar, so that all of them get the same answer.
+ *
+ * It is the page's own address, but for one page: a build made with `--rifle-to-try=<address>` (rifle-to-try.mjs) stands in a folder of its own, and
+ * there it is the guard quarters, with the rifle on the desk to pick up before its item is published. That build carries the item, signed by a
+ * key made for it and thrown away; every other build, and the same files at any other address, has null here.
+ */
+import type { NostrEvent } from "@nswp/core";
+
+declare const __rifleToTry: { at: string; note: NostrEvent } | null;
+export const rifleToTry: NostrEvent | null =
+  typeof __rifleToTry !== "undefined" && __rifleToTry && typeof location !== "undefined" && location.origin + location.pathname === __rifleToTry.at ? __rifleToTry.note : null;
+
+export type PageAddress = Pick<Location, "pathname" | "search">;
+/** Undefined where there is no page, as in a build's own scripts. */
+export const pageAddress = (): PageAddress | undefined => (rifleToTry ? { pathname: "/", search: "?tour=guard" } : typeof location === "undefined" ? undefined : location);

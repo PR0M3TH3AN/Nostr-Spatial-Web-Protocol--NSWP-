@@ -100,6 +100,7 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
+import { LooseThings } from "./loose-things.js";
 import { comingNext, tooHigh, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
 import type { SelectCommand } from "./studio-select-commands.js";
@@ -554,6 +555,7 @@ export class Forge {
     if(!this.view.active)this.blockout.atmosphere.follow(eye,this.blockout.halfExtent/1000);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
+    this.objects.shades(this.blockout.atmosphere.shadeAt,()=>this.blockout.atmosphere.stirs());
     this.blockout.measure(showsLines(this,this.recipeNow));
     this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active,dt);
     if (this.terrainSample.moved(eye)) {
@@ -1914,6 +1916,7 @@ export class Forge {
       const part=material instanceof THREE.MeshStandardMaterial && fine?.studio(material);
       if(part)shade.programs.own(material,part);
     };
+    new LooseThings(kit.scene,shade);
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     if(readVan)this.surveyVans=new VanLine(this.group,this.fx.probe,line=>this.warning(line));
@@ -6070,13 +6073,15 @@ export class Forge {
       this.camera = camera;
       if (this.away) camera.getWorldPosition(this.shroud.position);
       const rooms = this.blockout.coatings.shade.rooms;
+      // Models and people find where they are in the world by this, whether or not a room is lit.
+      rooms.uniforms.fgRoomInverse.value.copy(this.group.matrixWorld).invert();
       if (rooms.running) {
         if (preview || (this.bench?.active && !rooms.testing)) rooms.uniforms.fgRoomIndirect.value = rooms.uniforms.fgRoomOn.value = false;
         else if (this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible)
           rooms.render(this.blockout, this.fx, this.viewOnMap ? this.editorEye.target : this.localEye, this.group);
       }
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.before(this);
-      updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
+      updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps,renderer);
       this.blockout.coatings.shade.programs.follow({renderer,scene:this.kit.scene,camera},!this.blockout.coatings.fine?.preparing);
       // Last of all, when captures and batches have had the whole world.
       if(this.ready && this.group.visible && !preview && !this.view.active && !this.viewOnMap)this.roomView.begin(renderer,this.kit.scene,this.group,camera,this.blockout);

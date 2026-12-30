@@ -44,6 +44,7 @@ import { pourInto, settleWater } from "./water-lay.js";
 import { waysKey } from "./own-bodies.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
+import {castsWhole} from "./shadow-edge.js";
 import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
@@ -1140,7 +1141,7 @@ export class Blockout {
     this.near.mesh.renderOrder=BEFORE_GROUND;
     model.add(this.boxes,this.near.mesh, this.lightGuides.group, this.outline, this.fill, this.sun, this.sun.target);
     for(const m of [this.boxes,...this.roofs.meshes,this.sketches.mesh]){
-      m.castShadow=m.receiveShadow=true;
+      castsWhole(m); m.receiveShadow=true;
       m.renderOrder=BEFORE_GROUND;
     }
     // Its direction is where it stands in the page's world, and the model it hangs in moves: down by the ground's height on foot, onto the
@@ -1148,7 +1149,7 @@ export class Blockout {
     this.fill.matrixWorldAutoUpdate=false;
     this.fill.matrixWorld.makeTranslation(0,1,0);
     this.roofs.cap.material.onBeforeCompile = shader => this.cladding.shade.ceiling(shader);
-    this.cladding.shade.programs.own(this.roofs.cap.material,"rooms");
+    this.cladding.shade.programs.own(this.roofs.cap.material,"rooms","probes");
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.atmosphere.wood=this.cladding.shade.wood;
     this.water.reflectSky(this.atmosphere.reflection);
@@ -1295,6 +1296,8 @@ export class Blockout {
       this.fixedShapes(contacts.add,forShade);
       if(prepared?.contacts)contacts.install(prepared.contacts);
       else contacts.bake(wheels);
+      // Now it is known whether anything stands here: the first programs are the right ones.
+      this.cladding.shade.programs.touch();
       this.wheelKey = wheelKey;
     }
     this.updateLights(s,changed,region);
@@ -1677,6 +1680,8 @@ export class Blockout {
       light.intensity=this.gains[i]*l.power*scale*scale;
     }
   }
+  /** Every lamp that is there, whether one of the few that light the walls just now or not. */
+  *lampsHere(){for(let i=0;i<this.bulbs.length;i++){const lamp=this.renderLamps[i],{position,visible}=this.bulbs[i];if(visible&&lamp?.power)yield {lamp,position};}}
   /** How many lamps the shaders count for this layout, beyond those they count now. */
   moreLights(s:Studio){return Math.max(0,this.lightCount(s,true)-this.lights.length);}
   // A new count changes the lighting shaders. On large maps keep the
