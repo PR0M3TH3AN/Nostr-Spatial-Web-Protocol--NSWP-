@@ -11,6 +11,7 @@ import { guardDamage } from "../src/close-room.js";
 import { CloseRoom, closeFull, closeLines, closeNone, closeTurns } from "../src/close-room-stop.js";
 import { FineWalls } from "../src/surface-detail.js";
 import { CloseUp } from "../src/surface-close.js";
+import { slots } from "../src/environment.js";
 import { LocalReflection } from "../src/local-reflection.js";
 import { closeLamps } from "../src/close-lamps.js";
 import { roomOpenings, RoomSight } from "../src/room-sight.js";
@@ -159,9 +160,32 @@ function page() {
   vi.stubGlobal("Worker", FakeWorker);
 }
 
-it("costs a wall nothing until it is asked for, and then adds its sheets to the same texture", async () => {
+it("is there from the start in every world, whole on a computer and in its short kind in a headset", () => {
+  const walls = new FineWalls(), { uniforms } = walls.close;
+  expect(walls.close.on).toBe(true);
+  walls.close.open(false);
+  expect([uniforms.closeParts.value, uniforms.closeCheap.value, walls.close.reach]).toEqual([[1, 1, 1], false, 1]);
+  walls.close.open(true);
+  expect([uniforms.closeParts.value, uniforms.closeCheap.value]).toEqual([[1, 1, 1], true]);
+  expect(walls.close.reach).toBeCloseTo(.75);
+});
+
+it("makes holes of formwork in cast concrete and in nothing else", () => {
+  const walls = new FineWalls(), gray = slots.indexOf("gray"), orange = slots.indexOf("orange"), of = () => [gray, orange].map((i) => walls.uniforms.plasterSlot.value[i]);
+  walls.apply({});
+  expect(of()).toEqual([0, 0]);
+  for (const [gray, orange, says] of [["Concrete", "Metal", [-1, 0]], ["Plaster", "Concrete", [1, -1]], ["Timber", "Glass", [0, 0]]] as const) {
+    walls.apply({ effects: { assign: { gray, orange } } } as never);
+    expect(of()).toEqual(says);
+  }
+  expect(CloseUp.relief).toContain("plasterSlot[fineSlot]<-.5 && !boards && !blocks");
+});
+
+it("costs a wall nothing while it is off, and adds its sheets to the same texture", async () => {
   page();
-  const walls = new FineWalls(), before = [walls.pars, walls.coordinates, walls.sample];
+  const walls = new FineWalls();
+  walls.closeUp(false);
+  const before = [walls.pars, walls.coordinates, walls.sample];
   expect(before.join()).not.toMatch(/closeParts|closeCone|textureGrad\(fineSheet,vec3\(at,slice/);
   walls.set(true);
   await vi.waitFor(() => expect(walls.on).toBe(true));
@@ -193,8 +217,8 @@ it("shades the concrete round a tie hole with the holes' own switch and reach, a
   expect(at(.0165, 2.2)).toBeGreaterThan(out[0]!); expect(at(.0165, 2.2)).toBeLessThan(1);
   expect(at(.0165, 3)).toBe(1);
   expect(at(.0165, .5, 0)).toBe(1);
-  // Inside the branch for bare concrete, after the plaster and the other materials are ruled out.
-  const inside = relief.indexOf("if(deep>0. && fineKind[fineSlot]==1. && styleId<6. && !plaster"), line = relief.indexOf(shade);
+  // Inside the branch for cast concrete, which rules out plaster and every other material.
+  const inside = relief.indexOf("if(deep>0. && plasterSlot[fineSlot]<-.5"), line = relief.indexOf(shade);
   expect(inside).toBeGreaterThan(0); expect(line).toBeGreaterThan(inside);
   // Bricks, broken render and tiles are drawn by another shader, which hasn't got it.
   expect(CloseUp.pars).not.toContain("dirt");
@@ -238,7 +262,8 @@ it("switches each part by itself and leaves the room as it was", async () => {
   close.apply({ ...closeNone, grain: true });
   expect([fine.close.on, fine.close.get("micro"), fine.close.get("depth"), fine.close.get("lean")]).toEqual([true, 1, 0, 0]);
   close.dispose();
-  expect(fine.close.on).toBe(false);
+  // Whoever leaves the room with parts of it off finds the next world's walls whole.
+  expect([fine.close.on, fine.kept, ...fine.close.uniforms.closeParts.value]).toEqual([true, false, 1, 1, 1]);
   expect(group.children).toHaveLength(0);
 });
 

@@ -96,7 +96,6 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
             const [{ shapesBeside }, { guardDamage }] = await Promise.all([import("./damage.js"), import("./close-room.js")]), { fine } = forge.blockout.coatings;
             shapes = shapesBeside(guardDamage);
             shapes.catch(() => { /* said where the damage is asked for */ });
-            fine?.closeUp(true);
             sheets = fine?.begin();
           }
           // One of its two lights. The other is fetched when somebody changes the switch.

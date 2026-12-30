@@ -17,8 +17,14 @@ const f = (n: number) => n.toFixed(4);
 
 export type ClosePart = "micro" | "depth" | "lean";
 export class CloseUp {
-  /** Whether walls are built with any of it (FineWalls.closeUp). */
-  on = false;
+  /** Whether walls are built with any of it (FineWalls.closeUp). In every world, from the start: no level and no address asks for it. */
+  on = true;
+  /** All of it, in the kind this device draws. A room's own switches (close-room-stop.ts) change it, and it comes back when one leaves. */
+  open(lean: boolean) {
+    this.uniforms.closeParts.value = [1, 1, 1];
+    this.uniforms.closeCheap.value = lean;
+    this.reach = lean ? .75 : 1;
+  }
   readonly uniforms = {
     /** How strong each part is: micro, depth, lean. */
     closeParts: { value: [1, 1, 1] },
@@ -145,7 +151,7 @@ ${CloseUp.solids}`;
       closeA=(rx*closePx.x+ry*closePy.x)/det;
       closeB=(rx*closePx.y+ry*closePy.y)/det;`}
       float deep=closeParts.y*(1.-smoothstep(closeRange.z,closeRange.w,closeFar));
-      if(deep>0. && fineKind[fineSlot]==1. && styleId<6. && !plaster && surfaceKind<8.){
+      if(deep>0. && plasterSlot[fineSlot]<-.5 && !boards && !blocks && styleId<6. && surfaceKind<8.){
         vec3 v=vViewPosition/closeFar;
         float up=dot(v,closeFace);
         float dirt=deep;

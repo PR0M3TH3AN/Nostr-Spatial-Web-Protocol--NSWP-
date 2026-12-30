@@ -77,10 +77,12 @@ export class FineWalls {
   get sample() { return fineSample.replace("/*close*/",this.close.on ? CloseUp.sample : ""); }
   /** Another shader, so that a wall without it pays nothing at all. */
   closeUp(on:boolean) {
-    if(on===this.close.on)return;
+    if(on===this.close.on || on && this.plainOnly)return;
     this.close.on=on;
     if(this.enabled)this.show(true);
   }
+  /** This device's graphics chip turned the closest layer down. The walls keep the fine one. */
+  private plainOnly=false;
   readonly normal = fineNormal;
   private users = new Set<T.Material>();
   /** One try on its way, and the pause before the next. */
@@ -113,6 +115,7 @@ export class FineWalls {
     fineFinish: { value: new Float32Array(slots.length).fill(1) },
     fineStrength: { value: 1 },
     protectPlaster: { value: true },
+    /** 1 is plaster, -1 cast concrete: only that has holes from its formwork. */
     plasterSlot: { value: new Float32Array(slots.length) },
   };
   private enabled = false;
@@ -233,7 +236,7 @@ export class FineWalls {
     slots.forEach((slot,i) => {
       const assigned = slot === "gray" || slot === "orange" ? p.effects?.assign?.[slot] : undefined;
       this.kinds[i] = fineKind(p.finishes?.[slot], assigned);
-      this.uniforms.plasterSlot.value[i] = +(assigned==="Plaster" || slot==="sidewalk");
+      this.uniforms.plasterSlot.value[i] = assigned==="Concrete" ? -1 : +(assigned==="Plaster" || slot==="sidewalk");
       this.uniforms.fineFinish.value[i] = assigned==="Concrete" ? .638 :
         assigned==="Plaster" || slot==="sidewalk" ? .53 : slot==="rock" ? .594 : 1;
     });
@@ -263,6 +266,16 @@ export class FineWalls {
   }
   private fail(why:FineFault) {
     this.fault=why;
+    if(why==="refused" && this.close.on){
+      // Once more without the closest layer, before the walls go without any.
+      this.plainOnly=true;
+      this.close.on=false;
+      this.drop();
+      this.tries=0;
+      if(this.enabled)this.show(true);
+      else this.attempt();
+      return;
+    }
     this.failed=true;
     this.drop();
     if(this.enabled)this.show(false);

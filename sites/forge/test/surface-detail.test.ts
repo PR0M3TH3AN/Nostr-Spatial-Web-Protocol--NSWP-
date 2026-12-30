@@ -180,9 +180,10 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
   expect(fine.uniforms.fineFinish.value[7]).toBeLessThan(.6);
   for(const m of mats) {
     const {key,f,v}=program(m);
-    expect(key).toMatch(/-fine$/);
+    // The closest layer is there with it, in the same texture (surface-close.ts).
+    expect(key).toMatch(/-fine-close$/);
     expect(f.match(/uniform highp sampler2DArray fineSheet/g)).toHaveLength(1);
-    expect(f.match(/textureGrad\(fineSheet/g)).toHaveLength(1);
+    expect(f.match(/textureGrad\(fineSheet/g)).toHaveLength(2);
     expect(f).toContain("smoothstep(.65,fineRange.x,fineDistance)");
     expect(f.indexOf("dFdx(sheetUV)")).toBeLessThan(f.indexOf("discard;"));
     expect(f).toContain("fineSlope = micro.rg");
@@ -333,7 +334,7 @@ it("keeps the old wall drawing through compile and separate uploads, and cancels
       const copy=proxy.material as T.Material;
       expect(copy).not.toBe(live);
       expect(program(copy).f).toContain("fineSheet");
-      expect(program(copy).key).toMatch(/-fine$/);
+      expect(program(copy).key).toMatch(/-fine-close$/);
       expect(program(live).f).not.toContain("fineSheet");
       copy.addEventListener("dispose",()=>events.push("dispose"));
       events.push("compile");
@@ -370,7 +371,7 @@ it("keeps the old wall drawing through compile and separate uploads, and cancels
   expect(fine.on).toBe(false);
   await tick();
   expect(fine.on).toBe(true);
-  expect(program(live).key).toMatch(/-fine$/);
+  expect(program(live).key).toMatch(/-fine-close$/);
   await tick();await tick();
   expect(events.at(-1)).toBe("dispose");
   expect(fine.preparing).toBe(false);
@@ -773,10 +774,10 @@ it("fetches the pictures that the build made, and makes them here when they don'
 });
 
 /** A headset that draws a wall: its programs come and link, or don't. */
-async function headset(o:{stuck?:boolean;links?:boolean}={}){
+async function headset(o:{stuck?:boolean;links?:boolean|"plain"}={}){
   const {FineWalls}=await import("../src/surface-detail.js");
   const jobs=setup(),fine=new FineWalls(),m=new T.MeshLambertMaterial(),mesh=new T.Mesh(new T.BufferGeometry(),m);
-  const gl={LINK_STATUS:1,ACTIVE_UNIFORMS:2,ACTIVE_ATTRIBUTES:3,getProgramParameter:(p:{fine:boolean},k:number)=>k===1 ? !p.fine || o.links!==false : 0,getProgramInfoLog:()=>"",isContextLost:()=>false};
+  const gl={LINK_STATUS:1,ACTIVE_UNIFORMS:2,ACTIVE_ATTRIBUTES:3,getProgramParameter:(p:{fine:boolean},k:number)=>k===1 ? !p.fine || (o.links==="plain" ? !fine.close.on : o.links!==false) : 0,getProgramInfoLog:()=>"",isContextLost:()=>false};
   const renderer={
     info:{render:{frame:0}},getContext:()=>gl,getRenderTarget:()=>null,xr:{isPresenting:true,getSession:()=>({requestAnimationFrame:(f:()=>void)=>setTimeout(f,14)})},
     properties:{get:(x:T.Material)=>({__version:x.version,currentProgram:{program:{fine:x!==m || fine.on},getUniforms(){}}})},
@@ -808,7 +809,8 @@ it("never leaves a hole for a wall whose program the graphics chip turns down",a
   vi.useFakeTimers();
   const {fine,jobs,draw}=await headset({links:false});
   draw();
-  for(let i=0;i<3;i++){
+  // Three times with the closest layer, and three without.
+  for(let i=0;i<6;i++){
     if(jobs[i])await answer(jobs[i]);
     await vi.advanceTimersByTimeAsync(5500);
     expect(fine.on).toBe(false);
@@ -820,7 +822,32 @@ it("never leaves a hole for a wall whose program the graphics chip turns down",a
   await answer(other.jobs[0]);
   expect(other.fine.on).toBe(true);
   other.draw();
+  expect([other.fine.on,other.fine.close.on]).toEqual([true,false]);
+  other.draw();other.draw();
   expect([other.fine.on,other.fine.told.state,other.fine.told.why]).toEqual([false,"failed","refused"]);
+});
+
+it("keeps the fine layer where the graphics chip turns only the closest one down",async()=>{
+  vi.useFakeTimers();
+  const {fine,jobs,draw}=await headset({links:"plain"});
+  draw();
+  for(let i=0;i<5 && !fine.on;i++){
+    if(jobs[i])await answer(jobs[i]);
+    await vi.advanceTimersByTimeAsync(5500);
+  }
+  draw();draw();
+  expect([fine.on,fine.close.on,fine.told.state]).toEqual([true,false,"drawn"]);
+  // Nobody asks that chip again.
+  fine.closeUp(true);
+  expect(fine.close.on).toBe(false);
+  // The same when it only shows in the picture.
+  const other=await headset({links:"plain"});
+  void other.fine.begin();
+  await answer(other.jobs[0]);
+  other.draw();
+  expect([other.fine.on,other.fine.close.on]).toEqual([true,false]);
+  other.draw();other.draw();
+  expect(other.fine.told.state).toBe("drawn");
 });
 
 it("goes on when VR begins, though the page itself then gets no more pictures",async()=>{
