@@ -1,4 +1,4 @@
-import { roomFittings } from "./new-kinds.js";
+import { roomParts } from "./new-kinds.js";
 import type { Block } from "./voxel/studio.js";
 import { fittings,type Fitting } from "./voxel/fittings.js";
 import {stair,variable,type Piece,type Placement} from "./voxel/placed.js";
@@ -7,7 +7,7 @@ import type {Face} from "./voxel/studio.js";
 
 export const labels={skirting:"Skirting",cornice:"Ceiling trim",frames:"Opening frames",door:"Heavy door"};
 export function setFittings(b:Block,list:Fitting[]){
-  if(!roomFittings.open)throw Error("Room pieces aren't open in this build.");
+  if(!roomParts.open)throw Error("Room pieces aren't open in this build.");
   if(!Array.isArray(list)||fittings.filter(k=>list.includes(k)).length!==list.length)throw Error("Choose each fitting once.");
   if(list.length)b.fittings=list.slice();else delete b.fittings;
 }
@@ -79,7 +79,7 @@ export function fittingPicture(name:Fitting|Piece){
 
 
 export function setPlaced(b:Block,list:Placement[]){
-  if(!roomFittings.open)throw Error("Room pieces aren't open in this build.");
+  if(!roomParts.open)throw Error("Room pieces aren't open in this build.");
   if(list.length)b.placed=list.slice();else delete b.placed;
 }
 export function pointedPiece(b:Block,on:Face,kind:Piece,[x,h]:number[],length?:number):Placement{

@@ -3,12 +3,14 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Focus } from "./workspace.js";
 import type { Block, Studio } from "./voxel/studio.js";
-import { faces } from "./voxel/studio.js";
+import { faces, MOST_THICK, THICKEST } from "./voxel/studio.js";
+import { grids } from "./build-tools.js";
 import { choices, construction, original } from "./catalog.js";
 import { letGo } from "./list-keys.js";
 import { brushName } from "./delete-chosen.js";
 import { sharedWords } from "./material-links.js";
 import { boxOfPath, isPath } from "./voxel/long-path.js";
+import { shapeNames } from "./shape-tools.js";
 import { drawnPiece } from "./transform-toolbar.js";
 import { section, sectionStyle } from "./full-panel.js";
 
@@ -17,7 +19,7 @@ import { section, sectionStyle } from "./full-panel.js";
 // In dropdowns: exact size, material and drawing aids. Moving, scaling and turning are widgets in the scene, and Delete, Snap,
 // Hints and Trace stand on the bars. Every value here runs the same registered action as before, so Undo and team edits follow.
 
-export const pieces = ["wall", "room", "floor", "path"] as const;
+export const pieces = ["wall", "room", "floor", "path", "shape"] as const;
 export type Piece = (typeof pieces)[number];
 export type Shown = { piece: Piece; chosen: boolean } | { piece?: undefined; chosen: false };
 
@@ -25,7 +27,7 @@ export type Shown = { piece: Piece; chosen: boolean } | { piece?: undefined; cho
 export function pieceShown(f: Pick<Forge, "panel" | "blockout">, focus?: Focus): Shown | undefined {
   const b = f.blockout, tool = b.tool as string | null;
   if (f.panel !== "build" || focus) return;
-  const block = b.selectedBlock, name = block && brushName(block) as Piece;
+  const block = b.selectedBlock, name = block && (block.shape ? "shape" : brushName(block)) as Piece;
   if (name && (tool === "select" || (drawnPiece(f) && tool === name))) return { piece: name, chosen: true };
   if ((pieces as readonly string[]).includes(tool ?? "")) return { piece: tool as Piece, chosen: false };
   if (tool === "select") return { chosen: false };
@@ -96,9 +98,9 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
     return { box, input };
   }
   /** A name at the left, its value at the right to type in, and its track under both. */
-  function value(o: { id: string; name: string; mm: number; min: number; max: number; step: number; set(mm: number): void }) {
+  function value(o: { id: string; name: string; mm: number; min: number; max: number; step: number; unit?: string; set(mm: number): void }) {
     const row = el("div", "val"), head = el("div", "line"), label = el("label", "", o.name), track = el("input"), top = Math.max(o.max, o.mm);
-    const { box, input } = number(o.id, o.name, o.mm / 1000, "m", (v) => o.set(Math.round(v * 1000)));
+    const { box, input } = number(o.id, o.name, o.mm / 1000, o.unit ?? "m", (v) => o.set(Math.round(v * 1000)));
     label.htmlFor = input.id;
     track.type = "range"; track.min = String(o.min); track.max = String(top); track.step = String(o.step); track.value = String(o.mm);
     track.dataset.id = o.id + "-track";
@@ -144,13 +146,15 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
 
   // A room needs its door, so its walls and those of the next wall start at 2.5 m. A wall that stands can be cut lower.
   const height = (mm: number, set: (mm: number) => void, min = 2500) => value({ id: "height", name: "Height", mm, min: Math.min(min, mm), max: 12000, step: 50, set });
-  const thickness = (mm: number, set: (mm: number) => void) => value({ id: "thickness", name: "Thickness", mm, min: 100, max: 500, step: 10, set });
+  const thickness = (mm: number, set: (mm: number) => void, max = b.building ? THICKEST : MOST_THICK) =>
+    value({ id: "thickness", name: "Thickness", mm, min: 100, max, step: 10, unit: b.building && mm === max ? "m, the most" : "m", set });
   const width = (mm: number, set: (mm: number) => void) => value({ id: "width", name: "Width", mm, min: 400, max: 6000, step: 50, set });
 
   /** Always open. What is set on a chosen piece also goes for the next one drawn. */
   function main(at: Shown): HTMLElement[] {
-    const p = at.chosen ? b.selectedBlock : undefined, drawing = b.tool !== "select", tell = () => c.add();
-    if (!at.piece) return [];
+    const p = at.chosen ? b.selectedBlock : undefined, drawing = b.tool !== "select", tell = () => c.add(), most = b.building ? b.thickest : MOST_THICK;
+    // The rows of a shape stand below (shape-tools.ts).
+    if (!at.piece || at.piece === "shape") return [];
     if (p) {
       const size = (axis: "w" | "d" | "h") => (mm: number) => run("fg-size-" + axis, metres(mm));
       if (at.piece === "wall") {
@@ -164,7 +168,7 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
         // The walls, windows and the roof belong to Select. The room stays chosen.
         ...(drawing ? [link("fg-room-more", "Doors, windows and roof ›", () => f.setTransformTool(f.transformTool))] : [])];
     }
-    const next = { height: height(b.height, (mm) => { b.height = Math.min(12500, Math.max(2500, mm)); tell(); }), thickness: thickness(b.thickness, (mm) => { b.thickness = Math.min(500, Math.max(100, mm)); tell(); }) };
+    const next = { height: height(b.height, (mm) => { b.height = Math.min(12500, Math.max(2500, mm)); tell(); }), thickness: thickness(b.thickness, (mm) => { b.thickness = Math.min(most, Math.max(100, mm)); tell(); }, most) };
     if (at.piece === "floor") return [next.thickness];
     if (at.piece === "path") return [width(b.pathWidth, (mm) => run("fg-path-width", metres(mm))), ...hand()];
     if (at.piece === "wall") return [next.height, next.thickness];
@@ -208,7 +212,7 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
   }
   function aids(at: Shown) {
     const { el: box, body } = section("Drawing aids", false, b.free ? "Free" : "Grid " + metres(b.snap) + " m");
-    body.append(choose("fg-snap", "Grid", [["0", "Off"], ...choices.snap.map((mm) => [String(mm), metres(mm) + " m"] as const)], b.free ? "0" : String(b.snap), (v) => { b.free = v === "0"; if (!b.free) b.snap = Number(v); c.add(); }),
+    body.append(choose("fg-snap", "Grid", [["0", "Off"], ...(b.building ? grids : choices.snap).map((mm) => [String(mm), metres(mm) + " m"] as const)], b.free ? "0" : String(b.snap), (v) => { b.free = v === "0"; if (!b.free) b.snap = Number(v); c.add(); }),
       choose("fg-align", "Line up with others", [["Hints", "Show lines"], ["Magnet", "Snap to them"], ["Off", "Off"]], b.alignment.mode, (v) => { b.alignment.mode = v as typeof b.alignment.mode; b.alignment.reset(); c.add(); }),
       toggle("fg-guides", "Measurements", !!b.guides.value, () => run("fg-guides")));
     if (!at.chosen && at.piece !== "path") {
@@ -220,7 +224,7 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
   const wrap = (parts: HTMLElement[]) => { const box = el("div", "pp"); box.append(...parts); return box; };
   return {
     at: (focus?: Focus) => pieceShown(f, focus),
-    title: (at: Shown) => (at.piece ? at.piece[0]!.toUpperCase() + at.piece.slice(1) : "Select"),
+    title: (at: Shown) => (at.piece === "shape" ? (at.chosen ? shapeNames[b.selectedBlock!.shape!.kind] : "Shapes") : at.piece ? at.piece[0]!.toUpperCase() + at.piece.slice(1) : "Select"),
     top: (at: Shown) => wrap(main(at)),
     foot: (at: Shown) => wrap([...(at.chosen ? [exact(b.selectedBlock!)] : []), ...(at.piece ? [material(at)] : []), aids(at)]),
     /** `at` undefined: another panel is drawn. */

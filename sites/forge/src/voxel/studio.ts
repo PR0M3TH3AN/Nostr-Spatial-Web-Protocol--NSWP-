@@ -1,3 +1,4 @@
+import { freeShape, readShape, SHAPE_HIGH, type FreeShape } from "./free-shapes.js";
 import { readVans,type Van } from "../van-placement.js";
 import { readFit } from "../far-switch.js";
 import {readFloors,levels,type Storeys} from "./storeys.js";
@@ -82,7 +83,9 @@ export interface Block {
   windows?: true;
   trim?: true;
   tint?: number;
-  type: Brush;
+  type: Brush | "shape";
+  /** Only on a "shape": what it is (free-shapes.ts). */
+  shape?: FreeShape;
   x: number;
   y: number;
   z: number;
@@ -364,14 +367,15 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
   }));
   const blocks = s.blocks.map((b) => {
     const type = b.type;
-    if (type !== "room" && type !== "wall" && type !== "floor") throw Error("Unknown brush.");
+    if (type !== "room" && type !== "wall" && type !== "floor" && type !== "shape") throw Error("Unknown brush.");
+    if ((type === "shape") !== (b.shape !== undefined) || type === "shape" && (b.sketch || b.cladding)) throw Error("Unknown shape.");
     if (b.cladding!==undefined && !["boards","stone","panels"].includes(b.cladding)) throw Error("Unknown cladding.");
     const frame = validateFrame(b,half);
     const p = point(b,frame ? 4*half : half),
       w = n(b.w, 100, frame ? 91000 : 64000),
       d = n(b.d, 100, frame ? 91000 : 64000),
-      h = n(b.h, 100, 12000),
-      thickness = n(b.thickness, 100, 500);
+      h = n(b.h, 100, type === "shape" ? SHAPE_HIGH : 12000),
+      thickness = n(b.thickness, 100, MOST_THICK);
     if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d,half)) || p.y + h > top || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
     if (tall && type==="room" && p.y-thickness<bottom) throw Error("Raise the room floor.");
@@ -399,7 +403,14 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     }
     const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b), look=readLook(b), cuts=readCuts(b), fittings=readFittings(b), placed=readPlaced(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
+    const shape=type==="shape" ? readShape({ ...p, w, d, h },b.shape) : undefined;
+    if (shape) {
+      // Leaning, it reaches out of its box.
+      const { box: r }=freeShape({ ...p, w, d, h },shape);
+      if (!boundsOK(frame,r.x,r.z,r.w,r.d,half) || r.y < bottom || r.y+r.h > top) throw Error("Keep the shape inside the map.");
+    }
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
+      ...(shape ? { shape } : {}),
       ...(b.cladding ? { cladding:b.cladding } : {}),
       ...(b.floors!==undefined?{floors:readFloors(b,bottom,top-roofHeight(b))}:{}),
       ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
@@ -590,7 +601,11 @@ export function approach(room: Block, neighbours: Block[]): Face | undefined {
   return result;
 }
 
-export function footprint(type: Brush, start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish, edge?: 0 | 2, exactStart=false, exactEnd=false): Block {
+/** The most that a piece's `thickness` can say. */
+export const MOST_THICK = 500;
+/** The most that Build draws a straight wall or a floor with. */
+export const THICKEST = 3000;
+export function footprint(type: Brush | "shape", start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish, edge?: 0 | 2, exactStart=false, exactEnd=false): Block {
   const round = (v: number) => Math.round((v * 1000) / snap) * snap || 0;
   // When extending an off-grid building, keep its seam and storey exact
   // even if the next corner uses the spacing grid.
@@ -601,7 +616,7 @@ export function footprint(type: Brush, start: number[], end: number[], snap: num
   const w = Math.abs(x1 - x),
     d = Math.abs(z1 - z),
     y = exactStart || snap === 1 || edge !== undefined ? Math.round(start[1]*1000) || 0 : Math.round((start[1] * 1000) / 50) * 50 || 0;
-  const b = { type, x: Math.min(x, x1), z: Math.min(z, z1), y, w, d, h: height, thickness, finish };
+  const b = { type, x: Math.min(x, x1), z: Math.min(z, z1), y, w, d, h: height, thickness: Math.min(MOST_THICK, thickness), finish };
   if (type === "wall") {
     if (w >= d) {
       b.z = z - thickness / 2;

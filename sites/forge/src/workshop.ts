@@ -12,14 +12,18 @@ import { countScenery, sceneryCount } from "./far-cost.js";
 import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
-import { roomFittings, tooHigh } from "./new-kinds.js";
+import { freeShapes, roomParts, roundShapes, tooHigh } from "./new-kinds.js";
+import { shapeFields, shapeFrom, shownShape } from "./agent-shapes.js";
+import { copyPiece } from "./voxel/shape-edit.js";
+import { freeShape } from "./voxel/free-shapes.js";
 import { setFittings,setPlaced } from "./room-pieces.js";
 import { fittings,type Fitting } from "./voxel/fittings.js";
 import { changeCut, putCut } from "./face-pen.js";
 import { faceCuts } from "./new-kinds.js";
 import { effectCommands, type EffectStep } from "./effect-list.js";
 import { particleEditor } from "./particle-switch.js";
-import { isRound, type FaceCut, type OutlineCut } from "./voxel/face-cuts.js";
+import { isRound, limits as faceLimits, type FaceCut, type OutlineCut } from "./voxel/face-cuts.js";
+import { archIn, tidy as tidyCut, type ArchTop } from "./voxel/shape-dots.js";
 /**
  * The workshop: what the open Forge page can carry out for somebody who isn't at its buttons, an agent for one. Only the
  * commands and their answers, plain JSON in metres. No way in from outside, and nothing here that saves to an account,
@@ -28,7 +32,7 @@ import { isRound, type FaceCut, type OutlineCut } from "./voxel/face-cuts.js";
  * The editor's own checks decide what may stand (`layout`, `validateClearance`, `checked`). This file only translates.
  */
 import { gridColors, construction, profiles } from "./catalog.js";
-import { finishFace, sizeEntrance, type FinishChange, type Target } from "./room-material.js";
+import { finishCut, finishFace, sizeEntrance, type CutPart, type FinishChange, type Target } from "./room-material.js";
 import { patternsOnWalls, wallSlots } from "./voxel/skins.js";
 import { deletePiece } from "./delete-chosen.js";
 import { flora, footOf, isLow, realScale, species, type Species } from "./flora.js";
@@ -48,7 +52,7 @@ import { angleFrame, freeWall, isPath, piecesOf, rotate, shifted, toPlan } from 
 import { entrance, exactWords as words, front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
-import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
+import { faces, layout, THICKEST, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
 import { items, Names, sceneSorts, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
 import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type RecordStep, type State, type What } from "./workshop-records.js";
 
@@ -106,9 +110,10 @@ export function planCommand(editor:object,command:string,input:Content={}):Promi
 }
 export type Schema = { type: string | string[]; description?: string; enum?: readonly unknown[]; properties?: Record<string, Schema>; required?: string[]; items?: Schema; maxItems?: number; minItems?: number; maxLength?: number; minimum?: number; maximum?: number; additionalProperties?: false };
 
-const kinds = ["room", "wall", "floor", "light", "plant", "sign", "thing"] as const;
+const shape = freeShapes.open ? ["shape"] as const : [];
+const kinds = ["room", "wall", "floor", "light", "plant", "sign", "thing", ...shape] as const;
 type Kind = (typeof kinds)[number];
-const solid: Kind[] = ["room", "wall", "floor"], turned: Kind[] = ["room", "floor", "sign", "thing"], room: Kind[] = ["room"], sign: Kind[] = ["sign"], thing: Kind[] = ["thing"];
+const solid: Kind[] = ["room", "wall", "floor"], built: Kind[] = [...solid, ...shape], turned: Kind[] = ["room", "floor", "sign", "thing", ...shape], room: Kind[] = ["room"], sign: Kind[] = ["sign"], thing: Kind[] = ["thing"];
 const num = (description: string): Schema => ({ type: "number", description }), pick = (of: readonly string[], description: string): Schema => ({ type: "string", enum: of, description });
 const object = (properties: Record<string, Schema>, required: string[] = [], description?: string): Schema => ({ type: "object", ...(description ? { description } : {}), properties, required, additionalProperties: false });
 const spot = (description: string): Schema => ({ type: "array", items: { type: "number" }, minItems: 2, maxItems: 2, description });
@@ -116,25 +121,29 @@ const measures = Object.keys(dimensions) as (keyof typeof dimensions)[];
 
 /** The least and the most `layout` takes, in the commands' own measures. test/workshop.test.ts holds them against it. */
 export const limits: Partial<Record<Kind, Record<string, [number, number]>>> = {
-  room: { w: [3, 64], d: [3, 64], h: [2.5, 12], thickness: [0.1, 0.5], pitch: [5, 60], steps: [0.1, 3], base: [0.1, 12], blend: [0.25, 4] }, wall: { h: [0.1, 12], thickness: [0.1, 0.5] }, floor: { w: [0.1, 64], d: [0.1, 64], h: [0.1, 12] },
+  room: { w: [3, 64], d: [3, 64], h: [2.5, 12], thickness: [0.1, 0.5], pitch: [5, 60], steps: [0.1, 3], base: [0.1, 12], blend: [0.25, 4] }, wall: { h: [0.1, 12], thickness: [0.1, THICKEST / 1000] }, floor: { w: [0.1, 64], d: [0.1, 64], h: [0.1, 12] },
+  ...(freeShapes.open ? { shape: { w: [0.1, 64], d: [0.1, 64], h: [0.1, 48] } } : {}),
   light: { power: [0, 300], range: [0.5, 24] }, sign: { w: [0.2, 8], tilt: [-90, 90] }, thing: { size: [25, 400] },
 };
 const reach = (k: string) => Object.entries(limits).flatMap(([kind, all]) => (all[k] ? [`${kind} ${all[k].join(" to ")}`] : [])).join(", ");
 
+/** The top of a door or a window. */
+const topFields = { top: pick(["flat", "round", "pointed", "circle"], "Left out it is flat. Only a window can be a circle."), rise: num("How much of the height is curve, for round and pointed. Left out it is a whole half circle, or as much as fits.") };
+const topOf = (o: Content) => ({ ...(o.top !== undefined && o.top !== "flat" ? { top: o.top } : {}), ...(o.rise !== undefined ? { rise: mm(o.rise) } : {}) }) as Pick<Opening, "top" | "rise">;
 /** Every field a piece can have, for which kinds, once. The schema, the checks and the words come from here. */
 const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   x: { on: kinds, ...num("The middle of the piece, metres. +X is right on the map.") },
   z: { on: kinds, ...num("The middle of the piece, metres. +Z is down on the map.") },
   y: { on: kinds.filter((k) => k !== "plant"), ...num("Metres. Room: its floor, best 0.05 above the highest ground under it. Wall, floor: the underside. Sign: its middle. Thing: its foot. Above the ground or floor under it, it stays at that height, as on a table. Left out: on the bare ground there.") },
-  w: { on: ["room", "floor", "sign"], ...num("Width along X before turning, metres.") },
-  d: { on: ["room", "floor"], ...num("Depth along Z before turning, metres.") },
-  h: { on: solid, ...num("Height, metres. A floor's top is y + h.") },
+  w: { on: ["room", "floor", "sign", ...shape], ...num("Width along X before turning, metres.") },
+  d: { on: ["room", "floor", ...shape], ...num("Depth along Z before turning, metres.") },
+  h: { on: built, ...num("Height, metres. A floor's top is y + h.") },
   from: { on: ["wall"], ...spot("[x, z] where the wall begins, metres.") },
   to: { on: ["wall"], ...spot("[x, z] where it ends.") },
   thickness: { on: ["room", "wall"], ...num("Of the walls, metres.") },
   turn: { on: turned, ...num("Degrees clockwise seen from above. At 0 a sign or a thing faces +Z.") },
-  finish: { on: solid, ...pick(["gray", "orange"], "One of the world's two building materials, for this piece only. `kinds` gives their colors now.") },
-  color: { on: [...solid, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
+  finish: { on: built, ...pick(["gray", "orange"], "One of the world's two building materials, for this piece only. `kinds` gives their colors now.") },
+  color: { on: [...built, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
   cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of this building piece only.") },
   ...(buildEnabled?{anchor:{on:room,...pick(["piece","world"],"Keep face patterns on the piece or in world space during a transform.")}}:{}),
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
@@ -147,12 +156,25 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   placed: {on:room,type:"array",maxItems:perRoom,description:"All placed pieces on this room. Empty removes them. Metres from local minimum X or Z and floor.",items:object({
     kind:pick(placedKinds,"Room piece"),on:pick(faces,"Wall. Steps use the entrance."),u:num("Horizontal centre. For rail use -1 or 1 for side, edge 0."),y:num("Height above floor. Steps use 0."),length:num("Required only for shelf, pipe and cable. 0.4 to 20 m.")
   },["kind","on","u","y"])},
+  ...(roundShapes.open?{doorTop:{on:room,...pick(["flat","round","pointed"],"The top of the entrance.")}}:{}),
   changeCut: {on:room,type:"integer",minimum:1,maximum:12,description:"Replace this shape (count from 1) with the single entry in cuts. Omit cuts to remove it."},
   cuts: { on:room, type:"array", minItems:1,maxItems:12,description:"Append inside face outlines, rectangular rooms only. Metres from local minimum X or Z and floor. Horizontal faces use X,Z. Alternate horizontal and vertical edges.",items:object({
     on:pick([...faces,"floor","ceiling"],"Face"),depth:num("Metres into room. Negative cuts into the face."),points:{type:"array",minItems:4,maxItems:24,items:spot("Corner in metres.")},
-  },["on","depth","points"]) },
-  surfaces: { on: room, type: "array", minItems: 1, maxItems: 50, description: "Change only the listed faces, in order. Give only the settings that change.", items: object({
-    on: { type: ["string", "integer"], description: "Wall +X, -X, +Z, -Z, zero-based traced edge, floor or ceiling." },
+  },["on","depth","points"]),
+  ...(roundShapes.open?{description:"Append shapes on inside faces, rectangular rooms only: an arch, a circle or an outline. Metres from local minimum X or Z and floor. Horizontal faces use X,Z.",items:object({
+    on:pick([...faces,"floor","ceiling"],"Face"),depth:num("Metres into the room. Negative cuts into the face. Left out it goes right through."),
+    kind:pick(["arch","circle"],"Left out it is an outline and needs points. An arch or a circle needs x, y, w and h."),
+    x:num("Left edge along X or Z."),y:num("Lower edge above the floor. 0 stands on it."),w:num("Width."),h:num("Height with its curve."),
+    top:pick(["round","pointed","flat"],"Of an arch. round if left out."),rise:num("How much of an arch's height is curve. Left out it is a whole half circle, or as much as fits."),
+    points:{type:"array",minItems:3,maxItems:24,items:spot("Corner in metres. Edges may slant.")},
+    bends:{type:"array",maxItems:24,description:"Edges of an outline that bend.",items:{...spot("[edge, out]: the edge after corner 1, 2, … and how far its middle lies outside the straight line, inside when negative."),}},
+    surfaces:{type:"array",minItems:1,maxItems:2,description:"Materials of the shape. Left out it has the wall's.",items:object({
+      on:pick(["sides","front"],"Its inner sides, or the front of a shape that doesn't go through."),finish:pick(wallSlots,"World material."),color:{type:"string",description:"#rrggbb."},
+      pattern:pick(["plain",...patternsOnWalls],"Pattern over the material."),scale:{type:"integer",minimum:10,maximum:1000,description:"Percent."}},["on"])},
+  },["on"])}:{}) },
+  ...(freeShapes.open ? Object.fromEntries(Object.entries(shapeFields).map(([k, f]) => [k, { on: shape, ...f }])) : {}),
+  surfaces: { on: [...room, ...shape], type: "array", minItems: 1, maxItems: 50, description: "Change only the listed faces, in order. Give only the settings that change.", items: object({
+    on: { type: ["string", "integer"], description: "Wall +X, -X, +Z, -Z, zero-based traced edge, floor or ceiling." + (freeShapes.open ? " Of a shape: side, top, bottom, in (under an arch) or cut." : "") },
     side: pick(["in", "out", "both"], "Required for walls only."), finish: pick(wallSlots, "World material."), color: { type:"string", description:"Face tint as #rrggbb." },
     pattern: pick(["plain", ...patternsOnWalls], "Pattern over the material."),
     x: num("Across the face in metres."), y: num("Up the wall or along the floor or ceiling in metres."),
@@ -164,11 +186,12 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   gone: { on: room, type: "array", items: { type: ["string", "integer"] }, description: "Sides without a wall: +X, -X, +Z, -Z. An empty list puts all walls back." },
   ...(buildEnabled?{through:{on:room,...object({
     wall:{type:["string","integer"]},offset:num("Meters from the wall center."),w:num("Width in meters."),h:num("Height in meters."),sill:num("Zero for a doorway, otherwise window sill in meters."),
+    ...(roundShapes.open?topFields:{}),
     replace:{type:"integer",minimum:1,description:"Opening number to change. Give only replace to remove it."}
   },[],"Use alone on change to fit a doorway or window through both touching walls. Give wall, offset, w, h and sill.")}}:{}),
   openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there. The wall with the entrance (door, +Z where none is named) takes a window only beside it: the wall has to be 3.3 m longer than twice the window's width. One 0.8 wide needs 4.9 m, at offset 1.6 or -1.6. On a shorter wall put it in another one.", items: object({
     wall: { type: ["string", "integer"], description: "+X, -X, +Z or -Z before turning. On a traced room the number of the side." },
-    offset: num("From the middle of the wall along +X or +Z, metres."), w: num("Width, metres."), h: num("Height, metres."), sill: num("Height of its lower edge above the floor. 0 is a passage.") }, ["wall", "offset", "w", "h", "sill"]) },
+    offset: num("From the middle of the wall along +X or +Z, metres."), w: num("Width, metres."), h: num("Height, metres."), sill: num("Height of its lower edge above the floor. 0 is a passage."), ...(roundShapes.open ? topFields : {}) }, ["wall", "offset", "w", "h", "sill"]) },
   windows: { on: room, type: "boolean", description: "One window in each other wall, by the style." },
   trim: { on: room, type: "boolean", description: "Frames and edges, by the style." },
   roof: { on: room, ...pick(["none", "by style", ...roofStyles], "") },
@@ -189,7 +212,7 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
     shape: pick(forms, ""), finish: pick(finishes, ""), ...Object.fromEntries(measures.map((k) => [k, { type: "integer", minimum: dimensions[k][0], maximum: dimensions[k][1], description: k === "yaw" ? "Degrees counterclockwise." : "Millimetres at size 100. For something bigger make all numbers smaller and raise size, up to 400." }])) }, ["shape", "finish", "x", "y", "z", "width", "height", "depth"]) },
   solid: { on: thing, type: "boolean", description: "Whether one bumps into it." },
 };
-const needed: Record<Kind, string[]> = { room: ["x", "z", "w", "d"], floor: ["x", "z", "w", "d"], wall: ["from", "to"], light: ["x", "z"], plant: ["x", "z", "species"], sign: ["x", "z", "text"], thing: ["x", "z"] };
+const needed: Record<Kind, string[]> = { shape: ["shape", "x", "z", "w", "d"], room: ["x", "z", "w", "d"], floor: ["x", "z", "w", "d"], wall: ["from", "to"], light: ["x", "z"], plant: ["x", "z", "species"], sign: ["x", "z", "text"], thing: ["x", "z"] };
 const label = (description: string): Schema => ({ type: "string", maxLength: 64, description });
 const trying: Schema = { type: "boolean", description: "Only say what would happen. Nothing changes, and no id is needed." };
 const again = label("A new name you choose for this command. Sent again with the same id, it isn't carried out twice: the first answer comes back.");
@@ -209,8 +232,8 @@ export const commands: { name: string; description: string; inputSchema: Schema 
   { name: "build", description: "Places, changes and removes pieces: all the steps or none. One step of Undo for the person. To alter something that stands, such as a wider room or another roof, use do: \"change\" with the piece's name and only the fields that differ. Its name is in the answer that placed it, and in look. Don't take back a job for that.", inputSchema: object({
     id: again, job: label("The work it belongs to, so that it can be taken back as a whole."), try: trying,
     steps: { type: "array", minItems: 1, maxItems: 256, items: object({
-      do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove. A long path is several pieces with the same `path`: naming one of them changes or removes the whole path." },
-      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
+      do: { type: "string", enum: ["place", "change", "remove", ...(freeShapes.open ? ["copy"] : [])], description: "place needs kind and set. change needs piece and set. remove needs piece." + (freeShapes.open ? " copy needs piece: a second one beside it, or with what set says." : "") }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove. A long path is several pieces with the same `path`: naming one of them changes or removes the whole path." },
+      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomParts.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
   ...(particleEditor.open ? effectCommands : []),
   ...landscapeCommands(again,trying),
@@ -256,10 +279,14 @@ const paintOf = (v: unknown) => { if (!/^#[0-9a-f]{6}$/i.test(v as string)) thro
 const hex = (v: number) => "#" + v.toString(16).padStart(6, "0");
 const said = (words: string) => ({ textFromWorld: words });
 const kindOf = (what: What, v: Content) => (what === "block" ? v.type : what) as Kind;
-const rim = (b: Block): Point[] => (b.sketch ? corners(b) : ([[b.x, b.z], [b.x + b.w, b.z], [b.x + b.w, b.z + b.d], [b.x, b.z + b.d]] as Point[])).map((p) => worldPoint(b, p));
+/** The box around a piece in its own plan. A shape that leans reaches out of its own. */
+const around = (b: Block) => (b.shape ? freeShape(b, b.shape).box : b);
+const rim = (b: Block): Point[] => { const a = around(b); return (b.sketch ? corners(b) : ([[a.x, a.z], [a.x + a.w, a.z], [a.x + a.w, a.z + a.d], [a.x, a.z + a.d]] as Point[])).map((p) => worldPoint(b, p)); };
 /** Where a building piece stands on the plan, in mm. A traced wall or path is made of short stretches. */
 const plans = (b: Block) => (b.sketch && isStrip(b) ? solids(b).map((part) => part.rim.map((p) => worldPoint(b, p))) : [rim(b)]);
 const middle = (b: Block) => toPlan(b.frame, b.x + b.w / 2, b.z + b.d / 2);
+/** A straight wall is as thick as its box. Its `thickness` ends at half a metre. */
+const thick = (b: Block) => (b.type === "wall" && !b.sketch ? Math.min(b.w, b.d) : b.thickness);
 /** The two ends of a wall's middle line, in mm. */
 const ends = (b: Block) => (b.w >= b.d ? [[b.x, b.z + b.d / 2], [b.x + b.w, b.z + b.d / 2]] : [[b.x + b.w / 2, b.z], [b.x + b.w / 2, b.z + b.d]]).map(([x, z]) => toPlan(b.frame, x, z));
 const short = (hash: string) => hash.slice(0, 12);
@@ -268,7 +295,25 @@ const lamp = lantern(), lampHash = assetId(lamp);
 
 /** An outline on a face as the answers show it, in metres. */
 const shownCut = (c: FaceCut) => ({ on: c.on, depth: m(c.depth), ...(isRound(c) ? { kind: c.kind, x: m(c.at[0]), y: m(c.at[1]), w: m(c.size[0]), h: m(c.size[1]), ...(c.top ? { top: c.top, rise: m(c.rise!) } : {}) }
-  : { points: c.points.map(([x, y]) => [m(x), m(y)]), ...(c.bends ? { bends: c.bends.map(([edge, bow]) => [edge + 1, m(bow)]) } : {}) }) });
+  : { points: c.points.map(([x, y]) => [m(x), m(y)]), ...(c.bends ? { bends: c.bends.map(([edge, bow]) => [edge + 1, m(bow)]) } : {}) }),
+  ...(c.skins ? { surfaces: c.skins.map((k) => ({ on: k.on, finish: k.finish, ...(k.tint !== undefined ? { color: hex(k.tint) } : {}), pattern: k.pattern ?? k.cladding ?? "plain", scale: k.scale ?? 100 })) } : {}) });
+/** A shape as `build` takes it. */
+function cutFrom(q: Content, b: Block): FaceCut {
+  const on = q.on as FaceCut["on"], depth = q.depth === undefined ? -faceLimits(b, on).thickness : mm(q.depth);
+  let c: FaceCut;
+  if (q.kind !== undefined) {
+    if (![q.x, q.y, q.w, q.h].every(Number.isFinite) || q.points || q.bends) throw Error("An arch or a circle needs x, y, w and h, and no points.");
+    const a: Point = [mm(q.x), mm(q.y)], size: Point = [mm(q.w), mm(q.h)], arch = archIn(on, a, [a[0] + size[0], a[1] + size[1]], (q.top ?? "round") as ArchTop, depth);
+    if (q.kind === "circle" && (q.top !== undefined || q.rise !== undefined)) throw Error("A circle has no top and no rise.");
+    c = q.kind === "circle" ? { on, kind: "circle", at: a, size, sides: 48, depth, v: 1 } : q.rise === undefined ? arch : { ...arch, rise: mm(q.rise) };
+  } else {
+    if (!Array.isArray(q.points) || ["x", "y", "w", "h", "top", "rise"].some((k) => q[k] !== undefined)) throw Error("An outline needs points, and nothing of an arch.");
+    c = tidyCut({ on, points: (q.points as number[][]).map(([x, y]): Point => [mm(x), mm(y)]), depth, ...(q.bends ? { bends: (q.bends as number[][]).map(([edge, out]): [number, number] => [edge - 1, mm(out)]) } : {}) });
+  }
+  for (const { on: part, color, ...edit } of (q.surfaces ?? []) as ({ on: CutPart; color?: string } & FinishChange)[])
+    c = finishCut(b, c, part, { ...edit, ...(color !== undefined ? { tint: paintOf(color) } : {}) });
+  return c;
+}
 /** A piece as the answers show it: the fields that `build` takes, in metres. */
 function shown(what: What, v: Content, name: string, ground: Page["ground"], path?: string): Content {
   const c = v as unknown as Block & Lamp & Plant & Sign & Pose & { hash: string }, kind = kindOf(what, v), out: Content = { piece: name, kind };
@@ -279,7 +324,7 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"], pat
   if (kind === "thing") return { ...out, ...at, y: tidy(m(c.y + (c.liftMm ?? 0))), ...clockwise, size: c.scale, model: c.hash === lampHash ? "lantern" : short(c.hash), ...(c.solid ? { solid: true } : {}) };
   const p = middle(c), wall = kind === "wall" && !c.sketch, [a, b] = ends(c);
   return { ...out, ...(wall ? { from: [tidy(m(a.x)), tidy(m(a.z))], to: [tidy(m(b.x)), tidy(m(b.z))] } : { x: tidy(m(p.x)), z: tidy(m(p.z)), w: m(c.w), d: m(c.d), ...(c.frame ? { turn: c.frame.angle / 100 } : {}) }),
-    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}),
+    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : kind === "shape" ? shownShape(c) : { thickness: m(thick(c)) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}),
     ...(c.look ? { pattern: { ...c.look, ...(c.look.joint === undefined ? {} : { joint: hex(c.look.joint) }), x: m(c.look.x ?? 0), y: m(c.look.y ?? 0) } } : {}), ...(c.sketch ? { traced: true } : {}), ...(path ? { path } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
       ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}), ...(c.doorTop ? { doorTop: c.doorTop } : {}),
@@ -303,7 +348,8 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
   if (has("thickness")) b.thickness = mm(set.thickness);
   if (kind === "wall" && (has("from") || has("to") || has("thickness"))) {
     const [a, c] = old ? ends(old).map((p) => [m(p.x), m(p.z)]) : [];
-    const [x, z] = (set.from as number[]) ?? a, [u, v] = (set.to as number[]) ?? c, line = freeWall([x, 0, z], [u, 0, v], b.h, b.thickness, b.finish);
+    const [x, z] = (set.from as number[]) ?? a, [u, v] = (set.to as number[]) ?? c, wide = old && !has("thickness") ? thick(old) : b.thickness, line = freeWall([x, 0, z], [u, 0, v], b.h, wide, b.finish);
+    if (wide > THICKEST) throw Error("A wall is at most " + m(THICKEST) + " m thick.");
     delete b.frame;
     b = { ...b, ...line, y: b.y };
   }
@@ -322,7 +368,7 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
     kind,on,u:stair(kind)?u:mm(u),y:mm(y),...(length===undefined?{}:{length:mm(length)})
   })));
   if (has("fittings"))setFittings(b,set.fittings as Fitting[]);
-  if (has("openings")) { const cuts = (set.openings as Content[]).map((o) => ({ wall: o.wall, offset: mm(o.offset), width: mm(o.w), sill: mm(o.sill), height: mm(o.h) }) as Opening); put("openings", cuts.length ? cuts : undefined); }
+  if (has("openings")) { const cuts = (set.openings as Content[]).map((o) => ({ wall: o.wall, offset: mm(o.offset), width: mm(o.w), sill: mm(o.sill), height: mm(o.h), ...topOf(o) }) as Opening); put("openings", cuts.length ? cuts : undefined); }
   if (has("roof")) { put("roof", set.roof === "none" ? undefined : true); put("roofStyle", set.roof === "none" || set.roof === "by style" ? undefined : set.roof); if (!b.roofStyle) delete b.roofPitch; }
   return buildEnabled&&old&&set.anchor==="world"?anchorRoom(old,b,"world"):b;
 }
@@ -333,7 +379,7 @@ function* floors(b: Block, x: number, z: number): Generator<number> {
   if (b.sketch) { for (const s of solids(b)) if (s.support && away(s.rim.map((p) => worldPoint(b, p)), [x, z]) < FOOT) yield s.levels ? NaN : s.top; return; }
   const p = toPlan(b.frame, x, z, true), over = (a: Pick<Block, "x" | "z" | "w" | "d">, by: number) => Math.max(0, a.x - p.x, p.x - a.x - a.w) ** 2 + Math.max(0, a.z - p.z, p.z - a.z - a.d) ** 2 < by * by;
   // Its stairs reach a few metres out of a room.
-  if (b.type !== "wall" && over(b, FOOT + (b.steps ? 6000 : 0))) for (const a of architecture(b)) {
+  if (b.type !== "wall" && over(around(b), FOOT + (b.steps ? 6000 : 0))) for (const a of architecture(b)) {
     if (!a.support) continue;
     if (isBox(a)) { if (over(a, FOOT)) yield a.y + a.h; }
     else { const top = underfoot(a.shape, p.x, p.z, Infinity, -Infinity, FOOT); if (Number.isFinite(top)) yield Math.round(top); }
@@ -363,7 +409,7 @@ function small(kind: Kind, old: Content | undefined, set: Content, y: number, un
 }
 
 type Scene = import("./workshop-scene.js").Scene;
-export type Step = { do: "place" | "change" | "remove" | "use"; asset?: string; kind?: Kind; piece?: string; set?: Content };
+export type Step = { do: "place" | "change" | "remove" | "copy" | "use"; asset?: string; kind?: Kind; piece?: string; set?: Content };
 /** Asked before a piece is placed, changed or removed: true, or words why not. `value` is the piece as it is to be, or as it is when it goes. */
 export type MayTouch = (what: Sort | "rest" | "stroke", name: string, value: Content) => true | string;
 /** The names of all pieces that make one path with this one. For anything else only its own. */
@@ -425,6 +471,15 @@ export class Draft {
     names.forEach((n, i) => this.put("set", "block", n, s.blocks[i] as unknown as Content, olds[i]));
     return name;
   }
+  /** A second one beside a piece, or where `set` says. */
+  private copy(piece: string, set: Content) {
+    const { what, value } = this.find(piece);
+    if (what !== "block") throw Error("Only building pieces can be copied for now.");
+    const s = write(this.state), by = set.x === undefined && set.z === undefined ? { x: (value.w as number) + 200 } : {};
+    const b = s.blocks[copyPiece(s, [...this.lists.block.keys()].indexOf(piece), by)], name = this.fresh();
+    this.put("add", "block", name, b as unknown as Content);
+    return Object.keys(set).length ? this.apply({ do: "change", piece: name, set }) : name;
+  }
   /** Carries out one step and answers with the piece's name. */
   apply(step: Step): string {
     if (step.do === "use") {
@@ -434,6 +489,7 @@ export class Draft {
     if (step.asset !== undefined) throw Error("Choose do: use for an asset.");
     // Never discard edit settings and carry out a deletion instead.
     if (step.do === "remove" && step.set !== undefined) throw Error("Remove takes only a piece. To edit it, choose change.");
+    if (step.do === "copy") return this.copy(step.piece ?? "", step.set ?? {});
     if (step.do !== "place" && step.kind !== undefined) throw Error("Only place takes a kind.");
     if (step.do === "place" && step.piece !== undefined) throw Error("Place makes a new piece. Leave out piece.");
     const old = step.do === "place" ? undefined : this.find(step.piece ?? ""), set = step.set ?? {}, given = Object.keys(set);
@@ -457,9 +513,9 @@ export class Draft {
       const at=q.replace===undefined?-1:Number(q.replace)-1;
       if(q.replace!==undefined&&(!Number.isInteger(q.replace)||at<0))throw Error("Choose an opening number starting at one.");
       const remove=at>=0&&Object.keys(q).length===1;
-      if(Object.keys(q).some(k=>!["wall","w","h","offset","sill","replace"].includes(k))||
+      if(Object.keys(q).some(k=>!["wall","w","h","offset","sill","replace",...(roundShapes.open?["top","rise"]:[])].includes(k))||
          !remove&&![q.w,q.h,q.offset,q.sill].every(Number.isFinite))throw Error("Give wall, offset, w, h and sill.");
-      const o=remove?undefined:{wall:q.wall,width:mm(q.w),height:mm(q.h),sill:mm(q.sill),offset:mm(q.offset)} as Opening;
+      const o=remove?undefined:{wall:q.wall,width:mm(q.w),height:mm(q.h),sill:mm(q.sill),offset:mm(q.offset),...topOf(q)} as Opening;
       const {blocks,changed}=fitThrough(write(this.state),index,o,at);
       for(const i of changed)this.put("set","block",names[i],blocks[i] as unknown as Content,this.lists.block.get(names[i])!);
       return step.piece!;
@@ -474,20 +530,21 @@ export class Draft {
       if (!Number.isFinite(ground)) throw Error("There is no ground there. Say y.");
       y = mm(ground);
     }
-    const building = kind === "room" || kind === "wall" || kind === "floor", of = kind === "thing" && !old ? { hash: this.model(set) } : {};
-    const value = { ...of, ...(building ? (block(kind, old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y, (x, z, at) => this.under(x, z, at + STEP))) };
+    const building = kind === "room" || kind === "wall" || kind === "floor" || kind === "shape", of = kind === "thing" && !old ? { hash: this.model(set) } : {};
+    const value = { ...of, ...(kind === "shape" ? (shapeFrom(old?.value as unknown as Block, set, y, usual.finish, paintOf) as unknown as Content) : building ? (block(kind as "room", old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y, (x, z, at) => this.under(x, z, at + STEP))) };
     if(kind==="room" && (set.cuts||set.changeCut!==undefined)){
       const room=value as unknown as Block;
-      const cuts=((set.cuts??[]) as OutlineCut[]).map(({on,depth,points}):FaceCut=>({on,depth:mm(depth),points:points.map(([x,y])=>[mm(x),mm(y)])}));
+      const cuts=((set.cuts??[]) as (OutlineCut&Content)[]).map((c):FaceCut=>roundShapes.open?cutFrom(c,room):({on:c.on,depth:mm(c.depth),points:c.points.map(([x,y])=>[mm(x),mm(y)])}));
       if(set.changeCut!==undefined){
         if(typeof set.changeCut!=="number"||!old||cuts.length>1||set.cuts&&!cuts.length)throw Error("Choose one shape to change.");
         changeCut(room,set.changeCut-1,cuts[0]);
       }else for(const cut of cuts)putCut(room,cut);
     }
-    if (kind === "room" && (set.above || set.below || set.surfaces || set.doorWidth !== undefined || set.doorHeight !== undefined)) {
+    if (kind === "room" && (set.above || set.below || set.surfaces || set.doorWidth !== undefined || set.doorHeight !== undefined || set.doorTop !== undefined)) {
       const s = write(this.state), index = old ? [...this.lists.block.keys()].indexOf(step.piece!) : s.blocks.length;
       s.blocks[index] = value as unknown as Block;
-      if (set.doorWidth !== undefined || set.doorHeight !== undefined) sizeEntrance(s, index, {
+      if (set.doorWidth !== undefined || set.doorHeight !== undefined || set.doorTop !== undefined) sizeEntrance(s, index, {
+        ...(set.doorTop !== undefined ? { doorTop: set.doorTop === "flat" ? undefined : set.doorTop as "round" | "pointed", doorRise: undefined } : {}),
         ...(set.doorWidth !== undefined ? { doorWidth: mm(set.doorWidth) } : {}),
         ...(set.doorHeight !== undefined ? { doorHeight: mm(set.doorHeight) } : {}),
       });

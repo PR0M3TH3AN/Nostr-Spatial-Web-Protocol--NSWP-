@@ -86,6 +86,18 @@ it("a tool's own values stay within what a piece can have", () => {
   expect(ran).toEqual([]);
   expect(box.querySelectorAll("details").map((d) => d.dataset.section)).toEqual(["Material", "Drawing aids"]);
 });
+it("in Build a wall goes as thick as the tool allows, and the field says that it is the most", () => {
+  const { draw, blockout } = desk("wall");
+  Object.assign(blockout, { building: true, thickest: 3000 });
+  const thick = draw().by("thickness")!;
+  thick.value = "5"; thick.onchange!(); expect(blockout.thickness).toBe(3000);
+  const box = draw(); expect(box.by("thickness-track")).toMatchObject({ max: "3000", value: "3000" });
+  expect(box.by("thickness")!.parentNode!.textContent).toBe("m, the most");
+  Object.assign(blockout, { thickest: 500, thickness: 200 });
+  expect(draw().by("thickness")!.parentNode!.textContent).toBe("m");
+  const chosen = desk("select", wall); Object.assign(chosen.blockout, { building: true, thickest: 500 });
+  expect(chosen.draw().by("thickness-track")).toMatchObject({ max: "3000" });
+});
 it("a room just drawn leads on to its doors, windows and roof, and stays chosen", () => {
   const { draw, f } = desk("room", room);
   draw().by("fg-room-more")!.onclick!();

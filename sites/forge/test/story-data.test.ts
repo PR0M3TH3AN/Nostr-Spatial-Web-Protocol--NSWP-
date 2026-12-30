@@ -30,9 +30,17 @@ it("says 58 only for a world in which somebody speaks, and changes no word of an
   expect([asBackdrop(world()).source.format, READS.includes(58)]).toEqual([undefined, true]);
 });
 it("numbers that were passed over stay closed, and those of others are not taken for it", () => {
-  expect([50, 53, 54, 55, 56, 57, 58, 59, 60].map((format) => needsNewer({ format }))).toEqual([false, false, true, true, true, true, false, true, true]);
-  expect(READS.filter((f) => f > 53)).toEqual([58]);
+  expect([50, 53, 54, 55, 56, 57, 58, 59, 60].map((format) => needsNewer({ format }))).toEqual([false, false, true, true, true, true, false, false, true]);
+  expect(READS.filter((f) => f > 53)).toEqual([58, 59]);
   for (const format of [54, 55, 57]) expect(() => normalize({ ...world(), format })).toThrow(/needs a newer Forge/);
+});
+it("keeps both story and free pieces at the highest required format, including miniatures", () => {
+  const blocks = [{ type: "shape", x: 0, y: 0, z: 0, w: 2000, h: 2000, d: 1000, thickness: 200, finish: "gray", shape: {v: 1, kind: "wedge"} }] as Studio["blocks"];
+  const both = world({ ...story, blocks });
+  expect(both.format).toBe(59);
+  expect(recipeText(JSON.parse(recipeText(both)))).toBe(recipeText(both));
+  expect(formatNeeded({ ...studio(), ...story, backdrop: { source: both } as never })).toBe(59);
+  expect(formatNeeded({ ...studio(), blocks, backdrop: { source: world() } as never })).toBe(59);
 });
 it("a world with a scene and a survey van says 58, and a Forge without vans asks for a newer one", async () => {
   const vans = [{ x: 0, y: 0, z: 0, yaw: 0 }], both = { seed: 26, studio: { ...studio(), ...story, vans } };
@@ -40,7 +48,7 @@ it("a world with a scene and a survey van says 58, and a Forge without vans asks
   vi.resetModules(); vi.stubGlobal("__readSurveyVan", true);
   try {
     const now = await import("../src/voxel/recipe.js"), r = now.normalize(both);
-    expect([r.format, r.studio!.vans, r.studio!.scenes, now.READS.filter((f) => f > 53)]).toEqual([58, vans, [lab], [56, 58]]);
+    expect([r.format, r.studio!.vans, r.studio!.scenes, now.READS.filter((f) => f > 53)]).toEqual([58, vans, [lab], [56, 58, 59]]);
     expect(now.recipeText(JSON.parse(now.recipeText(r)))).toBe(now.recipeText(r));
   } finally { vi.unstubAllGlobals(); vi.resetModules(); }
 });

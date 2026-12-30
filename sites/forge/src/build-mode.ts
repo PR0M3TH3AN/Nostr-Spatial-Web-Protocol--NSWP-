@@ -58,7 +58,7 @@ export class BuildMode {
     this.waiting=undefined;
     if(this.name===w.from&&!this.f.playing)chooseMode(this.f,w.name,w.studio);
   }
-  desk?:{remember:(mode:Workspace)=>void;restore:(mode:Workspace,page?:BuildPage,tool?:boolean)=>void};
+  desk?:{remember:(mode:Workspace)=>void;restore:(mode:Workspace,page?:BuildPage,tool?:boolean,asked?:boolean)=>void};
   remember(){
     this.desk?.remember(this.name);
     if(this.name==="Build"&&this.f.inXR)this.page=wristPage(this.f.wrist.at);
@@ -68,11 +68,12 @@ export class BuildMode {
     this.revision++;
     this.f.refreshActions();
   }
-  show(page?:BuildPage){
+  /** `asked`: they took a tool that needs its page, so a phone opens it too. */
+  show(page?:BuildPage,asked=false){
     const f=this.f;
     this.request=this.page=page;
     if(f.inXR)f.wrist.open(page==="Materials"?(f.blockout.selectedBlock?.type==="room"?"skins":"surface"):page==="Openings"?"openings":page==="Draw & pull"?"draw":page?"room":undefined);
-    this.desk?.restore(this.name,page,true);
+    this.desk?.restore(this.name,page,true,asked);
     this.update();
   }
   select(part:Part,page?:BuildPage){
@@ -83,14 +84,14 @@ export class BuildMode {
     f.library?.reset();f.modelInHand?.drop();
     f.placing=undefined;
     this.part=part;
-    b.penFace?.cancel();b.fitOpening=undefined;
+    b.penFace?.cancel();b.fitOpening=b.shapeAct=undefined;
     if(part!=="Face"){b.wallTarget=undefined;b.chooseFace?.();}
     if(b.handles){
       b.handles.focus=part;
       b.handles.clip=part==="Point"&&!b.selectedBlock?.sketch&&canClip(b.selectedBlock,!!b.state.joints?.some(pair=>pair.includes(b.pick?.index??-1)))?b.selectedBlock:undefined;
     }
     b.highlight();
-    this.show(page??(part==="Face"?"Materials":b.selectedBlock?.type==="room"?"Room":undefined));
+    this.show(page??(part==="Face"?"Materials":b.selectedBlock?.type==="room"?"Room":undefined),!!page);
   }
 }
 const sessions=new WeakMap<Forge,BuildMode>();
@@ -207,4 +208,4 @@ export function roomDrawn(f:Forge){
   s.update();
 }
 /** Whether a drag in Build draws a wall, a room or a floor. */
-export const drawsPieces=(f:Forge)=>buildEnabled&&!!f.blockout.building&&["room","wall","floor"].includes(f.blockout.tool??"");
+export const drawsPieces=(f:Forge)=>buildEnabled&&!!f.blockout.building&&["room","wall","floor","shape"].includes(f.blockout.tool??"");
