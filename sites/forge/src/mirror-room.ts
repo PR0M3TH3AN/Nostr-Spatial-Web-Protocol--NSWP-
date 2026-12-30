@@ -101,7 +101,7 @@ export function roomShader(way:Way,receiver:Receiver,finish:boolean,skins:boolea
     // fgRoomLamp converts view-space deltas back to the model. We hand it
     // world positions directly, so neither eye's reflection enters the lookup.
     fragmentPars:vary+"uniform vec3 roomShade;\n"+(baked?roomLightPars(way):
-      "uniform mat4 mirrorPoints,mirrorColors,mirrorModel; uniform vec4 waterRoom; uniform vec2 waterRoof;\n"+
+      "uniform mat4 mirrorPoints,mirrorColors,mirrorModel; uniform vec4 waterRoom; uniform vec3 waterRoof;\n"+
       roomLightPars(way).replaceAll("viewMatrix","mat4(1.)"))+roomRadiancePars(way,false),
     fragment:`vec3 N=normalize(mirrorN);
       ${baked?finished:live}

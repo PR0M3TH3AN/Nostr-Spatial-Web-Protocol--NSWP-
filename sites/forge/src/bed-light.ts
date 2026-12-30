@@ -140,7 +140,7 @@ float bedNet(vec2 site,float time,float down,float pixels,float lens){
   return clamp(max(0.,1./(area+blur)-.62)*.47*much+.5*max(0.,-lens),0.,1.);
 }
 // The last one is the share of the bed that the water lets through and the mirror leaves.
-float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,float foam,float clearWater,float pixels,float through){
+float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,float foam,float clearWater,float pixels,float through,bool roof){
   vec3 delta=point-bedEye;
   float range2=dot(delta,delta);
   if(bedSun.w+waterLamps[0].w<=0. || range2>=225. || view.y<=.19 || depth<=.07 || depth>=6. ||
@@ -159,7 +159,7 @@ float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,float foam,float clea
   vec3 toBed=delta-view*(down/view.y);
   range2=max(range2,dot(toBed,toBed));
   if(max(abs(hit.x),abs(hit.y))>=waterSpan*.5 || range2>=225.)return 0.;
-  float openSky=bedSun.w*smoothstep(.87,.987,direct);
+  float openSky=roof?0.:bedSun.w*smoothstep(.87,.987,direct);
   if(openSky>0. && bedCover[0].x<=bedCover[0].z){
     float gap=1.;
     for(int i=0;i<4;i++)
@@ -196,7 +196,7 @@ float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,float foam,float clea
 export const bedLightApply=bedLightBuild?`
         float through=(1.-mirror)*(1.-absorb);
         if(!submerged && bedSun.w+waterLamps[0].w>0. && bank<.72 && cascade<.2){
-          float beam=bedBeam(p,v,depth,vec3(seconds,riverTime,channelMix),foam,optics.x,length(abs(chopDx)+abs(chopDy))*.727,through);
+          float beam=bedBeam(p,v,depth,vec3(seconds,riverTime,channelMix),foam,optics.x,length(abs(chopDx)+abs(chopDy))*.727,through,roof);
           // The water is a transparent layer. Scale the contribution by
           // transmission and the local dye to keep it below the reflection.
           // It brightens what is there, so the bed keeps its color.

@@ -96,7 +96,24 @@ const landInk=`
         }
         return ink*(1.-landKind.y*worn.y);
       }`;
-function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,room?:ReturnType<typeof roomShader>){
+// Clipping the wall below the waterline opens a view under it to distant
+// terrain. Clip that view before generating the atlas mipmaps. Interpolate
+// the intersection in homogeneous coordinates, separately for each eye.
+const floodedVertex=`
+uniform float waterLevel;
+varying vec3 crossing;
+vec3 roomCrossing(vec3 p,vec3 eye,float level){
+  vec3 d=p-eye;
+  return vec3(eye.xz*d.y+d.xz*(level-eye.y),d.y);
+}
+void forgeWay(vec3 p,vec3 eye){crossing=roomCrossing(p,eye,waterLevel);}
+`;
+const floodedFragment=`
+uniform float waterLevel;
+uniform vec4 bankRoom;
+varying vec3 crossing;
+`;
+function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,flooded:boolean,room?:ReturnType<typeof roomShader>){
   const card=kind==="card",tree=kind==="tree",map=card||tree||kind==="leaf",land=kind==="land";
   return new T.ShaderMaterial({
     uniforms:{...light,dye:{value:new T.Color()},picture:{value:null}},
@@ -107,7 +124,7 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,room?
       uniform float woodPower,crownPower;
       uniform vec3 rainDamp; // where the rain has made things wet, and how much
       ${room?.vertexPars??""}
-      ${mirrorAirVertex}
+      ${flooded?floodedVertex:mirrorAirVertex}
       ${woodVertex}
       varying float height;
       ${land?"attribute vec4 wear; varying vec3 site; varying vec2 worn;":""}
@@ -179,11 +196,13 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,room?
       uniform sampler2D picture;
       uniform float clipLevel;
       ${room?.fragmentPars??""}
-      ${mirrorAirGLSL}
+      ${flooded?floodedFragment:mirrorAirGLSL}
       ${stereo?"varying float insideEye;":""}
       ${land?landInk:""}
       void main(){
         if(height<clipLevel${stereo?"||insideEye<0.":""})discard;
+        ${flooded?`if(any(lessThan(crossing.xy,bankRoom.xy*crossing.z))||
+           any(greaterThan(crossing.xy,bankRoom.zw*crossing.z)))discard;`:""}
         vec3 c=radiance;
         ${tree?"vec4 diffuseColor=vec4(1.);"+leafFragment.replace("textureGrad(map,","textureGrad(picture,")+"vec4 tex=diffuseColor; if(tex.a<.4)discard;":map?"vec4 tex=texture2D(picture,vMapUv); if(tex.a<.4)discard;":""}
         #ifdef PLANT
@@ -193,7 +212,7 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,room?
         ${map?"c*=tex.rgb;":""}
         ${land?"c*=groundInk();":""}
         ${room?.fragment??""}
-        c=forgeMirrorAir(c);
+        ${flooded?"":"c=forgeMirrorAir(c);"}
         // A nearly horizontal strip of soil on the far side of a wave
         // can project over the entire horizon. Fade only the bottom of
         // terrain into the clear background, never a post or stone.
@@ -238,7 +257,7 @@ export class BankCamera {
   private light={
     otherProjection:{value:new T.Matrix4()},otherView:{value:new T.Matrix4()},
     pairEye:{value:[new T.Vector3(),new T.Vector3()]},
-    clipLevel:{value:-1e6},
+    clipLevel:{value:-1e6},bankRoom:{value:new T.Vector4()},
     toward:{value:new T.Vector3()},skyward:{value:new T.Vector3(0,1,0)},day:{value:new T.Color()},over:{value:new T.Color()},under:{value:new T.Color()},
     woodPower:{value:0},crownPower:{value:0},rainDamp:{value:new T.Vector3()},waterLevel:{value:0},plainAir:{value:new T.Vector4()},
     ...airless(),
@@ -288,11 +307,11 @@ export class BankCamera {
     const finish=!!way&&o.geometry.hasAttribute("finishKind");
     const skins=finish&&!!b?.skins.on&&o.geometry.hasAttribute(receiver==="wall"?"skinUp":"skinRow");
     const lanes=plant?["forgeFade"]:finish&&instances?skins?["finishKind","skinUp","skinDown"]:["finishKind"]:[];
-    const id=kind+(colors?"+":"")+(plant?" plant":"")+(this.stereo?" pair":"")+
+    const id=kind+(colors?"+":"")+(plant?" plant":"")+(this.stereo?" pair":"")+(this.indoor?" flooded":"")+
       (way?way+receiver+(finish?" finish":"")+(skins?" paint":""):"");
     let material=this.materials.get(id);
     if(!material){
-      material=paint(kind,this.light,this.stereo,way&&roomShader(way,receiver!,finish,skins));
+      material=paint(kind,this.light,this.stereo,!!this.indoor,way&&roomShader(way,receiver!,finish,skins));
       if(way)Object.assign(material.uniforms,this.room.bind(b!,model));
       material.vertexColors=colors;
       if(plant)material.defines.PLANT=1;
@@ -487,7 +506,11 @@ export class BankCamera {
     this.stereo=eyes.length===2;
     try{
       const roof=b.water.lamps.uniforms.waterRoof.value;
-      if(bank.surface?.id===-2&&roof.y>roof.x&&Math.abs(bank.y-.09-roof.x)<.001)this.indoor=this.room.prepare(b,model);
+      if(bank.surface?.id===-2&&roof.y>roof.x&&Math.abs(bank.y-.09-roof.x)<.001){
+        const {x,y,z,w}=b.water.lamps.uniforms.waterRoom.value,t=roof.z;
+        this.light.bankRoom.value.set(x+t,y+t,z-t,w-t);
+        this.indoor=this.room.prepare(b,model);
+      }
       if(this.stereo){
         this.light.otherProjection.value.copy(eyes[1].projectionMatrix);
         this.light.otherView.value.copy(eyes[1].matrixWorldInverse);
