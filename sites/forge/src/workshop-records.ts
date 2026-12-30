@@ -34,6 +34,7 @@ export type EditRecord = { v: 1; n: string; by: string; who?: Author; prev?: num
 
 export type Lists = Record<What, Map<string, Content>>;
 type Hold = { effect: number; as: "studioBody" | "studioFace"; thing: string };
+const landscape = ["marks","atmosphere"] as const;
 const settings = [...(farScenery ? ["backdrop"] as const : []), "ranger", "rules", "dive", "atmosphere", "climate", "light", "sounds", "paint", "sky", "sun", "fill", "azimuth", "surface"] as const;
 /** A layout by names. `done`: the last record of each author in it. */
 export type State = { scene?: boolean; rest: Studio; lists: Lists; holds: Hold[]; done: Record<string, number> };
@@ -62,6 +63,7 @@ export function read(s: Studio, names: Names, done: State["done"] = {}): State {
     const pose = e[as] && s.models?.find((a) => a.hash === e[as]!.hash)?.poses[e[as]!.copy];
     return pose ? [{ effect, as, thing: name(pose) }] : [];
   }));
+  for(const k of landscape)if(s[k]!==undefined)lists.rest.set(k,{is:s[k]});
   return { rest: s, lists, holds, done };
 }
 /** The layout again, unchecked, in the order of the names. */
@@ -71,6 +73,10 @@ export function write({ rest, lists, holds, scene }: State): Studio {
   const at = new Map([...lists.block.keys()].map((n, i) => [n, i])), copies = new Map<string, number>(), models = new Map(all<Asset["model"]>("model").map((model, i) => { const hash = [...lists.model.keys()][i]; return [hash, { hash, model, poses: [] } as Asset]; }));
   for (const [name, { hash, ...pose }] of lists.thing) copies.set(name, models.get(hash as string)!.poses.push(pose as unknown as Asset["poses"][number]) - 1);
   const joints = all<[string, string]>("joint").map((pair) => pair.map((n) => at.get(n)!)).filter((pair) => !pair.includes(undefined!));
+  if(!scene)for(const k of landscape){
+    if(lists.rest.has(k))Object.assign(other,{[k]:lists.rest.get(k)!.is});
+    else delete other[k];
+  }
   let effects = rest.effects && [...rest.effects];
   if (scene) {
     for (const k of settings) {

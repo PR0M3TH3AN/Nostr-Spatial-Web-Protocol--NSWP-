@@ -35,6 +35,7 @@ export type LandAsk = {
   only?: true;
   /** Opt in on a disposable page only. */
   rehearsal?: boolean;
+  localPlan?: boolean;
   body?: Body; focus?: Focus; tiles?: string[];
 };
 /** One box in the world's metres: middle, size, turn in radians, and what it is. */
@@ -205,7 +206,7 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
   const built = !!(change.blocks || change.joints), traced = s.blocks.some((b) => b.sketch || curved(b));
   const grows = !!(s.plants?.length || s.marks?.some((m) => m.kind === "forest"));
   let cover: WorkerCover | undefined, contacts: Landed["contacts"];
-  const scene = !!ask.rehearsal && !wet && !traced && solid &&
+  const scene = !!(ask.rehearsal || ask.localPlan) && !wet && !traced && solid &&
     [...Object.keys(change), ...gone].some(k => ["effects","marks","paint","lights","atmosphere","sky","climate","ranger","rules","dive","light","sun","fill","azimuth","sounds"].includes(k)) &&
     s.sea===undefined && !s.waters?.length && was.sea===undefined && !was.waters?.length &&
     [was,s].every(layout => !layout.marks?.some(m => waterTools.some(k => k === m.kind)));

@@ -430,6 +430,7 @@ export class Wrist {
   private show(id: string, page?: Page) {
     if(id==="fg-plant-open")return false;
     const f = this.f;
+    if (id==="fg-agent-plan-stop")return true;
     if (this.stopFirst) return id.startsWith("fg-agent-");
     if (f.exploring) return id === "fg-explore" || id.startsWith("fg-agent-");
     if (id === "fg-explore")
