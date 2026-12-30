@@ -40,7 +40,9 @@ import { CHEST_DOTS, emojiDots, EYE_DOTS } from "./docent-screens.js";
 import { onChatChange, showsChat, wrapWords } from "./ui/chat.js";
 import { setAimScale } from "./desk.js";
 import { applyTints, showsItems, type Items } from "./items.js";
-import { createPlay, mayHold, type Play, type PlayOptions } from "./play.js";
+import { mayHold } from "./hold.js";
+import type { Play, PlayOptions } from "./play.js";
+import { itemActs, latePlay } from "./play-late.js";
 import { mayWear } from "./hold.js";
 import { drawnAtOwnSize, keepSize, keptSize, onOwnSizeChange } from "./own-size.js";
 import { createSizeReader, type SizeReader } from "./size-reader.js";
@@ -1503,7 +1505,7 @@ export function createPresence(d: PresenceOptions): Presence {
     d.camera.add(mineModel);
   };
   const play: Play | null = d.items
-    ? createPlay({
+    ? latePlay({
         scene: d.scene,
         camera: d.camera,
         rig: d.rig,
@@ -2634,7 +2636,8 @@ export function createPresence(d: PresenceOptions): Presence {
       const may = mayHold(described, { rule: itemsRule(), lists: d.itemLists?.() ?? {}, scripts: !!d.itemScripts, asked: askedScript, guest, guestItems: rulesNow().guestItems !== false });
       if (!may.ok || !described) return may.ok ? { ok: false, said: "That item's description couldn't be found." } : may;
       mineTints = cleanTints(described, tints ?? {});
-      const model = await d.items.model(described, mineTints);
+      // What it does comes with it: a thing that acts is in hand once it can (play-late.ts).
+      const [model] = await Promise.all([d.items.model(described, mineTints), itemActs(described) ? play?.ready?.(described) : undefined]);
       put();
       // A thing from the Bag takes the hand: the world's own thing in it is let go.
       releaseOwn();

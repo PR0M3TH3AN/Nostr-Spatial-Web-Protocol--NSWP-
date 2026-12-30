@@ -1025,7 +1025,11 @@ export { addBagControls } from "./bag-pictures.js";
 // What makes those pictures, for a page that draws a thing somewhere of its own (a client's page, beside its menu):
 // the very code a world's Bag is drawn with, so a thing looks the same in both.
 export { createItemPreviews, type ItemPreviews, type ItemPreviewsOptions } from "./item-preview.js";
-export { allowScript, createPlay, mayHold, paintHealth, scriptAllowed, type Landed, type Play, type PlayBody, type PlayInfo, type PlayOptions, type PlayPerson, type PlaySnapshot } from "./play.js";
+export { allowScript, mayHold, scriptAllowed } from "./hold.js";
+export { paintHealth } from "./paint-health.js";
+// What runs them is a file of its own, fetched when something here first needs it (play-late.ts).
+export { latePlay as createPlay } from "./play-late.js";
+export type { Landed, Play, PlayBody, PlayInfo, PlayOptions, PlayPerson, PlaySnapshot } from "./play.js";
 export { runInBox, type BoxAsk, type BoxRun, type ItemBoxOptions } from "./item-box.js";
 export { addItemControls, TAP_MS, type ItemControls, type ItemControlsOptions } from "./item-controls.js";
 export { createDoorRatings, type DoorRatings, type DoorRatingsOptions } from "./door-ratings.js";

@@ -173,6 +173,8 @@ export interface ItemStore {
    * it. Returns how to stop.
    */
   onChange(fn: (coordinate: string) => void): () => void;
+  /** Be told of every item whose note this page has read, from anyone who asked, those before now too. Returns how to stop. */
+  onRead?(fn: (item: Item) => void): () => void;
   /** The unsigned items being tried here (`trying`), in the order given: empty anywhere but the builder's own machine. */
   trying(): Item[];
   /**
@@ -304,6 +306,8 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
   /** The newest note taken for each item: never an older one over it. */
   const newest = new Map<string, NostrEvent>();
   const changes = new Set<(coordinate: string) => void>();
+  /** Told of every note read (`onRead`). */
+  const readers = new Set<(item: Item) => void>();
   const changed = (coordinate: string) => {
     for (const fn of [...changes]) {
       try {
@@ -322,6 +326,7 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     if (!item || item.id !== coordinate) return false;
     newest.set(coordinate, note);
     settled.set(coordinate, item);
+    for (const fn of [...readers]) fn(item);
     if (!fromKeep) void keep?.keepNote(coordinate, note);
     return true;
   };
@@ -414,7 +419,11 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
       const coordinate = itemCoordinate(coordinateIn);
       if (!coordinate) return Promise.resolve(null);
       // An unsigned item tried here is this page's own, or nothing: never asked of anyone, never kept.
-      if (isTryingItem(coordinate)) return Promise.resolve(tried.get(coordinate) ?? null);
+      if (isTryingItem(coordinate)) {
+        const item = tried.get(coordinate) ?? null;
+        if (item) for (const fn of [...readers]) fn(item);
+        return Promise.resolve(item);
+      }
       // A "not found" kept past its hold is let go: asked for again now, by whoever asked, and once: until that answer
       // comes, whoever asks waits on the same asking.
       if (notFound.due(coordinate)) {
@@ -505,6 +514,11 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
     onChange(fn) {
       changes.add(fn);
       return () => void changes.delete(fn);
+    },
+    onRead(fn) {
+      for (const item of settled.values()) if (item) fn(item);
+      readers.add(fn);
+      return () => void readers.delete(fn);
     },
     modelBytes(named) {
       if (!showsItems()) return Promise.resolve(null);

@@ -37,6 +37,7 @@ import type * as THREE from "three";
 import type { Play } from "./play.js";
 import { LAMP_KEYS, litWords, nextLit, type Lit } from "./held-lamp.js";
 import { plainAtAnyPace, useOnE } from "./means.js";
+import { setPlaySaysOfPage } from "./play-late.js";
 import type { Controls } from "./ui/model.js";
 import { meaningBindings, PRESS } from "@nswp/core";
 import { currentForm } from "./form.js";
@@ -110,6 +111,8 @@ export interface ItemControls {
 export function addItemControls(controls: Controls, o: ItemControlsOptions): ItemControls {
   let shown = "";
   let menuOpen = false;
+  // What a thing in hand says while what runs it hasn't come (play-late.ts).
+  const unsaid = setPlaySaysOfPage((line) => void (hush(), controls.say(line)));
   const does = () => o.play()?.does ?? null;
   const touch = () => currentForm() === "touch";
   const hasLamps = (): Lit => o.lamps?.has() ?? { lamp: false, laser: false };
@@ -188,8 +191,8 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     // In the menu always, one press away; on the bar everywhere but a touch screen, where they are under the thumb.
     if (now.use) controls.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => useIt() });
     if (now.second) controls.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
-    // Said once each time something that does something is taken up: how it is pressed.
-    if (now.use && taken) {
+    // Said once each time something that does something is taken up: how it is pressed. Not of one that can't act yet: it has said so.
+    if (now.use && taken && !o.play()?.notReady) {
       // In a headset there is nothing to click: the tag over the holding hand says its trigger and B or Y (held-tag.ts).
       if (o.presenting?.()) return;
       if (onTouch) hint(touchHint(now.use));
@@ -317,6 +320,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     lampWords,
     thumbs: () => thumbs.info(),
     dispose() {
+      unsaid();
       hush();
       useOnE(eUses, false);
       if (o.lamps && typeof removeEventListener === "function") removeEventListener("keydown", onLampKey, true);

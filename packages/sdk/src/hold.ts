@@ -31,7 +31,7 @@ export function allowScript(sha256: string): void {
 /** How the first press on a thing with code of its own ends: which press is their yes. Where that isn't the Bag's Hold, the page that knows says its own (bagging.ts). */
 export const HOLD_AGAIN = "Press Hold again to let it.";
 /** A name short enough that the whole line is read in a headset, which shows three rows (said-line.ts). */
-const shortTitle = (title: string): string => (title.length > 18 ? `${title.slice(0, 17).trimEnd()}…` : title);
+export const shortTitle = (title: string): string => (title.length > 18 ? `${title.slice(0, 17).trimEnd()}…` : title);
 
 /**
  * Whether a thing may be taken in hand here, and the words for it where it may not: the same rules and the same

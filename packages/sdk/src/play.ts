@@ -55,6 +55,7 @@ import { heldCounter } from "./held-view.js";
 import type { HeldLamp, HeldLamps } from "./held-lamp.js";
 import { firstShape, readyShapes } from "./first-shape.js";
 import { createLaserSeen, LASER, laserTurn, laserWait, type LaserSeen } from "./laser.js";
+import { paintHealth } from "./paint-health.js";
 import { onSceneFrame } from "./scene-frame.js";
 import { createBulletHeard, PASSING, SHOT_CARRIES, SOUND_SPEED, type BulletHeard } from "./bullet-heard.js";
 import { BULLET_STREAK, createBulletStreak, createStrikes, madeOf, type BulletStreak, type MadeOf, type Strikes, type Tracers } from "./bullets.js";
@@ -202,6 +203,14 @@ export interface PlayOptions {
 }
 
 export interface Play {
+  /**
+   * Resolves once items act here (true), or once that takes too long or fails (false): what runs them is a file of its
+   * own, fetched when it is first needed (play-late.ts). A thing that acts is waited for before it is in hand; with
+   * `item`, it is said where that takes a moment.
+   */
+  ready?(item?: Item): Promise<boolean>;
+  /** What is said while the thing in hand can't act, since that file hasn't come; null where it can. */
+  readonly notReady?: string | null;
   /** This visitor took an item in hand, with what is drawn for it; or put it away, with nulls. */
   held(item: Item | null, model: THREE.Object3D | null): Promise<void>;
   /**
@@ -439,66 +448,6 @@ const repaint = (sprite: THREE.Sprite, paint: (g: CanvasRenderingContext2D, w: n
   paint(g, canvas.width, canvas.height);
   map.needsUpdate = true;
 };
-/**
- * How someone is, drawn the way the rest of the kit's controls are: a dark glass pill with an edge of the world's
- * own colour, a small heart, and a block for each of what they have. The block that is coming back fills as it
- * comes. With nothing left it says so, in the colour of a warning.
- */
-const WARN = "#ff5d52";
-export const paintHealth = (g: CanvasRenderingContext2D, w: number, h: number, o: { value: number; full: number; accent: string; growing?: number; down?: boolean; heart?: boolean }): void => {
-  const low = o.value <= Math.ceil(o.full / 3);
-  const ink = o.down || low ? WARN : o.accent;
-  g.fillStyle = "rgba(10,12,16,0.8)";
-  g.beginPath();
-  g.roundRect(1.5, 1.5, w - 3, h - 3, (h - 3) / 2);
-  g.fill();
-  g.globalAlpha = 0.5;
-  g.strokeStyle = ink;
-  g.lineWidth = 2.5;
-  g.stroke();
-  g.globalAlpha = 1;
-  let x0 = h * 0.42;
-  if (o.heart !== false) {
-    // A heart, at the left: two rounds and a point.
-    const [cx, cy, r] = [h * 0.56, h * 0.47, h * 0.13];
-    g.fillStyle = ink;
-    g.beginPath();
-    g.arc(cx - r, cy, r, Math.PI, 0);
-    g.arc(cx + r, cy, r, Math.PI, 0);
-    g.lineTo(cx, cy + r * 2.5);
-    g.closePath();
-    g.fill();
-    x0 = h * 1.02;
-  }
-  const x1 = w - h * 0.42;
-  if (o.down) {
-    g.fillStyle = WARN;
-    g.font = `600 ${Math.round(h * 0.42)}px system-ui, sans-serif`;
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText("Tagged out", (x0 + x1) / 2, h / 2 + 1, x1 - x0);
-    return;
-  }
-  const gap = h * 0.11;
-  const each = (x1 - x0 - gap * (o.full - 1)) / o.full;
-  const [top, tall] = [h * 0.3, h * 0.4];
-  for (let i = 0; i < o.full; i++) {
-    const x = x0 + i * (each + gap);
-    g.fillStyle = "rgba(255,255,255,0.14)";
-    g.beginPath();
-    g.roundRect(x, top, each, tall, tall / 3);
-    g.fill();
-    const part = i < o.value ? 1 : i === o.value ? Math.max(0, Math.min(1, o.growing ?? 0)) : 0;
-    if (part <= 0) continue;
-    g.globalAlpha = i < o.value ? 1 : 0.55;
-    g.fillStyle = ink;
-    g.beginPath();
-    g.roundRect(x, top, Math.max(tall / 2, each * part), tall, tall / 3);
-    g.fill();
-    g.globalAlpha = 1;
-  }
-};
-
 /**
  * The places a thing passed between two moments of its flight, for an engine that tests its path a frame at a
  * time: none where the frame was short, and otherwise one every few hundredths of a second, so that the pieces

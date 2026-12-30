@@ -32,7 +32,8 @@ import { signerNamed, signerWho, worldPublish, worldSigner } from "./ui/identity
 import { addFramePart, addFrameStart, base64, engineWorld, num, read, three, type EngineWorld } from "./engine-world.js";
 import { addItemControls, type ItemControls } from "./item-controls.js";
 import type { ModelNamed } from "./item-store.js";
-import { paintHealth, type Play, type PlaySnapshot } from "./play.js";
+import { paintHealth } from "./paint-health.js";
+import type { Play, PlaySnapshot } from "./play.js";
 import { heldPlaceInView, type Presence } from "./presence.js";
 import { hereAs, onHereAs } from "./ui/identity.js";
 
