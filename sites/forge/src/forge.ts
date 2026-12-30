@@ -2022,7 +2022,7 @@ export class Forge {
       }, true);
       window.addEventListener("blur", () => this.resetMotion());
       window.addEventListener("blur",()=>this.displays.release());
-      document.addEventListener("visibilitychange",()=>{if(document.hidden)this.displays.release()});
+      document.addEventListener("visibilitychange",()=>{if(document.hidden){this.resetMotion();this.displays.release();}});
       const stop=(e:PointerEvent)=>{
         this.displays.release("pointer:"+e.pointerId);
         // Swallow the matching up even if focus was lost during this press.
@@ -6325,8 +6325,17 @@ export class Forge {
         e.preventDefault();e.stopImmediatePropagation();this.steers.keep(undefined);
       }
     },true);
+    // All screen pointers share the "mouse" hand. Only the finger that started a stroke owns it.
+    let owner:number|undefined;
+    const abandon=(id:number)=>{
+      if(tap?.id===id)tap=undefined;
+      if(owner!==id)return;
+      owner=undefined;
+      if(this.hand==="mouse")this.cancel();
+    };
     // After a release this comes too, and finds nothing left to end. Without one, nothing goes on by itself.
     addEventListener("lostpointercapture",e=>{
+      abandon(e.pointerId);
       handles.end(e.pointerId,true);
       this.steers?.up(e.pointerId);
       editorPointers.delete(e.pointerId);
@@ -6347,8 +6356,8 @@ export class Forge {
       return this.hit(this.ray.ray.origin.clone(), this.ray.ray.direction.clone());
     };
     const fingers = new Map<number, THREE.Vector2>();
-    // A finger with a frame in hand may be the first of two. It cuts as it lets go, from where it went down.
-    let tap: { id: number; x: number; y: number } | undefined;
+    // A tap may be the start of a pinch. Wait for release before an instantaneous action.
+    let tap: { id: number; x: number; y: number; landing: boolean; placing: Forge["placing"] } | undefined;
     const cast = (p: Pick<PointerEvent,"clientX"|"clientY">) => {
       const box=this.renderer!.domElement.getBoundingClientRect();
       pointer.set(2*(p.clientX-box.left)/box.width-1,1-2*(p.clientY-box.top)/box.height);
@@ -6479,15 +6488,17 @@ export class Forge {
             this.brush.visible = false;
             return;
           }
-          if (this.view.landing) {
+          if (this.view.landing && e.pointerType!=="touch") {
             const hit = aim(e);
             if (hit) this.toggleView(false, hit);
             else this.refuse("Choose a spot on the model.");
             return;
           }
         }
-        if (e.pointerType==="touch" && this.blockout.tool==="select" && !this.blockout.penFace.mode && this.blockout.fitOpening?.preview) {
-          if (e.isPrimary) tap = { id:e.pointerId, x:e.clientX, y:e.clientY };
+        if (this.hand==="mouse" && owner!==undefined && owner!==e.pointerId) return;
+        if (e.pointerType==="touch" && (this.view.landing || this.placing ||
+            this.blockout.tool==="select" && !this.blockout.penFace.mode && this.blockout.fitOpening?.preview)) {
+          if (e.isPrimary) tap = { id:e.pointerId, x:e.clientX, y:e.clientY, landing:this.view.landing, placing:this.placing };
           return;
         }
         const at = aim(e);
@@ -6495,6 +6506,7 @@ export class Forge {
         e.stopPropagation();
         if (this.takeEffect(at)) return;
         if (!at) return this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
+        owner=e.pointerId;
         this.begin(at, "mouse");
       },
       { capture: true },
@@ -6548,6 +6560,7 @@ export class Forge {
             return;
           }
         }
+        if (this.hand==="mouse" && owner!==e.pointerId) return;
         const at = aim(e);
         this.showBrush(at);
         if (this.hand !== "mouse") return;
@@ -6576,12 +6589,19 @@ export class Forge {
       "pointerup",
       (e) => {
         release(e);
-        if (tap?.id===e.pointerId && mine(e) && this.blockout.fitOpening?.preview) {
-          const at = aim({clientX:tap.x,clientY:tap.y});
-          if (at) this.begin(at, "mouse");
-          else this.refuse("Point at a wall of a room.");
+        if (tap?.id===e.pointerId) {
+          const t=tap;
+          tap=undefined;
+          if (!mine(e) || Math.hypot(e.clientX-t.x,e.clientY-t.y)>10 || t.landing!==this.view.landing ||
+              t.placing!==this.placing || !(t.landing || t.placing || this.blockout.fitOpening?.preview)) return;
+          const at = aim({clientX:t.x,clientY:t.y});
+          if (!at) return this.refuse(t.landing || t.placing ? "Choose a spot on the model." : "Point at a wall of a room.");
+          if (t.landing) {this.toggleView(false,at);return;}
+          owner=e.pointerId;
+          this.begin(at, "mouse");
         }
-        tap = undefined;
+        if(owner!==e.pointerId)return;
+        owner=undefined;
         if (this.hand !== "mouse") return;
         e.stopPropagation();
         const over=(this.blockout.penFace.drawing||this.cast?.dragging) && document.elementFromPoint(e.clientX,e.clientY);
@@ -6597,22 +6617,24 @@ export class Forge {
       "pointercancel",
       (e) => {
         release(e);
-        tap = undefined;
-        if (this.hand === "mouse") this.cancel();
+        abandon(e.pointerId);
       },
       { capture: true },
     );
-    addEventListener("blur", () => {
+    const interrupt = () => {
       if(this.bench?.brushPointer!==undefined)this.bench.release(this.bench.brushPointer,true);
       this.bench?.edit.end(undefined,true);
       this.bench?.finishTransform(true);
       editorPointers.clear();
+      owner=undefined;
       this.steers?.up();
       fingers.clear();
       tap = undefined;
       panning = orbiting = false;
       this.cancel();
-    });
+    };
+    addEventListener("blur",interrupt);
+    document.addEventListener("visibilitychange",()=>{if(document.hidden && editorPointers.size)interrupt();});
     const scroll=new ScrollKind();
     /** What two fingers do now, and whether they began over the map. */
     let sliding:Steer|undefined,ours=false;
