@@ -57,6 +57,9 @@ it("names openly what is still to come, and it stays a no", () => {
   expect(orchard).toEqual({ "finished light": ["NO", "still to come: live light only"], sky: ["NO", "still to come: one flat color"], "sun shadows": ["NO", "still to come: flat sky"], ripples: ["NO", "still when touched"] });
   expect(other.sky).toEqual(["NO", "one flat color"]);
   for (const verdict of Object.values(orchard)) expect(stops(verdict as never)).toBe(true);
+  // Named by the word, and by nobody else: these stop a release as they are.
+  const rows = ["soft clouds", "clouds shade the land", "walls from arm's length", "lamp shadows", "fine models", "new plants"], said = named("camp", Object.fromEntries(rows.map((r) => [r, ["NO", "why"]])) as never) as Record<string, [string, string]>;
+  expect(rows.filter((r) => said[r]![1].startsWith("still to come"))).toEqual(rows.slice(0, 3));
   // What a level has, or has no use for, never gets the word.
   expect(named("orchard", { sky: ["yes", ""], "finished light": ["none", "no rooms"] } as never)).toEqual({ sky: ["yes", ""], "finished light": ["none", "no rooms"] });
 });
