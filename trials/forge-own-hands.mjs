@@ -53,7 +53,9 @@ async function run(name) {
     await until(() => ev(() => { const f = window.__forge.theForge(); return f.blockout.placeLit === true && f.group.userData.evening?.on && window.__nswpTest.state["forge-fine"]?.state === "drawn"; }), 30000);
     // Put in hand by the page's own handle: that it is taken off the desk by a press is the rifle's own trial's (forge-rifle-to-try.mjs).
     check(!!(await until(lies, 30000)), `${name}: the rifle lies on the desk`);
-    await ev((item) => window.__nswpTest.hold(item), `${ITEM_KIND}:${maker}:rifle`);
+    // The first asking may only ask whether its own script may run, as the first press does.
+    let said = null;
+    for (let i = 0; i < 5 && !said?.ok; i++) { said = await ev((item) => window.__nswpTest.hold(item), `${ITEM_KIND}:${maker}:rifle`); console.log(`     ${name}: ${JSON.stringify(said)}`); await wait(800); }
     await until(async () => !(await lies()), 15000);
     check(!(await lies()), `${name}: the rifle is in hand`);
     // The scene's own handles, for what follows.
