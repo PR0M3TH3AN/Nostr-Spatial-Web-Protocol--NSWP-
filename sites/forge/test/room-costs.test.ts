@@ -23,7 +23,7 @@ const every: Part[] = ["grain", "joints", "relief", "damage", "window-light", "t
 const stored = new Map<string, string>();
 let answer: number | "none" = 204;
 const post = vi.fn(async (_to: string, _init: RequestInit) => { if (answer === "none") throw Error("offline"); return { status: answer }; });
-const ours = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0.0.0 BitBrowser/1.5-2026-12-28 Safari/537.36";
+const ours = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0.0.0 BitBrowser/1.5-2026-12-28 Wolvic/1.5-2026-12-28 Safari/537.36";
 function page(agent = ours, more: object = {}) {
   const top = {};
   for (const [name, what] of Object.entries({

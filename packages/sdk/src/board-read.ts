@@ -12,6 +12,7 @@
  * are named by a `readingPlace` each. Nothing is looked at while nothing is said.
  */
 import * as THREE from "three";
+import { boardBack, boardBox, boardDrawn, boardNear, measureBoard } from "./board-measure.js";
 import { kitBoardsNow } from "./kit-boards.js";
 import { SAID_LINE } from "./said-line.js";
 
@@ -53,55 +54,24 @@ export function readingPlace(width: number, height: number): THREE.Object3D {
 type Board = THREE.Object3D;
 type Boards = Iterable<Board | null | undefined>;
 
-const back = new THREE.Matrix4();
-const own = new THREE.Matrix4();
-const one = new THREE.Box3();
-const box = new THREE.Box3();
 const spot = new THREE.Vector3();
 const way = new THREE.Vector3();
 const level = new THREE.Vector3();
-const inside = new THREE.Vector3();
-
-/** The box round what is drawn of `board`, in its own space (`box`), with the way into that space (`back`). */
-function measure(board: Board): boolean {
-  box.makeEmpty();
-  board.updateWorldMatrix(true, true);
-  back.copy(board.matrixWorld).invert();
-  board.traverseVisible((o) => {
-    const g = (o as THREE.Mesh).geometry;
-    if (!g) return;
-    if (!g.boundingBox) g.computeBoundingBox();
-    if (g.boundingBox && !g.boundingBox.isEmpty()) box.union(one.copy(g.boundingBox).applyMatrix4(own.multiplyMatrices(back, o.matrixWorld)));
-  });
-  return !box.isEmpty();
-}
-
-/** Whether it is drawn: itself and everything it hangs in, up to a scene. */
-function drawn(board: Board): boolean {
-  for (let o: THREE.Object3D | null = board; o; o = o.parent) {
-    if (!o.visible) return false;
-    if ((o as THREE.Scene).isScene) return true;
-  }
-  return false;
-}
 
 /** How far the measured board is off the way `to` (a unit vector) from `head`, in degrees, by its part nearest that way. */
 function offWay(board: Board, head: THREE.Vector3, to: THREE.Vector3): number {
   // The point of the way as far off as the board, brought on to the board, and again: near enough for a flat thing.
-  let far = head.distanceTo(box.getCenter(spot).applyMatrix4(board.matrixWorld));
+  let far = head.distanceTo(boardBox.getCenter(spot).applyMatrix4(board.matrixWorld));
   for (let i = 0; i < 3; i++) {
-    spot.copy(head).addScaledVector(to, far).applyMatrix4(back);
-    box.clampPoint(spot, spot).applyMatrix4(board.matrixWorld);
+    spot.copy(head).addScaledVector(to, far).applyMatrix4(boardBack);
+    boardBox.clampPoint(spot, spot).applyMatrix4(board.matrixWorld);
     far = spot.distanceTo(head);
   }
   return far < 1e-4 ? 0 : THREE.MathUtils.radToDeg(spot.sub(head).angleTo(to));
 }
 
 /** Drawn, and near enough to read; measured, if so. */
-function near(board: Board, head: THREE.Vector3): boolean {
-  if (!drawn(board) || !measure(board)) return false;
-  return box.clampPoint(inside.copy(head).applyMatrix4(back), inside).applyMatrix4(board.matrixWorld).distanceTo(head) <= BOARD_READ.near;
-}
+const near = (board: Board, head: THREE.Vector3): boolean => boardNear(board, head, BOARD_READ.near);
 
 function* all(boards: Boards): Generator<Board> {
   for (const b of boards) if (b) yield b;
@@ -131,7 +101,7 @@ export function boardRead(boards: Boards, head: THREE.Vector3, facing: THREE.Vec
 
 /** The middle of the highest (`most` 1) or lowest (-1) edge of a measured board, in the room. */
 function edge(board: Board, most: 1 | -1, into: THREE.Vector3): THREE.Vector3 {
-  const corner = (i: number) => spot.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(board.matrixWorld);
+  const corner = (i: number) => spot.set(i & 1 ? boardBox.max.x : boardBox.min.x, i & 2 ? boardBox.max.y : boardBox.min.y, i & 4 ? boardBox.max.z : boardBox.min.z).applyMatrix4(board.matrixWorld);
   let end = -Infinity;
   for (let i = 0; i < 8; i++) end = Math.max(end, corner(i).y * most);
   // The middle of the corners there: two of a board that leans, four of one that stands straight.
@@ -149,7 +119,7 @@ function edge(board: Board, most: 1 | -1, into: THREE.Vector3): THREE.Vector3 {
  * as high as may be. Null once nothing of the board is drawn.
  */
 export function byBoard(board: Board, head: THREE.Vector3, into: THREE.Vector3): boolean | null {
-  if (!drawn(board) || !measure(board)) return null;
+  if (!boardDrawn(board) || !measureBoard(board)) return null;
   const rise = (at: THREE.Vector3, deg: number) => head.y + Math.tan(THREE.MathUtils.degToRad(deg)) * Math.hypot(at.x - head.x, at.z - head.z);
   edge(board, 1, into).y += BOARD_READ.off;
   if (into.y <= rise(into, BOARD_READ.high)) return true;
