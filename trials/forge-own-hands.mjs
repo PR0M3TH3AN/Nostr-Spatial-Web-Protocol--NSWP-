@@ -49,7 +49,7 @@ async function run(name) {
     await page.goto(`${origin}/${folder}/`, { waitUntil: "load" });
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
     await until(() => ev(() => { const f = window.__forge.theForge(); return f.blockout.placeLit === true && f.group.userData.evening?.on && window.__nswpTest.state["forge-fine"]?.state === "drawn"; }), 30000);
-    const at = (await until(lies)).local, [x, , z] = at;
+    const at = (await until(lies, 30000)).world, [x, , z] = at;
     if (phone) {
       await ev(([x, z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(8, -38); }, [x, z]); await wait(1500);
       for (let i = 0; i < 4 && (await lies()); i++) { const [px, py] = await ev(() => window.__nswpTest.screenOf("nswp-laid-rifle")); await page.touchscreen.tap(px + 80, py); await wait(1200); }
