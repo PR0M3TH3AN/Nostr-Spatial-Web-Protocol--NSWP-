@@ -263,8 +263,9 @@ class PlantGrid {
 const spot = (v: THREE.Vector3): Spot => [v.x, v.y, v.z];
 /** How far before a wall a lamp stands that is pressed onto it, m. From 5 cm on the blocks go, at 10 none are left. */
 const offWall = .1;
-/** A lamp put more than this many metres away in one go glides there, in so many ms. A shorter step is taken at once. */
-const lampStep=.1, lampGlide=950;
+/** A lamp put more than this many metres away in one go glides there, in so many ms. A shorter step is taken at once.
+ * However slow the pictures come, each one takes it only so many ms further: it takes longer then, and never jumps. */
+const lampStep=.1, lampGlide=950, glideStep=20;
 export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
@@ -1635,13 +1636,15 @@ export class Blockout {
   /** Somebody lands somewhere else: the lamps there are lit at once, not faded in one by one. */
   arrive(){this.arriving=3;}
   /** Lamps on their way to where they were put, by an undo or a jump of the hand: their light goes there, and its shadow keeps up with it. */
-  private readonly glides=new Map<number,{from:THREE.Vector3;since:number}>();
+  private readonly glides=new Map<number,{from:THREE.Vector3;gone:number;seen:number}>();
   private readonly hung=new THREE.Vector3();
   private readonly glide=new THREE.Vector3();
   private glided(index:number,to:THREE.Vector3){
     const g=this.glides.get(index);
     if(!g)return to;
-    const t=(performance.now()-g.since)/lampGlide;
+    const now=performance.now();
+    g.gone+=Math.min(glideStep,now-g.seen);g.seen=now;
+    const t=g.gone/lampGlide;
     if(t>=1){this.glides.delete(index);return to;}
     return this.glide.lerpVectors(g.from,to,THREE.MathUtils.smoothstep(t,0,1));
   }
@@ -1730,7 +1733,7 @@ export class Blockout {
       else if(!was.equals(light.position)){
         // From where its light is now, so a second push on the way doesn't throw it back.
         const from=this.glided(index,was).clone();
-        if(from.distanceTo(light.position)>lampStep)this.glides.set(index,{from,since:performance.now()});
+        if(from.distanceTo(light.position)>lampStep)this.glides.set(index,{from,gone:0,seen:performance.now()});
         else this.glides.delete(index);
       }
     });
