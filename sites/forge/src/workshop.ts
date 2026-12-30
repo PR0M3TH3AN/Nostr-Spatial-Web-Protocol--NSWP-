@@ -52,11 +52,13 @@ import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type
 
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
 import { chrLevelCommands, chrApply, chrList, chrEndVisit, type ChrEdit, type ChrLevelSite } from "./character-level-edit.js";
+declare const __speedTests: boolean;
 export interface Page {
   cast?: ChrLevelSite;
   studioMesh?: ((input:SelectCommand)=>Answer) & { captureTarget?(input:SelectCommand):()=>boolean };
   /** Only a disposable local rehearsal can open the extra tools. */
   rehearsing?(): boolean;
+  speedTests?(action: "open" | "start" | "resume" | "stop" | "back" | "return" | "status"): string | undefined;
   startPreview?(preview: Scene): void;
   capture?(): import("./agent-pictures.js").Capture | undefined;
   sayBudget?(line:string): void;
@@ -588,7 +590,13 @@ export class AgentWorkshop {
   private readonly person: string;
   mayTouch: MayTouch = () => true;
   private scene?: Scene;
-  get commands() { return this.scene?.commands ?? commands; }
+  get commands() {
+    const all = this.scene?.commands ?? commands;
+    return typeof __speedTests !== "undefined" && __speedTests && this.page.speedTests ? [...all, {
+      name:"speed_tests", description:"Show, start, resume or stop Speed tests. Stop cancels the run. Back opens My Worlds. Return reopens the preserved drawing.",
+      inputSchema:object({ action:pick(["open","start","resume","stop","back","return","status"],"What to do.") },["action"])
+    }] : all;
+  }
   /** A switch on this workshop only, never on the seat or in a world. */
   async rehearse(mode?: "tour") {
     if (!this.page.rehearsing?.()) throw Error("Use a disposable workshop for this rehearsal.");
@@ -759,6 +767,10 @@ export class AgentWorkshop {
     if (command === "search") return this.scene?.search(this.shown, i) ?? { ok: false, error: "This rehearsal has ended." };
     if (command === "characters") return chrList(this.page);
     if (command === "cast") return chrApply(this.page,i.steps as ChrEdit[],!!i.try,this.names.authors.get(tag));
+    if (command === "speed_tests") {
+      const status = this.page.speedTests?.(i.action as Parameters<NonNullable<Page["speedTests"]>>[0]);
+      return status ? { ok:true, status } : { ok:false, error:"Speed tests are unavailable here." };
+    }
     if (command === "world") return this.world();
     if (command === "inspect") return this.inspect(i.steps as Step[]|undefined,i.views as Angle[]|undefined);
     if (command === "survey"&&this.scene)return this.survey();

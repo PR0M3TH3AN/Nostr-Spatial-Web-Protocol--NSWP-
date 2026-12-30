@@ -96,6 +96,9 @@ it.each([
   [undefined, 11, 90, "measured"],
   [0, 17, null, "unknown"],
 ] as const)("records session %s, frames %s ms apart, as %s Hz (%s)", async (frameRate, every, hz, refreshSource) => {
+  // The current engine assumes Quest 3S only for a real, unnamed BitBrowser headset.
+  // The unknown-rate control stays outside BitBrowser, which declares 72 Hz as its fallback.
+  if (refreshSource !== "unknown") vi.stubGlobal("navigator", { userAgent: "Chrome/145.0.0.0 BitBrowser/1.5" });
   const { item, press, save, forge, running, showing, kit } = setup(frameRate, every);
   expect(showing()).toBe(false);
   press("-start");
@@ -109,6 +112,7 @@ it.each([
   expect(save).not.toHaveBeenCalled();
   press("-save");
   const report = save.mock.calls[0][0];
+  expect(JSON.parse(String(post.mock.calls[0][1].body)).ran).toMatchObject({device:refreshSource === "unknown" ? "unspecified" : "quest_3s", deviceFrom:null});
   expect(report).toMatchObject({ hz, refreshSource, device: "unspecified" });
   expect(report.rows.map((r: { name: string }) => r.name)).toEqual(route.map((r) => r[0]));
   press("-discard");

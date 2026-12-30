@@ -9,6 +9,8 @@ import { Builder } from "./builder.js";
 import { defaultEntrance, type Spawn } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { HeadsetLoad } from "./headset-load.js";
+import { speedTests } from "./speed-flag.js";
+import { houses } from "./speed-drivers.js";
 import { houseReport } from "./house-report.js";
 import { houseVerdict } from "./house-verdict.js";
 import type { Figure } from "./landing.js";
@@ -68,7 +70,7 @@ export class Pictures {
 /** What the test needs of the world it runs in. */
 export interface Place {
   /** Opens the world and sets them down before the place. Words when it can't be measured there. */
-  open(): Promise<string | undefined>;
+  open(signal?: AbortSignal): Promise<string | undefined>;
   /** Somebody comes who can build. */
   come(): { run(command: string, input?: object): Promise<Answer>; figures: ReadonlyMap<string, Figure>; /** Go on though nobody sees it. */ hurry(): void; gone(): void };
   /** Where the house goes up. */
@@ -96,6 +98,7 @@ export class WatchHouse {
   /** All its turns came to their end, and nothing went wrong. */
   get whole() { return this.phase === "done" && !this.stopped && !this.why; }
   get running() { return this.phase !== "" && this.phase !== "done"; }
+  get stopping() { return this.stopped; }
   stop() { this.stopped = true; this.builder?.hurry(); this.wake(); }
   private builder?: ReturnType<Place["come"]>;
   private wake() { for (const w of this.waits.splice(0)) w.go(); }
@@ -110,7 +113,7 @@ export class WatchHouse {
   private until(ms: number) { return this.stopped ? Promise.resolve() : new Promise<void>((go) => this.waits.push({ until: ms, go })); }
   private set(phase: WatchHouse["phase"]) { this.phase = phase; this.without.begin(); this.with.begin(); this.changed(); }
 
-  async run(): Promise<void> {
+  async run(signal?: AbortSignal): Promise<void> {
     if (this.phase) return;
     this.set("opening");
     let builder: ReturnType<Place["come"]> | undefined, standing = "", n = 0;
@@ -123,7 +126,7 @@ export class WatchHouse {
       }
     };
     try {
-      const no = await this.place.open();
+      const no = await this.place.open(signal);
       if (no) throw Error(no);
       if (this.stopped) return;
       builder = this.builder = this.place.come();
@@ -190,16 +193,27 @@ export function houseTest(kit: WorldKit, f: Forge) {
   let load = new HeadsetLoad(), lent: TestSettings | undefined, picture: PictureWatch | undefined;
   /** Waits until they stand there, the ground round them has its detail, and the pictures of the opening are over: those would count as "nothing built". */
   let coming: { x: number; z: number; until: number; calm: number; last: number; go(there: boolean): void } | undefined;
-  const arrived = ({ x, z }: Spawn) => new Promise<boolean>((go) => { coming = { x: x / 1000, z: z / 1000, until: performance.now() + 30_000, calm: performance.now(), last: Infinity, go }; });
+  const arrived = ({ x, z }: Spawn) => new Promise<boolean>(resolve => {
+    const go = (there:boolean) => {
+      clearTimeout(timer);
+      if (coming?.go === go) coming = undefined;
+      resolve(there);
+    };
+    // Headset removal can halt the frame clock just before arrival.
+    const timer = setTimeout(() => go(false),30_000);
+    coming = { x:x/1000, z:z/1000, until:performance.now()+30_000, calm:performance.now(), last:Infinity, go };
+  });
   const place: Place = {
     at: PLACE,
-    async open() {
+    async open(signal) {
       let spot: Spawn | undefined;
-      const land = () => !!(spot = f.arriveAt(views(PLACE)));
+      const land = () => !test?.stopping && !signal?.aborted && !!(spot = f.arriveAt(views(PLACE)));
       // Bellwater itself, just as it opens: they are taken to the place by their own press. Anything else opens it, and arrives there.
       const here = f.recipe().boundsMm[3] === 320_000 && !f.stream && !f.published && f.root === await stateRoot(checked((await import("./stress640.js")).stressWorld640()));
+      if (signal?.aborted) return "Stopped.";
       if (here) land();
-      else if (!await f.openBellwater?.({ x: PLACE[0], z: PLACE[1] + BEFORE, land })) return "Bellwater didn't open. Nothing was measured.";
+      else if (!await f.openBellwater?.({ x: PLACE[0], z: PLACE[1] + BEFORE, land, ...(signal ? {signal} : {}) })) return "Bellwater didn't open. Nothing was measured.";
+      if (test?.stopping || signal?.aborted) return "Stopped.";
       if (!spot) return "There is no clear, flat ground to stand on before the place. Nothing was measured.";
       // Another map may have opened. Detail that gives way is part of what this one shows.
       lent = testSettings(kit, f, { detail: false });
@@ -218,12 +232,12 @@ export function houseTest(kit: WorldKit, f: Forge) {
   };
   /** Said only when it didn't go: that it went stands on the panel. */
   const deliver = async (r: Result) => { if (await send(r, () => c.add()) !== "sent" && r === finished) c.say(status(r)); };
-  const start = async () => {
+  const start = async (automatic?: AbortSignal) => {
     asked = false;
     finished = undefined;
     const mine = test = new WatchHouse(place, () => c.add()), xr = f.inXR;
     const reading = load = new HeadsetLoad();
-    await mine.run();
+    await mine.run(automatic);
     // Read while they still hold, and theirs again before anything else can go wrong.
     const settings = lent?.word, hz = place.hz(), seen = picture;
     seen?.look();
@@ -238,11 +252,25 @@ export function houseTest(kit: WorldKit, f: Forge) {
       keep(finished);
     }
     c.add();
-    c.say(mine.why || "The house test is done. The result is in the Forge menu.");
-    c.signal("show:" + tab);
+    if (!automatic) {
+      c.say(mine.why || "The house test is done. The result is in the Forge menu.");
+      c.signal("show:" + tab);
+    }
     if (finished?.state === "unconfirmed") await deliver(finished);
   };
   const idle = () => !test?.running, done = () => !asked && test?.phase === "done", result = () => done() && !!finished;
+  if (speedTests) houses.set(f,async signal => {
+    if (signal.aborted || !idle()) return;
+    const stop = () => { test?.stop(); coming?.go(false); };
+    signal.addEventListener("abort",stop,{once:true});
+    try {
+      await start(signal);
+      if (test?.whole) return { answer: test.lines()[0] ?? "", result: finished };
+    } finally {
+      signal.removeEventListener("abort",stop);
+      test = finished = undefined;
+    }
+  });
   const begin = () => { if (idle()) { kit.closeEditor?.(); void start(); } };
   // Its row stands beside the other tests (worlds.ts).
   f.houseTest = () => { if (!idle()) return; asked = true; c.add(); c.signal("show:" + tab); };
@@ -257,7 +285,7 @@ export function houseTest(kit: WorldKit, f: Forge) {
     { id: "fg-house-start", section: tab, icon: "play", tone: "primary", label: "Start", hidden: () => !asked, act: begin },
     { id: "fg-house-not", section: tab, label: "Not now", hidden: () => !asked, act() { asked = false; c.add(); } },
     line("now", () => test?.phase === "with" ? `A house goes up, ${test.turn} of ${TURNS}. Stay where you are and look at the place.` : test?.phase === "without" ? `Nothing is built for 20 seconds, ${test.turn} of ${TURNS}. Stay where you are and look at the place.` : "One moment…", idle),
-    { id: "fg-house-stop", section: tab, icon: "close", label: "Stop", hidden: idle, act: () => test?.stop() },
+    { id: "fg-house-stop", section: tab, icon: "close", label: "Stop", hidden: idle, act: () => { test?.stop(); coming?.go(false); } },
     line("status", () => (finished ? status(finished) : ""), () => !result()),
     { id: "fg-house-send", section: tab, label: () => (finished?.state === "off" ? "Send this one" : "Send again"), hidden: () => !result() || !canSend(finished!), act: () => void deliver(finished!) },
     ...[0, 1, 2, 3, 4].map((i) => line("result-" + i, () => (done() ? test!.lines()[i] ?? "" : ""), () => !done() || !test!.lines()[i])),
@@ -269,7 +297,7 @@ export function houseTest(kit: WorldKit, f: Forge) {
       const at = f.standing, there = !!at && Math.hypot(at.x - coming.x, at.z - coming.z) < 2, time = performance.now();
       if (!there || !f.ready || f.settling || time - coming.last > 250) coming.calm = time;
       coming.last = time;
-      if (time - coming.calm > CALM_MS || time > coming.until) { const { go } = coming; coming = undefined; go(there); }
+      if (time - coming.calm > CALM_MS || time > coming.until) coming.go(there);
     }
     picture?.frame(now);
     test?.frame(now);

@@ -8,6 +8,7 @@ import {buildEnabled,buildMode} from "./build-mode.js";
 import {chrDoor} from "./character-door.js";
 import { installRecoveryNotice, showStartupHelp, uxFixes } from "./ux-fixes.js";
 import { markBeside } from "./press-beside.js";
+import { speedAt } from "./speed-flag.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
 import { waterHeight } from "./landscape.js";
@@ -68,6 +69,7 @@ import { company } from "./company.js";
 const level = doorAt(location.pathname);
 const page = pageAddress()!;
 const route = tourAt(page);
+const speedPage = speedAt(page);
 const stop = typeof route === "object" ? route : undefined;
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
 const testMap=testMapAt(page);
@@ -92,7 +94,7 @@ if (!visiting) addEventListener("keydown", e => {
   if (e.target instanceof Element && e.target.closest("#forge-welcome")) e.stopImmediatePropagation();
 }, true);
 resumeFullscreen(undefined, "manual");
-const phoneNotice = visiting || route || mirrorDemo ? undefined : mobileWelcome();
+const phoneNotice = visiting || route || speedPage || mirrorDemo ? undefined : mobileWelcome();
 let firstVisit = phoneNotice;
 let forge: Forge | null = null;
 /** The test this page was opened for. Read once, so a page opened again starts nothing. */
@@ -304,7 +306,7 @@ else void startWorld({
     let failed = false;
     let offeredRetry = false;
     let openExample = tidekeeper, waitForStudio = false;
-    let showDirectory = route === "worlds";
+    let showDirectory = route === "worlds" || speedPage;
     let stage = "world data";
     let characters: ReturnType<typeof chrDoor> | undefined;
     // It loads at once, and goes on when the main door, the menu and the hands stand: a start behind the stars pauses.
@@ -450,7 +452,7 @@ else void startWorld({
           forge.inspectEntrance();
           authoring(kit, forge, rows(forge));
           forge.team = new Coop(kit, forge);
-          const linkedWorld = myWorlds(kit, forge, source, o.from === "new" && route !== "worlds");
+          const linkedWorld = myWorlds(kit, forge, source, o.from === "new" && route !== "worlds" && !speedPage);
           if (o.from==="recovery" && o.refused) installRecoveryNotice(forge,o.refused);
           if (typeof __forgeErrorSharing !== "undefined" && __forgeErrorSharing) {
             try {
@@ -488,7 +490,11 @@ else void startWorld({
           sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
         }
         const sceneRows=stop ? undefined : sceneBenchmark(kit,forge,visiting);
-        if (sceneRows && !testMap) {
+        if (speedPage && sceneRows) {
+          const current=forge;
+          sceneRows("forge-speed","fg-speed-here",()=>!current.speedExtras?.());
+        }
+        if (sceneRows && !testMap && (!speedPage || visiting)) {
           const current = forge;
           // Use the normal My Worlds path for editable scenes. It preserves
           // drafts and verifies streaming overlays before leaving the map.
@@ -622,7 +628,8 @@ else void startWorld({
         if (!forge) return;
         if (showDirectory && !loading && !kit.crossingActive?.() && !kit.editingBlocked?.(true)) {
           showDirectory = false;
-          if (forge.inXR) kit.controls.signal("show:my-worlds");
+          if (speedPage) forge.speedCommand?.("open");
+          else if (forge.inXR) kit.controls.signal("show:my-worlds");
           else forge.openWorlds?.();
         }
         if(sharing?.busy){
@@ -698,4 +705,4 @@ else void startWorld({
 // startWorld has now configured the trusted signer. Start the account check
 // while the terrain loads, before the first toolbar frame.
 if (!visiting) keepWorlds(() => !!forge?.keptHere, () => !!forge?.inXR);
-if (!visiting && !mirrorDemo && !route && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);
+if (!visiting && !mirrorDemo && !route && !speedPage && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);

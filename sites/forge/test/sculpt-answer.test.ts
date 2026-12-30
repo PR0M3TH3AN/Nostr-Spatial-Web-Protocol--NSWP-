@@ -233,3 +233,13 @@ it("sends both with one press where sharing is off, and both as an assumed Quest
   const ran = { device: "quest_3s", deviceFrom: null };
   expect(sent()).toMatchObject([{ v: 7, felt: "instant", ran }, { v: 13, felt: "instant", ran }]);
 });
+
+it("a completed guide cannot restart or leave the map during an automatic run",async()=>{
+  const w=await drawn();
+  await w.press("instant");
+  Object.assign(w.forge,{speedExtras:()=>false});
+  expect(w.says("again")).toBeUndefined();
+  expect(w.says("back")).toBeUndefined();
+  w.forge.sculptTest!();
+  expect(w.forge.openLantern).toHaveBeenCalledOnce();
+});

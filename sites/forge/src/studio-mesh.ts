@@ -1,3 +1,5 @@
+import { displayCages } from "./speed-exhibit.js";
+import { speedTests } from "./speed-flag.js";
 import { fibres } from "./studio-fibres.js";
 import { buildingLayer } from "./studio-finishes.js";
 import {cage, validateCage, type Cage} from "./studio-cage.js";
@@ -312,7 +314,7 @@ export class Parts {
         const key = p.shape + JSON.stringify(p.edits) + (mapped || curved || fine ? JSON.stringify([p.id,p.width,p.height,p.depth,p.finish]) : "");
         active.add(key);
         if (!this.edited.has(key)) {
-          const data = p.edits ? cage(p.shape,p.edits) : undefined;
+          const data = p.edits ? (speedTests ? displayCages.get(p) : undefined) ?? cage(p.shape,p.edits) : undefined;
           const g = data ? editedGeometry(data) : geo.clone();
           if (mapped) project(g,p);
           if (data && curved) soften(g,data,p);
