@@ -87,24 +87,27 @@ async function run(name) {
     };
     const stand = async (sx, sz, yaw, pitch) => { await ev(([a, b, c, d]) => { window.__nswpTest.teleport(a, b); window.__nswpTest.face(c, d); }, [sx, sz, yaw, pitch]); await wait(2500); };
     await stand(4.9, 7.2, 16, phone ? -8 : -12);
-    const was = await place();
-    for (const look of ["work", "bulky", "bare"]) {
-      await wear(look); await shot(`${look}-room`);
-      // How bright what is drawn of them is, by the room's own light: with none of it a glove is nearly black.
-      const bright = await ev(() => {
+    /** How bright what is drawn of the hands is, and how much of the picture they are. */
+    const lightOn = () => ev(() => {
         const { scene, camera, renderer } = window.__h, gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, layer = camera.layers.mask;
         const draw = (mask) => { camera.layers.mask = mask; renderer.setRenderTarget(null); renderer.render(scene, camera); const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
         const a = draw(layer), b = draw(layer & ~(1 << 29)); camera.layers.mask = layer;
         let n = 0, sum = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 6) { n++; sum += (a[i] + a[i + 1] + a[i + 2]) / 3; }
         return { part: n / (w * h), mean: sum / n };
       });
+    const was = await place();
+    for (const look of ["work", "bulky", "bare"]) {
+      await wear(look); await shot(`${look}-room`);
+      // How bright what is drawn of them is, by the room's own light: with none of it a glove is nearly black.
+      const bright = await lightOn();
       check(bright.part > .002 && bright.mean > 40, `${name}: the room lights the ${look} hands (${bright.mean.toFixed(0)} of 255, on ${(100 * bright.part).toFixed(1)}% of the picture)`, bright);
       const now = await place(), off = Math.hypot(...[0, 1, 2].map((i) => now[i] - was[i])) * 1000, turned = 2 * Math.acos(Math.min(1, Math.abs([3, 4, 5, 6].reduce((s, i) => s + now[i] * was[i], 0)))) * 180 / Math.PI;
       check(off <= .1 && turned <= .1, `${name}: with ${look} hands the rifle is where it was (${off.toFixed(4)} mm, ${turned.toFixed(4)}°)`);
       if (!phone) {
-        await from(`${look}-left`, [-.12, .33, .33], [-.02, .13, -.06], 24);
-        await from(`${look}-left-side`, [-.27, .22, .08], [-.01, .15, -.08], 36);
-        await from(`${look}-left-far`, [.30, .20, -.02], [.02, .16, -.10], 36);
+        await from(`${look}-left`, [-.108, .33, .371], [-.03, .13, -.05], 26);
+        await from(`${look}-left-side`, [-.30, .24, -.02], [-.01, .16, -.08], 36);
+        await from(`${look}-left-below`, [.10, -.10, -.26], [-.005, .15, -.07], 36);
+        await from(`${look}-left-far`, [.30, .20, -.05], [0, .165, -.09], 36);
         await from(`${look}-right`, [.30, .17, .30], [.02, .09, .20], 38);
         await from(`${look}-right-inner`, [-.27, .13, .26], [0, .10, .20], 38);
         await from(`${look}-trigger`, [.24, .12, .05], [.01, .11, .18], 36, 1);
@@ -113,8 +116,13 @@ async function run(name) {
     await wear("work");
     await stand(5, 6.5, 270, phone ? -8 : -12); await shot("work-desk");
     if (!phone) {
-      await ev(() => window.__nswpTest.sight(true)); await wait(1200); await shot("work-sights"); await ev(() => window.__nswpTest.sight(false)); await wait(800);
+      await ev(() => window.__nswpTest.sight(true)); await wait(1200);
+      for (const look of ["bulky", "bare", "work"]) { await wear(look); await shot(`${look}-sights`); }
+      await ev(() => window.__nswpTest.sight(false)); await wait(800);
+      const dim = await lightOn();
       await page.keyboard.press("f"); await wait(900); await shot("work-flashlight");
+      const lit = await lightOn();
+      check(lit.mean > dim.mean * 1.05, `${name}: the flashlight lights their hands as it does the rifle (${dim.mean.toFixed(0)}, then ${lit.mean.toFixed(0)} of 255)`);
       // The flashlight's own shadows: the same picture with their hands and without them is the same where the hands are not.
       const cast = await ev(() => {
         const { scene, camera, renderer } = window.__h, gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, half = Math.floor(h * .55), layer = camera.layers.mask;

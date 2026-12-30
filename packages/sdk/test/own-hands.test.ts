@@ -5,8 +5,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createOwnHands, OWN_HANDS_LAYER, type HeldByMe } from "../src/own-hands.js";
 import { itemLight } from "../src/item-light.js";
-import { BENDS, HOLDS } from "../src/own-hands-fits.js";
-import { between, CHAIN, HAND_LOOKS, holdFor, jointsOf, mirrored, wristOf } from "../src/own-hands-pose.js";
+import { BENDS, ELBOWS, HOLDS } from "../src/own-hands-fits.js";
+import { armOf, between, CHAIN, HAND_LOOKS, holdFor, jointsOf, mirrored, wristOf } from "../src/own-hands-pose.js";
 
 /** A file without its pictures: Node has nothing to open them with. */
 const load = async (name: string): Promise<THREE.Object3D> => {
@@ -68,7 +68,7 @@ describe("the files", () => {
     for (const look of HAND_LOOKS) {
       const file = await load(`glove-${look}`);
       const mesh = meshes(file)[0]!;
-      expect(mesh.skeleton.bones.map((b) => b.name).sort()).toEqual(["wrist", ...CHAIN.map(([j]) => j)].sort());
+      expect(mesh.skeleton.bones.map((b) => b.name).sort()).toEqual(["wrist", "forearm", ...CHAIN.map(([j]) => j)].sort());
       expect(file.getObjectByName("palm")?.parent?.name).toBe("wrist");
       expect(size(`glove-${look}`)).toBeLessThanOrEqual(1_000_000);
       expect((mesh.geometry.index!.count / 3) * 2).toBeLessThanOrEqual(8000);
@@ -100,6 +100,27 @@ describe("the hands", () => {
     const on = tip("right", "index-finger-phalanx-distal");
     expect(on.z).toBeLessThan(0.16);
     expect(Math.abs(on.y - 0.117)).toBeLessThan(0.012);
+  });
+  it("carry the fore-end from below: the palm up, the wrist bent back, every finger bent, and clear of the lamp", async () => {
+    const h = held();
+    h.model.updateMatrix();
+    const way = new THREE.Vector3(...ELBOWS.front).transformDirection(h.model.matrix.clone().invert());
+    way.x = -way.x;
+    for (const look of HAND_LOOKS) {
+      const pose = rifle.looks[look].fore;
+      const wrist = wristOf(pose);
+      const z = new THREE.Vector3().setFromMatrixColumn(wrist, 2);
+      expect(new THREE.Vector3().setFromMatrixColumn(wrist, 1).y).toBeLessThan(-0.85);
+      const bent = THREE.MathUtils.radToDeg(z.angleTo(new THREE.Vector3().setFromMatrixColumn(armOf(wrist, way, new THREE.Matrix4()), 2)));
+      expect(bent).toBeGreaterThan(40);
+      expect(bent).toBeLessThan(60);
+      for (const f of ["index", "middle", "ring", "pinky"]) for (const k of ["bend", "mid", "end"]) expect(pose.bends[(BENDS as readonly string[]).indexOf(`${f}.${k}`)]).toBeGreaterThan(15);
+      const file = await load(`glove-${look}`);
+      file.updateMatrixWorld(true);
+      const rest = new Map<string, THREE.Matrix4>();
+      file.traverse((o) => rest.set(o.name, o.matrixWorld.clone()));
+      for (const m of jointsOf(pose.bends, rest).values()) expect(new THREE.Vector3().setFromMatrixPosition(m).applyMatrix4(wrist).z).toBeGreaterThan(-0.15);
+    }
   });
   it("never move the item, whichever gloves are put on and whatever its place", async () => {
     const h = held();
@@ -138,6 +159,7 @@ describe("the hands", () => {
     for (const m of all) {
       expect(m.castShadow).toBe(false);
       expect(m.userData.nswpNoLampShadow).toBe(true);
+      expect(m.receiveShadow).toBe(true);
       expect(m.layers.test(h.camera.layers)).toBe(true);
       expect(m.layers.test(other.layers)).toBe(false);
       expect(m.layers.isEnabled(OWN_HANDS_LAYER)).toBe(true);

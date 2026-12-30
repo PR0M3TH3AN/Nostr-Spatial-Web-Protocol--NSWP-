@@ -7,7 +7,8 @@
  * worked out there into its place here.
  */
 import * as THREE from "three";
-import { BENDS, HOLDS } from "./own-hands-fits.js";
+import { BENDS, HOLDS, WRIST } from "./own-hands-fits.js";
+import type { Rod } from "./own-hands-shade.js";
 
 type V3 = readonly [number, number, number];
 /** The hands there are to wear: a work glove, a thick one, and none. */
@@ -26,13 +27,14 @@ export interface ItemHold {
   name: string;
   size: V3;
   grips: readonly [V3, V3];
+  /** The item told as rods, for what it hides of the light on the hands. */
+  rods: readonly Rod[];
   looks: Record<HandLook, LookHold>;
 }
+/** How a sleeve is worn: slid along the arm from where the wrist bends (m), and how wide its cuff is. */
 export interface Worn {
   slide: number;
   wide: number;
-  cuff: number;
-  most: number;
 }
 
 const near = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) < 0.0011);
@@ -109,20 +111,23 @@ export function mirrored(m: THREE.Matrix4): THREE.Matrix4 {
 }
 
 /**
- * The sleeve's two joints for a hand at `wrist` and an elbow at `elbow`, both in one space: the forearm runs to the elbow,
- * turned the least way from the hand and no further than an arm bends, and the cuff takes its share of that turn.
+ * Where the arm goes from a wrist, toward an elbow that lies `way` from it, all in one space. The wrist bends just before
+ * its joint, the least way there is and no further than a wrist does; the glove's strap and cuff, and the sleeve, are the
+ * arm's and go with it.
  */
-export function sleeveOf(wrist: THREE.Matrix4, elbow: THREE.Vector3, worn: Worn, cuff: THREE.Matrix4, arm: THREE.Matrix4): void {
-  const from = new THREE.Vector3().setFromMatrixPosition(wrist);
+export function armOf(wrist: THREE.Matrix4, way: THREE.Vector3, out: THREE.Matrix4): THREE.Matrix4 {
   const z = new THREE.Vector3().setFromMatrixColumn(wrist, 2).normalize();
-  const to = elbow.clone().sub(from).normalize();
+  const at = new THREE.Vector3().setFromMatrixPosition(wrist).addScaledVector(z, WRIST.at);
+  const to = way.clone().normalize();
   const axis = new THREE.Vector3().crossVectors(z, to);
-  const angle = Math.min(Math.atan2(axis.length(), z.dot(to)), worn.most * DEG);
+  const angle = Math.min(Math.atan2(axis.length(), z.dot(to)), WRIST.most * DEG);
   if (axis.lengthSq() < 1e-12) axis.set(1, 0, 0);
-  axis.normalize();
-  const own = new THREE.Quaternion().setFromRotationMatrix(wrist);
-  for (const [m, share, wide] of [[cuff, worn.cuff, worn.wide], [arm, 1, 1]] as const) {
-    const q = new THREE.Quaternion().setFromAxisAngle(axis, angle * share).multiply(own);
-    m.compose(new THREE.Vector3(0, 0, worn.slide).applyQuaternion(q).add(from), q, new THREE.Vector3(wide, wide, 1));
-  }
+  const turn = new THREE.Quaternion().setFromAxisAngle(axis.normalize(), angle).multiply(new THREE.Quaternion().setFromRotationMatrix(wrist));
+  return out.compose(at, turn, new THREE.Vector3(1, 1, 1));
+}
+
+/** The sleeve's two joints on an arm: both lie along it, the cuff drawn in to suit what it is worn over. */
+export function sleeveOf(arm: THREE.Matrix4, worn: Worn, cuff: THREE.Matrix4, sleeve: THREE.Matrix4): void {
+  sleeve.makeTranslation(0, 0, worn.slide).premultiply(arm);
+  cuff.copy(sleeve).scale(new THREE.Vector3(worn.wide, worn.wide, 1));
 }

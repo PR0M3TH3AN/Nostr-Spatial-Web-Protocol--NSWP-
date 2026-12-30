@@ -16,7 +16,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { drawnOver } from "./held-over.js";
 import { takesItemLight } from "./item-light.js";
 import { ELBOWS, WORN } from "./own-hands-fits.js";
-import { between, holdFor, jointsOf, mirrored, sleeveOf, wristOf, type HandLook, type ItemHold } from "./own-hands-pose.js";
+import { armOf, between, holdFor, jointsOf, mirrored, sleeveOf, wristOf, type HandLook, type ItemHold } from "./own-hands-pose.js";
+import { handShade, placeShade, shadedByItem } from "./own-hands-shade.js";
 import { holdUntilWarm, WARM } from "./warm.js";
 
 /** The layer only the visitor's own view draws. */
@@ -129,6 +130,7 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
   const load =
     o.load ?? ((name: string): Promise<THREE.Object3D> => (loader ??= new GLTFLoader()).loadAsync(`${o.at.endsWith("/") ? o.at : `${o.at}/`}${name}.glb`).then((g) => g.scene));
 
+  const shade = handShade();
   let look = o.look ?? "work";
   let asked: HandLook | null = null;
   let gone = false;
@@ -157,6 +159,7 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
     const two = { right: tied(file, false), left: tied(file, true) };
     // One copy of the material for both sides (`drawnOver`), over the world as the item in them is, and among its parts.
     const both = new THREE.Group().add(two.right.root, two.left.root);
+    both.traverse((x) => (x as THREE.Mesh).isMesh && shadedByItem((x as THREE.Mesh).material as THREE.Material, shade));
     // The place's own light, where a world says it, as the item in them takes it.
     takesItemLight(both);
     drawnOver(both, true);
@@ -190,9 +193,9 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
     o3.matrixWorldNeedsUpdate = true;
   };
   const joints = new Map<string, THREE.Matrix4>();
-  const [wrist, cuff, arm, inItem, own] = [0, 0, 0, 0, 0].map(() => new THREE.Matrix4()) as [THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4];
+  const [wrist, arm, cuff, sleeve, inItem, own] = Array.from({ length: 6 }, () => new THREE.Matrix4()) as [THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4];
+  /** The way from a wrist to its elbow. */
   const elbow = new THREE.Vector3();
-  const from = new THREE.Vector3();
 
   return {
     object,
@@ -219,6 +222,7 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
       put(object, held.model.matrix);
       object.matrixAutoUpdate = false;
       inItem.copy(held.model.matrix).invert();
+      placeShade(shade, hold.rods, held.model.matrix);
       const poses = hold.looks[hands.look];
       const says = `${hands.look}|${hold.name}|${trigger}`;
       const fresh = says !== bent;
@@ -231,6 +235,8 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
           jointsOf(pose.bends, hands.rest, joints);
           put(hands[side].root, left ? mirrored(own.copy(wrist)) : wrist);
           for (const [name, bone] of hands[side].joints) {
+            // The arm's joint goes where the elbow says, below.
+            if (name === "forearm") continue;
             own.copy(joints.get(name)!);
             put(bone, left ? mirrored(own) : own);
           }
@@ -238,9 +244,11 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
         const [x, y, z] = left ? ELBOWS.front : ELBOWS.main;
         elbow.set(held.side === "left" ? -x : x, y, z).transformDirection(inItem);
         if (left) elbow.x = -elbow.x;
-        elbow.add(from.setFromMatrixPosition(wrist));
-        sleeveOf(wrist, elbow, WORN[hands.look], cuff, arm);
-        for (const [name, m] of [["sleeve-cuff", cuff], ["sleeve-forearm", arm]] as const) put(sleeves[side].joints.get(name)!, left ? mirrored(m) : m);
+        armOf(wrist, elbow, arm);
+        own.copy(wrist).invert().multiply(arm);
+        put(hands[side].joints.get("forearm")!, left ? mirrored(own) : own);
+        sleeveOf(arm, WORN[hands.look], cuff, sleeve);
+        for (const [name, m] of [["sleeve-cuff", cuff], ["sleeve-forearm", sleeve]] as const) put(sleeves[side].joints.get(name)!, left ? mirrored(m) : m);
       }
     },
     dispose() {
