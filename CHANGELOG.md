@@ -19,6 +19,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   Leave, for somebody in a private room or with an invitation to one. It takes them to the open room and forgets the private one, in the page's address too, so
   Join and a refresh mean the open room from then on. Their microphone is turned off first. Leave alone keeps the invitation, as before. Nothing to do for a
   world; a row of your own with that id takes its place.
+- **A save BitRelay didn't answer goes there by itself, in a page that stays open too** (`packages/sdk/src/relay-room.ts`). Your other relays have it at once, as before, and until now
+  BitRelay got it at the next visit. While something is still owed, it is asked again after about five minutes, then less and less often, down to every half hour, and a few seconds after
+  the page is back in sight or online. Never while a save is on its way, never twice from two tabs, and nothing is said about it. A world needs to do nothing for it.
 - **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
