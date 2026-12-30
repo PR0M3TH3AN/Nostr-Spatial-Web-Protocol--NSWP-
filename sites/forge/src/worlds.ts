@@ -1813,11 +1813,28 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     await library().mark(...news).catch(() => {});
   }
   /** The versions the question before a deletion was about. `again`: others came in, and it was asked once more. */
-  let about = { rows: [] as Entry[], again: false };
-  const askAbout = (world: string, again = false) => { about = { rows: rows.filter((r) => r.world === world), again }; };
+  let about = { rows: [] as Entry[], again: false, previous: -1 };
+  const askAbout = (world: string, again = false) => {
+    about = { rows: rows.filter(r => r.world === world), again, previous: marks.find(m => m.world === world)?.at ?? -1 };
+  };
+  // Unlike a cache of a confirmed account decision, this write is the
+  // only record. Leave the question or Undo available if it fails.
+  async function decideHere(mark: Mark, previous: number, confirmed?: Entry[]) {
+    const lib = library();
+    let kept: boolean;
+    try {
+      kept = await lib.decideHere(mark, previous, confirmed);
+    } catch {
+      throw Error("This device couldn't keep the change. Free some space and try again.");
+    }
+    check(lib.who);
+    if (!kept) rows = merge(rows, lib.list());
+    marks = mergeMarks(marks, lib.marks());
+    return kept;
+  }
   function remove() {
-    const row = selected!;
-    return run("Deleting " + row.name + "…", async () => {
+    const row = selected!, question = about;
+    return run("Deleting " + labels.name(row) + "…", async () => {
       await hold();
       const owner = who, at = Math.max(Date.now(), ...rows.filter((r) => r.world === row.world).map((r) => r.date));
       let own = false;
@@ -1829,14 +1846,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         const cloud = connect();
         let remote: Entry[];
         try {
-          remote = await cloud.remove(row.world, about.rows);
+          remote = await cloud.remove(row.world, question.rows);
         } catch (e) {
           if (!(e instanceof Changed)) throw e;
           check(owner);
           rows = merge(rows, e.rows);
           askAbout(row.world, true);
           removing = true;
-          return say(deleteAgain(row.name));
+          return say(deleteAgain(labels.name(row)));
         }
         check(owner);
         own = true;
@@ -1849,15 +1866,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           return tellCrossed(cloud);
         }
       } else {
-        const mark = { world: row.world, at, name: row.name };
+        const mark = { world: row.world, at: Math.max(at, question.previous + 1), name: row.name };
         // Their folder has it: the account's list says so to their other devices, before it goes here.
         if (streamed.open && signed() && rows.some((r) => r.world === row.world && isFiled(r))) {
           await connect().decide(mark);
           check(owner);
           own = true;
+          await library().mark(mark);
+          marks = mergeMarks(marks, [mark]);
+        } else if (!await decideHere(mark, question.previous, question.rows)) {
+          askAbout(row.world, true);
+          removing = true;
+          return say(deleteAgain(labels.name(row), true));
         }
-        await library().mark(mark);
-        marks = mergeMarks(marks, [mark]);
       }
       check(owner);
       if (owner) unsent(owner).drop(row.world, true);
@@ -1868,7 +1889,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (wasOpen) active = undefined;
       reset();
       justGone = row.world;
-      say(row.name + " was deleted." + (own ? " You can bring it back for " + BACK_DAYS + " days." : " You can bring it back."));
+      say(labels.name(row) + " was deleted." + (own ? " You can bring it back for " + BACK_DAYS + " days." : " You can bring it back."));
     });
   }
   /** Deleted a moment ago on this page: the way back stands right there, not only among the deleted worlds. */
@@ -1876,8 +1897,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** The one of them that was on screen. It is still there, and Undo makes it that world again. */
   let wasOpen: Entry | undefined;
   const goneNow = () => (justGone ? binned().find((m) => m.world === justGone) : undefined);
+  const deletedName = (mark?: Mark) => mark ? labels.name({world: mark.world, name: mark.name ?? "World"}) : "it";
   function bringBack(mark: Mark) {
-    return run("Bringing back " + mark.name + "…", async () => {
+    return run("Bringing back " + deletedName(mark) + "…", async () => {
       await hold();
       const owner = who;
       const own = rows.filter((r) => r.world === mark.world);
@@ -1899,12 +1921,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           await heed(cloud.marks);
         }
       } else if (inAccount) throw Error("Sign in first. This world is in your account.");
-      if (!inAccount) await heed([{ world: mark.world, at: Math.max(Date.now(), mark.at + 1), name: null }]);
+      if (!inAccount && !await decideHere({world: mark.world, at: Math.max(Date.now(), mark.at + 1), name: null}, mark.at))
+        return say("This world changed in another tab. Check My Worlds again.");
       check(owner);
       if (wasOpen?.world === mark.world && !active) active = rows.find((r) => key(r) === key(wasOpen!)) ?? wasOpen;
       wasOpen = undefined;
       reset();
-      say(mark.name + " is back in My Worlds");
+      say(deletedName(mark) + " is back in My Worlds");
     });
   }
   // "going" while the look for missing worlds runs, "stop" once it was asked to end.
@@ -4477,7 +4500,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     add({
       id: "fg-gone-" + i,
       icon: "rewind",
-      label: () => (gone() ? gone()!.name + " · deleted " + when(gone()!.at) + daysWords(gone()!) : ""),
+      label: () => (gone() ? deletedName(gone()) + " · deleted " + when(gone()!.at) + daysWords(gone()!) : ""),
       hidden: () => !gone(),
       act: () => bringBack(gone()!),
     });
@@ -4667,13 +4690,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-delete-ask", kind: "line", hidden: () => !removing, act() {},
     label() {
       const own = rows.filter((r) => r.world === selected?.world);
-      if (about.again) return deleteAgain(selected?.name ?? "");
-      return deleteQuestion(selected?.name ?? "", own.some((r) => r.event), doorOf(selected?.world)?.name ?? (openDoors ? null : undefined), isPublic(selected?.world));
+      const label = selected ? labels.name(selected) : "";
+      const name = selected && label !== selected.name ? label + " (saved as “" + selected.name + "”)" : label;
+      if (about.again) return deleteAgain(name, !own.some(r => r.event));
+      return deleteQuestion(name, own.some((r) => r.event), doorOf(selected?.world)?.name ?? (openDoors ? null : undefined), isPublic(selected?.world));
     },
   });
   add({ id: "fg-down-too", icon: "close", label: "Take it down…", hidden: () => !removing || !isPublic(selected?.world), act: () => askDown(selected!.world, selected!.name, "delete") });
-  add({ id: "fg-delete-yes", icon: "close", tone: "warn", label: () => "Delete " + (selected?.name ?? "world"), hidden: () => !removing, act: remove });
-  add({ id: "fg-undelete", icon: "rewind", tone: "primary", label: () => "Undo · bring " + (goneNow()?.name ?? "it") + " back", hidden: () => main() || !goneNow(), act: () => { const m = goneNow(); if (m) return bringBack(m); } });
+  add({ id: "fg-delete-yes", icon: "close", tone: "warn", label: () => "Delete " + (selected ? labels.name(selected) : "world"), hidden: () => !removing, act: remove });
+  add({ id: "fg-undelete", icon: "rewind", tone: "primary", label: () => "Undo · bring " + deletedName(goneNow()) + " back", hidden: () => main() || !goneNow(), act: () => { const m = goneNow(); if (m) return bringBack(m); } });
   add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: () => main() || nothingHere(), act: (name) => save(name ?? "") });
   const policy = () => visitorPolicy(f.blockout.state.visitors ?? (level ?? defaults));
   let settings = false;
