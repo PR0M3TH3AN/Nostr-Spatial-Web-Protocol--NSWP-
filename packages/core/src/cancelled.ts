@@ -17,7 +17,8 @@
  *   (`bitunlock:cancelled:v1:<0-f>`, served at `GET /v1/cancelled/<0-f>`), and a kit reads only the part for the mark
  *   it holds. The unsplit route then answers 409 `cancelled_list_split`.
  * - **Keeping it:** the newest copy whose signature was checked, by `created_at`, never an older one (so an old list
- *   can't be replayed to un-cancel something), until its `validUntil`. Past that, with no newer copy, a kit can't tell
+ *   can't be replayed to un-cancel something), until its `validUntil`. A newer one that no longer names a receipt gives
+ *   it back. Past `validUntil`, with no newer copy, a kit can't tell
  *   whether a receipt was taken back, and draws nothing paid on anyone else.
  *
  * This reads one copy and answers about one mark, with no call to anyone. Keeping the newest copy and fetching it is
@@ -140,7 +141,7 @@ export function cancelledAnswer(list: CancelledList | null, mark: string, now: n
   const m = cleanMark(mark);
   if (!list || !m || (list.part !== null && m[0] !== list.part)) return "unknown";
   const ends = list.marks.get(m);
-  // A cancellation already known stays known past the list's date: knowing less later never un-cancels anything.
+  // A cancellation already known stays known past the list's date: knowing less later never un-cancels anything. Only a newer list does.
   if (ends !== undefined && (ends === null || ends > now)) return "cancelled";
   return now < list.validUntil ? "clear" : "unknown";
 }

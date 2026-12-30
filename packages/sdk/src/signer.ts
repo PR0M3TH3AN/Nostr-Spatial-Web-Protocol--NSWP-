@@ -23,6 +23,7 @@ import { askedName, askWindowHeld, askWindowOpened } from "./ui/row-now.js";
 import { checkDestination, cleanLine, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type PutAwayHow, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { BUY_TOO_OFTEN, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, QUESTION_FIRST, refusedWords, tellFailed, tellOpen, tellRefused, tellSlow } from "./refused.js";
 import { createOwnFiles, type OwnFiles } from "./own-files.js";
+import { forgetReceipts } from "./receipts-kept.js";
 import type { PayAnswer } from "./pay-answer.js";
 import type { RelayPublished } from "@nswp/core";
 import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
@@ -586,7 +587,6 @@ export type LookAsked = { event: NostrEvent } | { refused: LookRefusal | null };
 /** What came of asking the visitor to publish an item: the note their signer signed and published, with where its files were saved; or why not. */
 export type ItemAsked = { event: NostrEvent; files: { model: ItemFile; thumb?: ItemFile; script?: ItemFile } } | { refused: ItemRefusal | null; unanswered?: true };
 
-/**
 /**
  * What came of asking whether they hold something: "yours", with the receipt, checked here; "none", which their sign-in
  * address said, or a receipt that isn't one; "unanswered": nobody signed in, no answer in time, or a refusal.
@@ -1248,6 +1248,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       answered = true;
       asking = false;
       if (!reply.unlocked || (reply.pubkey ?? null) !== pubkey) letPast();
+      // Signed out here, or somebody else now: the receipts kept on this device go. "locked" alone says neither, as every
+      // page starts so.
+      if (reply.unlocked || state === "unlocked") forgetReceipts(reply.unlocked ? reply.pubkey : null);
       const asThemselves = state === "unlocked" && guest !== true;
       state = reply.unlocked ? "unlocked" : "locked";
       pubkey = reply.unlocked ? (reply.pubkey ?? null) : null;

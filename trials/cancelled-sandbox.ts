@@ -40,7 +40,8 @@ const note = await fetchCancelled(issuer);
 const read = readCancelled(note, { issuers: [issuer] });
 check("the route answers the signed note itself, and the kit reads it", read.ok, read.ok ? { id: (note as { id: string }).id, entries: read.list.marks.size, validFor: read.list.validUntil - read.list.issuedAt } : read);
 if (read.ok) {
-  check("validUntil is a day after issuedAt", read.list.validUntil - read.list.issuedAt === 86_400);
+  // How long is the service's own choice (protocol/10-identity.md): a day at first, seven since.
+  check("validUntil is a day or more after issuedAt", read.list.validUntil - read.list.issuedAt >= 86_400, read.list.validUntil - read.list.issuedAt);
   check("it is the whole list, not a part", read.list.part === null);
   const now = Math.floor(Date.now() / 1000);
   check("it was issued just now (built on request, or cached five minutes)", Math.abs(now - read.list.issuedAt) <= 400, now - read.list.issuedAt);

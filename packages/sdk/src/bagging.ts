@@ -287,7 +287,6 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    * it turns them on in the same press, and says so (the owner, 2026-11-30: "too many steps to equip an item").
    * Returns what to say.
    */
-  /** What a thing is to this visitor: free where nothing sells it. */
   /** Buy it, and where the receipt is still to come, say later how that went. */
   const buyIt = async (item: string, meanwhile = say): Promise<Buying> => {
     const done = await selling!.buy(item, meanwhile);

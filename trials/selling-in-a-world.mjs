@@ -7,7 +7,10 @@
 // - buys it on a press, believing it only on the receipt it checked;
 // - then says "You have this", and holds it: its model, fetched and checked by its hash, in the visitor's hand.
 // And first, as every world is while the kit's SELLING_OPEN is false: nothing is sold, so the same mug says it is for
-// sale and not here, has no "Buy", and one press on it holds nothing and fetches nothing.
+// sale and not here, has no "Buy", and one press on it holds nothing and fetches nothing. Twice: where their sign-in
+// address says they don't have it, and where nobody answers, which is said as that, with "Check again".
+// The selling service is asked for one thing only, once they have a receipt: its list of cancelled receipts. It is
+// silent here, and the mug stays theirs.
 // The trial against BitUnlock's own sandbox, with real signatures over pretend sats, is trials/selling-sandbox.ts.
 //
 //   npm run build && npm run trial -- trials/selling-in-a-world.mjs
@@ -52,8 +55,13 @@ const receiptFor = (listing) => {
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const origin = `https://${HOST}:4396`;
 const bought = [];
-/** One visit to the Grove, with selling handed in by the trial (`open`) or not: as every world is while SELLING_OPEN is false. */
-const visit = async (open) => {
+/**
+ * One visit to the Grove. `open`: this world sells, through the trial's stand-in sign-in address. `none`: it sells
+ * nothing, as every world while SELLING_OPEN is false, and that address answers that they don't have the mug. `silent`:
+ * the same, with nobody to ask.
+ */
+const visit = async (way) => {
+  const open = way === "open";
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1000, height: 700 } });
   const relay = [note];
   const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
@@ -69,12 +77,15 @@ const visit = async (open) => {
   );
   const rules = siteRules(DIST);
   const elsewhere = new Set();
+  /** What the selling service was asked: the method, the address and anything sent. */
+  const service = [];
   const fetchedModel = [];
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === "https://bitlogin.network" || url.hostname.endsWith(".workers.dev")) return route.abort();
     if (url.href === mug.model.url) return fetchedModel.push(url.pathname), fulfill(route, { status: 200, contentType: TYPES[".glb"], headers: { "access-control-allow-origin": "*" }, body: readFileSync(MUG_FILE) });
+    if (url.origin === ISSUER.service) return service.push(`${route.request().method()} ${url.pathname}${url.search}${route.request().postData() ?? ""}`), route.abort();
     if (url.origin !== origin) return elsewhere.add(url.origin), route.abort();
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
@@ -85,12 +96,12 @@ const visit = async (open) => {
     bought.push(listing);
     return receiptFor(listing);
   });
-  await ctx.addInitScript(([paid, issuer, open]) => {
+  await ctx.addInitScript(([paid, issuer, way]) => {
     window.__nswpTrial = {
       has: [paid],
-      ...(open ? { selling: { issuers: [issuer], signer: { have: async () => null, buy: async (listing) => ({ event: await window.__trialBuy(listing) }) } } } : {}),
+      ...(way !== "silent" ? { selling: { open: way === "open", issuers: [issuer], signer: { have: async () => null, buy: async (listing) => ({ event: await window.__trialBuy(listing) }) } } } : {}),
     };
-  }, [PAID, ISSUER, open]);
+  }, [PAID, ISSUER, way]);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -115,15 +126,18 @@ const visit = async (open) => {
     // Selling closed: the same mug, whose note says it is for sale, is shown as that, and isn't handed out.
     const rows = await until((r) => /for sale/.test(tileOf(r)?.label ?? ""));
     const tile = tileOf(rows);
-    check("closed: its tile says it is for sale, not here yet", tile?.label === "A paid mug: for sale, not here yet", tile);
+    check(`closed, ${way}: its tile says it is for sale, not here yet`, tile?.label === "A paid mug: for sale, not here yet", tile);
     await ev((id) => window.__nswpTest.controls.run(id), tile?.id);
-    const chosen = await until((r) => r.some((x) => x.id === "bag-not-sold-here"));
+    const said = way === "none" ? "This world can't sell this yet." : "Can't check right now whether this is yours. It tries again by itself.";
+    const chosen = await until((r) => r.some((x) => x.id === "bag-not-sold-here" && x.label === said));
     const offered = chosen.filter((r) => ["bag-buy", "bag-yours", "bag-hold", "bag-away"].includes(r.id));
-    check("closed: chosen, it says this world can't sell it yet, with no Buy and no Hold", chosen.some((r) => r.id === "bag-not-sold-here" && r.label === "This world can't sell this yet.") && !offered.length, chosen.filter((r) => r.kind !== "tile"));
+    check(`closed, ${way}: chosen, it says "${said}", with no Buy and no Hold`, chosen.some((r) => r.id === "bag-not-sold-here" && r.label === said) && !offered.length, chosen.filter((r) => r.kind !== "tile"));
+    check(`closed, ${way}: "Check again" is there only where nobody answered`, chosen.some((r) => r.id === "bag-check-again") === (way === "silent"), chosen.filter((r) => r.kind !== "tile"));
     await page.waitForTimeout(1500);
     const onView = await ev(() => window.__nswpTest.heldOnView());
-    check("closed: nothing is in their hand, its model wasn't fetched, and nothing was bought", !onView && !fetchedModel.length && bought.length === 0, { onView, fetchedModel, bought });
-    check("closed: no page errors", errors.length === 0, errors);
+    check(`closed, ${way}: nothing is in their hand, its model wasn't fetched, and nothing was bought`, !onView && !fetchedModel.length && bought.length === 0, { onView, fetchedModel, bought });
+    check(`closed, ${way}: no page errors`, errors.length === 0, errors);
+    check(`closed, ${way}: nothing was fetched from anywhere else, and the selling service was asked nothing`, elsewhere.size === 0 && service.length === 0, { elsewhere: [...elsewhere], service });
     await ctx.close();
     return;
   }
@@ -135,6 +149,7 @@ const visit = async (open) => {
   check(`chosen, it offers "Buy" with its price, where Hold would be`, rows.some((r) => r.id === "bag-buy" && r.label === "Buy A paid mug · 1,000 sats") && !rows.some((r) => r.id === "bag-hold"), rows.filter((r) => r.kind !== "tile"));
   await page.waitForTimeout(1500);
   check("nothing has fetched its model or put it in a hand", fetchedModel.length === 0 && (await ev(() => window.__nswpTest.heldOnView())) === null, { fetchedModel });
+  check("before it is bought, the selling service is asked nothing", service.length === 0, service);
   await ev(() => window.__nswpTest.controls.run("bag-buy"));
   rows = await until((r) => r.some((x) => x.id === "bag-yours"));
   check("one press buys it, through the sign-in address, and the Bag says it is theirs", bought.length === 1 && bought[0] === PAID && rows.some((r) => r.id === "bag-yours" && r.label === "You have this"), { bought, rows: rows.filter((r) => r.kind !== "tile") });
@@ -148,11 +163,13 @@ const visit = async (open) => {
   check("held: its model, fetched and checked by its hash, is in the visitor's hand", !!onView && fetchedModel.length > 0, { onView, fetchedModel });
   check("no page errors, no shader errors, nothing refused by the content rules", errors.length === 0, errors);
   check("nothing was fetched from anywhere else", elsewhere.size === 0, [...elsewhere]);
+  check("the selling service was asked for its list of cancelled receipts, once, and for nothing else", service.length === 1 && service[0] === `GET ${core.CANCELLED_ROUTE}`, service);
   await ctx.close();
 };
 try {
-  await visit(false);
-  await visit(true);
+  await visit("none");
+  await visit("silent");
+  await visit("open");
 } finally {
   await browser.close();
 }

@@ -6,7 +6,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CANCELLED_SPLIT_CODE, cancelledMark, finalizeEvent, getPublicKey, type NostrEvent } from "@nswp/core";
-import { CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, createCancelled, fetchCancelled } from "../src/cancelled.js";
+import { CANCELLED_FRESH_SECONDS, CANCELLED_KEPT, CANCELLED_RETRY_SEC, createCancelled, fetchCancelled } from "../src/cancelled.js";
 
 const KEY = sha256(utf8ToBytes("nswp cancelled test service"));
 const SERVICE = getPublicKey(KEY);
@@ -243,5 +243,138 @@ describe("the service's own routes", () => {
       throw new TypeError("offline");
     });
     expect(await fetchCancelled(service)).toBeNull();
+  });
+});
+
+describe("the cancelled list while the service is silent, and between visits", () => {
+  const device = () => {
+    const held = new Map<string, string>();
+    return { held, getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v) };
+  };
+  const PART = (mark: string) => `bitunlock:cancelled:v1:${mark[0]}`;
+  const page = (o: { service?: () => unknown; relays?: (names: readonly string[]) => readonly unknown[]; storage?: ReturnType<typeof device>; at?: number }) => {
+    let now = o.at ?? T + 60;
+    const asked: string[][] = [];
+    const k = createCancelled({
+      issuers,
+      now: () => now,
+      source: async (_, part) => (part === null ? (o.service?.() ?? null) : null),
+      relays: async (issuer, names) => {
+        expect(issuer.pubkey).toBe(SERVICE);
+        asked.push([...names]);
+        return o.relays?.(names) ?? [];
+      },
+      storage: o.storage ?? null,
+    });
+    return { k, asked, at: (t: number) => void (now = t) };
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it("takes the same note from a relay, the whole list or the part for the mark, and asks relays only then", async () => {
+    for (const note of [list([A]), list([A], T, { d: PART(A) })]) {
+      const { k, asked } = page({ relays: () => [note] });
+      await k.refresh(SERVICE, A);
+      expect(k.answer(A, SERVICE)).toBe("cancelled");
+      expect(asked).toEqual([["bitunlock:cancelled:v1", PART(A)]]);
+    }
+    const answers = page({ service: () => list([A]), relays: () => [list([], T + 5)] });
+    await answers.k.refresh(SERVICE, A);
+    expect(answers.k.answer(A, SERVICE)).toBe("cancelled");
+    expect(answers.asked).toEqual([]);
+  });
+
+  it("asks relays as well where the service is slow, and no oftener than every five minutes", async () => {
+    vi.useFakeTimers();
+    const { k, asked, at } = page({ service: () => new Promise(() => {}), relays: () => [list([A])] });
+    void k.refresh(SERVICE, A);
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(asked).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(k.answer(A, SERVICE)).toBe("cancelled");
+    void k.refresh(SERVICE, A);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked).toHaveLength(1);
+    at(T + 60 + CANCELLED_RETRY_SEC);
+    void k.refresh(SERVICE, A);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("refuses an older note from a relay, and one signed by anyone else", async () => {
+    const stranger = finalizeEvent({ kind: 30078, created_at: T + 50, tags: [["d", "bitunlock:cancelled:v1"]], content: JSON.stringify({ v: 1, issuedAt: T + 50, validUntil: T + 86_400, cancelled: [] }) }, sha256(utf8ToBytes("a stranger")));
+    const { k } = page({ relays: () => [list([], T - 10), stranger] });
+    k.take(list([A]));
+    await k.refresh(SERVICE, A);
+    expect(k.answer(A, SERVICE)).toBe("cancelled");
+  });
+
+  it("keeps the newest on the device until its validUntil: with nothing answering, the next visit still knows", async () => {
+    const storage = device();
+    const week = T + 7 * 86_400;
+    await page({ service: () => list([A], T, { until: week }), storage }).k.refresh(SERVICE, A);
+    const next = page({ storage, at: week - 1 });
+    expect(next.k.answer(A, SERVICE)).toBe("cancelled");
+    expect(next.k.answer(B, SERVICE)).toBe("clear");
+    // Never an older one than it had, on the next visit either.
+    expect(next.k.take(list([], T - 10, { until: week }))).toBe(false);
+    const late = page({ storage, at: week });
+    expect(late.k.answer(B, SERVICE)).toBe("unknown");
+  });
+
+  it("checks what the device keeps as if it had just come", () => {
+    const storage = device();
+    const forged = { ...list([A]), content: JSON.stringify({ v: 1, issuedAt: T, validUntil: T + 86_400, cancelled: [] }) };
+    for (const text of ["{", "null", "[null, 5]", JSON.stringify([forged]), "x".repeat(700_000)]) {
+      storage.held.set(CANCELLED_KEPT.key, text);
+      expect(page({ storage }).k.answer(A, SERVICE), text.slice(0, 20)).toBe("unknown");
+    }
+  });
+
+  it("two tabs: the older one never writes over the newer list", async () => {
+    const storage = device();
+    const [one, two] = [page({ storage }), page({ storage })];
+    one.k.answer(A, SERVICE);
+    two.k.answer(A, SERVICE);
+    two.k.take(list([A], T + 20));
+    one.k.take(list([], T + 10));
+    expect(page({ storage }).k.answer(A, SERVICE)).toBe("cancelled");
+  });
+
+  it("the newer copy decides, whole or part: one given back counts again", () => {
+    const { k } = page({});
+    k.take(list([A]));
+    k.take(list([], T, { d: PART(A) })); // the same second: the cancellation counts
+    expect(k.answer(A, SERVICE)).toBe("cancelled");
+    k.take(list([], T + 1, { d: PART(A) }));
+    expect(k.answer(A, SERVICE)).toBe("clear");
+    k.take(list([A], T + 2));
+    expect(k.answer(A, SERVICE)).toBe("cancelled");
+  });
+
+  it("asks again each hour about one on the list, with nobody asking it to, and says when it was given back", async () => {
+    vi.useFakeTimers();
+    let now = T;
+    let fetched = 0;
+    let marks = [A];
+    const k = createCancelled({ issuers, now: () => now, source: async () => (fetched++, list(marks, now)), storage: null });
+    const hour = async () => {
+      now += CANCELLED_FRESH_SECONDS;
+      await vi.advanceTimersByTimeAsync(CANCELLED_FRESH_SECONDS * 1000);
+    };
+    await k.refresh(SERVICE, A);
+    let told = 0;
+    k.onChange(() => told++);
+    expect(k.answer(A, SERVICE)).toBe("cancelled");
+    await hour();
+    expect(fetched).toBe(2);
+    expect(k.answer(A, SERVICE)).toBe("cancelled");
+    marks = [];
+    await hour();
+    expect(fetched).toBe(3);
+    expect(told).toBe(2);
+    expect(k.answer(A, SERVICE)).toBe("clear");
+    await hour();
+    await hour();
+    expect(fetched).toBe(3);
   });
 });
