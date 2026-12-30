@@ -13788,8 +13788,8 @@ postMessage({ t: "started" });
   async function sendWell(event, o) {
     const publish = o.publish ?? publishEvent;
     const now = o.now ?? (() => Date.now());
-    const wrapped3 = event.kind === WRAP_KIND;
-    const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...wrapped3 ? {} : { usualAtLeast: RELAY_PICK.usual } }, now());
+    const wrapped2 = event.kind === WRAP_KIND;
+    const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...wrapped2 ? {} : { usualAtLeast: RELAY_PICK.usual } }, now());
     const onLate = (late) => learnFrom(late, now());
     const sent = await publish(first.relays, event, void 0, { onLate }).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
     learnFrom(sent.relays, now());
@@ -13804,7 +13804,7 @@ postMessage({ t: "started" });
     };
     count3(sent.relays);
     const tried = [...first.relays];
-    if (others < RELAY_PICK.took && !(wrapped3 && took > 0)) {
+    if (others < RELAY_PICK.took && !(wrapped2 && took > 0)) {
       const rest = openOf(usualBeside(o.own, o.usual).filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
       if (rest.length) {
         const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
@@ -72657,7 +72657,7 @@ void main() {
       describe();
     });
     const tell2 = (key) => above2.say({ key });
-    const typing = (e) => {
+    const typing2 = (e) => {
       const at = e.composedPath?.()[0];
       return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.tagName === "SELECT" || at.isContentEditable === true);
     };
@@ -72679,7 +72679,7 @@ void main() {
       browsingUntil = 0;
     };
     const onKey = (e) => {
-      if (!has || !plainPress(e) || typing(e)) return;
+      if (!has || !plainPress(e) || typing2(e)) return;
       const choose = e.key === "Enter" && !e.repeat && !e.shiftKey && !e.ctrlKey && performance.now() < browsingUntil;
       cancelBrowse();
       if (choose && canBrowse()) {
@@ -76572,10 +76572,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     controls.add({ id: menuId, section: "travel", icon: "door", label: () => doors.get(id2) ?? "A door", short: "Door", careful: true, act: () => tell({ type: "door", id: id2 }) });
   }
 
-  // packages/sdk/src/keys.ts
-  var shifted = (c, byHand = false) => byHand && c === "," ? "!" : byHand && c === "." ? "?" : c === "\xDF" ? c : c.toUpperCase();
-
   // packages/sdk/src/menu-drawing.ts
+  var typing = null;
   var S = SHEET_LOOK.text.size;
   var LH = SHEET_LOOK.text.line;
   var skinNow = { roundness: 1, font: SHEET_LOOK.text.family, iconWeight: 1, size: 1, typed: false };
@@ -76622,91 +76620,6 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return unreachable(item.kind);
     }
   }
-  function writingBox(m, scale, w, o) {
-    const W = SHEET_LOOK.writing;
-    const f = font(scale, W.text);
-    const most = o.most ?? W.most;
-    const key = `${w} ${f} ${most} ${o.words}`;
-    if (wrapped2?.key === key && wrapped2.m === m) return wrapped2.box;
-    const room3 = w - 2 - 2 * W.pad[1] - 4;
-    const lines = [];
-    let from = 0;
-    let last = -1;
-    for (let i = 0; i < o.words.length; i++) {
-      if (o.words[i] === "\n") {
-        lines.push({ from, text: o.words.slice(from, i) });
-        from = i + 1;
-        last = -1;
-        continue;
-      }
-      if (o.words[i] === " ") last = i;
-      if (m(o.words.slice(from, i + 1), f) <= room3 || i === from) continue;
-      const to = last > from ? last + 1 : i;
-      lines.push({ from, text: o.words.slice(from, to) });
-      from = to;
-      last = -1;
-    }
-    lines.push({ from, text: o.words.slice(from) });
-    const box = { lines, h: 2 + 2 * W.pad[0] + Math.min(most, lines.length) * W.text * S * scale * LH };
-    wrapped2 = { key, m, box };
-    return box;
-  }
-  var wrapped2 = null;
-  function writingLines(lines, o) {
-    const caret = Math.max(0, Math.min(o.words.length, o.caret ?? o.words.length));
-    const at = lines.reduce((n, l, i) => l.from <= caret ? i : n, 0);
-    const most = o.most ?? SHEET_LOOK.writing.most;
-    return { caret, at, from: Math.max(0, Math.min(lines.length - most, at - most + 1)) };
-  }
-  var writingTall = (m, view2, w, o) => (useSkin(view2, "console"), writingBox(m, (view2.theme.scale || 1) * skinNow.size, w, o).h);
-  function layKeys(width, top, o) {
-    const K = SHEET_LOOK.keys;
-    const unit2 = (width - 2 - 2 * K.pad[1] + K.gap) / K.across;
-    const height = K.pad[0] + 5 * (K.height + K.gap) - K.gap + K.pad[2];
-    if (o.layer === "number" || o.layer === "color") return { keys: layPad(unit2, top, o.layer, o.does), height };
-    const each = (s) => [...s].map((c) => [`kb:${c}`, o.shift ? shifted(c, o.byHand) : c]);
-    const act = ["kb:done", o.does, 2];
-    const last = [["kb:layer", (o.layer ?? "letters") === "letters" ? "#+=" : o.pad ? PADS[o.pad].name : "ABC", 1.5], ["kb:mic", "Speak", 2.5], ["kb:space", "space", o.lines ? 3 : 4], ...o.lines ? [["kb:enter", "", 1]] : [], ["kb:left", ""], ["kb:right", ""], ["kb:close", ""]];
-    const rows = o.layer === "more" ? [[...each("1234567890"), ["kb:back", ""]], each("\xE9\xE8\xEA\xEB\xE0\xE2\xE4\xE1\xE3\xE5\xE6"), [...each("\xFC\xF9\xFB\xFA\xF6\xF4\xF3\xF2\xF5"), act], [["kb:more", "#+=", 2], ...each("\xE7\xF1\xDF\u20AC\xA3\xA5\xB0\u2026\u2013")], last] : o.layer === "symbols" ? [[...each("1234567890"), ["kb:back", ""]], each("@#$%&*-+=/\\"), [...each("()[]{}<>|"), act], [["kb:more", "\xE9 \xFC \u20AC", 2], ...each(':;"_~^`!?')], last] : [[...each("1234567890"), ["kb:back", ""]], each("qwertyuiop'"), [...each("asdfghjkl"), act], [["kb:shift", "", 2], ...each("zxcvbnm,.")], last];
-    const keys = rows.flatMap((row, r) => {
-      let x = 1 + K.pad[1];
-      return row.map(([id2, words2, wide = 1]) => {
-        const b = { id: id2, kind: "typekey", x, y: top + K.pad[0] + r * (K.height + K.gap), w: wide * unit2 - K.gap, h: K.height, lines: [words2] };
-        x += wide * unit2;
-        return b;
-      });
-    });
-    return { keys, height };
-  }
-  var PADS = {
-    number: { name: "123", rows: ["789", "456", "123", ".0-"] },
-    color: { name: "0\u2013F", rows: ["cdef", "89ab", "4567", "0123"] }
-  };
-  function layPad(unit2, top, pad, does) {
-    const K = SHEET_LOOK.keys;
-    const tall = (5 * K.height + 4 * K.gap - 3 * K.gap) / 4;
-    const at = (id2, words2, x, wide, r, rows2 = 1) => ({
-      id: id2,
-      kind: "typekey",
-      x: 1 + K.pad[1] + x * unit2,
-      y: top + K.pad[0] + r * (tall + K.gap),
-      w: wide * unit2 - K.gap,
-      h: rows2 * (tall + K.gap) - K.gap,
-      lines: [words2]
-    });
-    const { rows } = PADS[pad];
-    const each = 6 / rows[0].length;
-    return [
-      ...pad === "color" ? [at("kb:layer", "ABC", 0, 1.5, 0), at("kb:#", "#", 1.5, 1, 0)] : [at("kb:layer", "ABC", 0, 2.5, 0)],
-      at("kb:mic", "Speak", 0, 2.5, 1, 2),
-      at("kb:close", "", 0, 2.5, 3),
-      ...rows.flatMap((row, r) => [...row].map((c, i) => at(`kb:${c}`, c.toUpperCase(), 2.5 + i * each, each, r))),
-      at("kb:back", "", 8.5, 2.5, 0),
-      at("kb:done", does, 8.5, 2.5, 1, 2),
-      at("kb:left", "", 8.5, 1.25, 3),
-      at("kb:right", "", 9.75, 1.25, 3)
-    ];
-  }
   var SAYS_MOST_LINES = 4;
   function rowParts(measure, scale, item, w) {
     const P = SHEET_LOOK.row;
@@ -76751,21 +76664,6 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     });
   }
   var takesPress = (b) => !!b.item && b.kind !== "line" && b.kind !== "now";
-  var writingWords = (o) => o.says ? [] : [["kb:clear", "Clear"], ...o.paste === false ? [] : [["kb:paste", "Paste"]], ...o.system ? [["kb:system", "Headset's keys"]] : []];
-  function writingButtons(m, scale, x, y, w, o) {
-    const B = SHEET_LOOK.writing.button;
-    let right = x + w;
-    return writingWords(o).map(([id2, words2]) => {
-      const bw = 2 + 2 * B.padX + m(words2, font(scale, B.text));
-      right -= bw;
-      const b = { id: id2, kind: "typekey", x: right, y: y + (SHEET_LOOK.writing.head - B.height) / 2 - 1, w: bw, h: B.height, lines: [words2] };
-      right -= SHEET_LOOK.rows.gap;
-      return b;
-    });
-  }
-  function writingPlaces(m, scale, keys, field, x, y, w, o) {
-    return { keys, field, buttons: writingButtons(m, scale, x, y, w, o), words: { x, y: y + SHEET_LOOK.writing.head + SHEET_LOOK.writing.gap, w, h: writingBox(m, scale, w, o).h } };
-  }
   function layRows(o, s, scale, inner) {
     const m = o.measure;
     const two = (o.width ?? SHEET_LOOK.sheet.wide) >= SHEET_LOOK.sheet.wide;
@@ -76865,7 +76763,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * SHEET_LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon2 ? SHEET_LOOK.line.iconAt + icon2 : 0) + (item.progress !== void 0 ? SHEET_LOOK.far.gap + SHEET_LOOK.far.bar : 0) });
       } else if (item.kind === "field" && o.writing?.id === `act:${item.id}`) {
         const F = SHEET_LOOK.field;
-        full({ id: `act:${item.id}`, kind: "field", item, h: 2 + 2 * F.pad[0] + SHEET_LOOK.writing.head + SHEET_LOOK.writing.gap + writingBox(m, scale, inner - 2 - 2 * F.pad[1], o.writing).h });
+        full({ id: `act:${item.id}`, kind: "field", item, h: 2 + 2 * F.pad[0] + SHEET_LOOK.writing.head + SHEET_LOOK.writing.gap + typing.writingBox(m, scale, inner - 2 - 2 * F.pad[1], o.writing).h });
       } else if (item.kind === "field") {
         const F = SHEET_LOOK.field;
         const to = o.title ? [`What you type here goes to ${o.title}.`] : [];
@@ -76968,7 +76866,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const field = written?.boxes.find((b) => b.id === o.writing.id);
     if (o.writing && written && field && section) {
       const content = 1 + 2 * SHEET_LOOK.rows.pad + field.y + field.h;
-      const { height: keysH } = layKeys(width, 0, o.writing);
+      const { height: keysH } = typing.layKeys(width, 0, o.writing);
       const rowsH2 = Math.min(content, Math.max(field.h + 2 * SHEET_LOOK.rows.pad, (o.most ?? SHEET_LOOK.sheet.tall.narrow) - stripBottom - keysH - 2));
       const top = stripBottom + rowsH2;
       const slid = content - rowsH2;
@@ -76990,7 +76888,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         says: none("says"),
         pin: null,
         close: none("close"),
-        writing: writingPlaces(m, scale, layKeys(width, top, o.writing).keys, { x: at.x, y: at.y - slid, w: at.w, h: at.h }, at.x + 1 + SHEET_LOOK.field.pad[1], at.y - slid + 1 + SHEET_LOOK.field.pad[0], at.w - 2 - 2 * SHEET_LOOK.field.pad[1], o.writing)
+        writing: typing.writingPlaces(m, scale, typing.layKeys(width, top, o.writing).keys, { x: at.x, y: at.y - slid, w: at.w, h: at.h }, at.x + 1 + SHEET_LOOK.field.pad[1], at.y - slid + 1 + SHEET_LOOK.field.pad[0], at.w - 2 - 2 * SHEET_LOOK.field.pad[1], o.writing)
       };
     }
     const here = section ? needs(section) : { r: { boxes: [], height: 0 }, h: 0 };
@@ -77293,7 +77191,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
     }
     if (L2.writing && o.writing) {
-      drawKeys(g, L2.writing, o, { acc, ink, glass, warn: (a) => `rgba(${Wn}, ${a})`, box, textAt, scale }, L2.width);
+      typing.drawKeys(g, L2.writing, o, { acc, ink, glass, warn: (a) => `rgba(${Wn}, ${a})`, box, textAt, scale }, L2.width);
       return;
     }
     for (const n of [L2.note, L2.said]) {
@@ -77327,92 +77225,6 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     g.stroke();
     if (o.hot === "close") lightAimed(g, box, ink, L2.close, C.corners);
     textAt("Close", L2.close.x + 1 + C.padX, L2.close.y + L2.close.h / 2, font(scale), ink(1));
-  }
-  function drawWriting(g, label, o, p, x, y, w) {
-    const W = SHEET_LOOK.writing;
-    const { ink, acc, glass, textAt, scale } = p;
-    const m = (t, f2) => (g.font = f2, g.measureText(t).width);
-    const spare = w - writingWords(o).reduce((n, [, t]) => n + 2 + 2 * W.button.padX + m(t, font(scale, W.button.text)) + SHEET_LOOK.rows.gap, 0);
-    const short = (words2, f2) => {
-      while (words2.length > 1 && m(words2, f2) > spare) words2 = `${words2.replace(/…$/, "").slice(0, -1).trimEnd()}\u2026`;
-      return words2;
-    };
-    if (o.says) {
-      const small = font(scale, W.says);
-      const said3 = wrapWords2(m, o.says, small, spare);
-      if (m(o.says, font(scale)) <= spare) textAt(o.says, x, y + W.head / 2 - 1, font(scale), ink(1));
-      else [said3[0] ?? "", short(said3.slice(1).join(" "), small)].forEach((line3, i) => textAt(line3, x, y + W.head * (0.22 + 0.5 * i), small, ink(1)));
-    } else textAt(short(label, font(scale)), x, y + W.head / 2 - 1, font(scale), ink(SHEET_LOOK.row.detailInk));
-    const { lines, h } = writingBox(m, scale, w, o);
-    const top = y + W.head + W.gap;
-    p.box(x, top, w, h, SHEET_LOOK.field.boxCorners);
-    g.fillStyle = glass(SHEET_LOOK.field.boxGlass);
-    g.fill();
-    g.strokeStyle = acc(SHEET_LOOK.row.onEdge);
-    g.stroke();
-    const f = font(scale, W.text);
-    const each = W.text * S * scale * LH;
-    const { caret, at, from } = writingLines(lines, o);
-    lines.slice(from, from + (o.most ?? W.most)).forEach((l, i) => textAt(l.text, x + 1 + W.pad[1], top + 1 + W.pad[0] + (i + 0.5) * each, f, ink(1)));
-    g.fillStyle = acc(1);
-    g.fillRect(x + 1 + W.pad[1] + m(o.words.slice(lines[at].from, caret), f) + 0.5, top + 1 + W.pad[0] + (at - from) * each + 1.5, 2, each - 3);
-  }
-  var KEY_SIGNS = {
-    "kb:back": "M9 6h11v12H9l-6-6zM12 9.5l5 5M17 9.5l-5 5",
-    "kb:shift": "M12 4l8 8h-4.5v7h-7v-7H4z",
-    "kb:left": "M20 12H4M10 6l-6 6 6 6",
-    "kb:right": "M4 12h16M14 6l6 6-6 6",
-    "kb:enter": "M20 6v7H5M10 8l-5 5 5 5",
-    "kb:close": "M5 9l7 7 7-7"
-  };
-  function drawKeys(g, L2, draw, p, width) {
-    const o = draw.writing;
-    const { ink, acc, box, textAt, scale } = p;
-    const K = SHEET_LOOK.keys;
-    const R = SHEET_LOOK.row;
-    g.lineWidth = 1;
-    g.fillStyle = acc(SHEET_LOOK.rows.line);
-    g.fillRect(1, L2.keys[0].y - K.pad[0], width - 2, 1);
-    g.textAlign = "center";
-    for (const b of [...L2.buttons, ...L2.keys]) {
-      if (!inPart(draw, b)) continue;
-      const small = L2.buttons.includes(b);
-      const main2 = b.id === "kb:done";
-      const on4 = b.id === "kb:mic" && !!o.listening || b.id === "kb:shift" && !!o.shift;
-      const round3 = small ? SHEET_LOOK.writing.button.corners : K.corners;
-      box(b.x, b.y, b.w, b.h, round3);
-      g.fillStyle = main2 ? acc(R.primaryFill) : on4 ? acc(R.hoverFill) : ink(small ? 0 : 0.06);
-      g.fill();
-      g.strokeStyle = main2 ? acc(R.primaryEdge) : on4 ? acc(R.onEdge) : ink(small ? SHEET_LOOK.foot.close.edge : R.edge);
-      g.stroke();
-      if (o.aimed?.includes(b.id)) lightAimed(g, box, ink, b, round3);
-      const mid = b.y + b.h / 2;
-      const words2 = b.id === "kb:mic" && o.listening ? "Listening" : b.lines?.[0] ?? "";
-      const color = on4 ? acc(1) : ink(b.id === "kb:mic" && o.deaf ? 0.4 : 1);
-      const f = font(scale, small ? SHEET_LOOK.writing.button.text : [...words2].length === 1 ? K.letter : K.word, main2 ? R.primaryWeight : 500);
-      if (KEY_SIGNS[b.id]) {
-        const size = SHEET_LOOK.text.icon * S * scale;
-        g.save();
-        g.translate(b.x + (b.w - size) / 2, mid - size / 2);
-        g.scale(size / 24, size / 24);
-        g.lineWidth = SHEET_LOOK.text.iconLine * skinNow.iconWeight;
-        g.lineCap = g.lineJoin = "round";
-        g.strokeStyle = color;
-        g.stroke(new Path2D(KEY_SIGNS[b.id]));
-        g.restore();
-      } else if (b.id === "kb:mic") {
-        const size = SHEET_LOOK.text.icon * S * scale;
-        g.font = f;
-        const wide = size + 6 + g.measureText(words2).width;
-        iconAt(g, "mic", b.x + (b.w - wide) / 2, mid - size / 2, size, color);
-        g.textAlign = "left";
-        textAt(words2, b.x + (b.w - wide) / 2 + size + 6, mid, f, color);
-        g.textAlign = "center";
-      } else textAt(words2, b.x + b.w / 2, mid, f, color);
-      const second2 = !o.byHand && o.layer !== "number" && { "kb:,": "!", "kb:.": "?" }[b.id];
-      if (second2) textAt(second2, b.x + b.w - 9, b.y + 11, font(scale, K.second), ink(0.6));
-    }
-    g.textAlign = "left";
   }
   var hexOf = (n) => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, "0");
   var signEdge = (is, p) => (n) => is === "done" ? `${SHEET_LOOK.now.done}${hexOf(n)}` : is === "unknown" ? `${SHEET_LOOK.now.unknown}${hexOf(n)}` : is === "failed" ? p.warn(n) : p.acc(n);
@@ -77593,7 +77405,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       case "field": {
         const F = SHEET_LOOK.field;
-        if (o.writing?.id === b.id) return drawWriting(g, b.item.label, o.writing, { acc, ink, glass, warn: p.warn, box, textAt, scale }, b.x + 1 + F.pad[1], b.y + 1 + F.pad[0], b.w - 2 - 2 * F.pad[1]);
+        if (o.writing?.id === b.id) return typing.drawWriting(g, b.item.label, o.writing, { acc, ink, glass, warn: p.warn, box, textAt, scale }, b.x + 1 + F.pad[1], b.y + 1 + F.pad[0], b.w - 2 - 2 * F.pad[1]);
         box(b.x, b.y, b.w, b.h, R.corners);
         g.fillStyle = ink(R.fill);
         g.fill();
@@ -77985,7 +77797,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           view2 = { ...view2, sections: view2.sections.map((s) => s.id === d.section ? section : s) };
         }
         const typed = w;
-        const asks = local2 && w ? layAsks(view2, local2, d.asked ?? "", w, measure) : void 0;
+        const asks = local2 && w ? typing.layAsks(view2, local2, d.asked ?? "", w, measure) : void 0;
         const free = asks ? asks.y : null;
         if (roomed && (free === null || roomed.section !== d.section)) {
           roomed.of.room?.(null);
@@ -77999,7 +77811,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
         const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
         const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
-        const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.pad, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view2, (opts.width ?? SHEET_LOOK.sheet.wide) - 2 - 2 * SHEET_LOOK.rows.pad - 2 - 2 * SHEET_LOOK.field.pad[1], w), d.asked, d.writtenMost, free]]);
+        const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.pad, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, typing.writingTall(measure, view2, (opts.width ?? SHEET_LOOK.sheet.wide) - 2 - 2 * SHEET_LOOK.rows.pad - 2 - 2 * SHEET_LOOK.field.pad[1], w), d.asked, d.writtenMost, free]]);
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
@@ -78015,7 +77827,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             useSkin(view2, "console");
             const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box2, text2) => sliderTrack(box2, text2, measure, view2.theme.scale || 1));
             gs.restore();
-            if (asks && typed) drawAsk(gs, view2, asks.L, { scale: sheet.width / width * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: height / asks.by } });
+            if (asks && typed) typing.drawAsk(gs, view2, asks.L, { scale: sheet.width / width * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: height / asks.by } });
             const seen2 = (list) => asks ? list.filter((b) => b.y + b.h <= asks.y) : [...list];
             const items2 = new Map(section.items.map((i) => ["act:" + i.id, i]));
             const box = (b) => {
@@ -78034,7 +77846,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               tabs: fixed,
               tabsScroll: 0,
               more: { left: false, right: false },
-              ...asks && { asks, writing: placesOn(asks) },
+              ...asks && { asks, writing: typing.placesOn(asks) },
               rowsAt: asks ? { y: out.viewport.y, h: Math.max(0, Math.min(out.viewport.h, asks.y - out.viewport.y)) } : out.viewport,
               rowsContent: out.content,
               rows: out.rows.map(box),
@@ -78120,69 +77932,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     return d;
   }
-  function layAsk(view2, o) {
-    useSkin(view2, "console");
-    const scale = (view2.theme.scale || 1) * skinNow.size;
-    const pad = 1 + SHEET_LOOK.rows.pad;
-    const x = pad + SHEET_LOOK.field.pad[1];
-    const w = o.width - 2 * x;
-    const { says: _said, ...quiet } = o.writing;
-    const beside = writingButtons(o.measure, scale, x, 0, w, quiet).reduce((n, b) => Math.min(n, b.x), x + w) - x - SHEET_LOOK.rows.gap;
-    const label = o.measure(o.title, font(scale)) <= beside ? o.title : "";
-    const title = label ? [] : wrapWords2(o.measure, o.title, font(scale, 1, 600), w).slice(0, 3);
-    const y = pad + 4 + (title.length ? title.length * S * scale * LH + 4 : 0);
-    const h = SHEET_LOOK.writing.head + SHEET_LOOK.writing.gap + writingBox(o.measure, scale, w, o.writing).h;
-    const top = y + h + SHEET_LOOK.rows.pad;
-    const { keys, height } = layKeys(o.width, top, o.writing);
-    return { width: o.width, height: Math.ceil(top + height + 1), title, label, writing: writingPlaces(o.measure, scale, keys, { x, y, w, h }, x, y, w, o.writing) };
-  }
   var ASKED_ID = "nswp-asked";
   var ASKED_BOX = `act:${ASKED_ID}`;
-  var ASK_ACROSS = 790;
-  var layAsks = (view2, panel, title, writing2, measure) => {
-    const L2 = layAsk(view2, { measure, width: ASK_ACROSS, title, writing: writing2 });
-    const by = Math.min(panel.width / ASK_ACROSS, panel.height / L2.height);
-    return { y: Math.floor(panel.height - L2.height * by), by, L: L2 };
-  };
-  var placesOn = ({ y, by, L: { writing: w } }) => {
-    const on4 = (b) => ({ ...b, x: b.x * by, y: y + b.y * by, w: b.w * by, h: b.h * by });
-    return { keys: w.keys.map(on4), buttons: w.buttons.map(on4), words: on4(w.words), field: on4(w.field) };
-  };
-  function drawAsk(g, view2, L2, o) {
-    const C0 = useSkin(view2, "console");
-    const scale = (view2.theme.scale || 1) * skinNow.size;
-    const [A2, I, Gl, Wn] = [C0.accent, C0.ink, C0.glass, C0.warn].map(rgb);
-    const p = {
-      acc: (a) => `rgba(${A2}, ${a})`,
-      ink: (a) => `rgba(${I}, ${a})`,
-      glass: (a) => `rgba(${Gl}, ${a})`,
-      warn: (a) => `rgba(${Wn}, ${a})`,
-      scale,
-      box(x, y, w, h, r) {
-        g.beginPath();
-        g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
-      },
-      textAt(words2, x, y, f, color, middle = true) {
-        g.font = f;
-        g.fillStyle = color;
-        g.textBaseline = middle ? "middle" : "top";
-        g.fillText(words2, x, y);
-      }
-    };
-    g.setTransform(o.scale, 0, 0, o.scale, -(o.part?.x ?? 0) * o.scale, -(o.part?.y ?? 0) * o.scale);
-    g.clearRect(0, 0, L2.width, L2.height);
-    g.textAlign = "left";
-    p.box(0, 0, L2.width, L2.height, o.joined ? [0, 0, SHEET_LOOK.sheet.corners[2], SHEET_LOOK.sheet.corners[3]] : SHEET_LOOK.sheet.corners);
-    g.fillStyle = p.glass(groundOf(o));
-    g.fill();
-    g.lineWidth = 1;
-    g.strokeStyle = p.acc(SHEET_LOOK.glass.edge);
-    g.stroke();
-    const { field } = L2.writing;
-    L2.title.forEach((line3, i) => p.textAt(line3, field.x, field.y - 4 - (L2.title.length - i - 0.5) * S * scale * LH, font(scale, 1, 600), p.ink(1)));
-    drawWriting(g, L2.label, o.writing, p, field.x, field.y, field.w);
-    drawKeys(g, L2.writing, o, p, L2.width);
-  }
   var CHAT_LOOK = { width: 340, header: { pad: [9, 8, 8, 14], tab: 30, gap: 8 }, list: { pad: [10, 14], gap: 7 }, form: { pad: 8, gap: 6, box: 16 * 1.35 + 16 + 2 }, corners: [14, 6, 6, 14], edge: 2 };
   function sliderTrack(b, words2, measure, scale) {
     const D2 = SHEET_LOOK.slide;
@@ -80417,7 +80168,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       refresh();
     });
     const watching3 = typeof setInterval === "function" ? setInterval(refresh, 250) : null;
-    const typing = (e) => {
+    const typing2 = (e) => {
       const at = e.target;
       return !!at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName ?? ""));
     };
@@ -80441,7 +80192,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!document.pointerLockElement) sight(false);
     };
     const onKey = (e) => {
-      if (e.code === desk.second?.code && !e.repeat && plainPress(e) && !typing(e) && does()?.second) o.play()?.second();
+      if (e.code === desk.second?.code && !e.repeat && plainPress(e) && !typing2(e) && does()?.second) o.play()?.second();
     };
     o.dom?.addEventListener("mousedown", onDown);
     o.dom?.addEventListener("contextmenu", onMenu2);

@@ -10,7 +10,7 @@
 import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
 import { createClock, type ClockSays } from "./ui/clock.js";
-import { barPresses, boxAt, caretAt, chatAt, keyRound, chatPresses, chatSides, createMenuDrawing, ASKED_BOX, drawAsk, drawBar, drawChat, drawClock, drawSheet, headsetBar, kindLaid, layChat, layClock, sheetPresses, sliderTrack, type ChatLayout, type ClockLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout, type Writing } from "./menu-drawing.js";
+import { barPresses, boxAt, chatAt, keyRound, menuWriting, chatPresses, chatSides, createMenuDrawing, ASKED_BOX, drawBar, drawChat, drawClock, drawSheet, headsetBar, kindLaid, layChat, layClock, sheetPresses, sliderTrack, type ChatLayout, type ClockLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout, type Writing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
 import { readersOf } from "./ui/chat-box.js";
 import type { Controls } from "./ui/model.js";
@@ -323,7 +323,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     typed.height = part.h * SCALE;
     const g = typed.getContext("2d")!;
     if (asks) {
-      drawAsk(g, view, asks.L, { scale: SCALE, writing: w, joined: true, part });
+      menuWriting().drawAsk(g, view, asks.L, { scale: SCALE, writing: w, joined: true, part });
       return sheetWords.show(typed, { x: part.x * asks.by, y: asks.y + part.y * asks.by, w: part.w * asks.by, h: part.h * asks.by }, L);
     }
     if (mesh === chat) drawChat(g, view, L as ChatLayout, { scale: SCALE, glass: 0.95, writing: w, part });
@@ -377,8 +377,8 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       if (!L || !at) return null;
       const view = controls.view();
       const asks = "asks" in L ? L.asks : undefined;
-      if (asks) return { ...at, surface: sheet, width: L.width, height: L.height, round: keyRound(view) * asks.by, caretAt: (x, y) => caretAt(view, "console", measure, asks.L.writing.words, w, x / asks.by, (y - asks.y) / asks.by) };
-      return { ...at, surface: on === "chat" ? chat : sheet, width: L.width, height: L.height, round: keyRound(view), caretAt: (x, y) => caretAt(view, on === "chat" ? "panels" : "console", measure, at.words, w, x, y) };
+      if (asks) return { ...at, surface: sheet, width: L.width, height: L.height, round: keyRound(view) * asks.by, caretAt: (x, y) => menuWriting().caretAt(view, "console", measure, asks.L.writing.words, w, x / asks.by, (y - asks.y) / asks.by) };
+      return { ...at, surface: on === "chat" ? chat : sheet, width: L.width, height: L.height, round: keyRound(view), caretAt: (x, y) => menuWriting().caretAt(view, on === "chat" ? "panels" : "console", measure, at.words, w, x, y) };
     },
   });
   /**

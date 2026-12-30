@@ -33,7 +33,10 @@ import { SHEET_LOOK } from "./ui/sheet-look.js";
 import type { PressBoard, PressBox } from "./press-boxes.js";
 import { kitBoard } from "./kit-boards.js";
 import { createInFront } from "./in-front.js";
-import { createKeySheet, type KeySheet, type SheetKeys } from "./key-sheet.js";
+import type { KeySheet, SheetKeys } from "./key-sheet.js";
+import { writeWith } from "./menu-drawing.js";
+import * as writing from "./menu-writing.js";
+import { createKeySheet } from "./own-key-sheet.js";
 
 export interface KeyboardOptions {
   scene: THREE.Scene;
@@ -144,6 +147,7 @@ const BOARD_KEY = { round: 16, edge: 5 } as const;
 
 /** The keyboard itself. A page makes it through `createKeyboard` (keyboard-late.ts), which fetches this file. */
 export function createKeys(o: KeyboardOptions & { group?: THREE.Group }): Keyboard {
+  writeWith(writing);
   const accent = `#${new THREE.Color(o.accent ?? 0xffb65c).getHexString()}`;
   const ink = o.textColor ?? "#eef5fb";
   const canvas = document.createElement("canvas");
