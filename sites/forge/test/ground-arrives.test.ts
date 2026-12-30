@@ -1434,6 +1434,25 @@ it("a row that builds, pressed while something is just going in, does it right a
   await soon(() => does.mock.calls.length > 0);
   expect([kept, does.mock.calls.length, f.ready, said.filter((s) => FINISH.test(s))]).toEqual([true, 1, true, []]);
 }, 30_000);
+it("Heightmap, pressed while something is just going in, opens right after that", async () => {
+  const p = await pair(), { f, said, takes } = p, rows: { id: string; act(): unknown }[] = [];
+  f.elevation.actions(((row: (typeof rows)[number]) => void rows.push(row)) as never);
+  const { act } = rows.find((row) => row.id === "fg-elevation-open")!;
+  busy(p);
+  meanwhile(f, () => { act(); expect(f.elevation.open).toBe(false); });
+  await takes();
+  await soon(() => f.elevation.open);
+  expect([f.elevation.open, said.filter((s) => FINISH.test(s))]).toEqual([true, []]);
+}, 30_000);
+it("a change that no longer counts by the time its turn comes isn't made", async () => {
+  const p = await pair(), { f, said, takes } = p, was = f.recipe().studio!;
+  let counts = true, done: Promise<unknown> | undefined;
+  busy(p);
+  meanwhile(f, () => { done = f.change({ ...was, lights: [...was.lights, lamp(5000)] }, undefined, undefined, () => counts); counts = false; });
+  await takes();
+  await done;
+  expect([f.recipe().studio!.lights.map((l) => l.x).sort(), said.filter((s) => FINISH.test(s))]).toEqual([[1000, 3000], []]);
+}, 30_000);
 it("alone, three quick presses with a tool count, though the first is still going in", async () => {
   const { f, said } = await pair();
   f.setMode("off", "light");

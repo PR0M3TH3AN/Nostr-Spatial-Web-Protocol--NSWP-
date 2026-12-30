@@ -1,21 +1,24 @@
 import { readFileSync } from "node:fs";
-import { Group, Quaternion, Vector3 } from "three";
+import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { expect, it, vi } from "vitest";
 import { Forge } from "../src/forge.js";
 import { HandButtons } from "../src/hand-buttons.js";
 import { LatePress } from "../src/late-press.js";
+import { normalize } from "../src/voxel/recipe.js";
+import { studio, type Studio } from "../src/voxel/studio.js";
 
 /** Forge's own headset frame with one right controller, on a map being sculpted. */
 function headset(handedness = "right", more: object = {}) {
+  const world = { now: normalize({ seed: 1 }) };
   const session = { visibilityState: "visible" as XRVisibilityState };
   const buttons = Array.from({ length: 6 }, () => ({ pressed: false, touched: false, value: 0 }));
   const right = { handedness, gamepad: { axes: [0, 0, 0, 0], buttons } };
   const hand = Object.assign(new Group(), { visible: true });
   const xr = { isPresenting: true, getSession: () => session, getController: () => hand, getControllerGrip: () => hand };
-  const f = { hand: undefined as number | undefined, begin: vi.fn((_at: unknown, i: number) => { f.hand = i; }), end: vi.fn(() => { f.hand = undefined; }),
+  const f = { changes: [], cursor: 0, hand: undefined as number | undefined, begin: vi.fn((_at: unknown, i: number) => { f.hand = i; }), end: vi.fn(() => { f.hand = undefined; }),
     extend: vi.fn(), cancel: vi.fn(() => { f.hand = undefined; }), undo: vi.fn(), resize: vi.fn(), showBrush: vi.fn() };
   const own = {
-    ...f, hands: [right, null], renderer: { xr }, group: new Group(), offeredPalette: true, grabbing: false, ready: true, switching: false, playing: false, editing: true, mode: "add",
+    ...f, hands: [right, null], renderer: { xr }, group: new Group(), offeredPalette: true, grabbing: false, ready: true, recipe: () => world.now, switching: false, playing: false, editing: true, mode: "add",
     kit: { head: new Vector3(), controls: { theme: { motion: 1 } } }, view: { active: false, reset() {}, stopArrival() {} }, wrist: {}, blockout: {penFace:{drawing:false}}, fx: { current: { kind: "Emitter" }, selected: -1 }, pen: { enabled: false }, elevation: {}, spherical: true, canUndo: true,
     displays: { offer: () => undefined, inputs: {} }, handButtons: new HandButtons({} as never),
     aimOrigin: new Vector3(), aimRotation: new Quaternion(), aimDirection: new Vector3(), grips: [new Vector3(), new Vector3()], thumb: new Vector3(),
@@ -26,7 +29,7 @@ function headset(handedness = "right", more: object = {}) {
   // `begin`, `end` and `cancel` say which hand draws, as Forge's own do.
   Object.defineProperty(forge, "hand", { get: () => f.hand });
   const press = (i: number, on: boolean) => { buttons[i].pressed = on; };
-  return { f, press, frame: () => forge.headsetFrame(), lines: () => forge["buttonsNow"](), seen: (state: XRVisibilityState) => { session.visibilityState = state; } };
+  return { f, press, world, xr, frame: () => forge.headsetFrame(), lines: () => forge["buttonsNow"](), seen: (state: XRVisibilityState) => { session.visibilityState = state; } };
 }
 
 it("draws with the trigger while the world is in front, and ends the stroke when the headset's keyboard comes up", () => {
@@ -88,6 +91,47 @@ it("does on a press what the name beside the button says", () => {
   const none = headset("right", { canUndo: false, mode: "off", blockout: { tool: "select" } });
   pressed(none, 4); pressed(none, 5);
   expect([none.lines().right.lower, none.lines().right.upper ?? null, none.f.resize.mock.calls.length, none.f.undo.mock.calls.length]).toEqual([null, null, 0, 0]);
+});
+
+it("takes a step back with no tool in hand too, in the world and in Studio, but not where that press is something else's", () => {
+  const press = (h: ReturnType<typeof headset>) => { h.frame(); h.press(5, true); h.frame(); h.press(5, false); h.frame(); return [h.lines().right.upper?.word ?? "", h.f.undo.mock.calls.length]; };
+  const idle = { editing: false, mode: "off", brush: {} }, bench = (more = {}) => ({ ...idle, bench: { active: true, saving: false, edit: { dragging: false, end() {} }, transform: { active: false }, grab: () => false, ...more } });
+  expect(press(headset("right", idle))).toEqual(["Undo", 1]);
+  expect(press(headset("right", bench()))).toEqual(["Undo", 1]);
+  expect(press(headset("right", { ...idle, canUndo: false }))).toEqual(["", 0]);
+  // While a part is moved or a file is made, on a page of the arm that has the hands to itself, and while playing.
+  for (const more of [bench({ saving: true }), bench({ transform: { active: true } }), bench({ edit: { dragging: true, end() {} } }), { ...idle, wrist: { focused: true } }, { ...idle, playing: true }])
+    expect(press(headset("right", more))).toEqual(["", 0]);
+  // What that hand holds has the press: the Forge hears none, and the name beside the button is the thing's.
+  const kit = { head: new Vector3(), controls: { theme: { motion: 1 } }, secondPress: () => "Reload" };
+  for (const more of [idle, {}]) expect(press(headset("right", { ...more, kit }))).toEqual(["Reload", 0]);
+});
+
+it("names what went where nobody sees it go", async () => {
+  const lamp = (z: number) => ({ x: 0, y: 1500, z, power: 30, range: 8000, color: 0xffcc88 }), room = { type: "room" as const, x: 0, z: 9000, y: 0, w: 4000, d: 4000, h: 3000, thickness: 200, finish: "gray" as const };
+  const made = (s: Partial<Studio>) => normalize({ seed: 1, studio: { ...studio(), ...s } as Studio }), small = normalize({ seed: 1 });
+  // They look along -Z.
+  const camera = new PerspectiveCamera();
+  camera.position.set(0, 1.6, 0);
+  camera.lookAt(0, 1.6, -5);
+  camera.updateMatrixWorld();
+  const back = async (from: ReturnType<typeof made>, to: ReturnType<typeof made>) => {
+    const say = vi.fn(), h = headset("right", { editing: false, mode: "off", brush: {}, inXR: true, kit: { head: new Vector3(), controls: { theme: { motion: 1 }, say } } });
+    (h.xr as { getCamera?: () => PerspectiveCamera }).getCamera = () => camera;
+    h.world.now = from;
+    h.f.undo.mockImplementation(async () => { h.world.now = to; });
+    h.frame(); h.press(5, true); h.frame();
+    await Promise.resolve(); await Promise.resolve();
+    return say.mock.calls.flat();
+  };
+  const bare = made({}), sky = { source: small, scale: 8, x: 0, y: 0, z: 0, yaw: 0 };
+  expect(await back(made({ backdrop: sky }), bare)).toEqual(["Undone: 3D skybox"]);
+  expect(await back(made({ backdrop: { ...sky, yaw: 45 } }), made({ backdrop: sky }))).toEqual(["Undone: 3D skybox"]);
+  expect(await back(made({ lights: [lamp(-3000)] }), bare)).toEqual([]);
+  expect(await back(made({ lights: [lamp(3000)] }), bare)).toEqual(["Undone: light"]);
+  expect(await back(bare, made({ blocks: [room] }))).toEqual(["Undone: room"]);
+  // Nothing was there to take back, or it was refused.
+  expect(await back(bare, bare)).toEqual([]);
 });
 
 it("reads no controller past the kit's rule", () => {

@@ -1,7 +1,8 @@
 // One library for everything that can go into a level: from opening it to the thing standing there, and one Undo.
 // node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --library --library-destination
-// node trials/forge-library.mjs <dist> <out> desk|phone|headset [models|build]
-// With "models": put models down, open the world again, and choose, move and delete one of them. And the 65th.
+// node trials/forge-library.mjs <dist> <out> desk|phone|headset [models|full|build]
+// With "models": put models down, open the world again, and choose, move, size and delete one of them. And the 65th.
+// With "full" (a build with --library-furniture): the three things a level can be too full of, each said at the card.
 // With "build" (desk, a build with --build-mode too): from the Build tab's tools.
 import assert from "node:assert/strict";
 import {mkdirSync,writeFileSync} from "node:fs";
@@ -187,6 +188,8 @@ try{
     if(!xr){result.gaze={...result.gaze,[name]:[looked,await gaze()]};assert.equal(await gaze(),looked,name+" leaves the view where it was");}
   }
 
+  /** The plain seat makes room for the real chair where our furniture is on the shelf. */
+  const seat=async()=>(await rows()).includes("Oak seat")?"Oak seat":"Spindle chair";
   /** Everything about models that stand in a level, as somebody does it by hand. */
   async function models(){
     const poses=()=>ev(()=>(window.__forge.theForge().blockout.state.models??[]).flatMap(a=>a.poses).map(p=>[p.x,p.z,p.yaw,p.scale]));
@@ -233,7 +236,7 @@ try{
       await page.waitForFunction(()=>!window.__forge.theForge().library.active);
       await open();
     }
-    await press("Models");await press("Oak seat");
+    await press("Models");await press(result.card=await seat());
     result.said=await ev(()=>window.__nswpTest.state.said??window.__nswpTest.console?.said??null);
     const start=await poses();
     const yaw=()=>ev(()=>window.__forge.theForge().placing.yaw),first=await yaw();
@@ -255,41 +258,52 @@ try{
     assert.equal((await poses()).length,start.length+2,"two seats stand there");
     const kept=await poses();
     await shot("two-placed");
-    // Put away, and opened again.
-    if(xr)await workspace();
-    await press("Clear",true);
-    await page.waitForTimeout(1500);
-    await enter("resume=1");
-    assert.deepEqual(await poses(),kept,"both are there after the reload");
-    await down();
-    if(xr)await workspace();
-    await press("Select",true);await lower();
-    await place([spots[1][0],.25,spots[1][2]]);
-    const chosenNow=()=>ev(()=>window.__forge.theForge().blockout.copy?.copy);
-    assert.equal(await chosenNow(),kept.length-start.length-1,"the second one is chosen, not the first");
-    await page.waitForFunction(()=>window.__forge.theForge().handles.visible);
+    /** Put away, and opened again. */
+    async function again(those){
+      if(xr)await workspace();
+      await press("Clear",true);
+      await page.waitForTimeout(1500);
+      await enter("resume=1");
+      assert.deepEqual(await poses(),those,"both are there after the reload");
+      await down();
+    }
+    async function choose(){
+      if(xr)await workspace();
+      await press("Select",true);await lower();
+      // On the seat, as high as it is now: between the legs one presses the floor behind.
+      const [x,z,,scale]=(await poses()).at(-1);
+      await place([x/1000,(result.card==="Oak seat"?.25:.44)*scale/100,z/1000]);
+      assert.equal(await ev(()=>window.__forge.theForge().blockout.copy?.copy),kept.length-start.length-1,"the second one is chosen, not the first");
+      await page.waitForFunction(()=>window.__forge.theForge().handles.visible);
+    }
+    await again(kept);
+    await choose();
     await shot("chosen");
-    // Along the floor by its arrow, one step of the grid.
+    // By a grip: along the floor by its arrow, one step of the grid, and larger by its cube.
     const grip=way=>ev(([op,by])=>{
       const f=window.__forge.theForge(),h=f.handles,s=h.source;
       return f.group.worldToLocal(s.parent.localToWorld(s.center.clone().addScaledVector(h.directions[op],h.span*.7+by))).toArray();
     },way);
-    const clear=await ev(()=>({...window.__forge.theForge().handles.clear})),axis=clear.x>clear.z?"x":"z";
-    const from=await grip([axis,0]),to=await grip([axis,.55]),i=kept.length-1;
-    if(xr){
-      await aim(from);
-      await ev(()=>window.__xr.controllers.right.updateButtonValue("trigger",1));await page.waitForTimeout(250);
-      await aim(to);await releaseRead(page,"right");
-    }else{
-      const at=p=>ev(p=>{const f=window.__forge.theForge(),b=f.renderer.domElement.getBoundingClientRect(),v=f.group.localToWorld(f.camera.position.clone().set(...p)).project(f.camera);
-        return [b.left+(v.x+1)*b.width/2,b.top+(1-v.y)*b.height/2];},p),a=await at(from),b=await at(to);
-      if(phone){
-        const c=await ctx.newCDPSession(page),touch=(type,p)=>c.send("Input.dispatchTouchEvent",{type,touchPoints:p?[{x:p[0],y:p[1]}]:[]});
-        await touch("touchStart",a);for(let k=1;k<=6;k++){await touch("touchMove",[a[0]+(b[0]-a[0])*k/6,a[1]+(b[1]-a[1])*k/6]);await page.waitForTimeout(40);}
-        await touch("touchEnd");
-      }else{await page.mouse.move(...a);await page.waitForTimeout(150);await page.mouse.down();await page.mouse.move(...b,{steps:6});await page.waitForTimeout(100);await page.mouse.up();}
+    const clear=await ev(()=>({...window.__forge.theForge().handles.clear})),axis=clear.x>clear.z?"x":"z",i=kept.length-1;
+    async function drag(op,by){
+      // Where the grips are in this very picture: they follow the eye.
+      const from=await grip([op,op==="size"?await ev(()=>window.__forge.theForge().handles.span*.14):0]),to=await grip([op,by]);
+      if(xr){
+        await aim(from);
+        await ev(()=>window.__xr.controllers.right.updateButtonValue("trigger",1));await page.waitForTimeout(250);
+        await aim(to);await releaseRead(page,"right");
+      }else{
+        const at=p=>ev(p=>{const f=window.__forge.theForge(),b=f.renderer.domElement.getBoundingClientRect(),v=f.group.localToWorld(f.camera.position.clone().set(...p)).project(f.camera);
+          return [b.left+(v.x+1)*b.width/2,b.top+(1-v.y)*b.height/2];},p),a=await at(from),b=await at(to);
+        if(phone){
+          const c=await ctx.newCDPSession(page),touch=(type,p)=>c.send("Input.dispatchTouchEvent",{type,touchPoints:p?[{x:p[0],y:p[1]}]:[]});
+          await touch("touchStart",a);for(let k=1;k<=6;k++){await touch("touchMove",[a[0]+(b[0]-a[0])*k/6,a[1]+(b[1]-a[1])*k/6]);await page.waitForTimeout(40);}
+          await touch("touchEnd");
+        }else{await page.mouse.move(...a);await page.waitForTimeout(150);await page.mouse.down();await page.mouse.move(...b,{steps:6});await page.waitForTimeout(100);await page.mouse.up();}
+      }
+      await settle();
     }
-    await settle();
+    await drag(axis,.55);
     const moved=await poses();
     assert.notDeepEqual(moved[i],kept[i],"it moved");
     assert.deepEqual(moved.slice(0,i),kept.slice(0,i),"and nothing else did");
@@ -297,12 +311,60 @@ try{
     await shot("moved");
     await undo();
     assert.deepEqual(await poses(),kept,"one Undo puts it back");
+    // Larger, one Undo back, and Redo again.
+    await lower();
+    // At a desk and on a phone the grips are for one thing at a time; a hand has them all.
+    const way=async name=>{const b=dock.getByRole("button",{name,exact:true}).filter({visible:true}).first();if(!xr&&await b.count()){await hit(b);await settle();}};
+    await way("Scale");
+    await drag("size",.25);
+    const sized=await poses();
+    assert.ok(sized[i][3]>kept[i][3],"it is larger: "+sized[i]);
+    assert.deepEqual([sized[i].slice(0,3),sized.slice(0,i)],[kept[i].slice(0,3),kept.slice(0,i)],"where it stood, and nothing else is");
+    result.sized=[kept[i],sized[i]];
+    await shot("sized");
+    await undo();
+    assert.deepEqual(await poses(),kept,"one Undo makes it as large as it was");
+    if(xr)await workspace();
+    await press("Redo",true);
+    assert.deepEqual(await poses(),sized,"and Redo larger again");
+    await way("Move");
+    // As large as it was made, it is still there after the next reload.
+    await again(sized);
+    await choose();
+    // Once more, as large and turned as it stands: the same press as from the Library puts it down, until it is put away.
+    if(xr){await workspace();await press("Duplicate model",true);await lower();}else await way("Duplicate");
+    assert.equal(await ev(()=>window.__forge.theForge().placing?.scale),sized[i][3],"the duplicate is in hand");
+    await shot("duplicate-in-hand");
+    await place([-3.15,0,-1.6]);
+    const twice=await poses();
+    assert.equal(twice.length,sized.length+1,"one press, one more: "+await ev(()=>window.__forge.theForge().refused.why));
+    assert.deepEqual(twice.at(-1).slice(2),sized[i].slice(2),"turned and sized like the first");
+    result.twice=twice.at(-1);
+    if(xr)await workspace();
+    await press("Clear",true);await lower();await shot("duplicated");
+    await undo();
+    assert.deepEqual(await poses(),sized,"one Undo takes it back");
+    await lower();
+    if(device==="desk"){
+      // In the overview by its keys, as in the Studio.
+      const over=on=>ev(async on=>{const f=window.__forge.theForge();if(f.view.active!==on)await f.toggleView(on);},on);
+      await over(true);await page.waitForFunction(()=>window.__forge.theForge().view.active&&!window.__forge.theForge().transitioning);
+      await press("Select",true);
+      await ev(k=>{const f=window.__forge.theForge(),a=f.blockout.state.models.at(-1);f.blockout.copy={hash:a.hash,copy:k};f.blockout.highlight();},i-start.length);
+      await settle();await page.keyboard.press("Shift+D");await settle();
+      assert.equal(await ev(()=>window.__forge.theForge().placing?.scale),sized[i][3],"Shift and D duplicate it");
+      await page.keyboard.press("Escape");await settle();
+      assert.equal(await ev(()=>!!window.__forge.theForge().placing),false);
+      await over(false);await page.waitForFunction(()=>!window.__forge.theForge().view.active&&!window.__forge.theForge().transitioning);
+      await down();
+    }
+    await choose();
     if(xr)await workspace();
     await press("Delete",true);
     assert.deepEqual(await poses(),kept.slice(0,i),"only that one is gone");
     await lower();await shot("deleted");
     await undo();
-    assert.deepEqual(await poses(),kept,"one Undo brings it back");
+    assert.deepEqual(await poses(),sized,"one Undo brings it back");
     // 63 more go in at once, and the next press by hand is the 65th.
     await ev(async()=>{
       const f=window.__forge.theForge(),s=structuredClone(f.blockout.state),a=s.models.at(-1),n=64-s.models.reduce((k,m)=>k+m.poses.length,0);
@@ -317,9 +379,53 @@ try{
     await lower();
     await place(spots[0]);
     result.full=await ev(()=>window.__forge.theForge().refused?.why);
-    assert.equal(result.full,"This level holds 64 models already. Remove one first.");
+    assert.equal(result.full,"This world holds 64 models already. Remove one first.");
     assert.equal((await poses()).length,64);
     await shot("full");
+  }
+  /** A card pressed in a level that can't take one more: nothing goes in hand, and why is said in words. */
+  async function tooFull(){
+    const total=()=>state("models"),said=()=>ev(()=>window.__forge.theForge().refused?.why);
+    await enter("example=cabin-cuts");
+    /** Fills the level with pieces of the shelf, `[id, copies]`, as a level somebody has built. */
+    const fill=list=>ev(async list=>{
+      const f=window.__forge.theForge(),s=structuredClone(f.blockout.state);
+      delete s.models;const models=[];let k=0;
+      for(const [id,copies] of list){
+        const model=await (await fetch("./shelf/"+id+".json")).json(),bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(window.__canon(model))));
+        models.push({hash:[...bytes].map(b=>b.toString(16).padStart(2,"0")).join(""),model,poses:Array.from({length:copies},()=>({x:6000+2500*(k%8),z:6000+2500*Math.floor(k++/8),y:0,yaw:0,scale:100}))});
+      }
+      await f.change({...s,models});
+    },list);
+    // The same words as in the saved file: keys in order.
+    await ev(()=>{const c=v=>Array.isArray(v)?"["+v.map(c).join(",")+"]":v&&typeof v==="object"?"{"+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+c(v[k])).join(",")+"}":JSON.stringify(v);window.__canon=c;});
+    async function refused(name,card,words){
+      const before=await total();
+      await open();await press("Models");await find(card.split(" ").at(-1));await press(card);
+      assert.equal(await said(),words,name);
+      assert.deepEqual([await total(),await ev(()=>!!window.__forge.theForge().placing)],[before,false],name+": nothing in hand, nothing in the level");
+      result.said={...result.said,[name]:words};
+      // What is said stands low in a headset: the picture looks down at it.
+      const tilt=deg=>xr&&ev(a=>window.__xr.quaternion.set(-Math.sin(a),0,0,Math.cos(a)),deg*Math.PI/360);
+      await tilt(24);await shot(name);await tilt(0);
+      await press(xr?"All tools":"Close Library");
+    }
+    // As many different ones as every Forge with the Library reads.
+    await fill("chair table bar barrel stool lantern tankard bottles lamp rug stove trestle bench sign chandelier bottle bookshelf mug firewood clock picture coat trunk desk locker bunk crate radio cart well gate fence".split(" ").map(id=>[id,1]));await settle();
+    assert.equal(await total(),32);
+    await refused("kinds","Oak bed","This world holds 32 different models already. Use one of those again, or remove all copies of one.");
+    // One of those goes in still.
+    await open();await press("Models");await find("chair");await press("Spindle chair");await lower();
+    if(!xr)await look();
+    await place([-3.4,0,-1]);assert.equal(await total(),33,"another chair goes in");
+    if(xr)await workspace();
+    await press("Clear",true);
+    await fill([["bunk",41]]);await settle();
+    assert.equal(await total(),41);
+    await refused("detail","Steel bunk","The models in this world have as much detail as it can hold. Remove one first, or choose a simpler one.");
+    await fill([["bench",64]]);await settle();
+    assert.equal(await total(),64);
+    await refused("count","Long bench","This world holds 64 models already. Remove one first.");
   }
   /** The same Library from the Build tab's tools, for a build with --build-mode as well. At a desk. */
   async function inBuild(){
@@ -335,7 +441,7 @@ try{
     await tool("Library").click();await panel.waitFor();await settle();
     assert.deepEqual([(await now()).library,await pressed("Library"),await pressed("Select")],[true,"true","false"]);
     await shot("open");
-    await press("Models");await press("Oak seat");
+    await press("Models");await press(await seat());
     assert.deepEqual(await now(),{building:true,tool:null,pick:undefined,copy:undefined,placing:true,library:false});
     await place([-4.1,0,-1.6]);
     await place([-3.4,0,-1]);
@@ -370,6 +476,10 @@ try{
     await inBuild();
     assert.deepEqual(result.errors,[]);
     result.passed=true;
+  }else if(part==="full"){
+    await tooFull();
+    assert.deepEqual(result.errors,[]);
+    result.passed=true;
   }else if(part==="models"){
     await models();
     assert.deepEqual(result.errors,[]);
@@ -396,7 +506,7 @@ try{
   await press(xr?"All tools":"Close Library");
 
   const floor=[-4.1,0,-1.6],wall=[-4.8,1.2,-1.25];
-  await through("model","models",async()=>{await press("Models");await pictured();await shot("models");await press("Oak seat");},floor);
+  await through("model","models",async()=>{await press("Models");await pictured();await shot("models");await press(await seat());},floor);
   await through("light","lights",async()=>{await press("Lights");await press("Light without a lamp");},[-4.8,.63,-1.65]);
   await through("effect","effects",async()=>{await press("Effects");await pictured();await shot("effects");await press("Fire");},floor);
   await through("material","skins",async()=>{await press("Materials");await pictured();await shot("materials");await press("Brick");},wall);

@@ -24,6 +24,7 @@ import { whole } from "./day-names.js";
 import { dots, PRESSES, pressWords, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { highWater,newKinds,roomFittings } from "./new-kinds.js";
+import { onTallMaps } from "./heights.js";
 import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
@@ -62,6 +63,7 @@ import { connection, extendRoom, toggleConnection } from "./voxel/architecture.j
 import { resize } from "./voxel/joints.js";
 import { boxOfPath, each, isPath, piecesOf, refit, widen } from "./voxel/long-path.js";
 import { sharedWords } from "./material-links.js";
+import { duplicateRow } from "./duplicate-chosen.js";
 import { brushName, chosen, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import { hasLayers } from "./terrain-rules.js";
@@ -1067,7 +1069,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({
     id: "fg-water-mend", label: "Mend rivers and lakes", hidden: () => !f.canMendWater,
-    act: async () => { await f.mendWater(); },
+    act: async () => { if (!f.soon(() => f.mendWater())) await f.mendWater(); },
   });
   environment.slider("fg-water-scale","Rock size",()=>!selectedRock(),
     ()=>b.pickedRock?.scale??100,applyRiver,300,25);
@@ -1163,6 +1165,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   skyEffectControls(f).forEach(add);
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
+  if (f.far) f.far.controls(f,add,()=>c.add());
+  else {
   const absent = () => !b.state.backdrop;
   add({ id: "fg-sky-help", kind: "line", hidden: () => !absent(), label: "3D skybox · Pick a save in My Worlds", act() {} });
   // The same values as the buttons these replace: even scales from 4× to 12×, turns in 15° steps.
@@ -1182,6 +1186,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({ id: "fg-sky-clear", icon: "close", hidden: absent, label: "Remove skybox",
     act: () => change(s => { delete s.backdrop; }) });
+  }
   function lamp(k: "power" | "range" | "color", name: string, values: number[], fmt: (n: number) => string) {
     add({
       id: "fg-light-" + k,
@@ -1249,7 +1254,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const update=(patch:Partial<Sign>)=>{
     if(!panels.selected){
       const next={...panels.draft,...patch};
-      try{signs([{...next,id:"000000000000"}]);panels.draft=next;c.add();}
+      try{signs([{...next,id:"000000000000"}],onTallMaps);panels.draft=next;c.add();}
       catch(e){f.refuse((e as Error).message);}
       return;
     }
@@ -1408,6 +1413,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }});
   const rows = [...actions, ...basics];
   rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
+  if (libraryEnabled) rows.push(duplicateRow(f, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
   // My Worlds adds its own rows after this one.
   c.add(...f.wrist.stops().filter((a) => a.section !== "forge"));
