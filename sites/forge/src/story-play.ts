@@ -3,7 +3,7 @@
  *
  * Lines aren't announced: a room says a value once a second at most. Everybody works out the same lengths from the saved text, and the
  * one who decides (world-play.ts) says how far each scene is and how long ago its line began. Never a time of day: devices' clocks differ.
- * Nothing here waits for a voice. Words come on time, and a voice that is late is left out.
+ * Only the first line waits for its voice, a moment (`patience`). After that words come on time, and a voice that is late is left out.
  */
 import { speakerOf, inScene, type Line, type Scene } from "./story-data.js";
 import type { Point, Stage, StageState } from "./world-play.js";
@@ -18,6 +18,8 @@ export function lineLasts(text: string, pace = 100): number {
 export const earshot = 12, backWithin = 6;
 /** With others there, they turn to the player first, and everybody has heard of it by the first line. */
 const lead = 1.2, alone = 60, apart = 0.3;
+/** Seconds from the beginning that the first line waits for its voice at most. They turn to each other meanwhile. */
+const patience = 2.5;
 /** `line` -1: not a word yet. `held`: nobody was there for the next one. */
 type Running = { line: number; at: number; held: number | undefined };
 export type Speaking = { scene: number; index: number; line: Line; at: number; lasts: number };
@@ -36,6 +38,8 @@ export class StoryPlay implements Stage {
     private readonly others: () => Iterable<readonly [string, Point]> = () => [],
     /** One that may go along with one visitor. Only their page knows where, so its scene goes on. */
     private readonly goes: (character: number) => boolean = () => false,
+    /** Whether the first line of a scene can be heard now, or never will be. */
+    private readonly ready: (i: number) => boolean = () => true,
   ) {
     const pace = new Map((speakers ?? []).flatMap((v) => { const p = speakerOf(v); return p ? [[p.id, p.voice.pace] as const] : []; }));
     this.who = scenes.map(inScene);
@@ -46,8 +50,10 @@ export class StoryPlay implements Stage {
   }
   begin(i: number) {
     const company = [...this.others()].length > 0;
-    this.running.set(i, { line: company ? -1 : 0, at: 0, held: undefined });
+    this.running.set(i, { line: company || !this.ready(i) ? -1 : 0, at: 0, held: undefined });
   }
+  /** It has begun, and not a word is said yet. */
+  waits(i: number) { return this.running.get(i)?.line === -1; }
   clear() { this.running.clear(); }
   /** It has a part in a scene that is being played, and stands still for it. */
   busy(id: number) {
@@ -105,10 +111,16 @@ export class StoryPlay implements Stage {
       }
       r.at += dt;
       for (;;) {
-        const lasts = r.line < 0 ? lead : lengths[r.line]!;
+        if (r.line < 0) {
+          const least = eyes.length > 1 ? lead : 0;
+          if (r.at < least || (r.at < patience && !this.ready(i))) break;
+          // It begins now, and not when it could have.
+          Object.assign(r, { line: 0, at: Math.min(r.at - least, dt) });
+        }
+        const lasts = lengths[r.line]!;
         if (r.at < lasts) break;
         if (r.line === lengths.length - 1) { this.running.delete(i); break; }
-        if (r.line >= 0 && !this.somebody(i, eyes, earshot)) { r.at = lasts; r.held = 0; break; }
+        if (!this.somebody(i, eyes, earshot)) { r.at = lasts; r.held = 0; break; }
         r.at -= lasts;
         r.line++;
       }
@@ -127,7 +139,10 @@ export class StoryPlay implements Stage {
     for (const [i, line, ms, held] of now) {
       const lengths = this.lasts[i], at = ms / 1000;
       if (!lengths || line >= lengths.length) continue;
-      const r = this.running.get(i), next: Running = { line, at, held: held ? (held - 1) / 1000 : undefined };
+      const r = this.running.get(i);
+      // Heard sooner here than there: nobody takes back a word.
+      if (r?.line === 0 && line < 0) continue;
+      const next: Running = { line, at, held: held ? (held - 1) / 1000 : undefined };
       // Its own clock runs on between two words from the other. Only what can be noticed is put right.
       if (r && r.line === line && (r.held === undefined) === !held && Math.abs(r.at - at) < apart) continue;
       if (r && !held && r.held === undefined && Math.abs(this.along(i, r) - this.along(i, next)) < apart) continue;

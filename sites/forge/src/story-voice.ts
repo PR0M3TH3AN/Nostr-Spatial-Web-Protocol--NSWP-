@@ -11,11 +11,12 @@ export interface Player {
 const late = 0.5, over = 0.25;
 
 /**
- * The voices of a scene. Words come on time without them. A voice that isn't ready goes unheard when it no longer fits, and nobody waits for it.
+ * The voices of a scene. Words come on time without them. A voice that isn't ready goes unheard when it no longer fits. Only the first one is waited for (story-play.ts).
  */
 export class StoryVoice {
   private now = "";
-  private readonly made = new Set<string>();
+  /** Asked for ahead, and whether it is there: a voice that can't be made is waited for by nobody. */
+  private readonly made = new Map<string, boolean>();
   private busy = false;
   constructor(
     private readonly player: Player,
@@ -31,11 +32,14 @@ export class StoryVoice {
   prepare(by: number, text: string) {
     const line = this.line(by, text), key = by + "\n" + text;
     if (!line || this.now || this.busy || this.player.speaking || this.made.has(key)) return;
-    this.made.add(key);
+    this.made.set(key, false);
     this.busy = true;
-    void this.player.speak(line, undefined, { output: this.outputs.nowhere, speaking: (s) => { if (s && this.busy) this.player.stop(); } })
-      .catch(() => {}).then(() => { this.busy = false; });
+    void this.player.speak(line, undefined, { output: this.outputs.nowhere, speaking: (s) => { if (s && this.busy) this.player.stop(); if (s) this.made.set(key, true); } })
+      .catch(() => {}).then(() => { this.busy = false; this.made.set(key, true); });
   }
+  asked(by: number, text: string) { return this.made.has(by + "\n" + text); }
+  /** It can be heard at once, or there is none to wait for. */
+  ready(by: number, text: string) { return !this.voiceOf(by) || !!this.made.get(by + "\n" + text); }
   /** What is said now, for how long already, and what comes next. */
   say(s: Speaking | undefined, run: number, next?: { by: number; text: string }) {
     const key = s ? [s.scene, run, s.index].join() : "";

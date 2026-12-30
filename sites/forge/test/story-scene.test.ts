@@ -3,6 +3,8 @@ import * as T from "three";
 import { expect, it, vi } from "vitest";
 import { StoryShow } from "../src/story-show.js";
 import { StoryTips, tips } from "../src/story-tips.js";
+import { StoryVoice } from "../src/story-voice.js";
+import { lineLasts } from "../src/story-play.js";
 import { StoryWords } from "../src/story-words.js";
 import { IN_SCENE } from "nswp-sdk/music";
 import { FIND_ARM_LINE } from "../../../packages/sdk/src/arm-up.js";
@@ -51,6 +53,45 @@ it("begins as somebody comes near, and says it all, in words", async () => {
   expect(show.part(SEVEN).look).toMatchObject({ x: 0.9, z: 4 }); expect(show.part(SEVEN).look.y).toBeGreaterThan(1.2);
   await tick(3); expect(box().rows).toEqual(["Marlow", "The reading is fine."]);
   await tick(9); expect([box().textContent, box().style.opacity, show.part(SEVEN)]).toEqual(["", "0", undefined]);
+});
+/** Voices that take this long to make the first time (seconds), and last a little less than their lines. */
+async function voiced(makes: number) {
+  const w = await world(), kit = (w.f as any).kit, heard: string[] = [], kept = new Set<string>();
+  kit.audio.canSpeak = () => true; kit.audio.context.state = "running";
+  let clock = 0, turn = 0, on = false;
+  const waits: [number, () => void][] = [], asleep = (s: number) => new Promise<void>((r) => waits.push([clock + s, r])), here = {}, nowhere = {};
+  const player = { get speaking() { return on; }, stop() { turn++; on = false; }, async speak(line: any, _next: any, { output, speaking }: any) {
+    const mine = ++turn; on = false;
+    if (!kept.has(line.text)) { await asleep(makes); kept.add(line.text); }
+    if (mine !== turn) return "cancelled";
+    on = true; speaking(1.2);
+    if (on && mine === turn && output === here) heard.push(line.text);
+    return "played";
+  } };
+  const tick = async (seconds: number) => { for (let i = 0; i < seconds * 50; i++) { clock += 0.02; for (const [at, go] of waits.splice(0)) at <= clock ? go() : waits.push([at, go]); await w.tick(0.02); await Promise.resolve(); } };
+  w.enter(); await w.tick(1); await vi.waitFor(() => expect(w.show.shown).toBeTruthy());
+  // Time as the scene counts it, for the voice as well.
+  vi.spyOn(performance, "now").mockImplementation(() => 1000 * clock);
+  w.show.shown.voice = new StoryVoice(player as never, { here, nowhere } as never, (id) => speakers.find((v) => v.id === id)?.voice);
+  return { ...w, tick, heard };
+}
+it("the first line waits for its voice a moment, and is heard", async () => {
+  // They walk right up to them: nothing was made ahead.
+  const { show, eye, tick, box, heard } = await voiced(1.5);
+  eye.set(0, 1.6, 2); await tick(1);
+  expect([show.story.busy(MARLOW), box().textContent]).toEqual([true, ""]);
+  await tick(1); expect(box().rows).toEqual(["Seven", "The reading is too high."]);
+  expect(heard).toEqual([lab.lines[0]!.text]);
+  vi.restoreAllMocks();
+});
+it("the first line goes on without a voice that takes too long, and no other line waits", async () => {
+  const { eye, tick, box, heard } = await voiced(60);
+  eye.set(0, 1.6, 2); await tick(2.4); expect(box().textContent).toBe("");
+  await tick(0.4); expect(box().rows[0]).toBe("Seven");
+  // A line of its own length later, and not a moment more.
+  await tick(lineLasts(lab.lines[0]!.text, 100) + 0.4); expect(box().rows[0]).toBe("Marlow");
+  expect(heard).toEqual([]);
+  vi.restoreAllMocks();
 });
 it("is pressed to hear it again, not while it is played, and nobody is there to press once play is over", async () => {
   const { f, show, eye, camera, tick, enter, leave, prompt } = await world([{ ...lab, when: "press" }]); enter();

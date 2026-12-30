@@ -55,7 +55,7 @@ export class StoryShow {
     this.speakers = new Map((studio.speakers ?? []).flatMap((v) => { const s = speakerOf(v); return s ? [[s.id, s] as const] : []; }));
     this.names = new Map(this.cast.map((a) => [a.id, this.speakers.get(a.id)?.name ?? chrLevelCards.find((c) => c.who === a.who)!.title]));
     const at = (id: number) => (this.f.cast?.followed(id) ? "with" as const : this.where(id)), others = () => this.eyes;
-    this.story = new StoryPlay(scenes, studio.speakers, (id) => this.where(id), others, (id) => this.cast.some((a) => a.id === id && a.mode === "follow"));
+    this.story = new StoryPlay(scenes, studio.speakers, (id) => this.where(id), others, (id) => this.cast.some((a) => a.id === id && a.mode === "follow"), (i) => this.voiced(i));
     return { at, others };
   }
   /** The recipe a scene is tried in while the world is built. */
@@ -182,11 +182,20 @@ export class StoryShow {
     // A talk somebody opened themselves goes first.
     if (f.displays.talking()) return;
     voice.say(s, s && play ? play.count(s.scene) : 0, s && story.scenes[s.scene]!.lines[s.index + 1]);
-    if (!s && play) {
-      const near = (id: number) => { const p = this.where(id); return !!p && Math.hypot(p.x - eye.x, p.z - eye.z) <= earshot; };
-      const first = story.scenes.find((x, i) => !play.count(i) && near(x.at))?.lines[0];
-      if (first && this.kit.audio.canSpeak() && this.kit.audio.context.state === "running") voice.prepare(first.by, first.text);
-    }
+    if (s || !this.sounds) return;
+    // The first voice of what has begun, then of what could begin: all within earshot, and the nearest wherever it is.
+    const away = (id: number) => { const p = this.where(id); return p ? Math.hypot(p.x - eye.x, p.z - eye.z) : Infinity; };
+    const could = story.scenes.flatMap((x, i) => (story.waits(i) ? [{ x, far: -1 }] : play && !play.count(i) ? [{ x, far: away(x.at) }] : [])).sort((a, b) => a.far - b.far);
+    const first = could.find(({ x: { lines: [l] }, far }, n) => (!n || far <= earshot) && !voice.asked(l!.by, l!.text))?.x.lines[0];
+    if (first) voice.prepare(first.by, first.text);
+  }
+  private get sounds() { return this.kit.audio.canSpeak() && this.kit.audio.context.state === "running"; }
+  /** Whether the first line of a scene needn't wait for its voice (any more). */
+  private voiced(i: number) {
+    const line = this.story?.scenes[i]?.lines[0];
+    if (!line || !this.sounds || this.f.displays.talking()) return true;
+    // Not even the player of voices came: they are read.
+    return this.shown ? this.shown.voice.ready(line.by, line.text) : this.pause > 0;
   }
   /** Kept when the play is over, so that nobody who walks around jumps then. */
   private readonly still = new Map<number, number>();

@@ -128,3 +128,14 @@ it("somebody who walks around stands, and walks on from there, however late the 
     expect(step).toBeLessThan(0.03);
   }
 });
+it("begins once its first voice is there, for others too, and nobody takes back a word", () => {
+  let there = false;
+  const friend = new Vector3(1, 1.6, 3.5), make = (ready: () => boolean) => new StoryPlay([pressed], speakers, at, () => [["b", friend]], () => false, ready);
+  const slow = make(() => there), quick = make(() => true), run = (p: StoryPlay, s: number) => { for (let i = 0; i < Math.round(s * 50); i++) p.step(0.02, friend); };
+  slow.begin(0); quick.begin(0); run(slow, 1.5); run(quick, 1.5);
+  expect([slow.waits(0), slow.busy(pressed.at), slow.speaking.length, quick.speaking[0]?.index]).toEqual([true, true, 0, 0]);
+  quick.adopt(slow.state()); expect(quick.speaking[0]?.index).toBe(0);
+  there = true; run(slow, 0.02); expect(slow.speaking[0]).toMatchObject({ index: 0 }); expect(slow.speaking[0]!.at).toBeLessThan(0.05);
+  quick.adopt(slow.state()); expect(quick.speaking[0]?.index).toBe(0);
+  there = false; const never = make(() => there); never.begin(0); run(never, 2.4); expect(never.waits(0)).toBe(true); run(never, 0.2); expect(never.speaking[0]?.index).toBe(0);
+});
