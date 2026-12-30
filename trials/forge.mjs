@@ -1416,7 +1416,7 @@ async function highlandTrial() {
       rows.push(await sampleStop(editor,["overview",0,0,0],seconds,true));
       if(reports.length||h.errors.length||editor.errors.length)throw Error("Benchmark errors "+JSON.stringify([...h.errors,...editor.errors]));
       const build=JSON.parse(readFileSync(join(DIST,"nswp-build.json"),"utf8")).build;
-      writeFileSync(process.env.FORGE_BENCH_OUT,JSON.stringify({version:1,route:"bellwater640-1",build,
+      writeFileSync(process.env.FORGE_BENCH_OUT,JSON.stringify({version:1,route:"bellwater640-2",build,
         device:"desktop-stereo",profile:process.env.FORGE_BENCH_PROFILE,seconds,verifiedGpu,backend:vulkan?"vulkan":"software",
         browser:browser.version(),rows})+"\n");
       check("benchmark complete",true);
