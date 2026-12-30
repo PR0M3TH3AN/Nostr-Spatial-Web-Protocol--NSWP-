@@ -1,3 +1,4 @@
+import {skyFor} from "./open-sky.js";
 // A low-resolution oblique illustration of a saved recipe. No session camera,
 // moving objects, editor overlays, new WebGL context or image in the event.
 import { isLow, tallness } from "./flora.js";
@@ -9,7 +10,7 @@ import { pavements } from "./road-data.js";
 import { groundColor, hasLayers } from "./terrain-rules.js";
 import { adjustedStudio, fieldReader } from "./voxel/field.js";
 import { isStrip, knots, rail, worldPoint, type Point } from "./voxel/sketch.js";
-import { roofHeight } from "./voxel/studio.js";
+import { roofHeight, studio } from "./voxel/studio.js";
 import type { Recipe } from "./voxel/recipe.js";
 
 import type { Part } from "./studio-model.js";
@@ -113,7 +114,8 @@ export function worldPreview(r: Recipe) {
   }
   const canvas = new OffscreenCanvas(size,size);
   const g = canvas.getContext("2d")!;
-  const day = s?.atmosphere ? resolveSky(s,s.climate?.channel ? undefined : s.climate) : undefined;
+  const lit=skyFor(s??studio());
+  const day = lit.atmosphere ? resolveSky(lit,lit.climate?.channel ? undefined : lit.climate) : undefined;
   // Match the atmosphere while keeping silhouettes legible in small night cards.
   const light = day ? clamp(.4+.42*Math.sqrt(day.fillPower+day.sunPower),.45,1.1) : 1;
   const sky = g.createLinearGradient(0,0,0,size);

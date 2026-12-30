@@ -47,7 +47,7 @@ export class RoomDaylightStop {
       this.hour = "morning";
     }else this.hour = this.hour === "morning" ? "afternoon" : "morning";
 
-    const s = this.original, sky = s.atmosphere;
+    const s = b.skyState??this.original, sky = s.atmosphere;
     if(!sky || sky.space || !s.sun || !Number.isFinite(this.azimuth) ||
        !b.coatings.shade.contacts.sources.length) return this.fallback();
     this.state = "pending";
@@ -75,7 +75,7 @@ export class RoomDaylightStop {
   private fallback(): RoomDaylightState {
     // The light stays asked for: with it switched off the room would stand black.
     const b = this.b;
-    if(this.state !== "idle") b.atmosphere.apply(b.state,b.water.sky,b.water.sunlight);
+    if(this.state !== "idle") b.atmosphere.apply(b.skyState??b.state,b.water.sky,b.water.sunlight);
     return this.state = "fallback";
   }
 
@@ -85,7 +85,7 @@ export class RoomDaylightStop {
     if(this.original){
       rooms.preview(b,false);
       if(this.original === b.state && this.state !== "fallback")
-        b.atmosphere.apply(b.state,b.water.sky,b.water.sunlight);
+        b.atmosphere.apply(b.skyState??b.state,b.water.sky,b.water.sunlight);
       rooms.preview(b,this.prior,this.reflect);
       this.original = undefined;
     }

@@ -3683,7 +3683,7 @@ export class Forge {
       }
       b.apply(s,!a.scene,cover??({contacts:a.contacts} as RegionCover),maps.structures);
       if(a.scene){
-        this.skybox.apply(r,s.atmosphere?b.water.sky:undefined);
+        this.skybox.apply(r,b.skyState.atmosphere?b.water.sky:undefined);
         this.fx.apply(false);
         this.displays.equipment(this.fx);
         this.terrainBatches.dirty=true;
@@ -4838,7 +4838,7 @@ export class Forge {
       }
       this.blockout.apply(r.studio ?? studio());
       if (kind === "load") this.blockout.wind.reset(r.seed);
-      this.skybox.apply(r,r.studio?.atmosphere?this.blockout.water.sky:undefined);
+      this.skybox.apply(r,this.blockout.skyState.atmosphere?this.blockout.water.sky:undefined);
       this.terrainBatches.dirty=true;
       for (const worn of [false, true]) this.blockout.atmosphere.cloudGround(this.blockout.terrainMaterial(worn));
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);

@@ -243,3 +243,12 @@ it("treats a sea level of zero as water in both planning and landing",async()=>{
   expect(answer).toHaveProperty("hash");
   expect(answer).not.toHaveProperty("scene");
 });
+
+it("shows the afternoon in a rehearsal and remembers a deliberate flat starting color",async()=>{
+  const t=await start();
+  expect((await t.run("world")).sky).toMatchObject({azimuth:109,clouds:20});
+  expect(await t.build("flat",[use("sky",{color:"#637184"})])).toMatchObject({ok:true});
+  expect((await t.run("world")).sky).toMatchObject({color:"#637184",hour:null});
+  expect(await t.back("flat")).toMatchObject({ok:true,stays:[]});
+  expect((await t.run("world")).sky).toMatchObject({azimuth:109,clouds:20});
+});

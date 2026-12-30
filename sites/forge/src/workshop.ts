@@ -1229,6 +1229,13 @@ export class AgentWorkshop {
       if (key !== first.key && to !== first) stays.push({ piece: name, why: !is ? "somebody else removed it" : to && to !== v ? "back to how somebody else had changed it" : "somebody else changed it afterwards" });
       if (to && to.key !== key) plan.push({ name, what, to: pool && to.value ? pool.restore(to.value) : to.value, is });
     }
+    // The first sky edit also records the displayed sun bearing. If a
+    // person kept editing that sky, taking back half would move their sun.
+    for (const [kept, paired] of [["atmosphere","azimuth"],["azimuth","atmosphere"]] as const) {
+      if (!stays.some(s => s.piece === kept)) continue;
+      const at = plan.findIndex(p => p.what === "rest" && p.name === paired);
+      if (at >= 0) { plan.splice(at, 1); stays.push({ piece: paired, why: "kept with the changed sky" }); }
+    }
     // What goes, first: it may stand where something comes back. Passages last: they need their rooms.
     const rank = (p: (typeof plan)[number]) => (p.what === "joint" ? 2 : p.to ? 1 : 0);
     plan.sort((a, b) => rank(a) - rank(b));
