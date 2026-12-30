@@ -94,6 +94,7 @@ import { worldText } from "./lasting-table.js";
 import { madeOf, placedOf, type Draft } from "./drafts.js";
 import { COMMENT_TOOL } from "../../../packages/sdk/src/comment-tool.js";
 import { BROUGHT, type Brought, bringOver, guestsLeft, readBrought, withBrought } from "./guest-worlds.js";
+import type { Author } from "./workshop-names.js";
 import { covers, holds as numbersIn, numberOf, stampOf, type Made, type Table } from "./lasting-table.js";
 import { Lasting, Lost, otherSide, retrieve as retrieveOf, tableFor, tableFrom, whenFree, withFiled, withOurs, withTable, withTheirs, besideFiled, type Base, type Opened } from "./stream-open.js";
 import { Files, readInFolder, withInFolder, type Filed, type InFolder } from "./stream-own.js";
@@ -178,6 +179,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const stops = new Map<string, Stop>(), cuts = new Map<string, number>();
   /** What was on screen when it was opened, before anybody changed it here. `plain`: that version is known to have no names. */
   let began: { recipe: Recipe; world?: string; plain: boolean } | undefined;
+  /** The open world as the last change left it, while it has no names yet. From an agent's first change on it has some (`goesUnnamed`). */
+  let firstNames: { began: typeof began; at?: Recipe; names?: Lasting } | undefined;
   /** Worlds that may have more than is shown, and what was said about it: these can be saved. */
   const unsure = new Map<string, string>();
   /** Versions that have no table, as this page found out; and what the last look at the list said about edits beside the worlds. */
@@ -682,6 +685,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // The same worlds, and no others: what goes on from nothing that is kept has nothing for an edit to stand on.
   f.beside = (r, by) => {
     const goes = !!active && !!f.goesOnFrom?.(), beside = goes ? writer.change(r, who, active!.world, by) : undefined;
+    if (!beside) goesUnnamed(r, by);
     if (!streamed.open || !who || (active && !goes)) return beside;
     const world = active?.world ?? "";
     if (!beside) return void saver.changed(world);
@@ -1984,6 +1988,29 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       console.warn("Forge: this world is saved without its names.", e);
     }
   }
+  const namesHere = () => (lasting && (active?.world ?? lasting.world) === lasting.world ? lasting : undefined);
+  /** Whether the open world gets its first names with its next save. */
+  const nameless = () => !namesHere() && (!active || (!!began?.plain && began.world === active.world));
+  /**
+   * Before its first save nothing in a world is an edit, and that save names all there is. So that it says who made what, a world
+   * that an agent builds in is followed from change to change from then on. What was there before is the person's.
+   */
+  function goesUnnamed(r: Recipe, by?: Author) {
+    if (!streamed.open || f.stream || !nameless() || (f.team?.active && !f.team.hosting)) return;
+    if (!firstNames || firstNames.began !== began) firstNames = { began };
+    const it = firstNames;
+    try {
+      if (by && !it.names) {
+        it.names = Lasting.begin(began?.recipe ?? initial, YOU, active?.world);
+        if (it.at) it.names.goes(it.at);
+      }
+      it.names?.goes(r, by);
+    } catch (e) {
+      console.warn("Forge: who made what couldn't be told here.", e);
+      it.names = undefined;
+    }
+    it.at = r;
+  }
   /**
    * The same once edits are written. A world without names gets them here, if it was changed on this visit: all of that is one
    * edit, so the first table says that there are some. Whether it has none is known, or nothing is said: before it goes to
@@ -1991,10 +2018,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
    * this world would belong to no version. They stay on this device, with the drawing.
    */
   function tableNow(recipe: Recipe, world: string): Made | undefined {
-    const known = lasting && (active?.world ?? lasting.world) === lasting.world ? lasting : undefined;
-    if (!known && active && !(began?.plain && began.world === active.world)) return;
+    const known = namesHere();
+    if (!known && !nameless()) return;
     try {
-      const names = known?.names ?? Lasting.begin(began?.recipe ?? initial, YOU, active?.world), made = writer.table(names, recipe, world);
+      const names = known?.names ?? (firstNames?.began === began ? firstNames?.names : undefined) ?? Lasting.begin(began?.recipe ?? initial, YOU, active?.world), made = writer.table(names, recipe, world);
       if (made) lasting = known ?? { world: active?.world ?? world, names };
       return made;
     } catch (e) {
