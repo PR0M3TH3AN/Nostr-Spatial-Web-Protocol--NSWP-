@@ -20,7 +20,8 @@
 // Stand-ins: every relay (this script), the headset, and the sites' addresses: a door's real address is answered with
 // a page that goes on to the same place under .localhost, where a trial's bag is allowed. Nothing leaves this machine.
 //
-//   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour; node scripts/build-sites.mjs grove gallery workshop airlock
+// The Forge is built with the live one's switches: without them the guard quarters don't open.
+//   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --cost-changes --build-mode --library --library-destination --library-furniture --read-survey-van --cast; node scripts/build-sites.mjs grove gallery workshop airlock
 //   npm run trial -- trials/rifle-item.mjs [desk phone headset doors others]
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -228,8 +229,9 @@ await part("desk", async () => {
     await click();
     await v.page.waitForTimeout(800);
     check("desk: a first press gives the page the mouse", await v.ev(() => !!document.pointerLockElement), null);
-    await v.ev(() => window.__nswpTest.face(2, 0));
-    await look(38);
+    // On its body, by the grip: its base's own middle is bare desk, beside it.
+    await v.ev(() => window.__nswpTest.face(18, -36));
+    await v.page.waitForTimeout(300);
     said("desk: the item's base on the screen, the dot at 550, 350", await v.ev(() => window.__nswpTest.screenOf("nswp-laid-rifle")));
     await onIt(v, click);
     check("desk: pressed on the desk, it is in hand and its script runs", !!(await running(v)), await v.play());
@@ -476,9 +478,9 @@ await part("phone", async () => {
   const v = await visit(GUARD, { trial: trying, phone: true });
   if (await byTheDesk(v)) {
     await v.shot("phone-1-lying");
-    // On its body, a little beside the middle of its base.
+    // On its body: the middle of its base is bare desk, to the right of it.
     const [x, y] = await v.ev(() => window.__nswpTest.screenOf("nswp-laid-rifle"));
-    await onIt(v, () => v.page.touchscreen.tap(x + 80, y));
+    await onIt(v, () => v.page.touchscreen.tap(x - 75, y - 15));
     check("phone: tapped on the desk, it is in hand and its script runs", !!(await running(v)), await v.play());
     await v.ev(() => window.__nswpTest.face(60, 0));
     await v.page.waitForTimeout(1200);
