@@ -545,7 +545,7 @@ it("lands an agent's effects in the open world, one Undo for each command, and k
   const first = await effect("e1", { do: "make", name: "Marsh light" }, { do: "set", effect: "Marsh light", set: { tint: "#7dff9a" } }, { do: "place", effect: "Marsh light", x: 2, z: 3 });
   expect(first).toMatchObject({ ok: true, kept: true });
   expect(f.recipe().format).toBe(48);
-  expect(f.recipe().studio!.effects).toMatchObject([{ own: 1, x: 2000, z: 3000 }]);
+  expect(f.recipe().studio!.effects).toMatchObject([{ own: f.recipe().studio!.paint!.effects!.own![0]!.id, x: 2000, z: 3000 }]);
   expect(raw.get("forge:last")).toBe(f.root);
   // The one in the person's hand stays theirs, also when one before it goes.
   const second = await effect("e2", { do: "place", effect: "Fire", x: 5, z: 3 });

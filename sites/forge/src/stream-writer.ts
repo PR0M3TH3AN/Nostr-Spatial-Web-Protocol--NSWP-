@@ -21,7 +21,6 @@ export class Writer {
   private at: { names: Lasting; who: string | null; world: string; on: string } | undefined;
   /** Not on this device yet, in the order they were made. */
   private waits: EditRecord[] = [];
-  private tags = new Map<string, string>();
   /** What the last drawing had of the edits after its version. It outlasts a change that couldn't be told apart. */
   private had: { world: string; numbers: Record<string, number> } | undefined;
 
@@ -34,7 +33,6 @@ export class Writer {
     // A save while building goes on: what isn't in it still waits.
     const has = holds(made), same = this.at?.names === names && this.at.world === world && this.at.who === who;
     this.waits = same ? this.waits.filter((e) => !covers(has, { [e.by]: numberOf(e.n).n })) : edits.filter((e) => !here.has(e.n));
-    if (this.at?.names !== names) this.tags.clear();
     this.at = { names, who, world, on };
     names.recording();
   }
@@ -58,7 +56,7 @@ export class Writer {
     if (!streamed.open || !at || at.who !== who || at.world !== world) return;
     let own = false;
     try {
-      const edit = at.names.change(r, at.on, by && this.tagOf(at.names, by));
+      const edit = at.names.change(r, at.on, by && at.names.tagOf(by));
       if (edit) this.waits.push(edit), (own = true);
     } catch (e) {
       // The drawing is kept as it was before there were edits, and it says up to which of them it goes. The next save stops.
@@ -77,10 +75,5 @@ export class Writer {
     const at = this.at?.names === names ? this.at : undefined, edit = names.change(r, at?.on ?? before);
     if (edit && at) this.waits.push(edit);
     return before || names.edited ? names.table(r, world) : undefined;
-  }
-  private tagOf(names: Lasting, by: Author) {
-    const key = by.kind + " " + by.name, tag = this.tags.get(key) ?? names.names.author(by);
-    this.tags.set(key, tag);
-    return tag;
   }
 }

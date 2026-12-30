@@ -39,6 +39,7 @@ function setUp(inXR = false) {
 }
 afterEach(() => vi.unstubAllGlobals());
 
+afterEach(() => { vi.restoreAllMocks(); });
 it("opens over the world with fire in it, and gives the world back", async () => {
   const { f, kit, tool, panel, root, settle } = setUp();
   panel.update();
@@ -106,6 +107,8 @@ it("builds an effect of one's own, names it and takes it to the world", async ()
 });
 
 it("puts a ready-made effect in the world only when it is used", async () => {
+  // Its number is drawn by chance. Here the lowest free one, which is the hardest case.
+  vi.spyOn(Math, "random").mockReturnValue(0);
   const { f, tool, root, settle } = setUp();
   tool.open();
   await settle();

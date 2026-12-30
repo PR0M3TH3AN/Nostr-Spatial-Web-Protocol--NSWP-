@@ -35,6 +35,7 @@ export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number, half
 // Selection beads in one draw. The same centres and pick radii serve both eyes,
 // controller rays, desktop and touch. Hidden outside Select.
 export class Handles {
+  focus?:import("./build-mode.js").Part;
   readonly mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 7),
     new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), most);
   private readonly points = Array.from({length: most}, () => new THREE.Vector3());
@@ -68,8 +69,9 @@ export class Handles {
     this.mesh.frustumCulled = false;
   }
   /** `tool`: only the beads that go with it. Move keeps the points of a drawn line, scale has the sides and the top, rotate none. */
-  show(b: Block | undefined, scale: number, canTurn = true, tool?: TransformTool, path: { index: number; block: Block }[] = []) {
-    const pulls = !tool || tool === "scale", points = pulls || tool === "move";
+  show(b: Block | undefined, scale: number, canTurn = true, tool?: TransformTool, path: { index: number; block: Block }[] = [], persistent = false) {
+    const turning = tool === "rotate" && this.focus !== "Edge" && this.focus !== "Point";
+    const pulls = !turning && persistent || !tool || tool === "scale", points = pulls || tool === "move";
     this.hover = -1;
     this.sides.length = this.beads.length = 0;
     this.mesh.visible = !!b;
@@ -86,7 +88,9 @@ export class Handles {
       this.sides.push(side);
       const at = toPlan(b.frame, (x + dx)*1000, (z + dz)*1000);
       const p = this.points[i].set(at.x/1000,y+dy,at.z/1000);
-      const r = this.radius * (side === "up" ? 1.18 : 1);
+      const edge=typeof side==="number"?side<0:side!=="up"&&side!=="turn";
+      const emphasis=persistent&&(this.focus==="Edge"&&edge||this.focus==="Point"&&typeof side==="number"&&!edge);
+      const r = this.radius * (emphasis?1.4:side === "up" ? 1.18 : 1);
       this.mesh.setMatrixAt(i, this.transform.makeScale(r,r,r).setPosition(p));
       this.mesh.setColorAt(i, this.color(i));
     };
@@ -133,7 +137,8 @@ export class Handles {
   }
   private color(i: number) {
     const side=this.sides[i];
-    if(this.clipping)return this.coral;
+    if(this.clipping || this.focus==="Point"&&typeof side==="number"&&side>=0)return this.coral;
+    if(this.focus==="Edge"&&side!=="turn"&&side!=="up"&&(typeof side!=="number"||side<0))return this.blue;
     if(typeof side==="number" && side<0)return this.blue;
     return this.sides[i] === "turn" ? this.lilac : this.sides[i] === "up" ? this.mint : this.amber;
   }

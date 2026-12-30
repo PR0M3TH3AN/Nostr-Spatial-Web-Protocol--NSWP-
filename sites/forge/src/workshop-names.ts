@@ -88,6 +88,7 @@ export class Names {
   followAll(before: Recipe, after: Recipe, tag: string) {
     for (const sort of allSorts) this.match(listOf(before, sort), listOf(after, sort), tag);
   }
+  followStrokes(before: Recipe, after: Recipe, tag: string) { this.match(listOf(before, "stroke"), listOf(after, "stroke"), tag); }
   /** A name it had on an earlier page. */
   call(piece: object, name: string) { this.give(piece, name); }
   private give(piece: object, name: string) { this.names.set(piece, name); }
@@ -106,7 +107,8 @@ export class Names {
     for (const sort of this.active) this.match(list(before, sort), list(after, sort), tag, false);
   }
 
-  private leave(gone: Item[]) {
+  /** These went away or are changed now. Brought back as they were, they are the same pieces again. */
+  leave(gone: Item[]) {
     for (const { content, piece } of gone) {
       const key = text(content), name = this.of(piece)!;
       this.former.set(key, [...(this.former.get(key) ?? []).filter((n) => n !== name), name]);

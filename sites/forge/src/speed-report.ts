@@ -62,14 +62,19 @@ export function watchVR(xr?: XR) {
     if (session) began.set(session, performance.now());
   });
 }
-let runs = 0;
-function visitNow(xr: XR | undefined, tileSmoothing: boolean): Visit {
-  const session = xr?.getSession(), state = session?.renderState as XRRenderState | undefined;
+/** How much softer the page asks for the edges of the view just now, 0 to 100; null where the browser has no such setting. */
+export function askedFoveation(xr?: XR) {
+  const state = xr?.getSession()?.renderState as XRRenderState | undefined;
   const layer = (state?.layers?.[0] ?? state?.baseLayer) as { fixedFoveation?: number | null } | null | undefined;
   const asked = typeof layer?.fixedFoveation === "number" ? (xr!.getFoveation?.() ?? null) : null;
+  return asked === null ? null : whole(asked * 100, 100);
+}
+let runs = 0;
+function visitNow(xr: XR | undefined, tileSmoothing: boolean): Visit {
+  const session = xr?.getSession();
   const since = session ? began.get(session) : undefined;
   return {
-    foveationAsked: asked === null ? null : whole(asked * 100, 100),
+    foveationAsked: askedFoveation(xr),
     vrMinutes: since === undefined ? null : Math.min(240, Math.max(0, Math.floor((performance.now() - since) / 60000))),
     runInVisit: Math.min(99, ++runs),
     tileSmoothing,

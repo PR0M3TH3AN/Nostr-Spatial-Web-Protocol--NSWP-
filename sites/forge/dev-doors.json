@@ -78,6 +78,8 @@
     { "id": "next-build", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-build", "name": "Build mode", "line": "Rooms, openings and materials of a cabin in one place, to change yourself" },
     { "id": "next-particles", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-particles", "name": "Particle panel", "line": "Change a fire, or make an effect of your own" },
     { "id": "next-rule", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/?tour=next-rule", "name": "First game rule", "line": "Step into a ring to open the gate, then collect the stars" },
+    { "id": "try-rifle", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/rifle/", "picture": "guard", "name": "The rifle, to try", "line": "Take it from the guard room's desk: shoot, reload, flashlight and laser" },
+    { "id": "try-acting", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/acting/", "picture": "next-cast", "name": "Act for two characters", "line": "In a headset: hand over a case or wave, and two characters do it after you" },
     { "id": "pump-together", "hall": "works", "path": "/?example=pump-dusk", "picture": "pump-dusk", "name": "Pump House for two", "line": "Open the gate and start the pump with a teammate" }
   ]
 }
