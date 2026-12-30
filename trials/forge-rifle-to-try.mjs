@@ -473,7 +473,8 @@ async function run(name) {
     check(round.join() === (headset ? "10,01,11,00" : "10,11,01,00"), `${name}: flashlight and laser on and off, by ${headset ? "the front hand's trigger" : "F and T"}`, round);
     if (name === "desk") {
       // Written in the chat with the rifle in hand, its letters turn nothing on and reload nothing.
-      const ready = await ev(() => window.__nswpTest.controls.view().chat.ready), field = () => ev(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return { tag: a?.tagName, value: a?.value ?? null, outer: document.activeElement?.tagName }; });
+      // Alone here, no room has opened the chat: it is opened as a room does it.
+      const ready = await ev(() => { const { controls } = window.__nswpTest; if (!controls.view().chat.ready) controls.chat.attach(() => null); return controls.view().chat.ready; }), field = () => ev(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return { tag: a?.tagName, value: a?.value ?? null, outer: document.activeElement?.tagName }; });
       await fire(); await wait(1500); const before = [await words(), await lit()];
       await page.keyboard.press("Enter"); await wait(600); await page.keyboard.type("left flat for r", { delay: 60 }); await wait(600);
       const typed = await field(), after = [await words(), await lit()]; await shot("9-chat");
