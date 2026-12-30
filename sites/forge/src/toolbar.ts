@@ -889,7 +889,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const drawingTool=b.tool==="wall" || b.tool==="room" || b.tool==="floor";
     plants.hidden=!wide.matches && !!b.tool && b.tool!=="plant";
 
-    trace.hidden=!drawingTool;
+    // Build has Curve in its rack, beside Wall.
+    trace.hidden=!drawingTool||b.building&&b.tool==="wall";
+    label(trace,b.building?"Curve":"Trace");
     hints.hidden=!drawingTool && b.tool!=="path" && !b.selectedBlock?.sketch;
     label(hints,b.alignment.mode==="Off"?"No hints":b.alignment.mode);
     const spawn=b.tool==="spawn";
@@ -921,9 +923,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     smooth.hidden = raise.hidden = erode.hidden = dig.hidden = !wide.matches && !!b.tool && b.tool !== "light";
     inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
-    // A model in hand turns first. In Build the door is turned in its panel.
+    // A model in hand turns first.
     const turnsHeld = !!f.modelInHand?.held && !wide.matches;
-    turn.hidden = !turnsHeld && (b.building || b.selectedBlock?.type !== "room");
+    turn.hidden = !turnsHeld && (b.building ? !b.doorChosen : b.selectedBlock?.type !== "room");
     turn.title = turnsHeld ? "Turn the model in hand" : "Rotate the selected room’s doorway";
     label(turn, turnsHeld ? "Turn" : "Turn door");
     const turnShape = turnsHeld ? toolPaths.Rotate : toolPaths.Turn, turnPath = turn.querySelector("path")!;
@@ -972,9 +974,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     release.title = inHand ? "Put the tool away" : f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode, touch = currentForm() === "touch" || !wide.matches;
     const help = f.handles.hint ? f.handles.hint+" · Release to apply · Escape cancels" :
-      f.handles.hovering ? (f.handles.hovering==="turn"?"Turn":f.handles.hovering==="size"?"Scale":"Move "+f.handles.hovering.toUpperCase())+" · Hold Shift for precision" :
+      f.handles.hovering ? (f.handles.hovering==="turn"?"Turn":f.handles.hovering.startsWith("lean")?"Lean":f.handles.hovering==="size"?"Scale":"Move "+f.handles.hovering.toUpperCase())+" · Drag, then hold Shift for precision" :
       f.placing ? f.placing.placed ? touch ? "Tap for another copy · Done to finish" : "Click for another copy · Escape to finish" : touch ? "Tap to put it down" : "Click to put it down · Escape puts it away" :
-      (touch?b.penFace.hint?.replace(" · Esc cancels",""):b.penFace.hint) ?? (b.fitOpening?b.fitOpening.hint??"Point at the wall to fit the opening":undefined) ?? sheet.buildHint() ?? (tool==="select"&&b.selectedBlock?.type==="room"&&!b.wallTarget?"Press one of its walls for doors, windows and finishes":undefined) ?? (f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Wheel or pinch to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
+      (touch?b.penFace.hint?.replace(" · Esc cancels",""):b.penFace.hint) ?? (b.fitOpening?b.fitOpening.hint??"Point at the wall to fit the opening":b.shapeHint) ?? sheet.buildHint() ?? (tool==="select"&&b.selectedBlock?.type==="room"&&!b.wallTarget?"Press one of its walls for doors, windows and finishes":undefined) ?? (f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Wheel or pinch to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
       f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
       f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
       f.cast?.active ? f.cast.hint :

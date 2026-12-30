@@ -1,5 +1,5 @@
 import { walls, type Host } from "./openings.js";
-import { basis, isFlat, onFace, patternAt, pieceBasis, skinOf, worldBasis, type Basis, type Flat, type Side, type Skin } from "./skins.js";
+import { basis, hasOwnSkins, isFlat, onFace, ownSkins, patternAt, pieceBasis, skinOf, worldBasis, type Basis, type Flat, type Side, type Skin } from "./skins.js";
 import { toPlan } from "./frame.js";
 import { architecture, isBox, type BoxPart, type ShapePart } from "./architecture.js";
 import { frontOf } from "./face-cuts.js";
@@ -95,6 +95,13 @@ export class RoomSkins {
    */
   shape(p: ShapePart, f: ShapeSide) {
     const { b } = this, { cut } = p, [nx, ny, nz] = f.normal;
+    if (!p.on) {
+      const own = b.shape?.skins?.find((s) => s.on === f.name), k = own ? (({ on: _, ...rest }) => rest)(own) : b.look && { finish: b.finish, ...b.look, ...(b.tint !== undefined ? { tint: b.tint } : {}) };
+      if (f.on === "edge") return this.laid("side" + f.name, k, [1, 0, 0, 0], [0, 1, 0, 0]);
+      // Along a slope the pattern lies as on a wall: to the right level, and up the slope as long as it is.
+      const level = Math.hypot(nx, nz), [x, z] = level < 1e-6 ? [1, 0] : [nz / level, -nx / level];
+      return this.laid("flat" + f.name, k, [x, 0, z, 0], [ny * z, nz * x - nx * z, -ny * x, 0]);
+    }
     if (f.on === "edge") {
       const own = this.ofCut(cut, "sides");
       if (own || p.detail || p.accent) return this.laid("cut" + cut, own, [1, 0, 0, 0], [0, 1, 0, 0]);
@@ -223,7 +230,7 @@ export class RoomSkins {
 }
 
 /** At most so many rows, without working anything out. A test holds it against the real number. */
-export const rowsAtMost = (b: Block) => 10 * (b.skins?.length ?? 0) + (b.cuts?.reduce((n, c) => n + (c.skins ? 4 + 2 * ("points" in c ? c.points.length : 4) : 0), 2) ?? 0) + (b.openings || b.doorTop ? 10 : 0) + (!b.look ? 0 : !b.sketch || b.type === "floor" ? 12 : (b.type === "wall" ? 16 : 8) * b.sketch.points.length + 16);
+export const rowsAtMost = (b: Block) => 10 * (b.skins?.length ?? 0) + (b.cuts?.reduce((n, c) => n + (c.skins ? 4 + 2 * ("points" in c ? c.points.length : 4) : 0), 2) ?? 0) + (b.openings || b.doorTop ? 10 : 0) + (b.shape ? 80 : 0) + (!b.look ? 0 : !b.sketch || b.type === "floor" ? 12 : (b.type === "wall" ? 16 : 8) * b.sketch.points.length + 16);
 /** Every row a piece can ask for, however much of it is shown. */
 export function askRows(b: Block, rows: Rows) {
   const dress = new RoomSkins(b, rows);
@@ -233,7 +240,7 @@ export function askRows(b: Block, rows: Rows) {
       if (!isFlat(on) && side === "out") for (const way of [-1, 1]) { dress.reveal(on, way); dress.reveal(on, 0, way); }
     }
     for (const way of sixWays) dress.whole(way);
-    if (b.doorTop || b.cuts || b.openings?.some((o) => o.top))
+    if (b.shape || b.doorTop || b.cuts || b.openings?.some((o) => o.top))
       for (const p of architecture(b)) if (isBox(p)) dress.box(p, [0, 0, 0, 0, 0, 0]); else for (const f of p.shape.sides) dress.shape(p, f);
     return;
   }
@@ -252,8 +259,8 @@ export function askRows(b: Block, rows: Rows) {
 }
 /** Refuses a world whose patterns wouldn't fit the table, before it or a change to it is taken. One without a pattern of its own isn't counted. */
 export function checkRows(blocks: readonly Block[]) {
-  if (!blocks.some((b) => b.look || b.skins?.some((k) => k.pattern))) return;
+  if (!blocks.some((b) => b.look || ownSkins(b).some((k) => k.pattern))) return;
   if (blocks.reduce((n, b) => n + rowsAtMost(b), 1) <= MOST_ROWS) return;
   const rows = new Rows(MOST_ROWS);
-  for (const b of blocks) if (b.look || b.skins) askRows(b, rows);
+  for (const b of blocks) if (hasOwnSkins(b)) askRows(b, rows);
 }
