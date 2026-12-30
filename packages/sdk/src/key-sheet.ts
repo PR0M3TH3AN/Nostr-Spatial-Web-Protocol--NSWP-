@@ -15,6 +15,10 @@ export interface KeySheet {
   write(w: Writing | null, end?: () => void): void;
   /** Where its keys are; null while it isn't in view, and then the keyboard goes on on a sheet of its own. */
   readonly keys: SheetKeys | null;
+  /** Its menu is out of sight with the arm that wears it: the keyboard waits for it with the words, and nothing presses it. */
+  readonly waits?: boolean;
+  /** The arm that wears the menu: it presses none of its keys. */
+  readonly worn?: "left" | "right" | undefined;
 }
 
 export interface SheetKeys extends WritingPlaces {

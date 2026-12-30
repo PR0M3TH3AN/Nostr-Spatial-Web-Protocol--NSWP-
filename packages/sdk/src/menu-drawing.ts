@@ -76,6 +76,8 @@ export interface SheetLayout {
   close: MenuBox;
   /** Being written in: the keys, where the foot was, and the two small buttons over the field. */
   writing?: WritingPlaces;
+  /** The field and its keys over the foot of a page's own panel: from where down, how many of its units one of theirs is, and what is there. */
+  asks?: { y: number; by: number; L: AskLayout };
 }
 
 /** Where the parts of a field being written in are: the keys under it, the small ones over it, its words, and all of the field. */
@@ -1694,6 +1696,13 @@ export interface MenuDrawing {
   hollow: string | null;
   /** The field of this tab that is being written in, with the keys under it on the sheet, or null. */
   writing: Writing | null;
+  /**
+   * What is written in isn't a row of the tab but was asked for by the page, or by the panel a page draws itself (`PanelKit`):
+   * what is asked, or null. A panel keeps its place, with the field and its keys over its lower part.
+   */
+  asked: string | null;
+  /** How tall the sheet may be while a field of it is written in, where that isn't `most`. */
+  writtenMost: number | null;
   /** The same for the bar: what is pointed at on it, and what has come forward off it. */
   barAimed: string | null;
   barHollow: string | null;
@@ -1770,6 +1779,8 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
   });
   const saidNow = () => (says && performance.now() < saysUntil ? (saysOpened ? sayWhole(says, saysRest) : says) : "");
   const saysMore = () => !!saysRest && !saysOpened && !!saidNow();
+  /** The page's own panel that was last told how much of it is in sight (`ConsolePanel.room`). */
+  let roomed: { of: import("./ui/model.js").ConsolePanel; section: string; height: number } | null = null;
   const d: MenuDrawing = {
     sheet,
     bar,
@@ -1777,6 +1788,8 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
     aimed: null,
     hollow: null,
     writing: null,
+    asked: null,
+    writtenMost: null,
     barAimed: null,
     barHollow: null,
     rowsScroll: 0,
@@ -1790,20 +1803,38 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
     paint() {
       if (opts.shown && !opts.shown()) return false;
       // This drawing is a headset's (the console, and an engine's): its bar leads with what is in the hand.
-      const view = headsetBar(controls.view());
+      let view = headsetBar(controls.view());
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
       const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i.progress === null ? { ...i, at: litProgress(null, view.theme.motion).from } : i)) });
       const now = saidNow();
-      const section = view.sections.find(s => s.id === d.section);
-      // A field written in is shown on the kit's own list, on a world's workspace too.
+      let section = view.sections.find(s => s.id === d.section);
+      // A field written in is shown on the kit's own list, on a world's workspace too. A page's own panel stays, where it asked.
       const w = d.writing;
-      const local = !w && opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : undefined;
+      const local = (!w || d.asked !== null) && opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : undefined;
+      if (w && d.asked !== null && !local && section) {
+        // Asked for by the page: a field at the end of the tab that is up, with what is asked in full over it.
+        const row = { icon: null, on: null, tone: "normal", key: "", short: "", color: "", mark: null, faint: false } as const;
+        const items: UiItemView[] = [{ ...row, id: "nswp-asks", label: d.asked, kind: "line" }, { ...row, id: ASKED_ID, label: "", kind: "field" }];
+        section = { ...section, items: [...section.items, ...items] };
+        view = { ...view, sections: view.sections.map((s) => (s.id === d.section ? section! : s)) };
+      }
+      const typed = w;
+      const asks = local && w ? layAsks(view, local, d.asked ?? "", w, measure) : undefined;
+      const free = asks ? asks.y : null;
+      if (roomed && (free === null || roomed.section !== d.section)) {
+        roomed.of.room?.(null);
+        roomed = null;
+      }
+      if (local && free !== null && roomed?.height !== free) {
+        roomed = { of: local, section: d.section, height: free };
+        local.room?.(free);
+      }
       const desk = local ?? (!w && opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : undefined);
       // What the pictures show of what is pointed at: nothing where the caller shows it over them.
       const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
       const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
       const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
-      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.pad, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view, (opts.width ?? LOOK.sheet.wide) - 2 - 2 * LOOK.rows.pad - 2 - 2 * LOOK.field.pad[1], w)]]);
+      const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.pad, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view, (opts.width ?? LOOK.sheet.wide) - 2 - 2 * LOOK.rows.pad - 2 - 2 * LOOK.field.pad[1], w), d.asked, d.writtenMost, free]]);
       let drew = false;
       if (sig !== sheetDrawn) {
         sheetDrawn = sig;
@@ -1820,20 +1851,24 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
           useSkin(view,"console");
           const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box,text) => sliderTrack(box,text,measure,view.theme.scale || 1));
           gs.restore();
+          // The field and its keys over its lower part, as one sheet with it.
+          if (asks && typed) drawAsk(gs, view, asks.L, { scale: (sheet.width / width) * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: asks.L.height } });
+          const seen = <B extends { y: number; h: number }>(list: readonly B[]) => (asks ? list.filter((b) => b.y + b.h <= asks.y) : [...list]);
           const items = new Map(section.items.map(i => ["act:" + i.id, i]));
           const box = (b: import("./ui/model.js").WorldButton): MenuBox => {
             const item = items.get(b.id);
             return {...b, item, kind: item?.kind ?? "tab", lines: b.label ? [b.label] : []};
           };
-          const fixed = out.fixed.map(box);
+          const fixed = seen(out.fixed).map(box);
           const blank = {id:"",kind:"line",x:0,y:0,w:0,h:0};
-          sheetLayout = {workspace:true, ...(local && {local}),workspacePanels:out.panels,width,height,section,tabs:fixed,tabsScroll:0,more:{left:false,right:false},
-            rowsAt:out.viewport,rowsContent:out.content,rows:out.rows.map(box),note:null,said:null,says:blank,pin:null,
+          sheetLayout = {workspace:true, ...(local && {local}),workspacePanels:asks && out.panels ? [...out.panels, { x: 0, y: asks.y, w: width, h: height - asks.y }] : out.panels,width,height,section,tabs:fixed,tabsScroll:0,more:{left:false,right:false},
+            ...(asks && { asks, writing: placesOn(asks) }),
+            rowsAt:asks ? { y: out.viewport.y, h: Math.max(0, Math.min(out.viewport.h, asks.y - out.viewport.y)) } : out.viewport,rowsContent:out.content,rows:out.rows.map(box),note:null,said:null,says:blank,pin:null,
             close:fixed.find(b=>b.id==="close") ?? blank};
-          d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
+          if (!asks) d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
           shownTab = d.section;
         } else {
-          const lay = (bring: boolean) => laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring, ...(w ? { writing: w } : {}), ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
+          const lay = (bring: boolean) => laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: (w && d.writtenMost) || (opts.most ?? LOOK.sheet.tall.desk), title: view.title, tabsScroll: d.tabsScroll, bring, ...(w ? { writing: w } : {}), ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
           const stood = shownTab === d.section && sheetLayout && !sheetLayout.workspace ? openTabStands(sheetLayout) : null;
           sheetLayout = lay(d.section !== shownTab);
           const stands = openTabStands(sheetLayout);
@@ -1938,7 +1973,26 @@ export function layAsk(view: UiView, o: { measure: Measure; width: number; title
   return { width: o.width, height: Math.ceil(top + height + 1), title, label, writing: writingPlaces(o.measure, scale, keys, { x, y, w, h }, x, y, w, o.writing) };
 }
 
-export function drawAsk(g: G, view: UiView, L: AskLayout, o: DrawOptions & { writing: Writing }): void {
+/** The field a page asks words for (`MenuDrawing.asked`): its row's id, and its box's. */
+const ASKED_ID = "nswp-asked";
+export const ASKED_BOX = `act:${ASKED_ID}`;
+/**
+ * How wide the field and its keys are laid out over the foot of a page's own panel, in the flat menu's pixels. A panel 1120 units
+ * wide is 39.5 cm on the arm: a key there is 4.2° across and 2.55° tall from 45 cm, and as much as can be stays free above.
+ */
+const ASK_ACROSS = 790;
+const layAsks = (view: UiView, panel: { width: number; height: number }, title: string, writing: Writing, measure: Measure): NonNullable<SheetLayout["asks"]> => {
+  const L = layAsk(view, { measure, width: ASK_ACROSS, title, writing });
+  const by = Math.min(panel.width / ASK_ACROSS, panel.height / L.height);
+  return { y: Math.floor(panel.height - L.height * by), by, L };
+};
+/** Where that field and its keys are, in the panel's own units. */
+const placesOn = ({ y, by, L: { writing: w } }: NonNullable<SheetLayout["asks"]>): WritingPlaces => {
+  const on = <B extends MenuPart>(b: B): B => ({ ...b, x: b.x * by, y: y + b.y * by, w: b.w * by, h: b.h * by });
+  return { keys: w.keys.map(on), buttons: w.buttons.map(on), words: on(w.words), field: on(w.field) };
+};
+
+export function drawAsk(g: G, view: UiView, L: AskLayout, o: DrawOptions & { writing: Writing; joined?: boolean }): void {
   const C0 = useSkin(view, "console");
   const scale = (view.theme.scale || 1) * skinNow.size;
   const [A, I, Gl, Wn] = [C0.accent, C0.ink, C0.glass, C0.warn].map(rgb);
@@ -1958,7 +2012,8 @@ export function drawAsk(g: G, view: UiView, L: AskLayout, o: DrawOptions & { wri
   g.setTransform(o.scale, 0, 0, o.scale, -(o.part?.x ?? 0) * o.scale, -(o.part?.y ?? 0) * o.scale);
   g.clearRect(0, 0, L.width, L.height);
   g.textAlign = "left";
-  p.box(0, 0, L.width, L.height, LOOK.sheet.corners);
+  // `joined`: under the panel it belongs to, with that one's edge at its sides and no corner between them.
+  p.box(0, 0, L.width, L.height, o.joined ? [0, 0, LOOK.sheet.corners[2], LOOK.sheet.corners[3]] : LOOK.sheet.corners);
   g.fillStyle = p.glass(groundOf(o));
   g.fill();
   g.lineWidth = 1;

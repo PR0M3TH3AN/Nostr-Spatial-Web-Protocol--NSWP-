@@ -62,6 +62,8 @@ export interface AskOptions {
   /** Which thing the field is about (`UiAction.about`): what isn't sent is kept for it. Left out, nothing is kept. */
   about?: string;
   on?: KeySheet;
+  /** They gave it up on purpose (Escape): told before the answer, which is null for whatever else ends it too. */
+  gaveUp?(): void;
 }
 
 export interface LiveOptions {
@@ -75,7 +77,7 @@ export interface LiveOptions {
 
 export interface Keyboard {
   readonly group: THREE.Group;
-  /** Whether it is up. */
+  /** Whether it is up. Not while the menu it is part of is out of sight with a lowered arm: buttons are the world's then. */
   readonly open: boolean;
   /** Whether it is up for a terminal: every key sent as it is pressed. */
   readonly isLive: boolean;
@@ -181,7 +183,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   let title = "";
   /** The keys, each placed from 0 to 1 over `area` of what they are drawn on. */
   let keys: PlacedKey[] = [];
-  let keptKeys: { keys: PlacedKey[]; boards: PressBoard[] } | null = null;
+  let keptKeys: { keys: PlacedKey[]; worn: "left" | "right" | undefined; boards: PressBoard[] } | null = null;
   /** What the words asked for are written on: a menu's sheet, or the keyboard's own. */
   let seat: { sheet: KeySheet; id: string; does: string } | null = null;
   /** The sheet as it was last laid out; null for a terminal. */
@@ -202,6 +204,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   const lately = new Map<string, number>();
   let clock = 0;
   let done: ((value: string | null) => void) | null = null;
+  let gaveUp: (() => void) | undefined;
   let stale = true;
   let field: HTMLTextAreaElement | null = null; // the page's own text box, while the headset's keyboard has it
   let live: { keys: LiveKeys; o: LiveOptions } | null = null;
@@ -247,7 +250,11 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
         paste: canPaste(), system: systemOffered(), lines: entry.multiline, listening: voice.state === "listening", ...(deaf() ? { deaf: true } : {}), ...(notice ? { says: notice } : {}),
       },
       // The headset gone, the menu goes too: the words still on their way are waited for (`putAway`).
-      () => void (leaving || finish(null)),
+      () => {
+        if (leaving) return;
+        tellSheet();
+        finish(null);
+      },
     );
   };
   /** The same, and take from it where its keys are. */
@@ -256,6 +263,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     if (!seat) return;
     const L = seat.sheet.keys;
     if (!L) {
+      if (rests()) return;
       // No menu to be part of, or it has been put away: a sheet of its own, with the same words.
       if (seat.sheet !== own) sitOnOwn();
       return;
@@ -268,6 +276,9 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return { id, label: b.lines?.[0] ?? id, kind: kindOfKey(id), w: 1, x: (b.x - area.x) / area.w, y: (b.y - area.y) / area.h, width: b.w / area.w, height: b.h / area.h };
     });
   };
+  /** The menu it is part of is out of sight with its arm (`KeySheet.waits`). */
+  const rests = () => !!done && !!seat?.sheet.waits;
+  let rested = false;
   const sitOnOwn = () => {
     own.title = title;
     seat = { sheet: own, id: "", does: seat?.does ?? "Done" };
@@ -371,6 +382,10 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     resolve(value);
   };
 
+  const giveUp = () => {
+    gaveUp?.();
+    finish(null);
+  };
   /** The key that ends it. Words still being worked out are waited for; pressed once more, it goes on without them. */
   const end = () => {
     if (ending || !["listening", "working"].includes(voice.state)) return finish(entry.value);
@@ -400,7 +415,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     if (e.target === field) return; // the headset's keyboard is writing into the page's own box
     if (e.ctrlKey || e.metaKey || e.altKey) return; // a paste, or the browser's own business
     let handled = true;
-    if (e.key === "Escape") finish(null);
+    if (e.key === "Escape") giveUp();
     else if (e.key === "Backspace") entry.erase();
     else if (e.key === "Enter") {
       if (entry.multiline && !e.shiftKey) entry.type("\n");
@@ -530,7 +545,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
     const what = entry.press(id, keys);
     if (what === "mic") speak();
     if (what === "done") return end();
-    if (what === "cancel") return finish(null);
+    if (what === "cancel") return giveUp();
     if (what === "system") useSystem();
     if (what === "paste") void pasteInto(entry);
     lay();
@@ -538,7 +553,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   const api: Keyboard = {
     group,
     get open() {
-      return !!done || !!live;
+      return (!!done && !rests()) || !!live;
     },
     get inMenu() {
       return !!done && !!seat && seat.sheet !== own;
@@ -565,6 +580,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       title = a.title;
       board.visible = false;
       const text = new Promise<string | null>((resolve) => (done = resolve));
+      gaveUp = a.gaveUp;
       seat = { sheet: a.on ?? own, id: a.id ?? "", does: a.does || "Done" };
       if (a.on) write();
       else sitOnOwn();
@@ -579,7 +595,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       closeLive();
     },
     pick(raycaster) {
-      if (!done && !live) return null;
+      if ((!done && !live) || rests()) return null;
       const on = surfaceNow();
       const hit = raycaster.intersectObject(on.surface, false)[0];
       if (!hit?.uv) return null;
@@ -601,14 +617,15 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       return `kb:${WORDS}`;
     },
     boards() {
-      if (!done && !live) return [];
-      if (keptKeys?.keys !== keys) {
+      if ((!done && !live) || rests()) return [];
+      const worn = seat?.sheet.worn;
+      if (keptKeys?.keys !== keys || keptKeys.worn !== worn) {
         const on = surfaceNow();
         // What ends the writing is pressed on itself: Close puts the words by, Done may send them.
         const boxes: PressBox[] = keys.map((k) => ({ id: `kb:${k.id}`, ...boxOf(k, on), ...(endsWriting(k) || k.kind === "clear" ? { careful: true } : {}) }));
         if (laid) boxes.push({ id: `kb:${WORDS}`, x: laid.words.x, y: laid.words.y, w: laid.words.w, h: laid.words.h });
         const areas = live ? [{ x: 0, y: SHOW - LIVE_STRIP, w: W, h: KEYS + LIVE_STRIP }] : seat?.sheet !== own && laid ? [on.area, laid.field] : null;
-        keptKeys = { keys, boards: [{ surface: on.surface, width: on.width, height: on.height, boxes, ...(areas ? { areas } : {}), menu: true }] };
+        keptKeys = { keys, worn, boards: [{ surface: on.surface, width: on.width, height: on.height, boxes, ...(areas ? { areas } : {}), ...(worn ? { worn } : {}), menu: true }] };
       }
       return keptKeys.boards;
     },
@@ -669,6 +686,15 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       const sincePut = Math.max(0, Math.min(0.1, t - clock));
       clock = t;
       if ((!done && !live) || leaving) return;
+      if (rests()) {
+        rested = true;
+        held.clear();
+        over.clear();
+        return marks.show([]);
+      }
+      // In sight again: where its keys are now.
+      if (rested) stale = true;
+      rested = false;
       // Its own sheet comes along; a menu's is the menu's to move, and put away with it.
       if (seat?.sheet === own) front.update(sincePut, o.camera, group);
       else if (seat && !seat.sheet.keys) sitOnOwn();
