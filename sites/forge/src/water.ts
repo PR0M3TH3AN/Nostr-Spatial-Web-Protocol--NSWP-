@@ -484,6 +484,8 @@ export class Water {
   /** There is a sea, and its builder asked for waves that come in. */
   private get rolling() { return !!this.rollingMesh?.visible; }
   // A wave moves through the mirror. Its height never moves the camera.
+  /** The height of a sea that lies still, in metres: a flooded cellar, a calm lake. A rolling one has its own sheet. */
+  get stillLevel(){return !this.rolling&&this.plan?.wet&&this.plan.sea!==undefined ? this.plan.sea/1000 : undefined;}
   get rollingLevel(){return this.rolling?this.base.uniforms.still.value as number:undefined;}
   private setRolling(half: number, endless: boolean) {
     const sea = !this.comes ? undefined : this.plan?.sea ?? this.sea, own = this.base;

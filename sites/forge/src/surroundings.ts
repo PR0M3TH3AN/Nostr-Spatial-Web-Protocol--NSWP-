@@ -96,6 +96,23 @@ function seaBank(b:Blockout,eye:T.Vector3,level:number):Bank|undefined{
     surface:{id:-1,x:cx,z:cz,radius:22,river:false,reach}};
 }
 
+// Water that lies still at the level of the whole map has no sheet of its own: it is drawn as a pond is, and mirrors as one.
+// Only where the ground really is under it, so a flooded cellar doesn't mirror from beneath the hill.
+export function stillBank(level:number,span:number,eye:T.Vector3,waterLevel:(x:number,z:number)=>number):Bank|undefined{
+  if(Math.abs(eye.y-level)>13)return;
+  const cx=4*Math.round(eye.x/4),cz=4*Math.round(eye.z/4),reach:Disc[]=[];
+  let x=cx,z=cz,closest=Infinity;
+  for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
+    if(i*i+j*j>25)continue;
+    const u=cx+4*i,v=cz+4*j;
+    if(Math.max(Math.abs(u),Math.abs(v))>span*.5||Math.abs(waterLevel(u*1000,v*1000)/1000-level)>.001)continue;
+    reach.push({x:u,z:v,radius:2.84});
+    const d=Math.hypot(eye.x-u,eye.z-v);
+    if(d<closest){closest=d;x=u;z=v;}
+  }
+  if(reach.length)return {x,z,y:level+.09,radius:2.84,surface:{id:-2,x:cx,z:cz,radius:22,river:false,reach}};
+}
+
 // Compare nearby authored features once after an edit, never each face.
 // A tall building can be seen over the top of a much nearer bank.
 export function bankStamp(r:Recipe,at:Bank){
@@ -247,7 +264,7 @@ export class Surroundings {
     const changed=r!==this.revision;
     if(changed){this.places=bankPlaces(r);this.revision=r;}
     const wet=b.atmosphere.rain.enabled;
-    const level=this.plane&&b.water.rollingLevel;
+    const rolls=this.plane&&b.water.rollingLevel,level=rolls??(this.plane&&b.water.stillLevel);
     const shore=b.water.coast,version=shore.texture.version,mask=shore.reach.texture.version;
     const steady=level===this.seaLevel&&(level===undefined||
       (this.shoreVersion===version&&this.reachVersion===mask&&shore.reach.turn.value>=1));
@@ -270,7 +287,7 @@ export class Surroundings {
     this.shoreVersion=version;
     this.reachVersion=mask;
     if(level!==undefined){
-      const sea=seaBank(b,eye,level);
+      const sea=rolls!==undefined?seaBank(b,eye,level):stillBank(level,b.halfExtent/500,eye,(x,z)=>b.water.waterLevel(x,z));
       if(sea)this.pools.push(sea);
     }
     if(!calm)return;
