@@ -1,4 +1,4 @@
-import type { Mesh, Object3D } from "three";
+import { DoubleSide, type Material, type Mesh, type Object3D } from "three";
 import type { Forge } from "./forge.js";
 import type { QuestScene } from "./quest-stops.js";
 import { newRecipe, normalize } from "./voxel/recipe.js";
@@ -17,6 +17,15 @@ export function exhibit(forge: Forge, root: Object3D) {
   forge.group.add(root);
 }
 
+/** Marks what is solid the way walls are (shade.ts), so that it never lies in its own shade: a flat side the sun only grazes, like a van's, was
+ *  covered in fine stripes. Leaves and glass let light through, and keep theirs. */
+export function solid(m: Material) {
+  if (m.transparent || m.alphaTest > 0 || m.side === DoubleSide || !("isMeshStandardMaterial" in m || "isMeshLambertMaterial" in m || "isMeshPhongMaterial" in m)) return;
+  if (m.defines && "FG_SOLID" in m.defines) return;
+  m.defines = { ...m.defines, FG_SOLID: "" };
+  m.needsUpdate = true;
+}
+
 /** What a hall shows stands in its sun: everything solid throws a shadow and takes one. A model can come late, or change its
  *  parts as one steps closer, so each picture asks whether anything is new or has moved, and only then is the sun's picture made again. */
 export function inTheSun(scene: QuestScene): QuestScene {
@@ -32,8 +41,10 @@ export function inTheSun(scene: QuestScene): QuestScene {
         const visit = (o: Object3D) => {
           if (!o.visible) return;
           const mesh = o as Mesh;
-          if (mesh.isMesh && !(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).every((m) => m.transparent)) {
+          const made = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          if (mesh.isMesh && !made.every((m) => m.transparent)) {
             if (!mesh.castShadow) castsWhole(mesh);
+            made.forEach(solid);
             mesh.receiveShadow = true;
             now += mesh.geometry.id + ";";
           }
