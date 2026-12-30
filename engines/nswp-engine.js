@@ -66530,12 +66530,31 @@ void main() {
     was.dispose();
   }
 
+  // packages/sdk/src/warm.ts
+  var WARM = {
+    /** The longest the warm waits for the browser to finish compiling, in ms: past it, the rest is left to the first frame. */
+    withinMs: 3e3,
+    /**
+     * The longest `holdUntilWarm` keeps the held hands and controllers undrawn, in ms. A visitor entering a headset who
+     * sees no hands reads it as broken, so past this they are shown and the rest of their programs is made in a frame.
+     */
+    handsWithinMs: 150,
+    /**
+     * The longest `holdUntilWarm` keeps a hall's doorways, each kind of the doors' shared draws (veils, lights, frames)
+     * and a door's offer tiles undrawn, in ms: a visitor looks at the hall first, and bare doors for half a second (81 to
+     * 473 ms at a Quest's speed, uncapped) read as broken. Past it they are shown, and what three hadn't finished is made
+     * in a frame: a shorter hitch than before, the browser having compiled for this long already.
+     */
+    doorsWithinMs: 200
+  };
+
   // packages/sdk/src/held-pair.ts
   var pairToOwn = new Matrix4();
   var pairLeftAt = new Vector3();
   var pairRightAt = new Vector3();
 
   // packages/sdk/src/held-hands.ts
+  var HAND_WAIT_MS = 1e3 - WARM.handsWithinMs;
   function heldModelOn(grip) {
     const group = grip?.children.find((c) => c.name === "nswp-held-hand");
     return group?.userData.nswpHeldModel ?? null;

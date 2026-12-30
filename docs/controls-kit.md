@@ -482,8 +482,11 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   see-through hand round a see-through controller's handle, as the owner posed
   it, whose fingers follow the trigger, grip and thumb; a thing
   held is put on the hand's palm by its own grip, so its grip is where the
-  real handle is. About 620 KB, fetched on the first Quest
-  controller only, from your own site. Left out, or for any other
+  real handle is. About 620 KB, from your own site, fetched only for
+  somebody in a headset: as they are carried in, once your place stands still
+  in a headset's own browser, or else on the first Quest controller. Until
+  the hands are there nothing is drawn, for a second at most, then the kit's
+  own drawing. Left out, or for any other
   controller, the kit's own drawing is kept. The files' licence and where they
   come from go with them (`LICENSE-webxr-input-profiles.md`, `PROVENANCE.md`).
   The thumb touches and presses each control, and rides the stick
