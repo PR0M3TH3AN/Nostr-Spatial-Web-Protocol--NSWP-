@@ -132,7 +132,7 @@ try {
         if (!reached) {
           // Held at the end of the doors there are so far: the hall says why, and lets them on once more come.
           const at = await ev(() => ({ along: window.__along(), hall: window.__hall() }));
-          if (!blocked) blocked = at;
+          if (!blocked) blocked = { ...at, m };
           await until(() => ev((m) => window.__along() >= m - 0.05, m), 40000);
         }
         await page.waitForTimeout(250);
@@ -162,7 +162,10 @@ try {
       check(n("draw calls, triangles, geometries and textures flat from 100 m to 200 m"), flat("calls", 6) && flat("triangles", 2000) && flat("geometries", 8) && flat("textures", 8), { early: sum(early), late: sum(late) });
       seen[n("held at the end while the late page came")] = blocked;
       check(n("never a blank wall: where they caught up with the doors, the hall said more are coming"), !!blocked && blocked.hall.says === "More doors are on their way" || blocked.hall.says === "Couldn't load more. Trying again.", blocked);
-      const unseen = marks.filter((k) => !k.seen).map(({ m, sight }) => ({ m, ...sight }));
+      // At the very end of the doors there are so far none can be in sight: the next step is the one the hall held them at,
+      // because the late page isn't there yet. Only that mark, and only with no door in sight at all.
+      const atTheEnd = (k) => k.sight.inSight === 0 && blocked?.m === k.m + 10;
+      const unseen = marks.filter((k) => !k.seen && !atTheEnd(k)).map(({ m, sight }) => ({ m, ...sight }));
       check(n("every 10 m, the doors in sight show their pictures"), unseen.length === 0, { of: marks.length, unseen });
       // ---- Pictures: only doors cleared to load were asked for, until a held one's own press.
       // Waited for, not read at once: on a loaded machine the phone's first picture came after the walk had ended, and
