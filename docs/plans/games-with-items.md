@@ -204,7 +204,7 @@ inner elements by class name instead.
 
 ## Every word, as named (the orchestrator, rule 11)
 
-- **In a note:** on `sends`, `speed=`, `stick=`, `spread=`, `lift=`; the tag `rounds` with `reload=` and `every=`; the
+- **In a note:** on `sends`, `speed=`, `stick=`, `spread=`, `lift=`; the tag `rounds` with `reload=`, `every=`, `by=`, `from=` and `dropped=`; the
   tag `plays`; the clip moments `reload`, `reloaded`, `empty`, `away`, and `rounds` (with `#`).
 - **A script hears and asks:** the events `sent`, `empty`, `reloading`, `reloaded`; the ask `reload`.
 - **In a room:** nothing new.

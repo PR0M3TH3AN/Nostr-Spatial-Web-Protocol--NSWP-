@@ -8937,6 +8937,9 @@ ${roomName}`)));
   };
   var HEX2 = /^#[0-9a-f]{6}$/;
   var PLAIN = /^[a-z][a-z0-9-]{0,23}$/;
+  var RELOAD_WORDS = { by: ["hand", "button", "itself"], from: ["shoulder", "hip", "chest"], dropped: ["kept", "gone"] };
+  var RELOAD_KEYS = Object.keys(RELOAD_WORDS);
+  var reloadWordOk = (key, value) => RELOAD_WORDS[key].includes(value);
   var ITEM_CLOSES = ["wrap", "pinch", "flat"];
   var ITEM_CARRIES = ["side", "level", "front", "aimed", "shoulder"];
   var ITEM_BEHAVIORS = ["holdable", "sittable", "touchable", "readable", "wearable"];
@@ -8975,7 +8978,7 @@ ${roomName}`)));
     return !more.length && bulletOk(b) ? b : null;
   };
   var roundsInRange = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
-  var roundsOk = (r) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === void 0 || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === void 0 || roundsInRange(r.every, ROUNDS_LIMITS.every));
+  var roundsOk = (r) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === void 0 || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === void 0 || roundsInRange(r.every, ROUNDS_LIMITS.every)) && RELOAD_KEYS.every((k) => r[k] === void 0 || reloadWordOk(k, r[k]));
   var NAME2 = /^[a-z0-9][a-z0-9-]{0,63}$/;
   var CLIP = /^[\w .-]{1,64}$/;
   var ROUNDS_CLIP = /^[\w .-]{0,63}#[\w .-]{0,63}$/;
@@ -9267,14 +9270,14 @@ ${roomName}`)));
     list("rounds", o.rounds, Infinity).forEach((r, i) => {
       const at = `rounds[${i}]`;
       if (!isObject(r))
-        return bad(at, "rounds", "must be { of, count, reload?, every? }");
+        return bad(at, "rounds", "must be { of, count, reload?, every?, by?, from?, dropped? }");
       if (!sentNames.has(r.of))
         bad(`${at}.of`, "rounds-of", "names one of the things it sends (sends[].name)");
       else if (roundsOf.has(r.of))
         bad(`${at}.of`, "rounds-twice", "says rounds for a thing it already has rounds for: one each at most");
       roundsOf.add(r.of);
       if (!roundsOk(r))
-        bad(at, "range", `holds 1 to ${ROUNDS_LIMITS.count}, with a reload of ${ROUNDS_LIMITS.reload[0]} to ${ROUNDS_LIMITS.reload[1]} s and at least ${ROUNDS_LIMITS.every[0]} to ${ROUNDS_LIMITS.every[1]} s between two`);
+        bad(at, "range", `holds 1 to ${ROUNDS_LIMITS.count}, with a reload of ${ROUNDS_LIMITS.reload[0]} to ${ROUNDS_LIMITS.reload[1]} s and at least ${ROUNDS_LIMITS.every[0]} to ${ROUNDS_LIMITS.every[1]} s between two; ${RELOAD_KEYS.map((k) => `${k}, where said, is ${RELOAD_WORDS[k].join(" or ")}`).join("; ")}`);
     });
     const plays = object("plays", o.plays);
     for (const [moment, sound] of Object.entries(plays)) {
@@ -9405,7 +9408,7 @@ ${roomName}`)));
       if (!r || !sentNames.has(r.of) || roundsOf.has(r.of) || !roundsOk(r))
         return null;
       roundsOf.add(r.of);
-      tags.push(["rounds", r.of, String(r.count), ...r.reload === void 0 ? [] : [`reload=${said([r.reload])}`], ...r.every === void 0 ? [] : [`every=${said([r.every])}`]]);
+      tags.push(["rounds", r.of, String(r.count), ...r.reload === void 0 ? [] : [`reload=${said([r.reload])}`], ...r.every === void 0 ? [] : [`every=${said([r.every])}`], ...RELOAD_KEYS.filter((k) => r[k] !== void 0).map((k) => `${k}=${r[k]}`)]);
     }
     for (const moment of ITEM_MOMENTS) {
       if (moment === "rounds")
@@ -9496,6 +9499,9 @@ ${roomName}`)));
         const [key, value] = word.split("=");
         if (key === "reload" || key === "every")
           r[key] = Number(value);
+        const how = RELOAD_KEYS.find((k) => k === key);
+        if (how && reloadWordOk(how, value))
+          Object.assign(r, { [how]: value });
       }
       if (sends2.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r))
         rounds.push(r);

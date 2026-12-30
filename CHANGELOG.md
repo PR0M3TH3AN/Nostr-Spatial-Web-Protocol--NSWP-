@@ -58,6 +58,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   Whoever goes home from shut doors and then stays is back at them, no longer let into an unfinished place. The sign names the button that is there:
   "Press Go home on your menu" in a headset, "Press Home on your menu" on a screen (`createCrossing({ homeRow })`, `HOME_ROW`). Its third line is as large as the address.
   **Still to do with the kit's next release:** the template's own page doesn't pass `homeRow` yet, so its sign still says "Use Back to return".
+- **An item may say how it is reloaded in a headset** (three words on its `rounds`, `RELOAD_WORDS`; protocol/17-items.md): `by=hand`, `button` or `itself`; `from=shoulder`, `hip` or `chest`;
+  `dropped=kept` or `gone`. Read and written so far: every item still reloads as before. An older kit leaves the words out, and an item without it reads as it always has.
 - **The rifle, an item to pick up, fire and carry between worlds, not signed yet** (`scripts/rifle-model.mjs`, `rifle-sounds.mjs`, `sites/items/drafts.json`).
   Our own design, held in two hands: thirty rounds, one shot for each press, a small bright tracer, and a reload of 2.2 seconds you can see. The magazine shows
   what is left. Its rate, spread and rounds stand in one place (`SHOOTS`). Its sounds are made in code, and the owner approved them by ear.

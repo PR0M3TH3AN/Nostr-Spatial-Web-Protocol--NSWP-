@@ -100,6 +100,19 @@ describe("the kit keeping an item's rounds", () => {
     expect(shots()).toHaveLength(4);
   });
 
+  it("reloads as it always has, however its note says it is reloaded in a headset: that is read, and nothing goes by it yet", async () => {
+    for (const by of ["hand", "button", "itself"] as const) {
+      const { play, send, pass } = await holding(itemSaying({ rounds: [{ of: "dart", count: 3, reload: 0.5, by, from: "chest", dropped: "gone" }] }));
+      for (let i = 0; i < 3; i++) send();
+      expect(play.words, by).toBe("Reloading");
+      pass(0.6);
+      expect(play.words, by).toBe("3 / 3");
+      send();
+      play.second();
+      expect(play.words, by).toBe("Reloading");
+    }
+  });
+
   it("flies by the note's numbers, whatever its script asks", async () => {
     const { send, shots } = await holding(itemSaying({}));
     send(40);

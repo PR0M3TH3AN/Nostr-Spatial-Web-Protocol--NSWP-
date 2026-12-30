@@ -2033,6 +2033,8 @@ const files: Record<string, unknown> = {
     { name: "says_none_of_it", description: "No numbers, no rounds, no moments of these: what it sends flies as its script asks, and its script counts.", event: plainBlaster },
     { name: "a_number_out_of_limits", description: "A flight number past what anything may (speed 900) or not a number is left out, that word alone; the rest are read.", event: swap([[...sendTag.slice(0, 6), "speed=900", "stick=3", "spread=x", "lift=0.2"]], ["sends"]) },
     { name: "rounds_out_of_limits", description: "A `rounds` of 500, or for a thing it doesn't send, is left out, that tag alone.", event: swap([["rounds", "dart", "500"], ["rounds", "ball", "5"]], ["rounds"]) },
+    { name: "reloaded_by_hand", description: "A `rounds` may say how it is reloaded in a headset, where another magazine is taken, and what becomes of the rounds left in the old one.", event: swap([["rounds", "dart", "5", "reload=1.4", "every=0.3", "by=hand", "from=shoulder", "dropped=kept"]], ["rounds"]) },
+    { name: "reloaded_some_other_way", description: "A word a reader doesn't know is left out, that word alone: the count, its times and the other words are read.", event: swap([["rounds", "dart", "5", "reload=1.4", "every=0.3", "by=foot", "from=hip", "later=yes"]], ["rounds"]) },
     { name: "two_rounds_for_one_thing", description: "Only the first `rounds` for a thing is read.", event: swap([["rounds", "dart", "6"]], []) },
     { name: "plays_a_sound_it_lacks", description: "A `plays` naming a sound it doesn't have, at a count's moment, or at a moment not on the list, is left out.", event: swap([["plays", "use", "bang"], ["plays", "rounds", "fire"], ["plays", "juggle", "fire"]], ["plays"]) },
     { name: "a_bullet", description: "The four numbers of a bullet, beside those an older reader flies it by.", event: swap([[...sendTag.slice(0, 6), "speed=40", "bullet=920,0.03544,0.0016,0.0003"]], ["sends"]) },
@@ -2048,6 +2050,8 @@ const files: Record<string, unknown> = {
   expectEqual("items/numbers/a_number_out_of_limits", numbersOf("a_number_out_of_limits").sends[0], { name: "dart", speed: null, stick: 3, spread: null, lift: 0.2 });
   expectEqual("items/numbers/a_bullet", [numbersOf("a_bullet").sends[0]!.bullet?.speed, numbersOf("a_bullet_half_said").sends[0]!.bullet, numbersOf("a_bullet_half_said").sends[0]!.speed], [920, undefined, 40]);
   expectEqual("items/numbers/rounds_out_of_limits", numbersOf("rounds_out_of_limits").rounds, []);
+  expectEqual("items/numbers/reloaded_by_hand", numbersOf("reloaded_by_hand").rounds, [{ of: "dart", count: 5, reload: 1.4, every: 0.3, by: "hand", from: "shoulder", dropped: "kept" }]);
+  expectEqual("items/numbers/reloaded_some_other_way", numbersOf("reloaded_some_other_way").rounds, [{ of: "dart", count: 5, reload: 1.4, every: 0.3, from: "hip" }]);
   expectEqual("items/numbers/two_rounds_for_one_thing", numbersOf("two_rounds_for_one_thing").rounds.map((r) => r.count), [5]);
   expectEqual("items/numbers/plays_a_sound_it_lacks", numbersOf("plays_a_sound_it_lacks").plays, {});
   expectEqual("items/numbers/a_count_clip_with_no_hash", numbersOf("a_count_clip_with_no_hash").clips, {});

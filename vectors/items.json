@@ -3087,6 +3087,328 @@
       }
     },
     {
+      "name": "reloaded_by_hand",
+      "description": "A `rounds` may say how it is reloaded in a headset, where another magazine is taken, and what becomes of the rounds left in the old one.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "clip",
+            "use",
+            "fire"
+          ],
+          [
+            "clip",
+            "reload",
+            "reload"
+          ],
+          [
+            "clip",
+            "rounds",
+            "pose#"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sound",
+            "fire",
+            "https://items.example/1111111111111111111111111111111111111111111111111111111111111111.ogg",
+            "1111111111111111111111111111111111111111111111111111111111111111"
+          ],
+          [
+            "sound",
+            "reload",
+            "https://items.example/2222222222222222222222222222222222222222222222222222222222222222.ogg",
+            "2222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          [
+            "sound",
+            "equip",
+            "https://items.example/3333333333333333333333333333333333333333333333333333333333333333.ogg",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          [
+            "sound",
+            "unequip",
+            "https://items.example/4444444444444444444444444444444444444444444444444444444444444444.ogg",
+            "4444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08",
+            "speed=40",
+            "stick=3",
+            "spread=0.015"
+          ],
+          [
+            "plays",
+            "held",
+            "equip"
+          ],
+          [
+            "plays",
+            "use",
+            "fire"
+          ],
+          [
+            "plays",
+            "reload",
+            "reload"
+          ],
+          [
+            "plays",
+            "away",
+            "unequip"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ],
+          [
+            "rounds",
+            "dart",
+            "5",
+            "reload=1.4",
+            "every=0.3",
+            "by=hand",
+            "from=shoulder",
+            "dropped=kept"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "2eea1c76f28dd93fbe529a92df37c21503ebb985a2494d3a2432ae6019034c9a",
+        "sig": "12f3291e281d5ce6cee2b8ab87faccf061d21388b6c2941ac9e0f46e2ed3fcb4289d888a6c602a45fd5581c4d5405f73133edb1382fa9d213c2bf721429a62d3"
+      },
+      "expect": {
+        "sends": [
+          {
+            "name": "dart",
+            "speed": 40,
+            "stick": 3,
+            "spread": 0.015,
+            "lift": null
+          }
+        ],
+        "rounds": [
+          {
+            "of": "dart",
+            "count": 5,
+            "reload": 1.4,
+            "every": 0.3,
+            "by": "hand",
+            "from": "shoulder",
+            "dropped": "kept"
+          }
+        ],
+        "clips": {
+          "use": "fire",
+          "reload": "reload",
+          "rounds": "pose#"
+        },
+        "plays": {
+          "held": "equip",
+          "use": "fire",
+          "reload": "reload",
+          "away": "unequip"
+        }
+      }
+    },
+    {
+      "name": "reloaded_some_other_way",
+      "description": "A word a reader doesn't know is left out, that word alone: the count, its times and the other words are read.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "clip",
+            "use",
+            "fire"
+          ],
+          [
+            "clip",
+            "reload",
+            "reload"
+          ],
+          [
+            "clip",
+            "rounds",
+            "pose#"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sound",
+            "fire",
+            "https://items.example/1111111111111111111111111111111111111111111111111111111111111111.ogg",
+            "1111111111111111111111111111111111111111111111111111111111111111"
+          ],
+          [
+            "sound",
+            "reload",
+            "https://items.example/2222222222222222222222222222222222222222222222222222222222222222.ogg",
+            "2222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          [
+            "sound",
+            "equip",
+            "https://items.example/3333333333333333333333333333333333333333333333333333333333333333.ogg",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          [
+            "sound",
+            "unequip",
+            "https://items.example/4444444444444444444444444444444444444444444444444444444444444444.ogg",
+            "4444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08",
+            "speed=40",
+            "stick=3",
+            "spread=0.015"
+          ],
+          [
+            "plays",
+            "held",
+            "equip"
+          ],
+          [
+            "plays",
+            "use",
+            "fire"
+          ],
+          [
+            "plays",
+            "reload",
+            "reload"
+          ],
+          [
+            "plays",
+            "away",
+            "unequip"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ],
+          [
+            "rounds",
+            "dart",
+            "5",
+            "reload=1.4",
+            "every=0.3",
+            "by=foot",
+            "from=hip",
+            "later=yes"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "081895b61039b22ece1190554487657c7706963b9cda5b6c7512642b1f65287d",
+        "sig": "0ef1c04867cc51a8d1ef7ca8c95cf5060b25896f0c743e563e04300f4561ea70ecdfaa668fdbd350432aea5983833a52fbe15583dd2ce8d9840a0b83c8ee2bbc"
+      },
+      "expect": {
+        "sends": [
+          {
+            "name": "dart",
+            "speed": 40,
+            "stick": 3,
+            "spread": 0.015,
+            "lift": null
+          }
+        ],
+        "rounds": [
+          {
+            "of": "dart",
+            "count": 5,
+            "reload": 1.4,
+            "every": 0.3,
+            "from": "hip"
+          }
+        ],
+        "clips": {
+          "use": "fire",
+          "reload": "reload",
+          "rounds": "pose#"
+        },
+        "plays": {
+          "held": "equip",
+          "use": "fire",
+          "reload": "reload",
+          "away": "unequip"
+        }
+      }
+    },
+    {
       "name": "two_rounds_for_one_thing",
       "description": "Only the first `rounds` for a thing is read.",
       "event": {
@@ -5161,7 +5483,7 @@
           {
             "code": "range",
             "path": "rounds[1]",
-            "message": "rounds[1] holds 1 to 99, with a reload of 0.1 to 10 s and at least 0.05 to 5 s between two"
+            "message": "rounds[1] holds 1 to 99, with a reload of 0.1 to 10 s and at least 0.05 to 5 s between two; by, where said, is hand or button or itself; from, where said, is shoulder or hip or chest; dropped, where said, is kept or gone"
           }
         ],
         "warnings": []

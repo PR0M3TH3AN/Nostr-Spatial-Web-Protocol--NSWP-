@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
-import { buildItem, buildWorldEvent, cleanItemsRule, finalizeEvent, getPublicKey, ITEM_CARRIES, ITEM_KIND, ITEM_LIMITS, ITEM_MOMENTS, itemBox, itemsWords, parseItem, parseWorldEvent, PLAY_LIMITS, SEND_FLIGHT_LIMITS, signClass, type ItemGrip, type ItemInput } from "../src/index.js";
+import { buildItem, buildWorldEvent, cleanItemsRule, finalizeEvent, getPublicKey, ITEM_CARRIES, ITEM_KIND, ITEM_LIMITS, ITEM_MOMENTS, itemBox, itemsWords, parseItem, parseWorldEvent, PLAY_LIMITS, RELOAD_WORDS, SEND_FLIGHT_LIMITS, signClass, type ItemGrip, type ItemInput } from "../src/index.js";
 
 const KEY = sha256(utf8ToBytes("nswp item test key"));
 const maker = getPublicKey(KEY);
@@ -224,6 +224,27 @@ describe("an item's numbers, rounds and moments, as data (docs/plans/games-with-
     // What a send may say is what anything may fly by.
     expect([SEND_FLIGHT_LIMITS.speed, SEND_FLIGHT_LIMITS.stick, SEND_FLIGHT_LIMITS.spread]).toEqual([PLAY_LIMITS.speed, PLAY_LIMITS.stick, PLAY_LIMITS.spread]);
     expect(ITEM_MOMENTS).toEqual(["idle", "touch", "held", "move", "use", "reload", "reloaded", "empty", "away", "rounds"]);
+  });
+
+  it("a `rounds` may say how it is reloaded in a headset, in three words, and one that doesn't reads as it always has", () => {
+    const plain = { of: "dart", count: 5, reload: 1.4, every: 0.3 };
+    const saying = (words: object) => ({ ...blaster, rounds: [{ ...plain, ...words }] }) as ItemInput;
+    expect(RELOAD_WORDS).toEqual({ by: ["hand", "button", "itself"], from: ["shoulder", "hip", "chest"], dropped: ["kept", "gone"] });
+    for (const [key, values] of Object.entries(RELOAD_WORDS))
+      for (const value of values) {
+        const e = signed(saying({ [key]: value }));
+        expect(e.tags.find((t) => t[0] === "rounds")).toEqual(["rounds", "dart", "5", "reload=1.4", "every=0.3", `${key}=${value}`]);
+        expect(parseItem(e)!.rounds).toEqual([{ ...plain, [key]: value }]);
+      }
+    const all = { by: "hand", from: "chest", dropped: "gone" };
+    expect(signed(saying({ dropped: "gone", from: "chest", by: "hand" })).tags.find((t) => t[0] === "rounds")!.slice(5)).toEqual(["by=hand", "from=chest", "dropped=gone"]);
+    expect(parseItem(signed(saying(all)))!.rounds).toEqual([{ ...plain, ...all }]);
+    // An older note: nothing is made up for it.
+    expect(parseItem(signed(blaster))!.rounds).toEqual([plain]);
+    // A word from a later day, or nonsense, is left out by itself, and the rest is read; a maker's tool refuses to write it.
+    for (const word of ["by=foot", "by=", "by", "by=Hand", "from=boot", "dropped=sold", "constructor=x", "later=yes"])
+      expect(parseItem(withTags(blaster, [["rounds", "dart", "5", "reload=1.4", "every=0.3", word, "from=hip"]], ["rounds"]))!.rounds, word).toEqual([{ ...plain, from: "hip" }]);
+    for (const words of [{ by: "foot" }, { by: "" }, { from: 1 }, { dropped: null }]) expect(buildItem({ ...saying(words), now: T }), JSON.stringify(words)).toBeNull();
   });
 
   it("are never written out of their limits", () => {

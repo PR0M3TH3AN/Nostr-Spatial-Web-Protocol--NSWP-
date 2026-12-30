@@ -33,6 +33,8 @@ export const SHOOTS = {
   perMinute: 700,
   count: 30,
   reload: 2.2,
+  /** In a headset: its magazine out and another in by hand, from behind the shoulder; what was left in the old one is kept (protocol/17-items.md, `rounds`). */
+  reloaded: { by: "hand", from: "shoulder", dropped: "kept" },
   /**
    * As a bullet (protocol/17-items.md, "A bullet"): metres a second as it leaves; how much the air slows it; how far above
    * the sight's line it is sent, in radians, so that it is on that line at 50 m, the barrel being 6.5 cm under it; and how
@@ -928,7 +930,7 @@ export const HELD = {
 /** How it shoots, in the description's own words. */
 export const NOTE = {
   flight: { speed: SHOOTS.speed, spread: SHOOTS.spread, lift: SHOOTS.lift, stick: SHOOTS.stick, trail: SHOOTS.trail, bullet: SHOOTS.bullet },
-  rounds: [{ of: SHOOTS.sends, count: SHOOTS.count, reload: SHOOTS.reload, every: EVERY }],
+  rounds: [{ of: SHOOTS.sends, count: SHOOTS.count, reload: SHOOTS.reload, every: EVERY, ...SHOOTS.reloaded }],
   effects: [{ of: SHOOTS.sends, state: "health", take: SHOOTS.take }],
 };
 /** Its own logic, for the locked box. How far a shot flies, how many it holds and how fast it may fire are its note's to say. */

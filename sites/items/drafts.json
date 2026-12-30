@@ -102,7 +102,10 @@
         "of": "tracer",
         "count": 30,
         "reload": 2.2,
-        "every": 0.086
+        "every": 0.086,
+        "by": "hand",
+        "from": "shoulder",
+        "dropped": "kept"
       }
     ],
     "clips": {

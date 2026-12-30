@@ -21,7 +21,7 @@ const full: ItemInput = {
   script: file("c", "js"),
   sounds: { fire: file("d", "ogg"), hit: file("e", "ogg") },
   sends: [{ name: "dart", model: file("f"), size: [0.012, 0.012, 0.06], strikes: "hit", trail: 0.2, speed: 30 }],
-  rounds: [{ of: "dart", count: 5, reload: 1.4, every: 0.3 }],
+  rounds: [{ of: "dart", count: 5, reload: 1.4, every: 0.3, by: "hand", from: "hip", dropped: "gone" }],
   plays: { use: "fire" },
   effects: [{ of: "dart", state: "health", take: 1 }],
   does: { use: "Fire", second: "Reload" },

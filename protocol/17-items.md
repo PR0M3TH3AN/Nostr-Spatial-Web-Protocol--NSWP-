@@ -239,7 +239,23 @@ What a thing is, is said once by its maker, in an addressable note
   next (0.05 to 5). 1 to 99, at most one for each thing it sends. Where an
   item says it, the reader keeps the count, whatever the script counts (as
   built: the kit keeps it from the next step; see
-  `docs/plans/games-with-items.md`).
+  `docs/plans/games-with-items.md`). Three more words may say how it is
+  reloaded in a headset; each may be left out, and one a reader doesn't
+  know is as left out:
+  - `by=hand` (its magazine is taken out and another put in), `by=button`
+    (a press on the hand that holds it) or `by=itself` (as soon as it is
+    empty). Left out: `itself`. With `hand` and `button` a reload never
+    begins of its own accord: not after the last round, and not when the
+    trigger of an empty thing is pulled.
+  - `from=shoulder`, `from=hip` or `from=chest`: where on the holder's body
+    another magazine is taken by hand. Left out: `shoulder`. Where a hand
+    can't be followed there, a renderer takes a place it can.
+  - `dropped=kept` or `dropped=gone`: what becomes of the rounds left in a
+    magazine taken out. Left out: `kept`.
+
+  The renderer decides, and so may whoever holds it; on a flat screen
+  these words say nothing. (As built: read and written. The kit still
+  reloads everything by itself.)
 - **Out of their limits,** a maker's tool refuses to sign any of these; a
   reader leaves out the word or tag out of them, that one alone, and never
   the note.

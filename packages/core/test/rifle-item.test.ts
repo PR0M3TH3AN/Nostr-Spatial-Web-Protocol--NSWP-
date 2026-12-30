@@ -218,7 +218,7 @@ describe("the rifle's description", () => {
 
   it("says how it shoots from one place: thirty, a 2.2 s reload, 700 a minute at its own rate, within what anyone may send", () => {
     expect(SHOOTS).toMatchObject({ mode: "single", perMinute: 700, count: 30, reload: 2.2 });
-    expect(read.rounds).toEqual([{ of: "tracer", count: SHOOTS.count, reload: SHOOTS.reload, every: EVERY }]);
+    expect(read.rounds).toEqual([{ of: "tracer", count: SHOOTS.count, reload: SHOOTS.reload, every: EVERY, by: "hand", from: "shoulder", dropped: "kept" }]);
     expect(60 / EVERY).toBeCloseTo(SHOOTS.perMinute, -1);
     expect(SHOOTS.speed).toBeLessThanOrEqual(PLAY_LIMITS.speed);
     expect(SHOOTS.spread).toBeLessThanOrEqual(PLAY_LIMITS.spread);

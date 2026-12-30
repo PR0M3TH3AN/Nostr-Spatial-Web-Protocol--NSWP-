@@ -106,6 +106,21 @@ export interface ItemBullet {
 }
 
 /**
+ * How a thing is reloaded in a headset, in three words, each with a closed list; the first of each is meant where nothing
+ * is said, but for `by`, which is `itself` then. The renderer decides, and so may whoever holds it. On a flat screen
+ * they say nothing.
+ *
+ * - `by`: by hand, its magazine taken out and another put in; by a button; or by itself, as soon as it is empty. By hand
+ *   and by a button nothing begins of its own accord: not after the last round, and not at the trigger of an empty one.
+ * - `from`: where on the holder's body another magazine is taken, by hand: behind the shoulder, at the hip or the chest.
+ * - `dropped`: what is left in a magazine taken out: kept, to be put in again, or gone.
+ */
+export const RELOAD_WORDS = { by: ["hand", "button", "itself"], from: ["shoulder", "hip", "chest"], dropped: ["kept", "gone"] } as const;
+export type ReloadWord = keyof typeof RELOAD_WORDS;
+const RELOAD_KEYS = Object.keys(RELOAD_WORDS) as ReloadWord[];
+const reloadWordOk = (key: ReloadWord, value: unknown) => (RELOAD_WORDS[key] as readonly unknown[]).includes(value);
+
+/**
  * How many of a thing it sends an item holds, and how it is loaded (`rounds`): 1 to 99 of it; a reload of so many
  * seconds (0.1 to 10), and at least so many seconds between one sent and the next (0.05 to 5). Where an item says
  * it, the kit keeps the count, whatever its script counts.
@@ -115,6 +130,10 @@ export interface ItemRounds {
   count: number;
   reload?: number;
   every?: number;
+  /** How it is reloaded in a headset (`RELOAD_WORDS`). Left out: by itself; from the shoulder; kept. */
+  by?: (typeof RELOAD_WORDS.by)[number];
+  from?: (typeof RELOAD_WORDS.from)[number];
+  dropped?: (typeof RELOAD_WORDS.dropped)[number];
 }
 
 /**
@@ -246,7 +265,7 @@ const readBullet = (text: string): ItemBullet | null => {
   return !more.length && bulletOk(b) ? b : null;
 };
 const roundsInRange = (n: unknown, [lo, hi]: readonly [number, number]): n is number => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
-const roundsOk = (r: ItemRounds) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === undefined || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === undefined || roundsInRange(r.every, ROUNDS_LIMITS.every));
+const roundsOk = (r: ItemRounds) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === undefined || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === undefined || roundsInRange(r.every, ROUNDS_LIMITS.every)) && RELOAD_KEYS.every((k) => r[k] === undefined || reloadWordOk(k, r[k]));
 
 export type ItemCollider =
   | { shape: "box"; centre: [number, number, number]; size: [number, number, number] }
@@ -634,11 +653,11 @@ export function itemProblems(input: unknown): { errors: Issue[]; warnings: Issue
   const roundsOf = new Set<unknown>();
   list("rounds", o.rounds, Infinity).forEach((r, i) => {
     const at = `rounds[${i}]`;
-    if (!isObject(r)) return bad(at, "rounds", "must be { of, count, reload?, every? }");
+    if (!isObject(r)) return bad(at, "rounds", "must be { of, count, reload?, every?, by?, from?, dropped? }");
     if (!sentNames.has(r.of)) bad(`${at}.of`, "rounds-of", "names one of the things it sends (sends[].name)");
     else if (roundsOf.has(r.of)) bad(`${at}.of`, "rounds-twice", "says rounds for a thing it already has rounds for: one each at most");
     roundsOf.add(r.of);
-    if (!roundsOk(r as unknown as ItemRounds)) bad(at, "range", `holds 1 to ${ROUNDS_LIMITS.count}, with a reload of ${ROUNDS_LIMITS.reload[0]} to ${ROUNDS_LIMITS.reload[1]} s and at least ${ROUNDS_LIMITS.every[0]} to ${ROUNDS_LIMITS.every[1]} s between two`);
+    if (!roundsOk(r as unknown as ItemRounds)) bad(at, "range", `holds 1 to ${ROUNDS_LIMITS.count}, with a reload of ${ROUNDS_LIMITS.reload[0]} to ${ROUNDS_LIMITS.reload[1]} s and at least ${ROUNDS_LIMITS.every[0]} to ${ROUNDS_LIMITS.every[1]} s between two; ${RELOAD_KEYS.map((k) => `${k}, where said, is ${RELOAD_WORDS[k].join(" or ")}`).join("; ")}`);
   });
   const plays = object("plays", o.plays);
   for (const [moment, sound] of Object.entries(plays)) {
@@ -747,7 +766,7 @@ export function buildItem(o: ItemInput & { now: number; maker?: string }): Event
   for (const r of o.rounds ?? []) {
     if (!r || !sentNames.has(r.of) || roundsOf.has(r.of) || !roundsOk(r)) return null;
     roundsOf.add(r.of);
-    tags.push(["rounds", r.of, String(r.count), ...(r.reload === undefined ? [] : [`reload=${said([r.reload])}`]), ...(r.every === undefined ? [] : [`every=${said([r.every])}`])]);
+    tags.push(["rounds", r.of, String(r.count), ...(r.reload === undefined ? [] : [`reload=${said([r.reload])}`]), ...(r.every === undefined ? [] : [`every=${said([r.every])}`]), ...RELOAD_KEYS.filter((k) => r[k] !== undefined).map((k) => `${k}=${r[k]}`)]);
   }
   // Which of its own sounds goes with which moment.
   for (const moment of ITEM_MOMENTS) {
@@ -838,6 +857,9 @@ export function parseItem(event: NostrEvent | null | undefined): Item | null {
     for (const word of t.slice(3)) {
       const [key, value] = word.split("=");
       if (key === "reload" || key === "every") r[key] = Number(value);
+      // A word this reader doesn't know is as none said: the count and its times still hold.
+      const how = RELOAD_KEYS.find((k) => k === key);
+      if (how && reloadWordOk(how, value)) Object.assign(r, { [how]: value });
     }
     if (sends.some((x) => x.name === r.of) && !rounds.some((x) => x.of === r.of) && roundsOk(r)) rounds.push(r);
   }
