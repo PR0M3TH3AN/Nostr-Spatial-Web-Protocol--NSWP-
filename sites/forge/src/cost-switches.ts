@@ -31,7 +31,7 @@ export function halfSums(vertex: string, fragment: string, cuts: boolean): strin
   // The lights' own records, where the vertex program reads them as well.
   text = text.replace(/struct\s+(\w+)\s*\{([^}]*)\}/g, (all, name: string, body: string) =>
     kinds.has(name) ? `struct ${name} {${body.replace(/(^|[;{\s])(float|vec[234]|mat[234])(?=\s+\w)/g, "$1highp $2")}}` : all);
-  text = text.replace(/varying\s+(float|vec[234])\s+(vForgeFade|vMapUv|vAlphaMapUv)\s*;/g, "varying highp $1 $2;").replace(/float threshold=/g, "highp float threshold=");
+  text = text.replace(/varying\s+(float|vec[234])\s+(vForgeFade|vForgeDot|vMapUv|vAlphaMapUv)\s*;/g, "varying highp $1 $2;").replace(/float (threshold ?)=/g, "highp float $1=");
   // A raw program starts with its own version of three's first lines, and #extension must stay before all else.
   return /^\s*#extension/.test(text) ? undefined : "precision mediump float;\n" + text;
 }

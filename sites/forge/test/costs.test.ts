@@ -1,3 +1,4 @@
+import { blendFragment, blendFragmentPars } from "../src/level-blend.js";
 import { expect, it, vi } from "vitest";
 import * as T from "three";
 import { boxSaves, costAnswers, costLines, costPages, costS, costsBefore, costsChanged, costSaves, costSent, costUneven, costVerdict, goneS, type CostPart, type Switch } from "../src/costs.js";
@@ -133,6 +134,8 @@ it("leaves alone what decides where a leaf is cut, and what both programs read",
   expect(half.startsWith("precision mediump float;\n")).toBe(true);
   for (const kept of ["uniform highp float clock;", "varying highp float vForgeFade;", "highp float threshold=", "uniform vec3 tint;", "varying vec3 vNormal;"]) expect(half).toContain(kept);
   expect(halfSums(vertex, leaf, false)).toBeUndefined();
+  const blend = halfSums(vertex, `${blendFragmentPars}void main() { ${blendFragment} }`, true)!;
+  for (const kept of ["flat varying highp vec2 vForgeFade;", "varying highp vec3 vForgeDot;", "highp float threshold ="]) expect(blend).toContain(kept);
   expect(halfSums("", "precision highp float;\nvoid main() {}", false)).toBe("precision mediump float;\nprecision mediump float;\nvoid main() {}");
   const shader = { vertexShader: vertex, fragmentShader: "varying vec4 vLand;\nvoid main() {\n  dear();\n}" };
   expect(change(shader, "bed", false, 1.25)).toBe(true);

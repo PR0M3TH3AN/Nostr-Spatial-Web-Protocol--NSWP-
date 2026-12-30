@@ -123,7 +123,7 @@ import { facing, lastBuilt, LOOK_MS, standAt } from "./arriving.js";
 import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
-import { EditorEye, viewCentre } from "./editor-eye.js";
+import { EditorEye, toMiddle, viewCentre } from "./editor-eye.js";
 import { Overview, CLOSEST} from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
@@ -512,6 +512,8 @@ export class Forge {
   };
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
   private readonly editorEye=new EditorEye();
+  private readonly betweenEyes=new THREE.Vector3();
+  private readonly fromHead=new THREE.Vector3();
   private viewOnMap=false;
   private waitingFocus?:Focus;
   private waitingSince=0;
@@ -524,7 +526,12 @@ export class Forge {
     this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
     const table=this.view.active && this.camera;
     this.viewOnMap=!!table && this.editorEye.update(table,this.group,this.recipe().terrain.baseMm/1000,this.view.side/2,this.blockout.soil);
-    const eye=table?this.editorEye.position:this.localEye;
+    // Both eyes share what is chosen for the head, so it is chosen for the middle between them.
+    const eye=table?this.editorEye.position:this.betweenEyes.set(head.x,head.y,head.z);
+    if(!table){
+      if(this.camera)eye.add(toMiddle(this.camera,this.fromHead));
+      this.group.worldToLocal(eye);
+    }
     // All the way in, trees in the narrow view are as good as nearer. Not on the way, or every frame would choose again.
     const closer=this.kit.closerLook?.()??1;
     this.blockout.planting.closer=closer>3?closer:1;
