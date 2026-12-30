@@ -44,7 +44,7 @@ it.each(["Gate","Lift"] as const)("D: a diagonal %s must not hide a dog 14 m awa
     terminate(){}
   });
   const view=new ChrLevelRender(f,()=>{},s=>{throw Error(s);});
-  const tick=()=>view.update(1/72,new Vector3(-9,1.6,10),new Set(),undefined,false);
+  const tick=()=>view.update(1/72,new Vector3(-9,1.6,10),new Set(),undefined);
   tick();
   await vi.waitFor(()=>expect(view.ready("dog")).toBe(true),{timeout:5000});
   tick();

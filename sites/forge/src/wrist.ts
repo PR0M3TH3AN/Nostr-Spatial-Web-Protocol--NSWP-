@@ -8,6 +8,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import { onlyFace, chosen } from "./delete-chosen.js";
 import { illustrated, priority } from "./wrist-art.js";
 import { particlePages } from "./particle-tool.js";
+import { MIXED } from "./studio-controls.js";
 import type { Forge } from "./forge.js";
 
 // The inspector and wrist run the same registered actions. Assign rows to pages
@@ -22,6 +23,8 @@ type Page = {
 };
 
 declare const __paintedModels:boolean;
+/** What is chosen, and for how many parts. */
+const finishNow=(d?:{finish:string;members:{length:number}})=>d&&(d.finish||MIXED)+(d.members.length>1?" · "+d.members.length+" parts":"");
 const pages: Page[] = [
   ...((typeof __paintedModels!=="undefined" && __paintedModels) ? [
     {panel:"studio",key:"import-shape",label:"Shape a piece",rows:/^fg-studio-import-(point|axis|step|move-|scale-)/},
@@ -30,7 +33,7 @@ const pages: Page[] = [
   ] as Page[] : []),
   {panel:"terrain",key:"heightmap",label:"Heightmap",rows:/^fg-elevation-/},
   {panel:"studio",key:"shape",label:"Shape",now:f=>f.bench?.nextShape,rows:/^fg-studio-shape-\d+$/},
-  {panel:"studio",key:"finish",label:"Finish",now:f=>f.bench?.draft?.part.finish,rows:/^fg-studio-finish-\d+$/},
+  {panel:"studio",key:"finish",label:"Finish",now:f=>finishNow(f.bench?.draft),rows:/^fg-studio-finish-\d+$/},
   {panel:"studio",key:"groups",label:"Groups",rows:/^fg-studio-group-/},
   {panel:"studio",key:"solid",label:"Solids",rows:/^fg-studio-solid-/},
   {panel:"studio",key:"studio-surface",label:"Materials & FX",rows:/^fg-studio-surface-/},
@@ -62,7 +65,7 @@ const pages: Page[] = [
     rows: /^fg-(size-nature|land-(forest|grow|shrink|clear))/,
   },
   { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(road-.+|outcrop-.+|land-(road|unroad|grass|soil|rock|outcrop|sand|mineral|restore)|softness|accent)$/ },
-  { panel: "lighting", key: "sky", label: "Sky & lighting", rows: /^fg-(day-|sky$)/ },
+  { panel: "lighting", key: "sky", label: "Sky & lighting", rows: /^fg-(far-|day-|sky$)/ },
   { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
   ...particlePages,
   { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw|pad-.+)$/ },
@@ -426,7 +429,7 @@ export class Wrist {
       return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo || !!this.groundUndo?.(false) : f.canRedo);
-    if (id === "forge-delete" || id.startsWith("fg-grip-")) return !this.focused;
+    if (["forge-delete", "forge-duplicate", "fg-model-edit"].includes(id) || id.startsWith("fg-grip-")) return !this.focused;
     // Where this world is kept: on the first page, and wherever they are once something has to be done.
     if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
@@ -496,7 +499,7 @@ export class Wrist {
         act: (value, file) => {
           if (this.f.inXR) {
             if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|ground-(back|change|add|pick-)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-(nav-|back|custom|change|family-|shape-|mix-|section-|result-|wood-|group-|library-|page-|filter-|catalog|result-|groves)|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
-            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-day-air-")&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-fitting-")&&!a.id.startsWith("fg-decal-card-")&&!a.id.startsWith("fg-room-card-")&&!a.id.startsWith("fg-room-wall-")&&!a.id.startsWith("fg-skin-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-ground-")&&!a.id.startsWith("fg-studio-surface-"))) {
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-far-")&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-day-air-")&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-fitting-")&&!a.id.startsWith("fg-decal-card-")&&!a.id.startsWith("fg-room-card-")&&!a.id.startsWith("fg-room-wall-")&&!a.id.startsWith("fg-skin-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-ground-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();
             }

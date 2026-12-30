@@ -1,3 +1,5 @@
+import { farScenery } from "./far-switch.js";
+import { sceneryCount, triangleLimit } from "./far-cost.js";
 import { waterTools } from "./landscape.js";
 import { isLow } from "./flora.js";
 import { castsShadows } from "./solar.js";
@@ -31,6 +33,8 @@ export function estimate(s: Studio, at: {x:number;z:number}) {
   }
   // The base includes the kit, ground and sky. Group copies by model and finish.
   add("ground and interface",82,97722);
+  const scenery = farScenery && s.backdrop, count = scenery ? sceneryCount(scenery.source) : undefined;
+  if (scenery) add("far scenery", 2, 2 * (count ?? triangleLimit));
   for (const a of s.models ?? []) {
     const count = a.poses.filter(p=>near(p)).length;
     if(count)add("studio:"+a.hash,2*new Set(a.model.parts.map(p=>p.finish)).size,2*cost(a)*count);
@@ -60,7 +64,7 @@ export function estimate(s: Studio, at: {x:number;z:number}) {
   const fits = unsupported ? null : pressure<=1;
   const reason = unsupported ? "The estimate omits water, painted forests or reflection probes." : shadows>target.shadows ? shadows+" shadow passes" : points>target.points ? points+" nearby point lights" :
     draws>target.draws ? draws+" draws" : triangles>target.triangles ? triangles+" triangles" : "";
-  return { basis:"Quest 3S estimate, both eyes. Planning model only. No headset timing.",at,radius:24,target,draws,triangles,
+  return { basis:"Quest 3S estimate, both eyes. Planning model only. No headset timing." + (scenery && count === undefined ? " Far scenery reserved at its 32,000 triangle limit per eye." : ""),at,radius:24,target,draws,triangles,
     lights,points,shadows,spotShadow,expensive:costly.name,expensiveDraws:costly.draws,expensiveTriangles:costly.triangles,remaining:{draws:target.draws-draws,triangles:target.triangles-triangles,
       points:target.points-points,shadows:target.shadows-shadows},fps:unsupported?null:Math.floor(target.hz/pressure),fits,reason };
 }

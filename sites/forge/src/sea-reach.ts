@@ -279,6 +279,8 @@ export class SeaReach {
     if (atOnce || changed) this.texture.needsUpdate = true;
     this.turn.value = atOnce || !changed ? 1 : 0;
   }
+  /** Whether the sea's waves go to a point of the map. */
+  waves(k: number) { return this.data[4 * k]! > 0; }
   /** At a point in metres: whether the sea's waves go there, and how much of the water is the sea's. As the shaders read it. */
   at(x: number, z: number, span: number) {
     if (!this.parted.value) return { waves: 1, share: 1 };

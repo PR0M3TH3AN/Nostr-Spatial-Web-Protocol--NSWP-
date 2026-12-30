@@ -44,6 +44,11 @@ export function surfaces(b: Pick<Blockout, "roomGeometry">, models: { facets: (a
       const m = plans[p.index]!.matrix;
       if (at.copy(p.box).applyMatrix4(m).intersectsBox(area)) boxTriangles(add, p.box, m);
     }
+    const spot = [new T.Vector3(), new T.Vector3(), new T.Vector3()] as const;
+    for (const { shapes, matrix } of plans) for (const { shape: { sides } } of shapes ?? []) for (const { rim } of sides) for (let i = 2; i < rim.length; i++) {
+      [rim[0]!, rim[i - 1]!, rim[i]!].forEach((p, k) => spot[k]!.set(...p).applyMatrix4(matrix));
+      add(...spot);
+    }
     models?.facets(add, false, area);
   };
 }

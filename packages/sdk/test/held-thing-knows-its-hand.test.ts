@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { howHeld } from "@nswp/core";
+import { howHeld, type Item } from "@nswp/core";
 import { handHolds } from "../src/hand-holds.js";
 import { createOwnGrips } from "../src/own-grips.js";
 
@@ -28,6 +28,7 @@ const xr = () => ({
 
 class StandInAudio {
   currentTime = 0;
+  listener = { setPosition() {}, setOrientation() {} };
   destination = {};
   createGain() {
     return { gain: { value: 1, setTargetAtTime() {}, setValueAtTime() {} }, connect() {}, disconnect() {} };
@@ -115,5 +116,32 @@ describe("what somebody holds", () => {
     expect([presence.heldSide, presence.holdingHand, under(thing)]).toEqual(["right", 1, 1]);
     // The arch comes to neither hand of a held thing by a pointing hand: it must be told the right one (hand-holds.ts).
     expect([handHolds(rig, "left"), handHolds(rig, "right")]).toEqual([false, true]);
+  });
+
+  it("has its lamp's press at the front grip from the free hand's own slot, wherever that stands in the list", async () => {
+    const { createPresence } = await import("../src/presence.js");
+    const scene = new THREE.Scene();
+    const rig = new THREE.Group();
+    const camera = new THREE.PerspectiveCamera();
+    rig.add(camera, ...rays, ...grips);
+    scene.add(rig);
+    const renderer = { xr: xr(), domElement: { addEventListener: () => {}, removeEventListener: () => {} } } as unknown as THREE.WebGLRenderer;
+    const id = `37303:${"a".repeat(64)}:rifle`;
+    const rifle = { id, title: "Rifle", maker: "a".repeat(64), behaviors: ["holdable"], fits: [], sends: [], rounds: [], clips: {}, sounds: {}, plays: {}, effects: [], tints: [], does: {}, use: "anyone", colliders: [], size: [0.1, 0.28, 0.9], grips: [{ at: [0, 0.09, 0.22], palm: [-1, 0, 0], fingers: [0, -0.35, -1], close: "wrap" }, { at: [0, 0.15, -0.3], palm: [0, 1, 0], fingers: [1, 0.25, 0], close: "flat" }], model: { sha256: "b".repeat(64), url: "" } } as unknown as Item;
+    const model = async () => Object.assign(new THREE.Group(), { name: "the rifle" }).add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.9), new THREE.MeshBasicMaterial()));
+    const items = { describe: async () => rifle, known: () => rifle, model, sent: model, clips: () => [], marker: () => new THREE.Group(), onChange: () => {} };
+    const presence = createPresence({ scene, camera, rig, renderer, controllers: rays, items, itemsRule: () => "allowed" } as never);
+    say("connected", 0, LEFT);
+    say("connected", 1, RIGHT);
+    expect((await presence.setHolding(id)).ok).toBe(true);
+    presence.update(0.016);
+    const held = grips[1]!.getObjectByName("the rifle");
+    expect(held).toBeDefined();
+    scene.updateMatrixWorld(true);
+    // The left hand at the fore-end, half a metre before the right one's grip.
+    held!.localToWorld(grips[0]!.position.set(...howHeld(rifle).grips[1]!.at));
+    expect([presence.onFront(0), presence.onFront(1)]).toEqual([true, false]);
+    leftAwayAndBack();
+    expect([presence.onFront(0), presence.onFront(1)]).toEqual([true, false]);
   });
 });

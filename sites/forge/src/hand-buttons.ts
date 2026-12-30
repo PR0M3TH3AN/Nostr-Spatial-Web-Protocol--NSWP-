@@ -27,6 +27,9 @@ export interface Situation {
   /** The tool has a brush whose size can change. */
   brush: boolean;
   undo: boolean;
+  /** What a thing held in that hand does at B or Y, which is its press then; "" with none. */
+  leftHeld: string;
+  rightHeld: string;
   /** Free flight, or water one swims in: up and down are presses. */
   vertical: boolean;
   /** What a world's own switch in front of the player says, and the button it is on; "" with none. */
@@ -71,7 +74,9 @@ export function buttonTable(s: Situation): ButtonTable {
     }
     if (s.tool) h.trigger = line("tool", s.tool);
     if (s.comment) h.lower = line("speak", "Hold to speak");
-    if (s.comment && hand === "right") h.upper = line("finish", s.send ? "Send to agent" : "Finish");
+    const held = hand === "left" ? s.leftHeld : s.rightHeld;
+    if (held) h.upper = line("held", shortWord(held));
+    else if (s.comment && hand === "right") h.upper = line("finish", s.send ? "Send to agent" : "Finish");
     else if (s.undo) h.upper = line("undo", "Undo");
   }
   return t;

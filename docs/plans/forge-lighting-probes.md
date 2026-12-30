@@ -2,6 +2,28 @@
 
 Design for discussion · 20 December 2026 · [District test scene](forge-districts-and-buildings.md#author-the-ferry-inn) · [Integration tasks](../todo/forge.md)
 
+## What is built (29 December 2026)
+
+**On in every world, on every device, in play and in Game lighting** (the owner: "No off by default"). A visitor can leave it out with
+**Bounced light · This device**. `probe-field.ts` holds the layout and the shader, `probe-solve.ts` the worker's part, `lighting-probes.ts` the rest.
+
+- Two grids of 16 × 8 × 16 places, a step of 1 m and one of 4 m, each on a lattice that stands still in the world. A walk asks only for the
+  row that comes into reach. Each place keeps six lobes (what comes back from there, and how much open sky and land is left) and how far it
+  sees along each axis. A wall weighs the eight places around a spot by whether they see it, so nothing comes through walls and floors.
+- **Open land looks as it does without.** The world's own light from below already says what open ground throws back; only what is different
+  near walls, roofs and lamps is added or taken away. So there is no edge where the field ends, and night stays as dark as it was.
+- Everything is eased in over a quarter of a second: a step, a lamp, a new wall, the first answer.
+- **Never twice.** There is one light that comes back, indoors and out: with the probes on no room works out a field of its own
+  (`room-radiance.ts`), and that field's picture isn't in the program. It stands in for whoever switches the probes off. In a room whose light
+  was finished ahead of time (`place-light.ts`) the probes' part goes out altogether.
+- **To and fro.** One bounce is traced. What goes on between the walls after that is reckoned from how shut in a place is and how pale its
+  walls are, so a closed room is lit as far as its corners and open land not at all more.
+- **Everything solid has it,** with the dark of rooms and the lamps' shadows: `loose-things.ts` meets every model, person and thing in a hand as
+  it arrives. Plants, rock and water are lit in ways of their own and take none yet. Doors that slide, crates and other moving things don't stop any.
+- `trials/forge-same-light.mjs` fails where it isn't on. `trials/forge-one-light.mjs` photographs and times it.
+
+What follows is the design from before it was built.
+
 ## What the creator should see
 
 Stand inside the Ferry Inn. Sunlight on the timber floor warms the underside of the stairs. Close the shutters and the bounce fades. A visitor walking through the doorway picks up the same warm light as the wall beside them. Upstairs stays dark behind an opaque floor. At tabletop scale, the whole village can use a coarser approximation. Zooming back into the room restores detail without a bright flash.

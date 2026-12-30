@@ -54,6 +54,8 @@ export const buildStyle = `
  :host([data-side]) .build-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
  :host([data-side]) .build-grid.build-two{grid-template-columns:repeat(2,minmax(0,1fr))}
  :host([data-side]) .build-grid canvas{height:46px}
+ :host([data-side]) .build-pieces button{flex-direction:column;gap:2px;min-height:62px;overflow-wrap:break-word}
+ :host([data-side]) .build-pieces canvas{width:100%;height:36px}
  :host([data-side]) .build-guide{grid-template-columns:1fr}
  :host([data-side]) button[data-id="fg-room-wall-delete"]{color:#ff9d8f}
  @media(max-width:940px){

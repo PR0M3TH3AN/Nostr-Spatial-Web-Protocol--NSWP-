@@ -2,12 +2,11 @@
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { PaintedModel } from "./painted-model.js";
-import { newRecipe } from "./voxel/recipe.js";
+import { exhibit, inTheSun, levelGround } from "./quest-ground.js";
 
 export function tidekeeperScene() {
-  const recipe = newRecipe(1729);
-  recipe.terrain.heightMm = 0;
-  return {
+  const recipe = levelGround();
+  return inTheSun({
     recipe,
     async enter(kit: WorldKit, forge: Forge) {
       const response = await fetch("/Tidekeeper.glb", {
@@ -23,7 +22,7 @@ export function tidekeeperScene() {
       const ground = forge.groundBelow(recipe, 0, z, recipe.boundsMm[4] / 1000);
       prop.root.position.set(0, ground ?? forge.groundOffset, z);
       prop.root.name = "quest-tidekeeper";
-      forge.group.add(prop.root);
+      exhibit(forge, prop.root);
       let yaw = 0;
       kit.controls.add({
         id: "fg-tour-tidekeeper-yaw", section: "my-worlds", kind: "slider", label: "Turn Tidekeeper",
@@ -43,5 +42,5 @@ export function tidekeeperScene() {
       };
       addEventListener("pagehide", leave);
     }
-  };
+  });
 }

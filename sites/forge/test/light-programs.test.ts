@@ -24,12 +24,15 @@ const text = (m: T.Material) => {
 // What three.js tells programs apart by, as far as a material can say it.
 const name = (m: T.Material) => m.customProgramCacheKey() + JSON.stringify(m.defines ?? {});
 // The coloured glass itself is drawn with fgPaneColor and its helpers. That was there before the light.
-const room = /fgRoom|fgWall|fgTransmitted|fgPane(Count|Origin|Axes|Style|Tint)|flightCeiling|fgCeiling/, probe = /fgProbe/;
+const room = /fgRoom|fgWall|fgTransmitted|fgPane(Count|Origin|Axes|Style|Tint)|flightCeiling|fgCeiling/, probe = /fgProbe(Near|Far|Eye)/;
 
 function everything() {
   const ground = groundMaterial(), b = new Blockout(new T.Scene(), new T.Group(), ground);
   b.apply(checked(roomScene()).studio!);
-  const { shade } = b.coatings, inner = b as unknown as Record<"boxes" | "ground" | "wornGrid", never> & { near?: { mesh: T.Mesh } };
+  const { shade } = b.coatings;
+  // A visitor can have both off. On is how every world opens.
+  shade.rooms.enabled = shade.rooms.bounce = shade.probes.here = false; shade.programs.touch();
+  const inner = b as unknown as Record<"boxes" | "ground" | "wornGrid", never> & { near?: { mesh: T.Mesh } };
   const metal = new T.MeshPhysicalMaterial(), range = { value: new T.Vector2(3, 1) };
   shade.loose(metal);
   const buildings: Record<string, T.Material> = {
@@ -76,7 +79,7 @@ it("gives each its light, and its own name, once it is on, and the old text back
   for (const m of Object.values(land)) expect(text(m).all).not.toMatch(room);
   Object.entries(buildings).forEach(([who, m], i) => expect(name(m), who).not.toBe(off[i]![0]));
   show(false, true);
-  for (const [who, m] of Object.entries(all)) if (!["roofs", "model"].includes(who)) expect(text(m).all, who).toMatch(probe);
+  for (const [who, m] of Object.entries(all)) expect(text(m).all, who).toMatch(probe);
   show(false, false);
   expect(Object.values(all).map((m) => [name(m), text(m).all])).toEqual(off);
 });
@@ -84,14 +87,19 @@ it("gives each its light, and its own name, once it is on, and the old text back
 it("has the light from the first program where it is on before anything is drawn", () => {
   const b = new Blockout(new T.Scene(), new T.Group(), groundMaterial()), boxes = (b as unknown as { boxes: T.Mesh }).boxes.material as T.Material;
   const version = boxes.version;
-  b.coatings.shade.rooms.enabled = true;
+  // Open land carries no light for rooms. The first wall brings it.
+  expect(b.coatings.shade.programs.shown.rooms).toBe(false);
+  b.apply(checked(roomScene()).studio!); b.coatings.shade.programs.touch();
   expect(b.coatings.shade.programs.shown.rooms).toBe(true);
   expect(boxes.version).toBeGreaterThan(version);
   expect(text(boxes).all).toMatch(room);
 });
 
 it("makes the walls once for a place that lights up on arrival, and keeps them through a comparison", () => {
-  const { shade } = new Blockout(new T.Scene(), new T.Group(), groundMaterial()).coatings, b = { state: {}, coatings: { shade } } as never;
+  const place = new Blockout(new T.Scene(), new T.Group(), groundMaterial()), { shade } = place.coatings, b = { state: {}, coatings: { shade } } as never;
+  place.apply(checked(roomScene()).studio!);
+  expect(shade.rooms.needed).toBe(true);
+  shade.rooms.enabled = shade.rooms.bounce = false;
   expect(shade.rooms.needed).toBe(false);
   shade.rooms.expect();
   expect([shade.rooms.needed, shade.programs.shown.rooms, !!shade.rooms.running]).toEqual([true, true, false]);
@@ -274,6 +282,7 @@ const left = (m: T.Material) => {
 function furnished(ask?: (it: { b: Blockout; coatings: Blockout["coatings"]; probe: LocalReflection }) => void) {
   const b = new Blockout(new T.Scene(), new T.Group(), groundMaterial()), { coatings } = b, probe = (coatings.reflection = new LocalReflection());
   const walls = [(b as unknown as { boxes: T.Mesh }).boxes.material as T.Material, b.sketches.mesh.material as T.Material];
+  b.apply(checked(roomScene()).studio!);
   coatings.shade.rooms.enabled = true;
   b.measure(false);
   ask?.({ b, coatings, probe });

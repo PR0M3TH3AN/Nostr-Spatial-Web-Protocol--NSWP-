@@ -12,7 +12,7 @@ import route from "../src/benchmark-route.json";
 
 const row=(name:string)=>({name,frames:175,p50Ms:16,p95Ms:18,peakMs:23,slowPct:1,
   transitionPeakMs:50,calls:100,triangles:100000});
-const base=(n:number)=>({version:1,route:"bellwater640-1",build:n.toString(16).padStart(32,"0"),seconds:3});
+const base=(n:number)=>({version:1,route:"bellwater640-2",build:n.toString(16).padStart(32,"0"),seconds:3});
 const desk=(n=4)=>({...base(n),device:"desktop-stereo",profile:"dev1",browser:"159.0.8154.112",backend:"vulkan",
   verifiedGpu:true,rows:[...route.map(([name])=>name),"overview"].map(name=>({...row(String(name)),
     workMs:4,workP95Ms:5,trackedBytes:5000000,failures:0,rgb:"A".repeat(9216)}))});

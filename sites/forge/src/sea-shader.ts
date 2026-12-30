@@ -1,6 +1,9 @@
+import { mirrored, seaMirrorLight, seaMirrorPars, seaSkyLight } from "./mirror-light.js";
 import { gridGLSL } from "./sea-grid.js";
 import { seaGLSL } from "./sea.js";
 import { fadeGLSL, reachGLSL } from "./sea-reach.js";
+import { rainRingsGLSL } from "./rain-film.js";
+import { rippleBuild, ripplePars } from "./ripple-shader.js";
 
 /** From this clarity on (of 1) one sees through the water to where the map's own ground ends. The usual one is .65. */
 const clear = ".725";
@@ -94,7 +97,7 @@ export const seaFragment = `
       uniform vec2 froth;
       ${seaGLSL}
       ${reachGLSL}
-      void main(){
+      ${seaMirrorPars}${rippleBuild?rainRingsGLSL+ripplePars:""}void main(){
         vec2 at=p.xz,mine=reachAt(at);
         if(mine.y<.004)discard;
         float swing=mine.x*mine.y;
@@ -108,7 +111,11 @@ export const seaFragment = `
         // Far off, a ripple is smaller than a dot of the picture.
         float near=1.-smoothstep(25.,160.,length(eye));
         ripple*=.25+.75*near;
-        vec3 n=normalize(vec3(-slope.x+ripple.x*surface.x*1.5,1.,-slope.y+ripple.y*surface.x*1.5));
+        ${rippleBuild?`// A closed-in lake at the sea's level lies still under this sheet too.
+        float pixels=length(fwidth(at));
+        vec3 rings=mine.x<.5?rippleNormal(p,pixels):vec3(0.);
+        vec3 n=normalize(vec3(-slope.x+ripple.x*surface.x*1.5+rings.x,1.,-slope.y+ripple.y*surface.x*1.5+rings.y));`:
+        "vec3 n=normalize(vec3(-slope.x+ripple.x*surface.x*1.5,1.,-slope.y+ripple.y*surface.x*1.5));"}
         if(submerged)n.y=-n.y;
         float face=clamp(abs(dot(v,n)),0.,1.);
         float path=depth/max(.24,abs(v.y));
@@ -131,15 +138,19 @@ export const seaFragment = `
           }
           // The sun breaks into glints on the ripples, and shines through a wave that stands between it and you.
           vec3 g=normalize(vec3(n.x+(c0.b-.5)*.22,n.y,n.z+(a.b-.5)*.22));
-          glint=pow(max(0.,dot(reflect(-v,g),sunlight.xyz)),mix(420.,40.,surface.y))*surface.z*sunlight.w*2.4;
-          glow=pow(max(0.,dot(-v,normalize(sunlight.xyz*vec3(1.,.25,1.)))),3.)*smoothstep(.02,.7,lift)*sunlight.w;
+          ${mirrored(`// Low sun catches many small facets at different distances.
+          // Widen in elevation, keeping the road narrow across the water.
+          vec3 delta=reflect(-v,g)-sunlight.xyz;
+          float lowSun=1.-smoothstep(.06,.54,sunlight.y);
+          delta.y*=1.-.58*lowSun;
+          glint=pow(max(0.,1.-.5*dot(delta,delta)),mix(540.,68.,surface.y))*surface.z*sunlight.w*2.4;
+          `,"glint=pow(max(0.,dot(reflect(-v,g),sunlight.xyz)),mix(420.,40.,surface.y))*surface.z*sunlight.w*2.4;\n          ")}glow=pow(max(0.,dot(-v,normalize(sunlight.xyz*vec3(1.,.25,1.)))),3.)*smoothstep(.02,.7,lift)*sunlight.w;
         }
         float mirror=submerged?0.:min(.85,surface.w*(.05+1.7*pow(1.-face,3.)));
         vec3 light=ambientTint;
         vec3 color=mix(waterColor,depthColor,absorb)*light*(.9+.35*clamp(lift,-.4,.6));
         color+=waterColor*light*glow*.9;
-        color=mix(color,sky,mirror)+skyTint*glint;
-        // Foam is a web of bubbles: thick where the wave falls over, torn into threads as it gets old.
+        ${seaSkyLight}// Foam is a web of bubbles: thick where the wave falls over, torn into threads as it gets old.
         vec4 d0=texture2D(grain,at*.29+slope*.05+vec2(.011,-.017)*clockS);
         float web=1.-abs(d0.r*2.-1.)*1.6,fine=1.-abs(c0.r*2.-1.)*1.5;
         web=clamp(.58*web+.42*fine,0.,1.);
@@ -163,7 +174,7 @@ export const seaFragment = `
         thick=max(thick,optics.y*(1.-smoothstep(.01,.03+.13*optics.y,depth))*.8);
         float open=1.-clamp(thick,0.,1.);
         float foam=smoothstep(open,open+.34,web*.86+.1*b.r)*smoothstep(0.,.12,thick);
-        // Lit from above like snow: its hollows are blue-grey, never one flat white.
+        ${seaMirrorLight}// Lit from above like snow: its hollows are blue-grey, never one flat white.
         vec3 bubbles=mix(vec3(.62,.74,.8),vec3(.95,.98,1.),clamp(fine*.7+d0.g*.5-.1,0.,1.))*light*(.78+.22*clamp(dot(n,normalize(sunlight.xyz+vec3(0.,.5,0.)))*1.3,0.,1.));
         color=mix(color,bubbles,foam*.92);
         if(submerged)color=mix(color,depthColor*light,1.-exp(-.11*length(eye)));

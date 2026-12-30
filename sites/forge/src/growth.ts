@@ -1,3 +1,4 @@
+import { lowHeight } from "./bare-controls.js";
 import { readSketch,type TreeSketch } from "./tree-sketch.js";
 import { readSurface,type TreeSurface } from "./tree-surface.js";
 import { controls, treeControls, isSlot, checkSlot } from "./tree-slots.js";
@@ -6,6 +7,8 @@ import type { Plant } from "./voxel/studio.js";
 
 // Omitted style selects realistic at draw time, without rewriting saved kits.
 export const oakStyle = (form?: Growth) => form?.style || (form && Object.keys(form).length ? 0 : 3);
+/** An oak whose maker chose one of the first three drawings keeps it. Every other oak is drawn from the library (old-plants.ts). */
+export const drawnOak = (form?: Growth) => !!form?.classic || form?.style === 1 || form?.style === 2;
 export const oakStyles = ["Classic", "Low-poly", "Painterly", "Realistic"] as const;
 export const growthRanges = {
   ...controls,
@@ -51,7 +54,8 @@ export function growth(form: Growth, kind: Plant["kind"] = "oak") {
       throw Error("Unknown plant control.");
     if (kind !== "oak" && !(k==="fixed" && isSlot(kind)) && ["classic", "style", "fixed", "forks", "droop", "crown"].includes(k))
       throw Error("Oak controls require an oak.");
-    const [lo, hi, base] = growthRanges[k],
+    const low = k === "height" && isSlot(kind) && !kind.startsWith("tree"),
+      [lo, hi, base] = low ? [...lowHeight, growthRanges.height[2]] : growthRanges[k],
       v = form[k]!;
     if (!Number.isSafeInteger(v) || v < lo || v > hi) throw Error("Invalid plant control.");
     if (v !== base) out[k] = v;

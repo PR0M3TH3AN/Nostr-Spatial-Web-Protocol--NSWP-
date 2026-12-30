@@ -68,7 +68,7 @@ it("reads four meters, replays the mesh, keeps the editor and new placements at 
   }
 });
 
-it("keeps old bytes, derives 35 for a ninth distinct version, rejects 33 and still limits new writes to eight",()=>{
+it("keeps old bytes, derives 35 for a ninth distinct version, rejects 33 and still limits new writes to eight without the shelf",()=>{
   const legacy=world(assets(8)), bytes=JSON.stringify(legacy);
   expect(legacy.format??0).toBeLessThan(35);
   expect(JSON.stringify(checked(JSON.parse(bytes)))).toBe(bytes);

@@ -1,3 +1,4 @@
+import {rippleBuild} from "./ripple-shader.js";
 import * as T from "three";
 import { spriteFootprint } from "./sprite-footprint.js";
 import { CELL, DRY, type ChannelPage, type Landscape } from "./landscape.js";
@@ -269,6 +270,8 @@ export class Spray {
     this.mesh.renderOrder = 1;
     group.add(this.mesh);
   }
+  private landings:Cascade[]=[];
+  get impacts(){return this.mesh.visible?this.landings:[];}
   hide(){this.mesh.visible=false;}
   rebuild(plan: Landscape | undefined, surface: Surface, marks:Mark[]=[], paths?:ReadonlyMap<Mark,T.Vector3[]>) {
     const g = this.geometry;
@@ -277,6 +280,7 @@ export class Spray {
     this.lanes = [];
     const {lanes,probes}=strandSources(plan,surface,marks,paths);
     const falls = plan?.wet ? lanes.concat(sources(plan,surface,512-probes)) : lanes;
+    if(rippleBuild)this.landings=falls.filter(f=>f.splash);
     if (!falls.length) return;
     const bounds = new T.Box3();
     let seed = 3524;

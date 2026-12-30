@@ -1,5 +1,6 @@
 // Recipe data only. A destination is a reviewed Forge slug or a signed world coordinate.
 import { decodeNaddr, WORLD_KIND } from "@nswp/core";
+import { usual, type Heights } from "./heights.js";
 export const kinds = ["boundary", "trigger", "sound", "door", "portal", "travel", "bitportal"] as const;
 export const cues = ["notice", "press", "grab", "drop", "land", "chimes", "pulse", "next track"] as const;
 export type Cue = (typeof cues)[number];
@@ -29,7 +30,7 @@ export function destination(s: string) {
     return false;
   }
 }
-export function zones(input?: Zone[]) {
+export function zones(input?: Zone[], at: Heights = usual) {
   if (input === undefined) return;
   if (!Array.isArray(input) || input.length > 32) throw Error("Use at most 32 volumes.");
   const ids = new Set<string>();
@@ -60,7 +61,7 @@ export function zones(input?: Zone[]) {
           id: p.id,
           kind: p.kind,
           x: num(p.x, -320000, 320000),
-          y: num(p.y, -8000, 24000 - h),
+          y: num(p.y, at.low, at.high - h),
           z: num(p.z, -320000, 320000),
           w: num(p.w, 100, 64000),
           d: num(p.d, 100, 64000),

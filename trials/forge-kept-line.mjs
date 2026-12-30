@@ -536,7 +536,8 @@ async function doubt(device, browser) {
     await until(said, (s) => s?.line === "New changes only on this device");
     await ev(() => window.__forge.theForge().keeping.press("save"));
     await is("a save that wasn't signed says so", "Couldn't save to your account", "save-again");
-    if (!xr) check(name("Try again stands beside it"), (await dock.locator(".where .now").innerText()) === "Try again" && await dock.locator(".where .now").isVisible());
+    // The bar is drawn a moment after the Forge knows it.
+    if (!xr) { const b = dock.locator(".where .now"), reads = async () => (await b.isVisible()) && b.innerText(), got = await until(reads, (t) => t === "Try again", 2000); check(name("Try again stands beside it"), got === "Try again", got); }
     await beside("3-not-signed"); await picture("3-not-signed-open");
     kept.refuse = undefined;
     if (xr) await ev(() => window.__forge.theForge().keeping.press("save-again")); else { const b = dock.locator(".where .now"); await (phone ? b.tap() : b.click()); }

@@ -1,10 +1,11 @@
 import * as T from "three";
 import { ChrActor } from "./character-course.js";
 import { ChrBatch } from "./character-draw.js";
+import type { ChrPin } from "./character-badges.js";
 import { ChrCards } from "./character-cards.js";
 import { chrExample } from "./character-examples.js";
 import { chrRequest } from "./character-quest.js";
-import { chrPeople,chrRadius,type ChrAnchor,type ChrPerson } from "./character-level-data.js";
+import { chrHeight,chrPeople,chrRadius,type ChrAnchor,type ChrPerson } from "./character-level-data.js";
 import { chrChanges,chrCircuit,chrContacts,chrGap,chrHome,chrLand,chrPath,chrRoam,chrSameWay,chrTrack,chrTravel,type ChrFloor,type ChrRoute } from "./character-level-route.js";
 import { chrSame } from "./character-level-edit.js";
 import type { ChrPoint } from "../../../packages/sdk/src/characters/index.js";
@@ -30,6 +31,9 @@ class ChrTraveler {
   tier=2;
   hidden=false;
   dirty=true;
+  /** One that stays where it is turns its whole body to whoever is near, and back once they have gone (`face`). */
+  attentive=false;
+  private turning=false;
   private readonly clear:ChrFloor=(x,z,y)=>this.land.clear(x,z,y);
   constructor(private f:Forge,public a:ChrAnchor,draft:ChrDraft,ghost=false){
     this.actor=new ChrActor(draft);
@@ -117,12 +121,23 @@ class ChrTraveler {
     }
     const p=this.pos;
     this.distance=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z);
+    if(this.a.mode==="stay"){
+      const gap=chrGap(p,eye),to=this.attentive&&this.distance<4&&gap>.3?Math.atan2(eye.x-p.x,eye.z-p.z):this.start.yaw;
+      const off=Math.atan2(Math.sin(to-p.yaw),Math.cos(to-p.yaw)),step=chrTurning*Math.min(.1,dt);
+      // The eyes and the head do small turns alone, so the feet don't shuffle for each step beside them.
+      if(this.turning||=Math.abs(off)>(to===this.start.yaw?.01:.5)){
+        p.yaw+=Math.max(-step,Math.min(step,off));
+        this.turning=Math.abs(off)>step;
+      }
+    }
   }
 }
 
 export function chrDetail(distance:number,rank:number){
   return distance<6 && rank<4 ? 0 : distance<16 ? 1 : 2;
 }
+/** How fast a body turns where it stands, in radians a second. */
+const chrTurning=2.2;
 const chrInterval=[0,1/24,1/10];
 const chrWorker=()=>new Worker("./figure-worker.js",{type:"module"});
 
@@ -182,7 +197,7 @@ export class ChrLevelRender {
           worker?.terminate();worker=undefined;
           this.failed.add(who);
           this.pause=this.patience;this.patience=Math.min(300,2*this.patience);
-          if(!this.told.has(who)){this.told.add(who);this.warn("Couldn’t load "+who+". Open Characters again to retry.");}
+          if(!this.told.has(who)){this.told.add(who);this.warn("One of the characters didn’t load. Open Characters again to try once more.");}
         }
       }
     }finally{
@@ -214,7 +229,7 @@ export class ChrLevelRender {
   thumbnail(i:number,moving:boolean){
     return (moving? this.moving[i]:this.still[i])??null;
   }
-  private cards(g:T.WebGLRenderer,dt:number){
+  private cards(g:T.WebGLRenderer,dt:number,moving:boolean){
     if(this.loading||!this.drafts.size)return;
     this.pending+=dt;
     if(this.pending<.085)return;
@@ -240,7 +255,7 @@ export class ChrLevelRender {
       this.refresh();
       return;
     }
-    if(!this.slots.length)return;
+    if(!moving||!this.slots.length)return;
     if(!this.deck){
       this.deck=new ChrCards(g,this.slots.map(i=>this.drafts.get(chrPeople[i])!));
       for(const i of this.slots){
@@ -288,8 +303,19 @@ export class ChrLevelRender {
       this.f.group.add(batch.group);
     }
   }
+  /** Whether this one turns its body to whoever comes near, for somebody one talks to. The head and the eyes always look at them. */
+  face(id:number,on:boolean){const v=this.members.find(v=>v.a.id===id);if(v)v.attentive=on;return !!v;}
   blocked(id:number){return this.members.some(v=>v.a.id===id&&v.hidden);}
   at(id:number){return this.members.find(v=>v.a.id===id&&!v.absent)?.pos;}
+  /** Where they stand, for the pins over the map (character-badges.ts). The one in hand has no number yet. */
+  pins(chosen:number):ChrPin[]{
+    const all=[...this.members.filter(v=>v.a.id!==this.ghost?.a.id),...this.preview?.group.visible&&this.ghost?[this.ghost]:[]];
+    // Also whoever is still looking for a way, or has no room: at their own place.
+    return all.map(v=>{
+      const p=v.absent?chrHome(v.a):v.pos;
+      return {id:v.a.id,x:p.x,y:p.y,z:p.z,tall:chrHeight(v.a),picture:this.thumbnail(chrPeople.indexOf(v.a.who),false),chosen:v===this.ghost||v.a.id===chosen};
+    });
+  }
   private pose(v:ChrTraveler, batch:ChrBatch, i:number, dt:number,eye:ChrPoint){
     const a=v.actor,p=v.pos,s=v.scale;
     a.root.x=p.x/s;a.root.y=p.y/s;a.root.z=p.z/s;a.root.yaw=p.yaw;
@@ -324,9 +350,9 @@ export class ChrLevelRender {
     v.tier=1;
     batch.begin();this.pose(v,batch,0,dt,eye);batch.finish();
   }
-  update(dt:number,eye:ChrPoint,following:ReadonlySet<number>,preview:ChrAnchor|undefined,browsing:boolean,g?:T.WebGLRenderer){
+  update(dt:number,eye:ChrPoint,following:ReadonlySet<number>,preview:ChrAnchor|undefined,shelf?:"moving"|"still",g?:T.WebGLRenderer){
     this.sync();
-    if(browsing && g)this.cards(g,dt);
+    if(shelf && g)this.cards(g,dt,shelf==="moving");
     const recipe=this.f.recipe();
     if(this.failed.size&&!this.loading&&(this.pause-=dt)<=0){this.failed.clear();this.stale=true;}
     if(this.recipe!==recipe||this.stale)this.rebuild();

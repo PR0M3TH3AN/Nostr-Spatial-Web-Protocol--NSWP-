@@ -117,10 +117,14 @@ async function visit(mode, browser) {
     const spot = (words) => ev((w) => { const s = window.__nswpTest.console.sheet?.whereIs(w); return s ? [...s] : null; }, words);
     // The menu glides after the hand that wears it: it is aimed at until it has stood still.
     const press = async (words) => {
-      for (let i = 0; i < 16 && !(await spot(words)); i++) {
-        await ev((d) => window.__xr.controllers.right.updateAxes("thumbstick", 0, d), i < 8 ? .6 : -.6); await page.waitForTimeout(250);
+      const stick = async (d) => {
+        await ev((d) => window.__xr.controllers.right.updateAxes("thumbstick", 0, d), d); await page.waitForTimeout(250);
         await ev(() => window.__xr.controllers.right.updateAxes("thumbstick", 0, 0)); await page.waitForTimeout(200);
-      }
+      };
+      let turned = 0;
+      for (let i = 0; i < 16 && !(await spot(words)); i++) await stick(turned = i < 8 ? .6 : -.6);
+      // Found by its first few pixels its middle is still past the page's edge, where a press goes to what stands behind.
+      if (turned) await stick(turned / 2);
       let was = null, still = 0;
       for (let i = 0; i < 30 && still < 3; i++) {
         const at = await spot(words); if (!at) return false;
@@ -148,7 +152,9 @@ async function visit(mode, browser) {
     await page.waitForTimeout(500); await picture("finishes");
     check(name("one press on Iron, and the page stays"), await press("Iron") && !!await until(() => row("finish-0")) && !(await opens("finish")), await opens("finish"));
     await ev(() => window.__nswpTest.controls.run("fg-wrist-back"));
-    check(name("the part is iron now"), await until(() => opens("finish"), (l) => l === "Finish · Iron ›") === "Finish · Iron ›", await opens("finish"));
+    // A finish goes on everything that is chosen, and the row says on how many parts.
+    const iron = was?.replace("Mixed", "Iron");
+    check(name("all that was chosen is iron now"), !!iron?.startsWith("Finish · Iron") && await until(() => opens("finish"), (l) => l === iron) === iron, [was, await opens("finish")]);
     await page.waitForTimeout(500);
     check(name("Shape opens all shapes"), await press(await opens("shape")) && !!await until(() => row("shape-4")), await opens("shape"));
     await page.waitForTimeout(500); await picture("shapes");

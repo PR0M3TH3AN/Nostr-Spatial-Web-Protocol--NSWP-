@@ -1,9 +1,9 @@
 {
-  "note": "Vercel project IDs for the sites built here (not secrets). Deploy with `npm run build && npm run deploy:sites`. Each world's address under bitblocks.network is attached to its project; the project names are older than the addresses.",
+  "note": "Vercel project IDs for the sites built here (not secrets). Deploy with `npm run build && npm run deploy:sites`. Each world's address under bitblocks.network is attached to its project; the project names are older than the addresses. A site with \"cloudflare\" has moved: it is sent to that Worker, and its Vercel project is only the way back.",
   "orgId": "team_qGxY9CogxTxoSQFaQ31VEDKp",
   "sites": {
     "gallery": { "projectId": "prj_m3rqpPmbqrRg3PKSALzjLAQ966cj", "project": "nswp-world-a", "url": "https://gallery.bitblocks.network/" },
-    "grove": { "projectId": "prj_1mUrZZe4HUvsBhi8p5L068AtaNzW", "project": "nswp-world-b", "url": "https://grove.bitblocks.network/" },
+    "grove": { "projectId": "prj_1mUrZZe4HUvsBhi8p5L068AtaNzW", "project": "nswp-world-b", "cloudflare": "grove", "url": "https://grove.bitblocks.network/" },
     "tour": { "projectId": "prj_LJ07IU9cjT1oLT4AakZgsBZwSAwr", "project": "nswp-tour", "url": "https://tour.bitblocks.network/" },
     "arcade": { "projectId": "prj_5aCZ5EccH7w1IqK0vMSmtwdoFuNY", "project": "nswp-arcade", "url": "https://arcade.bitblocks.network/" },
     "observatory": { "projectId": "prj_vaC3cKqG6hFF9MAHMZOoQLvjoK6i", "project": "nswp-observatory", "url": "https://observatory.bitblocks.network/" },

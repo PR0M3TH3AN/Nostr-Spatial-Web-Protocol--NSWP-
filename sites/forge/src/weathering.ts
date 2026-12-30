@@ -8,6 +8,10 @@ import {LandLayers,landGLSL,landHeadGLSL} from "./terrain-shader.js";
 import * as T from "three";
 import { waters, cliffAngle, regionPaint, type Paint } from "./catalog.js";
 
+declare const __bedLight:boolean;
+// Where real light plays on the bottom (bed-light.ts), nothing is painted there.
+const bedLit=typeof __bedLight!=="undefined"&&__bedLight;
+
 // One shared, mipmapped data tile for turf, grit and bedding. Built on first
 // use. Filtering wraps even at negative coordinates and across chunk edges.
 let tile: T.DataTexture | undefined;
@@ -57,6 +61,10 @@ export function weatherTile() {
 // All coordinates are in recipe metres, even while the tabletop moves.
 // Three base lookups. Geological palettes sample the same tile once more
 // for near detail. No second pass, extra geometry or per-frame CPU work.
+/** What the ground is painted from. */
+export type Pigments={layers:{value:T.DataTexture|null};painted:{value:boolean};edges:{value:number};slopes:T.Vector4;kind:T.Vector4;climate:T.Vector4}&
+  Record<"grass"|"rock"|"soil"|"bedrock"|"sediment"|"carpet"|"sand"|"shore",T.Color>;
+
 export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = false,coating=new CoatingShader()) {
   const roads={value:null as T.DataTexture|null},roadOn={value:false},streetColors=streets.map(k=>new T.Color(pavements[k]));
   const map = { value: null as T.DataTexture|null }, enabled={value:false};
@@ -387,7 +395,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           // Dry and pale at the top, dark where the water has just been.
           bank*=mix(1.08,.56,smoothstep(-.26,-.01,fringe));
           bank=mix(bank,strata*.82,.28*smoothstep(.62,.83,turf.g+.17*bed.r));
-          vec3 shore=mix(bank,silt*(.85+.32*glint),smoothstep(-.18,.48,fringe));
+          vec3 shore=mix(bank,silt*(${bedLit?".92":".85+.32*glint"}),smoothstep(-.18,.48,fringe));
           diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck)*laid);
         }
         if(hasPaint){
@@ -501,6 +509,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   };
   return Object.assign(mat, {
     coating,terrainPressure,bake,
+    /** The map and the pigments the ground is painted from, for the picture of it on the water. */
+    pigments:<Pigments>{layers:map,painted:enabled,edges,slopes:limits,kind,climate,shore:shoreColor,grass,rock,soil,bedrock:geological,sediment,carpet,sand:beach},
     /** Only the ground materials by slope and height: what a slider in the terrain editor moves. Saves and compiles nothing. */
     land(p:Paint){land.set(p);},
     roads(texture:T.DataTexture|null){

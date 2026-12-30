@@ -1,9 +1,11 @@
 // Display only. The build tool and the inspection worker must stay out of the tour.
 import * as T from "three";
+import {mirrorThings} from "./mirror-light.js";
+import {reflectionGLSL} from "./local-reflection.js";
 import { fieldPartyAssets } from "./vehicle-tour-assets.js";
 
 type Part = keyof typeof fieldPartyAssets;
-type Spec = (typeof fieldPartyAssets)[Part];
+type Spec = {filename:string; compressed:number; bytes:number; counts:readonly (readonly [number,number])[]};
 export type FieldPartyLevel = "hidden" | "card" | "far" | "middle" | "near";
 export type FieldPartyOptions = {
   /** Directory containing the two .bin files. Same origin only. */
@@ -14,7 +16,7 @@ export type FieldPartyOptions = {
 
 // Only the two baked resources are reachable. Bound the incoming stream and
 // the native inflater independently, even without a Content-Length header.
-async function readPack(directory: URL, spec: Spec, signal: AbortSignal) {
+export async function readPack(directory: URL, spec: Spec, signal: AbortSignal) {
   const response = await fetch(new URL(spec.filename, directory), {
     credentials: "omit", mode: "same-origin", redirect: "error", signal,
   });
@@ -49,20 +51,20 @@ async function readPack(directory: URL, spec: Spec, signal: AbortSignal) {
 
 // One allocation per pack. Views of it belong to the meshes and mip levels.
 // Array counts are baked into the module, never read from downloaded bytes.
-class Baked {
+export class Baked {
   readonly geometry: T.BufferGeometry[] = [];
   readonly textures: T.DataTexture[] = [];
   readonly materials: T.Material[] = [];
   readonly root = new T.Group();
 
-  read(part: Part, bytes: ArrayBuffer) {
+  read(part: Part, bytes: ArrayBuffer, level?: Spec) {
     let offset = 0;
     const take = (length: number) => {
       const start = offset;
       offset += (length + 3) & ~3;
       return start;
     };
-    for (const [vertices, triangles] of fieldPartyAssets[part].counts) {
+    for (const [vertices, triangles] of (level??fieldPartyAssets[part]).counts) {
       const positions = new Float32Array(bytes, take(vertices*12), vertices*3);
       const normals = new Int8Array(bytes, take(vertices*3), vertices*3);
       const uv = new Uint16Array(bytes, take(vertices*4), vertices*2);
@@ -102,6 +104,8 @@ class Baked {
     if (part === "far") {
       sheet(256,256);
       sheet(512,256);
+    } else if(level){
+      sheet(2048,2048);
     } else {
       sheet(1024,1024);
       sheet(512,512,false);
@@ -158,7 +162,7 @@ function tourGlass(impact: T.Texture) {
         st=vec2(2.*uv.x,uv.y);
         #include <fog_vertex>
       }`,
-    fragmentShader:`
+    fragmentShader:(mirrorThings?reflectionGLSL:"")+`
       #include <fog_pars_fragment>
       uniform sampler2D impact;
       varying vec3 eye, n, across;
@@ -173,7 +177,7 @@ function tourGlass(impact: T.Texture) {
         float rim=pow(1.-clamp(abs(dot(v,normal)),0.,1.),5.);
         float sky=smoothstep(-.08-f.a,.15+f.a,r.y);
         vec3 tint=mix(vec3(.035,.048,.039),vec3(.31,.41,.48),sky);
-        float flash=pow(max(0.,dot(r,normalize(vec3(.45,.66,.6)))),48.);
+        ${mirrorThings?"tint=localReflection(eye,normal,f.a,tint);":""}float flash=pow(max(0.,dot(r,normalize(vec3(.45,.66,.6)))),48.);
         gl_FragColor=vec4(tint*(.52+.48*rim)+vec3(.4*split+flash*(1.-f.a)),
           min(.94,.19+.38*f.b+.33*split+.55*rim));
         #include <tonemapping_fragment>
@@ -181,6 +185,7 @@ function tourGlass(impact: T.Texture) {
         #include <fog_fragment>
       }`,
   });
+  if(mirrorThings)m.name="forge-van-glass";
   m.forceSinglePass = true;
   return m;
 }

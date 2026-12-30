@@ -76,6 +76,20 @@ it("opens what they left, not what another tab put in its place while the ground
   expect((await shelf()).list().map((r) => r.name)).toEqual(["Hills copy"]);
 }, 20000);
 
+it("asks nothing of a page that is gone when its clock for old drawings comes round", async () => {
+  const later: (() => void)[] = [], real = setTimeout;
+  vi.stubGlobal("setTimeout", (run: () => void, ms?: number, ...rest: unknown[]) => (ms === 5000 ? later.push(run) : real(run, ms, ...rest)));
+  const page = await open(flat(), true);
+  expect(page.f.ready).toBe(true);
+  expect(later.length).toBeGreaterThan(0);
+  vi.stubGlobal("document", undefined);
+  // Until the page has nothing else to do, or it wouldn't look that far.
+  for (let i = 0; i < 10; i++) {
+    for (const run of later.splice(0)) expect(run).not.toThrow();
+    await new Promise((r) => real(r, 50));
+  }
+}, 20000);
+
 it("keeps a guest's own from an account that signs in while it is on its way", async () => {
   await leaves();
   const slow = gate();

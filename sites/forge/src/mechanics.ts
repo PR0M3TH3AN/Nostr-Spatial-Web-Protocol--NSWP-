@@ -1,4 +1,4 @@
-import { physicsLimitMm } from "./physics-bounds.js";
+import { couldBeTall, physicsHeights, physicsLimitMm } from "./physics-bounds.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Workshop } from "./fx.js";
@@ -31,7 +31,7 @@ type Packet = {
 };
 type Peer = { packet: Packet; last: number; target?: T.Vector3 };
 export function validPacket(v: any, count: number, halfExtent?: number): v is Packet {
-  const limit = physicsLimitMm(halfExtent);
+  const limit = physicsLimitMm(halfExtent), wide = couldBeTall(halfExtent), [low, high] = physicsHeights(wide);
   const int = (x: number, n: number) => Number.isSafeInteger(x) && Math.abs(x) <= n;
   return (
     !!v &&
@@ -76,7 +76,7 @@ export function validPacket(v: any, count: number, halfExtent?: number): v is Pa
             Array.isArray(a) &&
             (!a.length ||
               ((a.length === 10 || (a.length === 11 && a[10] >= 0 && a[10] <= 60000)) &&
-                a.every((x, i) => int(x, i === 0 || i === 2 ? limit : 100000)) &&
+                a.every((x, i) => int(x, i === 0 || i === 2 ? limit : i === 1 && wide ? high : 100000)) &&
                 Math.abs(Math.hypot(...a.slice(3, 7)) - 1000) < 3)),
         ),
     ) &&
@@ -91,15 +91,15 @@ export function validPacket(v: any, count: number, halfExtent?: number): v is Pa
               (r, j) =>
                 Array.isArray(r) &&
                 r.length === 15 &&
-                r.every((n, i) => int(n, i === 2 || i === 4 ? limit : 100000)) &&
+                r.every((n, i) => int(n, i === 2 || i === 4 ? limit : i === 3 && wide ? high : 100000)) &&
                 r[0] >= 0 &&
                 r[0] < count * 4 &&
                 v.frames[i][r[0] >> 2].length === 0 &&
                 rows.findIndex((a) => a[0] === r[0]) === j &&
                 Math.abs(r[1]) > 0 &&
                 Math.abs(r[1]) <= 720 &&
-                r[3] >= -12000 &&
-                r[3] <= 55000 &&
+                r[3] >= low &&
+                r[3] <= high &&
                 Math.abs(Math.hypot(...r.slice(5, 9)) - 1000) < 3,
             ),
         ))) &&
@@ -108,7 +108,7 @@ export function validPacket(v: any, count: number, halfExtent?: number): v is Pa
         v.grip.length === 4 &&
         v.grip[0] >= 0 &&
         v.grip[0] < 24 &&
-        v.grip.every((v: number, i: number) => int(v, i === 1 || i === 3 ? limit + 4000 : 40000)))) &&
+        v.grip.every((v: number, i: number) => int(v, i === 1 || i === 3 ? limit + 4000 : wide ? high + 4000 : 40000)))) &&
     (v.locks === undefined ||
       (Array.isArray(v.locks) &&
         v.locks.length <= count &&
