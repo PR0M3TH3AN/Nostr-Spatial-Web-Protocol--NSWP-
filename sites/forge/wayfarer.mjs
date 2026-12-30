@@ -91,7 +91,11 @@ async function plan(r){
   const box=(x,z,base,w,h,d,color="#533c2f")=>build.push({do:"place",kind:"floor",
     set:{x,z,y:y+base,w,h,d,color,finish:"gray",cladding:"none"}});
   const light=(x,z,height,power,range,color="#ffdeb1")=>build.push({do:"place",kind:"light",set:{x,z,y:y+height,power,range,color}});
-  for(const {asset,set} of steps)if(asset==="light")build.push({do:"place",kind:"light",set});
+  // Every lamp is as strong as it has to be in finished light, by eye beside the guard room: all of them count there, and the walls throw
+  // light back. The taproom's own two and the one by its door first.
+  const [first,second,door,...others]=steps.filter(({asset})=>asset==="light").map(({set})=>set);
+  for(const [set,power] of [[first,8],[second,7],[door,8]])build.push({do:"place",kind:"light",set:{...set,power}});
+  for(const set of others)build.push({do:"place",kind:"light",set});
   // Window bays and the guest room over the yard.
   // The posts start 1 cm under the room's own trim: undersides in one plane flicker.
   for(const z of [-3.8,3.8]){
@@ -135,8 +139,8 @@ async function plan(r){
   light(9.22,-1.45,up+1.08,13,4.8);
   light(7.15,.1,1.45,13,5);
   light(2.17,2.08,1.28,7,3);
-  light(7.55,.25,-1.1,25,5.8);
-  light(0,.2,2.13,19,5.4);
+  light(7.55,.25,-1.1,15,5.8);
+  light(0,.2,2.13,6,5.4);
   light(-2.24,-3.39,.79,13,3.8,"#ff9f54");
   light(-.8,5.15,2.1,13,4.5);
   // A worn path, threshold stones and the cart's standing.

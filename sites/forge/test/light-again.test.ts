@@ -3,7 +3,6 @@
 // What broke there once: a material that doesn't say it wants that light (LightPrograms.own) stays without it, a program without it that calls the
 // light's functions isn't built at all, and one that three.js comes back to keeps the inputs of the program that was built last.
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import * as T from "three";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { damageShape } from "../src/damage-shapes.js";
@@ -21,7 +20,8 @@ beforeAll(async () => {
   [full, none] = [closeFull, closeNone];
   // As the stop does it (quest-stops.ts): the finished light comes, is shown, and the walls ask what they are to carry.
   const { place } = b.coatings.shade.rooms;
-  place.add((await import("../src/place-file.js")).readPlace(gunzipSync(readFileSync(new URL("../places/guard-evening.light", import.meta.url)))));
+  const { gather, readPlace } = await import("../src/place-file.js");
+  place.add(gather(await readPlace(readFileSync(new URL("../places/guard-evening.light", import.meta.url)))));
   b.placeLit = place.show("evening");
   // The workshop's, in the page.
   b.coatings.reflection ??= new (await import("../src/local-reflection.js")).LocalReflection();
@@ -110,7 +110,10 @@ it("offers no switch for that light where there is no other", () => {
   const hidden = () => (row.hidden as () => boolean)(), { rooms } = b.coatings.shade;
   b.placeLit = true;
   expect(hidden()).toBe(true);
+  // Any other place with its finished light is the same, and says so by itself. Without that light the switch is there.
   b.placeLit = false;
+  expect(hidden()).toBe(true);
+  rooms.place.dispose();
   expect(hidden()).toBe(false);
   rooms.enabled = rooms.bounce = true;
   row.act();
