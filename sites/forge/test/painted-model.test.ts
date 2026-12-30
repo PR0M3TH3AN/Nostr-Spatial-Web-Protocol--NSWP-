@@ -272,7 +272,17 @@ it("opens a generated GLB from Files in XR and privately saves the complete pain
   identity.pickFile.mockResolvedValue({name:"Harbor.glb",bytes:source(true)});
   await run("files");
   expect(errors).toEqual([]);
-  await run("scale-1");
+  // The wrist now scales with one signed gesture instead of a step button.
+  const {wristNumber}=await import("../src/precision-wrist.js");
+  const scale=rows.get("fg-studio-import-stretch")!;
+  expect(scale.hidden?.()).toBeFalsy();
+  const commit=vi.fn((raw:string)=>scale.act(raw));
+  const drag=wristNumber(scale.slider,()=>false,()=>true,commit)!;
+  drag(.005,"drag");
+  expect(commit).not.toHaveBeenCalled();
+  drag(.010,"release");
+  expect(commit).toHaveBeenCalledExactlyOnceWith("100"); // minimum 10%, so 110%
+  await commit.mock.results[0].value;
   identity.saveFile.mockResolvedValueOnce(null);
   await run("private");
   expect(bench.safeToRefresh).toBe(false);
@@ -423,4 +433,43 @@ it("opens the fixed tour model only on entry, turns it in place, and releases it
   expect(model.parent).toBe(group);
   events.dispatchEvent(new Event("pagehide"));
   expect(model.parent).toBeNull();
+});
+
+it("moves X −12 mm and scales Y to 120%, then undoes twice and reopens both versions",async()=>{
+  const {paintedControls}=await import("../src/studio-painted-controls.js");
+  const {precision}=await import("../src/ux-precision.js");
+  const {numberGesture}=await import("../src/studio-controls.js");
+  const before=precision.enabled, original=source(), model=await PaintedModel.open(original);
+  const rows=new Map<string,import("nswp-sdk/ui").UiAction>();
+  model.select(0,1);
+  let axis=0,version=0;
+  try {
+    precision.enabled=true;
+    paintedControls((id,row)=>rows.set(id,{...row,id}),{
+      inXR:()=>true,painting:()=>false,pointMode:()=>false,vertexSelected:()=>false,
+      axis:()=>axis,setAxis:n=>{axis=n;},editVersion:()=>version,
+      yaw:()=>0,turn(){},brush(){},radius:()=>3,
+      reshape:(k,n,s)=>{model.reshape(k,n,s);version++;}
+    });
+    for(const [id,value] of [["offset",-12],["stretch",120]] as const){
+      const row=rows.get(id)!;
+      expect(row.hidden?.()).toBeFalsy();
+      const edit=numberGesture(row.slider!,raw=>row.act(raw));
+      edit.move(value-1);edit.move(value);edit.finish();edit.finish();
+      axis=1;
+    }
+    const altered=await PaintedModel.open(await model.bytes());
+    const pos=altered.meshes[0].geometry.attributes.position;
+    expect(pos.getX(0)).toBeCloseTo(-.012);
+    expect(pos.getY(2)-pos.getY(0)).toBeCloseTo(1.2);
+    expect(pos.getX(6)).toBe(2);
+    altered.dispose();
+    model.history(false);
+    expect(model.meshes[0].geometry.attributes.position.getX(0)).toBeCloseTo(-.012);
+    model.history(false);
+    expect(await model.bytes()).toEqual(original);
+    const restored=await PaintedModel.open(await model.bytes());
+    expect(restored.meshes[0].geometry.attributes.position.getX(0)).toBe(0);
+    restored.dispose();
+  }finally{precision.enabled=before;model.dispose();}
 });

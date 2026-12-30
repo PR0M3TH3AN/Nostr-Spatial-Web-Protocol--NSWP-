@@ -1,3 +1,4 @@
+import { precision, Travel } from "./ux-precision.js";
 import * as T from "three";
 
 // Owned by the GLB editor. The selected ids include coincident seam vertices.
@@ -35,6 +36,7 @@ export class PaintedPull {
   private readonly reach: number;
   private preview?: T.BufferGeometry;
   private mm = 0;
+  private readonly travel=precision.enabled ? new Travel() : undefined;
 
   constructor(private model: PaintedTarget, private axis: Axis, ray: T.Ray, private headset: boolean) {
     const selected = model.dragSelection;
@@ -73,12 +75,14 @@ export class PaintedPull {
     return this.model.revision === this.revision && this.model.dragSelection === this.selected;
   }
 
-  move(ray: T.Ray) {
+  move(ray: T.Ray, fine=false) {
     if (!this.current) throw Error("Selection changed. Grab again.");
     const at = this.headset ? ray.at(this.reach, new T.Vector3()) : ray.intersectPlane(this.plane, new T.Vector3());
     if (!at) return;
     const distance = at.sub(this.anchor).dot(this.along);
-    const mm = Math.abs(distance) < .002 ? 0 : Math.round(1000 * distance / this.metres);
+    if(!this.preview && Math.abs(distance)<.002)return;
+    const raw=1000*distance/this.metres;
+    const mm=this.travel ? this.travel.step(raw,fine,1) : Math.abs(distance)<.002 ? 0 : Math.round(raw);
     if (!Number.isFinite(mm) || Math.abs(mm) > 1000) throw Error("Try a smaller move.");
     if (mm === this.mm) return;
     const { mesh, ids } = this.selected;

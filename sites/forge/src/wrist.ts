@@ -1,6 +1,8 @@
+import { precision } from "./ux-precision.js";
 import {buildEnabled} from "./build-mode.js";
 import {drawInBuild} from "./build-tools.js";
 import {buildArmActions} from "./build-arm.js";
+import { firstStroke, uxFixes } from "./ux-fixes.js";
 import { armWorkspace, type ArmTool } from "./arm-workspace.js";
 import { previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { railGroups, toolLabels, topGroups } from "./workspace.js";
@@ -27,7 +29,7 @@ declare const __paintedModels:boolean;
 const finishNow=(d?:{finish:string;members:{length:number}})=>d&&(d.finish||MIXED)+(d.members.length>1?" · "+d.members.length+" parts":"");
 const pages: Page[] = [
   ...((typeof __paintedModels!=="undefined" && __paintedModels) ? [
-    {panel:"studio",key:"import-shape",label:"Shape a piece",rows:/^fg-studio-import-(point|axis|step|move-|scale-)/},
+    {panel:"studio",key:"import-shape",label:"Shape a piece",rows:/^fg-studio-import-(point|axis|step|move-|scale-|offset|stretch)/},
     {panel:"studio",key:"import-finish",label:"Paint & finish",rows:/^fg-studio-import-(paint|color-|size|iron|brass|porcelain)/},
     {panel:"studio",key:"import-save",label:"Save & share",rows:/^fg-studio-import-(name|private|publish|review|cancel|download)/},
   ] as Page[] : []),
@@ -189,6 +191,7 @@ export class Wrist {
       }
       if (name === "Characters") { f.panel = "entities"; return invoke("fg-cast-open"); }
       if (name === "Light") { f.panel = "lighting"; return invoke("fg-lighting-light"); }
+      if (uxFixes.open && name === "Entities") { category("entities"); f.previewEntrance(true); return; }
       if (name === "Entities" || name === "Signs" || name === "Volumes") {
         f.panel = "entities";
         return invoke(({Entities:"fg-spawn",Signs:"fg-sign",Volumes:"fg-zones"})[name]);
@@ -199,7 +202,7 @@ export class Wrist {
     const keys:ArmTool[] = [...topGroups,...railGroups].flatMap(([,keys]) => [...keys]);
     const actions: UiAction[] = keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
       id:"arm-"+name.toLowerCase(), section:"forge",
-      label:toolLabels[name]??name,
+      label: uxFixes.open && (name==="Undo" || name==="Redo") ? ()=>f.historyHint(name==="Redo") : toolLabels[name]??name,
       // Delete takes only a press on the button itself, every other tool one just beside it too.
       careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
@@ -263,6 +266,7 @@ export class Wrist {
 
   home() {
     this.f.library?.close();
+    if (uxFixes.open) this.f.previewEntrance(false);
     if(this.f.store?.active)this.f.store.close();
     this.asked = false;
     if(this.f.elevation?.open)this.f.elevation.close();
@@ -298,6 +302,8 @@ export class Wrist {
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
     if (this.f.panel === "terrain" && !this.page)
       return this.f.landforms?.hint ?? (this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Trigger to sculpt · Radius on wrist · B or Y undo");
+    if(precision.enabled && this.f.panel==="studio" && ["import-shape","part","mesh"].includes(this.page?.key??""))
+      return "Drag a number · Hold grip for fine steps · Tap to type";
     if(this.f.panel==="studio" && this.f.bench?.importedHistory)return this.f.bench.importedHistory.editHint;
     if(this.f.panel==="studio" && (!this.page || this.page.key==="mesh" || this.page.key==="part"))return this.f.bench?.edit.editing ? "Trigger to drag · A/X adds · Grip for precision" : "Grip to move · Two grips to scale and turn";
     if (this.page) return this.page.label;
@@ -329,6 +335,7 @@ export class Wrist {
   tools() { this.passed = this.f.guest?.standing ?? ""; this.asked = false; this.home(); }
   /** The wrist is being opened. */
   opens() {
+    if(uxFixes.open && !this.f.worked && !this.f.exploring && !this.f.playing && !this.f.hasWorlds?.())firstStroke.start();
     const { guest, pen } = this.f;
     // A comment they are at stays: there Stop stands above it.
     this.asked = !!guest?.standing && (guest.building || guest.standing !== this.passed) && !pen.finishing && !pen.choosing && !(this.f.panel === "comments" && pen.sendable);
@@ -431,6 +438,7 @@ export class Wrist {
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo || !!this.groundUndo?.(false) : f.canRedo);
     if (["forge-delete", "forge-duplicate", "fg-model-edit"].includes(id) || id.startsWith("fg-grip-")) return !this.focused;
     // Where this world is kept: on the first page, and wherever they are once something has to be done.
+    if (id.startsWith("fg-first-")) return this.root && !this.stopFirst;
     if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (

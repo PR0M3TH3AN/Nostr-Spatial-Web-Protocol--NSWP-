@@ -1,10 +1,12 @@
 // First, so that it hears each key before anything else does.
 import "./library-keys.js";
+import { precision } from "./ux-precision.js";
 import {mirrorPage} from "./mirror-light.js";
 import { touchpadRow } from "./touchpad.js";
 import { desktop } from "./panel-layout.js";
 import {buildEnabled,buildMode} from "./build-mode.js";
 import {chrDoor} from "./character-door.js";
+import { installRecoveryNotice, showStartupHelp, uxFixes } from "./ux-fixes.js";
 import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
@@ -97,7 +99,8 @@ const came = arrive();
 // Keep the signer frame stable while editing, walking or in XR.
 configure({ signerRetry: "in-place" });
 const label = mapLabel(() => short(runningBuild()));
-void startWorld({
+if (uxFixes.open && !window.WebGL2RenderingContext) showStartupHelp("WebGL 2 unavailable");
+else void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level && !stop,
   roomPresence: !!level || pump,
@@ -207,8 +210,8 @@ void startWorld({
           on: () => f.digging,
           act: () => (f.digging ? f.setMode("off") : f.useDig()),
         },
-        { id: "forge-undo", section, icon: "rewind", label: "Undo", act: () => void f.undo() },
-        { id: "forge-redo", section, icon: "forward", label: "Redo", act: () => void f.redo() },
+        { id: "forge-undo", section, icon: "rewind", label: () => f.historyHint(), act: () => void f.undo() },
+        { id: "forge-redo", section, icon: "forward", label: () => f.historyHint(true), act: () => void f.redo() },
         {
           id: "forge-view",
           section,
@@ -441,6 +444,7 @@ void startWorld({
           authoring(kit, forge, rows(forge));
           forge.team = new Coop(kit, forge);
           const linkedWorld = myWorlds(kit, forge, source, o.from === "new" && route !== "worlds");
+          if (o.from==="recovery" && o.refused) installRecoveryNotice(forge,o.refused);
           if (typeof __forgeErrorSharing !== "undefined" && __forgeErrorSharing) {
             try {
               const { installErrorSharing } = await import("./issue-controls.js");
@@ -591,6 +595,7 @@ void startWorld({
       shortcuts: () => !forge?.playing,
       leftFree: () => !forge?.pressMeant,
       stickBusy: () => !!forge?.turnsModel,
+      xrNumber: precision.enabled ? (id,slot)=>forge?.beginNumber(id,slot) : undefined,
       xrEditor: () => stop?.id==="landforms" ? "tool" : visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
       editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge?.hasView),
@@ -681,7 +686,7 @@ void startWorld({
       canStand: (x, z) => forge?.canStand(x, z) ?? !visiting,
     };
   },
-});
+}).catch(showStartupHelp);
 
 // startWorld has now configured the trusted signer. Start the account check
 // while the terrain loads, before the first toolbar frame.

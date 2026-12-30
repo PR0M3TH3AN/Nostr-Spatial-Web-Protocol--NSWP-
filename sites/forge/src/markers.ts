@@ -45,13 +45,30 @@ export class ArrivalMarkers {
     this.mesh.add(this.signs);
     parent.add(this.mesh);
   }
+  private old?: T.Mesh;
+  private oldHeight=0;
+  /** Keep the committed start distinct from the eight preview figures. */
+  private previous(start?:Spawn){
+    if(!start){if(this.old)this.old.visible=false;return;}
+    if(!this.old){
+      this.old=new T.Mesh(new T.RingGeometry(.52,.61,32).rotateX(-Math.PI/2),
+        new T.MeshBasicMaterial({color:0x73cfff,side:T.DoubleSide,depthTest:false,depthWrite:false,transparent:true}));
+      this.old.name="forge-previous-start";
+      this.old.renderOrder=9;
+      this.mesh.add(this.old);
+    }
+    this.old.position.set(start.x/1000,this.oldHeight+.06,start.z/1000);
+    this.old.visible=true;
+  }
   private readonly signs: T.Mesh;
   private readonly points = new T.BufferAttribute(new Float32Array((6 + 8 * 12) * 3), 3);
-  show(spawn: Spawn, check: ArrivalCheck) {
+  show(spawn: Spawn, check: ArrivalCheck, saved?: Spawn) {
+    this.previous(saved);
     const angle = (spawn.yaw * Math.PI) / 180;
     let n = 0;
     check.spots.forEach((p, i) => {
       const y = Number.isFinite(p.y) ? p.y / 1000 : spawn.floor === undefined ? 4 : spawn.floor / 1000;
+      if(!i && !saved)this.oldHeight=y;
       const m = this.matrix.makeRotationY(angle).setPosition(p.x / 1000, y, p.z / 1000);
       this.mesh.setMatrixAt(i, m);
       this.mesh.setColorAt(i, this.color.setHex(p.issue ? 0xff6053 : i ? 0x89e2c7 : 0xffce76));

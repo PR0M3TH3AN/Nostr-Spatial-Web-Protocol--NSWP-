@@ -1,3 +1,4 @@
+import { hudPreviewStyle, uxFixes } from "./ux-fixes.js";
 import { addViewCover } from "nswp-sdk/three";
 
 /** The Forge's own panels over the view: the tools, the inspector and My Worlds. */
@@ -12,6 +13,7 @@ const OWN = 'aside[aria-label^="Forge "]';
 export function belowTools(tools: HTMLElement, wide: MediaQueryList, playing: () => boolean) {
   const style = document.createElement("style");
   style.textContent = `@media not all and ${wide.media}{aside[aria-label="Game HUD"]:not([data-preview]){top:var(--forge-tools-end,67px)}}`;
+  if (uxFixes.open) style.textContent += hudPreviewStyle;
   document.head.append(style);
   let last = 0;
   new ResizeObserver(() => {

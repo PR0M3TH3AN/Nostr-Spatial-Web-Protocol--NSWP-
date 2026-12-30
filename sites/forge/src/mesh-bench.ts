@@ -17,7 +17,8 @@ export interface BenchHistory {
   readonly editHint: string;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
-  stepHistory(redo: boolean): void;
+  /** A queued worker job is not yet a history change. */
+  stepHistory(redo: boolean, accepted?: () => void): void;
 }
 
 // Explicit local study only. Keep world links, GLB imports and tour pages on
@@ -64,8 +65,8 @@ export class MeshBench implements BenchHistory {
   }
   get canUndo() { return this.idle && this.hands.canUndo; }
   get canRedo() { return this.idle && this.hands.canRedo; }
-  stepHistory(redo: boolean) {
-    if (redo ? this.canRedo : this.canUndo) this.hands.history(redo);
+  stepHistory(redo: boolean, accepted?: () => void) {
+    if (redo ? this.canRedo : this.canUndo) this.hands.history(redo, accepted);
   }
 
   private changed() {
