@@ -268,6 +268,8 @@ export function drawnLast(root: THREE.Object3D): void {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.renderOrder = HANDS_ORDER;
+    // Nor do they throw a shadow in the light of a lamp in one of them (held-light.ts).
+    mesh.userData.nswpNoLampShadow = true;
     // Only what is drawn in the see-through pass can come after the menu, which is drawn in it. Nothing here is
     // see-through for being told so: each still covers what is behind it, and still keeps its place in depth.
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m) m.transparent = true;

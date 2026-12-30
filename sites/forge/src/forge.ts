@@ -124,7 +124,7 @@ import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
 import { EditorEye, viewCentre } from "./editor-eye.js";
-import { besideEye, Flashlight, spotAhead, torchAir, torchSpot, wallAhead } from "./flashlight.js";
+import { atLens, Flashlight, spotAhead, torchAir, torchSpot, wallAhead } from "./flashlight.js";
 import { Overview, CLOSEST} from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
@@ -520,7 +520,7 @@ export class Forge {
   /** The flashlights on what people hold. */
   readonly torch: Flashlight;
   private readonly torchEnds: ReturnType<typeof wallAhead>;
-  private readonly torchStands: ReturnType<typeof besideEye>;
+  private readonly torchStands: ReturnType<typeof atLens>;
   private viewOnMap=false;
   private waitingFocus?:Focus;
   private waitingSince=0;
@@ -1968,7 +1968,7 @@ export class Forge {
       if(part)shade.programs.own(material,part);
     };
     this.torch = new Flashlight(kit.scene, this.blockout.roomSun, this.group);
-    this.torchEnds = wallAhead(this.blockout, this.group); this.torchStands = besideEye(this.blockout, this.group); torchSpot.find = spotAhead(this.blockout, this.group);
+    this.torchEnds = wallAhead(this.blockout, this.group); this.torchStands = atLens(this.blockout, this.group, (ray, far) => this.fx?.models?.pick(ray, far)?.at.distanceTo(ray.origin)); torchSpot.find = spotAhead(this.blockout, this.group);
     new LooseThings(kit.scene,shade);
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);

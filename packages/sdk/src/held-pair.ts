@@ -90,7 +90,7 @@ function makePair(left: HeldSideDrawn, right: HeldSideDrawn): Pair {
   for (const o of [mesh, lines]) {
     o.frustumCulled = false;
     o.renderOrder = left.one.renderOrder;
-    o.userData.nswpNoHit = true;
+    o.userData.nswpNoHit = o.userData.nswpNoLampShadow = true;
     o.raycast = () => {};
   }
   mesh.userData.nswpHeldParts = at;

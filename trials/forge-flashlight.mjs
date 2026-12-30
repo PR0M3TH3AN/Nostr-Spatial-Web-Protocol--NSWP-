@@ -4,7 +4,7 @@
 //
 // In the guard quarters a thin post stands between a held lamp and a wall. From where the lens is, where the post stands and how far
 // the wall is, this works out where the post's shadow has to be and looks there in the picture: dark, and lit on both sides of it. Then
-// the hand turns by 10 degrees (at a desk, where the light starts beside the eye, the visitor steps aside) and it looks again. In a headset both eyes have to see it at the same place of the wall. Also: taking the
+// the hand turns by 10 degrees (at a desk, where the thing is held still before the eye, the visitor steps aside) and it looks again. In a headset both eyes have to see it at the same place of the wall. Also: taking the
 // thing changes nothing in the picture, no picture takes long at the first press, and every program fits a Quest 3S, with other
 // people's lamps on as well. In four worlds everything solid in the light has to throw a shadow (all but grass), and behind the post of a
 // bunk the wall has to be dark. By day, where the sun has a shadow of its own in the same picture, the light has to shine and the pictures go on.

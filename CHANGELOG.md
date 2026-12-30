@@ -74,6 +74,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   they said it last (`kit.lamps.heard`); your own press shows at once. Muting their items turns their light and laser off for you too. A lamp whose lens lies more than 5 cm
   off its thing, or that glows larger than it, isn't offered. Typing in the chat or a comment turns nothing on. A plain `keydown` listener of a world's own on the window isn't told of F
   while a lamp is in hand: the lamp has the key first.
+- **In the Forge a flashlight's light starts at the lamp on the thing, on a flat screen too** (`atLens` in `sites/forge/src/flashlight.ts`), so light, beam and shadows fit the
+  rifle one sees, also while it sways or is reloaded. With the sights up it stands 13 cm beside the line of sight, or no shadow would show; before a wall or a table it steps back towards the eye.
 - **Turning a flashlight off doesn't stop the picture either**, nor does somebody else's going on or off, for things that came into the world while one shone. While a
   lamp is only held, the scene is no longer gone through again and again. `createLitReady(…).step` takes several kinds, and `usual` names the one without the light. `isPhoto(camera)` tells a
   world that makes its light itself that a picture is somebody's photo. In the Forge a photo has their flashlight in it, and the ground keeps its sun shadow over a district's edge.
@@ -86,7 +88,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   Run up to a wall that is nearer than the gun is long, there is a dot and no beam. One's own tracer, or anything else one sends, is likewise seen to leave the muzzle as
   that is drawn, at a run too; where it starts and what it strikes are as they were. The tag over the holding hand in a headset is over the hand in the same picture.
 - **A flashlight on a held thing lights the world, with moving shadows** (`packages/sdk/src/held-light.ts`, `createHeldLight`). Everything solid in its cone throws a
-  shadow, also what a world leaves out of its sun's for the cost: walls, furniture, small things on a table, hands, other visitors, items. The nearest two of other people's flashlights light as well, without shadows. It is made ready when
+  shadow, also what a world leaves out of its sun's for the cost: walls, furniture, small things on a table, other visitors with their hands, items. Your own hands, gloves and controllers throw none in it, nor does anything else that says `nswpNoLampShadow` in its `userData`. The nearest two of other people's flashlights light as well, without shadows. It is made ready when
   a thing with a lamp lies near for the taking (`kit.layItem`) or somebody takes one, so turning it on doesn't stop the picture, and off it costs nothing. Pressed before that,
   the kit says "Flashlight warming up…" for up to five seconds, and the light comes by itself; pressed again, it is off. A world that makes the light itself says when it is ready in `kit.lamps.ready`. A world on the shared page has it with nothing to do;
   one that makes the light itself says `lampLight: false` (the Forge does: `sites/forge/src/flashlight.ts`). A world on a page of its own calls

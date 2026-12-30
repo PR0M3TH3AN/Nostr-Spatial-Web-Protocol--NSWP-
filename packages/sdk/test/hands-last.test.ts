@@ -23,7 +23,7 @@ describe("the order of drawing in a headset", () => {
     const root = new THREE.Group().add(one, inner);
     drawnLast(root);
     for (const mesh of [one, two]) {
-      expect(mesh.renderOrder).toBe(HANDS_ORDER);
+      expect([mesh.renderOrder, mesh.userData.nswpNoLampShadow]).toEqual([HANDS_ORDER, true]);
       for (const m of [mesh.material].flat()) {
         // In the pass the menu is drawn in, or it could not come after it.
         expect(m.transparent).toBe(true);
@@ -52,7 +52,7 @@ describe("the order of drawing in a headset", () => {
         // The handle, the trigger's light and the squeeze's.
         expect(meshes.length).toBeGreaterThanOrEqual(3);
         for (const mesh of meshes) {
-          expect(mesh.renderOrder).toBe(HANDS_ORDER);
+          expect([mesh.renderOrder, mesh.userData.nswpNoLampShadow]).toEqual([HANDS_ORDER, true]);
           for (const m of [mesh.material].flat()) expect(m.transparent).toBe(true);
         }
       }

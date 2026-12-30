@@ -41,13 +41,14 @@ earlier, the lens glows, "Flashlight warming up…" says for up to five seconds 
 picture leaves out for its cost (furniture, room pieces, small things, low plants, visitors, items) and takes it back before any
 other light's depths are drawn. `flashlight-casters.ts` holds the exceptions and the shapes: leaves, ferns and flowers throw their cut
 shape and sway as they are seen to, and a tree's far picture is turned to the lamp for it. Left out: grass, what one sees through, the
-inside of a crater (its wall throws one), and the thing the lamp is on. Two things of the same material share which of their sides are
+inside of a crater (its wall throws one), the thing the lamp is on, and this visitor's own hands and controllers. Whatever says `nswpNoLampShadow` in its
+`userData`, and all that hangs on it, is left out too. Two things of the same material share which of their sides are
 drawn, so a wall's material is never turned for a shelf that is made of it.
 
-**Where the light starts:** in a headset at the lens, in the hand. At a desk and on a phone 35 cm to the lower right of the eye, nearer
-where there is no room, with its middle on what is looked at (`besideEye`). The held thing is no good place there: with the sights up its
-lens is on the line of sight, where every shadow hides behind what throws it, and before a table it is inside of it. The beam in the air
-still begins about where the lens is seen.
+**Where the light starts:** at the lens. In a headset the hand has it there. At a desk and on a phone it is where the lens is drawn, so light, beam,
+glow and shadows agree while the thing sways, is turned or is reloaded (`atLens`), but for three things. With the sights up the lens is all
+but on the line of sight, where every shadow hides behind what throws it: there the light stands 13 cm beside that line, to the lamp's own side.
+Near a wall or a piece of furniture, or drawn into one, it steps back along the line from the eye, so it is still seen where the lens is. And its middle meets what is looked at.
 
 **Its shape:** one light, one depth picture. A bright middle of some 30 degrees runs out into a weak spill of 68, with no edge.
 

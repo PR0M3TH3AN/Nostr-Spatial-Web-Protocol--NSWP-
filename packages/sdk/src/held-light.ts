@@ -4,8 +4,9 @@
  *
  *   createHeldLight({ scene, lamps: kit.lamps });   // once: it follows the scene's drawing by itself
  *
- * - **This visitor's own** throws shadows of everything in the cone, the hands, the other visitors and the items as well,
- *   though those throw none in the world's own light. Not of the thing it is on: that stands right at the lens.
+ * - **This visitor's own** throws shadows of everything in the cone, the other visitors and the items as well, though
+ *   those throw none in the world's own light. Not of the thing it is on, nor of this visitor's own hands: they are right
+ *   at the lens, and would darken half the room.
  * - **Other people's**: the nearest two light, without shadows. The rest show their lens only, which is held-lamp.ts's.
  * - **Off it isn't there**: no light in the scene, no picture of depths, the programs the world had before.
  * - **It is made ready when somebody takes a thing with a lamp**, a program in each picture (lit-ready.ts). Turned on
@@ -80,12 +81,15 @@ export function isSolid(mesh: THREE.Mesh, unlit = false): boolean {
 }
 /**
  * Everything solid a lamp lights throws a shadow in it, however the sun's or a room's own light treats it: a world leaves much out of those
- * for what it costs there. `castShadow` of what throws none is turned on for the lamp's own depths and back again.
+ * for what it costs there. `castShadow` of what throws none is turned on for the lamp's own depths and back again. What says `nswpNoLampShadow` in
+ * its `userData`, and all that hangs on it, throws none in a lamp's light, whatever it does in the sun's: this visitor's own hands do.
  */
 export function castingBodies(scene: THREE.Scene, rules: CastingRules = {}): CastingBodies {
   const lent: THREE.Object3D[] = [];
   /** Those that need something for it: turned on, both their sides drawn, or depths of their own. */
   let bodies: { mesh: THREE.Mesh; turned: boolean; depth: THREE.Material | null }[] = [];
+  /** Marked as throwing none in a lamp's light (`nswpNoLampShadow`), itself or by what it hangs on: this visitor's own hands. */
+  let marked: THREE.Mesh[] = [];
   const depths: [THREE.Mesh, THREE.Material | undefined][] = [];
   const sides: THREE.Material[] = [];
   /** Of what throws a shadow anyway. Which sides do is said by the material: a shelf made of a wall's must not turn the wall's face on, which would then lie in its own shadow. */
@@ -100,7 +104,8 @@ export function castingBodies(scene: THREE.Scene, rules: CastingRules = {}): Cas
     for (const [mesh, was] of depths) mesh.customDepthMaterial = was;
     lent.length = sides.length = depths.length = 0;
   };
-  const look = (o: THREE.Object3D): void => {
+  const look = (o: THREE.Object3D, none = false): void => {
+    none ||= o.userData.nswpNoLampShadow === true;
     const m = o as THREE.Mesh, { shadow } = o as THREE.SpotLight;
     if (rules.shadow && shadow && shadow !== rules.shadow && !theirs.has(shadow)) {
       theirs.add(shadow);
@@ -111,13 +116,14 @@ export function castingBodies(scene: THREE.Scene, rules: CastingRules = {}): Cas
         return getFrustum.apply(this as typeof s, view);
       };
     }
-    if (m.isMesh && !rules.leave?.(m)) {
+    if (m.isMesh && none) marked.push(m);
+    else if (m.isMesh && !rules.leave?.(m)) {
       const solid = m.castShadow || isSolid(m) || (!!rules.also?.(m) && isSolid(m, true)), depth = (solid && rules.depth?.(m)) || null;
       if (solid && (!m.castShadow || depth)) bodies.push({ mesh: m, turned: !m.castShadow, depth });
       else if (m.castShadow) for (const x of Array.isArray(m.material) ? m.material : [m.material]) theirOwn.add(x);
     }
     if (o.children.length) held.push([o, o.children.length, o.children.at(-1)]);
-    for (const c of o.children) look(c);
+    for (const c of o.children) look(c, none);
   };
   const same = (): boolean => held.every(([o, n, last]) => o.children.length === n && o.children[n - 1] === last);
   const turn = (o: THREE.Object3D): void => {
@@ -131,6 +137,7 @@ export function castingBodies(scene: THREE.Scene, rules: CastingRules = {}): Cas
       if (now - looked > 500 || !same()) {
         looked = now;
         bodies = [];
+        marked = [];
         held = [];
         theirOwn = new Set();
         look(scene);
@@ -138,6 +145,7 @@ export function castingBodies(scene: THREE.Scene, rules: CastingRules = {}): Cas
       const own = new Set<THREE.Object3D>();
       for (const lamp of lamps) if (lamp.own) lamp.model.traverse((o) => void own.add(o));
       for (const o of own) if (o.castShadow) turn(o);
+      for (const o of marked) if (o.castShadow && !own.has(o)) turn(o);
       for (const { mesh, turned, depth } of bodies) {
         if (own.has(mesh)) continue;
         if (turned && !mesh.castShadow) turn(mesh);

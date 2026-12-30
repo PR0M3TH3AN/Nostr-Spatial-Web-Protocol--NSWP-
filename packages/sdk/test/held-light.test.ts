@@ -80,7 +80,7 @@ it("lights with the nearest two of other people's, without shadows", () => {
   expect(w.spots()).toHaveLength(1 + HELD_LIGHT.others);
 });
 
-it("lets hands and visitors throw a shadow in this light alone, and never what the lamp is on", () => {
+it("lets what is solid, and other visitors, throw a shadow in this light alone, and never what the lamp is on", () => {
   const w = world(), { model, barrel } = lampOn();
   w.scene.add(model);
   barrel.castShadow = true;
@@ -90,6 +90,20 @@ it("lets hands and visitors throw a shadow in this light alone, and never what t
   expect(now()).toEqual([true, false, false]);
   bodies.back();
   expect(now()).toEqual([false, false, true]);
+});
+
+it("lets nothing marked throw one in a lamp's light, itself or by what it hangs on, whatever it does in the sun's: the visitor's own hands", () => {
+  const w = world(), solid = () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()), arm = new THREE.Group(), glove = solid(), sleeve = solid(), theirs = solid();
+  glove.userData.nswpNoLampShadow = arm.userData.nswpNoLampShadow = true;
+  glove.castShadow = sleeve.castShadow = theirs.castShadow = true;
+  const bare = solid();
+  arm.add(sleeve, bare);
+  w.scene.add(glove, arm, theirs);
+  const bodies = castingBodies(w.scene), now = () => [glove, sleeve, bare, theirs].map((m) => m.castShadow);
+  bodies.lend([]);
+  expect(now()).toEqual([false, false, false, true]);
+  bodies.back();
+  expect(now()).toEqual([true, true, false, true]);
 });
 
 it("has both sides of a thin thing throw a shadow, and leaves a wall alone that is made of the same as a shelf", () => {

@@ -1,7 +1,7 @@
 import * as T from "three";
 import { expect, it } from "vitest";
 import { createHeldLamps, type HeldLamp } from "nswp-sdk/three";
-import { aimTorch, beforeWall, besideEye, Flashlight, spotAhead, torchAir, wallAhead } from "../src/flashlight.js";
+import { aimTorch, atLens, beforeWall, Flashlight, spotAhead, torchAir, wallAhead } from "../src/flashlight.js";
 import { torch, torchUniforms } from "../src/flashlight-shader.js";
 import { shadeLayer } from "../src/shadow-edge.js";
 import { Planting } from "../src/planting.js";
@@ -241,44 +241,81 @@ it("stands before a wall its front was pushed into, and at its lens everywhere e
   expect(beforeWall(corner, new T.Group())(out, new T.Vector3(-.2, 1.2, -1.2))).toBe(out.at);
 });
 
-it("starts beside the line of sight at a desk, so that what it lights shows its shadow, and points at what is looked at", () => {
-  // Looking north from 1.6 m up, a wall six meters off.
-  const eye = new T.Vector3(0, 1.6, 0), view = new T.Matrix4().setPosition(eye), ahead = new T.Vector3(0, 0, -1), open = { obstructed: (a: T.Vector3, b: T.Vector3) => a.z > -6 && b.z < -6 };
-  const lens = (x: number, y: number, z = -.9) => ({ at: new T.Vector3(x, y, z), way: ahead.clone() }), offSight = (p: T.Vector3) => Math.hypot(p.x, p.y - 1.6);
-  const meets = ({ at, way }: { at: T.Vector3; way: T.Vector3 }, z: number) => at.clone().addScaledVector(way, (z - at.z) / way.z);
-  const stands = (b: Parameters<typeof besideEye>[0], l = lens(.39, 1.1)) => besideEye(b, new T.Group())(l, view, true);
-  // With the sights up the lens is on the line of sight, at the hip it may be in a table: the light starts lower right of the eye both times.
-  for (const l of [lens(0, 1.54), lens(.39, 1.1)]) {
-    const { at, way } = stands(open, l);
-    expect(offSight(at)).toBeCloseTo(.35, 2); expect(at.x).toBeGreaterThan(.2); expect(at.y).toBeLessThan(1.45); expect(at.z).toBeCloseTo(0, 5);
-    expect(meets({ at, way }, -6).distanceTo(new T.Vector3(0, 1.6, -6))).toBeLessThan(.06);
+/** Looking north from 1.6 m up at a desk, a wall six meters off. */
+function atDesk(wall = -6) {
+  const eye = new T.Vector3(0, 1.6, 0), view = new T.Matrix4().setPosition(eye), ahead = new T.Vector3(0, 0, -1), open = { obstructed: (a: T.Vector3, b: T.Vector3) => a.z > wall && b.z < wall };
+  // Where the rifle's own is drawn, at the hip and with its sights up.
+  const lens = (x: number, y: number, z: number) => ({ at: new T.Vector3(x, 1.6 + y, z), way: ahead.clone() }), hip = lens(.13, -.1, -.63), sights = lens(-.044, -.065, -.56);
+  type Place = { at: T.Vector3; way: T.Vector3 };
+  return {
+    eye, view, open, lens, hip, sights,
+    stands: (l = hip, b: Parameters<typeof atLens>[0] = open, things?: Parameters<typeof atLens>[2]) => atLens(b, new T.Group(), things)(l, view, true) as Place,
+    offSight: (p: T.Vector3) => Math.hypot(p.x, p.y - 1.6),
+    /** Where its middle is, so far north. */
+    meets: ({ at, way }: Place, z: number) => at.clone().addScaledVector(way, (z - at.z) / way.z),
+    /** How far a place is off the line from the eye to the lens. */
+    offLine: (p: T.Vector3, l: Place) => new T.Line3(eye, l.at).closestPointToPoint(p, false, new T.Vector3()).distanceTo(p),
+  };
+}
+it("starts at the lens as it is drawn at a desk, wherever the thing sways or is turned", () => {
+  const { stands, hip, lens, open } = atDesk();
+  for (const l of [hip, lens(.15, -.12, -.63), lens(.3, -.25, -.4), lens(-.16, -.1, -.6)]) expect(stands(l).at.distanceTo(l.at)).toBeLessThan(.001);
+  // Turned aside while it is reloaded: the light comes from there, and goes along a part of the way.
+  const turned = { at: new T.Vector3(.2, 1.5, -.5), way: new T.Vector3(1, 0, 0) }, there = stands(turned);
+  expect(there.at.distanceTo(turned.at)).toBeLessThan(.001); expect(there.way.x).toBeGreaterThan(.5);
+  // In a headset the hand has it.
+  const held = atLens(open, new T.Group())(turned, new T.Matrix4(), false);
+  expect([held.at, held.way]).toEqual([turned.at, turned.way]);
+});
+it("moves a little off the line of sight with the sights up, to the lamp's own side, so that a shadow shows", () => {
+  const { stands, sights, lens, offSight, open } = atDesk(), { at } = stands(sights), side = (p: T.Vector3) => new T.Vector2(p.x, p.y - 1.6).normalize();
+  expect(offSight(sights.at)).toBeLessThan(.08);
+  expect(offSight(at)).toBeGreaterThan(.1); expect(offSight(at)).toBeLessThan(.15); expect(at.z).toBeCloseTo(-.56, 5);
+  expect(side(at).dot(side(sights.at))).toBeCloseTo(1, 5);
+  expect(offSight(stands(lens(0, 0, -.6)).at)).toBeGreaterThan(.1);
+  // On the way up from the hip it never jumps.
+  let was = stands(lens(.13, -.1, -.6)).at.clone();
+  for (let i = 1; i <= 50; i++) { const k = i / 50, now = stands(lens(.13 - .174 * k, -.1 + .035 * k, -.6)).at; expect(now.distanceTo(was)).toBeLessThan(.02); was = now.clone(); }
+  // A wall right beside the visitor: no farther than there is room.
+  const tight = stands(sights, { obstructed: (a, b) => open.obstructed(a, b) || (a.x > -.15 && b.x < -.15) }).at;
+  expect(tight.x).toBeGreaterThan(-.1); expect(tight.x).toBeLessThanOrEqual(-.04);
+});
+it("steps back towards the eye before a wall or a table it is drawn into, and so is seen at the lens all the same", () => {
+  const { stands, hip, open, offLine, eye } = atDesk();
+  // Half a meter to a wall, with the lens behind it.
+  const near = stands(hip, { obstructed: (a, b) => a.z > -.5 && b.z < -.5 }).at;
+  expect(near.z).toBeGreaterThan(-.45); expect(near.z).toBeLessThan(-.1); expect(offLine(near, hip)).toBeLessThan(.01);
+  // A table is furniture, which no wall knows of: its front is 40 cm down the line to the lens.
+  const front = stands(hip, open, (ray, far) => ray.direction.dot(hip.at.clone().sub(eye).normalize()) > .999 && far > .4 ? .4 : undefined).at;
+  expect(front.distanceTo(eye)).toBeCloseTo(.28, 2); expect(offLine(front, hip)).toBeLessThan(.01);
+  // It comes nearer to a wall without a jump.
+  let was = stands(hip, atDesk(-3).open).at.clone();
+  for (let z = -3; z < -.4; z += .02) { const now = stands(hip, atDesk(z).open).at; expect(now.distanceTo(was)).toBeLessThan(.03); was = now.clone(); }
+});
+it("meets what is looked at with its middle, near and far, without a jump", async () => {
+  const { stands, hip, sights, meets, open, eye } = atDesk();
+  for (const l of [hip, sights]) for (const wall of [-6, -2, -1.2, -.9]) {
+    const b = atDesk(wall).open, place = stands(l, b);
+    expect(meets(place, wall).distanceTo(new T.Vector3(0, 1.6, wall))).toBeLessThan(.06);
+    // Never from so near or so far aside that it lies there as a streak.
+    expect(place.at.z - wall).toBeGreaterThan(.33); expect(-place.way.z).toBeGreaterThan(.87);
   }
-  // The ground counts as looked at too, where nothing is built. It is told in millimeters.
-  const down = new T.Matrix4().makeRotationX(-Math.PI / 4).setPosition(eye), mark = besideEye({ obstructed: () => false, soil: () => 0 }, new T.Group())({ at: new T.Vector3(.3, 1, -.3), way: new T.Vector3(0, -1, -1).normalize() }, down, true);
+  // A thing on the way counts as looked at.
+  expect(meets(stands(hip, open, (ray, far) => ray.direction.z < -.9999 && far > 2 ? 2 : undefined), -2).distanceTo(new T.Vector3(0, 1.6, -2))).toBeLessThan(.06);
+  // The ground too, where nothing is built. It is told in millimeters.
+  const down = new T.Matrix4().makeRotationX(-Math.PI / 4).setPosition(eye), mark = atLens({ obstructed: () => false, soil: () => 0 }, new T.Group())({ at: new T.Vector3(.13, 1.1, -.4), way: new T.Vector3(0, -1, -1).normalize() }, down, true);
   expect(mark.at.clone().addScaledVector(mark.way, -mark.at.y / mark.way.y).distanceTo(new T.Vector3(0, 0, -1.6))).toBeLessThan(.06);
   // In a cellar the ground over one's head is in nobody's way, nor is a hill that a room is dug into.
-  expect(meets(stands({ ...open, soil: () => 5000 }), -6).distanceTo(new T.Vector3(0, 1.6, -6))).toBeLessThan(.06);
+  expect(meets(stands(hip, { ...open, soil: () => 5000 }), -6).distanceTo(new T.Vector3(0, 1.6, -6))).toBeLessThan(.06);
   const dug = { ...open, soil: (_x: number, z: number) => z < -1000 ? 5000 : -1000, amongBlocks: () => true };
-  expect(meets(stands(dug), -6).distanceTo(new T.Vector3(0, 1.6, -6))).toBeLessThan(.06);
-  expect(stands({ ...dug, amongBlocks: () => false }).way.x).toBeLessThan(-.2);
-  // A wall right beside the visitor: no farther than there is room.
-  const beside = stands({ obstructed: (a, b) => a.x < .2 && b.x > .2 });
-  expect(beside.at.x).toBeGreaterThan(0); expect(beside.at.x).toBeLessThan(.15);
-  // Turned aside while it is reloaded it goes along a part of the way, and in a headset the hand has it.
-  expect(stands(open, { at: new T.Vector3(.1, 1.5, -.5), way: new T.Vector3(1, 0, 0) }).way.x).toBeGreaterThan(.5);
-  const hand = lens(0, 1.54), held = besideEye(open, new T.Group())(hand, view, false);
-  expect([held.at, held.way]).toEqual([hand.at, hand.way]);
-});
-
-it("moves its middle from near to far without a jump", async () => {
-  let wall = -2;
-  const stands = besideEye({ obstructed: (a, b) => a.z > wall && b.z < wall }, new T.Group()), view = new T.Matrix4(), lamp = { at: new T.Vector3(.4, -.4, -.9), way: new T.Vector3(0, 0, -1) };
-  const x = () => stands(lamp, view, true).way.x, near = x();
+  expect(meets(stands(hip, dug), -6).distanceTo(new T.Vector3(0, 1.6, -6))).toBeLessThan(.06);
+  expect(stands(hip, { ...dug, amongBlocks: () => false }).way.x).toBeLessThan(-.1);
+  let wall = -1.5;
+  const one = atLens({ obstructed: (a, b) => a.z > wall && b.z < wall }, new T.Group()), x = () => one(hip, new T.Matrix4().setPosition(eye), true).way.x, near = x();
   wall = -15;
-  const next = x();
-  expect(next - near).toBeLessThan(.05);
+  expect(x() - near).toBeLessThan(.05);
   await new Promise(done => setTimeout(done, 400));
-  expect(x()).toBeGreaterThan(-.03); expect(near).toBeLessThan(-.1);
+  expect(x()).toBeGreaterThan(-.02); expect(near).toBeLessThan(-.1);
 });
 
 it("shows a beam in fog and under water, and hardly one in clear air", () => {
