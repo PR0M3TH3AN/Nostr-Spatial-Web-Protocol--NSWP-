@@ -2582,6 +2582,16 @@ addBagControls(controls, {
   - `addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement })`
     for the two presses, and a call to its `trigger(hand)` where you handle
     a headset's trigger, after your own console.
+- **What runs them is a file of its own** (`play-late.ts`), so a first visit
+  doesn't carry it. It is asked for as soon as your world reads the note of
+  a thing that acts: one laid there, one in a Bag that is opened, one in
+  somebody's hand. `presence.play` is there from the start and takes
+  everything meanwhile. Taken in hand early, such a thing comes to hand with
+  the file (six seconds at most), and after 0.6 s it is said to need a
+  moment. Where the file doesn't come, the thing is in hand all the same and
+  says so (`play.notReady` has the words); it is asked for again by itself
+  and at each press, and a press is kept for three seconds and carried out
+  once. A build that makes one file of everything has it in there.
 - Where you handle a press on the view yourself, ask `pressOf(way, hit)`
   (below, "One rule decides every press") with `item: { heldMs }` where
   something in hand does something. Where it answers `item`, call

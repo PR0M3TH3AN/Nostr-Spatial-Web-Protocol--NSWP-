@@ -22,7 +22,7 @@ export const PLAY_LATE = {
   /** Longer than this, and it is said that it takes a moment. In ms. */
   slowMs: 600,
   /** One press made before it came is carried out if it comes within this long, and never later: a shot long after the press is nobody's. In ms. */
-  keptMs: 2000,
+  keptMs: 3000,
   /** What a member said is handed on if it is no older than this (a thing sent out still flies then). In ms. */
   heardMs: 2000,
   /** How many of those are kept at once. */
@@ -84,12 +84,13 @@ export function latePlay(o: PlayOptions, load: () => Promise<Pick<typeof import(
     for (const s of supplies.values()) play.supply(s.name, s.given, s.body);
     for (const b of bodies.values()) play.bodyHolds(b.body, b.item);
     for (const item of seenItems.values()) play.seen(item);
-    const [mine, press] = [hand, pressed];
+    const mine = hand;
+    const press = pressed && now() - pressed.at <= PLAY_LATE.keptMs ? pressed : null;
     pressed = null;
     without = false;
     if (mine) {
       handing = play.held(mine.item, mine.model).then(() => {
-        if (!press || hand !== mine || now() - press.at > PLAY_LATE.keptMs) return;
+        if (!press || hand !== mine) return;
         if (press.what === "use") play.use(press.toward);
         else play.second();
       });

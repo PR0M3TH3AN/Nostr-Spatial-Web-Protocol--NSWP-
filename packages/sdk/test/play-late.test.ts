@@ -244,7 +244,7 @@ it("nothing of the kit's that is there from the start takes it, or what only it 
     if (seen.has(file)) return;
     seen.add(file);
     const text = readFileSync(new URL(file, src), "utf8");
-    for (const [, words, to] of text.matchAll(/^(?:import|export)\s+(type\s+)?[^;]*?from\s+"(\.{1,2}\/[^"]+)\.js"/gm)) if (!words) follow(new URL(`${to}.ts`, new URL(file, src)).href.slice(src.href.length));
+    for (const [, words, to] of text.matchAll(/^(?:import|export)\s+(type\s+)?(?:[^;"]*?from\s+)?"(\.{1,2}\/[^"]+)\.js"/gm)) if (!words) follow(new URL(`${to}.ts`, new URL(file, src)).href.slice(src.href.length));
   };
   follow("three.ts");
   expect(seen.size).toBeGreaterThan(100);

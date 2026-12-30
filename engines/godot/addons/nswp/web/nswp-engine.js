@@ -72466,7 +72466,7 @@ void main() {
     /** Longer than this, and it is said that it takes a moment. In ms. */
     slowMs: 600,
     /** One press made before it came is carried out if it comes within this long, and never later: a shot long after the press is nobody's. In ms. */
-    keptMs: 2e3,
+    keptMs: 3e3,
     /** What a member said is handed on if it is no older than this (a thing sent out still flies then). In ms. */
     heardMs: 2e3,
     /** How many of those are kept at once. */
@@ -72513,12 +72513,13 @@ void main() {
       for (const s of supplies.values()) play2.supply(s.name, s.given, s.body);
       for (const b of bodies.values()) play2.bodyHolds(b.body, b.item);
       for (const item of seenItems.values()) play2.seen(item);
-      const [mine, press3] = [hand, pressed];
+      const mine = hand;
+      const press3 = pressed && now() - pressed.at <= PLAY_LATE.keptMs ? pressed : null;
       pressed = null;
       without = false;
       if (mine) {
         handing2 = play2.held(mine.item, mine.model).then(() => {
-          if (!press3 || hand !== mine || now() - press3.at > PLAY_LATE.keptMs) return;
+          if (!press3 || hand !== mine) return;
           if (press3.what === "use") play2.use(press3.toward);
           else play2.second();
         });
