@@ -1051,7 +1051,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // Keep the tab that is open on the bar, or take it off: the visitor's own doing, and nobody else's.
   const pinWords = el("span");
   const pinIt = el("button", { class: "pin-it", type: "button", "aria-pressed": "false" }, icon("pin"), pinWords);
-  // The clock, above the sheet, and in the foot where it can't be: one of the two is seen (`clockAbove`, below).
+  // The clock, above the sheet, and in the foot where it can't be: one of the two is seen (`roomUnderClock`, below).
   const clockPlate = el("div", { class: "clock glass", hidden: "" }, el("span"), el("b"));
   const clockInFoot = el("div", { class: "clock-in", hidden: "" }, el("span"), el("b"));
   const foot = el("div", { class: "foot" }, pinIt, clockInFoot, close);
