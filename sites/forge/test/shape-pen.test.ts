@@ -39,6 +39,11 @@ it("one drag over the wall is a real arch, right through it", () => {
   expect(pen.mode).toBe("Arch");
   expect(pen.dots.visible).toBe(true);
   expect(b.dimensions).toBe("2.5 × 2.6 m, goes through a 0.2 m wall");
+  const odd = structuredClone(b.state);
+  pen.put(odd, { ...cut<RoundCut>(), size: [2193, 2606] }); b.apply(layout(odd)); b.highlight();
+  expect(b.dimensions).toBe("2.19 × 2.61 m, goes through a 0.2 m wall");
+  b.apply(layout({ ...b.state, blocks: [{ ...b.state.blocks[0]!, cuts: [{ ...cut<RoundCut>(), size: [2500, 2600] }] }] }));
+  b.pick = { index: 0, light: false }; b.penFace.select(b.state.blocks[0]!, 0, 0); b.highlight();
   const state = structuredClone(b.state);
   pen.put(state, { ...cut<RoundCut>(), depth: -100 }); b.apply(layout(state)); b.highlight();
   expect(b.dimensions).toBe("2.5 × 2.6 m, 0.1 m deep");

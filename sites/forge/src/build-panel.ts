@@ -209,7 +209,8 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
       const rows=[...main.querySelectorAll<HTMLElement>(".slider-row")];
       const slider=(id:string)=>{const el=rows.find(r=>r.querySelector('[data-id="'+id+'"]'));if(el)guide.append(el);};
       grid(guide,named(/^fg-skin-draw-(Rectangle|Arch|Circle|Outline)$/),"build-draw");
-      tip.textContent=b.penFace.selected?"Drag a dot to change the shape, or its middle to move it."
+      tip.textContent=b.penFace.meant?"That looks like an arch."
+        :b.penFace.selected?"Drag a dot to change the shape, or its middle to move it."
         :b.penFace.drawn?"Choose how deep it goes, or drag on the face."
         :b.penFace.mode==="Arch"?"One drag across the wall, from the floor to the top."
         :b.penFace.mode==="Outline"?"Press corner by corner, or draw the line in one go."

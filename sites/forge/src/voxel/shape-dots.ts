@@ -1,5 +1,5 @@
 import { isRound, leastRise, leastRound, rimOf, span, straight, type CutSkin, type FaceCut, type OutlineCut, type RoundCut } from "./face-cuts.js";
-import { turning } from "./shapes.js";
+import { curvePieces, turning } from "./shapes.js";
 import type { Point } from "./sketch.js";
 
 /** What a hand can take hold of on a chosen shape, in mm on its face. */
@@ -11,13 +11,13 @@ export const fullRise = (top: ArchTop, w: number, h: number) => Math.max(leastRi
 /** An arch in the box between two points. */
 export function archIn(on: FaceCut["on"], a: Point, b: Point, top: ArchTop, depth: number): RoundCut {
   const at: Point = [Math.min(a[0], b[0]), Math.min(a[1], b[1])], size: Point = [Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])];
-  return { on, kind: "arch", at, size, sides: 24, depth, v: 1, top, rise: fullRise(top, ...size) };
+  return { on, kind: "arch", at, size, sides: curvePieces(top), depth, v: 1, top, rise: fullRise(top, ...size) };
 }
 /** A true circle that starts at `a` and reaches as far as the longer way to `b`, inside the ranges along the face and up it. */
 export function circleIn(on: FaceCut["on"], a: Point, b: Point, depth: number, within: [Point, Point]): RoundCut {
   const back = [b[0] < a[0], b[1] < a[1]], room = within.map(([lo, hi], k) => (back[k] ? a[k]! - lo : hi - a[k]!));
   const side = Math.min(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])), ...room);
-  return { on, kind: "circle", at: [back[0] ? a[0] - side : a[0], back[1] ? a[1] - side : a[1]], size: [side, side], sides: 48, depth, v: 1 };
+  return { on, kind: "circle", at: [back[0] ? a[0] - side : a[0], back[1] ? a[1] - side : a[1]], size: [side, side], sides: curvePieces("circle"), depth, v: 1 };
 }
 /** An arch with another top. A whole curve stays a whole one. */
 export function withTop(c: RoundCut, top: ArchTop): RoundCut {
@@ -156,7 +156,7 @@ export function meantArch(c: FaceCut): RoundCut | undefined {
   const spread = Math.sqrt(variance(drawn));
   const limit = Math.min(Math.max(160, w * .07), spread * .6);
   const tried = (top: "round" | "pointed", rise: number) => {
-    const arch: RoundCut = { on: c.on, kind: "arch", at: [u, v], size: [w, h], sides: 24, depth: c.depth, v: 1, top, rise, ...(c.skins ? { skins: c.skins } : {}) };
+    const arch: RoundCut = { on: c.on, kind: "arch", at: [u, v], size: [w, h], sides: curvePieces(top), depth: c.depth, v: 1, top, rise, ...(c.skins ? { skins: c.skins } : {}) };
     // Steps lie within the arch that was meant, or around it, by about half a step everywhere. Only what differs beyond that counts.
     return { arch, off: Math.sqrt(variance(places.map((x, i) => under(arch, x) - drawn[i]!))) * (top === "pointed" ? 1.25 : 1) };
   };

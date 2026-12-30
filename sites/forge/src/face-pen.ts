@@ -263,8 +263,9 @@ export class FacePen {
   }
   get size(){
     if(!this.face||!this.shape)return "";
-    const span=(k:number)=>{const a=this.points.map(p=>p[k]);return (Math.max(...a)-Math.min(...a))/1000;};
-    const {b,on}=this.face,deep=Math.abs(this.depth)/1000+" m";
+    const metres=(mm:number)=>Math.round(mm/10)/100;
+    const span=(k:number)=>{const a=this.points.map(p=>p[k]);return metres(Math.max(...a)-Math.min(...a));};
+    const {b,on}=this.face,deep=metres(Math.abs(this.depth))+" m";
     return span(0)+" × "+span(1)+" m"+(!this.depth?"":this.depth>0?", "+deep+" out":this.depth===-limits(b,on).thickness?", goes through a "+deep+" "+(flatFace(on)?on:"wall"):", "+deep+" deep");
   }
   cancel(){

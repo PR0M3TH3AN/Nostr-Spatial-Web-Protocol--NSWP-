@@ -86,7 +86,14 @@ try {
       await page.evaluate(() => window.__nswpTest.console.pressLabelled("Forge")); await wait(1000);
     }
   };
+  const stick = async (d) => { for (const v of [d, 0]) { await page.evaluate((v) => window.__xr.controllers.right.updateAxes("thumbstick", 0, v), v); await wait(250); } };
   const point = async (target) => {
+    // A row further down the page is scrolled to first, with the stick.
+    const seen = () => page.evaluate((t) => Array.isArray(t) || !!window.__nswpTest.console.sheet.whereIs(t), target);
+    for (let i = 0; i < 16 && !await seen(); i++) { await stick(i < 8 ? .6 : -.6); }
+    // The page glides on for a moment.
+    const lies = () => page.evaluate((t) => Array.isArray(t) ? null : JSON.stringify([...window.__nswpTest.console.sheet.whereIs(t) ?? []].map((v) => Math.round(v * 500))), target);
+    for (let i = 0, was; i < 12 && was !== (was = await lies()); i++) await wait(200);
     const aimed = await page.evaluate((target) => {
       const f = window.__forge.theForge(), con = window.__nswpTest.console;
       let top = con.group; while (top.parent) top = top.parent;
@@ -177,8 +184,8 @@ try {
     await open("/steps.json"); await stand(0, phone ? 3.6 : 2.4, 0); await build();
     await tool("Draw & pull"); if (phone) await shut();
     await clear(); await choose(at(0, 1)); await shot("steps");
-    if (phone) await tool("Draw & pull");
-    await row("fg-skin-draw-real"); await page.getByText("Now it's a real arch.").first().waitFor({ state: "attached" }); assert.equal((await cuts())[0].kind, "arch"); await shot("made-real");
+    assert.ok(await panel.getByText("That looks like an arch.").isVisible());
+    await row("fg-skin-draw-real"); await page.getByText("Now it's a real arch.").first().waitFor({ state: "attached" }); assert.equal(await page.getByText("That looks like an arch").count(), 0); assert.equal((await cuts())[0].kind, "arch"); await shot("made-real");
     await row("fg-skin-look-brick"); assert.ok((await cuts())[0].skins?.length); console.log("its own material: " + JSON.stringify(await cuts()));
     if (phone) await shut();
     await stand(-.9, .6, -25, 5); await shot("inner-material");
@@ -195,7 +202,28 @@ try {
     if (phone) await tool("Doors & windows");
     await row("fg-room-wall-top-circle"); if (phone) await shut(); await shot("round-window");
   }
-  if (more) await rest(); else {
+  /** The same with a hand and the menu on the other arm: the shape stays in hand between the wall and the page. */
+  async function restInHand() {
+    const at = (x, y) => [x, y, -1.2], page_ = async (...labels) => { await wrist(true); for (const l of labels) await press(l); };
+    await open("/wall.json"); await stand(0, 2.4, 0); await build();
+    await page_("Select"); await wrist(false); await choose(at(.4, 1.7)); await page_("Draw & pull", "Outline"); await wrist(false);
+    for (const p of [[-1, .4], [1, .4], [1, 1.5], [-1, 2.4], [-1, .4]]) await choose(at(...p));
+    await shot("1-closed");
+    await wrist(true); await shot("2-how-deep"); await press("Through"); await wrist(false); await shot("3-through");
+    assert.equal((await cuts())[0]?.points?.length, 4); console.log("outline: " + JSON.stringify(await cuts()));
+
+    await open("/steps.json"); await stand(0, 2.4, 0); await build();
+    await page_("Draw & pull"); await wrist(false); await choose(at(0, 1)); await shot("4-steps");
+    await page_("Make it a real arch"); await shot("5-made-real"); assert.equal((await cuts())[0].kind, "arch");
+    await stick(.6); await point("Brick"); await shot("6-brick"); await press("Brick"); await wrist(false);
+    assert.ok((await cuts())[0].skins?.length); console.log("its own material: " + JSON.stringify(await cuts()));
+    await stand(-.9, .6, -25, 5); await shot("7-inner-material");
+
+    await stand(-1, .6, 180); await page_("Doors & windows"); await wrist(false); await choose([-1.05, 2.8, 4.2]);
+    await page_("Window 1"); await stick(.6); await press("Circle"); await shot("8-window-page"); await wrist(false); await shot("9-round-window");
+    assert.equal(await page.evaluate(() => window.__forge.theForge().blockout.state.blocks[0].openings[0].top), "circle");
+  }
+  if (more) await (vr ? restInHand : rest)(); else {
     await open("/wall.json");
     await stand(phone ? 0 : -.4, phone ? 3.6 : 2.2, 0, 0);
     await shot("0-the-wall");

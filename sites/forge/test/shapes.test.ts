@@ -12,8 +12,10 @@ import { roomOpenings } from "../src/room-sight.js";
 import { surfaces } from "../src/room-atmosphere.js";
 import { architecture, chipsOf, forShade, hulls, isBox, type ShapePart } from "../src/voxel/architecture.js";
 import { rimOf, type FaceCut, type OutlineCut, type RoundCut } from "../src/voxel/face-cuts.js";
+import { toppedRim } from "../src/voxel/openings.js";
 import { formatNeeded, normalize, READS, recipeText, stateRoot } from "../src/voxel/recipe.js";
 import { Rows, askRows, rowsAtMost } from "../src/voxel/skin-rows.js";
+import { archIn, circleIn } from "../src/voxel/shape-dots.js";
 import { chips, inWay, struck, topped, turning, type Shape } from "../src/voxel/shapes.js";
 import { layout, studio, type Block } from "../src/voxel/studio.js";
 
@@ -224,6 +226,12 @@ const readers: [string, (at: readonly [number, number, number]) => boolean][] = 
 it.each(readers)("an arch is open under its crown and solid at its shoulder: %s", (name, solid) => {
   expect(solid(crown)).toBe(false);
   if (name !== "the view from inside a room") expect(solid(shoulder)).toBe(true);
+});
+it("a round window has as many corners as a drawn circle, and a round door as a drawn arch", () => {
+  const rim = (o: Parameters<typeof toppedRim>[0]) => toppedRim(o, 0, 900, 1600, 1600).points;
+  const drawn = circleIn("-Z", [0, 900], [1600, 2500], -200, [[0, 6000], [0, 4000]]);
+  expect(rim({ top: "circle" })).toEqual(rimOf(drawn).points);
+  expect(rim({ top: "round" })).toEqual(rimOf(archIn("-Z", [0, 900], [1600, 2500], "round", -200)).points);
 });
 it("every file that reads a room's parts or cuts has said what it does with a shape", () => {
   // Boxes alone are enough: the guard room's own fixed walls, hung things that keep clear of the whole box, or only the count of cuts. Water and its mirror

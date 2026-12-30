@@ -28,6 +28,8 @@ export function arc([ax, ay]: Point, [cx, cy]: Point, bow: number, sides: number
 }
 
 export type Top = "round" | "pointed" | "circle" | "flat";
+/** How many pieces a curve is drawn in: a whole circle twice those of the half circle over a door, so both are equally round. */
+export const curvePieces = (top: Top) => (top === "circle" ? 48 : 24);
 /**
  * An arch, a circle or a rectangle in the box [u, v] to [u + w, v + h]. `rise` is how much of the height is curve. A round top
  * is part of a circle up to a half one, and from there on half an ellipse. A pointed one is the arch of two equal arcs,

@@ -6522,6 +6522,8 @@ export class Forge {
     const {meant}=this.blockout.penFace,key=meant&&JSON.stringify(meant);
     if(!key||this.offered.has(key))return;
     this.offered.add(key);
+    // On the page it stands right over its button, and goes with it. In a headset the next line takes its place.
+    if(!this.inXR&&this.blockout.building)return buildMode(this).show("Draw & pull");
     this.kit.controls.say("That looks like an arch. Press “Make it a real arch” for a smooth one.");
   }
   /** In, Through and Out stand on a page that a phone and a headset don't show by themselves. */

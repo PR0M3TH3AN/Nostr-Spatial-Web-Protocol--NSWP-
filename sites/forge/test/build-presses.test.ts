@@ -215,3 +215,23 @@ it("asks how deep a drawn outline goes, and keeps it when its tool is pressed ag
     expect(b.penFace.selected).toBeUndefined();
   }finally{faceCuts.open=cutsWere;roundShapes.open=roundWere;}
 });
+
+it("offers a real arch on the page of the shape, where the offer goes with its button",async()=>{
+  const cutsWere=faceCuts.open,roundWere=roundShapes.open;
+  faceCuts.open=roundShapes.open=true;
+  try{
+    const p=await buildPage(),{f,b,settled}=p,say=p.said;
+    const s=structuredClone(b.state),step=[[0,0],[0,1500],[250,1500],[250,1750],[500,1750],[500,2000],[1500,2000],[1500,1750],[1750,1750],[1750,1500],[2000,1500],[2000,0]] as [number,number][];
+    s.blocks[0].cuts=[{on:"+X",depth:-s.blocks[0].thickness,points:step.map(([x,y])=>[x+2000,y])}];
+    b.apply(layout(s));
+    chooseMode(f,"Build");useTool(f,"Draw & pull",()=>{});b.pick={index:0,light:false};b.penFace.select(b.state.blocks[0],0,0);
+    expect(b.penFace.meant).toBeDefined();
+    buildMode(f).request=undefined;say.mockClear();
+    (f as unknown as {offerArch():void}).offerArch();
+    expect(buildMode(f).request).toBe("Draw & pull");
+    expect(say).not.toHaveBeenCalled();
+    await p.row("fg-skin-draw-real").act();await settled();
+    expect(b.penFace.meant).toBeUndefined();
+    expect(say.mock.calls).toEqual([["Now it's a real arch."]]);
+  }finally{faceCuts.open=cutsWere;roundShapes.open=roundWere;}
+});

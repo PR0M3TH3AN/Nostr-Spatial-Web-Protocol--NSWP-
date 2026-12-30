@@ -30,7 +30,7 @@ it("draws the picture trial's outline then pulls it out as one finished change",
   expect(b.penFace.mesh.visible).toBe(true);
   expect(b.begin(aim(-2.5,1.6))).toBe(true);
   b.move(aim(-2.5,1.97));
-  expect(b.dimensions).toContain("0.375 m");
+  expect(b.dimensions).toContain("0.38 m");
   const next=b.finishDrag();
   expect(next.blocks[0].cuts!.at(-1)).toMatchObject({on:"-X",depth:375});
   expect(b.state.blocks[0].cuts).toHaveLength(4);
