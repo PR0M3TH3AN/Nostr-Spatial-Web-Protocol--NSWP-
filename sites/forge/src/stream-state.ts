@@ -6,6 +6,7 @@
 import type { Asset } from "./studio-assets.js";
 import { covers, holds, isWorld, MOST_FROM, namesIn, numberOf, runsOf, stampOf, type Made, type Named } from "./lasting-table.js";
 import { checked } from "./library.js";
+import { speaksOf } from "./effect-join.js";
 import { CameIn, type Back } from "./take-back.js";
 import { recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { studio, type Studio } from "./voxel/studio.js";
@@ -340,6 +341,10 @@ export class Lasting {
     const now = this.state(), steps = stepsBetween(this.told.lists, now.lists);
     this.told = now;
     if (!steps.length) return;
+    if (!steps.some(([, what, k]) => what === "rest" && k === "paint")) {
+      const is = speaksOf(steps.flatMap(([op, what, , value]) => (what === "effect" && op !== "cut" ? [value] : [])), r.studio?.paint, this.base.r.studio?.paint);
+      if (is) steps.unshift(["set", "rest", "paint", { is }, { is }]);
+    }
     const { name, kind } = this.names.authors.get(by)!;
     const n = this.names.next(by), prev = this.last.get(by) ?? 0, before = this.taken.get(by), has = on === this.base.on ? holds(this.base.made) : {};
     const news = [...this.last].filter(([tag, last]) => tag !== by && last > (before?.get(tag) ?? 0) && !covers(has, { [tag]: last })), knew = news.length ? { knew: Object.fromEntries(news) } : {};

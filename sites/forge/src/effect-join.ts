@@ -34,6 +34,8 @@ export function joinPaint(was: Paint | undefined, is: Paint | undefined, now: Pa
   for (const id of new Set([...before.keys(), ...after.keys()])) numbers.set(id, of(id, !before.has(id)));
   // Nobody else changed anything: theirs as it is.
   if (alike(was, now) && [...numbers].every(([a, b]) => a === b)) return is;
+  // It only says which effects it speaks of (`speaksOf`).
+  if (alike(was, is)) return now;
   const own = new Map(ownOf(now).map((e) => [e.id, e]));
   for (const [id, to] of numbers) {
     const a = before.get(id), b = after.get(id);
@@ -53,6 +55,15 @@ export function joinPaint(was: Paint | undefined, is: Paint | undefined, now: Pa
 }
 
 type Step = { is: Paint | undefined; was: Paint | undefined };
+const plain = (e?: OwnEffect) => e && { ...e, id: 0 };
+/**
+ * What an edit that places effects made since its version says of them: a step that changes nothing, with how they look. A later
+ * version may have them under other numbers, and doesn't tell which was whose. `had`: the paint of the version the edit is on.
+ */
+export function speaksOf(placed: readonly Content[], now: Paint | undefined, had: Paint | undefined): Paint | undefined {
+  const before = new Set(ownOf(had).map((e) => e.id)), its = new Set(placed.map((v) => v.own)), own = ownOf(now).filter((e) => its.has(e.id) && !before.has(e.id));
+  return own.length ? ({ effects: { own } } as unknown as Paint) : undefined;
+}
 /** What a page wrote down of its author's, as far as it matters here. */
 type Edit = { n: string; by: string; on: string; prev?: number; knew?: Record<string, number> };
 /**
@@ -65,8 +76,39 @@ export class Numbers {
   private readonly made: { by: string; n: number; as: number; id: number }[] = [];
   private readonly heard = new Map<string, Record<string, number>>();
   private readonly base: ReadonlySet<number>;
+  /** How each effect looked last, also one that is gone. */
+  private readonly last = new Map<number, OwnEffect>();
+  /** For each author who goes on from an earlier version: what they call the effects that they spoke of. */
+  private readonly calls = new Map<string, Map<number, number>>();
   /** `now`: what the version has that the edits are put on, and `on` its stamp. */
-  constructor(now: Paint | undefined, private readonly on?: string) { this.base = new Set(ownOf(now).map((e) => e.id)); }
+  constructor(now: Paint | undefined, private readonly on?: string) { this.base = new Set(ownOf(now).map((e) => e.id)); this.keep(now); }
+  private keep(p?: Paint) { for (const e of ownOf(p)) this.last.set(e.id, e); return p; }
+  /**
+   * An edit on an earlier version tells how the effects look that it speaks of: which ones they are here. What it says now goes
+   * before what its author said earlier, since an effect may have another number on their page once they hear of somebody else's.
+   */
+  private look(e: Edit, was: Paint | undefined, now: Paint | undefined) {
+    if (!this.on || e.on === this.on || e.prev === undefined) return;
+    const there = ownOf(now), ids = new Set(there.map((o) => o.id)), all = [...there, ...[...this.last.values()].filter((o) => !ids.has(o.id))];
+    const calls = this.calls.get(e.by) ?? new Map<number, number>(), left = new Set(ownOf(was)), known = new Map([...left].map((o) => [o.id, this.known(e, o.id)])), found = new Map<number, number>();
+    const find = (fits: (o: OwnEffect, h: OwnEffect) => boolean) => {
+      for (const o of left) {
+        const h = all.find((h) => fits(o, h) && !found.has(h.id));
+        if (h) found.set(h.id, o.id), left.delete(o);
+      }
+    };
+    const equal = (o: OwnEffect, h: OwnEffect) => alike(plain(o), plain(h));
+    find((o, h) => known.get(o.id) === h.id && equal(o, h));
+    find((o, h) => o.id === h.id && equal(o, h));
+    find(equal);
+    // Somebody changed it since.
+    find((o, h) => known.get(o.id) === h.id && o.name === h.name);
+    find((o, h) => o.id === h.id && o.name === h.name);
+    find((o, h) => o.name === h.name);
+    for (const [id, to] of calls) if (found.has(to)) calls.delete(id);
+    for (const [to, id] of found) calls.set(id, to);
+    this.calls.set(e.by, calls);
+  }
   /** The page that made this edit knew these of the others'. */
   next(e: Edit) {
     const all = this.heard.get(e.by) ?? {};
@@ -78,8 +120,10 @@ export class Numbers {
     // Without `prev` it is one of a single page, which knows them all.
     const all = this.heard.get(e.by) ?? {}, page = e.prev === undefined, base = !!this.on && e.on === this.on;
     if (base && this.base.has(id)) return id;
-    const taken = new Set(base ? this.base : []);
-    for (const m of this.made) if (page || m.by === e.by || m.n <= (all[m.by] ?? 0)) {
+    const calls = base ? undefined : this.calls.get(e.by);
+    if (calls?.has(id)) return calls.get(id);
+    const taken = new Set((base ? this.base : calls)?.keys()), told = new Set(calls?.values());
+    for (const m of this.made) if (!told.has(m.id) && (page || m.by === e.by || m.n <= (all[m.by] ?? 0))) {
       const called = taken.has(m.as) ? m.id : m.as;
       if (called === id) return m.id;
       taken.add(called);
@@ -94,8 +138,9 @@ export class Numbers {
   }
   /** The paint after this edit. */
   paint(e: Edit, { was, is }: Step, now: Paint | undefined): Paint | undefined {
+    this.look(e, was, now);
     const used = new Set([...ownOf(now).map((o) => o.id), ...this.made.map((m) => m.id)]);
-    return joinPaint(was, is, now, (id, made) => {
+    return this.keep(joinPaint(was, is, now, (id, made) => {
       const known = this.known(e, id);
       // Taken away and put back, as by Undo: the same one.
       if (!made || known !== undefined) return known ?? id;
@@ -105,7 +150,7 @@ export class Numbers {
       this.made.push({ by: e.by, n: numberOf(e.n).n, as: id, id: to });
       return to;
       // Refused as a whole, the edits would leave the world shut.
-    }, maxOwn);
+    }, maxOwn));
   }
 }
 
@@ -115,7 +160,6 @@ export class Numbers {
  */
 export function laterPaint({ was, is }: Step, now: Paint | undefined, placed: Map<string, Content>): Paint | undefined {
   const after = new Map(ownOf(is).map((e) => [e.id, e])), before = new Set(ownOf(was).map((e) => e.id)), moved = new Map<number, number>();
-  const plain = (e?: OwnEffect) => e && { ...e, id: 0 };
   for (const e of ownOf(was)) {
     if (alike(e, after.get(e.id))) continue;
     const to = [...after.values()].find((o) => !before.has(o.id) && ![...moved.values()].includes(o.id) && alike(plain(e), plain(o)));

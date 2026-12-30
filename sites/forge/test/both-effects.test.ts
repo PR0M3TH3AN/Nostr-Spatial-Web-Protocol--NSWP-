@@ -50,6 +50,8 @@ async function devices(n: number, from = start) {
         for (const e of steps) e.theirs.push(...told);
         now = got.recipe;
       },
+      /** A version with all that this device knows of. */
+      async saves() { const got = await newest({ recipe: from, made }, known); return got && { recipe: got.recipe, made: got.made }; },
       /** The page is closed and opened again. */
       async opens() { const got = (await newest({ recipe: from, made }, known))!; names = await Lasting.open(got.recipe, got.made, who, true); steps.length = 0; now = got.recipe; },
     };
@@ -162,6 +164,20 @@ describe.each([1, 2, 3, 4])("both make number 1 (%s)", () => {
     expect(seen(without.recipe)).toEqual({ effects: ["Theirs"], placed: { 5000: "Theirs", 6000: "Theirs" } });
   });
 
+  it("a version is saved with both in it, and each goes on before it hears of that: placed ones play their own, and only their own is changed", async () => {
+    const { all: [a, b], made, sent, anywhere } = await devices(2);
+    a!.does(has([[1, "Mine"]], [[1000, 1]]));
+    b!.does(has([[1, "Theirs"]], [[5000, 1]]));
+    const version = (await newest({ recipe: start, made }, inOrder(sent.flat())))!, before = sent.map((s) => s.length);
+    a!.does(has([[1, "Mine"]], [[1000, 1], [2000, 1]]));
+    b!.does(has([[1, "Theirs"]], [[5000, 1], [6000, 1]]));
+    // One of a pair of placed ones is moved, and both effects are changed.
+    a!.does(has([[1, "Mine", { rate: 40 }]], [[1500, 1], [2000, 1]]));
+    b!.does(has([[1, "Theirs", { rate: 50 }]], [[5000, 1], [6000, 1]]));
+    const got = (await anywhere(version, sent.flatMap((s, i) => s.slice(before[i])))).recipe;
+    expect(seen(got)).toEqual({ effects: ["Mine", "Theirs"], placed: { 1500: "Mine", 2000: "Mine", 5000: "Theirs", 6000: "Theirs" } });
+    expect(Object.fromEntries(got.studio!.paint!.effects!.own!.map((e) => [e.name, e.rate]))).toEqual({ Mine: 40, Theirs: 50 });
+  });
   it("a version saved by one of them before the other's edits came", async () => {
     const { all: [a, b], made, sent, anywhere } = await devices(2);
     b!.does(has([[1, "Theirs"]], [[5000, 1]]));
@@ -229,10 +245,13 @@ describe("whatever several devices do at once", () => {
     const roll = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor((seed / 4294967296) * n); };
     // The tags of the authors too, so that one seed is always the same story.
     vi.spyOn(crypto, "getRandomValues").mockImplementation((a) => { const all = a as unknown as Uint8Array; for (let i = 0; i < all.length; i++) all[i] = roll(256); return a; });
-    const { all, anywhere } = await devices(3), plays = new Map<number, string>(), count = { n: 0 }, had = all.map(() => new Set<number>());
+    const { all, sent, anywhere } = await devices(3), plays = new Map<number, string>(), count = { n: 0 }, had = all.map(() => new Set<number>());
     const hear = async (d: (typeof all)[number]) => { await d.hears(); for (const e of d.now.studio!.paint?.effects?.own ?? []) had[all.indexOf(d)]!.add(e.id); };
+    // Now and then a device saves a version of what it knows. The others go on without hearing of it.
+    const versions: { recipe: Recipe; made: Made }[] = [];
     for (let i = 0; i < 16; i++) {
       const d = all[roll(3)]!;
+      if (i % 4 === 3) { const v = await d.saves(); if (v) versions.push(v); }
       const s = next(d.now, roll, plays, count, had[all.indexOf(d)]!);
       if ((s.paint?.effects?.own?.length ?? 0) <= 6) d.does(s);
       if (roll(4) === 0) await hear(d);
@@ -241,6 +260,13 @@ describe("whatever several devices do at once", () => {
     const want = Object.fromEntries([...plays].filter(([x]) => all[0]!.now.studio!.effects!.some((e) => e.x === x)));
     for (const d of all) expect(seen(d.now).placed).toEqual(want);
     expect(recipeText((await anywhere()).recipe)).toBe(recipeText(all[2]!.now));
+    const whole = async () => {
+      for (const v of versions) {
+        const got = seen((await newest(v, inOrder(sent.flat())))?.recipe ?? v.recipe);
+        expect(got).toEqual(seen(all[0]!.now));
+      }
+    };
+    await whole();
     // Then each takes something back, and makes it again, while the others go on: still the same everywhere, and each plays its own.
     const right = async () => {
       for (const d of all) await hear(d);
@@ -250,6 +276,7 @@ describe("whatever several devices do at once", () => {
       const { effects, placed } = seen(all[0]!.now);
       for (const [x, name] of Object.entries(placed)) expect(name).toBe(effects.includes(plays.get(+x)!) ? plays.get(+x) : "none");
     };
+    if (all.every((d) => d.undoes)) { const v = await all[roll(3)]!.saves(); if (v) versions.push(v); }
     for (let i = 0; i < 6; i++) {
       const [d, other] = [all[roll(3)]!, all[roll(3)]!];
       if (!d.undoes) continue;
@@ -258,6 +285,7 @@ describe("whatever several devices do at once", () => {
       if (roll(2)) await right();
       if (roll(2)) d.redo();
       await right();
+      await whole();
     }
   });
 });
