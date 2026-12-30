@@ -29,7 +29,7 @@
   "rooms": 4,
   "lamps": 4,
   "seconds": 5,
-  "sendMB": 0.3,
+  "sendMB": 0.35,
   "chipMB": 9.24
  },
  "pump-house-built": {
@@ -98,8 +98,8 @@
  "bellwater-built": {
   "rooms": 14,
   "lamps": 4,
-  "seconds": 7,
-  "sendMB": 0.9,
+  "seconds": 10,
+  "sendMB": 0.95,
   "chipMB": 15.46
  },
  "daylight-built": {
@@ -119,8 +119,8 @@
  "bellwater640-built": {
   "rooms": 38,
   "lamps": 10,
-  "seconds": 50,
-  "sendMB": 2.58,
+  "seconds": 20,
+  "sendMB": 2.63,
   "chipMB": 46.26
  }
 }
