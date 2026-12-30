@@ -246,7 +246,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-slot",
       hidden: closed,
-      label: () => (choosing ? "‹ " + names[slot] : "Material · " + names[slot] + " ›"),
+      label: () => (choosing ? "‹ " + names[slot] : (slot==="gray" || slot==="orange" ? "Shared finish · " : "Material · ") + names[slot] + " ›"),
       act() {
         choosing = !choosing;
       },

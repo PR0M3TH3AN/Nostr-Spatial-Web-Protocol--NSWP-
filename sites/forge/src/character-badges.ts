@@ -39,7 +39,7 @@ export class ChrBadges {
     const d = flat ? (flat.top - flat.bottom) / flat.zoom : this.eye.distanceTo(this.at.set(p.x, p.y, p.z));
     return p.tall < few * d ? pin * d : 0;
   }
-  update(list: readonly ChrPin[], camera?: T.Camera | null) {
+  update(list: readonly ChrPin[], camera?: T.Camera | null, clearance = 0) {
     const gone = new Set(this.pins.keys());
     if (camera && list.length) {
       // As it was drawn last. A headset writes nothing but this matrix, so asking the camera itself would lose it.
@@ -70,6 +70,8 @@ export class ChrBadges {
           v.map.needsUpdate = true;
         }
         v.sprite.position.set(p.x, p.y, p.z);
+        // Move the press target with the portrait. Both eyes share this offset.
+        if (p.chosen) v.sprite.position.addScaledVector(this.up, clearance);
         v.sprite.scale.set((size * wide) / high, size, 1);
       }
     }

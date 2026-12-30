@@ -45,9 +45,9 @@ export async function buildPage(recipe:Recipe={...newRecipe(7),studio:rooms()}){
     camera.position.copy(f.group.localToWorld(new T.Vector3(...from)));
     camera.lookAt(f.group.localToWorld(new T.Vector3(...to)));camera.updateMatrixWorld(true);
   };
-  const send=(type:string,at:number[],pointerType="mouse",pointerId=1,by=0,target:object=canvas)=>{
+  const send=(type:string,at:number[],pointerType="mouse",pointerId=1,by=0,target:object=canvas,shiftKey=false)=>{
     const p=f.group.localToWorld(new T.Vector3(...at)).project(camera);
-    const e=Object.assign(new Event(type),{pointerType,pointerId,isPrimary:pointerId!==2,button:0,buttons:Number(type!=="pointerup"),
+    const e=Object.assign(new Event(type),{pointerType,pointerId,shiftKey,isPrimary:pointerId!==2,button:0,buttons:Number(type!=="pointerup"),
       clientX:400*(1+p.x)+by,clientY:400*(1-p.y)});
     Object.defineProperty(e,"target",{value:target});
     events.dispatchEvent(e);

@@ -43,7 +43,7 @@ import { hudTools } from "./hud-tools.js";
 import { skinTools } from "./skin-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
-import { chosenModel, editChosen } from "./model-choice.js";
+import { chosenModel, copyScope, editChosen } from "./model-choice.js";
 import type { Asset } from "./studio-assets.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -160,7 +160,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   for(const tool of transformTools)actions.push({id:"fg-grip-"+tool,section:"forge",icon:tool==="move"?"pin":tool==="scale"?"size":"repeat",label:toolNames[tool],
     hidden:()=>!f.inXR||f.playing||!gripsFor(gripsNow(f)??"",tool),on:()=>f.gripTool===tool,act:()=>f.setTransformTool(tool)});
   // At a desk the button stands where the widgets' toolbar is.
-  actions.push({ id: "fg-model-edit", section: "forge", icon: "raise", tone: "primary", label: () => "Edit copy · " + (chosenModel(f)?.name ?? ""),
+  actions.push({ id: "fg-model-edit", section: "forge", icon: "raise", tone: "primary", label: () => "Edit copy · " + (chosenModel(f)?.name ?? "") + " · " + copyScope(f),
     hidden: () => !f.inXR || f.playing || !chosenModel(f), act: () => void editChosen(f) });
   if(storeEnabled) actions.push({
     id:"fg-tab-store", section:"forge", label:"Store", icon:"bag",
@@ -679,7 +679,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       const p = b.selectedBlock;
       if (!p) return "";
       const long = isPath(p), {w, d} = long ? boxOfPath(b.state.blocks, piecesOf(b.state.blocks, b.pick!.index)) : p;
-      return (long ? "path" : p.type) + " · " + [w, d, p.h].map(metres).join(" × ") + " · " + (p.look?.pattern??p.cladding??p.finish);
+      return "This " + (long ? "path" : p.type) + " · " + [w, d, p.h].map(metres).join(" × ") + " · " + (p.look?.pattern??p.cladding??p.finish);
     },
     act() {},
   });

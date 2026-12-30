@@ -3,6 +3,7 @@ import * as T from "three";
 import {afterEach,expect,it,vi} from "vitest";
 vi.hoisted(()=>{for(const flag of ["__forgeCast","__buildMode","__forgeLibrary"])vi.stubGlobal(flag,true);});
 import {buildPage,rooms} from "./build-page.js";
+import {canDuplicate,duplicateAction} from "../src/duplicate-chosen.js";
 import {ChrLevel} from "../src/character-level.js";
 import {chrPeople,type ChrAnchor} from "../src/character-level-data.js";
 import {catalog,search,sections,suggest} from "../src/library-list.js";
@@ -110,4 +111,43 @@ it("the Library has their pictures drawn while it shows them, standing",async()=
   expect(pictures.left).toBe(left+1);
   p.c.open();p.c.update(.02);
   expect(pictures.seen.at(-1)).toBe("moving");
+});
+
+it("the overview Duplicate shortcut recognizes the chosen character",async()=>{
+  const p=await world([one(1,"robot",-20000)]);
+  p.c.open();await vi.waitFor(()=>expect((p.c as any).view).toBeTruthy());
+  p.cast("pick-0").act();
+  expect(canDuplicate(p.f)).toBe(true);
+  const id=duplicateAction(p.f)!;
+  expect(id).toBe("fg-cast-copy");
+  p.cast(id.slice("fg-cast-".length)).act();
+  expect(canDuplicate(p.f)).toBe(false);
+});
+
+it("character selection, move, turn, size, copy, delete and history",async()=>{
+  const p=await world([one(1,"robot",-20000)]);
+  const {c,f}=p;
+  c.open();await vi.waitFor(()=>expect((c as any).view).toBeTruthy());
+  p.eye(-18,3);
+  for(const op of ["x","turn","size","copy","remove"] as const){
+    p.cast("pick-0").act();
+    const before=structuredClone(p.all());
+    if(op==="copy"){
+      p.cast("copy").act();
+      expect(f.putAway()).toBe(true);
+      expect(canDuplicate(f)).toBe(true);
+      p.cast("copy").act();await press(p,-20,-8);
+      expect(p.said.mock.lastCall?.[0]).toMatch(/placed/i);
+    }else if(op==="remove")await p.cast("remove").act();
+    else{
+      c.handles(false);
+      await f.handles.source!.commit(op,op==="x"?500:op==="turn"?15:1.2);
+    }
+    await p.settled();
+    const changed=structuredClone(p.all());
+    expect(changed,op).not.toEqual(before);
+    await f.undo();await p.settled();expect(p.all()).toEqual(before);
+    await f.redo();await p.settled();expect(p.all()).toEqual(changed);
+    await f.undo();await p.settled();
+  }
 });
