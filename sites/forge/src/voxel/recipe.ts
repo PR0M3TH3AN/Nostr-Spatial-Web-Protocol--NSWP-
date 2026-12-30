@@ -91,6 +91,8 @@ export { SCHEMA } from "./strokes.js";
  *      that reads 52 reads 51 and all below it, so 52 is asked first, then 51, then 50.
  *  56: survey vans (`studio.vans`), 2026-12-29. Read with `--read-survey-van`, one release before `--survey-van` places them.
  *      Every Forge that reads 56 reads 52 and all below it, but it says nothing about 53, 54 and 55.
+ *  A new number is always higher than every number a released Forge reads. Otherwise a world with two new things opens in an older
+ *  Forge without one of them, and nobody is told. 54, 55 and 57 were never saved and stay unused.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
 // of them holds something this editor doesn't know. New features go on from 57, so that saying 46 never hides one of them: 53 (fields
