@@ -7,6 +7,8 @@
  * of their own that only the visitor's own view has, so a mirror's camera, a picture of the world and a ray all miss
  * them, and they cast no shadow.
  *
+ * A page takes this from `nswp-sdk/own-hands`, not from the kit's whole, so a page without it carries nothing of it.
+ *
  * A glove's file holds a right hand on the kit's own joints. The left one is that hand in a mirror, made once as it loads.
  */
 import * as THREE from "three";

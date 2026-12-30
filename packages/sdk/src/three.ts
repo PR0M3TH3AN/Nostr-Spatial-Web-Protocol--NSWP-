@@ -934,8 +934,6 @@ export { keepStill, STILL_CHECK_EVERY, type KeptStill } from "./still.js";
 export { floorIsClear, type FloorClearOptions } from "./floor-clear.js";
 export { PERSON_FACES } from "./docent-screens.js";
 export { heldModelOn, type HeldModel, type HeldSide } from "./held-hands.js";
-export { createOwnHands, OWN_HANDS_LAYER, type HeldByMe, type OwnHands, type OwnHandsOptions } from "./own-hands.js";
-export { HAND_LOOKS, holdFor, type HandLook, type ItemHold } from "./own-hands-pose.js";
 export { heldInPalm, heldTurn, holdInHand, howHeld, mirroredGrip, palmOnGrip, HELD_CLOSED, HELD_ONE_HAND, type HowHeld, type HeldCarry, type HeldClose, type HeldGrip } from "./held.js";
 export { HELD_HOLD, HELD_HOLD_SHOULDER, HELD_HOLD_TOUCH, HELD_NUDGE_MOST, HELD_SMALLEST, clearParts, partOnView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
 export { drawnOver, HELD_OVER, isDrawnOver } from "./held-over.js";
