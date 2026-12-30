@@ -2,7 +2,7 @@
 // No test model, account or build options. The shared guest run also checks
 // the graphics failure exit, returning phone and unavailable world save line.
 import { guest } from "./forge-ux-fixes-1.mjs";
-import { reveal } from "./forge-tools.mjs";
+import { reveal, transform } from "./forge-tools.mjs";
 import { releaseRead } from "./lib.mjs";
 
 await guest(async ({page,phone,xr,check,shot,settle,press,drag,state,openWrist})=>{
@@ -157,7 +157,25 @@ await guest(async ({page,phone,xr,check,shot,settle,press,drag,state,openWrist})
       await history("Undo");
     }
   }
-  await scrub("uniform","Scale by",10);
+  if(phone||xr)await scrub("uniform","Scale by",10);
+  else{
+    // The Studio at a desk has no row for it: one takes Scale, beside the axes, and pulls the cube on the model.
+    check("Scale by is left to the model's own cube",!await page.locator('[data-id="fg-studio-adjust-uniform"]:visible').count());
+    await transform(page,dock,"scale");await settle();
+    const [from,to]=await ev(()=>{
+      const f=window.__forge.theForge(),h=f.handles,s=h.source,b=f.renderer.domElement.getBoundingClientRect();
+      return [.84,1.2].map(k=>{
+        const v=s.parent.localToWorld(s.center.clone().addScaledVector(h.directions.size,h.span*k)).project(f.camera);
+        return [b.left+(v.x+1)*b.width/2,b.top+(1-v.y)*b.height/2];
+      });
+    });
+    const before=await read();
+    await drag(from[0],from[1],to[0]-from[0],to[1]-from[1],async()=>{
+      check("The cube is held",await ev(()=>window.__forge.theForge().handles.dragging));
+      check("Scale preview leaves the model and history alone",JSON.stringify(await read())===JSON.stringify(before));
+      await snap("uniform-held");
+    });
+  }
   const scaled=await read();
   check("Relative scaling makes one edit",scaled.past===start.past+1 && scaled.model!==start.model);
   await snap("scaled");
