@@ -1,6 +1,7 @@
 import { buildEnabled } from "./build-mode.js";
 import { drawInBuild, gridName } from "./build-tools.js";
 import { buildDesk } from "./build-desk.js";
+import { planStrip } from "./agent-plan-controls.js";
 import { desktop, frame } from "./panel-layout.js";
 import { libraryEnabled } from "./library-switch.js";
 import { storeEnabled } from "./store-switch.js";
@@ -660,6 +661,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   });
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
   shadow.append(style, resume, nav, kept.box, kept.card, kept.told, meter, inspector, axes.canvas, grips.box, steer.box, views, legend, lightLegend);
+  const agentStrip=planStrip(f,shadow);
   // With Build, one row leads to all three.
   const strip = [...nav.childNodes].filter(el => !buildEnabled || el !== buttons.get("Wall") && el !== buttons.get("Floor"));
   const builder=buildEnabled?buildDesk(f,kit,host,shadow,wide,sheet,buttons):undefined;
@@ -791,6 +793,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const layering = !!terrain?.update(covered || greeting || browsing || f.exploring || f.inXR || inspecting || !!f.bench?.active || !!f.fullPanel);
     const hidden = covered || greeting || ((browsing || inspecting || layering || !!f.fullPanel) && !wide.matches);
     const expanded = wide.matches && (browsing || !!f.fullPanel || (inspecting && sheet.host.hasAttribute("data-expanded")));
+    agentStrip(hidden||f.inXR||expanded||f.transitioning||!!f.store?.active);
     if (host.hasAttribute("data-expanded") !== expanded) {
       host.toggleAttribute("data-expanded",expanded);
       dirty = true;

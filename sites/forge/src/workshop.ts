@@ -1,3 +1,4 @@
+import { brush, landscape, landscapeCommands, type Brush } from "./agent-landscape.js";
 import {fitThrough} from "./build-openings.js";
 import {buildEnabled} from "./build-mode.js";
 import {anchorRoom} from "./build-anchor.js";
@@ -53,6 +54,7 @@ import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
 import { chrLevelCommands, chrApply, chrList, chrEndVisit, type ChrEdit, type ChrLevelSite } from "./character-level-edit.js";
 export interface Page {
+  sculpt?(at:Brush,op:"add"|"dig",preview:boolean):Promise<string|undefined>;
   cast?: ChrLevelSite;
   studioMesh?: ((input:SelectCommand)=>Answer) & { captureTarget?(input:SelectCommand):()=>boolean };
   /** Only a disposable local rehearsal can open the extra tools. */
@@ -75,7 +77,7 @@ export interface Page {
   /** Takes up a layout like a change by hand: checked, drawn, written to the device, one step of Undo. Words when refused. `by`: who has it built. */
   // A visit callback travels with this history step only. Passing the
   // current Studio by reference means the change is entirely local.
-  take(s: Studio, by?: Author, beforeSwap?: () => string | undefined, visit?: (redo:boolean)=>void, removeLayout?: boolean): Promise<string | undefined>;
+  take(s: Studio, by?: Author, beforeSwap?: () => string | undefined, visit?: (redo:boolean)=>void, removeLayout?: boolean, touched?: (old:object)=>boolean): Promise<string | undefined>;
   /** Whether a layout may stand, worked out off the page: words when not. Left out, or nothing: the workshop asks the checks itself. */
   check?(s: Studio): Promise<string | undefined> | undefined;
   /** Lets a picture through between two pieces of work. */
@@ -88,6 +90,15 @@ export interface Page {
   watch(seen: (s: Studio | undefined, other: boolean, restored?: Studio) => void): void;
 }
 export type Answer = { ok: boolean; error?: string } & Content;
+/** A local script can offer a plan to its own editor. The seat never gets a
+ * handle to this map or an approval command. Only the two editor surfaces do. */
+type PlanRequest = (command:string,input?:Content)=>Promise<Answer>;
+const offers = new WeakMap<object,PlanRequest>();
+export function registerPlanCommands(editor:object,run:PlanRequest){ offers.set(editor,run); }
+export function planCommand(editor:object,command:string,input:Content={}):Promise<Answer>{
+  const run=offers.get(editor);
+  return run?run(command,input):Promise.resolve({ok:false,error:"Return to the world editor first."});
+}
 export type Schema = { type: string | string[]; description?: string; enum?: readonly unknown[]; properties?: Record<string, Schema>; required?: string[]; items?: Schema; maxItems?: number; minItems?: number; maxLength?: number; minimum?: number; maximum?: number; additionalProperties?: false };
 
 const kinds = ["room", "wall", "floor", "light", "plant", "sign", "thing"] as const;
@@ -181,6 +192,7 @@ const again = label("A new name you choose for this command. Sent again with the
 /** The whole list, as it can be sent to an agent's program. What arrives is checked by these same schemas. */
 export const commands: { name: string; description: string; inputSchema: Schema }[] = [
   ...chrLevelCommands,
+  ...landscapeCommands(again,trying),
   ...studioCommands(again),
   { name: "world", description: "Start here. What is open: its size, how much stands in it, how much it can hold, who built here and which jobs there are. All lengths are metres. +Y is up, +X right and +Z down on the map, 0, 0 its middle.", inputSchema: object({}) },
   ...(libraryEnabled ? [{name:"library", description:"Find Library cards by word. Adapt a returned step to your coordinates or room and send it with build. Searching makes no edits.",
@@ -342,7 +354,7 @@ function small(kind: Kind, old: Content | undefined, set: Content, y: number, un
 type Scene = import("./workshop-scene.js").Scene;
 export type Step = { do: "place" | "change" | "remove" | "use"; asset?: string; kind?: Kind; piece?: string; set?: Content };
 /** Asked before a piece is placed, changed or removed: true, or words why not. `value` is the piece as it is to be, or as it is when it goes. */
-export type MayTouch = (what: Sort | "rest", name: string, value: Content) => true | string;
+export type MayTouch = (what: Sort | "rest" | "stroke", name: string, value: Content) => true | string;
 /** The names of all pieces that make one path with this one. For anything else only its own. */
 function pathNames(blocks: ReadonlyMap<string, Content>, name: string) {
   if (!isPath(blocks.get(name) as unknown as Block)) return [name];
@@ -589,6 +601,7 @@ export class AgentWorkshop {
   mayTouch: MayTouch = () => true;
   private scene?: Scene;
   get commands() { return this.scene?.commands ?? commands; }
+  get rehearsalLibrary(){return this.scene?.library;}
   /** A switch on this workshop only, never on the seat or in a world. */
   async rehearse(mode?: "tour") {
     if (!this.page.rehearsing?.()) throw Error("Use a disposable workshop for this rehearsal.");
@@ -768,6 +781,17 @@ export class AgentWorkshop {
     if (command === "effects") return this.effects(i);
     const busy = i.try ? undefined : this.page.busy();
     if (busy) return { ok: false, busy: true, error: busy + " Nothing was done. Send it again later." };
+    if(command==="shape_land"){
+      if(!this.page.sculpt||this.scene)return {ok:false,error:"Sculpt in the world editor."};
+      const at=brush(this.page,i),op=i.op as "add"|"dig";
+      const allowed=this.mayTouch("stroke","edits",{...at,op});
+      if(allowed!==true)return {ok:false,error:allowed};
+      return this.page.sculpt(at,op,!!i.try).then(error=>{
+        if(!error&&!i.try)this.changes++;
+        return error?{ok:false,error}:{ok:true};
+      });
+    }
+    if(command==="water"||command==="paint_ground"||command==="sky")return this.landscape(tag,command,i);
     if (writeVan && command==="van") return editVan(this.page,i,this.names.authors.get(tag));
     if (command === "studio_mesh") return this.page.studioMesh?.(i as SelectCommand) ?? {ok:false,error:"Open Studio first."};
     if (command === "fit") {
@@ -777,6 +801,16 @@ export class AgentWorkshop {
     }
     if (command === "effect") return this.effect(tag, i);
     return command === "build" ? this.build(tag, i) : this.takeBack(tag, i);
+  }
+  private async landscape(tag:string,command:string,i:Content):Promise<Answer>{
+    const base=this.page.recipe(), d=this.draft(i.try?undefined:()=>this.names.next(tag));
+    landscape(d,command,i);
+    const problem=await this.problem(d);
+    if(problem)return {ok:false,error:problem};
+    if(i.try)return {ok:true};
+    const current=()=>this.page.recipe()===base?undefined:"The world changed. Check this spot again.";
+    const error=current()??this.page.busy()??await this.land(d,tag,String(i.job),false,current);
+    return error?{ok:false,error}:{ok:true,kept:this.page.kept()};
   }
   private settle() {
     const now = this.page.recipe().studio ?? blank, waiting = this.waiting.splice(0);
@@ -943,9 +977,10 @@ export class AgentWorkshop {
   }
   private draft(fresh?: () => string) { let n = 0; return new Draft(this.now, this.page, this.mayTouch, fresh ?? (() => "try-" + ++n), this.scene); }
   /** Has the page take it up, names what stands there then, and writes the record. Words when the page didn't. */
-  private async land(d: Draft, by: string, job: string, restoreAbsent = false): Promise<string | undefined> {
+  private async land(d: Draft, by: string, job: string, restoreAbsent = false, current?:()=>string|undefined): Promise<string | undefined> {
     await this.page.breathe?.();
     this.checkWorld();
+    const stale=current?.();if(stale)return stale;
     // What was worked out stands on the world as it was then.
     if ((this.page.recipe().studio ?? blank) !== this.shown) return CHANGED;
     if (this.scene && !this.page.rehearsing?.()) return STOPPED;
@@ -957,9 +992,11 @@ export class AgentWorkshop {
     this.landing = true;
     let why: string | undefined;
     try {
-      const beforeSwap = () => this.guard() ?? (this.scene ? this.page.rehearsing?.() ? this.scene.guard(d, this.now) : STOPPED : undefined);
+      const beforeSwap = () => this.guard() ?? current?.() ?? (this.scene ? this.page.rehearsing?.() ? this.scene.guard(d, this.now) : STOPPED : undefined);
       const next = write(d.state);
-      why = await this.page.take(next, this.names.authors.get(by), beforeSwap, undefined, restoreAbsent && text(next) === text(blank));
+      // Until the swap completes, names still point to the old layout.
+      const touched = (old: object) => d.touched.has(this.names.of(old)!);
+      why = await this.page.take(next, this.names.authors.get(by), beforeSwap, undefined, restoreAbsent && text(next) === text(blank), touched);
     } catch (e) { why = words(e); } finally { this.landing = false; }
     this.checkWorld();
     // What is shown now may be a change of the person's own, made meanwhile.
