@@ -264,7 +264,7 @@ const spot = (v: THREE.Vector3): Spot => [v.x, v.y, v.z];
 /** How far before a wall a lamp stands that is pressed onto it, m. From 5 cm on the blocks go, at 10 none are left. */
 const offWall = .1;
 /** A lamp put more than this many metres away in one go glides there, in so many ms. A shorter step is taken at once. */
-const lampStep=.1, lampGlide=700;
+const lampStep=.1, lampGlide=950;
 export class Blockout {
   halfExtent=32000;
   maxHeightM=24;

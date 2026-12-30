@@ -30,7 +30,7 @@ it("takes a small step at once and glides over a large one, an undo's too", () =
   put(lamp(40, 0)); expect(x(0)).toBeCloseTo(.04);
   put(lamp(1040, 0)); later(16);
   let last = x(0); expect(last).toBeLessThan(.06);
-  for (let i = 0; i < 50; i++) { later(16); expect(x(0) - last).toBeGreaterThanOrEqual(0); expect(x(0) - last).toBeLessThan(.04); last = x(0); }
+  for (let i = 0; i < 64; i++) { later(16); expect(x(0) - last).toBeGreaterThanOrEqual(0); expect(x(0) - last).toBeLessThan(.04); last = x(0); }
   expect(last).toBeCloseTo(1.04);
   // Pushed back halfway: it turns round where it is.
   put(lamp(40, 0)); later(350); const half = x(0); put(lamp(1040, 0)); expect(x(0)).toBeCloseTo(half);

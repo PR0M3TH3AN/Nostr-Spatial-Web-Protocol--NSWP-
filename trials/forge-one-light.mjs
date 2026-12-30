@@ -302,7 +302,9 @@ try {
       for (const [name, way] of Object.entries(ways)) {
         const { png, light, state } = await l.ev(async (way) => { const f = window.__forge.theForge(), { rooms, probes } = f.blockout.coatings.shade;
           if ("bounce" in way) { probes.here = way.probes; rooms.enabled = way.shadows !== false; rooms.bounce = way.bounce; if (rooms.running) rooms.warm(f.blockout); await window.__one.wait(6000); }
-          return { ...await window.__one.shot(), state: { mode: probes.uniforms?.fgProbeEye?.value.w, roomOn: rooms.uniforms.fgRoomOn.value, roomField: rooms.uniforms.fgRoomIndirect.value, fade: rooms.uniforms.fgRoomFade.value } }; }, way);
+          // A lamp fails there in the evening: of fourteen moments the brightest, and how dark the darkest was.
+          let best = await window.__one.shot(), least = best.light.mean; if (!("bounce" in way)) for (let i = 0; i < 13; i++) { await window.__one.wait(70); const s = await window.__one.shot(); least = Math.min(least, s.light.mean); if (s.light.mean > best.light.mean) best = s; }
+          return { ...best, light: { ...best.light, least }, state: { mode: probes.uniforms?.fgProbeEye?.value.w, roomOn: rooms.uniforms.fgRoomOn.value, roomField: rooms.uniforms.fgRoomIndirect.value, fade: rooms.uniforms.fgRoomFade.value } }; }, way);
         const file = [path, name, view].filter(Boolean).join("-"); writeFileSync(join(out, file + ".png"), Buffer.from(png, "base64"));
         report[path][file] = { light, state }; console.log(file, JSON.stringify(report[path][file]));
       }
