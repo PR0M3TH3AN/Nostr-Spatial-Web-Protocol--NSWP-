@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the oldest oaks, ferns and grass are drawn from the new plant library, in every world** (`old-plants.ts`), saved ones too. Their bytes, places and sizes stay.
+  Spruce and palm keep the drawing they always had, and the new kinds stand beside them.
+- **Forge: the rifle can be taken from the guard quarters' desk** once its item is published. Until then it lies there to be looked at.
 - **Forge: world format 53 is read, kept and drawn: trees in winter** (`sites/forge/src/bare-controls.ts`, `bare-branches.ts`): crooked, bare, split or broken, hung with vines, fallen, or a pile of brush; and low plants from 5 cm to 4 m. No tool here makes one yet; that follows at least one release later. A world with a survey van too says 56, and whoever reads 56 reads 53.
 - **Forge: "Spruce" and "Palm" are kinds of their own in Plants** (`flora.ts`, `plant-shelf.ts`): the kinds `pine` and `coconut`, with the drawing they always had, in the first row beside the library's. Saved worlds keep the
   same words. Classic, Low-poly and Painterly are only shown for an oak that has one of them.
@@ -72,9 +75,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   is the same key; a sum isn't. Nothing to do for a world. A client's own bar drawn by the kit has it too.
 - **Walking from one room into another, you don't arrive inside somebody.** Where a page goes from one place to another without loading again, you are stepped
   aside there too, if you stand where people arrive. In the middle of a place nobody is moved. And nobody is ever moved to a spot they can't stand on.
-- **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
-  and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
-  of plants go in for everyone, and whoever has to reload first is named.
 - **A clock over the open menu** (`packages/sdk/src/ui/clock.ts`). The date and the time stand on a small plate over the menu's top right corner, as the visitor's own browser writes
   them, 12 hours or 24: at a desk, on a phone, and in a headset, where it moves with the menu. Where nothing fits above (a phone held sideways) it is in the
   menu's foot, beside Close. It is read and never pressed, changes with the minute, and comes from the page that draws the menu. In a Godot world it is along the
@@ -92,9 +92,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **A save BitRelay didn't answer goes there by itself, in a page that stays open too** (`packages/sdk/src/relay-room.ts`). Your other relays have it at once, as before, and until now
   BitRelay got it at the next visit. While something is still owed, it is asked again after about five minutes, then less and less often, down to every half hour, and a few seconds after
   the page is back in sight or online. Never while a save is on its way, never twice from two tabs, and nothing is said about it. A world needs to do nothing for it.
-- **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
-  at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
-  to nothing, and the line says what to press first.
 - **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
 - **On a door's card and in a conversation too, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/chamber.ts`, `crossing-card.ts`, `talk.ts`). Another door's card, another page of it,
   other buttons, or the next step of a talk that came while the trigger was held takes nothing from its release, however long it was held. The next pull
@@ -185,7 +182,6 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Paid things are drawn on others while the selling service is silent** (`packages/sdk/src/cancelled.ts`; protocol/10-identity.md, "The receipts taken back").
   Its signed list of cancelled receipts is then asked for on relays, and the newest copy stays on the device between visits, until the end the note itself names.
   The newest list decides, and a receipt on it is asked about again each hour: one given back counts again with the page open.
-- **Forge: putting something down leaves the view where it was.**
 - **A world's 360° picture leaves the visitor's main door out.** It belongs to the visitor's client and is the same in every world, and it could stand in front
   of what the picture is of. The pictures in use stay as they are; it counts from the next time one is taken.
 
