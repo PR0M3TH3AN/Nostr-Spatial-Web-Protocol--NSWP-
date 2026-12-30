@@ -118,8 +118,19 @@ export function between(a: HandPose, b: HandPose, k: number): HandPose {
   return { at: [mix(a.at[0], b.at[0]), mix(a.at[1], b.at[1]), mix(a.at[2], b.at[2])], turn: [q.x, q.y, q.z, q.w], bends: a.bends.map((v, i) => mix(v, b.bends[i]!)) };
 }
 
-/** Fingers opened by `k` (0 to 1) from what they hold: each bend a share straighter, and nothing sideways. */
-export const loosened = (bends: readonly number[], k: number): number[] => bends.map((v, i) => (BENDS[i]!.endsWith("side") || BENDS[i] === "thumb.roll" ? v : v * (1 - k * (BENDS[i]!.startsWith("thumb") ? 0.6 : 0.75))));
+/** The thumb folded in over nothing, as it lies where a hand goes from one place to the next. */
+const FOLDED: Readonly<Record<string, number>> = { "thumb.bend": 18, "thumb.mid": 30, "thumb.end": 40 };
+/**
+ * Fingers opened by `k` (0 to 1) from what they hold: each bend a share straighter, and nothing sideways. `thumb`: how
+ * far it opens with them; under nothing it folds in instead, by that share, so that it is not held out before the eye.
+ */
+export const loosened = (bends: readonly number[], k: number, thumb = 0.6): number[] =>
+  bends.map((v, i) => {
+    const name = BENDS[i]!;
+    if (name.endsWith("side") || name === "thumb.roll") return v;
+    if (!name.startsWith("thumb")) return v * (1 - k * 0.75);
+    return thumb >= 0 ? v * (1 - k * thumb) : v + (FOLDED[name]! - v) * k * -thumb;
+  });
 
 /** From one pose of a hand to another by way of a third, in one curve: only what bends, for a hand that stays where it is. */
 export function through(a: HandPose, over: HandPose, b: HandPose, k: number): HandPose {

@@ -125,7 +125,7 @@ export const FEEL = {
   /** The hand round its palm: how quickly, how much it goes past, how far the wrist trails (m), and how much of the way it feels. */
   hand: { hz: 6.5, damp: 0.5, most: 0.0016, share: 0.35 },
   /** The elbow behind the wrist. `arm`: how long the arm is that swings (m); `most`: how far it trails (m). */
-  elbow: { hz: 2.6, damp: 0.42, arm: 0.26, most: 0.06 },
+  elbow: { hz: 2.6, damp: 0.42, arm: 0.26, most: 0.045 },
   /** The sleeve along the arm: a share of what the elbow trails, no further forward or back than this (m). */
   cloth: { share: 0.45, forward: 0.005, back: 0.002 },
   /** The first finger: to the trigger in `go` seconds, on it for `stay` after it was last drawn, and back in `leave`. */
@@ -225,6 +225,8 @@ export interface Leg {
   onto: readonly [number, number, number];
   /** How far its fingers open on the way: 0 to 1. */
   open: number;
+  /** How far the thumb opens with them (0.6 where nothing is said); under nothing, it folds in (`loosened`). */
+  thumb?: number;
 }
 export interface Way {
   from: Place;

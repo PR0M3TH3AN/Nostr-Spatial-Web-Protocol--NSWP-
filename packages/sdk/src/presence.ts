@@ -23,6 +23,7 @@ import { createRoomSay } from "./room-say.js";
 import { createHeldTag } from "./held-tag.js";
 import { onSceneFrame } from "./scene-frame.js";
 import { atShoulder, clearParts, HELD_HOLD, HELD_HOLD_SHOULDER, heldCounter, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
+import { heldToReload } from "./held-reload.js";
 import { drawnOver } from "./held-over.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
@@ -1451,7 +1452,10 @@ export function createPresence(d: PresenceOptions): Presence {
       const placed = heldPlaceInView(view, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null, side: heldSide });
       const hold = placed.hold;
       const far = placed.depth;
-      hip.set(...placed.base);
+      // While it reloads it is held up to be seen (held-reload.ts), by its clip's time: the clip goes on by `dt` just after this.
+      const reload = typeof __ownHands !== "undefined" && __ownHands ? (mineModel.userData.nswpReload as THREE.AnimationAction | undefined) : undefined;
+      const at = reload?.isRunning() ? heldToReload(view, { base: placed.base, turn: hold.turn as [number, number, number] }, reload.time + dt * reload.getEffectiveTimeScale(), heldSide) : { base: placed.base, turn: hold.turn };
+      hip.set(...at.base);
       const aim = described?.aim ?? null;
       sightK += ((sightWant && aim ? 1 : 0) - sightK) * (dt > 0 ? Math.min(1, dt * 14) : 1);
       if (aim) {
@@ -1471,7 +1475,7 @@ export function createPresence(d: PresenceOptions): Presence {
       mineModel.position.x += bob.x * far;
       mineModel.position.y += bob.y * far;
       // Turned as it is held, a little toward the middle; straight while raised to the eye.
-      mineModel.rotation.set(hold.turn[0] * (1 - sightK), hold.turn[1] * (1 - sightK), hold.turn[2] * (1 - sightK));
+      mineModel.rotation.set(at.turn[0] * (1 - sightK), at.turn[1] * (1 - sightK), at.turn[2] * (1 - sightK));
     }
     if (now >= 0) {
       if (now !== inHand) endSight();

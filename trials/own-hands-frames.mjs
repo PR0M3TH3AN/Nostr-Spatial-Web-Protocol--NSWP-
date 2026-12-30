@@ -2,15 +2,17 @@
  * The visitor's own hands through a shot or a reload, as numbers: the kit's own code with the item's own clips, frame by
  * frame, with no page and nothing drawn. For a film made elsewhere, and for looking whether any skin is in the metal.
  *
- *   node --import tsx trials/own-hands-frames.mjs <the item's glb> <where it lies on its base: x,y,z> <out.json> <look> <shot|five|reload> [fps]
+ *   node --import tsx trials/own-hands-frames.mjs <the item's glb> <where it lies on its base: x,y,z> <out.json> <look> <shot|five|reload> [fps] [wide x tall, in pixels]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createOwnHands } from "../packages/sdk/src/own-hands.ts";
 import { HOLDS } from "../packages/sdk/src/own-hands-fits.ts";
+import { heldToReload } from "../packages/sdk/src/held-reload.ts";
+import { HELD_HOLD_SHOULDER, HELD_HOLD_TOUCH, heldSize, placeInView } from "../packages/sdk/src/held-view.ts";
 
-const [file, offset, out, look, what, rate = "60"] = process.argv.slice(2);
+const [file, offset, out, look, what, rate = "60", shape = "1280x800"] = process.argv.slice(2);
 /** A file without its pictures: Node has nothing to open them with. */
 const read = async (path) => {
   const b = readFileSync(path);
@@ -25,13 +27,18 @@ const read = async (path) => {
   all.writeUInt32LE(Buffer.byteLength(text), 12);
   return new GLTFLoader().parseAsync(all.buffer.slice(all.byteOffset, all.byteOffset + all.length), "");
 };
-const camera = new THREE.PerspectiveCamera(70, 1.6, 0.05, 500);
+const [width, height] = shape.split("x").map(Number);
+const view = { fov: 70, aspect: width / height, width, height };
+const camera = new THREE.PerspectiveCamera(70, view.aspect, 0.05, 500);
 const item = await read(file);
 const model = new THREE.Group();
 item.scene.position.set(...offset.split(",").map(Number));
 model.add(item.scene);
-model.position.set(0.108003, -0.329621, -0.37078);
-model.rotation.set(0.01, 0.03, 0);
+// As the kit places it (`heldPlaceInView`), with nothing over the view to keep clear of; one held upright is a phone's.
+const kit = height > width ? HELD_HOLD_TOUCH : HELD_HOLD_SHOULDER, long = heldSize(HOLDS[0].size), middle = placeInView(view, kit, long);
+const hip = { base: [middle.x, middle.y - long.tall / 2, middle.z], turn: kit.turn };
+model.position.set(...hip.base);
+model.rotation.set(...hip.turn);
 camera.add(model);
 const hold = HOLDS[0];
 const hands = createOwnHands(camera, { at: "", look, load: async (n) => (await read(new URL(`../packages/sdk/assets/own-hands/${n}.glb`, import.meta.url))).scene });
@@ -63,17 +70,20 @@ for (let i = -60; i < n; i++) {
   const t = i * dt;
   while (waiting.length && waiting[0][0] <= t + 1e-6) play(waiting.shift()[1]);
   mixer.update(dt);
+  const clip = model.userData.nswpReload, up = clip?.isRunning() ? heldToReload(view, hip, clip.time) : hip;
+  model.position.set(...up.base);
+  model.rotation.set(...up.turn);
   const from = performance.now();
   hands.place(held(), dt);
   cost += performance.now() - from;
   if (i < 0) continue;
   camera.updateMatrixWorld(true);
-  const f = { t, moved: {}, hands: {} };
+  const f = { t, model: model.matrixWorld.elements.map((v) => +v.toFixed(6)), moved: {}, hands: {} };
   for (const name of nodes) f.moved[name] = inModel(model.getObjectByName(name)).multiply(rest[name]).elements.map((v) => +v.toFixed(6));
   hands.object.traverse((m) => {
     if (m.isSkinnedMesh) f.hands[m.name] = Object.fromEntries(m.skeleton.bones.map((b) => [b.name, inModel(b).elements.map((v) => +v.toFixed(6))]));
   });
   frames.push(f);
 }
-writeFileSync(out, JSON.stringify({ look, what, dt, model: model.matrix.elements, frames }));
+writeFileSync(out, JSON.stringify({ look, what, dt, view, frames }));
 console.log(what, look, frames.length, "frames,", (cost / (n + 60)).toFixed(3), "ms a frame, drawn:", hands.shown, Object.keys(frames[0].hands).join(" "));

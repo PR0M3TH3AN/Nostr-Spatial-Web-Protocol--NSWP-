@@ -26,10 +26,10 @@ export const HOLDS: readonly ItemHold[] = [
     palms: { main: [0.02, 0.09, 0.225], fore: [0.002, 0.148, -0.076] },
     reload: {
       legs: [
-        { from: "fore", to: "magazine", leaves: 0.03, arrives: 0.3, off: [-0.03, -0.106, -0.01], onto: [-0.042, 0.006, -0.025], open: 0.887 },
-        { from: "taken", to: "fresh", leaves: 0.62, arrives: 0.98, off: [-0.019, -0.14, -0.058], onto: [-0.05, -0.12, 0.02], open: 0.935 },
-        { from: "magazine", to: "handle", leaves: 1.2, arrives: 1.5, off: [-0.101, -0.022, -0.079], onto: [-0.22, 0.111, 0.051], open: 0.828 },
-        { from: "pulled", to: "fore", leaves: 1.66, arrives: 2.08, off: [-0.213, 0.006, -0.012], onto: [-0.135, -0.129, 0.075], open: 0.87 },
+        { from: "fore", to: "magazine", leaves: 0.03, arrives: 0.3, off: [-0.03, -0.106, -0.01], onto: [-0.042, 0.006, -0.025], open: 0.887, thumb: 0.6 },
+        { from: "taken", to: "fresh", leaves: 0.62, arrives: 0.98, off: [-0.019, -0.14, -0.058], onto: [-0.05, -0.12, 0.02], open: 0.935, thumb: 0.6 },
+        { from: "magazine", to: "handle", leaves: 1.2, arrives: 1.5, off: [-0.051, 0.005, -0.145], onto: [-0.121, -0.038, -0.22], open: 0.406, thumb: -0.8 },
+        { from: "pulled", to: "fore", leaves: 1.66, arrives: 2.08, off: [-0.111, -0.153, -0.22], onto: [-0.124, -0.098, 0.098], open: 0.742, thumb: -0.8 },
       ],
       taken: { at: [0, -0.23969, -0.07433], turn: [0.188361, 0, 0, 0.9821] },
       fresh: { at: [-0.03, -0.2409, -0.1292], turn: [0.20791, 0, 0, 0.978148] },

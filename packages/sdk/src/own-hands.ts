@@ -271,7 +271,7 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
             high += ((way.to === "handle" ? 1 : 0) - high) * s;
             // The bow is told on the item: it goes with it, in the mirror.
             const bow = (v: readonly number[]): number[] => at.set(-v[0]!, v[1]!, v[2]!).applyMatrix3(turned.setFromMatrix4(moved)).toArray();
-            bends = loosened(bends.map((v, i) => v + (to.pose.bends[i]! - v) * s), way.leg.open * opened(way.k));
+            bends = loosened(bends.map((v, i) => v + (to.pose.bends[i]! - v) * s), way.leg.open * opened(way.k), way.leg.thumb);
             along(from.m, to.m, bow(way.leg.off), bow(way.leg.onto), way.k, wrist);
           }
           // Back to where it would be at rest, for the give below.
