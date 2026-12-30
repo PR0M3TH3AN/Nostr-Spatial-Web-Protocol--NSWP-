@@ -4,7 +4,6 @@
 import type { WorldKit } from "../../shared/world.js";
 import type { CloseStop } from "./close-room-stop.js";
 import type { Forge } from "./forge.js";
-import { thingsOpen } from "./things-choice.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 
 /** BitPulse's word: every setting of a test's list was as the test wants it, or something on it wasn't. Never which. */
@@ -50,7 +49,7 @@ export function guardOpening(kit: Pick<WorldKit, "monitor"> & { controls?: Pick<
       ...(m ? [of(m, "on", true), ...all(m.setup, { ...m.comes, comfort: m.setup.comfort === "off" ? "off" : m.comes.comfort })] : []),
       ...(c ? [of(c, "on", true), ...all(c.setup, c.comes)] : []),
       // Kept on the device by their rows. Set here, they are not.
-      ...(fine ? [of(fine, "things", thingsOpen()), of(fine, "thingsHeld", false)] : []),
+      ...(fine ? [of(fine, "things", true)] : []),
       ...(planting ? [of(planting, "lowPoly", false), of(planting, "middleLOD", true)] : []),
       ...(atmosphere ? [of(atmosphere, "shadowsHere", undefined)] : []),
       ...(forge.handButtons ? [of(forge.handButtons, "setting", "look")] : []),

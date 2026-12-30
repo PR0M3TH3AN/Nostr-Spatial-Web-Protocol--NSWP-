@@ -1904,7 +1904,7 @@ export class Forge {
     }
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
-    this.blockout.coatings.fine?.automatic(()=>this.ready && !this.settling,()=>this.playing ? this.frameBudget.pressure : undefined);
+    this.blockout.coatings.fine?.automatic(()=>this.ready && !this.settling);
     if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
       if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||this.heldAway(e)||
         e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;

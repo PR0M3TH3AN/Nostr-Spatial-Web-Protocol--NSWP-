@@ -89,7 +89,7 @@ async function room({ vr = false, view = { width: 1000, height: 750 }, scale = 1
   // With it or without, at once: the menu's row would make the other programs beside the picture.
   await page.evaluate(() => {
     const { fine, shade } = window.__forge.theForge().blockout.coatings;
-    window.__things = "things" in fine ? (on) => { fine.things = fine.thingsHeld = on; shade.programs.now(); } : null;
+    window.__things = "things" in fine ? (on) => { fine.things = on; shade.programs.now(); } : null;
     window.__things?.(true);
   });
   await page.waitForTimeout(1500);

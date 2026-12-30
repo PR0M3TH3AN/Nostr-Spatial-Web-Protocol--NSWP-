@@ -11,7 +11,6 @@ import type { Effects, Surface } from "./fx-data.js";
 import { thingDetail } from "./surface-things.js";
 import { buildingLayer } from "./studio-finishes.js";
 import { figureSample, thinSample } from "./surface-samples.js";
-import { FrameBudget } from "./frame-budget.js";
 import { slots, textures, type Finishes, type FinishLayer } from "./environment.js";
 
 type WallPaint = Finishes & { effects?: Effects };
@@ -30,7 +29,7 @@ export function fineKind(f?: FinishLayer, assigned?: Surface) {
   return 1;
 }
 
-/** Whether the layer is in the picture: there, on its way, impossible here, or not asked for (or given up for a steady picture). */
+/** Whether the layer is in the picture: there, on its way, impossible here, or not asked for. */
 export type FineState = "drawn" | "coming" | "failed" | "off";
 /** What kept it away last, in fixed words. "refused": the graphics chip turned its program down. */
 export type FineFault = SheetFault | "refused";
@@ -94,10 +93,8 @@ export class FineWalls {
   private unseen=new Set<T.Material>();
   private seen=false;
   private ready?:()=>boolean;
-  private pressure:()=>number|undefined=()=>0;
   private manual=false;
   private failed=false;
-  private readonly editor=new FrameBudget();
   private lastFrame=-1;
   private started=0;
   elapsedMs=0;
@@ -105,9 +102,9 @@ export class FineWalls {
   firstDrawMs=0;
   readonly gaps:number[]=[];
   private lastTime=0;
-  private restoring=false;
   private afterDraw=0;
   private readonly kinds = new Float32Array(slots.length).fill(1);
+  /** Metres it reaches and how strong it is there: the same on every device, however late its pictures are. */
   private readonly budget = new T.Vector2(3, 1);
   readonly uniforms = {
     fineSheet: { value: null as T.DataArrayTexture | null },
@@ -123,7 +120,7 @@ export class FineWalls {
   get preparing() { return !!this.pending || !!this.staging || this.pause!==undefined; }
   get state():FineState {
     if(this.failed)return "failed";
-    if(this.enabled && this.seen && this.budget.y>0)return "drawn";
+    if(this.enabled && this.seen)return "drawn";
     return this.enabled || this.preparing || this.kept ? "coming" : "off";
   }
   /** For a test and for our own trials: fixed words and a count. */
@@ -141,13 +138,10 @@ export class FineWalls {
     };
   }
 
-  /** Whether painted and metal things show theirs too (things-choice.ts), and whether somebody chose that by a switch: then a headset under
-   *  strain gives up other things. */
+  /** Whether painted and metal things show theirs too (things-choice.ts). */
   things=false;
-  thingsHeld=false;
   /** The short kind, for a headset's chip. Of the device, so before the first thing arrives. */
   thingsLean=false;
-  private readonly thingRange=new T.Vector2(3,1);
   private readonly dressed=new WeakSet<T.Material>();
   /** Whether their programs are wanted now. Not before the sheets are there. */
   get thingsAsked() { return this.things && !!this.uniforms.fineSheet.value && (this.enabled || !this.manual); }
@@ -157,7 +151,7 @@ export class FineWalls {
   studio(material:T.MeshStandardMaterial):"paint"|"metal"|"wood"|"cloth"|undefined {
     // A thing's nearer and farther shapes share one.
     if(this.dressed.has(material))return;
-    const part=thingDetail(this.uniforms,this.thingRange,material,()=>buildingLayer("Painted steel"),this);
+    const part=thingDetail(this.uniforms,this.budget,material,()=>buildingLayer("Painted steel"),this);
     if(!part)return;
     this.dressed.add(material);
     const render=material.onBeforeRender,owner=this;
@@ -169,16 +163,14 @@ export class FineWalls {
     return part;
   }
 
-  // Only the fittings build installs this. Forge's budget covers play.
-  // In the editor, use the same governor once per stereo picture.
-  automatic(ready:()=>boolean,pressure:()=>number|undefined) {
+  /** From then on it comes by itself once the world is ready, and stays: a late picture is no reason to draw a wall another way (Decision
+   *  525). How late they are is Forge's frameBudget, for the figures only. */
+  automatic(ready:()=>boolean) {
     this.ready=ready;
-    this.pressure=pressure;
     this.manual=this.failed=false;
   }
 
-  /** Somebody has asked for the walls' close-up detail by a switch of its own. A headset under strain gives up other things then: gone a
-   *  few seconds after it came, with the switch still on, it would look broken. */
+  /** Somebody has asked for the walls' close-up detail by a switch of its own: until it is there, it is said to be coming. */
   kept=false;
   private begun?:()=>void;
   /** For a room that opens with them: made while it is still being built, so that no wall changes in view and none has its shader made twice.
@@ -228,30 +220,10 @@ export class FineWalls {
       this.afterDraw--;
       if(!this.firstDrawMs && this.on)this.firstDrawMs=now-this.started;
     }
-    const gap=now-this.lastTime;
     this.lastTime=now;
-    const play=xr ? this.pressure() : 0;
-    if(play===undefined && !this.manual)this.editor.frame(now,renderer.xr.getSession()?.frameRate);
-    else if(this.editor.pressure || this.editor.level)this.editor.reset();
-    // Somebody who switches it on for things gets the sheets also while the headset is busy.
-    const load=this.manual ? 0 : play ?? this.editor.pressure,pressure=this.kept || this.thingsHeld && !this.uniforms.fineSheet.value ? 0 : load;
-    this.coats.budget(xr,load);
-    let gain=1-pressure;
-    // Start the governor's fade from zero when the sheet is visible again.
-    if(!xr || this.manual || this.failed)this.restoring=false;
-    else if(pressure>=1 && (this.on || this.preparing))this.restoring=true;
-    if(this.restoring){
-      const limit=this.on ? this.budget.y+Math.max(0,Math.min(gap,40))/800 : 0;
-      if(this.on && limit>=gain && pressure<1)this.restoring=false;
-      gain=Math.min(gain,limit);
-    }
-    this.budget.set(xr ? 2.6 - pressure * 1.6 : 3,gain);
-    if(this.thingsHeld)this.thingRange.set(xr ? 2.6 : 3,1);
-    else this.thingRange.copy(this.budget);
+    this.coats.budget(xr);
     if(this.manual || this.failed)return;
-    if(pressure>=1){
-      if(this.on || this.preparing)this.change(false);
-    }else if(pressure<.65 && !this.on && !this.preparing && !this.coats.preparing && this.ready?.()){
+    if(!this.on && !this.preparing && !this.coats.preparing && this.ready?.()){
       if(!this.uniforms.fineSheet.value)this.startedInXR=xr;
       this.change(true);
     }

@@ -98,14 +98,6 @@ it("borrows a live sheet without changing its uniforms, starting a job or dispos
   check(stop,true);
   expect(wall.material.uniforms.fineSheet.value).toBe(sheet);
   expect(wall.material.uniforms.fineRange.value.toArray()).toEqual([2,.6]);
-  stop.update(1);
-  check(stop,false);
-  stop.update(.8);
-  check(stop,false);
-  stop.update(.5);
-  check(stop,true);
-  expect(wall.material.uniforms.fineRange.value.toArray()).toEqual([1.8,.5]);
-  expect(fine.uniforms.fineRange.value.toArray()).toEqual([2,.6]);
   fine.set(false);
   stop.update();
   check(stop,false);
@@ -121,19 +113,18 @@ it("borrows a live sheet without changing its uniforms, starting a job or dispos
   sheet.dispose();
 });
 
-it("runs the shared governor when the comparison is the only surface in view",async()=>{
+it("has the sheets come when the comparison is the only surface in view, and keeps them",async()=>{
   const fine=new FineWalls();
-  let pressure=0;
-  fine.automatic(()=>true,()=>pressure);
+  fine.automatic(()=>true);
   const stop=createSurfaceStop(fine);
   const {wall}=parts(stop);
   const renderer={info:{render:{frame:0}},getRenderTarget:()=>null,xr:{isPresenting:true}};
   let now=1;
   vi.spyOn(performance,"now").mockImplementation(()=>now);
   const draw=()=>{
-    now+=13;
+    now+=33;
     renderer.info.render.frame++;
-    stop.update(pressure);
+    stop.update();
     for(let eye=0;eye<2;eye++)(wall.material.onBeforeRender as Function)(renderer);
   };
   draw();
@@ -141,25 +132,17 @@ it("runs the shared governor when the comparison is the only surface in view",as
   await Job.pending[0].finish();
   draw();
   check(stop,true);
-  pressure=1;
-  draw();
-  check(stop,false);
-  expect(fine.on).toBe(false);
-  pressure=.5;
-  draw();
-  draw();
-  draw();
+  for(let i=0;i<60;i++)draw();
   check(stop,true);
-  expect(wall.material.uniforms.fineRange.value.y).toBeCloseTo(13/800);
+  expect(wall.material.uniforms.fineRange.value.toArray()).toEqual([3,1]);
   expect(Job.pending).toHaveLength(1);
   stop.dispose();
-  pressure=1;
   draw();
   expect(fine.on).toBe(true);
   fine.uniforms.fineSheet.value!.dispose();
 });
 
-it("borrows an extended array without importing a wall-only shader or skipping the recovery fade",async()=>{
+it("borrows an extended array without importing a wall-only shader",async()=>{
   const fine=new FineWalls();
   fine.set(true);
   await Job.pending[0].finish();
@@ -171,14 +154,12 @@ it("borrows an extended array without importing a wall-only shader or skipping t
   const {wall}=parts(stop);
   expect(wall.material.fragmentShader).not.toContain("wall_only");
   expect(wall.material.fragmentShader.match(/textureGrad\(fineSheet/g)).toHaveLength(1);
-  stop.update(1);
-  check(stop,false);
   const extended=new T.DataArrayTexture(null,256,256,10);
   const release=vi.spyOn(extended,"dispose");
   fine.uniforms.fineSheet.value=extended;
   original.dispose();
   fine.uniforms.fineRange.value.set(1.8,.01625);
-  stop.update(.5);
+  stop.update();
   check(stop,true);
   expect(wall.material.uniforms.fineSheet.value).toBe(extended);
   expect(wall.material.uniforms.fineRange.value.y).toBe(.01625);
@@ -211,24 +192,17 @@ it("remains usable without a document or worker",async()=>{
   stop.dispose();
 });
 
-it("cancels a pending sheet on pressure or exit and ignores both late transfers",async()=>{
-  const stop=createSurfaceStop("standalone",1);
-  expect(Job.pending).toHaveLength(0);
-  stop.update(0);
-  stop.update(1);
-  expect(Job.pending[0].terminate).toHaveBeenCalledOnce();
-  stop.update(.8);
-  expect(Job.pending).toHaveLength(1);
-  stop.update(.3);
-  await Job.pending[0].finish();
+it("cancels a pending sheet on exit and ignores its late transfer",async()=>{
+  const stop=createSurfaceStop();
   stop.update();
+  expect(Job.pending).toHaveLength(1);
   check(stop,false);
   stop.dispose();
-  expect(Job.pending[1].terminate).toHaveBeenCalledOnce();
-  await Job.pending[1].finish();
+  expect(Job.pending[0].terminate).toHaveBeenCalledOnce();
+  await Job.pending[0].finish();
   stop.update();
   expect(stop.comparing).toBe(false);
-  expect(Job.pending).toHaveLength(2);
+  expect(Job.pending).toHaveLength(1);
 });
 
 it("releases each owned GPU resource once and leaves the parent intact",async()=>{
@@ -245,7 +219,6 @@ it("releases each owned GPU resource once and leaves the parent intact",async()=
     resource.addEventListener("dispose",log);
     return log;
   });
-  stop.update(1);
   stop.dispose();
   stop.dispose();
   stop.update();
