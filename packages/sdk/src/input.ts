@@ -268,6 +268,8 @@ export function drawnLast(root: THREE.Object3D): void {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.renderOrder = HANDS_ORDER;
+    // Nor do they throw a shadow in the light of a lamp in one of them (held-light.ts).
+    mesh.userData.nswpNoLampShadow = true;
     // Only what is drawn in the see-through pass can come after the menu, which is drawn in it. Nothing here is
     // see-through for being told so: each still covers what is behind it, and still keeps its place in depth.
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m) m.transparent = true;
@@ -385,10 +387,10 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   const jointDark = new THREE.MeshBasicMaterial({ color: 0x27323f });
   const jointLit = new THREE.MeshBasicMaterial({ color: accent });
   const dressHand = (hand: THREE.Object3D) => {
-    for (const joint of hand.children) {
+    // three.js keeps the joints by name on the hand: a joint itself doesn't know its name.
+    for (const [name, joint] of Object.entries((hand as unknown as { joints?: Record<string, THREE.Object3D> }).joints ?? {})) {
       if (joint.userData.nswpJoint) continue;
       joint.userData.nswpJoint = true;
-      const name = String((joint as unknown as { jointName?: string }).jointName ?? "");
       const tip = name.endsWith("-tip");
       const mesh = new THREE.Mesh(jointShape, tip ? jointLit : jointDark);
       const radius = (joint as unknown as { jointRadius?: number }).jointRadius;

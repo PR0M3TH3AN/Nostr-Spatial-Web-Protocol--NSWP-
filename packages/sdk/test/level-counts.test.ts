@@ -7,11 +7,15 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { boardButtons, boardPlace, boardPress, countLevel, deviceWord, MENU_PART, pageParts, shareWord, Smoothness } from "../../../sites/shared/level-counts.js";
+import { arrivalDevice, boardButtons, boardPlace, boardPress, countLevel, deviceWord, MENU_PART, pageParts, shareWord, Smoothness } from "../../../sites/shared/level-counts.js";
+
+/** The kit's own part (arrival-time.ts, tested there): it gives each figure once, those known already at once. */
+const arrival = vi.hoisted(() => ({ known: [] as [string, number][], hear: (_figure: string, _ms: number) => {} }));
+vi.mock("nswp-sdk/three", () => ({ onArrivalTimed(run: typeof arrival.hear) { for (const [figure, ms] of arrival.known) run(figure, ms); arrival.hear = run; return () => {}; } }));
 
 const script = (site: string) => readFileSync(fileURLToPath(new URL(`../../../sites/${site}/src/usage-client.js`, import.meta.url)), "utf8");
 
-function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dnt?: boolean; webdriver?: boolean; unseen?: boolean; cookie?: string } = {}) {
+function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dnt?: boolean; webdriver?: boolean; unseen?: boolean; cookie?: string; agent?: string } = {}) {
   let clock = 0;
   const sent: Record<string, string>[] = [];
   const kept = new Map<string, string>([...(o.told ? [["bitpulse.usage.words", "3"]] : []), ...(o.unseen ? [["nswp:unseen", "1"]] : [])] as [string, string][]);
@@ -28,7 +32,7 @@ function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dn
   const globals = {
     window, document, innerWidth: 1600, innerHeight: 900,
     location: { origin: o.origin ?? `https://${site}.bitblocks.network`, ancestorOrigins: [] },
-    navigator: { userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/150", doNotTrack: o.dnt ? "1" : null, webdriver: !!o.webdriver, userActivation: { isActive: true } },
+    navigator: { userAgent: o.agent ?? "Mozilla/5.0 (X11; Linux x86_64) Chrome/150", doNotTrack: o.dnt ? "1" : null, webdriver: !!o.webdriver, userActivation: { isActive: true } },
     localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) },
     performance: { now: () => clock },
     fetch: (_url: string, init: { body: string }) => (sent.push(JSON.parse(init.body)), Promise.resolve()),
@@ -38,7 +42,8 @@ function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dn
   for (const [k, v] of Object.entries(globals)) vi.stubGlobal(k, v);
   // eslint-disable-next-line no-new-func
   Function(script(site))();
-  let row: { on(): boolean; act(): void } | undefined;
+  let row: { on(): boolean; act(): void; label(): string; detail(): string } | undefined;
+  let said = "";
   let panel: { onPress(x: number, y: number): void; onClose(): void; aspect: number } | undefined;
   let place: ReturnType<typeof boardPlace> | undefined;
   let hung = 0;
@@ -47,7 +52,7 @@ function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dn
   const kit = {
     scene, accent: new THREE.Color(0xffffff), head: new THREE.Vector3(0, 1.6, 5), sound() {}, crossingActive: () => false, editorCovered: () => false,
     editorXR: () => xr,
-    controls: { add: (r?: typeof row) => { if (r) row = r; }, say() {} },
+    controls: { add: (r?: typeof row) => { if (r) row = r; }, say(text: string) { said = text; } },
     panel: (content: NonNullable<typeof panel>, at: typeof place) => { panel = content; place = at; hung++; return () => content.onClose(); },
   };
   const level = countLevel(kit as unknown as Parameters<typeof countLevel>[0], site);
@@ -61,13 +66,17 @@ function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dn
   eye.matrixWorld.makeTranslation(0, 1.6, 5);
   eye.matrixWorldInverse.copy(eye.matrixWorld).invert();
   return {
-    level, sent, kept, scene, xr, eye, place: () => place!, hung: () => hung, row: () => row, panel: () => panel,
+    level, sent, kept, scene, xr, eye, said: () => said, place: () => place!, hung: () => hung, row: () => row, panel: () => panel,
     names: () => sent.map((b) => [b.count, b.a, b.b].filter(Boolean).join(" ")),
     wait(seconds: number) { for (let i = 0; i < seconds * 10; i++) { clock += 100; level.update(); } },
     look(seconds: number) { for (let i = 0; i < seconds * 10; i++) { clock += 100; level.update(); for (const c of [...scene.children]) (c as THREE.Mesh).onBeforeRender(null as never, null as never, xr.isPresenting ? eye : camera, null as never, null as never, null as never); } },
   };
 }
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  arrival.known = [];
+  arrival.hear = () => {};
+});
 
 describe("a visitor told before", () => {
   it("walks the Tour: each part once, the finish with its time, and the door", () => {
@@ -100,6 +109,70 @@ describe("a visitor told before", () => {
     v.wait(1);
     expect(v.row()!.on()).toBe(false);
     expect(v.sent).toEqual([]);
+  });
+});
+
+describe("a browser that asks sites not to count", () => {
+  it("counts nothing until their own press, then says so, shows the words first, and counts for this site", () => {
+    const v = visit("tour", { dnt: true });
+    v.wait(1);
+    expect(v.row()!.on()).toBe(false);
+    expect(v.row()!.label()).toBe("Daily counts on this site");
+    expect(v.row()!.detail()).toContain("You can turn it on for this site.");
+    expect(v.panel()).toBeUndefined();
+    v.row()!.act();
+    expect(v.row()!.on()).toBe(true);
+    expect(v.row()!.detail()).toContain("You turned counting on for this site.");
+    expect(v.sent, "not before the words").toEqual([]);
+    v.panel()!.onPress(0.2, 0.9);
+    v.level.area("tour.looking");
+    expect(v.names()).toEqual(["level-start tour desktop", "level-area tour.looking"]);
+    v.row()!.act();
+    v.level.area("tour.moving");
+    expect(v.names()).toHaveLength(2);
+  });
+  it("stays off, and says so, where the press wasn't in this page", () => {
+    const v = visit("tour", { dnt: true });
+    v.wait(1);
+    (navigator as unknown as { userActivation: { isActive: boolean } }).userActivation.isActive = false;
+    v.row()!.act();
+    expect(v.row()!.on()).toBe(false);
+    expect(v.said()).toBe("Daily counts are still off");
+    expect(v.panel()).toBeUndefined();
+  });
+});
+
+it("turned off on the board and on again in the menu, it shows the words again, and only what comes after is counted", () => {
+  const v = visit("tour");
+  v.wait(1);
+  v.panel()!.onPress(0.5, 0.9);
+  v.row()!.act();
+  v.level.area("tour.looking");
+  expect(v.sent).toEqual([]);
+  v.panel()!.onPress(0.2, 0.9);
+  expect(v.names()).toEqual(["level-area tour.looking"]);
+});
+
+describe("how long the arrival took", () => {
+  const BITBROWSER = "Mozilla/5.0 (Linux; Android 10; K) Chrome/150.0.0.0 Mobile VR BitBrowser/1.5";
+  it.each(["tour", "arcade"] as const)("counts each figure the kit gives in %s, as a step, with BitBrowser by its name", (site) => {
+    arrival.known = [["drawn", 1200]];
+    const v = visit(site, { told: true, agent: BITBROWSER });
+    arrival.hear("headset", 2100);
+    arrival.hear("busy", 0);
+    expect(v.names()).toEqual(["world-drawn 700ms-1.5s bitbrowser", "world-headset 1.5-3s bitbrowser", "world-busy none bitbrowser"]);
+  });
+  it("waits for the words like every other count, and sends nothing for a figure that isn't one or isn't given", () => {
+    arrival.known = [["drawn", 9000]];
+    const v = visit("tour");
+    v.wait(1);
+    arrival.hear("busy", NaN);
+    expect(v.sent).toEqual([]);
+    v.panel()!.onPress(0.2, 0.9);
+    expect(v.names()).toEqual(["world-drawn over-8s desktop", "level-start tour desktop"]);
+  });
+  it("names the Quest's own browser as one, and BitBrowser before the headset it says", () => {
+    expect([arrivalDevice("X11; Linux x86_64; Quest 3S) OculusBrowser/40"), arrivalDevice("Android 14; Quest 3S) VR BitBrowser/1.5"), arrivalDevice("Android 15 Mobile")]).toEqual(["quest-3s", "bitbrowser", "phone"]);
   });
 });
 

@@ -61,7 +61,9 @@ async function pictures(browser, mode, comparison) {
         const t = window.__nswpTest, f = window.__forge.theForge();
         if (t.state["forge-open"]?.from !== "recipe") throw Error("Trial world didn't open");
         const rooms = f.blockout.coatings.shade.rooms;
-        if (rooms.enabled || rooms.bounce || rooms.reflections) throw Error("Room light switches must start off");
+        // It starts on, everywhere. This trial watches it come, so it goes off first.
+        if (!rooms.enabled || rooms.reflections) throw Error("The light in rooms must start on, without live reflections");
+        rooms.enabled = rooms.bounce = false;
         window.__roomCosts = {};
         // Keep the phase times from the slowest frame as well as each
         // phase's own maximum. The settings press happens outside render.

@@ -78,6 +78,7 @@ export class Store {
 
   open() {
     const f=this.f;
+    if(!f.playing&&!f.stream&&f.soon(()=>this.open()))return;
     if(!f.ready||f.transitioning||f.playing||f.busyDrawing||f.stream) {
       f.refuse(f.stream?"Open an editable world to place models.":"Finish the current edit first.");
       return;
@@ -94,6 +95,7 @@ export class Store {
   pick(entry:Entry) {
     const f=this.f;
     if(!this.active||!this.entries.includes(entry))return;
+    if(!f.playing&&!f.stream&&f.soon(()=>this.pick(entry)))return;
     if(!f.ready||f.transitioning||f.playing||f.stream){
       this.message="Finish the current edit first.";
       return this.refresh();

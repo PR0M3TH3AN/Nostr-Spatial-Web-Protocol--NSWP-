@@ -2,6 +2,8 @@
 //
 // What broke there once: a material that doesn't say it wants that light (LightPrograms.own) stays without it, a program without it that calls the
 // light's functions isn't built at all, and one that three.js comes back to keeps the inputs of the program that was built last.
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import * as T from "three";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { damageShape } from "../src/damage-shapes.js";
@@ -17,6 +19,10 @@ beforeAll(async () => {
   b = scene.b; group = scene.model;
   const { CloseRoom, closeFull, closeNone } = await import("../src/close-room-stop.js"), { RoomAtmosphere } = await import("../src/room-atmosphere.js");
   [full, none] = [closeFull, closeNone];
+  // As the stop does it (quest-stops.ts): the finished light comes, is shown, and the walls ask what they are to carry.
+  const { place } = b.coatings.shade.rooms;
+  place.add((await import("../src/place-file.js")).readPlace(gunzipSync(readFileSync(new URL("../places/guard-evening.light", import.meta.url)))));
+  b.placeLit = place.show("evening");
   // The workshop's, in the page.
   b.coatings.reflection ??= new (await import("../src/local-reflection.js")).LocalReflection();
   room = new CloseRoom(group, b, (list) => Promise.resolve(list.map(damageShape)));
@@ -64,7 +70,8 @@ function made({ m }: Shown) {
 const own = /^(fg|close|dmg|fine|coat|room|wet|beam|pool)[A-Z]/;
 const asked = (text: string) => [...text.matchAll(/\buniform\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+([^;]+);/g)].flatMap((x) => x[1]!.split(",").map((n) => n.trim().replace(/\s*\[.*/s, ""))).filter((n) => own.test(n));
 const missing = (text: string) => [...new Set([...text.matchAll(/\b((?:fg|close|dmg|fine|beam)[A-Z]\w*)\s*\(/g)].map((x) => x[1]!))].filter((f) => !new RegExp(`(?:\\b(?:void|bool|int|float|[iu]?vec\\d|mat\\d)\\s+|#define\\s+)${f}\\s*\\(`).test(text));
-const show = (rooms: boolean) => (b.coatings.shade.programs as unknown as { show(p: object): void }).show({ rooms, probes: false });
+/** As a switch does it: the rooms' light goes off or on, and the walls ask for their programs anew. Whether the finished light comes along is for the place's file to say. */
+const show = (on: boolean) => { const { rooms, probes, programs } = b.coatings.shade; probes.here = false; rooms.enabled = rooms.bounce = on; programs.now(); };
 
 it("lights the damage and the close-up walls whenever it lights the walls, and only calls the light where it is there", () => {
   const damage = ["forge-damage", "forge-damage-far"].map((n) => ({ who: n, m: (group.getObjectByName(n) as T.Mesh).material as T.Material })), all = drawn(), wall = { who: "walls", m: ((b as unknown as { boxes: T.Mesh }).boxes.material) as T.Material };

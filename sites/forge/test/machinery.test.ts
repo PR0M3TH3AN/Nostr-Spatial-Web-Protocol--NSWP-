@@ -1,5 +1,6 @@
 import { it, expect, vi } from "vitest";
 import * as T from "three";
+import { deep, tall, wide } from "../src/air-volume.js";
 import { ready, Dynamics } from "../src/dynamics.js";
 import { Circuits } from "../src/circuits.js";
 import { PhysicsRoom, validPacket } from "../src/mechanics.js";
@@ -174,10 +175,12 @@ it("bakes contact density in a corner and removes it on structural edits", () =>
   c.add(new T.Vector3(0, -0.1, 0), new T.Vector3(5, 0.2, 5), q);
   c.add(new T.Vector3(-0.1, 1, 0), new T.Vector3(0.2, 2, 4), q);
   c.bake();
-  const { width: w, height: h, depth: d, data } = c.map.image;
+  // The bytes that the walls' picture gets (AirVolume.contacts): x runs fastest, then y, then z.
+  const { data } = c.snapshot(), w = wide, h = tall, d = deep;
+  expect(data).toHaveLength(w * h * d);
   const at = (x: number) => {
     const p = new T.Vector3(x, 0.32, 0).sub(c.origin).divide(c.size);
-    return data![Math.floor(p.x * w) + w * (Math.floor(p.y * h) + h * Math.floor(p.z * d))];
+    return data[Math.floor(p.x * w) + w * (Math.floor(p.y * h) + h * Math.floor(p.z * d))];
   };
   expect(at(0.15)).toBeGreaterThan(at(2) + 90);
   c.clear();

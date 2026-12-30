@@ -23,6 +23,8 @@ export class Library {
   private plants = portraits(()=>{if(this.active && this.f.inXR)this.refresh();});
   private sample?: ReturnType<typeof samples>;
   private photos = new Map<string,HTMLCanvasElement>();
+  /** The characters on this page. Their pictures come from the world's own drawing, a moment later. */
+  private people: {canvas:HTMLCanvasElement;who:NonNullable<Card["cast"]>;drawn:boolean}[] = [];
   private hand: ModelInHand;
   private finish?: Card;
   get painting(){return !!this.finish;}
@@ -44,7 +46,9 @@ export class Library {
   private refresh(){this.revision++;this.kit.controls.add();}
   private list(){
     this.plants.reset();
+    this.people=[];
     this.page=this.browse.page(this.cards,this.size);
+    if(this.f.cast)this.f.cast.showing=this.visible.some(c=>c.cast);
     this.desktop?.paint();
     this.refresh();
   }
@@ -63,9 +67,30 @@ export class Library {
   }
   picture(c:Card,slot:number){
     if(c.piece)return this.photo(c.piece.picture);
+    if(c.cast)return this.person(c.cast,slot);
     if(c.plant)return this.plants.picture([[c.plant,1]],false,0,String(slot));
     if(c.section==="Materials")return this.byId.get(c.action)?.picture?.()??null;
     return this.sample?.(c)??null;
+  }
+  private person(who:NonNullable<Card["cast"]>,slot:number){
+    const has=this.people[slot];
+    if(has?.who===who)return has.canvas;
+    const canvas=document.createElement("canvas");
+    canvas.width=canvas.height=144;
+    this.people[slot]={canvas,who,drawn:false};
+    this.meet();
+    return canvas;
+  }
+  /** Draws whoever has come by now. */
+  private meet(){
+    let came=false;
+    for(const p of this.people){
+      const picture=p&&!p.drawn?this.f.cast?.portrait(p.who):undefined;
+      if(!picture)continue;
+      p.canvas.getContext("2d")!.drawImage(picture,0,0);
+      p.drawn=came=true;
+    }
+    return came;
   }
   /** A piece of ours, as the build drew it. */
   private photo(name:string){
@@ -86,6 +111,7 @@ export class Library {
   open(){
     const f=this.f;
     if(this.active||this.choosing)return;
+    if(!f.playing&&f.soon(()=>this.open()))return;
     if(!f.ready||f.transitioning||f.playing||f.busyDrawing||f.guest?.building)return f.refuse("Finish the current edit first.");
     if(f.stream){ f.refuse("Open a full copy in Worlds to use the Library.");return; }
     this.finish=undefined;
@@ -105,6 +131,8 @@ export class Library {
     this.desktop=undefined;
     this.plants.reset();
     this.sample=undefined;
+    this.people=[];
+    if(this.f.cast)this.f.cast.showing=false;
     this.save();
     this.refresh();
   }
@@ -116,9 +144,11 @@ export class Library {
     // Building together nobody goes elsewhere: what the others change goes in while it stays open.
     const leaving=f.transitioning && !f.team?.active && !(this.choosing && f.applyingLayout);
     if(this.onWrist!==f.inXR || f.playing || leaving || f.guest?.building || (!f.inXR && covered))this.close();
+    else if(this.meet()&&f.inXR)this.refresh();
   }
   back(){this.close();if(this.f.inXR){this.f.wrist.home();this.refresh();}}
   destinationPress(){if(this.destination){this.close();this.visit?.();}}
+  /** What one does with whatever is in hand now, on this device. A finger turns a character as it is put down. */
   private async run(id:string){
     const action=this.byId.get(id);
     if(!action)throw Error("This tool is unavailable.");
@@ -143,6 +173,7 @@ export class Library {
   async choose(c:Card){
     const f=this.f,b=f.blockout;
     if(!this.active||this.choosing||!this.visible.includes(c))return;
+    if(!f.playing&&!f.stream&&f.soon(()=>this.choose(c)))return;
     if(!f.ready||f.transitioning||f.busyDrawing||f.playing||f.stream||f.guest?.building)return f.refuse("Finish the current edit first.");
     const sky=c.section==="Sky and weather";
     const previous=f.panel;
@@ -158,6 +189,11 @@ export class Library {
         // Taking it in hand puts every other tool away, and this panel with it.
         if(!(own?this.hand.takeOwn(model,own,look!):this.hand.take(model,c.piece.scale,true)))return;
         this.kit.controls.say(inHandWords(f,c.title));
+      } else if(c.cast){
+        if(!f.cast)return f.refuse("Characters couldn’t open. Try again.");
+        // As with a model: this puts every other tool away, and this panel with it.
+        if(!f.cast.chooseCard(c.cast))return;
+        this.kit.controls.say(inHandWords(f,c.title,true));
       } else if(c.section==="Materials"){
         f.panel="build";
         if(this.hasSurface() && !this.byId.get(c.action)?.hidden?.()){

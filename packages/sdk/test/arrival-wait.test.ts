@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import * as THREE from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { arrivalWait, type WaitWords } from "../../../sites/shared/arrival-wait.js";
-import { createCrossing } from "../src/chamber.js";
+import { createCrossing, laySign } from "../src/chamber.js";
+import { CROSSING_SIGN, HOME_ROW, layCrossingSign, unableToOpen } from "../src/crossing-sign.js";
 
 const signs: string[] = [];
 beforeEach(() => {
@@ -79,6 +82,23 @@ it("a world that is never ready says so after a minute and stays shut, but opens
   ready = true;
   expect(a.until(123).state).toBe("none");
 });
+it("somebody who goes home while it waits, and then stays, is back at the same shut doors", () => {
+  let ready = false;
+  const a = arrival(() => ready);
+  a.until(8);
+  void a.crossing.leave({ title: "home", address: "airlock.test" });
+  expect(a.until(9).state).toBe("shut");
+  signs.length = 0;
+  a.crossing.dismiss();
+  expect(a.until(30)).toEqual({ state: "arriving", unfinished: 0 });
+  expect(signs).toContain("waiting");
+  ready = true;
+  expect(a.until(33)).toEqual({ state: "none", unfinished: 0 });
+  // Once inside, staying opens the doors as ever.
+  void a.crossing.leave({ title: "The Grove" });
+  a.crossing.dismiss();
+  expect(a.until(36).state).toBe("none");
+});
 it("the time somebody takes to press Launch doesn't count", () => {
   let seconds = 0;
   const said: string[] = [], wait = arrivalWait(() => false, (w) => void said.push(w), () => seconds * 1000);
@@ -89,4 +109,39 @@ it("the time somebody takes to press Launch doesn't count", () => {
   expect(said).toEqual([]);
   seconds = 45; wait.hold();
   expect(said).toEqual(["waiting"]);
+});
+/** As much of a renderer as a sign needs. */
+const flatView = () => ({ autoClear: true, shadowMap: { enabled: true }, xr: { isPresenting: false, getFrame: () => null }, getClearColor: (v: THREE.Color) => v, getClearAlpha: () => 0, getScissorTest: () => false, setScissorTest() {}, setClearColor() {}, clear() {}, getContext: () => ({ isContextLost: () => false }), render() {} } as unknown as THREE.WebGLRenderer) as never;
+it("a place that can't be opened names the row that leads back as the menu does, and only where the menu has it", () => {
+  const world = readFileSync(join(import.meta.dirname, "../../../sites/shared/world.ts"), "utf8");
+  // The bar at a desk has the short word, the menu in a headset the whole one.
+  expect(world).toMatch(/id: "home",\s+section: "travel",[^}]*\.\.\.HOME_ROW,/);
+  expect(world).toMatch(/isPresenting \? HOME_ROW\.label : HOME_ROW\.short/);
+  expect([HOME_ROW.label, HOME_ROW.short].map((row) => unableToOpen(row)[2])).toEqual(["Press Go home on your menu", "Press Home on your menu"]);
+  expect(unableToOpen()[2]).toBe("Use Back to return");
+  for (const homeRow of [HOME_ROW.label, HOME_ROW.short, undefined]) {
+    signs.length = 0;
+    const scene = new THREE.Scene(), crossing = createCrossing({ scene, camera: new THREE.PerspectiveCamera(), accent: "#fff", style: "wormhole", homeRow: () => homeRow });
+    crossing.arrive({ title: "Pump House" });
+    crossing.renderFrame(flatView(), () => { throw Error("no ground"); });
+    crossing.renderFrame(flatView(), () => {});
+    expect(signs).toContain(unableToOpen(homeRow)[2]);
+  }
+  // Somebody puts the headset on in front of the shut doors: the same row has its other name there.
+  let row: string = HOME_ROW.short;
+  const scene = new THREE.Scene(), crossing = createCrossing({ scene, camera: new THREE.PerspectiveCamera(), accent: "#fff", style: "wormhole", homeRow: () => row });
+  signs.length = 0;
+  crossing.arrive({ title: "Pump House" });
+  crossing.renderFrame(flatView(), () => { throw Error("no ground"); });
+  crossing.renderFrame(flatView(), () => {});
+  row = HOME_ROW.label; signs.length = 0;
+  crossing.renderFrame(flatView(), () => {});
+  expect(signs).toContain("Press Go home on your menu");
+});
+it("and it fits on one line, on both signs, no smaller than an address", () => {
+  const measure = (s: string, f: string) => s.length * Number(/(\d+)px/.exec(f)![1]) * 0.6;
+  const headset = layCrossingSign(measure, unableToOpen(HOME_ROW.label)).rows, flat = laySign(measure, unableToOpen(HOME_ROW.label));
+  expect([headset.at(-1)!.text, flat.at(-1)!.text]).toEqual([unableToOpen(HOME_ROW.label)[2], unableToOpen(HOME_ROW.label)[2]]);
+  expect(headset.at(-1)!.px).toBe(CROSSING_SIGN.address[0]);
+  expect(flat.at(-1)!.px).toBeGreaterThanOrEqual(laySign(measure, ["Pump House", "forge.test"])[1]!.px);
 });

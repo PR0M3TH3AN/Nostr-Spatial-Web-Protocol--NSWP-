@@ -65,6 +65,12 @@ function roomNameFromHash(hash: string): string | null {
   return null;
 }
 
+/** What is behind an address's `#` without a private room's name: whatever else is there stays. */
+function hashWithoutRoom(hash: string): string {
+  const rest = hash.replace(/^#/, "").split("&").filter((part) => part && !part.startsWith("room="));
+  return rest.length ? `#${rest.join("&")}` : "";
+}
+
 export interface Travelling {
   /** They are in this place's open room. A private room doesn't travel: the next place's open room is other people. */
   joined: boolean;
@@ -202,6 +208,8 @@ export function addRoomControls(
   const offline = opts.arrive === "offline";
   let invited = offline ? null : roomNameFromHash(location.hash);
   let busy = false;
+  /** On the way from a private room, or an invitation to one, to everyone here (`room-everyone`). */
+  let toEveryone = false;
   /**
    * A join on its way and nobody in the room yet, whoever began it: an arrival joins by itself, for up to a few seconds;
    * Join, pressed; or the page takes them from one room to another (`presence.joining`). The room's keys stand on the bar
@@ -1195,6 +1203,45 @@ export function addRoomControls(
           } else tell(why);
         } finally {
           busy = false;
+          refresh();
+        }
+      },
+    },
+    // The way out of a private room to everybody: its name goes from the address and is forgotten, so Join and a refresh
+    // mean the open room from here on. Leave alone keeps the invitation. Never on the bar, where it would move the keys.
+    {
+      id: "room-everyone",
+      section: "room",
+      icon: "people",
+      label: "Join everyone here",
+      hidden: () => offline || !(toEveryone || (presence.session ? presence.roomPrivate : invited !== null)),
+      faint: () => busy,
+      act: async () => {
+        if (offline) return;
+        if (busy) return void controls.say("Still joining the room.");
+        busy = toEveryone = true;
+        invited = null;
+        history.replaceState(history.state, "", `${location.pathname}${location.search}${hashWithoutRoom(location.hash)}`);
+        for (const key of [...watching.keys()]) stopWatching(key);
+        const heard = presence.micOn;
+        try {
+          // What was said among friends isn't carried to everyone by itself.
+          if (heard) {
+            await presence.setMicrophone(null);
+            controls.signal("micOff");
+          }
+          await presence.join(null);
+          leftHere = false;
+          if (VISITOR_DEFAULTS.notificationSounds) controls.signal("join");
+          tell("You're with everyone here now", `Others here can see you.${heard ? " Your microphone is off: Mic, beside Leave, turns it on." : ""}`);
+        } catch (err) {
+          const why = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
+          if (/Sign in, then join\.$/.test(why)) {
+            last = why;
+            signInFirst(controls, why, { then: joinSignedIn });
+          } else tell(why);
+        } finally {
+          busy = toEveryone = false;
           refresh();
         }
       },

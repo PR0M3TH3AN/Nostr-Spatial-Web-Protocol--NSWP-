@@ -1,3 +1,4 @@
+import { pageAddress } from "./address.js";
 import {worldsSheet} from "./worlds-sheet.js";
 import { lateWords, offerWords, openedWords, SLOW_MS, type OfferWords, type Step } from "./offer.js";
 import { comingNext, tooNew } from "./new-kinds.js";
@@ -94,6 +95,7 @@ import { worldText } from "./lasting-table.js";
 import { madeOf, placedOf, type Draft } from "./drafts.js";
 import { COMMENT_TOOL } from "../../../packages/sdk/src/comment-tool.js";
 import { BROUGHT, type Brought, bringOver, guestsLeft, readBrought, withBrought } from "./guest-worlds.js";
+import type { Author } from "./workshop-names.js";
 import { covers, holds as numbersIn, numberOf, stampOf, type Made, type Table } from "./lasting-table.js";
 import { Lasting, Lost, otherSide, retrieve as retrieveOf, tableFor, tableFrom, whenFree, withFiled, withOurs, withTable, withTheirs, besideFiled, type Base, type Opened } from "./stream-open.js";
 import { Files, readInFolder, withInFolder, type Filed, type InFolder } from "./stream-own.js";
@@ -104,7 +106,8 @@ import { dayEnds, PACE } from "./stream-pace.js";
 import { Saver, type Here } from "./stream-saver.js";
 import { landsOn } from "./stream-state.js";
 import { Writer } from "./stream-writer.js";
-import type { EditRecord } from "./workshop-records.js";
+import { noRoomFor, type EditRecord } from "./workshop-records.js";
+import { maxOwn } from "./effect-fields.js";
 import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
 import { begunText, dayName, whole as wholeName } from "./day-names.js";
 import { takeOut, takeBackWords, whose, type Back } from "./take-back.js";
@@ -138,7 +141,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const c = kit.controls,
     signer = worldSigner();
   const params = new URLSearchParams(location.search);
-  const route = tourAt(location);
+  const route = tourAt(pageAddress()!);
   let tourOpen = route === "worlds";
   const link = level ? null : params.get("open") || params.get("nevent") || params.get("naddr");
   let who = account(signer),
@@ -178,6 +181,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const stops = new Map<string, Stop>(), cuts = new Map<string, number>();
   /** What was on screen when it was opened, before anybody changed it here. `plain`: that version is known to have no names. */
   let began: { recipe: Recipe; world?: string; plain: boolean } | undefined;
+  /** The open world as the last change left it, while it has no names yet. From an agent's first change on it has some (`goesUnnamed`). */
+  let firstNames: { began: typeof began; at?: Recipe; names?: Lasting } | undefined;
   /** Worlds that may have more than is shown, and what was said about it: these can be saved. */
   const unsure = new Map<string, string>();
   /** Versions that have no table, as this page found out; and what the last look at the list said about edits beside the worlds. */
@@ -682,6 +687,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // The same worlds, and no others: what goes on from nothing that is kept has nothing for an edit to stand on.
   f.beside = (r, by) => {
     const goes = !!active && !!f.goesOnFrom?.(), beside = goes ? writer.change(r, who, active!.world, by) : undefined;
+    if (!beside) goesUnnamed(r, by);
     if (!streamed.open || !who || (active && !goes)) return beside;
     const world = active?.world ?? "";
     if (!beside) return void saver.changed(world);
@@ -1984,6 +1990,29 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       console.warn("Forge: this world is saved without its names.", e);
     }
   }
+  const namesHere = () => (lasting && (active?.world ?? lasting.world) === lasting.world ? lasting : undefined);
+  /** Whether the open world gets its first names with its next save. */
+  const nameless = () => !namesHere() && (!active || (!!began?.plain && began.world === active.world));
+  /**
+   * Before its first save nothing in a world is an edit, and that save names all there is. So that it says who made what, a world
+   * that an agent builds in is followed from change to change from then on. What was there before is the person's.
+   */
+  function goesUnnamed(r: Recipe, by?: Author) {
+    if (!streamed.open || f.stream || !nameless() || (f.team?.active && !f.team.hosting)) return;
+    if (!firstNames || firstNames.began !== began) firstNames = { began };
+    const it = firstNames;
+    try {
+      if (by && !it.names) {
+        it.names = Lasting.begin(began?.recipe ?? initial, YOU, active?.world);
+        if (it.at) it.names.goes(it.at);
+      }
+      it.names?.goes(r, by);
+    } catch (e) {
+      console.warn("Forge: who made what couldn't be told here.", e);
+      it.names = undefined;
+    }
+    it.at = r;
+  }
   /**
    * The same once edits are written. A world without names gets them here, if it was changed on this visit: all of that is one
    * edit, so the first table says that there are some. Whether it has none is known, or nothing is said: before it goes to
@@ -1991,10 +2020,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
    * this world would belong to no version. They stay on this device, with the drawing.
    */
   function tableNow(recipe: Recipe, world: string): Made | undefined {
-    const known = lasting && (active?.world ?? lasting.world) === lasting.world ? lasting : undefined;
-    if (!known && active && !(began?.plain && began.world === active.world)) return;
+    const known = namesHere();
+    if (!known && !nameless()) return;
     try {
-      const names = known?.names ?? Lasting.begin(began?.recipe ?? initial, YOU, active?.world), made = writer.table(names, recipe, world);
+      const names = known?.names ?? (firstNames?.began === began ? firstNames?.names : undefined) ?? Lasting.begin(began?.recipe ?? initial, YOU, active?.world), made = writer.table(names, recipe, world);
       if (made) lasting = known ?? { world: active?.world ?? world, names };
       return made;
     } catch (e) {
@@ -3220,13 +3249,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!same() || !(await whenFree(() => f.ready && !busy && !sending && !f.hydrating, same, () => false))) return false;
     if (!landsOn(f.world(), got.recipe)) return false;
     landing = true;
-    let told = false, stands = false;
+    let told = false, stands = false, lost: string[] = [];
     try {
       const said = await f.takeIn(got.recipe, () => {
         const shown = f.world(), steps = same() && !busy && !sending ? names.take(shown, got.recipe, made, edits, got.told) : undefined;
         if (!steps) return;
         told = true;
         writer.arrived(edits, here);
+        lost = noRoomFor(shown.studio?.paint, got.recipe.studio?.paint, edits, got.told ?? new Map(), names.tag);
         return names.toPage(shown, steps);
       });
       stands = said === undefined;
@@ -3243,6 +3273,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     came = undefined;
     cameAt = Date.now();
     c.add();
+    if (lost.length) say(`A world holds ${maxOwn} effects of its own, and your other device had made one, too. There was no room for ${lost.map((n) => `"${n}"`).join(" and ")}: where you placed it, the ready-made one nearest to it plays.`);
     return true;
   }
   async function lookAfter(row: Entry, base: Base, shown: Base, lacks?: string) {

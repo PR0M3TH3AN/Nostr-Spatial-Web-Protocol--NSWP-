@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import * as T from "three";
 
 // The guard room's walls, whose light was finished ahead of time (place-light.ts). In a file of its own: the address decides, once.
@@ -20,10 +22,16 @@ it("works a wall's frame out once, and lets go of it before the lamps", async ()
   const { pixelWork } = await import("../src/pixel-work.js");
   const { Blockout } = await import("../src/blockout.js"), b = new Blockout(new T.Scene(), new T.Group(), new T.MeshBasicMaterial()), fine = b.coatings.fine!;
   const walls = [(b as unknown as { boxes: T.Mesh<T.BoxGeometry, T.Material> }).boxes.material, b.sketches.mesh.material as T.Material];
-  b.coatings.shade.rooms.enabled = true;
+  // As the stop does it (quest-stops.ts): a wall stands, the finished light comes and is shown, and the walls ask what they are to carry.
+  const { contacts, rooms } = b.coatings.shade, one = new T.Vector3(1, 1, 1);
+  contacts.add(new T.Vector3(), one, new T.Quaternion());
+  rooms.place.add((await import("../src/place-file.js")).readPlace(gunzipSync(readFileSync(new URL("../places/guard-evening.light", import.meta.url)))));
+  b.placeLit = rooms.place.show("evening");
+  rooms.enabled = true;
   fine.close.on = true;
   vi.spyOn(fine, "active").mockReturnValue(true);
   b.coatings.shade.programs.touch();
+  for (const m of walls) expect(m.defines).toMatchObject({ FG_ROOMS: 1, FG_FINISHED: 1 });
   const main = (f: string) => f.slice(f.lastIndexOf("void main()"));
   try {
     for (const m of walls) {
@@ -37,6 +45,7 @@ it("works a wall's frame out once, and lets go of it before the lamps", async ()
       expect(once.match(/closeBent=/g)).toHaveLength(1);
       expect(once).toMatch(/#ifdef FG_NO_MAPS\n\s*normal=normalize\(normal-closeBent/);
       // A hole's shade is one number by the time the finished light is read, and the relief takes over what the lamp's own part knew.
+      expect(once).toContain("#define FG_ONE_LAMP");
       const shade = once.indexOf("closeShade=1.-smoothstep"), lamp = once.indexOf("closeTurn=clamp"), gain = once.indexOf("closeGain=mix");
       expect(shade).toBeGreaterThan(once.indexOf("closeBent="));
       expect(lamp).toBeGreaterThan(shade);

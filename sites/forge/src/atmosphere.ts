@@ -4,6 +4,7 @@ import type { Climate } from "./environment.js";
 import type { Studio } from "./voxel/studio.js";
 import { RainFilm } from "./rain-film.js";
 import { OneAir } from "./sky-horizon.js";
+import { torchBeside, torchUniforms } from "./flashlight-shader.js";
 import { weatherTile } from "./weathering.js";
 
 import { Celestial, celestialShader } from "./celestial.js";
@@ -11,7 +12,7 @@ import { castsShadows, resolveSky } from "./solar.js";
 import type { SkyEffect } from "./sky-air.js";
 import type { CloudShadows } from "./sky-shadows.js";
 import type { WoodShade } from "./wood-shade.js";
-import { onShadowPoints, shadowReach } from "./shadow-edge.js";
+import { onShadowPoints, shadeLayer, shadowReach } from "./shadow-edge.js";
 export { daylight } from "./solar.js";
 
 export class Atmosphere {
@@ -70,6 +71,7 @@ export class Atmosphere {
     drift: { value: new T.Vector2() },
     coverage: { value: 0 },
     formation: { value: new T.Vector2(0, 1) },
+    ...torchUniforms,
   };
   private reflectedDrift = { value: new T.Vector2() };
   private skyRevision=0;
@@ -100,6 +102,7 @@ export class Atmosphere {
       uniform vec2 drift, formation;
       uniform float coverage,glare;
       ${celestialShader}
+      ${torchBeside}
       void main(){
         vec3 d=normalize(ray);
         float h=max(0.,d.y);
@@ -138,6 +141,7 @@ export class Atmosphere {
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb=fgTorchAired(gl_FragColor.rgb,d*100.);
       }`,
     }),
   );
@@ -159,7 +163,9 @@ export class Atmosphere {
     const s = sun.shadow;
     Object.assign(s.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 0.2, far: 195 });
     s.camera.updateProjectionMatrix();
-    s.mapSize.set(1024, 1024);
+    s.camera.layers.enable(shadeLayer);
+    // A flat beam on a wall is as thin as one point of the small map: its shadow comes out ragged there, and whole in the large one.
+    const points = this.computer ? 2048 : 1024; s.mapSize.set(points, points);
     s.bias = -0.00032;
     s.normalBias = 0.065;
     s.intensity = 0.74;
@@ -196,6 +202,9 @@ export class Atmosphere {
       this.fill.intensity = this.fullFill = s.fill / 100;
       this.aim.setFromSphericalCoords(90, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
       this.place();
+      this.sun.shadow.intensity = .74; this.sun.shadow.radius = 1;
+      this.requested = castsShadows(s) && this.sun.intensity > 0 && this.aim.y > 0;
+      this.invalidate();
       u.sunDir.value.copy(this.aim).normalize();
       u.horizon.value.copy(this.airColor);
       u.zenith.value.copy(this.airColor);
@@ -382,6 +391,16 @@ export class Atmosphere {
   invalidate() {
     this.sun.shadow.needsUpdate = true;
   }
+  /** The middle of what the sun's shadow covers. */
+  get shadeAt(): Readonly<T.Vector3> { return this.stood; }
+  private stirred = -Infinity;
+  /** Something solid has moved, which may be so in every picture. A computer draws the shadow along with it, anything else ten times a second. */
+  stirs(now = performance.now()) {
+    if (!this.computer && now - this.stirred < 100) return false;
+    this.stirred = now;
+    this.invalidate();
+    return true;
+  }
   update(dt: number, motion: boolean, overview: boolean, submerged: boolean, fog=0,tint=0x8797af,
     active=this.weatherActive, wind?:T.Vector4) {
     const d = this.state?.atmosphere;
@@ -419,6 +438,8 @@ export class Atmosphere {
     const layer=this.skyPreview?.uniforms;
     const climate=this.climate;
     const rainy=climate?.kind==="Rain" && !!climate.amount;
+    // How much of a laser's beam shows in what falls or blows here (packages/sdk/src/laser.ts).
+    this.scene.userData.nswpBeams=climate && climate.kind!=="Fog" ? Math.min(1,climate.amount/100) : 0;
     const wetFog=climate && !rainy && climate.kind!=="Fog" && !climate.fog && !layer?.stormLine.value.w ? 0 : fog;
     const u=this.uniforms;
     const airOn=!this.holdAir && !!d && !d.space && !submerged && !!(wetFog || rainy || layer?.valley.value.x || layer?.stormLine.value.w);
@@ -480,16 +501,8 @@ export class Atmosphere {
   shadowsHere?:boolean;
   /** Decided once, when the page opens. Asked again on the way into a headset, every lit material would be built anew there. */
   computer = onComputer();
-  /**
-   * Whether this visitor sees them. Without a choice of their own: on a computer yes, on a headset or a phone not yet
-   * (docs/backlog/forge-lights.md). A soft or airless world whose builder switched them on in the days before keeps them
-   * everywhere.
-   */
-  shadowsShown() {
-    return this.shadowsHere ?? (this.computer || !this.state?.atmosphere || this.state.light === "soft" || !!this.state.atmosphere.space);
-  }
-  /** What the switch says: in a world that casts no shadows, what this device would do in one that does. */
-  shadowsOn() { return this.requested ? this.shadowsShown() : this.shadowsHere ?? this.computer; }
+  /** Whether this visitor sees them: on every device, unless they chose otherwise. */
+  shadowsShown() { return this.shadowsHere ?? true; }
   /**
    * For a speed test: every run draws the shadows this kind of device starts with, whatever its person chose, so that two
    * runs compare. `same` is false once somebody presses the switch meanwhile. Released, their choice stands again.

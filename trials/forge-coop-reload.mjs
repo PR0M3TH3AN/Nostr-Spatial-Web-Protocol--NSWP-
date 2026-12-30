@@ -1,11 +1,11 @@
 // Two real browsers editing one world, one of them on a page from before this one: water high up and effects of one's own wait, in plain words,
-// a level with characters lets no such page in,
+// a world with characters lets no such page in,
 // and nothing of anybody's is lost.
-//   node --import tsx trials/forge-coop-reload.mjs <a folder with an older Forge's sites/forge/dist> [pictures folder] [water] [effects] [models] [late-models] [characters] [furniture] [furniture-older] [furniture-both] [presses]
+//   node --import tsx trials/forge-coop-reload.mjs <a folder with an older Forge's sites/forge/dist> [pictures folder] [water] [effects] [models] [late-models] [characters] [furniture] [furniture-older] [furniture-both] [placing] [presses]
 // The older one is release 65 or before for the water (it reads neither 49 nor 48), release 70 or before for the effects, and release 72 or before for the models, where this
 // build has the Library (--library), and for the characters. "furniture" wants this build with --library-furniture beside one that only has --library
 // (it reads our furniture and has none on its shelf); "furniture-older" the same build beside release 72 or before, and
-// "furniture-both" two pages of it (the older folder isn't used).
+// "furniture-both" two pages of it (the older folder isn't used). "placing" needs a build with --library and --cast at both.
 // Sealed: the discovery relay is a stand-in inside this file, the two pages talk over local WebRTC, and every other host is refused.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
@@ -348,12 +348,12 @@ try {
   check("late models: no page errors", !v5.some((v) => v.errors.length), v5.flatMap((v) => v.errors));
   }
   if (PARTS.includes("characters")) {
-  // 7. A level with characters (format 50), and somebody on a page that doesn't read it.
+  // 7. A world with characters (format 50), and somebody on a page that doesn't read it.
   const cast = [{ id: 1, who: "dog", mode: "roam", x: -3000, y: 60000, z: 0, size: 100, ring: 3000, turn: 0 }, { id: 2, who: "mara", mode: "stay", x: 3000, y: 60000, z: 0, size: 100, ring: 3000, turn: 0 }];
   shared = recipes.recipeText(recipes.normalize({ ...JSON.parse(mountain), format: undefined, studio: { ...studio(), cast } }));
   const who = (v) => v.ev(() => window.__forge.recipe().studio?.cast?.map((c) => c.who) ?? []);
   const h = await person("Dog owner", NOW, "/?recipe=/shared.json"), k = await person("Friend", OLDER);
-  check("the level opens with its characters", (await who(h)).join() === "dog,mara" && await h.format() === 50, [await who(h), await h.format()]);
+  check("the world opens with its characters", (await who(h)).join() === "dog,mara" && await h.format() === 50, [await who(h), await h.format()]);
   await h.team(); await h.act("team-host"); await until(() => h.has("team-copy")); await h.act("team-copy");
   const door = await until(() => h.ev(() => window.__copied));
   await k.team(); await k.act("team-connect", door); await until(() => h.has("team-allow-0"), 15000); await h.act("team-allow-0");
@@ -361,7 +361,7 @@ try {
   await h.pic("11-characters-host"); console.log("      the older page says then: " + (await k.state()).team);
   const look = await k.ctx.newPage(); await look.goto(WORLD + "/?recipe=/shared.json", { timeout: 120000 });
   const words = look.getByText(/newer Forge/).first();
-  check("the level by its address: the older page says why it can't open it", await until(() => words.isVisible(), 40000), await words.textContent({ timeout: 2000 }).catch(() => null));
+  check("the world by its address: the older page says why it can't open it", await until(() => words.isVisible(), 40000), await words.textContent({ timeout: 2000 }).catch(() => null));
   if (SHOTS) await look.screenshot({ path: join(SHOTS, "coop-12-older-opens-characters.png") });
   await look.close();
   await k.page.close({ runBeforeUnload: true }); await until(() => k.page.isClosed()); k.dist = NOW; await k.open("/?recipe=/shared.json");
@@ -372,8 +372,34 @@ try {
   await k.pic("13-characters-together");
   check("characters: no page errors", ![h, k].some((v) => v.errors.length), [h, k].flatMap((v) => v.errors));
   }
+  if (PARTS.includes("placing")) {
+  // 8. Two people place characters in one world, each from the Library.
+  const h = await person("Host", NOW, "/?recipe=/flat.json"), k = await person("Friend", NOW, "/?recipe=/flat.json");
+  const cast = (v) => v.ev(() => window.__forge.recipe().studio?.cast?.map((c) => [c.who, c.mode, c.size]) ?? []), both = async (want) => JSON.stringify(await cast(h)) === want && JSON.stringify(await cast(k)) === want;
+  const place = async (v, name, x, y) => {
+    await pressTool(v.page.getByLabel("Forge workspace"), "Library");
+    const panel = v.page.getByRole("dialog", { name: "Library", exact: true });
+    await panel.getByRole("button", { name: "Characters", exact: true }).first().click({ timeout: 8000 });
+    await panel.getByRole("button", { name, exact: true }).first().click({ timeout: 8000 });
+    check(v.name + " has " + name + " in hand", await until(() => v.ev(() => window.__forge.theForge().cast.stats().ready)));
+    await v.page.mouse.move(x, y); await v.page.waitForTimeout(300); await v.page.mouse.click(x, y);
+  };
+  await together(h, k); await until(async () => /Revision 0/.test((await k.state()).team));
+  await place(h, "Dog", 620, 430);
+  check("the host's dog stands at both", await until(() => both('[["dog","roam",100]]')) && await same(h, k), [await cast(h), await cast(k)]);
+  await place(k, "Mara", 800, 450);
+  check("the friend's Mara stands at both", await until(() => both('[["dog","roam",100],["mara","stay",100]]')) && await same(h, k), [await cast(h), await cast(k)]);
+  // The host's yes comes a moment after she stands; only then she is chosen and the row is there to press.
+  check("and she is chosen, so her size is there to change", await until(() => k.ev(() => !!window.__forge.theForge().cast.stats().selected)));
+  await k.act("fg-cast-size", "20");
+  check("the friend makes her larger", await until(() => both('[["dog","roam",100],["mara","stay",150]]')) && await same(h, k), [await cast(h), await cast(k)]);
+  await h.page.waitForTimeout(1500); await h.pic("14-placing-host"); await k.pic("15-placing-friend");
+  await h.page.keyboard.press("Delete");
+  check("the host takes the dog away", await until(() => both('[["mara","stay",150]]')) && await same(h, k), [await cast(h), await cast(k)]);
+  check("placing: no page errors", ![h, k].some((v) => v.errors.length), [h, k].flatMap((v) => v.errors));
+  }
   if (PARTS.includes("presses")) {
-  // 8. Both put down ten lamps within the same second, one with the mouse and one with the finger. Then each of them with somebody on the page from before.
+  // 9. Both put down ten lamps within the same second, one with the mouse and one with the finger. Then each of them with somebody on the page from before.
   const { lantern } = await import("../sites/forge/src/studio-model.ts");
   for (const [title, first, second] of [["both on this page", NOW, NOW], ["a friend on the older page", NOW, OLDER], ["a host on the older page", OLDER, NOW]]) {
     const h = await person("Host", first, "/?recipe=/flat.json"), k = await person("Friend", second, "/?recipe=/flat.json", true);

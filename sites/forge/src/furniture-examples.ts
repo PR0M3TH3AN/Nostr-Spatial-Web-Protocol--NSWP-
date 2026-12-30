@@ -13,7 +13,7 @@ export async function furnishedExample(place: "cabin" | "bunker" | "shelf") {
   function put(name: Furniture, x: number, z: number, yaw: number, liftMm = 0) {
     s.models = putModel(s.models, furnitureModels[name](), {
       x, y: s.blocks[0].y, z, yaw, scale: 100, ...(liftMm ? { liftMm } : name === "rug" ? {} : { solid: 1 }),
-    });
+    }, true);
   }
   if (place === "shelf") {
     // The other layouts already reach either the draw or version limit.

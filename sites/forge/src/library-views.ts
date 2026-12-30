@@ -5,7 +5,7 @@ import { plantGroups, sections, type Card } from "./library-list.js";
 
 const tabs=["All",...sections];
 /** Behind a square picture on a wider card, so that no pale stripes stand at its sides. */
-const behind=(c:Card):[number,string][]=>c.plant?[[0,"#aec6cf"],[.68,"#e0e4ca"],[1,"#80926b"]]:c.piece?[[0,"#d8d5cc"],[1,"#e4e1d8"]]:[[0,"#1f2425"],[1,"#1f2425"]];
+const behind=(c:Card):[number,string][]=>c.cast?[[0,"#425359"],[1,"#425359"]]:c.plant?[[0,"#aec6cf"],[.68,"#e0e4ca"],[1,"#80926b"]]:c.piece?[[0,"#d8d5cc"],[1,"#e4e1d8"]]:[[0,"#1f2425"],[1,"#1f2425"]];
 const style=`
 :host{position:fixed;inset:0;display:grid;place-items:center;z-index:12;background:#080c10a8;color:#f6f7f7;font:500 15px/1.35 system-ui,sans-serif}
 *{box-sizing:border-box}
@@ -43,7 +43,7 @@ aside button{width:100%;text-align:left;color:#b7eed8;margin-top:12px}
 @media(max-width:555px){
  h1{font-size:20px}section{grid-template-columns:repeat(2,minmax(0,1fr))}
  header{padding-block:12px}nav{padding-bottom:10px}
- nav:not(nav+nav){display:grid;grid-template-columns:repeat(4,1fr)}nav:not(nav+nav) button{padding:6px 2px}nav:not(nav+nav) button:last-child{grid-column:span 2}
+ nav:not(nav+nav){display:grid;grid-template-columns:repeat(4,1fr)}nav:not(nav+nav) button{padding:6px 2px}nav:not(nav+nav) button:last-child:nth-child(4n+3){grid-column:span 2}
  nav+nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}nav+nav button{flex:none;min-height:44px;border-radius:22px}
  button,footer{font-size:13px}input{font-size:16px;padding:8px}
  footer button{padding:5px 9px}strong{padding:8px}

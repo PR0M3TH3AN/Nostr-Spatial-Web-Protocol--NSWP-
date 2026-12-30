@@ -1,3 +1,4 @@
+import { pageAddress } from "./address.js";
 import { weatherStop } from "./weather-stop.js";
 import { skySpeed } from "./sky-speed.js";
 import { fernRoot, fernRun } from "./fern.js";
@@ -294,7 +295,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   const section = visiting ? "travel" : "world-settings";
   rows(section,"fg-access-test-map",()=>false);
   // Play-only examples live on /. Leave the visibility of published game levels to their authors.
-  if (!visiting || location.pathname === "/") c.add(...weatherStop(kit, f, section));
+  if (!visiting || pageAddress()?.pathname === "/") c.add(...weatherStop(kit, f, section));
   if(!visiting) rows("my-worlds","fg-fern-test",()=>!fern());
   return rows;
 }

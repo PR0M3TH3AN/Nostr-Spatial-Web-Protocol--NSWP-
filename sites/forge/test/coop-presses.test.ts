@@ -220,3 +220,67 @@ it("a host on the page from before gives out one change a second and takes nothi
   await agree(60000);
   expect([spots(host).length,spots(guest).length,guest.words]).toEqual([16,16,[]]);
 },90000);
+/** The host presses on the right one of two rooms while the friend's change is just going in. `size` is that of the table. */
+const chosenDuring=async(size:number,change:(b:any[])=>any[],then=(_:Builder)=>{})=>{
+  const small=(x:number)=>({...house,x,z:0,w:4000,d:4000,h:3000}),at=[1,7,.8];
+  const {host,guest,agree}=await together({blocks:[small(-8000),small(0)]});
+  host.f.group.scale.setScalar(size);host.f.group.updateMatrixWorld(true);
+  host.f.setMode("off","select");host.look([1,34,1.8],at);
+  let go!:()=>void;
+  const gate=new Promise<void>(done=>{go=done;});
+  Object.assign((host.f as any).jobs,{run:async()=>{await gate;return [];}});
+  void guest.f.change(layout({...guest.b.state,blocks:change(structuredClone(guest.b.state.blocks))} as never));
+  await vi.waitFor(()=>expect(host.f.transitioning).toBe(true),{timeout:5000,interval:2});
+  host.words.length=0;
+  host.send("pointerdown",at);await host.after(12);host.send("pointerup",at);
+  then(host);go();
+  await agree();
+  const pick=host.b.pick;
+  return [pick&&host.b.state.blocks[pick.index]!.x,host.words];
+};
+const chest={type:"wall",x:1000,y:7000,z:800,w:1600,d:1600,h:400,thickness:200,finish:"orange"},moves=(p:Builder)=>{p.f.group.position.x+=.1;p.f.group.scale.multiplyScalar(1.2);p.f.group.updateMatrixWorld(true);};
+const changed="What you pointed at just changed. Press again.";
+const during:[string,(b:any[])=>any[],unknown[],((p:Builder)=>void)?][]=[
+  ["its neighbor goes: that room is chosen",b=>b.slice(1),[0,[]]],
+  // Low enough to lie within half a meter of where they pressed.
+  ["something is put on it: nothing is chosen instead",b=>[...b,chest],[null,[changed]]],
+  // Moved and made larger with the other hand.
+  ["the table is moved: that room is chosen",b=>[...b,{...b[0],x:9000}],[0,[]],moves],
+];
+it.each([1,.02].flatMap(size=>during.map(d=>[size,...d] as const)))("a press on a room at %s of its size, and %s",async(size,_,change,wants,then)=>{
+  expect(await chosenDuring(size,change,then)).toEqual(wants);
+},60000);
+it("a line drawn while a change goes in lies where it was drawn, though the table is moved meanwhile",async()=>{
+  const {host,agree,go}=await slowly();
+  host.f.group.scale.setScalar(.02);host.f.group.updateMatrixWorld(true);
+  host.f.setMode("add");host.look([1,34,1],[1,4,0]);
+  host.send("pointerdown",[0,4,0]);await host.after(20);
+  for(const x of [2,4])host.send("pointermove",[x,4,0]);
+  host.send("pointerup",[4,4,0]);
+  moves(host);go();
+  await agree();
+  const [stroke]=host.f.recipe().edits,xs=stroke!.pointsMm.map(p=>p[0]);
+  expect([Math.round(xs[0]!/500),Math.round(xs.at(-1)!/500),host.words]).toEqual([0,8,[]]);
+},60000);
+it.each(["mouse","finger","hand"])("three presses with the %s while one slow change goes in: all three count, in their order",async way=>{
+  const {host,guest,agree,go}=await slowly();
+  host.f.setMode("off","light");
+  // These pages draw no ground, and a light is only placed over ground.
+  host.b.soil=()=>4000;
+  const one=ways[way]!(host);
+  for(const x of [-6,0,6]){await one(x);await host.after(15);}
+  go();
+  await agree();
+  for(const p of [host,guest])expect([p.b.state.lights.map(l=>Math.round(l.x/1000)),p.words]).toEqual([[-6,0,6],[]]);
+  expect(host.words.filter(w=>/changed|Finish|Waiting/.test(w))).toEqual([]);
+},60000);
+it("three lines drawn while one slow change goes in",async()=>{
+  const {host,guest,agree,go}=await slowly();
+  host.f.setMode("add");host.look([0,34,1],[0,4,0]);
+  for(const x of [-8,0,8]){
+    host.send("pointerdown",[x,4,0]);await host.after(10);host.send("pointermove",[x+2,4,0]);host.send("pointerup",[x+2,4,0]);await host.after(10);
+  }
+  go();
+  await agree();
+  for(const p of [host,guest])expect(p.f.recipe().edits.map(e=>Math.round(e.pointsMm[0]![0]/2000)*2)).toEqual([-8,0,8]);
+},60000);

@@ -936,7 +936,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const defaults=():import("./voxel/studio.js").ForestMix=>[35,65,55,45];
   add({id:"fg-plant-mix",label:()=>b.forestMix?"Restore natural mix":"Customize mix",hidden:noForest,
     act(){b.forestMix=b.forestMix?undefined:defaults();c.add();}});
-  for(const [i,label] of ["Oak","Pine","Fern","Grass"].entries())
+  for(const [i,label] of ["Oak","Spruce","Fern","Grass"].entries())
     environment.slider("fg-plant-weight-"+i,label+" density",()=>noForest()||!b.forestMix,
       ()=>b.forestMix?.[i]??0,async n=>{
         const mix=b.forestMix;
@@ -1075,6 +1075,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     act() { b.fallsSeed = b.fallsSeed % 65535 + 1; },
   });
   const applyRiver = async (action: "update" | "delete-layer" | "remove" | "reset" | number) => {
+    if (f.soon(() => applyRiver(action))) return;
     if (!f.ready) return f.refuse("Finish the current edit first.");
     try {
       await f.change(action === "update" ? b.updateRiver() : action === "delete-layer" ? b.removeLayer() : b.editRock(action));
@@ -1092,7 +1093,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({
     id: "fg-water-mend", label: "Mend rivers and lakes", hidden: () => !f.canMendWater,
-    act: async () => { await f.mendWater(); },
+    act: async () => { if (!f.soon(() => f.mendWater())) await f.mendWater(); },
   });
   environment.slider("fg-water-scale","Rock size",()=>!selectedRock(),
     ()=>b.pickedRock?.scale??100,applyRiver,300,25);

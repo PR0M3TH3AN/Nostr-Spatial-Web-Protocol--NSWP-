@@ -183,6 +183,8 @@ export interface Talk {
   press(hit: string): void;
   /** Its lines and where they are, for a hand's pointer (menu-aim.ts). Empty while it is closed. */
   boards(): PressBoard[];
+  /** Which step of the talk is up (menu-aim.ts, `Aimable.onPage`): a pull begun on another says no reply of this one. "" while it is closed. */
+  readonly onPage: string;
   describe(): TalkView;
   /** For tests: where a line is in the room (its middle), by its place or its words; null when not shown. */
   whereIs(line: number | string): [number, number, number] | null;
@@ -258,6 +260,8 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     () => void 0,
   );
   let turn: Turn | null = null;
+  /** Counts the steps, over every talk with them. */
+  let steps = 0;
   let said = "";
   let marked = 0;
   let aimed: string | null = null;
@@ -424,6 +428,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     if (i >= talkLines(turn).own) return close();
     said = "";
     turn = r.choose(turn!.options[i]!.index);
+    steps++;
     repliesAt = now();
     marked = 0;
     // The new reply under a resting dot is looked for anew, moving the intense way.
@@ -637,6 +642,7 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     aimed = null;
     endsIn = 0;
     turn = r.open();
+    steps++;
     if (turn.ended) endsIn = ENDED_STAYS_S;
     panel.visible = true;
     place(true);
@@ -715,6 +721,9 @@ export function addTalk(controls: Controls, o: AddTalkOptions): Talk {
     aim,
     press,
     boards: () => (open && board ? [board] : []),
+    get onPage() {
+      return open ? `${steps}` : "";
+    },
     describe: () => ({ ...view, lines: [...view.lines] }),
     whereIs(line) {
       if (!open) return null;

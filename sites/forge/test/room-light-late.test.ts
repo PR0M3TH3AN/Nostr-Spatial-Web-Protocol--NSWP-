@@ -15,9 +15,11 @@ afterEach(() => vi.unstubAllGlobals());
 const dark = .041;
 
 /** `missing`: how many workers can't be started. `tick`: ms that pass each time somebody looks at the clock. */
-function room({ missing = 0, tick = 0 } = {}) {
+function room({ missing = 0, tick = 0, probes = false } = {}) {
   const model = new T.Group(), b = new Blockout(new T.Scene(), model, groundMaterial());
   b.apply(checked(roomDaylight(75, true)).studio!);
+  // With the probes on, light comes back from the walls by them, and the room has its lamps' and its sun's shadows only.
+  b.coatings.shade.probes.here = probes;
   const rooms = b.coatings.shade.rooms, fx = { fixtures: new Map(), list: [] } as unknown as Workshop, eye = new T.Vector3(1, 1.7, 1);
   let now = 0, started = 0;
   type Hand = { job: RoomJob; answer: () => void };
@@ -38,7 +40,7 @@ function room({ missing = 0, tick = 0 } = {}) {
   return { b, rooms, stop, eye, asked, frames, started: () => started,
     /** What a closed room keeps of the sky's light by itself. */
     kept: () => (b.coatings.shade as unknown as { amount: T.Vector3 }).amount.z,
-    lit: () => rooms.uniforms.fgRoomOn.value && rooms.uniforms.fgRoomIndirect.value && rooms.uniforms.fgRoomFade.value === 1 };
+    lit: () => rooms.uniforms.fgRoomOn.value && rooms.uniforms.fgRoomIndirect.value !== probes && rooms.uniforms.fgRoomFade.value === 1 };
 }
 
 it("has plain light while the light is on its way, takes it five seconds late, and is then as it was", () => {
@@ -51,6 +53,15 @@ it("has plain light while the light is on its way, takes it five seconds late, a
   r.asked[0].answer(); r.frames(1500);
   expect([r.stop.poll(), r.lit(), r.asked.length]).toEqual(["ready", true, 1]);
   expect(r.kept()).toBe(dark);
+});
+
+it("comes the same way where the probes bring the light back from the walls", () => {
+  const r = room({ probes: true });
+  r.stop.toggle(); r.frames(5000);
+  expect([r.stop.poll(), r.lit()]).toEqual(["pending", false]); expect(r.kept()).toBeCloseTo(.8);
+  expect(r.asked[0].job.bounce).toBeUndefined();
+  r.asked[0].answer(); r.frames(1500);
+  expect([r.stop.poll(), r.lit(), r.asked.length, r.kept()]).toEqual(["ready", true, 1, dark]);
 });
 
 it("asks another worker when an answer was lost, and hears nothing of the first any more", () => {

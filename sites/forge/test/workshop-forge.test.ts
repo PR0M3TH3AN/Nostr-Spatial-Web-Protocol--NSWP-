@@ -265,13 +265,15 @@ it.each(["campsite","tavern","chapel","cabin","skylight","hut","friendly"])("reh
       const rain=prepareRain(kit,b,s,0)!;
       expect(rain.visible).toBe(true);
       expect(rain.material.vertexShader).toContain("innBounds");
-      (rain.onBeforeRender as ()=>void)();
+      // As the renderer calls it.
+      const drawn=()=>rain.onBeforeRender(f["renderer"]!,kit.scene,new THREE.PerspectiveCamera(),rain.geometry,rain.material,null as never);
+      drawn();
       expect(rain.material.uniforms.innBounds.value.z).toBe(4.08);
       (kit.head as THREE.Vector3).set(0,1.6,2.7);
       b.weather.update(kit,.25,s.climate,b,false,0);
       expect(rain.visible).toBe(false);
       await f.undoBuilt();
-      (rain.onBeforeRender as ()=>void)();
+      drawn();
       expect(rain.material.uniforms.innBounds.value.z).toBe(-1);
       expect(f.root).toBe(start);
       expect(raw).toEqual(before);
