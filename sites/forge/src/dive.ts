@@ -83,10 +83,11 @@ export class Expedition {
   advance(seconds: number, submerged: boolean, moving: boolean, heat = 0) {
     this.diving = submerged;
     this.stamina = Math.max(0, Math.min(100, this.stamina + seconds * (moving ? -3 : 9)));
+    const breathless = submerged ? Math.max(0, seconds - this.air / 2.5) : 0;
     if (submerged) this.air = Math.max(0, this.air - seconds * 2.5);
     this.health = Math.max(
       0,
-      Math.min(100, this.health + seconds * (heat > 0 ? -heat : submerged && !this.air ? -6 : !submerged ? 5 : 0)),
+      Math.min(100, this.health + (heat > 0 ? -heat * seconds : submerged ? -6 * breathless : 5 * seconds)),
     );
   }
   reason(near: boolean) {

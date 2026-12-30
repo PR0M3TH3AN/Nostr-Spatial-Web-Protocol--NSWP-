@@ -2,6 +2,7 @@
 // desk, on a phone and in a made-up headset, by real presses. And who signs in after building isn't greeted in the middle of it: the
 // welcome card waits for the next visit. No outside network. After building Forge:
 // node --import tsx trials/forge-explore-arrival.mjs [desk] [phone] [headset] [signin]     (DIST=<folder>, SHOTS=<folder>)
+// node --import tsx trials/forge-explore-arrival.mjs <dist> <out> desk|phone|headset
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -9,10 +10,13 @@ import { ROOT, SEALED, GRAPHICS, siteRules, fulfill, releaseRead } from "./lib.m
 import { reveal } from "./forge-tools.mjs";
 import { simulateAccount, kept } from "./forge-private.mjs";
 
-const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
+const args = process.argv.slice(2);
+const single = args.length === 3 && !["desk","phone","headset","signin"].includes(args[0]);
+if (single && !["desk","phone","headset"].includes(args[2])) throw Error("Choose desk, phone or headset");
+const dist = resolve(single ? args[0] : process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network", shots = single ? args[1] : process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
-const asked = process.argv.slice(2), modes = asked.length ? asked : ["desk", "phone", "headset", "signin"];
-setTimeout(() => { console.error("forge-explore-arrival: over 6 minutes"); process.exit(2); }, 360000).unref();
+const modes = single ? [args[2]] : args.length ? args : ["desk", "phone", "headset", "signin"];
+setTimeout(() => { console.error("forge-explore-arrival timed out"); process.exit(2); }, single ? 190000 : 360000).unref();
 const IWER = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".ogg": "audio/ogg", ".svg": "image/svg+xml" };
 let bad = 0;
@@ -36,6 +40,7 @@ async function visit(mode, browser) {
   await simulateAccount(ctx);
   const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a);
   page.on("pageerror", (e) => errors.push(e.message));
+  if (single) page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   page.on("dialog", (d) => void d.accept().catch(() => {}));
   const picture = (what) => shots && page.screenshot({ path: join(shots, "arrive-" + mode + "-" + what + ".png") });
   const forge = () => ev(() => window.__nswpTest.state.forge);
@@ -51,7 +56,8 @@ async function visit(mode, browser) {
     const root = window.__nswpTest.state.forge.root;
     const read = (text) => JSON.parse(text)?.recipe?.studio?.blocks ?? JSON.parse(text)?.studio?.blocks;
     const own = Object.keys(localStorage).filter((k) => k.endsWith(root)).map((k) => localStorage.getItem(k))[0];
-    return own ? read(own)?.map((b) => ({ at: [(b.x + b.w / 2) / 1000, (b.z + b.d / 2) / 1000], reach: Math.hypot(b.w, b.d) / 2000 })) : null;
+    const blocks = own ? read(own) : window.__forge?.recipe()?.studio?.blocks;
+    return blocks?.map((b) => ({ at: [(b.x + b.w / 2) / 1000, (b.z + b.d / 2) / 1000], reach: Math.hypot(b.w, b.d) / 2000 }));
   });
   const bar = page.getByLabel("Forge workspace"), press = async (what) => {
     // Walking by keys takes the mouse, and the bar steps aside. The browser's Escape gives it back, and that is the way back to the map too.
@@ -108,7 +114,15 @@ async function visit(mode, browser) {
     await page.waitForTimeout(600);
     const spots = phone ? [[[150, 330], [215, 395]], [[150, 330], [215, 395]]] : [[[560, 380], [660, 460]]];
     const room = await build(...spots[0]);
-    if (!room) return void check(name("the room's place is known"), false, await ev(() => Object.keys(localStorage)));
+    if (!room) throw Error(name("the new room was not found"));
+    const snapshot = () => ev(() => JSON.stringify(window.__forge.recipe()));
+    const before = single && await snapshot();
+    const returned = async () => {
+      const state = await until(forge, f => !f.exploring && f.overview && f.ready);
+      check(name("Edit returns to the map"), state?.overview && !state.exploring && state.ready);
+      check(name("the entire drawing is unchanged"), before === await snapshot());
+      await picture("back-in-edit");
+    };
     await picture("map");
     if (xr) {
       const aim = (target) => ev((target) => {
@@ -126,20 +140,29 @@ async function visit(mode, browser) {
       if (!(await forge()).overview) { await ev(() => window.__nswpTest.controls.run("forge-view")); await until(forge, (f) => f.overview); await page.waitForTimeout(800); }
       await ev(() => { const l = window.__xr.controllers.left; l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); });
       await ev(() => { if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });
-      await until(() => spot("Explore")); await page.waitForTimeout(900);
-      let was = null, still = 0;
-      for (let i = 0; i < 30 && still < 3; i++) {
-        const at = await spot("Explore"); if (!at) break;
-        await aim(at); await page.waitForTimeout(150);
-        still = was && Math.hypot(...at.map((v, k) => v - was[k])) < .002 ? still + 1 : 0; was = at;
-      }
-      await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1)); await page.waitForTimeout(130); await releaseRead(page, "right");
+      const wrist = async label => {
+        if (!await until(() => spot(label))) throw Error("Missing wrist action " + label);
+        await page.waitForTimeout(900);
+        let was = null, still = 0;
+        for (let i = 0; i < 30 && still < 3; i++) {
+          const at = await spot(label); if (!at) throw Error("Lost wrist action " + label);
+          await aim(at); await page.waitForTimeout(150);
+          still = was && Math.hypot(...at.map((v, k) => v - was[k])) < .002 ? still + 1 : 0; was = at;
+        }
+        await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1)); await page.waitForTimeout(130); await releaseRead(page, "right");
+      };
+      await wrist("Explore");
       const h = await looks(room, "they stand");
       // Nobody's view is turned once they are there.
       await page.waitForTimeout(3000);
       const later = await head();
       check(name("and nothing turns or moves them afterwards"), turned(later.yaw, h.yaw) < 1 && apart(later.at, h.at) < .05, { h, later });
       await picture("arrived");
+      if (single) {
+        await ev(() => window.__nswpTest.controls.signal("show:forge"));
+        await wrist("Edit world");
+        await returned();
+      }
     } else {
       await press("Explore");
       const h = await looks(room, "one stands");
@@ -156,6 +179,7 @@ async function visit(mode, browser) {
       let left = await head();
       for (let i = 0; i < 20; i++) { await page.waitForTimeout(300); const now = await head(); const still = apart(now.at, left.at) < .005; left = now; if (still) break; }
       await press("Edit"); await until(forge, (f) => f.overview && f.ready); await page.waitForTimeout(600);
+      if (single) await returned();
       await press("Explore"); await until(forge, (f) => f.exploring && !f.overview); await page.waitForTimeout(900);
       const again = await head();
       check(name("nothing new built: one stands where one stood"), apart(again.at, left.at) < .3, { left, again });

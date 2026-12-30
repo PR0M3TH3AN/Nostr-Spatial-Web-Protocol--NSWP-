@@ -522,6 +522,13 @@ export class Mechanics {
   drop() {
     if (this.room) this.room.held = undefined;
   }
+  /** Edit may be followed by Play again before the next tick, even while physics loads. */
+  endPlay() {
+    this.epoch++;
+    this.key = null;
+    this.room?.dispose();
+    this.room = undefined;
+  }
   private goal = new T.Vector3();
   aim(eye: T.Vector3, origin: T.Vector3, forward: T.Vector3, vr: boolean) {
     const id = this.held;
@@ -560,10 +567,9 @@ export class Mechanics {
     signals?: Circuits,
   ) {
     if (this.key !== root) {
-      this.room?.dispose();
-      this.room = undefined;
+      this.endPlay();
       this.key = root;
-      const epoch = ++this.epoch;
+      const epoch = this.epoch;
       const count = this.fx.list.filter((x) => x.kind === "Crate").length;
       if (root && !count && (signals?.rules?.roomOutputs || this.fx.models?.tracks.length || this.fx.list.some((s) => s.channel || s.track)))
         this.room = new PhysicsRoom(this.kit, root, 0, undefined, this.fx, signals);

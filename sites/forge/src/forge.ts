@@ -5345,8 +5345,10 @@ export class Forge {
       const stair=this.blockout.stairHeight({x:foot.x,z:foot.y},this.groundOffset,head.x,head.z);
       if (moved || !this.playing || this.stroke) foot.set(head.x, head.z);
       const deck=this.playing?this.fx.platform(head.x,head.z,this.groundOffset+.24,null):null;
-      if(deck!==null&&Math.abs(deck-this.groundOffset)<.24&&this.eyeClear(r,head.x,deck+head.y,head.z)&&this.blockout.bodyClear(head.x,deck,head.z,head.y,head)){
-        this.groundOffset=deck;this.walkingTarget=null;this.settle=null;
+      if(deck!==null&&Math.abs(deck-this.groundOffset)<.24){
+        // Don't ease onto the same blocked deck through the walking path below.
+        if(this.roomFor(head.x,deck,head.z,this.tall,head))this.groundOffset=deck;
+        this.walkingTarget=null;this.settle=null;
       }else if (moved && !this.stroke) {
         this.settle = null;
         const target=stair??(body?this.walkingTarget:null)??this.groundOffset;
