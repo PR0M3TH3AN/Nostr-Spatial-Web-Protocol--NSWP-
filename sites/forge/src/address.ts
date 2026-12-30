@@ -12,6 +12,10 @@ declare const __rifleToTry: { at: string; note: NostrEvent } | null;
 export const rifleToTry: NostrEvent | null =
   typeof __rifleToTry !== "undefined" && __rifleToTry && typeof location !== "undefined" && location.origin + location.pathname === __rifleToTry.at ? __rifleToTry.note : null;
 
+declare const __x10Try: boolean;
+export const x10Try = typeof __x10Try !== "undefined" && __x10Try;
 export type PageAddress = Pick<Location, "pathname" | "search">;
 /** Undefined where there is no page, as in a build's own scripts. */
-export const pageAddress = (): PageAddress | undefined => (rifleToTry ? { pathname: "/", search: "?tour=guard" } : typeof location === "undefined" ? undefined : location);
+export const pageAddress = (): PageAddress | undefined => x10Try
+  ? { pathname: "/", search: location.search === "?costs=short" ? "?tour=guard&costs=short" : "?tour=guard" }
+  : (rifleToTry ? { pathname: "/", search: "?tour=guard" } : typeof location === "undefined" ? undefined : location);

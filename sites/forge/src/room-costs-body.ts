@@ -37,7 +37,7 @@ export function roomCosts(head: RunHead, first: number, turns: readonly CostTurn
   if (head.changed?.some(extra)) return;
   if (head.map.startsWith("x10-")) {
     const spot = x10.find(s => "x10-" + s.id === head.map);
-    if (!tour || !spot || turns.some(t => t.name !== "full" && !spot.parts.some(p => p === t.name) && (spot.id !== "desk" || extra(t.name)))) return;
+    if (!tour || !spot || turns.some(t => t.name !== "full" && t.name !== "nothing" && !spot.parts.some(p => p === t.name) && (spot.id !== "desk" || extra(t.name)))) return;
   } else if (turns.some(t => extra(t.name))) return;
   if (!build || !/^[0-9a-f]{32}$/.test(build) || !turns.length || turns.length > 10 || head.planned > 48 || first + turns.length > head.planned) return;
   if (turns.some((t) => t.frames < 1 || t.frames > 5000 || t.seconds < 1 || t.seconds > 20 || t.longestMs > 5000)) return;

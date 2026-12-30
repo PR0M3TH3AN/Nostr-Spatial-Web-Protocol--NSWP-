@@ -1,3 +1,4 @@
+import { x10Try } from "./address.js";
 import { speedTests } from "./speed-flag.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { arrivesUnseen } from "nswp-sdk/menu";
@@ -135,6 +136,7 @@ export function atHome() {
 }
 /** Why nothing goes from this page, whatever the switch says: "" where it may. The collector itself takes a report whatever the browser asks, so this page decides, for a press as well. */
 export function heldBack() {
+  if (x10Try && !sharing.on) return "Sharing test results is off.";
   if (asksNotToBeTracked()) return "Your browser asks not to be tracked, so nothing is sent.";
   if (unseen()) return "This visit isn't counted, so nothing is sent from it.";
   if (!atHome()) return "Nothing is sent from inside another site. Open the Forge by itself or through BitPortal.";

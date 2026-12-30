@@ -1,5 +1,6 @@
 // One run of "What this room costs": it takes a part away, waits until the picture has settled, counts five seconds and puts the
 // part back. Whoever starts it can stop it, and wait for its end. What a page is and how a room is switched it is told.
+import { x10Try } from "./address.js";
 import type { Load } from "./headset-load.js";
 import { closedAt, turnsOf, type Away, type CostTurn, type Part } from "./room-costs-plan.js";
 import type { CostRoom } from "./room-costs-switches.js";
@@ -179,6 +180,11 @@ export class CostRun {
       gpuMs: own ?? page, MHz: own === null ? null : load!.gpuMHz?.[1] ?? null, readings: own === null ? 0 : load!.seconds ?? 0,
       cpuMs: c.worked ? c.work / c.worked : null, draws: c.draws / c.frames, triangles: c.triangles / c.frames, programs: c.programs,
     });
+    // Use the first complete, settled reading, never a startup hitch. Close the
+    // diagnostic pair before measuring individual parts, even if the page later stops.
+    if (x10Try && this.alreadyHeld && this.at === 1 && c.frames * 1000 <= 10 * (c.last - c.from)) {
+      this.order.splice(1, 0, "nothing", "full");
+    }
     this.begun = 0;
     this.heard(this.turns);
     if (!this.over) this.next();

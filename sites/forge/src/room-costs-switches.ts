@@ -146,7 +146,7 @@ export class GuardCosts implements CostRoom {
     }
     const water = this.forge.blockout.water, bank = this.forge.surroundings;
     if (bank && this.heldMirror !== undefined) { bank.holdMirror = this.heldMirror; this.heldMirror = undefined; }
-    if (bank && this.spot && (what === "water" || what === "reflections" || what === "outside")) {
+    if (bank && this.spot && (what === "water" || what === "reflections" || what === "outside" || what === "nothing")) {
       this.heldMirror = bank.holdMirror;
       bank.holdMirror = true;
     }

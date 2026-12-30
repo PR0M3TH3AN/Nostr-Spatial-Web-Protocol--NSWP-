@@ -30,7 +30,7 @@ import { waterHeight } from "./landscape.js";
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
 import { controlHeld } from "./control-held.js";
-import { pageAddress, rifleToTry as toTry } from "./address.js";
+import { x10Try, pageAddress, rifleToTry as toTry } from "./address.js";
 import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
 import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
@@ -67,7 +67,7 @@ declare const __forgeErrorSharing: boolean;
 import { countPublicVisit } from "./usage.js";
 import { company } from "./company.js";
 
-const level = doorAt(location.pathname);
+const level = x10Try ? undefined : doorAt(location.pathname);
 /** The acting try alone, at the address it was built for (`--acting-try=<address>`): this one room, and the way back. Every other build has "". */
 declare const __actingAt: string;
 const alone = typeof __actingAt !== "undefined" && !!__actingAt && location.origin + location.pathname === __actingAt;
@@ -118,15 +118,15 @@ else void startWorld({
   roomPresence: !!level || pump,
   title: stop ? stop.name + " · Dev Worlds" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   // It lies on the guard quarters' desk to be taken. Until its item is out, the one that is only looked at stays there (guard-dressing.ts).
-  ...(toTry ? { itemNotes: [toTry], itemsOffered: [`${toTry.kind}:${toTry.pubkey}:rifle`] } :
+  ...(x10Try ? {} : toTry ? { itemNotes: [toTry], itemsOffered: [`${toTry.kind}:${toTry.pubkey}:rifle`] } :
     stop?.items === "allowed" ? { itemsOffered: ["37303:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:rifle"] } : {}),
-  items: stop ? stop.items ?? "none" : level?.items ?? "allowed",
+  items: x10Try ? "none" : stop ? stop.items ?? "none" : level?.items ?? "allowed",
   // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
   ...(stop ? { comments: false as const, leavingCosts: slipping } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
   localImpact:(object,at)=>forge?.impact(object,at),
-  itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
+  itemsActive: () => !x10Try && !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: alone ? "Hand something over or wave. Two characters do what you did." : stop ? stop.detail + ". Open Worlds for the next stop or to return to Forge." : typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View in VR to run the speed test." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: x10Try ? "Open Travel to run the X10 speed test or return to Forge." : alone ? "Hand something over or wave. Two characters do what you did." : stop ? stop.detail + ". Open Worlds for the next stop or to return to Forge." : typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View in VR to run the speed test." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -164,7 +164,10 @@ else void startWorld({
     if (xr && stress640 && (came?.test === "size" && partsBefore(came.parts).length === 1 || came?.test === "costs" && costPages[costsBefore(came.parts).length]?.size === .75)) drawSmall(xr);
     // Register travel before any scene code runs. A failed model or missing
     // chunk leaves both the wrist tile and the visitor’s Travel tab usable.
-    if (stop && alone) {
+    if (stop && x10Try) {
+      kit.controls.add({ id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge",
+        hidden: () => !!forge?.standingTest, act: () => { if (!forge?.standingTest) openForgePage("/", !!xr?.isPresenting); } });
+    } else if (stop && alone) {
       kit.controls.addSection({ id: "my-worlds", label: "Act", icon: "list", note: stop.detail });
       kit.controls.add({ id: "back-to-dev", section: "my-worlds", icon: "door", tone: "primary", label: "Back to Dev Worlds", act: () => openForgePage(liveDevWorlds, !!xr?.isPresenting) });
       kit.controls.worldMenu({ name: "Act", icon: "list", tabs: ["my-worlds"] });
@@ -436,9 +439,10 @@ else void startWorld({
           const spawn = entrance(o.recipe.studio?.entities), start = stop.spawn ?? defaultEntrance;
           forge.arrivePublished(spawn.x === start.x && spawn.z === start.z && spawn.yaw === start.yaw);
           kit.controls.setPlaying(true);
-          if (!alone) kit.controls.say(stop.name + " · Open Worlds to travel or return to Forge.");
+          if (x10Try) kit.controls.say("Open Travel for the X10 speed test.");
+          else if (!alone) kit.controls.say(stop.name + " · Open Worlds to travel or return to Forge.");
           kit.note("forge-tour", stop.id);
-          if (!alone) refreshTools = deskTravel(kit, stop);
+          if (!x10Try && !alone) refreshTools = deskTravel(kit, stop);
         } else if (highlands || pump) {
           if(stress || palmBay){
             if(stress)guests=company(kit,forge,{npc:true,companion:false,slug:"bellwater",name:"Bellwater",

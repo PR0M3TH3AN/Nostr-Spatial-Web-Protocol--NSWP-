@@ -196,7 +196,7 @@ export class RoomCosts {
     }
     const { head } = this;
     if (!head) return;
-    if (spot) head.lamps = this.room.lamps();
+    if (spot) { head.lamps = this.room.lamps(); head.planned = run.order.length; }
     if (!this.results.length) { head.overlap = run.overlap; head.picture = { ...head.picture, ...run.told }; }
     // Something left as the person has it stays said for the rest of the run.
     if (head.settings !== "partly") head.settings = this.room.settings?.();
