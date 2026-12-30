@@ -1,11 +1,6 @@
 import type { QuestScene } from "./quest-stops.js";
-import { newRecipe } from "./voxel/recipe.js";
+import { exhibit, inTheSun, levelGround as stand } from "./quest-ground.js";
 
-function stand() {
-  const recipe = newRecipe(1729);
-  recipe.terrain.heightMm = 0;
-  return recipe;
-}
 function onExit(dispose: () => void) {
   const close = (event: PageTransitionEvent) => {
     if (event.persisted) return;
@@ -18,27 +13,27 @@ function onExit(dispose: () => void) {
 export function van(): QuestScene {
   const recipe = stand();
   let update: (() => void) | undefined;
-  return {
+  return inTheSun({
     recipe,
     async enter(kit, forge) {
       const { FieldParty07 } = await import("./vehicle-tour.js");
       const van = new FieldParty07();
       van.group.position.set(0, forge.groundBelow(recipe, 0, -1, recipe.boundsMm[4]/1000) ?? forge.groundOffset, -1);
       van.group.rotation.y = -0.64;
-      forge.group.add(van.group);
+      exhibit(forge, van.group);
       onExit(() => van.dispose());
       if (!await van.preload("far")) throw Error("Could not load the survey van.");
       update = () => van.update(kit.head);
       update();
     },
     frame() { update?.(); }
-  };
+  });
 }
 
 export function cast(): QuestScene {
   const recipe = stand();
   let update: ((dt: number) => void) | undefined;
-  return {
+  return inTheSun({
     recipe,
     async enter(kit, forge) {
       const { FigureGallery, figureCast } = await import("./figure-gallery.js");
@@ -59,5 +54,5 @@ export function cast(): QuestScene {
       await gallery.show("all");
     },
     frame(dt) { update?.(dt); }
-  };
+  });
 }

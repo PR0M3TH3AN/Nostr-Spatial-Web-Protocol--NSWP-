@@ -163,9 +163,11 @@ export function ravine() {
       surface: "natural",
       sun: 255,
       fill: 121,
-      azimuth: 48,
+      // A dry, clear afternoon. Its sun stands where the flat light of old stood.
+      azimuth: 120,
       elevation: 41,
       sky: 0xbdd7df,
+      atmosphere: { minutes: 905, clouds: 16, scale: 60, speed: 20, haze: 14, shadows: true },
       plants,
       blocks: [],
       lights: [],

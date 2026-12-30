@@ -5,20 +5,14 @@ import type { Forge } from "./forge.js";
 import type { GroundSamples } from "./layers-tour.js";
 import type { createLandformsTour } from "./voxel/mountain-tour.js";
 import type * as Three from "three";
-import { newRecipe } from "./voxel/recipe.js";
+import { exhibit, inTheSun, levelGround as stand } from "./quest-ground.js";
 
 const section = "my-worlds";
-
-function stand() {
-  const recipe = newRecipe(1729);
-  recipe.terrain.heightMm = 0;
-  return recipe;
-}
 
 function mount(forge: Forge, recipe: ReturnType<typeof stand>, root: Three.Group, z: number, dispose: () => void) {
   const ground = forge.groundBelow(recipe, 0, z, recipe.boundsMm[4]/1000) ?? forge.groundOffset;
   root.position.set(0, ground + .92, z);
-  forge.group.add(root);
+  exhibit(forge, root);
   function close(event: PageTransitionEvent) {
     if (event.persisted) return;
     removeEventListener("pagehide", close);
@@ -232,11 +226,11 @@ export const terrainStops: QuestStop[] = [
     async load() {
       const { createGrassTour } = await import("./grass-tour.js");
       const recipe = stand();
-      return { recipe, enter(kit,forge) {
+      return inTheSun({ recipe, enter(kit,forge) {
         const stop = createGrassTour(forge.blockout.wind, forge.blockout.state.paint?.season);
         mount(forge,recipe,stop.group,2.35,stop.dispose);
         kit.controls.add(...stop.rows(section,()=>kit.controls.add()));
-      } };
+      } });
     }
   },
   {
@@ -246,7 +240,7 @@ export const terrainStops: QuestStop[] = [
       const [T,{ createLandformsTour }] = await Promise.all([import("three"),import("./voxel/mountain-tour.js")]);
       const recipe = stand();
       let update: ((dt: number) => void) | undefined;
-      return { recipe, enter(kit,forge) {
+      return inTheSun({ recipe, enter(kit,forge) {
         const table = createLandformsTour(()=>kit.controls.add());
         const input = tableInput(T,kit,table);
         update = input.frame;
@@ -255,7 +249,7 @@ export const terrainStops: QuestStop[] = [
         kit.controls.add(...table.actions.map(row=>({...row,section})));
         // An untouched table is a bare tray. It shows once what a hand does here, and leaves the range standing.
         table.demonstrate();
-      }, frame(dt){ update?.(dt); } };
+      }, frame(dt){ update?.(dt); } });
     }
   },
   {
@@ -264,10 +258,10 @@ export const terrainStops: QuestStop[] = [
     async load() {
       const [T,sample] = await Promise.all([import("three"), readGround()]);
       const recipe = stand();
-      return { recipe, enter(kit,forge) {
+      return inTheSun({ recipe, enter(kit,forge) {
         const table = mapTable(T,sample,kit);
         mount(forge,recipe,table.root,2.4,table.dispose);
-      } };
+      } });
     }
   },
 ];

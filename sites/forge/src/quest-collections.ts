@@ -14,12 +14,7 @@ function onExit(dispose: () => void) {
   addEventListener("pagehide", close);
 }
 
-async function levelGround() {
-  const { newRecipe } = await import("./voxel/recipe.js");
-  const recipe = newRecipe(1729);
-  recipe.terrain.heightMm = 0;
-  return recipe;
-}
+const ground = () => import("./quest-ground.js");
 
 const windowSeat: Spawn = { id: "main-entrance", kind: "spawn", x: 0, z: 900, floor: 100, yaw: 0 };
 
@@ -38,15 +33,15 @@ export const collections: QuestStop[] = [
     id: "furniture", name: "Furniture gallery", group: "Models",
     detail: "Turn and compare 42 pieces from the pub, cabin, bunker and village in Worlds",
     async load() {
-      const recipe = await levelGround();
-      return {
+      const { exhibit, inTheSun, levelGround } = await ground(), recipe = levelGround();
+      return inTheSun({
         recipe,
         async enter(kit, forge) {
           const { furnitureGallery } = await import("./store-tour.js");
           const { Group } = await import("three");
           const anchor = new Group();
           anchor.position.set(0, forge.groundBelow(recipe, 0, 2, recipe.boundsMm[4] / 1000) ?? forge.groundOffset, 2);
-          forge.group.add(anchor);
+          exhibit(forge, anchor);
           const gallery = furnitureGallery({
             anchor, section, refresh: () => kit.controls.add(), say: text => kit.controls.say(text),
           });
@@ -57,27 +52,27 @@ export const collections: QuestStop[] = [
             ? { ...row, label: "Close gallery" } : row));
           await gallery.open();
         },
-      };
+      });
     },
   },
   {
     id: "surfaces", name: "Materials up close", group: "Models",
     detail: "Step closer to compare wood, stone, lacquered oak and light through skin",
     async load() {
-      const recipe = await levelGround();
+      const { exhibit, inTheSun, levelGround } = await ground(), recipe = levelGround();
       let refresh: (() => void) | undefined;
-      return {
+      return inTheSun({
         recipe,
         async enter(_, forge) {
           const { createSurfaceStop } = await import("./surface-stop.js");
-          const stand = createSurfaceStop(forge.blockout.coatings.fine ?? "standalone", forge.frameBudget.pressure);
+          const stand = createSurfaceStop(forge.blockout.coatings.fine ?? "standalone");
           stand.group.position.set(0, forge.groundBelow(recipe, 0, 2.6, recipe.boundsMm[4] / 1000) ?? forge.groundOffset, 2.6);
-          forge.group.add(stand.group);
-          refresh = () => stand.update(forge.frameBudget.pressure);
+          exhibit(forge, stand.group);
+          refresh = () => stand.update();
           onExit(() => { refresh = undefined; stand.dispose(); });
         },
         frame() { refresh?.(); },
-      };
+      });
     },
   },
   {
