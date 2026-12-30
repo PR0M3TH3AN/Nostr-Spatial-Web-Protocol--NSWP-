@@ -26,11 +26,11 @@ export const named = (id, tech) => Object.fromEntries(Object.entries(tech).map((
 /** The old spruce, by the name the engine has for it. It keeps its drawing in every world, as the old palms do; the new conifers and palms stand beside them as kinds of their own. */
 const stays = new Set(["pine"]);
 /** Whether oaks, ferns and grass are the new ones. */
-export function newPlants({ lowPoly, chosen, other, old }) {
+export function newPlants({ lowPoly, chosen, kept = 0, other, old }) {
   const olds = Object.entries(old).filter(([kind]) => !stays.has(kind)).map(([kind, n]) => n + " " + kind).join(", ");
   if (lowPoly) return none("chosen low");
   if (olds) return (chosen ? part : no)(olds);
-  return chosen ? yes() : none(other || Object.keys(old).length ? "spruces, palms and such, which stay as they are" : "no plants");
+  return chosen ? yes(kept ? kept + " oaks keep the look their maker chose" : "") : none(kept ? "its maker chose painted oaks" : other || Object.keys(old).length ? "spruces, palms and such, which stay as they are" : "no plants");
 }
 /** Every piece of tech, from everywhere one stood. NO and PART are red. "none": the level has none of it, or its maker chose so. "unbuilt": no level has it, for the engine hasn't. */
 export function judge(row) {
