@@ -114,7 +114,7 @@ function drawing(f:Forge,source:Recipe) {
     ring=new T.LineSegments(geometry,new T.LineBasicMaterial({color:point?0xffbb55:0x6fffd3,
       transparent:true,opacity:.94,depthTest:false,depthWrite:false,toneMapped:false}));
     ring.name="Hand work";
-    ring.renderOrder=900;
+    ring.renderOrder=29;
     table.add(ring);
     timer=setTimeout(clearMark,point?3600:1800);
   }
