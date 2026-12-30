@@ -7,10 +7,10 @@
  *
  *   const hall = createDoorHall({ feed: async (cursor) => ({ doors, next }), device: () => "desk" });
  *   scene.add(hall.group);
- *   // each frame: hall.update(dt, head); and the page's own canStand asks hall.canStand(x, z)
+ *   // each frame: hall.update(dt, head, camera); and the page's own canStand asks hall.canStand(x, z)
  *   hall.onGates(() => …);   // doors come and go: the page takes them for walking into, aiming and its door list
  *
- * Pictures: only the nearest doors show where they lead (`HALL_PICTURES_MOST`), and a door whose picture its feeder
+ * Pictures: only a few doors show where they lead (`HALL_PICTURES_MOST`), those in sight first (`HALL_SIGHT`), and a door whose picture its feeder
  * hasn't cleared to load (`pictureNow` false: a stranger's server would see the visitor's address) shows none until
  * the visitor asks for that one (`seeWhereItLeads`). Its sign says so, in the kit's own words (`HALL_WORDS`).
  *
@@ -21,7 +21,7 @@
  * Every doorway is a window from its first frame (docs/plans/doors-come-to-be-seen.md, "Every door is water at once"):
  * the door's own colour, and its picture fading up when it comes. Clear glass since 2026-12-16 (the owner: "I decided
  * that i no longer like that shader over the door images"; docs/backlog/doors-clear-again.md): the soft picture a
- * stand-in, the nearest doors' full ones in its place (`sharpen`).
+ * stand-in, the full ones of the nearest doors in sight in its place (`sharpen`).
  *
  * Arriving (`arriving: true`, §5a): a page's doors appear nearest first, each drawing in and settling a little after
  * the one before, and the end arch travels back to its new end over the same time; a door can be pressed (it is among
@@ -31,7 +31,7 @@
 import * as THREE from "three";
 import { checkPreviewBytes, doorGlowOf, findable, hasEventShape, LED_THROUGH, PREVIEW_LIMITS, type FoundThrough, type NostrEvent, type PortalDestination } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
-import { DOOR_SPACING, PORTAL_HEIGHT } from "./gate-size.js";
+import { DOOR_SPACING, PORTAL_HEIGHT, PORTAL_WIDTH } from "./gate-size.js";
 import { createFarNames, type FarNames } from "./far-names.js";
 import { createPortalGate, DOOR_GLOW_FADE_S, wireFrameGeometry, type PortalGate } from "./home.js";
 import { textSprite } from "./presence.js";
@@ -221,6 +221,12 @@ export const HALL_SOFTS_KEPT = 48;
 export const HALL_FETCHING = { softs: 3, softS: 8, full: 2, fullS: 20 } as const;
 /** A full picture shown stays until its door is this much further off than the nearest few's furthest: a step back and forth changes nothing. */
 export const HALL_PICTURE_HOLD_M = 2;
+/**
+ * The few full pictures go to the doors somebody can see, nearest first, and then to the nearest of the others: doors stand
+ * at the sides, and on an upright phone the nearest few are all out of sight. A door counts as in or out of sight once it
+ * has been so for `steadyS`, so that a quick turn of the head fetches nothing; `unseenM` is how much further off one that is out of sight counts.
+ */
+export const HALL_SIGHT = { steadyS: 0.3, unseenM: 1000 } as const;
 
 /** How doors arrive in a hall that says `arriving` (§5a): the gap between one door and the next, how long one takes to settle, how far above it starts. */
 export const HALL_ARRIVING = { gapS: 0.15, settleS: 0.6, rise: 0.25, riseHeadset: 0.08 } as const;
@@ -232,8 +238,11 @@ export interface DoorHall {
   canStand(x: number, z: number): boolean;
   /** For continuous travel only. Also allows the sill of a visible, settled doorway. */
   canStandThrough(x: number, z: number): boolean;
-  /** The frame's step, with where the visitor's head is in the world. */
-  update(dt: number, head: THREE.Vector3): void;
+  /**
+   * The frame's step, with where the visitor's head is in the world, and the camera they look through (the page's own, in a
+   * headset too): the doors in sight get the full pictures first. Without a camera, the nearest do.
+   */
+  update(dt: number, head: THREE.Vector3, camera?: THREE.Camera): void;
   /** The doorways standing now. */
   gates(): PortalGate[];
   /**
@@ -800,7 +809,29 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   let floorEnd = 0;
   const floorTo = (): number => (done ? -end.to + 0.6 : -end.to - DOOR_SPACING / 2 - (PLACEHOLDER_ROWS - 1) * DOOR_SPACING - 0.4);
   const local = new THREE.Vector3();
-  const update = (dt: number, head: THREE.Vector3) => {
+  /** Whether each doorway standing is in sight, and since when it has been the other way. */
+  const sightOf = new Map<number, { is: boolean; since: number | null }>();
+  const sightView = new THREE.Frustum();
+  const sightThrough = new THREE.Matrix4();
+  const sightPoint = new THREE.Vector3();
+  /** Whether any of a doorway's opening is in the view: nine points of it, a little in from its edges. */
+  const opens = (g: THREE.Object3D): boolean => {
+    for (const x of [0, -0.35, 0.35])
+      for (const y of [0.5, 0.8, 0.2]) {
+        sightPoint.set(x * PORTAL_WIDTH, y * PORTAL_HEIGHT, 0).multiply(g.scale).applyQuaternion(g.quaternion).add(g.position);
+        if (sightView.containsPoint(g.parent ? sightPoint.applyMatrix4(g.parent.matrixWorld) : sightPoint)) return true;
+      }
+    return false;
+  };
+  const inSight = (index: number, g: THREE.Object3D): boolean => {
+    const now = opens(g);
+    const was = sightOf.get(index);
+    if (!was) return void sightOf.set(index, { is: now, since: null }), now;
+    if (now === was.is) was.since = null;
+    else if ((was.since ??= t) <= t - HALL_SIGHT.steadyS) (was.is = now), (was.since = null);
+    return was.is;
+  };
+  const update = (dt: number, head: THREE.Vector3, camera?: THREE.Camera) => {
     if (disposed) return;
     t += Math.max(0, Number.isFinite(dt) ? dt : 0);
     walls?.update(dt);
@@ -874,15 +905,21 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     const byNear = [...standing.entries()]
       .map(([index, gate]) => ({ index, far: worldOf(gate.group).distanceTo(head), asked: asked.has(index) }))
       .sort((a, b) => (a.asked === b.asked ? a.far - b.far : a.asked ? -1 : 1));
+    // The same doors as their pictures' turn comes: those in sight first, by the camera as it was last drawn through.
+    if (camera) sightView.setFromProjectionMatrix(sightThrough.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix));
+    for (const index of sightOf.keys()) if (!camera || !standing.has(index)) sightOf.delete(index);
+    const inTurn = !camera ? byNear : byNear
+      .map((n) => (inSight(n.index, standing.get(n.index)!.group) ? n : { ...n, far: n.far + HALL_SIGHT.unseenM }))
+      .sort((a, b) => (a.asked === b.asked ? a.far - b.far : a.asked ? -1 : 1));
     // Moving water on the nearest few; still beyond, the cheapest form of the same window.
     const moves = o.waterMost ?? HALL_WATER_MOST[device()];
     stillWater.clear();
     byNear.forEach((n, rank) => rank >= moves && stillWater.add(n.index));
     const mayLoad = (index: number) => doors[index]!.pictureNow || asked.has(index);
-    // Soft pictures on every doorway standing whose picture may load, nearest first, a few at a time.
+    // Soft pictures on every doorway standing whose picture may load, in their turn, a few at a time.
     let softsComing = [...softOf.values()].filter((s) => s.loading).length;
     let softsWaiting = 0;
-    for (const { index } of byNear) {
+    for (const { index } of inTurn) {
       const soft = doors[index]!.soft;
       if (!soft || !mayLoad(index) || softGivenUp.has(soft.sha256.toLowerCase())) continue;
       const slot = softOf.get(index);
@@ -893,14 +930,14 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       softsComing++;
       void load(index, "soft");
     }
-    // Full pictures on the nearest few: where the hall sharpens, or the door has no soft one. Kept while their door is
-    // within `HALL_PICTURE_HOLD_M` of the nearest few's furthest, so a step back and forth changes nothing.
+    // Full pictures on the first few: where the hall sharpens, or the door has no soft one. Kept while their door is
+    // within `HALL_PICTURE_HOLD_M` of the first few's furthest, so a step back and forth changes nothing.
     const most = HALL_PICTURES_MOST[device()];
     const fullOk = (index: number) => !!doors[index]!.picture && mayLoad(index) && ((o.sharpen ?? "near") === "near" || !doors[index]!.soft || asked.has(index));
-    const wanted = byNear.filter((n) => fullOk(n.index));
+    const wanted = inTurn.filter((n) => fullOk(n.index));
     const edge = wanted.length ? wanted[Math.min(most, wanted.length) - 1]!.far : 0;
     // Those showing one already keep it while they are within the hold (a door the visitor asked about always); the
-    // nearest of the rest fill what is left, never more than `most` at once.
+    // first of the rest fill what is left, never more than `most` at once.
     const keep = new Set<number>();
     for (const n of wanted) if (keep.size < most && pictures.get(n.index)?.sha && (n.asked || n.far <= edge + HALL_PICTURE_HOLD_M)) keep.add(n.index);
     for (const n of wanted) if (keep.size < most && !keep.has(n.index)) keep.add(n.index);

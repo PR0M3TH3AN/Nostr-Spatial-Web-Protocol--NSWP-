@@ -141,7 +141,13 @@ try {
           mkdirSync(SHOTS, { recursive: true });
           await page.screenshot({ path: join(SHOTS, `door-hall-${device}${NEON ? "-neon" : ""}.png`) });
         }
-        marks.push({ m, along: Math.round((await ev(() => window.__along())) * 10) / 10, ...(await ev(() => ({ ...window.__drawn(), ...window.__hall() }))) });
+        // The pictures there are few of are where somebody looks: waited for, since they load. Of the doors in sight whose
+        // picture may load, as many show it as the device takes, or one fewer: the hall holds on to one a step too long.
+        const looked = () => ev(() => window.__inSight()).then((d) => ({ inSight: d.length, may: d.filter((x) => x.mayLoad).length, show: d.filter((x) => x.shows).length }));
+        const enough = (s) => s.may > 0 && s.show >= Math.max(1, Math.min(most.pictures[device], s.may) - 1);
+        await until(async () => enough(await looked()), 6000);
+        const sight = await looked();
+        marks.push({ m, sight, seen: enough(sight), along: Math.round((await ev(() => window.__along())) * 10) / 10, ...(await ev(() => ({ ...window.__drawn(), ...window.__hall() }))) });
       }
       seen[n("marks")] = marks.map(({ m, calls, triangles, geometries, textures, gates, pictures }) => ({ m, calls, triangles, geometries, textures, gates, pictures }));
       const after = (from) => marks.filter((k) => k.m >= from);
@@ -156,6 +162,8 @@ try {
       check(n("draw calls, triangles, geometries and textures flat from 100 m to 200 m"), flat("calls", 6) && flat("triangles", 2000) && flat("geometries", 8) && flat("textures", 8), { early: sum(early), late: sum(late) });
       seen[n("held at the end while the late page came")] = blocked;
       check(n("never a blank wall: where they caught up with the doors, the hall said more are coming"), !!blocked && blocked.hall.says === "More doors are on their way" || blocked.hall.says === "Couldn't load more. Trying again.", blocked);
+      const unseen = marks.filter((k) => !k.seen).map(({ m, sight }) => ({ m, ...sight }));
+      check(n("every 10 m, the doors in sight show their pictures"), unseen.length === 0, { of: marks.length, unseen });
       // ---- Pictures: only doors cleared to load were asked for, until a held one's own press.
       // Waited for, not read at once: on a loaded machine the phone's first picture came after the walk had ended, and
       // a count of none failed a run that was right (the desktop runner, 2026-12-16; alone, the same build passed).

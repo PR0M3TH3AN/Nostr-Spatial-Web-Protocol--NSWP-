@@ -850,12 +850,15 @@ const hall = createDoorHall({
   look: "neon", // doorways as lit edges; "plain", the polished arch
 });
 scene.add(hall.group);
-// each frame: hall.update(dt, head), and your canStand asks hall.canStand(x, z)
+// each frame: hall.update(dt, head, camera), and your canStand asks hall.canStand(x, z)
 ```
 
 - It costs the same however far they walk: what is far behind is taken
   away, at most `HALL_DOORS_MOST` doorways and `HALL_PICTURES_MOST`
   pictures standing at once.
+- Give `update` your camera and the few pictures go to the doors in sight,
+  nearest first. Doors stand at the sides, so on an upright phone the nearest
+  ones are out of sight, and without a camera the doors ahead stay soft.
 - Walking back and forth costs nothing more. A door's picture is checked
   with the browser's own hashing and decoded off the page's thread
   (`decodePanorama`), at `HALL_PICTURE_SIZE` (1024x512) whatever size its

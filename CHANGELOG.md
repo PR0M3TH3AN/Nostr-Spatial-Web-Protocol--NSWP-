@@ -20,6 +20,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   or the bar, and that key still means the same. A key held down, the menu's own, a number, Enter or Escape, is one press, however often a keyboard repeats it. A mouse, a finger, Space
   or a headset's trigger held while another key has come there, or while the same one has come to say something else, presses nothing. A count that changed in its words, as in "Chat: 2 new",
   is the same key; a sum isn't. Nothing to do for a world. A client's own bar drawn by the kit has it too.
+- **The doors you look at in a hall are the sharp ones** (`hall.update(dt, head, camera)`, `HALL_SIGHT`). A hall shows a few full pictures at a time, and gave
+  them to the nearest doors. Doors stand at the sides, so with a phone held upright the nearest ones are all out of sight, and the doors ahead stayed soft
+  or only water. With your camera the doors in sight come first, nearest first, and a quick turn of the head fetches nothing. **For a world with a hall:** hand `update` your camera; without it nothing changes.
 - **Walking from one room into another, you don't arrive inside somebody.** Where a page goes from one place to another without loading again, you are stepped
   aside there too, if you stand where people arrive. In the middle of a place nobody is moved. And nobody is ever moved to a spot they can't stand on.
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone

@@ -3909,7 +3909,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // The main door is in no hall: it steps itself (its tunnel, its light).
       mainDoorGate?.update(t, dt);
       camera.getWorldPosition(head);
-      for (const h of halls) h.hall.update(dt, head);
+      for (const h of halls) h.hall.update(dt, head, camera);
     });
     if (wormhole) guard("door plane", () => {
       // Reconcile the final rig and gates after the last hall change and before either eye draws.
