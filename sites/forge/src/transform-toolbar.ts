@@ -22,18 +22,23 @@ export const gripsNow = (f: Pick<Forge, "blockout" | "handles">) => f.handles.so
 
 export const transformStyle = (wide: string) => `
     .grips{position:fixed;z-index:1;display:flex;gap:3px;padding:4px;box-sizing:border-box;pointer-events:auto;
-      border:1px solid var(--line);background:var(--panel);border-radius:10px;box-shadow:0 3px 10px #0003;right:84px;bottom:20px}
-    .grips button{width:52px;min-width:52px;height:48px;min-height:48px;padding:0;justify-content:center;border-radius:7px}
+      border:1px solid var(--line);background:var(--panel);border-radius:10px;box-shadow:0 3px 10px #0003;right:84px;bottom:20px;max-width:calc(100vw - 92px)}
+    .grips button{width:52px;min-width:46px;height:48px;min-height:48px;padding:0;justify-content:center;border-radius:7px}
+    .grips button{flex:0 1 52px}
     .grips button svg{width:21px;height:21px}
     .grips button[hidden]{display:none}
     :host([data-explore]) .grips,:host([data-expanded]) .grips{display:none}
     @media ${wide}{
       .grips{right:calc(var(--edge) + 6px);bottom:18px}
       :host([data-axes]) .grips{right:calc(var(--edge) + 104px)}
-      .grips button{width:auto;min-width:0;height:36px;min-height:36px;padding:0 9px 0 7px}
+      .grips button{flex:none;width:auto;min-width:0;height:36px;min-height:36px;padding:0 9px 0 7px}
       .grips button svg{width:19px;height:19px}
       /* The hint in the middle ends before them. */
       :host([data-grips]) output{max-width:max(218px,calc(100vw - 760px))}
+    }
+    /* With a model chosen they are five, and there is no room for the hint in the middle. It starts beside the tools. */
+    @media ${wide} and (max-width:1640px){
+      :host([data-grips=model]) output{left:186px;transform:none;max-width:max(218px,calc(100vw - 770px))}
     }
     @media ${wide} and (max-width:1240px){:host([data-grips]) output strong{border:0;padding:0}}`;
 
@@ -76,6 +81,8 @@ export function transformToolbar(f: Forge, twice?: { hidden(): boolean; act(): v
   edit.hidden = true;
   return {
     box,
+    /** A model is chosen: Duplicate and "Edit copy" stand beside the three. */
+    get model() { return !edit.hidden; },
     update(shown: boolean) {
       const axes = shown ? gripsNow(f) : undefined, model = axes && chosenModel(f)?.name;
       if (box.hidden !== !axes) box.hidden = !axes;

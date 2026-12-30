@@ -805,7 +805,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const flat = showAxes && !f.inXR;
     if (host.hasAttribute("data-axes") !== flat) host.toggleAttribute("data-axes", flat);
     grips.update(!hidden && !expanded && !f.inXR && !f.playing && !f.exploring && !f.transitioning);
-    if (host.hasAttribute("data-grips") !== !grips.box.hidden) host.toggleAttribute("data-grips", !grips.box.hidden);
+    const row = grips.box.hidden ? null : grips.model ? "model" : "";
+    if (host.getAttribute("data-grips") !== row) { if (row === null) host.removeAttribute("data-grips"); else host.setAttribute("data-grips", row); }
     steer.update(wide.matches && !hidden && !expanded && f.steering.free);
     const beside = !!f.bench?.active || inspecting || layering || !inspector.hidden;
     if (host.hasAttribute("data-beside") !== beside) host.toggleAttribute("data-beside", beside);
