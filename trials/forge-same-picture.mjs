@@ -34,7 +34,8 @@ function install({doors,once,outside}) {
       plane.measure = "smaller"; // Same XR dimensions, no alternate-frame reuse.
       // Schedule a fresh ground iterator. A second use of the old iterator would omit terrain.
       f.surroundings.reflect(r, f.meshes.values(), f.localEye, 0);
-      if (!plane.work) throw Error("No scheduled mirror");
+      // In a dry room no water is near, and none is asked for either way.
+      if (!plane.work) { if (!outside) throw Error("No scheduled mirror"); plane.count = 0; }
       return;
     }
     work.fades = on;
@@ -191,6 +192,7 @@ try {
     lab: { id: "lab", yaw: 90 }, corridor: { id: "corridor", yaw: 0 }, plant: { id: "plant", yaw: -90 },
     flooded: { id: "flooded", pitch: -28 }, edge: { id: "flooded", yaw: 90 },
   } : { control: {}, near: { x: 6.8, yaw: -90 }, fade: { x: 5.7, yaw: -90 }, floor: { pitch: -65 } };
+  let mirrored = 0;
   for (const [name, pose] of Object.entries(poses)) {
     const target = await page.evaluate(async ({ pitch = 0, ...pose }) => {
       const tour = window.__forge.theForge().group.userData.x10Tour, b = pitch * Math.PI / 360;
@@ -216,6 +218,7 @@ try {
       assert.deepEqual(pair.captures.map(m => m.eyes), [2, wet ? 2 : 0, 2]);
       assert.ok(pair.captures[0].calls > 0 && pair.captures[1].calls <= pair.captures[0].calls);
     }
+    if(outside && ["yard","road","mountain"].includes(name))mirrored+=pair.captures[0].eyes;
     if(outside && ["yard","road","mountain"].includes(name)&&pair.captures[0].water===-2)
       assert.equal(pair.captures[1].eyes,0,"Hidden still mirror");
     if (once) for (let i=0;i<2;i++) {
@@ -230,6 +233,7 @@ try {
     assert.equal(pair.results.length, 2);
     assert.ok(pair.results.every(r => !r.unstable && !r.changed), "Unstable or different picture");
   }
+  if (outside) assert.ok(mirrored > 0, "Outdoors nothing was mirrored before either, so this showed nothing");
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.restore());
   const limits = await page.evaluate(() => {
     const rows = window.__limits();

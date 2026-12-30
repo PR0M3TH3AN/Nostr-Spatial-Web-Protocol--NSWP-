@@ -87,18 +87,24 @@ try {
       const f=window.__forge.theForge(),rig=f.kit.drawnWith.camera.parent;
       window.pose=()=>[...rig.position.toArray(),...rig.rotation.toArray(),f.groundOffset,f.frameBudget.holding];
       window.visitLog.before=window.pose();
-      if(!window.__nswpTest.controls.run("fg-engine")||!f.group.userData.engineVisit.active)throw Error("Start failed");
+      if(!window.__nswpTest.controls.run("fg-engine"))throw Error("Start failed");
     });
+    // A row's action begins a moment after its press.
+    await p.waitForFunction(()=>window.__forge.theForge().group.userData.engineVisit.active,undefined,{timeout:5000});
     await p.waitForFunction(()=>window.visitLog.calls.length>0);
     await p.screenshot({path:resolve(out,path+"-running.png")});
     await p.waitForFunction(()=>!window.__forge.theForge().group.userData.engineVisit.active);
     await p.screenshot({path:resolve(out,path+"-end.png")});
-    const data=await p.evaluate(()=>{
+    const data=await p.evaluate(async()=>{
       const f=window.__forge.theForge(),{engineVisit}=f.group.userData;
       const prompt=window.labelFor("fg-engine-blur");
       const buttons=["none","little","much"].map(k=>window.labelFor("fg-engine-"+k));
       const beforeAnswer=engineVisit.records.map(r=>r.first);
-      if(prompt)window.__nswpTest.controls.run("fg-engine-little");
+      if(prompt){
+        window.__nswpTest.controls.run("fg-engine-little");
+        // This press, too, acts a moment later.
+        for(let i=0;i<50&&window.labelFor("fg-engine-blur");i++)await new Promise(done=>setTimeout(done,50));
+      }
       return {...window.visitLog,after:window.pose(),prompt,buttons,beforeAnswer,records:engineVisit.records,
         switched:window.labelFor("fg-engine-vulkan"),askedAgain:!!window.labelFor("fg-engine-blur"),
         restored:!f.sceneFrame&&!f.standingTest&&!engineVisit.placed};
