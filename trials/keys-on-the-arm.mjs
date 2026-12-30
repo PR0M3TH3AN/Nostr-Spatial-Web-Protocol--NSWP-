@@ -155,20 +155,23 @@ try {
   const before = await now();
   check("the menu opens on the arm, and shows the row that is typed into", opened?.mount === "wrist" && before.open && before.mount === "wrist" && !!played, before);
   await shot("0-the-menu");
+  // The menu's own hint ("Look at your wrist…") may stand meanwhile: only what the keyboard says is looked at.
+  const ofKeys = async () => (await state()).said.filter((line) => /keyboard/i.test(line));
   await until(() => late.length);
   await page.waitForTimeout(300);
-  check("late: it is asked for in the headset, before any press, and failing then is nobody's business", late.length === 1 && late[0].inHeadset && (await state()).said.length === 0, { late, said: (await state()).said });
+  check("late: it is asked for in the headset, before any press, and failing then is nobody's business", late.length === 1 && late[0].inHeadset && (await ofKeys()).length === 0, { late, said: (await state()).said });
   whenLate = "slow";
   await press("Search the songs");
   await until(() => late.length > 1);
   await page.waitForTimeout(1000);
   const wait = await now();
   check("late: a press asks for it again, and nothing is put up until it is here", late.length === 2 && !!late[1].search && wait.open && wait.mount === "wrist" && !wait.keys && !wait.alone && wait.section === "play", { late, wait });
-  check("late: it says that it is loading", (await state()).said.join() === "One moment, the keyboard is loading…", (await state()).said);
+  check("late: it says that it is loading", (await ofKeys()).join() === "One moment, the keyboard is loading…", (await state()).said);
   await shot("0-the-keys-are-coming");
   await until(async () => (await now()).keys);
   check("late: the keys come up for that same press", (await now()).keys && late.length === 2, { now: await now(), late });
   await page.waitForTimeout(500);
+  check("late: the line about loading is taken back as they come", (await state()).back.join() === "One moment, the keyboard is loading…", (await state()).back);
   const own = await now();
   check("own: the keys are on the menu's own sheet, on the arm, and none stands in the room", own.mount === "wrist" && own.inMenu && !own.alone && Math.abs(own.far - before.far) < 0.12, { own, before: before.far });
   check("own: no key is under 2.5 degrees from 45 cm", large(own.key), own.key);

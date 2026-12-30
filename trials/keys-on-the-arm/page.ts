@@ -24,9 +24,11 @@ scene.add(rig);
 const session = () => renderer.xr.getSession();
 const voice = { source: null, state: "idle", toggle() {}, cancel() {}, subscribe: () => () => {} };
 const controls = createControls({ title: "A world" });
-const state = { ran: [] as string[], heard: [] as string[], answers: [] as (PanelAnswer | null)[], order: [] as string[], said: [] as string[], room: null as number | null };
+const state = { ran: [] as string[], heard: [] as string[], answers: [] as (PanelAnswer | null)[], order: [] as string[], said: [] as string[], back: [] as string[], room: null as number | null };
 const sayIt = controls.say.bind(controls);
 controls.say = (line, ...how) => (state.said.push(line), sayIt(line, ...how));
+const takeBack = controls.unsay;
+controls.unsay = (line) => (state.back.push(line), takeBack(line));
 controls.add({ id: "look-for", section: "play", kind: "field", about: "search", fits: "plain", does: "Search", label: "Search the songs", act: (typed?: string) => void state.ran.push(typed ?? "") });
 controls.add({ id: "write", section: "play", icon: "chat", label: "Write answer", act: () => {
   const asked = con.ask({ title: "Shall the new door stand beside the fountain, or at the end of the path?", multiline: true, does: "Send it" });
