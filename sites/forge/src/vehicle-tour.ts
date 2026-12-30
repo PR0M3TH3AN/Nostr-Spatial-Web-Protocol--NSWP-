@@ -5,7 +5,7 @@ import {reflectionGLSL} from "./local-reflection.js";
 import { fieldPartyAssets } from "./vehicle-tour-assets.js";
 
 type Part = keyof typeof fieldPartyAssets;
-type Spec = (typeof fieldPartyAssets)[Part];
+type Spec = {filename:string; compressed:number; bytes:number; counts:readonly (readonly [number,number])[]};
 export type FieldPartyLevel = "hidden" | "card" | "far" | "middle" | "near";
 export type FieldPartyOptions = {
   /** Directory containing the two .bin files. Same origin only. */
@@ -16,7 +16,7 @@ export type FieldPartyOptions = {
 
 // Only the two baked resources are reachable. Bound the incoming stream and
 // the native inflater independently, even without a Content-Length header.
-async function readPack(directory: URL, spec: Spec, signal: AbortSignal) {
+export async function readPack(directory: URL, spec: Spec, signal: AbortSignal) {
   const response = await fetch(new URL(spec.filename, directory), {
     credentials: "omit", mode: "same-origin", redirect: "error", signal,
   });
@@ -51,20 +51,20 @@ async function readPack(directory: URL, spec: Spec, signal: AbortSignal) {
 
 // One allocation per pack. Views of it belong to the meshes and mip levels.
 // Array counts are baked into the module, never read from downloaded bytes.
-class Baked {
+export class Baked {
   readonly geometry: T.BufferGeometry[] = [];
   readonly textures: T.DataTexture[] = [];
   readonly materials: T.Material[] = [];
   readonly root = new T.Group();
 
-  read(part: Part, bytes: ArrayBuffer) {
+  read(part: Part, bytes: ArrayBuffer, level?: Spec) {
     let offset = 0;
     const take = (length: number) => {
       const start = offset;
       offset += (length + 3) & ~3;
       return start;
     };
-    for (const [vertices, triangles] of fieldPartyAssets[part].counts) {
+    for (const [vertices, triangles] of (level??fieldPartyAssets[part]).counts) {
       const positions = new Float32Array(bytes, take(vertices*12), vertices*3);
       const normals = new Int8Array(bytes, take(vertices*3), vertices*3);
       const uv = new Uint16Array(bytes, take(vertices*4), vertices*2);
@@ -104,6 +104,8 @@ class Baked {
     if (part === "far") {
       sheet(256,256);
       sheet(512,256);
+    } else if(level){
+      sheet(2048,2048);
     } else {
       sheet(1024,1024);
       sheet(512,512,false);

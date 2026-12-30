@@ -1,3 +1,4 @@
+import { VAN_FORMAT,readVan } from "../van-placement.js";
 /**
  * The Forge's recipe: what a world is, as an editable list, not as triangles (the owner's hash-to-world design, v0.2,
  * sections 3 and 5). A seed and a base terrain, then sculpt strokes in order. Every number is a whole millimetre or a
@@ -88,24 +89,28 @@ export { SCHEMA } from "./strokes.js";
  *  52: arches, circles, slanted and bent outlines on a face, with materials of their own (`v` on a cut), and round or pointed
  *      tops for doors and windows (`top`, `doorTop`), 2026-12-29. Read, kept and drawn; no tool here makes one yet. Every Forge
  *      that reads 52 reads 51 and all below it, so 52 is asked first, then 51, then 50.
+ *  56: survey vans (`studio.vans`), 2026-12-29. Read with `--read-survey-van`, one release before `--survey-van` places them.
+ *      Every Forge that reads 56 reads 52 and all below it, but it says nothing about 53, 54 and 55.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
 // of them holds something this editor doesn't know. New features go on from 57, so that saying 46 never hides one of them: 53 (fields
 // of bare trees), 54 (scenes of a story), 55 (free shapes) and 56 (vehicles) are given away already, each to its own reader.
 const current = 52;
 export const FORMAT = farScenery ? FORMAT_WAITING : current;
-const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > current && format !== FORMAT;
+const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > current && format !== FORMAT && !(readVan && format === VAN_FORMAT);
 /**
  * The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take.
  * 35 is among them where the Library is: a page without it knows the number, but not models up to 4 m or more than eight kinds.
  */
-export const READS = [...(readFurniture ? [35] : []), ...Array.from({ length: current - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format)), ...(farScenery ? [FORMAT_WAITING] : [])];
+export const READS = [...(readFurniture ? [35] : []), ...Array.from({ length: current - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format)), ...(readVan ? [VAN_FORMAT] : []), ...(farScenery ? [FORMAT_WAITING] : [])];
 /** Whether the models of a world need 35, also where something else in it makes its format a later one. */
 export const wideModels = (studio?: Studio) => !!studio?.models && (studio.models.length > 8 || studio.models.some(needsStudio35));
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   if (farScenery && studio?.backdrop?.fit) return FORMAT_WAITING;
   const inside=studio?.backdrop?.source.format??0;
+  // A world with a van and with something from 53 to 55 needs a number of its own: a Forge that reads vans would open it without the rest.
+  if(studio?.vans?.length || inside===VAN_FORMAT)return VAN_FORMAT;
   // Each of these is read only by a Forge that reads everything below it, so the latest comes first, whatever else is there.
   if(inside===52 || studio?.blocks.some(b=>b.doorTop || b.openings?.some(o=>o.top) || b.cuts?.some(c=>c.v)))return 52;
   // A miniature that holds such things keeps a Forge from before 51 out, too.
