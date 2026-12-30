@@ -5,28 +5,47 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **A bare hand's fingertips are lit** (`packages/sdk/src/input.ts`). In a headset a bare hand is drawn as its joints, the five fingertips in the world's accent. They came out as dark as the rest, since the kit asked each joint for its name and three.js keeps the names on the hand. Nothing to do for a world.
+- **The menu's button shows its key while the page holds the mouse** (`packages/sdk/src/ui/menu-key.ts`). At a desk, moving the intense way, there is no
+  pointer to press the button with, and once the first line was gone nothing named the key. M now stands on its corner, as 1 to 4 do on the bar (the key you
+  gave the menu, or Esc where it has none; ~ on the mark in the corner), and goes when the pointer is free. A world in a client's frame says that it holds
+  the mouse (`mouse`, NSWP-02), and the client's button shows it. Nothing to do for a world.
 - **The Tour and the Arcade count how long an arrival takes**, with their other daily counts: from the page's start to the first picture, to the first in the headset for someone who arrives in VR, and how busy the page was in the ten seconds after. Each is a coarse step with the kind of device, never the time itself, and waits for the same notice and switch. A figure the browser can't give isn't counted.
+- **Your hands are there from the start in a headset** (`held-hands.ts`, `input.ts`). As a world came up, a Quest's controllers showed for a moment as the kit's
+  plain grey ones, before the blue hands. The hands' files are now fetched ahead for somebody who is carried in, in a headset, or opened the page in a
+  headset's own browser, after everything the world itself waits for; a flat screen still fetches none. Where they come late the plain controllers are there
+  after a second at most, and at once where they can't be had. Nothing to do for a world.
 - **A link to one of our worlds shows what's there.** Pasted into a chat, the address of the Grove, the Gallery, the Tour, the Arcade, the Observatory, the Workshop, the Cathedral, the Library or the Foundry now shows a picture of that world, a title that says what one does there, and one line in plain words. The pictures are taken in the worlds themselves and only cropped. Each stands at the world's own address, and the page's own name stays as it was. The words and pictures are in `sites/links/`; a build stops when one is missing, the wrong size or too heavy (`scripts/link-card.mjs`, `scripts/capture-links.mjs`).
+- **Walking from one room into another, you don't arrive inside somebody.** Where a page goes from one place to another without loading again, you are stepped
+  aside there too, if you stand where people arrive. In the middle of a place nobody is moved. And nobody is ever moved to a spot they can't stand on.
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
   of plants go in for everyone, and whoever has to reload first is named.
+- **What you point at isn't named over the open menu** (`ui/hud.ts`). On a phone "Sit on the bench" lay over "Keep this tab on your bar" at the foot of the sheet. The words go while the menu is up, where a press beside it only puts it away, and are back with the world.
 - **"Join everyone here" leads out of a private room** (`packages/sdk/src/room-controls.ts`, the row `room-everyone`). In the Room tab, directly beside Join and
   Leave, for somebody in a private room or with an invitation to one. It takes them to the open room and forgets the private one, in the page's address too, so
   Join and a refresh mean the open room from then on. Their microphone is turned off first. Leave alone keeps the invitation, as before. Nothing to do for a
   world; a row of your own with that id takes its place.
+- **What you hold never covers a card or a key.** While a thing in your hand is in front of a panel or the keyboard, it turns faint and you read through it. It
+  stays in your hand and works as before. In every world, at a desk, on a phone and in VR.
+- **A save BitRelay didn't answer goes there by itself, in a page that stays open too** (`packages/sdk/src/relay-room.ts`). Your other relays have it at once, as before, and until now
+  BitRelay got it at the next visit. While something is still owed, it is asked again after about five minutes, then less and less often, down to every half hour, and a few seconds after
+  the page is back in sight or online. Never while a save is on its way, never twice from two tabs, and nothing is said about it. A world needs to do nothing for it.
 - **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
-- **What you hold never covers a card or a key.** While a thing in your hand is in front of a panel or the keyboard, it turns faint and you read through it. It
-  stays in your hand and works as before. In every world, at a desk, on a phone and in VR.
 - **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
 - **On a door's card and in a conversation too, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/chamber.ts`, `crossing-card.ts`, `talk.ts`). Another door's card, another page of it,
   other buttons, or the next step of a talk that came while the trigger was held takes nothing from its release, however long it was held. The next pull
   counts. A line, a switch or the countdown that changes meanwhile is the same card. Nothing to do for a world, nor for a client that hands its crossing to
   `createMenuAim`.
+- **The names of far doors can be read.** From about six metres on, the nearest doors in a hall show their name alone, large, where their sign hangs: at least two
+  or three can be read from where you arrive, on a phone held upright too. As you walk up, the name shrinks to the sign's own letters and the sign is back with
+  its address. Names never cover each other or a doorway. A hall can leave it out (`farNames: false`).
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
 - **Forge: putting something down leaves the view where it was.**
+- **A world's 360° picture leaves the visitor's main door out.** It belongs to the visitor's client and is the same in every world, and it could stand in front
+  of what the picture is of. The pictures in use stay as they are; it counts from the next time one is taken.
 
 ## 0.187.0
 
