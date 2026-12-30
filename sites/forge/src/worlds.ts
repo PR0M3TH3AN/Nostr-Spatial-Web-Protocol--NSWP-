@@ -94,7 +94,7 @@ import { libraryNames, exampleRow } from "./worlds-library.js";
 import { newWorld } from "./new-world.js";
 import { needsNewer, newerWords, newRecipe, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { worldText } from "./lasting-table.js";
-import { madeOf, marksOf, placedOf, scenesOf, type Draft } from "./drafts.js";
+import { madeOf, decalsOf, placedOf, scenesOf, type Draft } from "./drafts.js";
 import { COMMENT_TOOL } from "../../../packages/sdk/src/comment-tool.js";
 import { BROUGHT, type Brought, bringOver, guestsLeft, readBrought, withBrought } from "./guest-worlds.js";
 import type { Author } from "./workshop-names.js";
@@ -373,7 +373,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     });
   }
   const whole = () => drafts.filter((d) => !d.small).length;
-  const draftWords = (d: Draft) => [...madeOf(d.strokes, d.placed, d.marks, d.scenes), d.side + " m"].join(" · ");
+  const draftWords = (d: Draft) => [...madeOf(d.strokes, d.placed, d.decals, d.scenes), d.side + " m"].join(" · ");
   const goOn = (d: Draft) => load(async () => {
     const kept = JSON.parse(await device.body(localPrefix(who) + d.root) ?? "null");
     if (needsNewer(kept)) throw Error(newerWords(1));
@@ -1383,9 +1383,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** The rows whose file this device doesn't have any more, or not whole. */
   const lost = new Set<string>();
   /** What this device has of a version, at a glance: opening it checks the rest. "unread": its storage says nothing just now. */
-  /** How many things stand in the versions somebody has looked at, and how many marks and scenes are in them, by root. */
-  const holds = new Map<string, [placed: number, marks: number, scenes: number]>();
-  const heldBy = (r: unknown): [number, number, number] => [placedOf(r), marksOf(r), scenesOf(r)];
+  /** How many things stand in the versions somebody has looked at, and how many decals and scenes are in them, by root. */
+  const holds = new Map<string, [placed: number, decals: number, scenes: number]>();
+  const heldBy = (r: unknown): [number, number, number] => [placedOf(r), decalsOf(r), scenesOf(r)];
   async function hereOf(row: Entry): Promise<"whole" | "newer" | "lost" | "unread"> {
     const lib = library();
     const got = await lib.peek(row).then((kept) => (kept && holds.set(row.root, heldBy((kept as { recipe?: unknown }).recipe ?? kept)), !kept) ? "lost" as const : needsNewer(kept) ? "newer" as const : "whole" as const, () => "unread" as const);
