@@ -43,7 +43,7 @@ import { devWorld, doorRows } from "./dev-list.js";
 import { testNotes } from "./share-tests.js";
 import { goThrough, waysOut } from "./dev-menu.js";
 import type { QuestScene } from "./quest-stops.js";
-import { openForgePage, opening } from "./opening.js";
+import { liveDevWorlds, openForgePage, opening } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { keepWorlds } from "./keep-it.js";
 import { mapLabel, ourMaps, startMap } from "./map-label.js";
@@ -62,7 +62,10 @@ import { countPublicVisit } from "./usage.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
-const route = tourAt(location);
+/** The acting try alone, at the address it was built for (`--acting-try=<address>`): this one room, and the way back. Every other build has "". */
+declare const __actingAt: string;
+const alone = typeof __actingAt !== "undefined" && !!__actingAt && location.origin + location.pathname === __actingAt;
+const route = tourAt(alone ? { pathname: "/", search: "?tour=acting" } : location);
 const stop = typeof route === "object" ? route : undefined;
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
 const testMap=testMapAt(location);
@@ -103,7 +106,7 @@ void startWorld({
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: stop ? stop.detail + ". Open Worlds for the next stop or to return to Forge." : typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View in VR to run the speed test." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: alone ? "Hand something over or wave. Two characters do what you did." : stop ? stop.detail + ". Open Worlds for the next stop or to return to Forge." : typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View in VR to run the speed test." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -141,7 +144,11 @@ void startWorld({
     if (xr && stress640 && (came?.test === "size" && partsBefore(came.parts).length === 1 || came?.test === "costs" && costPages[costsBefore(came.parts).length]?.size === .75)) drawSmall(xr);
     // Register travel before any scene code runs. A failed model or missing
     // chunk leaves both the wrist tile and the visitor’s Travel tab usable.
-    if (stop) {
+    if (stop && alone) {
+      kit.controls.addSection({ id: "my-worlds", label: "Act", icon: "list", note: stop.detail });
+      kit.controls.add({ id: "back-to-dev", section: "my-worlds", icon: "door", tone: "primary", label: "Back to Dev Worlds", act: () => openForgePage(liveDevWorlds, !!xr?.isPresenting) });
+      kit.controls.worldMenu({ name: "Act", icon: "list", tabs: ["my-worlds"] });
+    } else if (stop) {
       const go = (path: Parameters<typeof openForgePage>[0]) => openForgePage(path, !!xr?.isPresenting);
       kit.controls.addSection({ id: "my-worlds", label: "Worlds", icon: "list", note: stop.detail });
       const { halls, doors } = devWorld();
@@ -380,9 +387,9 @@ void startWorld({
           const spawn = entrance(o.recipe.studio?.entities), start = stop.spawn ?? defaultEntrance;
           forge.arrivePublished(spawn.x === start.x && spawn.z === start.z && spawn.yaw === start.yaw);
           kit.controls.setPlaying(true);
-          kit.controls.say(stop.name + " · Open Worlds to travel or return to Forge.");
+          if (!alone) kit.controls.say(stop.name + " · Open Worlds to travel or return to Forge.");
           kit.note("forge-tour", stop.id);
-          refreshTools = deskTravel(kit, stop);
+          if (!alone) refreshTools = deskTravel(kit, stop);
         } else if (highlands || pump) {
           if(stress || palmBay){
             if(stress)guests=company(kit,forge,{npc:true,companion:false,slug:"bellwater",name:"Bellwater",

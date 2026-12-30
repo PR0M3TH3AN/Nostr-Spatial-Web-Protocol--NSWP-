@@ -2,15 +2,9 @@
 import * as T from "three";
 import type { ActFrame, ActHand, P3 } from "./act-take.js";
 
-/** Where the actor stood as the take began: the floor under their head, and the way they faced. */
+/** Where the actor stood as the take began: the floor under their head, and the way they faced. As a character's: 0 looks along +z. */
 export type ActStart = { x: number; y: number; z: number; yaw: number };
 const m = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), one = new T.Vector3();
-export function actStart(head: T.Matrix4, floor: number): ActStart {
-  one.set(0, 0, -1).transformDirection(head);
-  v.setFromMatrixPosition(head);
-  // As a character's: 0 looks along +z.
-  return { x: v.x, y: floor, z: v.z, yaw: Math.atan2(one.x, one.z) };
-}
 const own = (p: T.Vector3, s: ActStart, place: boolean): P3 => {
   const x = p.x - (place ? s.x : 0), y = p.y - (place ? s.y : 0), z = p.z - (place ? s.z : 0), c = Math.cos(s.yaw), n = Math.sin(s.yaw);
   return [c * x - n * z, y, n * x + c * z];
@@ -52,4 +46,9 @@ export function actHands(xr: T.WebXRManager, base: T.Matrix4, start: ActStart): 
 }
 export function actFrame(head: T.Matrix4, hands: ActFrame["hands"], start: ActStart): ActFrame {
   return { head: own(v.setFromMatrixPosition(head), start, true), look: own(one.set(0, 0, -1).transformDirection(head), start, false), hands };
+}
+/** A frame of the group's own space, from where the actor stood. */
+export function actFrom(f: ActFrame, s: ActStart): ActFrame {
+  const from = (p: P3, place: boolean) => own(v.fromArray(p), s, place), hand = (h: ActHand | null) => h && { at: from(h.at, true), fingers: from(h.fingers, false), thumb: from(h.thumb, false), grip: h.grip };
+  return { head: from(f.head, true), look: from(f.look, false), hands: [hand(f.hands[0]), hand(f.hands[1])] };
 }

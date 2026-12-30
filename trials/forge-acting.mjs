@@ -1,41 +1,60 @@
 // Acting for a character, in a made-up headset: a wave and a hand-over, acted with moved controllers, come out on two bodies.
 // After building with --quest-tour --acting: node trials/forge-acting.mjs <dist> <out>. No server, no login; every host but the page is refused.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// Of a build with --acting-try=https://<a preview>/<folder>/, give the folder it lies in, with the preview's vercel.json and the new rules in one: the
+// room is opened there, on a computer and a phone too, nothing may be asked for outside its folder, and one can leave it.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 
 const [distArg = join(ROOT, "sites/forge/dist"), outArg = join(ROOT, ".shots/acting")] = process.argv.slice(2);
-const dist = resolve(distArg), out = resolve(outArg), origin = "https://forge.bitblocks.network", headers = siteRules(dist), errors = [], report = { emulated: true };
+const dist = resolve(distArg), out = resolve(outArg), headers = siteRules(dist), errors = [], report = { emulated: true };
+const folder = readdirSync(dist).find((n) => n === "acting" && existsSync(join(dist, n, "beside.js"))), origin = folder ? "https://nswp-forge-preview.vercel.app" : "https://forge.bitblocks.network", address = origin + (folder ? "/" + folder + "/" : "/?tour=acting");
+/** What was asked for outside the folder, or sent anywhere. */
+const strays = [], left = [];
 mkdirSync(out, { recursive: true });
-setTimeout(() => { console.error("forge-acting: over 4 minutes"); process.exit(2); }, 240000).unref();
+setTimeout(() => { console.error("forge-acting: over 6 minutes"); process.exit(2); }, 360000).unref();
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 let bad = 0;
 const check = (name, ok, got) => { if (!ok) bad++; console.log((ok ? "ok    " : "FAIL  ") + name + (ok ? "" : "  " + JSON.stringify(got)?.slice(0, 500))); };
 
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-try {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
-  await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
-  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+async function open(options, worn) {
+  const ctx = await browser.newContext({ serviceWorkers: "block", ...options });
+  if (worn) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => { strays.push(ws.url()); ws.close(); });
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (["blob:", "data:"].includes(url.protocol)) return route.continue();
+    if (route.request().isNavigationRequest() && url.href.startsWith("https://forge.bitblocks.network/dev/")) { left.push(url.href); return route.fulfill({ contentType: "text/html", body: "Dev Worlds" }); }
+    if (folder && !(url.origin === origin && url.pathname.startsWith("/" + folder + "/"))) strays.push(route.request().method() + " " + url.href);
     const file = resolve(dist, "." + url.pathname + (url.pathname.endsWith("/") ? "index.html" : ""));
-    if (url.origin !== origin || !file.startsWith(dist + sep) || !existsSync(file)) return route.abort();
+    if (url.origin !== origin || !file.startsWith(dist + sep) || !existsSync(file)) { if (url.origin === origin) errors.push("not there: " + url.pathname); return route.abort(); }
     return fulfill(route, { headers: headers(url.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(60000);
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
   page.on("console", (m) => { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
-  await page.goto(origin + "/?tour=acting", { waitUntil: "domcontentloaded" });
+  await page.goto(address, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"] && window.__acting);
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: join(out, "0-desk.png") });
+  return { ctx, page };
+}
+try {
+  for (const [way, options] of Object.entries({ phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, desk: { viewport: { width: 1280, height: 800 } } })) {
+    const { ctx, page } = await open(options);
+    await page.screenshot({ path: join(out, "0-" + way + ".png") });
+    const said = await page.evaluate(() => { const e = document.querySelector(".forge-act-page"), r = e?.getBoundingClientRect(); return { text: e?.textContent, left: r?.left, right: innerWidth - r?.right, rows: Math.round((r?.height - 20) / parseFloat(getComputedStyle(e).lineHeight)) }; });
+    check(way + ": it says in words that it needs a headset", said.text === "This room needs a headset. Open it in yours to act." && said.left >= 0 && said.right >= 0 && said.rows <= 2, said);
+    await ctx.close();
+  }
+  const { page } = await open({ viewport: { width: 1280, height: 860 } }, true);
   await page.evaluate(() => { window.__xr.position.set(0, 1.64, 0); window.__nswpTest.controls.run("vr"); });
   await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting");
   await page.waitForTimeout(1500);
+  const board = () => page.evaluate(() => window.__acting.board().split("\n"));
+  check("on arrival the board says what to do", (await board())[0] === "Grab the case and hand it over", await board());
 
   // The hands of whoever wears it: where the palm is, which way the fingers and the thumb go. In the headset's own space, where -z is ahead.
   await page.evaluate(() => {
@@ -88,30 +107,44 @@ try {
   report.spots = spots;
   const box = spots.things[0].at.map((v, i) => v - spots.hands.floor[i]);
   report.box = box;
-  await page.evaluate(() => window.__moves.wave(1.05));
+  await page.evaluate(() => window.__moves.wave(0));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(out, "eyes-1-arrival.png"), clip: { x: 0, y: 0, width: 640, height: 860 } });
+  // Not so high that it is a wave.
+  await page.evaluate(() => window.__moves.wave(.33));
   await page.waitForTimeout(900);
   await page.screenshot({ path: join(out, "1-mirror.png") });
+  check("a hand that is only lifted a little starts nothing", !await page.evaluate(() => window.__acting.going() || window.__acting.take()));
   const mirror = await page.evaluate(() => window.__acting.palms());
-  check("while nothing is acted they copy: the arm across from the raised one goes up, the other hangs", mirror.every(([right, left]) => left.at[1] > 0.05 && right.at[1] < -0.2 * right.length), mirror);
+  check("while nothing is acted they copy: the arm across from the lifted one goes up", mirror.every(([right, left]) => left.at[1] > right.at[1] + 0.1), mirror);
 
   for (const [n, name] of [["2", "wave"], ["3", "give"]]) {
-    await page.evaluate((id) => window.__nswpTest.controls.run("fg-act-" + id), name);
-    // The one who acts: from the word "Now" on, moved for each picture the headset draws.
-    const seen = await page.evaluate(async ([name, box]) => {
+    // The one who acts: moved for each picture the headset draws. Their own hand begins the take, and ends it.
+    await page.evaluate(() => window.__moves.wave(0));
+    await page.waitForTimeout(1300);
+    if (name === "give") await page.evaluate(() => window.__xr.quaternion.set(-Math.sin(.11), 0, 0, Math.cos(.11)));
+    const played = page.evaluate(async ([name, box]) => {
       const a = window.__acting, from = a.elapsed();
-      let pictures = 0;
-      while (a.going()) {
-        window.__moves[name](Math.max(0, a.elapsed() - from - 3), box);
+      let pictures = 0, began, words;
+      for (;;) {
+        const t = a.elapsed() - from;
+        window.__moves[name](t, box);
         pictures++;
         await new Promise((r) => setTimeout(r, 12));
-        if (a.elapsed() - from > 12) return { stuck: true };
+        if (a.going() && began === undefined) began = t;
+        if (a.going()) words = a.board().split("\n")[0];
+        if (began !== undefined && !a.going()) return { pictures, began, words, ended: t };
+        if (t > 14) return { stuck: true, began };
       }
-      return { pictures };
     }, [name, box]);
+    if (name === "give") { await page.waitForTimeout(2300); await page.screenshot({ path: join(out, "eyes-2-take.png"), clip: { x: 0, y: 0, width: 640, height: 860 } }); }
+    const seen = await played;
+    await page.evaluate(() => window.__xr.quaternion.set(0, 0, 0, 1));
+    check(name + ": the board says how it ends, and then how to try again", seen.words === (name === "give" ? "Hold it out to them, then let go" : "Wave, then lower your hand") && (await board())[1] === "Grab the case or wave to try again", [seen, await board()]);
     const take = await page.evaluate(() => window.__acting.take());
     report[name] = { ...seen, frames: take?.frames.length, held: take?.held, eye: take?.eye };
     writeFileSync(join(out, name + ".json"), JSON.stringify(take ?? null));
-    check(name + ": four seconds are kept, with both hands in every one", take?.frames.length > 118 && take.frames.every((f) => f.hands[0] && f.hands[1]), report[name]);
+    check(name + ": about four seconds are kept, with both hands in every one", take?.name === name && take.frames.length > 105 && take.frames.length < 165 && take.frames.every((f) => f.hands[0] && f.hands[1]), report[name]);
     if (name === "give") check("give: the case is taken with the right hand, and let go", take?.held?.hand === 0 && take.held.from > 0.7 && take.held.from < 1.4 && take.held.to > 3.1 && take.held.to < 3.7, take?.held);
     else {
       const up = take.frames.slice(36, 90).map((f) => f.hands[0]);
@@ -148,6 +181,10 @@ try {
       await page.waitForFunction((t) => { const at = window.__acting.at(); return at >= t && at < t + 0.25; }, t, { polling: 16 });
       await page.screenshot({ path: join(out, `${n}-${name}-${k}.png`) });
     }
+    if (name === "give") {
+      await page.waitForFunction(() => { const at = window.__acting.at(); return at >= 2.6 && at < 2.75; }, null, { polling: 16 });
+      await page.screenshot({ path: join(out, "eyes-3-replay.png"), clip: { x: 0, y: 0, width: 640, height: 860 } });
+    }
     // From close by, one body at a time, with one eye: at least half the picture high.
     for (const [who, x] of [["marlow", -0.75], ["seven", 0.85]]) {
       await page.evaluate((x) => window.__xr.position.set(x, 1.15, -1.15), x);
@@ -163,6 +200,12 @@ try {
       await page.screenshot({ path: join(out, "close-give-marlow-side.png"), clip: { x: 0, y: 0, width: 640, height: 860 } });
     }
     await page.evaluate(() => { window.__xr.position.set(0, 1.64, 0); window.__xr.quaternion.set(0, 0, 0, 1); });
+  }
+  if (folder) {
+    await page.evaluate(() => window.__nswpTest.controls.run("back-to-dev"));
+    for (let i = 0; i < 50 && !left.length; i++) await page.waitForTimeout(100);
+    check("one leaves to Dev Worlds, in the headset", left[0]?.startsWith("https://forge.bitblocks.network/dev/#"), left);
+    check("nothing was asked for outside the folder, and nothing sent", !strays.length, strays);
   }
   check("no fault on the page", !errors.length, errors);
 } catch (e) { bad++; console.error(String(e).slice(0, 600)); } finally {

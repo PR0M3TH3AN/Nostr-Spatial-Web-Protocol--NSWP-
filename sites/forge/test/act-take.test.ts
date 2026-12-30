@@ -2,7 +2,7 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { expect, it } from "vitest";
 import { ActArms, actForm, actAt, actAxes, actFilled, actMirrored, actShoulder, type ActFrame, type ActHand, type P3 } from "../src/act-take.js";
-import { actFrame, actStart } from "../src/act-read.js";
+import { actFrame, actFrom } from "../src/act-read.js";
 import { ChrActor } from "../src/character-course.js";
 import { chrExample } from "../src/character-examples.js";
 import { chrFlat } from "../../../packages/sdk/src/characters/index.js";
@@ -37,11 +37,14 @@ for (const who of ["villager", "robot"] as const) it("a " + who + "'s palm goes 
 it("reads head and hands from wherever the actor stands, and faces the way they faced", () => {
   // At (4, 2), looking along +x: their left is -z.
   const head = new Matrix4().compose(new Vector3(4, eye, 2), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2), new Vector3(1, 1, 1));
-  const start = actStart(head, 0), f = actFrame(head, [null, null], start);
-  expect(start.yaw).toBeCloseTo(Math.PI / 2);
+  const world = { x: 0, y: 0, z: 0, yaw: 0 }, start = { x: 4, y: 0, z: 2, yaw: Math.PI / 2 }, f = actFrame(head, [null, null], start);
   f.head.concat(f.look).forEach((v, i) => expect(v).toBeCloseTo([0, eye, 0, 0, 0, 1][i]!));
   const moved = actFrame(head.clone().setPosition(4.5, eye, 1.8), [null, null], start);
   moved.head.forEach((v, i) => expect(v).toBeCloseTo([0.2, eye, 0.5][i]!));
+  // Kept in the room's own space, and put into the actor's afterward: the same.
+  const there = actFrame(head, [hand([4.6, 1.2, 2.3], { fingers: [1, 0, 0], thumb: [0, 1, 0] }), null], world), own = actFrom(there, start);
+  own.head.concat(own.look).forEach((v, i) => expect(v).toBeCloseTo([0, eye, 0, 0, 0, 1][i]!));
+  own.hands[0]!.at.concat(own.hands[0]!.fingers).forEach((v, i) => expect(v).toBeCloseTo([-0.3, 1.2, 0.6, 0, 0, 1][i]!)); expect(own.hands[1]).toBeNull();
 });
 it("fills a moment out of sight, leaves a long one out, and blends between frames", () => {
   const gap = (n: number) => actFilled([still([0, 1, 0]), ...Array.from({ length: n }, () => still(null)), still([0, 2, 0])]);
