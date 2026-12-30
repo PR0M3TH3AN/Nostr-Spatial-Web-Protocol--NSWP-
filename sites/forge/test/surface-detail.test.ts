@@ -3,6 +3,7 @@ import * as T from "three";
 import {fineTiles, side} from "../src/surface-tiles.js";
 import {sheetBytes} from "../src/close-tiles.js";
 import {starterMaterials} from "../src/finish-presets.js";
+import {allSheets} from "../src/wall-sheets.js";
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -62,7 +63,7 @@ class FakeWorker {
   }
   terminate(){this.terminated=true;}
 }
-const sheets=()=>new Uint8Array(10*sheetBytes);
+const sheets=()=>new Uint8Array(allSheets*sheetBytes);
 /** The worker's answer, and until the walls have it. */
 async function answer(job:FakeWorker,data=sheets()){
   job.onmessage!({data});
@@ -107,7 +108,7 @@ it("cancels preparation, ignores a stale reply, recovers from failure and is the
   await answer(jobs[2]);
   expect(detail.on).toBe(true);
   const sheet=detail.uniforms.fineSheet.value!;
-  expect(sheet.image.depth).toBe(10);
+  expect(sheet.image.depth).toBe(allSheets);
   expect(sheet.generateMipmaps).toBe(true);
   expect(sheet.minFilter).toBe(T.LinearMipmapLinearFilter);
   expect(sheet.wrapS).toBe(T.RepeatWrapping);
@@ -367,7 +368,7 @@ it("keeps the old wall drawing through compile and separate uploads, and cancels
   await settle();
   await tick();
   expect(events.at(-1)).toBe("locations");
-  for(let i=0;i<10;i++){await tick();expect(events.at(-1)).toBe("upload "+i);}
+  for(let i=0;i<allSheets;i++){await tick();expect(events.at(-1)).toBe("upload "+i);}
   expect(fine.on).toBe(false);
   await tick();
   expect(fine.on).toBe(true);
@@ -558,7 +559,7 @@ it("gathers driver data over frames and starts compilation before the sheet arri
   expect(at("link status")).toBeLessThan(at("program log"));
   expect(at("program log")).toBeLessThan(at("uniforms 32"));
   expect(at("attributes")).toBeLessThan(at("locations"));
-  expect(new Set(steps.filter(s=>s.task.startsWith("upload")).map(s=>s.frame)).size).toBe(10);
+  expect(new Set(steps.filter(s=>s.task.startsWith("upload")).map(s=>s.frame)).size).toBe(allSheets);
 });
 
 it("uses one filtered thickness curve for wax, skin and leaves after direct lighting",async()=>{
@@ -763,7 +764,7 @@ it("fetches the pictures that the build made, and makes them here when they don'
   vi.stubGlobal("fetch",async(url:URL)=>{asked.push(url.href);return new Response(status===200 ? file : "Not found",{status});});
   const jobs=setup(),fine=new FineWalls();
   await fine.begin();
-  expect([fine.on,fine.uniforms.fineSheet.value!.image.depth,jobs.length,asked]).toEqual([true,10,0,["https://example.invalid/walls/sheets-0123456789abcdef.bin"]]);
+  expect([fine.on,fine.uniforms.fineSheet.value!.image.depth,jobs.length,asked]).toEqual([true,allSheets,0,["https://example.invalid/walls/sheets-0123456789abcdef.bin"]]);
   status=404;
   const other=new FineWalls(),begun=other.begin();
   await vi.waitFor(()=>expect(jobs).toHaveLength(1),{timeout:4000});

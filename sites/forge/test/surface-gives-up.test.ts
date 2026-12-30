@@ -3,6 +3,7 @@ import * as T from "three";
 import {SurfacePreparation} from "../src/surface-prepare.js";
 import {FineWalls} from "../src/surface-detail.js";
 import {sheetBytes} from "../src/close-tiles.js";
+import {allSheets} from "../src/wall-sheets.js";
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 // By a reviewer of the guard room's mends.
 function made(lost=false){
@@ -27,7 +28,7 @@ it("keeps the finished programs until the walls have been drawn when it gives up
   void fine.begin().then(()=>log.push("published"));
   await vi.advanceTimersByTimeAsync(400);
   stop();
-  jobs[0].onmessage({data:new Uint8Array(10*sheetBytes)});
+  jobs[0].onmessage({data:new Uint8Array(allSheets*sheetBytes)});
   await vi.advanceTimersByTimeAsync(11000);
   expect(log).toContain("compile 3");
   expect(log).toContain("published");

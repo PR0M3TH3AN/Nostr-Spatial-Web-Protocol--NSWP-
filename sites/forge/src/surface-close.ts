@@ -1,6 +1,6 @@
 import * as T from "three";
 import { without } from "./light-programs.js";
-import { closeSlice, closeSpan } from "./close-tiles.js";
+import { boardSpan, closeSlice, closeSpan, plasterSpan } from "./close-tiles.js";
 import { pixelWork } from "./pixel-work.js";
 
 // A wall from within arm's reach, on top of the fine sheets (surface-detail.ts):
@@ -105,6 +105,39 @@ vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
   return vec4(p+(side>0.?way/max(length(way),.01)*side:vec2(0.)),joint,id);
 }
 `;
+  /** What a hand left in plaster, on the wall's own metres `p`, so that it never comes again beside itself. `point`: metres in one point of the screen. */
+  static readonly trowel = `
+void closeTrowel(vec2 p,float point,float near,inout vec4 grain,inout vec2 slope){
+  // Where the trowel pressed harder the sand lies deep in the skin and the wall shines a little. Elsewhere the sand stands out.
+  float pressed=smoothstep(-.5,.8,sin(p.x*3.7+1.9*sin(p.y*2.3+.7))*sin(p.y*4.9+1.3*sin(p.x*3.1)));
+  float sand=mix(1.25,.45,pressed);
+  grain*=sand;slope*=sand;
+  grain.a+=.22*near*pressed;
+  // A pull of the trowel here and there: a shallow hollow, with a thin burr along one side.
+  vec2 cell=floor(p*1.6);
+  vec4 r=closeHash(cell+41.);
+  if(r.x<.62){
+    float a=(r.w-.5)*2.2;
+    vec2 along=vec2(cos(a),sin(a)),across=vec2(-along.y,along.x),q=p-(cell+mix(vec2(.4),vec2(.6),r.yz))*.625;
+    float u=dot(q,along),v=dot(q,across)-(r.z>.5?.55:-.55)*u*u,t=v*620.;
+    float ends=near*(1.-smoothstep(.10,.21,abs(u)))*(1.-smoothstep(.0012,.003,point));
+    slope-=across*ends*(1.1*t*exp(-t*t)+.12*smoothstep(0.,.002,v)*(1.-smoothstep(.012,.06,v)));
+  }
+  // Hair cracks from drying: thin lines that wander, more than a meter apart, and most of their way closed.
+  const vec2 b0=vec2(1.3,1.9),b1=vec2(2.9,-2.1),b2=vec2(23.,-17.),b3=vec2(-70.,88.);
+  float open=near*smoothstep(.15,.55,sin(dot(p,vec2(2.6,-1.7))+.4));
+  if(open>0.){
+    // A long bend, and on it two zigzags, some 4 cm and 1 cm: it goes from grain to grain. Together they never turn the line back on itself.
+    float w=dot(p,b1)+.8,zig=.012*abs(fract(dot(p,b2))-.5)+.0035*abs(fract(dot(p,b3))-.5);
+    vec2 g=b0+.4*cos(w)*b1;
+    float steep=length(g),d=sin(dot(p,b0)+.4*sin(w)+zig)/steep+grain.g*.0012,wide=.0002+.0003*r.y*abs(sin(w*5.));
+    // Thinner than a point of the screen it gets paler, not wider.
+    float line=min(1.,.0006/max(point,.0006))*(1.-smoothstep(wide,wide+max(point*.8,.0003),abs(d)));
+    grain.b-=1.1*open*line;
+    slope+=g/steep*(open*.4*clamp(d*1600.,-1.,1.)*(1.-smoothstep(.0006,.0018,abs(d))));
+  }
+}
+`;
   static readonly pars = `
 uniform vec3 closeParts;
 uniform vec4 closeRange;
@@ -119,12 +152,14 @@ float closeShade=1.,closeTurn=1.;
 vec4 closeHole=vec4(0.,0.,-1.,1.);
 // From a direction in view space to the wall's own metres.
 vec3 closeA=vec3(0.),closeB=vec3(0.),closeFace=vec3(0.,0.,1.);
-${CloseUp.solids}`;
+${CloseUp.solids}${CloseUp.trowel}`;
 
   /** After the fine sheet's coordinates and their slopes on the screen. Moves the first, never the second. */
   static get relief() { return CloseUp.holes(pixelWork.oneFrame); }
   private static holes(once: boolean) { return `
   vec2 closeSlope=vec2(0.);
+  // The wall's own metres on the screen, before plaster's pattern is bent.
+  vec2 closeWallX=dFdx(fineUV),closeWallY=dFdy(fineUV);
   float closeFar=length(vViewPosition),closeDot=${once ? "max(length(sheetX),length(sheetY))*scaleToMetres" : "max(length(fineX),length(fineY))"};
   ${once ? `// The wall's own frame. The pattern's metres here are drawn larger already where the wall's material is.
   vec3 closeBent;
@@ -196,17 +231,52 @@ ${CloseUp.solids}`;
       // Cast concrete still shows its holes where one point of the screen is a millimeter or more of the wall. Boards, bricks and plaster have
       // only their grain, so they keep it until such a point covers most of a grain; the sheet's own smaller pictures keep it from flickering.
       bool poured=kind==2. || (kind==1. && !blocks && plasterSlot[fineSlot]<-.5);
-      float near=closeParts.x*(1.-smoothstep(closeRange.x,closeRange.y,closeFar))*(1.-smoothstep(poured?.0006:.0014,poured?.0019:.0034,closeDot));
+      float near=closeParts.x*(1.-smoothstep(closeRange.x,closeRange.y,closeFar))*(1.-smoothstep(poured?.0006:.0014,poured?.0019:.0034,plaster ? max(length(closeWallX),length(closeWallY)) : closeDot));
       if(near>0.){
-        // Turned against the fine sheet, so that the two never line up, and stronger where that one is rough.
-        const mat2 turn=mat2(.8,.6,-.6,.8);
-        vec2 at=turn*(sheetUV*scaleToMetres+fineOffset*.37)*${f(1 / closeSpan)};
-        float slice=blocks ? ${closeSlice("brick")}. : kind+${closeSlice("wood")}.;
-        vec4 grain=textureGrad(fineSheet,vec3(at,slice),turn*fineX*${f(1 / closeSpan)},turn*fineY*${f(1 / closeSpan)});
-        grain=(grain-128./255.)*(255./127.)*near*(.75+.35*clamp(abs(micro.b)*2.,0.,1.));
-        closeTone=max(.25,1.+grain.b*.62);
-        fineSlope+=grain.rg*turn*1.05;
+        bool wood=kind<.5 && !blocks;
+        // Turned against the fine sheet, so that the two never line up, and stronger where that one is rough. Not wood and cloth: their strokes
+        // and threads have a direction, and it is the material's. And sand is never stretched: only the coarse pattern of plaster is bent.
+        mat2 turn=!blocks && (kind<.5 || kind>2.5) ? mat2(1.) : mat2(.8,.6,-.6,.8);
+        vec2 grainX=plaster ? closeWallX : fineX,grainY=plaster ? closeWallY : fineY;
+        vec2 per=wood ? vec2(${f(1 / boardSpan[0])},${f(1 / boardSpan[1])}) : vec2(plaster ? ${f(1 / plasterSpan)} : ${f(1 / closeSpan)});
+        vec2 on=(plaster ? fineUV : sheetUV*scaleToMetres)+fineOffset*.37;
+        // A board is four metres long. Where the next begins, its strokes begin anew.
+        float endAt=9.;
+        if(boards && !timberDoor){
+          float row=floor((plane.y-.0078125)*4.),run=plane.x*.25-fract(row*.381966+.21);
+          endAt=(run-floor(run+.5))*4.;
+          on+=fract(floor(run)*vec2(.417,.733));
+        }
+        float grown=1.;
+        if(wood){
+          // No tree grows the same twice: the grain drifts across the board, each strip of it is slid along, and some places are calmer.
+          on.y+=.035*sin(on.x*2.3+fineOffset.y*40.);
+          on.x+=.151*floor(on.y*${f(1 / boardSpan[1])});
+          grown=.8+.4*sin(on.x*3.1+fineOffset.x*30.)*sin(on.y*17.+on.x*1.3);
+        }
+        float slice=blocks ? ${closeSlice("brick")}. : (wood ? ${closeSlice("boards")}. : (plaster ? ${closeSlice("plaster")}. : kind+${closeSlice("wood")}.));
+        vec4 grain=textureGrad(fineSheet,vec3((turn*on)*per,slice),(turn*grainX)*per,(turn*grainY)*per);
+        grain=(grain-128./255.)*(255./127.)*near*grown*(.75+.35*clamp(abs(micro.b)*2.,0.,1.));
+        // Along a board the sheet is drawn longer, so what rises there rises more gently.
+        if(wood)grain.r*=${f(boardSpan[1] / boardSpan[0])};
+        vec2 slope=grain.rg*turn*1.05;
+        if(plaster)closeTrowel(fineUV,max(length(closeWallX),length(closeWallY)),near,grain,slope);
+        closeTone=1.+grain.b*.62;
+        if(wood && abs(endAt)<.02){
+          // The gap between two boards, their edges broken with a plane, and the end that drank more of the oil.
+          float gap=1.-smoothstep(.0007,.0007+max(.0005,finePixel.x),abs(endAt));
+          slope.x+=near*sign(endAt)*.55*(1.-smoothstep(.0008,.0045,abs(endAt)));
+          closeTone*=1.-near*(.62*gap+.10*(1.-smoothstep(.002,.02,abs(endAt))));
+        }
+        closeTone=max(.25,closeTone);
         micro.a+=grain.a*.6;
+        if(plaster){
+          // The same slope, said along the bent pattern, which is what the wall's normal asks for.
+          float bend=fineX.x*fineY.y-fineX.y*fineY.x;
+          vec2 rise=vec2(dot(slope,grainX),dot(slope,grainY));
+          slope=vec2(rise.x*fineY.y-rise.y*fineX.y,rise.y*fineX.x-rise.x*fineY.x)*(sign(bend)/max(abs(bend),1.e-12));
+        }
+        fineSlope+=slope;
       }
     }
     fineSlope+=closeSlope;

@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
-import { allTiles, closeSheets, closeSlice, closeTiles, fineSheets, sheetBytes } from "../src/close-tiles.js";
+import { allTiles, boardSpan, closeSheets, closeSlice, closeTiles, fineSheets, sheetBytes } from "../src/close-tiles.js";
 import { fineTiles, side } from "../src/surface-tiles.js";
 import { damageShape, looks, sectors } from "../src/damage-shapes.js";
 import { safeGap } from "../same-plane.js";
@@ -43,6 +44,9 @@ it("makes the close sheets the same each time, without a seam, and neutral from 
   const fine = fineTiles(), all = allTiles(fine);
   expect(Buffer.compare(all.subarray(0, fine.length), fine)).toBe(0);
   expect(closeSlice("wood")).toBe(fineSheets);
+  // What furniture, cast concrete and damage read stays as it was, to the last byte: the walls' own sheets come behind them.
+  expect(closeSheets.slice(0, 6)).toEqual(["wood", "mineral", "metal", "cloth", "brick", "broken"]);
+  expect(createHash("sha256").update(made.subarray(0, 6 * sheetBytes)).digest("hex")).toBe("321dbaf1ad6d45448370f560eea59be4a7b227fb2e329aee785f2e7d0003c425");
 });
 
 it("breaks a wall inside its outline, with a lid as large as the hole", () => {
@@ -357,7 +361,40 @@ it("keeps the grain of boards, bricks and plaster longer than that of cast concr
   const far = (kind: number, blocks: boolean, slot: number) => kind === 2 || kind === 1 && !blocks && slot < -.5;
   // The words of the shader, and what they say about each material.
   expect(CloseUp.sample).toContain("bool poured=kind==2. || (kind==1. && !blocks && plasterSlot[fineSlot]<-.5);");
-  expect(CloseUp.sample).toContain("smoothstep(poured?.0006:.0014,poured?.0019:.0034,closeDot)");
+  expect(CloseUp.sample).toContain("smoothstep(poured?.0006:.0014,poured?.0019:.0034,plaster ? max(length(closeWallX),length(closeWallY)) : closeDot)");
   expect([far(1, false, -1), far(2, false, 0)]).toEqual([true, true]);
   for (const other of [far(0, false, 0), far(0, false, -1), far(1, true, -1), far(1, false, 0), far(1, false, 1), far(3, false, 0)]) expect(other).toBe(false);
+});
+
+it("cuts strokes into boards that run along them, and are several times longer than they are wide", () => {
+  const made = closeTiles().subarray(closeSheets.indexOf("boards") * sheetBytes, (closeSheets.indexOf("boards") + 1) * sheetBytes);
+  let along = 0, across = 0;
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    const tone = (u: number, v: number) => made[4 * ((v % side) * side + u % side) + 2]!;
+    along += Math.abs(tone(x + 1, y) - tone(x, y)); across += Math.abs(tone(x, y + 1) - tone(x, y));
+  }
+  // A point is three times as long as it is wide.
+  expect(across / (along / (boardSpan[0] / boardSpan[1]))).toBeGreaterThan(4);
+});
+
+it("never turns a hair crack in plaster back on itself", () => {
+  const long = ([x, y]: number[]) => Math.hypot(x!, y!), b = /b0=vec2\((.*?)\),b1=vec2\((.*?)\),b2=vec2\((.*?)\),b3=vec2\((.*?)\);/.exec(CloseUp.trowel)!.slice(1).map((v) => v.split(",").map(Number));
+  const parts = [/b0\+([\d.]+)\*cos\(w\)\*b1/, /zig=([\d.]+)\*abs/, /\+([\d.]+)\*abs\(fract\(dot\(p,b3/].map((r) => Number(r.exec(CloseUp.trowel)![1]));
+  expect(parts.reduce((sum, k, i) => sum + k * long(b[i + 1]!), 0)).toBeLessThan(long(b[0]!));
+});
+
+it("runs the grain of wood along its boards, and never stretches the sand in plaster", () => {
+  const turned = (kind: number, blocks: boolean) => !(!blocks && (kind < .5 || kind > 2.5));
+  expect(CloseUp.sample).toContain("mat2 turn=!blocks && (kind<.5 || kind>2.5) ? mat2(1.) : mat2(.8,.6,-.6,.8);");
+  expect([turned(0, false), turned(3, false)]).toEqual([false, false]);
+  expect([turned(1, false), turned(2, false), turned(1, true)]).toEqual([true, true, true]);
+  // Laid on the wall itself; and a slope said along the bent pattern still says the same on the screen.
+  expect(CloseUp.sample).toContain("plaster ? fineUV : sheetUV*scaleToMetres");
+  const dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]!;
+  for (const [fineX, fineY] of [[[.001, .0004], [-.0002, .0009]], [[-.001, .0003], [.0005, .0016]]]) {
+    const slope = [.3, -.7], grainX = [.0011, 0], grainY = [0, .0011], bend = fineX![0]! * fineY![1]! - fineX![1]! * fineY![0]!;
+    const rise = [dot(slope, grainX), dot(slope, grainY)], k = Math.sign(bend) / Math.max(Math.abs(bend), 1e-12);
+    const bent = [(rise[0]! * fineY![1]! - rise[1]! * fineX![1]!) * k, (rise[1]! * fineX![0]! - rise[0]! * fineY![0]!) * k];
+    expect(dot(bent, fineX!)).toBeCloseTo(rise[0]!, 9); expect(dot(bent, fineY!)).toBeCloseTo(rise[1]!, 9);
+  }
 });
