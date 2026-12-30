@@ -85,7 +85,7 @@ export function middlePlant(shape:Shape,flex:Float32Array,woodEnd:number,low:boo
  * A tree with twigs as pictures. Its wood keeps every limb, hanging root and branch it can, each with fewer sides, because a twig without a branch
  * hovers and a missing root is seen to go. The trunk pays for it. A twig nothing reaches is left out.
  */
-export function middleTree(shape:Shape,flex:Float32Array,woodEnd:number):MeshData|undefined {
+export function middleTree(shape:Shape,flex:Float32Array,woodEnd:number,crossed=false):MeshData|undefined {
   const {position:p,index:ix}=shape,target=1750;
   if(ix.length<=target*3)return;
   const tubes=tubesOf(ix,woodEnd).filter(t=>t.rings.length>1);
@@ -121,16 +121,21 @@ export function middleTree(shape:Shape,flex:Float32Array,woodEnd:number):MeshDat
   // In growing order, so that each finds what carries it. A ring of a simpler piece is still a ring.
   for(const i of [...kept.keys()].sort((a,b)=>a-b))append(kept.get(i)!);
   const bark=index.length,axes=joinWood(position,tubesOf(index,bark));
-  const quads:{corners:number[];foot:number[]}[]=[],triangles=new Map<number,number[]>();
+  const quads:Face[]=[],triangles=new Map<number,number[]>();
   for(let t=woodEnd;t<ix.length;t+=3)for(let k=0;k<3;k++){const list=triangles.get(ix[t+k])??[];list.push(t);triangles.set(ix[t+k],list);}
   leafQuads(shape,woodEnd,corners=>{
     const own=[...new Set([...corners].flatMap(i=>triangles.get(i)!))].sort((a,b)=>a-b);
     quads.push({corners:own.flatMap(t=>[ix[t],ix[t+1],ix[t+2]]),foot:footOf(p,shape.uv,corners)});
   });
-  const reached=quads.map(q=>({...q,...toWood(q.foot,axes)})).filter(q=>q.gap<top*.09);
+  // The generator writes two faces per oak shoot, in succession. Sampling
+  // faces separately leaves a straight opaque line when seen along one.
+  // Check the shared foot too: an earlier triangle limit may split a pair.
+  const shoots=crossed?pairedShoots(quads,top):quads;
+  const reached=shoots.map(q=>({...q,...toWood(q.foot,axes)})).filter(q=>q.gap<top*.09);
   const available=target-bark/3,total=reached.reduce((n,q)=>n+q.corners.length/3,0);
   if(!total)return;
   const keep=Math.min(1,available/total),scale=Math.min(1.35,keep**-.36);
+  const pairs:number[][]=[];
   let used=0,seen=0;
   for(const {corners,foot,gap,step} of reached){
     const cost=corners.length/3;
@@ -138,13 +143,56 @@ export function middleTree(shape:Shape,flex:Float32Array,woodEnd:number):MeshDat
     if(used+cost>available||used>=seen*keep)continue;
     used+=cost;
     const own=append(corners,foot,scale);
+    if(crossed&&own.length===8){
+      pairs.push(own);
+      // Fewer overlapping shoots shade each other less. Lift the baked
+      // shade by up to 3.5% in linear light, keeping the sun-facing normals.
+      for(const i of own)for(let k=0;k<3;k++)color[i*3+k]*=1+.1*(scale-1);
+    }
     if(gap>0)for(const i of own)for(let k=0;k<3;k++)position[i*3+k]+=step[k];
   }
   // As wide and as tall as the whole one, so that one blends into the other inside one outline. Then back on what carries it.
   fitOutline(position,p);
+  if(pairs.length)crossShoots(position,uv,pairs,Math.min(1.7,keep**-.56));
   const pieces:Set<number>[]=[];
   leafQuads({position,uv:new Float32Array(uv),index},bark,corners=>pieces.push(corners));
   joinLeaves(position,uv,pieces,joinWood(position,tubesOf(index,bark)));
   return {position:new Float32Array(position),normal:new Float32Array(normal),uv:new Float32Array(uv),color:new Float32Array(color),
     flex:new Float32Array(bend),index:new Uint16Array(index),wood:bark};
+}
+
+type Face={corners:number[];foot:number[]};
+function pairedShoots(faces:Face[],height:number){
+  const pairs:Face[]=[];
+  for(let i=1;i<faces.length;i++){
+    const a=faces[i-1],b=faces[i];
+    if(a.corners.length!==6||b.corners.length!==6||a.foot.some((v,k)=>Math.abs(v-b.foot[k])>height*.0001))continue;
+    pairs.push({foot:a.foot,corners:a.corners.concat(b.corners)});
+    i++;
+  }
+  return pairs.length?pairs:faces;
+}
+
+// The two pictures bend differently. Run both down one spine, or the
+// projecting tip of either still makes a needle. Replace the area lost
+// where they overlap across the shoot, without lengthening the stem.
+// trueLeaves measures the finished faces so individual leaves keep their size.
+function crossShoots(p:number[],uv:number[],pairs:number[][],width:number){
+  const low=[0,0,0],high=[0,0,0];
+  for(let i=0;i<p.length;i++){
+    const k=i%3;
+    low[k]=Math.min(low[k],p[i]);high[k]=Math.max(high[k],p[i]);
+  }
+  const byRow=(a:number,b:number)=>uv[b*2+1]-uv[a*2+1];
+  for(const pair of pairs){
+    const a=pair.slice(0,4).sort(byRow),b=pair.slice(4).sort(byRow);
+    for(const row of [0,2])for(let k=0;k<3;k++){
+      const i=a[row]*3+k,j=a[row+1]*3+k,u=b[row]*3+k,v=b[row+1]*3+k;
+      const centre=(p[i]+p[j]+p[u]+p[v])*.25;
+      const room=Math.min(centre-low[k],high[k]-centre);
+      const x=Math.max(-room,Math.min(room,(p[i]-p[j])*.5*width));
+      const y=Math.max(-room,Math.min(room,(p[u]-p[v])*.5*width));
+      p[i]=centre+x;p[j]=centre-x;p[u]=centre+y;p[v]=centre-y;
+    }
+  }
 }
