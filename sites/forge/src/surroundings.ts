@@ -413,15 +413,13 @@ export class Surroundings {
     }
     if(this.holdMirror||!this.enabled||!this.shore||!revision||!plane?.enabled||!b.water.visible||b.water.submerged||this.waterRoom.value||!this.pools.length)return;
     this.camera??=new BankCamera();
-    plane.schedule(renderer,visible=>{
-      const pool=plane.select(this.pools,eye,dt,visible);
+    plane.schedule(renderer,visible=>plane.select(this.pools,eye,dt,visible),this.camera,b,model,ground,revision,pool=>{
       if(pool&&pool.surface!.id!==-1&&this.supportsFor!==pool){
         const a=pool.surface!;
         this.u.bankSupports.value=bankWalls(revision,{x:a.x,y:pool.y,z:a.z,radius:a.radius});
         this.supportsFor=pool;
       }
-      return pool;
-    },this.camera,b,model,ground);
+    });
   }
   step(renderer:T.WebGLRenderer,ground:Iterable<T.Mesh>,recipe:Recipe,eye:T.Vector3,dt:number,blocked:boolean){
     if(!this.shore&&!mirrorThings)return;

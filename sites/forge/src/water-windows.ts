@@ -56,7 +56,7 @@ function through(poly: Polygon, eye: T.Vector3, h: Hole, rise: number, outside?:
 
 // Only a real opaque rectangular leaf can close an opening. Inscribe a
 // rectangle in the live box, ignoring tilted, beveled or missing edges.
-function leaves(rooms: Rooms, model: T.Group, into: T.Matrix4) {
+function leaves(rooms: Rooms, model: T.Object3D, into: T.Matrix4) {
   const boxes: T.Box3[] = [];
   const add=(local: T.Box3, transform: T.Matrix4, inset: number) => {
     const e=transform.elements;
@@ -108,7 +108,7 @@ function inRoom(poly: Polygon, cell: Cell, eye: T.Vector3, rise: number, entry?:
 }
 
 export type WaterWindows = { pieces: Polygon[][]; rise: number };
-export function waterWindows(rooms: Rooms, cell: Cell, model: T.Group, eyes: T.Camera[], bank: Bank | T.Box3, rise: number): WaterWindows | undefined {
+export function waterWindows(rooms: Rooms, cell: Cell, model: T.Object3D, eyes: T.Camera[], bank: Bank | T.Box3, rise: number): WaterWindows | undefined {
   const plan=rooms.walls.plans[cell.block]!, from=new T.Matrix4().multiplyMatrices(model.matrixWorld,plan.matrix);
   const into=from.clone().invert(), scale=into.getMaxScaleOnAxis();
   const area=bank instanceof T.Box3?undefined:bank.surface!;
