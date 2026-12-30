@@ -5,6 +5,8 @@ everywhere." And: "Ok please make sure this isn't lost again. It should be forge
 
 Read this before you change how the Forge draws anything, and before you release it.
 
+It holds for the Forge's worlds: ours, and those people build with it. The owner, the same evening: "Yes I expect this only in forge worlds".
+
 ## The rule
 
 1. **The best we have is what every world gets.** No look belongs to one world, one address or one device, and none starts switched off. Style
@@ -44,7 +46,7 @@ looked at in a headset with it yet.
 ## Before every release
 
 - Every world of ours that has a room with lamps or windows has its finished light, made of the walls and lamps it has now.
-- The check of every world, `trials/forge-every-level.mjs`, asks the running engine which looks run where, on a computer and in a headset, and
+- The check of every world, `trials/forge-every-level.mjs` (it comes in with the next Forge release), asks the running engine which looks run where, on a computer and in a headset, and
   writes a table. A "no" without one of the three exceptions stops the release. So does finished light that is missing in a room, or was made of
   other walls or lamps than stand there now, and a world that doesn't open. A new world of ours is in the check by itself.
 - One picture of the guard quarters and one of another room, from the same distance, looked at side by side.
