@@ -265,6 +265,6 @@
 - **Found by that trial:** the line came only once nothing else was being said, so the note from arriving held it back. It comes first now, and the note
   is back afterwards for the time it had left (`said-line.ts`). The same holds for "BitLogin is asking. Look at your wrist."
 - **Still in front of the eyes, on purpose:** without any hand or controller; the first-time note about moving, which the owner asked to float up
-  (2026-12-11); a field being written in, which goes home to the arm afterwards; "Menu on your arm: off"; and a world with its own HUD that calls the menu.
+  (2026-12-11); "Menu on your arm: off"; and a world with its own HUD that calls the menu.
 - **Later:** BitBrowser's window on the forearm (BitBrowser's part); "Leave it here", a button beside Close; the same standing still in an engine's world,
   where the engine places the menu.

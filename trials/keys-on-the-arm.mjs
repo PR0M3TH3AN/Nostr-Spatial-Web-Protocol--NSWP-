@@ -4,6 +4,9 @@
 //
 // In a made-up Quest 3 (iwer), the kit's menu opened on the left arm, everything pressed with the right hand's trigger while
 // the left arm, held across the body as to read a watch, trembles by four millimetres either way:
+//   late     the keyboard's file isn't asked for before the headset's session. Here that first fetch is made to fail, which
+//            nobody is told; the press on the field asks again, the file takes two seconds, and until then nothing is put up and
+//            the menu stays as it is; then the keys are there for that same press;
 //   own      a row that is typed into: the keys are on the menu's sheet, the menu stays on the arm at its own width, no key is
 //            under 2.5 degrees from 45 cm, every key is drawn, and every letter struck is the letter written;
 //   lowered  the arm goes down in the middle of a word: nothing in sight, nothing ended; raised, it goes on in the same place;
@@ -39,25 +42,37 @@ setTimeout(() => (console.error("keys-on-the-arm: over 8 minutes, stopped"), pro
 const work = mkdtempSync(join(tmpdir(), "keys-on-the-arm-"));
 let browser;
 try {
-  await build({ entryPoints: [join(NSWP, "trials", "keys-on-the-arm", "page.ts")], bundle: true, format: "esm", target: "es2022", outfile: join(work, "page.js"), logLevel: "warning", alias: { "@nswp/core": join(NSWP, "packages", "core", "src", "index.ts") } });
-  const script = readFileSync(join(work, "page.js"));
+  await build({ entryPoints: [join(NSWP, "trials", "keys-on-the-arm", "page.ts")], bundle: true, format: "esm", splitting: true, target: "es2022", outdir: work, logLevel: "warning", alias: { "@nswp/core": join(NSWP, "packages", "core", "src", "index.ts") } });
+  /** The keyboard's own file: each time it was asked for, and what is done then. */
+  const late = [];
+  let whenLate = "fail";
   browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...SOFTWARE] });
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1000, height: 1000 } });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
-  await ctx.route("**/*", (route) => {
+  let page;
+  await ctx.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin !== PAGE) return route.abort();
-    if (url.pathname === "/page.js") return fulfill(route, { status: 200, contentType: "text/javascript; charset=utf-8", body: script });
+    if (/^\/[\w-]+\.js$/.test(url.pathname)) {
+      if (url.pathname.startsWith("/keyboard-")) {
+        late.push({ search: url.search, inHeadset: await page.evaluate(() => window.__t?.presenting() ?? false).catch(() => null) });
+        if (whenLate === "fail") return route.abort();
+        await new Promise((ok) => setTimeout(ok, 2000));
+      }
+      return fulfill(route, { status: 200, contentType: "text/javascript; charset=utf-8", body: readFileSync(join(work, url.pathname.slice(1))) });
+    }
     return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: '<!doctype html><title>keys</title><style>body{margin:0;overflow:hidden}</style><body><button id="go" style="position:fixed;z-index:9">Enter</button><script type="module" src="/page.js"></script>' });
   });
-  const page = await ctx.newPage();
+  page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 300)));
   await page.goto(`${PAGE}/`);
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
   await page.evaluate(() => (document.getElementById("go").onclick = () => (document.getElementById("go").remove(), window.__t.enter())));
+  await page.waitForTimeout(3000);
+  check("late: on the page before VR, the keyboard's file isn't asked for", late.length === 0, late);
   await page.click("#go");
   await page.waitForFunction(() => window.__t.presenting(), null, { timeout: 30_000 });
 
@@ -140,8 +155,19 @@ try {
   const before = await now();
   check("the menu opens on the arm, and shows the row that is typed into", opened?.mount === "wrist" && before.open && before.mount === "wrist" && !!played, before);
   await shot("0-the-menu");
+  await until(() => late.length);
+  await page.waitForTimeout(300);
+  check("late: it is asked for in the headset, before any press, and failing then is nobody's business", late.length === 1 && late[0].inHeadset && (await state()).said.length === 0, { late, said: (await state()).said });
+  whenLate = "slow";
   await press("Search the songs");
+  await until(() => late.length > 1);
+  await page.waitForTimeout(1000);
+  const wait = await now();
+  check("late: a press asks for it again, and nothing is put up until it is here", late.length === 2 && !!late[1].search && wait.open && wait.mount === "wrist" && !wait.keys && !wait.alone && wait.section === "play", { late, wait });
+  check("late: it says that it is loading", (await state()).said.join() === "One moment, the keyboard is loading…", (await state()).said);
+  await shot("0-the-keys-are-coming");
   await until(async () => (await now()).keys);
+  check("late: the keys come up for that same press", (await now()).keys && late.length === 2, { now: await now(), late });
   await page.waitForTimeout(500);
   const own = await now();
   check("own: the keys are on the menu's own sheet, on the arm, and none stands in the room", own.mount === "wrist" && own.inMenu && !own.alone && Math.abs(own.far - before.far) < 0.12, { own, before: before.far });
@@ -248,7 +274,9 @@ try {
   await until(async () => (await state()).answers.length === 4);
   check("row: and it has its answer", JSON.stringify((await state()).answers.at(-1)) === '{"text":"Beside it","by":"done"}', (await state()).answers.at(-1));
 
-  check("the page has no error", errors.length === 0, errors);
+  // The one file that was made to fail is the browser's to report.
+  const others = errors.filter((e) => !/Failed to load resource: net::ERR_FAILED/.test(e));
+  check("the page has no error", others.length === 0 && errors.length - others.length <= 1, errors);
 } catch (e) {
   check("the trial runs to its end", false, String(e).slice(0, 400));
 } finally {
