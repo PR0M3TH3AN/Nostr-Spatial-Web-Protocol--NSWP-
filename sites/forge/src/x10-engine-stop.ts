@@ -29,7 +29,9 @@ const vulkan = "Menu → Developer Options → Vulkan for worlds. Restart for on
 export function guardCosts(...args:Parameters<typeof ordinaryCosts>) {
   const costs=ordinaryCosts(...args);
   const [kit,forge,mood,close]=args;
-  if (capable(browser())) {
+  // Asking a browser for its new readings takes its one timer for three seconds, and a test that begins right then would lose
+  // its first reading. So only the builds made for this test are asked, and they answer for themselves.
+  if (capable(browser()) && /-speed$/.test(ranAs("xr").browserBuild ?? "")) {
     const room=new GuardCosts(forge,kit.scene,mood,close,guardOpening(kit,forge,()=>mood,()=>close));
     attachEngine(kit,forge,costPage(kit,forge),room,()=>mood.timing||close.timing||costs.running||
       !!costs.tour?.running||!!forge.group.userData.softer?.running);
