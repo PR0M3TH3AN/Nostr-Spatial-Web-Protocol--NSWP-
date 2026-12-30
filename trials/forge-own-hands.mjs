@@ -1,0 +1,132 @@
+// The visitor's own gloved hands on the rifle, in the guard room's own light, at a desk and on a phone held upright.
+//
+//   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --own-hands --rifle-to-try=https://<a preview>/<folder>/
+//   node trials/forge-own-hands.mjs <folder built> <out> [desk|phone …]      about two minutes
+//
+// The page is served at the address it was built for; every other address is shut. It takes the rifle off the desk as a person does,
+// draws it with each of the gloves, and closer from other sides with a second view. In numbers: the rifle stays where it is whatever is
+// worn, no other view has the hands in it, and what they add to a picture.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { extname, join, resolve, sep } from "node:path";
+import { chromium } from "playwright-core";
+import { GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
+
+const [distArg, outArg, ...asked] = process.argv.slice(2);
+if (!outArg) throw Error("Say the folder built and where pictures go.");
+const dist = resolve(distArg), out = resolve(outArg), headers = siteRules(dist);
+const folder = readdirSync(dist).find((n) => existsSync(join(dist, n, "beside.js")));
+const code = ["app.js", ...readdirSync(join(dist, folder, "chunks")).map((n) => "chunks/" + n)].map((n) => readFileSync(join(dist, folder, n), "utf8"));
+const origin = code.map((c) => /(https:\/\/[a-z0-9.-]+)\/[a-z0-9-]+\/(?=items\/[0-9a-f]{64}\.glb)/.exec(c)?.[1]).find(Boolean);
+if (!origin) throw Error("This build carries no rifle to try.");
+mkdirSync(out, { recursive: true });
+const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
+let bad = 0;
+const check = (good, text, got) => { console.log((good ? "ok   " : "FAIL ") + text + (good || got === undefined ? "" : ": " + JSON.stringify(got))); if (!good) bad++; };
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+
+async function run(name) {
+  const phone = name === "phone", size = phone ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: size, ...(phone && { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }) }), faults = [];
+  await ctx.addInitScript(() => { if (!matchMedia("(pointer: coarse)").matches) { const media = window.matchMedia.bind(window); window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q)); } });
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => { try { const m = JSON.parse(String(raw)); if (m[0] === "REQ") ws.send(JSON.stringify(["EOSE", m[1]])); } catch { /* not a relay's */ } }));
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (["blob:", "data:"].includes(url.protocol)) return route.continue();
+    if (url.origin !== origin) return route.abort();
+    const file = resolve(dist, "." + url.pathname + (url.pathname.endsWith("/") ? "index.html" : ""));
+    if (!file.startsWith(dist + sep) || !existsSync(file)) { if (url.pathname.startsWith(`/${folder}/`)) faults.push("not there: " + url.pathname); return route.fulfill({ status: 404, body: "" }); }
+    // With the trial's own handle on the Forge.
+    return fulfill(route, { headers: headers(url.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: file.endsWith("/app.js") ? readFileSync(file, "utf8").replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&") : readFileSync(file) });
+  });
+  const page = await ctx.newPage(), ev = (fn, arg) => page.evaluate(fn, arg), wait = (ms) => page.waitForTimeout(ms);
+  page.on("pageerror", (e) => faults.push(String(e).slice(0, 300)));
+  page.on("console", (m) => { if (/Content Security|Shader Error|world frame:|refused/i.test(m.text()) && ["error", "warning"].includes(m.type()) && !/ERR_FAILED/.test(m.text())) faults.push(m.text().slice(0, 300)); });
+  const until = async (ask, ms = 20000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await wait(100); } };
+  const shot = (n) => page.screenshot({ path: join(out, `${name}-${n}.png`) });
+  const lies = () => ev(() => window.__nswpTest.thing("nswp-laid-rifle"));
+  try {
+    await page.goto(`${origin}/${folder}/`, { waitUntil: "load" });
+    await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
+    await until(() => ev(() => { const f = window.__forge.theForge(); return f.blockout.placeLit === true && f.group.userData.evening?.on && window.__nswpTest.state["forge-fine"]?.state === "drawn"; }), 30000);
+    const at = (await until(lies)).local, [x, , z] = at;
+    if (phone) {
+      await ev(([x, z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(8, -38); }, [x, z]); await wait(1500);
+      for (let i = 0; i < 4 && (await lies()); i++) { const [px, py] = await ev(() => window.__nswpTest.screenOf("nswp-laid-rifle")); await page.touchscreen.tap(px + 80, py); await wait(1200); }
+    } else {
+      await ev(([x, z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(2, 0); }, [x - .1375, z]);
+      await page.mouse.move(640, 400 + 38 * Math.PI / 180 / .0022, { steps: 4 }); await wait(900);
+      for (let i = 0; i < 4 && (await lies()); i++) { await page.mouse.down(); await page.mouse.up(); await wait(1200); }
+      await page.mouse.move(640, 400, { steps: 4 });
+    }
+    check(!(await lies()), `${name}: the rifle is in hand`);
+    // The scene's own handles, for what follows.
+    const there = await until(() => ev(() => {
+      const f = window.__forge.theForge(); let scene = f.group; while (scene.parent) scene = scene.parent;
+      const o = scene.getObjectByName("nswp-own-hands"), hands = o?.userData.hands;
+      if (!hands?.shown) return null;
+      const camera = o.parent, model = camera.children.find((c) => c !== o && c.isObject3D && c.position.distanceTo(o.position) < 1e-4 && c.getObjectByProperty("isMesh", true));
+      window.__h = { f, scene, o, hands, camera, model, renderer: f.renderer };
+      return !!model;
+    }), 20000);
+    check(!!there, `${name}: their hands are on it`);
+    if (!there) { await shot("0-none"); return; }
+    const place = () => ev(() => { const m = window.__h.model; return [...m.position.toArray(), ...m.quaternion.toArray()]; });
+    const wear = async (look) => { await ev((l) => window.__h.hands.wear(l), look); await until(() => ev((l) => window.__h.hands.look === l && window.__h.hands.shown, look)); await wait(500); };
+    /** A picture from a place in the rifle's own space. */
+    const from = async (n, eye, to, fov, finger = 0) => {
+      const url = await ev(([eye, to, fov, finger]) => {
+        const { scene, camera, model, renderer, hands, o } = window.__h, V = camera.position.constructor, c = camera.clone(false);
+        hands.finger(finger); hands.place({ model, size: [.098, .275, .882], grips: [{ at: [.036, .087, .221] }, { at: [.005, .155, -.075] }], side: "right" });
+        scene.updateMatrixWorld(true);
+        c.fov = fov; c.near = .02; c.aspect = renderer.domElement.width / renderer.domElement.height; c.updateProjectionMatrix();
+        const at = model.localToWorld(new V(...eye)), up = new V(0, 1, 0);
+        c.matrixAutoUpdate = true; c.position.copy(at); c.up.copy(up); c.lookAt(model.localToWorld(new V(...to))); c.updateMatrixWorld(true);
+        renderer.setRenderTarget(null); renderer.render(scene, c);
+        const url = renderer.domElement.toDataURL("image/png"); hands.finger(0); return url;
+      }, [eye, to, fov, finger]);
+      writeFileSync(join(out, `${name}-${n}.png`), Buffer.from(url.split(",")[1], "base64"));
+    };
+    const stand = async (sx, sz, yaw, pitch) => { await ev(([a, b, c, d]) => { window.__nswpTest.teleport(a, b); window.__nswpTest.face(c, d); }, [sx, sz, yaw, pitch]); await wait(2500); };
+    await stand(4.9, 7.2, 16, phone ? -8 : -12);
+    const was = await place();
+    for (const look of ["work", "bulky", "bare"]) {
+      await wear(look); await shot(`${look}-room`);
+      const now = await place(), off = Math.hypot(...[0, 1, 2].map((i) => now[i] - was[i])) * 1000, turned = 2 * Math.acos(Math.min(1, Math.abs([3, 4, 5, 6].reduce((s, i) => s + now[i] * was[i], 0)))) * 180 / Math.PI;
+      check(off <= .1 && turned <= .1, `${name}: with ${look} hands the rifle is where it was (${off.toFixed(4)} mm, ${turned.toFixed(4)}°)`);
+      if (!phone) {
+        await from(`${look}-left`, [-.12, .33, .33], [-.02, .13, -.06], 24);
+        await from(`${look}-left-side`, [-.27, .22, .08], [-.01, .15, -.08], 36);
+        await from(`${look}-left-far`, [.30, .20, -.02], [.02, .16, -.10], 36);
+        await from(`${look}-right`, [.30, .17, .30], [.02, .09, .20], 38);
+        await from(`${look}-right-inner`, [-.27, .13, .26], [0, .10, .20], 38);
+        await from(`${look}-trigger`, [.24, .12, .05], [.01, .11, .18], 36, 1);
+      }
+    }
+    await wear("work");
+    await stand(5, 6.5, 270, phone ? -8 : -12); await shot("work-desk");
+    if (!phone) {
+      await page.mouse.down({ button: "right" }); await wait(1200); await shot("work-sights"); await page.mouse.up({ button: "right" }); await wait(800);
+      await page.keyboard.press("f"); await wait(900); await shot("work-flashlight"); await page.keyboard.press("f"); await wait(500);
+    }
+    const cost = await ev(() => {
+      const { scene, camera, renderer, hands, o, model } = window.__h, gl = renderer.getContext(), px = new Uint8Array(4), info = renderer.info;
+      const draw = () => { info.autoReset = false; info.reset(); const t = performance.now(); renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const ms = performance.now() - t, r = { ms, calls: info.render.calls, triangles: info.render.triangles }; info.autoReset = true; return r; };
+      const held = { model, size: [.098, .275, .882], grips: [{ at: [.036, .087, .221] }, { at: [.005, .155, -.075] }], side: "right" };
+      const layer = camera.layers.mask, w = [], n = [];
+      for (let i = 0; i < 60; i++) { camera.layers.mask = layer; const a = draw(); camera.layers.mask = layer & ~(1 << 29); const b = draw(); if (i > 9) { w.push(a); n.push(b); } }
+      camera.layers.mask = layer;
+      const mid = (a) => a.map((x) => x.ms).sort((p, q) => p - q)[a.length >> 1], each = [];
+      for (let i = 0; i < 600; i++) { const t = performance.now(); for (let k = 0; k < 10; k++) hands.place(held); each.push((performance.now() - t) / 10); }
+      each.sort((p, q) => p - q);
+      return { withMs: mid(w), withoutMs: mid(n), calls: w[0].calls - n[0].calls, triangles: w[0].triangles - n[0].triangles, placeMs95: each[570], textures: info.memory.textures };
+    });
+    console.log(`     ${name}: ${JSON.stringify(cost)}`);
+    check(cost.calls > 0 && cost.calls <= 4 && cost.triangles <= 12000, `${name}: they add ${cost.calls} draws and ${cost.triangles} triangles, and only to the visitor's own view`);
+    check(cost.placeMs95 < 1, `${name}: putting them in place takes ${cost.placeMs95.toFixed(3)} ms at the 95th percentile`);
+  } finally {
+    check(!faults.length, `${name}: nothing went wrong in the page`, faults.slice(0, 6));
+    await ctx.close();
+  }
+}
+try { for (const name of asked.length ? asked : ["desk", "phone"]) await run(name); } finally { await browser.close(); }
+console.log(bad ? `${bad} failed` : "all good"); process.exit(bad ? 1 : 0);
