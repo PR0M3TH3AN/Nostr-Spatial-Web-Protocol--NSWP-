@@ -935,12 +935,18 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     const most = HALL_PICTURES_MOST[device()];
     const fullOk = (index: number) => !!doors[index]!.picture && mayLoad(index) && ((o.sharpen ?? "near") === "near" || !doors[index]!.soft || asked.has(index));
     const wanted = inTurn.filter((n) => fullOk(n.index));
-    const edge = wanted.length ? wanted[Math.min(most, wanted.length) - 1]!.far : 0;
     // Those showing one already keep it while they are within the hold (a door the visitor asked about always); the
-    // first of the rest fill what is left, never more than `most` at once.
+    // first of the rest fill what is left, never more than `most` at once. The doors in sight (or asked about) choose
+    // before any other: a picture held out of sight never keeps a door in sight soft.
     const keep = new Set<number>();
-    for (const n of wanted) if (keep.size < most && pictures.get(n.index)?.sha && (n.asked || n.far <= edge + HALL_PICTURE_HOLD_M)) keep.add(n.index);
-    for (const n of wanted) if (keep.size < most && !keep.has(n.index)) keep.add(n.index);
+    for (const first of [true, false]) {
+      const these = wanted.filter((n) => (n.asked || n.far < HALL_SIGHT.unseenM) === first);
+      const room = Math.min(most - keep.size, these.length);
+      if (room <= 0) continue;
+      const edge = these[room - 1]!.far;
+      for (const n of these) if (keep.size < most && pictures.get(n.index)?.sha && (n.asked || n.far <= edge + HALL_PICTURE_HOLD_M)) keep.add(n.index);
+      for (const n of these) if (keep.size < most && !keep.has(n.index)) keep.add(n.index);
+    }
     const near = wanted.filter((n) => keep.has(n.index));
     for (const index of [...pictures.keys()]) if (!keep.has(index)) dropPicture(index, PORTAL_PICTURE_FADE_S);
     // Only once every soft picture standing has come or been given up on, and a couple at a time: a slow connection

@@ -866,6 +866,32 @@ describe("a hall's frame", () => {
     hall.dispose();
   });
 
+  it("pictures held out of sight give way: with fewer doors in sight than there are pictures, those in sight get theirs", async () => {
+    const { createDoorHall, HALL_PICTURES_MOST } = await import("../src/door-hall.js");
+    // Short halls, and so the last rows of any: how many doors, where the visitor stands, and the only two in sight there.
+    for (const [doors, along, seen] of [[8, 2, [6, 7]], [10, 4, [8, 9]], [12, 6, [10, 11]]] as const)
+      for (const [before, camera] of [["with no camera", undefined], ["looking back", phoneAt(along, Math.PI)], ["looking to the side", phoneAt(along, Math.PI / 2)]] as const) {
+        salt++;
+        const { urls, fetchFn } = counting();
+        const hall = createDoorHall({ feed: feeder({ size: doors, pages: 1 }).feed, fetch: fetchFn, device: () => "phone" });
+        const look = async (at: THREE.Camera | undefined, seconds: number) => {
+          for (let i = 0; i < Math.round(seconds / 0.05); i++) {
+            hall.update(0.05, head(along), at);
+            await settled(hall);
+          }
+        };
+        const said = `${doors} doors, from ${along} m, first ${before}`;
+        await look(camera, 2);
+        // The four pictures there are have gone to others: otherwise this would show nothing.
+        expect(hall.info().pictures, said).toBe(HALL_PICTURES_MOST.phone);
+        expect(doorsOf(urls).filter((i) => (seen as readonly number[]).includes(i)), said).toEqual([]);
+        await look(phoneAt(along), 1);
+        expect(doorsOf(urls).filter((i) => (seen as readonly number[]).includes(i)), said).toEqual([...seen]);
+        expect(hall.info().pictures, said).toBe(HALL_PICTURES_MOST.phone);
+        hall.dispose();
+      }
+  });
+
   it("ranks its doors nearest first by where they stand in the world, however the hall is placed", async () => {
     const { createDoorHall } = await import("../src/door-hall.js");
     /** The full pictures a hall fetches, in order, for a visitor standing at `at` in the hall's own frame. */
