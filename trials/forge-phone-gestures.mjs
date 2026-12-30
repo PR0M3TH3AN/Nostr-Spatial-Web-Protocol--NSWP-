@@ -45,7 +45,7 @@ try{
   });
   await page.goto(origin+"/",{timeout:35000});
   await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"],null,{timeout:35000});
-  if(phone)await press(page.getByRole("button",{name:"Continue on mobile"}));
+  if(phone)await press(page.getByRole("button",{ name: /^(Start creating|Continue on mobile)$/ }));
   await settle();
   if(xr){
     if(!await page.evaluate(()=>window.__nswpTest.state.xr==="presenting"))await tool("VR").click();

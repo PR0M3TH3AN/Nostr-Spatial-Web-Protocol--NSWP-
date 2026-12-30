@@ -694,7 +694,7 @@ async function studioTrial() {
 // Compare the same poses with and without the wrist display. Count submissions,
 // never use emulated frame rate as evidence for the headset timing budget.
 async function dismissWelcome(h, phone = false) {
-  const button = h.page.getByRole("button", {name: phone ? "Continue on mobile" : "Start creating"});
+  const button = h.page.getByRole("button", {name: /^(Start creating|Continue on mobile)$/});
   if (phone) await button.tap({timeout:5000});
   else await button.click({timeout:5000});
   await h.frames(4);

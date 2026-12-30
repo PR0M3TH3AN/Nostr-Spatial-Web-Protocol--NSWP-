@@ -951,8 +951,6 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (uxFixes.open) {
       undo.title=f.historyHint();
       redo.title=f.historyHint(true);
-      undo.setAttribute("aria-label",undo.title);
-      redo.setAttribute("aria-label",redo.title);
     }
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;

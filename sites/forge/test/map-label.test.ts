@@ -51,7 +51,7 @@ it("has a name for every bundled map the menus open", () => {
   for (const slug of opened) expect(asked).toContain(slug);
   // These two go through one function that opens a map by its key and names it by the same key.
   const byKey = [...worlds.matchAll(/openOurs\("([a-z0-9-]+)"/g)].map((m) => m[1]!);
-  expect(worlds).toMatch(/new URL\("\/\?recipe=\/"\+key\+"\.json"[\s\S]{0,250}false,false,undefined,key\)/);
-  expect([...opened, ...byKey].sort()).toEqual(["crowded-1", "fern-falls", "lantern-tarn", "oak-grove", "pump-house", "split-falls", "woodland-dive"]);
+  expect(worlds).toMatch(/new URL\("\/\?recipe=\/"\+key\+"\.json"[\s\S]{0,250}false,false,undefined,key[,)]/);
+  expect([...new Set([...opened, ...byKey])].sort()).toEqual(["crowded-1", "fern-falls", "lantern-tarn", "oak-grove", "pump-house", "split-falls", "woodland-dive"]);
   for (const slug of [...asked, ...byKey]) expect(ourMaps[slug], slug).toBeTruthy();
 });

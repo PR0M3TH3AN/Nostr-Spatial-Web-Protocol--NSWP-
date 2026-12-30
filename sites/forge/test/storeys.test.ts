@@ -139,8 +139,8 @@ it("excavates and restores the hill and building together through Forge history"
   const r=furnished(lakeside(),"cabin"),s=structuredClone(r.studio!);
   putFloor(s.blocks[0],"below","auto");
   const m=model(r),f=Object.assign(Object.create(Forge.prototype),{
-    blockout:m,built:true,elevation:{},pen:{},building:null,kit:{controls:{add(){}}},note(){},
-    changes:[],kept:[],entering:0,worlds:0,others:0,cursor:0,requested:r.edits.length,displayed:{recipe:r,history:r.edits},
+    blockout:m,built:true,elevation:{},pen:{},building:null,kit:{controls:{add(){},say(){}}},note(){},
+    changes:[],kept:[],entering:0,worlds:0,others:0,cursor:0,refused:{n:0},requested:r.edits.length,displayed:{recipe:r,history:r.edits},
     replace:async(recipe:Recipe,history:Recipe["edits"])=>{f.displayed={recipe,history};m.apply(recipe.studio!);return true;}
   });
   await f.change(s);

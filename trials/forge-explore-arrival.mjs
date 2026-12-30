@@ -110,7 +110,7 @@ async function visit(mode, browser) {
     check(name("the next visit greets them"), await until(() => welcome.isVisible(), Boolean, 8000));
   } else {
     await go();
-    if (phone) await page.getByRole("button", { name: "Continue on mobile" }).tap();
+    if (phone) await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).tap();
     await page.waitForTimeout(600);
     const spots = phone ? [[[150, 330], [215, 395]], [[150, 330], [215, 395]]] : [[[560, 380], [660, 460]]];
     const room = await build(...spots[0]);

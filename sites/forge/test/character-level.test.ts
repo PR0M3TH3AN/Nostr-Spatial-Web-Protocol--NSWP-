@@ -239,7 +239,7 @@ it("uses the same actions from a hand, a pointer or the Workshop, with one save 
   expect(tool.hint).toBe("Dog · Drag to move.");
   await act("back");await act("pick-0");await act("remove");
   expect(t.state().cast).toBeUndefined();
-  expect(say).not.toHaveBeenCalled();
+  expect(say.mock.calls).toEqual([["Dog placed · Drag to move."]]);
   tool.close();tool.update(.02);
   expect(f.group.children).toHaveLength(0);
 });
@@ -257,7 +257,7 @@ it("puts one down on a line through the middle of the map, a hair to its far sid
   await vi.waitFor(()=>{tool.update(.02);expect(tool.stats().ready).toBe(true);});
   expect(tool.begin(new Vector3(-2.147,0,-2.8e-7))).toBe(true);
   tool.extend(new Vector3(.853,0,-1.2e-6));await tool.end();
-  expect(say).not.toHaveBeenCalled();
+  expect(say.mock.calls).toEqual([["Dog placed · Drag to move."]]);
   expect(t.state().cast).toEqual([{...dog,x:-2147,z:0,ring:3000}]);
   expect(await t.run("cast",{id:"two",steps:[{do:"place",who:"mara",x:-1e-5,z:-6}]})).toMatchObject({ok:true});
   await stateRoot(f.recipe()); // refuses what a save would refuse

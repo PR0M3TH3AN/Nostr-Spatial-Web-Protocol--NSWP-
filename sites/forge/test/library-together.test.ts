@@ -156,7 +156,8 @@ it("two people place characters, change them and take them away, and each sees t
   await guest.act("mode-follow");
   const mara = a.f.recipe().studio!.cast![1]!.id;
   expect([host.cast.followed(mara), guest.cast.followed(mara)]).toEqual([false, true]);
-  expect(said()).toEqual([]);
+  // Each hears of their own, and of nothing else.
+  expect(said()).toEqual(["Dog placed · Drag to move.", "Mara placed · Drag to move."]);
   await host.act("remove");
   expect(there()).toEqual([["mara", 6000, 90, 150, "follow"]]);
   expect(a.f.root).toBe(b.f.root);

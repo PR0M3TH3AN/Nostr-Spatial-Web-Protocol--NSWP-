@@ -27,7 +27,7 @@ it("a room is kept when the mouse is let go over a panel or outside the window",
   let blocks=2;
   for(const under of [{},null]){
     f.setMode("off","room");p.look([-6,14,2],[-6,4,-6]);
-    f.begin(new Vector3(-10,4,-10-6*(blocks-2)),"mouse");f.extend(new Vector3(-4,4,-5-6*(blocks-2)));
+    p.send("pointerdown",[-10,4,-10-6*(blocks-2)]);f.extend(new Vector3(-4,4,-5-6*(blocks-2)));
     expect(f.busyDrawing).toBe(true);
     vi.stubGlobal("document",new Proxy(doc,{get:(t:any,k)=>k==="elementFromPoint"?()=>under:t[k]}));
     p.send("pointerup",[-4,4,-4]);

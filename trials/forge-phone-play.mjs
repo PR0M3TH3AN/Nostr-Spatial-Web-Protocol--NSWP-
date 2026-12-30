@@ -35,7 +35,7 @@ try {
       await page.goto(origin + "/");
       // The welcome lies over everything until it is pressed away, and "Signed in as …" stays for five seconds.
       // It is left without a press of any kind here, so the words are those a phone shows before the first touch.
-      const begin = page.getByRole("button", { name: "Continue on mobile" });
+      const begin = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
       await begin.waitFor({ timeout: 90000 });
       await begin.evaluate((el) => el.click());
       let a = null, b = null;

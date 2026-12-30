@@ -23,7 +23,7 @@ try {
   await page.goto(origin + "/?example=cabin-cuts");
   await page.waitForFunction(() => window.__forge?.theForge()?.ready, null, { timeout: 60000 });
   await wait(1500);
-  if (phone) await page.getByRole("button", { name: "Continue on mobile", exact: true }).tap();
+  if (phone) await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).tap();
   const touch = phone && await ctx.newCDPSession(page);
   const settle = async () => { await wait(150); await page.waitForFunction(() => { const f = window.__forge.theForge(); return f.ready && !f.transitioning && !f.busyDrawing; }, null, { timeout: 15000 }); await wait(250); };
   const [cx, cy] = phone ? [187, 420] : [640, 420];

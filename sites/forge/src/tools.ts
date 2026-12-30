@@ -93,7 +93,7 @@ declare const __terrainMaterials:boolean;
 export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   if (typeof __forgeLayers!=="undefined" && __forgeLayers && new URLSearchParams(location.search).get("layers")==="1"){
     const undo=basics.find(a=>a.id==="forge-undo"), prior=undo?.act;
-    if(undo&&prior)undo.act=()=>{if(!f.wrist.groundUndo?.(true))return prior();if(uxFixes.open)kit.controls.say("Undid ground layer");};
+    if(undo&&prior)undo.act=()=>{if(!f.wrist.groundUndo?.(true))return prior();if(uxFixes.open)kit.controls.say("Undone: ground layer");};
     installLayers(kit,f);
   }
   const b = f.blockout,

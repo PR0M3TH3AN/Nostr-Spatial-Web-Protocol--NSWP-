@@ -62,7 +62,7 @@ async function person(name, dist, url = "/?recipe=/mountain.json", hasTouch = fa
   v.open = async (to) => {
     v.page = await v.ctx.newPage(); v.page.on("pageerror", (e) => v.errors.push(String(e).slice(0, 200)));
     await v.page.goto(WORLD + to, { timeout: 120000 });
-    if (hasTouch) await v.page.getByRole("button", { name: "Continue on mobile" }).click({ timeout: 60000 });
+    if (hasTouch) await v.page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).click({ timeout: 60000 });
     check(name + ": the Forge is ready", await until(async () => (await v.state())?.ready, 90000));
   };
   v.ev = (f, a) => v.page.evaluate(f, a);

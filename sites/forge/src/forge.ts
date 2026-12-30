@@ -4308,7 +4308,7 @@ export class Forge {
     const stroke=this.displayed.history[this.requested-(redo?0:1)];
     return stroke ? verb+" "+(stroke.profile?.form ?? ({add:"raise",dig:"dig",smooth:"smooth",erode:"erosion"})[stroke.op])+" stroke" : verb;
   }
-  private async historyStep(redo:boolean){
+  private async historyStep(redo:boolean,say=(words:string)=>this.kit.controls.say(words)){
     if(!uxFixes.open)return redo?this.stepOn():this.stepBack();
     const label=this.historyHint(redo), cursor=this.cursor, requested=this.requested, n=this.refused.n;
     const draft=this.bench?.active?this.bench.draft:undefined, past=draft?.past.length, marks=this.pen.book?.draft;
@@ -4317,7 +4317,7 @@ export class Forge {
       if(n!==this.refused.n || this.team?.active)return;
       if(mesh && (!this.bench?.active || mesh!==this.bench.importedHistory))return;
       this.editFeedback?.clear();
-      this.kit.controls.say((redo?"Redid":"Undid")+label.slice(4));
+      say((redo?"Redone:":"Undone:")+label.slice(4));
       this.kit.controls.add();
     };
     if(redo)await this.stepOn(accepted);else await this.stepBack(false,accepted);
@@ -4329,7 +4329,8 @@ export class Forge {
     const session=this.gameSession;
     return this.landing ? this.landing.giveWay(async()=>{if(session===this.gameSession)await step();}) : step();
   }
-  async undo(): Promise<void> { return this.inTurn(()=>this.historyStep(false)); }
+  /** `say`: who hears what it took back, in place of the page. */
+  async undo(say?:(words:string)=>void): Promise<void> { return this.inTurn(()=>this.historyStep(false,say)); }
   async redo(): Promise<void> { return this.inTurn(()=>this.historyStep(true)); }
   /** The last step of what was built, also where Undo is for the pen just now. */
   async undoBuilt(): Promise<void> { return this.inTurn(()=>this.stepBack(true)); }
@@ -6934,10 +6935,14 @@ export class Forge {
   }
   /** The last step taken back from a hand. What stands out of their sight is named: nothing else would show that it went. */
   private async undoByHand() {
-    const before = this.recipe(), { cursor } = this, edit = this.changes[cursor - 1];
-    await this.undo();
+    const before = this.recipe(), { cursor } = this, edit = this.changes[cursor - 1], say = (words: string) => this.kit.controls.say(words);
+    // One line for one press: the thing's own name where it is known, and none where they see it go. What answers later speaks for itself.
+    let words = "", over = false;
+    await this.undo((w) => { if (over) say(w); else words = w; });
+    over = true;
     const what = (this.cursor < cursor && edit && "gone" in edit ? edit.gone : undefined) ?? undone(before, this.recipe());
-    if (what && this.inXR && !this.sees(what.at)) this.kit.controls.say("Undone: " + what.name);
+    if (!what) { if (words) say(words); }
+    else if (this.inXR && !this.sees(what.at)) say("Undone: " + what.name);
   }
   /** Whether this place of the drawing (mm) is in front of their eyes: anywhere on the map, and within 40 m on foot. */
   private sees(at?: Undone["at"]) {

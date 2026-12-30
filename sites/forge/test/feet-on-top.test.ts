@@ -510,7 +510,8 @@ it("co-op is over and both kinds wait: what co-op kept goes in once the stroke h
   e.waits(f.root!);
   // Kept by co-op, and theirs to go in at the next look. Before that they draw at their feet.
   (e.team as unknown as { recall(): void }).recall();
-  expect([e.team.waits, e.kept()]).toEqual([true, null]);
+  // It stays written down until it is in, so that a page that is closed badly loses nothing.
+  expect([e.team.waits, e.kept()?.edits.length]).toEqual([true, 1]);
   const w = draws([stroke("add", 1200)]);
   await tick(4);
   // Not even tried meanwhile: nobody hears a refusal for what they don't do.
@@ -521,7 +522,7 @@ it("co-op is over and both kinds wait: what co-op kept goes in once the stroke h
   at.x = 14; at.z = 14; f.follow(at, 0.02);
   await w;
   for (let i = 0; i < 3; i++) { e.team.tick(); await tick(4); }
-  expect([f.recipe().edits.length, e.floors(), e.team.waits, e.said]).toEqual([1, 2, false, []]);
+  expect([f.recipe().edits.length, e.floors(), e.team.waits, e.said, e.kept()]).toEqual([1, 2, false, [], null]);
 });
 it("the page is closed while both kinds wait: the next one has the stroke, and what co-op kept goes in there, once", async () => {
   await roof(2.7);

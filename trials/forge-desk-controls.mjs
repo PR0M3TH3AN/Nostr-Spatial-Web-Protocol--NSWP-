@@ -41,7 +41,7 @@ async function visit(mode, browser) {
   const pic = (n) => page.screenshot({ path: join(SHOTS, "desk-controls-" + mode + "-" + n + ".png") });
   await page.goto(WORLD + "/?recipe=/yard.json");
   check("the yard is ready", await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 90000));
-  if (phone) { const b = page.getByRole("button", { name: "Continue on mobile" }); if (await b.isVisible().catch(() => false)) await b.tap(); }
+  if (phone) { const b = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }); if (await b.isVisible().catch(() => false)) await b.tap(); }
   await wait(800);
   // What is so in every drawn frame: the time, the place, the eye over the recipe's zero, the camera's view and the kit's word on it.
   await ev(() => {

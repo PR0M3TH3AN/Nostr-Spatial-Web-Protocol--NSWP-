@@ -53,7 +53,8 @@ export function editFeedback(f:Forge,kit:WorldKit,host:HTMLElement) {
         map.generateMipmaps=false;
         mark=new Sprite(new SpriteMaterial({map,depthTest:false,depthWrite:false,toneMapped:false}));
         mark.center.set(.5,-.45);
-        mark.renderOrder=999;
+        // Over the marks on the map, and behind the headset's menu (MENU_ORDER).
+        mark.renderOrder=29.5;
         mark.name="forge-placement";
         f.group.add(mark);
       }

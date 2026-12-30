@@ -44,7 +44,7 @@ it("in a headset every slider has one row to type in, which shares its visibilit
   const plain: UiAction = { id: "fg-plain", label: "Plain", act() {} };
   const rows = withTypedRows([plain, slider], () => shown), exact = rows[2]!;
   expect(rows.map((r) => r.id)).toEqual(["fg-plain", "fg-test", "fg-test" + EXACT_ROW]);
-  expect(rows.filter((r) => isExactRow(r.id))).toEqual([exact]);
+  expect(rows.filter((r) => isExactRow(r.id, r, (id) => rows.find((p) => p.id === id)))).toEqual([exact]);
   expect([exact.kind, exact.fits, (exact.holds as () => string)()]).toEqual(["field", "number", "75"]);
   exact.act("110"); expect(value).toBe(85);
   exact.act("500"); expect(value).toBe(100);

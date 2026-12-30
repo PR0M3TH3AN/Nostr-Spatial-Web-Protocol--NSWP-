@@ -53,7 +53,7 @@ try {
       return window.__nswpTest?.state?.["forge-ready"] && f?.ready && !f.switching && !f.refining && !f.pending && !f.transitioning;
     }, null, { timeout: 30000 });
     if (phone) {
-      const mobile = page.getByRole("button", { name: "Continue on mobile", exact: true });
+      const mobile = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
       if (await mobile.isVisible()) await mobile.tap();
     }
     const models = await page.evaluate(pieces => {

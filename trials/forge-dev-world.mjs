@@ -263,7 +263,7 @@ try {
     await page.goto(origin + "/");
     await wait(() => window.__nswpTest?.state["forge-ready"]);
     // An empty map greets a phone with where building is best. Nothing else is in sight until that is pressed.
-    if (phone) await page.getByRole("button", { name: "Continue on mobile", exact: true }).tap();
+    if (phone) await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).tap();
   };
   const enter = async () => {
     if (!headset) return;

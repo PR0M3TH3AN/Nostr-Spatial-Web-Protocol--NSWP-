@@ -36,8 +36,8 @@ it("guest changes existing wall and adds a room in one accepted build, never add
   expect(before.blocks.map(b=>b.type)).toEqual(["wall"]);
   expect(after.blocks.map(b=>b.type)).toEqual(["wall","room"]);
   expect(after.blocks[0].h).toBe(4000);
-  expect(await labels(before,after)).toEqual(["Undo last change","Undid last change","Redo last change","Redid last change"]);
-  expect(await labels(after,before)).toEqual(["Undo last change","Undid last change","Redo last change","Redid last change"]);
+  expect(await labels(before,after)).toEqual(["Undo last change","Undone: last change","Redo last change","Redone: last change"]);
+  expect(await labels(after,before)).toEqual(["Undo last change","Undone: last change","Redo last change","Redone: last change"]);
 });
 
 it("resizing the shared partition with the right room first does not translate the building",async()=>{
@@ -47,7 +47,7 @@ it("resizing the shared partition with the right room first does not translate t
   resize(s,1,{...s.blocks[1],w:6000});
   const after=layout(s);
   expect(after.blocks.map(b=>[b.x,b.w])).toEqual([[6000,4000],[0,6000]]);
-  expect(await labels(before,after)).toEqual(["Undo last change","Undid last change","Redo last change","Redid last change"]);
+  expect(await labels(before,after)).toEqual(["Undo last change","Undone: last change","Redo last change","Redone: last change"]);
 });
 
 it("names a single insertion in the middle only if both sides match",async()=>{
@@ -55,9 +55,9 @@ it("names a single insertion in the middle only if both sides match",async()=>{
   const before=layout({...studio(),blocks:[block,{...block,x:15000}]});
   const after=structuredClone(before);
   after.blocks.splice(1,0,{...block,x:7500});
-  expect(await labels(before,after)).toEqual(["Undo add room","Undid add room","Redo add room","Redid add room"]);
+  expect(await labels(before,after)).toEqual(["Undo add room","Undone: add room","Redo add room","Redone: add room"]);
   after.blocks[2].h+=500;
-  expect(await labels(before,after)).toEqual(["Undo last change","Undid last change","Redo last change","Redid last change"]);
+  expect(await labels(before,after)).toEqual(["Undo last change","Undone: last change","Redo last change","Redone: last change"]);
 });
 function picker(baseMm=0){
   const r=normalize({seed:7,studio:{...studio(),sea:2000},terrain:{heightMm:0,baseMm}});
@@ -183,11 +183,11 @@ it("a rejected mesh undo must not be announced as successful",async()=>{
   await f.undo();
   expect(say).not.toHaveBeenCalled();
   next();
-  expect(say.mock.calls).toEqual([["Undid mesh edit"]]);
+  expect(say.mock.calls).toEqual([["Undone: mesh edit"]]);
   await f.redo();
   expect(say).toHaveBeenCalledOnce();
   next();
-  expect(say.mock.calls).toEqual([["Undid mesh edit"],["Redid mesh edit"]]);
+  expect(say.mock.calls).toEqual([["Undone: mesh edit"],["Redone: mesh edit"]]);
 });
 
 it("can name a local step or a return to an empty layout without a saved after image",()=>{

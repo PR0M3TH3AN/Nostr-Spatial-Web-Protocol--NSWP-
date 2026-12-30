@@ -29,7 +29,7 @@ it("Undo restores a deleted path, replaces the old note and names Redo",async()=
     editFeedback:{clear},changes:[{at:0,before,after}],displayed:{history:[]},stepLayout:async()=>true,refused:{n:0}});
   Object.defineProperty(f,"ready",{value:true});
   await f.undo();
-  expect(say).toHaveBeenCalledWith(expect.stringMatching(/undid.*delet.*path/i));
+  expect(say).toHaveBeenCalledWith(expect.stringMatching(/undone.*delet.*path/i));
   expect(clear).toHaveBeenCalledOnce();
   expect(f.historyHint(true)).toMatch(/redo.*delet.*path/i);
   await f.redo();

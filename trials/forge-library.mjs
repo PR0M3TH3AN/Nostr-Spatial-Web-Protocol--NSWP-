@@ -59,7 +59,7 @@ try{
       if(!await ev(()=>window.__nswpTest.state.xr==="presenting"))await key("VR").click();
       await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
     }
-    if(phone)await page.getByRole("button",{name:"Continue on mobile",exact:true}).tap();
+    if(phone)await page.getByRole("button",{ name: /^(Start creating|Continue on mobile)$/ }).tap();
     // Said once for 20 seconds after the first change, over the floor that is pressed here. Whoever comes by hand waits or presses beside it.
     const told=dock.locator(".told");
     if(await told.count())await told.evaluate(el=>el.style.setProperty("display","none","important"));

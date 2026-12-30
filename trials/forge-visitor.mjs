@@ -248,7 +248,7 @@ async function profile(mode) {
     assert.equal(await page.evaluate(() => window.__nswpTest.state.forge.root), catalog[0].root);
     assert.equal(await hud.locator(".bar").first().isVisible(), false);
     if (mode === "mobile") {
-      const proceed = page.getByRole("button", { name: "Continue on mobile", exact: true });
+      const proceed = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
       await proceed.waitFor();
       assert.equal(await tools.isVisible(), false);
       await proceed.tap();

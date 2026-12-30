@@ -65,7 +65,7 @@ try {
     assert.equal(await page.evaluate(() => window.__nswpTest.state["forge-open"]?.refused ?? null), null);
     await settle();
     // A phone is asked first whether it wants to go on.
-    if (phone) { const on = page.getByRole("button", { name: "Continue on mobile" }); if (await on.waitFor({ timeout: 4000 }).then(() => true, () => false)) await on.tap(); await settle(); }
+    if (phone) { const on = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }); if (await on.waitFor({ timeout: 4000 }).then(() => true, () => false)) await on.tap(); await settle(); }
     await page.getByRole("button", { name: "Explore", exact: true }).first()[phone ? "tap" : "click"](); await settle();
     if (vr) {
       await page.evaluate(() => { window.__xr.position.set(0, 1.6, 0); if (window.__nswpTest.state.xr !== "presenting") window.__nswpTest.controls.run("vr"); });

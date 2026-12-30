@@ -43,7 +43,7 @@ async function run(device) {
     await page.waitForFunction(() => window.__nswpTest?.state?.["forge-ready"], null, { timeout: 90000 });
     await settle();
     await wait(450);
-    const mobile = page.getByRole("button", {name:"Continue on mobile", exact:true});
+    const mobile = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
     if(phone)await mobile.tap();
     assert.equal(await page.evaluate(() => window.__forge.theForge().blockout.state.blocks[0]?.type), "room");
   };
