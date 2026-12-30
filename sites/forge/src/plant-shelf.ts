@@ -1,4 +1,4 @@
-import {models,designHeight,isSlot,trees,plants,idOf} from "./tree-design.js";
+import {models,designForm,designHeight,isSlot,trees,plants,idOf} from "./tree-design.js";
 import {species,flora,isLow,type Species} from "./flora.js";
 import type {Studio} from "./voxel/studio.js";
 import type {Garden,Growth} from "./growth.js";
@@ -41,7 +41,8 @@ export function usedPlants(s:Studio,extra?:Sow){
   return taken;
 }
 /** A design somebody shaped, and not one just taken from the shelf. */
-export const ownDesign=(form?:Growth)=>!!form&&(Object.keys(form).some(k=>k!=="model"&&k!=="height"&&form[k as keyof Growth]!==undefined)||
+export const ownDesign=(form?:Growth)=>!!form&&(Object.keys(form).some(k=>k!=="model"&&k!=="height"&&k!=="spread"&&form[k as keyof Growth]!==undefined)||
+  form.spread!==undefined&&(form.model===undefined||form.spread!==designHeight(form.model))||
   form.height!==undefined&&form.model!==undefined&&form.height!==designHeight(form.model));
 /** Two designs of the same plant are told apart by a number: "Silver Birch" and "Silver Birch 2". */
 export function named(kind:Species,garden:Garden={},form=garden[kind]){
@@ -65,7 +66,7 @@ export function reserve(p:Choice,next:Garden,taken:Set<Species>){
   const model=p.model!,pool=p.family==="tree"?trees:plants;
   const key=pool.find(k=>next[k]&&idOf(k,next[k])===model)??pool.find(k=>!next[k])??pool.find(k=>!taken.has(k));
   if(!key)throw Error("Every plant design is in use. Reuse one from In this world, or remove a planting or a variation.");
-  if(!next[key]||idOf(key,next[key])!==model)next[key]={model,height:designHeight(model)};
+  if(!next[key]||idOf(key,next[key])!==model)next[key]=designForm(model);
   taken.add(key);
   return key;
 }

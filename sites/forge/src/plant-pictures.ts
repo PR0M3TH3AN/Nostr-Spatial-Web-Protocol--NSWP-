@@ -3,7 +3,7 @@ import type {Card} from "./plant-card.js";
 import type {Choice} from "./plant-shelf.js";
 import {lookOf,readyGrown} from "./old-plants.js";
 import {plantStart} from "./tree-start.js";
-import {isSlot,designHeight} from "./tree-design.js";
+import {isSlot,designForm,designHeight} from "./tree-design.js";
 declare const __plantShelf:string;
 
 async function openingPictures(){
@@ -98,7 +98,7 @@ export function portraits(refresh:()=>void,painted:()=>void=()=>{}){
       worker.onerror=()=>{stop();finish();};
       timer=window.setTimeout(()=>{stop();finish();},8000);
       if(look?.plant)worker.postMessage({key,kind:look.kind,form:look.form,stand:look.plant.stand,preview:true,...(readyGrown(look.form)?{pack:plantStart!.packs[look.plant.name]}:{})});
-      else worker.postMessage({key,...(blades?{blades}:{}),kind:p.kind??(p.family==="tree"?"treeA":"plantA"),form:(blades?look?.form:undefined)??p.form??(p.model===undefined?{}:{model:p.model,height:designHeight(p.model)}),preview:true,tile:128,above:32});
+      else worker.postMessage({key,...(blades?{blades}:{}),kind:p.kind??(p.family==="tree"?"treeA":"plantA"),form:(blades?look?.form:undefined)??p.form??(p.model===undefined?{}:designForm(p.model)),preview:true,tile:128,above:32});
     }catch{stop();finish();}
   }
   function draw(missing:Set<string>,g:CanvasRenderingContext2D,p:Choice,x:number,y:number,size:number,turn=0,front=false){

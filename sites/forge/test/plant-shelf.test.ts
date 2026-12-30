@@ -1,6 +1,6 @@
 import {it,expect} from "vitest";
-import {available,existing,families,library,matches,reserve,usedPlants} from "../src/plant-shelf.js";
-import {trees,plants} from "../src/tree-design.js";
+import {available,existing,families,library,matches,ownDesign,reserve,usedPlants} from "../src/plant-shelf.js";
+import {designForm,models,trees,plants} from "../src/tree-design.js";
 import {woodFile,openWood} from "../src/tree-files.js";
 import type {Studio} from "../src/voxel/studio.js";
 import {original} from "../src/catalog.js";
@@ -44,4 +44,14 @@ it("keeps a saved forest portable and its two layers individually balanced",()=>
   expect(next.treeA).toEqual({model:5});
   expect(restored.plants.map(([k])=>next[k]?.model)).toEqual([1,3,113,114]);
   for(const layer of ["tree","plant"])expect(restored.plants.filter(([k])=>k.startsWith(layer)).reduce((sum,[,n])=>sum+n,0)).toBe(100);
+});
+it("plants a kind as wide as it is at its height, and doesn't call that a design of one's own",()=>{
+  for(const name of ["Flowering Dogwood","White Oak","Christmas Fern"]){
+    const model=models.findIndex(m=>m[0]===name),form=designForm(model);
+    expect(form.spread??100,name).toBe(form.height);
+    expect(ownDesign(form),name).toBe(false);
+    // What a world saved before stays free to be taken over, too.
+    expect(ownDesign({model,height:form.height}),name).toBe(false);
+    expect(ownDesign({...form,spread:(form.spread??100)+7}),name).toBe(true);
+  }
 });

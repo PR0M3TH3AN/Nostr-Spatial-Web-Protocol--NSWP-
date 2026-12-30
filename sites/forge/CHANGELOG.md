@@ -8,6 +8,7 @@
   - Plants are there sooner when a world opens, because their shapes come ready-made with the Forge.
   - Want the old ones back? **Low-poly trees · This device** shows them.
 - **Leaves have their true size.** A tall tree has more leaves, not larger ones, up close and far away. A banyan's hanging roots stay when you step back, and no twig hovers beside its branch any more. Trees you made yourself get this, too, and nothing in your save changes.
+- **Plants from the library come in their own shape.** A small tree, a fern or a daisy is no longer stretched sideways when you pick it: Width starts at what its height asks. Plants that already stand in a world keep the width they have.
 - **New worlds grow what belongs there.** Spruce and larch in the Alps, juniper in the desert, heather on the moor, hickory and beech in the folded hills, palms on the islands. A seed makes the same land as before, with plants in the same places.
 - **Building together: every press counts.** A press right after somebody else's change used to be lost with "Waiting for co-op to sync." Now you go on building while the changes travel. What the others don't have yet stands there pale, and goes in by itself, in the order you made it. If something you pressed on is gone meanwhile, one line says so.
 - **Building together: a line you draw while a friend's change arrives no longer ends co-op.** The change waits until your hand is free.

@@ -7,51 +7,55 @@
     "model": 636,
     "seed": 311,
     "height": 150,
-    "spread": 116
+    "spread": 174
    },
    "treeB": {
     "model": 216,
     "seed": 94,
     "height": 166,
-    "spread": 98
+    "spread": 163
    },
    "treeC": {
     "model": 65,
     "seed": 507,
-    "height": 178
+    "height": 178,
+    "spread": 178
    },
    "treeD": {
     "model": 39,
     "seed": 730,
-    "height": 172
+    "height": 172,
+    "spread": 172
    },
    "treeE": {
-    "model": 25,
+    "model": 574,
     "seed": 218,
-    "height": 138
+    "height": 138,
+    "spread": 138
    },
    "treeF": {
     "model": 262,
     "seed": 66,
     "height": 58,
-    "spread": 128
+    "spread": 72
    },
    "plantA": {
     "model": 217,
     "seed": 142,
     "height": 120,
-    "spread": 112
+    "spread": 134
    },
    "plantB": {
     "model": 1411,
     "seed": 33,
     "height": 60,
-    "spread": 110
+    "spread": 66
    },
    "plantC": {
     "model": 400,
     "seed": 615,
-    "height": 74
+    "height": 74,
+    "spread": 74
    }
   },
   "sow": {
@@ -106,46 +110,50 @@
    "treeA": {
     "model": 924,
     "seed": 120,
-    "height": 112
+    "height": 112,
+    "spread": 112
    },
    "treeB": {
     "model": 924,
     "seed": 683,
     "height": 76,
-    "spread": 118
+    "spread": 90
    },
    "treeC": {
     "model": 1382,
     "seed": 47,
     "height": 45,
-    "spread": 126
+    "spread": 56
    },
    "treeD": {
     "model": 575,
     "seed": 409,
-    "height": 78
+    "height": 78,
+    "spread": 78
    },
    "plantA": {
     "model": 928,
     "seed": 72,
     "height": 104,
-    "spread": 112
+    "spread": 116
    },
    "plantB": {
     "model": 188,
     "seed": 256,
-    "height": 146
+    "height": 146,
+    "spread": 146
    },
    "plantC": {
     "model": 1411,
     "seed": 540,
-    "height": 48
+    "height": 48,
+    "spread": 48
    },
    "plantD": {
     "model": 526,
     "seed": 318,
     "height": 96,
-    "spread": 132
+    "spread": 120
    }
   },
   "sow": {
@@ -198,55 +206,61 @@
     "seed": 214,
     "height": 164,
     "foliage": 0,
-    "spread": 118
+    "spread": 190
    },
    "treeB": {
     "model": 47,
     "seed": 871,
     "height": 152,
-    "foliage": 0
+    "foliage": 0,
+    "spread": 152
    },
    "treeC": {
     "model": 65,
     "seed": 440,
     "height": 180,
-    "foliage": 0
+    "foliage": 0,
+    "spread": 180
    },
    "treeD": {
     "model": 2,
     "seed": 526,
     "height": 128,
     "foliage": 0,
-    "spread": 122
+    "spread": 156
    },
    "treeE": {
-    "model": 25,
+    "model": 574,
     "seed": 263,
     "height": 50,
     "foliage": 52,
-    "autumn": 100
+    "autumn": 100,
+    "spread": 50
    },
    "treeF": {
     "model": 924,
     "seed": 616,
-    "height": 96
+    "height": 96,
+    "spread": 96
    },
    "plantA": {
     "model": 1411,
     "seed": 282,
     "height": 46,
-    "spread": 112
+    "spread": 52
    },
    "plantB": {
     "model": 928,
     "seed": 517,
-    "height": 62
+    "height": 62,
+    "spread": 62
    },
    "plantC": {
     "model": 275,
     "seed": 502,
     "height": 120,
-    "foliage": 0
+    "foliage": 0,
+    "spread": 120
    }
   },
   "sow": {
@@ -301,46 +315,52 @@
    "treeA": {
     "model": 694,
     "seed": 157,
-    "height": 164
+    "height": 164,
+    "spread": 164
    },
    "treeB": {
     "model": 697,
     "seed": 402,
     "height": 124,
-    "spread": 112
+    "spread": 139
    },
    "treeC": {
     "model": 215,
     "seed": 316,
     "height": 150,
-    "foliage": 0
+    "foliage": 0,
+    "spread": 150
    },
    "treeD": {
     "model": 2,
     "seed": 95,
     "height": 120,
-    "foliage": 0
+    "foliage": 0,
+    "spread": 120
    },
    "treeE": {
     "model": 924,
     "seed": 29,
-    "height": 88
+    "height": 88,
+    "spread": 88
    },
    "plantA": {
     "model": 928,
     "seed": 346,
     "height": 86,
-    "spread": 110
+    "spread": 95
    },
    "plantB": {
     "model": 1411,
     "seed": 808,
-    "height": 50
+    "height": 50,
+    "spread": 50
    },
    "plantC": {
     "model": 217,
     "seed": 451,
-    "height": 104
+    "height": 104,
+    "spread": 104
    }
   },
   "sow": {

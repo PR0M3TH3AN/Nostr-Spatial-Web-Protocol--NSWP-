@@ -9,6 +9,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   banyan of 10 m had leaves of about 0.8 m. Now a flat piece shows a twig with many leaves, repeated as often as its size in metres asks, so a taller tree has more leaves and not larger ones, near, at
   middle distance and in the far picture. No more pictures, and fewer triangles than before. The true length is in a table for every tree offered by name, for needles too. "Leaf size" stays the maker's
   choice; 100 % is true. Saved designs keep their bytes and look different. Ferns, grass, flowers and trees overgrown with other plants are as before. `trials/forge-leaf-size.mjs` takes the pictures.
+- **Forge: a design from the shelf is as wide as it is at its height** (`designForm`, `sites/forge/src/tree-design.ts`), also in the gardens of new lands. Height and width are both percent of 10 m, so a height alone stretched small kinds.
 - **Forge: no twig and no branch hovers** (`sites/forge/src/tree-wood.ts`). Every one is joined to the wood that carries it, near and at middle distance, and limbs and a banyan's hanging roots stay when you step back.
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds

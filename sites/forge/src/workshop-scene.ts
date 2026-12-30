@@ -14,7 +14,7 @@ import { sharedBy } from "./material-links.js";
 import { castShadows, castsShadows } from "./solar.js";
 import { HELD, NEAR_M } from "./around.js";
 import type { State } from "./workshop-records.js";
-import { designHeight, isSlot, models } from "./tree-design.js";
+import { designForm, isSlot, models } from "./tree-design.js";
 import { treeGenWrite } from "./tree-tools.js";
 import { woodlandSounds } from "./wind-settings.js";
 import type { Plant, Studio } from "./voxel/studio.js";
@@ -241,7 +241,7 @@ export class Scene {
       const name = d.apply({ do: "place", kind: "plant", set: { ...set, species } });
       if (design !== undefined) {
         const old = d.lists.plant.get(name)!;
-        d.put("set", "plant", name, { ...old, detached: true, form: { model: design, height: designHeight(design), fixed: 1 } }, old);
+        d.put("set", "plant", name, { ...old, detached: true, form: { ...designForm(design), fixed: 1 } }, old);
       }
       return name;
     }

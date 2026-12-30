@@ -48,12 +48,14 @@ const mixes:Record<LandformMap["kind"],Mix> = {
   moor:{oak:[],pine:[[5,100]],fern:[[104,70],[401,30]]}, // Scots Pine, Common Heather, Bracken
   fold:{oak:[[2,30],[216,35],[25,35]],pine:[[39,100]],fern:[[394,45],[400,55]]}, // Red Maple, Shagbark Hickory, European Beech, Eastern White Pine, Ostrich Fern, Lady Fern
 };
+/** As wide as it is at that height (designForm). */
+const inShape=(model:number,height:number):Growth=>({model,height,spread:height});
 /** The designs a new world of this kind keeps in its garden, in slots a maker can choose and shape like any other. */
 export function biomeGarden(kind:LandformMap["kind"]):Partial<Record<Slot,Growth>> {
   const out:Partial<Record<Slot,Growth>>={},{oak,pine,fern}=mixes[kind];
   // A tree in a slot is 10 m at 100 %, the kinds of old were 6 m: as tall as those, so the woods keep their size, shade and cost.
-  [...oak,...pine].forEach(([model],i)=>{if(typeof model==="number")out[treeSlots[i]]={model,height:Math.round(56+Math.min(16,models[model][2]/180))};});
-  fern.forEach(([model],i)=>{if(typeof model==="number")out[lowSlots[i]]={model,height:Math.max(38,Math.min(66,Math.round(models[model][2]*.58)))};});
+  [...oak,...pine].forEach(([model],i)=>{if(typeof model==="number")out[treeSlots[i]]=inShape(model,Math.round(56+Math.min(16,models[model][2]/180)));});
+  fern.forEach(([model],i)=>{if(typeof model==="number")out[lowSlots[i]]=inShape(model,Math.max(38,Math.min(66,Math.round(models[model][2]*.58))));});
   return out;
 }
 /** The tropical kinds come in their real size, 14 m for a palm. Beside the other plants of a new land they stand lower. */

@@ -3,7 +3,7 @@ import { loadEncoder } from "../vendor/tree-gen/editor/tree-prompt/encoder.js";
 // @ts-expect-error Pinned JavaScript inference engine.
 import { describeTree } from "../vendor/tree-gen/editor/tree-prompt/recipe.js";
 import { growth,growthRanges,type Growth } from "./growth.js";
-import { designHeight,models,variants } from "./tree-design.js";
+import { designForm,models,variants } from "./tree-design.js";
 
 const tree=(name:string)=>models.findIndex(([s,f])=>s===name&&f==="tree");
 // Save only the supported, bounded authoring controls. No prompt, weights,
@@ -13,7 +13,7 @@ export function propose(text:string,bytes:Uint8Array):Growth{
   const {recipe:r,patch:p={}}=describeTree(text,loadEncoder(bytes));
   const model=tree(r.species);
   if(model<0)throw Error("Try another tree name.");
-  const form:Growth={model,height:designHeight(model)};
+  const form:Growth=designForm(model);
   if(r.barkSource)form.barkFrom=tree(r.barkSource);
   if(r.leafSource)form.leafFrom=tree(r.leafSource);
   const variant=variants(model).indexOf(r.habit);

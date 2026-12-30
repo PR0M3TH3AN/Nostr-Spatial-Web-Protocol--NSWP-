@@ -25,9 +25,17 @@ export function woodDesigns(name:keyof typeof woods, garden:Partial<Record<Slot,
     const same=layer.find(k=>next[k] && idOf(k,next[k])===model);
     const slot=same??layer.find(k=>!next[k]);
     if(!slot)throw Error("No free designs for this mix. Choose an existing design instead.");
-    next[slot]??={model,height:designHeight(model)};
+    next[slot]??=designForm(model);
     mix.push([slot,weight]);
   }
   return {next,mix};
 }
 export const designHeight=(id:number)=>Math.min(180,Math.max(30,Math.round(models[id][2]/(models[id][1]==="tree"?10:1))));
+/**
+ * A design as it comes from the shelf: as tall as its kind grows, and as wide as it is then. Height and width are both counted in percent of 10 m (a low
+ * plant: 1 m), so a height alone would stretch a small tree, a fern or a daisy sideways, its trunk too.
+ */
+export const designForm=(model:number):Growth=>{
+  const height=designHeight(model);
+  return {model,height,...(height===100?{}:{spread:height})};
+};
