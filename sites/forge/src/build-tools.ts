@@ -89,7 +89,8 @@ export function useTool(f:Forge,name:ToolName,native:(name:ArmTool)=>void){
       f.panel=name==="Light"?"lighting":"build";
       f.setMode("off",name==="Light"?"light":name==="Room"?"room":name==="Floor"?"floor":name==="Shapes"?"shape":"wall");
       b.tracing=name==="Curve";
-      return s.show();
+      // Which shape is chosen on its page, so a phone opens it.
+      return s.show(undefined,name==="Shapes");
     default: native(name);
   }
 }

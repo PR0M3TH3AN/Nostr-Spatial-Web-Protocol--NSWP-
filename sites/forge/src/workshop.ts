@@ -10,7 +10,10 @@ import { countScenery, sceneryCount } from "./far-cost.js";
 import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
-import { roomParts, roundShapes, tooHigh } from "./new-kinds.js";
+import { freeShapes, roomParts, roundShapes, tooHigh } from "./new-kinds.js";
+import { shapeFields, shapeFrom, shownShape } from "./agent-shapes.js";
+import { copyPiece } from "./voxel/shape-edit.js";
+import { freeShape } from "./voxel/free-shapes.js";
 import { setFittings,setPlaced } from "./room-pieces.js";
 import { fittings,type Fitting } from "./voxel/fittings.js";
 import { changeCut, putCut } from "./face-pen.js";
@@ -91,9 +94,10 @@ export interface Page {
 export type Answer = { ok: boolean; error?: string } & Content;
 export type Schema = { type: string | string[]; description?: string; enum?: readonly unknown[]; properties?: Record<string, Schema>; required?: string[]; items?: Schema; maxItems?: number; minItems?: number; maxLength?: number; minimum?: number; maximum?: number; additionalProperties?: false };
 
-const kinds = ["room", "wall", "floor", "light", "plant", "sign", "thing"] as const;
+const shape = freeShapes.open ? ["shape"] as const : [];
+const kinds = ["room", "wall", "floor", "light", "plant", "sign", "thing", ...shape] as const;
 type Kind = (typeof kinds)[number];
-const solid: Kind[] = ["room", "wall", "floor"], turned: Kind[] = ["room", "floor", "sign", "thing"], room: Kind[] = ["room"], sign: Kind[] = ["sign"], thing: Kind[] = ["thing"];
+const solid: Kind[] = ["room", "wall", "floor"], built: Kind[] = [...solid, ...shape], turned: Kind[] = ["room", "floor", "sign", "thing", ...shape], room: Kind[] = ["room"], sign: Kind[] = ["sign"], thing: Kind[] = ["thing"];
 const num = (description: string): Schema => ({ type: "number", description }), pick = (of: readonly string[], description: string): Schema => ({ type: "string", enum: of, description });
 const object = (properties: Record<string, Schema>, required: string[] = [], description?: string): Schema => ({ type: "object", ...(description ? { description } : {}), properties, required, additionalProperties: false });
 const spot = (description: string): Schema => ({ type: "array", items: { type: "number" }, minItems: 2, maxItems: 2, description });
@@ -102,6 +106,7 @@ const measures = Object.keys(dimensions) as (keyof typeof dimensions)[];
 /** The least and the most `layout` takes, in the commands' own measures. test/workshop.test.ts holds them against it. */
 export const limits: Partial<Record<Kind, Record<string, [number, number]>>> = {
   room: { w: [3, 64], d: [3, 64], h: [2.5, 12], thickness: [0.1, 0.5], pitch: [5, 60], steps: [0.1, 3], base: [0.1, 12], blend: [0.25, 4] }, wall: { h: [0.1, 12], thickness: [0.1, 0.5] }, floor: { w: [0.1, 64], d: [0.1, 64], h: [0.1, 12] },
+  ...(freeShapes.open ? { shape: { w: [0.1, 64], d: [0.1, 64], h: [0.1, 48] } } : {}),
   light: { power: [0, 300], range: [0.5, 24] }, sign: { w: [0.2, 8], tilt: [-90, 90] }, thing: { size: [25, 400] },
 };
 const reach = (k: string) => Object.entries(limits).flatMap(([kind, all]) => (all[k] ? [`${kind} ${all[k].join(" to ")}`] : [])).join(", ");
@@ -114,15 +119,15 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   x: { on: kinds, ...num("The middle of the piece, metres. +X is right on the map.") },
   z: { on: kinds, ...num("The middle of the piece, metres. +Z is down on the map.") },
   y: { on: kinds.filter((k) => k !== "plant"), ...num("Metres. Room: its floor, best 0.05 above the highest ground under it. Wall, floor: the underside. Sign: its middle. Thing: its foot. Above the ground or floor under it, it stays at that height, as on a table. Left out: on the bare ground there.") },
-  w: { on: ["room", "floor", "sign"], ...num("Width along X before turning, metres.") },
-  d: { on: ["room", "floor"], ...num("Depth along Z before turning, metres.") },
-  h: { on: solid, ...num("Height, metres. A floor's top is y + h.") },
+  w: { on: ["room", "floor", "sign", ...shape], ...num("Width along X before turning, metres.") },
+  d: { on: ["room", "floor", ...shape], ...num("Depth along Z before turning, metres.") },
+  h: { on: built, ...num("Height, metres. A floor's top is y + h.") },
   from: { on: ["wall"], ...spot("[x, z] where the wall begins, metres.") },
   to: { on: ["wall"], ...spot("[x, z] where it ends.") },
   thickness: { on: ["room", "wall"], ...num("Of the walls, metres.") },
   turn: { on: turned, ...num("Degrees clockwise seen from above. At 0 a sign or a thing faces +Z.") },
-  finish: { on: solid, ...pick(["gray", "orange"], "One of the world's two building materials, for this piece only. `kinds` gives their colors now.") },
-  color: { on: [...solid, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
+  finish: { on: built, ...pick(["gray", "orange"], "One of the world's two building materials, for this piece only. `kinds` gives their colors now.") },
+  color: { on: [...built, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
   cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of this building piece only.") },
   ...(buildEnabled?{anchor:{on:room,...pick(["piece","world"],"Keep face patterns on the piece or in world space during a transform.")}}:{}),
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
@@ -151,8 +156,9 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
       on:pick(["sides","front"],"Its inner sides, or the front of a shape that doesn't go through."),finish:pick(wallSlots,"World material."),color:{type:"string",description:"#rrggbb."},
       pattern:pick(["plain",...patternsOnWalls],"Pattern over the material."),scale:{type:"integer",minimum:10,maximum:1000,description:"Percent."}},["on"])},
   },["on"])}:{}) },
-  surfaces: { on: room, type: "array", minItems: 1, maxItems: 50, description: "Change only the listed faces, in order. Give only the settings that change.", items: object({
-    on: { type: ["string", "integer"], description: "Wall +X, -X, +Z, -Z, zero-based traced edge, floor or ceiling." },
+  ...(freeShapes.open ? Object.fromEntries(Object.entries(shapeFields).map(([k, f]) => [k, { on: shape, ...f }])) : {}),
+  surfaces: { on: [...room, ...shape], type: "array", minItems: 1, maxItems: 50, description: "Change only the listed faces, in order. Give only the settings that change.", items: object({
+    on: { type: ["string", "integer"], description: "Wall +X, -X, +Z, -Z, zero-based traced edge, floor or ceiling." + (freeShapes.open ? " Of a shape: side, top, bottom, in (under an arch) or cut." : "") },
     side: pick(["in", "out", "both"], "Required for walls only."), finish: pick(wallSlots, "World material."), color: { type:"string", description:"Face tint as #rrggbb." },
     pattern: pick(["plain", ...patternsOnWalls], "Pattern over the material."),
     x: num("Across the face in metres."), y: num("Up the wall or along the floor or ceiling in metres."),
@@ -190,7 +196,7 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
     shape: pick(forms, ""), finish: pick(finishes, ""), ...Object.fromEntries(measures.map((k) => [k, { type: "integer", minimum: dimensions[k][0], maximum: dimensions[k][1], description: k === "yaw" ? "Degrees counterclockwise." : "Millimetres at size 100. For something bigger make all numbers smaller and raise size, up to 400." }])) }, ["shape", "finish", "x", "y", "z", "width", "height", "depth"]) },
   solid: { on: thing, type: "boolean", description: "Whether one bumps into it." },
 };
-const needed: Record<Kind, string[]> = { room: ["x", "z", "w", "d"], floor: ["x", "z", "w", "d"], wall: ["from", "to"], light: ["x", "z"], plant: ["x", "z", "species"], sign: ["x", "z", "text"], thing: ["x", "z"] };
+const needed: Record<Kind, string[]> = { shape: ["shape", "x", "z", "w", "d"], room: ["x", "z", "w", "d"], floor: ["x", "z", "w", "d"], wall: ["from", "to"], light: ["x", "z"], plant: ["x", "z", "species"], sign: ["x", "z", "text"], thing: ["x", "z"] };
 const label = (description: string): Schema => ({ type: "string", maxLength: 64, description });
 const trying: Schema = { type: "boolean", description: "Only say what would happen. Nothing changes, and no id is needed." };
 const again = label("A new name you choose for this command. Sent again with the same id, it isn't carried out twice: the first answer comes back.");
@@ -210,7 +216,7 @@ export const commands: { name: string; description: string; inputSchema: Schema 
   { name: "build", description: "Places, changes and removes pieces: all the steps or none. One step of Undo for the person. To alter something that stands, such as a wider room or another roof, use do: \"change\" with the piece's name and only the fields that differ. Its name is in the answer that placed it, and in look. Don't take back a job for that.", inputSchema: object({
     id: again, job: label("The work it belongs to, so that it can be taken back as a whole."), try: trying,
     steps: { type: "array", minItems: 1, maxItems: 256, items: object({
-      do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove. A long path is several pieces with the same `path`: naming one of them changes or removes the whole path." },
+      do: { type: "string", enum: ["place", "change", "remove", ...(freeShapes.open ? ["copy"] : [])], description: "place needs kind and set. change needs piece and set. remove needs piece." + (freeShapes.open ? " copy needs piece: a second one beside it, or with what set says." : "") }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove. A long path is several pieces with the same `path`: naming one of them changes or removes the whole path." },
       set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomParts.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
   ...(particleEditor.open ? effectCommands : []),
@@ -250,7 +256,9 @@ const paintOf = (v: unknown) => { if (!/^#[0-9a-f]{6}$/i.test(v as string)) thro
 const hex = (v: number) => "#" + v.toString(16).padStart(6, "0");
 const said = (words: string) => ({ textFromWorld: words });
 const kindOf = (what: What, v: Content) => (what === "block" ? v.type : what) as Kind;
-const rim = (b: Block): Point[] => (b.sketch ? corners(b) : ([[b.x, b.z], [b.x + b.w, b.z], [b.x + b.w, b.z + b.d], [b.x, b.z + b.d]] as Point[])).map((p) => worldPoint(b, p));
+/** The box around a piece in its own plan. A shape that leans reaches out of its own. */
+const around = (b: Block) => (b.shape ? freeShape(b, b.shape).box : b);
+const rim = (b: Block): Point[] => { const a = around(b); return (b.sketch ? corners(b) : ([[a.x, a.z], [a.x + a.w, a.z], [a.x + a.w, a.z + a.d], [a.x, a.z + a.d]] as Point[])).map((p) => worldPoint(b, p)); };
 /** Where a building piece stands on the plan, in mm. A traced wall or path is made of short stretches. */
 const plans = (b: Block) => (b.sketch && isStrip(b) ? solids(b).map((part) => part.rim.map((p) => worldPoint(b, p))) : [rim(b)]);
 const middle = (b: Block) => toPlan(b.frame, b.x + b.w / 2, b.z + b.d / 2);
@@ -291,7 +299,7 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"], pat
   if (kind === "thing") return { ...out, ...at, y: tidy(m(c.y + (c.liftMm ?? 0))), ...clockwise, size: c.scale, model: c.hash === lampHash ? "lantern" : short(c.hash), ...(c.solid ? { solid: true } : {}) };
   const p = middle(c), wall = kind === "wall" && !c.sketch, [a, b] = ends(c);
   return { ...out, ...(wall ? { from: [tidy(m(a.x)), tidy(m(a.z))], to: [tidy(m(b.x)), tidy(m(b.z))] } : { x: tidy(m(p.x)), z: tidy(m(p.z)), w: m(c.w), d: m(c.d), ...(c.frame ? { turn: c.frame.angle / 100 } : {}) }),
-    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}),
+    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : kind === "shape" ? shownShape(c) : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}),
     ...(c.look ? { pattern: { ...c.look, ...(c.look.joint === undefined ? {} : { joint: hex(c.look.joint) }), x: m(c.look.x ?? 0), y: m(c.look.y ?? 0) } } : {}), ...(c.sketch ? { traced: true } : {}), ...(path ? { path } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
       ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}), ...(c.doorTop ? { doorTop: c.doorTop } : {}),
@@ -345,7 +353,7 @@ function* floors(b: Block, x: number, z: number): Generator<number> {
   if (b.sketch) { for (const s of solids(b)) if (s.support && away(s.rim.map((p) => worldPoint(b, p)), [x, z]) < FOOT) yield s.levels ? NaN : s.top; return; }
   const p = toPlan(b.frame, x, z, true), over = (a: Pick<Block, "x" | "z" | "w" | "d">, by: number) => Math.max(0, a.x - p.x, p.x - a.x - a.w) ** 2 + Math.max(0, a.z - p.z, p.z - a.z - a.d) ** 2 < by * by;
   // Its stairs reach a few metres out of a room.
-  if (b.type !== "wall" && over(b, FOOT + (b.steps ? 6000 : 0))) for (const a of architecture(b)) {
+  if (b.type !== "wall" && over(around(b), FOOT + (b.steps ? 6000 : 0))) for (const a of architecture(b)) {
     if (!a.support) continue;
     if (isBox(a)) { if (over(a, FOOT)) yield a.y + a.h; }
     else { const top = underfoot(a.shape, p.x, p.z, Infinity, -Infinity, FOOT); if (Number.isFinite(top)) yield Math.round(top); }
@@ -375,7 +383,7 @@ function small(kind: Kind, old: Content | undefined, set: Content, y: number, un
 }
 
 type Scene = import("./workshop-scene.js").Scene;
-export type Step = { do: "place" | "change" | "remove" | "use"; asset?: string; kind?: Kind; piece?: string; set?: Content };
+export type Step = { do: "place" | "change" | "remove" | "copy" | "use"; asset?: string; kind?: Kind; piece?: string; set?: Content };
 /** Asked before a piece is placed, changed or removed: true, or words why not. `value` is the piece as it is to be, or as it is when it goes. */
 export type MayTouch = (what: Sort | "rest", name: string, value: Content) => true | string;
 /** The names of all pieces that make one path with this one. For anything else only its own. */
@@ -437,6 +445,15 @@ export class Draft {
     names.forEach((n, i) => this.put("set", "block", n, s.blocks[i] as unknown as Content, olds[i]));
     return name;
   }
+  /** A second one beside a piece, or where `set` says. */
+  private copy(piece: string, set: Content) {
+    const { what, value } = this.find(piece);
+    if (what !== "block") throw Error("Only building pieces can be copied for now.");
+    const s = write(this.state), by = set.x === undefined && set.z === undefined ? { x: (value.w as number) + 200 } : {};
+    const b = s.blocks[copyPiece(s, [...this.lists.block.keys()].indexOf(piece), by)], name = this.fresh();
+    this.put("add", "block", name, b as unknown as Content);
+    return Object.keys(set).length ? this.apply({ do: "change", piece: name, set }) : name;
+  }
   /** Carries out one step and answers with the piece's name. */
   apply(step: Step): string {
     if (step.do === "use") {
@@ -446,6 +463,7 @@ export class Draft {
     if (step.asset !== undefined) throw Error("Choose do: use for an asset.");
     // Never discard edit settings and carry out a deletion instead.
     if (step.do === "remove" && step.set !== undefined) throw Error("Remove takes only a piece. To edit it, choose change.");
+    if (step.do === "copy") return this.copy(step.piece ?? "", step.set ?? {});
     if (step.do !== "place" && step.kind !== undefined) throw Error("Only place takes a kind.");
     if (step.do === "place" && step.piece !== undefined) throw Error("Place makes a new piece. Leave out piece.");
     const old = step.do === "place" ? undefined : this.find(step.piece ?? ""), set = step.set ?? {}, given = Object.keys(set);
@@ -486,8 +504,8 @@ export class Draft {
       if (!Number.isFinite(ground)) throw Error("There is no ground there. Say y.");
       y = mm(ground);
     }
-    const building = kind === "room" || kind === "wall" || kind === "floor", of = kind === "thing" && !old ? { hash: this.model(set) } : {};
-    const value = { ...of, ...(building ? (block(kind, old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y, (x, z, at) => this.under(x, z, at + STEP))) };
+    const building = kind === "room" || kind === "wall" || kind === "floor" || kind === "shape", of = kind === "thing" && !old ? { hash: this.model(set) } : {};
+    const value = { ...of, ...(kind === "shape" ? (shapeFrom(old?.value as unknown as Block, set, y, usual.finish, paintOf) as unknown as Content) : building ? (block(kind as "room", old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y, (x, z, at) => this.under(x, z, at + STEP))) };
     if(kind==="room" && (set.cuts||set.changeCut!==undefined)){
       const room=value as unknown as Block;
       const cuts=((set.cuts??[]) as (OutlineCut&Content)[]).map((c):FaceCut=>roundShapes.open?cutFrom(c,room):({on:c.on,depth:mm(c.depth),points:c.points.map(([x,y])=>[mm(x),mm(y)])}));

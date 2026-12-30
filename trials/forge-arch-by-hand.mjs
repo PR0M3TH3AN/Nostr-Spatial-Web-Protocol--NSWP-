@@ -1,8 +1,9 @@
 // A real arch drawn on a wall by hand, in one drag: the picture Arch, a press where one foot stands, and up to the other side.
 // Then its material, a walk through it, and an alley with an arch at each end.
-// After node --import tsx sites/forge/build.mjs --build-mode --library --shapes: node --import tsx trials/forge-arch-by-hand.mjs [desk|phone|headset] [more|rooms]
+// After node --import tsx sites/forge/build.mjs --build-mode --library --shapes: node --import tsx trials/forge-arch-by-hand.mjs [desk|phone|headset] [more|rooms|shapes]
 // more: a circle, a slanted and a bent outline, an arch in steps made a real one with its own material, and the tops of a door and a window.
 // rooms: trim, a floor above and a cellar for a room, Curve beside Wall, and a wall as thick as it goes.
+// shapes: with --free-shapes in the build. Block, Wedge, Cylinder and Arch by hand, leaning, Cut, Copy, and a bridge to walk over.
 // DIST selects the build. SHOTS selects the picture directory. No account or relay. The test harness only stands and looks.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -14,7 +15,7 @@ import { goTo, pressTool, roomPage } from "./forge-tools.mjs";
 import { normalize, recipeText } from "../sites/forge/src/voxel/recipe.ts";
 import { layout, studio } from "../sites/forge/src/voxel/studio.ts";
 
-const device = ["phone", "headset"].find((d) => process.argv.includes(d)) ?? "desk", phone = device === "phone", vr = device === "headset", more = process.argv.includes("more"), rooms = process.argv.includes("rooms");
+const device = ["phone", "headset"].find((d) => process.argv.includes(d)) ?? "desk", phone = device === "phone", vr = device === "headset", more = process.argv.includes("more"), rooms = process.argv.includes("rooms"), free = process.argv.includes("shapes");
 const flat = { ...studio(), surface: "natural", azimuth: 20, atmosphere: { minutes: 840, clouds: 5, scale: 65, speed: 0, haze: 8, shadows: true } };
 const world = (block) => normalize({ seed: 17, terrain: { baseMm: 0, heightMm: 0 }, studio: layout({ ...flat, blocks: [{ type: "room", y: 100, thickness: 300, finish: "gray", ...block }] }) });
 const stone = (on) => ({ on, side: "in", finish: "cobble", cladding: "stone" });
@@ -22,6 +23,7 @@ const worlds = {
   "/wall.json": world({ x: -4500, z: -1500, w: 9000, d: 6000, h: 3000, door: "+Z" }),
   "/alley.json": world({ x: -1800, z: -6000, w: 3600, d: 12000, h: 4200, door: "+X", skins: ["-Z", "+Z", "-X", "+X"].map(stone) }),
 };
+worlds["/plain.json"] = normalize({ seed: 17, terrain: { baseMm: 0, heightMm: 0 }, studio: layout({ ...flat, blocks: [] }) });
 // An arch as it came out while lines only went straight up and across, and a wall with the entrance and a window.
 const step = [[0, 0], [0, 1500], [250, 1500], [250, 1750], [500, 1750], [500, 2000], [750, 2000], [750, 2250], [1500, 2250], [1500, 2000], [1750, 2000], [1750, 1750], [2000, 1750], [2000, 1500], [2250, 1500], [2250, 0]];
 worlds["/steps.json"] = world({ x: -4500, z: -1500, w: 9000, d: 6000, h: 3000, door: "+Z", openings: [{ wall: "+Z", offset: -2100, width: 1400, sill: 900, height: 1400 }],
@@ -254,7 +256,58 @@ try {
     }
     await shot("rooms-7-thickness");
   }
-  if (rooms) await parts(); else if (more) await (vr ? restInHand : rest)(); else {
+  /** Pieces that stand by themselves. */
+  async function standing() {
+    const blocks = () => page.evaluate(() => window.__forge.theForge().blockout.state.blocks), names = { block: "Block", wedge: "Wedge", cylinder: "Cylinder", arch: "Arch" };
+    const free_ = async (fn) => { if (vr) { await wrist(true); await fn(); await wrist(false); } else { await fn(); if (phone) await shut(); } };
+    const rows = (label, id) => (vr ? press(label) : row(id)), kind = (k) => free_(() => rows(names[k], "fg-shape-kind-" + k));
+    // A phone shows its panel on asking once a piece is chosen.
+    const page_ = async () => { if (phone && !await panel.isVisible()) { await dock.locator(".drawer-toggle").tap(); await dock.locator('.bm.rack [data-build="Properties"]').tap(); await settle(); } };
+    await open("/plain.json"); await stand(0, phone ? 10 : 7, 0, -14); await build(); await tool("Shapes"); await shot("free-1-page");
+    if (phone) await shut(); if (vr) await wrist(false);
+    if (!vr) await clear();
+    for (const [i, k] of Object.keys(names).entries()) {
+      if (!vr && phone) await tool("Shapes");
+      await kind(k);
+      const x = (phone ? 1.2 : 2.2) * (i - 1.5);
+      await drag([x - (phone ? .5 : .9), 0, 0], [x + (phone ? .5 : .9), 0, 1.2], k === "arch" ? "free-2-in-the-hand" : undefined);
+    }
+    await shot("free-3-four");
+    const four = await blocks(); console.log("four: " + JSON.stringify(four));
+    assert.deepEqual(four.map((b) => b.shape?.kind), Object.keys(names));
+    await tool("Select"); if (vr) await wrist(false); await choose([four[0].x / 1000 + four[0].w / 2000, .6, four[0].z / 1000 + four[0].d / 1000]);
+    assert.equal(await page.evaluate(() => window.__forge.theForge().blockout.pick?.index), 0);
+    await shot("free-4-chosen");
+    if (!vr && !phone) {
+      await page.keyboard.press("r"); await settle(); await shot("free-5-rings"); await page.keyboard.press("m");
+      const lean = panel.locator('[data-id="fg-shape-lean-z"]'); await lean.scrollIntoViewIfNeeded(); await lean.fill("20"); await lean.press("Enter"); await settle();
+      assert.deepEqual((await blocks())[0].shape.lean, [0, 2000]); await shot("free-6-leans"); await undo();
+    }
+    await page_(); await free_(() => rows("Cut", "fg-shape-cut"));
+    const b = four[0], z = (b.z + b.d) / 1000, mid = (b.x + b.w / 2) / 1000;
+    await drag([mid + .1, 1.9, z], [mid + b.w / 2200, .8, z], "free-7-cutting"); await shot("free-8-cut");
+    assert.equal((await blocks())[0].shape.cuts?.length, 1);
+    await page_(); await free_(async () => { await rows("Brick", "fg-shape-look-brick"); }); await shot("free-9-brick");
+    assert.ok((await blocks())[0].shape.skins?.length);
+    await page_(); await free_(() => rows("Copy", "fg-shape-copy")); assert.equal((await blocks()).length, 5); await shot("free-a-copy");
+    console.log("cut, brick and a copy: " + JSON.stringify((await blocks()).filter((_, i) => i % 4 === 0)));
+    if (vr || phone) return;
+    // A bridge: an arch as wide as a way, a ramp at each end, and a walk over it.
+    await open("/plain.json"); await stand(0, 9, 0, -16); await build(); await tool("Shapes"); await clear();
+    await kind("arch"); await drag([-3, 0, 0], [3, 0, 2]); await kind("wedge"); await drag([-7, 0, 0], [-3, 0, 2]); await kind("wedge"); await drag([7, 0, 0], [3, 0, 2]);
+    const bridge = await blocks(); console.log("bridge: " + JSON.stringify(bridge)); await shot("free-b-bridge");
+    await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await page.getByRole("button", { name: "Explore", exact: true }).first().click(); await settle();
+    await stand(-8, 1, -90);
+    const eye = () => page.evaluate(() => { const f = window.__forge.theForge(), v = f.camera.getWorldPosition(f.camera.position.clone()); f.group.worldToLocal(v); return [v.x, v.y, v.z]; });
+    const heights = [], from = await eye(); await page.keyboard.down("w");
+    for (let i = 0; i < 40; i++) { await wait(200); const at = await eye(); heights.push(at); if (at[0] > 7.6) break; if (i === 18) await shot("free-c-on-it"); }
+    await page.keyboard.up("w");
+    console.log("over it: " + heights.map((v) => v.map((n) => n.toFixed(1)).join(",")).join(" "));
+    assert.ok(Math.max(...heights.map((v) => v[1])) > from[1] + 1.7, "It never got up the ramp"); assert.ok(heights.at(-1)[0] > 7, "It didn't get over the bridge");
+    await stand(0, 4.5, 0); await shot("free-d-under"); await page.keyboard.down("w"); await wait(3000); await page.keyboard.up("w");
+    assert.ok((await eye())[2] < -.5, "It didn't get through under the bridge");
+  }
+  if (free) await standing(); else if (rooms) await parts(); else if (more) await (vr ? restInHand : rest)(); else {
     await open("/wall.json");
     await stand(phone ? 0 : -.4, phone ? 3.6 : 2.2, 0, 0);
     await shot("0-the-wall");
