@@ -9,11 +9,23 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   hang in the middle of a word and nothing is lost: raise it, and it goes on in the same place. A field in the world, such as a search on a wall, still has its keyboard standing in front of you.
   A client's own panel in the menu asks for words on its own sheet (`press(id, { ask })`, `room`), and a row whose press asks something does it with `xrConsole.ask`
   (docs/controls-kit.md, "A keyboard in the headset"). Nothing to do for a world.
+- **A world can hear how full its visitor's room at BitRelay is** (`packages/core/src/signing.ts`, `packages/sdk/src/signer.ts`, NSWP-10). A sign-in address may say it
+  with each record it sent on (`relayPublished`, `room`): in percent, in steps of five, and nothing else about the account. The kit has it as `worldSigner().relayRoom`,
+  null while nothing was said, so that a world can offer to make room before a save is refused. No sign-in address says it yet. Nothing to do for a world.
 - **A bare hand's fingertips are lit** (`packages/sdk/src/input.ts`). In a headset a bare hand is drawn as its joints, the five fingertips in the world's accent. They came out as dark as the rest, since the kit asked each joint for its name and three.js keeps the names on the hand. Nothing to do for a world.
 - **The menu's button shows its key while the page holds the mouse** (`packages/sdk/src/ui/menu-key.ts`). At a desk, moving the intense way, there is no
   pointer to press the button with, and once the first line was gone nothing named the key. M now stands on its corner, as 1 to 4 do on the bar (the key you
   gave the menu, or Esc where it has none; ~ on the mark in the corner), and goes when the pointer is free. A world in a client's frame says that it holds
   the mouse (`mouse`, NSWP-02), and the client's button shows it. Nothing to do for a world.
+- **A door shows its picture from behind too** (`packages/sdk/src/door-batch.ts`). Seen from behind, a door showed its glowing veil and no picture, as if the
+  picture were missing. It now shows the other half of the same place, what lies the way you look, never the front mirrored. A door with a flat picture keeps
+  its veil there, as the picture would stand the wrong way round. Going through a door from behind is as it was. Nothing to do for a world.
+- **The pictures in doorways hold still in a headset** (`packages/sdk/src/window-batch.ts`, `door-batch.ts`). Far from the middle of a world (600 m in
+  BitPortal's Cyberspace) the kit's own shaders worked out distances less exactly than the 4 mm between a picture and the glowing veil behind it: whole doors changed
+  between the two as somebody moved their head. They are exact there now, for doors, frames and windows alike. Each time a door's small picture came to be drawn with
+  the others', one whole frame missed the headset and came out empty. And the veil is no longer drawn behind a picture that covers it. It is there in every frame the
+  picture isn't, so a door never stands open to nothing. The opening is pointed at and walked through as before. In a headset the fault
+  log in Help notes once how finely its picture measures distance (`depth`, in bits). Nothing to do for a world.
 - **The Tour and the Arcade count how long an arrival takes**, with their other daily counts: from the page's start to the first picture, to the first in the headset for someone who arrives in VR, and how busy the page was in the ten seconds after. Each is a coarse step with the kind of device, never the time itself, and waits for the same notice and switch. A figure the browser can't give isn't counted.
 - **Your hands are there from the start in a headset** (`held-hands.ts`, `input.ts`). As a world came up, a Quest's controllers showed for a moment as the kit's
   plain grey ones, before the blue hands. The hands' files are now fetched ahead for somebody who is carried in, in a headset, or opened the page in a
@@ -30,6 +42,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
   of plants go in for everyone, and whoever has to reload first is named.
+- **A clock over the open menu** (`packages/sdk/src/ui/clock.ts`). The date and the time stand on a small plate over the menu's top right corner, as the visitor's own browser writes
+  them, 12 hours or 24: at a desk, on a phone, and in a headset, where it moves with the menu. Where nothing fits above (a phone held sideways) it is in the
+  menu's foot, beside Close. It is read and never pressed, changes with the minute, and comes from the page that draws the menu. In a Godot world it is along the
+  top of the menu's picture. Nothing to do for a world.
 - **What you point at isn't named over the open menu** (`ui/hud.ts`). On a phone "Sit on the bench" lay over "Keep this tab on your bar" at the foot of the sheet. The words go while the menu is up, where a press beside it only puts it away, and are back with the world.
 - **"Join everyone here" leads out of a private room** (`packages/sdk/src/room-controls.ts`, the row `room-everyone`). In the Room tab, directly beside Join and
   Leave, for somebody in a private room or with an invitation to one. It takes them to the open room and forgets the private one, in the page's address too, so

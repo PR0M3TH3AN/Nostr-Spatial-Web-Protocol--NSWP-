@@ -10485,8 +10485,9 @@ ${roomName}`)));
     if (d.t === "sessionsMessage" && d.message && typeof d.message === "object")
       return { t: "sessionsMessage", id: d.id, message: d.message };
     if (d.t === "relayPublished" && typeof d.ok === "boolean") {
+      const room3 = typeof d.room === "number" && d.room >= 0 && d.room <= 100 ? Math.floor(d.room / 5) * 5 : void 0;
       if (d.ok)
-        return { t: "relayPublished", id: d.id, ok: true };
+        return { t: "relayPublished", id: d.id, ok: true, ...room3 === void 0 ? {} : { room: room3 } };
       const said3 = cleanLine(d.said, RELAY_SAID);
       const why = RELAY_NOT_SENT.find((w) => w === d.why);
       return { t: "relayPublished", id: d.id, ok: false, ...said3 ? { said: said3 } : {}, ...why ? { why } : {} };
@@ -14291,6 +14292,12 @@ postMessage({ t: "started" });
     says: { before: 6, pad: 18, after: 8 },
     /** The foot: keep this tab on the bar, and Close. */
     foot: { pad: [0, 12, 12], gap: 10, pin: { pad: [7, 12], corners: 10, text: 0.93, icon: 16, gap: 7, edge: 0.22, ink: 0.82 }, close: { height: 38, padX: 14, corners: 10, edge: 0.22 } },
+    /**
+     * The clock (ui/clock.ts): a plate `gap` over the sheet, its right edge the sheet's, with the date and the time
+     * `between` apart. A flat sheet gives it that room while `keeps` is left to it; with less, the clock stands in the
+     * foot beside Close, its time at `inside`.
+     */
+    clock: { gap: 8, pad: [6, 14], corners: 14, between: 10, day: 1.08, dayInk: 0.72, time: 1.7, weight: 700, line: 1.25, keeps: 330, inside: 1.38 },
     /** The bar of things at hand: its keys, each a small doorway on a sill. */
     bar: { corners: [20, 10], pad: [12, 14, 8], gap: 10, more: 30, theirs: 0.2 },
     key: { width: 62, gap: 7, arch: [52, 54], corners: [26, 7], sill: [60, 2], sillAt: -4, name: 0.84, line: 1.2, ink: 0.82, fill: 0.08, edge: 0.42, sillInk: 0.28, hoverFill: 0.2, onFill: 0.26 }
@@ -20381,6 +20388,7 @@ ${e.o.says}`;
     sessionsSeal: async () => null,
     sessionsOpen: async () => null,
     canRelayPublish: false,
+    relayRoom: null,
     relayPublish: async () => null,
     score: async () => null,
     achieve: async () => null,
@@ -20460,6 +20468,7 @@ ${e.o.says}`;
     let allowInVr = false;
     let filesAtOnce = false;
     let relayAsThem = false;
+    let relayRoom = null;
     let agentsHere = false;
     const lineHeard = /* @__PURE__ */ new Set();
     const answering = /* @__PURE__ */ new Map();
@@ -21425,7 +21434,14 @@ ${e.o.says}`;
       },
       relayPublish(event) {
         if (state !== "unlocked" || !frame2 || !relayAsThem || event.pubkey !== pubkey) return Promise.resolve(null);
-        return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => reply.t === "relayPublished" ? { ok: reply.ok, ...reply.said ? { said: reply.said } : {}, ...reply.why ? { why: reply.why } : {} } : null, 6e4);
+        return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => {
+          if (reply.t !== "relayPublished") return null;
+          if (reply.room !== void 0) relayRoom = { who: event.pubkey, share: reply.room };
+          return { ok: reply.ok, ...reply.room === void 0 ? {} : { room: reply.room }, ...reply.said ? { said: reply.said } : {}, ...reply.why ? { why: reply.why } : {} };
+        }, 6e4);
+      },
+      get relayRoom() {
+        return state === "unlocked" && relayRoom?.who === pubkey ? relayRoom.share : null;
       },
       sessionsAuth(relay, challenge2) {
         if (state !== "unlocked" || !frame2 || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge2)) return Promise.resolve(null);
@@ -22883,8 +22899,8 @@ ${e.o.says}`;
       const read6 = readReceipt(event, { listing, buyer, now: sec() });
       return read6.ok && !takenBack.has(read6.receipt.fulfillment) ? { ...read6.receipt, event } : null;
     };
-    const lasts = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now();
-    const best = (all) => all.filter((r) => !!r && lasts(r)).sort((a, b) => a.expiresAt === null ? -1 : b.expiresAt === null ? 1 : b.expiresAt - a.expiresAt)[0] ?? null;
+    const lasts2 = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now();
+    const best = (all) => all.filter((r) => !!r && lasts2(r)).sort((a, b) => a.expiresAt === null ? -1 : b.expiresAt === null ? 1 : b.expiresAt - a.expiresAt)[0] ?? null;
     const openUp = (r) => {
       held2 = r;
       clearTimeout(endTimer);
@@ -63502,7 +63518,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         vWorld = w.xyz;
         vNormal = normalize(mat3(m) * normal);
         vTone = tone; vGlow = glow; vFlow = flow;
-        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position = projectionMatrix * (viewMatrix * w);
       }`,
       fragmentShader: `
       uniform vec3 uAccent; uniform vec3 uGround; uniform float uTime; uniform float uAim; uniform float uGloss; uniform float uSpeed; uniform float uSheen; uniform float uReach; uniform float uOpacity;
@@ -65976,6 +65992,7 @@ if (fuv.x <= 1.0) {
   function onSceneFrame(scene, run2) {
     hookScene(scene, "onBeforeRender", hooked, run2);
   }
+  var lasts = /* @__PURE__ */ new WeakMap();
   function hookScene(scene, key, lists2, run2) {
     let runs = lists2.get(scene);
     if (!runs) {
@@ -66004,6 +66021,8 @@ if (fuv.x <= 1.0) {
           depth = 0;
         }
         for (const r of list) r(args[0], scene, args[2]);
+        const last = key === "onBeforeRender" ? lasts.get(scene) : void 0;
+        if (last) for (const r of last) r(args[0], scene, args[2]);
       };
       Object.defineProperty(scene, key, {
         configurable: true,
@@ -66019,7 +66038,7 @@ if (fuv.x <= 1.0) {
         }
       });
     }
-    if (!runs.includes(run2)) runs.push(run2);
+    if (run2 && !runs.includes(run2)) runs.push(run2);
   }
 
   // packages/sdk/src/hyperspace.ts
@@ -66114,6 +66133,19 @@ void main() {
   })();
   var STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 };
   var turnAt = -STARS_TURN.afterMs;
+
+  // packages/sdk/src/card-copy.ts
+  function copyInFrame(renderer, run2) {
+    let copied = false;
+    try {
+      run2((from, to, at) => {
+        copied = true;
+        renderer.copyTextureToTexture(from, to, null, at);
+      });
+    } finally {
+      if (copied) renderer.setRenderTarget?.(renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel());
+    }
+  }
 
   // packages/sdk/src/batch-put.ts
   function batchPut(a, o, v2) {
@@ -66633,15 +66665,17 @@ void main() {
       let last = null;
       for (const l of this.labels) if (l.dirty && l.slot) (last ?? (last = /* @__PURE__ */ new Map())).set(l.slot.page, l);
       if (!last) return;
-      for (const l of this.labels) {
-        if (!l.dirty || !l.slot) continue;
-        const { page, rect } = l.slot;
-        const scratch = this.paint(l);
-        page.texture.mipmapsAutoUpdate = last.get(page) === l;
-        renderer.copyTextureToTexture(scratch, page.texture, null, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
-        page.texture.mipmapsAutoUpdate = true;
-        l.dirty = false;
-      }
+      copyInFrame(renderer, (copy) => {
+        for (const l of this.labels) {
+          if (!l.dirty || !l.slot) continue;
+          const { page, rect } = l.slot;
+          const scratch = this.paint(l);
+          page.texture.mipmapsAutoUpdate = last.get(page) === l;
+          copy(scratch, page.texture, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
+          page.texture.mipmapsAutoUpdate = true;
+          l.dirty = false;
+        }
+      });
     }
     /** A label's rectangle, drawn on a canvas of its size: its canvas, and its edges drawn again into the gutter. */
     paint(label) {
@@ -73110,6 +73144,33 @@ void main() {
     return x >= band.from - 0.5 && x + t.w <= band.to + 0.5;
   }
 
+  // packages/sdk/src/ui/clock.ts
+  function clockSays(now = /* @__PURE__ */ new Date(), locale) {
+    return {
+      day: now.toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" }),
+      time: now.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })
+    };
+  }
+  var MINUTE_MS = 6e4;
+  function createClock(now = Date.now) {
+    let minute = NaN;
+    let says = { day: "", time: "" };
+    return () => {
+      const at = now();
+      if (Math.floor(at / MINUTE_MS) !== minute) {
+        minute = Math.floor(at / MINUTE_MS);
+        says = clockSays(new Date(at));
+      }
+      return says;
+    };
+  }
+  function onTheMinute(tell2) {
+    let timer;
+    const next = () => timer = setTimeout(() => (next(), tell2()), MINUTE_MS - Date.now() % MINUTE_MS + 20);
+    next();
+    return () => clearTimeout(timer);
+  }
+
   // packages/sdk/src/ui/skin.ts
   var skinnable = (css) => css.replace(
     /(border(?:-[a-z]+)*-radius:\s*)([^;}]+)/g,
@@ -73119,7 +73180,7 @@ void main() {
   var ICON_WEIGHT = { line: 1, bold: 1.6 };
   var PIECE_SELECTORS = {
     bar: ".bar, .hotbar, .id, .menu, .quiet, .full",
-    console: ".sheet",
+    console: ".sheet, .clock",
     panels: ".chat",
     prompts: ".says, .as",
     meters: ".loading, .target"
@@ -73553,7 +73614,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line.far.unknown .track i { width: 30%; animation: loading-run 4s ease-in-out infinite; }
 :host(:not(.moving)) .line.far.unknown .track i { width: 100%; border-radius: 0; opacity: ${SHEET_LOOK.far.still}; background: repeating-linear-gradient(90deg, rgb(var(--accent)) 0 ${SHEET_LOOK.far.dash[0]}px, transparent ${SHEET_LOOK.far.dash[0]}px ${SHEET_LOOK.far.dash[0] + SHEET_LOOK.far.dash[1]}px); }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
-:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
+:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .clock, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
 .row .detail { display: block; margin-top: ${SHEET_LOOK.row.detailAt}px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
@@ -73661,6 +73722,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .close { min-height: ${SHEET_LOOK.foot.close.height}px; padding: 0 ${SHEET_LOOK.foot.close.padX}px; border-radius: ${SHEET_LOOK.foot.close.corners}px; border: 1px solid rgba(var(--ink), ${alpha(SHEET_LOOK.foot.close.edge)}); }
 .close:hover { border-color: rgb(var(--ink)); }
 
+/* ---- the clock (ui/clock.ts): over the sheet's top right corner, or in its foot beside Close where nothing fits above.
+   Read, never pressed: a press on it is a press on what is behind it. */
+.clock { position: absolute; right: 0; bottom: 0; display: flex; align-items: baseline; gap: ${SHEET_LOOK.clock.between}px; padding: ${lengths(SHEET_LOOK.clock.pad)}; border-radius: ${SHEET_LOOK.clock.corners}px;
+  white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.clock[hidden] { display: none; }
+.clock.no-room { visibility: hidden; }
+:is(.clock, .clock-in) span { font-size: ${alpha(SHEET_LOOK.clock.day)}em; color: rgba(var(--ink), ${alpha(SHEET_LOOK.clock.dayInk)}); }
+:is(.clock, .clock-in) b { font-size: ${alpha(SHEET_LOOK.clock.time)}em; line-height: ${SHEET_LOOK.clock.line}; font-weight: ${SHEET_LOOK.clock.weight}; }
+/* In the foot, the date goes to a second line, out of sight, where there is room for the time alone: the time is laid
+   first, at the right, and is never made narrower than it is. */
+.clock-in { flex: 0 1 auto; min-width: min-content; margin-left: auto; display: flex; flex-flow: row-reverse wrap; justify-content: flex-start; align-content: flex-start; align-items: baseline; column-gap: ${SHEET_LOOK.clock.between}px;
+  height: ${alpha(SHEET_LOOK.clock.inside * SHEET_LOOK.clock.line)}em; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.clock-in[hidden] { display: none; }
+.clock-in b { order: -1; font-size: ${alpha(SHEET_LOOK.clock.inside)}em; }
+.clock-in:not([hidden]) + .close { margin-left: 0; }
+
 /* ---- the world's own tile, just left of the menu's (controls.worldMenu): the same glass tile, in the world's colour,
    whatever look the visitor chose. A picture of the world's own is drawn inside its frame, never in place of it; its
    place is the kit's, and no world moves it. */
@@ -73673,7 +73750,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .world-tile[hidden] { display: none; }
 .world-tile .hint { right: 0; }
 /* The world's own menu in the sheet: the same sheet in the same place, in the world's colour. */
-.sheet.world { --accent: var(--world); }
+:is(.sheet, .clock).world { --accent: var(--world); }
 /* The way to the other menu, at the head of the tabs: the arch in the world's menu, the world's tile in BitPortal's. */
 .tab.switch { gap: 8px; }
 .tab.switch .mark { width: ${Math.round(A.w * 0.62)}px; height: ${Math.round(A.h * 0.62)}px; border-radius: ${Math.round(A.top * 0.62)}px ${Math.round(A.top * 0.62)}px ${Math.round(A.bottom * 0.62)}px ${Math.round(A.bottom * 0.62)}px; }
@@ -73759,7 +73836,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 :host(.moving.arriving) .key { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 45ms + 120ms); }
 :host(.moving.arriving) .id, :host(.moving.arriving) .menu { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; }
 :host(.moving) .sheet:not([hidden]) { animation: fill-in .16s ease-out both; }
-:host(.moving) .sheet:not([hidden]) > :not(.room) { animation: hold-in .16s ease-out both; }
+:host(.moving) :is(.sheet:not([hidden]) > :not(.room), .clock:not([hidden])) { animation: hold-in .16s ease-out both; }
 :host(.moving) .sheet:not([hidden])::after { content: ""; position: absolute; inset: 0; border: 1px solid rgba(var(--accent), .9); border-radius: inherit; pointer-events: none;
   animation: trace .14s ease-out both, trace-settle .3s ease-out .14s both; }
 /* Rows come in, when a tab is chosen or the menu comes up: by how they are seen, a few at a time, never where they are. */
@@ -74075,7 +74152,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const close = el("button", { class: "close", type: "button" }, "Close");
     const pinWords = el("span");
     const pinIt = el("button", { class: "pin-it", type: "button", "aria-pressed": "false" }, icon("pin"), pinWords);
-    const foot = el("div", { class: "foot" }, pinIt, close);
+    const clockPlate = el("div", { class: "clock glass", hidden: "" }, el("span"), el("b"));
+    const clockInFoot = el("div", { class: "clock-in", hidden: "" }, el("span"), el("b"));
+    const foot = el("div", { class: "foot" }, pinIt, clockInFoot, close);
     const room3 = el("div", { class: "room", "aria-hidden": "true" });
     const measure = el("div", { class: "measure", "aria-hidden": "true", inert: "" });
     const sheet = el("section", { class: "sheet glass", role: "dialog", "aria-label": "Menu", hidden: "" }, tabbar, rows, note, said3, room3, foot);
@@ -74101,7 +74180,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let rowsFor = "";
     let rowsOpen = false;
     let arrivingTimer = null;
-    root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id2, worldTile, menu2, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine2, target2, bar));
+    root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id2, worldTile, menu2, quiet, asWho, full, says, chat, clockPlate, sheet, measure, el("div", { class: "low" }, loadingLine2, target2, bar));
     (opts.parent ?? document.body).append(host);
     let open3 = false;
     let section = "";
@@ -74900,6 +74979,39 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       return Math.min(ruled, Math.max(SHEET_LEAST, foot2 - all.top - TOP_GAP));
     };
+    const roomUnderClock = (across) => {
+      const all = host.getBoundingClientRect();
+      const foot2 = all.bottom - parseFloat(getComputedStyle(sheet).bottom);
+      const right = all.left + (all.width + across) / 2;
+      const left = right - clockPlate.offsetWidth;
+      let top = all.top + 4 - TOP_GAP;
+      for (const thing of [id2, menu2, worldTile, quiet, asWho, full]) {
+        const r = thing.getBoundingClientRect();
+        const low = thing === asWho ? r.bottom - asDown : r.bottom;
+        if (r.width > 0 && r.right + TOP_GAP > left && r.left - TOP_GAP < right && low < foot2) top = Math.max(top, low);
+      }
+      return foot2 - top - TOP_GAP - clockPlate.offsetHeight - SHEET_LOOK.clock.gap;
+    };
+    const standClock = () => {
+      if (sheet.hidden || !clockPlate.isConnected) return;
+      clockPlate.style.right = `${(host.clientWidth - sheet.offsetWidth) / 2}px`;
+      clockPlate.style.bottom = `${parseFloat(getComputedStyle(sheet).bottom) + sheet.offsetHeight + SHEET_LOOK.clock.gap}px`;
+    };
+    const clockWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(standClock);
+    clockWatch?.observe(sheet);
+    const clockNow = createClock();
+    const sayClock = () => {
+      const { day, time } = clockNow();
+      for (const [span, b] of [clockPlate.children, clockInFoot.children]) setText(span, day), setText(b, time);
+    };
+    let stopClock = null;
+    const tendClock = () => {
+      clockPlate.hidden = !open3;
+      if (!open3) return void (stopClock?.(), stopClock = null);
+      clockPlate.classList.toggle("world", controls2.menuOf === "world");
+      sayClock();
+      stopClock ?? (stopClock = onTheMinute(sayClock));
+    };
     const sizeSheet = (view2, layOut) => {
       lastView = view2;
       lastLayOut = layOut;
@@ -74917,12 +75029,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const inSheet = says.parentElement === sheet;
       if (inSheet) says.classList.add("one");
       const across = sheet.getBoundingClientRect().width;
-      const tallest = roomFor(across);
+      let tallest = roomFor(across);
       sheet.style.maxHeight = "none";
       const wide = Math.round(across);
       measure.style.width = `${across}px`;
       const here = tallOf(rows, note, said3);
-      const around = sheet.getBoundingClientRect().height - here;
+      let around = sheet.getBoundingClientRect().height - here;
       const at = placeOf(wide);
       let most = here;
       const still = /* @__PURE__ */ new Set();
@@ -74942,6 +75054,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       measure.replaceChildren();
       for (const key of [...measured.keys()]) if (!still.has(key)) measured.delete(key);
+      const under = tucked.size ? 0 : roomUnderClock(across);
+      const above2 = under >= Math.min(tallest, around + most, SHEET_LOOK.clock.keeps);
+      if (above2) tallest = Math.min(tallest, under);
+      clockPlate.classList.toggle("no-room", !above2);
+      if (clockInFoot.hidden !== above2) {
+        clockInFoot.hidden = above2;
+        around = sheet.getBoundingClientRect().height - here;
+      }
       sheet.style.maxHeight = `${tallest}px`;
       if (heldFor !== at) {
         heldFor = at;
@@ -74952,6 +75072,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (inSheet) says.classList.remove("one");
       rows.scrollTop = scrolled;
       cue();
+      standClock();
     };
     let resized = null;
     const onWindowSize = () => {
@@ -74961,6 +75082,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       untuck();
       heldFor = "";
       heldTall = 0;
+      standClock();
       if (resized) clearTimeout(resized);
       resized = setTimeout(() => {
         resized = null;
@@ -75078,8 +75200,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       const byKey = menuKeySaid(view2, { mouse: view2.mouse === true || pageHoldsMouse(), open: open3, up });
       for (const [b, k] of [[menu2, byKey.menu], [quiet, byKey.quiet]]) setText(b.querySelector(".num"), k);
-      title.textContent = view2.title;
-      address.textContent = view2.address;
+      setText(title, view2.title);
+      setText(address, view2.address);
       const you = whole2.sections.find((section2) => section2.id === "you")?.card ?? null;
       sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
       const noFull = view2.presence === "quiet" && !whole2.world?.press && archSwaps(whole2) || !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");
@@ -75330,6 +75452,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       said3.replaceChildren(...current?.said ? [el("b", {}, current.said.from), current.said.note] : []);
       sheet.hidden = !open3;
       outside.hidden = !open3;
+      tendClock();
       if (open3 ? says.parentElement !== sheet : says.parentElement === sheet) {
         for (const line3 of says.children) line3.classList.remove("coming");
         if (open3) sheet.insertBefore(says, foot);
@@ -75819,6 +75942,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         removeEventListener("pointermove", onPointerAt, true);
         cancelAnimationFrame(stayFrame);
         rowsSized?.disconnect();
+        clockWatch?.disconnect();
+        stopClock?.();
         removeEventListener("keydown", onTabKey, true);
         removeEventListener("keyup", swallow, listening);
         for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) removeEventListener(type, onTouch, watching3);
@@ -76500,7 +76625,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function writingBox(m, scale, w, o) {
     const W = SHEET_LOOK.writing;
     const f = font(scale, W.text);
-    const key = `${w} ${f} ${o.words}`;
+    const most = o.most ?? W.most;
+    const key = `${w} ${f} ${most} ${o.words}`;
     if (wrapped2?.key === key && wrapped2.m === m) return wrapped2.box;
     const room3 = w - 2 - 2 * W.pad[1] - 4;
     const lines = [];
@@ -76521,7 +76647,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       last = -1;
     }
     lines.push({ from, text: o.words.slice(from) });
-    const box = { lines, h: 2 + 2 * W.pad[0] + Math.min(W.most, lines.length) * W.text * S * scale * LH };
+    const box = { lines, h: 2 + 2 * W.pad[0] + Math.min(most, lines.length) * W.text * S * scale * LH };
     wrapped2 = { key, m, box };
     return box;
   }
@@ -76529,7 +76655,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function writingLines(lines, o) {
     const caret = Math.max(0, Math.min(o.words.length, o.caret ?? o.words.length));
     const at = lines.reduce((n, l, i) => l.from <= caret ? i : n, 0);
-    return { caret, at, from: Math.max(0, Math.min(lines.length - SHEET_LOOK.writing.most, at - SHEET_LOOK.writing.most + 1)) };
+    const most = o.most ?? SHEET_LOOK.writing.most;
+    return { caret, at, from: Math.max(0, Math.min(lines.length - most, at - most + 1)) };
   }
   var writingTall = (m, view2, w, o) => (useSkin(view2, "console"), writingBox(m, (view2.theme.scale || 1) * skinNow.size, w, o).h);
   function layKeys(width, top, o) {
@@ -76993,6 +77120,43 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     g.lineWidth = 1;
   }
   var groundOf = (o) => o.writing ? 1 : o.glass ?? 0.95;
+  function layClock(view2, says, measure) {
+    useSkin(view2, "console");
+    const C = SHEET_LOOK.clock;
+    const scale = (view2.theme.scale || 1) * skinNow.size;
+    const across = 1 + C.pad[1];
+    const day = measure(says.day, font(scale, C.day));
+    const time = measure(says.time, font(scale, C.time, C.weight));
+    return {
+      width: Math.ceil(2 * across + day + C.between + time),
+      height: Math.ceil(2 + 2 * C.pad[0] + C.time * S * scale * C.line),
+      day: { words: says.day, font: C.day, x: across },
+      time: { words: says.time, font: C.time, x: across + day + C.between }
+    };
+  }
+  function drawClock(g, view2, L2, o) {
+    const C0 = useSkin(view2, "console");
+    const scale = (view2.theme.scale || 1) * skinNow.size;
+    const C = SHEET_LOOK.clock;
+    g.setTransform(o.scale, 0, 0, o.scale, o.at?.[0] ?? 0, o.at?.[1] ?? 0);
+    g.clearRect(0, 0, L2.width, L2.height);
+    g.beginPath();
+    g.roundRect(0.5, 0.5, L2.width - 1, L2.height - 1, corners(C.corners));
+    g.fillStyle = `rgba(${rgb(C0.glass)}, ${groundOf(o)})`;
+    g.fill();
+    g.lineWidth = 1;
+    g.strokeStyle = `rgba(${rgb(C0.accent)}, ${SHEET_LOOK.glass.edge})`;
+    g.stroke();
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+    const base = L2.height / 2 + C.time * S * scale * 0.36;
+    g.font = font(scale, C.day);
+    g.fillStyle = `rgba(${rgb(C0.ink)}, ${C.dayInk})`;
+    g.fillText(L2.day.words, L2.day.x, base);
+    g.font = font(scale, C.time, C.weight);
+    g.fillStyle = `rgba(${rgb(C0.ink)}, 1)`;
+    g.fillText(L2.time.words, L2.time.x, base);
+  }
   function drawSheet(g, view2, L2, o) {
     const C0 = useSkin(view2, "console");
     const k = o.scale;
@@ -77189,7 +77353,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const f = font(scale, W.text);
     const each = W.text * S * scale * LH;
     const { caret, at, from } = writingLines(lines, o);
-    lines.slice(from, from + W.most).forEach((l, i) => textAt(l.text, x + 1 + W.pad[1], top + 1 + W.pad[0] + (i + 0.5) * each, f, ink(1)));
+    lines.slice(from, from + (o.most ?? W.most)).forEach((l, i) => textAt(l.text, x + 1 + W.pad[1], top + 1 + W.pad[0] + (i + 0.5) * each, f, ink(1)));
     g.fillStyle = acc(1);
     g.fillRect(x + 1 + W.pad[1] + m(o.words.slice(lines[at].from, caret), f) + 0.5, top + 1 + W.pad[0] + (at - from) * each + 1.5, 2, each - 3);
   }
@@ -78243,6 +78407,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       canvas,
       g,
       measure,
+      clock: createClock(),
+      said: null,
+      top: 0,
       rows: [],
       stop: () => {
         stopView();
@@ -78253,7 +78420,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function composeSheet(m) {
     const { d, canvas, g } = m;
-    if (!d.paint() && canvas.width > 1) return false;
+    const says = m.clock();
+    if (!d.paint() && says === m.said && canvas.width > 1) return false;
     const L2 = d.sheetLayout;
     const B = d.barLayout;
     if (!L2) return false;
@@ -78261,17 +78429,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const view2 = m.controls.view();
     const withBar = view2.presence === "full" && !!B && B.keys.length > 0;
     const gap = SHEET_IN_ENGINES.barGap;
+    m.said = says;
+    const clock = layClock(view2, says, m.measure);
+    const top = m.top = clock.height + SHEET_LOOK.clock.gap;
     const W = Math.round(L2.width * k);
-    const H = Math.round((L2.height + (withBar && B ? gap + B.height : 0)) * k);
+    const H = Math.round((top + L2.height + (withBar && B ? gap + B.height : 0)) * k);
     canvas.width = W;
     canvas.height = H;
     g.clearRect(0, 0, W, H);
-    g.drawImage(d.sheet, 0, 0);
+    drawClock(g, view2, clock, { scale: k, glass: 0.95, at: [Math.round((L2.width - clock.width) * k), 0] });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(d.sheet, 0, Math.round(top * k));
     const barX = withBar && B ? (L2.width - B.width) / 2 : 0;
     const barY = L2.height + gap;
-    if (withBar) g.drawImage(d.bar, Math.round(barX * k), Math.round(barY * k));
+    if (withBar) g.drawImage(d.bar, Math.round(barX * k), Math.round((top + barY) * k));
     const lit = (corners2) => ({ fill: view2.theme.ink, fillAlpha: SHEET_LOOK.aimed.fill, stroke: view2.theme.ink, strokeAlpha: SHEET_LOOK.aimed.edge, line: SHEET_LOOK.aimed.line * k, corners: corners2.map((c) => c * k) });
-    const at = (b, dx = 0, dy = 0) => ({ x: (b.x + dx) * k, y: (b.y + dy) * k, w: b.w * k, h: b.h * k });
+    const at = (b, dx = 0, dy = 0) => ({ x: (b.x + dx) * k, y: (b.y + dy + top) * k, w: b.w * k, h: b.h * k });
     const rows = [];
     for (const t of L2.tabs) {
       const b = boxAt(L2, t.id, d.rowsScroll);
@@ -78315,7 +78488,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       d.rowsScroll = Math.max(0, Math.min(L2.rowsContent - (L2.rowsAt?.h ?? 0), d.rowsScroll + Math.max(-400, Math.min(400, ask.scroll))));
     }
     if (open2 && typeof ask.press === "string" && m.rows.some((r) => r.id === ask.press)) {
-      const where = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every((n) => typeof n === "number") ? { x: ask.at[0] / k, y: ask.at[1] / k } : void 0;
+      const where = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every((n) => typeof n === "number") ? { x: ask.at[0] / k, y: ask.at[1] / k - m.top } : void 0;
       controls2.signal("menuUsed");
       const said3 = pressMenu(controls2, d, ask.press, { ...where ? { at: where } : {}, measure: m.measure, section: () => d.section, setSection: (id2) => {
         d.section = id2;
@@ -78336,7 +78509,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const fresh = open2 && ask.have !== stamp;
     const tall = m.canvas.height / k;
     const wide = SHEET_IN_ENGINES.wide;
-    const place = { ...CONSOLE_PLACE, wide, drop: tall * wide / SHEET_LOOK.sheet.wide / 2 - SHEET_IN_ENGINES.top };
+    const place = { ...CONSOLE_PLACE, wide, drop: tall * wide / SHEET_LOOK.sheet.wide / 2 - SHEET_IN_ENGINES.top - m.top * wide / SHEET_LOOK.sheet.wide };
     return JSON.stringify({ open: open2, stamp, w: m.canvas.width, h: m.canvas.height, ...place, scrolls: true, ...fresh ? { rows: m.rows } : {} });
   }
   function armTiles(input) {

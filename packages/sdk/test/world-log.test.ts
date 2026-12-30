@@ -71,6 +71,21 @@ describe("the world's debug log", () => {
     }
   });
 
+  it("notes once in a headset how many bits its picture keeps the distance in, when a picture is drawn there", () => {
+    const { me, xr, renderer, run } = setup();
+    let asked = 0;
+    let to: object | null = null;
+    Object.assign(renderer, { getRenderTarget: () => to, getContext: () => ({ DEPTH_BITS: 0x0d56, getParameter: (n: number) => (asked++, n === 0x0d56 ? 16 : null) }) });
+    xr.session = new Session();
+    xr.isPresenting = true;
+    xr.dispatchEvent(new Event("sessionstart"));
+    expect(me.text()).not.toMatch(/depth/);
+    to = {};
+    run(xr.session, 0, 14, 10);
+    expect(asked).toBe(1);
+    expect(me.text().match(/depth.{0,3}16/g)).toHaveLength(1);
+  });
+
   it("notes a door, a room, a part that stopped and the graphics, in plain lines", () => {
     const { me, renderer, now } = setup();
     now(1000);

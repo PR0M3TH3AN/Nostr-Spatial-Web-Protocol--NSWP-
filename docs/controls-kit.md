@@ -763,7 +763,7 @@ off. The console's own rows are written the same way.
   ```
 
   The panel keeps its size and its place, with the field and its keys over its lower part. Of one 1120 by 738 units about 240
-  stay free with one line written, 130 with four or more. Draw what matters there, by the number `room` gives you. It is still
+  stay free with one line written, 165 with three or more: the field shows three lines and scrolls from there. Draw what matters there, by the number `room` gives you. It is still
   scrolled and pressed above the field.
   The answer is `{ text, by }`: `by: "done"` for the key that ends it, `by: "left"` for anything else (another thing pressed,
   another tab, the menu closed, `until` aborted, the headset taken off). Those words may be half a sentence: only `"done"` may
@@ -3258,6 +3258,15 @@ back to its own colours when a page says none within `LOOK_WAIT_MS`. The
 visitor's own choice in the client still wins. A client that doesn't want
 it passes `worldColours: false`.
 
+**A clock stands over the open menu's top right corner:** the date, and the
+time, as the visitor's own browser writes them (12 hours or 24). It is the
+same at a desk, on a phone and in a headset, where it moves with the menu,
+also on the arm. Where nothing fits above the menu (a phone held sideways) it
+is in the menu's foot, beside Close. It is read and never pressed, and a press
+on it goes to what is behind it. It comes from the page that draws the menu:
+there is nothing for a world to do, and nothing a world can make it say
+(`ui/clock.ts`; its measures are `SHEET_LOOK.clock`).
+
 The one shape is the arch, from this project's doors: hotbar keys, colour
 swatches, the mark beside a world's name, the Menu button in a headset.
 
@@ -4506,8 +4515,11 @@ every polished arch in a scene is one draw, and every neon one (a hall's `look: 
 each in its doorway's colour, its lights answering its aim as its own material's did.
 
 - **What a world maker does: nothing.** A doorway's `target` is still the opening a ray meets, where it was, and its
-  light and frame still stand where they did; all three draw nothing themselves. `setGlow`, being aimed at, `showThrough`'s windows (in
-  front of the veil, as before), hiding a doorway (`visible`, its or anything over it) and `dispose` work as they did.
+  light and frame still stand where they did; all three draw nothing themselves. `setGlow`, being aimed at, `showThrough`'s windows, hiding a doorway (`visible`, its or anything over it) and `dispose` work as they did.
+- **A picture is seen from both sides.** While a window fills the doorway its veil isn't drawn, seen from the front or
+  from behind. From behind the window shows the other half of the same place, what lies the way they look, never the
+  front mirrored. A window with a flat picture (`picture: "flat"`) shows it from the front only, and the veil from
+  behind. Going through a door from behind is as it was.
 - **One thing it asks:** a doorway's `update(t, dt)` each frame, as the kit's own places, door halls and worlds
   already do. That is how its scene comes to draw it.
 - **How it is drawn:** instanced meshes a scene, `nswp door veils` (solid), `nswp door lights` (added light, at

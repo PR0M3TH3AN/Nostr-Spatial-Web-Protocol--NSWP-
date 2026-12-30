@@ -422,7 +422,8 @@ describe("a page's own panel asks", () => {
     r.con.pressLabelled("first");
     r.frames(1);
     const free = r.rooms.at(-1)!;
-    expect(free).toBeGreaterThan(120);
+    // Three lines of it, not four: what is answered keeps more of the panel (BitAgents, 2026-12-30).
+    expect(free).toBeGreaterThan(155);
     r.strike("a");
     r.frames();
     expect(heard.at(-1)).toHaveLength(8001);

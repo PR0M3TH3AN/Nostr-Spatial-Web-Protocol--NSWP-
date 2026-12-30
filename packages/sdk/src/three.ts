@@ -529,7 +529,7 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
       ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
-      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * (viewMatrix * w); }`,
     fragmentShader: windowFragment(false),
     side: THREE.DoubleSide,
   });
@@ -578,6 +578,8 @@ export interface PortalWindowNow {
   still: boolean;
   rippling: boolean;
 }
+/** Whether this is a window `createPortalWindow` made. */
+export const isPortalWindow = (o: THREE.Object3D): o is THREE.Mesh => waters.has(o);
 export function portalWindowNow(window: THREE.Object3D): PortalWindowNow | null {
   const hold = waters.get(window);
   if (!hold) return null;

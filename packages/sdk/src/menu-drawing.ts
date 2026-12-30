@@ -20,6 +20,7 @@ import { pressMeans } from "./ui/same-press.js";
 import { chatParts } from "./ui/chat.js";
 import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 import { litProgress } from "./ui/how-far.js";
+import type { ClockSays } from "./ui/clock.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 import { tabMovedAway, type TabStands, wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
@@ -108,6 +109,8 @@ export interface Writing {
   system?: boolean;
   /** More than one line: a key for a new one. */
   lines?: boolean;
+  /** So many lines of it are shown at the most, and it scrolls from there. Left out, the menu's own four. */
+  most?: number;
   /** Somebody is speaking to it. */
   listening?: boolean;
   /** Nothing here can turn speech into words: Speak is dim, in its place, and says so when it is pressed. */
@@ -225,7 +228,8 @@ function writingBox(m: Measure, scale: number, w: number, o: Writing): { lines: 
   const W = LOOK.writing;
   const f = font(scale, W.text);
   // Asked for several times for each letter: the last answer is kept.
-  const key = `${w} ${f} ${o.words}`;
+  const most = o.most ?? W.most;
+  const key = `${w} ${f} ${most} ${o.words}`;
   if (wrapped?.key === key && wrapped.m === m) return wrapped.box;
   const room = w - 2 - 2 * W.pad[1] - 4;
   const lines: { from: number; text: string }[] = [];
@@ -246,7 +250,7 @@ function writingBox(m: Measure, scale: number, w: number, o: Writing): { lines: 
     last = -1;
   }
   lines.push({ from, text: o.words.slice(from) });
-  const box = { lines, h: 2 + 2 * W.pad[0] + Math.min(W.most, lines.length) * W.text * S * scale * LH };
+  const box = { lines, h: 2 + 2 * W.pad[0] + Math.min(most, lines.length) * W.text * S * scale * LH };
   wrapped = { key, m, box };
   return box;
 }
@@ -256,7 +260,8 @@ let wrapped: { key: string; m: Measure; box: { lines: { from: number; text: stri
 function writingLines(lines: readonly { from: number }[], o: Writing): { caret: number; at: number; from: number } {
   const caret = Math.max(0, Math.min(o.words.length, o.caret ?? o.words.length));
   const at = lines.reduce((n, l, i) => (l.from <= caret ? i : n), 0);
-  return { caret, at, from: Math.max(0, Math.min(lines.length - LOOK.writing.most, at - LOOK.writing.most + 1)) };
+  const most = o.most ?? LOOK.writing.most;
+  return { caret, at, from: Math.max(0, Math.min(lines.length - most, at - most + 1)) };
 }
 
 /** Where in the words a press on them lands, counted as a string is: between the two letters it is nearest to. */
@@ -860,6 +865,53 @@ function lightAimed(g: G, box: Paint["box"], ink: Paint["ink"], b: { x: number; 
 const groundOf = (o: DrawOptions): number => (o.writing ? 1 : (o.glass ?? 0.95));
 
 /** Paint a laid-out sheet onto `g`, at `o.scale`. The canvas is the layout's size times the scale. */
+/** The clock's plate (ui/clock.ts), in the flat menu's pixels. */
+export interface ClockLayout {
+  width: number;
+  height: number;
+  day: { words: string; font: number; x: number };
+  time: { words: string; font: number; x: number };
+}
+export function layClock(view: UiView, says: ClockSays, measure: Measure): ClockLayout {
+  useSkin(view, "console");
+  const C = LOOK.clock;
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const across = 1 + C.pad[1]!;
+  const day = measure(says.day, font(scale, C.day));
+  const time = measure(says.time, font(scale, C.time, C.weight));
+  return {
+    width: Math.ceil(2 * across + day + C.between + time),
+    height: Math.ceil(2 + 2 * C.pad[0]! + C.time * S * scale * C.line),
+    day: { words: says.day, font: C.day, x: across },
+    time: { words: says.time, font: C.time, x: across + day + C.between },
+  };
+}
+/** Draw it, `at` so many of the canvas's own pixels in from its top left. */
+export function drawClock(g: G, view: UiView, L: ClockLayout, o: { scale: number; glass?: number; at?: readonly [number, number] }): void {
+  const C0 = useSkin(view, "console");
+  const scale = (view.theme.scale || 1) * skinNow.size;
+  const C = LOOK.clock;
+  g.setTransform(o.scale, 0, 0, o.scale, o.at?.[0] ?? 0, o.at?.[1] ?? 0);
+  g.clearRect(0, 0, L.width, L.height);
+  g.beginPath();
+  g.roundRect(0.5, 0.5, L.width - 1, L.height - 1, corners(C.corners));
+  g.fillStyle = `rgba(${rgb(C0.glass)}, ${groundOf(o)})`;
+  g.fill();
+  g.lineWidth = 1;
+  g.strokeStyle = `rgba(${rgb(C0.accent)}, ${LOOK.glass.edge})`;
+  g.stroke();
+  // Both on the line the time's letters stand on.
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  const base = L.height / 2 + C.time * S * scale * 0.36;
+  g.font = font(scale, C.day);
+  g.fillStyle = `rgba(${rgb(C0.ink)}, ${C.dayInk})`;
+  g.fillText(L.day.words, L.day.x, base);
+  g.font = font(scale, C.time, C.weight);
+  g.fillStyle = `rgba(${rgb(C0.ink)}, 1)`;
+  g.fillText(L.time.words, L.time.x, base);
+}
+
 export function drawSheet(g: G, view: UiView, L: SheetLayout, o: DrawOptions): void {
   const C0 = useSkin(view, "console");
   const k = o.scale;
@@ -1080,7 +1132,7 @@ function drawWriting(g: G, label: string, o: Writing, p: Paint, x: number, y: nu
   const each = W.text * S * scale * LH;
   // The lines about the caret, where there are more than it shows.
   const { caret, at, from } = writingLines(lines, o);
-  lines.slice(from, from + W.most).forEach((l, i) => textAt(l.text, x + 1 + W.pad[1], top + 1 + W.pad[0] + (i + 0.5) * each, f, ink(1)));
+  lines.slice(from, from + (o.most ?? W.most)).forEach((l, i) => textAt(l.text, x + 1 + W.pad[1], top + 1 + W.pad[0] + (i + 0.5) * each, f, ink(1)));
   g.fillStyle = acc(1);
   g.fillRect(x + 1 + W.pad[1] + m(o.words.slice(lines[at]!.from, caret), f) + 0.5, top + 1 + W.pad[0] + (at - from) * each + 1.5, 2, each - 3);
 }
