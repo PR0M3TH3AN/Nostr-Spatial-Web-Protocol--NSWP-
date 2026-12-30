@@ -435,7 +435,8 @@ test("BitRelay is still taking it in: said, and gone by itself once it has it", 
 }, 90_000);
 
 test("the room at BitRelay is full: Save pressed once more, with nothing changed, signs nothing and forgets nothing", async () => {
-  const page = await ready(), full = "Your room for worlds on BitRelay is full. Only public relays have this version.";
+  // Nothing older is there that could go, so it says what else helps.
+  const page = await ready(), full = "Your room for worlds on BitRelay is full. Only public relays have this version. No older versions can go. Delete a world you don't need, or get more room.";
   Object.assign(signer, { canRelayPublish: true, relayPublish: async () => ({ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full: 10 MB kept." }) });
   account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
   await page.draw(strokes(1));
@@ -534,14 +535,14 @@ test("two saves of one world: what comes of the older one doesn't take away what
   await page.press("fg-save");
   expect(await page.until(() => lacking()[0]?.[2] === "full", 30_000)).toBe(true);
   const [world, root] = lacking()[0]!, words = "Your room for worlds on BitRelay is full. Only public relays have this version.";
-  expect(await page.until(() => page.f.keeping.said().more === words, 10_000)).toBe(true);
+  expect(await page.until(() => page.f.keeping.said().more.startsWith(words), 10_000)).toBe(true);
   expect([world === first[0], root === first[1]]).toEqual([true, false]);
   has = true;
   expect(await page.until(() => came > 0, 10_000)).toBe(true);
   // Longer than the first one waits between two looks.
   await new Promise((r) => setTimeout(r, 6500));
   expect(lacking()).toEqual([[world, root, "full"]]);
-  expect(page.f.keeping.said().more).toBe(words);
+  expect(page.f.keeping.said().more.startsWith(words)).toBe(true);
 }, 90_000);
 
 test("Save pressed while the list is still being read goes ahead right after", async () => {

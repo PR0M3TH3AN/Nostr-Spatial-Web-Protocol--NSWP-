@@ -3,7 +3,7 @@ import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicK
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
-import { keptName, allThatMayGo, daysLeft, earlierMayGo, lessRoom, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
+import { keptName, allThatMayGo, daysLeft, earlierMayGo, lessRoom, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, whichOnes, type Older } from "../src/older.js";
 import { Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Signings, Today, Unsent } from "../src/sending.js";
 import { newRecipe, normalizeEdits, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 
@@ -120,7 +120,7 @@ test("the five newest stay, the last one of each of five earlier days, what was 
   const other = rows.slice(0, 6).map((r, i) => entry(300 + i, r.date, "b".repeat(24)));
   expect(allThatMayGo([...rows, ...other], none())).toHaveLength(going.length + 1);
   expect(allThatMayGo([...rows, ...other.slice(0, 5), { ...other[5]!, event: going[0]!.event }], none())).toEqual(going.slice(1));
-  expect(roomQuestion([going[0]!])).toContain("1 older version go? Island: 1.");
+  expect([roomQuestion([going[0]!]), whichOnes([going[0]!])]).toEqual([expect.stringContaining("letting 1 older version go?"), expect.stringMatching(/^Island: 1\. Each world keeps/)]);
 });
 
 test("the list of older versions comes back as it was, and one that isn't understood lets nothing go", async () => {
