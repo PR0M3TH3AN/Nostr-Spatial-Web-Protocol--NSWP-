@@ -45,7 +45,7 @@ const SCALE = 2;
 export const SHEET_MOST = { floating: 520, wrist: LOOK.sheet.tall.narrow } as const;
 /**
  * How tall the sheet may be while a field of it is written in on the arm: the tabs, the row being answered and the keys. As
- * wide there as the menu always is (26 cm), so a key is 2.9° across and 2.8° tall from 45 cm (arm-up.ts `ARM_MENU.scale`).
+ * wide there as the menu always is (26 cm), so a key is 2.6° across and 2.8° tall from 45 cm (arm-up.ts `ARM_MENU.scale`).
  */
 export const WRITTEN_ON_ARM = 450;
 

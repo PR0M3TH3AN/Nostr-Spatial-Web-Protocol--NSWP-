@@ -77785,6 +77785,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     });
     const saidNow = () => says && performance.now() < saysUntil ? saysOpened ? sayWhole(says, saysRest) : says : "";
     const saysMore = () => !!saysRest && !saysOpened && !!saidNow();
+    let roomed = null;
     const d = {
       sheet,
       bar,
@@ -77792,6 +77793,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       aimed: null,
       hollow: null,
       writing: null,
+      asked: null,
+      writtenMost: null,
       barAimed: null,
       barHollow: null,
       rowsScroll: 0,
@@ -77804,18 +77807,35 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       paint() {
         if (opts.shown && !opts.shown()) return false;
-        const view2 = headsetBar(controls2.view());
+        let view2 = headsetBar(controls2.view());
         if (!view2.sections.some((s) => s.id === d.section)) d.section = view2.sections[0]?.id ?? "";
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i.progress === null ? { ...i, at: litProgress(null, view2.theme.motion).from } : i) });
         const now = saidNow();
-        const section = view2.sections.find((s) => s.id === d.section);
+        let section = view2.sections.find((s) => s.id === d.section);
         const w = d.writing;
-        const local2 = !w && opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : void 0;
+        const local2 = (!w || d.asked !== null) && opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : void 0;
+        if (w && d.asked !== null && !local2 && section) {
+          const row = { icon: null, on: null, tone: "normal", key: "", short: "", color: "", mark: null, faint: false };
+          const items2 = [{ ...row, id: "nswp-asks", label: d.asked, kind: "line" }, { ...row, id: ASKED_ID, label: "", kind: "field" }];
+          section = { ...section, items: [...section.items, ...items2] };
+          view2 = { ...view2, sections: view2.sections.map((s) => s.id === d.section ? section : s) };
+        }
+        const typed = w;
+        const asks = local2 && w ? layAsks(view2, local2, d.asked ?? "", w, measure) : void 0;
+        const free = asks ? asks.y : null;
+        if (roomed && (free === null || roomed.section !== d.section)) {
+          roomed.of.room?.(null);
+          roomed = null;
+        }
+        if (local2 && free !== null && roomed?.height !== free) {
+          roomed = { of: local2, section: d.section, height: free };
+          local2.room?.(free);
+        }
         const desk = local2 ?? (!w && opts.workspace && section?.world && view2.theme.scale <= 1 ? section.workspace?.() : void 0);
         const [hot, hollow] = opts.aimedApart && !(desk && section) ? [null, null] : [d.aimed, d.hollow];
         const [barHot, barHollow] = opts.aimedApart ? [null, null] : [d.barAimed, d.barHollow];
         const look = { aimed: hot, hollow, rows: d.rowsScroll, tabs: d.tabsScroll, section: d.section };
-        const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.pad, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view2, (opts.width ?? SHEET_LOOK.sheet.wide) - 2 - 2 * SHEET_LOOK.rows.pad - 2 - 2 * SHEET_LOOK.field.pad[1], w)]]);
+        const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now, w && [w.id, w.does, w.layer, w.pad, w.shift, w.byHand, w.lines, w.listening, w.deaf, w.paste, w.system, !!w.says, writingTall(measure, view2, (opts.width ?? SHEET_LOOK.sheet.wide) - 2 - 2 * SHEET_LOOK.rows.pad - 2 - 2 * SHEET_LOOK.field.pad[1], w), d.asked, d.writtenMost, free]]);
         let drew = false;
         if (sig !== sheetDrawn) {
           sheetDrawn = sig;
@@ -77831,24 +77851,27 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             useSkin(view2, "console");
             const out = desk.draw(gs, section, d.aimed, d.rowsScroll, (box2, text2) => sliderTrack(box2, text2, measure, view2.theme.scale || 1));
             gs.restore();
+            if (asks && typed) drawAsk(gs, view2, asks.L, { scale: sheet.width / width * asks.by, writing: typed, joined: true, part: { x: 0, y: -asks.y / asks.by, w: asks.L.width, h: asks.L.height } });
+            const seen2 = (list) => asks ? list.filter((b) => b.y + b.h <= asks.y) : [...list];
             const items2 = new Map(section.items.map((i) => ["act:" + i.id, i]));
             const box = (b) => {
               const item = items2.get(b.id);
               return { ...b, item, kind: item?.kind ?? "tab", lines: b.label ? [b.label] : [] };
             };
-            const fixed = out.fixed.map(box);
+            const fixed = seen2(out.fixed).map(box);
             const blank = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 };
             sheetLayout = {
               workspace: true,
               ...local2 && { local: local2 },
-              workspacePanels: out.panels,
+              workspacePanels: asks && out.panels ? [...out.panels, { x: 0, y: asks.y, w: width, h: height - asks.y }] : out.panels,
               width,
               height,
               section,
               tabs: fixed,
               tabsScroll: 0,
               more: { left: false, right: false },
-              rowsAt: out.viewport,
+              ...asks && { asks, writing: placesOn(asks) },
+              rowsAt: asks ? { y: out.viewport.y, h: Math.max(0, Math.min(out.viewport.h, asks.y - out.viewport.y)) } : out.viewport,
               rowsContent: out.content,
               rows: out.rows.map(box),
               note: null,
@@ -77857,10 +77880,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               pin: null,
               close: fixed.find((b) => b.id === "close") ?? blank
             };
-            d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
+            if (!asks) d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
             shownTab = d.section;
           } else {
-            const lay = (bring) => laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring, ...w ? { writing: w } : {}, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
+            const lay = (bring) => laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: w && d.writtenMost || (opts.most ?? SHEET_LOOK.sheet.tall.desk), title: view2.title, tabsScroll: d.tabsScroll, bring, ...w ? { writing: w } : {}, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
             const stood = shownTab === d.section && sheetLayout && !sheetLayout.workspace ? openTabStands(sheetLayout) : null;
             sheetLayout = lay(d.section !== shownTab);
             const stands = openTabStands(sheetLayout);
@@ -77932,6 +77955,69 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
     };
     return d;
+  }
+  function layAsk(view2, o) {
+    useSkin(view2, "console");
+    const scale = (view2.theme.scale || 1) * skinNow.size;
+    const pad = 1 + SHEET_LOOK.rows.pad;
+    const x = pad + SHEET_LOOK.field.pad[1];
+    const w = o.width - 2 * x;
+    const { says: _said, ...quiet } = o.writing;
+    const beside = writingButtons(o.measure, scale, x, 0, w, quiet).reduce((n, b) => Math.min(n, b.x), x + w) - x - SHEET_LOOK.rows.gap;
+    const label = o.measure(o.title, font(scale)) <= beside ? o.title : "";
+    const title = label ? [] : wrapWords2(o.measure, o.title, font(scale, 1, 600), w).slice(0, 3);
+    const y = pad + 4 + (title.length ? title.length * S * scale * LH + 4 : 0);
+    const h = SHEET_LOOK.writing.head + SHEET_LOOK.writing.gap + writingBox(o.measure, scale, w, o.writing).h;
+    const top = y + h + SHEET_LOOK.rows.pad;
+    const { keys, height } = layKeys(o.width, top, o.writing);
+    return { width: o.width, height: Math.ceil(top + height + 1), title, label, writing: writingPlaces(o.measure, scale, keys, { x, y, w, h }, x, y, w, o.writing) };
+  }
+  var ASKED_ID = "nswp-asked";
+  var ASKED_BOX = `act:${ASKED_ID}`;
+  var ASK_ACROSS = 790;
+  var layAsks = (view2, panel, title, writing2, measure) => {
+    const L2 = layAsk(view2, { measure, width: ASK_ACROSS, title, writing: writing2 });
+    const by = Math.min(panel.width / ASK_ACROSS, panel.height / L2.height);
+    return { y: Math.floor(panel.height - L2.height * by), by, L: L2 };
+  };
+  var placesOn = ({ y, by, L: { writing: w } }) => {
+    const on4 = (b) => ({ ...b, x: b.x * by, y: y + b.y * by, w: b.w * by, h: b.h * by });
+    return { keys: w.keys.map(on4), buttons: w.buttons.map(on4), words: on4(w.words), field: on4(w.field) };
+  };
+  function drawAsk(g, view2, L2, o) {
+    const C0 = useSkin(view2, "console");
+    const scale = (view2.theme.scale || 1) * skinNow.size;
+    const [A2, I, Gl, Wn] = [C0.accent, C0.ink, C0.glass, C0.warn].map(rgb);
+    const p = {
+      acc: (a) => `rgba(${A2}, ${a})`,
+      ink: (a) => `rgba(${I}, ${a})`,
+      glass: (a) => `rgba(${Gl}, ${a})`,
+      warn: (a) => `rgba(${Wn}, ${a})`,
+      scale,
+      box(x, y, w, h, r) {
+        g.beginPath();
+        g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, corners(r));
+      },
+      textAt(words2, x, y, f, color, middle = true) {
+        g.font = f;
+        g.fillStyle = color;
+        g.textBaseline = middle ? "middle" : "top";
+        g.fillText(words2, x, y);
+      }
+    };
+    g.setTransform(o.scale, 0, 0, o.scale, -(o.part?.x ?? 0) * o.scale, -(o.part?.y ?? 0) * o.scale);
+    g.clearRect(0, 0, L2.width, L2.height);
+    g.textAlign = "left";
+    p.box(0, 0, L2.width, L2.height, o.joined ? [0, 0, SHEET_LOOK.sheet.corners[2], SHEET_LOOK.sheet.corners[3]] : SHEET_LOOK.sheet.corners);
+    g.fillStyle = p.glass(groundOf(o));
+    g.fill();
+    g.lineWidth = 1;
+    g.strokeStyle = p.acc(SHEET_LOOK.glass.edge);
+    g.stroke();
+    const { field } = L2.writing;
+    L2.title.forEach((line3, i) => p.textAt(line3, field.x, field.y - 4 - (L2.title.length - i - 0.5) * S * scale * LH, font(scale, 1, 600), p.ink(1)));
+    drawWriting(g, L2.label, o.writing, p, field.x, field.y, field.w);
+    drawKeys(g, L2.writing, o, p, L2.width);
   }
   var CHAT_LOOK = { width: 340, header: { pad: [9, 8, 8, 14], tab: 30, gap: 8 }, list: { pad: [10, 14], gap: 7 }, form: { pad: 8, gap: 6, box: 16 * 1.35 + 16 + 2 }, corners: [14, 6, 6, 14], edge: 2 };
   function sliderTrack(b, words2, measure, scale) {

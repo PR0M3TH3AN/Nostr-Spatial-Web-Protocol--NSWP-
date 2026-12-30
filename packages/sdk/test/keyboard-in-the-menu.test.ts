@@ -1,6 +1,6 @@
 /**
  * Writing in a field of the menu in a headset (key-sheet.ts, console-sheet.ts, in-front.ts): the keys are the lower part
- * of the menu's own sheet, the menu stands in front of the eyes meanwhile, and goes back to where it was after it.
+ * of the menu's own sheet. Here nobody has a hand tracked, so it stands in front of the eyes meanwhile (on an arm: written-on-the-arm.test.ts).
  */
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

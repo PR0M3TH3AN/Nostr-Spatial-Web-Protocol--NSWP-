@@ -744,9 +744,34 @@ box on the page on a flat screen, one at a time, and `null` where they gave up, 
 off. The console's own rows are written the same way.
 
 - **For a field of the console it is the lower part of the console.** The keys are on the menu's own sheet, right under the
-  field that was pressed, with the menu's colours and corners. The menu comes forward to be written in, 66 cm from the
-  eyes and square to them, and goes back to the arm afterwards. Another tab or row pressed meanwhile ends the writing and is
-  then done.
+  field that was pressed, with the menu's colours and corners. The menu stays on the arm that wears it, at its own width,
+  and the other hand types; while that hand's trigger is held the menu stands still. Another tab or row
+  pressed meanwhile ends the writing and is then done. Only where no arm wears the menu does it come forward to be written in,
+  66 cm from the eyes and square to them.
+- **An arm lowered ends nothing.** The menu is out of sight, `xrConsole.lowered`, with `open` and `section` as they were, and
+  `panels.keyboard.open` is false, so triggers and sticks are the world's. As an arm comes up it goes on in the same place.
+- **A panel you draw in the console yourself asks on its own sheet** (`ConsolePanel`, a client's `localPanel`). Its `press` is
+  given `ask` as a second argument:
+
+  ```ts
+  press(id, kit) {
+    if (id !== "local:message") return open(id);
+    void kit?.ask({ title: "Your message", value: draft, multiline: true, does: "Put it in", onText: (text) => (draft = text) })
+      .then((answer) => { if (!answer) draft = before; });
+  },
+  room(height) { free = height; },   // what is left above the field, in the panel's own units; null: all of it again
+  ```
+
+  The panel keeps its size and its place, with the field and its keys over its lower part. Of one 1120 by 738 units about 240
+  stay free with one line written, 130 with four or more. Draw what matters there, by the number `room` gives you. It is still
+  scrolled and pressed above the field.
+  The answer is `{ text, by }`: `by: "done"` for the key that ends it, `by: "left"` for anything else (another thing pressed,
+  another tab, the menu closed, `until` aborted, the headset taken off). Those words may be half a sentence: only `"done"` may
+  send. `null` where they gave up on purpose. `onText` has had every word before, and a second field pressed begins only when
+  the first has its answer. A panel that takes no second argument goes on as before.
+- **A plain row whose press asks something** does it with `xrConsole.ask(o)`: the same question and answer, on the tab that is up.
+  It is `null` at once, not a promise, while the console is put away: `xrConsole.ask(o) ?? panels.keyboard.ask(o)` asks in the
+  room then, whose answer is the words alone.
 - **What was typed and not sent waits in its field,** where that is safe. In the chat panel it waits for the room, for the feed
   or for the one conversation, each by itself; `controls.letters.attach({ key })` says which conversation it is, since two
   people can share a name, and without `key` it is forgotten when a conversation is put up again. A row says what it is about:

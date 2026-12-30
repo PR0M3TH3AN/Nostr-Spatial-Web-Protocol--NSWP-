@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset you write in the menu where it is: on your wrist** (`console.ts`, `console-sheet.ts`, `keyboard.ts`). The keys are the lower part of the menu's own sheet, and the
+  sheet stays on the arm; it no longer comes out in front of you for it. The other hand types, and while its trigger is held the menu stands still under a trembling arm. Let the arm
+  hang in the middle of a word and nothing is lost: raise it, and it goes on in the same place. A field in the world, such as a search on a wall, still has its keyboard standing in front of you.
+  A client's own panel in the menu asks for words on its own sheet (`press(id, { ask })`, `room`), and a row whose press asks something does it with `xrConsole.ask`
+  (docs/controls-kit.md, "A keyboard in the headset"). Nothing to do for a world.
 - **A bare hand's fingertips are lit** (`packages/sdk/src/input.ts`). In a headset a bare hand is drawn as its joints, the five fingertips in the world's accent. They came out as dark as the rest, since the kit asked each joint for its name and three.js keeps the names on the hand. Nothing to do for a world.
 - **The menu's button shows its key while the page holds the mouse** (`packages/sdk/src/ui/menu-key.ts`). At a desk, moving the intense way, there is no
   pointer to press the button with, and once the first line was gone nothing named the key. M now stands on its corner, as 1 to 4 do on the bar (the key you

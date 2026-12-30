@@ -1978,7 +1978,7 @@ const ASKED_ID = "nswp-asked";
 export const ASKED_BOX = `act:${ASKED_ID}`;
 /**
  * How wide the field and its keys are laid out over the foot of a page's own panel, in the flat menu's pixels. A panel 1120 units
- * wide is 39.5 cm on the arm: a key there is 4.2° across and 2.55° tall from 45 cm, and as much as can be stays free above.
+ * wide is 39.5 cm on the arm: a key there is 4.1° across and 2.5° tall from 45 cm, and as much as can be stays free above.
  */
 const ASK_ACROSS = 790;
 const layAsks = (view: UiView, panel: { width: number; height: number }, title: string, writing: Writing, measure: Measure): NonNullable<SheetLayout["asks"]> => {

@@ -42,7 +42,8 @@
    - Its ground lets nothing through while it is written on, so that a sign or a white wall behind it doesn't show.
    - Keys that fit the question (`fits`, built 2026-12-24): a pad of large keys for a number and one for a color, and an address
      or a search begun without a capital. The kit's own rows say it, and the Forge's numbers, colors, links and codes.
-3. **Where it stands:** the menu comes forward with its keys, in every world and the Forge (`packages/sdk/src/in-front.ts`). The
+3. **Where it stands** (changed 2026-12-30: on the wrist it stays there, `docs/backlog/one-vr-keyboard.md`; it comes forward only
+   where no arm wears it): the menu comes forward with its keys, in every world and the Forge (`packages/sdk/src/in-front.ts`). The
    small one in the Forge's palette is gone. BitPortal's pages, the template and COMBATRIG get it by not putting the menu away
    while `keyboard.inMenu`; until then the keys come up there on a sheet of their own.
    Written, with no arm up to go home to, the menu stays as large as it was read, until an arm comes up or it is put away.

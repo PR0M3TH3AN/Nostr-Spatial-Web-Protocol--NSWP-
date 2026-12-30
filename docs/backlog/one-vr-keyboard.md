@@ -11,10 +11,19 @@
 
 ## The keyboard
 
-- **It is part of the menu.** The keys are the lower part of the menu's own sheet, with one edge round both. The menu comes forward to
-  face you while you type, and goes back to the arm after. Nothing is left standing in the world.
+- **It is part of the menu, and the menu stays on your wrist.** The keys are the lower part of the menu's own sheet, with one edge
+  round both. That holds for the menu's own fields and for a panel a page draws in it, such as the BitAgents tab. (Changed
+  2026-12-30. Until then the menu came forward to face you while you typed. That was our idea, and the owner, writing a message
+  in the BitAgents tab: "this is the floating keyboard that i don't like i really would like to have a keyboard that integrated
+  into the wrist menu and not some large panel in front of me for typing".)
+- **A field in the world has a standing keyboard,** in front of you: "for entering text fields like the search console it makes
+  sense to have a stationary keyboard in the world space".
+- **The other hand types.** While its trigger is held the menu stands still, so a trembling arm changes no key.
+- **Lowering your arm ends nothing.** The menu is out of sight and your hands are the world's; raised again, it goes on in the
+  same place with the same words. Never two keyboards.
 - **It looks like the menu,** from the same values: dark sheet, light edges, white light on what you point at. A world's theme colours both.
-- **One size everywhere,** letters 5° wide. The Forge's small one on the wrist (1.3°) goes.
+- **Large enough to hit.** From 45 cm, an arm held up to be read, a key on the wrist is 2.6° wide and 2.8° tall, and 4.1° by 2.5° in a
+  wide panel. In front of you, 5°. The Forge's small one on the wrist (1.3°) is gone.
 - **One field.** You type into the menu's own field, which moves to stand right above the keys, with a cursor. It opens with what the
   field holds now.
 - **Presses count:** the key under the hand when the trigger goes down is typed at once, there are no gaps, each hand has its own white

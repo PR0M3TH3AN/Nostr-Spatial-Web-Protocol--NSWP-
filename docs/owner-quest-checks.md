@@ -3232,6 +3232,18 @@ The ten lines stay in **Travel** and are sent by themselves while **Share test r
 
 **Say:** whether the broken wall has real depth when you move your head, and whether anything stuttered or flickered that shouldn't.
 
+## 176. Writing in the menu on your wrist (four minutes; once a kit release has it)
+
+**Why:** you said that the keyboard belongs into the menu on the wrist, "and not some large panel in front of me" (2026-12-30). It is
+built so, and tried only in a made-up headset. How the keys feel on an arm that isn't quite still, only a Quest can say.
+
+1. Turn your left wrist up, open the menu, and press a row you can type into. The keys come up in the menu, on your arm.
+2. Write a sentence with the right hand. Say whether a key was ever another than the one you meant, and whether they are large enough.
+3. In the middle of a word, let the left arm hang for a moment, then raise it. The same words must be there.
+4. In BitPortal, the BitAgents tab: write to a chat. The keyboard must be in that panel, and nothing in front of you.
+
+**Say:** whether each of the four was so, and whether you would rather have larger keys or more of the menu in sight.
+
 ## 175. The menu stays on your arm (three minutes; once a kit release has it)
 
 You said on 2026-12-28 that you like the large panel on your arm, "and not floating in space". This is the kit's own menu; the BitAgents window
