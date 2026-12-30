@@ -152,7 +152,9 @@ async function visit(mode, browser) {
     await page.waitForTimeout(500); await picture("finishes");
     check(name("one press on Iron, and the page stays"), await press("Iron") && !!await until(() => row("finish-0")) && !(await opens("finish")), await opens("finish"));
     await ev(() => window.__nswpTest.controls.run("fg-wrist-back"));
-    check(name("the part is iron now"), await until(() => opens("finish"), (l) => l === "Finish · Iron ›") === "Finish · Iron ›", await opens("finish"));
+    // A finish goes on everything that is chosen, and the row says on how many parts.
+    const iron = was?.replace("Mixed", "Iron");
+    check(name("all that was chosen is iron now"), !!iron?.startsWith("Finish · Iron") && await until(() => opens("finish"), (l) => l === iron) === iron, [was, await opens("finish")]);
     await page.waitForTimeout(500);
     check(name("Shape opens all shapes"), await press(await opens("shape")) && !!await until(() => row("shape-4")), await opens("shape"));
     await page.waitForTimeout(500); await picture("shapes");

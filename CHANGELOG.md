@@ -44,27 +44,53 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
+- **A world can hear how full its visitor's room at BitRelay is** (`packages/core/src/signing.ts`, `packages/sdk/src/signer.ts`, NSWP-10). A sign-in address may say it
+  with each record it sent on (`relayPublished`, `room`): in percent, in steps of five, and nothing else about the account. The kit has it as `worldSigner().relayRoom`,
+  null while nothing was said, so that a world can offer to make room before a save is refused. No sign-in address says it yet. Nothing to do for a world.
 - **A bare hand's fingertips are lit** (`packages/sdk/src/input.ts`). In a headset a bare hand is drawn as its joints, the five fingertips in the world's accent. They came out as dark as the rest, since the kit asked each joint for its name and three.js keeps the names on the hand. Nothing to do for a world.
 - **The menu's button shows its key while the page holds the mouse** (`packages/sdk/src/ui/menu-key.ts`). At a desk, moving the intense way, there is no
   pointer to press the button with, and once the first line was gone nothing named the key. M now stands on its corner, as 1 to 4 do on the bar (the key you
   gave the menu, or Esc where it has none; ~ on the mark in the corner), and goes when the pointer is free. A world in a client's frame says that it holds
   the mouse (`mouse`, NSWP-02), and the client's button shows it. Nothing to do for a world.
+- **A door shows its picture from behind too** (`packages/sdk/src/door-batch.ts`). Seen from behind, a door showed its glowing veil and no picture, as if the
+  picture were missing. It now shows the other half of the same place, what lies the way you look, never the front mirrored. A door with a flat picture keeps
+  its veil there, as the picture would stand the wrong way round. Going through a door from behind is as it was. Nothing to do for a world.
+- **The pictures in doorways hold still in a headset** (`packages/sdk/src/window-batch.ts`, `door-batch.ts`). Far from the middle of a world (600 m in
+  BitPortal's Cyberspace) the kit's own shaders worked out distances less exactly than the 4 mm between a picture and the glowing veil behind it: whole doors changed
+  between the two as somebody moved their head. They are exact there now, for doors, frames and windows alike. Each time a door's small picture came to be drawn with
+  the others', one whole frame missed the headset and came out empty. And the veil is no longer drawn behind a picture that covers it. It is there in every frame the
+  picture isn't, so a door never stands open to nothing. The opening is pointed at and walked through as before. In a headset the fault
+  log in Help notes once how finely its picture measures distance (`depth`, in bits). Nothing to do for a world.
 - **The Tour and the Arcade count how long an arrival takes**, with their other daily counts: from the page's start to the first picture, to the first in the headset for someone who arrives in VR, and how busy the page was in the ten seconds after. Each is a coarse step with the kind of device, never the time itself, and waits for the same notice and switch. A figure the browser can't give isn't counted.
 - **Your hands are there from the start in a headset** (`held-hands.ts`, `input.ts`). As a world came up, a Quest's controllers showed for a moment as the kit's
   plain grey ones, before the blue hands. The hands' files are now fetched ahead for somebody who is carried in, in a headset, or opened the page in a
   headset's own browser, after everything the world itself waits for; a flat screen still fetches none. Where they come late the plain controllers are there
   after a second at most, and at once where they can't be had. Nothing to do for a world.
+- **A line that no longer holds goes at once** (`controls.unsay(text)`; `ui/model.ts`, `room-controls.ts`). "Look in your wallet at …: it shows whether the tip went." could still stand under the answer to the next tip, up to ten seconds long. It is now taken away as they tip again, or as soon as that tip's answer is heard, at a desk, on a phone and in a headset. A world in its client's frame says it with a new word, `{ nswp: "menu", unsay }` (protocol/02-doors.md); a client that doesn't know it leaves the line up for its few seconds, as before.
 - **A link to one of our worlds shows what's there.** Pasted into a chat, the address of the Grove, the Gallery, the Tour, the Arcade, the Observatory, the Workshop, the Cathedral, the Library or the Foundry now shows a picture of that world, a title that says what one does there, and one line in plain words. The pictures are taken in the worlds themselves and only cropped. Each stands at the world's own address, and the page's own name stays as it was. The words and pictures are in `sites/links/`; a build stops when one is missing, the wrong size or too heavy (`scripts/link-card.mjs`, `scripts/capture-links.mjs`).
+- **A press means the key it began on** (`packages/sdk/src/ui/same-press.ts`, `ui/hud.ts`, `menu-aim.ts`). It counts where it goes down and comes up on the same key of the menu
+  or the bar, and that key still means the same. A key held down, the menu's own, a number, Enter or Escape, is one press, however often a keyboard repeats it. A mouse, a finger, Space
+  or a headset's trigger held while another key has come there, or while the same one has come to say something else, presses nothing. A count that changed in its words, as in "Chat: 2 new",
+  is the same key; a sum isn't. Nothing to do for a world. A client's own bar drawn by the kit has it too.
 - **Walking from one room into another, you don't arrive inside somebody.** Where a page goes from one place to another without loading again, you are stepped
   aside there too, if you stand where people arrive. In the middle of a place nobody is moved. And nobody is ever moved to a spot they can't stand on.
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
   of plants go in for everyone, and whoever has to reload first is named.
+- **A clock over the open menu** (`packages/sdk/src/ui/clock.ts`). The date and the time stand on a small plate over the menu's top right corner, as the visitor's own browser writes
+  them, 12 hours or 24: at a desk, on a phone, and in a headset, where it moves with the menu. Where nothing fits above (a phone held sideways) it is in the
+  menu's foot, beside Close. It is read and never pressed, changes with the minute, and comes from the page that draws the menu. In a Godot world it is along the
+  top of the menu's picture. Nothing to do for a world.
 - **What you point at isn't named over the open menu** (`ui/hud.ts`). On a phone "Sit on the bench" lay over "Keep this tab on your bar" at the foot of the sheet. The words go while the menu is up, where a press beside it only puts it away, and are back with the world.
 - **"Join everyone here" leads out of a private room** (`packages/sdk/src/room-controls.ts`, the row `room-everyone`). In the Room tab, directly beside Join and
   Leave, for somebody in a private room or with an invitation to one. It takes them to the open room and forgets the private one, in the page's address too, so
   Join and a refresh mean the open room from then on. Their microphone is turned off first. Leave alone keeps the invitation, as before. Nothing to do for a
   world; a row of your own with that id takes its place.
+- **What you hold never covers a card or a key.** While a thing in your hand is in front of a panel or the keyboard, it turns faint and you read through it. It
+  stays in your hand and works as before. In every world, at a desk, on a phone and in VR.
+- **A comment's card says when they were asked a moment ago** (`commentNotYes()` in `nswp-sdk/comments`). A sign-in address puts only so many questions a
+  minute to a person. Somebody who closed the question twice and pressed Send again got none, and read "Press again to be asked.", which did nothing
+  either. Now the card says "You were asked a moment ago, so nothing went. Try again in a minute." Nothing to do for a world; the Forge's own panel has it too.
 - **A save BitRelay didn't answer goes there by itself, in a page that stays open too** (`packages/sdk/src/relay-room.ts`). Your other relays have it at once, as before, and until now
   BitRelay got it at the next visit. While something is still owed, it is asked again after about five minutes, then less and less often, down to every half hour, and a few seconds after
   the page is back in sight or online. Never while a save is on its way, never twice from two tabs, and nothing is said about it. A world needs to do nothing for it.
@@ -76,6 +102,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   other buttons, or the next step of a talk that came while the trigger was held takes nothing from its release, however long it was held. The next pull
   counts. A line, a switch or the countdown that changes meanwhile is the same card. Nothing to do for a world, nor for a client that hands its crossing to
   `createMenuAim`.
+- **BitBrowser on a computer is read as a computer** (core `whichBitBrowser`). In a headset its text always says Wolvic too. Without that a page starts as at a
+  desk, with a mouse, and the fault log and the Forge's tests name a computer. No such version is out yet, and nothing changes in a headset.
 - **The names of far doors can be read.** From about six metres on, the nearest doors in a hall show their name alone, large, where their sign hangs: at least two
   or three can be read from where you arrive, on a phone held upright too. As you walk up, the name shrinks to the sign's own letters and the sign is back with
   its address. Names never cover each other or a doorway. A hall can leave it out (`farNames: false`).
@@ -151,6 +179,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **An item's model may have forty clips** (`packages/core/src/glb.ts`, `MODEL_CLIPS`; NSWP-17). It was eight, too few to show each round of a full magazine.
   Hats still keep eight. An older kit plays the first eight, so put `fire`, `reload` and the poses that matter most first.
 - **In a brisk world E uses things as F does,** and gives the same meanings, so F is free for a held thing's lamp.
+- **What somebody bought is theirs on their next visit, also when their sign-in address doesn't answer** (`packages/sdk/src/receipts-kept.ts`, `selling.ts`). A
+  receipt the kit has checked is kept on the device for the account that is signed in, and checked again each time it is read. It ends on its last day or by the
+  selling service's list of cancelled receipts, and goes from the device as they sign out. For a page with its own way of signing in: `forgetReceipts()`.
+  Where a silent sign-in address leaves it open, the Bag says "Can't check right now whether this is yours. It tries again by itself.", and it does, for as long
+  as the page is open. "Sign in if you have it already" is said only where nobody is signed in (`who`, `signerWho`).
+- **Paid things are drawn on others while the selling service is silent** (`packages/sdk/src/cancelled.ts`; protocol/10-identity.md, "The receipts taken back").
+  Its signed list of cancelled receipts is then asked for on relays, and the newest copy stays on the device between visits, until the end the note itself names.
+  The newest list decides, and a receipt on it is asked about again each hour: one given back counts again with the page open.
+- **Forge: putting something down leaves the view where it was.**
 - **A world's 360° picture leaves the visitor's main door out.** It belongs to the visitor's client and is the same in every world, and it could stand in front
   of what the picture is of. The pictures in use stay as they are; it counts from the next time one is taken.
 

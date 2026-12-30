@@ -88,7 +88,7 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
         local = vec2(position.x * 2. * profile.x, (position.y + .5) * profile.y);
         vec4 p = modelMatrix * vec4(local, 0., 1.);
         ray = p.xyz - cameraPosition;
-        gl_Position = projectionMatrix * viewMatrix * p;
+        gl_Position = projectionMatrix * (viewMatrix * p);
       }`,
     fragmentShader,
   });

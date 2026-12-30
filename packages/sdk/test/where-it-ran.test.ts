@@ -1,6 +1,6 @@
 /** Which browser and device (core's where-it-ran.ts), on real texts, each held to the debug log's own check. */
 import { describe, expect, it } from "vitest";
-import { browserName, whereItRan } from "@nswp/core";
+import { browserName, whereItRan, whichBitBrowser } from "@nswp/core";
 import { checkRan } from "../src/debug-log.js";
 import { headsetBrowser } from "../src/headset-browser.js";
 
@@ -63,6 +63,17 @@ describe("where it ran", () => {
 
   it("gives the meter the names it has always used", () => {
     expect([BITBROWSER, "Chrome/138 Mobile Safari/537.36 Wolvic/1.8", quest("Quest 3"), CHROME, `${CHROME} Edg/143.0.0.0`, "nothing"].map(browserName)).toEqual(["BitBrowser", "BitBrowser", "Quest Browser", "Chrome", "Edge", "other"]);
+  });
+
+  it("tells BitBrowser on a computer from BitBrowser in a headset, by the Wolvic only a headset's says", () => {
+    const windows = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${WEBKIT} Chrome/162.0.0.0 Safari/537.36 BitBrowser/2.0-2027-03-01`;
+    const linux = windows.replace("Windows NT 10.0; Win64; x64", "X11; Linux x86_64");
+    expect([BITBROWSER, BITBROWSER_DESKTOP_SITE, windows, linux, CHROME, quest("Quest 3")].map(whichBitBrowser)).toEqual(["headset", "headset", "computer", "computer", null, null]);
+    for (const agent of [windows, linux]) {
+      expect(read(agent)).toMatchObject({ browser: "bitbrowser", browserVersion: "2.0", engineVersion: 162, browserBuild: "2027-03-01", device: "desktop", deviceFrom: "browser" });
+      expect([headsetBrowser(agent), browserName(agent)]).toEqual([false, "BitBrowser"]);
+    }
+    expect([BITBROWSER, BITBROWSER_DESKTOP_SITE].map((a) => [read(a).device, headsetBrowser(a), browserName(a)])).toEqual([["unspecified", true, "BitBrowser"], ["unspecified", true, "BitBrowser"]]);
   });
 
   it("is the same list of headsets the press on VR goes by", () => {

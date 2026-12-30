@@ -75,8 +75,11 @@ menus.hide();
 ```
 
 **Letting go presses only what was there at the pull.** After `down`, `up` also answers true where the hand is now on a menu, a page of it,
-a row or a panel that came up while the trigger was held: that release presses nothing, and the next pull counts. A row whose words changed is the
-same row. The kit's console says which page is up by itself, a door's card which place and which buttons, and a conversation which step it is at.
+a row or a panel that came up while the trigger was held: that release presses nothing, and the next pull counts. The same goes for a row that
+has come to mean something else meanwhile ("Join them", now "Leave"); one in whose words only a count changed ("Chat: 2 new") is the same row. A panel
+of your own says what a button means with `means` in its boxes (`pressMeans(label)`, from `nswp-sdk/three`, is the kit's rule), or leaves it out.
+On a flat screen the menu and the bar go by the same rule, and a key held down is one press.
+The kit's console says which page is up by itself, a door's card which place and which buttons, and a conversation which step it is at.
 A menu or a panel of your own with several pages says it with `onPage`, any text that differs from page to page. Hand over the same object for a panel each time: a new one counts as a panel that has just come. A menu just opened takes no ray before its first `update`.
 
 `world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
@@ -175,7 +178,7 @@ sees to all of that by itself. Our worlds' page does (`state.aimLit` says what, 
 |---|---|
 | A button | `controls.add({ id, label, icon, section, act })`. Add `hotbar: true` to keep it at hand, `on: () => boolean` if it is on or off |
 | A section | `controls.addSection({ id, label, icon, note })`. The note is where to say what a visitor should know first |
-| Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on that word show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
+| Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on that word show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words). A line that stops being true before it has gone is taken back by its own words, `controls.unsay("Saved")`, wherever it is up |
 | What is being pointed at | `controls.setTarget("World B, at example.org")` |
 | Still loading, though they are in | `controls.setLoading({ fraction: 0.4, words: "Loading the arena" })`, and `controls.setLoading(null)` when it is done. Plain text, at most 80 characters; nothing is held up by it |
 | How far something is | `controls.add({ id, section, kind: "line", label: "Saving your world", progress: () => done / all, act() {} })`: 0 to 1, or `null` while it goes on and nobody knows how far. A bar under the words, at a desk, on a phone, in the headset, and in the menu of a client above. It is only to be seen: no arrows, no knob, nothing to press, point at or reach with the keyboard, and a screen reader hears it as progress. With `null` a light goes along the bar; for someone who asked for less motion it is short dashes along the whole bar, standing still, so that it never looks done. The menu reads it again by itself while it is open, about twice a second. Let the words say what is going on: a kit from before this shows them alone. Don't use a slider for it, which looks as if it could be moved |
@@ -1459,7 +1462,8 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
   one at their next press.
 
 A page with a card of its own takes these from `nswp-sdk/comments` (`createCommentChoice`, `COMMENT_CHOICE_SAYS`, `commentStandingSaid`, `commentWent`, `commentSpent`,
-`sendCommentToAgents`, `addCommentTool`). They are then in that page's first files.
+`commentNotYes`, `sendCommentToAgents`, `addCommentTool`). They are then in that page's first files. Where `allow()` answers `false`, say
+`commentNotYes()`: it knows whether they said no, or were asked a moment ago and so weren't asked now.
 
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 
@@ -2359,14 +2363,23 @@ addBagControls(controls, {
   answer. A world that passes the Bag no `selling` gets this from the kit.
 - **Not known whether they have it** (`waits`, on `not-here` and
   `not-known`). `sign-in`: nobody is signed in. `again`: their sign-in
-  address gave no answer, which is never taken for a no, and it is asked
-  again by itself (`ASK_AGAIN_MS`). `press`: none came each time, and it is
-  asked when they press Hold, Wear or "Check again". `SALE_WAITS` has the
-  words. `settled(thing)` is false meanwhile, so what they arrived wearing
+  address gave no answer, to this or to who is there. That is never taken for
+  a no: it is asked again by itself for as long as the page is open
+  (`ASK_AGAIN_MS`), and at once when they press Hold, Wear or "Check again".
+  A page says whether anything was heard with `who`; for the kit's own signer
+  that is `signerWho`. `SALE_WAITS` has the words. `settled(thing)` is false meanwhile, so what they arrived wearing
   waits, and goes on when the answer comes.
+- **Theirs without an answer.** A receipt the kit has checked is kept on the
+  device, for the one account that is signed in. On their next visit the thing
+  is theirs at once, whether or not their sign-in address answers, and a
+  "none" from it doesn't end that. The receipt is checked again each time it is
+  read: its signature, this person, this thing, its last day, and the service's
+  list of cancelled receipts. It goes from the device as they sign out here, or
+  as somebody else signs in. A page that signs people in without the kit's
+  signer calls `forgetReceipts()` when they sign out. `storage: null` keeps none.
 
   ```ts
-  const selling = createSelling({ note: (thing) => items.note(thing), signer: () => (me() ? worldSigner() : null), me });
+  const selling = createSelling({ note: (thing) => items.note(thing), signer: () => (me() ? worldSigner() : null), who: signerWho, me });
   addBagControls(controls, { bag, items, selling, me, rule: () => "allowed", holding, hold });
   ```
 - **Receipts taken back** (`createCancelled`; `readCancelled` in the core;
@@ -2380,8 +2393,12 @@ addBagControls(controls, {
   five minutes (`CANCELLED_RETRY_SEC`). Where a fetch fails it keeps using the
   copy in hand until its `validUntil`. Once the service splits its list (its
   route answers 409 `cancelled_list_split`), it reads the part for each mark
-  it is asked about (`GET /v1/cancelled/<0-f>`). `take(note)` takes
-  a copy from anywhere else, since its signature is what counts. The proof
+  it is asked about (`GET /v1/cancelled/<0-f>`). Where the service is silent
+  it asks the usual relays for the same signed note. The newest copies stay on
+  the device until their `validUntil` (`storage: null` keeps none), and a
+  receipt on the list is asked about again each hour, so one given back counts
+  again with the page open. `take(note)` takes a copy from anywhere else,
+  since its signature is what counts. The proof
   check beside a held or worn thing (below) asks it.
 - **Paid things on other people** (`createPaidShown`;
   [NSWP-10, "A paid thing held or worn shows its proof"](../protocol/10-identity.md)).
@@ -3034,6 +3051,15 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   item and a world's own thing (`presence.holdOwn`, a template's `ctx.hold`)
   alike, and nothing for a world to write. A world drawing a held thing of
   its own outside `holdOwn` can call `drawnOver(thing, true)` itself.
+- **What is held never covers a card or a key** (`held-clear.ts`). While a held
+  thing is between an eye and one of the kit's boards (a panel, the keyboard, a
+  talk's), it is drawn at 18 % (`HELD_CLEAR.share`) and the board is read
+  through it; it stays in the hand and works as before. Out of the way for 0.3
+  seconds, it is solid again. At a desk, on a phone and in a headset, for either
+  eye: a Bag item, a world's own (`holdOwn`), and whatever a hand picked up
+  (`grabbable`). Nothing for a world to write. The hands themselves stay as they
+  are. A board a world draws itself doesn't count.
+  A board counts within 2.5 m, a wide one within 2.5 times its own width.
 - **What covers the view is the kit's to know** (`viewCovers`): its own
   bar, an item's thumb buttons, the touch pad, and a client's menu over the
   world, each saying itself as it is made and read afresh each frame. A page
@@ -3220,6 +3246,15 @@ accent and warning at least 3 to 1), fades over `LOOK_FADE_MS`, and goes
 back to its own colours when a page says none within `LOOK_WAIT_MS`. The
 visitor's own choice in the client still wins. A client that doesn't want
 it passes `worldColours: false`.
+
+**A clock stands over the open menu's top right corner:** the date, and the
+time, as the visitor's own browser writes them (12 hours or 24). It is the
+same at a desk, on a phone and in a headset, where it moves with the menu,
+also on the arm. Where nothing fits above the menu (a phone held sideways) it
+is in the menu's foot, beside Close. It is read and never pressed, and a press
+on it goes to what is behind it. It comes from the page that draws the menu:
+there is nothing for a world to do, and nothing a world can make it say
+(`ui/clock.ts`; its measures are `SHEET_LOOK.clock`).
 
 The one shape is the arch, from this project's doors: hotbar keys, colour
 swatches, the mark beside a world's name, the Menu button in a headset.
@@ -4483,8 +4518,11 @@ every polished arch in a scene is one draw, and every neon one (a hall's `look: 
 each in its doorway's colour, its lights answering its aim as its own material's did.
 
 - **What a world maker does: nothing.** A doorway's `target` is still the opening a ray meets, where it was, and its
-  light and frame still stand where they did; all three draw nothing themselves. `setGlow`, being aimed at, `showThrough`'s windows (in
-  front of the veil, as before), hiding a doorway (`visible`, its or anything over it) and `dispose` work as they did.
+  light and frame still stand where they did; all three draw nothing themselves. `setGlow`, being aimed at, `showThrough`'s windows, hiding a doorway (`visible`, its or anything over it) and `dispose` work as they did.
+- **A picture is seen from both sides.** While a window fills the doorway its veil isn't drawn, seen from the front or
+  from behind. From behind the window shows the other half of the same place, what lies the way they look, never the
+  front mirrored. A window with a flat picture (`picture: "flat"`) shows it from the front only, and the veil from
+  behind. Going through a door from behind is as it was.
 - **One thing it asks:** a doorway's `update(t, dt)` each frame, as the kit's own places, door halls and worlds
   already do. That is how its scene comes to draw it.
 - **How it is drawn:** instanced meshes a scene, `nswp door veils` (solid), `nswp door lights` (added light, at

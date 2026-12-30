@@ -11,12 +11,13 @@
  * material's `visible`) draws itself, as before. Nothing changes for a world.
  *
  * Its soft pictures are layers of one texture array, each copied on the graphics card from the picture three already
- * holds (`copyTextureToTexture`), once, the first time a shared draw shows it.
+ * holds (`copyInFrame`), once, the first time a shared draw shows it.
  */
 import * as THREE from "three";
 import { batchPut3, batchPut4, batchPutMatrix } from "./batch-put.js";
+import { copyInFrame } from "./card-copy.js";
 import { onSceneFrame, onSceneFrameEnd } from "./scene-frame.js";
-import { PORTAL_WATER, portalWindowNow, whenWindowDrawn, windowFragment } from "./three.js";
+import { isPortalWindow, PORTAL_WATER, portalWindowNow, whenWindowDrawn, windowFragment } from "./three.js";
 import { holdUntilWarm, WARM } from "./warm.js";
 
 /** The size of a layer of the soft pictures' array: a hall's soft picture (`HALL_SOFT_SIZE`). */
@@ -109,13 +110,15 @@ function sendLayers(renderer: THREE.WebGLRenderer, shown: Iterable<Layer>): void
       for (const l of layers.values()) l.sent = false;
     });
   }
-  for (const l of shown) {
-    if (l.sent) continue;
-    // On the graphics card first, so the copy is the card's own (no image read again, whatever its orientation).
-    renderer.initTexture(l.texture);
-    renderer.copyTextureToTexture(l.texture, softs!, null, at3.set(0, 0, l.layer));
-    l.sent = true;
-  }
+  copyInFrame(renderer, (copy) => {
+    for (const l of shown) {
+      if (l.sent) continue;
+      // On the graphics card first, so the copy is the card's own (no image read again, whatever its orientation).
+      renderer.initTexture(l.texture);
+      copy(l.texture, softs!, at3.set(0, 0, l.layer));
+      l.sent = true;
+    }
+  });
 }
 
 // ---- The shared draw: an instanced quad a window.
@@ -132,7 +135,7 @@ const VERTEX = `attribute vec4 aLook; attribute vec4 aState; attribute vec3 aFie
     vCenter = m[3].xyz;
     // Into the window's own space: the inverse of its turn (its size taken out), as its own material is given.
     vToLocal = transpose(mat3(normalize(m[0].xyz), normalize(m[1].xyz), normalize(m[2].xyz)));
-    gl_Position = projectionMatrix * viewMatrix * w;
+    gl_Position = projectionMatrix * (viewMatrix * w);
   }`;
 
 class Batch {
@@ -279,8 +282,8 @@ interface SceneWindows {
   root: THREE.Group;
   /** A shared draw for each mask the windows are cut out with (a doorway's arch, mostly). */
   batches: Map<THREE.Texture | null, Batch>;
-  /** The windows put out of this drawing, to be put back once it is drawn. */
-  hidden: THREE.Material[];
+  /** The windows put out of this drawing (the shared draw draws them), to be put back once it is drawn. */
+  hidden: Set<THREE.Material>;
 }
 const listed = new Set<THREE.Mesh>();
 const scenes = new WeakMap<THREE.Scene, SceneWindows>();
@@ -341,7 +344,7 @@ function frame(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.
     if (!b.write(list)) continue;
     for (const d of list) {
       d.now.material.visible = false;
-      own.hidden.push(d.now.material);
+      own.hidden.add(d.now.material);
     }
   }
   for (const [mask, b] of own.batches) if (!groups.has(mask)) b.write([]);
@@ -350,7 +353,7 @@ function frameEnd(_renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
   const own = scenes.get(scene);
   if (!own) return;
   for (const m of own.hidden) m.visible = true;
-  own.hidden.length = 0;
+  own.hidden.clear();
 }
 
 /** A window that drew itself: listed, and its scene's frames watched from now on. */
@@ -369,9 +372,21 @@ function drawn(_renderer: THREE.WebGLRenderer, scene: THREE.Scene, window: THREE
   root.matrixAutoUpdate = false;
   root.matrixWorldAutoUpdate = false;
   root.userData.nswpNoHit = true;
-  scenes.set(scene, { root, batches: new Map(), hidden: [] });
+  scenes.set(scene, { root, batches: new Map(), hidden: new Set() });
   onSceneFrame(scene, frame);
   onSceneFrameEnd(scene, frameEnd);
+}
+
+/**
+ * Whether this window is drawn in the drawing now beginning, all of it solid: by its scene's shared draw, or by itself.
+ * Asked once the shared draw has chosen (`onSceneFrameLast`). Whether anything over it is hidden is the asker's to know.
+ */
+export function windowDrawnNow(window: THREE.Object3D, scene: THREE.Scene): boolean {
+  if (!window.visible || !isPortalWindow(window) || !window.layers.isEnabled(0)) return false;
+  const material = window.material as THREE.ShaderMaterial;
+  if (material.transparent || material.opacity < 1) return false;
+  // Put out by its owner, or by the shared draw, which then draws it.
+  return material.visible || !!scenes.get(scene)?.hidden.has(material);
 }
 
 let on = false;

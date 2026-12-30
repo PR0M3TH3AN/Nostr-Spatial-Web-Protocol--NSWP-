@@ -23,7 +23,8 @@ import { askHowTheyMove, sayArmBar } from "./engine-hands.js";
 import { ARM_MENU } from "./arm-up.js";
 import { engineParts, onSession, tellEngine } from "./engine-menu.js";
 import type { Controls } from "./ui/model.js";
-import { boxAt, createMenuDrawing, type MenuBox, type MenuDrawing } from "./menu-drawing.js";
+import { createClock, type ClockSays } from "./ui/clock.js";
+import { boxAt, createMenuDrawing, drawClock, layClock, type MenuBox, type MenuDrawing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
 import { VR_ASKS_TAB } from "./ui/row-now.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
@@ -46,7 +47,7 @@ export const SHEET_IN_ENGINES = { scale: 1.6, wide: 1.0, barGap: 39, top: 0.12, 
 export const CONSOLE_PLACE = { wide: 0.84, reach: 1.05, drop: 0.18, least: 0.4, away: 2.6 } as const;
 
 /** The flat menu's drawing for an engine, and the one picture it is put together into. */
-let sheetMade: { controls: Controls; d: MenuDrawing; canvas: HTMLCanvasElement; g: CanvasRenderingContext2D; measure: (text: string, f: string) => number; rows: { id: string; x: number; y: number; w: number; h: number; lit: unknown }[]; stop: () => void } | null = null;
+let sheetMade: { controls: Controls; d: MenuDrawing; canvas: HTMLCanvasElement; g: CanvasRenderingContext2D; measure: (text: string, f: string) => number; clock: () => ClockSays; said: ClockSays | null; top: number; rows: { id: string; x: number; y: number; w: number; h: number; lit: unknown }[]; stop: () => void } | null = null;
 let open = false;
 /** Goes up each time the picture is drawn anew: an engine takes the pixels again only when it differs. */
 let stamp = 0;
@@ -162,6 +163,9 @@ function sheetFor(controls: Controls): NonNullable<typeof sheetMade> {
     canvas,
     g,
     measure,
+    clock: createClock(),
+    said: null,
+    top: 0,
     rows: [],
     stop: () => {
       stopView();
@@ -177,7 +181,8 @@ function sheetFor(controls: Controls): NonNullable<typeof sheetMade> {
  */
 function composeSheet(m: NonNullable<typeof sheetMade>): boolean {
   const { d, canvas, g } = m;
-  if (!d.paint() && canvas.width > 1) return false;
+  const says = m.clock();
+  if (!d.paint() && says === m.said && canvas.width > 1) return false;
   const L = d.sheetLayout;
   const B = d.barLayout;
   if (!L) return false;
@@ -185,18 +190,24 @@ function composeSheet(m: NonNullable<typeof sheetMade>): boolean {
   const view = m.controls.view();
   const withBar = view.presence === "full" && !!B && B.keys.length > 0;
   const gap = SHEET_IN_ENGINES.barGap;
+  // The clock over its top right corner (ui/clock.ts): a strip along the picture's top, with nothing to press on it.
+  m.said = says;
+  const clock = layClock(view, says, m.measure);
+  const top = (m.top = clock.height + LOOK.clock.gap);
   const W = Math.round(L.width * k);
-  const H = Math.round((L.height + (withBar && B ? gap + B.height : 0)) * k);
+  const H = Math.round((top + L.height + (withBar && B ? gap + B.height : 0)) * k);
   canvas.width = W;
   canvas.height = H;
   g.clearRect(0, 0, W, H);
-  g.drawImage(d.sheet, 0, 0);
+  drawClock(g, view, clock, { scale: k, glass: 0.95, at: [Math.round((L.width - clock.width) * k), 0] });
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(d.sheet, 0, Math.round(top * k));
   const barX = withBar && B ? (L.width - B.width) / 2 : 0;
   const barY = L.height + gap;
-  if (withBar) g.drawImage(d.bar, Math.round(barX * k), Math.round(barY * k));
+  if (withBar) g.drawImage(d.bar, Math.round(barX * k), Math.round((top + barY) * k));
   // How a thing is lit when pointed at: as in the kit's own worlds, in the colour of the words (`LOOK.aimed`).
   const lit = (corners: readonly number[]) => ({ fill: view.theme.ink, fillAlpha: LOOK.aimed.fill, stroke: view.theme.ink, strokeAlpha: LOOK.aimed.edge, line: LOOK.aimed.line * k, corners: corners.map((c) => c * k) });
-  const at = (b: Pick<MenuBox, "x" | "y" | "w" | "h">, dx = 0, dy = 0) => ({ x: (b.x + dx) * k, y: (b.y + dy) * k, w: b.w * k, h: b.h * k });
+  const at = (b: Pick<MenuBox, "x" | "y" | "w" | "h">, dx = 0, dy = 0) => ({ x: (b.x + dx) * k, y: (b.y + dy + top) * k, w: b.w * k, h: b.h * k });
   const rows: typeof m.rows = [];
   for (const t of L.tabs) {
     const b = boxAt(L, t.id, d.rowsScroll);
@@ -245,7 +256,7 @@ function sheetConsole(controls: Controls, presenting: boolean, input?: string): 
   }
   // Only for something on the menu as it was last handed over: a press is by id, and nothing else can be pressed.
   if (open && typeof ask.press === "string" && m.rows.some((r) => r.id === ask.press)) {
-    const where = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every((n) => typeof n === "number") ? { x: (ask.at[0] as number) / k, y: (ask.at[1] as number) / k } : undefined;
+    const where = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every((n) => typeof n === "number") ? { x: (ask.at[0] as number) / k, y: (ask.at[1] as number) / k - m.top } : undefined;
     controls.signal("menuUsed");
     const said = pressMenu(controls, d, ask.press, { ...(where ? { at: where } : {}), measure: m.measure, section: () => d.section, setSection: (id) => { d.section = id; d.rowsScroll = 0; } });
     if (said === "close") {
@@ -263,9 +274,9 @@ function sheetConsole(controls: Controls, presenting: boolean, input?: string): 
   sayArmBar(open ? ((bar * SHEET_IN_ENGINES.wide) / LOOK.sheet.wide) * ARM_MENU.scale : undefined);
   const fresh = open && ask.have !== stamp;
   const tall = m.canvas.height / k;
-  // Where it floats: 1.0 m wide, its top a little above the eyes, as the kit's own (console-sheet.ts) is.
+  // Where it floats: 1.0 m wide, its sheet's top a little above the eyes and the clock over that, as the kit's own (console-sheet.ts) is.
   const wide = SHEET_IN_ENGINES.wide;
-  const place = { ...CONSOLE_PLACE, wide, drop: (tall * wide) / LOOK.sheet.wide / 2 - SHEET_IN_ENGINES.top };
+  const place = { ...CONSOLE_PLACE, wide, drop: (tall * wide) / LOOK.sheet.wide / 2 - SHEET_IN_ENGINES.top - (m.top * wide) / LOOK.sheet.wide };
   // `scrolls`: a stick pushed while a hand points at it scrolls it (`scroll`, above), and doesn't walk or turn them.
   return JSON.stringify({ open, stamp, w: m.canvas.width, h: m.canvas.height, ...place, scrolls: true, ...(fresh ? { rows: m.rows } : {}) });
 }

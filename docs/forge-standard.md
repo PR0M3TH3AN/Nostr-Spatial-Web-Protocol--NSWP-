@@ -20,6 +20,21 @@ It holds for the Forge's worlds: ours, and those people build with it. The owner
 5. **Falling back is a fault.** Light that is worked out ahead of time belongs to walls and lamps as they stood. When they change and it isn't
    made again, the page quietly draws the simpler light. That is how a look gets lost, so a release stops on it.
 
+## What speed may not take
+
+The owner, the same night, about bullet holes, casings, metal, hands and shadows: "these are the very things that make it feel […] more like a
+real place or real objects. And im hoping we can keep as much of the stuff that matters as we optimize and expand."
+
+So the small things are not extras that go first when a picture takes too long. Whoever makes something faster:
+
+1. **Looks for the same picture at a lower price first:** less work for what is far, hidden, behind the viewer or unchanged since the last
+   picture, fewer draws, work done ahead of time.
+2. **Shows before and after** from the same spot, at 30 cm, 1 m and 3 m and while moving, on the device it is meant for. If somebody can tell
+   which is which, it isn't done.
+3. **Takes from the far end, never from the near one.** What is in the hand, under the feet or within arm's reach keeps everything it has.
+4. **Never drops something quietly.** What a device really can't carry is written into the table below, with its figure, and the owner decides.
+5. **Keeps it when the world grows.** A look has to hold in a large, full world too, so it is measured there and not only in one room.
+
 ## What the standard has, and where it stands
 
 State of 29 December 2026. Whoever finishes a row changes it in the same pull request.

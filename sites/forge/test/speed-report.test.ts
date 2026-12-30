@@ -87,7 +87,7 @@ it("works out the refresh rate only where enough frames took a single refresh", 
 
 it("counts a slow run in BitBrowser against the 72 it asks for, and guesses nowhere else", () => {
   const every = (ms: number, n: number) => Array.from({ length: n }, () => ms), slow = [every(28.6, 200)];
-  const bit = "Mozilla/5.0 (Linux; Android 14; Quest 3S) Chrome/140 BitBrowser/1.5-2026-12-19u", meta = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) OculusBrowser/40.0";
+  const bit = "Mozilla/5.0 (Linux; Android 14; Quest 3S) Chrome/140 BitBrowser/1.5-2026-12-19u Wolvic/1.5-2026-12-19u", meta = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) OculusBrowser/40.0";
   expect(knownRate(null, slow, "xr", bit)).toEqual({ hz: 72, hzSource: "declared" });
   // What the headset says, then what the frames show, both come before it.
   expect(knownRate(90, slow, "xr", bit)).toEqual({ hz: 90, hzSource: "session" });

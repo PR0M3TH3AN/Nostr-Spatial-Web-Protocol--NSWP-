@@ -108,7 +108,7 @@ it("sends nothing with sharing off, and one press sends it with the answer in it
 });
 
 it("goes with the answer alone where the browser doesn't name the Quest, as an assumed Quest 3S", async () => {
-  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36" });
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Wolvic/1.5-2026-12-22-overlap Safari/537.36" });
   const w = await drawn();
   await w.press("instant");
   expect(sent()).toMatchObject([{ felt: "instant", ran: { device: "quest_3s", deviceFrom: null } }]);
@@ -225,7 +225,7 @@ it("sends both with one press where sharing is off, and both as an assumed Quest
   expect(sent().map((s) => [s.v, s.felt])).toEqual([[7, "laggy"], [13, "laggy"]]);
   kept.clear();
   post.mockClear();
-  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36" });
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Wolvic/1.5-2026-12-22-overlap Safari/537.36" });
   const w = await drawn(true);
   w.line();
   await w.press("stop");
