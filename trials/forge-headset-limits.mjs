@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
-import { LIMITS, watch } from "./program-limits.mjs";
+import { LIMITS, watch, holdLights } from "./program-limits.mjs";
 
 /** The one stop with a page of its own. */
 const EMPTY = "empty-room/?tour=empty-room";
@@ -153,15 +153,7 @@ async function shine(page) {
     await page.waitForFunction(() => !window.__forge.it().view.active, undefined, { timeout: 20000 }).catch(() => { throw Error("No flashlight was lit: the map stays in view."); });
     await settled(page);
   }
-  await page.evaluate(() => {
-    const f = window.__forge.it();
-    const { kit, group } = f, at = f.camera?.matrixWorld.elements ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.6, 0];
-    for (const [i, who] of ["", "one", "two"].entries()) {
-      if (kit.lamps.has(who).lamp) continue;
-      const model = new group.constructor(), lens = new group.constructor(); lens.name = "flashlight"; model.add(lens); model.position.set(at[12] + .2 * i, at[13] - .1, at[14]); kit.scene.add(model); model.updateMatrixWorld(true);
-      kit.lamps.hold(who, model); kit.lamps.set(who, { lamp: true });
-    }
-  });
+  await page.evaluate(holdLights);
   await page.waitForFunction(() => { let n = 0; window.__forge.it().kit.scene.traverseVisible((o) => { if (o.name === "forge-flashlight") n++; }); return n === 3; }, undefined, { timeout: 60000 }).catch(async () => {
     const now = await page.evaluate(async () => {
       const f = window.__forge.it(), t = f.torch, step = t.programs.step;
@@ -196,7 +188,8 @@ async function judge(page, place, name, own = false) {
   // Under the finished light, a headset's walls have a short way for the one lamp that counts (surface-close.ts). Lost once without a word.
   const short = list.filter(r => r.short !== undefined), long = short.filter(r => !r.short).length;
   if (short.length) console.log("      the short way for one lamp:", short.length - long, "of", short.length, "programs");
-  if (short.length && long === short.length) { failed++; console.log("        no wall has it"); }
+  // Without its extras the guard room has no closest layer until it is pressed, so nothing to go the short way for.
+  if (short.length && long === short.length && place !== "?tour=guard&extras=off") { failed++; console.log("        no wall has it"); }
   if (own) { const drawn = list.filter(r => r.own && r.used); if (!drawn.length) throw Error("No wall was drawn with a pattern of its own."); console.log("      with patterns of their own:", drawn.map(r => r.f + " fragment, " + r.v + " vertex, " + r.t + " pictures").join("; ")); }
   console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures;", Math.max(0, ...list.filter(r => r.corners).map(r => r.c)), "of", CORNERS, "from a wall's corners" + (lamps && "; " + lamps));
   for (const r of list) if (r.corners && r.c > CORNERS) { failed++; console.log("        corners hand on", r.c, r.handed.join(" ")); }

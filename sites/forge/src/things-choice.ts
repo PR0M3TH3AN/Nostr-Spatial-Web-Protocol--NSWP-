@@ -3,15 +3,16 @@ import { HEADSET_BROWSERS } from "@nswp/core";
 import type { FineWalls } from "./surface-detail.js";
 
 const KEY = "forge:fine-things";
-type Things = Pick<FineWalls, "things"> & Partial<Pick<FineWalls, "thingsLean">>;
-/** Whether this device draws the short kind of it. */
-const lean = () => typeof navigator !== "undefined" && HEADSET_BROWSERS.test(navigator.userAgent ?? "");
+type Things = Pick<FineWalls, "things"> & Partial<Pick<FineWalls, "thingsLean" | "close">>;
+/** Whether this device draws the short kind of it, and of what walls show from arm's length. */
+export const lean = () => typeof navigator !== "undefined" && HEADSET_BROWSERS.test(navigator.userAgent ?? "");
 function chosen() {
   try { const was = localStorage.getItem(KEY); return was === "on" || was === "off" ? was === "on" : undefined; } catch { return undefined; }
 }
 export function openThings(fine: Things) {
   fine.things = chosen() ?? true;
   fine.thingsLean = lean();
+  fine.close?.open(fine.thingsLean);
 }
 export function chooseThings(fine: Things, on: boolean) {
   fine.things = on;

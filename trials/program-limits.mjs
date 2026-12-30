@@ -50,6 +50,7 @@ export function watch({ limits, refuse }) {
     const text = Object.fromEntries((parts.get(p) ?? []).map(([k, a]) => [k, sources.get(a) ?? ""]));
     const body = Object.fromEntries(["v", "f"].map(k => [k, (text[k] ?? "").replace(/\/\/.*$/gm, "").replace(/uniform [^;{]*;/g, " ")]));
     const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], pictures: [], size: (text.f ?? "").length, own: /\bownLook\b/.test(text.f ?? ""), torch: /\bfgTorchLight\b/.test(text.f ?? "") && torchIn(text.f), short: /#define FG_CHEAP_CLOSE\b/.test(text.f ?? "") && /#define FG_FINISHED\b/.test(text.f ?? "") ? /#define FG_ONE_LAMP\b/.test(text.f) && /closeShade=1\.-smoothstep/.test(text.f) : undefined, ...handed(text.f ?? ""), corners: /flat varying vec4 coatKnobs/.test(text.f ?? "") };
+    r.wall = /\bfloat\s+styleId\s*=\s*mod\(surfaceKind/.test(text.f ?? "");
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), block = n ? gl.getActiveUniforms(p, [...Array(n).keys()], gl.UNIFORM_BLOCK_INDEX) : [];
     for (let i = 0; i < n; i++) {
       // What lies in a uniform block has room of its own.
@@ -85,4 +86,15 @@ export function watch({ limits, refuse }) {
   window.__limits.fresh = () => { shown = new WeakSet(); };
   /** What the chip refused to put together, by name and with its reason: with one of these, what is counted above isn't all there is. */
   window.__limits.unlinked = () => [...lost, ...all.flatMap(e => { const r = !e.r && e.gl.isProgram(e.p) && !e.gl.isContextLost() ? measure(e.gl, e.p) : undefined; return r?.unlinked ? [r] : []; })];
+}
+
+/** In a trial page, hold three lit flashlights after the unlit pictures. */
+export function holdLights() {
+    const f = (window.__forge.it ?? window.__forge.theForge)();
+    const { kit, group } = f, at = f.camera?.matrixWorld.elements ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.6, 0];
+    for (const [i, who] of ["", "one", "two"].entries()) {
+      if (kit.lamps.has(who).lamp) continue;
+      const model = new group.constructor(), lens = new group.constructor(); lens.name = "flashlight"; model.add(lens); model.position.set(at[12] + .2 * i, at[13] - .1, at[14]); kit.scene.add(model); model.updateMatrixWorld(true);
+      kit.lamps.hold(who, model); kit.lamps.set(who, { lamp: true });
+    }
 }
