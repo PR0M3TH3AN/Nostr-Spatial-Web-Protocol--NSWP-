@@ -187,7 +187,7 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
     group, canStand,
     canStandThrough: (x, z) => canStand(x, z) || !!eachLive((h) => h.canStandThrough(x, z)),
     get active() { return active; },
-    update(dt, head) {
+    update(dt, head, camera) {
       if (disposed) return;
       active = hallAt(head.x, head.z, active);
       const want = shares(rows.map((r) => r.doors.length), HALL_DOORS_MOST[o.device()], active);
@@ -202,7 +202,7 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
       }
       rows.forEach((r, i) => {
         r.walls.update(dt);
-        r.live?.update(dt, head);
+        r.live?.update(dt, head, camera);
         if (r.live) letter(r.live, i, head, dt);
       });
       round.update(dt);

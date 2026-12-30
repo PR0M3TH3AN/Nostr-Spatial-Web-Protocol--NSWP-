@@ -15,6 +15,9 @@ times, and a finger, a mouse and a trigger pressed what a key had turned into.
 - Space on the bar with the menu away is a jump (`jump.ts`), by intent; in the open menu it presses the row it is on.
 - Better than BitPortal's: each finger has its own beginning, by `pointerId`.
 - Not covered: a switch that something else turned while it was held, its words the same ("On" or "Off" isn't in them).
+- A space typed in a box is no press, and Enter is a press of its own (2026-12-30). In kit 0.188.0 a space was remembered from a box too, until the
+  page's next turn: with Enter in the same burst, as from a text expander, the box kept its words and nothing was sent. The keyboard on the wrist
+  reads a joined keyboard's Enter itself, with no click of the browser's, and never had it; the chat's box had it and is mended with the rest.
 - Escape held down is one press too, and its repeats stay with the menu it closed.
 
 ## 2. A menu that is emptied loses the world's colours

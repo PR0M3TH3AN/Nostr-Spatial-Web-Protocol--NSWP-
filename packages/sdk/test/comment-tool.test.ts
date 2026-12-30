@@ -15,7 +15,7 @@ import { addCommentTool, COMMENT_TOOL, COMMENT_TOOL_WORDS, type CommentTool, typ
 import { commentStandingSaid, createCommentChoice, COMMENT_CHOICE, COMMENT_CHOICE_SAYS } from "../src/comment-choice.js";
 import type { CommentWords } from "../src/comment-words.js";
 import type { CommentSessionNo, CommentSessionsLine } from "../src/signer.js";
-import { createKeyboard } from "../src/keyboard.js";
+import { createKeys } from "../src/keyboard.js";
 import { kitFront } from "../src/kit-boards.js";
 import { clientFreesMouse } from "../src/mouse-free.js";
 import { FROM_YOUR_PHONE, PAYMENT_FIRST, tellOpen, tellRefused, tellSlow } from "../src/refused.js";
@@ -644,7 +644,7 @@ describe("in a headset", () => {
     vi.stubGlobal("addEventListener", () => {});
     vi.stubGlobal("removeEventListener", () => {});
     const voice = { source: null, state: "idle", toggle() {}, warm() {}, cancel() {}, add: () => () => {}, subscribe: () => () => {} } as unknown as Voice;
-    const keys = createKeyboard({ scene, camera, voice });
+    const keys = createKeys({ scene, camera, voice });
     const words: CommentWords = {
       canSpeak: false,
       speaking: "idle",

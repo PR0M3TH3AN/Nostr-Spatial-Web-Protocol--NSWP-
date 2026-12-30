@@ -26,7 +26,8 @@
 import * as THREE from "three";
 import { createAlloy, type Alloy } from "./alloy.js";
 import type { XrInput } from "./input.js";
-import { createKeyboard, type Keyboard } from "./keyboard.js";
+import type { Keyboard } from "./keyboard.js";
+import { createKeyboard } from "./keyboard-late.js";
 import { createLibrary, fileStore, type Library } from "./library.js";
 import { MeshBuilder } from "./mesh.js";
 import type { Controls } from "./ui/model.js";

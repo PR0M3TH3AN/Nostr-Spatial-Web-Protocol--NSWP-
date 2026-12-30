@@ -4,7 +4,8 @@
  * The tool asks for words here and nowhere else, so whatever comes to stand behind these calls is changed here alone.
  */
 import type * as THREE from "three";
-import { createKeyboard, type Keyboard } from "./keyboard.js";
+import type { Keyboard } from "./keyboard.js";
+import { createKeyboard } from "./keyboard-late.js";
 import { createVoice, type Voice } from "./speech.js";
 
 export interface CommentWords {
