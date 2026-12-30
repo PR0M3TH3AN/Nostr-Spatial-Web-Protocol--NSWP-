@@ -46,10 +46,16 @@ const cutBack = new THREE.Matrix4();
 const cutAt = new THREE.Vector3();
 /** Two pieces hang together that come this near each other, meters. */
 const TOUCH = 0.001;
+/** Of how many triangles about a hit its ground is made, at most. Two in three of them lie outside: they are looked for in a larger box. */
+const MOST_NEAR = 600;
 
 /** A flat piece cut to the part within `reach` of the middle, along each of the three ways. */
 function clipToReach(points: number[], reach: number): number[] {
   let from = points;
+  // Nearly every piece of a fine shape lies in it whole.
+  let whole = true;
+  for (let k = 0; k < points.length && whole; k++) whole = Math.abs(points[k]!) <= reach;
+  if (whole) return points;
   for (let axis = 0; axis < 3 && from.length; axis++) for (const side of [1, -1]) {
     const to: number[] = [];
     const n = from.length / 3;
@@ -100,6 +106,11 @@ interface CutPiece {
 /** Whether two pieces hang together: a corner of one lies on the other. */
 function touches(a: CutPiece, b: CutPiece): boolean {
   for (let k = 0; k < 3; k++) if (a.box[k]! > b.box[k + 3]! || b.box[k]! > a.box[k + 3]!) return false;
+  // Most share a corner.
+  const [p1, p2] = [a.points, b.points];
+  for (let i = 0; i < p1.length; i += 3) for (let k = 0; k < p2.length; k += 3) {
+    if (Math.abs(p1[i]! - p2[k]!) < TOUCH / 2 && Math.abs(p1[i + 1]! - p2[k + 1]!) < TOUCH / 2 && Math.abs(p1[i + 2]! - p2[k + 2]!) < TOUCH / 2) return true;
+  }
   for (const [p, q] of [[a, b], [b, a]] as const) {
     for (let k = 0; k < p.points.length; k += 3) if (awayFrom(p.points[k]!, p.points[k + 1]!, p.points[k + 2]!, q.points, q.face) < TOUCH * TOUCH) return true;
   }
@@ -134,23 +145,32 @@ export function cutGround(mesh: THREE.Mesh, matrixWorld: THREE.Matrix4, frame: T
   cutAt.setFromMatrixPosition(cutBack);
   // How far that is in the shape's own space, which may be stretched.
   const e = cutBack.elements;
-  const wide = reach * Math.sqrt(3) * Math.sqrt(Math.max(e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2, e[4]! ** 2 + e[5]! ** 2 + e[6]! ** 2, e[8]! ** 2 + e[9]! ** 2 + e[10]! ** 2));
+  const stretch = Math.sqrt(3) * Math.sqrt(Math.max(e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2, e[4]! ** 2 + e[5]! ** 2 + e[6]! ** 2, e[8]! ** 2 + e[9]! ** 2 + e[10]! ** 2));
   const turned = cutTo.determinant() < 0;
   const { index } = geometry;
   let pieces: CutPiece[] = [];
-  trianglesNear(geometry, cutAt, wide, (first) => {
+  const near: number[] = [];
+  trianglesNear(geometry, cutAt, reach * stretch, (first) => near.push(first));
+  // So fine that looking at all of it would take too long: only what is nearer.
+  for (let i = 0; near.length > MOST_NEAR && i < 4; i++) {
+    reach *= Math.sqrt(MOST_NEAR / near.length) * 0.95;
+    near.length = 0;
+    trianglesNear(geometry, cutAt, reach * stretch, (first) => near.push(first));
+  }
+  out.whole = reach;
+  for (const first of near) {
     const corner = (k: number, to: THREE.Vector3) => to.fromBufferAttribute(position, index ? index.getX(first + k) : first + k).applyMatrix4(cutTo);
     corner(0, cutA);
     corner(turned ? 2 : 1, cutB);
     corner(turned ? 1 : 2, cutC);
     cutFace.crossVectors(cutB.sub(cutA), cutC.sub(cutA));
     const size = cutFace.length();
-    if (size < 1e-12) return;
+    if (size < 1e-12) continue;
     cutFace.divideScalar(size);
     // What looks away from the shot is the back of a thin thing, and keeps clean.
-    if (cutFace.dot(along) > 0.2) return;
+    if (cutFace.dot(along) > 0.2) continue;
     const points = clipToReach([cutA.x, cutA.y, cutA.z, cutA.x + cutB.x, cutA.y + cutB.y, cutA.z + cutB.z, cutA.x + cutC.x, cutA.y + cutC.y, cutA.z + cutC.z], reach);
-    if (!points.length) return;
+    if (!points.length) continue;
     const face: [number, number, number] = [cutFace.x, cutFace.y, cutFace.z];
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (let k = 0; k < points.length; k++) {
@@ -159,7 +179,7 @@ export function cutGround(mesh: THREE.Mesh, matrixWorld: THREE.Matrix4, frame: T
       box[a + 3] = Math.max(box[a + 3]!, points[k]!);
     }
     pieces.push({ points, face, box, near: awayFrom(0, 0, 0, points, face) });
-  });
+  }
   // Many small pieces that are one flat face on every side: that face.
   if (pieces.length > 32 && isLevel(pieces, reach)) return levelGround(reach);
   pieces.sort((a, b) => a.near - b.near);
@@ -467,6 +487,8 @@ export function createBulletHoles(scene: THREE.Scene, first?: (from: THREE.Vecto
     let ground = bends ? null : cutGround(on.mesh, world, frame, reach, v.copy(hole.way).transformDirection(world));
     if (!ground?.index.length) ground = levelGround(reach);
     hole.ground = ground;
+    // Little of it there: a smaller hole, rather than one that ends before its rim.
+    hole.size = Math.min(hole.size, ground.whole / 1.4);
     // From here on without the stretch, so that `write` puts each corner where it was cut.
     hole.frame.copy(world).invert().multiply(frame);
     hole.shown = true;
