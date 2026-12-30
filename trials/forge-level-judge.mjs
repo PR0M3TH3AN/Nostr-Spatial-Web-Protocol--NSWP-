@@ -21,7 +21,7 @@ export function finishedLight({ arrival: { homes, lamps, place }, drawing }) {
   return !without ? yes() : (without === lit.length ? no : part)(without + " of " + lit.length + " rooms without it");
 }
 /** What the next update brings, named openly: by the row, everywhere or for one level. The word is added to a "no" and takes nothing from it; it stays red, and a "yes" never gets it. */
-const later = { "finished light": true, "soft clouds": true, "clouds shade the land": true, "walls from arm's length": true, "sky": ["orchard"], "sun shadows": ["orchard"] };
+const later = { "finished light": true, "soft clouds": true, "clouds shade the land": true, "walls from arm's length": true, "lamp shadows on the ground": true, "sky": ["orchard"], "sun shadows": ["orchard"] };
 export const named = (id, tech) => Object.fromEntries(Object.entries(tech).map(([row, [say, why]]) => [row, stops([say]) && (later[row] === true || later[row]?.includes(id)) ? [say, "still to come" + (why ? ": " + why : "")] : [say, why]]));
 /** The old spruce, by the name the engine has for it. It keeps its drawing in every world, as the old palms do; the new conifers and palms stand beside them as kinds of their own. */
 const stays = new Set(["pine"]);
@@ -47,6 +47,8 @@ export function judge(row) {
     "sun shadows": some((x) => x.sun.drawn) ? yes() : quiet ? none(quiet) : no(!s.atmosphere ? "flat sky" : a.sun.wanted ? "off on this device" : "never asked for"),
     "models' sun shadows": !of("things", "solid") ? none("no models") : !some((x) => x.sun.drawn) ? quiet ? none(quiet) : no("no sun shadows") : of("things", "cast") === of("things", "solid") ? yes() : (of("things", "cast") ? part : no)("only the soft dark spot under them"),
     "lamp shadows": !a.lamps ? none("no lamps") : finished ? yes("finished ahead") : all.every((x) => x.light.room) ? yes() : some((x) => x.light.room) ? part("not everywhere one stood") : no("lamps shine through"),
+    // The ground reads no lamp's shadow picture in any world yet: a lamp shines on it through whatever stands between.
+    "lamp shadows on the ground": !a.lamps ? none("no lamps") : !there("ground") ? none("no ground") : share("ground", "lampShadow", "lamps shine through"),
     "fine walls": !walls ? none("no walls") : fine ? yes() : no(a.fine.there ? "sheets " + a.fine.state : "not made at this address"),
     // Half-millimeter grain, joints one can look into and relief in the lamps' light (surface-close.ts), on top of the fine layer.
     "walls from arm's length": !walls ? none("no walls") : fine && some((x) => x.fine.close) ? yes() : no("grain and joints never asked for"),

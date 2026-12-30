@@ -77,7 +77,7 @@ const inside = () => {
   window.__level = {
     busy() {
       const p = b.planting;
-      return Object.entries({ ground: !f.ready, landing: f.switching, refining: f.refining, crossing: f.kit.crossingActive?.(), settling: b.settling, cards: p.cards?.taking, trees: p.generated.taking || p.generated.arrived.size, room: rooms.running && !rooms.ready && !rooms.place?.ready, sheets: fine?.preparing, bounce: probes.resting && !probes.resting(), programs: !shade.programs.settled })
+      return Object.entries({ ground: !f.ready, landing: f.switching, refining: f.refining, crossing: f.kit.crossingActive?.(), settling: b.settling, cards: p.cards?.taking, trees: p.generated.taking || p.generated.arrived.size, room: rooms.running && (rooms.serves?.(b) ?? true) && !rooms.ready && !rooms.place?.ready, sheets: fine?.preparing, bounce: probes.resting && !probes.resting(), programs: !shade.programs.settled })
         .filter(([, on]) => !!on).map(([n]) => n);
     },
     /** What is on, here and now. */
