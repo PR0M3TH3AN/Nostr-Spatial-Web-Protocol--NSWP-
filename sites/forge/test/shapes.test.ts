@@ -239,7 +239,7 @@ it("every file that reads a room's parts or cuts has said what it does with a sh
   const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts", "surroundings.ts", "surface-mirrors.ts", "bed-light.ts"];
   // Tested above, or handing the parts on.
   const shapes = ["blockout.ts", "face-pen.ts", "agent-review.ts", "landing-job.ts", "region-cover.ts", "room-atmosphere.ts", "room-light.ts", "room-sight.ts", "ripple-walls.ts", "close-room-stop.ts", "build-openings.ts", "vehicle-tools.ts", "floor-tools.ts",
-    "workshop.ts", "voxel/architecture.ts", "voxel/face-cuts.ts", "voxel/fittings.ts", "voxel/openings.ts", "voxel/recipe.ts", "voxel/skin-rows.ts", "voxel/skins.ts", "voxel/studio.ts"];
+    "workshop.ts", "voxel/architecture.ts", "voxel/face-cuts.ts", "voxel/free-shapes.ts", "voxel/fittings.ts", "voxel/openings.ts", "voxel/recipe.ts", "voxel/skin-rows.ts", "voxel/skins.ts", "voxel/studio.ts"];
   const src = join(import.meta.dirname, "../src"), found = (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && f !== "agent-guide.ts" && f !== "cost-switches.ts" && f !== "workshop-scene.ts" && f !== "forge.ts")
     .filter((f) => /\broomGeometry\b|\barchitecture\(|\.cuts\b/.test(readFileSync(join(src, f), "utf8")));
   expect(found.sort()).toEqual([...boxes, ...shapes].sort());

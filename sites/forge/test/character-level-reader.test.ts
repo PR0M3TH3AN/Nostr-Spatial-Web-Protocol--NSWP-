@@ -31,7 +31,7 @@ const own = { paint: { ...original, effects: { own: [{ ...empty, id: 1, name: "M
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 it("reads characters in every build, says 50, and offers no tool", () => {
-  expect([FORMAT, READS.includes(50), chrWrites]).toEqual([52, true, false]);
+  expect([FORMAT, READS.includes(50), chrWrites]).toEqual([59, true, false]);
   const r = park();
   expect([r.format, r.studio!.cast]).toEqual([50, cast]);
   expect(recipeText(JSON.parse(recipeText(r)))).toBe(recipeText(r));
