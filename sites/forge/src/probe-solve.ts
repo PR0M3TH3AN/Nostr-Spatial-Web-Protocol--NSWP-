@@ -1,5 +1,6 @@
 // What comes back to places in the air from walls and ground around them. Cast against structural boxes in recipe metres. Rotate rays
 // about Y into each box's own frame, including hinges and openings represented by separate wall pieces.
+import { roomSkyLight } from "./room-sky.js";
 import type { Box, RGB } from "./probe-grid.js";
 import { across, high, sites, slabs, sight, bytes, byteOf, columnOf, siteAt, stepOf, wallSize, type Light, type ProbeAnswer, type ProbeJob, type Source } from "./probe-field.js";
 import { roomTransmit } from "./room-glass.js";
@@ -165,7 +166,7 @@ export class ProbeSolver {
 
   /** Marks each cell whose eight places all see across it: there the chip may blend by itself. */
   private clear(data: Uint8Array, level: number) {
-    const open = (i: number, side: number, axis: number) => { const k = byteOf(level, 6, i) + 2 * side; return ((data[k]! + 256 * (data[k + 1]! & 127)) >> 5 * axis & 31) === 31; };
+    const open = (i: number, side: number, axis: number) => { const k = byteOf(level, 6, i) + 2 * side; return ((data[k]! + 256 * (data[k + 1]! & 127)) >> 5 * axis & 31) > sight; };
     for (let z = 0; z < across - 1; z++) for (let y = 0; y < high - 1; y++) for (let x = 0; x < across - 1; x++) {
       const first = x + across * (y + high * z);
       let all = true;
@@ -221,13 +222,17 @@ export class ProbeSolver {
       }
       for (let i = 0; i < 6; i++) if (share[i]) { sums[4 * i]! += share[i]! * red; sums[4 * i + 1]! += share[i]! * green; sums[4 * i + 2]! += share[i]! * blue; sums[4 * i + 3]! += share[i]! * open; }
     });
+    // Under a roof the world's own light from the sky is taken away, all but a trace (shade.ts). What the windows let in is counted here:
+    // the sky and the land seen from this place, and what the walls throw back of them. The same as in a room's own field and in its finished light.
+    const day = new Float32Array(18);
+    if (light.day && !under && trace(x, y, z, 0, 1, 0, beyond).box) roomSkyLight(light.day, trace, day, 1, glass)(x, y, z, 0);
     const again = 1 / (1 - Math.min(.6, shut));
     for (let i = 0; i < 6; i++) {
-      for (let c = 0; c < 3; c++) out[4 * i + c] = Math.round(255 * Math.sqrt(Math.min(1, again * sums[4 * i + c]! / whole[i]!)));
+      for (let c = 0; c < 3; c++) out[4 * i + c] = Math.round(255 * Math.sqrt(Math.min(1, again * sums[4 * i + c]! / whole[i]! + day[3 * i + c]!)));
       out[4 * i + 3] = Math.round(255 * Math.min(1, sums[4 * i + 3]! / whole[i]!));
     }
     // How far it sees along each axis, for whoever asks what stands between a wall and this place.
-    const see = (u: number, v: number, w: number) => { const { t, box } = trace(x, y, z, u, v, w, 1.04 * pitch); return box ? Math.min(30, Math.floor(t / pitch * sight)) : 31; };
+    const see = (u: number, v: number, w: number) => { const { t, box } = trace(x, y, z, u, v, w, 1.3 * pitch); return box ? Math.min(30, Math.floor(t / pitch * sight)) : 31; };
     const pos = see(1, 0, 0) | see(0, 1, 0) << 5 | see(0, 0, 1) << 10, neg = see(-1, 0, 0) | see(0, -1, 0) << 5 | see(0, 0, -1) << 10;
     out.set([pos & 255, pos >> 8, neg & 255, neg >> 8], 24);
     return out;

@@ -20,12 +20,15 @@ function sample({ probes: f }: ProbeJob, data: Uint8Array, p: At, lobe: number) 
   const axis = lobe >> 1, off = (lobe % 2 ? -1 : 1) * .25, first = siteAt(f, 0, 0), q = p.map((v, k) => (v + (k === axis ? (lobe % 2 ? -.16 : .16) : 0) - first[k]!) / f.pitch), g = q.map((v, k) => v + (k === axis ? off : 0));
   const cell = g.map(Math.floor), sum = [0, 0, 0, 0];
   let share = 0;
+  // The cells the chip blends by itself, without asking who sees what.
+  const smooth = data[byteOf(0, 6, cell[0]! + across * (cell[1]! + high * cell[2]!)) + 1]! >= 128;
   for (let i = 0; i < 8; i++) {
     const at = cell.map((v, k) => v + (i >> k & 1)), n = at[0]! + across * (at[1]! + high * at[2]!), sees = byteOf(0, 6, n);
     let w = 1;
     for (let k = 0; k < 3; k++) {
+      if (smooth) { w *= 1 - Math.abs(g[k]! - at[k]!); continue; }
       const delta = g[k]! - at[k]!, v = q[k]! - at[k]!, s = sees + (v < 0 ? 2 : 0), reach = ((data[s]! + 256 * data[s + 1]!) >> 5 * k & 31) / sight;
-      w *= (1 - Math.abs(delta)) * T.MathUtils.smoothstep(reach - Math.abs(v), 0, .06);
+      w *= (1 - Math.abs(delta)) * T.MathUtils.smoothstep(reach - Math.abs(v) + .09 / f.pitch, 0, .06);
     }
     share += w;
     for (let c = 0; c < 4; c++) sum[c]! += w * data[byteOf(0, lobe, n) + c]! / 255;
@@ -148,4 +151,13 @@ it("goes smoothly along the wall beneath and above a window", () => {
 
 // The room's own field has it (room-openings.test.ts). The probes reckon with light that was thrown back once, and what that wall faces is lit
 // only by light that was thrown back before: until they know a second time, it has the least that a room has and no more.
-it.fails("lights the wall beneath a window too", () => { for (const [beneath] of rows()) expect(Math.min(...beneath!)).toBeGreaterThan(.02); });
+it("lights the wall beneath a window too", () => { for (const [beneath] of rows()) expect(Math.min(...beneath!)).toBeGreaterThan(.02); });
+
+it("shows no edge of a cell on a wall, whichever way it is read there", () => {
+  const { at } = field(roomFrame(true)), lines = [2, 1, 0].map((along) => Array.from({ length: 520 }, (_, i) => {
+    const t = (i / 519 - .5) * 5.2, spot: At = along === 2 ? [-2.8, 1.62, t] : along === 1 ? [-2.8, 1.65 + t * .5, .37] : [t, 1.62, 2.8];
+    return light(at(spot, along === 0 ? 5 : 0));
+  }));
+  // 1 cm (5 mm upwards) from one to the next.
+  for (const line of lines) for (let i = 1; i < line.length; i++) expect(Math.abs(line[i]! - line[i - 1]!)).toBeLessThan(.012);
+});

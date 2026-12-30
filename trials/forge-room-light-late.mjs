@@ -46,11 +46,13 @@ async function run(name) {
     await page.waitForTimeout(2600); const soon = await seen(), word = await says();
     if (how.interrupt) await page.evaluate(async () => { const gl = window.__forge.theForge().kit.drawnWith.renderer.getContext(), x = gl.getExtension("WEBGL_lose_context"); x.loseContext(); await new Promise((ok) => setTimeout(ok, 1000)); x.restoreContext(); });
     await page.waitForTimeout(name === "lost" ? 15000 : 8000); const later = await seen(true);
-    const lit = await page.evaluate(() => { const { rooms } = window.__forge.theForge().blockout.coatings.shade; return rooms.uniforms.fgRoomIndirect.value && rooms.uniforms.fgRoomFade.value === 1; }), light = await page.evaluate(() => window.__light);
+    const lit = await page.evaluate(() => { const { rooms, probes } = window.__forge.theForge().blockout.coatings.shade; return rooms.spread() ? probes.resting() && probes.uniforms.fgProbeEye.value.w === 1 : rooms.uniforms.fgRoomIndirect.value && rooms.uniforms.fgRoomFade.value === 1; }), light = await page.evaluate(() => window.__light);
     console.log("     " + name + ":", JSON.stringify({ soon, word, later, says: await says(), lit, light })); console.log("     " + file);
     check(name + ": the room isn't black while it waits", Math.min(...soon) >= 40, soon);
     check(name + ": nor afterwards", Math.min(...later) >= 40, later);
     check(name + (how.lit ? ": the light is there by then" : ": plain light stays"), lit === how.lit, lit);
+    // Without it the wall has about 58 and the floor 44. Light that is there and gives next to nothing isn't there.
+    if (how.lit) check(name + ": and one sees it", Math.min(...later) >= 85, later);
   } catch (e) { check(name + ": ran to its end", false, String(e).split("\n")[0]); } finally { await ctx.close(); }
 }
 const todo = Object.keys(cases).filter((n) => !only.length || only.includes(n));
