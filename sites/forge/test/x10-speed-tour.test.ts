@@ -426,3 +426,44 @@ it("sends the guard room's own tests under X10's name, never under the old room'
   const head = { run: "a".repeat(32), planned: 3, map: guardMap, whole: true, lamps: "finished", picture: { width: 1680, height: 1760, samples: 4, route: "projection", backend: null }, overlap: false, ran: {}, session: "xr", hz: 72 } as never;
   expect(roomCosts(head, 0, [turn("full"), turn("window-light"), turn("full")])?.map).toBe("x10-desk");
 });
+
+it("X10 only measures the bare control room, resumes after headset removal and closes one v16 piece",async()=>{
+  vi.stubGlobal("__x10Try",true);
+  const s=stage(true,9,true);
+  const rows=s.tour.rows();
+  const row=rows.find(r=>r.id==="fg-x10-bare");
+  expect(row).toBeDefined();
+  expect(rows.find(r=>r.id==="fg-x10-bare-how")?.label).toContain("The room turns gray for a few seconds at a time. That is the test.");
+  row!.act();
+  await s.until(()=>s.phase()==="count" && s.state.away==="plain");
+  s.state.seen=false;s.state.interruptions++;
+  await s.until(()=>!!s.tour.clock?.paused);
+  expect(s.state.away).toBe("full");
+  s.state.seen=true;
+  await s.until(()=>!s.tour.running);
+  s.restored();
+  const expected=["full","plain","side-pictures","side-pictures","plain","full"];
+  expect(s.costs.run!.turns.map(t=>t.name)).toEqual(expected);
+  expect(s.costs.run!.turns.every(t=>t.seconds>=6)).toBe(true);
+  expect(s.sent).toHaveLength(1);
+  expect(s.sent[0]).toMatchObject({map:"x10-control",planned:6,v:16});
+  expect(s.sent[0].turns.map((t:any)=>t[0])).toEqual(expected);
+  expect(s.tour.spots).toHaveLength(9);
+});
+
+it("never offers the gray comparison on the regular page",()=>{
+  vi.stubGlobal("__x10Try",false);
+  expect(stage(true).tour.rows().some(r=>r.id==="fg-x10-bare")).toBe(false);
+});
+
+it("discards the entire bare run on a new program after warm-up", async()=>{
+  vi.stubGlobal("__x10Try",true);
+  const s=stage(true);
+  s.tour.rows().find(r=>r.id==="fg-x10-bare")!.act();
+  await s.until(()=>s.phase()==="count" && s.state.away==="plain");
+  s.state.programs=()=>42;
+  await s.until(()=>!s.tour.running);
+  s.restored();
+  expect(s.sent).toEqual([]);
+  expect(s.tour.list).toEqual([]);
+});
