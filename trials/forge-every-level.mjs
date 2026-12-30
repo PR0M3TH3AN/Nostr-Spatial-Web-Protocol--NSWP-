@@ -201,6 +201,8 @@ function judge(row) {
     "fine walls": !walls ? none("no walls") : fine ? yes() : no(a.fine.there ? "sheets " + a.fine.state : "not made at this address"),
     "fine models": !there("models") ? none("no models") : fine && some((x) => x.fine.thingPrograms) ? yes() : no(!a.fine.there ? "not made at this address" : a.fine.things ? "sheets " + a.fine.state : "off on this device"),
     "fine ground": !there("ground") ? none("no ground") : of("ground", "fine") ? yes() : unbuilt(""),
+    // Gloves and sleeves on what one holds. This row asks the engine once there is something to ask.
+    "own hands": unbuilt("not started"),
     "fine people": !there("people") ? none("nobody") : of("people", "fine") ? yes() : unbuilt(""),
     "models in room light": !there("models") || !a.rooms ? none(there("models") ? "no rooms" : "no models") : share("models", "bounce", "lit as if outdoors"),
     "people in room light": !there("people") || !a.rooms ? none(there("people") ? "no rooms" : "nobody") : share("people", "bounce", "lit as if outdoors"),
