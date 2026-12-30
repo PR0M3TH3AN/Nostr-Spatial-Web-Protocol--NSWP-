@@ -5,6 +5,7 @@
 //
 // Needs Godot 4 with its web export templates installed. Without GODOT set, it looks for `godot` on the PATH and
 // then in ~/Applications.
+import { linkCard } from "./link-card.mjs";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -185,6 +186,9 @@ writeFileSync(
     2,
   )}\n`,
 );
+// What a chat shows for its address (sites/links): a picture, a title and a line, in this world's page alone.
+const link = linkCard("foundry", world.url, dist, { beforePictures: process.argv.includes("--before-pictures") });
+writeFileSync(join(dist, "index.html"), readFileSync(join(dist, "index.html"), "utf8").replace("</title>", () => `</title>\n${link}`));
 // The page is marked with this kit and with everything it is served with, so that it changes whenever either does:
 // a browser keeps a page's old content rules for as long as the page itself is unchanged (core stamp.ts).
 writeFileSync(join(dist, "index.html"), stampPage(readFileSync(join(dist, "index.html"), "utf8"), KIT_VERSION, readFileSync(join(dist, "vercel.json"), "utf8")));
