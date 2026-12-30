@@ -15,6 +15,7 @@ const BINDING = 0;
 
 export class LandLayers {
   readonly on = { value: false };
+  detailed=true;
   private data = new Float32Array(LAND_FLOATS);
   private gl?: WebGL2RenderingContext;
   /** Called as the material's program is made, and again after a lost context. */
@@ -26,8 +27,11 @@ export class LandLayers {
   }
   set(p: Paint) {
     this.on.value = hasLayers(p);
+    this.detailed=true;
     if (!this.on.value) return;
     packLand(p, (slot) => slots.indexOf(slot), this.data);
+    this.detailed=false;
+    for(let i=4;i<this.data.length;i+=LAYER_FLOATS)if(this.data[i+24]!>=0 && this.data[i+25]!>0){this.detailed=true;break;}
     this.send();
   }
   private send() {
@@ -122,7 +126,9 @@ export const landGLSL = `
             left-=w;
             w*=share;
             vec4 f=forgeLand[at+5];
-            oGround+=w*c.rgb*(f.x+dot(noiseA,forgeLand[at+3])+dot(noiseB,forgeLand[at+4])+f.w*bed.r);
+            float tint=(f.x+dot(noiseA,forgeLand[at+3])+dot(noiseB,forgeLand[at+4])+f.w*bed.r);
+            oGround+=w*c.rgb*tint;
+            if(groundNear)addBed(forgeLand[at+6].x,w,forgeLand[at+6].y,c.rgb*tint);
             bump+=w*f.y;
             rippled+=w*forgeLand[at+4].w;
             if(w>most){most=w;mostSlot=f.z;}

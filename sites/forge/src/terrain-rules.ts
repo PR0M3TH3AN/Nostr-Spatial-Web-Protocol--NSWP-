@@ -1,3 +1,4 @@
+import { closeKind } from "./ground-kinds.js";
 import { cliffAngle, original, regionPaint, waters, type Paint } from "./catalog.js";
 import { highland, mineralColors } from "./geology.js";
 import { pavements } from "./road-data.js";
@@ -139,7 +140,7 @@ export const starterSets: readonly StarterSet[] = [
 ];
 
 /** Floats of one layer and of the whole block, as the shader lays them out (terrain-shader.ts). */
-export const LAYER_FLOATS = 24, LAND_FLOATS = 4 + 4 * maxGroundLayers * LAYER_FLOATS;
+export const LAYER_FLOATS = 28, LAND_FLOATS = 4 + 4 * maxGroundLayers * LAYER_FLOATS;
 /** Every area's layers as the shader reads them, top first. */
 export function packLand(p: Paint, slotIndex: (slot: NonNullable<GroundMaterial["slot"]>) => number, into = new Float32Array(LAND_FLOATS)) {
   into.fill(0);
@@ -164,6 +165,13 @@ export function packLand(p: Paint, slotIndex: (slot: NonNullable<GroundMaterial[
         g.ridges ?? 0, g.beds ?? 0, g.cracks ?? 0, g.ripples ?? 0,
         g.base, g.bump, look.slot ? slotIndex(look.slot) : -1, g.bed ?? 0,
       ], at);
+      {
+        const id=l.material==="world-grass"?q.geology?.cover:
+          l.material==="world-soil"?q.geology?.soil:
+          l.material==="world-accent"?q.geology?.accent:undefined;
+        into[at+24]=closeKind(id??l.material);
+        into[at+25]=(l.depth??100)/100;
+      }
     });
   }
   return into;

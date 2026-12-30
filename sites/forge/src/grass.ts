@@ -160,7 +160,7 @@ const stubble = `
 const land = (grain:boolean) => `
   vec4 tuft = texture2D(grassMap, vGrassLand.xz / grassWidth + .5);
   float grassY = dot(tuft.gb,vec2(256.,1.)) * (255./127.) / max(.001,tuft.r) - 128.;
-  float grassMix = smoothstep(.01,.55,tuft.r) * smoothstep(.33,.75,vGrassLand.w)
+  grassMix = smoothstep(.01,.55,tuft.r) * smoothstep(.33,.75,vGrassLand.w)
     * (1.-smoothstep(.4,1.1,abs(grassY-vGrassLand.y)));
   ${grain ? stubble : "float grassGrain = 0.;"}
   // Keep the soil and rock showing through. In dense grass the gaps have
@@ -297,8 +297,15 @@ export class Grass {
         const varying = "varying vec4 vGrassLand;\n";
         shader.vertexShader = varying + shader.vertexShader.replace("#include <begin_vertex>",
           "#include <begin_vertex>\nvGrassLand=vec4(position,normal.y);");
-        shader.fragmentShader = varying + "uniform sampler2D grassMap; uniform float grassWidth; uniform vec3 grassSoil;\n" +
-          lightField(shader.fragmentShader).replace("#include <alphamap_fragment>", land(!!shader.uniforms.coatNoise) + "\n#include <alphamap_fragment>");
+        const roots=!!shader.uniforms.groundSheet;
+        const under=land(!!shader.uniforms.coatNoise);
+        const surface=lightField(shader.fragmentShader);
+        shader.fragmentShader = varying + "uniform sampler2D grassMap; uniform float grassWidth; uniform vec3 grassSoil; float grassMix=0.;\n" +
+          (roots ? surface.replace("/*groundRoots*/",under+`
+            if(groundNear && grassMix>0. && highBed.rule.y>0.){
+              coverBeds(grassMix);
+              addBed(3.,grassMix,1.,bedding);
+            }`) : surface.replace("#include <alphamap_fragment>",under+"\n#include <alphamap_fragment>"));
       };
     }
   }

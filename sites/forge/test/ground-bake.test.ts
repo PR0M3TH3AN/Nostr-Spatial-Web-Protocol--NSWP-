@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import * as T from "three";
 import { BAKE_LAYER, FINE_SLOTS, GroundBaker } from "../src/ground-bake.js";
 import { groundMaterial } from "../src/weathering.js";
@@ -85,8 +85,13 @@ it("bakes every page coarse, then the nearest fine, and re-bakes only what an ed
   expect(uniforms.on.value).toBe(false);
 });
 
-it("gives the ground shader its bake switches without changing what it draws when off", () => {
+it("gives only the baker build its three ground samplers", () => {
+  const plain={uniforms:{},vertexShader:"",fragmentShader:"#include <alphamap_fragment>"};
+  groundMaterial().onBeforeCompile(plain as never,{} as never);
+  expect(plain.fragmentShader).not.toContain("forgeBake");
+  vi.stubGlobal("__groundBake",true);
   const mat = groundMaterial();
+  vi.unstubAllGlobals();
   const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: "", fragmentShader: "#include <alphamap_fragment>\n#include <dithering_fragment>" };
   mat.onBeforeCompile(shader as never, {} as never);
   expect(shader.uniforms.forgeBakeOn.value).toBe(false);

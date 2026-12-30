@@ -1,4 +1,5 @@
 import { pageAddress } from "./address.js";
+declare const __groundBake:boolean;
 import {worldsSheet} from "./worlds-sheet.js";
 import { lateWords, offerWords, openedWords, SLOW_MS, type OfferWords, type Step } from "./offer.js";
 import { comingNext, tooNew } from "./new-kinds.js";
@@ -3981,6 +3982,31 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // The sentence about a world that is gone is a row of its own, on top.
     // While a drawing waits for its account to come back, nothing of that account is told.
     note: () => shutIn || (maker.page!=="library" && !busy && !sendingNow && status===guestWords(0)) ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && question()].includes(status)) ? "" : status) });
+  if(typeof __groundBake!=="undefined" && __groundBake){
+    // Baked ground, for comparing frame times on a headset. Local to this
+    // device and this visit; the world is unchanged.
+    actions.push({
+      id: "fg-access-baked", section: "world-settings",
+      hidden: () => !!confirm || f.blockout.state.surface !== "natural",
+      label: () => {
+        const p = f.bakeProgress;
+        return "Baked ground (test)" + (p ? " · " + p.baked + " of " + p.pages + " areas" : " · Off");
+      },
+      on: () => f.bakedGround,
+      act() {
+        f.bakedGround = !f.bakedGround;
+        c.add();
+      },
+    });
+    actions.push({
+      id: "fg-access-baked-note", section: "world-settings", kind: "line",
+      hidden: () => !!confirm || f.blockout.state.surface !== "natural",
+      label: () => f.bakedGround
+        ? "Flat ground reads the bake. Steep ground, caves and areas you just edited stay live until they bake again."
+        : "Compare frame times with BitPulse: one run live, one run baked. Not saved with the world.",
+      act() {},
+    });
+  }
   const motion = () => motionOf(f.blockout.state);
   const unavailable = () => f.playing || !!confirm;
   actions.push({

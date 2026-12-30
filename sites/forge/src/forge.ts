@@ -134,6 +134,7 @@ import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
 import type { Coop } from "./coop.js";
 import type { Focus as Palette } from "./workspace.js";
+import type { GroundMode } from "./ground-detail.js";
 import { GroundBaker } from "./ground-bake.js";
 import { stalePages, volumePages } from "./bake-plan.js";
 import { applyEdit, difference } from "./collaboration.js";
@@ -308,6 +309,8 @@ function shared(a: readonly Stroke[], b: readonly Stroke[]) {
 /** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
 export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** `r`'s layout with these steps in it, where they aren't on screen. `was`: the one before it. */ weave(was: Recipe, r: Recipe, steps: readonly RecordStep[], by?: Author): Studio | undefined; /** The same layout made anew: its pieces have the names of these. */ again(from: Studio, to: Studio): void; /** Who made these. */ whose(list: readonly Stroke[], steps?: readonly RecordStep[]): string };
 export type Arrival = { x: number; z: number; land(): boolean; signal?: AbortSignal };
+declare const __groundBake:boolean;
+const bakeTools=typeof __groundBake!=="undefined" && __groundBake ? {GroundBaker,stalePages,volumePages} : undefined;
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
 export class Forge {
@@ -496,7 +499,7 @@ export class Forge {
     }
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera,
       readVan && this.view.active && this.camera ? this.editorEye.position : this.localEye);
-    this.bakeStep();
+    if(bakeTools)this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
     const ray = this.inXR && this.playing && this.rightHand >= 0
       ? this.renderer!.xr.getController(this.rightHand) : undefined;
@@ -1009,11 +1012,14 @@ export class Forge {
   }
 
   private readonly material = groundMaterial();
+  get closeGround():GroundMode {return this.material.groundDetail?.mode??"off";}
+  set closeGround(mode:GroundMode){if(this.material.groundDetail)this.material.groundDetail.mode=mode;}
   private baker?: GroundBaker;
   private bakedRecipe?: Recipe;
   /** Baked ground: a local test switch, off by default and never saved. Steep ground and caves stay live. */
   get bakedGround() { return !!this.baker?.enabled; }
   set bakedGround(on: boolean) {
+    if(!bakeTools)return;
     if (!on) {
       this.baker?.dispose();
       this.baker = this.bakedRecipe = undefined;
@@ -1022,7 +1028,7 @@ export class Forge {
     const half = this.recipe().boundsMm[3];
     if (this.baker?.half !== half) {
       this.baker?.dispose();
-      this.baker = new GroundBaker(half, this.material.bake);
+      this.baker = new bakeTools.GroundBaker(half, this.material.bake);
       this.bakedRecipe = undefined;
     }
     this.baker.enabled = true;
@@ -1031,6 +1037,7 @@ export class Forge {
   get bakeProgress() { return this.baker ? { baked: this.baker.baked, pages: this.baker.n ** 2 } : undefined; }
   // One page a frame, only while the terrain on screen matches the recipe.
   private bakeStep() {
+    if(!bakeTools)return;
     const b = this.baker;
     if (!b || !this.renderer || !this.camera || !this.ready || !this.group.visible) return;
     const r = this.recipe();
@@ -1040,8 +1047,8 @@ export class Forge {
       return;
     }
     if (r !== this.bakedRecipe) {
-      b.stale(stalePages(this.bakedRecipe, r));
-      b.setVolumes(volumePages(r));
+      b.stale(bakeTools.stalePages(this.bakedRecipe, r));
+      b.setVolumes(bakeTools.volumePages(r));
       this.bakedRecipe = r;
     }
     const eye = this.group.worldToLocal(this.camera.getWorldPosition(new THREE.Vector3()));
