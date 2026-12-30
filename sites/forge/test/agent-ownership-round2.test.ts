@@ -220,3 +220,27 @@ it("R2-O. Dispatched Take it back from a prior job cannot remove the new one",as
   expect(back).not.toHaveBeenCalled();
   expect(f.blockout.state.lights.map(l=>l.x)).toEqual([0,2000]);
 });
+it("R2-P. Take it back clears the wrist once it is done, and after a refusal it says why and can be pressed again",async()=>{
+  const {f,offer,press,shown,drawing,controls}=await wrist();
+  const back=vi.spyOn(LocalPlans.prototype,"takeBack");
+  const rows=()=>{drawing.paint();return controls.view().sections.flatMap(s=>s.items).filter(i=>i.id.startsWith("fg-agent-plan-")).map(i=>i.label);};
+  await offer(0);
+  await press(shown("Build it"));
+  const held=vi.spyOn(f,"held").mockReturnValue([{}] as never);
+  await press(shown("Take it back"));
+  await back.mock.results.at(-1)!.value;
+  expect(f.blockout.state.lights).toHaveLength(1);
+  expect(rows()).toEqual(["Put down the selected piece first.","Take it back","Keep it"]);
+  held.mockRestore();
+  // Held open in the middle: only the line stands there, and nothing can be pressed.
+  const undo=f.undoBuilt.bind(f);
+  let go!:()=>void;
+  const wait=new Promise<void>(done=>{go=done;});
+  vi.spyOn(f,"undoBuilt").mockImplementation(async()=>{await wait;await undo();});
+  await press(shown("Take it back"));
+  expect(rows()).toEqual(["Taking back the plan…"]);
+  go();
+  await back.mock.results.at(-1)!.value;
+  expect(f.blockout.state.lights).toHaveLength(0);
+  expect(rows()).toEqual([]);
+});

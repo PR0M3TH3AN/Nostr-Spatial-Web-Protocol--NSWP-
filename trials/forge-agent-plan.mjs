@@ -123,7 +123,10 @@ try{
   }
   const idle=async()=>{
     await page.locator(".local-plan").waitFor({state:"detached"});
-    assert.equal(await ev(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items).some(i=>i.id.startsWith("fg-agent-plan-"))),false);
+    // The strip is never there in a headset, and taking back takes its time. The rows on the wrist go once it is done.
+    if(xr)await page.waitForFunction(()=>!window.__nswpTest.controls.view().sections.flatMap(s=>s.items).some(i=>i.id.startsWith("fg-agent-plan-")),null,{timeout:5000}).catch(()=>{});
+    const rows=await ev(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items).filter(i=>i.id.startsWith("fg-agent-plan-")).map(i=>i.label));
+    assert.equal(rows.length>0,false,"still there: "+rows.join(" · "));
   };
   const offer=async()=>{
     const answer=await ev(()=>window.__forge.theForge().offerCamp());
