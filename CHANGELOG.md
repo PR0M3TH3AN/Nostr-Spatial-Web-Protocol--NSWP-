@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A browser hears when the kit's keyboard is up in a headset** (`keys-told.ts`), so that its own can step aside: `nswp.keys(true)` and `nswp.keys(false)`, where
+  `nswp.can("keys")` says it wants to. One word, no answer read, and nothing of what is written. Nothing to do for a world.
 - **In a headset you write in the menu where it is: on your wrist** (`console.ts`, `console-sheet.ts`, `keyboard.ts`). The keys are the lower part of the menu's own sheet, and the
   sheet stays on the arm; it no longer comes out in front of you for it. The other hand types, and while its trigger is held the menu stands still under a trembling arm. Let the arm
   hang in the middle of a word and nothing is lost: raise it, and it goes on in the same place. A field in the world, such as a search on a wall, still has its keyboard standing in front of you.
