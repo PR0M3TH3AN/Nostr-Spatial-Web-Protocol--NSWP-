@@ -45,7 +45,7 @@ export class Shade {
   private data = new Uint8Array(this.side * this.side * 4);
   private field = {value:new T.DataTexture(this.data, this.side, this.side)};
   /** Indoors, under trees, and how much of the sky's light a closed room keeps. */
-  private amount = new T.Vector3(0.92, 0.68, dark);
+  readonly amount = new T.Vector3(0.92, 0.68, dark);
   private any = { value: false };
   constructor() {
     this.field.value.magFilter = this.field.value.minFilter = T.LinearFilter;

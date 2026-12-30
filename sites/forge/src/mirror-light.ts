@@ -235,6 +235,17 @@ float waterShine(float facing){
 export const mirrorStrength=(reflect:number)=>1-(1-T.MathUtils.clamp(reflect/100,0,1))**4;
 
 export const waterMirrorPars=mirrored(travelGLSL+planePars+`
+uniform vec2 waterRoof;
+vec3 mirrorAbove(vec3 sky,vec3 light,bool roof){
+  if(roof)return light*.5;
+  return sky;
+}
+// The atlas is premultiplied. Only the uncovered share takes the room's light.
+vec3 mirrorOver(vec3 above,vec4 land,float calm,bool roof){
+  float gain=.86;
+  if(roof)gain=1.;
+  return above*(1.-land.a*calm)+land.rgb*(gain*calm);
+}
 ${patchProjection}
 uniform vec4 bankSupports[4];
 uniform vec2 heading;
@@ -258,6 +269,11 @@ vec2 bankDrops(vec2 x){
 }
 `);
 export const waterMirrorLight=mirrored(`
+  // A miss includes the strip beyond the plane as well as clear texels inside it.
+  bool roof=waterRoof.y>waterRoof.x&&abs(p.y-lift-waterRoof.x)<.001&&lampRoom(p.xz);
+  // Use the same indoor base as fgRoomFill. The water ambient includes the outdoor sky.
+  sky=mirrorAbove(sky,vec3(.097,.088,.078)+lampLit,roof);
+  if(roof)spec=0.;
   vec2 footprint=abs(dFdx(p.xz))+abs(dFdy(p.xz));
   // At a bend the interpolated direction can change faster than the
   // water coordinates. Measure each actual phase before branching.
@@ -337,7 +353,7 @@ export const waterMirrorLight=mirrored(`
     // The bank takes the sky's place in the water, by the same angle.
     float calm=1.-smoothstep(.14,.87,white),covered=land.a*calm;
     if(covered>0.){
-      sky=sky*(1.-covered)+land.rgb*(.86*calm);
+      sky=mirrorOver(sky,land,calm,roof);
       spec*=1.-covered;
     }
   }
