@@ -1,15 +1,17 @@
 {
  "guard-built": {
-  "rooms": 14,
+  "rooms": 15,
   "lamps": 25,
-  "sendMB": 3.11,
-  "chipMB": 28.71
+  "seconds": 305,
+  "sendMB": 6.23,
+  "chipMB": 58.59
  },
  "guard-evening": {
-  "rooms": 14,
+  "rooms": 15,
   "lamps": 25,
-  "sendMB": 3.02,
-  "chipMB": 28.71
+  "seconds": 305,
+  "sendMB": 6.12,
+  "chipMB": 58.59
  },
  "cabin-built": {
   "rooms": 5,
