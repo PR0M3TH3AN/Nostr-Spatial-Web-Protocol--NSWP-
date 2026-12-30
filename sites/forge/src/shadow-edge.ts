@@ -1,4 +1,5 @@
 import * as T from "three";
+import { onComputer } from "./computer.js";
 
 /** Half the width the sun's shadow covers, and how many metres before its edge it begins to thin out. */
 export const shadowReach = 47, shadowFade = 9;
@@ -11,8 +12,10 @@ const sunWithin = `float sunWithin( vec4 at ) { vec2 inside = min( at.xy, 1.0 - 
  * The sun on something solid. A flat face lies at another depth at each of the map's points, so nine of them are asked one by one, each for the depth the
  * face has there (`slope`: how the depth changes along the map). Then the face never shades itself, whatever its angle, and a beam that stands
  * out by three centimetres still throws its shadow. Together they weigh as a smooth hill three points wide, so an edge has no steps.
+ * Where the sun only grazes a face, a point of the map is drawn out long on it. There a computer reads five by five, a hill five points wide.
  */
 const sunSolid = `#if defined( FG_SOLID ) && defined( SHADOWMAP_TYPE_PCF )
+const float sunWide = ${onComputer() ? "1.0" : "0.0"};
 vec2 sunSlope( vec3 at ) {
 	vec3 a = dFdx( at ), b = dFdy( at ); float turn = a.x * b.y - a.y * b.x;
 	if ( abs( turn ) < 1e-20 ) return vec2( 0.0 );
@@ -22,10 +25,20 @@ vec2 sunSlope( vec3 at ) {
 float sunSolid( sampler2DShadow map, vec2 size, float intensity, float bias, vec3 at, vec2 slope ) {
 	if ( at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0 || at.z > 1.0 ) return 1.0;
 	vec2 on = at.xy * size - 0.5, middle = floor( on + 0.5 ), off = on - middle;
-	vec2 weigh[ 3 ]; weigh[ 0 ] = 0.5 * ( 0.5 - off ) * ( 0.5 - off ); weigh[ 1 ] = 0.75 - off * off; weigh[ 2 ] = 0.5 * ( 0.5 + off ) * ( 0.5 + off );
+	vec2 less = 0.5 - off, more = 0.5 + off, weigh[ 5 ];
+	weigh[ 1 ] = 0.5 * less * less; weigh[ 2 ] = 0.75 - off * off; weigh[ 3 ] = 0.5 * more * more; weigh[ 0 ] = weigh[ 4 ] = vec2( 0.0 );
+	float wide = sunWide * smoothstep( 0.5, 1.5, length( slope ) );
+	if ( wide > 0.0 ) {
+		vec2 a = 1.0 + off, b = 1.0 - off, two = off * off;
+		weigh[ 0 ] = wide * less * less * less * less / 24.0; weigh[ 4 ] = wide * more * more * more * more / 24.0;
+		weigh[ 1 ] = mix( weigh[ 1 ], ( 55.0 + a * ( 20.0 + a * ( a * ( 80.0 - 16.0 * a ) - 120.0 ) ) ) / 96.0, wide );
+		weigh[ 3 ] = mix( weigh[ 3 ], ( 55.0 + b * ( 20.0 + b * ( b * ( 80.0 - 16.0 * b ) - 120.0 ) ) ) / 96.0, wide );
+		weigh[ 2 ] = mix( weigh[ 2 ], 115.0 / 192.0 - 0.625 * two + 0.25 * two * two, wide );
+	}
+	int first = wide > 0.0 ? 0 : 1, last = 4 - first;
 	float sun = 0.0;
-	for ( int y = 0; y < 3; y ++ ) for ( int x = 0; x < 3; x ++ ) {
-		vec2 point = ( middle + vec2( x, y ) - 0.5 ) / size;
+	for ( int y = first; y <= last; y ++ ) for ( int x = first; x <= last; x ++ ) {
+		vec2 point = ( middle + vec2( x, y ) - 1.5 ) / size;
 		sun += weigh[ x ].x * weigh[ y ].y * texture( map, vec3( point, at.z + 0.3 * bias + dot( slope, point - at.xy ) ) );
 	}
 	return mix( 1.0, sun, intensity * sunWithin( vec4( at, 1.0 ) ) );
