@@ -134,44 +134,59 @@ async function run(name) {
       check(cast.lit && cast.light > 20 && cast.off <= 2, `${name}: with the flashlight on, their hands throw no shadow on the room (${cast.off} of 255 apart)`, cast);
       await page.keyboard.press("f"); await wait(500);
     }
+    // Real presses filmed as they are drawn; and in every frame drawn, how far each palm is from where it lay on the rifle.
+    const cdp = await ctx.newCDPSession(page);
+    const film = async (n, act, ms) => {
+      const pictures = join(out, `film-${n}`), kept = []; mkdirSync(pictures, { recursive: true });
+      const keep = ({ data, metadata, sessionId }) => { kept.push([metadata.timestamp, data]); void cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {}); };
+      cdp.on("Page.screencastFrame", keep);
+      await ev(() => {
+        const { o, model } = window.__h, gun = model.getObjectByName("gun"), trigger = model.getObjectByName("trigger"), bone = (side) => { let b; o.traverse((x) => { if (x.isSkinnedMesh && x.name.includes("glove") && x.name.endsWith(side)) b = x.skeleton.bones.find((k) => k.name === "wrist"); }); return b; };
+        const V = model.position.constructor, M = model.matrix.constructor, wrists = { left: bone("left"), right: bone("right") }, palms = { left: new V(-.002, .148, -.076), right: new V(.02, .09, .225) };
+        const inHand = {}, onGun = {}; for (const s of ["left", "right"]) { inHand[s] = model.localToWorld(palms[s].clone()); onGun[s] = gun.worldToLocal(inHand[s].clone()); wrists[s].worldToLocal(inHand[s]); }
+        const rest = trigger.quaternion.clone(), was = model.matrix.clone(), eye = new M(), seen = [];
+        const look = () => { const r = { t: performance.now(), drawn: trigger.quaternion.angleTo(rest), aim: Math.max(...model.matrix.elements.map((v, i) => Math.abs(v - was.elements[i]))) };
+          for (const s of ["left", "right"]) r[s] = wrists[s].localToWorld(inHand[s].clone()).distanceTo(gun.localToWorld(onGun[s].clone())) * 1000;
+          seen.push(r); window.__film = requestAnimationFrame(look); };
+        window.__seen = seen; window.__film = requestAnimationFrame(look);
+      });
+      await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 });
+      await wait(300); await act(); await wait(ms);
+      await cdp.send("Page.stopScreencast"); cdp.off("Page.screencastFrame", keep);
+      const seen = await ev(() => { cancelAnimationFrame(window.__film); return window.__seen; });
+      let list = ""; kept.forEach(([at, data], i) => { const f = join(pictures, String(i).padStart(3, "0") + ".jpg"); writeFileSync(f, Buffer.from(data, "base64")); list += `file '${f}'\nduration ${((kept[i + 1]?.[0] ?? at + .033) - at).toFixed(4)}\n`; });
+      writeFileSync(join(pictures, "list.txt"), list);
+      const most = (k) => Math.max(...seen.map((r) => r[k]));
+      console.log(`     ${name}: ${n}: ${kept.length} pictures, ${seen.length} frames, trigger drawn in ${seen.filter((r) => r.drawn > .01).length}, palms at most ${most("left").toFixed(3)} and ${most("right").toFixed(3)} mm off`);
+      return { seen, most };
+    };
+    /** What is true of every reload: the front hand goes and comes back, the main one stays, and the rifle is held up to be seen meanwhile. */
+    const reloaded = (full, who) => {
+      check(full.most("left") > 100, `${who}: the front hand leaves the fore-end to reload`, full.most("left"));
+      check(full.most("right") < .05 && full.seen.at(-1).left < .05, `${who}: the main hand stays, and the front one is back where it lay`, [full.most("right"), full.seen.at(-1).left]);
+      check(full.most("aim") > .1 && full.seen.at(-1).aim < .0005, `${who}: the rifle is held up while it reloads, and is back where it was held`, [full.most("aim"), full.seen.at(-1).aim]);
+    };
     if (!phone) {
-      // A real press, five, and a reload by its key, filmed as they are drawn; and in every frame drawn, how far each palm is from where it lay on the rifle.
       await stand(4.9, 7.2, 16, -12);
-      const cdp = await ctx.newCDPSession(page);
-      const film = async (n, act, ms) => {
-        const pictures = join(out, `film-${n}`), kept = []; mkdirSync(pictures, { recursive: true });
-        const keep = ({ data, metadata, sessionId }) => { kept.push([metadata.timestamp, data]); void cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {}); };
-        cdp.on("Page.screencastFrame", keep);
-        await ev(() => {
-          const { o, model } = window.__h, gun = model.getObjectByName("gun"), trigger = model.getObjectByName("trigger"), bone = (side) => { let b; o.traverse((x) => { if (x.isSkinnedMesh && x.name.includes("glove") && x.name.endsWith(side)) b = x.skeleton.bones.find((k) => k.name === "wrist"); }); return b; };
-          const V = model.position.constructor, M = model.matrix.constructor, wrists = { left: bone("left"), right: bone("right") }, palms = { left: new V(-.002, .148, -.076), right: new V(.02, .09, .225) };
-          const inHand = {}, onGun = {}; for (const s of ["left", "right"]) { inHand[s] = model.localToWorld(palms[s].clone()); onGun[s] = gun.worldToLocal(inHand[s].clone()); wrists[s].worldToLocal(inHand[s]); }
-          const rest = trigger.quaternion.clone(), was = model.matrix.clone(), eye = new M(), seen = [];
-          const look = () => { const r = { t: performance.now(), drawn: trigger.quaternion.angleTo(rest), aim: Math.max(...model.matrix.elements.map((v, i) => Math.abs(v - was.elements[i]))) };
-            for (const s of ["left", "right"]) r[s] = wrists[s].localToWorld(inHand[s].clone()).distanceTo(gun.localToWorld(onGun[s].clone())) * 1000;
-            seen.push(r); window.__film = requestAnimationFrame(look); };
-          window.__seen = seen; window.__film = requestAnimationFrame(look);
-        });
-        await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 });
-        await wait(300); await act(); await wait(ms);
-        await cdp.send("Page.stopScreencast"); cdp.off("Page.screencastFrame", keep);
-        const seen = await ev(() => { cancelAnimationFrame(window.__film); return window.__seen; });
-        let list = ""; kept.forEach(([at, data], i) => { const f = join(pictures, String(i).padStart(3, "0") + ".jpg"); writeFileSync(f, Buffer.from(data, "base64")); list += `file '${f}'\nduration ${((kept[i + 1]?.[0] ?? at + .033) - at).toFixed(4)}\n`; });
-        writeFileSync(join(pictures, "list.txt"), list);
-        const most = (k) => Math.max(...seen.map((r) => r[k]));
-        console.log(`     ${name}: ${n}: ${kept.length} pictures, ${seen.length} frames, trigger drawn in ${seen.filter((r) => r.drawn > .01).length}, palms at most ${most("left").toFixed(3)} and ${most("right").toFixed(3)} mm off`);
-        return { seen, most };
-      };
       const press = async () => { await page.mouse.down(); await page.mouse.up(); };
       // The first press only catches the mouse.
       await page.mouse.move(size.width / 2, size.height / 2); await press(); await wait(1500);
       const one = await film("shot", press, 1500);
       check(one.most("drawn") > .2, `${name}: a press fires the rifle`);
       check(one.most("left") < .05 && one.most("right") < .05, `${name}: through a shot both palms stay on the rifle in every frame drawn`, [one.most("left"), one.most("right")]);
+      check(one.most("aim") < .0005, `${name}: and the rifle stays where it is held`, one.most("aim"));
       await film("five", async () => { for (let i = 0; i < 5; i++) { await press(); await wait(220); } }, 1500);
       const full = await film("reload", () => page.keyboard.press("r"), 3000);
-      check(full.most("left") > 100, `${name}: the front hand leaves the fore-end to reload`, full.most("left"));
-      check(full.most("right") < .05 && full.seen.at(-1).left < .05, `${name}: the main hand stays, and the front one is back where it lay`, [full.most("right"), full.seen.at(-1).left]);
+      reloaded(full, name);
+    } else {
+      // By their thumb, the phone upright and then on its side.
+      const tap = async (words) => { const b = await page.getByRole("button", { name: words, exact: true }).first().boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
+      for (const [way, view] of [["upright", size], ["sideways", { width: size.height, height: size.width }]]) {
+        await page.setViewportSize(view); await wait(2500);
+        await tap("Fire"); await wait(900);
+        reloaded(await film(`reload-${way}`, () => tap("Reload"), 3000), `${name}, ${way}`);
+      }
+      await page.setViewportSize(size); await wait(1500);
     }
     const cost = await ev(() => {
       const { scene, camera, renderer, hands, o, model } = window.__h, gl = renderer.getContext(), px = new Uint8Array(4), info = renderer.info;
