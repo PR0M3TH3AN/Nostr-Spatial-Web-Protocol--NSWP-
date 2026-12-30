@@ -78,8 +78,9 @@ menus.hide();
 a row or a panel that came up while the trigger was held: that release presses nothing, and the next pull counts. The same goes for a row that
 has come to mean something else meanwhile ("Join them", now "Leave"); one in whose words only a count changed ("Chat: 2 new") is the same row. A panel
 of your own says what a button means with `means` in its boxes (`pressMeans(label)`, from `nswp-sdk/three`, is the kit's rule), or leaves it out.
-On a flat screen the menu and the bar go by the same rule, and a key held down is one press. The kit's console says which page is up by itself. A menu or a panel of your own with several pages says it with `onPage`, any text that differs from page
-to page. Hand over the same object for a panel each time: a new one counts as a panel that has just come. A menu just opened takes no ray before its first `update`.
+On a flat screen the menu and the bar go by the same rule, and a key held down is one press.
+The kit's console says which page is up by itself, a door's card which place and which buttons, and a conversation which step it is at.
+A menu or a panel of your own with several pages says it with `onPage`, any text that differs from page to page. Hand over the same object for a panel each time: a new one counts as a panel that has just come. A menu just opened takes no ray before its first `update`.
 
 `world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
 line hangs low in view, in front of the room, so More gives way to a door, a button or a thing behind it: say those with `what`,
@@ -204,7 +205,11 @@ before deciding. A world that is one visitor's alone says
 `addRoomControls(controls, presence, { arrive: "asked" })`: then nobody joins
 until they press Join. A visitor holding an invitation to a private room is
 asked about it, as before, and one who pressed Leave in this tab stays out of
-the room there, a refresh included.
+the room there, a refresh included. In a private room, or with an invitation to
+one, the Room tab has "Join everyone here" (`room-everyone`) beside Join: the
+open room from then on, the private one out of the address, their microphone
+off. Leave alone keeps the invitation. A row of your own with that id takes its
+place.
 
 **Signing in or out while in the room** changes who the room sees, so the
 room is left and joined again as whoever signs for them now: the same room,
