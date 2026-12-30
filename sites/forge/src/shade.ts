@@ -314,11 +314,11 @@ export class Shade {
          float roofFade=smoothstep(story.y-.08,story.y+.06,roomP.y);
          ${rooms ? "if(fgRoomOn||fgRoomIndirect)roofFade=mix(roofFade,smoothstep(story.y+.07,story.y+.15,roomP.y),fgRoomFade);" : ""}
          float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-roofFade);
-         #ifdef FG_PLACE
+         ${rooms ? `#ifdef FG_PLACE
          // The field is a map from above, a metre or so to a sample, and spills over the walls it covers. The finished rooms know to the
          // millimetre what is indoors: outside of them a wall has all of the sun and the sky.
          if(fgRoomOn && (fgPlaceK==-1 || fgPlaceK>7))inside=0.;
-         #endif
+         #endif` : ""}
          roomInside=inside;
          float skyAccess=1.-inside*roomShade.x;
          ${rooms ? "fgRoomCanopy=1.-field.a*roomShade.y;" : ""}

@@ -17,7 +17,7 @@ const near = (eye, thing) => ({ ...at([eye[0], eye[2]], [thing[0], thing[2]], ey
 /** A house from its four sides: its middle, half its width and depth, the ground's height and how far off one stands. */
 const around = ([x, z], [w, d], floor, off) => ({ "side-south": at([x, z + d + off], [x, z], floor, 2), "side-north": at([x, z - d - off], [x, z], floor, 2), "side-east": at([x + w + off, z], [x, z], floor, 2), "side-west": at([x - w - off, z], [x, z], floor, 2) });
 const levels = {
-  guard: { room: at([4.4, 7.2], [2.6, 5.4], 0), bunk: at([4.7, 7.3], [4.2, 4.9], 0, -4), locker: at([-2.2, 2.4], [-8, -3], 0), lower: at([-2.4, 2.2], [-8, -3], -3),
+  guard: { room: at([4.4, 7.2], [2.6, 5.4], 0), bunk: at([4.7, 7.3], [4.2, 4.9], 0, -4), locker: at([-2.2, 2.4], [-8, -3], 0), lower: at([-2.4, 2.2], [-8, -3], -3), steps: at([-4.6, -.6], [-6.4, -3.6], -3),
     7: at([0, -17], [0, -23.5], -3), 8: at([2.5, -21.6], [12, -23], -3), 9: at([5.6, -24.4], [8.4, -27.6], -3), 10: at([5.2, -20.4], [9.8, -17], -3), 11: at([14, -23.4], [15.8, -17], -3), ...around([2, -6], [12, 15], 0, 6) },
   cabin: { lounge: at([-.4, -.7], [-3.6, -3.8]), study: at([1.6, -.8], [4, -3.8]), doorway: at([-2.6, -1.6], [3, -2.5]), bedroom: at([.3, -.8], [-3.6, -4], 3.1), cellar: at([.3, -.8], [-3.6, -4], -2.9), outside: at([-1, 6], [-.6, 0], 0, 0), stairs: at([1.6, .2], [-2.4, -3.6], .1, -12),
     "near-books": near([3.8, 1.3, -1.9], [4.5, 1.2, -2.1]), "near-shelf": near([3.85, .8, -2.3], [4.5, .6, -2.2]), "near-lamp": near([2.6, 1.3, -2.25], [2.53, .95, -2.73]), "near-picture": near([4.25, 1.7, -3.2], [4.78, 1.67, -3.51]), ...around([0, -2.5], [5, 2.5], 0, 6) },
@@ -98,7 +98,8 @@ for (const [level, views] of Object.entries(levels)) {
           (row.darker ??= {})[view] = dark;
           if (dark > 6) bad++;
         }
-        row.views[view] = { tones: tones.join("/"), eye: await page.evaluate(() => window.__forge.theForge().localEye.toArray().map((v) => +v.toFixed(2)).join()) };
+        row.views[view] = { tones: tones.join("/"), eye: await page.evaluate(() => window.__forge.theForge().localEye.toArray().map((v) => +v.toFixed(2)).join()),
+          open: await page.evaluate(() => window.__forge.theForge().blockout.doors.map((d) => +d.offset.toFixed(2)).join()) };
       }
       // One room's picture is taken away: that room has the live lamps again, and the others stay as they are.
       if (way === "now" && level === "cabin" && !wanted && await page.evaluate(() => "leave" in window.__forge.theForge().blockout.coatings.shade.rooms.place)) for (const view of ["study", "lounge", "doorway"]) {

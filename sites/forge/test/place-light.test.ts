@@ -92,7 +92,15 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   place.add(built); place.add(evening);
   expect(place.show("built")).toBe(true);
   const crate = new T.Object3D(); crate.position.set(-6.7, .35, -6.9); crate.scale.setScalar(.7);
-  place.frame({} as never, { fixtures: new Map([[0, crate]]), list: [{ kind: "Crate" }], models: undefined } as never);
+  const roof = { type: "room", x: 0, y: 0, z: 0, w: 4000, h: 2800, d: 4000, roof: true }, building = { structureRevision: 1, state: { blocks: [roof] } }, open = () => place.uniforms.fgPlaceHash.value.w;
+  place.frame(building as never, { fixtures: new Map([[0, crate]]), list: [{ kind: "Crate" }], models: undefined } as never);
+  // What lies in none of its rooms is under the open sky, and has the sun: until another house is put up beside them.
+  const none = { fixtures: new Map(), list: [], models: undefined } as never;
+  expect(open()).toBe(1);
+  place.frame({ structureRevision: 2, state: { blocks: [roof, { ...roof, x: 9000 }] } } as never, none);
+  expect(open()).toBe(0);
+  place.frame({ ...building, structureRevision: 3 } as never, { fixtures: new Map([[0, crate]]), list: [{ kind: "Crate" }], models: undefined } as never);
+  expect(open()).toBe(1);
   // The walls' programs read the rooms' numbers off the book's first line. It goes out again when one of them changes, and only then.
   const book = place.uniforms.fgPlaceBook.value!, line = (kind: number, i: number) => [...(book.image.data as unknown as Float32Array).slice(4 * (16 * kind + i), 4 * (16 * kind + i) + 4)], sent = book.version;
   place.send();

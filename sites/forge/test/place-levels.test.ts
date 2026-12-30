@@ -52,10 +52,20 @@ it("is made with every door shut", async () => {
   }
 }, 60000);
 
+it("has the beams of a stairway as they lean, and not lying across the side of the steps", async () => {
+  const { levelPlace } = await import("../bake-place-scene.js"), { boxTracer, shapeTracer } = await import("../src/room-share-bake.js"), { roomBoxes } = await import("../src/room-bounce.js");
+  const { boxes, shell } = await levelPlace("cabin"), box = boxTracer(roomBoxes(boxes)), beam = shapeTracer(shell!.triangles);
+  // From the room to the side of the stairs, a hand's breadth over the floor and further up: nothing lies in front of it.
+  for (const [x, y] of [[-3, .3], [-2, .6], [-1.2, 1], [-.8, 1.5]] as const) expect(box(x, y, -1.3, 0, 0, -1, .115), `${x}, ${y}`).toBe(false);
+  // The beam goes up with the steps.
+  const low = [-3.2, -2, -.9].map((x) => { let y = 0; while (y < 4 && !beam(x, y, -1.3, 0, 0, -1, .2)) y += .02; return y; });
+  expect(low[1]! - low[0]!).toBeGreaterThan(.6);
+  expect(low[2]! - low[1]!).toBeGreaterThan(.6);
+  expect(low[2]!).toBeLessThan(3.4);
+}, 60000);
+
 it("holds the floor of every room, and not only the air above it", async () => {
   const { readPlace } = await import("../src/place-file.js"), { levelPlace } = await import("../bake-place-scene.js"), { withoutLight } = await import("../place-levels.js");
-  // Made before the floors at these heights were found, and left as they look. They get theirs when their light is next made.
-  const before: Record<string, number[]> = { guard: [7, 8, 9, 10, 11] };
   for (const { id, rooms } of lights) {
     if (!rooms || withoutLight[id]) continue;
     const { rooms: asked } = await levelPlace(id), file = await readPlace(readFileSync(new URL(`../places/${id}-built.light`, import.meta.url)));
@@ -64,6 +74,6 @@ it("holds the floor of every room, and not only the air above it", async () => {
       // A deck laid on it counts as the floor.
       return around || file.rooms[i]!.sheets.some((s) => s.dir === 2 && s.offsets[0]! - min[1] < .25 && s.w * s.h * pitch * pitch > .5 * size) ? [] : [i];
     });
-    expect(bare, id).toEqual(before[id] ?? []);
+    expect(bare, id).toEqual([]);
   }
 }, 120000);
