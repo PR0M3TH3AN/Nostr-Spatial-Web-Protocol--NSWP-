@@ -54,10 +54,11 @@ export function trueLeaves(mesh: Mesh, from: number, { twig, fields }: Twigs) {
   });
 }
 /**
- * Whole twigs, and up to a fifth more: the foot of a twig's picture and its two sides are bare, so no leaf is cut, and none is ever more than a
- * quarter too large or too small. Where the quad is smaller than a twig, a part of one: a sapling has fewer leaves, not smaller ones.
+ * Whole twigs, none more than a quarter too large or too small. What is over, up to a fifth of one, is bare stem at the foot (`spare`): at the tip it
+ * would be the start of another twig, hovering. A quad somewhat smaller than a twig has the whole of it, a much smaller one a part.
  */
-const repeats = (n: number) => { const whole = Math.floor(n + .5); return n < 1 ? Math.max(.2, n) : Math.max(whole, Math.min(n, whole + .2)); };
+const repeats = (n: number) => { const whole = Math.floor(n + .5); return n < 1 ? Math.max(.2, Math.min(1, n / .75)) : Math.max(whole, Math.min(n, whole + .2)); };
+const spare = (n: number) => n < 1 ? 0 : repeats(n) - Math.floor(n + .5);
 /** How light the stem of a shoot is beside the bark. */
 export const stemTone = .4;
 /**
@@ -77,7 +78,7 @@ export function unpackLeaf(u: number, v: number, scale = 1): Shoot {
   const cu = Math.floor(u / 2), cv = Math.floor((-.001 - v) / 2 + 1e-5), code = cu - 1;
   const a = Math.min(60, Math.floor(code / 4) * scale / steps), b = Math.min(60, cv * scale / steps), plain = strands(a, b);
   return {
-    x: (u - 2 * cu - .5) * Math.max(.2, a), y: Math.max(0, -.001 - v - 2 * cv) * (plain ? repeats(b) : b), field: code % 4,
+    x: (u - 2 * cu - .5) * (plain && a < 1 ? repeats(a) : a), y: Math.max(0, -.001 - v - 2 * cv) * (plain ? repeats(b) : b) - (plain ? spare(b) : 0), field: code % 4,
     a: plain ? Math.max(1, Math.min(31, Math.floor(a + .5))) : Math.min(31, stepOf(a)), b: plain ? 0 : Math.min(63, stepOf(b)),
   };
 }
@@ -88,7 +89,9 @@ export function leafAt(x: number, y: number, { field, a, b }: Pick<Shoot, "field
   if (!b) {
     const col = Math.floor(x + a / 2), row = Math.floor(y);
     if (col < 0 || col >= a) return;
-    s = x + a / 2 - col; t = y - row; odd = col + row;
+    s = x + a / 2 - col;
+    if (y < 0) return Math.abs(s - .5) < .014 ? "stem" : undefined;
+    t = y - row; odd = col + row;
   } else {
     const half = sprayWidth * sizeOf(a), long = sizeOf(b), n = Math.max(1, Math.floor(half / .76 + .1)), g = Math.max(.8, Math.min(1.2, half / (.8 * n), long / 1.43));
     const sine = Math.min(.8, half / g / n), cosine = Math.sqrt(1 - sine * sine), loose = Math.min(1.45, 1 + .13 * (n - 1)), gap = 2 * sprayWidth * loose / sine, top = long / g - 1;
@@ -121,19 +124,22 @@ export function plainLeaves(uv: Float32Array) {
  */
 export const leafVertex = `
   if (uv.y < 0. && uv.x >= 2.) {
-    float leafCode = floor(uv.x * .5), leafAlong = floor((-.001 - uv.y) * .5 + .00001), leafScale = 1.;
+    float leafCode = floor(uv.x * .5), leafAlong = floor((-.001 - uv.y) * .5 + .00001), leafScale = 1., leafStart = 0.;
     #ifdef USE_INSTANCING
       leafScale = length(instanceMatrix[1].xyz);
     #endif
     vec2 leafIn = vec2(uv.x - 2. * leafCode - .5, max(0., -.001 - uv.y - 2. * leafAlong));
     vec2 leafMany = min(vec2(60.), vec2(floor((leafCode - 1.) * .25), leafAlong) * leafScale / ${steps}.), leafSize = min(floor(sqrt(25. + 80. * leafMany) - 4.9999), vec2(31., 63.));
     if (leafMany.x < 1.25 || leafMany.y < 1. || leafMany.y > 2.5 * leafMany.x) {
-      float leafWhole = floor(leafMany.y + .5);
+      float leafWhole = floor(leafMany.y + .5), leafLong = leafMany.y;
+      if (leafMany.x < 1.) leafMany.x = min(1., leafMany.x / .75);
       leafSize = vec2(clamp(floor(leafMany.x + .5), 1., 31.), 0.);
-      if (leafMany.y >= 1.) leafMany.y = max(leafWhole, min(leafMany.y, leafWhole + .2));
+      leafMany.y = leafLong < 1. ? min(1., leafLong / .75) : max(leafWhole, min(leafLong, leafWhole + .2));
+      // One more, or the spare stem at the foot would be a texture coordinate of bark.
+      leafStart = leafLong < 1. ? 1. : 1. - leafMany.y + leafWhole;
     }
     leafMany = max(leafMany, .2);
-    vMapUv = vec2(leafIn.x * leafMany.x + 32. + 64. * (1. + mod(leafCode - 1., 4.) + 4. * leafSize.x), -.001 - leafIn.y * leafMany.y - 64. * leafSize.y);
+    vMapUv = vec2(leafIn.x * leafMany.x + 32. + 64. * (1. + mod(leafCode - 1., 4.) + 4. * leafSize.x), -.001 - leafIn.y * leafMany.y - leafStart - 64. * leafSize.y);
   }
 `;
 /**
@@ -151,10 +157,11 @@ export const leafFragment = `
       float field = mod(code, 4.), odd, wide = floor(code * .25), high = floor(tile.y / 64. + .0001);
       vec2 at = vec2(tile.x - 64. * (code + 1.) - 32., tile.y - 64. * high);
       if (high < .5) {
-        at.x += .5 * wide;
+        at += vec2(.5 * wide, -1.);
         vec2 cell = floor(at);
         leafShown = step(0., cell.x) * step(cell.x, wide - .5);
-        tile = at - cell; odd = cell.x + cell.y;
+        tile = at - cell; odd = abs(cell.x + cell.y);
+        if (at.y < 0.) { leafStem = leafShown > .5 && abs(tile.x - .5) < .014; leafShown = 0.; }
       } else {
         float wing = ${sprayWidth} * wide * (wide + 10.) / 80., span = high * (high + 10.) / 80., n = max(1., floor(wing / .76 + .1)), g = clamp(min(wing / (.8 * n), span / 1.43), .8, 1.2);
         float sine = min(.8, wing / g / n), cosine = sqrt(1. - sine * sine), loose = min(1.45, 1. + .13 * (n - 1.)), gap = ${2 * sprayWidth} * loose / sine, top = span / g - 1.;

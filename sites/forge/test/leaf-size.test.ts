@@ -75,15 +75,18 @@ it("every twig on a quad grows from its foot: none hovers beside the branch", ()
     expect(full, `${a} x ${b} full`).toBeGreaterThan(a > 3 ? .4 : .45);
   }
 });
-it("never cuts a twig across its leaves, and unpacks a quad for other programs", () => {
-  for (const k of [1, 1.2, 1.49, 1.5, 1.9, 2.3, 7.4]) {
+it("never cuts a twig across its leaves nor begins another at its tip, and unpacks a quad for other programs", () => {
+  for (const k of [.76, .9, 1, 1.2, 1.49, 1.5, 1.9, 2.3, 7.4]) {
     // One shoot, twig after twig.
-    const code = Math.round(k * 32), end = unpackLeaf(2 * (1 + 2 + 4 * 32) + 1, -(.001 + 2 * code + 1)), begin = unpackLeaf(2 * (1 + 2 + 4 * 32), -(.001 + 2 * code));
+    const code = Math.round(k * 32), end = unpackLeaf(2 * (1 + 2 + 4 * 28) + 1, -(.001 + 2 * code + 1)), begin = unpackLeaf(2 * (1 + 2 + 4 * 28), -(.001 + 2 * code));
     expect(end.field).toBe(2);
-    expect(end.y % 1 < .21 || end.y % 1 > .99, String(k)).toBe(true);
-    expect(k / end.y).toBeGreaterThan(.72); expect(k / end.y).toBeLessThan(1.28);
-    // Its stem is in the quad's middle.
-    expect(begin.x + end.x).toBeCloseTo(0, 3);
+    expect(end.y, String(k)).toBeCloseTo(Math.round(end.y), 6);
+    expect(k / (end.y - begin.y)).toBeGreaterThan(.72); expect(k / (end.y - begin.y)).toBeLessThan(1.28);
+    // What is left over is bare stem at its foot, so the twig still hangs on the branch.
+    expect(begin.y).toBeGreaterThan(-.21);
+    if (begin.y < -.01) { expect(leafAt(0, begin.y / 2, begin)).toBe("stem"); expect(leafAt(.2, begin.y / 2, begin)).toBeUndefined(); }
+    // Its stem is in the quad's middle, and both its sides are on the quad.
+    expect(begin.x + end.x).toBeCloseTo(0, 3); expect(end.x - begin.x).toBeCloseTo(1, 3);
   }
   const uv = Float32Array.from([2 * (1 + 3 + 4 * 80) + .25, -(.001 + 2 * 70 + .5)]);
   plainLeaves(uv);
