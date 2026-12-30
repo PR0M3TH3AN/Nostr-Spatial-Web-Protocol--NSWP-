@@ -1,3 +1,4 @@
+import { named } from "./voxel/skins.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Focus } from "./workspace.js";
@@ -5,6 +6,8 @@ import type { Block, Studio } from "./voxel/studio.js";
 import { faces } from "./voxel/studio.js";
 import { choices, construction, original } from "./catalog.js";
 import { brushName } from "./delete-chosen.js";
+import { sharedWords } from "./material-links.js";
+import { boxOfPath, isPath } from "./voxel/long-path.js";
 import { drawnPiece } from "./transform-toolbar.js";
 import { section, sectionStyle } from "./full-panel.js";
 
@@ -169,7 +172,7 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
   const hand = () => [toggle("fg-path-follow", "Follow the ground", b.follow, () => run("fg-path-follow")), toggle("fg-path-steady", "Smooth the line", b.steadyPath, () => run("fg-path-steady"))];
 
   function exact(p: Block) {
-    const { el: box, body } = section("Size and angle", false, sizeNote(p)), grid = el("div", "exact");
+    const { el: box, body } = section("Size and angle", false, sizeNote(isPath(p) ? { ...p, ...boxOfPath(b.state.blocks, b.chosenPieces) } : p)), grid = el("div", "exact");
     for (const [id, name, v, unit] of [["fg-size-w", "Width", p.w / 1000, "m"], ["fg-size-d", "Depth", p.d / 1000, "m"], ["fg-size-h", "Height", p.h / 1000, "m"], ["fg-angle", "Angle", (p.frame?.angle ?? 0) / 100, "°"]] as const) {
       // A drawn outline has its own corners: only its height and angle are numbers.
       if (p.sketch && (id === "fg-size-w" || id === "fg-size-d")) continue;
@@ -182,8 +185,8 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
     return box;
   }
   function material(at: Shown) {
-    const p = at.chosen ? b.selectedBlock : undefined, s = b.state, now = p ? (p.cladding ?? p.finish) : b.finish,
-      { el: box, body } = section("Material", false, coats.find(([k]) => k === now)?.[1] ?? "");
+    const p = at.chosen ? b.selectedBlock : undefined, s = b.state, now = p ? (p.look ? undefined : p.cladding ?? p.finish) : b.finish,
+      { el: box, body } = section("Material", false, p?.look ? named(p.look.pattern) : coats.find(([k]) => k === now)?.[1] ?? "");
     if (p) {
       body.append(chips(coats.map(([k, name]) => ({ id: "fg-coat-" + k, name, on: now === k, color: k === "gray" || k === "orange" ? brushColor(s, k) : css(coatColors[k]!), act: () => run("fg-coat-" + k) }))));
       const row = el("div", "line"), label = el("label", "", "Color"), pick = el("input");
@@ -193,10 +196,12 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
       row.append(label, pick);
       body.append(row);
       if (p.tint !== undefined && !p.cladding) body.append(link("fg-pin-tint", "Use the material’s own color", () => run("fg-pin-tint")));
-      body.append(link("fg-coat-link-edit", "Edit this material ›", () => c.run("fg-coat-link-edit")));
+      // Everything above changes this piece only. The material it shares with others is a press of its own that says so. Boards, stone
+      // and panels are the piece's own.
+      if (!p.cladding) body.append(link("fg-coat-link-edit", sharedWords(s, p.finish), () => c.run("fg-coat-link-edit")));
     } else {
       body.append(chips((["gray", "orange"] as const).map((k) => ({ id: "fg-finish-" + k, name: k === "gray" ? "Gray" : "Orange", on: b.finish === k, color: brushColor(s, k), act: () => { b.finish = k; c.add(); } }))),
-        link("fg-coat-link-new-edit", "Edit this material ›", () => c.run("fg-coat-link-new-edit")));
+        link("fg-coat-link-new-edit", sharedWords(s, b.finish), () => c.run("fg-coat-link-new-edit")));
     }
     return box;
   }

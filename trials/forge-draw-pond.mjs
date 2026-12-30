@@ -69,7 +69,7 @@ try {
   const rows = await d.rows(), row = (id) => rows.find((r) => r.id === id);
   check("the outline comes first and is chosen, the brush second", row("fg-water-outline")?.label === "Draw the outline" && row("fg-water-outline").on === true && row("fg-water-brush")?.label === "Brush" && row("fg-water-brush").on === false && rows.indexOf(row("fg-water-outline")) < rows.indexOf(row("fg-water-brush")), rows.slice(0, 12));
   check("one line says what to do", row("fg-water-pond-help")?.label === "Draw around it and let go.", row("fg-water-pond-help"));
-  const top = await page.getByLabel("Forge inspector", { exact: true }).locator('[data-id="fg-water-outline"]').boundingBox();
+  const top = await d.until(() => page.getByLabel("Forge inspector", { exact: true }).locator('[data-id="fg-water-outline"]').boundingBox(), 5000); // The panel may just be drawn again.
   check("and both stand at the top of the panel", top && top.y > 100 && top.y < 300, top);
   const stand = async (x, z, pitch) => { await ev(([x, z, pitch]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(0, pitch); }, [x, z, pitch]); await page.waitForTimeout(900); };
   await stand(2, 19, -20);
@@ -87,7 +87,8 @@ try {
   await stand(12, 0, -14);
   await draw(slope, () => d.pic("3-desk-slope-drawing"));
   s = await d.now(); await d.pic("4-desk-slope-pond");
-  check("on the hill's side the water lies below its lowest bank", s.ponds === 2 && s.pond.points[0][2] < Math.min(...under) && Math.max(...under) - Math.min(...under) > 800, [s.pond?.points[0][2], Math.min(...under), Math.max(...under)]);
+  // On a steep side it lies on a bank of at most 1.5 m on its lower side, so less of the hill is dug away.
+  check("on the hill's side the water lies at its lower side, on a low bank at most", s.ponds === 2 && s.pond.points[0][2] < Math.min(...under) + 1500 && s.pond.points[0][2] > Math.min(...under) - 500 && Math.max(...under) - Math.min(...under) > 800, [s.pond?.points[0][2], Math.min(...under), Math.max(...under)]);
   const kept = await d.text();
   await draw([[12, -5], [12.3, -5]]);
   check("too short a line says so and changes nothing", await d.text() === kept && /too short for a pond/.test(await ev(() => window.__forge.it().refused.why)), await ev(() => window.__forge.it().refused.why));

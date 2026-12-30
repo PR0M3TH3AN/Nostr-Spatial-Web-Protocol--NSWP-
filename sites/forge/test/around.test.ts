@@ -66,6 +66,15 @@ it("lets nothing solid land within a metre of a body, and a floor to step onto o
   expect(tooNear(box(0, 3, 0, 8, 0.2, 6), me)).toBe(false);
   expect(tooNear(box(0, -0.1, 0, 8, 0.2, 6, GONE), me)).toBe(true);
   expect(tooNear(box(9, -0.1, 0, 8, 0.2, 6, GONE), me)).toBe(false);
+  // A step of 20 cm: room for them up there, under what stands and under what comes with it.
+  const step = box(0, 0.1, 0, 8, 0.2, 6, FLOOR), ups: number[] = [];
+  expect(tooNear(step, me, (up) => { ups.push(up); return true; })).toBe(false);
+  expect(ups).toHaveLength(1);
+  expect(ups[0]).toBeCloseTo(0.2, 3);
+  expect(tooNear(step, me, () => false)).toBe(true);
+  const with_ = (roof: Float32Array) => Float32Array.from([...step, ...roof]), top = me.y + 0.2 + me.head;
+  expect(tooNear(with_(box(0, top + 0.2, 0, 8, 0.2, 6)), me, () => true)).toBe(true);
+  expect(tooNear(with_(box(0, top + 0.3, 0, 8, 0.2, 6)), me, () => true)).toBe(false);
 });
 
 const wall = (x: number, z: number, w: number, d: number): Block => ({ type: "wall", x, z, w, d, y: 0, h: 2500, thickness: 200, finish: "gray" });

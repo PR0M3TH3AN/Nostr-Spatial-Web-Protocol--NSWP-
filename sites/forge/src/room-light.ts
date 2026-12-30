@@ -2,6 +2,7 @@ import {roomWindowPars,type RoomWindow} from "./room-window.js";
 import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
 import * as T from "three";
+import { without } from "./light-programs.js";
 import {radians,toPlan} from "./voxel/frame.js";
 import {RoomMask,roomMaskPars,roomShareVertex,maskDark,maskLive} from "./room-mask.js";
 import {RoomNear} from "./room-near.js";
@@ -15,11 +16,13 @@ import { roomContains,roomWide,roomNear,roomFine,roomLayout,roomFit,type RoomBou
 declare const __lightVersion:string;
 declare const __questTour:boolean;
 const roomTour=typeof __questTour!=="undefined" && __questTour &&
-  (typeof location==="undefined" || (location.pathname==="/" && /^\?tour=(guard(&light=old)?|cabin|lantern|daylight)$/.test(location.search)));
+  (typeof location==="undefined" || (location.pathname==="/" && /^\?tour=(guard(&light=old|&extras=off|&costs=(1|short))?|cabin|lantern|daylight)(&outside=all)?$/.test(location.search)));
 /** The guard room's tour stop has its light finished ahead of time (place-light.ts). None of what follows here runs in it. */
-export const roomPlace=roomTour && typeof location!=="undefined" && location.search==="?tour=guard";
+export const roomPlace=roomTour && typeof location!=="undefined" && /^\?tour=guard(&extras=off|&costs=(1|short))?(&outside=all)?$/.test(location.search);
+/** It opens with its evening light and its walls' close-up detail. `&extras=off` opens it without them, as it is built, for trials. */
+export const roomExtras=roomPlace && !location.search.startsWith("?tour=guard&extras=off");
 // Lamp shadows worked out on the page, live or baked there, to compare with (trials/forge-room-shadow-cost.mjs).
-const roomMask=roomTour && !roomPlace && (typeof location==="undefined" || location.search==="?tour=guard&light=old");
+const roomMask=roomTour && !roomPlace && (typeof location==="undefined" || location.search.startsWith("?tour=guard&light=old"));
 const fieldBytes=28*SITES,fieldDepth=(roomTour?14:7)*W;
 
 // The display sky can vary its direct gain with the viewer's cloud
@@ -41,8 +44,8 @@ uniform vec4 fgRoomGain;
 #endif
 uniform vec4 fgRoomBulbs[${roomSlots}];
 uniform vec3 fgRoomU,fgRoomV,fgRoomAxis,fgRoomCentre;
-uniform bool fgRoomOn,fgRoomDay,fgRoomCapture;
-uniform float fgRoomFade;
+uniform bool fgRoomOn,fgRoomDay;
+${without("noMirrors","const bool fgRoomCapture=false;","uniform bool fgRoomCapture;")}uniform float fgRoomFade;
 // Red/green give distance along the sampled ray. Solar blue/alpha give the
 // horizontal components of the inward normal, with two codes for ±Y.
 vec3 fgRoomNormal(vec2 ba) {
@@ -401,6 +404,13 @@ function roomSameLamp(a: RoomLamp | undefined, b: RoomLamp) {
   return a && a[0]===b[0] && a[1]===b[1] && a[2]===b[2] && a[3]===b[3];
 }
 
+/** How long until the light is asked for again once it failed, ms. */
+const roomAgain=[2000,8000,30000];
+/** How long an answer may take, ms of drawn time, and twice as long after each time that none came. */
+const roomPatience=8000;
+/** So many pictures in a row may put a step off because their time was up. A device that is always late would never have its light. */
+const roomPutOff=30;
+
 export class RoomLight {
   // The detail layout shares one atlas with the fixed-resolution layout.
   detail=true;
@@ -428,8 +438,8 @@ export class RoomLight {
       this.reflectTest=reflection;
       this.switched();
       if(!this.reflections)b.coatings.reflection?.endRoom();
-      if(!this.running){this.release();this.failed=false;}
-      else if(!this.worker)this.warm(b);
+      if(!this.running)this.settle();
+      else {this.failed=false;this.tries=0;if(!this.worker)this.warm(b);}
       if(!this.enabled)this.uniforms.fgRoomOn.value=false;
       if(!this.bounce)this.uniforms.fgRoomIndirect.value=false;
     }
@@ -441,10 +451,12 @@ export class RoomLight {
   }
   private reflect=false;
   get reflections(){return this.testing?!!this.experiment && this.reflectTest:this.reflect;}
+  /** Whether the walls are to be able to show them. A comparison keeps that through both its sides. */
+  get mirrors(){return this.reflect || this.testing;}
   set reflections(on:boolean){
     this.reflect=on;
     this.switched();
-    if(!this.running){this.release();this.failed=false;}
+    if(!this.running)this.settle();
   }
   // Shadow-only poses share the last completed diffuse solution. A
   // floating object can move continuously while a cube is being drawn.
@@ -458,18 +470,47 @@ export class RoomLight {
     this.indirect=on;
     this.switched();
     if(!this.bounce)this.uniforms.fgRoomIndirect.value=false;
-    if(!this.running){this.release();this.failed=false;}
+    if(!this.running)this.settle();
   }
   get enabled(){ return this.experiment??this.active; }
   set enabled(on:boolean) {
+    if(!on && this.refused){this.refused=false;this.plain(0);}
     if(this.active===on)return;
     this.active=on;
     this.switched();
     if(this.reflections && !this.testing)this.wanted=undefined;
     if(!this.enabled)this.uniforms.fgRoomOn.value=false;
-    if(!this.running){this.release();this.failed=false;}
+    if(!this.running)this.settle();
   }
+  /** Its light can't be worked out just now. `trying`: it is asked for again by itself. */
   failed=false;
+  get trying(){return this.failed && this.again<Infinity;}
+  private tries=0;
+  private again=0;
+  private waited=0;
+  private beat=0;
+  private put=0;
+  /** This device's graphics chip can't draw it (cant-draw.ts). */
+  refused=false;
+  refuse(){
+    this.enabled=this.bounce=false;
+    this.refused=true;
+    this.plain(1);
+  }
+  /** How much plain light a room gets that was to have this light and hasn't: 1 all, 0 none. Without either it would stand black. */
+  plain=(_share:number)=>{};
+  private settle(){
+    this.release();
+    this.failed=false;
+    this.tries=0;
+    this.plain(this.refused?1:0);
+  }
+  /** Nothing of it is drawn from here on. Asked for again after a while, three times. */
+  private fail(){
+    this.release();
+    this.failed=true;
+    this.again=performance.now()+(roomAgain[this.tries++]??Infinity);
+  }
   readonly mask=new RoomMask(()=>this.newWorker());
   readonly near=new RoomNear();
   readonly place=new PlaceLight();
@@ -578,8 +619,8 @@ export class RoomLight {
   // layout, sending it and uploading the answer on subsequent frames.
   warm(b:Blockout){
     if(roomPlace)return;
-    if(this.running && !this.worker && !b.state.atmosphere?.space && b.coatings.shade.contacts.sources.length){
-      try { this.start(); } catch { this.release();this.failed=true; }
+    if(this.running && !this.failed && !this.worker && !b.state.atmosphere?.space && b.coatings.shade.contacts.sources.length){
+      try { this.start(); } catch { this.fail(); }
     }
   }
 
@@ -592,7 +633,7 @@ export class RoomLight {
   private start(){
     const worker=this.worker=this.newWorker();
     worker.onerror=worker.onmessageerror=()=>{
-      if(this.worker===worker){this.release();this.failed=true;}
+      if(this.worker===worker)this.fail();
     };
     // Install only in a main frame, after checking the current scene again.
     worker.onmessage=({data}:MessageEvent<RoomReply>)=>{
@@ -618,7 +659,7 @@ export class RoomLight {
       if(request.colors)transfer.push(request.colors.buffer);
       // Switching between two lamp resolutions leaves irradiance alone.
       worker.postMessage(this.sameField(request)?{...request,bounce:undefined}:request,transfer);
-    } catch { this.release();this.failed=true; }
+    } catch { this.fail(); }
   }
 
   // Prepare empty texture handles while the worker is busy. Data and
@@ -703,7 +744,7 @@ export class RoomLight {
 
   private install(request:RoomJob,{pixels,bounce,compact,captureAt,aperture,window}:RoomReply){
     const u=this.uniforms, sun=request.sun;
-    if(pixels.length!==4*roomSide*roomRows){this.release();this.failed=true;return;}
+    if(pixels.length!==4*roomSide*roomRows){this.fail();return;}
     const map=u.fgRoomDepth.value??=this.spareMap??new T.DataTexture(pixels,roomSide,roomRows,T.RGBAFormat);
     this.spareMap=undefined;
     map.image.data=pixels;
@@ -754,7 +795,7 @@ export class RoomLight {
       u.fgRoomCentre.value.fromArray(sun.centre);
     }
     if(request.bounce && !this.sameField(request)){
-      if(!bounce || bounce.length!==7*SITES*4){this.release();this.failed=true;return;}
+      if(!bounce || bounce.length!==7*SITES*4){this.fail();return;}
       const flux=u.fgRoomFlux.value??=this.spareFlux??new T.Data3DTexture(null,W,H,fieldDepth);
       this.spareFlux=undefined;
       flux.minFilter=flux.magFilter=T.LinearFilter;
@@ -765,6 +806,7 @@ export class RoomLight {
     else if(!this.live?.holdField)this.motionStart=performance.now();
     if(!this.live)this.firstLight=performance.now();
     this.live=request;
+    this.tries=0;
   }
 
   private host=-1;
@@ -971,10 +1013,12 @@ export class RoomLight {
       u.fgRoomInverse.value.copy(model.matrixWorld).invert();
       u.fgRoomOn.value=u.fgRoomIndirect.value=this.place.ready;
       u.fgRoomFade.value=1;
+      this.plain(this.place.ready?0:1);
       return;
     }
     if(this.fieldProgress<1)this.advanceField();
     this.update(b,fx,eye,model);
+    this.plain(this.refused ? 1 : (this.enabled || this.bounce) && !b.state.atmosphere?.space && b.coatings.shade.contacts.sources.length ? 1-this.uniforms.fgRoomFade.value : 0);
     // Lookup and collection can span several frames. Always match the
     // current Three light on those frames, even while its atlas is stale.
     if(roomTour && this.live)this.syncSlots(b,model,this.live);
@@ -996,10 +1040,19 @@ export class RoomLight {
     if(!this.running || !sources.length || b.state.atmosphere?.space){
       if(this.worker || this.gathering)this.release();
       this.failed=false;
+      this.tries=0;
       return;
     }
-    if(this.failed)return;
     const start=performance.now();
+    if(this.failed){
+      if(start<this.again)return;
+      this.failed=false;
+    }
+    // An answer can be lost for good. Only drawn time counts: a page that was asleep has waited for nothing.
+    this.waited=this.pending && !this.reply ? this.waited+Math.min(100,start-this.beat) : 0;
+    this.beat=start;
+    if(this.waited>roomPatience*2**this.tries){this.fail();return;}
+    const late=(ms:number)=>performance.now()-start>ms && this.put++<roomPutOff;
     if(this.revision!==b.structureRevision){
       this.revision=b.structureRevision;
       const count=sources.length+b.roomGeometry.parts.length;
@@ -1029,7 +1082,7 @@ export class RoomLight {
       return;
     }
 
-    if(!this.locate(b,eye) || performance.now()-start>.45)return;
+    if(!this.locate(b,eye) || late(.45))return;
 
     // Sample an animated gate at most once per 80 ms. Between poses
     // keep the last complete shadows. A new layout skips this interval.
@@ -1152,13 +1205,15 @@ export class RoomLight {
     const holding=this.pending===wanted && ((changeSun && detail.x>0)||(changeLamp && detail.y>0));
     if(this.pending && !this.reply && performance.now()-start<.3)this.prepare();
     if(this.pending && this.reply && !holding && (!this.reply.bounce || this.fieldProgress===1)){
-      if(performance.now()-start>.45)return;
+      if(late(.45))return;
+      this.put=0;
       if(this.pending===wanted)this.install(this.pending,this.reply);
       this.pending=this.reply=undefined;
       if(this.failed)return;
     }
     if(!this.pending && this.live!==wanted){
-      if(performance.now()-start>.35)return;
+      if(late(.35))return;
+      this.put=0;
       this.colors=undefined;
       this.gathering=undefined;
       if(roomTour)this.nextTourJob=now+350;

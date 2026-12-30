@@ -74,20 +74,24 @@ export async function open(start: Recipe, guest = false, offer = false, search =
   const f: any = {
     ready: true, prefix: "forge:", strokes: 0, playing: false, exploring: false, panel: "", mapSide: 64, performanceSample: undefined, stream: undefined, hydrating: false, unfinished: false, placing: undefined, team: undefined, inXR: false,
     blockout: { state: {} }, issues: nothing({}), wrist: nothing({}), mechanics: nothing({}), view: {}, pen: nothing({ unsaved: false, enabled: false, speaking: false, book: undefined, reviews: nothing({}) }),
-    get root() { return state.root; }, recipe: () => state.recipe, snapshot: () => ({ root: state.root, recipe: state.recipe, thumb: thumbnail([]) }),
+    get root() { return state.root; }, recipe: () => state.recipe, world: () => state.recipe, groundWaits: undefined as string | undefined, show: async () => {}, snapshot: () => ({ root: state.root, recipe: state.recipe, thumb: thumbnail([]) }),
     async load(recipe: Recipe, prefix: string) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; f.prefix = prefix; },
     openSample() {}, mapNamed() {}, arrivePublished() {}, inspectEntrance() {}, explore() {}, setMode() {}, closeWorlds: undefined, warning: (text: string) => void warned.push(text), refuse: (text: string) => void warned.push(text),
   };
   // BitLogin's own row is the kit's: it is there, and asks them.
-  const controls = nothing({ run: (id: string) => id === "signer", add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
-  myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f, undefined, offer);
+  const told: ((name: string) => void)[] = [];
+  const controls = nothing({ onSignal: (f: (name: string) => void) => void told.push(f), signal: (name: string) => { for (const f of told) f(name); }, run: (id: string) => id === "signer", add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
+  const kit: any = { controls, editMenu() {}, closeEditor() {} };
+  myWorlds(kit, f, undefined, offer);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
   const page = {
     /** Every line and button the panel shows now. */
     all: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.()).map((a) => label(a.id)).filter(Boolean),
+    /** Every row of My Worlds in its order, shown now or not. */
+    order: () => actions.filter((a) => a.section === "my-worlds").map((a) => String(a.id)),
     /** The guest signs in with BitLogin while the page stays open. */
     signIn() { signer.guest = false; for (const f of heardOf) f(); },
-    said, warned, f, label, online: () => heard.online!(), /** The page is hidden, or closed. */ leaves: () => heard.pagehide!(), root: () => state.root,
+    said, warned, f, kit, label, online: () => heard.online!(), /** The page is hidden, or closed. */ leaves: () => heard.pagehide!(), root: () => state.root,
     /** The bright one of the panel's buttons, or several. */
     bright: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.() && (typeof a.tone === "function" ? a.tone() : a.tone) === "primary").map((a) => label(a.id)),
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),

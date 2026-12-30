@@ -1,9 +1,9 @@
-import { distance, simplify, type Point } from "./voxel/sketch.js";
+import { MAX_KNOTS, distance, simplify, type Point } from "./voxel/sketch.js";
 
 // Fit the path in authoring space before making a ribbon or sampling terrain.
 // The input array contains bounded raw samples. Re-filter from these (not
 // last frame's output) so pausing the pointer never shrinks a curve.
-export function pathControls(line:Point[],width:number,scale:number) {
+export function pathControls(line:Point[],width:number,scale:number,most=MAX_KNOTS) {
   if(line.length<3)return line.slice();
   // A few mm of hand tremor at tabletop scale may span metres of map.
   // Clamp it so intentional turns in a narrow trail are still possible.
@@ -28,7 +28,7 @@ export function pathControls(line:Point[],width:number,scale:number) {
   });
   // Keep the exact start and release. Tiny end hooks and reversals produce
   // self-intersecting edges even when the centreline appears straight.
-  const controls=simplify(filtered,false,tolerance);
+  const controls=simplify(filtered,false,tolerance,most);
   const spacing=Math.max(width*.5,tolerance*2);
   const result=[controls[0]];
   const end=controls[controls.length-1];

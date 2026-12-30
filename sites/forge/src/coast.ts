@@ -2,6 +2,7 @@ import { registerWireTiers } from "./editor-preview.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
 import * as T from "three";
 import { CELL, DRY, type Landscape } from "./landscape.js";
+import { heights, type Heights } from "./voxel/hydrology.js";
 import type { WaterFX } from "./environment.js";
 import { COLUMN, SAMPLES, chunkColumns, type ShoreGround } from "./voxel/shore-ground.js";
 import { SeaReach } from "./sea-reach.js";
@@ -58,7 +59,7 @@ export class Coast {
   readonly texture = new T.DataTexture(this.data, 1, 1, T.RGBAFormat);
   private half = 0;
   step = 0;
-  levels = new Int16Array(0);
+  levels: Heights = new Int16Array(0);
   /** The ground each depth was taken from, so that a stroke elsewhere asks for nothing here. */
   private ground = new Float32Array(0);
   private known = new Uint8Array(0);
@@ -192,7 +193,7 @@ export class Coast {
   }
   /** Take the water's level at every sample. Says where it changed. */
   private take(plan: Landscape, changed: Rect) {
-    const { side, levels } = this, next = new Int16Array(side * side).fill(DRY), cells = this.step / CELL;
+    const { side, levels } = this, next = heights(side * side, plan.tall).fill(DRY), cells = this.step / CELL;
     for (const p of plan.channels.values())
       for (let z = Math.ceil(p.z / cells); z < (p.z + p.width) / cells; z++)
         for (let x = Math.ceil(p.x / cells); x < (p.x + p.width) / cells; x++)

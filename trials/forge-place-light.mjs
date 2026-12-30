@@ -33,7 +33,7 @@ async function room({ old = false, tell = false, scale = 2 } = {}) {
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (/THREE\.WebGL|shader error|GL_INVALID|CONTEXT_LOST_WEBGL/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
-  await page.goto(origin + "/?tour=guard" + (old ? "&light=old" : ""));
+  await page.goto(origin + "/?tour=guard" + (old ? "&light=old" : "&extras=off"));
   await page.waitForFunction(() => window.__nswpTest?.state["forge-tour"] === "guard", null, { timeout: 90000 });
   const ready = await page.evaluate(() => new Promise((ok) => {
     const f = window.__forge.theForge(), rooms = f.blockout.coatings.shade.rooms, from = performance.now();

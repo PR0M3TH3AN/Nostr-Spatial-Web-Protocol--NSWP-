@@ -124,6 +124,7 @@ test("where it can't go on, it is kept on this device, and it says what is neede
   const is = (stop: Stop, s: Partial<Standing> = {}) => { const { line, more, presses, where } = say({ saved: part, self: { waits: true, stop }, ...s }); return [line, more, presses, where]; };
   expect(is({ is: "offline" })).toEqual(["Offline. Kept on this device", "Keep building, it saves when you're back online.", ["save"], "changed"]);
   expect(is({ is: "sign-in" })).toEqual(["Kept on this device", "Sign in to go on saving.", ["go-on"], "changed"]);
+  expect(is({ is: "today", at: at(22, 0) })[1]).toBe("Today's automatic saves are used up. They go on at 22:00. Save still works.");
   expect(is({ is: "later", at: at(22, 0) })).toEqual(["Kept on this device", "Keep building. Saving goes on at 22:00, or when you next open the Forge.", ["save"], "changed"]);
   expect(is({ is: "full" })).toEqual(["Kept on this device", "Your storage is full, so other devices don't have the newest.", ["make-room", "save"], "changed"]);
   expect(is({ is: "full" }, { inXR: true })[1]).toContain("on your phone or outside VR");
@@ -149,6 +150,9 @@ test("another device's strokes: they wait for a press in a headset, and putting 
   // Once pressed it isn't offered again.
   expect(say({ saved: part, arrived: "opens", inXR: true })).toMatchObject({ line: "Opening the newer strokes", presses: [], where: "look" });
   expect(say({ saved: part, arrived: "walking", inXR: true })).toMatchObject({ more: "They open when you are back in the editor.", presses: [], where: "look" });
+  // Ground at their feet: one line, one press, and it goes before the rest that only came from elsewhere.
+  expect(say({ saved: part, arrived: "waits", ground: "Claude changed the ground here", inXR: true })).toMatchObject({ line: "Claude changed the ground here", presses: ["show-ground"], where: "look" });
+  expect(PRESSES["show-ground"]).toBe("Show it");
   expect(say({ saved: part, joined: true })).toMatchObject({ line: "Put together from both devices", presses: ["undo-joined"], where: "look" });
 });
 test("saving by itself hides nothing that somebody has to know or choose", () => {

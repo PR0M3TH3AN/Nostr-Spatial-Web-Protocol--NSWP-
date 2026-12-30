@@ -8,6 +8,61 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   other buttons, or the next step of a talk that came while the trigger was held takes nothing from its release, however long it was held. The next pull
   counts. A line, a switch or the countdown that changes meanwhile is the same card. Nothing to do for a world, nor for a client that hands its crossing to
   `createMenuAim`.
+- **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
+  and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
+  of plants go in for everyone, and whoever has to reload first is named.
+- **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
+  at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
+  to nothing, and the line says what to press first.
+- **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
+- **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
+  the same moment both stay.
+- **Forge: putting something down leaves the view where it was.**
+
+## 0.187.0
+
+- **The kit's plugin, cut for kit 0.187.0** (`plugins/bitportal-kit/`, version 0.187.0): changed since kit 0.186.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
+- **A place keeps its menu where the page before it didn't load** (`packages/sdk/src/ui/port-below.ts`, `client-frame.ts`, `menu-above.ts`, NSWP-02 "The client has the menu"). Where a page in a client's
+  frame loaded without a word and the next one came up, as after "Try again", the client could take the second page's load for another page and stand there with no menu for it. It now asks who is in
+  the frame after such a load (`{ nswp: "here", ask: true }`), and a world on the kit answers and describes itself again. Nothing to do for a world; both the client and the world need this kit.
+  **For whoever builds a client:** that answer carries `again: true`. It must not be taken for an arrival or a reload: what the client remembers of the visit, such as the microphone being on, stays as it was.
+- **With bare hands, too, the headset's menu is on the arm** (`packages/sdk/src/console.ts`, `arm-up.ts` `armGripFromWrist`). Until now only a controller counted: with bare hands the arch and the menu floated in front. The forearm now comes from the hand's wrist joint. Hands at rest, which the headset doesn't see, count as there: nothing floats meanwhile, and a menu a page opens waits at the wrist. A menu open in front of the eyes stays there while a bare hand points; a palm turned up takes it. The place from the joint is worked out from the kit's own hands, and not yet set on a headset. `trials/stays-on-the-arm.mjs`, part G. Nothing to do for a world.
+- **Our worlds: being put somewhere else in one go takes nobody through a door** (`sites/shared/world.ts`). A recentered headset, going into VR or leaving it moves a visitor in one step, and a doorway in between counted as walked through.
+- **Our worlds: the picture fits the window again after VR** (`sites/shared/world.ts`), and after a page that was hidden while its window changed size.
+- **The headset's menu has its words from its first frame** (`packages/sdk/src/console.ts`). Opened as a visitor goes into VR, as the Forge's is, it stood before them as a blank white card for up to 0.3 seconds.
+- **A livelier way of moving at a desk, for a world that asks for it** (`packages/sdk/src/brisk.ts`, docs/controls-kit.md "A brisk world"). `feel: () => "brisk"`
+  walks and sprints quicker, jumps higher, crouches lower, climbs onto things by crouching in the air, walks slowly with Alt and looks closer with the right
+  mouse button or Z. Every number is in one table, `BRISK`. A world with floors of its own gives them with `ground`, and one with deep water says `swims` while it moves
+  them up and down in it. Nothing to do for a world: one that doesn't
+  ask, a phone and a headset move as before.
+- **Nobody outruns a run, said more exactly** (NSWP-06). The kit's own pace stays 4.2 m a second at most. A world may set a faster one of its own for a flat
+  screen, as a brisk world does (6.5). A headset's step keeps its price.
+- **Somebody crouched no longer sinks into the floor for others** (`createPresence({ floor })`). A world that says how high its floor is sees their feet stay on
+  it. The kit's world page does. No new word in the room.
+- **Forge: inside a room, only what its openings show of the world outside is drawn** (`sites/forge/src/room-view.ts`). In every room with a roof and straight walls, the land, the plants, the water and the
+  sky are left out of the picture where no door, window, passage or cut shows them from where the visitor stands, and looks through several rooms in a row are followed. The picture stays the same for both
+  eyes. Openings count with room to spare on every side, a sliding door counts as open, and a wall changed by hand, by a friend or by an agent counts with the next picture. Shadows, light and reflections
+  still have the whole world. Whoever stands outside, right at a wall, in a doorway, at the table or in the overview gets all of it, as do rooms with traced walls or without a roof. With `outside=all` in the
+  address everything is drawn as before. `trials/forge-room-view.mjs` walks
+  through every such room of a world and holds the picture with and without this against each other.
+- **In a headset the menu stays with the arm** (`packages/sdk/src/console.ts`, `ON_THE_WRIST` in `arm-up.ts`). What a page opens while no wrist is up no longer
+  stands in the air: it waits at the wrist with the line "It's on your wrist.", and is there on its tab as a wrist comes up. That line comes before what is
+  being said, such as the note from arriving, which is back afterwards for the time it had left (`said-line.ts`). With a wrist up the menu is on that arm at
+  once. While a trigger is held on the menu, the menu stands still, a second at the most. An arm the
+  headset loses for a moment keeps its menu where it was; after half a second it is put away, as with an arm that goes down. Without any hand or controller nothing changes. Nothing to do for a
+  world; one that wants the menu in front of the eyes says `console.setOpen(true, "here")`.
+- **Forge: a wall asks its tables of numbers once a corner, not once a pixel** (`sites/forge/src/pixel-work.ts`, `coating-shader.ts`, `place-light.ts`). What a wall's finish is made of and which
+  lamp lights its room are the same all over a piece of wall. They are read at its corners now and handed on, and a drawn tile's four points come in one read. A pixel of a wall reads these tables one
+  or two times where it was seven to seventeen. Phones that can't hand on that many numbers read them as before. "What this room costs" ends its list with which of the two this device does. `trials/forge-pixel-work.mjs` holds the picture with and without each saving against each other.
+- **Forge: a wall's program leaves out what its place has no use for** (`sites/forge/src/light-programs.ts`, `coating-shader.ts`, `shade.ts`): reflections, a finish's own pictures, planning lines, and the
+  dearer kind of close-up detail where the cheaper one is chosen. A lit wall then uses 14 pictures of the 16 a headset allows. Switched on later, the other program is made beside the page and the old one
+  draws on until it is there; a room takes its reflection picture only then, so it still comes up gently. Planning lines stay once they were drawn. A chip that turns the longer
+  program down keeps the walls it has: the row that asked for it says that it is off, and it isn't tried again on that visit. Before, a room's light that a chip had no space for took the walls with it.
+  A finish whose own picture has holes makes one program instead of two. Where a room's light was finished ahead of time, its walls
+  no longer ask the map of roofs how far inside they are. `trials/forge-wall-parts.mjs` switches each on and off in a headset.
+- **Forge: a wall keeps fewer numbers while its pixel is worked out** (`sites/forge/src/surface-close.ts`, `surface-detail.ts`, `coating-shader.ts`): which way its pattern runs on the screen was worked out
+  for the holes, for the grain and for the finish, and most of it kept until the lamps were done. It is worked out once now, and what a hole does to the lamp is one number before the light is read. A graphics
+  chip draws fewer pixels at a time the more numbers each of them holds on to, so the whole wall gains, not only its close-up detail. The picture is the same to a rounding of the last digit in a few pixels.
 
 ## 0.186.0
 

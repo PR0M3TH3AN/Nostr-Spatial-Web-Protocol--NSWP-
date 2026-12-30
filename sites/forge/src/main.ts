@@ -1,3 +1,9 @@
+// First, so that it hears each key before anything else does.
+import "./library-keys.js";
+import { touchpadRow } from "./touchpad.js";
+import { desktop } from "./panel-layout.js";
+import {buildEnabled,buildMode} from "./build-mode.js";
+import {chrDoor} from "./character-door.js";
 import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
@@ -31,7 +37,11 @@ import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { shutRows } from "./alone.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
+import { sendKept } from "./outbox.js";
 import { deskTravel, tourAt, travelRows } from "./quest-tour.js";
+import { devWorld, doorRows } from "./dev-list.js";
+import { testNotes } from "./share-tests.js";
+import { goThrough, waysOut } from "./dev-menu.js";
 import type { QuestScene } from "./quest-stops.js";
 import { openForgePage, opening } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
@@ -86,14 +96,14 @@ void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level && !stop,
   roomPresence: !!level || pump,
-  title: stop ? stop.name + " · Quest tour" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
+  title: stop ? stop.name + " · Dev Worlds" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: stop ? "none" : level?.items ?? "allowed",
   // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
   ...(stop ? { comments: false as const } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: stop ? stop.detail + ". Open Worlds for the next stop or to return to Forge." : typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View to compare in VR." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: stop ? stop.detail + ". Open Worlds for the next stop or to return to Forge." : typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View in VR to run the speed test." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -134,10 +144,10 @@ void startWorld({
     if (stop) {
       const go = (path: Parameters<typeof openForgePage>[0]) => openForgePage(path, !!xr?.isPresenting);
       kit.controls.addSection({ id: "my-worlds", label: "Worlds", icon: "list", note: stop.detail });
-      kit.controls.add(...travelRows(stop, go),
-        { id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge", act: () => go("/?tour=return") });
+      const { halls, doors } = devWorld();
+      kit.controls.add(...travelRows(stop, go, doorRows(halls, doors, door => goThrough(kit, door, !!xr?.isPresenting), () => kit.controls.add(), { section: "my-worlds", here: stop.id, head: { tests: testNotes(kit, "my-worlds") } })), ...waysOut(go, () => "/?tour=return"));
       kit.controls.worldMenu({ name: "Worlds", icon: "list", tabs: ["my-worlds"] });
-    }
+    } else if (highlands || pump) kit.controls.add(...waysOut((path) => openForgePage(path, !!xr?.isPresenting)));
     const hands: (XRInputSource | null)[] = [null, null];
     if (xr) for (const i of [0, 1]) {
       const ray = xr.getController(i);
@@ -149,6 +159,12 @@ void startWorld({
         if (ctx instanceof AudioContext && ctx.state === "suspended") void ctx.resume().catch(() => {});
       };
       ray.addEventListener("selectstart", activate);
+      if(buildEnabled)ray.addEventListener("selectstart",()=>{
+        if(!forge?.inXR)return;
+        const s=buildMode(forge);
+        s.pressed=s.hot&&!s.menu&&!!kit.editorRayBlocked?.(i);
+        if(s.pressed){s.menu=true;s.update();}
+      });
       ray.addEventListener("select", activate);
       ray.addEventListener("connected", (e) => {
         hands[i] = (e as unknown as { data: XRInputSource }).data;
@@ -217,9 +233,9 @@ void startWorld({
           id: "forge-fit",
           section,
           icon: "full",
-          label: "Fit landscape to view",
+          label: () => f.canLookAtChosen ? "Fit what is chosen to view" : "Fit landscape to view",
           hidden: () => !f.view.active,
-          act: () => f.toggleView(true),
+          act: () => { if (!f.lookAtChosen()) f.toggleView(true); },
         },
         {
           id: "forge-signs",
@@ -280,12 +296,16 @@ void startWorld({
     let openExample = tidekeeper, waitForStudio = false;
     let showDirectory = route === "worlds";
     let stage = "world data";
+    let characters: ReturnType<typeof chrDoor> | undefined;
     // It loads at once, and goes on when the main door, the menu and the hands stand: a start behind the stars pauses.
     void load.finally(() => kit.stands)
       .then(async (o) => {
         stage = "scene";
         shutRows(kit.controls, () => !!forge?.away);
         forge = new Forge(kit, o.recipe, hands);
+        const made=forge;
+        characters=chrDoor(made,async()=>new (await import("./character-level.js")).ChrLevel(kit,made));
+        await characters.ready();
         if (!visiting && new URLSearchParams(location.search).get("landforms") === "1") {
           const { Landforms } = await import("./voxel/mountain-tool.js");
           forge.landforms = new Landforms(forge,()=>kit.controls.add());
@@ -323,6 +343,7 @@ void startWorld({
           },
         });
         kit.controls.add({ ...forge.handButtons.row(), section: visiting ? "travel" : "world-settings" });
+        if (!visiting) kit.controls.add(touchpadRow("world-settings", () => !!forge?.inXR || !matchMedia(desktop).matches));
         const air = forge.blockout.atmosphere, shade = "forge.sunShadows";
         try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
         kit.controls.add({
@@ -346,7 +367,7 @@ void startWorld({
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
         stage = "terrain";
-        if (!(await forge.build(!stop && !source && o.from !== "recovery" && o.from !== "new",highlands))) {
+        if (!(await forge.build(!stop && !source && o.from !== "recovery" && o.from !== "new",highlands,() => scene?.dress?.(kit, forge!)))) {
           if (forge.terrainUnavailable) stage = "terrain worker";
           throw Error("Initial terrain unavailable");
         }
@@ -369,16 +390,10 @@ void startWorld({
             const monitor=kit.monitor;
             if(monitor){
               pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now(),testMap?640:320);
-              kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),hidden:()=>!!sharing?.aside(),
-                act:()=>{kit.controls.say(pulse!.label()+" · Local monitor");}});
-              kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",
-                hidden:()=>!!sharing?.aside(),
-                act:()=>{pulse!.reset();if(!monitor.active)monitor.toggle();kit.controls.add();}});
             }
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
           if (palmBay) forge.arrivePublished(true);
           kit.controls.setPlaying(true);
-          kit.controls.add({id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>openForgePage("/", forge!.inXR)});
         } else if (level) {
           if (level.spawn) forge.arrivePublished(true);
           // The kit places this gate before the asynchronous recipe is ready.
@@ -461,7 +476,7 @@ void startWorld({
               offered=false;
               if(visiting) openForgePage("/?example=stress640",current.inXR);
               else if(current.speedTest) current.speedTest();
-              else kit.controls.say("Open Bellwater 640 m from My Worlds.");
+              else kit.controls.say("Open the Bellwater speed test from My Worlds → Dev Worlds.");
               kit.controls.add();
             }
           },{id:"fg-stay",section,hidden:()=>!offered,label:"Stay here",act(){
@@ -479,6 +494,8 @@ void startWorld({
         updateHud = gameInterface(kit, forge, level, !!stop);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
+        // Results of earlier tests that couldn't go then.
+        void sendKept(() => kit.controls.add());
         if (level || stress) countPublicVisit(kit, level?.slug, stress);
       })
       .catch((err) => {
@@ -544,10 +561,18 @@ void startWorld({
         return true;
       },
       doorPanels: () => forge?.volumes.panels(),
-      jumpEnabled: () => !!forge?.playing && !forge.usingPrimary && !forge.customMotion,
+      jumpEnabled: () => !!forge && (forge.playing || !!kit.briskBody?.()) && !forge.usingPrimary && !forge.customMotion,
+      // On foot at a desk, playing or building: the kit's livelier way of moving, over this landscape's own ground.
+      feel: () => forge?.brisk ? "brisk" : undefined,
+      swims: () => !!forge?.swimsNow,
+      get ground() { return forge?.ground; },
+      shortcuts: () => !forge?.playing,
+      leftFree: () => !forge?.pressMeant,
+      stickBusy: () => !!forge?.turnsModel,
       xrEditor: () => stop?.id==="landforms" ? "tool" : visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
-      editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge&&(forge.view.active||forge.transitioning)),
+      editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge?.hasView),
+      holdsStep:()=>!!forge?.holdsStep,
       freeCursor: stop?.id==="landforms" ? () => true : visiting ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
         return forge?.previewExclusions() ?? [];
@@ -601,6 +626,7 @@ void startWorld({
         if (!visiting) forge.headsetFrame(dt);
         forge.buttonNames(dt);
         forge.follow(kit.head, dt);
+        characters?.update(dt);
         forge.updateDetail(kit.head,dt);
         forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky,forge.busyDrawing);

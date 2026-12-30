@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { MAX_KNOTS, knots, knotHeights, isStrip } from "./voxel/sketch.js";
+import { knots, knotHeights, isStrip } from "./voxel/sketch.js";
 import { radians, toPlan } from "./voxel/frame.js";
 import { canClip, corners, clipCorner, pullEdge } from "./voxel/face-edit.js";
 import { settle } from "./voxel/skins.js";
@@ -8,6 +8,8 @@ import type { TransformTool } from "./transform-handles.js";
 
 export type Handle = Face | "up" | "turn";
 const clamp = THREE.MathUtils.clamp;
+/** The most beads at once: a path of some 15 km, all of it chosen. */
+const most = 1280;
 
 // Deltas are relative to the accepted brush, never the last event. Keep the
 // opposite edge fixed and preserve off-grid dimensions until a full snap.
@@ -33,9 +35,10 @@ export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number, half
 // Selection beads in one draw. The same centres and pick radii serve both eyes,
 // controller rays, desktop and touch. Hidden outside Select.
 export class Handles {
+  focus?:import("./build-mode.js").Part;
   readonly mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 7),
-    new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), 2*MAX_KNOTS+2);
-  private readonly points = Array.from({length: 2*MAX_KNOTS+2}, () => new THREE.Vector3());
+    new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), most);
+  private readonly points = Array.from({length: most}, () => new THREE.Vector3());
   private readonly sides: (Handle | number)[] = [];
   private readonly transform = new THREE.Matrix4();
   private readonly amber = new THREE.Color(0xffbd62);
@@ -57,6 +60,8 @@ export class Handles {
   private radius = 0;
   private hover = -1;
   active: Handle | number | "move" | undefined;
+  /** Whose point each numbered bead of a path is: the piece, and which of its points. */
+  beads: { index: number; knot: number }[] = [];
 
   constructor() {
     this.mesh.visible = false;
@@ -64,10 +69,11 @@ export class Handles {
     this.mesh.frustumCulled = false;
   }
   /** `tool`: only the beads that go with it. Move keeps the points of a drawn line, scale has the sides and the top, rotate none. */
-  show(b: Block | undefined, scale: number, canTurn = true, tool?: TransformTool) {
-    const pulls = !tool || tool === "scale", points = pulls || tool === "move";
+  show(b: Block | undefined, scale: number, canTurn = true, tool?: TransformTool, path: { index: number; block: Block }[] = [], persistent = false) {
+    const turning = tool === "rotate" && this.focus !== "Edge" && this.focus !== "Point";
+    const pulls = !turning && persistent || !tool || tool === "scale", points = pulls || tool === "move";
     this.hover = -1;
-    this.sides.length = 0;
+    this.sides.length = this.beads.length = 0;
     this.mesh.visible = !!b;
     if (this.clip && (this.clip!==b || !canClip(b,!canTurn))) this.clip=undefined;
     if (!b) return;
@@ -78,16 +84,30 @@ export class Handles {
     this.pivot.set(b.frame ? b.frame.x/1000 : x, y, b.frame ? b.frame.z/1000 : z);
     const add = (side: Handle | number, dx: number, dz: number, dy=0) => {
       const i = this.sides.length;
+      if (i >= most) return;
       this.sides.push(side);
       const at = toPlan(b.frame, (x + dx)*1000, (z + dz)*1000);
       const p = this.points[i].set(at.x/1000,y+dy,at.z/1000);
-      const r = this.radius * (side === "up" ? 1.18 : 1);
+      const edge=typeof side==="number"?side<0:side!=="up"&&side!=="turn";
+      const emphasis=persistent&&(this.focus==="Edge"&&edge||this.focus==="Point"&&typeof side==="number"&&!edge);
+      const r = this.radius * (emphasis?1.4:side === "up" ? 1.18 : 1);
       this.mesh.setMatrixAt(i, this.transform.makeScale(r,r,r).setPosition(p));
       this.mesh.setColorAt(i, this.color(i));
     };
     if (this.clipping) {
       this.radius=Math.min(this.radius,0.36);
       corners(b).forEach(([u,v],i)=>add(i,u/1000-x,v/1000-z));
+    } else if (path.length && points) {
+      // Every piece of a long path. Where two of them meet there is no bead: nobody has to know there is a joint.
+      this.radius = Math.min(this.radius, 0.36);
+      path.forEach(({ index, block }, k) => {
+        const heights = knotHeights(block), pts = knots(block);
+        pts.forEach(([u, v], knot) => {
+          if ((k && knot < 2) || (k < path.length - 1 && knot >= pts.length - 2) || this.beads.length >= most - 2) return;
+          this.beads.push({ index, knot });
+          add(this.beads.length - 1, u / 1000 - x, v / 1000 - z, heights[knot] / 1000);
+        });
+      });
     } else if (b.sketch && points) {
       this.radius=Math.min(this.radius,0.36);
       const heights=knotHeights(b);
@@ -117,7 +137,8 @@ export class Handles {
   }
   private color(i: number) {
     const side=this.sides[i];
-    if(this.clipping)return this.coral;
+    if(this.clipping || this.focus==="Point"&&typeof side==="number"&&side>=0)return this.coral;
+    if(this.focus==="Edge"&&side!=="turn"&&side!=="up"&&(typeof side!=="number"||side<0))return this.blue;
     if(typeof side==="number" && side<0)return this.blue;
     return this.sides[i] === "turn" ? this.lilac : this.sides[i] === "up" ? this.mint : this.amber;
   }

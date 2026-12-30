@@ -40,10 +40,16 @@ it("doesn't hang where no picture comes", async () => {
   f.breathing.shift()!();
   await vi.advanceTimersByTimeAsync(10);
 });
-it.each([["another stroke waits", { commitQueued: true }], ["an Undo waits", { requested: 2 }], ["it is a published world in pieces", { stream: {} }], ["somebody plays", { playing: true }], ["nothing is drawn at all", { renderer: undefined }]])("waits for no picture where %s", async (_, now) => {
+it.each([["another stroke waits", { commitQueued: true }], ["an Undo waits", { requested: 2 }], ["it is a published world in pieces", { stream: {} }], ["nothing is drawn at all", { renderer: undefined }]])("waits for no picture where %s", async (_, now) => {
   Object.assign(f, now);
   expect((await waits())()).toBe(true);
   expect(f.breathing).toHaveLength(0);
+});
+it("draws a picture in between while they walk in the world, too: somebody else's stroke may come then", async () => {
+  Object.assign(f, { playing: true });
+  const gone = await waits();
+  expect(gone()).toBe(false);
+  expect(f.breathing).toHaveLength(1);
 });
 it("leaves the plants where the hand put them until they are planted, and only then", () => {
   f.clearPreviews({ edits: [], plants: true });

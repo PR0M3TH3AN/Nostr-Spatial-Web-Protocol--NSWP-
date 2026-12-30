@@ -10,7 +10,7 @@ import { detailAt, type Detail } from "./detail.js";
 import {oak} from "./oak.js";
 import type {Growth} from "./growth.js";
 import {prepareRoots,rootStride,type PreparedRoots} from "./prepared-roots.js";
-import { woodAt, woodMap, WoodShade, woodPars, woodVertex } from "./wood-shade.js";
+import { woodAt, woodSteps, WoodShade, woodPars, woodVertex } from "./wood-shade.js";
 import {windGLSL,type Wind} from "./wind.js";
 import * as T from "three";
 import { LeafPictures } from "./leaf-pictures.js";
@@ -444,15 +444,19 @@ export class Planting {
     if (this.lifted.size) this.last.x = Infinity;
     else if (this.selectDetail()) this.draw(true);
   }
+  /** How many times closer the visitor looks (nswp-sdk, brisk.ts): what is in the narrow view counts as that much nearer. */
+  closer = 1;
+  private lookedCloser = 1;
   viewer(x: number, z: number, overview: boolean, y = 1.6, local?: T.Vector3,dt=0,camera?:T.Camera|null) {
     this.fadeClock.value+=dt;
-    if (!this.instances.length && !this.grassTrial?.sample && !this.going.length) return;
+    if (!this.instances.length && !this.grassTrial?.sample && !this.going.length && !this.shading) return;
     // Both eyes use the same local head position. This also accounts for the
     // model's orientation and scale when grabbing the table or zooming in.
     if (local) this.head.copy(local);
     else this.group.worldToLocal(this.head.set(x, y, z));
     if (this.lifted.size) return;
     this.pass();
+    if (this.shading) this.shade(1.5);
     if (this.grass.on) {
       const xr = !!(camera as T.ArrayCamera | undefined)?.isArrayCamera;
       const ready = this.grass.advance();
@@ -475,7 +479,8 @@ export class Planting {
       viewCentre(camera,undefined,this.forward);
       this.forward.transformDirection(this.inverse.copy(this.group.matrixWorld).invert());
     }else this.forward.set(0,0,0);
-    const turned=this.forward.distanceToSquared(this.facing)>.025;
+    const turned=this.forward.distanceToSquared(this.facing)>(this.closer>1?.003:.025) || this.closer!==this.lookedCloser;
+    this.lookedCloser=this.closer;
     const movement=this.head.distanceToSquared(this.last);
     if(!turned && this.viewed && movement<.04 && !this.fading.size && !arrived)return;
     const moved=grown || turned || !this.viewed || movement>=.04;
@@ -516,11 +521,12 @@ export class Planting {
       const half=custom?2.5*tall*m[5]*(p.form?.height??100)/100:2.5*tall*p.size;
       const dx=m[12]-this.head.x,dy=m[13]+half-this.head.y,dz=m[14]-this.head.z;
       const range=Math.sqrt(dx*dx+dy*dy+dz*dz);
-      if(range<radius*tall*p.size)miniature=false;
       const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
+      const seen=this.closer>1 && along>range*.93 ? 1/this.closer : 1;
+      if(range*seen<radius*tall*p.size)miniature=false;
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*tall*p.size;
-      p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:1);
+      p.distance=(away?1000:0)+range*seen/(tall*p.size)*(p.detail===2?.86:1);
       const near=p.distance<(p.kind==="oak"?oakNear:treeNear);
       const mid=custom && this.extended && p.distance<treeNear*(p.detail===1?2.45:2.15);
       const close=!this.simple && (near || mid);
@@ -678,7 +684,7 @@ export class Planting {
   // per-instance detail and fade state while moving roots and colliders.
   lift(heights:ReadonlyMap<number,number>,widthM=0){
     this.changedKeys.clear();
-    if(this.raise(heights,this.changedKeys)&&widthM)this.darken(widthM,this.changedKeys);
+    if(this.raise(heights,this.changedKeys)&&widthM)this.shading=this.darken(widthM);
     // A worker may have completed a design during the stroke.
     // Recount detail slots before the first upload at their actual cost.
     if (this.grass.on) for (const key of this.grassKeys) {
@@ -701,15 +707,27 @@ export class Planting {
     }
     return tree;
   }
+  /** The shade of the woods is being worked out, a little in each picture. Until then the one before is drawn. */
+  private shading?:Generator<void,void>;
   /** How dark it is in the woods, with the trees as they stand now: the same map as after a whole planting (prepared-roots.ts). */
-  private darken(widthM:number,keys:Set<string>){
-    const map=woodMap(standing(this.trunks),widthM), here={open:1,height:0};
-    this.shadeInWoods.set(map);
-    for(const p of this.instances){
+  private *darken(widthM:number):Generator<void,void>{
+    const map=yield* woodSteps(standing(this.trunks),widthM), here={open:1,height:0},keys=new Set<string>();
+    yield* this.shadeInWoods.renew(map);
+    for(const [i,p] of this.instances.entries()){
+      if(i && i%1024===0)yield;
       woodAt(map,p.matrix.elements[12],p.matrix.elements[14],here);
       if(p.open===here.open&&p.wood===here.height)continue;
       p.open=here.open;p.wood=here.height;
       keys.add(p.key);
+    }
+    if(keys.size)this.redraw(keys);
+  }
+  /** Goes on with that shade for `ms`, or to its end. */
+  shade(ms=Infinity){
+    const until=performance.now()+ms;
+    while(this.shading){
+      if(this.shading.next().done)this.shading=undefined;
+      if(performance.now()>=until)return;
     }
   }
   /**
@@ -721,7 +739,7 @@ export class Planting {
     if(this.instances.length!==old.length||now.length!==old.length-gone.size+came.size)return false;
     const {rows,designs}=prepareRoots(now.filter(p=>came.has(p)),ground,clear,paint,maxHeightM);
     if(rows.length!==came.size*rootStride)return false;
-    const next:Instance[]=[],keys=new Set<string>(),out:Instance[]=[];
+    const next:Instance[]=[],keys=new Set<string>(),out:Instance[]=[],here={open:1,height:0};
     let i=0,row=0;
     // Those that stay keep their order, so the next one that isn't gone is the next one that stays.
     const leave=()=>{for(;i<old.length&&gone.has(old[i]);i++)out.push(this.instances[i]);};
@@ -729,6 +747,8 @@ export class Planting {
       if(!came.has(p)){leave();next.push(this.instances[i++]);continue;}
       const instance=blank(designs[rows[row]]);
       this.place(instance,rows,row,designs,paint);
+      // The shade of the wood it came into, until that wood's own is worked out with it.
+      if(widthM){woodAt(this.shadeInWoods.map,p.x/1000,p.z/1000,here);instance.open=here.open;instance.wood=here.height;}
       next.push(instance);keys.add(instance.key);
       row+=rootStride;
     }
@@ -746,7 +766,7 @@ export class Planting {
     this.count([...kinds.values()]);
     this.part(out,next,keys,heights);
     this.raise(heights,keys);
-    if(widthM&&[...out,...next].some(p=>p.trunk))this.darken(widthM,keys);
+    if(widthM&&[...out,...next].some(p=>p.trunk))this.shading=this.darken(widthM);
     if (this.grass.on) this.refreshGrass();
     this.redraw(keys);
     return true;
@@ -930,6 +950,7 @@ export class Planting {
     if(cover)yield* this.indexCover(instances,coverCells);
     return ()=>{
       this.restore();
+      this.shading=undefined;
       this.shadeInWoods.set(roots.wood);
       this.fading.clear();
       this.going=[];this.coming=[];

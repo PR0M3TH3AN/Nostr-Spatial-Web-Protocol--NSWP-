@@ -18,7 +18,7 @@ function basics(f:Forge):UiAction[]{
     {id:"forge-undo",label:"Undo",icon:"rewind",act:()=>void f.undo()},
     {id:"forge-redo",label:"Redo",icon:"forward",act:()=>void f.redo()},
     {id:"forge-view",label:()=>f.view.active?"Return to ground":"God’s eye",icon:"look",on:()=>f.view.active,act:()=>f.toggleView()},
-    {id:"forge-fit",label:"Fit landscape to view",hidden:()=>!f.view.active,act:()=>f.toggleView(true)},
+    {id:"forge-fit",label:"Fit landscape to view",hidden:()=>!f.view.active,act:()=>{if(!f.lookAtChosen())f.toggleView(true);}},
     {id:"forge-walk",label:"Walk here",hidden:()=>!f.view.active,on:()=>f.view.landing,act:()=>f.walkHere()},
     {id:"forge-reference",label:"Scale figure & XYZ",hidden:()=>!f.view.active,on:()=>f.showScale,act:()=>f.toggleScale()},
     {id:"forge-add",label:"Add ground",hidden:()=>f.panel!=="terrain",on:()=>f.shapingGround,act:()=>f.shapingGround?f.setMode("off"):f.useShape()},
@@ -89,9 +89,15 @@ void startWorld({
     });
     return {
       prepareArrival:()=>loaded,
-      jumpEnabled:()=>!!f?.playing&&!f.usingPrimary&&!f.customMotion,
+      jumpEnabled:()=>!!f&&(f.playing||!!kit.briskBody?.())&&!f.usingPrimary&&!f.customMotion,
+      feel:()=>f?.brisk?"brisk":undefined,
+      swims: () => !!f?.swimsNow,
+      get ground(){return f?.ground;},
+      shortcuts:()=>!f?.playing,
+      leftFree:()=>!f?.pressMeant,
       xrEditor:()=>!f||f.playing?undefined:f.view.active?"overview":f.editing?"tool":"idle",
-      editingCanvas:()=>!!f&&(f.view.active||f.transitioning),
+      editingCanvas:()=>!!f?.hasView,
+      holdsStep:()=>!!f?.holdsStep,
       freeCursor:()=>f?.cursorFree??true,
       canStand:(x,z)=>f?.canStand(x,z)??true,
       update(_t,dt){

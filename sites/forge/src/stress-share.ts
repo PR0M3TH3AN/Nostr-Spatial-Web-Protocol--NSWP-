@@ -29,8 +29,6 @@ export class StressShare {
   get busy() {
     return !!this.session;
   }
-  /** Whether the running 30-second sample is out of sight: for this recording, and for a speed test and its answer. */
-  aside = () => this.busy;
   review() {
     if (this.busy) return;
     this.session = this.current();
@@ -91,7 +89,7 @@ export class StressShare {
       return;
     }
     this.state = "ready";
-    this.notify("Report ready. Open View to review and send.");
+    this.notify("Report ready. Open Report to review and send.");
   }
   async confirm() {
     if (this.state !== "ready" || !this.body || !this.check()) return;

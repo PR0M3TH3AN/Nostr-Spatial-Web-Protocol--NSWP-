@@ -6,6 +6,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bakeRows } from "./material-bake.js";
 import type { FinishLayer } from "./environment.js";
+import { edgeRows, isFineThing, thingCoordinates } from "./surface-things.js";
 import type { Model, Part } from "./studio-model.js";
 
 // A small, shared tile for every enamel part. Use the same recipe evaluator as terrain.
@@ -89,6 +90,8 @@ export function* prepareGlaze(f?:FinishLayer){
       raw[offset+i+2]=raw[offset+i+3];
       raw[offset+i+3]=255;
     }
+    // Near by, paint and rust part along an edge that is worked out from these.
+    if(f===buildingLayer("Painted steel"))edgeRows(f,raw.subarray(0,offset),raw.subarray(offset),y,2);
     yield;
   }
   tiles.set(f,{albedo:raw.slice(0,offset),properties:raw.slice(offset)});
@@ -284,6 +287,8 @@ export class Parts {
   private edited = new Map<string,T.BufferGeometry>();
   private shapes = new Map<Part["shape"], T.BufferGeometry>();
   private glazeKey="";
+  /** `fine`: with the coordinates for what metals show from close by. */
+  constructor(private readonly fine=false) {}
   draw(model: Model) {
     const key=JSON.stringify(model.glaze??null);
     if(this.glazeKey!==key){
@@ -300,16 +305,18 @@ export class Parts {
       const mat = this.surfaces.get(p.finish)!;
       let geo = this.shapes.get(p.shape)!;
       const mapped = p.shape === "Box" && (p.finish === "Oak" || p.finish === "Walnut" || p.finish === "Cloth" || p.finish === "Linen" || !!buildingLayer(p.finish));
+      const fine = this.fine && isFineThing(p.finish);
       const curved = p.edits?.[0][0] === "Mesh" &&
         ["Glass","Old brass","Steel","Cloth","Linen","Porcelain","Enamel"].includes(p.finish);
-      if (p.edits || mapped) {
-        const key = p.shape + JSON.stringify(p.edits) + (mapped || curved ? JSON.stringify([p.id,p.width,p.height,p.depth,p.finish]) : "");
+      if (p.edits || mapped || fine) {
+        const key = p.shape + JSON.stringify(p.edits) + (mapped || curved || fine ? JSON.stringify([p.id,p.width,p.height,p.depth,p.finish]) : "");
         active.add(key);
         if (!this.edited.has(key)) {
           const data = p.edits ? cage(p.shape,p.edits) : undefined;
           const g = data ? editedGeometry(data) : geo.clone();
           if (mapped) project(g,p);
           if (data && curved) soften(g,data,p);
+          if (fine) thingCoordinates(g,p);
           if (data && p.edits?.length===1 && p.edits[0][0]==="Mesh") {
             const parent=parentQuads(data);
             if (parent) this.reduced.set(g,parent);
@@ -333,6 +340,7 @@ export class Parts {
       m.userData.stock = mapped && (m.userData.chamfer || m.userData.subdivided) ? p : undefined;
       m.userData.smooth = curved && m.userData.subdivided;
       m.userData.part = p.id;
+      m.userData.fine = fine ? p : undefined;
       m.name = p.name + " " + p.id;
       m.position.set(p.x, p.y, p.z).multiplyScalar(0.001);
       m.scale.set(p.width, p.height, p.depth).multiplyScalar(0.001);
@@ -358,6 +366,7 @@ export class Parts {
       const src=m.geometry.attributes.normal, dst=g.attributes.normal;
       for(let i=0;i<dst.count;i++) dst.setXYZ(i,src.getX(i*4),src.getY(i*4),src.getZ(i*4));
     }
+    if (!tiny && m.userData.fine) thingCoordinates(g,m.userData.fine);
     return g;
   }
   // When a whole asset is only a few pixels wide, bake the finish into
@@ -373,6 +382,8 @@ export class Parts {
       }
       g.setAttribute("color", new T.BufferAttribute(colors, 4));
       g.deleteAttribute("uv");
+      g.deleteAttribute("fineUV");
+      g.deleteAttribute("fineRim");
       return g.applyMatrix4(m.matrix);
     });
     const combined = mergeGeometries(pieces);
@@ -397,9 +408,11 @@ export class Parts {
   }
   *compactSteps(detail: Detail) {
     const out = new T.Group();
+    // What was put on last mostly lies on top: a door on its cabinet. Drawn first, it hides what is behind it before that takes any work.
+    const meshes = this.fine ? [...this.meshes].reverse() : this.meshes;
     for (const material of this.surfaces.values()) {
       const pieces: T.BufferGeometry[] = [];
-      for (const m of this.meshes) {
+      for (const m of meshes) {
         if (m.material !== material) continue;
         const g = detail === 2 ? m.geometry.clone() : this.distant(m,detail);
         pieces.push(g.applyMatrix4(m.matrix));
