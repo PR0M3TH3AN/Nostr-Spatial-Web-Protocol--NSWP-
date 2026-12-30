@@ -9,6 +9,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: the oldest oaks, ferns and grass are drawn from the new plant library, in every world** (`old-plants.ts`), saved ones too. Their bytes, places and sizes stay.
   Spruce and palm keep the drawing they always had, and the new kinds stand beside them.
 - **Forge: the rifle can be taken from the guard quarters' desk** once its item is published. Until then it lies there to be looked at.
+- **A bullet leaves a real hole** in concrete, metal and wood (`packages/sdk/src/bullet-holes.ts`): it lies on the very shape that was struck, round an edge or a
+  pipe as well, never stands out into the air, and has depth from up close in the light of the place. It goes along with a door that opens, and goes when what it is
+  on goes. All of them are one draw. Everybody cuts their own from the same hit, so nothing more is sent. Ground and glass keep their marks for now.
 - **Forge: world format 53 is read, kept and drawn: trees in winter** (`sites/forge/src/bare-controls.ts`, `bare-branches.ts`): crooked, bare, split or broken, hung with vines, fallen, or a pile of brush; and low plants from 5 cm to 4 m. No tool here makes one yet; that follows at least one release later. A world with a survey van too says 56, and whoever reads 56 reads 53.
 - **Forge: "Spruce" and "Palm" are kinds of their own in Plants** (`flora.ts`, `plant-shelf.ts`): the kinds `pine` and `coconut`, with the drawing they always had, in the first row beside the library's. Saved worlds keep the
   same words. Classic, Low-poly and Painterly are only shown for an oak that has one of them.

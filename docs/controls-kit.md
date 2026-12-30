@@ -2564,6 +2564,12 @@ addBagControls(controls, {
   yourself with `mesh.userData.nswpMadeOf = "wood"` (or `concrete`, `metal`,
   `ground`, `water`, `glass`), on the mesh or anything it stands in, or a
   function of the hit where one mesh is made of several things.
+- On concrete, metal and wood the mark is a hole. It lies on your mesh's own
+  triangles, so it goes on round an edge or a pipe, and has depth up close.
+  It is lit like a `MeshLambertMaterial` of your scene; goes along with what
+  moves; and goes when that does. Swap a mesh's geometry, or raise
+  `needsUpdate` on its positions, and it is cut again from what is there now.
+  At most 32, the oldest going first, in one draw. You have nothing to do.
 - The kit looks through your scene for what a shot can strike every 1.5
   seconds, and leaves out what is hidden. A mesh you show now and then, such
   as a wall's finer one close by, says `mesh.userData.nswpComesAndGoes = true`.

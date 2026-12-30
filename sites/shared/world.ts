@@ -655,6 +655,8 @@ type TestHooks = {
   /** What this visitor carries of a thing, as a world's own code says it (`Play.supply`), and a refill: for trials. */
   supply?: (name: string, given: { carried: number; most: number } | null) => void;
   refill?: (name: string, n: number) => void;
+  /** What a bullet leaves that flies from one place to another (`Play.strike`), with nothing in hand. */
+  strike?: (from: readonly [number, number, number], to: readonly [number, number, number]) => unknown;
   itemSecond?: () => void;
   /** Take an item in hand by its coordinate, as Hold in the bag does (`presence.setHolding`); "" puts it away. */
   hold?: (item: string) => Promise<{ ok: boolean; said: string }>;
@@ -3300,6 +3302,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.cover = () => ({ cover: controls.cover(), css: Object.fromEntries(["top", "bottom", "left", "right"].map((e) => [e, getComputedStyle(document.documentElement).getPropertyValue(`--nswp-cover-${e}`).trim()])) });
   hooks.supply = (name, given) => presence.play?.supply(name, given);
   hooks.refill = (name, n) => presence.play?.refill(name, n);
+  hooks.strike = (from, to) => presence.play?.strike(from, to) ?? null;
   hooks.itemSecond = () => presence.play?.second();
   hooks.hold = (item) => presence.setHolding(item);
   hooks.wear = (item, tints) => presence.setWearing(item, tints);

@@ -5,6 +5,7 @@
  */
 import { shotAt, type Shot } from "@nswp/core";
 import * as THREE from "three";
+import { createBulletHoles, HOLES, HOLE_KINDS, instanceSlot, sameShape, shapeAt, type BulletHoles, type HoleKind } from "./bullet-holes.js";
 import { itemLightNow } from "./item-light.js";
 
 /** Which bullets glow as they fly: every one, every fourth and the last three of a magazine, or none. A world's choice. */
@@ -144,7 +145,7 @@ const struckMaterial = (hit: Pick<THREE.Intersection, "object" | "face">): THREE
 };
 
 /** At most this many marks, the oldest going first, and so many bits of dust and sparks in the air at once. */
-export const STRIKES = { marks: 32, bits: 128 } as const;
+export const STRIKES = { marks: HOLES.most, bits: 128 } as const;
 
 /** For each kind: how wide its mark is (none on water) and how much lighter, or darker, its rim is than what it is on; and what flies off it. */
 const STRUCK: Record<MadeOf, { mark: number; rim: readonly [number, number, number]; bits: { n: number; color: string; own?: boolean; glow?: number; size: number; speed: number; falls: number; life: number; wide: number }[] }> = {
@@ -160,7 +161,7 @@ export interface Strikes {
   /** Something struck this, going this way. Says what it was made of. */
   hit(hit: THREE.Intersection, way: THREE.Vector3): MadeOf;
   update(dt: number): void;
-  readonly info: { marks: number; bits: number; last: MadeOf | null };
+  readonly info: { marks: number; bits: number; last: MadeOf | null; holes: BulletHoles["info"] | null };
   dispose(): void;
 }
 
@@ -201,14 +202,22 @@ const markInk = (): THREE.MeshBasicMaterial => {
   return ink;
 };
 
-export function createStrikes(scene: THREE.Scene): Strikes {
+/** `first`: the first thing on the way from one place to another, as a bullet meets it. */
+export function createStrikes(scene: THREE.Scene, first?: (from: THREE.Vector3, to: THREE.Vector3) => THREE.Intersection | null | undefined): Strikes {
+  let holes: BulletHoles | null = null;
   const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), markInk(), STRIKES.marks);
   // Where each is on what it struck, so that a door that opens takes its marks along.
-  const put: ({ on: THREE.Object3D; at: THREE.Matrix4 } | null)[] = Array.from({ length: STRIKES.marks }, () => null);
+  const put: ({ on: THREE.Mesh; at: THREE.Matrix4; shape: ReturnType<typeof shapeAt>; instance?: { index: number } } | null)[] = Array.from({ length: STRIKES.marks }, () => null);
   const nowhere = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < STRIKES.marks; i++) marks.setMatrixAt(i, nowhere);
   marks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(STRIKES.marks * 3), 3);
   let nextMark = 0;
+  const basis = new THREE.Matrix4();
+  const mounted = (on:THREE.Mesh, instance?:{index:number}) => {
+    if (!instance) return on.matrixWorld;
+    (on as THREE.InstancedMesh).getMatrixAt(instance.index,basis);
+    return basis.premultiply(on.matrixWorld);
+  };
 
   const quad = new THREE.PlaneGeometry(1, 1);
   const bits = new THREE.InstancedBufferGeometry();
@@ -279,7 +288,9 @@ void main(){
     mesh.raycast = () => {};
     scene.add(mesh);
   }
-  const info = { marks: 0, bits: 0, last: null as MadeOf | null };
+  /** The flat ones, and with the holes all there are now. */
+  let flat = 0;
+  const info = { get marks() { return flat + (holes ? holes.info.holes + holes.info.waiting : 0); }, bits: 0, last: null as MadeOf | null, holes: null as BulletHoles["info"] | null };
   const [normal, side, up, m, c, v] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Matrix4(), new THREE.Color(), new THREE.Vector3()];
 
   /** About how bright the place is, for dust that no lamp of three's reaches: the light the place says, else as it is. */
@@ -303,20 +314,33 @@ void main(){
       side.set(0, 1, 0).cross(normal);
       if (side.lengthSq() < 1e-4) side.set(1, 0, 0).cross(normal);
       side.normalize();
-      if (what.mark) {
+      // One history for every material. A splash spends no place.
+      const slot = what.mark ? nextMark++ % STRIKES.marks : -1;
+      if (slot >= 0 && put[slot]) {
+        put[slot] = null;
+        flat--;
+        marks.setMatrixAt(slot, nowhere);
+        marks.instanceMatrix.needsUpdate = true;
+        marks.visible = flat > 0;
+      }
+      if (kind in HOLE_KINDS && kind !== "ground") {
+        if (!holes) (holes = createBulletHoles(scene, first)), (info.holes = holes.info);
+        holes.add(hit, way, kind as HoleKind, undefined, slot);
+      } else if (what.mark) {
         const turn = Math.random() * Math.PI * 2;
         const size = what.mark * (0.85 + Math.random() * 0.3);
         side.applyAxisAngle(normal, turn);
         up.crossVectors(normal, side);
         m.makeBasis(side, up, normal).scale(v.setScalar(size)).setPosition(v.copy(hit.point).addScaledVector(normal, 0.002));
-        const i = nextMark++ % STRIKES.marks;
-        put[i] = { on: hit.object, at: new THREE.Matrix4().copy(hit.object.matrixWorld).invert().multiply(m) };
+        const i = slot, instance = instanceSlot(hit);
+        holes?.forget(i);
+        put[i] = { on: many, instance, shape:shapeAt(many.geometry), at: new THREE.Matrix4().copy(mounted(many,instance)).invert().multiply(m) };
         marks.setMatrixAt(i, m);
         marks.instanceColor!.setXYZ(i, ...what.rim);
         marks.instanceMatrix.needsUpdate = true;
         marks.instanceColor!.needsUpdate = true;
         marks.visible = true;
-        info.marks = Math.min(STRIKES.marks, info.marks + 1);
+        flat++;
       }
       const own = struckMaterial(hit);
       const light = lit();
@@ -341,6 +365,7 @@ void main(){
     },
     update(dt) {
       now.value += dt;
+      holes?.update();
       if (air.visible && now.value > quietAt) {
         air.visible = false;
         // Begun again from nothing, so that the time stays a small number.
@@ -352,13 +377,15 @@ void main(){
       let moved = false;
       put.forEach((p, i) => {
         if (!p) return;
-        let top = p.on;
+        let top:THREE.Object3D = p.on;
         let seen = top.visible;
         while (top.parent) seen = (top = top.parent).visible && seen;
         // What it was on is gone, or out of sight: so is the mark.
-        if (top !== scene) put[i] = null;
-        m.multiplyMatrices(p.on.matrixWorld, p.at);
-        if (top !== scene || !seen) m.copy(nowhere);
+        // Keep the local anchor for Undo. A missing chunk or changed draw range
+        // must never leave a flat mark suspended over an excavation.
+        if (top !== scene || !seen || (p.instance && p.instance.index >= (p.on as THREE.InstancedMesh).count) ||
+            !sameShape(p.shape,p.on.geometry)) m.copy(nowhere);
+        else m.multiplyMatrices(mounted(p.on,p.instance), p.at);
         const was = marks.instanceMatrix.array;
         for (let k = 0; k < 16; k++) if (Math.abs(was[i * 16 + k]! - m.elements[k]!) > 1e-5) {
           marks.setMatrixAt(i, m);
@@ -369,6 +396,7 @@ void main(){
       if (moved) marks.instanceMatrix.needsUpdate = true;
     },
     dispose() {
+      holes?.dispose();
       for (const mesh of [marks, air]) {
         mesh.removeFromParent();
         mesh.geometry.dispose();
