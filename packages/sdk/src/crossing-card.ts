@@ -165,6 +165,11 @@ export interface CardModel {
   readonly card: CrossingCard | null;
   readonly page: string | null;
   readonly stopLabel: string | null;
+  /**
+   * Which card is up, on which page, with which buttons: another text for each. What only says more of the same (a line,
+   * a switch, the countdown) leaves it as it is. "" with none up.
+   */
+  readonly onPage: string;
   /** Put a card up (or redraw the one up, as `update` does) and wait for a press. */
   ask(card: CrossingCard, now: number): Promise<CrossingAnswer>;
   /** Redraw what is up in place: lines, switches, choices, buttons, the countdown. Buttons changed start the guard again. */
@@ -189,6 +194,8 @@ export function createCardModel(): CardModel {
   let page: string | null = null;
   let guardFrom = 0;
   let version = 0;
+  /** Counts the cards: another place, or other buttons, is another card. */
+  let cards = 0;
   let waiting: ((a: CrossingAnswer) => void) | null = null;
   /** The countdown: when it ends, and the number it was given (so an ask again with the same card doesn't restart it). */
   let countdownEnd: number | null = null;
@@ -219,7 +226,10 @@ export function createCardModel(): CardModel {
   const apply = (part: Partial<CrossingCard>, now: number) => {
     if (!card) return;
     const next = cleanCard({ ...card, ...part, buttons: part.buttons ?? card.buttons, ...(part.lead === undefined && card.lead ? { lead: card.lead } : {}) });
-    if (!sameButtons(card.buttons, next.buttons)) guardFrom = now;
+    const others = !sameButtons(card.buttons, next.buttons);
+    if (others) guardFrom = now;
+    // Its name can come a moment after its address: the same place still.
+    if (others || (next.address || next.title) !== (card.address || card.title)) cards++;
     const countdown = "countdown" in part ? part.countdown : countdownGiven ?? undefined;
     card = { ...next, ...(part.onChange ?? card.onChange ? { onChange: part.onChange ?? card.onChange } : {}) };
     if (page && !card.pages?.some((p) => p.id === page)) page = null;
@@ -242,12 +252,16 @@ export function createCardModel(): CardModel {
     get stopLabel() {
       return stopLabel;
     },
+    get onPage() {
+      return card || stopLabel !== null ? `${cards}:${page ?? ""}` : "";
+    },
     ask(c, now) {
       stopLabel = null;
       stopDone = null;
       if (card) apply(c, now);
       else {
         card = cleanCard(c);
+        cards++;
         page = null;
         guardFrom = now;
         countdownGiven = null;
@@ -269,6 +283,7 @@ export function createCardModel(): CardModel {
       countdownEnd = null;
       countdownGiven = null;
       stopLabel = label?.trim() || "Stop";
+      cards++;
       guardFrom = now;
       changed();
       return new Promise<void>((resolve) => (stopDone = resolve));
