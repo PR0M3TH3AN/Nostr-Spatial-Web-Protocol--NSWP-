@@ -3,18 +3,29 @@ import * as T from "three";
 import { afterEach, expect, it, vi } from "vitest";
 import { slots } from "../src/environment.js";
 import type { Paint } from "../src/catalog.js";
+import { closeSheets, fineSheets, sheetBytes } from "../src/close-tiles.js";
 
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+/** Answers with sheets at once, as the page's worker does after a while. */
+class Sheets {
+  onmessage?: (e: { data: Uint8Array }) => void;
+  postMessage() { queueMicrotask(() => this.onmessage?.({ data: new Uint8Array((fineSheets + closeSheets.length) * sheetBytes) })); }
+  terminate() {}
+}
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 /** What the walls of a world are drawn with, once its colors and materials are on them. */
 async function walls(paint: Paint, agent?: string) {
   vi.stubGlobal("__roomFittings", true);
+  vi.stubGlobal("document", { baseURI: "https://example.invalid/" });
+  vi.stubGlobal("Worker", Sheets);
   if (agent) vi.stubGlobal("navigator", { userAgent: agent });
   const { Blockout } = await import("../src/blockout.js"), { openThings } = await import("../src/things-choice.js");
   const b = new Blockout(new T.Scene(), new T.Group(), new T.MeshBasicMaterial()), fine = b.coatings.fine!;
   openThings(fine);
   fine.apply(paint);
   fine.set(true);
+  await vi.waitFor(() => expect(fine.on).toBe(true), { timeout: 5000 });
   return { fine, key: (b as unknown as { boxes: T.Mesh<T.BufferGeometry, T.Material> }).boxes.material.customProgramCacheKey() };
 }
 /** Our own worlds as the build writes them, the shapes somebody starts from today, and worlds that were saved before any of this. */
