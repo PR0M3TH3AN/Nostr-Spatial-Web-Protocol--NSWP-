@@ -2,7 +2,7 @@ import { H, W } from "./probe-grid.js";
 import { roomOffset, roomStep } from "./room-support.js";
 import { roomPitch } from "./room-depth.js";
 import type { RoomWay } from "./room-light.js";
-import { placeFill } from "./place-light.js";
+import { placeFill, placeSoft } from "./place-light.js";
 
 // Six cosine lobes followed by the six packed reach limits per site.
 // Fade individual probe weights at dividers, then normalize the
@@ -124,6 +124,14 @@ ${probes ? `  // One light that comes back, indoors and out: it lies on top of t
     vec3 seen=ambient+direct;
     float peak=max(seen.r,max(seen.g,seen.b)),excess=max(0.,peak-fgSoft);
     float scale=mix(1.,(fgSoft+excess/(1.+excess/(1.-fgSoft)))/max(fgSoft,peak),inside*fgRoomFade);
+    direct*=scale;ambient*=scale;
+  }
+  #else
+  else{
+    // As in a finished picture: a wall beside a lamp keeps its paint's colour, and bends only what is brighter than this.
+    vec3 seen=ambient+direct;
+    float peak=max(seen.r,max(seen.g,seen.b)),excess=max(0.,peak-${placeSoft});
+    float scale=mix(1.,(${placeSoft}+excess/(1.+excess/${(1 - placeSoft).toFixed(2)}))/max(${placeSoft},peak),inside*fgRoomFade);
     direct*=scale;ambient*=scale;
   }
   #endif

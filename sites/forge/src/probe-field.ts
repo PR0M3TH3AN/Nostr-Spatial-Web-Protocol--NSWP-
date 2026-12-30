@@ -3,6 +3,7 @@
 // does (room-radiance.ts). Every place lies on a lattice that stands still in the world, so a grid that goes along with somebody
 // says the same of the same spot as before.
 import type { RGB } from "./probe-grid.js";
+import type { RoomGlass } from "./room-glass.js";
 
 export const across = 16, high = 8, sites = across * across * high, slabs = 7;
 /** The coarse grid's step against the fine one's. */
@@ -14,7 +15,7 @@ export type Point = readonly [number, number, number];
 export type Field = { pitch: number; near: Point; far: Point };
 export type Source = { x: number; y: number; z: number; rgb: RGB; range: number; cone?: number };
 /** What falls on the world, beside its walls: all that a place's light is reckoned from. */
-export type Light = { sun: RGB; axis: RGB; sky: RGB; terrain: RGB; lamps: Source[] };
+export type Light = { sun: RGB; axis: RGB; sky: RGB; terrain: RGB; lamps: Source[]; /** Stained panes. */ glass?: RoomGlass };
 /** `heights`: the ground under each column of either grid, NaN where nobody knows. `walls`: only when they are others than last time. */
 export type ProbeJob = { probes: Field; id: number; heights: Float32Array; light: Light; walls?: Float32Array };
 export type ProbeAnswer = { id: number; data: Uint8Array; live: number; fresh: number; workerMs: number };
