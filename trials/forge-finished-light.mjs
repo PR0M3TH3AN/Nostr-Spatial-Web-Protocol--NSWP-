@@ -1,15 +1,15 @@
 // The finished light of our worlds (sites/forge/places) in pictures: each place with it and with the live lamps, from the same spot, and
 // the guard quarters beside them, which are the measure. No server, no login, nothing leaves this machine. After a build with --quest-tour:
-//   node trials/forge-finished-light.mjs <dist> <out> [level …]      WAYS=now,live   VIEWS=part of a view's name   LATE=1
+//   node trials/forge-finished-light.mjs <dist> <out> [level …]      WAYS=now,live   VIEWS=parts of views' names   LATE=1
 // Fails where a world that has a file doesn't draw with it, a shader is refused, or the outside of a house is far darker than the live light
-// has it: every house is seen from its four sides. `LATE=1`: the light's file comes after 12 s, and pictures show how it takes its place.
+// has it by day: every house is seen from its four sides, from the nearest spot where one can stand. `LATE=1`: the light's file comes after 12 s, and pictures show how it takes its place.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { GRAPHICS, ROOT, SEALED } from "./lib.mjs";
 import { origin, serveForge } from "./forge-seat-page.mjs";
 
-const [site = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/finished-light"), ...only] = process.argv.slice(2), ways = (process.env.WAYS ?? "now,live").split(","), wanted = process.env.VIEWS ?? "", late = process.env.LATE === "1";
+const [site = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/finished-light"), ...only] = process.argv.slice(2), ways = (process.env.WAYS ?? "now,live").split(","), wanted = (process.env.VIEWS ?? "").split(",").filter(Boolean), late = process.env.LATE === "1";
 /** Where to stand and what to look at, x and z; the floor's height; how far to look down. */
 const at = (from, to, floor = .1, pitch = -5) => ({ from, floor, yaw: Math.atan2(from[0] - to[0], from[1] - to[1]) * 180 / Math.PI, pitch });
 /** Eyes at `eye`, half a meter or so from a small thing at `thing`: x, height, z. */
@@ -20,9 +20,9 @@ const levels = {
   guard: { room: at([4.4, 7.2], [2.6, 5.4], 0), bunk: at([4.7, 7.3], [4.2, 4.9], 0, -4), locker: at([-2.2, 2.4], [-8, -3], 0), lower: at([-2.4, 2.2], [-8, -3], -3), steps: at([-4.6, -.6], [-6.4, -3.6], -3),
     7: at([0, -23], [0, -17], -3), 8: at([2.5, -21.6], [12, -23], -3), 9: at([5.6, -24.4], [8.4, -27.6], -3), 10: at([5.2, -20.4], [9.8, -17], -3), 11: at([14, -23.4], [15.8, -17], -3), ...around([2, -6], [12, 15], 0, 6) },
   cabin: { lounge: at([-.4, -.7], [-3.6, -3.8]), study: at([1.6, -.8], [4, -3.8]), doorway: at([-2.6, -1.6], [3, -2.5]), bedroom: at([.3, -.8], [-3.6, -4], 3.1), cellar: at([.3, -.8], [-3.6, -4], -2.9), outside: at([-1, 6], [-.6, 0], 0, 0), stairs: at([1.6, .2], [-2.4, -3.6], .1, -12),
-    "near-books": near([3.8, 1.3, -1.9], [4.5, 1.2, -2.1]), "near-shelf": near([3.85, .8, -2.3], [4.5, .6, -2.2]), "near-lamp": near([2.6, 1.3, -2.25], [2.53, .95, -2.73]), "near-picture": near([4.25, 1.7, -3.2], [4.78, 1.67, -3.51]), ...around([0, -2.5], [5, 2.5], 0, 6) },
+    "near-books": near([4.05, 1.7, -2.1], [4.5, 1.5, -2.2]), "near-shelf": near([4.1, 1.7, -2.6], [4.5, 1.35, -2.5]), "near-lamp": near([2.6, 1.7, -2.6], [2.53, 1.0, -2.73]), "near-picture": near([4.33, 1.7, -3.35], [4.78, 1.67, -3.51]), ...around([0, -2.5], [5, 2.5], 0, 6) },
   lantern: { taproom: at([2.8, 3.4], [-2, -2.5]), bar: at([1.6, -2], [-3, 2]), snug: at([5, 2.8], [9, -2]), guest: at([10.2, 3], [5, -2], 3.1), cellar: at([10.2, 3], [5, -2], -2.9), outside: at([-1.5, 10.5], [0, 4.5], 0, 0),
-    "near-lantern": near([2.6, 1.55, 2.45], [2.17, 1.3, 2.08]), "near-cap": near([2.55, 1.85, 2.4], [2.17, 1.42, 2.08]), "near-bar": near([1.9, 1.3, -.75], [1.6, .9, -1.6]), ...around([3.5, 0], [7.5, 4.5], 0, 6) },
+    "near-lantern": near([2.42, 1.72, 2.3], [2.17, 1.3, 2.08]), "near-cap": near([2.17, 1.72, 2.5], [2.17, 1.42, 2.08]), "near-bar": near([1.7, 1.72, -.95], [1.6, 1.2, -1.4]), ...around([3.5, 0], [7.5, 4.5], 0, 6) },
   highlands: { hall: at([9, -11], [4.5, -15], 4.5), tower: at([13, -12.6], [10.2, -15.6], 4.5), store: at([17, -8.6], [13, -11.6], 4.5), outside: at([4, -4], [6.4, -10.5], 4.5, 0), front: at([12, -2.5], [14.6, -8], 4, 0), ...around([10.5, -12], [7, 4], 4, 6) },
 };
 mkdirSync(out, { recursive: true });
@@ -50,7 +50,7 @@ const shot = () => new Promise((done, fail) => {
 });
 for (const [level, views] of Object.entries(levels)) {
   if (only.length && !only.includes(level)) continue;
-  const seen = {};
+  const seen = {}, stood = {};
   for (const way of ways) {
     const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 800 } }), errors = [], said = [], name = `${level}-${way}`;
     try {
@@ -81,19 +81,35 @@ for (const [level, views] of Object.entries(levels)) {
       if (way === "now" && !row.finished || errors.length) bad++;
       row.views = {};
       for (const [view, { from, floor, yaw, pitch }] of Object.entries(views)) {
-        if (!view.includes(wanted)) continue;
+        if (wanted.length && !wanted.some((w) => /^\d+$/.test(w) ? w === view : view.includes(w))) continue;
+        // Water, a rock or a steep slope keeps one off some spots beside a house: the next one along that side is taken, for either light the same.
+        stood[view] ??= await page.evaluate(async ([from, floor, yaw, pitch, side]) => {
+          const f = window.__forge.theForge(), kit = window.__nswpTest, a = yaw * Math.PI / 180, back = [Math.sin(a), Math.cos(a)];
+          for (const [off, along] of side ? [[0, 0], [-2, 0], [2, 0], [0, 4], [0, -4], [-3.5, 0], [-2, 4], [-2, -4], [4, 0], [6, 3]] : [[0, 0]]) {
+            const x = from[0] + off * back[0] + along * back[1], z = from[1] + off * back[1] - along * back[0];
+            f.groundOffset = floor; kit.teleport(x, z); kit.face(yaw, pitch);
+            await new Promise((r) => setTimeout(r, 500));
+            const eye = f.localEye;
+            if (!side) return { from: [x, z], floor };
+            // Down at the water's edge one is lifted to where the house stands.
+            if (Math.hypot(eye.x - x, eye.z - z) < .5) return { from: [x, z], floor: floor + Math.max(0, floor + 1.6 - eye.y) };
+          }
+          return { from, floor, nowhere: true };
+        }, [from, floor, yaw, pitch, view.startsWith("side")]);
+        if (stood[view].nowhere) { (row.nowhere ??= []).push(view); continue; }
         await page.evaluate(async ([from, floor, yaw, pitch]) => {
           const f = window.__forge.theForge(), kit = window.__nswpTest;
           f.groundOffset = floor; kit.teleport(...from); kit.face(yaw, pitch);
           await new Promise((r) => setTimeout(r, 500));
-        }, [from, floor, yaw, pitch]);
+        }, [stood[view].from, stood[view].floor, yaw, pitch]);
         await rest();
         const { png, tones, squares } = await page.evaluate(shot), file = join(out, `${name}-${view}.png`);
         writeFileSync(file, Buffer.from(png, "base64"));
         // From outside, by day, a house has at least half of what the live lamps, the sun and the sky give it. A square that is dark in both says nothing.
+        // At dusk it is no measure: there the live lamps shine through the walls onto the ground outside.
         (seen[view] ??= {})[way] = squares;
         const { now, live } = seen[view];
-        if (/side|outside|front/.test(view) && now && live) {
+        if (/side|outside|front/.test(view) && now && live && squares.slice().sort((a, b) => a - b)[squares.length >> 1] > 40) {
           const dark = live.filter((v, i) => v > 24 && now[i] < .55 * v).length;
           (row.darker ??= {})[view] = dark;
           if (dark > 6) bad++;
@@ -102,7 +118,7 @@ for (const [level, views] of Object.entries(levels)) {
           open: await page.evaluate(() => window.__forge.theForge().blockout.doors.map((d) => +d.offset.toFixed(2)).join()) };
       }
       // One room's picture is taken away: that room has the live lamps again, and the others stay as they are.
-      if (way === "now" && level === "cabin" && !wanted && await page.evaluate(() => "leave" in window.__forge.theForge().blockout.coatings.shade.rooms.place)) for (const view of ["study", "lounge", "doorway"]) {
+      if (way === "now" && level === "cabin" && !wanted.length && await page.evaluate(() => "leave" in window.__forge.theForge().blockout.coatings.shade.rooms.place)) for (const view of ["study", "lounge", "doorway"]) {
         const { from, floor, yaw, pitch } = views[view];
         await page.evaluate(async ([from, floor, yaw, pitch]) => {
           const f = window.__forge.theForge(), { place } = f.blockout.coatings.shade.rooms, kit = window.__nswpTest;
