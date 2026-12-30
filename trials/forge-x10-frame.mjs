@@ -85,12 +85,24 @@ function instrument() {
       const pass = [s.pass ?? "other",fb?.id ?? (s.fb?"XR":"default"),s.viewport.join(","),s.eye ?? "-"].join("/");
       const p = f.passes[pass] ??= { draws:0,triangles:0,objects:{},samples:depth.get(fb?.rb)?.samples ?? (fb ? 1 : null) };
       const o = p.objects[s.label || "unlabelled"] ??= { draws:0,triangles:0 };
+      const family=f.work[s.family??"other"]??={draws:0,uniforms:0};
+      family.draws++;
       const triangles = (mode===gl.TRIANGLES ? Math.floor(count/3) : mode===gl.TRIANGLE_STRIP || mode===gl.TRIANGLE_FAN ? Math.max(0,count-2) : 0)*instances;
       for (const row of [f,p,o]) { row.draws++; row.triangles+=triangles; }
     };
     return s;
   }
   watch("activeTexture",(s,[v])=>s.unit=v);
+  // Count driver calls after Three's value cache, including matrices and samplers.
+  for(const name of Object.getOwnPropertyNames(proto)){
+    if(!/^uniform(?:[1-4]|Matrix)/.test(name))continue;
+    watch(name,s=>{
+      if(!s.frame)return;
+      const row=s.frame.work[s.family??"other"]??={draws:0,uniforms:0};
+      row.uniforms++;
+      s.frame.uniforms++;
+    });
+  }
   watch("bindTexture",(s,[t,v])=>s.tex.set(s.unit+"/"+t,v));
   watch("bindVertexArray",(s,[v])=>s.vao=v);
   watch("deleteVertexArray",(s,[v])=>s.indices.delete(v));
@@ -147,8 +159,10 @@ function instrument() {
       s.pass=s.eye>=0?"eye":m.isMeshDepthMaterial||m.isMeshDistanceMaterial?"shadow":
         target?[target.texture.name||"offscreen",target.width+"x"+target.height,target.isWebGLCubeRenderTarget?r.getActiveCubeFace():"-"].join("/"):"scene";
       s.label=(o.name||o.parent?.name||o.type)+"/"+(m.name||m.type);
+      s.family=s.pass!=="eye"?s.pass:o.name==="forge-terrain-batch"||o.name.startsWith("chunk ")?"terrain":
+        o.userData.formKey!==undefined?"plants":o.name.startsWith("forge-object-")?"objects":"eyeOther";
       try{return direct.call(this,camera,scene,g,m,o,...args);}
-      finally{s.label="";s.pass=s.eye=undefined;}
+      finally{s.label="";s.pass=s.eye=s.family=undefined;}
     };
     return s;
   };
@@ -168,6 +182,19 @@ function prepare(selection) {
   };
   watch(f,"swapRegion","regions");
   watch(f.jobs,"run","jobs");
+  watch(f.visibility,"begin","visibilityPasses");
+  watch(f.terrainBatches,"rebuild","regroups");
+  const planting=f.blockout.planting;
+  watch(planting,"viewer","plantViews");
+  watch(planting,"scan","plantScans");
+  watch(planting,"selectDetail","plantSelections");
+  watch(planting,"draw","plantRewrites");
+  const moved=f.terrainSample.moved;
+  f.terrainSample.moved=function(...args){
+    const result=moved.apply(this,args);
+    if(result && s.frame)s.frame.terrainChecks+=f.meshes.size;
+    return result;
+  };
   const session=r.xr.getSession(), tick=()=>new Promise(resolve=>session.requestAnimationFrame(resolve));
   const cards=()=>!!(f.blockout.planting.cards.taking||f.blockout.planting.generated.taking);
   const host=tour.host;
@@ -192,12 +219,15 @@ function prepare(selection) {
     for(let n=0;n<60;n++){
       const swaps=f.swaps, uploads=()=>({count:0,bytes:0,bySize:{}});
       const frame=s.frame={draws:0,triangles:0,passes:{},operations:{},builds:{},programs:0,storage:0,targets:0,
+        uniforms:0,work:{},visibilityPasses:0,regroups:0,terrainChecks:0,plantViews:0,plantScans:0,plantSelections:0,plantRewrites:0,
         regions:0,jobs:0,textureUploads:uploads(),bufferUploads:uploads()};
       const now=await tick();
       s.frame=null;
       const plane=f.surroundings?.plane;
       Object.assign(frame,{intervalMs:now-time,swaps:f.swaps-swaps,settling:!!f.settling,cards:cards(),
         ready:!!f.ready,level:f.frameBudget.level,room:{...f.roomView.stats},eye:f.localEye.toArray(),
+        visibility:{...f.visibility.stats},terrain:{...f.terrainBatches.stats,tiles:f.tiles?.size,meshes:f.meshes.size},
+        plants:{instances:planting.instances.length,batches:planting.batches.size},
         mirror:plane&&{...plane.status,triangles:plane.triangles},programCount:r.info.programs.length});
       time=now;
       result.frames.push(frame);
@@ -226,7 +256,7 @@ function summarize(result) {
   }
   const uploads=key=>frames.reduce((sum,f)=>({count:sum.count+f[key].count,bytes:sum.bytes+f[key].bytes}),{count:0,bytes:0});
   const sum=key=>frames.reduce((n,f)=>n+Number(f[key]),0);
-  return {bad,passes,draws:sum("draws"),triangles:sum("triangles"),texture:uploads("textureUploads"),buffer:uploads("bufferUploads"),
+  return {bad,passes,draws:sum("draws"),uniforms:sum("uniforms"),triangles:sum("triangles"),texture:uploads("textureUploads"),buffer:uploads("bufferUploads"),
     settling:sum("settling"),swaps:sum("swaps"),jobs:sum("jobs"),targets:sum("targets"),programs:sum("programs"),bytes:result.end.bytes};
 }
 
@@ -237,6 +267,7 @@ const errors=[], report={errors,spots:[],notes:[
   "Bytes are nominal main-context GL storage, including allocated mip levels. Excludes XR swapchain, driver overhead and compiled program storage.",
   "Pass keys end in framebuffer ID, viewport and eye (-1 for other cameras). Samples null means opaque framebuffer.",
   "Inventory keys are kind/width/height/depth/samples/GL format/precision. Summaries are totals for 60 frames.",
+  "Work splits GL draws and uniform calls by eye content or side pass. Plant lifecycle counts cover the main planting. Visibility and terrain show the last pass.",
   "Strict failures include animated uploads. Intervals include instrumentation and software rendering."
 ]};
 const save=()=>writeFileSync(resolve(out,"x10-frame.json"),JSON.stringify(report,null,2));
