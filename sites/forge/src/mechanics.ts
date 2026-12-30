@@ -219,6 +219,7 @@ export class PhysicsRoom {
   private target = new T.Vector3();
   held?: number;
   toggle(id: number) {
+    if (!this.count) return;
     this.held = this.held === undefined ? id : undefined;
   }
   aim(eye: T.Vector3, target: T.Vector3) {
@@ -371,7 +372,7 @@ export class PhysicsRoom {
     else if (this.pending.length < 5) this.pending.push([id, ...d.toArray().map((v) => Math.round(v * 100))]);
   };
   shot(id: number, d: T.Vector3) {
-    this.push(id, d);
+    if (this.count) this.push(id, d);
   }
   dispose() {
     if (this.room && this.room === this.kit.jukeboxChannel()) this.kit.say(topic, null);
@@ -604,12 +605,16 @@ export class Mechanics {
               this.room = new PhysicsRoom(this.kit, root, count, new Dynamics(this.fx, this.b), this.fx, signals, play);
           })
           .catch((error: unknown) => {
-            if (epoch === this.epoch)
-              this.kit.controls.say(
-                error instanceof Error && error.message.startsWith("Rigid surface budget")
-                  ? error.message
-                  : "Physics unavailable. Re-enter Explore to retry.",
-              );
+            if (epoch !== this.epoch) return;
+            const overBudget = error instanceof Error && error.message.startsWith("Rigid surface budget");
+            // A room objective is evaluated by the host, even when its crates
+            // can't move. Use the existing zero-body room and its normal election.
+            if (overBudget && signals?.rules?.roomOutputs) {
+              this.room = new PhysicsRoom(this.kit, root, 0, undefined, this.fx, signals, play);
+              this.kit.controls.say("Crates stay in place here. You can still play.");
+              return;
+            }
+            this.kit.controls.say(overBudget ? error.message : "Physics unavailable. Re-enter Explore to retry.");
           });
     }
     this.room?.tick(dt, eye, active, published);
