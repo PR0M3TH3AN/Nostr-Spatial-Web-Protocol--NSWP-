@@ -153,7 +153,8 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
   const b=new Blockout(new T.Scene(),new T.Group(),new T.MeshBasicMaterial());
   const {boxes,ground,wornGrid}=b as unknown as {boxes:T.Mesh<T.BoxGeometry,T.Material>,ground:T.Material,wornGrid:T.Material};
   // With all that a wall can carry: the light in rooms and the probe view too.
-  b.coatings.shade.rooms.enabled=b.coatings.shade.probes.asked=true;
+  b.coatings.shade.rooms.expect();
+  Object.defineProperty(b.coatings.shade.rooms,"testing",{value:true});
   b.coatings.shade.programs.touch();
   const mats=[boxes.material,b.sketches.mesh.material as T.Material];
   const fine=b.coatings.fine!;
@@ -213,11 +214,11 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     // All room textures, including both cubes during a reflection handoff.
     const names=(source:string)=>[...source.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)].flatMap(m=>m[1].split(","));
     expect(names(v).sort()).toEqual(["skinRows","woodField"]);
-    expect(names(f).sort()).toEqual(["contactMap","roomField","fgProbes","roomCube","roomPrior",
-      "fgRoomDepth","fgRoomFlux","fgMaps","coatTable","coatStack","buildingTiles","fineSheet"].sort());
+    expect(names(f).sort()).toEqual(["fgAir","roomField","roomCube","roomPrior",
+      "fgRoomDepth","fgMaps","coatTable","coatStack","buildingTiles","fineSheet"].sort());
     expect(f).not.toMatch(/forgeTile|coatNoise/);
     const shadows=2; // one directional, one spot
-    expect(names(f).length+shadows).toBe(14);
+    expect(names(f).length+shadows).toBe(12);
     expect(names(v).length+names(f).length+shadows).toBeLessThanOrEqual(16);
     expect(f).toContain("#define FG_FINE_SKIN");
     expect(f).toContain("fineUV *= fineScale");

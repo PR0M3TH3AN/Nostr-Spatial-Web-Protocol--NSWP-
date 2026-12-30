@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { guardDressing, onItsSide } from "../src/guard-dressing.js";
 import { readModel } from "../src/studio-file.js";
 
@@ -28,4 +28,13 @@ it("lays the trial rifle on its side, whole and on the desk", () => {
   const show = guardDressing(file), once = show([]);
   expect(once).toHaveLength(1);
   expect(show(once)).toBe(once);
+});
+
+it("takes our own large model in the build people get, and nobody else's", async () => {
+  vi.resetModules(); vi.stubGlobal("__roomFittings", false); vi.stubGlobal("__forgeLibrary", true);
+  try {
+    const files = await import("../src/studio-file.js"), { guardDressing } = await import("../src/guard-dressing.js");
+    expect(guardDressing(file)([])).toHaveLength(1);
+    expect(() => files.readModel(file)).toThrow(/too large/);
+  } finally { vi.unstubAllGlobals(); vi.resetModules(); }
 });

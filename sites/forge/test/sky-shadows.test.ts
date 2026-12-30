@@ -179,10 +179,10 @@ it("adds no sampler to the real ground, walls, roofs or later trees and dims sun
   const wall = model.children.find(o => o instanceof T.InstancedMesh && o.receiveShadow && o.geometry.hasAttribute("planCenter")) as T.InstancedMesh;
   const materials = [ground, wall.material as T.Material, b.roofs.cap.material, b.sketches.mesh.material as T.Material];
   const { shade } = b.coatings;
-  shade.rooms.enabled = shade.probes.asked = true;
+  shade.rooms.enabled = true;
   shade.programs.touch();
   const before = materials.map(compile);
-  expect(before.map(s => slots(s.fragmentShader).length)).toEqual([13,12,2,12]);
+  expect(before.map(s => slots(s.fragmentShader).length)).toEqual([12, 9, 1, 9]);
   await b.atmosphere.setCloudShadows(true);
   for (const [i, material] of materials.entries()) {
     const after = compile(material);
@@ -196,7 +196,7 @@ it("adds no sampler to the real ground, walls, roofs or later trees and dims sun
     const material = b.terrainMaterial(worn);
     b.atmosphere.cloudGround(material);
     const fragment = compile(material).fragmentShader;
-    expect(slots(fragment)).toHaveLength(worn ? 14 : 1);
+    expect(slots(fragment)).toHaveLength(worn ? 13 : 1);
     expect(fragment.includes("cloudBody(vCloud)")).toBe(!worn);
   }
   b.terrain = () => 0;

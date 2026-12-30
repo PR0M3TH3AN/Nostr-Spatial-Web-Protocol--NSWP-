@@ -1,5 +1,9 @@
 # Light finished ahead of time: the guard bunker
 
+> 29 December 2026: which light a room gets no longer hangs on the page's address. `roomWay` in `room-light.ts` reads it off the material when its
+> shader is made: a room with a finished light file has that one, every other room the live lamps with their shadows and the bounced light of
+> [the probes](plans/forge-lighting-probes.md). The tour stop itself reads `light=old` and `extras=off` (`quest-stops.ts`), for trials.
+
 28 December 2026. Branch `claude/project-thread-cfyxal`. Nothing here is merged or released, and it is open in one tour stop only: `?tour=guard`. The
 light that was there before is still at `?tour=guard&light=old`, to compare with.
 
