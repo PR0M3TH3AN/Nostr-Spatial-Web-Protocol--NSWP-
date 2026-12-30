@@ -252,7 +252,12 @@ export class Grass {
     if (p.finishes?.grass?.color !== undefined) cover.setHex(p.finishes.grass.color);
     else {
       cover.setRGB(r/1000,g/1000,b/1000);
-      if (p.geology) cover.lerp(new T.Color(mineralColors[p.geology.cover]),.34);
+      if (p.geology) {
+        // What covers the ground colours it (weathering.ts): beside moss, blades in the world's own green were pale and bluish.
+        // Snow, ice or sand on it leaves them their green.
+        const carpet = new T.Color(mineralColors[p.geology.cover]), green = carpet.g > 1.2*Math.max(carpet.r,carpet.b);
+        cover.lerp(carpet,p.geology.cover !== "meadow" && green ? .85 : .34);
+      }
       if (cover.g > Math.max(cover.r,cover.b)) {
         cover.r *= .8;
         cover.g *= .88;

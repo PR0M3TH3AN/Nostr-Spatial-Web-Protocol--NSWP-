@@ -3,6 +3,7 @@ import * as T from "three";
 import { Grass, GrassField, grassBlades, grassDetail, grassRange } from "../src/grass.js";
 import { Planting } from "../src/planting.js";
 import { Wind } from "../src/wind.js";
+import {highland,mineralColors} from "../src/geology.js";
 import { original } from "../src/catalog.js";
 import { groundMaterial } from "../src/weathering.js";
 import { normalize } from "../src/voxel/recipe.js";
@@ -246,6 +247,19 @@ it("gives a plant the chosen paint, hue and autumn",()=>{
   plants.grass.paint({...paint,season:140});
   expect(blade.grassDry.value).toBe(0);
   expect(blade.grassTint.value.toArray()).toEqual([r,g,b]);
+});
+
+it("gives blades the colour of the moss they stand in, and leaves them green in snow",()=>{
+  const {plants,visible,settle,shader}=setup();
+  plants.grassCover=true;
+  const blades=(cover:"moss"|"snow")=>({...original,geology:{...highland,cover}});
+  plants.apply([{kind:"grass",x:0,z:0}],()=>0,blades("moss"),()=>true);
+  settle();
+  const tint=shader(visible()[0].material as T.Material).uniforms.grassTint.value as T.Color,moss=new T.Color(mineralColors.moss);
+  const share=({r,g,b}:T.Color)=>[r/(r+g+b),b/(r+g+b)];
+  share(tint).forEach((v,i)=>expect(Math.abs(v-share(moss)[i])).toBeLessThan(.05));
+  plants.grass.paint(blades("snow"));
+  expect(tint.g).toBeGreaterThan(1.2*Math.max(tint.r,tint.b));
 });
 
 for(const temporary of [false,true])it("returns the original grass after measuring "+(temporary?"a temporary stand":"a painted stand"),()=>{
