@@ -1,6 +1,8 @@
 import type { PlacedModels } from "./studio-instances.js";
 import { canonical } from "./voxel/canonical.js";
 import { highlightPair } from "./build-openings.js";
+import { clearVans } from "./van-placement.js";
+import { posesOf } from "./van-choice.js";
 import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
@@ -1076,13 +1078,13 @@ export class Blockout {
   /** The pose of the chosen model, while Select is in hand. */
   get selectedCopy() {
     const c = this.tool === "select" ? this.copy : undefined;
-    return c && this.state.models?.find((a) => a.hash === c.hash)?.poses[c.copy];
+    return c && posesOf(this.state, c.hash)?.[c.copy];
   }
   /** After an edit the same copy stays chosen, though another one went out of the list or came back into it. */
   private keepCopy(before: Studio, now: Studio) {
     const c = this.copy;
     if (!c) return;
-    const was = before.models?.find((a) => a.hash === c.hash)?.poses ?? [], poses = now.models?.find((a) => a.hash === c.hash)?.poses ?? [];
+    const was = posesOf(before, c.hash) ?? [], poses = posesOf(now, c.hash) ?? [];
     if (was === poses) return;
     const same = canonical(was[c.copy] ?? null), alike = (p?: object) => canonical(p ?? null) === same;
     const at = alike(poses[c.copy]) ? c.copy : poses.findIndex(alike);
@@ -1917,7 +1919,7 @@ export class Blockout {
   // For somebody walking: the walls, and the stones along rivers and falls. Plants ask only for
   // the walls, so nothing that grows today moves.
   bodyClear(x:number,y:number,z:number,head:number,from?:{x:number;z:number}|null) {
-    return this.clear(x,y,z,head)&&this.water.crags.clear(x,y,z,head,from);
+    return clearVans(this.state.vans,x,y,z,head,from)&&this.clear(x,y,z,head)&&this.water.crags.clear(x,y,z,head,from);
   }
   get hasRoof() { return !!this.roofs.cap.count || this.sketches.hasRoof; }
   // Inspection only. Keep the colliders, support and authored room intact.
@@ -2840,6 +2842,17 @@ export class Blockout {
    */
   private went?:{pick:Blockout["pick"];wall:Blockout["wallTarget"]};
   get nothingLeft(){return !!this.went&&!!this.pick&&this.went.pick===this.pick&&this.went.wall===this.wallTarget;}
+  /** Taken as something is pointed at. What it gives back says whether that same thing is pointed at now, unchanged. */
+  holdAim(){
+    const {hover,hoverCopy:copy,shapeHit:shape,state:was}=this,poses=(s:Studio,hash:string)=>s.models?.find(a=>a.hash===hash)?.poses;
+    return ()=>{
+      const {hover:on,hoverCopy:onCopy,shapeHit:onShape,state:now}=this;
+      if(!hover!==!on||!copy!==!onCopy||!shape!==!onShape)return false;
+      if(hover&&on&&(hover.light!==on.light||(hover.light?sameAgain(was.lights,now.lights,hover.index):sameAgain(was.blocks,now.blocks,hover.index))!==on.index))return false;
+      if(copy&&onCopy&&(copy.hash!==onCopy.hash||sameAgain(poses(was,copy.hash),poses(now,copy.hash),copy.copy)!==onCopy.copy))return false;
+      return !shape||!onShape||sameAgain(was.blocks,now.blocks,shape.room)===onShape.room&&shape.index===onShape.index;
+    };
+  }
   /**
    * Taken before somebody else's edit stands, or a step of Undo or Redo. What it gives back finds what is chosen again
    * afterwards, or chooses nothing.
@@ -2850,7 +2863,7 @@ export class Blockout {
       const now=this.state;
       // Also for their own Undo and Redo: a change to nothing but models never passes keepCopy.
       if(copy){
-        const poses=(s:Studio)=>s.models?.find(a=>a.hash===copy.hash)?.poses;
+        const poses=(s:Studio)=>posesOf(s,copy.hash);
         const at=sameAgain(poses(was),poses(now),copy.copy,own);
         this.copy=at<0?undefined:{...copy,copy:at};
         this.highlight();

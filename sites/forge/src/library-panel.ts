@@ -86,6 +86,7 @@ export class Library {
   open(){
     const f=this.f;
     if(this.active||this.choosing)return;
+    if(!f.playing&&f.soon(()=>this.open()))return;
     if(!f.ready||f.transitioning||f.playing||f.busyDrawing||f.guest?.building)return f.refuse("Finish the current edit first.");
     if(f.stream){ f.refuse("Open a full copy in Worlds to use the Library.");return; }
     this.finish=undefined;
@@ -143,18 +144,21 @@ export class Library {
   async choose(c:Card){
     const f=this.f,b=f.blockout;
     if(!this.active||this.choosing||!this.visible.includes(c))return;
+    if(!f.playing&&!f.stream&&f.soon(()=>this.choose(c)))return;
     if(!f.ready||f.transitioning||f.busyDrawing||f.playing||f.stream||f.guest?.building)return f.refuse("Finish the current edit first.");
     const sky=c.section==="Sky and weather";
     const previous=f.panel;
     this.choosing=true;
     try {
       if(c.piece){
-        const model=await c.piece.load();
-        if(!this.active)return;
-        const full=noRoom(b.state.models,model,b.halfExtent);
+        const model=await c.piece.load(),own=c.piece.own,no=own?.full(b.state);
+        if(no)return f.refuse(no);
+        const look=await own?.art();
+        if(!this.active)return look?.dispose();
+        const full=own?undefined:noRoom(b.state.models,model,b.halfExtent);
         if(full)return f.refuse(full);
         // Taking it in hand puts every other tool away, and this panel with it.
-        if(!this.hand.take(model,c.piece.scale,true))return;
+        if(!(own?this.hand.takeOwn(model,own,look!):this.hand.take(model,c.piece.scale,true)))return;
         this.kit.controls.say(inHandWords(f,c.title));
       } else if(c.section==="Materials"){
         f.panel="build";
