@@ -287,8 +287,9 @@ try{
   await arm(false);await point(...await body(0));await press(true);await press(false);await arm(true);
   if(phone)await hit(panel.getByRole("button",{name:/^(Done|Close)/}).first());
   const home=[placed.x/1000,placed.z/1000];
-  // On its far left, where no arrow lies over it.
-  const along=m=>[home[0]-m*Math.SQRT1_2,home[1]-m*Math.SQRT1_2];
+  // On its far left, where no arrow lies over it, while the dog is on the right: over the map its pin would be pressed instead.
+  const along=m=>[home[0]-m,home[1]];
+  await until(x=>window.__forge.theForge().cast.stats().members[0].x>x+1.2,home[0],40000);
   await drag(along(3),along(5));
   await count(1);
   assert((await state()).characters[0].ring>4100,"the ring is wider");
