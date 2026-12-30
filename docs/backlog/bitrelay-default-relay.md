@@ -52,10 +52,28 @@
   nothing of theirs sent there. Public things, such as names and scores, may
   still be looked for on it. Until "Your relays" is built, that list is
   changed in another Nostr app.
-- **Signing in to a relay that asks.** Where a relay answers
-  "auth-required", the kit signs in with the visitor's BitLogin on that
-  connection, with no new question put to them. The silent part is agreed
-  with BitLogin first. Not built.
+- **Room for a signed-in person's saves** (asked again by the orchestrator,
+  2026-12-24, for large worlds). A claimed account has 10 MB on BitRelay, but
+  only for a record sent on a connection signed in as its author. The kit's
+  saves never sign in, so they have the public 2 MB. Not built.
+  - **How, as proposed to BitLogin:** the world hands BitLogin the signed
+    record, and BitLogin sends it to BitRelay as that person (the first way
+    above, under "Before it goes first"). A sign-in handed to the world itself
+    would give it more than a save needs. BitLogin's answer is awaited.
+  - **The kit's half:** saves in `packages/sdk/src/saves.ts`, and one function
+    for a page that sends its own, as the Forge does. BitRelay directly first;
+    BitLogin only after "auth-required", and only for BitRelay. An older
+    BitLogin: everything as today.
+  - **Mend with it:** `learnRelays` (`packages/core/src/relay.ts`) marks a
+    relay closed to writing on "auth-required:" and on "restricted:". BitRelay
+    says the second when an account is full, and still takes a save that
+    replaces an older one (found by the Forge, 2026-12-24). So one refusal
+    keeps later saves from it for a while.
+  - **Done when** a stand-in BitRelay refuses a save and takes it by the other
+    way, nothing is asked twice for one record, no other relay is sent
+    anything this way, and a full account's next replacing save is tried.
+  - **When:** after the keyboard's first step, in the release after BitLogin's
+    half is live.
 - **"Your relays" in the menu,** flat and in a headset: the list, remove on
   each, and Add; one list for each person in every world. Waits for
   BitLogin's shape. Not built.
