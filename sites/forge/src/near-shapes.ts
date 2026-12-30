@@ -111,6 +111,8 @@ function edgeProgram(m:T.Material,depth=false){
         float endRadius=position.x<0.?edgeRadius.y:edgeRadius.z;
         vec3 wallAxis=abs(edgeInset.x)>.5?vec3(1.,0.,0.):vec3(0.,0.,1.);
         vec3 edgeMove=edgeInset*(edgeRadius.x+wallAxis*endRadius)/edgeSize;
+        // The steps of a flight stand side against side: round upright edges there would be a groove down the stairs at every step.
+        if(edgeRadius.y<0.)edgeMove=edgeInset*(abs(edgeInset.y)>.5?vec3(0.,1.,0.):vec3(1.))*edgeRadius.x/edgeSize;
         transformed+=edgeMove;${depth || !shader.vertexShader.includes("contactP=") ? "" : `
         // The point its light is worked out for goes along: left behind, it is off the face by more and more towards the rounded end.
         vec3 edgeAlong=mat3(instanceMatrix)*edgeMove;
@@ -180,7 +182,7 @@ export class NearShapes{
     this.mesh.count=0;
   }
   update(eye:T.Vector3,groups:readonly {start:number;end:number;bounds:T.Box3;inverse:T.Matrix4}[],
-    parts:readonly {box:T.Box3;radius:number}[],slots:Uint16Array,lanes:T.BufferAttribute[],swap:(a:number,b:number)=>void){
+    parts:readonly {box:T.Box3;radius:number;ramp?:object}[],slots:Uint16Array,lanes:T.BufferAttribute[],swap:(a:number,b:number)=>void){
     const m=this.mesh,near=this.candidates;
     let count=0,first=Infinity;
     for(let owner=0;owner<groups.length;owner++){
@@ -212,7 +214,7 @@ export class NearShapes{
       const r=detailWeight(distance*3.5/reach)*width;
       if(this.radii){
         const mask=radius<0?-radius:0;
-        this.radii.setXYZ(j,radius>0?r:0,mask&1?r:0,mask&2?r:0);
+        this.radii.setXYZ(j,radius>0?r:0,mask&1?r:parts[i].ramp?-1:0,mask&2?r:0);
         m.count++;
         continue;
       }

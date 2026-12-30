@@ -27,8 +27,9 @@ export const without = (part: LightPart, inside: string, else_: string) => `#ifd
 
 /** The materials as they are drawn, each with the defines it is to have: its own hooks run as if it were itself. */
 class Copies extends SurfacePreparation {
-  constructor(drawn: Drawn, private readonly list: [T.Material, T.Object3D][], private readonly give: (copy: T.Material, live: T.Material) => void) { super(); this.view = drawn; }
+  constructor(drawn: Drawn, private readonly list: [T.Material, T.Object3D][], private readonly give: (copy: T.Material, live: T.Material) => void, private readonly turn: () => boolean) { super(); this.view = drawn; }
   protected override drawn() { return this.list; }
+  protected override may() { return this.turn(); }
   /** The walls stand as they are meanwhile. A chip that takes its time gets it: to give up would make the program within a picture, and that picture would take as long. */
   protected override get patience() { return { still: Infinity, whole: Infinity }; }
   protected override dress(copy: T.Material, live: T.Material) {
@@ -51,6 +52,8 @@ export class LightPrograms {
   /** Hears which parts were asked for that this chip can't draw, so that whatever switched them on shows that they are off. */
   readonly declined = new Set<(parts: readonly LightPart[]) => void>();
   private told = "";
+  /** The other programs are ready: may they take their place in this picture? Until it says yes, what is drawn stays. */
+  may = () => true;
   /** Not before, ms: the graphics were interrupted. */
   private again = 0;
   constructor(private readonly asked: () => Parts) {}
@@ -129,10 +132,10 @@ export class LightPrograms {
     }
     if (same(want, this.shown) || performance.now() < this.again) return;
     const list = this.drawnNow(drawn, want);
-    if (!list.length) return this.show(want);
+    if (!list.length) { if (this.may()) this.show(want); return; }
     if (!quiet) return;
     const mine = (this.making = want), publish = () => { this.making = undefined; this.show(want); };
-    new Copies(drawn, list, (copy, live) => this.give(copy, want, live)).stage(null, () => this.making === mine, publish)
+    new Copies(drawn, list, (copy, live) => this.give(copy, want, live), () => this.may()).stage(null, () => this.making === mine, publish)
       .catch((e: unknown) => {
         if (this.making !== mine) return;
         // What is drawn stays. Shown all the same, the walls would be gone.

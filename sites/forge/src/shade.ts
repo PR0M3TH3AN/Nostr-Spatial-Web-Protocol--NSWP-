@@ -31,7 +31,7 @@ export class Shade {
   readonly programs = new LightPrograms(()=>({
     // Open land without a single wall has no room to light.
     rooms:this.rooms.needed && (this.rooms.testing || this.contacts.sources.length>0),
-    probes:this.probes.asked && !this.rooms.compare, finished:this.rooms.place.ready, oldShadows:this.rooms.compare,
+    probes:this.probes.asked && !this.rooms.compare, finished:this.rooms.place.ready || this.rooms.place.coming, oldShadows:this.rooms.compare,
     ...this.unused(),...(this.things() && {paint:true,metal:true,wood:true,cloth:true})}));
   /** Whether painted and metal things are to show their fine detail (things-choice.ts). */
   things:()=>boolean=()=>false;
@@ -53,6 +53,7 @@ export class Shade {
     this.rooms.carried = () => this.programs.shown.rooms;
     this.rooms.plain = (share) => { this.amount.z = dark + (plainly - dark) * share; };
     this.rooms.switched = () => this.programs.touch();
+    this.programs.may = () => this.rooms.turn();
   }
   set(s?: { indoor: number; trees: number; contact?: number }) {
     this.contacts.set((s?.contact ?? 85) / 100);
@@ -313,6 +314,11 @@ export class Shade {
          float roofFade=smoothstep(story.y-.08,story.y+.06,roomP.y);
          ${rooms ? "if(fgRoomOn||fgRoomIndirect)roofFade=mix(roofFade,smoothstep(story.y+.07,story.y+.15,roomP.y),fgRoomFade);" : ""}
          float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-roofFade);
+         #ifdef FG_PLACE
+         // The field is a map from above, a metre or so to a sample, and spills over the walls it covers. The finished rooms know to the
+         // millimetre what is indoors: outside of them a wall has all of the sun and the sky.
+         if(fgRoomOn && (fgPlaceK==-1 || fgPlaceK>7))inside=0.;
+         #endif
          roomInside=inside;
          float skyAccess=1.-inside*roomShade.x;
          ${rooms ? "fgRoomCanopy=1.-field.a*roomShade.y;" : ""}

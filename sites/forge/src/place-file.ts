@@ -7,7 +7,7 @@ import type { Studio } from "./voxel/studio.js";
 
 /** `turned`: it lies on its side in the picture, so that no shelf is as tall as a corridor is long. `w`, `h`, `u0`, `v0` are as it lies. */
 export type PlaceSpot = { room: number; dir: number; turned: boolean; offsets: number[]; w: number; h: number; u0: number; v0: number; x: number; y: number; layer: number };
-export type PlacePiece = { origin: RoomXYZ; min: RoomXYZ; size: RoomXYZ; at: RoomXYZ };
+export type PlacePiece = { origin: RoomXYZ; min: RoomXYZ; size: RoomXYZ; /** A small thing's (place-bake.ts). */ deep?: number; at: RoomXYZ };
 export type PlaceBook = {
   mood: string; key: string; /** Of which drawing it was made (`placeSource`), so that a page can tell before it builds. */ from?: string;
   rooms: { /** What this room's light was made of (`roomKeys`). */ key: string; min: RoomXYZ; max: RoomXYZ; pitch: number; main: number; /** Where its main lamp is, or the middle of its ceiling. */ lamp: RoomXYZ; air: RoomXYZ; airAt: RoomXYZ; /** The open air around a building, with the lamps' light alone. After all rooms. */ around?: true }[];
@@ -112,7 +112,7 @@ export function placeParts(job: PlaceJob, rooms: readonly RoomLight[], mood: num
     let at = 0;
     for (const l of all) { light.set(l, at); at += l.length; }
     return { ...r, key: keys[i]!, lamp: r.main >= 0 ? job.lamps[r.main]!.at : [(r.min[0] + r.max[0]) / 2, r.max[1] - .1, (r.min[2] + r.max[2]) / 2] as RoomXYZ, air: air.size,
-      sheets: lying.map(l => l.spot), pieces: own.map(({ origin, min, size }) => ({ origin, min, size })), light };
+      sheets: lying.map(l => l.spot), pieces: own.map(({ origin, min, size, deep }) => ({ origin, min, size, ...(deep ? { deep } : {}) })), light };
   }) };
 }
 /** The rooms' pictures side by side, as the shaders read them. `fits`: whether a room's light is still that of its walls. One that isn't is left out, and lit by the live lamps. */

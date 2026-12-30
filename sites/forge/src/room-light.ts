@@ -1039,9 +1039,22 @@ export class RoomLight {
   /** Whether its shadows are of the walls that stand now, so that following a lamp takes no look at the building. */
   stands(b:Blockout){return !!this.live && !this.gathering && this.revision===b.structureRevision;}
 
+  /** Whether the walls' other programs may take their place in this picture: with a light that came late, only once the live lamps are down. */
+  turn() {
+    if(!this.place.coming)return true;
+    if(!this.place.sunk())return false;
+    this.place.come();
+    const u=this.uniforms;
+    u.fgRoomOn.value=u.fgRoomIndirect.value=true;
+    u.fgRoomFade.value=0;
+    return true;
+  }
+
   // A changed layout is copied in small slices. No scene walk, recipe
   // cloning, worker creation or texture allocation on the opening path.
   render(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
+    // A lamp goes down before the light that came late takes its place.
+    if(this.place.live<1)for(const l of b.roomLamps)l.intensity*=this.place.live;
     if(this.place.ready){
       const u=this.uniforms;
       this.place.frame(b,fx);
@@ -1049,7 +1062,7 @@ export class RoomLight {
       for(const l of b.roomLamps)l.decay=pictured;
       u.fgRoomInverse.value.copy(model.matrixWorld).invert();
       u.fgRoomOn.value=u.fgRoomIndirect.value=this.place.ready;
-      u.fgRoomFade.value=1;
+      u.fgRoomFade.value=this.place.risen();
       // A room that the picture has left has no light from its walls but this.
       this.plain(this.place.left?1:0);
       return;

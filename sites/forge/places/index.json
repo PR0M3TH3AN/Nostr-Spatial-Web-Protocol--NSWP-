@@ -28,7 +28,7 @@
  "highlands-built": {
   "rooms": 4,
   "lamps": 4,
-  "seconds": 7,
+  "seconds": 5,
   "sendMB": 0.3,
   "chipMB": 9.5
  }

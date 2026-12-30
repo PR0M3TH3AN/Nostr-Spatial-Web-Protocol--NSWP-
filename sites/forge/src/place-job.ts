@@ -64,13 +64,31 @@ function shutLeaves(b: Blockout, fx: Pick<Workshop, "fixtures" | "list">): numbe
   return rows;
 }
 
+/** The beams along a flight of stairs. They stand among the boxes as if they lay level, right across the side of the stairs, and what they
+ *  seemed to cover there was filled in from its edges, in stripes. Out they go, and a lamp meets them as they lean. */
+function leaning(b: Blockout, still: { boxes: Float32Array; colors: Uint32Array; structureCount: number }) {
+  const { parts, plans } = b.roomGeometry, at = new T.Vector3(), size = new T.Vector3(), triangles: number[] = [], gone = new Set<number>(), rows = still.boxes.length / roomStride;
+  for (const part of parts) {
+    if (!part.stringer) continue;
+    const plan = plans[part.index]!.matrix, { across, slope } = part.stringer, middle = part.box.getCenter(new T.Vector3());
+    part.box.getSize(size).multiplyScalar(.5);
+    at.copy(middle).applyMatrix4(plan);
+    for (let i = still.structureCount; i < rows; i++) if (at.toArray().every((v, k) => Math.abs(v - still.boxes[i * roomStride + k]!) < 1e-3) && size.toArray().every((v, k) => Math.abs(v - still.boxes[i * roomStride + 3 + k]!) < 1e-3)) gone.add(i);
+    const corner = (n: number) => { const x = n & 1 ? size.x : -size.x, z = n & 4 ? size.z : -size.z; return at.set(middle.x + x, middle.y + (n & 2 ? size.y : -size.y) + slope * (across ? z : x), middle.z + z).applyMatrix4(plan).toArray(); };
+    for (const [p, q, r, s] of [[0, 1, 3, 2], [5, 4, 6, 7], [4, 0, 2, 6], [1, 5, 7, 3], [2, 3, 7, 6], [4, 5, 1, 0]] as const) triangles.push(...corner(p), ...corner(q), ...corner(r), ...corner(p), ...corner(r), ...corner(s));
+  }
+  const kept = Array.from({ length: rows }, (_, i) => i).filter(i => !gone.has(i));
+  return { triangles, boxes: Float32Array.from(kept.flatMap(i => [...still.boxes.subarray(i * roomStride, (i + 1) * roomStride)])), colors: Uint32Array.from(kept, i => still.colors[i]!) };
+}
+
 /** Two centimetres in these many first rooms, where one spends time or walks close by. Four in the others. `whole`: every floor, rooms with free outlines, and the air around them. The guard quarters were made without. */
 export function placeJob(b: Blockout, fx: Pick<Workshop, "models" | "root" | "fixtures" | "list">, moods: readonly PlaceMood[], fine: number, whole = false): PlaceJob {
-  const rooms = b.coatings.shade.rooms, { boxes: still, colors, structureCount } = rooms.standing(b), shapes = fx.models?.roomShapes() ?? { triangles: new Float32Array(), starts: [], origins: [], tubes: [] };
+  const rooms = b.coatings.shade.rooms, standing = rooms.standing(b), { structureCount } = standing, { boxes: still, colors, triangles: beams } = leaning(b, standing), shapes = fx.models?.roomShapes() ?? { triangles: new Float32Array(), starts: [], origins: [], tubes: [] };
   const doors = shutLeaves(b, fx);
   const boxes = new Float32Array(still.length + doors.length), paint = new Uint32Array(boxes.length / roomStride).fill(0x808080);
   boxes.set(still); boxes.set(doors, still.length); paint.set(colors);
-  const palette = b.palette(b.state), shell = placeShell(b, i => { const { tint, finish } = b.state.blocks[i]!; return tint ?? palette[finish]; });
+  const palette = b.palette(b.state), free = placeShell(b, i => { const { tint, finish } = b.state.blocks[i]!; return tint ?? palette[finish]; });
+  const shell = beams.length ? { triangles: Float32Array.from([...free?.triangles ?? [], ...beams]), boxes: free?.boxes ?? new Float32Array(), colors: free?.colors ?? new Uint32Array() } : free;
   const colour = new T.Color(), rgb = (c: T.Color, power: number) => c.toArray().map(v => v * power) as RoomXYZ;
   const lamps: PlaceLamp[] = b.roomFixtures.map((l, i) => {
     const at = b.roomPoints[i]!.position.toArray() as RoomXYZ, range = l.range / 1000;

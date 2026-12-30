@@ -5,13 +5,17 @@
 import * as T from "three";
 import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
-import { bodyPitch, placeLow, placeRooms, placeSpan } from "./place-bake.js";
+import { bodyPitch, cubePitch, placeLow, placeRooms, placeSpan } from "./place-bake.js";
 import { type PlaceBook, type PlaceFile } from "./place-file.js";
 import { roomStride } from "./room-depth.js";
 import { without } from "./light-programs.js";
 
 /** Strong light is bent from here on, so that a wall beside a lamp keeps its colour. */
 export const placeSoft = .62;
+/** Rooms this near to each other, in metres, have a wall between them and no open air. */
+const gap = .7;
+/** A light that comes late: so long the live lamps go down, and as long it comes up, ms. */
+const turning = 700;
 const wide = 256, slots = 256, bodies = 16, noSheet = 1e9;
 /** The book's first line, for each room or body: min, max, cells, first, lamp, moves, body, half, beside. */
 const tableWide = 16;
@@ -28,15 +32,26 @@ uniform vec4 fgPlaceMin[${placeRooms}],fgPlaceMax[${placeRooms}],fgPlaceHash;
 flat varying int fgPlaceK,fgPlaceRoom;
 flat varying vec4 fgPlaceA,fgPlaceB;
 vec4 fgPlacePage(int i){return texelFetch(fgPlaceBook,ivec2(i%${wide},i/${wide}),0);}
+// -1: under the open sky, for certain. -2: in a room whose light isn't in the picture, or perhaps in one.
 int fgPlaceIn(vec3 p){
-  for(int i=0;i<${placeRooms};i++)if(all(greaterThanEqual(p,fgPlaceMin[i].xyz))&&all(lessThanEqual(p,fgPlaceMax[i].xyz)))return i;
-  return -1;
+  int none=fgPlaceHash.w>0.?-1:-2;
+  // Between two rooms, as in a doorway, is indoors too.
+  bvec3 before=bvec3(false),after=bvec3(false);
+  for(int i=0;i<${placeRooms};i++)if(all(greaterThanEqual(p,fgPlaceMin[i].xyz))&&all(lessThanEqual(p,fgPlaceMax[i].xyz))){
+    if(fgPlaceMax[i].w<=0.)none=-3;
+    else if(none>-3||i<fgPlaceInner)return i;
+  }else if(i<fgPlaceInner){
+    vec3 under=fgPlaceMin[i].xyz-p,over=p-fgPlaceMax[i].xyz;
+    bvec3 out3=greaterThan(max(under,over),vec3(0.));
+    if(int(out3.x)+int(out3.y)+int(out3.z)==1)for(int k=0;k<3;k++)if(out3[k]&&max(under[k],over[k])<${gap}){if(over[k]>0.)before[k]=true;else after[k]=true;}
+  }
+  return none==-1&&(before.x&&after.x||before.y&&after.y||before.z&&after.z)?-2:max(none,-2);
 }
 // What isn't in the picture takes the light of the air just in front of it. 6: a piece of furniture, 7: air.
 void fgPlaceAir(vec3 p,vec3 n){
   fgPlaceA=fgPlaceB=vec4(0.);
-  fgPlaceRoom=fgPlaceOn?fgPlaceIn(p+n*.06):-1;
-  fgPlaceK=fgPlaceRoom<0?-1:7;
+  fgPlaceRoom=fgPlaceOn?fgPlaceIn(p+n*.06):-2;
+  fgPlaceK=fgPlaceRoom<0?fgPlaceRoom:7;
 }
 void fgPlanePlaced(vec3 p,vec3 n){
   fgPlaceAir(p,n);
@@ -49,7 +64,7 @@ void fgPlanePlaced(vec3 p,vec3 n){
   #endif
   // The room is that of the face's middle: all four corners have to agree.
   int room=fgPlaceIn(c+n*.01);
-  if(room<0){fgPlaceK=-1;return;}
+  if(room<0){fgPlaceK=room;return;}
   fgPlaceRoom=room;fgPlaceK=7;
   vec3 a=abs(n);
   int k=a.x>.999?0:a.y>.999?1:a.z>.999?2:-1;
@@ -76,7 +91,7 @@ void fgPiecePlaced(vec3 origin,vec3 p,vec3 n){
   ivec3 cell=ivec3(floor(origin*20.+fgPlaceHash.x));
   int slot=((cell.x*73+cell.y*179+cell.z*283)*int(fgPlaceHash.y)>>int(fgPlaceHash.z))&${slots - 1};
   vec4 of=fgPlacePage(fgPlaceAt.z+2*slot);
-  if(of.w==0.||distance(of.xyz,origin)>.004||fgPlaceMin[int(of.w)-1].x>1e8)return;
+  if(of.w==0.||distance(of.xyz,origin)>.004||fgPlaceMax[int(of.w)-1].w<=0.)return;
   fgPlaceK=6;fgPlaceA=fgPlacePage(fgPlaceAt.z+2*slot+1);
   fgPlaceRoom=int(of.w)-1;
 }
@@ -152,25 +167,34 @@ void fgPlaceRead(vec3 p,vec3 n){
     t=(lies>2?t.yx:t)*fgPlaceA.w-fgPlaceB.xy;
     if(all(greaterThan(t,vec2(-.5)))&&all(lessThan(t,fgPlaceB.zw+.5))){
       seen=textureLod(fgPlaceWalls,vec3((fgPlaceA.xy+clamp(t,vec2(.5),fgPlaceB.zw-.5))/fgPlaceWide.xy,fgPlaceA.z),0.);
-      fgPlaceLight=fgPlaceOpen(seen.rgb);fgPlacePart=seen.a;
+      fgPlaceLight=fgPlaceOpen(seen.rgb)*fgRoomFade;fgPlacePart=seen.a;
       return;
     }
   }
 #endif
-  if(lies==6){
+  bool small=lies==6&&fgPlaceA.w>0.;
+  if(lies==6&&!small){
     // One sample out from the face, where the picture was taken for just this face.
     vec3 a=abs(n),q=p*${(1 / bodyPitch).toFixed(1)}+n/max(a.x,max(a.y,a.z))+fgPlaceA.xyz;
     seen=textureLod(fgPlacePieces,q/fgPlacePiece,0.);
-    fgPlaceLight=fgPlaceOpen(seen.rgb);fgPlacePart=seen.a;
+    fgPlaceLight=fgPlaceOpen(seen.rgb)*fgRoomFade;fgPlacePart=seen.a;
     return;
   }
-  vec4 cells=fgPlaceRow(2,fgPlaceRoom),first=fgPlaceRow(3,fgPlaceRoom);
-  vec3 low=fgPlaceRow(0,fgPlaceRoom).xyz,q=clamp((p+n*.12-low)/(fgPlaceRow(1,fgPlaceRoom).xyz-low)*cells.xyz,vec3(.5),cells.xyz-.5)+first.xyz,axes=n*n;
-  float part=0.;
+  // From six sides: of a small thing its own, or else the air's.
+  vec3 q,axes=n*n;
+  float part=0.,deep=fgPlaceA.w;
+  if(small)q=p*${(1 / cubePitch).toFixed(6)}+fgPlaceA.xyz;
+  else{
+    vec4 cells=fgPlaceRow(2,fgPlaceRoom),first=fgPlaceRow(3,fgPlaceRoom);
+    vec3 low=fgPlaceRow(0,fgPlaceRoom).xyz;
+    q=clamp((p+n*.12-low)/(fgPlaceRow(1,fgPlaceRoom).xyz-low)*cells.xyz,vec3(.5),cells.xyz-.5)+first.xyz;
+    deep=cells.z;
+  }
   for(int k=0;k<3;k++){
     if(axes[k]<.001)continue;
-    seen=textureLod(fgPlaceSky,(q+vec3(0.,0.,(float(2*k)+(n[k]>0.?0.:1.))*cells.z))/fgPlaceDeep,0.);
-    vec3 one=fgPlaceOpen(seen.rgb)*axes[k];
+    vec3 at=q+vec3(0.,0.,(float(2*k)+(n[k]>0.?0.:1.))*deep);
+    seen=small?textureLod(fgPlacePieces,at/fgPlacePiece,0.):textureLod(fgPlaceSky,at/fgPlaceDeep,0.);
+    vec3 one=fgPlaceOpen(seen.rgb)*(axes[k]*fgRoomFade);
     fgPlaceLight+=one;part+=seen.a*one.g;
   }
   fgPlacePart=part/max(fgPlaceLight.g,1e-5);
@@ -231,8 +255,8 @@ export const placeFill = `
 vec3 fgSpill=vec3(0.);
 void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,float inside,float openness) {
   if(!fgPlaceHit||fgPlaceK>7)return;
-  // The sky's part, and what the walls throw back, are in the picture.
-  ambient=vec3(0.);
+  // The sky's part, and what the walls throw back, are in the picture. While that comes up, a room has what it had without.
+  ambient=fgRoomFade<1.?max(ambient,albedo*vec3(.097,.088,.078)*(roomShade.x*inside*(1.+.23*n.y)))*(1.-fgRoomFade):vec3(0.);
   if(n.y<-.5){
     vec3 energy=direct/max(albedo,vec3(.08));
     float peak=max(energy.r,max(energy.g,energy.b)),excess=max(0.,peak-.43);
@@ -261,6 +285,9 @@ export function sortPieces(origins: readonly (readonly number[])[]) {
 
 type Mood = { book: PlaceBook; walls: T.DataArrayTexture; pieces: T.Data3DTexture; sky: T.Data3DTexture; rows: T.DataTexture; index: T.DataTexture; at: [number, number, number]; hash: [number, number, number]; base: number[]; span: number[] };
 
+/** The middle of a piece's block of samples. */
+const middle = (p: PlaceBook["pieces"][number], k: number) => p.min[k]! + (k === 2 && p.deep || p.size[k]!) * (p.deep ? cubePitch : bodyPitch) / 2;
+
 /** The tables in which the shader finds its way: which walls lie in each centimetre of a room, where each is in the picture, and the furniture. */
 export function placeTables(book: PlaceBook) {
   const base: number[] = [], span: number[] = [];
@@ -281,8 +308,8 @@ export function placeTables(book: PlaceBook) {
   for (const [row, list] of lists) { index[2 * row] = n; index[2 * row + 1] = list.length; for (const [id, o] of list) pages.set([id, o, book.sheets[id]!.turned ? 1 : 0, 0], 4 * (first + n++)); }
   const sort = sortPieces(book.pieces.map(p => p.origin));
   if (sort) for (const p of book.pieces) {
-    const room = Math.max(0, book.rooms.findIndex(r => p.min.every((v, k) => v + p.size[k]! * bodyPitch / 2 >= r.min[k]! && v + p.size[k]! * bodyPitch / 2 <= r.max[k]!)));
-    pages.set([...p.origin, room + 1, ...p.min.map((v, k) => p.at[k]! - v / bodyPitch), 0], 4 * (last + 2 * slotOf(p.origin, sort.shift, sort.salt, sort.down)));
+    const room = Math.max(0, book.rooms.findIndex(r => p.min.every((_, k) => middle(p, k) >= r.min[k]! && middle(p, k) <= r.max[k]!)));
+    pages.set([...p.origin, room + 1, ...p.min.map((v, k) => p.at[k]! - v / (p.deep ? cubePitch : bodyPitch)), p.deep ?? 0], 4 * (last + 2 * slotOf(p.origin, sort.shift, sort.salt, sort.down)));
   }
   return { base, span, rows: index, pages, at: [sheets, first, last] as [number, number, number], hash: sort ? [sort.shift, sort.salt, sort.down] as [number, number, number] : [0, 1, 0] as [number, number, number], entries };
 }
@@ -319,7 +346,30 @@ export class PlaceLight {
   private shown?: Mood;
   /** Why the lamps are drawn as elsewhere, if they are. */
   why = "";
-  get ready() { return !!this.shown; }
+  get ready() { return !!this.shown && !this.coming; }
+  /** A light that came late, when somebody was there already: its pictures are in place, and it waits for the walls' programs and for the live lamps to go down. */
+  coming = false;
+  /** How much the live lamps still give while that happens, 1 to 0. */
+  live = 1;
+  private turned = 0;
+  arrive(name: string) {
+    if (!this.show(name)) return;
+    this.coming = true; this.live = 1; this.turned = 0;
+    this.uniforms.fgPlaceOn.value = false;
+  }
+  /** Once a picture when the programs are ready: the lamps go down, and then it says yes. What the walls throw back and the sky stay, so it is never dark. */
+  sunk(now = performance.now()) {
+    this.turned ||= now;
+    this.live = 1 - Math.min(1, (now - this.turned) / turning);
+    return !this.live;
+  }
+  come(now = performance.now()) { this.coming = false; this.live = 1; this.turned = now; this.uniforms.fgPlaceOn.value = true; }
+  /** How far it has come up, 0 to 1. */
+  risen(now = performance.now()) {
+    const t = this.turned && Math.min(1, (now - this.turned) / turning);
+    if (t === 1) this.turned = 0;
+    return this.turned ? t * t * (3 - 2 * t) : 1;
+  }
   get mood() { return this.shown?.book.mood ?? ""; }
   has(mood: string) { return this.moods.has(mood); }
   /** What of it is on the graphics chip, in bytes. */
@@ -342,7 +392,8 @@ export class PlaceLight {
     const { book } = mood;
     this.shown = mood;
     u.fgPlaceRows.value = mood.rows; u.fgPlaceBook.value = mood.index; u.fgPlaceWalls.value = mood.walls; u.fgPlacePieces.value = mood.pieces; u.fgPlaceSky.value = mood.sky;
-    u.fgPlaceAt.value.set(...mood.at); u.fgPlaceHash.value.set(...mood.hash, 0);
+    u.fgPlaceAt.value.set(...mood.at); u.fgPlaceHash.value.set(...mood.hash, 1);
+    this.revision = -1; this.roofs = undefined;
     u.fgPlaceWide.value.set(...book.walls); u.fgPlacePiece.value.set(...book.furniture); u.fgPlaceDeep.value.set(...book.air);
     for (let i = 0; i < placeRooms; i++) {
       const r = book.rooms[i];
@@ -361,11 +412,12 @@ export class PlaceLight {
   }
   /** How many of its rooms have the live lamps again. */
   left = 0;
-  /** A room whose walls or lamps are no longer those of its picture. It holds no point any more, so the live lamps shine in it, and in the others the picture stays. */
+  /** A room whose walls or lamps are no longer those of its picture. The live lamps shine in it, and in the others the picture stays. */
   leave(room: number) {
-    const u = this.uniforms, min = u.fgPlaceMin.value[room];
-    if (!this.shown?.book.rooms[room] || !min || min.x === noSheet) return;
-    min.set(noSheet, noSheet, noSheet, 0); u.fgPlaceMax.value[room]!.set(-noSheet, -noSheet, -noSheet, 0);
+    const max = this.uniforms.fgPlaceMax.value[room];
+    if (!this.shown?.book.rooms[room] || !max?.w) return;
+    // Its box stays, so that what lies in it is still known to be indoors.
+    max.w = 0;
     this.left++;
     this.why = `${this.left} of ${this.shown.book.rooms.length} rooms have changed since their light was made.`;
     this.send();
@@ -408,9 +460,19 @@ export class PlaceLight {
 
   private readonly rowsNow: number[] = [];
   private readonly restNow: number[] = [];
+  private revision = -1;
+  private roofs?: string;
+  /** Outside the picture's rooms is the open air, as long as nobody has put up another roof since. */
+  private outdoors(b: Blockout) {
+    if (this.revision === b.structureRevision) return;
+    this.revision = b.structureRevision;
+    const now = b.state.blocks.filter(r => r.type === "room" && r.roof).map(r => [r.x, r.y, r.z, r.w, r.h, r.d, JSON.stringify(r.frame ?? 0)].join()).join(";");
+    this.uniforms.fgPlaceHash.value.w = now === (this.roofs ??= now) ? 1 : 0;
+  }
   /** Once a frame: what moves, room by room. Nothing here looks at where the visitor is. */
-  frame(_b: Blockout, fx: Pick<Workshop, "fixtures" | "list" | "models">) {
+  frame(b: Blockout, fx: Pick<Workshop, "fixtures" | "list" | "models">) {
     if (!this.shown) return;
+    this.outdoors(b);
     const u = this.uniforms, rows = this.rowsNow, rest = this.restNow, { rooms } = this.shown.book;
     rows.length = rest.length = 0;
     for (const [id, m] of fx.fixtures) {

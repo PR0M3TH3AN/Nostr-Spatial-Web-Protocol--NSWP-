@@ -897,7 +897,7 @@ export class Workshop {
       const scale = this.model.scale.x;
       const distance = eye.distanceTo(this.lamp.position), range = s.h * .001;
       const gain = overview ? 1 : lightGain(distance, range);
-      this.lamp.intensity = !s.channel || signal(s.channel) ? gain * l.power * 0.18 * scale * scale : 0;
+      this.lamp.intensity = !s.channel || signal(s.channel) ? gain * l.power * 0.18 * scale * scale * this.b.coatings.shade.rooms.place.live : 0;
       this.lamp.distance = range * scale;
       // Drop the cached pass only after the last visible shadow has faded.
       this.lamp.shadow.intensity = 1 - T.MathUtils.smoothstep(distance, 9, 14);
