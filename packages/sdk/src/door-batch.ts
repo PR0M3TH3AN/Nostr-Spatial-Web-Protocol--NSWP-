@@ -12,9 +12,11 @@
  * - The shaders are the doorway's own, with its colour and aim read from the instance instead of a uniform; the
  *   clock is every doorway's (they were all handed the same one). The lights add, so their order never mattered;
  *   the veils are solid.
- * - A veil a picture covers is not drawn (`covered`): the window stands 4 mm before it, enough where distance is kept in
- *   24 bits and too little in 16. Nothing is seen of it there either way. It is there again in the first drawing the
- *   window isn't in.
+ * - A veil a picture covers is not drawn (`covered`): the window stands 4 mm before it, too little where distance is kept
+ *   in 16 bits. It is there again in the first drawing the window isn't in.
+ * - Each point is brought before the eye first and projected then: `projectionMatrix * (viewMatrix * …)`. Without the
+ *   brackets the card multiplies the matrices first, and 600 m from the world's middle that loses more than those 4 mm:
+ *   the veil stood before the picture, a whole door at a time, and changed with every move of the head.
  * - Their frames too: every polished arch (alloy) one draw, every neon one (`frame: "wire"`) another, each in its
  *   doorway's colour and answering its aim, as its own material did.
  * - The main place's door is not here: its frame, hyperspace, light and sign are its own two draws (main-door.ts).
@@ -53,7 +55,7 @@ export const DRAWS_NOTHING = new THREE.MeshBasicMaterial({ visible: false });
 
 const VEIL_SHADER = {
   vertexShader: `attribute vec3 aColor; attribute float aAim; varying vec2 vUv; varying vec3 vColor; varying float vAim;
-    void main(){ vUv = uv; vColor = aColor; vAim = aAim; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    void main(){ vUv = uv; vColor = aColor; vAim = aAim; gl_Position = projectionMatrix * (modelViewMatrix * (instanceMatrix * vec4(position, 1.0))); }`,
   fragmentShader: `uniform float uTime; uniform vec2 uSize; uniform float uSpring; varying vec2 vUv; varying vec3 vColor; varying float vAim;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       // Distance to the nearest edge of a honeycomb, and which cell this is.
@@ -94,7 +96,7 @@ const VEIL_SHADER = {
 
 const GLOW_SHADER = {
   vertexShader: `attribute float floor; attribute vec3 aColor; attribute float aAim; varying vec2 vAt; varying float vFloor; varying vec3 vColor; varying float vAim;
-    void main(){ vAt = position.xy; vFloor = floor; vColor = aColor; vAim = aAim; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0); }`,
+    void main(){ vAt = position.xy; vFloor = floor; vColor = aColor; vAim = aAim; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * (modelViewMatrix * (instanceMatrix * vec4(p, 1.0))); }`,
   fragmentShader: `uniform float uSpring; uniform float uRadius; uniform float uStrength; varying vec2 vAt; varying float vFloor; varying vec3 vColor; varying float vAim;
       void main(){
         float a;
@@ -156,7 +158,7 @@ let wireMaterial: THREE.ShaderMaterial | null = null;
 export function doorWireMaterial(): THREE.ShaderMaterial {
   return (wireMaterial ??= new THREE.ShaderMaterial({
     name: "nswp door neon",
-    vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * (modelViewMatrix * (instanceMatrix * vec4(position, 1.0))); }`,
     fragmentShader: `varying vec3 vColor; void main(){ gl_FragColor = vec4(vColor, 1.0);\n#include <colorspace_fragment>\n}`,
   }));
 }

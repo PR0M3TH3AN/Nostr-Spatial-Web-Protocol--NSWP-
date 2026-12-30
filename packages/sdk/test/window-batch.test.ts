@@ -248,3 +248,47 @@ describe("a picture copied on the card inside a frame", () => {
     expect(did.at(-1)).toBe("bound");
   });
 });
+
+describe("a doorway far from the middle of its world", () => {
+  /** What a card does with `A * B` in 32-bit floats. */
+  const f = Math.fround;
+  const times = (a: number[], b: number[], wide: number) =>
+    Array.from({ length: 4 * wide }, (_, i) => {
+      const [c, r] = [Math.floor(i / 4), i % 4];
+      let sum = f(a[r]! * b[c * 4]!);
+      for (let k = 1; k < 4; k++) sum = f(sum + f(a[k * 4 + r]! * b[c * 4 + k]!));
+      return sum;
+    });
+  const floats = (m: THREE.Matrix4) => m.elements.map(f);
+  /** In how many of 60 frames of a moving head the veil, 4 mm behind the picture, comes out nearer in 24 bits. */
+  const veilWins = (out: number, ahead: number, exact: boolean) => {
+    const camera = new THREE.PerspectiveCamera(62, 4 / 3, 0.05, 700);
+    let n = 0;
+    for (let i = 0; i < 60; i++) {
+      camera.position.set(0.08 * Math.sin(i * 0.7), 1.6 + 0.03 * Math.sin(i * 1.1), out);
+      camera.rotation.set(0, 0.06 * Math.sin(i * 0.4), 0);
+      camera.updateMatrixWorld(true);
+      const [p, v] = [floats(camera.projectionMatrix), floats(camera.matrixWorldInverse)];
+      const [veil, picture] = [0, 0.004].map((z) => {
+        const at = [f(0.2), f(1.3), f(out - ahead + z), 1];
+        const c = exact ? times(p, times(v, at, 1), 1) : times(times(p, v, 4), at, 1);
+        return Math.round((c[2]! / c[3]! + 1) * 0.5 * (2 ** 24 - 1));
+      });
+      if (veil! <= picture!) n++;
+    }
+    return n;
+  };
+  it("has its picture before its veil in every frame, which needs each point brought before the eye before it is projected", () => {
+    for (const ahead of [4, 10, 20]) expect(veilWins(600, ahead, true)).toBe(0);
+    // Why the order matters: the matrices multiplied first lose it, and only far out.
+    expect(veilWins(600, 20, false)).toBeGreaterThan(0);
+    expect(veilWins(0, 20, false)).toBe(0);
+  });
+  it("so no shader of the kit multiplies the projection with the view, or with an instance's place, first", () => {
+    const src = fileURLToPath(new URL("../src/", import.meta.url));
+    const files = (readdirSync(src, { recursive: true }) as string[]).filter((n) => n.endsWith(".ts"));
+    const all = files.map((n) => [n, readFileSync(join(src, n), "utf8").replace(/^\s*(\*|\/\/).*$/gm, "")] as const);
+    expect(all.filter(([, t]) => /projectionMatrix \* (viewMatrix \*|modelViewMatrix \* instanceMatrix)/.test(t)).map(([n]) => n)).toEqual([]);
+    expect(all.filter(([, t]) => /projectionMatrix \* \((viewMatrix|modelViewMatrix) \*/.test(t)).length).toBeGreaterThan(5);
+  });
+});

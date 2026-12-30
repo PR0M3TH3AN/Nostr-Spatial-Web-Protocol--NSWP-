@@ -529,7 +529,7 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
       ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
     },
     vertexShader: `varying vec3 vWorld; varying vec2 vUv;
-      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * (viewMatrix * w); }`,
     fragmentShader: windowFragment(false),
     side: THREE.DoubleSide,
   });

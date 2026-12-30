@@ -135,7 +135,7 @@ const VERTEX = `attribute vec4 aLook; attribute vec4 aState; attribute vec3 aFie
     vCenter = m[3].xyz;
     // Into the window's own space: the inverse of its turn (its size taken out), as its own material is given.
     vToLocal = transpose(mat3(normalize(m[0].xyz), normalize(m[1].xyz), normalize(m[2].xyz)));
-    gl_Position = projectionMatrix * viewMatrix * w;
+    gl_Position = projectionMatrix * (viewMatrix * w);
   }`;
 
 class Batch {

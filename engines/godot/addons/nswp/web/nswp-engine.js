@@ -63502,7 +63502,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         vWorld = w.xyz;
         vNormal = normalize(mat3(m) * normal);
         vTone = tone; vGlow = glow; vFlow = flow;
-        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position = projectionMatrix * (viewMatrix * w);
       }`,
       fragmentShader: `
       uniform vec3 uAccent; uniform vec3 uGround; uniform float uTime; uniform float uAim; uniform float uGloss; uniform float uSpeed; uniform float uSheen; uniform float uReach; uniform float uOpacity;

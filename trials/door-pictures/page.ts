@@ -99,12 +99,18 @@ w.__come = async () => {
   s.done();
   return { together, frames, empty };
 };
-/** The head moves a little, sixty frames: in how many the veils come through the pictures, and how much. */
-w.__move = async (bits: 16 | 24, by: "shared" | "own") => {
+/**
+ * The head moves a little, sixty frames: in how many the veils come through the pictures, and how much. `both`: the pictures
+ * a centimetre aside, so that the veils are drawn behind them too and distance alone decides.
+ */
+w.__move = async (bits: 16 | 24, by: "shared" | "own", both = false) => {
   const s = setup(bits);
   s.look(0, 0, 0);
   const windows = s.gates.map((g) => g.showThrough(null));
-  for (const window of windows) setPortalPicture(window, picture(), by === "own" ? { fade: 0 } : { fade: 0, layer: "soft" });
+  for (const window of windows) {
+    setPortalPicture(window, picture(), by === "own" ? { fade: 0 } : { fade: 0, layer: "soft" });
+    if (both) window.position.x = 0.01;
+  }
   for (let i = 0; i < 40 && (by === "own" ? i < 5 : shared(s.scene) < 3); i++) (s.draw(), await settle());
   const together = shared(s.scene);
   const seen: number[] = [];
@@ -116,7 +122,8 @@ w.__move = async (bits: 16 | 24, by: "shared" | "own") => {
   for (const window of windows) window.visible = false;
   const hidden = s.veilSeen();
   s.done();
-  return { together, framesWithVeil: seen.filter((n) => n > 0).length, mostPixels: Math.max(...seen), hidden };
+  // Beside the pictures a centimetre of each veil is seen, some 200 pixels in all. The smallest opening here is some 1160.
+  return { together, framesWithVeil: seen.filter((n) => n > (both ? 400 : 0)).length, mostPixels: Math.max(...seen), hidden };
 };
 /**
  * One door seen large, near and at 8 m, straight on and from the side: whether the place shows through between the picture
