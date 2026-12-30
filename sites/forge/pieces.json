@@ -284,7 +284,7 @@
     {
       "name": "Distant characters",
       "gives": "Keep people visible far away",
-      "where": ["branch:4bbe83936a11", "branch:e9ff71c148a2", "work:26b0601a8272"],
+      "where": ["switch:--far", "branch:4bbe83936a11", "branch:e9ff71c148a2", "work:26b0601a8272"],
       "missing": "Measure headset drawing time",
       "who": "to be checked by the Orchestrator",
       "due": 75
