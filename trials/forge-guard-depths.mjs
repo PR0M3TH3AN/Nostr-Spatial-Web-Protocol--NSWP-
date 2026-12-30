@@ -67,7 +67,7 @@ try {
     await page.waitForFunction(([x,y,z])=>{
       const f=window.__forge.theForge(),p=f.lastHead;
       return p&&Math.hypot(p.x-x,p.y+f.groundOffset-y,p.z-z)<.13;
-    },[x,y,z],{timeout:5000});
+    },[x,y,z],{timeout:5000,polling:100});
   };
   const shot=async(name,...pose)=>{
     await stand(...pose);
@@ -87,13 +87,34 @@ try {
     else {
       const e=s.effects.find(e=>e.channel===ch&&(e.kind==="Valve"||e.kind==="Gate"));
       if(!e||e.unlock&&!c.active(e.unlock))throw Error("Control unreachable or locked "+ch);
-      c.send(ch,true,e.kind);
+      c.send(ch,!c.active(ch),e.kind);
     }
+    if(!c.steady(ch))throw Error("Press did not latch "+ch+" "+JSON.stringify(c.trace));
   },ch);
-  const on=ch=>page.waitForFunction(ch=>window.__forge.theForge().displays.signals.active(ch),ch,{timeout:7000});
-  await stand(-8.1,1.6,1.5,90);await press(12);
-  await stand(-8.1,1.6,0,90);await press(5);await on(9);
-  await stand(0,-1.4,-22.5,270);await press(2);await page.waitForTimeout(3600);
+  // Wait for the passage itself to clear. A gate can receive its signal
+  // while the leaf is still moving or blocked by a crate.
+  const on=async ch=>{
+    try{
+      await page.waitForFunction(ch=>{
+        const f=window.__forge.theForge();
+        if(!f.displays.signals.active(ch))return false;
+        const gate=f.fx.list.find(e=>e.kind==="Gate"&&e.channel===ch);
+        return !gate||f.fx.clear(gate.x/1000,(gate.y-gate.h/2)/1000,gate.z/1000,1.9);
+      },ch,{timeout:7000,polling:100});
+    }catch(error){
+      const state=await page.evaluate(()=>{
+        const f=window.__forge.theForge(),c=f.displays.signals;
+        return {room:f.mechanics.running,levels:c.levels,travel:[...f.fx.travel],trace:c.trace};
+      });
+      throw Error("Waiting for "+ch+" "+JSON.stringify(state),{cause:error});
+    }
+  };
+  await shot("generator",-4.4,1.6,1.65,56,-8);
+  await shot("valve",-8.1,1.6,1.5,90,-5);
+  await press(12);
+  await shot("start",-8.1,1.6,0,57,-12);
+  await press(5);await on(9);
+  await stand(0,-1.4,-22.5,270);await press(2);await on(2);
   for(let x=1.9;x<3.2;x+=.1)await stand(x,-1.4,-22.5,270);
   await shot("west",3.25,-1.4,-22.5,270,-8);
   await shot("shaft",8.25,-1.32,-25.5,90,-42);
@@ -103,7 +124,7 @@ try {
   await shot("gallery",13.8,-4.78,-29.36,112,-18);
   await stand(6.2,-5.9,-25.5,90);
   await stand(8.26,-.85,-26.96,90);await on(16);
-  await stand(7.5,-1.4,-22.5,180);await press(13);await page.waitForTimeout(2400);
+  await stand(7.5,-1.4,-22.5,180);await press(13);await on(13);
   await shot("vault",7.5,-1.4,-20.15,180,-8);
   await stand(7.5,-1.4,-18.4,180);await press(11);await on(11);
   await shot("east",12.95,-1.4,-22.5,90,-8);

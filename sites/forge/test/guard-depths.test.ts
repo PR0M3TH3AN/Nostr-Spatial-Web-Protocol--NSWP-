@@ -14,10 +14,15 @@ import {Forge} from "../src/forge.js";
 import {fieldReader} from "../src/voxel/field.js";
 import {Volumes} from "../src/volumes.js";
 import {Circuits} from "../src/circuits.js";
-import {PhysicsRoom} from "../src/mechanics.js";
+import {Mechanics,PhysicsRoom} from "../src/mechanics.js";
 import {RippleBed} from "../src/ripples.js";
 import {RippleWalls} from "../src/ripple-walls.js";
 import {previewLevel} from "../src/preview-levels.js";
+import {guardLand} from "../src/guard-land.js";
+import {guardThings} from "../src/guard-things.js";
+import {PlacedModels} from "../src/studio-instances.js";
+import {Workshop} from "../src/fx.js";
+import {Stickers} from "../src/decals.js";
 
 vi.hoisted(()=>{vi.stubGlobal("__roomFittings",true);vi.stubGlobal("__forgeLibrary",true);});
 const original=await furnishedExample("bunker");
@@ -241,4 +246,78 @@ it("can see the lit signs both ways under the lintels and take the rotor from th
   const free=guardDepths(original,false).studio!;
   expect(free.signs!.filter(p=>p.id.startsWith("bd")).every(p=>p.action==="none"&&!p.next)).toBe(true);
   expect(checked(JSON.parse(recipeText(world))).studio!.signs).toEqual(s.signs);
+});
+
+// Run the actual tour through Mechanics. Calling rules.updateRoom() here
+// would conceal a failure to start the simulator after loading the furniture.
+it("powers the joined Guard tour and opens the last door through the room simulator",async()=>{
+  const recipe=guardThings(guardDepths(guardLand(await previewLevel("bunker"))));
+  const r=checked(JSON.parse(recipeText(recipe))),st=r.studio!;
+  const group=new Group(),b=new Blockout(new Scene(),group,groundMaterial());
+  b.soil=b.terrain=fieldReader(r).top;
+  b.halfExtent=r.boundsMm[3];
+  b.apply(st);
+  const models=new PlacedModels(group);
+  models.apply(st.models!, (x,z,from)=>b.floor(x,z,from,-Infinity));
+  const messages:string[]=[];
+  const kit={controls:{say:(msg:string)=>messages.push(msg),means:()=>({on(){},done(){}})},
+    audio:{context:{state:"suspended"}},jukeboxChannel:()=>undefined,sound(){},note(){}};
+  const stickers=new Stickers(group);
+  stickers.transient=()=>{}; // Skip the browser-only decal canvas.
+  const fx=new Workshop(group,b,stickers,kit.audio as never,models);
+  fx.apply(true);
+  const c=new Circuits(),d=depths;
+  c.configure(st.signs!);c.startRules(st.rules);
+  const volumes=new Volumes(group,kit as never,c);
+  volumes.apply(st.zones);volumes.play(true);
+  const m=new Mechanics(kit as never,fx,b),eye=new Vector3(4.4,1.6,7.2);
+  const tick=()=>{
+    volumes.step(eye.x,eye.y-1.6,eye.z);
+    group.position.y=1.6-eye.y;
+    fx.tick(.05,null,eye,false,true,ch=>c.active(ch),(ch,on)=>c.send(ch,on,"timeline"));
+    m.tick(.05,eye,"a".repeat(64),ch=>c.active(ch),true,c);
+  };
+  const press=(channel:number)=>{
+    const p=st.signs!.find(p=>p.channel===channel&&p.action==="start"&&
+      eye.distanceTo(new Vector3(p.x,p.y,p.z).multiplyScalar(.001))<2);
+    if(p)c.press(p);
+    else {
+      const e=fx.list.find(e=>e.channel===channel&&(e.kind==="Valve"||e.kind==="Gate"))!;
+      expect(!e.unlock||c.active(e.unlock)).toBe(true);
+      c.send(channel,!c.active(channel),e.kind);
+    }
+    tick();
+    expect(c.steady(channel),"press "+channel).toBe(true);
+  };
+  const open=(channel:number)=>{
+    const e=fx.list.find(e=>e.kind==="Gate"&&e.channel===channel)!;
+    const clear=()=>fx.clear(e.x/1000,(e.y-e.h/2)/1000,e.z/1000,1.9);
+    expect(clear()).toBe(false);
+    press(channel);
+    for(let i=0;i<80;i++)tick();
+    expect(clear(),"pass through door "+channel).toBe(true);
+  };
+  try{
+    tick();
+    await vi.waitFor(()=>expect(m.running||messages.length>0).toBe(true),{timeout:7000});
+    eye.set(-8.1,1.6,1.5);press(d.feed);
+    expect(c.active(d.power)).toBe(false);
+    eye.set(-8.1,1.6,0);press(d.motor);
+    expect(c.active(d.power),JSON.stringify({messages,trace:c.trace})).toBe(true);
+    expect(m.running).toBe(true);
+    expect(fx.travel.get(d.vault)).toBe("LOCKED");
+    eye.set(0,-1.4,-22.5);open(2);
+    eye.set(12.8,-5.9,-25.5);press(d.rotor);
+    expect(c.active(d.found)).toBe(true);
+    expect(c.active(d.fitted)).toBe(false);
+    eye.set(8.26,-.85,-26.96);tick();
+    expect(c.active(d.fitted)).toBe(true);
+    eye.set(7.5,-1.4,-22.5);open(d.vault);
+    eye.set(7.5,-1.4,-18.4);press(d.key);
+    eye.set(15,1.6,-13.5);open(4);
+    if(messages.some(msg=>msg.includes("Crates stay"))){
+      m.toggle(fx.list.findIndex(e=>e.kind==="Crate"));
+      expect(m.held).toBeUndefined();
+    }
+  }finally{m.endPlay();models.apply([],()=>null);}
 });
