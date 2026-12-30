@@ -263,6 +263,9 @@ class PlantGrid {
 const spot = (v: THREE.Vector3): Spot => [v.x, v.y, v.z];
 /** How far before a wall a lamp stands that is pressed onto it, m. From 5 cm on the blocks go, at 10 none are left. */
 const offWall = .1;
+/** A lamp put more than this many metres away in one go glides there, in so many ms. A shorter step is taken at once.
+ * However slow the pictures come, each one takes it only so many ms further: it takes longer then, and never jumps. */
+const lampStep=.1, lampGlide=950, glideStep=20;
 export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
@@ -1632,6 +1635,19 @@ export class Blockout {
   private arriving=0;
   /** Somebody lands somewhere else: the lamps there are lit at once, not faded in one by one. */
   arrive(){this.arriving=3;}
+  /** Lamps on their way to where they were put, by an undo or a jump of the hand: their light goes there, and its shadow keeps up with it. */
+  private readonly glides=new Map<number,{from:THREE.Vector3;gone:number;seen:number}>();
+  private readonly hung=new THREE.Vector3();
+  private readonly glide=new THREE.Vector3();
+  private glided(index:number,to:THREE.Vector3){
+    const g=this.glides.get(index);
+    if(!g)return to;
+    const now=performance.now();
+    g.gone+=Math.min(glideStep,now-g.seen);g.seen=now;
+    const t=g.gone/lampGlide;
+    if(t>=1){this.glides.delete(index);return to;}
+    return this.glide.lerpVectors(g.from,to,THREE.MathUtils.smoothstep(t,0,1));
+  }
   private assignLights(eye?:THREE.Vector3,overview=false,initial=false){
     const wanted=this.nearest, scores=this.lightScores, scale=this.model.scale.x;
     const count=this.lights.length;
@@ -1659,7 +1675,7 @@ export class Blockout {
       let owner=this.ownersLight[i];
       if(!multiple)owner=i<this.bulbs.length?i:-1;
       else if(!wanted.includes(owner)){
-        if(owner>=0 && !overview && this.gains[i]>.1){
+        if(owner>=0 && !overview && !initial && this.gains[i]>.1){
           this.gains[i]-=.1;
           light.intensity=this.gains[i]*this.renderLamps[owner].power*scale*scale;
           continue;
@@ -1672,7 +1688,7 @@ export class Blockout {
       if(owner<0){light.intensity=0;continue;}
       const b=this.bulbs[owner], l=this.renderLamps[owner];
       light.visible=this.halfExtent===320000 || b.visible;
-      light.position.copy(b.position);
+      light.position.copy(this.glided(owner,b.position));
       light.color.setHex(l.color);
       light.distance=l.range*.001*scale;
       const gain=!b.visible?0:!eye||overview?1:lightGain(eye.distanceTo(b.position),l.range*.001);
@@ -1702,17 +1718,31 @@ export class Blockout {
       this.lights.push(light);
       this.model.add(light);
     }
+    const before=this.renderLamps.length;
     this.renderLamps=[...s.lights,...this.details.lamps];
+    // The same lamps in the same building: somebody moves or turns one.
+    const edited=!changed && !region && before===this.renderLamps.length;
     this.bulbs.length=this.renderLamps.length;
     this.renderLamps.forEach((l, index) => {
       const light = this.bulbs[index]??={position:new THREE.Vector3(),visible:false};
+      const was=this.hung.copy(light.position), hanging=edited && light.visible;
       const h=l.aboveSoil===undefined?l.y:(this.soil?.(l.x,l.z)??NaN)+l.aboveSoil;
       light.visible=Number.isFinite(h);
       light.position.set(l.x, light.visible?h:0, l.z).multiplyScalar(0.001);
+      if(!hanging || !light.visible)this.glides.delete(index);
+      else if(!was.equals(light.position)){
+        // From where its light is now, so a second push on the way doesn't throw it back.
+        const from=this.glided(index,was).clone();
+        if(from.distanceTo(light.position)>lampStep)this.glides.set(index,{from,gone:0,seen:performance.now()});
+        else this.glides.delete(index);
+      }
     });
+    for(const index of this.glides.keys())if(index>=this.bulbs.length)this.glides.delete(index);
     this.lightGuides.update(s.lights,this.bulbs.slice(0,s.lights.length));
     this.selectLightGuide();
-    this.ownersLight.fill(-1);
+    // Each keeps the slot it has. Handed out anew, two lamps that were as near as each other changed places when one was
+    // moved, and both were dark until their shadows had been drawn again.
+    if(!edited)this.ownersLight.fill(-1);
     this.assignLights(region||count<this.renderLamps.length?this.lightEye:undefined,this.lastOverview,true);
     if(changed){
       const m=this.boxes;

@@ -1,6 +1,7 @@
 // People and animals put into a level, as a person does it: chosen from the pictures, put down, dragged, turned with the ring, told what to
 // do, deleted, and each of it taken back with one Undo. Then walked beside in Explore, and opened again.
-//   node trials/forge-cast.mjs <dist built with --cast> <out> desk|phone|headset
+//   node trials/forge-cast.mjs <dist built with --cast> <out> desk|phone|headset [library]
+// With "library" (a build with --library too): found in the Library instead, turned in hand, made larger, and copied.
 // The mouse, a finger or the made-up headset's hand does the pressing. Nothing is published, and every other host is refused.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -9,12 +10,13 @@ import { chromium } from "playwright-core";
 import { SEALED,GRAPHICS } from "./lib.mjs";
 import { origin,headset,serveForge } from "./forge-seat-page.mjs";
 
-const [folder,pictures,mode]=process.argv.slice(2);
+const [folder,pictures,mode,part]=process.argv.slice(2);
 assert(folder&&pictures&&["desk","phone","headset"].includes(mode),"Give dist, out and desk, phone or headset");
 const dist=resolve(folder),out=resolve(pictures),xr=mode==="headset",phone=mode==="phone";
 mkdirSync(out,{recursive:true});
-const report={mode,ok:false,errors:[],shots:[],stages:{},started:Date.now()};
-const write=()=>writeFileSync(join(out,mode+"-results.json"),JSON.stringify({...report,ms:Date.now()-report.started},null,2));
+const label=mode+(part?"-"+part:"");
+const report={mode,part,ok:false,errors:[],shots:[],stages:{},started:Date.now()};
+const write=()=>writeFileSync(join(out,label+"-results.json"),JSON.stringify({...report,ms:Date.now()-report.started},null,2));
 const timer=setTimeout(()=>{report.errors.push("Time limit");write();process.exit(2);},300000);
 let browser,page;
 try{
@@ -44,7 +46,7 @@ try{
   const state=()=>ev(()=>window.__forge.theForge().cast.stats());
   const shot=async name=>{
     await frames();
-    const path=join(out,mode+"-"+name+".png");
+    const path=join(out,label+"-"+name+".png");
     report.stages[name]=await state();
     await page.screenshot({path});report.shots.push(path);write();
   };
@@ -214,6 +216,55 @@ try{
     if(await start.isVisible())await start.click();
   }
   await ev(()=>{const c=window.__forge.theForge().kit.controls,say=c.say.bind(c);window.__said=[];c.say=s=>{window.__said.push(String(s));return say(s);};});
+  const everybody=()=>until(()=>{const l=window.__forge.theForge().library;return l?.active&&l.people.length&&l.people.every(p=>!p||p.drawn);},null,25000);
+  async function fromLibrary(){
+    const shelf=page.getByLabel("Forge Library",{exact:true}),card=who=>shelf.locator('[data-card="character-'+who+'"]').first();
+    await key("Library");
+    await everybody();await shot("front");
+    if(xr)await wristRay("Characters");else await hit(shelf.getByRole("button",{name:"Characters",exact:true}));
+    await everybody();await shot("characters");
+    assert.equal(await ev(()=>window.__forge.theForge().library.page.total),9);
+    if(xr)await wristRay("Villager");else await hit(card("villager"));
+    await until(()=>window.__forge.theForge().cast.stats().ready);
+    assert.equal(await ev(()=>window.__forge.theForge().library.active),false,"the Library makes room");
+    await arm(false);await point(-3,1);
+    if(!phone)await until(()=>!!window.__forge.theForge().cast.stats().preview);
+    await shot("in-hand");
+    if(!phone&&!xr){
+      const was=(await state()).preview.turn;
+      await page.keyboard.press("r");await frames();
+      assert.equal((await state()).preview.turn,(was+15)%360,"R turns whoever is in hand");
+      await page.keyboard.press("Shift+R");
+    }
+    await press(true);await press(false);await count(1);await ready();await arm(true);
+    const first=(await state()).characters[0];
+    assert.equal(first.who,"villager");
+    assert(Math.hypot(first.x/1000+3,first.z/1000-1)<.35,"it stands where it was put");
+    if(!xr)await until(id=>window.__forge.theForge().cast.stats().pins.includes(id),first.id);
+    await shot("placed");
+    const choices=async()=>{if(phone&&!await panel.isVisible())await tapDog();};
+    await choices();await shot("choices");
+    await act("mode-stay");await until(()=>window.__forge.theForge().recipe().studio.cast[0].mode==="stay");
+    // Larger, by its slider.
+    if(xr)assert(await ev(()=>window.__nswpTest.controls.run("fg-cast-size","20")));
+    else{await choices();await panel.locator('input[type=range][data-id="fg-cast-size"]').evaluate(i=>{i.value="20";i.dispatchEvent(new Event("input",{bubbles:true}));i.dispatchEvent(new Event("change",{bubbles:true}));});}
+    await until(()=>window.__forge.theForge().recipe().studio.cast[0].size===150);await ready();await count(1);
+    await shot("larger");
+    await act("copy");
+    await drag([2,2],[2,2]);await count(2);
+    const [one,two]=(await state()).characters;
+    assert.deepEqual([two.who,two.size,two.mode],[one.who,150,"stay"],"a copy is like the first");
+    await shot("copied");
+    await key("Undo");await count(1);await key("Undo");await count(1);
+    assert.equal((await state()).characters[0].size,100);
+    await key("Redo");await key("Redo");await count(2);
+    await shot("end");
+  }
+  if(part==="library"){
+    await fromLibrary();
+    assert.deepEqual(report.errors,[]);
+    report.ok=true;
+  }else{
   await key("Characters");
   await until(()=>!!window.__forge.theForge().cast.stats().pictures,null,25000);
   await page.waitForTimeout(600);
@@ -236,8 +287,9 @@ try{
   await arm(false);await point(...await body(0));await press(true);await press(false);await arm(true);
   if(phone)await hit(panel.getByRole("button",{name:/^(Done|Close)/}).first());
   const home=[placed.x/1000,placed.z/1000];
-  // On its far left, where no arrow lies over it.
-  const along=m=>[home[0]-m*Math.SQRT1_2,home[1]-m*Math.SQRT1_2];
+  // On its far left, where no arrow lies over it, while the dog is on the right: over the map its pin would be pressed instead.
+  const along=m=>[home[0]-m,home[1]];
+  await until(x=>window.__forge.theForge().cast.stats().members[0].x>x+1.2,home[0],40000);
   await drag(along(3),along(5));
   await count(1);
   assert((await state()).characters[0].ring>4100,"the ring is wider");
@@ -270,7 +322,7 @@ try{
   if(xr)await wrist("fg-cast-back");
   else if(!phone)await act("back");
   else{await tapDog();await hit(panel.locator('button[data-id="fg-cast-back"]'));}
-  await shot("in-this-level");
+  await shot("in-this-world");
   if(xr)await wrist("fg-cast-character-standing-mara");
   else await hit(panel.locator('button[data-id="fg-cast-character-standing-mara"]'));
   await until(()=>window.__forge.theForge().cast.stats().ready);
@@ -300,16 +352,17 @@ try{
   await page.goto(origin+"/?resume=1");
   await ready();await count(2);
   assert.deepEqual((await state()).characters,saved);
-  assert.equal(await ev(()=>window.__forge.theForge().cast.followed(1)),false);
+  assert.equal(await ev(id=>window.__forge.theForge().cast.followed(id),saved[0].id),false);
   const dog=(await state()).members[0];
   assert(Math.hypot(dog.x-saved[0].x/1000,dog.z-saved[0].z/1000)<.01);
   await shot("returned");
   assert.deepEqual(report.errors,[]);
   report.ok=true;
+  }
 }catch(e){
   report.errors.push(String(e));
   if(page&&!page.isClosed()){
-    await page.screenshot({path:join(out,mode+"-failure.png"),timeout:4000}).catch(()=>{});
+    await page.screenshot({path:join(out,label+"-failure.png"),timeout:4000}).catch(()=>{});
     report.says=await page.evaluate(()=>window.__said).catch(()=>null);
     report.last=await page.evaluate(()=>window.__forge?.theForge?.()?.cast?.stats()).catch(()=>null);
   }

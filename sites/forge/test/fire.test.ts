@@ -1,4 +1,5 @@
 import * as T from "three";
+import { deep, tall, wide } from "../src/air-volume.js";
 import { it, expect, vi } from "vitest";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { pumpHouse } from "../src/pump.js";
@@ -461,17 +462,17 @@ it("bakes fixed valve mounts only when the support or placement changes", () => 
   const c = b.coatings.shade.contacts;
   const at = () => {
     const p = new T.Vector3(0, 5, .36).sub(c.origin).divide(c.size);
-    const { data, width, height, depth } = c.map.image;
-    return data![Math.floor(p.x * width) + width * (Math.floor(p.y * height) + height * Math.floor(p.z * depth))];
+    // The bytes that the walls' picture gets (AirVolume.contacts): x runs fastest, then y, then z.
+    return c.snapshot().data[Math.floor(p.x * wide) + wide * (Math.floor(p.y * tall) + tall * Math.floor(p.z * deep))]!;
   };
   const blank = at();
   const wheel = { ...site("Valve"), x: 0, y: 5000, z: 200 };
   const put = (s: typeof wheel) => b.apply(layout({ ...base, effects: [s] }));
   put(wheel);
   expect(at()).toBeGreaterThan(blank + 40);
-  const revision = c.map.version;
+  const { map } = b.coatings.shade.air, revision = map.version;
   put({ ...wheel, channel: 4, spin: 90 });
-  expect(c.map.version).toBe(revision);
+  expect(map.version).toBe(revision);
   put({ ...wheel, x: 1600 });
   expect(at()).toBe(blank);
   put({ ...wheel, track: lift });

@@ -1,7 +1,8 @@
 // What comes back to places in the air from walls and ground around them. Cast against structural boxes in recipe metres. Rotate rays
 // about Y into each box's own frame, including hinges and openings represented by separate wall pieces.
-import type { Box } from "./probe-grid.js";
+import type { Box, RGB } from "./probe-grid.js";
 import { across, high, sites, slabs, sight, bytes, byteOf, columnOf, siteAt, stepOf, wallSize, type Light, type ProbeAnswer, type ProbeJob, type Source } from "./probe-field.js";
+import { roomTransmit } from "./room-glass.js";
 const epsilon=.001;
 function inside(b:Box,x:number,y:number,z:number) {
   x-=b.x;z-=b.z;
@@ -179,7 +180,7 @@ export class ProbeSolver {
     // Under the land: a cellar or a bunker has a ceiling between itself and the soil. Without one the place is buried.
     const under = y <= ground;
     if (under && !trace(x, y, z, 0, 1, 0, Math.min(beyond, ground - y)).box) return out;
-    const sums = new Float64Array(24);
+    const sums = new Float64Array(24), { glass } = light, dye: RGB = [1, 1, 1];
     // How much of what arrives here comes off walls, times what they throw back. Light goes to and fro between them, by that much less each time.
     let shut = 0;
     ways.forEach(([dx, dy, dz], way) => {
@@ -189,7 +190,8 @@ export class ProbeSolver {
       let red = 0, green = 0, blue = 0, open = under ? 0 : 1;
       if (box || soil && far < beyond) {
         const a = box ? nx : 0, b = box ? ny : 1, c = box ? nz : 0, tint = box?.tint ?? light.terrain;
-        const px = x + dx * t + a * epsilon, py = y + dy * t + b * epsilon, pz = z + dz * t + c * epsilon;
+        // Off what was hit, and a little back the way it came: right in a corner the wall beside it would be no wall any more, and the sun came in.
+        const to = Math.max(0, t - 2 * epsilon), px = x + dx * to + a * epsilon, py = y + dy * to + b * epsilon, pz = z + dz * to + c * epsilon;
         const sky = b > -.99 && !trace(px, py, pz, 0, 1, 0, beyond).box ? .5 + .5 * b : 0;
         // The world's own light from below already says what open land throws back: only what is different there counts.
         open = box ? 0 : sky;
@@ -199,15 +201,22 @@ export class ProbeSolver {
         if (open) sun = 0;
         const above = box ? sky : 0;
         if (box) shut += ways[way]![3] * (.2126 * tint[0] + .7152 * tint[1] + .0722 * tint[2]);
-        red = light.sun[0] * sun + light.sky[0] * above; green = light.sun[1] * sun + light.sky[1] * above; blue = light.sun[2] * sun + light.sky[2] * above;
+        // Light that came through a stained pane has some of its colour, the sun's on the way in and a lamp's too.
+        const dyed = (u: number, v: number, w: number, limit: number) => { dye.fill(1); if (glass) roomTransmit(glass, dye, px, py, pz, u, v, w, limit, true); };
+        if (sun) dyed(su, sv, sw, beyond); else dye.fill(1);
+        red = light.sun[0] * sun * dye[0] + light.sky[0] * above; green = light.sun[1] * sun * dye[1] + light.sky[1] * above; blue = light.sun[2] * sun * dye[2] + light.sky[2] * above;
         for (const l of lamps) {
           const u = l.x - px, v = l.y - py, w = l.z - pz, dist = Math.hypot(u, v, w);
           if (dist < epsilon || dist >= l.range || l.cone !== undefined && v / dist < l.cone) continue;
           const slant = (a * u + b * v + c * w) / dist;
           if (slant <= 0 || trace(px, py, pz, u / dist, v / dist, w / dist, dist).box) continue;
           const k = slant * (1 - (dist / l.range) ** 4) ** 2 / Math.max(.25, dist * dist);
-          red += k * l.rgb[0]; green += k * l.rgb[1]; blue += k * l.rgb[2];
+          dyed(u / dist, v / dist, w / dist, dist);
+          red += k * l.rgb[0] * dye[0]; green += k * l.rgb[1] * dye[1]; blue += k * l.rgb[2] * dye[2];
         }
+        // And once more what comes back through a pane to this place.
+        dye.fill(1);
+        if (glass) { roomTransmit(glass, dye, x, y, z, dx, dy, dz, t, true); red *= dye[0]; green *= dye[1]; blue *= dye[2]; }
         red = Math.min(1, red * tint[0] / Math.PI); green = Math.min(1, green * tint[1] / Math.PI); blue = Math.min(1, blue * tint[2] / Math.PI);
       }
       for (let i = 0; i < 6; i++) if (share[i]) { sums[4 * i]! += share[i]! * red; sums[4 * i + 1]! += share[i]! * green; sums[4 * i + 2]! += share[i]! * blue; sums[4 * i + 3]! += share[i]! * open; }
