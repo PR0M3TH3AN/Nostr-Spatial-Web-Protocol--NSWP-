@@ -131,9 +131,10 @@ import type { Coop } from "./coop.js";
 import type { Focus as Palette } from "./workspace.js";
 import { GroundBaker } from "./ground-bake.js";
 import { stalePages, volumePages } from "./bake-plan.js";
-import { difference } from "./collaboration.js";
+import { applyEdit, difference } from "./collaboration.js";
 import { farScenery } from "./far-switch.js";
 import { FarScenery } from "./far-scenery.js";
+import { onto, whyWords } from "./coop-join.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
 import { noRoom, titleOf, type Piece } from "./library-models.js";
@@ -835,32 +836,71 @@ export class Forge {
   readonly volumes:Volumes;
   prefix = "forge:";
   get ready() { return !this.pending && this.still; }
-  /** In co-op an edit is just going in, one's own or somebody else's. */
-  private get goesIn() { return !!this.team?.active && !!this.accepting; }
-  /** Nothing is pressed or looked round now. In co-op it is, while a change goes in. */
+  /** An edit is just going in, one's own or somebody else's, and is there in a moment. */
+  private get goesIn() { return this.team?.active ? !!this.accepting : this.entering>0 && this.soonReady && !this.stream && !this.playing && !this.bench?.active; }
+  /** How many are on their way in, outside co-op: what another device or an agent did, and the person's own. */
+  private entering=0;
+  /** Runs one of them. What was pressed meanwhile is done after it. */
+  private async enters<T>(work:()=>Promise<T>):Promise<T>{
+    this.entering++;
+    try{return await work();}
+    finally{this.entering--;this.doEarly();}
+  }
+  /** Not ready, and will be by itself: nothing is in the person's hands, and no first world is on its way. */
+  private get soonReady() {
+    return !this.ready && this.built && !this.opening && !this.handles.dragging && this.elevation.hand===undefined && this.pen.hand===undefined && !this.stroke && this.building===null;
+  }
+  /** Nothing is pressed or looked round now, but while a change goes in. */
   private get shut() { return this.switching && !this.goesIn; }
   /** That world. Its things are on screen a moment before it is the open one, while the device writes it down. */
   private going?: Recipe;
   /** The world whose things are on screen: what a press now is meant for. */
   get onScreen(): Recipe { const g=this.going; return g?.studio && g.studio===this.blockout.state ? g : this.recipe(); }
-  /** A press or a line that began just then. It is done as soon as that is in, at the place it was meant for. */
-  private early?: {hand:number|"mouse";path:{at:THREE.Vector3;ray:THREE.Ray}[];ended?:boolean};
+  /** Presses and lines begun just then, in order. They are done as soon as that is in, each at the place and with the tool it was meant for. */
+  private kept: {hand:number|"mouse";path:{at:THREE.Vector3;ray:THREE.Ray}[];mode:Mode;tool:Tool|null;ended?:boolean;same?:()=>boolean;in:number}[]=[];
+  /** Counts the worlds opened on this page: what was pressed or built in one is never done in another. */
+  private worlds=0;
+  private soonEarly?:ReturnType<typeof setTimeout>;
+  /** The one still in the hand. */
+  private get early() { const h=this.kept.at(-1); return h?.ended ? undefined : h; }
   private keepPress(at:THREE.Vector3) {
     const {path}=this.early!;
-    if(path.length<240)path.push({at:at.clone(),ray:this.pointed.clone()});
+    if(path.length>=240)return;
+    // In the world's own space: the table may be moved, or the person walk, before it is done.
+    const ray=this.pointed.clone();
+    this.group.worldToLocal(ray.origin);
+    ray.direction.applyQuaternion(this.group.quaternion.clone().invert());
+    path.push({at:at.clone(),ray});
   }
   private doEarly() {
-    const h=this.early;
-    if(!h)return;
-    this.early=undefined;
-    const now=this.pointed.clone(),again=({ray}:{ray:THREE.Ray})=>this.hit(ray.origin.clone(),ray.direction.clone()),[first,...rest]=h.path,at=again(first!);
-    // Something else is there by now: nothing is done to that instead.
-    if(!at||at.distanceTo(first!.at)>.5)this.refuse("What you pointed at just changed. Press again.");
-    else if(this.begin(at,h.hand)){
-      for(const p of rest)this.extend(again(p)??p.at);
-      if(h.ended)void this.end();
+    const all=this.kept,b=this.blockout;
+    if(!all.length)return;
+    if(!this.team?.active&&(this.entering||!this.ready)){
+      // The ground they drew may still be settling, with nothing to tell when it has.
+      clearTimeout(this.soonEarly);
+      if(!this.entering)this.soonEarly=setTimeout(()=>this.doEarly(),30);
+      return;
+    }
+    this.kept=[];
+    const now=this.pointed.clone(),again=({ray}:{ray:THREE.Ray})=>this.hit(this.group.localToWorld(ray.origin.clone()),ray.direction.clone().applyQuaternion(this.group.quaternion));
+    for(const h of all){
+      if(h.in!==this.worlds)continue;
+      if(this.team?.active?this.goesIn:this.entering||!this.ready){this.kept.push(h);continue;}
+      const {mode}=this,{tool}=b,[first,...rest]=h.path;
+      // They may have taken another tool since.
+      this.mode=h.mode;b.tool=h.tool;
+      try{
+        const at=again(first!);
+        // Something else is there by now: nothing is done to that instead. Both places are in the world's own meters, at any size of the table.
+        if(!at||at.distanceTo(first!.at)>.5||h.same&&!h.same())this.refuse("What you pointed at just changed. Press again.");
+        else if(this.begin(at,h.hand)){
+          for(const p of rest)this.extend(again(p)??p.at);
+          if(h.ended)void this.end();
+        }
+      }finally{this.mode=mode;b.tool=tool;}
     }
     this.pointed.copy(now);
+    if(this.kept.length&&!this.team?.active&&!this.entering)this.doEarly();
   }
   private shadows?: import("./coop-shadow.js").Shadows;
   /** What one built and the others don't have yet stands there pale. */
@@ -2359,7 +2399,7 @@ export class Forge {
     }
     if(this.goesIn&&(this.blockout.tool||this.mode!=="off")){
       if(this.early)return false;
-      this.early={hand,path:[]};
+      this.kept.push({hand,path:[],mode:this.mode,tool:this.blockout.tool,same:this.blockout.tool==="select"?this.blockout.holdAim():undefined,in:this.worlds});
       this.keepPress(at);
       return true;
     }
@@ -2597,7 +2637,7 @@ export class Forge {
   }
 
   extend(at: THREE.Vector3): void {
-    if(this.early){if(!this.early.ended)this.keepPress(at);return;}
+    if(this.early)return this.keepPress(at);
     if(this.elevation.hand!==undefined)return this.elevation.extend(at);
     if(this.pen.enabled) return this.pen.move(at);
     if(this.fx.stroke)return this.fx.paint(at);
@@ -2872,7 +2912,7 @@ export class Forge {
   }
 
   cancel(): void {
-    this.early=undefined;
+    if(this.early)this.kept.pop();
     this.handles.cancel();
     this.covers?.cancel();
     this.cast?.cancel();
@@ -3306,7 +3346,52 @@ export class Forge {
     this.takesBack=true;
     try{await this.change(value);}finally{this.takesBack=false;}
   }
-  async change(value: Studio, visit?:(redo:boolean)=>void, from=this.onScreen, valid?: () => boolean) {
+  /** The changes that wait for their turn, one after the other. */
+  private turns?:Promise<unknown>;
+  /** Counts what others did that came on screen. */
+  private others=0;
+  /**
+   * A change of the person's. While another one is just going in, their own or somebody else's, it waits for that, and is then made
+   * in the world as it is by then.
+   */
+  async change(value: Studio, visit?:(redo:boolean)=>void, from=this.onScreen, valid?:()=>boolean):Promise<void> {
+    if(this.stream||this.team?.active||!(this.turns||this.soonReady))return this.changeNow(value,visit,from,valid);
+    const {worlds,others}=this,before=this.turns;
+    const mine=(async()=>{
+      await before?.catch(()=>{});
+      if(!await this.settled(worlds)||valid?.()===false)return;
+      const now=this.recipe();
+      if(now===from)return this.changeNow(value,visit,undefined,valid);
+      // Who may come in, and the sky's picture, go by themselves: they are no part of an edit that is told to others.
+      const was=from.studio??studio(),next=layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24),{visitors,backdrop}=was;
+      const alone=(["visitors","backdrop"] as const).filter(k=>JSON.stringify(was[k])!==JSON.stringify(next[k]));
+      const edit=onto(difference(was,{...next,visitors,backdrop}),from,now,others===this.others);
+      if(typeof edit==="string")return this.refuse(whyWords[edit]);
+      const put={...applyEdit(now,edit).studio??studio()};
+      for(const k of alone)if(next[k]===undefined)delete put[k];else Object.assign(put,{[k]:next[k]});
+      return this.changeNow(put,visit,undefined,valid);
+    })();
+    this.turns=mine;
+    try{await mine;}finally{if(this.turns===mine)this.turns=undefined;}
+  }
+  /** Once nothing goes in any more. False: another world was opened meanwhile, or it takes too long, and that is said. */
+  private async settled(worlds:number):Promise<boolean>{
+    const until=performance.now()+20_000;
+    while(!this.ready&&this.worlds===worlds&&performance.now()<until)await new Promise(go=>setTimeout(go,20));
+    if(this.worlds!==worlds)return false;
+    if(!this.ready)this.refuse("Finish the current edit first.");
+    return this.ready;
+  }
+  /** A press on a panel while something is just going in: it is done right after that, and this says so. */
+  soon(act:()=>unknown):boolean{
+    if(!this.soonReady||this.team?.active)return false;
+    void this.settled(this.worlds).then(yes=>{if(yes)return act();}).catch(e=>this.refuse((e as Error).message));
+    return true;
+  }
+  private changeNow(value:Studio,visit?:(redo:boolean)=>void,from=this.onScreen,valid?:()=>boolean):Promise<void>{
+    return this.team?.active?this.makes(value,visit,from,valid):this.enters(()=>this.makes(value,visit,from,valid));
+  }
+  private async makes(value: Studio, visit: ((redo:boolean)=>void)|undefined, from: Recipe, valid?: () => boolean):Promise<void> {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
     // In co-op it waits its turn (coop.ts), also while somebody else's is just going in.
     if (!this.ready&&!this.team?.active) return this.refuse("Finish the current edit first.");
@@ -3651,7 +3736,8 @@ export class Forge {
         }
         const n=this.refused.n, before=this.recipe();
         this.builds=by;this.commanded=true;
-        try{await this.change(s,visit);}finally{this.builds=undefined;this.commanded=false;}
+        // At once or not at all: whoever asked tries again, and nothing else is told as theirs.
+        try{await this.changeNow(s,visit);}finally{this.builds=undefined;this.commanded=false;}
         if(this.recipe()!==before)return;
         return this.refused.n===n ? undefined : this.refused.why;
       },
@@ -3714,7 +3800,8 @@ export class Forge {
   }
   /** What comes from others goes in one after the other. */
   private inLine<T>(work:()=>Promise<T>):Promise<T>{
-    const one=this.coming.then(work);
+    // The person's own goes first where both wait.
+    const one=this.coming.then(()=>this.turns?.catch(()=>{})).then(()=>this.enters(work));
     this.coming=one.catch(()=>{});
     return one;
   }
@@ -3777,7 +3864,7 @@ export class Forge {
     if(!steps)for(const {e} of own)e.theirs=[...e.theirs??[],...theirs.steps];
     // Whatever is written down from this moment on is all of it. The strokes are sorted once the layout stands.
     this.due={others:[],r:got,root,text,since:this.due?.since??performance.now(),told:this.due?.told,still:this.due?.still,...(steps?.length?{steps}:{})};
-    this.taken=()=>{this.taken=undefined;this.sortStrokes(theirs,got,root,text);};
+    this.taken=()=>{this.taken=undefined;this.others++;this.sortStrokes(theirs,got,root,text);};
     return undefined;
   }
   private async takeLayout(next:Studio,takes:()=>string|undefined,pressed:boolean):Promise<string|false|undefined>{
@@ -3942,6 +4029,7 @@ export class Forge {
       if(this.due!==due)return CHANGED;
       this.taken=()=>{
         this.taken=undefined;
+        this.others++;
         const left=steps.filter(s=>!go.has(name(s))),came=steps.filter(s=>go.has(name(s))),r=this.displayed.recipe;
         for(const e of this.changes)if("after" in e&&!("elevation" in e||"resize" in e||"whole" in e||"mend" in e))e.theirs=[...e.theirs??[],...came];
         if(r.studio)this.carries!.again(to!,r.studio);
@@ -3974,6 +4062,7 @@ export class Forge {
     try{
       if(!await this.replace(r,d.history,[],"redo",false,()=>this.due===due,false,shared(d.recipe.edits,r.edits),undefined,next))return;
     }finally{this.othersWork=false;}
+    this.others++;
     this.displayed.saved=d.saved;
     this.unkept=unkept;
     if(alike(next,due.others)&&!due.steps){Object.assign(this.displayed,{root:due.root,text:due.text});this.due=undefined;}
@@ -4115,6 +4204,7 @@ export class Forge {
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled && !built) return this.pen.undo();
     if (this.team?.active) {
+      if (this.kept.length) { this.kept.pop(); return; }
       if (this.team.takeBack()) return;
       if (!this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
       this.team.propose({ remove: this.team.removable });
@@ -4567,7 +4657,7 @@ export class Forge {
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
         if (!resizing) this.blockout.atmosphere.resetSkyPreview();
-        if (!resizing) { this.landforms?.rocks.reset(); this.changes.length = 0; this.cursor = 0; this.openedWith = r.edits.length; this.lookedAt = undefined; }
+        if (!resizing) { this.landforms?.rocks.reset(); this.worlds++; this.changes.length = 0; this.cursor = 0; this.openedWith = r.edits.length; this.lookedAt = undefined; }
         this.blockout.pick = null;
         this.blockout.pickedRock=undefined;
         this.blockout.chosenWater=undefined;

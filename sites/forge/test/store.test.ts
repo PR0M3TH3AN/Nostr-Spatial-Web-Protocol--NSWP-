@@ -37,7 +37,7 @@ function rig(){
   const state:{models?:Asset[]}={};
   const controls={add:vi.fn(),signal:vi.fn()};
   const f={
-    ready:true, inXR:true, view:{active:true}, blockout:{state},
+    ready:true, soon:()=>false, inXR:true, view:{active:true}, blockout:{state},
     placing:undefined as {model:Model;yaw:number;scale:number}|undefined,
     setMode(){store.reset();this.placing=undefined;},
     placeModel(model:Model,yaw:number,scale:number){this.setMode();this.placing={model,yaw,scale};},
