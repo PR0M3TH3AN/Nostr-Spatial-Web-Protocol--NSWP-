@@ -146,7 +146,9 @@ export function guardDepths(recipe:Recipe,play=true):Recipe{
   const out=structuredClone(recipe),s=out.studio!;
   s.sea=water;
   const finish=s.paint!.finishes!;
-  finish.water={...finish.water,color:0x20413e,reflect:75,shine:65};
+  finish.water={...finish.water,color:0x20413e,reflect:60,shine:65};
+  // Clear enough to see the bed looking down; the mirror comes with the angle.
+  s.paint!.waterFX={...s.paint!.waterFX,clarity:85};
   for(const b of s.blocks){
     // Allow the 12 cm head margin under both steel lintels for a 1.9 m visitor.
     if(b.type==="floor"&&b.w===1200&&b.d===600&&b.y===-3000&&

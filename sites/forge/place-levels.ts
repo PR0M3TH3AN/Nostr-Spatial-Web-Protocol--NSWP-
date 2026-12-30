@@ -1,6 +1,7 @@
 // Every world of ours and whether its rooms have their finished light: for the command that makes it (bake-place.ts), for the build, which
 // stops where one is missing or was made for other walls, and for the test (place-levels.test.ts). The list is the tour's own, which Dev
 // Worlds has its doors from, and each drawing comes from the stop's own `load`, so a new world is in it by itself.
+import "./place-switches.js";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { placeHead } from "./src/place-file.js";
