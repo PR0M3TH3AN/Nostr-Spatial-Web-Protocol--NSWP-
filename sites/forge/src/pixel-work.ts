@@ -3,6 +3,7 @@
  * The picture is the same either way. Nobody switches these while a room is shown: the programs are made with them.
  */
 export const pixelWork = {
+  /** Stop at an exact zero after the joint fade or the last adjustment of the finish. */ fades: true,
   /** A finish's numbers are read once for each corner of a wall instead of in every pixel. */ finishRows: false,
   /** The same for the lamp of the room a wall stands in. */ lampRows: false,
   /** The four points of a drawn tile around a pixel come in one read, and its smaller size is read only where it shows. */ tileReads: true,

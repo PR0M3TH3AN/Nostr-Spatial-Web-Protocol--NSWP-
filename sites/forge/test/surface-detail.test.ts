@@ -2,6 +2,7 @@ import {afterEach, expect, it, vi} from "vitest";
 import * as T from "three";
 import {fineTiles, side} from "../src/surface-tiles.js";
 import {sheetBytes} from "../src/close-tiles.js";
+import {pixelWork} from "../src/pixel-work.js";
 import {FineWalls} from "../src/surface-detail.js";
 import {starterMaterials} from "../src/finish-presets.js";
 import {allSheets} from "../src/wall-sheets.js";
@@ -127,6 +128,39 @@ function program(m:T.Material) {
   return {key:m.customProgramCacheKey(),v:shader.vertexShader,f:shader.fragmentShader};
 }
 
+// Compare the actual wall variants used for the frozen-picture trial.
+function checkFades(m:T.Material,f:string,v:string) {
+  expect(pixelWork.fades).toBe(true);
+  pixelWork.fades=false;
+  try {
+    const before=program(m);
+    expect(before.v).toBe(v);
+    expect(before.f).not.toContain("if(fineClose!=0.)");
+    expect(before.f).toContain("float rim=pow(clamp");
+    expect(before.f).toContain("float shine=pow(max");
+    const tokens=(s:string)=>s.replace(/\/\/[^\n]*/g,"").match(/\w+|!=|[^\s]/g)!.length;
+    const jointSource=(s:string)=>s.slice(s.indexOf("float fineDistance ="),s.indexOf("if(styleId<0.5){",s.indexOf("float fineDistance =")));
+    expect(jointSource(f).length).toBeLessThanOrEqual(jointSource(before.f).length);
+    expect(f.length).toBeLessThan(before.f.length);
+    expect(tokens(f)).toBeLessThanOrEqual(tokens(before.f));
+    expect(f.match(/uniform [^;]+;/g)).toEqual(before.f.match(/uniform [^;]+;/g));
+  } finally { pixelWork.fades=true; }
+  const joints=f.slice(f.indexOf("vec2 gap=mod"),f.indexOf(";",f.indexOf("fineEdge=edgeAxis")));
+  const highlights=f.slice(f.indexOf("if(finishLight.w>.5)"),f.indexOf("#include <opaque_fragment>"));
+
+  const guard=f.indexOf("if(fineClose!=0.){");
+  for(const part of ["fwidth(fineUV)","vec2 seed=fract","fineOffset=fract","fineOffset.y-="]){
+    expect(f.indexOf(part)).toBeGreaterThan(0);
+    expect(f.indexOf(part)).toBeLessThan(guard);
+  }
+  expect(f.slice(guard,guard+joints.length+40)).toMatch(/if\(fineClose!=0\.\)\{\s*vec2 gap=mod[^]*?jointHash\(id\)[^]*?fineBody=\.97[^]*?fineEdge=edgeAxis[^;]+;\s*\}\s*\}/);
+  expect(joints).not.toMatch(/texture|fwidth|dFdx|dFdy/);
+  expect(highlights).toMatch(/if\(finishLight\.z>0\.\)outgoingLight=mix[^;]+\.75\*pow\(clamp/);
+  expect(highlights).toMatch(/if\(finishLight\.y!=0\.\)outgoingLight\+=reflectedLight\.directDiffuse\*pow\(max\(dot\(normalize/);
+  expect(f.indexOf("finishLight.y=clamp")).toBeGreaterThan(0);
+  expect(f.indexOf("finishLight.y=clamp")).toBeLessThan(f.indexOf("if(finishLight.y!=0.)"));
+}
+
 it("keeps the ordinary building pass on its original layer, normal and texture path",async()=>{
   vi.stubGlobal("__roomFittings",false);
   const {Blockout}=await import("../src/blockout.js");
@@ -200,7 +234,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     expect(f).toContain("plaster ? plasterUV(fineUV)");
     expect(f).toContain("sheetUV+fineOffset");
     expect(f).toContain("jointHash(id)");
-    expect(f).toContain("if(finishLight.z>0.)outgoingLight");
+    checkFades(m,f,v);
     expect(f).toMatch(/k.x>11.5 \? vec2\(0.\) : textureGrad\((coatNoise|buildingTiles),/);
     expect(f).not.toContain("sin(along");
     expect(f).toContain("if(blocks)amount=.55;");
@@ -219,6 +253,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
   expect(program(near.material).v).toContain("edgeInset*");
   for (const m of [...mats,near.material]) {
     const {f,v}=program(m);
+    checkFades(m,f,v);
     expect(v).toContain("fineScale=inversesqrt");
     // All room textures, including both cubes during a reflection handoff.
     const names=(source:string)=>[...source.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)].flatMap(m=>m[1].split(","));
