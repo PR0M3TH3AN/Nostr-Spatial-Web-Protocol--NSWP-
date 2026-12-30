@@ -18,12 +18,12 @@ export type OldPlant = {
   size:number; height:number; spread:number;
   stand:Stand;
 };
-const twigs={leaf:.9,limit:4700}, needles={leaf:1.35,limit:4700,tint:[1.45,1.33,1.17] as const,recipe:{branches:44,forks:3,start:.13,density:1.28}}, fronds={limit:900};
+const twigs={leaf:.9,limit:4700}, fronds={limit:900};
 const tree=(name:string,model:number,height:number,spread:number,stand:Stand):OldPlant=>({name,kind:"treeA",model,size:.6,height,spread,stand});
 const low=(name:string,model:number,size:number,height:number,spread:number,stand:Stand=fronds):OldPlant=>({name,kind:"plantA",model,size,height,spread,stand});
 export const oldPlants = {
   oak:[tree("oak-a",0,110,92,twigs),tree("oak-b",620,115,90,{...twigs,tint:[1.02,1.12,1.1]}),tree("oak-c",271,118,108,{...twigs,tint:[1.02,1.14,1.2]}),tree("oak-d",156,112,88,{...twigs,tint:[1.1,1.1,.95]})],
-  pine:[tree("pine-a",36,92,82,needles),tree("pine-b",37,96,90,{...needles,recipe:{...needles.recipe,density:1.1}}),tree("pine-c",39,97,82,{...needles,tint:[1.6,1.38,1.15],recipe:{branches:30,forks:4,start:.2}}),tree("pine-d",712,88,82,{...needles,tint:[1.3,1.25,1.1],recipe:{branches:44,forks:3,start:.1}})],
+  // No row for pines: they keep their old drawing. The library has no conifer yet that reads as one, with tiers of boughs, sprays of needles and a clean tip.
   fern:[low("fern-a",400,.6,80,102),low("fern-b",394,.6,88,118)],
   swordfern:[low("sword-a",392,.9,86,105),low("sword-b",1411,.9,76,90,{...fronds,tint:[1.5,1.4,1.1]})],
 } as const satisfies Partial<Record<Species,readonly OldPlant[]>>;
@@ -55,7 +55,7 @@ export const readyGrown=(form:Growth)=>Object.keys(form).every(k=>k==="model"||k
 
 /**
  * `key`, `form`: the old design as prepareRoots gives it. `pick`: a number of its own for each place, 0 to 30. Nothing for a plant that keeps its
- * old drawing: palms and what else grows in the tropics, and an oak whose maker chose Classic, Low-poly or Painterly.
+ * old drawing: a pine, palms and what else grows in the tropics, and an oak whose maker chose Classic, Low-poly or Painterly.
  */
 export function lookOf(kind:Species,key:string,form:Growth|undefined,pick:number,season?:number):Look|undefined {
   const id=key+"|"+pick+"|"+(season??0);
