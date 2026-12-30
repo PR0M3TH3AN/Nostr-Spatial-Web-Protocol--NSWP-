@@ -25,7 +25,7 @@ async function light(id: string) {
       expect(id).toBeGreaterThanOrEqual(0);
       expect(data[at + 3]).toBeCloseTo(b.roomFixtures[id]!.range / 1000);
       expect(Math.max(...data.slice(at + 4, at + 7))).toBeGreaterThan(0);
-      list.push({ id, main: data[at + 7] });
+      list.push({ id, main: Number(data[at + 7] === 1) });
     }
     return list;
   };

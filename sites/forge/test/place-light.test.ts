@@ -132,8 +132,8 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
 it("lets a wall that goes on past its room take each side's own light", async () => {
   const { placeFirst, placePars, placeVertex } = await import("../src/place-light.js");
   // The corners say which two rooms there are, in the two numbers they send anyway: no varying and no uniform more.
-  expect(placeVertex).toContain("fgPlaceRooms|=(fgPlacePast+2)<<5");
-  expect(placePars).toContain("fgPlaceRoom=(fgPlaceRooms>>5)-2");
+  expect(placeVertex).toContain("fgPlaceRooms|=(fgPlacePast+2)<<6");
+  expect(placePars).toContain("fgPlaceRoom=(fgPlaceRooms>>6)-2");
   expect(placePars.match(/varying/g)!.length).toBe(placeVertex.match(/varying/g)!.length);
   // The pixel asks before any other chunk reads the room.
   expect(placeFirst("void main() {\n  rest", "there")).toMatch(/^void main\(\) \{\n {2}fgPlaceHere\(there\);/);

@@ -72,11 +72,12 @@ const libraryShelf = process.argv.includes("--library") ? (await import("./store
 // Same-origin, content-addressed benchmark. Build once, load only on demand.
 // Bundle the pure recipe path so the standard node build needs no TS loader.
 const benchmark=await build({stdin:{resolveDir:dir,contents:
+  'export {placeSource} from "./src/place-file.ts"; ' +
   'export {doorDetails} from "./src/door-details.ts"; export {stressWorld640} from "./src/stress640.ts"; export {palmBay} from "./src/palm-bay.ts"; export {crowded,crowdedMap} from "./src/crowded.ts"; export {testMaps} from "./src/test-maps.ts"; export {split,branches,TREE,LAYERED} from "./src/release-codec.ts"; export {thumbnail} from "./src/library.ts"; export {stateRoot} from "./src/voxel/recipe.ts";'},
   bundle:true,platform:"node",format:"esm",write:false,external:["@nswp/core"]});
 const moduleFile=join(out,"benchmark.mjs");
 writeFileSync(moduleFile,benchmark.outputFiles[0].text);
-const {doorDetails,stressWorld640,palmBay,crowded,crowdedMap,testMaps,split,branches,TREE,LAYERED,thumbnail,stateRoot}=await import(moduleFile);
+const {placeSource,doorDetails,stressWorld640,palmBay,crowded,crowdedMap,testMaps,split,branches,TREE,LAYERED,thumbnail,stateRoot}=await import(moduleFile);
 rmSync(moduleFile);
 // Keep the baseline out of app.js. A change here requires remeasuring both devices.
 const tarn=JSON.parse(readFileSync(join(dir,"lantern-tarn.json"),"utf8"));
@@ -86,9 +87,12 @@ writeFileSync(join(out,"lantern-tarn.json"),JSON.stringify(tarn));
 // The sculpting test's second map (src/crowded.ts). test/crowded.test.ts holds it to one hash.
 writeFileSync(join(out,crowdedMap+".json"),JSON.stringify(crowded()));
 // The speed test's maps (src/test-maps.ts), as pieces a page loads on demand.
+const finishedStreams={};
 for(const [key,world,fixture] of [["bellwater640","6",stressWorld640()],["palmbay640-2","8",palmBay()]]){
   const info={world:world.repeat(24),name:testMaps[key].name.replace(/ m\b.*/,""),count:fixture.edits.length,seed:fixture.seed,
     parent:null,root:await stateRoot(fixture),date:0,thumb:thumbnail([],fixture)};
+  // A streamed arrival has only a subset of the drawing and its lamps.
+  if(tour && readdirSync(join(dir,"places")).includes(key+"-built.light"))finishedStreams[key]={root:info.root,from:placeSource(fixture.studio),lights:fixture.studio.lights};
   const folder=join(out,key);
   mkdirSync(folder);
   const storePart=({body,...p})=>{
@@ -203,6 +207,7 @@ await build({
   define: { ...common.define, __plantStart:JSON.stringify(plantStart), __rifleToTry: JSON.stringify(rifleToTry), __speedExhibit: JSON.stringify(tour && process.argv.includes("--speed-tests") ? createHash("sha256").update(readFileSync(join(out,"speed-guard.json"))).digest("hex") : ""),
     __openSkyTrial: JSON.stringify(process.argv.includes("--open-sky")),
     __speedTests: JSON.stringify(process.argv.includes("--speed-tests")),
+    __finishedStreams: JSON.stringify(finishedStreams),
     __finishedPlaces: JSON.stringify(tour ? readdirSync(join(dir,"places")).flatMap(f => f.endsWith("-built.light") && !f.startsWith("guard-") ? [f.slice(0,-12)] : []) : []), __studioSelect: JSON.stringify(process.argv.includes("--studio-select") && !preview), __buildMode: JSON.stringify(process.argv.includes("--build-mode")), __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __questTour: JSON.stringify(tour), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,

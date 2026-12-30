@@ -19,6 +19,8 @@ export const placeSpan = 10, placeLow = 24 / (2 ** placeSpan - 1);
 /** What a corner that no light reaches still shows, as in room-radiance.ts, and how much of the bounced light counts. */
 const base = [.097, .088, .078], indoor = .9;
 export const placeRooms = 16, bodyPitch = .02, airPitch = .25;
+/** Four pages of 16 rooms in the existing lookup texture. */
+export const placeCapacity = 4 * placeRooms;
 /** Look this far out from a vertical face. A closed leaf sits 6 cm behind the facade. */
 export const facadeReach = .1;
 /** Up to this size, in metres, a thing is small, and its light comes from six sides. */

@@ -3,7 +3,7 @@ import * as T from "three";
 import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
 import type { Studio } from "./voxel/studio.js";
-import { mainLamp, placeRooms, type PlaceJob, type PlaceLamp, type PlaceRoom } from "./place-bake.js";
+import { mainLamp, placeCapacity, type PlaceJob, type PlaceLamp, type PlaceRoom } from "./place-bake.js";
 import { placeShell } from "./place-shell.js";
 import { roomStride, type RoomXYZ } from "./room-depth.js";
 import { roomBoxes } from "./room-bounce.js";
@@ -110,6 +110,6 @@ export function placeJob(b: Blockout, fx: Pick<Workshop, "models" | "root" | "fi
     const blocked = boxTracer(roomBoxes(boxes).concat(shell ? roomBoxes(shell.boxes) : [])), rooms = list.slice();
     list.push(...buildings(rooms).flatMap(own => openAir(rooms, own, lamps, blocked) ?? []));
   }
-  if (list.length > placeRooms) throw Error("Too many rooms for one file: " + list.length);
+  if (list.length > placeCapacity) throw Error("Too many rooms for one file: " + list.length);
   return { rooms: list, lamps, moods: moods.map(m => m.name), boxes, structureCount, colors: paint, shapes, ...(shell ? { shell } : {}), sky: rooms.skyNow(b) };
 }

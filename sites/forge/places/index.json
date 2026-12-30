@@ -115,5 +115,12 @@
   "seconds": 3,
   "sendMB": 0.1,
   "chipMB": 2.42
+ },
+ "bellwater640-built": {
+  "rooms": 38,
+  "lamps": 10,
+  "seconds": 50,
+  "sendMB": 2.58,
+  "chipMB": 46.26
  }
 }

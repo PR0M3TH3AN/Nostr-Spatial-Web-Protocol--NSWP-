@@ -39,6 +39,6 @@ it("keeps the Orchard ceiling and floor indoors where all three corners are in t
   // A flat varying from any corner alone would take the outdoor lamp PLUS live ambient and bypass the ceiling roll-off.
   expect(shader.vertexShader.includes("fgShareSlab(position,normal);")).toBe(true);
   expect(shader.vertexShader).toContain("fgPlacePast=fgPlaceRoom");
-  expect(shader.fragmentShader).toContain("fgPlaceRoom=(fgPlaceRooms>>5)-2");
+  expect(shader.fragmentShader).toContain("fgPlaceRoom=(fgPlaceRooms>>6)-2");
   place.dispose();
 });

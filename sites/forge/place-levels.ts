@@ -8,8 +8,6 @@ import type { Recipe } from "./src/voxel/recipe.js";
 
 /** Those that may be without for now, and why. The only reasons: "being made", or a hard limit of the graphics chip, said out loud. A world without a room under a roof needs none and isn't here. */
 export const withoutLight: Readonly<Record<string, string>> = {
-  // It has 38 rooms, more than one place can hold on the chip.
-  bellwater640: "being made",
 };
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url)), json = (path: string) => JSON.parse(readFileSync(here(path), "utf8")) as unknown;
