@@ -32,9 +32,10 @@ const biomes:Record<LandformMap["kind"],Biome> = {
 };
 
 /** Designs of the plant library that suit a land, each with its share of the leafy trees, the conifers or the ferns. Grass is the meadow's blades. */
-type Mix = Record<"oak"|"pine"|"fern",readonly (readonly [design:number|"coconut"|"banana"|"swordfern",share:number])[]>;
+type Mix = Record<"oak"|"pine"|"fern",readonly (readonly [design:number|"pine"|"coconut"|"banana"|"swordfern",share:number])[]>;
+/** "pine" is the spruce with a drawing of its own (flora.ts). It stands wherever a land has spruces. */
 const mixes:Record<LandformMap["kind"],Mix> = {
-  alpine:{oak:[],pine:[[36,45],[31,30],[87,25]],fern:[[400,60],[227,40]]}, // Norway Spruce, European Larch, Swiss Stone Pine, Lady Fern, Alpine Rose
+  alpine:{oak:[],pine:[["pine",45],[31,30],[87,25]],fern:[[400,60],[227,40]]}, // Spruce, European Larch, Swiss Stone Pine, Lady Fern, Alpine Rose
   valley:{oak:[[0,40],[1,35],[291,25]],pine:[[5,100]],fern:[[401,55],[400,45]]}, // English Oak, Silver Birch, Field Maple, Scots Pine, Bracken, Lady Fern
   dunes:{oak:[],pine:[],fern:[]},
   badlands:{oak:[],pine:[[282,100]],fern:[]}, // Rocky Mountain Juniper
@@ -42,9 +43,9 @@ const mixes:Record<LandformMap["kind"],Mix> = {
   volcano:{oak:[[89,55],[80,45]],pine:[[61,100]],fern:[[392,60],[394,40]]}, // Mountain Birch, Lenga Beech, Paraná Pine, Western Sword Fern, Ostrich Fern
   // The palms of old stay: they are the ones people like.
   islands:{oak:[["coconut",78],["banana",22]],pine:[],fern:[["swordfern",70],[394,30]]}, // Ostrich Fern
-  fjords:{oak:[],pine:[[36,50],[5,50]],fern:[[400,55],[104,45]]}, // Norway Spruce, Scots Pine, Lady Fern, Common Heather
+  fjords:{oak:[],pine:[["pine",50],[5,50]],fern:[[400,55],[104,45]]}, // Spruce, Scots Pine, Lady Fern, Common Heather
   canyon:{oak:[[291,100]],pine:[[280,60],[282,40]],fern:[]}, // Field Maple, Ponderosa Pine, Rocky Mountain Juniper
-  rockies:{oak:[],pine:[[281,45],[37,35],[280,20]],fern:[[400,100]]}, // Subalpine Fir, Douglas Fir, Ponderosa Pine, Lady Fern
+  rockies:{oak:[],pine:[["pine",45],[37,35],[280,20]],fern:[[400,100]]}, // Spruce, Douglas Fir, Ponderosa Pine, Lady Fern
   moor:{oak:[],pine:[[5,100]],fern:[[104,70],[401,30]]}, // Scots Pine, Common Heather, Bracken
   fold:{oak:[[2,30],[216,35],[25,35]],pine:[[39,100]],fern:[[394,45],[400,55]]}, // Red Maple, Shagbark Hickory, European Beech, Eastern White Pine, Ostrich Fern, Lady Fern
 };

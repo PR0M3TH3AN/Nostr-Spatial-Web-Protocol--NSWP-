@@ -4,8 +4,8 @@ import {treeGenWrite} from "./tree-tools.js";
 import type { Plant } from "./voxel/studio.js";
 import {specimenKey} from "./voxel/studio.js";
 import { isSlot, type Extra } from "./tree-slots.js";
-import { isGrown, isLow } from "./flora.js";
-import { oakStyle, oakStyles, growthRanges, type Growth } from "./growth.js";
+import { flora, isGrown, isLow } from "./flora.js";
+import { drawnOak, oakStyle, oakStyles, growthRanges, type Growth } from "./growth.js";
 import { pavements, streets, lines } from "./road-data.js";
 import { original } from "./catalog.js";
 import type { appearance } from "./appearance-tools.js";
@@ -54,7 +54,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change, g
   add({
     id: "fg-plant-design",
     hidden: () => disabled() || b.pickPlant || isSlot(species()),
-    label: () => (b.selectedPlant ? "Edit species instead" : (expanded ? "Close" : "Design") + " · All " + species()),
+    label: () => (b.selectedPlant ? "Edit species instead" : (expanded ? "Close" : "Design") + " · All " + flora[species()].name.toLowerCase()),
     on: () => expanded || !!b.selectedPlant,
     act() {
       if (b.selectedPlant) {
@@ -65,11 +65,12 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change, g
     },
   });
   const closed = () => disabled() || b.pickPlant || (!treeGenWrite&&!expanded && !b.selectedPlant);
+  // Only an oak that has one of the first drawings already shows the choice: it can stay, or become like the others.
   for (const [style, label] of oakStyles.entries())
     add({
       id: "fg-plant-style-" + style,
       label: "Oak · " + label,
-      hidden: () => disabled() || b.pickPlant || species() !== "oak",
+      hidden: () => disabled() || b.pickPlant || species() !== "oak" || !drawnOak(current()),
       on: () => oakStyle(current()) === style,
       act: () => write({ style, classic: style === 0 ? 1 : 0 }),
     });

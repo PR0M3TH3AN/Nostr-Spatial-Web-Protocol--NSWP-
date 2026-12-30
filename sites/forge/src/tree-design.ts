@@ -12,7 +12,7 @@ export const title = (kind:string, f?:Growth) => models[idOf(kind,f)][0];
 // silently substituted or changed under a previously painted wood.
 export const woods = {
   "Oak and bluebells":[[0,72],[1,28],[173,60],[392,40]],
-  "Mountain pines":[[5,65],[3,35],[113,76],[121,24]],
+  "Mountain pines":[[5,65],["pine",35],[113,76],[121,24]],
   "High meadow":[[113,45],[114,35],[213,20]],
   "Reed bank":[[142,30],[143,42],[192,28]],
   "Woodland floor":[[181,48],[148,30],[223,22]],
@@ -21,6 +21,7 @@ export const woods = {
 export function woodDesigns(name:keyof typeof woods, garden:Partial<Record<Slot,Growth>>){
   const next={...garden}, mix:Sow["plants"]=[];
   for(const [model,weight] of woods[name]){
+    if(typeof model==="string"){mix.push([model,weight]);continue;}
     const layer=models[model][1]==="tree"?trees:plants;
     const same=layer.find(k=>next[k] && idOf(k,next[k])===model);
     const slot=same??layer.find(k=>!next[k]);

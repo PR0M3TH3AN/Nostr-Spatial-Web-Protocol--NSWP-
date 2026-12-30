@@ -59,8 +59,10 @@ it("loads a normal editable grove, shares the three kit presets and preserves sp
   expect(row.every((p) => p.form!.fixed === 1)).toBe(true);
   expect(s.signs!.map((q) => q.text)).toEqual(oakStyles.slice(1));
   expect(await stateRoot(checked(JSON.parse(JSON.stringify(recipe))))).toBe(await stateRoot(recipe));
-  const kits = collections.filter((k) => k.paint.garden?.oak?.style);
-  expect(kits).toHaveLength(3);
+  // Only the realistic one is still offered. A kit somebody saved with one of the others opens as it was.
+  const offered = collections.filter((k) => k.paint.garden?.oak?.style);
+  expect(offered.map((k) => k.paint.garden!.oak!.style)).toEqual([3]);
+  const kits = [1, 2, 3].map((style) => ({ ...offered[0], paint: { ...offered[0].paint, garden: { oak: { style, roots: 105, seed: 73 } } } }));
   let previous = recipe;
   for (const [i, k] of kits.entries()) {
     const kit = await decodeKit(await encodeKit(k));

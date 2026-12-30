@@ -29,10 +29,10 @@ export type Flora = {
 };
 export const flora = {
   oak: { low: false, spacing: 2.5, height: 6, real: 340, name: "Oak", action: "Plant oak" },
-  pine: { low: false, spacing: 1.8, height: 6, real: 540, name: "Pine", action: "Plant pine" },
+  pine: { low: false, spacing: 1.8, height: 6, real: 540, name: "Spruce", action: "Plant spruce" },
   grass: { low: true, spacing: 0.64, height: 0.5, real: 130, name: "Grass", action: "Paint grass" },
   fern: { low: true, spacing: 0.62, height: 0.5, real: 160, name: "Fern", action: "Plant fern" },
-  coconut: { low: false, spacing: 5, height: 14, real: 100, grown: true, name: "Coconut palm", action: "Plant coconut palm" },
+  coconut: { low: false, spacing: 5, height: 14, real: 100, grown: true, name: "Palm", action: "Plant palm" },
   treefern: { low: false, spacing: 3, height: 5.4, real: 100, grown: true, name: "Tree fern", action: "Plant tree fern" },
   banana: { low: false, spacing: 2, height: 4, real: 100, grown: true, name: "Banana", action: "Plant banana" },
   swordfern: { low: true, spacing: 0.9, height: 0.9, real: 100, grown: true, name: "Sword fern", action: "Plant sword fern" },

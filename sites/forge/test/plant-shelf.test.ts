@@ -17,7 +17,21 @@ it("opens with Silver Birch even on a planted map and finds every family",()=>{
   const models=Object.keys(families).flatMap(f=>matches("",f,[])).filter(p=>p.model!==undefined);
   expect(new Set(models).size).toBe(library.length);
   expect(all).toContain(old[0]);
-  expect(matches("","All",[]).some(p=>p.kind==="pine")).toBe(false);
+});
+it("has the spruce and the palm with a drawing of their own in the first row, named apart from the library's, and no old oak, fern or grass",()=>{
+  const all=matches("","All",[]),names=library.map(p=>p.name);
+  expect(all.slice(0,4).map(p=>p.name)).toEqual(["Silver Birch","English Oak","Spruce","Palm"]);
+  expect(all.slice(2,4).map(p=>p.kind)).toEqual(["pine","coconut"]);
+  for(const name of ["Spruce","Palm"]){
+    expect(names).not.toContain(name);
+    // The library's own ones are still there to choose, beside it.
+    const found=matches(name,"Trees",[]);
+    expect(found[0].name).toBe(name);
+    expect(found.length).toBeGreaterThan(8);
+  }
+  expect(all.some(p=>["oak","fern","grass","swordfern"].includes(p.kind!))).toBe(false);
+  // Planted already, each is there once.
+  for(const kind of ["pine","coconut"] as const)expect(matches("","All",[existing(kind)]).filter(p=>p.kind===kind)).toHaveLength(1);
 });
 it("protects the garden, implicit designs, forests and the pending mix during reclamation",()=>{
   const garden=Object.fromEntries(trees.slice(1).map((k,i)=>[k,{model:i+1}]));

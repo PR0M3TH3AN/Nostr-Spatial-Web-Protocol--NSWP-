@@ -5,6 +5,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Forge: world format 53 is read, kept and drawn: trees in winter** (`sites/forge/src/bare-controls.ts`, `bare-branches.ts`): crooked, bare, split or broken, hung with vines, fallen, or a pile of brush; and low plants from 5 cm to 4 m. No tool here makes one yet; that follows at least one release later. A world with a survey van too says 56, and whoever reads 56 reads 53.
+- **Forge: "Spruce" and "Palm" are kinds of their own in Plants** (`flora.ts`, `plant-shelf.ts`): the kinds `pine` and `coconut`, with the drawing they always had, in the first row beside the library's. Saved worlds keep the
+  same words. Classic, Low-poly and Painterly are only shown for an oak that has one of them.
 - **Forge: a leaf keeps its true size, however tall the tree** (`sites/forge/src/leaf-size.ts`, `leaf-lengths.json`). To save triangles a few leaves were blown up, and a tall tree stretched them once more: a
   banyan of 10 m had leaves of about 0.8 m. Now a flat piece shows a twig with many leaves, repeated as often as its size in metres asks, so a taller tree has more leaves and not larger ones, near, at
   middle distance and in the far picture. No more pictures, and fewer triangles than before. The true length is in a table for every tree offered by name, for needles too. "Leaf size" stays the maker's

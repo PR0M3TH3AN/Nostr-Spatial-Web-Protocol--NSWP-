@@ -4,7 +4,8 @@
 
 - **The new trees, ferns and grass stand in every world.** Old oaks, ferns, sword ferns, grass and long grass are drawn from the plant library now: four kinds of leafy tree and four ferns, mixed by where each plant stands, and a meadow of real blades that bend in the wind.
   - Your saved worlds don't change. Every plant keeps its place, height, width, lean and tint, and is still an oak or a fern to choose and shape. Everybody sees the same tree in the same spot.
-  - Pines, palms, bananas and bamboo stay as they were, and so does an oak you made Classic, Low-poly or Painterly.
+  - The spruce and the palm you know stay as they are, for good. In **Plants** they are called **Spruce** (it was Pine) and **Palm**, in the first row, and the library's own spruces, pines, firs and palms stand beside them. New lands and "Mountain pines" plant that spruce.
+  - Bananas and bamboo stay, and so does an oak you made Classic, Low-poly or Painterly. New oaks no longer offer those three.
   - Plants are there sooner when a world opens, because their shapes come ready-made with the Forge.
   - Want the old ones back? **Low-poly trees · This device** shows them.
 - **Leaves have their true size.** A tall tree has more leaves, not larger ones, up close and far away. A banyan's hanging roots stay when you step back, and no twig hovers beside its branch any more. Trees you made yourself get this, too, and nothing in your save changes.

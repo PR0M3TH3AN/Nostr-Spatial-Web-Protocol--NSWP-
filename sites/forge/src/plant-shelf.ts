@@ -16,9 +16,12 @@ export function existing(kind:Species,form?:Growth):Choice{
   if(isSlot(kind))return {...library[idOf(kind,form)],kind,form};
   return {kind,form,name:flora[kind].name,family:({grass:"grass",fern:"fern",longgrass:"grass",treefern:"fern",banana:"tropical",bamboo:"bamboo",swordfern:"fern",elephantear:"tropical"} as Record<string,string>)[kind]??"tree"};
 }
-const extras=species.filter(k=>!isSlot(k)&&!["oak","pine","grass","fern","swordfern"].includes(k))
+const extras=species.filter(k=>!isSlot(k)&&!["oak","pine","coconut","grass","fern","swordfern"].includes(k))
   .map(k=>existing(k)).filter(p=>!library.some(t=>t.name.toLowerCase()===p.name.toLowerCase()));
-const catalog=[...featured.map(i=>library[i]),...extras,...library.filter(t=>!featured.includes(t.model!))];
+/** Two kinds with a drawing of their own, "Spruce" and "Palm". They stand in the first row, beside the library's many spruces and palms. */
+const own=(["pine","coconut"] as const).map(k=>existing(k));
+const [birch,oak,...others]=featured.map(i=>library[i]);
+const catalog=[birch,oak,...own,...others,...extras,...library.filter(t=>!featured.includes(t.model!))];
 export function matches(query:string,group:string,local:Choice[]){
   const terms=query.trim().toLowerCase().split(/\s+/);
   const kinds=families[group as keyof typeof families];

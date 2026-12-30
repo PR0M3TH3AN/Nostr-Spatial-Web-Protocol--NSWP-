@@ -7,6 +7,8 @@ import type { Plant } from "./voxel/studio.js";
 
 // Omitted style selects realistic at draw time, without rewriting saved kits.
 export const oakStyle = (form?: Growth) => form?.style || (form && Object.keys(form).length ? 0 : 3);
+/** An oak whose maker chose one of the first three drawings keeps it. Every other oak is drawn from the library (old-plants.ts). */
+export const drawnOak = (form?: Growth) => !!form?.classic || form?.style === 1 || form?.style === 2;
 export const oakStyles = ["Classic", "Low-poly", "Painterly", "Realistic"] as const;
 export const growthRanges = {
   ...controls,

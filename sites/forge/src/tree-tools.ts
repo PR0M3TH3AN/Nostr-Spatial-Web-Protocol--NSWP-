@@ -357,7 +357,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
       if(Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==="string"))saved.set(pair[0],pair[1]);
     }
   }catch{/* Device storage may be unavailable. */}
-  const prepared=Object.entries(woods).map(([name,rows])=>({name,rows:rows.map(([i,n]):[Choice,number]=>[library[i],n])}));
+  const prepared=Object.entries(woods).map(([name,rows])=>({name,rows:rows.map(([i,n]):[Choice,number]=>[typeof i==="string"?existing(i):library[i],n])}));
   function scene(mix:Sow,g:Garden,source=""){
     return pics.picture(mix.plants.map(([k,n])=>[existing(k,g[k]),n]),true,turn,source);
   }

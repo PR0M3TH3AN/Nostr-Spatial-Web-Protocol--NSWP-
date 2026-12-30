@@ -1,5 +1,5 @@
 import seasons from "./tree-seasons.json" with {type:"json"};
-import {growthRanges,type Growth} from "./growth.js";
+import {drawnOak,growthRanges,type Growth} from "./growth.js";
 import type {Species} from "./flora.js";
 import type {Slot} from "./tree-slots.js";
 import type {Stand} from "./tree-worker.js";
@@ -23,7 +23,7 @@ const tree=(name:string,model:number,height:number,spread:number,stand:Stand):Ol
 const low=(name:string,model:number,size:number,height:number,spread:number,stand:Stand=fronds):OldPlant=>({name,kind:"plantA",model,size,height,spread,stand});
 export const oldPlants = {
   oak:[tree("oak-a",0,110,92,twigs),tree("oak-b",620,115,90,{...twigs,tint:[1.02,1.12,1.1]}),tree("oak-c",271,118,108,{...twigs,tint:[1.02,1.14,1.2]}),tree("oak-d",156,112,88,{...twigs,tint:[1.1,1.1,.95]})],
-  // No row for pines: they keep their old drawing. The library has no conifer yet that reads as one, with tiers of boughs, sprays of needles and a clean tip.
+  // No row for the spruce ("pine") and the palms, on purpose: they are finished kinds and keep their drawing for good. The library's conifers and palms stand beside them.
   fern:[low("fern-a",400,.6,80,102),low("fern-b",394,.6,88,118)],
   swordfern:[low("sword-a",392,.9,86,105),low("sword-b",1411,.9,76,90,{...fronds,tint:[1.5,1.4,1.1]})],
 } as const satisfies Partial<Record<Species,readonly OldPlant[]>>;
@@ -55,7 +55,7 @@ export const readyGrown=(form:Growth)=>Object.keys(form).every(k=>k==="model"||k
 
 /**
  * `key`, `form`: the old design as prepareRoots gives it. `pick`: a number of its own for each place, 0 to 30. Nothing for a plant that keeps its
- * old drawing: a pine, palms and what else grows in the tropics, and an oak whose maker chose Classic, Low-poly or Painterly.
+ * own drawing: the spruce, palms and what else grows in the tropics, and an oak whose maker chose Classic, Low-poly or Painterly.
  */
 export function lookOf(kind:Species,key:string,form:Growth|undefined,pick:number,season?:number):Look|undefined {
   const id=key+"|"+pick+"|"+(season??0);
@@ -68,7 +68,7 @@ export function lookOf(kind:Species,key:string,form:Growth|undefined,pick:number
     look={kind:"grass",form:{...f,height:within("height",168*(f.height??100)/100),spread:within("spread",125*(f.spread??100)/100)},size:1,key:""};
     look.key="grass"+JSON.stringify(look.form);
   }else if(Object.hasOwn(oldPlants,kind)){
-    if(kind==="oak"&&(form?.classic||form?.style===1||form?.style===2))return;
+    if(kind==="oak"&&drawnOak(form))return;
     const list=oldPlants[kind as OldKind],seed=form?.seed??359;
     // The four or two silhouettes of one painting are made of its seed (prepared-roots.ts). A seed the maker chose moves them all on.
     const own=(seed-359+1000)%1000%223===0?0:seed;
