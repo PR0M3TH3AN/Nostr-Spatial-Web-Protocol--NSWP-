@@ -1,13 +1,13 @@
 import { H, W } from "./probe-grid.js";
 import { roomOffset, roomStep } from "./room-support.js";
 import { roomPitch } from "./room-depth.js";
-import { roomPlace } from "./room-light.js";
+import type { RoomWay } from "./room-light.js";
 import { placeFill } from "./place-light.js";
 
 // Six cosine lobes followed by the six packed reach limits per site.
 // Fade individual probe weights at dividers, then normalize the
 // surviving weights. A corner never switches an entire cell on or off.
-export const roomRadiancePars = roomPlace ? placeFill : `
+const field = `
 uniform highp sampler3D fgRoomFlux;
 uniform vec3 fgRoomOrigin;
 #ifdef FG_TOUR_LIGHT
@@ -69,14 +69,20 @@ vec4 fgRoomBounce(vec3 p,vec3 n,vec3 origin,int page) {
   edge*=1.-smoothstep(2.1,2.5,abs(g.y-2.5));
   return vec4(rgb*rgb*smoothstep(.0,.19,flux.a),edge);
 }
+`;
+const fill = (probes: boolean) => `
 // Roll off strong indoor light before output clipping. A single gain
 // preserves material hue and contrast between the wood fibres.
+// What the probes gave to the ambient light.
+vec3 fgSpill=vec3(0.);
 void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,float inside,float openness) {
   if(inside<=0. || (!fgRoomOn&&!fgRoomIndirect))return;
   vec3 prior=ambient;
   float gain=roomShade.x*inside*mix(.86,1.,openness);
   vec3 base=vec3(.097,.088,.078)*gain*(1.+.23*n.y);
-  ambient=max(ambient,albedo*base);
+${probes ? `  // One light that comes back, indoors and out: it lies on top of the least that a room has.
+  ambient=max(ambient-fgSpill,albedo*base)+fgSpill;
+` : `  ambient=max(ambient,albedo*base);
   if(fgRoomIndirect){
     #ifdef FG_ROOM_MASK
     vec4 incoming=fgLitBack;
@@ -102,7 +108,7 @@ void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,f
     #endif
     ambient=mix(ambient,albedo*base,incoming.a*gain)+albedo*indirect*(mix(.78,1.,openness)*gain);
   }
-  if(n.y<-.5){
+`}  if(n.y<-.5){
     vec3 energy=(ambient+direct)/max(albedo,vec3(.08));
     float peak=max(energy.r,max(energy.g,energy.b));
     float excess=max(0.,peak-.43);
@@ -124,3 +130,5 @@ void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,f
   ambient=mix(prior,ambient,fgRoomFade);
 }
 `;
+/** `probes`: whether the program carries those. Then the room has no field of its own, and its picture stays out of the program. */
+export const roomRadiancePars = (way: RoomWay, probes: boolean) => (way === "finished" ? placeFill : (probes ? "uniform bool fgRoomIndirect;\n" : field) + fill(probes));

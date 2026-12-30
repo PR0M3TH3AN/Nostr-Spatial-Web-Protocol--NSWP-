@@ -10,6 +10,9 @@ import { createMeshLOD,planTreeLODs } from "../vendor/tree-gen/src/lod.js";
 import { leafWind } from "../vendor/tree-gen/src/leaf-wind.js";
 // @ts-expect-error Unmodified upstream JS.
 import { generateMaps } from "../vendor/tree-gen/src/maps.js";
+import { hasWinter,winterCrown } from "./bare-controls.js";
+import { weatherLeafy,winterShape } from "./bare-branches.js";
+import { sprays } from "./bare-sprays.js";
 import { middlePlant } from "./tree-middle.js";
 import { takePictures } from "./plant-card.js";
 import { toBranchSketch } from "./tree-sketch.js";
@@ -51,7 +54,34 @@ function siteOptions(f:Growth){
         exposure:(f.exposure??72)/100,branching:(f.branching??65)/100}}:{})
   };
 }
-export function buildPlant({kind, form,compact}:Request, starter=false) {
+export const buildPlant=(ask:Request,starter=false):ReturnType<typeof growPlant>&{bare?:true}=>winterPlant(ask,starter)??growPlant(ask,starter);
+/** A tree in winter: drawn from the axes of the grown wood down to its twigs, which no leaf hides here (bare-branches.ts). */
+function winterPlant({kind,form,compact}:Request,starter:boolean){
+  const f=growth(form??{},kind),low=isLow(kind);
+  if(!winterCrown(f))return;
+  const {recipe,wood,n}=growWood({key:"",kind,form,compact});
+  if(!wood.lodGrids?.length)return;
+  const {sleeve,...result}=winterShape(wood,f,recipe.height,maxTriangles(low,compact),low);
+  const atlas=new Uint8Array(8*n*n),tint=new T.Color();
+  atlas.set(generateMaps(recipe,"bark").albedo.image.data);
+  // The grain and its lichen stay, the fine speckle doesn't: it flickers on thin wood.
+  for(let j=0;j<4*n*n;j+=4){
+    const tone=(atlas[j]+atlas[j+1]+atlas[j+2])/3;
+    for(let c=0;c<3;c++)atlas[j+c]=Math.min(255,.43*atlas[j+c]+.23*tone+73-c*3);
+  }
+  sprays(atlas,n,f.seed??359,false,sleeve);
+  for(let i=0;i<atlas.length;i+=4){
+    const turn=i<4*n*n?f.barkHue:f.hue;
+    if(turn){tint.setRGB(atlas[i]/255,atlas[i+1]/255,atlas[i+2]/255).offsetHSL(turn/360,0,0);atlas[i]=255*tint.r;atlas[i+1]=255*tint.g;atlas[i+2]=255*tint.b;}
+  }
+  bakeSurface(f.surface,atlas,[] as never);
+  // Clear pixels beside a fine shoot must not blur black into it.
+  for(let j=4*n*n;j<atlas.length;j+=4)if(!atlas[j+3]){atlas[j]=157;atlas[j+1]=142;atlas[j+2]=148;}
+  const card=takePictures(result.shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},starter?(low?80:144):compact?(low?64:96):(low?96:192),{under:.8,fall:1,light:1.04},starter?32:compact?48:80,Infinity,false);
+  return {...result,atlas,card,barkOffset:0,mips:atlasMips(atlas),bare:true as const};
+}
+/** The generator's own wood and leaves for a design, before anything is thinned. */
+function growWood({kind, form,compact}:Request) {
   const f=growth(form??{},kind), low=isLow(kind), id=idOf(kind,f), species=models[id][0];
   const variant=variants(id)[f.variant??0];
   const base=rules({species,...(low?{variant}:{habit:variant}),seed:f.seed??359,
@@ -73,15 +103,19 @@ export function buildPlant({kind, form,compact}:Request, starter=false) {
     ...(!compact && ["flower","fern"].includes(models[id][1])?{detail:"closeup",patchCards:"on"}:{}),
     branches:Math.min(20,f.limbs??base.branches),forks:Math.min(6,f.divisions??base.forks),
     radius:base.radius*(f.girth??100)/100,
-    density:Math.min(.95,base.density)*(f.foliage??100)/100,
+    density:winterCrown(f)?0:Math.min(.95,base.density)*(f.foliage??100)/100*(1-(f.bare??0)/100),
     leafSize:base.leafSize*(f.blade??100)/100,organSize:base.organSize*(f.bloomSize??100)/100,
     ...Object.fromEntries(Object.entries({lift:f.lift,start:f.startAt,flare:f.flare,irregularity:f.rough,
       scars:f.scars,lichen:f.lichen,grainLean:f.grain,grooveDepth:f.grooves,peelAmount:f.peel,
       leafCup:f.cup,leafAge:f.age,leafSpacing:f.spacing,trunkNoise:f.noise,bend:f.bendBy,droop:f.hang,autumn:f.autumn,surfaceRoots:f.roots,
       leafTwist:f.tilt,leafCurl:f.curl,leafFold:f.fold,organDensity:f.bloom})
       .filter(([,v])=>v!==undefined).map(([k,v])=>[k,v!/100])),
+    ...(f.bare?{autumn:Math.max((f.autumn??0)/100,Math.min(1,f.bare/70))}:{}),
     ...(f.cut?{cutHeight:f.cut}:{})});
-  const {wood,foliage,leaves}=grow(recipe);
+  return {f,low,id,n,recipe,...grow(recipe) as {wood:any;foliage:any;leaves:number}};
+}
+function growPlant(ask:Request,starter:boolean) {
+  const {kind,compact}=ask,{f,low,id,n,recipe,wood,foliage,leaves}=growWood(ask);
   leafWind(foliage,leaves,recipe);
   const triangles=(wood.index.count+foliage.index.count)/3,limit=maxTriangles(low,compact);
   const source={recipe,children:[new T.Mesh(wood),new T.Mesh(foliage)],stats:{leaves,triangles}};
@@ -164,6 +198,8 @@ export function buildPlant({kind, form,compact}:Request, starter=false) {
     }
     if(!i)woodIndices=indices.length;
   }
+  // A tree with its leaves bends. Its vines come with the leaves of true size: here a single leaf fills the picture they would need.
+  if(hasWinter(f))weatherLeafy({position:positions,normal:normals,color:colors,uv:tex,index:indices},wood,f,recipe.height,0,atlas,n);
   let top=0;
   for(let i=1;i<positions.length;i+=3)top=Math.max(top,positions[i]);
   if(!indices.length || !Number.isFinite(top) || top<.001)throw Error("Empty plant.");

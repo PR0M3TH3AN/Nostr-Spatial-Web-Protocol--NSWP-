@@ -15,8 +15,8 @@ async function tour(){
   vi.stubGlobal("__questTour",true);
   vi.resetModules();
   const {RoomLight,roomLightPars,roomLightChunk}=await import("../src/room-light.js");
-  expect(roomLightPars).toContain("#define FG_TOUR_LIGHT");
-  const shader=roomLightChunk(forgeLighting);
+  expect(roomLightPars("live")).toContain("#define FG_TOUR_LIGHT");
+  const shader=roomLightChunk(forgeLighting,"live");
   const guard=shader.indexOf("dot(deltaLight,geometryNormal)>0.");
   expect(guard).toBeGreaterThan(0);
   const beforeLamp=shader.slice(guard,shader.indexOf("visibility=fgRoomLamp"));

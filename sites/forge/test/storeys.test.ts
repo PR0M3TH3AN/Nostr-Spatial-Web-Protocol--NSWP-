@@ -140,7 +140,7 @@ it("excavates and restores the hill and building together through Forge history"
   putFloor(s.blocks[0],"below","auto");
   const m=model(r),f=Object.assign(Object.create(Forge.prototype),{
     blockout:m,built:true,elevation:{},pen:{},building:null,kit:{controls:{add(){}}},note(){},
-    changes:[],cursor:0,requested:r.edits.length,displayed:{recipe:r,history:r.edits},
+    changes:[],kept:[],entering:0,worlds:0,others:0,cursor:0,requested:r.edits.length,displayed:{recipe:r,history:r.edits},
     replace:async(recipe:Recipe,history:Recipe["edits"])=>{f.displayed={recipe,history};m.apply(recipe.studio!);return true;}
   });
   await f.change(s);

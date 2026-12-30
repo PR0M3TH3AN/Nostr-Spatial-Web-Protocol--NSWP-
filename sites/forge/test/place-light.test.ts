@@ -73,8 +73,8 @@ it("writes a place's light down and reads it back the same", async () => {
 
 it("takes no lamp to the shaders, and nothing from where the visitor stands", async () => {
   const { PlaceLight, placeChunk, placePars, placeVertex, placeFill } = await import("../src/place-light.js"), { roomLightPars, roomShares } = await import("../src/room-light.js");
-  expect(roomLightPars).toBe(placePars);
-  expect(roomShares).toBe(placeVertex);
+  expect(roomLightPars("finished")).toBe(placePars);
+  expect(roomShares("finished")).toBe(placeVertex);
   // The eye turns up once: in the shine of the main lamp on metal and paint, as it does in the real thing.
   expect((placePars + placeVertex + placeFill).match(/cameraPosition|geometryViewDir|vViewPosition/)).toBeNull();
   expect(placeChunk("").match(/geometryViewDir/g)).toHaveLength(1);

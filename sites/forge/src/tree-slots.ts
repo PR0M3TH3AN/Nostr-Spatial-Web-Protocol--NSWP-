@@ -1,3 +1,4 @@
+import { checkWinter,winterControls } from "./bare-controls.js";
 import type { Growth } from "./growth.js";
 import type { Species } from "./flora.js";
 
@@ -38,6 +39,7 @@ export const treeControls={
   stubs:[0,100,0],stubLength:[0,100,35],host:[0,3,0],epiphytes:[0,100,0],hostScale:[25,300,100],
 } as const;
 export const controls = {
+  ...winterControls,
   ...treeControls,
   day:[0,365,0],
   ...limbRanges,
@@ -55,6 +57,7 @@ export const controls = {
 export type Extra = keyof typeof controls;
 export function checkSlot(kind:Species,form:Growth) {
   if(!isSlot(kind))return;
+  checkWinter(kind.startsWith("tree"),form);
   const id=form.model??(kind.startsWith("tree")?0:101), family=index[id];
   for(const donor of [form.barkFrom,form.leafFrom]){
     if(donor!==undefined && !(index[donor]>16))throw Error("Choose a tree as the texture source.");

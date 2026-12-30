@@ -1,3 +1,5 @@
+import { moveVan } from "./van-choice.js";
+import { VAN, vanSize } from "./van-placement.js";
 import {buildEnabled,buildMode} from "./build-mode.js";
 import {anchorTransform} from "./build-anchor.js";
 import { landscapeWriter } from "./landscape-writer.js";
@@ -160,6 +162,11 @@ export function selection(f:Forge):Subject|undefined{
   }
   if(tool==="select"&&b.selectedCopy){
     const c=b.copy!;
+    if(c.hash===VAN){
+      // It stands on its wheels and is as large as it is: along the ground and round, nothing else.
+      const v=s.vans![c.copy],size=new T.Vector3(vanSize.x,vanSize.y,vanSize.z).divideScalar(1000);
+      return subject(xyz(v.x,v.y,v.z),size,"xzr",v.yaw*rad,(n,op,by)=>moveVan(f,n,c.copy,op==="turn"?{yaw:v.yaw+by}:{[op]:v[op as "x"|"z"]+by}),vanSize.y/2000);
+    }
     return copy(s.models!.findIndex(a=>a.hash===c.hash),c.copy);
   }
   if(tool==="select"||tool==="light"){

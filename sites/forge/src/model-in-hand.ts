@@ -3,19 +3,21 @@ import type { Forge } from "./forge.js";
 import type { Model } from "./studio-model.js";
 import type { Pose } from "./studio-assets.js";
 import { Parts } from "./studio-mesh.js";
+import type { Piece } from "./library-models.js";
 import { desktop } from "./panel-layout.js";
 import { releaseWord } from "./workspace.js";
 
-/** What to do with it now, said as it is taken in hand. */
-export const inHandWords = (f: Forge, title: string) => title + " · " + (f.inXR ? "The trigger puts it down, the stick turns it, " + releaseWord(f) + " puts it away." :
-  matchMedia("(pointer:coarse)").matches ? "Tap to put it down. Turn turns it, " + (matchMedia(desktop).matches ? releaseWord(f) : "Done") + " puts it away." : "Click to put it down. R turns it, Escape puts it away.");
+/** What to do with it now, said as it is taken in hand. A character turns with a drag on a phone. */
+export const inHandWords = (f: Forge, title: string, character = false) => title + " · " + (f.inXR ? "The trigger puts it down, the stick turns it, " + releaseWord(f) + " puts it away." :
+  matchMedia("(pointer:coarse)").matches ? "Tap to put it down. " + (character ? "Drag" : "Turn") + " turns it, " + (matchMedia(desktop).matches ? releaseWord(f) : "Done") + " puts it away." : "Click to put it down. R turns it, Escape puts it away.");
 
 /**
  * A model at the pointer, as large as it will stand, until it is put away (the Library, the Store). It hangs on the
  * editor's ordinary pointer, so it follows the same hits, hides with it and shrinks with the overview.
  */
 export class ModelInHand {
-  private shown?: Parts;
+  private shown?: { group: T.Group; dispose(): void };
+  private art?: () => { group: T.Group; dispose(): void };
   private brush?: T.Mesh;
   private turned = false;
   private extra = 0;
@@ -32,6 +34,19 @@ export class ModelInHand {
     this.show(model);
     return true;
   }
+  /** The same for something with a place of its own in a level (library-models.ts). `model` only stands in for it. */
+  takeOwn(model: Model, own: NonNullable<Piece["own"]>, look: { group: T.Group; dispose(): void }): boolean {
+    const f = this.f;
+    f.placeModel(model, 0, 100, false, true);
+    if (f.placing?.model !== model) { look.dispose(); return false; }
+    f.placing.own = own;
+    f.modelInHand = this;
+    this.facing = true;
+    // Kept through a change of view: only putting it away lets go of it.
+    this.art = () => look;
+    this.shown = look;
+    return true;
+  }
   /** One that stands in the level once more, with its size, its turn and all else that was set on it. */
   again(model: Model, like: Pose, loose = false): boolean {
     const f = this.f;
@@ -44,16 +59,18 @@ export class ModelInHand {
     return true;
   }
   private show(model: Model) {
-    this.shown = new Parts();
-    this.shown.draw(model);
-    for (const mesh of this.shown.meshes) mesh.raycast = () => {};
+    if (this.art) { this.shown = this.art(); return; }
+    const parts = this.shown = new Parts();
+    parts.draw(model);
+    for (const mesh of parts.meshes) mesh.raycast = () => {};
   }
   /** Changing the view puts it down: call the result to have it in hand again, turned as it was. */
   keep() {
-    const { extra, facing, f: { placing } } = this;
+    const { extra, facing, art, f: { placing } } = this;
     if (!this.shown || !placing) return;
     return () => {
-      this.drop();
+      this.drop(!!art);
+      this.art = art;
       this.extra = extra;
       this.facing = facing;
       this.show(placing.model);
@@ -93,10 +110,11 @@ export class ModelInHand {
     placing.yaw = (placing.yaw + by + 360) % 360;
     if (this.brush) this.aim(this.brush);
   }
-  drop() {
+  drop(again = false) {
     if (this.shown) {
       this.shown.group.removeFromParent();
-      this.shown.dispose();
+      if (!again) this.shown.dispose();
+      this.art = undefined;
       if (this.brush) (this.brush.material as T.Material).visible = true;
       this.shown = this.brush = undefined;
     }

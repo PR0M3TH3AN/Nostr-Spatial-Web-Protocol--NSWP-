@@ -42,7 +42,7 @@ less than the live ones, and look the same?
 
 ## What it does
 
-- **Where:** only `?tour=guard` of a `--quest-tour` build (`roomMask` in `room-light.ts`). Every other page has the same shader as before.
+- **Where:** only `?tour=guard` of a `--quest-tour` build (`rooms.compare`, set by `quest-stops.ts`). Every other page has the same shader as before.
 - **Bake** (`room-mask-bake.ts`, in a light worker of its own): for the room one arrives in, those that touch it and those that touch
   these, as far as 12 m, every 4 cm of air gets the share of light that each lamp sends there. One RGBA texel holds four lamps. A second
   bank follows where more than four reach a room. Lamps that are off are baked too.

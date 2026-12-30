@@ -1,9 +1,16 @@
 // Field party 07. Axle stations and dies in millimetres. +Z is the nose.
 import {Press,tau,mix,plain,medium,close,type V,type Grid} from "./vehicle-skin.js";
-export function survey(){
+export function survey(detail=false){
   const p=new Press(),rod=p.rod.bind(p),stamp=p.stamp.bind(p),turn=p.turn.bind(p),skin=p.skin.bind(p);
   const X:V=[1,0,0],Z:V=[0,0,1],pi=Math.PI;
   const ring:Grid=[28,14,8],trim:Grid=[12,7,0],stud:Grid=[6,0,0],rail:Grid=[6,4,3];
+  // Washer, slotted head and recessed cut. All three follow the door transform.
+  function screw(c:V,face:V){
+    turn("iron",c,face,[[13,-3],[13,1],[7,2],[1,2]],[12,0,0],[4,0,0]);
+    turn("chrome",c,face,[[8,1],[8,5],[5,7],[.1,7]],[10,0,0],[4,0,0]);
+    const [x,y,z]=c,[a,,b]=face;
+    rod("void",[x+7*a-5*b,y-2,z+7*b+5*a],[x+7*a+5*b,y+2,z+7*b-5*a],1.3,stud);
+  }
   const wheel=(s:number,z:number)=>{
     const flat=s===1&&z<0,cy=flat?292:346;
     p.map=([x,y,l])=>[s*(x+(cy-y)*.045),Math.max(6,y),l];
@@ -65,6 +72,10 @@ export function survey(){
     stamp("rubber",[s*837,1630,802],[0,0,-105*s],[0,836,0],15,66,[3,1,1]);
     stamp("iron",[s*571,370,0],[0,0,-1956*s],[0,203,0],47,103,[4,2,1]);
     stamp("rim",[s*931,765,-642],[0,0,-211*s],[0,188,0],28,44,[4,1,0]);
+    if(detail){
+      for(const h of [695,833])for(const a of [-724,-560])screw([s*933,h,a],[s,0,0]);
+      rod("rubber",[s*928,664,-739],[s*928,664,-548],5,trim);
+    }
     turn("iron",[s*954,763,-642],[s,0,0],[[73,-14],[72,8],[1,14]],trim,[3,2,0]);
     // Hinge at the front. One trailing edge has dropped and pulled away.
     p.map=([x,y,z])=>[s*(x+(s===1?(2030-z)*.105:0)),y-(s===1?(2030-z)*.035:0),z];
@@ -74,6 +85,21 @@ export function survey(){
     for(const y of [1280,1993])stamp("lip",[899,y,1425],[0,0,-1155],[0,119,0],15,55,[2,1,1]);
     for(const z of [908,1610,1939])rod("rubber",[915,1308,z],[915,1960,z],18,rail);
     for(const y of [1320,1946])rod("rubber",[912,y,884],[912,y,1952],15,rail);
+    if(detail){
+      // The return is in shadow even on the door that has pulled away.
+      skin("void",[5,2,0],[5,2,0],(u,v)=>[880+55*u,850+411*v,819]);
+      rod("rubber",[937,857,828],[937,1257,828],6,trim);
+      for(const y of [966,1224]){
+        stamp("rim",[943,y,1953],[0,0,-79],[0,48,0],7,12,[3,1,0]);
+        for(const z of [1930,1960])screw([944,y,z],X);
+      }
+      for(const z of [933,1080]){
+        turn("rim",[939,1182,z],X,[[29,-5],[28,5],[15,8]],trim,[3,1,0]);
+        screw([945,1182,z+21],X);
+      }
+      for(const z of [899,1932])rod("rubber",[927,1312,z],[927,1952,z],5,trim);
+      for(const y of [1331,1935])rod("rubber",[927,y,896],[927,y,1940],5,trim);
+    }
     rod("chrome",[981,1182,920],[981,1182,1093],14);
     for(const z of [933,1080])rod("chrome",[927,1182,z],[984,1182,z],17);
     for(const y of [967,1225])rod("rim",[955,y,1979],[955,y+58,1979],14);
@@ -99,6 +125,23 @@ export function survey(){
     const lamp=(k:string,profile:number[][],steps:Grid,sections:Grid)=>turn(k,[s*601,898,2287],Z,profile,steps,sections);
     lamp("body",[[158,-66],[148,-9],[136,11],[113,13]],ring,[4,2,1]);
     lamp("chrome",[[128,9],[127,28],[114,35],[101,25]],ring,[4,2,1]);
+    if(detail){
+      for(const d of [-1,1])screw([s*601+d*138,898,2298],Z);
+      turn("rubber",[s*601,898,2287],Z,[[130,9],[130,14],[126,16]],[48,16,0],[3,1,0]);
+      rod("rubber",[s*56,1325,2258],[s*683,1325,2258],5,trim);
+      rod("chrome",[s*108,1387,2275],[s*635,1449,2268],4,trim);
+      screw([s*537,1270,2297],Z);
+    }
+    if(detail){
+      // Flutes ground into the lamp face follow its convex profile.
+      for(let j=-10;j<=10;j++){
+        const radius=9*j,reach=Math.sqrt(98**2-radius**2);
+        skin("lens",[3,0,0],[10,0,0],(u,v)=>{
+          const x=radius+(u-.5)*3.5,y=(v*2-1)*reach,r=Math.hypot(x,y);
+          return [s*601+x,898+y,2343-(r<72?9*r/72:9+(r-72)*21/33)+2*Math.sin(u*pi)];
+        });
+      }
+    }
     lamp("lens",[[105,25],[72,46],[1,55]],ring,[4,2,1]);
     turn("amber",[s*615,1146,2245],Z,[[61,-9],[59,35],[46,51],[1,58]],trim,[3,2,0]);
     stamp("rim",[s*544,543,2310],[91,0,0],[0,208,0],14,163,[3,1,0]);
@@ -118,6 +161,30 @@ export function survey(){
   }
   for(const x of [-386,0,386])rod("rim",[x,721,2299],[x,1056,2299],11);
   stamp("plate",[0,571,2344],[433,0,0],[0,118,0],12,16,[2,1,0]);
+  if(detail){
+    // Emboss the registration. Rounded strokes remain legible from 30 cm.
+    const type=[
+      [[-21,30],[20,30],[-9,-30]],
+      [[-20,16],[-17,25],[-8,30],[9,30],[19,23],[19,10],[-20,-25],[-20,-30],[21,-30]],
+      [[-8,-30],[-19,-21],[-19,20],[-9,30],[9,30],[19,21],[19,-20],[8,-30],[-8,-30]],
+      [[13,-30],[13,30],[8,30],[-21,-8],[22,-8]],
+      [[-13,16],[4,30],[4,-30]], [[-15,-30],[20,-30]]
+    ];
+    for(const [x,y,z,s] of [[0,571,2346,1],[318,752,-2303,-1]]){
+      type.forEach((path,i)=>{
+        const points=path.map(([u,v]):V=>[x+s*((Math.min(i,4)-2)*64+u),y+v,z]);
+        for(let j=1;j<points.length;j++)rod("legend",points[j-1],points[j],5.4,[7,4,0]);
+      });
+    }
+    for(const s of [-1,1]){
+      screw([s*185,578,2345],Z);
+      screw([318+s*185,753,-2302],[0,0,-1]);
+      for(const [x,y,z,h] of [[0,571,2345,55],[318,752,-2302,64]]){
+        rod("rim",[x-207,y+s*h,z],[x+207,y+s*h,z],4,trim);
+        rod("rim",[x+s*208,y-h,z],[x+s*208,y+h,z],4,trim);
+      }
+    }
+  }
   rod("chrome",[-121,1179,-2313],[40,1179,-2313],16);
   for(const e of [-1,1])skin("bumper",[18,8,3],[6,3,1],(u,v)=>{
     const t=u*2-1;

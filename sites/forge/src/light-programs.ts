@@ -6,6 +6,8 @@ import { Refused, SurfacePreparation, type Drawn } from "./surface-prepare.js";
 
 const names = {
   rooms: "FG_ROOMS", probes: "FG_PROBES",
+  /** The light in rooms, read from a file that was finished ahead of time (place-light.ts). Whether there is one decides, and nothing else. */ finished: "FG_FINISHED",
+  /** Lamp shadows baked on the page, for the trials that hold them against the live ones (room-mask.ts). */ oldShadows: "FG_OLD_SHADOWS",
   // These take something out, so that a material which doesn't ask has all of it.
   noMirrors: "FG_NO_MIRRORS", noMaps: "FG_NO_MAPS", noLines: "FG_NO_LINES", /** Holes from a finish's own picture. */ cut: "FG_OPACITY", /** The close-up detail's cheaper kind and no other. */ cheapClose: "FG_CHEAP_CLOSE",
   /** What things show from close by (surface-things.ts): paint, metal, wood and cloth have a program each. */ paint: "FG_THING_PAINT", metal: "FG_THING_METAL", wood: "FG_THING_WOOD", cloth: "FG_THING_CLOTH",
@@ -76,6 +78,7 @@ export class LightPrograms {
   /** A material whose shader asks `carries`, and what it may carry. Before its first picture. */
   own<M extends T.Material>(m: M, ...parts: LightPart[]): M {
     this.touch();
+    if (parts.includes("rooms")) parts.push("finished", "oldShadows");
     const had = this.parts.get(m);
     this.parts.set(m, had ? [...new Set([...had, ...parts])] : parts);
     if (!had) {
@@ -86,6 +89,8 @@ export class LightPrograms {
     if (this.give(m, this.making ?? this.shown) && m.version) m.needsUpdate = true;
     return m;
   }
+  /** Whether it asks for the light by itself, as walls and ground do. */
+  has(m: T.Material) { return this.parts.has(m); }
   compiled() { this.made = true; }
 
   /** Whether a material's program is another one with these parts. */
