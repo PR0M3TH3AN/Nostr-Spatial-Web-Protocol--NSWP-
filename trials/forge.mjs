@@ -241,8 +241,9 @@ async function open(ctx, query = "") {
     if(!errors.length) console.error(e.stack?.slice(0,600));
     errors.push(String(e).slice(0, 200));
   });
-  // Said where nothing is wrong: an NVIDIA driver on a slow read, and a page giving up a WebGL context by itself.
-  const harmless = /GL Driver Message \(OpenGL, Performance, [^)]*\): GPU stall due to ReadPixels|loseContext: context lost/;
+  // Said where nothing is wrong: an NVIDIA driver on a slow read, a page giving up a WebGL context by itself, and three on a browser
+  // without that extension, which only compiles one after the other.
+  const harmless = /GL Driver Message \(OpenGL, Performance, [^)]*\): GPU stall due to ReadPixels|loseContext: context lost|^THREE\.WebGLRenderer: KHR_parallel_shader_compile extension not supported\.$/;
   page.on(
     "console",
     (m) =>
