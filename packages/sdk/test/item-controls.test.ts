@@ -250,7 +250,8 @@ describe("a thing in hand with a lamp and a laser", () => {
     const actions = new Map<string, UiAction>();
     const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: (w: string) => void said.push(w), signal: (n: string) => void hushed.push(n), onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
     let lit = { lamp: false, laser: false };
-    const play = { does: { use: "Fire", second: "Reload" }, use: () => {}, second: () => {} } as unknown as Play;
+    const play = { does: { use: "Fire", second: "Reload" }, use: () => {}, second: () => void seconds++ } as unknown as Play;
+    let seconds = 0;
     const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, lamps: { ready, has: () => has, lit: () => lit, set: (l) => void (lit = { ...lit, ...l }) } });
     /** Pressed: whether anyone after this one would hear it. `uses`: whether it uses things then, for whoever does. */
     const key = (code: string) => {
@@ -258,7 +259,7 @@ describe("a thing in hand with a lamp and a laser", () => {
       for (const fn of [...keys]) if (goesOn) fn({ code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null, stopImmediatePropagation: () => void (goesOn = false) });
       return goesOn;
     };
-    return { item, actions, key, lit: () => lit, uses: () => usesThings("KeyE"), keys, said, hushed };
+    return { item, actions, key, lit: () => lit, uses: () => usesThings("KeyE"), keys, said, hushed, seconds: () => seconds };
   };
 
   it("has them on F and T, and uses things with E", () => {
@@ -282,7 +283,14 @@ describe("a thing in hand with a lamp and a laser", () => {
     expect([s.key("KeyT"), s.lit()]).toEqual([false, { lamp: false, laser: false }]);
     s.item.dispose();
   });
-  it("stays on when it is pressed before its light is ready, says so until the light comes, and only then goes off", () => {
+  it("types into the chat and a comment, whose boxes lie inside an element of the page's: nothing is turned, nor reloaded", () => {
+    const s = withLamps({ lamp: true, laser: true });
+    const e = { repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: { tagName: "NSWP-HUD" }, composedPath: () => [{ tagName: "INPUT" }, { tagName: "NSWP-HUD" }], stopImmediatePropagation: () => void s.said.push("stopped") };
+    for (const letter of "leftflatr") for (const fn of [...s.keys]) fn({ ...e, code: `Key${letter.toUpperCase()}` });
+    expect([s.lit(), s.said, s.seconds()]).toEqual([{ lamp: false, laser: false }, expect.not.arrayContaining(["stopped"]), 0]);
+    s.item.dispose();
+  });
+  it("goes off whenever it is pressed again, says that its light is on its way, and never says so for longer than five seconds", () => {
     vi.useFakeTimers();
     try {
       let ready = false;
@@ -290,20 +298,27 @@ describe("a thing in hand with a lamp and a laser", () => {
       const warm = () => s.said.filter((w) => w === LAMP_WARMING).length, over = () => s.hushed.filter((n) => n === `hush:${LAMP_WARMING}`).length;
       s.key("KeyF");
       expect([s.lit().lamp, warm()]).toEqual([true, 1]);
-      // They see nothing and press again: still on, and told again. Its row says it too.
       s.key("KeyF");
+      expect([s.lit().lamp, over()]).toEqual([false, 1]);
+      s.key("KeyF");
+      // Its row says it too.
       expect([s.lit().lamp, warm(), (s.actions.get("item-lamp")!.label as () => string)()]).toEqual([true, 2, expect.stringMatching(/^Flashlight: warming up/)]);
       // The laser needs nothing made for it.
       s.key("KeyT");
       expect([s.lit().laser, warm()]).toEqual([true, 2]);
-      vi.advanceTimersByTime(4500);
-      expect([warm(), over()]).toEqual([3, 0]);
+      vi.advanceTimersByTime(4000);
+      expect(over()).toBe(1);
+      // A light that never comes: said long enough, and not again.
+      vi.advanceTimersByTime(1000);
+      expect([warm(), over()]).toEqual([2, 2]);
+      vi.advanceTimersByTime(60_000);
+      expect([s.lit().lamp, warm(), over()]).toEqual([true, 2, 2]);
+      s.key("KeyF"), s.key("KeyF");
+      expect([s.lit().lamp, warm()]).toEqual([true, 3]);
       ready = true;
       vi.advanceTimersByTime(300);
-      expect([s.lit().lamp, warm(), over()]).toEqual([true, 3, 1]);
-      s.key("KeyF");
-      expect([s.lit().lamp, warm()]).toEqual([false, 3]);
-      s.key("KeyF");
+      expect([s.lit().lamp, warm(), over()]).toEqual([true, 3, 3]);
+      s.key("KeyF"), s.key("KeyF");
       expect([s.lit().lamp, warm()]).toEqual([true, 3]);
       s.item.dispose();
     } finally {

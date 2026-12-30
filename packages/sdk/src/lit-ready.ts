@@ -35,8 +35,12 @@ const depthOf = (m: Drawn, material: THREE.Material, own?: THREE.Material | null
 export interface LitReady<Kind extends string> {
   /** Whether the light of this kind can shine without anything being made for it. */
   has(kind: Kind): boolean;
-  /** A little more of it: call once a picture, inside the scene's own `onBeforeRender` or right before it is drawn. */
-  step(renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind): void;
+  /**
+   * A little more of it: call once a picture, inside the scene's own `onBeforeRender` or right before it is drawn. Of several kinds the
+   * first that isn't ready goes first, and once all are, each is looked at again when something new was drawn. While a light shines,
+   * `usual` is one of them: what comes into the scene then would otherwise be made in the picture the light goes out in.
+   */
+  step(renderer: THREE.WebGLRenderer, camera: THREE.Camera, kinds: Kind | readonly Kind[]): void;
   /** Nobody holds a light now: what is half done is left. What is made stays made. */
   rest(): void;
   /** For a trial: the parts that took a millisecond or more. */
@@ -47,9 +51,10 @@ export interface LitReady<Kind extends string> {
 /**
  * `lit` runs what it is given with the lights as they stand while the new one shines, and puts them back. `unseen`: what
  * comes into the picture with the light and had none yet, like the glow in a lens. `depth`: what draws a mesh's depths
- * while the light shines, where that is something else than usual (`castingBodies`).
+ * while the light shines, where that is something else than usual (`castingBodies`). `usual`: the kind that is the scene with none of
+ * these lights, whose programs three makes itself, but for what comes while one shines.
  */
-export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (kind: Kind, run: () => void) => void, unseen: () => readonly THREE.Object3D[] = () => [], depth?: (mesh: THREE.Mesh) => THREE.Material | null | undefined): LitReady<Kind> {
+export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (kind: Kind, run: () => void) => void, unseen: () => readonly THREE.Object3D[] = () => [], depth?: (mesh: THREE.Mesh) => THREE.Material | null | undefined, usual?: Kind): LitReady<Kind> {
   /** For each kind, the programs that have their other one: a material may change its own, and then needs another again. */
   const ready = new Map<Kind, WeakSet<Program>>();
   const done = new Set<Kind>();
@@ -58,6 +63,19 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
   const tried = new WeakSet<THREE.Object3D>();
   const slow: { kind: Kind; ms: number }[] = [];
   let work: { kind: Kind; steps: Generator<void, void> } | null = null;
+  /** For each kind, what had been drawn when the scene was last gone through for it, and which look that was. */
+  const looked = new Map<Kind, { had: string | undefined; look: number }>();
+  let looks = 0, rests = 0;
+  /** Made, and not yet drawn with where nobody looks: still to do where the work was left half done. */
+  const owed = new Map<Kind, Map<Program, Drawn>>();
+  /** What changes whenever something new is drawn. Undefined where that can't be told: then it is looked at again and again. */
+  const drawnSoFar = (renderer: THREE.WebGLRenderer): string | undefined => {
+    const { programs, memory } = (renderer.info ?? {}) as Partial<THREE.WebGLInfo>;
+    if (!programs || !memory) return undefined;
+    let is = `${programs.length} ${(programs.at(-1) as { id?: number } | undefined)?.id} ${memory.geometries}`;
+    for (const o of unseen()) is += ` ${o.id}`;
+    return is;
+  };
   // A render state of its own: three would otherwise forget the lights of the picture it is about to draw.
   const stand = Object.create(scene) as THREE.Scene;
   let blank: THREE.WebGLRenderTarget | null = null;
@@ -182,11 +200,14 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
   };
   const programOf = (renderer: THREE.WebGLRenderer, m: THREE.Material) => (renderer.properties.get(m) as { currentProgram?: Program }).currentProgram;
 
-  function* making(renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind): Generator<void, void> {
+  function* making(renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind, plainNow: boolean): Generator<void, void> {
     const made = ready.get(kind) ?? new WeakSet<Program>();
     ready.set(kind, made);
     const drawn = deep.get(kind) ?? new Set<string>();
     deep.set(kind, drawn);
+    // Seen while none of these lights shines, a thing has its usual program for depths already.
+    const asEver = usual !== undefined && plainNow ? (deep.get(usual) ?? new Set<string>()) : null;
+    if (asEver) deep.set(usual!, asEver);
     const list = new Map<string, Drawn>();
     const depths = new Map<string, [Drawn, (THREE.Material | null)?]>();
     for (const root of unseen())
@@ -198,13 +219,18 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       const m = o as Drawn;
       if (!m.isMesh) return;
       for (const material of materialsOf(m)) {
+        if (kind === usual) {
+          const way = depthOf(m, material, null);
+          if (m.castShadow && !drawn.has(way)) depths.set(way, [m, null]);
+        }
         // Also what is solid and unlit: a world may let a sign's face throw one (`castingBodies`).
-        if (m.castShadow || isLit(material) || (!material.transparent && material.depthWrite && material.colorWrite)) {
+        else if (m.castShadow || isLit(material) || (!material.transparent && material.depthWrite && material.colorWrite)) {
           // What has depths of its own in this light throws its usual shadow in the others beside it.
           const own = depth?.(m);
           for (const by of own && m.castShadow ? [own, null] : [own]) {
             const way = depthOf(m, material, by);
             if (!drawn.has(way)) depths.set(way, [m, by]);
+            if (asEver && !by && m.castShadow && programOf(renderer, material)) asEver.add(way);
           }
         }
         if (!isLit(material)) continue;
@@ -223,7 +249,8 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       });
       yield;
     }
-    const programs = new Map<Program, Drawn>();
+    const programs = owed.get(kind) ?? new Map<Program, Drawn>();
+    owed.set(kind, programs);
     // Many materials share a program. One that finds its own made already costs next to nothing, and doesn't wait for a picture.
     const count = (): number | undefined => (renderer.info as THREE.WebGLRenderer["info"] | undefined)?.programs?.length;
     let from = performance.now();
@@ -239,7 +266,8 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
         const program = programOf(renderer, material);
         if (!program) continue;
         made.add(program);
-        programs.set(program, mesh);
+        // The usual ones were drawn with before the light went on, but for what is made here.
+        if (kind !== usual || had === undefined || count() !== had) programs.set(program, mesh);
       }
       for (const program of own) if (program) made.add(program);
       if (had !== undefined && count() === had && performance.now() - from < SHARE_MS) continue;
@@ -250,13 +278,17 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       try { touch(renderer, meshes); } catch { /* as above */ }
     });
     let last: Drawn | null = null;
+    const pending = (program: Program): boolean => {
+      try { return program.isReady?.() === false; } catch { return false; /* gone meanwhile, with what it was made for */ }
+    };
     for (const [program, mesh] of programs) {
-      while (program.isReady?.() === false) yield;
+      while (pending(program)) yield;
       // three's first look at a finished program takes a moment too.
       try { program.getUniforms?.(); } catch { /* as above */ }
       // The one before a second time: other programs were in use since.
       if (last) draw(last, mesh); else draw(mesh);
       last = mesh;
+      programs.delete(program);
       yield;
     }
     if (last) {
@@ -264,21 +296,35 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       yield;
     }
     done.add(kind);
-    // What comes into the scene later gets its own soon after.
-    for (let i = 0; i < 30; i++) yield;
   }
 
+  /** What is half done is gone through again when it is asked for next. */
+  const leave = (): void => {
+    if (work) looked.delete(work.kind);
+    work = null;
+  };
   return {
     slow,
     has: (kind) => done.has(kind),
-    step(renderer, camera, kind) {
-      if (work?.kind !== kind) work = { kind, steps: making(renderer, camera, kind) };
-      const from = performance.now();
-      if (work.steps.next().done) work = null;
+    step(renderer, camera, asked) {
+      const kinds = typeof asked === "string" ? [asked] : asked;
+      if (work && !kinds.includes(work.kind)) leave();
+      if (!work) {
+        let kind = kinds.find((k) => !done.has(k));
+        // What comes into the scene later gets its own soon after.
+        if (kind === undefined && rests > 0) return void rests--;
+        const had = drawnSoFar(renderer);
+        if (kind === undefined) for (const k of kinds) if ((had === undefined || looked.get(k)?.had !== had) && (kind === undefined || (looked.get(k)?.look ?? 0) < (looked.get(kind)?.look ?? 0))) kind = k;
+        if (kind === undefined) return;
+        looked.set(kind, { had, look: ++looks });
+        work = { kind, steps: making(renderer, camera, kind, usual !== undefined && !kinds.includes(usual)) };
+      }
+      const { kind } = work, from = performance.now();
+      if (work.steps.next().done) (work = null), (rests = 30);
       const ms = performance.now() - from;
       if (ms >= 1 && slow.length < 400) slow.push({ kind, ms });
     },
-    rest() { work = null; },
+    rest: leave,
     dispose() {
       work = null;
       blank?.dispose();

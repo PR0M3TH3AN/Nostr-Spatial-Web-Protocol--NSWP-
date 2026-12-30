@@ -527,6 +527,17 @@ export function createPlay(o: PlayOptions): Play {
   /** Whose figure is blinking, to put it right again after. */
   const blinking = new Set<string>();
   const mixers = new Map<THREE.Object3D, THREE.AnimationMixer>();
+  /** What moved last of what each other person, or body of the world's, holds: its mixer goes with it. */
+  const movedOf = new Map<string, THREE.Object3D>();
+  const stopMoving = (who: string): void => {
+    const model = movedOf.get(who);
+    movedOf.delete(who);
+    if (!model) return;
+    const mixer = mixers.get(model);
+    mixer?.stopAllAction();
+    mixer?.uncacheRoot(model);
+    mixers.delete(model);
+  };
   const soundsOf = new Map<string, Promise<ForeignSound | null>>();
   const ray = new THREE.Raycaster();
   const v = new THREE.Vector3();
@@ -717,6 +728,7 @@ export function createPlay(o: PlayOptions): Play {
     if (!model) return;
     const clip = o.items.clips(item).find((c) => c.name === name);
     if (!clip) return;
+    if (who && movedOf.get(who) !== model) stopMoving(who), movedOf.set(who, model);
     let mixer = mixers.get(model);
     if (!mixer) {
       mixer = new THREE.AnimationMixer(model);
@@ -2060,6 +2072,7 @@ export function createPlay(o: PlayOptions): Play {
       rates.delete(pubkey);
       countsOf.delete(pubkey);
       looksFor.delete(pubkey);
+      stopMoving(pubkey);
       for (const key of heardShots.keys()) if (key.startsWith(`${pubkey}:`)) heardShots.delete(key);
     },
     update(frame) {
@@ -2070,6 +2083,10 @@ export function createPlay(o: PlayOptions): Play {
       lastAt = at;
       clock += dt;
       bodiesShaped = null;
+      if (movedOf.size) {
+        const here = new Map(o.people().map((p) => [p.pubkey, p.held]));
+        for (const [who, was] of movedOf) if ((bodies.get(who)?.body.held ?? here.get(who)) !== was) stopMoving(who);
+      }
       for (const mixer of mixers.values()) mixer.update(dt);
       tendLoads();
       tendBodies();

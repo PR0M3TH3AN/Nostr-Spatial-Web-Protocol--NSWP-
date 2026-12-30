@@ -45,7 +45,7 @@ import type { AgentGuest } from "./agent-guest.js";
 import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
-import {briskPress,handsOff,heardPad,noteWorld,repliesUp,startingForm,type BriskGround} from "nswp-sdk/three";
+import {briskPress,handsOff,heardPad,isPhoto,noteWorld,repliesUp,startingForm,type BriskGround} from "nswp-sdk/three";
 import {SWIM_DEEP,VerticalMotion,motionOf} from "./motion.js";
 import {BedLine,Swimming,firstSwim} from "./swimming.js";
 import {keepStrokes} from "./stroke-place.js";
@@ -124,7 +124,7 @@ import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
 import { EditorEye, viewCentre } from "./editor-eye.js";
-import { besideEye, Flashlight, spotAhead, torchAir, torchSpot, wallAhead } from "./flashlight.js";
+import { atLens, Flashlight, spotAhead, torchAir, torchSpot, wallAhead } from "./flashlight.js";
 import { Overview, CLOSEST} from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
@@ -520,7 +520,7 @@ export class Forge {
   /** The flashlights on what people hold. */
   readonly torch: Flashlight;
   private readonly torchEnds: ReturnType<typeof wallAhead>;
-  private readonly torchStands: ReturnType<typeof besideEye>;
+  private readonly torchStands: ReturnType<typeof atLens>;
   private viewOnMap=false;
   private waitingFocus?:Focus;
   private waitingSince=0;
@@ -1969,7 +1969,7 @@ export class Forge {
       if(part)shade.programs.own(material,part);
     };
     this.torch = new Flashlight(kit.scene, this.blockout.roomSun, this.group);
-    this.torchEnds = wallAhead(this.blockout, this.group); this.torchStands = besideEye(this.blockout, this.group); torchSpot.find = spotAhead(this.blockout, this.group);
+    this.torchEnds = wallAhead(this.blockout, this.group); this.torchStands = atLens(this.blockout, this.group, (ray, far) => this.fx?.models?.pick(ray, far)?.at.distanceTo(ray.origin)); torchSpot.find = spotAhead(this.blockout, this.group);
     new LooseThings(kit.scene,shade);
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
@@ -6166,7 +6166,7 @@ export class Forge {
       this.torch.undo(renderer);
       this.blockout.atmosphere.before(renderer,this.view.active || preview);
       this.torch.before(renderer,camera,this.kit.lamps,torchAir(this.blockout),this.ready && this.group.visible && !preview && !this.view.active,
-        renderer.xr.isPresenting ? camera===renderer.xr.getCamera() : !renderer.getRenderTarget(),this.torchEnds,this.torchStands);
+        renderer.xr.isPresenting ? camera===renderer.xr.getCamera() : !renderer.getRenderTarget(),this.torchEnds,this.torchStands,isPhoto(camera));
       if (this.group.visible) {
         const sky=this.blockout.atmosphere;
         const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity);

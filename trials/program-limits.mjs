@@ -5,7 +5,9 @@ export const LIMITS = { f: 224, v: 256, t: 16 };
 
 /** Runs in the page, before anything of its own. */
 export function watch({ limits, refuse }) {
-  const P = WebGL2RenderingContext.prototype, sources = new WeakMap(), parts = new WeakMap(), all = [], used = new WeakSet();
+  const P = WebGL2RenderingContext.prototype, sources = new WeakMap(), parts = new WeakMap(), all = [], used = new WeakSet(), lost = [];
+  /** Drawn with in a picture somebody sees, since `window.__limits.fresh()`: not on the few points where a program is tried out beforehand. */
+  let shown = new WeakSet(), across = Infinity;
   const rows = { 35674: 2, 35675: 3, 35676: 4 }, plain = new Set([5126, 35664, 35665, 35666, 5124, 35667, 35668, 35669, 5125, 36294, 36295, 36296, 35670, 35671, 35672, 35673]);
   /** What the chip gets of a shader once its conditions are settled. */
   const settledText = (text) => {
@@ -40,11 +42,14 @@ export function watch({ limits, refuse }) {
     }
     return { c, packed: Math.ceil(numbers / 4), handed: used };
   };
+  const named = (p) => (parts.get(p) ?? []).map(([, a]) => /#define SHADER_NAME (.*)/.exec(sources.get(a) ?? "")?.[1]).find(Boolean) ?? "a program without a name";
+  /** Whether a lamp in somebody's hand shines in it: its light and its beam are in what the chip gets (flashlight-shader.ts). */
+  const torchIn = (text) => /\bvoid\s+fgTorchLight\s*\(/.test(settledText(text)) && /\bfgTorchLight\s*\(\s*spotLight/.test(settledText(text));
   const measure = (gl, p) => {
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return undefined;
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return { unlinked: true, name: named(p), log: gl.getProgramInfoLog(p) ?? "" };
     const text = Object.fromEntries((parts.get(p) ?? []).map(([k, a]) => [k, sources.get(a) ?? ""]));
     const body = Object.fromEntries(["v", "f"].map(k => [k, (text[k] ?? "").replace(/\/\/.*$/gm, "").replace(/uniform [^;{]*;/g, " ")]));
-    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], pictures: [], size: (text.f ?? "").length, own: /\bownLook\b/.test(text.f ?? ""), short: /#define FG_CHEAP_CLOSE\b/.test(text.f ?? "") && /#define FG_FINISHED\b/.test(text.f ?? "") ? /#define FG_ONE_LAMP\b/.test(text.f) && /closeShade=1\.-smoothstep/.test(text.f) : undefined, ...handed(text.f ?? ""), corners: /flat varying vec4 coatKnobs/.test(text.f ?? "") };
+    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], pictures: [], size: (text.f ?? "").length, own: /\bownLook\b/.test(text.f ?? ""), torch: /\bfgTorchLight\b/.test(text.f ?? "") && torchIn(text.f), short: /#define FG_CHEAP_CLOSE\b/.test(text.f ?? "") && /#define FG_FINISHED\b/.test(text.f ?? "") ? /#define FG_ONE_LAMP\b/.test(text.f) && /closeShade=1\.-smoothstep/.test(text.f) : undefined, ...handed(text.f ?? ""), corners: /flat varying vec4 coatKnobs/.test(text.f ?? "") };
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), block = n ? gl.getActiveUniforms(p, [...Array(n).keys()], gl.UNIFORM_BLOCK_INDEX) : [];
     for (let i = 0; i < n; i++) {
       // What lies in a uniform block has room of its own.
@@ -61,7 +66,13 @@ export function watch({ limits, refuse }) {
   const wrap = (name, fn) => { const was = P[name]; P[name] = function (...a) { return fn.call(this, was, ...a); }; };
   wrap("shaderSource", function (was, a, t) { sources.set(a, t); return was.call(this, a, t); });
   wrap("attachShader", function (was, p, a) { if (!parts.has(p)) parts.set(p, []); parts.get(p).push([this.getShaderParameter(a, this.SHADER_TYPE) === this.VERTEX_SHADER ? "v" : "f", a]); return was.call(this, p, a); });
-  wrap("useProgram", function (was, p) { if (p) used.add(p); return was.call(this, p); });
+  wrap("useProgram", function (was, p) { if (p) { used.add(p); if (across > 32) shown.add(p); } return was.call(this, p); });
+  wrap("viewport", function (was, x, y, w, h) { across = w; return was.call(this, x, y, w, h); });
+  // One that never linked is thrown away too, and would be forgotten.
+  wrap("deleteProgram", function (was, p) {
+    if (p && this.isProgram(p) && !this.getProgramParameter(p, this.LINK_STATUS) && parts.has(p) && !all.find((e) => e.p === p)?.r) lost.push({ unlinked: true, name: named(p), log: this.getProgramInfoLog(p) ?? "" });
+    return was.call(this, p);
+  });
   wrap("linkProgram", function (was, p) {
     was.call(this, p);
     const entry = { gl: this, p }; all.push(entry);
@@ -70,5 +81,8 @@ export function watch({ limits, refuse }) {
     // Linked again without its colour part, it fails for good, and everything drawn with it is refused.
     if (entry.r?.over.length) { for (const [k, a] of parts.get(p)) if (k === "f") this.detachShader(p, a); was.call(this, p); }
   });
-  window.__limits = () => all.flatMap(e => { const r = e.r ?? (e.gl.isProgram(e.p) ? measure(e.gl, e.p) : undefined); return r ? [{ ...r, used: used.has(e.p) }] : []; });
+  window.__limits = () => all.flatMap(e => { const r = e.r ?? (e.gl.isProgram(e.p) ? measure(e.gl, e.p) : undefined); return r && !r.unlinked ? [{ ...r, used: used.has(e.p), shown: shown.has(e.p) }] : []; });
+  window.__limits.fresh = () => { shown = new WeakSet(); };
+  /** What the chip refused to put together, by name and with its reason: with one of these, what is counted above isn't all there is. */
+  window.__limits.unlinked = () => [...lost, ...all.flatMap(e => { const r = !e.r && e.gl.isProgram(e.p) && !e.gl.isContextLost() ? measure(e.gl, e.p) : undefined; return r?.unlinked ? [r] : []; })];
 }

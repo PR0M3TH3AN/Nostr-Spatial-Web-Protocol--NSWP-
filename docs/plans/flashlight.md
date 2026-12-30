@@ -34,20 +34,21 @@ old picture back.
 **The first press.** As soon as a thing with a lamp lies within 8 m for the taking (`kit.layItem`), or somebody takes one, the second set of programs is made beside the one in
 use, one in a picture, and the drawing of depths is made ready as well. Each is also drawn with once where it covers
 nothing: a browser that is new to a program ends its work on it only when it is used again after its first drawing. Pressed
-earlier, the lens glows, the lamp stays on however often it is pressed, "Flashlight warming up…" says why it is dark, and the light comes by itself
+earlier, the lens glows, "Flashlight warming up…" says for up to five seconds why it is dark, and the light comes by itself; pressed again, it is off
 (`HeldLamps.ready`, which whoever makes the light sets; `awaits` and `nearby` for what lies there).
 
 **Who casts:** everything solid the lamp lights, however the sun treats it: `castingBodies` lends a shadow to what the sun's
 picture leaves out for its cost (furniture, room pieces, small things, low plants, visitors, items) and takes it back before any
 other light's depths are drawn. `flashlight-casters.ts` holds the exceptions and the shapes: leaves, ferns and flowers throw their cut
 shape and sway as they are seen to, and a tree's far picture is turned to the lamp for it. Left out: grass, what one sees through, the
-inside of a crater (its wall throws one), and the thing the lamp is on. Two things of the same material share which of their sides are
+inside of a crater (its wall throws one), the thing the lamp is on, and this visitor's own hands and controllers. Whatever says `nswpNoLampShadow` in its
+`userData`, and all that hangs on it, is left out too. Two things of the same material share which of their sides are
 drawn, so a wall's material is never turned for a shelf that is made of it.
 
-**Where the light starts:** in a headset at the lens, in the hand. At a desk and on a phone 35 cm to the lower right of the eye, nearer
-where there is no room, with its middle on what is looked at (`besideEye`). The held thing is no good place there: with the sights up its
-lens is on the line of sight, where every shadow hides behind what throws it, and before a table it is inside of it. The beam in the air
-still begins about where the lens is seen.
+**Where the light starts:** at the lens. In a headset the hand has it there. At a desk and on a phone it is where the lens is drawn, so light, beam,
+glow and shadows agree while the thing sways, is turned or is reloaded (`atLens`), but for three things. With the sights up the lens is all
+but on the line of sight, where every shadow hides behind what throws it: there the light stands 13 cm beside that line, to the lamp's own side.
+Near a wall or a piece of furniture, or drawn into one, it steps back along the line from the eye, so it is still seen where the lens is. And its middle meets what is looked at.
 
 **Its shape:** one light, one depth picture. A bright middle of some 30 degrees runs out into a weak spill of 68, with no edge.
 
@@ -56,6 +57,16 @@ slope (the sine of the angle): a centimeter at a slant at 2 m, next to nothing f
 
 **Other people's:** the nearest two, without shadows, as two more spotlights (a set of programs of its own, made only
 when somebody else here has a lamp). Their reach ends behind the wall they point at.
+**Still open there:** only the middle of the cone is looked along (`wallAhead` in `flashlight.ts`), so in a passage their light also falls on what is behind
+its side walls. The shortest of five looks is no way out: one of them always meets the floor some 3 m ahead, and a lamp before a doorway would go dark behind it.
+What would do: four more looks along the cone's edge, up, down and to both sides, and in `fgTorchLight` a light that ends to each side at the plane
+its own look met, softened over some 20 cm. That is one more vec4 for each of the two in every lit program, with the headset at 194 of 224.
+
+**What comes and goes while a lamp shines** has its other programs made as well, for the picture the lamp goes out in, and for somebody else's going on or off. The scene
+is gone through for that only once something new was drawn (`drawnSoFar` in `lit-ready.ts`). As soon as a picture is drawn, the sun and all that was
+lent a shadow are as they were (`undo`), so what the world changes before the next picture stays.
+
+**A photo** taken with the kit's camera is lit as the visitor saw it a moment before, from where their light stood then (`isPhoto`). A mirror's or a thumbnail's picture isn't.
 
 **What isn't lit by three's lights** reads one set of numbers for this visitor's own lamp, with one question a pixel or
 corner while it is off: the sky (the beam before it), water (glint, foam, beam), falling rain and snow, and the puddles,

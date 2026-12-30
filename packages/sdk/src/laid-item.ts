@@ -46,14 +46,14 @@ export interface ItemLayerOptions {
   offered: () => readonly string[];
   /** What this visitor holds now, by its coordinate, or "". */
   holding: () => string;
-  /** The one press on a thing offered here (`bagging.press`). */
-  press: (item: string) => Promise<void>;
+  /** The one press on a thing offered here (`bagging.press`). `again`: how a hand takes it once more, where it is asked first whether its code may run. */
+  press: (item: string, again?: string) => Promise<void>;
   /** The page's own `kit.offerItem`, `kit.grabbable` and `kit.letGo`. */
   offerItem: (thing: unknown, item: string) => boolean;
   grabbable: (object: THREE.Object3D, options?: GrabOptions) => () => void;
   letGo: (object: THREE.Object3D) => boolean;
   /** The hand the item is held in, which hand a controller is, and the press that takes it into the other. */
-  hands: { side: () => "left" | "right"; of: (slot: number) => "left" | "right" | null; swap: () => void };
+  hands: { side: () => "left" | "right"; of: (slot: number) => "left" | "right" | null; swap: () => void; /** Tracked fingers, no controller. */ bare?: (slot: number) => boolean };
 }
 
 /** Only a frame came: the item's model couldn't be had, or failed a check. */
@@ -82,7 +82,7 @@ export function createItemLayer(o: ItemLayerOptions): ItemLayer {
       const take = (slot: number): void => {
         // It never goes along in the hand that reached for it: it is held as every item is, and its place is empty then.
         o.letGo(thing);
-        void o.press(item).then(() => {
+        void o.press(item, o.hands.bare?.(slot) ? "Pinch it again to take it." : "Squeeze the grip again to take it.").then(() => {
           const side = o.hands.of(slot);
           if (side && o.holding() === item && o.hands.side() !== side) o.hands.swap();
         });

@@ -6,15 +6,15 @@
 // picture has a tile beside it, which is the sun's second view for three's own shadow pass. The pass is cut to that tile, so the
 // sun keeps the picture it has. Where the sun throws no shadow the tile is all there is.
 import * as T from "three";
-import { castingBodies, createLitReady, type HeldLamp, type HeldLamps } from "nswp-sdk/three";
+import { castingBodies, createLitReady, onSceneFrameEnd, type HeldLamp, type HeldLamps } from "nswp-sdk/three";
 import { onComputer } from "./computer.js";
 import { OTHERS, OWN, torch, torchUniforms } from "./flashlight-shader.js";
 import { casterRules, lampStands } from "./flashlight-casters.js";
 import { shadeLayer } from "./shadow-edge.js";
 import type { Glow } from "./wet-floor.js";
 
-/** Which lamps shine: none, this visitor's own, or anybody's. Each has its set of programs. */
-type Kind = "own" | "all";
+/** Which lamps shine: this visitor's own, anybody's, or none. Each has its set of programs. */
+type Kind = "own" | "all" | "off";
 /** What three asks of a light's shadow, view by view. Its published types know less of it. */
 type Shadow = Pick<T.DirectionalLightShadow, "mapSize" | "map" | "needsUpdate" | "autoUpdate"> & {
   getViewportCount(): number; getCamera(i: number): T.Camera; getFrustum(i?: number): T.Frustum; getViewport(i: number): T.Vector4; getFrameExtents(): T.Vector2; updateMatrices(light: T.Light, camera?: T.Camera): void;
@@ -54,18 +54,22 @@ export class Flashlight {
   constructor(private readonly scene: T.Scene, private readonly sun: T.DirectionalLight, /** The Forge's world, whose space its plants stand in. */ private readonly world: T.Object3D) {
     const s = this.shadow = sun.shadow as unknown as Shadow, was = { count: s.getViewportCount, camera: s.getCamera, cone: s.getFrustum, port: s.getViewport, wide: s.getFrameExtents, aim: s.updateMatrices };
     this.eye.userData.farSide = true;
+    // As soon as a picture is drawn all is the world's again: what the world changes until the next one stays changed.
+    onSceneFrameEnd(scene, renderer => this.undo(renderer));
     this.bodies = castingBodies(scene, { ...casterRules, shadow: sun.shadow });
     this.programs = createLitReady<Kind>(scene, (kind, run) => {
       const { renderer } = this, was = [sun.castShadow, renderer?.shadowMap.enabled, this.own.visible, this.others[0]!.visible] as const;
-      for (const l of [this.own, ...this.others]) { if (l.parent !== scene) scene.add(l); l.visible = l === this.own || kind === "all"; }
-      sun.castShadow = true;
-      if (renderer) renderer.shadowMap.enabled = true;
+      for (const l of [this.own, ...this.others]) { if (l.parent !== scene) scene.add(l); l.visible = kind === "all" || kind === "own" && l === this.own; }
+      if (kind !== "off") {
+        sun.castShadow = true;
+        if (renderer) renderer.shadowMap.enabled = true;
+      }
       try { run(); } finally {
         sun.castShadow = was[0]; this.own.visible = was[2];
         for (const l of this.others) l.visible = was[3];
         if (renderer) renderer.shadowMap.enabled = !!was[1];
       }
-    }, () => this.lamps.map(l => l.model), casterRules.depth);
+    }, () => this.lamps.map(l => l.model), casterRules.depth, "off");
     const extents = new T.Vector2(1, 1), port = new T.Vector4();
     const isTile = (i: number) => this.tileToo && i === (this.sunToo ? 1 : 0);
     s.getFrameExtents = () => extents.set(this.widened ? 1 + this.tile / s.mapSize.x : 1, 1);
@@ -113,6 +117,8 @@ export class Flashlight {
 
   private renderer?: T.WebGLRenderer;
   private lamps: readonly HeldLamp[] = [];
+  /** Where this visitor's own stood in their last picture. */
+  private readonly stood = { at: new T.Vector3(), way: new T.Vector3(), known: false };
   /** For a trial: what of making it ready took a millisecond or more. */
   get steps() { return this.programs.slow; }
   /** Whether the light on this visitor's own thing shines in this picture. */
@@ -120,7 +126,7 @@ export class Flashlight {
   /** Whether a press would show at once. */
   get prepared() { return this.programs.has("own"); }
 
-  /** First of all in a picture: the sun is as the last one found it. */
+  /** Once a picture is drawn, and first of all in the next: the sun, and what throws a shadow, are as the last one found them. */
   undo(renderer?: T.WebGLRenderer) {
     this.bodies.back(); this.sunOnly(true);
     const { kept } = this;
@@ -133,29 +139,38 @@ export class Flashlight {
   /**
    * Once a picture, when the sun and its shadow are settled and before anything is drawn. `air`: how much the air throws back, 0 to 1.
    * `main`: the visitor's own picture. `reach`: how far another's light goes before it meets a wall. `stands`: where this visitor's own is.
-   * Without them, everywhere, and at its lens.
+   * Without them, everywhere, and at its lens. `photo`: a picture they take, lit as their own was a moment ago.
    */
-  before(renderer: T.WebGLRenderer, camera: T.Camera, held: HeldLamps | undefined, air: number, allowed: boolean, main: boolean, reach?: (lamp: HeldLamp) => number, stands?: (lamp: HeldLamp, eye: T.Matrix4, byEye: boolean) => Pick<HeldLamp, "at" | "way">) {
+  before(renderer: T.WebGLRenderer, camera: T.Camera, held: HeldLamps | undefined, air: number, allowed: boolean, main: boolean, reach?: (lamp: HeldLamp) => number, stands?: (lamp: HeldLamp, eye: T.Matrix4, byEye: boolean) => Pick<HeldLamp, "at" | "way">, photo = false) {
     // Where the hands are by now.
     held?.update();
     const lamps = allowed && held ? held.lamps : [], carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
     this.renderer = renderer; this.lamps = lamps;
-    const mine = carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || { at: carried.at, way: carried.way }) };
+    const { stood } = this, seen = main || photo;
+    const mine = carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || (photo && stood.known ? stood : { at: carried.at, way: carried.way })) };
+    if (main && (stood.known = !!mine?.on)) { stood.at.copy(mine!.at); stood.way.copy(mine!.way); }
     // One lies near, for the taking: its light is made before it is in hand, and then nothing more until it is.
     if (!lamps.length && allowed && main && !this.prepared && held?.nearby(across.setFromMatrixPosition(camera.matrixWorld))) this.programs.step(renderer, camera, "own");
-    else if (lamps.length && main) this.programs.step(renderer, camera, mine && !this.programs.has("own") ? "own" : theirs.length ? "all" : "own");
+    else if (lamps.length && main) {
+      // This visitor's first: another's may come and go.
+      const kinds: Kind[] = mine ? ["own"] : [];
+      if (theirs.length && !(mine && !this.programs.has("own"))) kinds.push("all");
+      // From the last picture: while one shines, what comes into the world is made ready for when none does.
+      if (this.own.visible) kinds.push("off");
+      this.programs.step(renderer, camera, kinds);
+    }
     else if (!lamps.length) { this.programs.rest(); if (!this.widened) this.free(); }
     if (held) held.ready = this.prepared;
     const shining = theirs.filter(l => l.on), kind: Kind | undefined = shining.length && this.programs.has("all") ? "all" : mine?.on && this.programs.has("own") ? "own" : undefined;
     // A picture for a mirror or a thumbnail keeps the programs, but it isn't lit: what it shows would outlast the light.
-    const own = main && !!kind && !!mine?.on;
+    const own = seen && !!kind && !!mine?.on;
     this.own.visible = !!kind;
     for (const l of this.others) l.visible = kind === "all";
     if (kind) this.place(this.own, mine ?? shining[0]!, own ? this.power : 0, torch.far, own ? air : 0);
     if (kind === "all") {
       const from = across.setFromMatrixPosition(camera.matrixWorld).clone();
       shining.sort((a, b) => a.at.distanceToSquared(from) - b.at.distanceToSquared(from));
-      this.others.forEach((l, i) => { const lamp = main ? shining[i] : undefined; this.place(l, lamp ?? shining[0]!, lamp ? this.power : 0, lamp ? Math.min(torch.far, reach?.(lamp) ?? torch.far) : torch.far, lamp ? air : 0); });
+      this.others.forEach((l, i) => { const lamp = seen ? shining[i] : undefined; this.place(l, lamp ?? shining[0]!, lamp ? this.power : 0, lamp ? Math.min(torch.far, reach?.(lamp) ?? torch.far) : torch.far, lamp ? air : 0); });
     }
     this.widen(!!kind);
     this.tileToo = own;
@@ -237,27 +252,40 @@ export function beforeWall(b: Pick<Around, "obstructed">, model: T.Object3D) {
 }
 
 type Height = (x: number, z: number) => number;
-/** Meters. `side`, `down`: where the light starts, from the eye. As far as `far` it looks for what is looked at. `room`: how much it keeps to a wall. */
-const SEEN = { side: .28, down: .21, near: .8, far: torch.far, room: .12 };
+/**
+ * Meters. `off`: how far beside the line of sight the light stands at least, which it comes to over the last `gently`. `near`, `far`: between those it
+ * looks for what is looked at. `room`: how much it keeps to what it would stand in, and `ahead` to what it lights. `slant`: how far off straight
+ * ahead it may have to turn for its middle to meet that, as a tangent.
+ */
+const SEEN = { off: .13, gently: .03, near: .8, far: torch.far, room: .12, ahead: .36, slant: .42 };
+/** The larger of two, without a corner where they meet: exactly that where they are `soft` apart or more. */
+const larger = (a: number, b: number, soft: number) => Math.max(a, b) + Math.max(0, soft - Math.abs(a - b)) ** 2 / (4 * soft);
 /**
  * Where this visitor's own light stands and points. In a headset that is the lamp in the hand, and the hand moves it about. At a desk and on
- * a phone the thing is held still before the eye, and its lens is no good place: with the sights up it is on the line of sight, where a light
- * hides every shadow behind what throws it, and before a table or a shelf it is inside of it. So the light starts 35 cm to the lower right of
- * the eye, nearer where there is no room, and its middle meets what is looked at.
+ * a phone it stands at the lens as well, where it is drawn, swaying and turned with the thing, but for three things a hand would see to:
+ *  - with the sights up the lens is all but on the line of sight, where a light hides every shadow behind what throws it: there it stands a little
+ *    beside, to the lamp's own side;
+ *  - near a wall or a table, or drawn into one, it steps back along the line from the eye, so that it is still seen where it was;
+ *  - its middle meets what is looked at.
+ * `things`: how far along a ray the nearest piece of furniture is, in the model's own space.
  */
-export function besideEye(b: Pick<Around, "obstructed"> & { soil?: Height; terrain?: Height; amongBlocks?(at: T.Vector3): boolean }, model: T.Object3D) {
-  const before = beforeWall(b, model), eye = new T.Vector3(), ahead = new T.Vector3(), right = new T.Vector3(), up = new T.Vector3(), start = new T.Vector3(), out = { at: new T.Vector3(), way: new T.Vector3() };
-  const from = new T.Vector3(), to = new T.Vector3(), mid = new T.Vector3(), end = new T.Vector3();
+export function atLens(b: Pick<Around, "obstructed"> & { soil?: Height; terrain?: Height; amongBlocks?(at: T.Vector3): boolean }, model: T.Object3D, things?: (ray: T.Ray, far: number) => number | undefined) {
+  const before = beforeWall(b, model), eye = new T.Vector3(), ahead = new T.Vector3(), right = new T.Vector3(), up = new T.Vector3(), line = new T.Vector3(), out = { at: new T.Vector3(), way: new T.Vector3() };
+  const from = new T.Vector3(), to = new T.Vector3(), mid = new T.Vector3(), end = new T.Vector3(), ray = new T.Ray();
   let seen = 0, was = 0, inside = false;
   const buried = (p: T.Vector3) => p.y < ((b.soil ?? b.terrain)?.(p.x * 1000, p.z * 1000) ?? -Infinity) / 1000;
   // The ground is in the way of who stands out on it. A room may be dug into a hill, and the ground's height knows nothing of that.
-  const blocked = (c: T.Vector3) => { model.worldToLocal(from.copy(eye)); model.worldToLocal(to.copy(c)); return b.obstructed(from, to) || (!inside && buried(to)); };
-  /** How much of the way from the eye to there is free. */
-  const free = (c: T.Vector3, looks: number) => {
-    if (!blocked(c)) return 1;
+  const blocked = (a: T.Vector3, c: T.Vector3) => { model.worldToLocal(from.copy(a)); model.worldToLocal(to.copy(c)); return b.obstructed(from, to) || (!inside && buried(to)); };
+  /** How much of the way from one place to another is free. */
+  const free = (a: T.Vector3, c: T.Vector3, looks: number) => {
     let clear = 0, wall = 1;
-    for (let i = 0; i < looks; i++) { const half = (clear + wall) / 2; if (blocked(mid.lerpVectors(eye, c, half))) wall = half; else clear = half; }
-    return clear;
+    if (!blocked(a, c)) clear = 1;
+    else for (let i = 0; i < looks; i++) { const half = (clear + wall) / 2; if (blocked(a, mid.lerpVectors(a, c, half))) wall = half; else clear = half; }
+    model.worldToLocal(ray.origin.copy(a)); model.worldToLocal(to.copy(c));
+    const far = ray.origin.distanceTo(to) * clear;
+    if (!things || far < .001) return clear;
+    ray.direction.copy(to).sub(ray.origin).normalize();
+    return clear * Math.min(1, (things(ray, far) ?? far) / far);
   };
   return (lamp: Pick<HeldLamp, "at" | "way">, view: T.Matrix4, byEye: boolean): Pick<HeldLamp, "at" | "way"> => {
     eye.setFromMatrixPosition(view);
@@ -265,15 +293,18 @@ export function besideEye(b: Pick<Around, "obstructed"> & { soil?: Height; terra
     model.worldToLocal(from.copy(eye));
     inside = !!b.amongBlocks?.(from) || buried(from);
     view.extractBasis(right, up, ahead); right.normalize(); up.normalize(); ahead.normalize().negate();
-    const { at, way } = out;
-    start.copy(right).multiplyScalar(SEEN.side).addScaledVector(up, -SEEN.down);
-    const far = start.length(), room = far + SEEN.room;
-    start.divideScalar(far);
-    at.copy(eye).addScaledVector(start, Math.max(0, room * free(end.copy(eye).addScaledVector(start, room), 6) - SEEN.room));
-    // The middle meets the crosshair on what is looked at. It gets there a little after the eye, not in one jump.
-    const now = performance.now(), whole = Math.max(SEEN.near, SEEN.far * free(end.copy(eye).addScaledVector(ahead, SEEN.far), 9));
+    // What is looked at. The light gets there a little after the eye, not in one jump.
+    const now = performance.now(), whole = Math.max(SEEN.near, SEEN.far * free(eye, end.copy(eye).addScaledVector(ahead, SEEN.far), 12));
     seen = seen && now - was < 500 ? seen * Math.exp(Math.log(whole / seen) * (1 - Math.exp((was - now) / 90))) : whole;
     was = now;
+    const { at, way } = out;
+    line.copy(lamp.at).sub(eye);
+    const x = line.dot(right), y = line.dot(up), deep = Math.max(.001, line.dot(ahead)), off = Math.hypot(x, y), beside = larger(off, SEEN.off, SEEN.gently);
+    // Off the line of sight. Right on it, there is no side to go to but the hand's.
+    if (off > .001) line.addScaledVector(right, x * (beside / off - 1)).addScaledVector(up, y * (beside / off - 1)); else line.addScaledVector(right, .8 * beside).addScaledVector(up, -.6 * beside);
+    const long = line.length(), back = long * Math.min(1, (seen - SEEN.ahead) / deep, SEEN.slant * seen / (beside + SEEN.slant * deep));
+    line.divideScalar(long);
+    at.copy(eye).addScaledVector(line, Math.max(0, (back + SEEN.room) * free(eye, end.copy(eye).addScaledVector(line, back + SEEN.room), 7) - SEEN.room));
     way.copy(eye).addScaledVector(ahead, seen).sub(at).normalize();
     // Turned aside, as while it is reloaded, the light goes along with the thing for a part of the way.
     way.lerp(lamp.way, .5 * (1 - T.MathUtils.smoothstep(ahead.dot(lamp.way), .82, .96))).normalize();

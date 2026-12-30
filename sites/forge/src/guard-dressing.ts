@@ -53,5 +53,18 @@ export function guardDressing(file: string) {
   const model = onItsSide(readModel(file, true).model);
   // The writing surface is at 760, and nothing of the rifle is below it.
   const [shown] = readAssets([{ model, hash: assetId(model), poses: [{ x: 6500, y: 0, z: 6210, yaw: 186, scale: 100, liftMm: 760 }] }]);
-  return (assets: Asset[]) => (assets.some((a) => a.hash === shown.hash) ? assets : [...assets, shown]);
+  return Object.assign((assets: Asset[]) => (assets.some((a) => a.hash === shown.hash) ? assets : [...assets, shown]), { shown: shown.hash });
+}
+
+/**
+ * The rifle that is only looked at lies there from the first picture, and gives its place to the one to pick up in the picture that one is
+ * drawn in. Where the world doesn't offer that one, or its files never come, it stays.
+ */
+export function dressDesk(models: { previewDressing?: (assets: Asset[]) => Asset[]; drop(hash: string): void }, file: string, real: Promise<void> | undefined) {
+  const dressing = guardDressing(file);
+  models.previewDressing = dressing;
+  void real?.then(() => {
+    if (models.previewDressing === dressing) models.previewDressing = undefined;
+    models.drop(dressing.shown);
+  });
 }
