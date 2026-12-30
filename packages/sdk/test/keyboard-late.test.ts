@@ -9,7 +9,8 @@ const voice = { state: "idle", source: null, subscribe: () => () => {}, cancel()
 /** The keys' file, coming when the test says so, and what was asked of the keys in it. */
 function late(o: { session?: () => XRSession | null } = {}) {
   const said: string[] = [];
-  setKeysSayOfPage((line) => said.push(line));
+  const back: string[] = [];
+  setKeysSayOfPage((line) => said.push(line), (line) => back.push(line));
   const heard: unknown[][] = [];
   const loads: { ok: () => Promise<void>; fail: () => Promise<void> }[] = [];
   let answer: (text: string | null) => void = () => {};
@@ -32,7 +33,7 @@ function late(o: { session?: () => XRSession | null } = {}) {
     });
   const scene = new THREE.Scene();
   const keyboard = createKeyboard({ scene, camera: new THREE.PerspectiveCamera(), voice, ...o }, load as never);
-  return { keyboard, scene, said, heard, loads, made, answer: (t: string | null) => answer(t) };
+  return { keyboard, scene, said, back, heard, loads, made, answer: (t: string | null) => answer(t) };
 }
 
 /** What a promise came to, "waits" while it hasn't. */
@@ -165,5 +166,26 @@ describe("the keyboard before its keys have come", () => {
     expect([await now(gone), x.scene.children.length]).toEqual([null, 0]);
     await x.loads[0]!.ok();
     expect(x.made).toEqual([]);
+  });
+
+  it("takes its line back as the keys come, and as nobody waits any more; one never said isn't taken back", async () => {
+    const w = late();
+    void w.keyboard.ask({ title: "Search" } as never);
+    await vi.advanceTimersByTimeAsync(KEYS_LATE.slowMs + 50);
+    expect([w.said, w.back]).toEqual([[KEYS_LATE.coming], []]);
+    await w.loads[0]!.ok();
+    expect(w.back).toEqual([KEYS_LATE.coming]);
+
+    const x = late();
+    void x.keyboard.ask({ title: "Search" } as never);
+    await vi.advanceTimersByTimeAsync(KEYS_LATE.slowMs + 50);
+    x.keyboard.cancel();
+    expect(x.back).toEqual([KEYS_LATE.coming]);
+
+    const quick = late();
+    void quick.keyboard.ask({ title: "Search" } as never);
+    await quick.loads[0]!.ok();
+    await vi.advanceTimersByTimeAsync(KEYS_LATE.slowMs + 50);
+    expect([quick.said, quick.back]).toEqual([[], []]);
   });
 });
