@@ -86,3 +86,9 @@ npm run test:forge -- --maxWorkers=1 sites/forge/test/tree-*.test.ts
 ```
 
 Omit the commit to reproduce the current pin. Check the vendor manifest, third-party license, frozen catalog prefix, growth stages, adapter option ordering and geometry fingerprints from every category. Review newly added models before extending the format bound in `tree-slots.ts`. Repeat the browser trial above and compare close, middle, far and overhead views. A fingerprint change needs investigation before a new rule can ship.
+
+## Winter trees (world format 53)
+
+A design may say `gnarled`, `bare`, `splitStem`, `brokenTop`, `hangingVines` and `winterForm` (`src/bare-controls.ts`). This Forge reads, keeps and draws them. No tool, file or recipe makes one yet: the one that does has to come
+at least a release later, so that nobody meets a world their page can't open. From 65 % bare on, or with a split trunk or a broken top, the tree is drawn from the axes of its wood down to its twigs (`bare-branches.ts`). Otherwise it
+keeps its leaves, in their true size; its vines come with the leaves of true size.

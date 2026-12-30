@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { guardDressing, onItsSide, rifleOnDesk } from "../src/guard-dressing.js";
@@ -79,4 +79,13 @@ it("leaves the desk as it was where the world doesn't offer it", () => {
   const room = new THREE.Group();
   expect(rifleOnDesk({ layItem: () => null } as unknown as WorldKit, room)).toBeUndefined();
   expect(room.children).toHaveLength(0);
+});
+
+it("takes our own large model in the build people get, and nobody else's", async () => {
+  vi.resetModules(); vi.stubGlobal("__roomFittings", false); vi.stubGlobal("__forgeLibrary", true);
+  try {
+    const files = await import("../src/studio-file.js"), { guardDressing } = await import("../src/guard-dressing.js");
+    expect(guardDressing(file)([])).toHaveLength(1);
+    expect(() => files.readModel(file)).toThrow(/too large/);
+  } finally { vi.unstubAllGlobals(); vi.resetModules(); }
 });

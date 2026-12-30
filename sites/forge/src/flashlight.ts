@@ -10,6 +10,7 @@ import { castingBodies, createLitReady, type HeldLamp, type HeldLamps } from "ns
 import { onComputer } from "./computer.js";
 import { OTHERS, OWN, torch, torchUniforms } from "./flashlight-shader.js";
 import { casterRules, lampStands } from "./flashlight-casters.js";
+import { shadeLayer } from "./shadow-edge.js";
 import type { Glow } from "./wet-floor.js";
 
 /** Which lamps shine: none, this visitor's own, or anybody's. Each has its set of programs. */
@@ -52,6 +53,7 @@ export class Flashlight {
 
   constructor(private readonly scene: T.Scene, private readonly sun: T.DirectionalLight, /** The Forge's world, whose space its plants stand in. */ private readonly world: T.Object3D) {
     const s = this.shadow = sun.shadow as unknown as Shadow, was = { count: s.getViewportCount, camera: s.getCamera, cone: s.getFrustum, port: s.getViewport, wide: s.getFrameExtents, aim: s.updateMatrices };
+    this.eye.userData.farSide = true;
     this.bodies = castingBodies(scene, { ...casterRules, shadow: sun.shadow });
     this.programs = createLitReady<Kind>(scene, (kind, run) => {
       const { renderer } = this, was = [sun.castShadow, renderer?.shadowMap.enabled, this.own.visible, this.others[0]!.visible] as const;
@@ -69,13 +71,14 @@ export class Flashlight {
     s.getFrameExtents = () => extents.set(this.widened ? 1 + this.tile / s.mapSize.x : 1, 1);
     // Three asks for this before it asks for anything of a view, so what is drawn is settled here.
     s.getViewportCount = () => {
+      this.sunOnly(true);
       this.sunToo = !this.tileToo || (s.needsUpdate && !!this.kept?.cast);
       return this.tileToo && this.sunToo ? 2 : was.count.call(s);
     };
     s.getCamera = i => isTile(i) ? this.eye : was.camera.call(s, i);
     s.getViewport = i => isTile(i) ? port.set(1, 0, this.tile / s.mapSize.x, this.tile / s.mapSize.y) : was.port.call(s, i);
     // Three asks for this last, right before it draws the view.
-    s.getFrustum = (i = 0) => { if (isTile(i)) { this.bodies.lend(this.lamps); return this.cone; } this.bodies.back(); return was.cone.call(s, i); };
+    s.getFrustum = (i = 0) => { if (isTile(i)) { this.sunOnly(false); this.bodies.lend(this.lamps); return this.cone; } this.sunOnly(true); this.bodies.back(); return was.cone.call(s, i); };
     s.updateMatrices = (light, camera) => {
       if (this.sunToo) was.aim.call(s, light, camera);
       const { map } = s;
@@ -86,6 +89,13 @@ export class Flashlight {
     };
   }
 
+  /** Whether the pass finds what is there for the sun's map alone: a model's one shape. In the tile the model throws its shadow itself. Three goes by the sun's camera in every view. */
+  private sunOnly(on: boolean) {
+    const { layers } = this.sun.shadow.camera;
+    if (on) { if (this.hid) layers.enable(shadeLayer); this.hid = false; }
+    else if (layers.isEnabled(shadeLayer)) { layers.disable(shadeLayer); this.hid = true; }
+  }
+  private hid = false;
   private light(kind: number) {
     const l = new T.SpotLight(0xffffff, 0, torch.far, torch.half, 0, kind);
     l.name = "forge-flashlight"; l.visible = l.castShadow = false; l.matrixAutoUpdate = l.target.matrixAutoUpdate = false;
@@ -112,7 +122,7 @@ export class Flashlight {
 
   /** First of all in a picture: the sun is as the last one found it. */
   undo(renderer?: T.WebGLRenderer) {
-    this.bodies.back();
+    this.bodies.back(); this.sunOnly(true);
     const { kept } = this;
     if (!kept) return;
     this.sun.castShadow = kept.cast; this.sun.shadow.intensity = kept.strength;

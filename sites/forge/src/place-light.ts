@@ -213,6 +213,8 @@ if(fgPlaceHit){
 export const placeChunk = (lights: string) => "fgPlaceRead(fgRoomP,fgRoomN);\n" + lights + placeWalls;
 
 export const placeFill = `
+// The probes' part goes out with the rest of the ambient light, below.
+vec3 fgSpill=vec3(0.);
 void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,float inside,float openness) {
   if(!fgPlaceHit)return;
   // The sky's part, and what the walls throw back, are in the picture.

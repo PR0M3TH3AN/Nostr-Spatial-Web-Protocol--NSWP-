@@ -1,3 +1,5 @@
+import { readVan, type Van } from "./van-placement.js";
+import { reflectionVan, vanSite } from "./van-probe.js";
 import { FireEnvelope, lightGain } from "./light-lod.js";
 import type { Refusal } from "./circuits.js";
 import { FixtureBatch, woodMaterial } from "./fixture-batch.js";
@@ -22,6 +24,7 @@ import { finish, wheel, wheelMaterial } from "./glazing.js";
 import { defaults, glazing, lighting, site, type Site, type Surface, type Effects } from "./fx-data.js";
 import { styleOf, usualHaze, usualLight, type FullEffect } from "./effect-style.js";
 import { Births, flicker } from "./effect-births.js";
+import { shadeLayer } from "./shadow-edge.js";
 const pos = (s: Site) => new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
 const up = new T.Vector3(0, 1, 0);
 export class Workshop {
@@ -380,11 +383,11 @@ export class Workshop {
     else list.push(next);
     return list;
   }
-  bake(reset = false) {
-    this.probe.schedule(
-      this.nodes.find((p) => p.kind === "Probe"),
-      reset,
-    );
+  private vanProbe?: Van;
+  bake(reset = false, van = this.b.state.vans?.[0]) {
+    const authored = this.nodes.find((p) => p.kind === "Probe");
+    this.vanProbe = readVan && !authored ? van : undefined;
+    this.probe.schedule(authored ?? (this.vanProbe ? vanSite(this.vanProbe) : undefined), reset);
   }
   /** `moved`: where the ground can have changed since (mm), if somebody knows. */
   apply(load: boolean, region = false, moved?: (x: number, z: number) => boolean) {
@@ -571,6 +574,7 @@ export class Workshop {
         lamp.shadow.needsUpdate = true;
         lamp.shadow.bias = -0.0006;
         lamp.shadow.normalBias = 0.025;
+        lamp.shadow.camera.layers.enable(shadeLayer);
         this.root.add(lamp, lamp.target);
       } else if (s.kind === "Probe") {
         const box = new T.Box3Helper(
@@ -852,6 +856,7 @@ export class Workshop {
     signal: (channel: number) => boolean,
     send?: (channel: number, on: boolean) => void,
     camera?: T.Camera | null,
+    detailEye = eye,
   ) {
     if (playing !== this.previous) {
       this.previous = playing;
@@ -861,11 +866,13 @@ export class Workshop {
       this.stickers.transient(this.b);
     }
     this.stickers.tick(this.b, dt);
-    if (!this.nodes.length && !this.batch.live && !this.batch.mesh.visible && !this.root.visible) {
-      this.time.value += dt;
-      return;
-    }
-    if (renderer && !this.probe.auto && !this.b.settling) {
+    // A parked van can provide a capture site even with an empty effects
+    // list. A finished cube still needs its inverse when the table moves.
+    if (renderer && this.probe.hasSite && !this.probe.auto && !this.b.settling) {
+      if (readVan && this.vanProbe && this.b.state.vans) {
+        const target = reflectionVan(this.vanProbe, this.b.state.vans, detailEye);
+        if (target !== this.vanProbe) this.bake(false, target);
+      }
       // The probe's key light has its own direction. Keep all six faces
       // independent of the visitor's current patch of sunlight.
       const {fgRoomOn:room,fgRoomIndirect:indirect} = this.b.coatings.shade.rooms.uniforms;
@@ -873,6 +880,10 @@ export class Workshop {
       indirect.value = room.value = false;
       try { this.probe.step(renderer, this.model, dt, () => [...this.b.captureObjects(), ...this.solids], this.b.water.sky); }
       finally { room.value = was; indirect.value = bounced; }
+    }
+    if (!this.nodes.length && !this.batch.live && !this.batch.mesh.visible && !this.root.visible) {
+      this.time.value += dt;
+      return;
     }
     this.marker.visible =
       !playing &&
@@ -1118,6 +1129,7 @@ export class Workshop {
       const t = this.time.value;
       this.glow.color.set(light.tint);
       this.glow.intensity = fire ? envelope.gain * (light.power / 10) * flicker(light, t) * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
+      this.glow.userData.steady = { power: fire ? envelope.gain * (light.power / 10) * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0, at: this.glowPoint };
       if (fire) {
         this.glow.position.copy(this.glowPoint);
         this.glow.position.y += 0.08 * Math.sin(9 * t);

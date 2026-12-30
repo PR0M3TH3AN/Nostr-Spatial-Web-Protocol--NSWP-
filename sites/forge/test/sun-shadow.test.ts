@@ -7,7 +7,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import { appearance } from "../src/appearance-tools.js";
 import { Atmosphere } from "../src/atmosphere.js";
 import { noon, type Climate } from "../src/environment.js";
-import { fadedShadow, onShadowPoints, shadedSky } from "../src/shadow-edge.js";
+import { castsWhole, fadedShadow, onShadowPoints, shadedSky, solidOffset } from "../src/shadow-edge.js";
 import type { Forge } from "../src/forge.js";
 import { resolveSky } from "../src/solar.js";
 import { layout, studio } from "../src/voxel/studio.js";
@@ -53,7 +53,7 @@ it("thins the sun's shadow out before its edge, and leaves a lamp's alone", () =
   expect(() => fadedShadow("void main() {}")).toThrow();
 });
 
-it("casts shadows in every world in the deep light, and leaves the others their switch", () => {
+it("casts shadows in every world whose maker didn't say otherwise", () => {
   const casts = (more: object, light?: "soft" | "bare", climate?: Climate, minutes = 720) => {
     const sun = new T.DirectionalLight(), a = new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight());
     a.computer = true;
@@ -61,7 +61,8 @@ it("casts shadows in every world in the deep light, and leaves the others their 
     const seen = (overview: boolean) => { a.before({ shadowMap: { enabled: false } } as T.WebGLRenderer, overview); return sun.castShadow; };
     expect(seen(true)).toBe(false); return seen(false);
   };
-  expect([casts({}), casts({}, "soft"), casts({ shadows: true }, "soft"), casts({ space: true }), casts({ space: true, shadows: true })]).toEqual([true, false, true, false, true]);
+  expect([casts({}), casts({}, "soft"), casts({ shadows: true }, "soft"), casts({ space: true }), casts({ space: true, shadows: true })]).toEqual([true, false, true, true, true]);
+  expect(casts({ space: true }, "bare")).toBe(false);
   expect([casts({}, "bare"), casts({ shadows: true }, "bare")]).toEqual([false, false]);
   expect(casts({}, undefined, undefined, 0)).toBe(false);
   expect(casts({}, undefined, { kind: "Rain", amount: 100, fog: 65, channel: 0, sound: 0 })).toBe(false);
@@ -79,7 +80,9 @@ it("lets a builder switch them off and keep the sun, and a visitor on a slow dev
   expect(await press()).toEqual([true, undefined]);
   // The soft light has the switch it always had.
   expect(await press("fg-day-light-soft")).toEqual([false, "soft"]); expect(await press()).toEqual([true, "soft"]);
-  delete blockout.state.atmosphere; expect(row.hidden!()).toBe(true);
+  // Under a flat sky they are there as well, and so is the switch.
+  delete blockout.state.atmosphere; delete blockout.state.light; expect([row.hidden?.() ?? false, row.on!()]).toEqual([false, true]);
+  expect(await press()).toEqual([false, "bare"]); expect(await press()).toEqual([true, undefined]);
 
   const sun = new T.DirectionalLight(), a = new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight()), renderer = { shadowMap: { enabled: false } } as T.WebGLRenderer;
   a.apply(at(720), new T.Color(), new T.Vector4());
@@ -87,15 +90,12 @@ it("lets a builder switch them off and keep the sun, and a visitor on a slow dev
   // Into a headset and out again nothing changes: a change would build every lit material anew at the crossing.
   a.before({ ...renderer, xr: { isPresenting: true } } as T.WebGLRenderer, false); expect(sun.castShadow).toBe(true);
   a.shadowsHere = false; a.before(renderer, false); expect([sun.castShadow, renderer.shadowMap.enabled]).toEqual([false, false]);
-  // On a headset or a phone they wait for the visitor's word, except where an old world already had them.
+  // On a headset or a phone they are there as well, under any sky, until the visitor says no.
   const seen = () => { a.before(renderer, false); return sun.castShadow; };
-  a.shadowsHere = undefined; a.computer = false; expect(seen()).toBe(false);
-  a.shadowsHere = true; expect(seen()).toBe(true); a.shadowsHere = undefined;
-  a.apply({ ...at(720), light: "soft" }, new T.Color(), new T.Vector4()); expect(seen()).toBe(true);
-  // The switch tells what is so here. In a world without shadows it says what this device would do elsewhere.
-  expect(a.shadowsOn()).toBe(true);
-  a.apply({ ...at(720), atmosphere: undefined } as never, new T.Color(), new T.Vector4()); expect([seen(), a.shadowsOn()]).toEqual([false, false]);
-  a.computer = true; expect(a.shadowsOn()).toBe(true); a.shadowsHere = false; expect(a.shadowsOn()).toBe(false);
+  a.shadowsHere = undefined; a.computer = false; expect(seen()).toBe(true);
+  a.apply({ ...at(720), atmosphere: undefined } as never, new T.Color(), new T.Vector4()); expect([seen(), a.shadowsShown()]).toEqual([true, true]);
+  a.apply({ ...at(720), atmosphere: undefined, light: "bare" } as never, new T.Color(), new T.Vector4()); expect(seen()).toBe(false);
+  a.apply(at(720), new T.Color(), new T.Vector4()); a.shadowsHere = false; expect([seen(), a.shadowsShown()]).toEqual([false, false]);
 });
 
 it("takes only a real computer for one, and a headset's flat page for a headset", () => {
@@ -123,4 +123,42 @@ it("leaves less of the sky's light in the shade, and none less in the soft light
     expect(chunk.split(/irradiance \*= (?:skyHere|min\(skyHere, woodSky\));/)).toHaveLength(2); expect(chunk).toContain("directLight.color *= sunHere; skyHere *=");
   }
   expect(() => shadedSky("void main(){}")).toThrow();
+});
+
+it("never asks the shadow map for a wall that is turned away from the sun, and casts a wall whole", () => {
+  for (const chunk of [T.ShaderChunk.lights_fragment_begin, forgeLighting, leafLighting]) {
+    expect(chunk).toContain("if ( sunFaces > 0.0 ) sunHere = sunSolid( directionalShadowMap[ i ]"); expect(chunk).toContain("sunHere = getShadow( directionalShadowMap[ i ]");
+  }
+  // Both sides into the map: with the far one alone the sun comes through where a wall stands on the ground.
+  const wall = new T.Mesh(), depth = new T.MeshDepthMaterial({ side: T.BackSide }); castsWhole(wall);
+  const from = (camera: T.Camera) => { depth.side = T.BackSide; wall.onBeforeShadow(...[null, null, null, camera, null, depth, null] as unknown as Parameters<typeof wall.onBeforeShadow>); return depth.side; };
+  expect([wall.castShadow, from(new T.OrthographicCamera())]).toEqual([true, T.DoubleSide]);
+  // A flashlight's asks for the far side alone, as ever.
+  const lamp = new T.PerspectiveCamera(); lamp.userData.farSide = true; expect(from(lamp)).toBe(T.BackSide);
+  expect(T.ShaderChunk.shadowmap_vertex).toContain("directionalLightShadows[ i ].shadowNormalBias * SUN_OFFSET"); expect(() => solidOffset("void main(){}")).toThrow();
+});
+
+it("gives every placed model one shadow of its own, on a layer no eye has, and leaves out what is too small", async () => {
+  const { PlacedModels } = await import("../src/studio-instances.js"), { shadeLayer, worthShade } = await import("../src/shadow-edge.js");
+  const part = (id: number, finish: string, height: number) => ({ id, shape: "Box", finish, tint: 0xffffff, name: "p" + id, width: 500, height, depth: 500, x: 0, y: height / 2, z: 0, yaw: 0, pitch: 0, roll: 0 });
+  const model = { version: 1, next: 3, parts: [part(1, "Oak", 900), part(2, "Iron", 400)] } as never, group = new T.Group(), models = new PlacedModels(group);
+  const pose = (x: number, scale = 100) => ({ x, y: 0, z: 0, yaw: 0, scale }), at = new T.Vector3();
+  models.apply([{ hash: "a", model, poses: [pose(0), pose(2000), pose(3000, 5), pose(200000)] }] as never, () => 0);
+  let asked = 0; models.shades(at, () => { asked++; return true; });
+  const shade = group.children.find((o) => o.name === "forge-shade-a") as T.InstancedMesh;
+  // Two finishes, one draw. The tiny one and the one out of reach are not in it.
+  expect([shade.count, shade.castShadow, asked, shade.layers.isEnabled(0), shade.layers.isEnabled(shadeLayer)]).toEqual([2, true, 1, false, true]);
+  // To the lamps each part is a box of its own, so nothing lies in the shade of a box around the whole.
+  const rows: number[] = [], whole: number[] = []; models.roomCasters(rows, undefined, true); models.roomCasters(whole);
+  expect([rows.length / 8, whole.length / 8]).toEqual([8, 4]);
+  expect(rows.slice(0, 6).map((v) => +v.toFixed(2))).toEqual([0, .45, 0, .25, .45, .25]);
+  const { lampBoxesOf } = await import("../src/shadow-edge.js"), ball = lampBoxesOf([new T.Mesh(new T.SphereGeometry(1, 32, 16), new T.MeshBasicMaterial())])[0]!;
+  expect(ball.half.length()).toBeLessThanOrEqual(1.001); expect(ball.half.length()).toBeGreaterThan(.9);
+  expect(lampBoxesOf([new T.Mesh(new T.TorusGeometry(1, .1), new T.MeshBasicMaterial())])).toEqual([]);
+  const sun = new T.DirectionalLight(); new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight());
+  expect(sun.shadow.camera.layers.isEnabled(shadeLayer) && sun.shadow.camera.layers.isEnabled(0)).toBe(true);
+  models.shades(at, () => { asked++; return true; }); expect(asked).toBe(1);
+  // Taken away, its shadow goes too.
+  models.apply([], () => 0); models.shades(at, () => { asked++; return true; }); expect([shade.parent, asked]).toEqual([null, 2]);
+  expect([worthShade(.06, 1), worthShade(.5, 20), worthShade(.15, 45)]).toEqual([false, true, false]);
 });

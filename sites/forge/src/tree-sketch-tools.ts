@@ -76,7 +76,7 @@ export class TreePen {
     const m=new THREE.LineBasicMaterial({color:0xffdd66,transparent:true,depthWrite:false,depthTest:false});
     const mesh=this.mesh=new THREE.Line(g,m);
     mesh.frustumCulled=false;
-    mesh.renderOrder=999;
+    mesh.renderOrder=29;
     this.f.group.add(mesh);
     this.move(at);
   }

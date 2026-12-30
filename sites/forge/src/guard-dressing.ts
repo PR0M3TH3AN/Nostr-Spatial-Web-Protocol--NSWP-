@@ -50,7 +50,7 @@ export function rifleOnDesk(kit: Pick<WorldKit, "layItem">, room: THREE.Object3D
 }
 
 export function guardDressing(file: string) {
-  const model = onItsSide(readModel(file).model);
+  const model = onItsSide(readModel(file, true).model);
   // The writing surface is at 760, and nothing of the rifle is below it.
   const [shown] = readAssets([{ model, hash: assetId(model), poses: [{ x: 6500, y: 0, z: 6210, yaw: 186, scale: 100, liftMm: 760 }] }]);
   return (assets: Asset[]) => (assets.some((a) => a.hash === shown.hash) ? assets : [...assets, shown]);

@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { createHeldLamps, type HeldLamp } from "nswp-sdk/three";
 import { aimTorch, beforeWall, besideEye, Flashlight, spotAhead, torchAir, wallAhead } from "../src/flashlight.js";
 import { torch, torchUniforms } from "../src/flashlight-shader.js";
+import { shadeLayer } from "../src/shadow-edge.js";
 import { Planting } from "../src/planting.js";
 import { CoverDrawing, type Sprig } from "../src/grass-sprigs.js";
 import { original } from "../src/catalog.js";
@@ -89,6 +90,21 @@ it("draws its tile beside the sun's part, which is left as it is", () => {
   r.lamps.set("", { lamp: false });
   r.frame();
   expect([r.sun.shadow.map === plain, r.spots(), r.sun.shadow.autoUpdate, r.sun.shadow.needsUpdate]).toEqual([true, 0, false, true]);
+});
+
+it("keeps what is there for the sun's map alone out of its tile, and a wall's near side", () => {
+  const r = room(), { layers } = r.sun.shadow.camera, s = r.sun.shadow as unknown as Views;
+  layers.enable(shadeLayer);
+  r.lamps.hold("", r.model); r.lamps.set("", { lamp: true });
+  r.frame(60);
+  // Three settles which camera's layers count before the views, and it is always the sun's.
+  const seen = () => { const views = s.getViewportCount(), counts = layers.mask & ~1 ? layers : r.camera.layers; return Array.from({ length: views }, (_, i) => { s.getFrustum(i); return [counts.isEnabled(shadeLayer), !!s.getCamera(i).userData.farSide]; }); };
+  expect(seen()).toEqual([[true, false], [false, true]]);
+  r.sun.shadow.needsUpdate = false;
+  expect(seen()).toEqual([[false, true]]);
+  expect(seen()).toEqual([[false, true]]);
+  r.light.undo(r.renderer);
+  expect(layers.isEnabled(shadeLayer)).toBe(true);
 });
 
 /** One of each kind the Forge draws, by the materials it draws it with, all left out of the sun's shadow as they are there. */

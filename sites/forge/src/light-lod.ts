@@ -1,7 +1,5 @@
-import { MathUtils, ShaderChunk } from "three";
-// First its change to the lights, then the copy of them below.
-import "./shadow-edge.js";
-import "./flashlight-shader.js";
+import { MathUtils } from "three";
+import { torchLighting } from "./flashlight-shader.js";
 
 // One smooth viewer attenuation in model metres for both eyes. Keep full
 // contribution until well outside the pool of light on the ground.
@@ -52,4 +50,4 @@ function localLighting(source:string){
     #endif
   `+source.slice(close);
 }
-export const forgeLighting=localLighting(ShaderChunk.lights_fragment_begin);
+export const forgeLighting=localLighting(torchLighting);

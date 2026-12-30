@@ -2,8 +2,8 @@
 // `decay` below 0: so it is in every lit material's program while it shines and in none while it doesn't. Its depths stand in a tile
 // beside the sun's own depth picture and are read by the sun's sampler: a wall already uses as many pictures as it may.
 import * as T from "three";
-// First its change to the shadow code, then ours.
-import "./shadow-edge.js";
+// First its change to the lights and their shadows, then ours.
+import { sunLighting } from "./shadow-edge.js";
 import { onComputer } from "./computer.js";
 
 /** Metres and radians. `half`: the cone's half angle. `margin`: how much wider its depth picture is than the light. */
@@ -20,7 +20,7 @@ const looks = (map: string) => fine
   ? `for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)seen+=texture(${map},vec3(q+vec2(i,j)*r,deep));\n  return seen/9.;`
   : `for(int i=0;i<2;i++)for(int j=0;j<2;j++)seen+=texture(${map},vec3(q+(vec2(i,j)-.5)*r,deep));\n  return seen*.25;`;
 
-/** The sun's part of a depth picture that has the tile beside it. 1 where there is none. */
+/** The sun's part of a depth picture that has the tile beside it: across only. 1 where there is none. */
 const share = `
 #if NUM_SPOT_LIGHTS > 0
 float fgSunShare(sampler2DShadow map){ivec2 size=textureSize(map,0);return float(size.y)/float(size.x);}
@@ -181,15 +181,28 @@ const once = (text: string, from: string, to: string) => {
   if (text.split(from).length !== 2) throw Error("Three's light shader has changed.");
   return text.replace(from, () => to);
 };
-/** The sun reads its own part of the picture. */
-export const sharedPicture = (chunk: string) => share + once(chunk, "shadow = texture( shadowMap, shadowCoord.xyz );",
-  `
+/** One line more, or another one, in a program that may have a flashlight. */
+const beside = (text: string, line: string, added: string, instead = false) => once(text, line, instead ? `
 				#if NUM_SPOT_LIGHTS > 0
-				shadow = texture( shadowMap, vec3( shadowCoord.x * fgSunShare( shadowMap ), shadowCoord.yz ) );
+				${added}
 				#else
-				shadow = texture( shadowMap, shadowCoord.xyz );
+				${line}
 				#endif
-				`) + torchPars;
+				` : `${line}
+				#if NUM_SPOT_LIGHTS > 0
+				${added}
+				#endif
+				`);
+/**
+ * The sun reads its own part of the picture: every point it asks for lies that much further to the left. What is solid asks for nine or
+ * twenty-five of them (shadow-edge.ts), and for none at night, when the picture is there for the tile alone.
+ */
+export function sharedPicture(chunk: string) {
+  const smooth = "p1 = ( from + 0.5 + s / wide1 ) / shadowMapSize;", solid = "float sun = 0.0;";
+  const read = "sun += weigh[ x ].x * weigh[ y ].y * texture( map, vec3( point, at.z + 0.3 * bias + dot( slope, point - at.xy ) ) );";
+  const own = beside(beside(chunk, smooth, "p0.x *= fgSunShare( shadowMap ); p1.x *= fgSunShare( shadowMap );"), solid, "if ( intensity <= 0.0 ) return 1.0;\n\tfloat sunPart = fgSunShare( map );");
+  return share + beside(own, read, read.replace("vec3( point,", "vec3( point.x * sunPart, point.y,"), true) + torchPars;
+}
 /** A spotlight marked as ours goes its own way, every other one three's. */
 export function torchLoop(chunk: string) {
   const start = "getSpotLightInfo( spotLight, geometryPosition, directLight );", direct = "RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );";
@@ -222,5 +235,7 @@ export const airedEnd = (chunk: string) => chunk + `
 #endif
 `;
 T.ShaderChunk.shadowmap_pars_fragment = sharedPicture(T.ShaderChunk.shadowmap_pars_fragment);
-T.ShaderChunk.lights_fragment_begin = "\n#define FG_TORCH_END - vViewPosition\n" + torchLoop(T.ShaderChunk.lights_fragment_begin);
+/** Three's lights with the sun's change and this one. Who copies them takes this: by it the copy comes after both, however the page is cut into files. */
+export const torchLighting = "\n#define FG_TORCH_END - vViewPosition\n" + torchLoop(sunLighting);
+T.ShaderChunk.lights_fragment_begin = torchLighting;
 T.ShaderChunk.dithering_fragment = airedEnd(T.ShaderChunk.dithering_fragment);

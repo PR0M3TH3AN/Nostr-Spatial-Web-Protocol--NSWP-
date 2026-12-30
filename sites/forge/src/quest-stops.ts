@@ -1,4 +1,5 @@
 import { HEADSET_BROWSERS } from "@nswp/core";
+import { pageAddress } from "./address.js";
 import { campStop } from "./quest-camp.js";
 import { terrainStops } from "./quest-terrain.js";
 import { collections } from "./quest-collections.js";
@@ -97,9 +98,12 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
         // surfaces already respond to the headset frame budget in Forge.
         const rooms = forge.blockout.coatings.shade.rooms;
         // The light comes with the room. It is there before the first frame, so nothing about it changes as one walks in.
-        const { roomPlace, roomExtras } = await import("./room-light.js");
-        if (id === "guard" && roomPlace) {
-          if (roomExtras) {
+        // How this stop opens, by its own address, for trials: `light=old` without its finished light, to hold the lamp shadows baked on
+        // the page against the live ones, and `extras=off` as it is built. How anything is lit goes by what is there, never by this.
+        const asked = new URLSearchParams(pageAddress()?.search), bare = asked.get("extras") === "off";
+        rooms.compare = id === "guard" && asked.get("light") === "old";
+        if (id === "guard" && !rooms.compare) {
+          if (!bare) {
             const [{ shapesBeside }, { guardDamage }] = await Promise.all([import("./damage.js"), import("./close-room.js")]), { fine } = forge.blockout.coatings;
             shapes = shapesBeside(guardDamage);
             shapes.catch(() => { /* said where the damage is asked for */ });
@@ -107,11 +111,12 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
             sheets = fine?.begin();
           }
           // One of its two lights. The other is fetched when somebody changes the switch.
-          const light = roomExtras ? "evening" : "built";
+          const light = bare ? "built" : "evening";
           rooms.place.watch(kit.drawnWith?.renderer.domElement);
           rooms.place.add(await (await import("./place-load.js")).loadPlace("guard", light));
           forge.blockout.placeLit = rooms.place.show(light);
         }
+        rooms.switched();
         rooms.enabled = rooms.bounce = true;
         forge.blockout.primeRoomDepth();
         // A moving cubemap can re-render the whole room. Let the visitor

@@ -1,16 +1,12 @@
 import { libraryEnabled } from "./library-switch.js";
-import { pageAddress } from "./address.js";
 
 // Local --fittings build and offline authoring only, until older world readers
 // can distinguish these recipes. The shipping build defines this flag false.
 declare const __roomFittings: boolean;
-// This display-only allowance follows the same exact routes as the read-only tour.
-// No artist tools, account saves or message-provided route names are involved.
 declare const __questTour: boolean;
-const page = pageAddress();
-export const roomDisplay = typeof __questTour !== "undefined" && __questTour &&
-  page?.pathname === "/" && /^\?tour=(lantern|cabin|guard(&light=old|&extras=off|&costs=(1|short))?|furniture)(&outside=all)?$/.test(page.search);
-export const furniture = typeof __roomFittings === "undefined" || __roomFittings || roomDisplay;
+export const furniture = typeof __roomFittings === "undefined" || __roomFittings;
+/** What walls and metal show from close by. Every world of a build has it or none has: no address, level or device decides. */
+export const closeUp = () => typeof __roomFittings !== "undefined" && __roomFittings || typeof __questTour !== "undefined" && __questTour;
 export const maxSide = furniture ? 4000 : 600;
 export const maxFaces = furniture ? 192 : 96;
 // Keep point indices below 256 for the edge pair encoding in solids and cages.

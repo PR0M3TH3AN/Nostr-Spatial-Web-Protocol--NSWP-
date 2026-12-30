@@ -1,6 +1,7 @@
 import * as T from "three";
 import type {Block} from "./voxel/studio.js";
 import type { BoxPart } from "./voxel/architecture.js";
+import { castsWhole } from "./shadow-edge.js";
 
 // Smoothly collapse the extra faces before exchanging index lists.
 export function detailWeight(distance:number){
@@ -109,7 +110,11 @@ function edgeProgram(m:T.Material,depth=false){
         ${depth?size:""}
         float endRadius=position.x<0.?edgeRadius.y:edgeRadius.z;
         vec3 wallAxis=abs(edgeInset.x)>.5?vec3(1.,0.,0.):vec3(0.,0.,1.);
-        transformed+=edgeInset*(edgeRadius.x+wallAxis*endRadius)/edgeSize;`);
+        vec3 edgeMove=edgeInset*(edgeRadius.x+wallAxis*endRadius)/edgeSize;
+        transformed+=edgeMove;${depth || !shader.vertexShader.includes("contactP=") ? "" : `
+        // The point its light is worked out for goes along: left behind, it is off the face by more and more towards the rounded end.
+        vec3 edgeAlong=mat3(instanceMatrix)*edgeMove;
+        roomP+=edgeAlong;contactP+=edgeAlong;`}`);
   };
 }
 export class NearShapes{
@@ -134,7 +139,7 @@ export class NearShapes{
     m.count=0;m.visible=false;m.frustumCulled=false;
     // A wall is drawn by this one from 3.5 m on, and no longer by the other: it stops a shot at once.
     m.userData.nswpComesAndGoes=true;
-    m.castShadow=m.receiveShadow=true;
+    castsWhole(m); m.receiveShadow=true;
     this.lanes.push(m.instanceMatrix,m.instanceColor);
     for(const [name,size] of [["finishKind",1],["planCenter",2],["skinUp",4],["skinDown",4]] as const){
       const a=new T.InstancedBufferAttribute(new Float32Array(limit*size),size);

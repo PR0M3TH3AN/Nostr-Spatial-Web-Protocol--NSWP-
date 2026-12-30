@@ -365,10 +365,21 @@ void startWorld({
         try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
         kit.controls.add({
           id: "fg-access-sun-shadows", section: visiting ? "travel" : "world-settings",
-          label: "Sun shadows · This device", on: () => air.shadowsOn(),
+          label: "Sun shadows · This device", on: () => air.shadowsShown(),
           act() {
-            air.shadowsHere = !air.shadowsOn();
+            air.shadowsHere = !air.shadowsShown();
             try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
+          },
+        });
+        // Light that comes back from walls and lamps. On everywhere, and whoever has a slow phone can leave it out.
+        const { probes } = forge.blockout.coatings.shade, back = "forge.bouncedLight";
+        try { if (localStorage.getItem(back) === "0") probes.here = false; } catch { /* session only */ }
+        kit.controls.add({
+          id: "fg-access-bounced-light", section: visiting ? "travel" : "world-settings",
+          label: "Bounced light · This device", on: () => probes.asked,
+          act() {
+            probes.here = !probes.asked;
+            try { localStorage.setItem(back, probes.here ? "1" : "0"); } catch { /* session only */ }
           },
         });
         if (forge.reflections) kit.controls.add({ ...forge.reflections.row(), section: visiting ? "travel" : "world-settings" });

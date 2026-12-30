@@ -169,3 +169,14 @@ it("is met by a ray at each wall it draws in turn, not only at the first",()=>{
     expect(new T.Raycaster(eye,new T.Vector3(0,0,-1)).intersectObject(near.mesh)[0]?.distance,`the wall at ${x}`).toBeCloseTo(.25,3);
   }
 });
+
+it("takes the point a rounded wall is lit for along with its corner",()=>{
+  // Left behind by nine millimetres at one end, a wall five metres wide lost the shade of every lamp from its middle on.
+  const material=new T.MeshLambertMaterial(),boxes=new T.InstancedMesh(new T.BoxGeometry(),material,1);
+  new NearShapes(boxes,material);
+  const compile=(vertexShader:string)=>{const shader={vertexShader,fragmentShader:"",uniforms:{}} as T.WebGLProgramParametersWithUniforms;material.onBeforeCompile(shader,{} as T.WebGLRenderer);return shader.vertexShader;};
+  const lit=compile("roomP=a;contactP=b;\n#include <beginnormal_vertex>\n#include <morphtarget_vertex>");
+  expect(lit.indexOf("transformed+=edgeMove;")).toBeGreaterThan(lit.indexOf("contactP=b;"));
+  expect(lit).toContain("vec3 edgeAlong=mat3(instanceMatrix)*edgeMove;\n        roomP+=edgeAlong;contactP+=edgeAlong;");
+  expect(compile("#include <morphtarget_vertex>")).not.toContain("edgeAlong");
+});

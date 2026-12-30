@@ -4,11 +4,18 @@ import { largeLimits, regionIndex } from "./regional-budget.js";
 import { assetId, modelBudget, modelTriangles, type Asset } from "./studio-assets.js";
 import { lantern, type Model } from "./studio-model.js";
 import { nameOf } from "./studio-names.js";
+import { putVan, vanSample, vansFull, vanStandIn } from "./van-choice.js";
+import { writeVan } from "./van-placement.js";
+import type { Group } from "three";
+import type { Forge } from "./forge.js";
+import type { Studio } from "./voxel/studio.js";
 import { loadShelved } from "./shelf-models.js";
 import { inWords, onShelf, writeVersions } from "./studio-limits.js";
 
 /** Ready pieces for the Library, all in the page itself. `scale` in percent: as large as the real thing. */
-export type Piece = { id: string; title: string; tags: string; scale: number; picture: string; load(): Model | Promise<Model> };
+export type Piece = { id: string; title: string; tags: string; scale: number; picture: string; load(): Model | Promise<Model>;
+  /** Something with a place of its own in a level, not a Studio model: how it looks in the hand, why it can't go in, and how it is put down. */
+  own?: { art(): Promise<{ group: Group; dispose(): void }>; full(s: Studio): string | undefined; put(f: Forge, at: { x: number; z: number }, yaw: number): Promise<void> } };
 
 // These have parts of at most 60 cm and the first five finishes, so every Forge that is out reads them. A slope of roof
 // and a length of chimney are drawn the same way, but nothing puts them on top of a house yet.
@@ -30,9 +37,11 @@ const shelved = (): Piece[] => onShelf.map(({ id, hash, title, tags }) => ({
   load: () => loadShelved(hash),
 }));
 
+const vehicles = (): Piece[] => writeVan ? [{ id: "van", title: "Survey van", tags: "vehicle car truck drive wheels field party", scale: 100, picture: "van",
+  load: vanStandIn, own: { art: vanSample, full: vansFull, put: putVan } }] : [];
 // With the real furniture there, the plain ones would be second-best twins. The fireplace and the rock have no better one yet, and wait
 // until they look like the rest.
-export const pieces = (): Piece[] => onShelf.length ? shelved() : small;
+export const pieces = (): Piece[] => [...(onShelf.length ? shelved() : small), ...vehicles()];
 
 /** What a placed model is called: the name it got in the Studio, or the one it has in the Library. One of a single part has that part's name. */
 export const titleOf = (model: Model) => nameOf(model) || small.find((p) => assetId(p.load() as Model) === assetId(model))?.title || (model.parts.length === 1 ? model.parts[0]!.name : "Model");
