@@ -7,7 +7,7 @@
 - **The Library now has 42 pieces of furniture.** Chairs, tables, beds, lamps, barrels, a stove, a well, a market stall and more, each as large as the real thing. Press one, put it down, then move it, turn it, make it larger or duplicate it, on a computer, a phone or in a headset.
 - **A world now holds 32 different models instead of eight.** You can put each of them down many times. If a friend you build with needs to reload before a piece can go in, a line says so, and it waits for them.
 - **Furniture and everything built in Studio throws a shadow in the sun,** as people, trees and walls do. What moves takes its shadow along.
-- **The sun's shadow has no scales and no teeth on walls.** A wall turned from the sun is evenly in the shade, and the shadow meets the ground at its foot. Beams, sills and eaves throw a whole one.
+- **The sun's shadow lies cleaner on walls and roofs.** A wall turned from the sun is evenly in the shade, and the shadow meets the ground at its foot. Beams, sills and eaves throw a whole one; at noon its edge under eaves can still look a little jagged.
 - **Cellars and bunkers are as light as other rooms.** Light comes back from their walls too, though they lie under the land.
 - **Studio: what you choose is what changes, and the first press works.**
   - A finish, or a coat of enamel, goes on everything you have chosen: several parts, a group or the whole model. The panel says on how many, and "Mixed" where they differ. One Undo takes it back.
