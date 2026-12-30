@@ -497,8 +497,10 @@ export class PlacedModels {
     if (!this.groups.size || !this.sample.moved(eye)) return;
     for (const batch of this.groups.values()) batch.viewer(eye);
   }
-  /** Takes one kind out of the scene now, and its shadow with it. It comes back with the next placing, if it is still asked for. */
+  private readonly dropped = new Set<string>();
+  /** Takes one kind out of the scene now, and its shadow with it, for good: also where a placing that is under way still has it on its list. */
   drop(hash: string) {
+    this.dropped.add(hash);
     const batch = this.groups.get(hash);
     if (!batch) return;
     batch.dispose();
@@ -533,6 +535,7 @@ export class PlacedModels {
         this.gone = true;
       }
     for (const a of assets) {
+      if (this.dropped.has(a.hash)) continue;
       let batch = this.groups.get(a.hash);
       if (region && batch && (this.moving.has(batch) || this.dynamic.has(batch) ||
           a.poses.some(p => p.track) || effects?.some(e => e.studioFace?.hash === a.hash || e.studioBody?.hash === a.hash))) continue;

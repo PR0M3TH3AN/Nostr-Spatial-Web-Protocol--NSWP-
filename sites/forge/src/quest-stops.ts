@@ -89,7 +89,8 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           const desk = await import("./guard-dressing.js");
           // The one to pick up, where this world offers it (its world.json). Until its files have come, the one that is only looked at.
           const offered = desk.rifleOnDesk(kit, forge.group), looked = rifle();
-          desk.dressDesk(forge.fx.models, await looked, offered);
+          const file = await looked.catch((fault) => { if (offered) return ""; throw fault; });
+          if (file) desk.dressDesk(forge.fx.models, file, offered);
         }
         // Use the visitor's switches, not the measurement overrides. Fine
         // surfaces already respond to the headset frame budget in Forge.

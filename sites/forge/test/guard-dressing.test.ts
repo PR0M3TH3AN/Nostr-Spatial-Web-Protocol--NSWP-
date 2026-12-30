@@ -93,6 +93,21 @@ it("shows the one that is only looked at until the real one is drawn, and for go
   }
 });
 
+it("doesn't lie there beside the real one that came while the room's things were still being placed", async () => {
+  const { PlacedModels } = await import("../src/studio-instances.js");
+  const group = new THREE.Group(), placed = new PlacedModels(group), there = () => group.children.some((o) => o.name.includes(dressing.shown));
+  const dressing = guardDressing(file);
+  placed.previewDressing = dressing;
+  placed.apply([], () => 0);
+  expect(there()).toBe(true);
+  placed.drop(dressing.shown);
+  expect(there()).toBe(false);
+  const late = new PlacedModels(group), steps = (late.previewDressing = dressing, late.placing([], () => 0));
+  late.drop(dressing.shown);
+  for (const _ of steps) { /* to its end */ }
+  expect(there()).toBe(false);
+});
+
 it("leaves the desk as it was where the world doesn't offer it", () => {
   const room = new THREE.Group();
   expect(rifleOnDesk({ layItem: () => null } as unknown as WorldKit, room)).toBeUndefined();
