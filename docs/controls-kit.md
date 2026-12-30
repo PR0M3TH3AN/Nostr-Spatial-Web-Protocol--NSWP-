@@ -3233,6 +3233,15 @@ back to its own colours when a page says none within `LOOK_WAIT_MS`. The
 visitor's own choice in the client still wins. A client that doesn't want
 it passes `worldColours: false`.
 
+**A clock stands over the open menu's top right corner:** the date, and the
+time, as the visitor's own browser writes them (12 hours or 24). It is the
+same at a desk, on a phone and in a headset, where it moves with the menu,
+also on the arm. Where nothing fits above the menu (a phone held sideways) it
+is in the menu's foot, beside Close. It is read and never pressed, and a press
+on it goes to what is behind it. It comes from the page that draws the menu:
+there is nothing for a world to do, and nothing a world can make it say
+(`ui/clock.ts`; its measures are `SHEET_LOOK.clock`).
+
 The one shape is the arch, from this project's doors: hotbar keys, colour
 swatches, the mark beside a world's name, the Menu button in a headset.
 
