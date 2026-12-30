@@ -9,6 +9,8 @@
 - **A world now holds 32 different models instead of eight.** You can put each of them down many times. If a friend you build with needs to reload before a piece can go in, a line says so, and it waits for them.
 - **Furniture and everything built in Studio throws a shadow in the sun,** as people, trees and walls do. What moves takes its shadow along.
 - **The sun's shadow lies cleaner on walls and roofs.** A wall turned from the sun is evenly in the shade, and the shadow meets the ground at its foot. Beams, sills and eaves throw a whole one; at noon its edge under eaves can still look a little jagged.
+- **A lamp's light and its shadow move together.** Move a lamp and both go along. Undo it, and both glide back. Nothing in the room goes dark on the way.
+- **A wall beside a lamp keeps its colour.** Strong light no longer washes it out.
 - **Cellars and bunkers are as light as other rooms.** Light comes back from their walls too, though they lie under the land.
 - **Studio: what you choose is what changes, and the first press works.**
   - A finish, or a coat of enamel, goes on everything you have chosen: several parts, a group or the whole model. The panel says on how many, and "Mixed" where they differ. One Undo takes it back.

@@ -10,6 +10,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   and phones, under a flat sky and in airless space. A room with a finished light file uses that (`roomWay` in `room-light.ts`): what a room has
   decides, no longer the page's address. Off only where a world's maker said so by hand, or a visitor with **Light that fills rooms · This visit**,
   **Bounced light · This device** and **Sun shadows · This device**. Saved worlds stay byte for byte.
+- **In the Forge, a shutter keeps the light that comes back out of a room too, and stained glass dyes it** (`lighting-probes.ts`, `stained.ts`): a shutter or a lift counts
+  once it rests, and every 3 s where it never does. A closed room gets no light through its corners any more. Under finished light, a headset's walls have their
+  short way for the one lamp that counts back (`surface-close.ts`), and `trials/forge-headset-limits.mjs` fails if it is lost.
 - **The Forge places characters** (`--cast`): people, animals, a robot and a spirit, up to twelve in a world. They are in the Library under Characters, and
   Characters in the rail has them too. Whoever is put down looks at the person who does it. Each one stays, walks around or follows, and can be moved,
   turned, sized, duplicated and deleted, each with one Undo. Building together, everybody sees them. Over the map, where they are only a few dots,

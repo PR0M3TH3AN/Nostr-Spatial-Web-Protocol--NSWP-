@@ -6267,11 +6267,12 @@ export class Forge {
       rooms.uniforms.fgRoomInverse.value.copy(this.group.matrixWorld).invert();
       if (rooms.running) {
         if (preview || (this.bench?.active && !rooms.testing)) rooms.uniforms.fgRoomIndirect.value = rooms.uniforms.fgRoomOn.value = false;
-        else if (this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible)
+        // While somebody edits, new walls wait for a free moment. A lamp in the hand doesn't: the walls would no longer know it, and be lit right through.
+        else if ((this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke || rooms.stands(this.blockout)) && this.group.visible)
           rooms.render(this.blockout, this.fx, this.viewOnMap ? this.editorEye.target : this.localEye, this.group);
       }
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.before(this);
-      updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps,renderer);
+      updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps,renderer,this.fx);
       this.blockout.coatings.shade.programs.follow({renderer,scene:this.kit.scene,camera},!this.blockout.coatings.fine?.preparing);
       // Last of all, when captures and batches have had the whole world.
       if(this.ready && this.group.visible && !preview && !this.view.active && !this.viewOnMap)this.roomView.begin(renderer,this.kit.scene,this.group,camera,this.blockout);
