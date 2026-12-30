@@ -110,7 +110,10 @@ function archBodies(s: FreeShape, w: number, h: number, d: number): Body[] {
   const inner = crown(s.crown, a, spring, rise, s.sides!), under = along(inner, "in", 1), out: Body[] = [], within: Edge = { name: "in", inside: true };
   const side: Edge = { name: "side" }, foot: Edge = { name: "bottom" }, top: Edge = { name: "top" }, jamb: Edge = { name: "in" };
   if (s.fill) {
-    out.push(prism([[a, low], [b, low], [b, h / 2], [a, h / 2]], [foot, side, top, jamb], d), prism([[-b, low], [-a, low], [-a, h / 2], [-b, h / 2]], [foot, jamb, top, side], d));
+    // Beside the curve a jamb goes on inside the wall.
+    const up = spring > low + 1e-6;
+    out.push(prism([[a, low], [b, low], [b, h / 2], [a, h / 2], ...(up ? [[a, spring] as Point] : [])], [foot, side, top, within, jamb], d),
+      prism([[-b, low], [-a, low], ...(up ? [[-a, spring] as Point] : []), [-a, h / 2], [-b, h / 2]], [foot, ...(up ? [jamb] : []), within, top, side], d));
     for (let i = 0; i + 1 < inner.length; i++) {
       const p = inner[i]!, q = inner[i + 1]!, e = under[i]!;
       if (p[0] - q[0] < 1e-6) continue;
