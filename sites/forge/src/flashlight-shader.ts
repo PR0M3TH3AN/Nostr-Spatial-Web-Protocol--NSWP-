@@ -5,6 +5,7 @@ import * as T from "three";
 // First its change to the lights and their shadows, then ours.
 import { sunLighting } from "./shadow-edge.js";
 import { onComputer } from "./computer.js";
+import { shining } from "./torch-shines.js";
 
 /** Metres and radians. `half`: the cone's half angle. `margin`: how much wider its depth picture is than the light. */
 export const torch = { half: 34 * Math.PI / 180, margin: 1.07, near: .1, far: 20, /** The light begins this far ahead of the lens, so that what it is mounted on stays out of it. */ starts: [.2, .34] as const, tile: { computer: 1024, headset: 512 } };
@@ -107,16 +108,6 @@ vec3 fgTorchOver(vec3 shown,vec3 air,float grain){
 }
 `;
 
-const shining = "NUM_SPOT_LIGHTS > 0 && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )";
-/**
- * What a program goes without while a flashlight shines. A wall at night, without the sun's depth picture, has sixteen others, and
- * the tile would be one too many. The mirror picture of the room somebody just left stays out: the new one then comes up by itself.
- */
-export const beforeTorch = (part: string) => `
-  #if !( ${shining} )
-  ${part}
-  #endif
-`;
 export const torchPars = `
 #if ${shining}
 #define FG_TORCH

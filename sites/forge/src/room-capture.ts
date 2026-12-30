@@ -1,5 +1,5 @@
 import * as T from "three";
-import { beforeTorch } from "./flashlight-shader.js";
+import { beforeTorch } from "./torch-shines.js";
 import { without } from "./light-programs.js";
 import type { Blockout } from "./blockout.js";
 import type { RoomBounds, RoomJob } from "./room-depth.js";
