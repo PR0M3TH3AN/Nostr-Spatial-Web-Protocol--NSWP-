@@ -1,3 +1,4 @@
+import { speedTests } from "./speed-flag.js";
 import { concrete, paintedMetal, wornPaint } from "./bunker-materials.js";
 import { starterMaterials } from "./finish-presets.js";
 import { roomLooks } from "./room-looks.js";
@@ -30,5 +31,5 @@ function presets(): Record<Building, FinishLayer> {
 }
 
 export function buildingLayer(name: Part["finish"]) {
-  if (furniture && layered.includes(name as Building)) return (recipes ??= presets())[name as Building];
+  if ((furniture || speedTests) && layered.includes(name as Building)) return (recipes ??= presets())[name as Building];
 }

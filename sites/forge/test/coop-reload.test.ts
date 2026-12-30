@@ -22,8 +22,9 @@ beforeEach(() => device.clear());
 async function editor(self = me, world = mountain()) {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   vi.stubGlobal("location", new URL("https://forge.test/#forge-invite=" + session + "." + friend));
-  vi.stubGlobal("document", { hidden: false });
   const page = new Map<string, () => void>();
+  const visibility = {hidden:false, addEventListener:(k:string, f:()=>void)=>page.set(k,f)};
+  vi.stubGlobal("document", visibility);
   vi.stubGlobal("addEventListener", (k: string, f: () => void) => page.set(k, f));
   vi.stubGlobal("localStorage", { getItem: (k: string) => device.get(k) ?? null, setItem: (k: string, v: string) => device.set(k, v), removeItem: (k: string) => device.delete(k) });
   const events = new Map<string, (...a: unknown[]) => void>(), rows = new Map<string, { act(t?: string): unknown }>(), said: string[] = [];
@@ -37,7 +38,7 @@ async function editor(self = me, world = mountain()) {
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 1)); };
   const beat = async (n = 2) => { for (let i = 0; i < n; i++) { vi.advanceTimersByTime(1500); await settle(); } };
   const told = (to: string) => line.tellValue.mock.calls.filter((c) => c[1] === to).map((c) => readValueWord(c[0] as string)!);
-  return { close: () => { page.get("pagehide")!(); vi.clearAllTimers(); }, team, f, said, line, beat, settle, told, world: () => world, act: (id: string) => rows.get(id)!.act(),
+  return { hide: () => { visibility.hidden=true; page.get("visibilitychange")!(); }, close: () => { page.get("pagehide")!(); vi.clearAllTimers(); }, team, f, said, line, beat, settle, told, world: () => world, act: (id: string) => rows.get(id)!.act(),
     hears: (who: string, key: string, v: unknown) => events.get("value")!({ pubkey: who }, key, v), gone: (who: string) => { line.members = line.members.filter((m) => m.pubkey !== who); events.get("leave")!({ pubkey: who }); },
     session: () => join.mock.calls[0]![0]!.name!.slice(6) };
 }
@@ -168,4 +169,66 @@ it("holds a sign at 60 m back in the same way (format 51), and lets it out once 
   expect([e.world().format, e.world().studio!.signs![0]!.y]).toEqual([5, 20000]);
   e.ask(friend, READS, "3".repeat(24)); await e.act("team-allow-0"); await e.beat(4);
   expect([e.world().format, e.world().studio!.signs![0]!.y, e.team.waits]).toEqual([51, 60000, false]);
+});
+
+it("closing a second world keeps both worlds' waiting changes until each is restored",async()=>{
+  const first=await hosting([friend,undefined]);
+  first.team.propose(add(first.world(),pond(10000,60000)));
+  const a=first.world(); first.close();
+  const second=await hosting([friend,undefined]);
+  second.team.propose({stroke:{id:2,op:"add",radiusMm:500,pointsMm:[[0,60000,0]]}});
+  await second.beat();
+  second.team.propose(add(second.world(),pond(20000,60000)));
+  const b=second.world(); second.close();
+  expect(b.edits.length).toBe(2);
+  const original=await editor(me,a); await original.beat();
+  expect(original.world().studio!.marks?.[0].points[0][0]).toBe(10000);
+  original.close();
+  const later=await editor(me,b); await later.beat();
+  expect(later.world().studio!.marks?.[0].points[0][0]).toBe(20000);
+  expect(device.size).toBe(0);
+});
+
+it("a recovered edit stays on disk until it actually lands, even in Overview",async()=>{
+  const e=await editor(), change=e.f.change;
+  device.set("forge-coop-waits",JSON.stringify({root:e.f.root,edits:[add(e.world(),pond(0,60000))]}));
+  e.f.change=async()=>{};
+  await e.beat();
+  expect([e.team.waits,device.size]).toEqual([true,1]);
+  e.f.change=change; await e.beat();
+  expect([e.world().studio!.marks?.length,e.team.waits,device.size]).toEqual([1,false,0]);
+});
+
+it("a phone killed after the first recovered pond can reopen the rest from that revision",async()=>{
+  const e=await hosting([friend,undefined]);
+  for(const x of [0,40000])e.team.propose(add(e.world(),pond(x,60000)));
+  e.close();
+  const first=await editor(me,e.world()); await first.beat(1);
+  expect(first.world().studio!.marks).toHaveLength(1);
+  vi.clearAllTimers(); // no pagehide
+  const next=await editor(me,first.world()); await next.beat();
+  expect(next.world().studio!.marks?.map(m=>m.points[0][0])).toEqual([0,40000]);
+});
+
+it("a late builder catches up from the starting save after leaving and rejoining",async()=>{
+  const e=await hosting([friend,READS]);
+  e.gone(friend); await e.beat();
+  e.team.propose(add(e.world(),pond(0,60000))); await e.beat();
+  e.line.members.push({pubkey:friend,name:"Guest"});
+  e.ask(friend,READS,"3".repeat(24)); await e.act("team-allow-0"); await e.beat();
+  expect(e.told(friend).some(v=>v.name.startsWith("forge:op") && (v.value as any).op.seq===1)).toBe(true);
+});
+
+it("a hidden phone keeps just the remaining stroke when the first is accepted in the background",async()=>{
+  const e=await hosting([friend,READS]);
+  const accept=e.f.accept;
+  e.f.accept=async(r,valid)=>e.world().edits.length===1?accept(r,valid):new Promise<boolean>(()=>{});
+  for(const x of [0,20000])e.team.propose({stroke:{id:2,op:"add",radiusMm:500,pointsMm:[[x,60000,0]]}});
+  e.hide();
+  await e.settle();
+  expect(e.world().edits).toHaveLength(2);
+  vi.clearAllTimers(); // killed without pagehide
+  const next=await editor(me,e.world()); await next.beat();
+  expect(next.world().edits.map(s=>s.pointsMm[0][0])).toEqual([90000,0,20000]);
+  expect(device.size).toBe(0);
 });

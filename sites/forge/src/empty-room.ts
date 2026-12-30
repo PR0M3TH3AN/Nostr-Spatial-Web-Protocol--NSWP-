@@ -237,7 +237,7 @@ const outcome = (): Done => ({ ...step, ms: (last - first) / (counted - 1), fps:
 
 const build = document.querySelector<HTMLMetaElement>('meta[name="nswp-build"]')?.content.slice(0, 8) ?? "?";
 const ran = () => {
-  const what = whatRan({ emulated: "__xr" in window, person: null });
+  const what = whatRan({ emulated: "__xr" in window, person: null, headset: true });
   return [ranLine(what), [eye + " an eye", samples === null ? "samples not known" : samples ? samples + " samples" : "no smoothing", route, "page " + build].join(" · ")];
 };
 function flat(big: string[], small: string[], steps: string[] = []) {

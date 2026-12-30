@@ -95,6 +95,8 @@ function readLast(test: RoomTest): Last | undefined {
 export class RoomTiming implements Timekeeper {
   private last: Last | undefined;
   private result: Result | undefined;
+  private delivery?: Promise<void>;
+  async receipt() { await this.delivery; return this.result; }
   private beside: Beside = "off";
   private cheaper = false;
   private inXR = false;
@@ -156,7 +158,7 @@ export class RoomTiming implements Timekeeper {
     this.write();
     if (this.result) keep(this.result);
     this.kit.controls.add();
-    if (this.result?.state === "unconfirmed") void this.deliver();
+    if (this.result?.state === "unconfirmed") this.delivery = this.deliver();
   }
   /** Said only when it didn't go: that it went stands under the lines. */
   private async deliver() {

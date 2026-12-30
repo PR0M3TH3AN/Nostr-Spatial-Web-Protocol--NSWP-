@@ -107,7 +107,7 @@ import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
 import { LooseThings } from "./loose-things.js";
 import { comingNext, tooHigh, tooNew, waterJoins } from "./new-kinds.js";
-import type { Page } from "./workshop.js";
+import { planCommand, type Page } from "./workshop.js";
 import type { SelectCommand } from "./studio-select-commands.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
@@ -307,7 +307,7 @@ function shared(a: readonly Stroke[], b: readonly Stroke[]) {
 }
 /** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
 export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** `r`'s layout with these steps in it, where they aren't on screen. `was`: the one before it. */ weave(was: Recipe, r: Recipe, steps: readonly RecordStep[], by?: Author): Studio | undefined; /** The same layout made anew: its pieces have the names of these. */ again(from: Studio, to: Studio): void; /** Who made these. */ whose(list: readonly Stroke[], steps?: readonly RecordStep[]): string };
-export type Arrival = { x: number; z: number; land(): boolean };
+export type Arrival = { x: number; z: number; land(): boolean; signal?: AbortSignal };
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
 export class Forge {
@@ -751,14 +751,15 @@ export class Forge {
   /** What goes along with the drawing of a finished change, in the same change of the store. `by`: who made it, if not the person. */
   beside?: (r: Recipe, by?: Author) => Beside | undefined;
   /** Who has something built just now: by a landing, or the usual way. */
-  private lands?: Author;
+  private lands?: {by?:Author; touched?:(old:object)=>boolean};
   /** What a builder has just put in, until the device writes it down: it is told as theirs before anything of anybody else is. */
   private landed?: { r: Recipe; by?: Author };
   /** Before anything is saved or comes in: what stands here already is its builder's. */
   tellBuilt() { const l = this.landed; this.landed = undefined; return l && { r: l.r, beside: this.beside?.(l.r, l.by) }; }
   /** What was done, for the device to write down beside the drawing: by hand, or by `by`. */
   private tell(r: Recipe, by?: Author) { const built = this.tellBuilt(); return built?.r === r ? built.beside : this.beside?.(r, by); }
-  private builds?: Author;
+  private builds?: Forge["lands"];
+  private layoutInput?: Studio;
   /** A command's change goes in, an agent's or one from the person's own rows, which has no author. */
   private commanded=false;
   /** Drawings with a later change on them that is on its way to the device with its edit, and whether it got there. */
@@ -790,7 +791,11 @@ export class Forge {
   worldsShown?: () => boolean;
   /** The list of worlds was opened on a page. */
   worldsOpened?: () => void;
-  exploring = false;
+  // A visiting workshop replaces its own watcher. The local plan belongs to the editor.
+  localPlan?: { copy(s:Studio):Studio; shown(r:Recipe,other:boolean,by?:Author,touched?:(old:object)=>boolean,input?:Studio):void; play(on:boolean):void };
+  private onFoot = false;
+  get exploring(){return this.onFoot;}
+  set exploring(on:boolean){this.onFoot=on;this.localPlan?.play(this.playing);}
   published = false;
   /** Strokes on somebody's shared world stand in this browser for the first time. */
   builtIn?: () => void;
@@ -964,7 +969,10 @@ export class Forge {
     this.explore(false);
     if(!this.view.active&&!this.switching)this.toggleView(true);
   }
-  async load(recipe: Recipe, prefix: string, valid = () => true, stream?:BlossomTiles) {
+  private speedSceneRoot?: string;
+  get temporarySpeedScene() { return !!this.speedSceneRoot && this.root === this.speedSceneRoot; }
+  async load(recipe: Recipe, prefix: string, valid = () => true, stream?:BlossomTiles, test?: AbortSignal) {
+    test?.throwIfAborted();
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     // The open world once more: with what waits near their feet.
@@ -980,14 +988,18 @@ export class Forge {
     old?.cancel();
     this.stream=stream;
     this.prefix = prefix;
+    // The ordinary sculpting test also passes a cancellation signal but keeps its usual saves.
+    const temporary = !!test && (test !== this.sculptVisit?.signal || !!this.speedCommand);
     try {
-      if (!(await this.replace(r, r.edits, [...keys], "load", !stream, valid))) {
+      if (!(await this.replace(r, r.edits, [...keys], "load", !stream && !temporary, () => !test?.aborted && valid()))) {
         this.stream=old;
         this.prefix = before;
         throw Error("Could not open. Kept the previous landscape.");
       }
       if(buildEnabled)resetBuild(this);
+      this.speedSceneRoot = temporary ? this.root ?? undefined : undefined;
       this.gameSession++;
+      if (this.sculptVisit && this.sculptVisit.signal !== test) this.sculptVisit.abort();
       this.requested = this.strokes;
       this.setMode("off");
     } finally {
@@ -1059,16 +1071,26 @@ export class Forge {
   editStream?:()=>void|Promise<void>;
   /** The sculpting test, from its row under My Worlds. */
   sculptTest?:()=>void;
+  /** Only the guide's own map changes may carry it across a load. */
+  sculptVisit?:AbortController;
   /** "Watch a house go up" (watch-house.ts). */
   houseTest?: () => void;
   /** They open Lantern Tarn or Bellwater in place of this map, and the way back. All keep the current edit first. */
-  openLantern?:()=>Promise<boolean>;
+  openLantern?:(signal?:AbortSignal)=>Promise<boolean>;
   /** The same with the sculpting test's crowded map. */
-  openCrowded?:()=>Promise<boolean>;
+  openCrowded?:(signal?:AbortSignal)=>Promise<boolean>;
   openBellwater?:(arrival:Arrival)=>Promise<boolean>;
   leaveTest?:()=>void;
   /** Bellwater's speed test, from this map. */
   speedTest?:()=>void;
+  speedCommand?: import("./workshop.js").Page["speedTests"];
+  speedExtras?: () => boolean;
+  speedCounts(out={geometries:0,textures:0,programs:0}) {
+    const info=this.renderer?.info;
+    if (!info) return;
+    out.geometries=info.memory.geometries; out.textures=info.memory.textures; out.programs=info.programs?.length ?? 0;
+    return out;
+  }
   private retryAt=0;
   private target?:Focus;
   private tiles?: Map<string,Tile>;
@@ -1156,7 +1178,7 @@ export class Forge {
   // The next normal focus update releases the origin, including after cancellation.
   async benchmarkLanding(x:number,z:number,yaw:number,current:()=>boolean) {
     const stream=this.stream;
-    if(!this.published || !isTestMap(this.performanceSample?.test) || !stream?.bundled ||
+    if(!(this.published || this.speedCommand && this.playing) || !isTestMap(this.performanceSample?.test) || !stream?.bundled ||
       !this.ready || this.refining || !current() || !this.kit.editView)return false;
     const focus=nextFocus(x,z);
     this.refining=true;
@@ -1268,6 +1290,7 @@ export class Forge {
     try{
       if(!await this.replace(stage.r,stage.r.edits,[],"load",false,valid,false,undefined,stage))return false;
       this.gameSession++;
+      this.sculptVisit?.abort();
       this.requested=this.strokes;
       return true;
     }finally{this.switching=false;this.note();}
@@ -1588,6 +1611,7 @@ export class Forge {
   toggleLower() {
     this.lowering = !this.lowering;
     if (this.shapingGround) {
+      this.releaseSculptBrush?.();
       const radius = this.radiusM;
       this.volume = false;
       this.setMode(this.lowering ? "dig" : "add");
@@ -1604,6 +1628,8 @@ export class Forge {
   private readonly inHand = new BrushInHand();
   /** The sculpting test asks everybody for the same two brushes: they stay as they are while it runs. */
   sizeHeld = false;
+  /** Return the guide's temporary size before a tool switch remembers or copies it. */
+  releaseSculptBrush?: () => void;
   /** Every shaping brush used so far, and the height they share. Nothing where none was used yet: a first brush starts at its own size. */
   private brushSizes():Sizes|undefined {
     const radii:Sizes={...this.radii,...(this.mode!=="off"?{[this.mode]:this.radiusM}:{})};
@@ -2022,7 +2048,7 @@ export class Forge {
       }, true);
       window.addEventListener("blur", () => this.resetMotion());
       window.addEventListener("blur",()=>this.displays.release());
-      document.addEventListener("visibilitychange",()=>{if(document.hidden)this.displays.release()});
+      document.addEventListener("visibilitychange",()=>{if(document.hidden){this.resetMotion();this.displays.release();}});
       const stop=(e:PointerEvent)=>{
         this.displays.release("pointer:"+e.pointerId);
         // Swallow the matching up even if focus was lost during this press.
@@ -2798,6 +2824,7 @@ export class Forge {
   /** Lights the ground a line has just raised, while the sculpting test asks for it. */
   lightLines=false;
   private fresh?:FreshGround;
+  clearSculptLight() { this.fresh?.clear(); }
   private lightLine(line:Stroke){
     if(!this.lightLines)return;
     if(!this.fresh)this.group.add((this.fresh=new FreshGround()).root);
@@ -3175,10 +3202,12 @@ export class Forge {
       else delete r.format;
       const history = branch ? this.line() : this.displayed.history;
       // Effects and sky use this path even with a builder. Keep a disposable rehearsal off the device here too.
+      this.layoutInput=value;
       if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false, valid))) return false;
       this.historyLength = history.length;
       return true;
     } finally {
+      this.layoutInput=undefined;
       this.switching = false;
       this.note();
       this.kit.controls.add();
@@ -3294,6 +3323,11 @@ export class Forge {
 
   /** How many steps of Undo were made: a run of them can be undone together. */
   get steps(){return this.cursor;}
+  /** An independent rock edit can be newer without changing the recipe. */
+  canUndoLayout(r:Recipe){
+    const last=this.changes[this.cursor-1];
+    return r===this.recipe() && !!last && last.at===this.strokes && "after" in last && last.after===r.studio;
+  }
   /** Another drawing takes this one's place, in the same world and as one step of Undo. False: it couldn't. */
   async exchange(next:Recipe):Promise<boolean>{
     if(this.due)await this.allIn();
@@ -3565,7 +3599,7 @@ export class Forge {
       drop:made=>this.dropPrepared(made),
       held:next=>{
         // Built here while something waits near their feet: all of it has to fit into one world.
-        if(!theirs&&this.due)try{this.wholeOf({...this.recipe(),studio:next},this.line(),this.lands);}catch(e){return (e as Error).message;}
+        if(!theirs&&this.due)try{this.wholeOf({...this.recipe(),studio:next},this.line(),this.lands?.by);}catch(e){return (e as Error).message;}
         const texts=new Set<string>(),all=[...next.blocks,...next.lights,...next.plants??[],...next.signs??[],...(next.models??[]).flatMap(m=>m.poses)];
         const held=this.held();
         if(!held.length)return;
@@ -3613,7 +3647,7 @@ export class Forge {
   private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
     const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,again=this.holdChoice(this.accepting==="own");
     // One built here while something waits near their feet.
-    const by=branch?this.lands:undefined,whole=this.due&&!this.taken?this.wholeOf(r,this.line(),by):undefined;
+    const by=branch?this.lands?.by:undefined,whole=this.due&&!this.taken?this.wholeOf(r,this.line(),by):undefined;
     this.switching=true;
     try{
       if(this.playing&&this.playedOn===undefined)this.playedOn=this.root;
@@ -3666,11 +3700,15 @@ export class Forge {
       this.historyLength=history.length;
       if(branch){
         this.changes.splice(this.cursor);
-        this.changes.push({at:this.strokes,before:was,after:s});
+        // Group only contiguous stages of this exact proposal. A hand edit always gets its own entry.
+        const prior=this.changes.at(-1);
+        if(this.landing?.plan?.previous===before.recipe && prior && "after" in prior && prior.after===was && prior.at===this.strokes) prior.after=s;
+        else this.changes.push({at:this.strokes,before:was,after:s});
         if(this.changes.length>128)this.changes.shift();
         this.cursor=this.changes.length;
       }
       again();
+      this.localPlan?.shown(r,false,branch?this.lands?.by:undefined,branch?this.lands?.touched:undefined);
       this.seen?.(s,false,this.restoredLayout);
       if(this.lastHead)this.follow(this.lastHead,0);
       this.settleOnto(r);
@@ -3716,6 +3754,7 @@ export class Forge {
   private seen?: Parameters<Page["watch"]>[0];
   private restoredLayout?: Studio;
   /** What the workshop (workshop.ts) may use of this page. Nothing opens a way to it yet. */
+  offerCamp(){return planCommand(this,"camp");}
   workshopPage(): Page & CloudPreview {
     const b=this.blockout,forge=this;
     return {
@@ -3732,6 +3771,7 @@ export class Forge {
         return ()=>active && bench===this.bench && bench.draft.partKey===part &&
           (distance===undefined || bench.edit.distanceOperation===distance);
       }}),
+      get speedTests() { return forge.speedCommand; },
       skyEffect: async (key,on) => { const answer = await previewSkyEffect(this,key,on); this.refreshActions(); return answer; },
       cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },
       rehearsing:()=>this.landing?.keeps===false,
@@ -3747,6 +3787,22 @@ export class Forge {
       sayBudget:line=>this.kit.controls.say(line),
       effectInHand:()=>this.fx.draft.own,
       selectedEffect:at=>at===undefined?this.fx.selected:(this.fx.selected=at),
+      sculpt:async({x,y,z,radius},op,preview)=>{
+        const r=this.recipe();
+        if(this.playing||this.pending||this.due||this.displayed.others?.length||this.placing||this.hydrating||r.district||this.landing?.keeps===false||this.busyDrawing)
+          return "Finish editing and return to a local world first.";
+        const id=Math.max(nextStrokeId(r),(this.displayed.history.at(-1)?.id??0)+1);
+        const waters=r.studio?.marks?.filter(channel);
+        const stroke:Stroke={id,op,radiusMm:radius,pointsMm:[[x,y,z]],...(waters?.some(m=>m.after===undefined)?{bank:true as const}:waterJoins.open&&waters?.length?{joins:true as const}:{})};
+        if(countWork(r)+sculptWork(r,stroke)>SCULPT_BUDGET)return SCULPT_LIMIT;
+        const history=[...this.line(),stroke],next=checked(grounded(r,history));
+        if(new TextEncoder().encode(recipeText(next)).length>MAX_BYTES-4096)return "The world is full.";
+        if(preview)return;
+        this.lastStrokeId=id;
+        this.requested=history.length;
+        await this.schedule(history,true);
+        if(this.recipe().edits.at(-1)?.id!==id)return "The terrain stroke did not land.";
+      },
       ground:(x,z)=>b.terrain!(Math.round(x*1000),Math.round(z*1000))/1000,
       water:(x,z)=>b.water.waterLevel(x*1000,z*1000)/1000,
       busy:()=>this.stream ? "This world loads in pieces. It needs a full copy first." : this.team?.active || this.team?.blocked ? "People are building together here." :
@@ -3754,7 +3810,7 @@ export class Forge {
       check:s=>this.landing?.check(s),
       breathe:()=>this.landing&&this.renderer?new Promise(done=>this.breathing.push(done)):undefined,
       prepareScenery:source=>this.skybox.prepare(source),
-      take:async (s,by,beforeSwap,visit,removeLayout)=>{
+      take:async (s,by,beforeSwap,visit,removeLayout,touched)=>{
         if(visit&&s===this.recipe().studio){
           const stop=beforeSwap?.();if(stop)return stop;
           this.localStep(visit);
@@ -3762,7 +3818,7 @@ export class Forge {
           return;
         }
         if(this.landing&&!excavation(this.recipe(),s)){
-          this.lands=by;
+          this.lands={by,touched};
           const landing=this.landing;
           landing.beforeSwap=beforeSwap;
           const said=await landing.land(s,true,undefined,removeLayout).finally(()=>{this.lands=undefined;landing.beforeSwap=undefined;});
@@ -3781,7 +3837,7 @@ export class Forge {
           return;
         }
         const n=this.refused.n, before=this.recipe();
-        this.builds=by;this.commanded=true;
+        this.builds={by,touched};this.commanded=true;
         // At once or not at all: whoever asked tries again, and nothing else is told as theirs.
         try{await this.changeNow(s,visit);}finally{this.builds=undefined;this.commanded=false;}
         if(this.recipe()!==before)return;
@@ -4207,7 +4263,7 @@ export class Forge {
     this.restoredLayout=to;
     this.accepting="own";
     try {
-      if(this.landing&&(to||!this.far||this.landing.keeps)){
+      if(this.landing&&!this.landing.plan&&(to||!this.far||this.landing.keeps)){
         const said=await this.landing.place(to??studio(),false,undefined,true,current&&(()=>current()?undefined:CHANGED));
         if(said!==false)return said===undefined||(this.refuse(said,{tool:"history"}),false);
       }
@@ -4243,7 +4299,7 @@ export class Forge {
     if(this.covers?.selected)return redo?verb:"Undo grass stroke";
     if(this.bench?.active)return verb+(this.bench.importedHistory?" mesh edit":" model edit");
     if(this.pen.enabled)return verb+" comment stroke";
-    if(this.team?.active)return redo?verb:"Undo your independent stroke";
+    if(this.team?.active)return redo?verb:this.team.waits?"Undo waiting change":this.team.canRestore?"Undo delete":"Undo your independent stroke";
     const edit=this.changes[this.cursor-(redo?0:1)];
     if(edit && this.requested===(redo && "whole" in edit?edit.from:edit.at)){
       return verb+" "+("local" in edit?"last change":"resize" in edit?"map resize":"whole" in edit?"landscape change":
@@ -4268,10 +4324,15 @@ export class Forge {
     // Mesh and grass own their acceptance, which can arrive after dispatch.
     if(!mesh && (cursor!==this.cursor || requested!==this.requested || draft?.past.length!==past || marks!==this.pen.book?.draft))accepted();
   }
-  async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.historyStep(false)):this.historyStep(false); }
-  async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.historyStep(true)):this.historyStep(true); }
+  /** In its turn, and only in the drawing it was pressed in. */
+  private inTurn(step:()=>Promise<void>){
+    const session=this.gameSession;
+    return this.landing ? this.landing.giveWay(async()=>{if(session===this.gameSession)await step();}) : step();
+  }
+  async undo(): Promise<void> { return this.inTurn(()=>this.historyStep(false)); }
+  async redo(): Promise<void> { return this.inTurn(()=>this.historyStep(true)); }
   /** The last step of what was built, also where Undo is for the pen just now. */
-  async undoBuilt(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack(true)):this.stepBack(true); }
+  async undoBuilt(): Promise<void> { return this.inTurn(()=>this.stepBack(true)); }
   private async stepBack(built=false,accepted?:()=>void): Promise<void> {
     this.particles?.editor.cancel();
     if (this.landforms?.live || this.landforms?.rocks.drawing) return this.cancel();
@@ -4440,7 +4501,7 @@ export class Forge {
     if(this.stream)return this.stream.editing&&(waits||!!this.stream.overlay.length);
     if (this.bench?.active) return !!this.bench.draft.past.length;
     if(this.pen.enabled) return !!this.pen.book?.draft;
-    if (this.team?.active) return this.team.waits || !!this.team.removable;
+    if (this.team?.active) return this.team.waits || this.team.canRestore || !!this.team.removable;
     return waits || this.cursor > 0 || this.strokes > 0;
   }
   get canRedo(): boolean {
@@ -4633,7 +4694,7 @@ export class Forge {
       root = stream?.index.info.root ?? hash;
       // What is written down has all that counts in it, also what waits near their feet.
       if (this.due && save && kind !== "load") {
-        const all = this.wholeOf(r, history.slice(0, r.edits.length - (others?.length ?? 0)), this.builds);
+        const all = this.wholeOf(r, history.slice(0, r.edits.length - (others?.length ?? 0)), this.builds?.by);
         whole = { ...all, root: await sha256Hex(all.text) };
       }
       if(stream?.editing){
@@ -4824,7 +4885,7 @@ export class Forge {
         const all=this.taken?this.due!:whole??{r,root,text};
         this.pen.becomes(all.root,()=>all.r);
         // One that is opened again keeps the world it came from. What My Worlds names is still the one before.
-        const opens=kind==="load"&&!resizing,beside=opens?undefined:this.tell(all.r,this.builds);
+        const opens=kind==="load"&&!resizing,beside=opens?undefined:this.tell(all.r,this.builds?.by);
         const written=writeDrawing(device,this.prefix,all.root,all.text,this.begun,opens?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.(),beside?.entries);
         if(beside)this.passed.set(previous,written.then(()=>true,()=>false));
         await written;
@@ -4854,6 +4915,8 @@ export class Forge {
     if(kind==="load")this.playedOn=undefined;
     // An opened world is where it came from. One that was changed on the way in is only here.
     this.unkept = !saved && (kind!=="load" || (save && !this.stream && (r.edits.length>0 || !!r.studio)));
+    const edit=kind==="layout"?this.builds:undefined;
+    this.localPlan?.shown(r,kind==="load" && !resizing,edit?.by,edit?.touched,kind==="layout"?this.layoutInput:undefined);
     this.seen?.(r.studio, kind==="load" && !resizing,this.restoredLayout);
     if(this.elevation.open)this.elevation.reset();
     if(interfaceOnly){
@@ -5345,8 +5408,10 @@ export class Forge {
       const stair=this.blockout.stairHeight({x:foot.x,z:foot.y},this.groundOffset,head.x,head.z);
       if (moved || !this.playing || this.stroke) foot.set(head.x, head.z);
       const deck=this.playing?this.fx.platform(head.x,head.z,this.groundOffset+.24,null):null;
-      if(deck!==null&&Math.abs(deck-this.groundOffset)<.24&&this.eyeClear(r,head.x,deck+head.y,head.z)&&this.blockout.bodyClear(head.x,deck,head.z,head.y,head)){
-        this.groundOffset=deck;this.walkingTarget=null;this.settle=null;
+      if(deck!==null&&Math.abs(deck-this.groundOffset)<.24){
+        // Don't ease onto the same blocked deck through the walking path below.
+        if(this.roomFor(head.x,deck,head.z,this.tall,head))this.groundOffset=deck;
+        this.walkingTarget=null;this.settle=null;
       }else if (moved && !this.stroke) {
         this.settle = null;
         const target=stair??(body?this.walkingTarget:null)??this.groundOffset;
@@ -5961,11 +6026,11 @@ export class Forge {
     return;
   }
   /** A test's own steps leave Undo and Redo, if the world is again as it was: call it before the test, and what it gives back after. */
-  undoMark() {
+  undoMark(leaving = false) {
     const { root, cursor, strokes } = this, changes = [...this.changes];
     // Loading another preview resets the terrain redo tail and the point at
     // which this visit started. Keep those alongside the layout steps.
-    const visit=typeof __forgePreview!=="undefined"&&__forgePreview ?
+    const visit=leaving || typeof __forgePreview!=="undefined"&&__forgePreview ?
       {later:this.displayed.history.slice(strokes),openedWith:this.openedWith,others:this.due?.others??this.displayed.others??[]}:undefined;
     return () => {
       if (this.root !== root || this.strokes !== strokes + (this.displayed.others ? 0 : visit?.others.length ?? 0)) return;
@@ -6104,6 +6169,7 @@ export class Forge {
     this.view.landing = false;
 
     if (this.mode !== "off") {
+      this.releaseSculptBrush?.();
       this.radii[this.mode] = this.radiusM;
       this.lastBrush=this.captureBrush();
     }
@@ -6325,8 +6391,17 @@ export class Forge {
         e.preventDefault();e.stopImmediatePropagation();this.steers.keep(undefined);
       }
     },true);
+    // All screen pointers share the "mouse" hand. Only the finger that started a stroke owns it.
+    let owner:number|undefined;
+    const abandon=(id:number)=>{
+      if(tap?.id===id)tap=undefined;
+      if(owner!==id)return;
+      owner=undefined;
+      if(this.hand==="mouse")this.cancel();
+    };
     // After a release this comes too, and finds nothing left to end. Without one, nothing goes on by itself.
     addEventListener("lostpointercapture",e=>{
+      abandon(e.pointerId);
       handles.end(e.pointerId,true);
       this.steers?.up(e.pointerId);
       editorPointers.delete(e.pointerId);
@@ -6347,8 +6422,8 @@ export class Forge {
       return this.hit(this.ray.ray.origin.clone(), this.ray.ray.direction.clone());
     };
     const fingers = new Map<number, THREE.Vector2>();
-    // A finger with a frame in hand may be the first of two. It cuts as it lets go, from where it went down.
-    let tap: { id: number; x: number; y: number } | undefined;
+    // A tap may be the start of a pinch. Wait for release before an instantaneous action.
+    let tap: { id: number; x: number; y: number; landing: boolean; placing: Forge["placing"] } | undefined;
     const cast = (p: Pick<PointerEvent,"clientX"|"clientY">) => {
       const box=this.renderer!.domElement.getBoundingClientRect();
       pointer.set(2*(p.clientX-box.left)/box.width-1,1-2*(p.clientY-box.top)/box.height);
@@ -6479,15 +6554,17 @@ export class Forge {
             this.brush.visible = false;
             return;
           }
-          if (this.view.landing) {
+          if (this.view.landing && e.pointerType!=="touch") {
             const hit = aim(e);
             if (hit) this.toggleView(false, hit);
             else this.refuse("Choose a spot on the model.");
             return;
           }
         }
-        if (e.pointerType==="touch" && this.blockout.tool==="select" && !this.blockout.penFace.mode && this.blockout.fitOpening?.preview) {
-          if (e.isPrimary) tap = { id:e.pointerId, x:e.clientX, y:e.clientY };
+        if (this.hand==="mouse" && owner!==undefined && owner!==e.pointerId) return;
+        if (e.pointerType==="touch" && (this.view.landing || this.placing ||
+            this.blockout.tool==="select" && !this.blockout.penFace.mode && this.blockout.fitOpening?.preview)) {
+          if (e.isPrimary) tap = { id:e.pointerId, x:e.clientX, y:e.clientY, landing:this.view.landing, placing:this.placing };
           return;
         }
         const at = aim(e);
@@ -6495,6 +6572,7 @@ export class Forge {
         e.stopPropagation();
         if (this.takeEffect(at)) return;
         if (!at) return this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
+        owner=e.pointerId;
         this.begin(at, "mouse");
       },
       { capture: true },
@@ -6548,6 +6626,7 @@ export class Forge {
             return;
           }
         }
+        if (this.hand==="mouse" && owner!==e.pointerId) return;
         const at = aim(e);
         this.showBrush(at);
         if (this.hand !== "mouse") return;
@@ -6576,12 +6655,19 @@ export class Forge {
       "pointerup",
       (e) => {
         release(e);
-        if (tap?.id===e.pointerId && mine(e) && this.blockout.fitOpening?.preview) {
-          const at = aim({clientX:tap.x,clientY:tap.y});
-          if (at) this.begin(at, "mouse");
-          else this.refuse("Point at a wall of a room.");
+        if (tap?.id===e.pointerId) {
+          const t=tap;
+          tap=undefined;
+          if (!mine(e) || Math.hypot(e.clientX-t.x,e.clientY-t.y)>10 || t.landing!==this.view.landing ||
+              t.placing!==this.placing || !(t.landing || t.placing || this.blockout.fitOpening?.preview)) return;
+          const at = aim({clientX:t.x,clientY:t.y});
+          if (!at) return this.refuse(t.landing || t.placing ? "Choose a spot on the model." : "Point at a wall of a room.");
+          if (t.landing) {this.toggleView(false,at);return;}
+          owner=e.pointerId;
+          this.begin(at, "mouse");
         }
-        tap = undefined;
+        if(owner!==e.pointerId)return;
+        owner=undefined;
         if (this.hand !== "mouse") return;
         e.stopPropagation();
         const over=(this.blockout.penFace.drawing||this.cast?.dragging) && document.elementFromPoint(e.clientX,e.clientY);
@@ -6597,22 +6683,24 @@ export class Forge {
       "pointercancel",
       (e) => {
         release(e);
-        tap = undefined;
-        if (this.hand === "mouse") this.cancel();
+        abandon(e.pointerId);
       },
       { capture: true },
     );
-    addEventListener("blur", () => {
+    const interrupt = () => {
       if(this.bench?.brushPointer!==undefined)this.bench.release(this.bench.brushPointer,true);
       this.bench?.edit.end(undefined,true);
       this.bench?.finishTransform(true);
       editorPointers.clear();
+      owner=undefined;
       this.steers?.up();
       fingers.clear();
       tap = undefined;
       panning = orbiting = false;
       this.cancel();
-    });
+    };
+    addEventListener("blur",interrupt);
+    document.addEventListener("visibilitychange",()=>{if(document.hidden && editorPointers.size)interrupt();});
     const scroll=new ScrollKind();
     /** What two fingers do now, and whether they began over the map. */
     let sliding:Steer|undefined,ours=false;

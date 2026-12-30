@@ -6,6 +6,7 @@ import { buildChoices,replaces,decalChoices } from "./build-choices.js";
 import { anchorTransform } from "./build-anchor.js";
 
 import { firstStroke, uxFixes } from "./ux-fixes.js";
+import { connectPlans } from "./agent-plan-controls.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {gripsFor,transformTools} from "./transform-handles.js";
 import {gripsNow,toolNames} from "./transform-toolbar.js";
@@ -99,7 +100,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     c = kit.controls;
   const change = async (apply: (s: Studio) => void) => {
     try {
-      const s = structuredClone(b.state);
+      const s = f.localPlan ? f.localPlan.copy(b.state) : structuredClone(b.state);
       apply(s);
       await f.change(s);
     } catch (e) {
@@ -1361,6 +1362,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     },
     saves: () => f.saveState(), save: () => f.saveNow(), say: (words) => c.say(words), refresh: () => c.add(),
     heard: (comment, name) => f.pen.straight.arrived(comment, name),
+  });
+  connectPlans(f,c,()=>{
+    if(!f.guest?.welcome)return;
+    f.wrist.tools();
+    c.run("fg-tab-comments");
+    f.pen.another();
   });
   f.guest.rows((row) => actions.push(f.wrist.agent(row)));
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),

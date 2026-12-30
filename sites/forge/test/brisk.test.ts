@@ -625,3 +625,22 @@ it("eases them down when their own stroke takes away the ground under them, howe
   expect(w.f.feet).toBeCloseTo(w.f.groundBelow(w.f.recipe(), 0, 6, 20)!, 2);
   expect(w.f.feet).toBeLessThan(COURSE_GROUND - 4);
 }, 60_000);
+
+it("a published visitor falls to the bottom of a dug-out world and cannot walk off the map",async()=>{
+  const hole = normalize({ ...newRecipe(4), terrain: {heightMm:0}, edits: [
+    {id:1,op:"dig",radiusMm:6000,pointsMm:[[0,4000,0],[0,-8000,0]]},
+  ] });
+  const w=await walker(10,10,true,hole);
+  w.f.published=true;
+  w.f.exploring=false;
+  expect(w.f.playing).toBe(true);
+  expect(w.f.canStand(33,0)).toBe(false);
+  w.put(0,0,6);
+  w.go(4);
+  expect(w.body.airborne).toBe(false);
+  expect(w.f.feet).toBeGreaterThanOrEqual(-8);
+  expect(w.f.feet).toBeLessThan(-6);
+  const landed=w.f.feet;
+  w.go(1);
+  expect(w.f.feet).toBeCloseTo(landed,2);
+});

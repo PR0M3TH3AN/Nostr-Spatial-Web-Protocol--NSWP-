@@ -114,6 +114,14 @@
       "due": 75
     },
     {
+      "name": "Stop in the speed tests",
+      "gives": "End a test at once and get the drawing, the tool and the settings back",
+      "where": ["switch:--speed-tests"],
+      "missing": "Try it in a browser at a desk, on a phone and in a headset, then lead to it from Dev Worlds",
+      "who": "Orchestrator",
+      "due": 75
+    },
+    {
       "name": "World tour",
       "gives": "Visit example worlds and meet characters",
       "where": ["branch:800675c93524", "branch:9ea418c43dfa", "branch:90628a23f8ca", "branch:a3325a3d511d", "branch:3bee9eb1cd5e", "branch:ef5208af6e1b", "branch:5039de4b7140"],
@@ -940,7 +948,7 @@
       "name": "Grouping",
       "gives": "Move parts together",
       "where": ["tool:studio:group-make"],
-      "missing": "headset, agent",
+      "missing": "agent",
       "who": "to be checked by the Orchestrator",
       "due": 75
     },

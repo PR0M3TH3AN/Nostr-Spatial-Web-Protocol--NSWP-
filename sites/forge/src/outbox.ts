@@ -1,3 +1,4 @@
+import { speedTests } from "./speed-flag.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { arrivesUnseen } from "nswp-sdk/menu";
 import type { WorldKit } from "../../shared/world.js";
@@ -43,7 +44,7 @@ const why: Record<State, string> = {
 };
 /** What BitPulse answers. A page can't read its other refusals: those count as not reached. */
 const answers: Record<number, State> = { 204: "sent", 400: "refused", 413: "refused", 415: "refused", 429: "limit", 503: "closed", 507: "closed" };
-const KEPT = "forge:unsent-tests", QUEST = "forge:speed-quest", SENT = "forge:speed-sent", most = 5, largest = 4096;
+const KEPT = "forge:unsent-tests", QUEST = "forge:speed-quest", SENT = "forge:speed-sent", most = speedTests ? 16 : 5, largest = 4096;
 /** "What this room costs" goes in up to ten pieces. They have room of their own: neither they nor the others push each other out. */
 const pieces = 10, isPiece = (r: Result) => r.body.v === 16;
 const newest = (all: Result[]) => { let piece = 0, other = 0; return all.filter((r) => (isPiece(r) ? ++piece <= pieces : ++other <= most)); };
@@ -66,6 +67,11 @@ const fits = (r: Result) => {
     (b?.v === 15 || b?.v === 16) && r.own === true && Array.isArray(b.turns)) &&
     b.project === "forge" && /^[0-9a-f]{32}$/.test(b.nonce) && /^[0-9a-f]{32}$/.test(b.build) && !!b.ran && Object.hasOwn(why, r.state) && JSON.stringify(b).length <= largest;
 };
+// With unattended tests, limit the visible rows only. Older receipts stay
+// available for retry even if the whole next route is recorded offline.
+// A rollback still shows five rows. Never truncate an existing larger queue.
+const retained = (results: Result[], prior: Result[]) =>
+  speedTests || prior.filter(r => !isPiece(r)).length > most ? results : newest(results);
 /** What this browser keeps, the newest first. */
 export function kept() {
   const now = read(KEPT);
@@ -73,7 +79,7 @@ export function kept() {
   raw = now;
   try {
     const all: unknown = JSON.parse(now ?? "[]");
-    list = Array.isArray(all) ? newest((all as Result[]).filter(fits)) : [];
+    list = Array.isArray(all) ? (all as Result[]).filter(fits) : [];
   } catch {
     list = [];
   }
@@ -82,7 +88,8 @@ export function kept() {
 /** False where the browser keeps nothing: then the result is on this page only. */
 export function keep(r: Result) {
   r.goes ??= !asksNotToBeTracked() && !unseen();
-  return fits(r) && write(KEPT, JSON.stringify(newest([r, ...kept().filter((o) => o.body.nonce !== r.body.nonce)])));
+  const prior=kept();
+  return fits(r) && write(KEPT, JSON.stringify(retained([r, ...prior.filter((o) => o.body.nonce !== r.body.nonce)], prior)));
 }
 const isKept = (r: Result) => kept().some((o) => o.body.nonce === r.body.nonce);
 export const forget = (gone: (r: Result) => boolean) => void write(KEPT, JSON.stringify(kept().filter((r) => !gone(r))));

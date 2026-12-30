@@ -38,6 +38,12 @@ export function studioKeys(kit: WorldKit, f: Forge) {
     if (forField(e)) return;
     // An import or the clay trial has tools of its own.
     if (f.bench.importedHistory) return;
+    if (e.code === "Escape" && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+        !f.handles?.dragging && f.bench.escape()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     const does = studioKey(e);
     if (!does) {
       // A plain letter that means nothing here must not reach the world's tools.

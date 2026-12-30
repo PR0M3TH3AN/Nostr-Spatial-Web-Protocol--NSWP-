@@ -236,3 +236,11 @@ it("reads nothing but whole results of ours from the browser", () => {
   vi.stubGlobal("localStorage", undefined);
   expect([kept(), keep(result(1))]).toEqual([[], false]);
 });
+
+it("keeps an existing automatic backlog when opening with five visible rows",()=>{
+  stored.set(KEY,JSON.stringify(Array.from({length:33},(_,i)=>result(33-i))));
+  expect(kept()).toHaveLength(33);
+  expect(keep(result(34))).toBe(true);
+  expect(kept()).toHaveLength(34);
+  expect(+kept().at(-1)!.body.nonce).toBe(1);
+});
