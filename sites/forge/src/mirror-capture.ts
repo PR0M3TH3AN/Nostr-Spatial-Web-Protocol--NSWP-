@@ -13,14 +13,25 @@ export type Bank=Disc&{y:number;surface?:Disc&{id:number;river:boolean;reach?:Di
 // Multiply by height instead of dividing at the horizon. The last term
 // bounds the change in that distance anywhere inside the sphere.
 export function reachesWater(eye:T.Vector3,bounds:T.Sphere,bank:Bank){
-  const area=bank.surface!;
-  return through(eye,bounds,bank,area)&&(!area.reach||area.reach.some(d=>through(eye,bounds,bank,d)));
+  return intersectsWater(eye,bounds,bank,[]);
 }
-function through(eye:T.Vector3,bounds:T.Sphere,bank:Bank,area:Disc){
+// Per eye, per capture. The projected radius multiplier depends only on
+// the disc and the eye. Preserve the exact arithmetic at grazing angles.
+function intersectsWater(eye:T.Vector3,bounds:T.Sphere,bank:Bank,scales:number[]){
+  const area=bank.surface!;
+  if(!through(eye,bounds,bank,area,scales,0))return false;
+  if(!area.reach)return true;
+  for(let i=0;i<area.reach.length;i++){
+    if(through(eye,bounds,bank,area.reach[i],scales,i+1))return true;
+  }
+  return false;
+}
+function through(eye:T.Vector3,bounds:T.Sphere,bank:Bank,area:Disc,scales:number[],i:number){
   const h=bank.y-.09-eye.y,dx=area.x-eye.x,dz=area.z-eye.z;
   const p=bounds.center,r=area.radius+.65,y=p.y-eye.y;
   const x=h*(p.x-eye.x)-dx*y,z=h*(p.z-eye.z)-dz*y;
-  return Math.hypot(x,z)<=r*y+bounds.radius*Math.hypot(h,Math.hypot(dx,dz)+r);
+  const scale=scales[i]??=Math.hypot(h,Math.hypot(dx,dz)+r);
+  return Math.hypot(x,z)<=r*y+bounds.radius*scale;
 }
 export const bankBytes=(side:number)=>6*(side*side*4+(4*side*side-1)/3*4); // depth + RGBA8 mip pyramid
 export function bankTarget(side:number){
@@ -205,6 +216,7 @@ export class BankCamera {
   private ground=new MirrorGround();
   private stereo=false;
   private aperture?:Bank;
+  private readonly scales:number[][]=[[],[]];
   private aired=false;
   private dusk=new T.Color();
   private inverse=new T.Matrix4();
@@ -289,9 +301,14 @@ export class BankCamera {
       copy.onBeforeRender=(_r,_s,_c,_g,m)=>{
         const source=(Array.isArray(o.material)?o.material[0]:o.material) as Source;
         const shader=m as T.ShaderMaterial,u=shader.uniforms;
-        if(source.color)u.dye.value.copy(source.color);
-        else u.dye.value.setScalar(1);
-        u.picture.value=source.map??null;
+        // Three uploads shared lighting and eye matrices on material
+        // changes. Only force another upload for changed per-copy inputs.
+        const dye=u.dye.value as T.Color,picture=source.map??null;
+        const changed=source.color?!dye.equals(source.color):dye.r!==1||dye.g!==1||dye.b!==1;
+        if(!changed && u.picture.value===picture && !source.bankCard)return;
+        if(source.color)dye.copy(source.color);
+        else dye.setScalar(1);
+        u.picture.value=picture;
         if(source.bankCard)Object.assign(u,source.bankCard);
         shader.uniformsNeedUpdate=true;
       };
@@ -338,7 +355,7 @@ export class BankCamera {
       this.bounds.copy(owner.boundingSphere!).applyMatrix4(copy.matrixWorld);
       if(this.bounds.center.y+this.bounds.radius<this.light.clipLevel.value||
         !this.frusta.some((f,i)=>(!i||this.stereo)&&f.intersectsSphere(this.bounds)&&
-          (!this.aperture||reachesWater(this.light.pairEye.value[i],this.bounds,this.aperture))))return;
+          (!this.aperture||intersectsWater(this.light.pairEye.value[i],this.bounds,this.aperture,this.scales[i]))))return;
     }
     this.scene.children.push(copy);
   }
@@ -440,6 +457,7 @@ export class BankCamera {
     this.stereo=eyes.length===2;
     try{
       for(let i=0;i<eyes.length;i++){
+        this.scales[i].length=0;
         const eye=eyes[i],vp=this.light.pairVP.value[i];
         vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse);
         this.light.pairEye.value[i].setFromMatrixPosition(eye.matrixWorld);

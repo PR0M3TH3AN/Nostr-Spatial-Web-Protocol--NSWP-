@@ -48,6 +48,24 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
 }
 
 const clip = new T.Matrix4(), view = new T.Frustum();
+// Chunks already use world coordinates. Three renders a whole eye at a
+// time, so most consecutive draws have exactly the same clip planes.
+const projection=new T.Matrix4(), inverse=new T.Matrix4(), world=new T.Matrix4();
+let coordinateSystem:T.Camera["coordinateSystem"]|undefined, reversedDepth=false;
+function groundPlanes(camera:T.Camera,mesh:T.Mesh){
+  if(coordinateSystem!==camera.coordinateSystem || reversedDepth!==camera.reversedDepth ||
+      !projection.equals(camera.projectionMatrix) || !inverse.equals(camera.matrixWorldInverse) ||
+      !world.equals(mesh.matrixWorld)){
+    coordinateSystem=camera.coordinateSystem;
+    reversedDepth=camera.reversedDepth;
+    projection.copy(camera.projectionMatrix);
+    inverse.copy(camera.matrixWorldInverse);
+    world.copy(mesh.matrixWorld);
+    clip.multiplyMatrices(inverse,world).premultiply(projection);
+    view.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+  }
+  return view.planes;
+}
 function trimGround(mesh: TerrainMesh, boxes: Float32Array, full: number) {
   const g=mesh.geometry, index=g.index!, position=g.attributes.position as T.BufferAttribute;
   let changed=false;
@@ -60,10 +78,9 @@ function trimGround(mesh: TerrainMesh, boxes: Float32Array, full: number) {
         ("wireframe" in material && material.wireframe) || ("displacementMap" in material && material.displacementMap)) return;
     const target=renderer.getRenderTarget?.();
     if (target && !("isXRRenderTarget" in target && target.isXRRenderTarget)) return;
-    clip.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld).premultiply(camera.projectionMatrix);
-    view.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
-    const start=firstIndex(view.planes,boxes,full);
-    const end=start===full ? full : endIndex(view.planes,boxes,full);
+    const planes=groundPlanes(camera,mesh);
+    const start=firstIndex(planes,boxes,full);
+    const end=start===full ? full : endIndex(planes,boxes,full);
     if (start || end!==full) {
       g.setDrawRange(start,end-start);
       changed=true;

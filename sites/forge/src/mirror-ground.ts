@@ -37,7 +37,10 @@ export class MirrorGround {
   private packs=new WeakMap<T.BufferGeometry,Map<number,Pack>>();
   private near=new WeakSet<T.BufferGeometry>();
   private here=new Set<T.BufferGeometry>();
+  private settled?:T.BufferGeometry[];
+  private center=new T.Vector3();
   dispose(){
+    this.settled=undefined;
     for(const {mesh} of this.groups.values())mesh?.geometry.dispose();
     this.groups.clear();
   }
@@ -110,7 +113,7 @@ export class MirrorGround {
     return new T.Mesh(g);
   }
   collect(ground:Iterable<T.Mesh>,center:T.Vector3,level:number,shade?:GroundShade){
-    const wanted=new Map<string,Tile[]>(),out:T.Mesh[]=[];
+    const active:T.BufferGeometry[]=[],out:T.Mesh[]=[];
     for(const m of ground){
       const g=m.geometry,box=g.boundingBox;
       this.here.add(g);
@@ -118,6 +121,26 @@ export class MirrorGround {
       // Leave custom meshes and unusually large tiles as individual
       // draws. Never substitute the distant outline at the waterline.
       if(!g.index||!box||!g.userData.fullCount||g.attributes.position.count>65535){out.push(m);continue;}
+      active.push(g);
+    }
+    // Geometry is immutable. Recheck visibility, water level and overrides
+    // above, but don't rebuild the same rings when the viewer turns.
+    const last=this.settled;
+    if(last && this.center.equals(center) && last.length===active.length && active.every((g,i)=>g===last[i])){
+      let current=true;
+      for(const group of this.groups.values()){
+        if(group.wood!==shade?.wood.map || group.crowns!==shade?.crowns){current=false;break;}
+      }
+      if(current){
+        this.here.clear();
+        for(const {mesh} of this.groups.values())if(mesh)out.push(mesh);
+        return out;
+      }
+    }
+    this.settled=undefined;
+    const wanted=new Map<string,Tile[]>();
+    for(const g of active){
+      const box=g.boundingBox!;
       // A tile on the edge of the ring keeps its cut over a few steps.
       const distance=box.distanceToPoint(center),close=distance<=nearM+(this.near.has(g)?8:0);
       if(close)this.near.add(g);else this.near.delete(g);
@@ -148,6 +171,11 @@ export class MirrorGround {
       if(more>gain){gain=more;next=key;}
     }
     if(next!==undefined)renew(next);
+    else {
+      // A partial renewal can leave other groups queued for the next call.
+      this.settled=active;
+      this.center.copy(center);
+    }
     for(const {mesh} of this.groups.values())if(mesh)out.push(mesh);
     return out;
   }
