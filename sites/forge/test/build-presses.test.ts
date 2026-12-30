@@ -1,3 +1,4 @@
+import {Vector3} from "three";
 import {afterEach,expect,it,vi} from "vitest";
 import {buildMode,chooseMode} from "../src/build-mode.js";
 import {fitThrough} from "../src/build-openings.js";
@@ -227,9 +228,19 @@ it("offers a real arch on the page of the shape, where the offer goes with its b
     chooseMode(f,"Build");useTool(f,"Draw & pull",()=>{});b.pick={index:0,light:false};b.penFace.select(b.state.blocks[0],0,0);
     expect(b.penFace.meant).toBeDefined();
     buildMode(f).request=undefined;say.mockClear();
-    (f as unknown as {offerArch():void}).offerArch();
+    // Pressed, not pulled.
+    const pressed=async()=>{b.penFace.select(b.state.blocks[0],0,0,new Vector3(5.8,5,3));(f as unknown as {building:number}).building=0;await f.end();};
+    await pressed();
     expect(buildMode(f).request).toBe("Draw & pull");
     expect(say).not.toHaveBeenCalled();
+    // In a headset, where the newest line takes the last one's place, no hint comes after it.
+    (f as unknown as {offered:Set<string>}).offered.clear();
+    const xr=vi.spyOn(f,"inXR","get").mockReturnValue(true);
+    await pressed();
+    expect(say.mock.lastCall?.[0]).toMatch(/looks like an arch/);
+    await pressed();
+    expect(say.mock.lastCall?.[0]).toMatch(/Drag a dot/);
+    xr.mockRestore();say.mockClear();b.penFace.select(b.state.blocks[0],0,0);
     await p.row("fg-skin-draw-real").act();await settled();
     expect(b.penFace.meant).toBeUndefined();
     expect(say.mock.calls).toEqual([["Now it's a real arch."]]);

@@ -2914,9 +2914,9 @@ export class Forge {
         // Pressed, not pulled: one wall of the room, or the room again.
         else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
           if(this.library?.painting && await this.library.applyToRoom())return;
-          this.offerArch();
+          const offered=this.offerArch();
           this.askDepth();
-          if(this.inXR && this.blockout.penFace.hint)this.kit.controls.say(this.blockout.dimensions+" · "+this.blockout.penFace.hint.replace(" · Esc cancels",""));
+          if(this.inXR && !offered && this.blockout.penFace.hint)this.kit.controls.say(this.blockout.dimensions+" · "+this.blockout.penFace.hint.replace(" · Esc cancels",""));
           this.kit.controls.add();
         }
       } catch (err) {
@@ -6520,11 +6520,12 @@ export class Forge {
   /** Somebody drew an arch in steps or by hand: said once for each. */
   private offerArch(){
     const {meant}=this.blockout.penFace,key=meant&&JSON.stringify(meant);
-    if(!key||this.offered.has(key))return;
+    if(!key||this.offered.has(key))return false;
     this.offered.add(key);
     // On the page it stands right over its button, and goes with it. In a headset the next line takes its place.
-    if(!this.inXR&&this.blockout.building)return buildMode(this).show("Draw & pull");
-    this.kit.controls.say("That looks like an arch. Press “Make it a real arch” for a smooth one.");
+    if(!this.inXR&&this.blockout.building)buildMode(this).show("Draw & pull");
+    else this.kit.controls.say("That looks like an arch. Press “Make it a real arch” for a smooth one.");
+    return true;
   }
   /** In, Through and Out stand on a page that a phone and a headset don't show by themselves. */
   private askDepth(){

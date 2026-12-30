@@ -213,7 +213,7 @@ try {
     assert.equal((await cuts())[0]?.points?.length, 4); console.log("outline: " + JSON.stringify(await cuts()));
 
     await open("/steps.json"); await stand(0, 2.4, 0); await build();
-    await page_("Draw & pull"); await wrist(false); await choose(at(0, 1)); await shot("4-steps");
+    await page_("Draw & pull"); await wrist(false); await choose(at(0, 1)); assert.match(await page.evaluate(() => window.__nswpTest.console.saying), /looks like an arch/); await shot("4-steps");
     await page_("Make it a real arch"); await shot("5-made-real"); assert.equal((await cuts())[0].kind, "arch");
     await stick(.6); await point("Brick"); await shot("6-brick"); await press("Brick"); await wrist(false);
     assert.ok((await cuts())[0].skins?.length); console.log("its own material: " + JSON.stringify(await cuts()));
