@@ -309,7 +309,7 @@ export class Parts {
       const mapped = p.shape === "Box" && (p.finish === "Oak" || p.finish === "Walnut" || p.finish === "Cloth" || p.finish === "Linen" || !!buildingLayer(p.finish));
       const fine = this.fine && isFineThing(p.finish);
       const curved = p.edits?.[0][0] === "Mesh" &&
-        ["Glass","Old brass","Steel","Cloth","Linen","Porcelain","Enamel"].includes(p.finish);
+        ["Glass","Old brass","Steel","Painted steel","Rust","Cloth","Linen","Porcelain","Enamel"].includes(p.finish);
       if (p.edits || mapped || fine) {
         const key = p.shape + JSON.stringify(p.edits) + (mapped || curved || fine ? JSON.stringify([p.id,p.width,p.height,p.depth,p.finish]) : "");
         active.add(key);

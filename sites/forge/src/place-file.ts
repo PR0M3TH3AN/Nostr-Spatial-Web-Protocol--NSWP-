@@ -2,6 +2,7 @@
 // made of. place-bake.ts works the light out, this puts it in order, and place-light.ts draws with it.
 import { roomStride, type RoomXYZ } from "./room-depth.js";
 import type { PlaceJob, PlaceLamp, RoomLight } from "./place-bake.js";
+import type { Asset } from "./studio-assets.js";
 
 /** `turned`: it lies on its side in the picture, so that no shelf is as tall as a corridor is long. `w`, `h`, `u0`, `v0` are as it lies. */
 export type PlaceSpot = { room: number; dir: number; turned: boolean; offsets: number[]; w: number; h: number; u0: number; v0: number; x: number; y: number; layer: number };
@@ -119,17 +120,50 @@ function guess(d: Uint8Array, i: number, c: number, w: number) {
 }
 
 export function writePlace({ book, walls, furniture, air }: PlaceFile) {
-  const head = new TextEncoder().encode(JSON.stringify(book)), out = new Uint8Array(4 + head.length + walls.length + furniture.length + air.length);
+  return pack(book, [apart(walls, book.walls[0]), apart(furniture, book.furniture[0]), apart(air, book.air[0])]);
+}
+function pack(book: PlaceBook, pictures: Uint8Array[]) {
+  const head = new TextEncoder().encode(JSON.stringify(book)), out = new Uint8Array(4 + head.length + pictures.reduce((n, p) => n + p.length, 0));
   new DataView(out.buffer).setUint32(0, head.length, true);
   let at = 4;
-  for (const part of [head, apart(walls, book.walls[0]), apart(furniture, book.furniture[0]), apart(air, book.air[0])]) { out.set(part, at); at += part.length; }
+  for (const part of [head, ...pictures]) { out.set(part, at); at += part.length; }
   return out;
 }
-export function readPlace(data: Uint8Array): PlaceFile {
+function header(data: Uint8Array) {
   const long = new DataView(data.buffer, data.byteOffset).getUint32(0, true), book = JSON.parse(new TextDecoder().decode(data.subarray(4, 4 + long))) as PlaceBook;
   if (book.version !== placeVersion) throw Error("This light was made for another version.");
-  let at = 4 + long;
+  return { book, start: 4 + long };
+}
+export function readPlace(data: Uint8Array): PlaceFile {
+  const { book, start } = header(data);
+  let at = start;
   const [walls, furniture, air] = [book.walls, book.furniture, book.air].map(size => { const n = 4 * size[0] * size[1] * size[2], part = data.subarray(at, at += n); if (part.length !== n) throw Error("The light's file is cut short."); return together(part, size[0]); });
   return { book, walls: walls!, furniture: furniture!, air: air! };
 }
 export type { PlaceLamp };
+
+/** A tour may dress the baked rooms differently. A furniture tile only covers
+ * the original surfaces. Leave changed or ambiguous copies to fgPlaceAir,
+ * including another item within the shader's four millimeter lookup radius. */
+export function matchFurniture(book: PlaceBook, baked: readonly Asset[], shown: readonly Asset[]): PlaceBook {
+  const copies = (assets: readonly Asset[]) => assets.flatMap(({ hash, poses }) =>
+    poses.map(p => ({ hash, x: p.x, y: p.y + (p.liftMm ?? 0), z: p.z, yaw: p.yaw, scale: p.scale, track: p.track })));
+  const original = copies(baked), current = copies(shown);
+  const pieces = book.pieces.filter(({ origin: [x, y, z] }) => {
+    const near = (p: typeof original[number]) =>
+      (p.x - x * 1000) ** 2 + (p.y - y * 1000) ** 2 + (p.z - z * 1000) ** 2 <= 4.01 ** 2;
+    const a = original.filter(near), b = current.filter(near);
+    if (a.length !== 1 || b.length !== 1) return false;
+    const from = a[0]!, to = b[0]!;
+    return !from.track && !to.track && from.hash === to.hash && from.yaw === to.yaw && from.scale === to.scale &&
+      from.x === to.x && from.y === to.y && from.z === to.z;
+  });
+  return { ...book, pieces };
+}
+
+/** Update just the directory in the build copy. All three pictures stay byte identical. */
+export function tourLight(data: Uint8Array, baked: readonly Asset[], shown: readonly Asset[]) {
+  const { book, start } = header(data);
+  const updated = matchFurniture(book, baked, shown);
+  return updated.pieces.length === book.pieces.length ? data : pack(updated, [data.subarray(start)]);
+}
