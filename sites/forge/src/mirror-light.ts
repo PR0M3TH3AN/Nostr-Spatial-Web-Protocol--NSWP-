@@ -214,10 +214,8 @@ export const seaMirrorLight=mirrored(`
           float wave=swells[0].z*(1./.42)*swing;
           vec2 detail=vec2(a.r-.5,b.r-.5)*surface.x*(.24+.38*near);
           vec4 land=seaScenery(p,eye,slope,detail,lift,foam,depth,wave,surface.y,submerged);
-          float keep=mirror*(1.-land.a);
-          float strength=min(1.,surface.w*1.65)*(1.-.90*smoothstep(.25,.88,face));
-          mirror=keep+strength*land.a;
-          sky=(sky*keep+land.rgb*(.86*strength))/max(.00001,mirror);
+          // The land takes the sky's place, by the same angle.
+          sky=sky*(1.-land.a)+land.rgb*.86;
           glint*=1.-land.a;
         }
         glint*=submerged?0.:1.-foam;
@@ -225,6 +223,16 @@ export const seaMirrorLight=mirrored(`
         `);
 /** The water without it has mixed its sky in where it always did. */
 export const seaSkyLight=mirrored("","color=mix(color,sky,mirror)+skyTint*glint;\n        ");
+
+/** How much of a mirror water is, by the cosine between the line of sight and its upright: .02 straight down, all of it along the water. */
+export const shineGLSL=`
+float waterShine(float facing){
+  float rim=1.-clamp(facing,0.,1.),far=rim*rim;
+  return .02+.98*far*far*rim;
+}
+`;
+/** The share of real water's mirror for the maker's 0 to 100: 0 is none, 100 all of it, and the usual 36 five sixths. */
+export const mirrorStrength=(reflect:number)=>1-(1-T.MathUtils.clamp(reflect/100,0,1))**4;
 
 export const waterMirrorPars=mirrored(travelGLSL+planePars+`
 ${patchProjection}
@@ -326,16 +334,10 @@ export const waterMirrorLight=mirrored(`
     absorb*=edge;
     mirror*=edge;
     spec*=edge;
-    // At grazing angles the image replaces the water body. Mixing
-    // dark wood over turquoise even a little turns it blue in sRGB.
-    float steep=smoothstep(.29,.87,abs(v.y));
-    float strength=min(1.,surface.w*1.48)*mix(1.,.021,steep)*(1.-.46*surface.y*surface.y);
-    float weight=strength*edge*(1.-cascade)*(1.-smoothstep(.14,.87,white));
-    float covered=land.a*(1.-smoothstep(.14,.87,white));
+    // The bank takes the sky's place in the water, by the same angle.
+    float calm=1.-smoothstep(.14,.87,white),covered=land.a*calm;
     if(covered>0.){
-      float keep=mirror*(1.-covered);
-      mirror=keep+weight*land.a;
-      sky=(sky*keep+land.rgb*(.86*weight))/max(.00001,mirror);
+      sky=sky*(1.-covered)+land.rgb*(.86*calm);
       spec*=1.-covered;
     }
   }

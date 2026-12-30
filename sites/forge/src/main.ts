@@ -707,6 +707,7 @@ else void startWorld({
         b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged,
           b.weather.fog,b.weather.tint,!!active,b.wind.vector.value);
         b.water.bedLight?.frame(b,forge.localEye);
+        b.water.lamps.frame(b,forge.localEye,dt);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.
         tests?.(performance.now());

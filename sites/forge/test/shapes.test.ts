@@ -235,8 +235,8 @@ it("a round window has as many corners as a drawn circle, and a round door as a 
 });
 it("every file that reads a room's parts or cuts has said what it does with a shape", () => {
   // Boxes alone are enough: the guard room's own fixed walls, hung things that keep clear of the whole box, or only the count of cuts. Water and its mirror
-  // ask no more than how far a room reaches. place-job.ts takes the doors' leaves and the beams of a stairway, which are boxes; the rest it has from room-light.ts.
-  const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts", "surroundings.ts", "surface-mirrors.ts", "bed-light.ts", "place-job.ts"];
+  // ask no more than how far a room reaches. place-job.ts takes the doors' leaves and the beams of a stairway, which are boxes; the rest it has from room-light.ts. The lamps over water ask only how far a room reaches.
+  const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts", "surroundings.ts", "surface-mirrors.ts", "bed-light.ts", "place-job.ts", "water-lamps.ts"];
   // Tested above, or handing the parts on.
   const shapes = ["blockout.ts", "face-pen.ts", "agent-review.ts", "agent-shapes.ts", "landing-job.ts", "region-cover.ts", "room-atmosphere.ts", "room-light.ts", "room-sight.ts", "ripple-walls.ts", "close-room-stop.ts", "build-openings.ts", "vehicle-tools.ts", "floor-tools.ts", "shape-tools.ts",
     "workshop.ts", "voxel/architecture.ts", "voxel/face-cuts.ts", "voxel/free-shapes.ts", "voxel/fittings.ts", "voxel/openings.ts", "voxel/recipe.ts", "voxel/shape-edit.ts", "voxel/skin-rows.ts", "voxel/skins.ts", "voxel/studio.ts"];

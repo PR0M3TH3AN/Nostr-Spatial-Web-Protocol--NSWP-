@@ -2,6 +2,10 @@
 
 ## Next
 
+- **You see into the water when you look down, and the far bank when you look along it.** The mirror now grows with the angle, as on a real pond. Your Reflect setting goes from none at 0 to as strong as real water at 100.
+- **Water answers when you touch it.** Wading pushes up a wave ahead of you and sends rings to the sides. Tap it, slap it, draw a hand along it or lift a hand out: each looks and sounds different, and the controller gives a short buzz. Things that fall in or float make rings by their size and speed.
+- **Softer light on the bed.** It wanders, sharp in one place and blurred in the next, with no pattern to find. Rings gather it under them.
+- **Lamps light the water,** glint on every ring and throw their light on the bed.
 - **The new trees, ferns and grass stand in every world.** Old oaks, ferns, sword ferns, grass and long grass are drawn from the plant library now: four kinds of leafy tree and four ferns, mixed by where each plant stands, and a meadow of real blades that bend in the wind.
   - Your saved worlds don't change. Every plant keeps its place, height, width, lean and tint, and is still an oak or a fern to choose and shape. Everybody sees the same tree in the same spot.
   - The spruce and the palm you know stay as they are, for good. In **Plants** they are called **Spruce** (it was Pine) and **Palm**, in the first row, and the library's own spruces, pines, firs and palms stand beside them. New lands and "Mountain pines" plant that spruce.
