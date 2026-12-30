@@ -24,12 +24,17 @@ export function heldPress(panel: EventTarget, page: EventTarget, redraw: () => v
 
 /** A finger's click goes to whatever is under it by then, such as a sheet that its own tap opened. One that began on the canvas presses nothing else. */
 export function tapStays(page: EventTarget, canvas: () => EventTarget | undefined) {
-  let began = false;
-  page.addEventListener("pointerdown", (e) => { began = (e as PointerEvent).pointerType === "touch" && e.target === canvas(); }, true);
+  let began: number | undefined;
+  page.addEventListener("pointerdown", (e) => {
+    const p = e as PointerEvent;
+    if (p.pointerType === "touch" && p.target === canvas()) began = p.pointerId;
+    else if (p.pointerType !== "touch" || p.pointerId === began || p.isPrimary) began = undefined;
+  }, true);
   page.addEventListener("click", (e) => {
-    const own = began;
-    began = false;
-    // A keyboard's or a screen reader's click has no detail, and no finger.
-    if (own && (e as MouseEvent).detail && e.target !== canvas()) { e.preventDefault(); e.stopImmediatePropagation(); }
+    const { detail, pointerId } = e as PointerEvent;
+    // A keyboard's or a screen reader's click has no detail, and no finger. Another finger's own press is its own.
+    if (began === undefined || !detail || (pointerId !== undefined && pointerId >= 0 && pointerId !== began)) return;
+    began = undefined;
+    if (e.target !== canvas()) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 }

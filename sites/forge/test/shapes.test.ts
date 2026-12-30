@@ -12,6 +12,7 @@ import { roomOpenings } from "../src/room-sight.js";
 import { surfaces } from "../src/room-atmosphere.js";
 import { architecture, chipsOf, forShade, hulls, isBox, type ShapePart } from "../src/voxel/architecture.js";
 import { rimOf, type FaceCut, type OutlineCut, type RoundCut } from "../src/voxel/face-cuts.js";
+import { toppedRim } from "../src/voxel/openings.js";
 import { formatNeeded, normalize, READS, recipeText, stateRoot } from "../src/voxel/recipe.js";
 import { Rows, askRows, rowsAtMost } from "../src/voxel/skin-rows.js";
 import { chips, inWay, struck, topped, turning, type Shape } from "../src/voxel/shapes.js";
@@ -224,6 +225,11 @@ const readers: [string, (at: readonly [number, number, number]) => boolean][] = 
 it.each(readers)("an arch is open under its crown and solid at its shoulder: %s", (name, solid) => {
   expect(solid(crown)).toBe(false);
   if (name !== "the view from inside a room") expect(solid(shoulder)).toBe(true);
+});
+it("a round window is as round as the half circle over a door", () => {
+  const corners = (top: "circle" | "round") => toppedRim({ top }, 0, 900, 1600, 1600).points.length;
+  expect(corners("circle")).toBe(48);
+  expect(corners("round")).toBeGreaterThanOrEqual(25);
 });
 it("every file that reads a room's parts or cuts has said what it does with a shape", () => {
   // Boxes alone are enough: the guard room's own fixed walls, hung things that keep clear of the whole box, or only the count of cuts. Water and its mirror
