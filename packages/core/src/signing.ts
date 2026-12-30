@@ -516,9 +516,12 @@ export type SignerReply =
  * wasn't sent. "unclaimed", their account has no larger room there; "not-ours", not a record signed for this page
  * lately; "limited", no more goes today (or the same record was asked more than three times); "offline", BitRelay couldn't
  * be reached; "full", their storage there has no room for a record that adds to it, `said` beside it where BitRelay said so.
+ * `room`, with an `ok`: about how full their room for worlds' records is by now, in percent and in steps of five, rounded
+ * down. Left out where the signer doesn't know, or doesn't say.
  */
 export interface RelayPublished {
   ok: boolean;
+  room?: number;
   said?: string;
   why?: (typeof RELAY_NOT_SENT)[number];
 }
@@ -724,7 +727,9 @@ export function readSignerReply(data: unknown): SignerReply | null {
   if (d.t === "sessionsSealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2 && d.seals.every(hasEventShape)) return { t: "sessionsSealed", id: d.id, message: d.message as SessionsRumor, seals: d.seals as [NostrEvent, NostrEvent] };
   if (d.t === "sessionsMessage" && d.message && typeof d.message === "object") return { t: "sessionsMessage", id: d.id, message: d.message as SessionsRumor };
   if (d.t === "relayPublished" && typeof d.ok === "boolean") {
-    if (d.ok) return { t: "relayPublished", id: d.id, ok: true };
+    // Only ever in steps of five: a world hears no finer figure, whatever it was sent.
+    const room = typeof d.room === "number" && d.room >= 0 && d.room <= 100 ? Math.floor(d.room / 5) * 5 : undefined;
+    if (d.ok) return { t: "relayPublished", id: d.id, ok: true, ...(room === undefined ? {} : { room }) };
     const said = cleanLine(d.said, RELAY_SAID);
     const why = RELAY_NOT_SENT.find((w) => w === d.why);
     return { t: "relayPublished", id: d.id, ok: false, ...(said ? { said } : {}), ...(why ? { why } : {}) };
