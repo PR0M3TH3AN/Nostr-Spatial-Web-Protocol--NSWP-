@@ -134,6 +134,56 @@ test("an agent's change is an edit of its own", async () => {
   expect(spots(await openHills())).toEqual([1, 2, 3, 4]);
 }, 60_000);
 
+/** Who made each hill, by the names saved with the world. */
+async function makers(row = rows()[0]!) {
+  const made = madeOf(row), { namesIn } = await import("../src/lasting-table.js"), by = new Map((made.authors as [string, number, number, string][]).map(([tag, , kind, name]) => [tag, (kind ? "agent " : "") + name]));
+  return namesIn(made).stroke.map((n) => by.get(n.split("-")[0]!));
+}
+test("a world that was never saved: what an agent builds in it is the agent's from the first save on, and the rest is the person's", async () => {
+  const page = await visit(), builder = { name: "Claude", kind: "agent" };
+  await still(page);
+  await draw(page, hills(1));
+  await draw(page, hills(1, 2), builder);
+  await draw(page, hills(1, 2, 3));
+  await draw(page, hills(1, 2, 3, 4), builder);
+  // Taken out and brought back, as by Undo and Redo, it is still theirs.
+  await draw(page, hills(1, 2, 3));
+  await draw(page, hills(1, 2, 3, 4));
+  expect(edits()).toEqual([]);
+  await press(page, "fg-as", "Hills");
+  expect(page.warned).toEqual([]);
+  expect(await makers()).toEqual(["You", "agent Claude", "You", "agent Claude"]);
+  // The edits after it go on with the same names.
+  await draw(page, hills(1, 2, 3, 4, 5), builder);
+  await press(page, "fg-save");
+  expect(await makers()).toEqual(["You", "agent Claude", "You", "agent Claude", "agent Claude"]);
+  expect(new Set(madeOf(rows()[0]!).authors.map((a: string[]) => a[3])).size).toBe(madeOf(rows()[0]!).authors.length);
+}, 60_000);
+
+test("a world saved before there were names: an agent's work in it is the agent's, and what stood there isn't", async () => {
+  writes = false;
+  await saved(1, 2);
+  writes = true;
+  const page = await openHills();
+  await draw(page, hills(1, 2, 3), { name: "Claude", kind: "agent" });
+  await draw(page, hills(1, 2, 3, 4));
+  await press(page, "fg-save");
+  const all = await makers();
+  expect([all[2], all.filter((n) => n === "agent Claude").length, all[3]]).toEqual(["agent Claude", 1, "You"]);
+}, 60_000);
+
+test("another world opened meanwhile: nothing of the first one's agent is in its names", async () => {
+  await saved(1);
+  const page = await visit();
+  await still(page);
+  await draw(page, hills(6), { name: "Claude", kind: "agent" });
+  await page.openWorld("Hills");
+  await still(page);
+  await draw(page, hills(1, 2));
+  await press(page, "fg-save");
+  expect(madeOf(rows().find((r) => r.name === "Hills")!).authors.map((a: string[]) => a[3])).not.toContain("Claude");
+}, 60_000);
+
 test("a full device: the change stays on the page, nothing older goes, and the next that has room takes it along", async () => {
   const page = await saved(1);
   await draw(page, hills(1, 2));

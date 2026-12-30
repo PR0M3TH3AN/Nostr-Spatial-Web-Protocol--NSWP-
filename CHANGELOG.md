@@ -24,6 +24,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
+- **Forge: every press counts while another change goes in,** your own, a friend's or one from your other device. What you press, draw or build then is done right after it,
+  in order, with the tool and at the place it was meant for, also when the table is moved meanwhile or is small. "Finish the current edit first." is gone there.
+  Where its target has gone or something else stands there by then, one line says so and nothing else is done.
 - **Forge: putting something down leaves the view where it was.**
 - **Our worlds: the doors of an arrival open late instead of never** (`sites/shared/arrival-wait.ts`, `packages/sdk/src/chamber.ts` `crossing.say`). A world that took
   longer than 5 seconds to prepare its entrance, as on a slow headset, stayed shut for good. Now the sign says "Still getting ready…" and the doors open the moment it is ready.

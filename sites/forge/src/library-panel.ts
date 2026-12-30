@@ -86,6 +86,7 @@ export class Library {
   open(){
     const f=this.f;
     if(this.active||this.choosing)return;
+    if(!f.playing&&f.soon(()=>this.open()))return;
     if(!f.ready||f.transitioning||f.playing||f.busyDrawing||f.guest?.building)return f.refuse("Finish the current edit first.");
     if(f.stream){ f.refuse("Open a full copy in Worlds to use the Library.");return; }
     this.finish=undefined;
@@ -143,6 +144,7 @@ export class Library {
   async choose(c:Card){
     const f=this.f,b=f.blockout;
     if(!this.active||this.choosing||!this.visible.includes(c))return;
+    if(!f.playing&&!f.stream&&f.soon(()=>this.choose(c)))return;
     if(!f.ready||f.transitioning||f.busyDrawing||f.playing||f.stream||f.guest?.building)return f.refuse("Finish the current edit first.");
     const sky=c.section==="Sky and weather";
     const previous=f.panel;
