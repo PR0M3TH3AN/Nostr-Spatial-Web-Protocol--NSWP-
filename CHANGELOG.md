@@ -71,6 +71,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   "Unable to open this place" comes only when the world fails or after a minute, and even then a later readiness opens it. Back is in reach from the first of these lines on.
 - **A world's 360° picture leaves the visitor's main door out.** It belongs to the visitor's client and is the same in every world, and it could stand in front
   of what the picture is of. The pictures in use stay as they are; it counts from the next time one is taken.
+  "Unable to open this place" comes only when the world fails or after a minute, and even then a later readiness opens it. The way back is in reach from the first of these lines on.
+  Whoever goes home from shut doors and then stays is back at them, no longer let into an unfinished place. The sign names the button that is there:
+  "Press Go home on your menu" in a headset, "Press Home on your menu" on a screen (`createCrossing({ homeRow })`, `HOME_ROW`). Its third line is as large as the address.
+  **Still to do with the kit's next release:** the template's own page doesn't pass `homeRow` yet, so its sign still says "Use Back to return".
 
 ## 0.187.0
 
