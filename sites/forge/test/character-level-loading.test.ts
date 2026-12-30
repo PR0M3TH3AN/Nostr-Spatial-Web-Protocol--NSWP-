@@ -91,7 +91,7 @@ it("F: a missing middle slot, retry and rebuilt thumbnails retain slot identity"
     offline=first;
     const ready=new Promise<void>(resolve=>done=resolve);
     view.browse();await ready;
-    for(let i=0;i<14;i++)view.update(.1,eye,new Set(),undefined,true,renderer as any);
+    for(let i=0;i<14;i++)view.update(.1,eye,new Set(),undefined,"moving",renderer as any);
     for(let j=0;j<9;j++){
       expect(!!view.thumbnail(j,false)).toBe(!first||j!==2);
       if(j<6)expect(!!view.thumbnail(j,true)).toBe(!first||j!==2);

@@ -1,3 +1,4 @@
+import { usual, type Heights } from "./heights.js";
 export const designs = ["Crack", "Splatter", "Damp", "Scuff", "Impact", "Lath", "Pothole", "Hazard", "Ash", "Split", "Hairline", "Settling"] as const;
 /**
  * The kinds a tool offers. Split, Hairline and Settling are read and drawn, but a Forge from before 24 December 2026 refuses a world that
@@ -17,7 +18,7 @@ export type Decal = {
   tint?: number; opacity?:number;
   soil?: true;
 };
-export function decals(list?: Decal[]) {
+export function decals(list?: Decal[], at: Heights = usual) {
   if (list === undefined) return;
   if (!Array.isArray(list) || list.length > 48) throw Error("Use up to 48 decals.");
   const int = (n: number, min: number, max: number) => {
@@ -41,7 +42,7 @@ export function decals(list?: Decal[]) {
       ...(d.tint===undefined?{}:{tint:int(d.tint,0,0xffffff)}),
       ...(d.opacity===undefined?{}:{opacity:int(d.opacity,0,100)}),
       x: int(d.x, -320000, 320000),
-      y: int(d.y, -8000, 24000),
+      y: int(d.y, at.low, at.high),
       z: int(d.z, -320000, 320000),
       angle: int(d.angle, 0, 359),
       size: int(d.size, 100, 5000),

@@ -38,7 +38,7 @@ export class SurfaceCoats {
   get accepted(){return !!this.kept;}
 
   register(m:T.Material,traced:boolean){this.users.set(m,traced);}
-  budget(xr:boolean,pressure:number){this.uniforms.dressBudget.value.set(+xr,1-pressure);}
+  budget(xr:boolean){this.uniforms.dressBudget.value.set(+xr,1);}
   private mode(m:T.Material){
     const face=this.prepare.warming(m) ? this.pending : this.current;
     return this.users.get(this.prepare.source(m))===!!face?.room.sketch ? face?.kind : undefined;

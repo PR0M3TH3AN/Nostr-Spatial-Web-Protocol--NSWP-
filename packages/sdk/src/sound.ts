@@ -254,7 +254,7 @@ export interface Sounds {
    * Play one, at the visitor's own volume for effects. With `from` it is heard from where it happened: quieter
    * and duller the further off, to its side, and not at all beyond `FOREIGN_SOUND.gone` metres.
    */
-  playForeign(sound: ForeignSound, from?: SoundPlace): void;
+  playForeign(sound: ForeignSound, from?: SoundPlace, how?: ForeignHow): void;
   /** How many sounds that aren't the kit's have been played. For tests. */
   readonly foreignPlayed: number;
   dispose(): void;
@@ -266,6 +266,23 @@ export interface ForeignSound {
   /** What it is turned down by, so its loudest moment is no louder than a cue's. */
   gain: number;
 }
+
+/** How one is played, where its caller has reckoned it (bullet-heard.ts). Still at the visitor's own volume for effects. */
+export interface ForeignHow {
+  /** How fast it is played: above 1 is higher and shorter. */
+  rate?: number;
+  /** How loud and how bright, in place of what its distance would make it: a share of its own level, and a pitch in hertz. */
+  gain?: number;
+  cutoff?: number;
+  /** So many seconds from now: what is far off is heard late. */
+  after?: number;
+  /** One of a crowd of loud ones: at most `CROWD` sound at once, and the quietest and oldest gives way to a new one. */
+  crowd?: boolean;
+}
+/** The most loud sounds of things sent at once, however many people send them. */
+export const CROWD = 12;
+/** All of them together come to no more than `at`, however many; `most` is the most that is reckoned with. */
+const CROWD_CEILING = { at: 0.45, most: 4 } as const;
 
 /** The one limiter everything passes on its way out (dB, ratio, seconds): a trial reads a mix through the same. */
 export const KIT_LIMITER = { threshold: -14, knee: 10, ratio: 12, attack: 0.003, release: 0.25 } as const;
@@ -511,7 +528,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   const lastVariant = new Map<Cue, number>();
   let foot = 0;
   /** Somewhere for one step to be heard through: softened, turned down and set a little to one side. */
-  const shaped = (shape: StepShape): AudioNode => {
+  const shaped = (shape: StepShape, into: AudioNode = effects): AudioNode => {
     const soft = ctx.createBiquadFilter();
     soft.type = "lowpass";
     soft.frequency.value = shape.cutoff;
@@ -523,11 +540,31 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
       const side = ctx.createStereoPanner();
       side.pan.value = shape.pan;
       level.connect(side);
-      side.connect(effects);
-    } else level.connect(effects);
+      side.connect(into);
+    } else level.connect(into);
     return soft;
   };
   let foreignPlayed = 0;
+  /**
+   * Where the loud ones go in: all of them together under a soft ceiling, since the limiter lets the first moment of a
+   * crack through. Straight up to two thirds of it, then bending toward it: what goes out stays a decibel under full.
+   */
+  let crowdBus: AudioNode | null = null;
+  const crowdIn = (): AudioNode => {
+    if (crowdBus || typeof ctx.createWaveShaper !== "function") return crowdBus ?? effects;
+    const into = ctx.createGain();
+    into.gain.value = 1 / CROWD_CEILING.most;
+    const ceiling = ctx.createWaveShaper();
+    ceiling.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+      const x = (i / 2048 - 1) * CROWD_CEILING.most;
+      const [a, k] = [Math.abs(x), CROWD_CEILING.at * 0.66];
+      return Math.sign(x) * (a < k ? a : k + (CROWD_CEILING.at - k) * Math.tanh((a - k) / (CROWD_CEILING.at - k)));
+    });
+    into.connect(ceiling);
+    ceiling.connect(effects);
+    return (crowdBus = into);
+  };
+  const crowd = new Set<{ src: AudioBufferSourceNode; level: GainNode; loud: number; starts: number }>();
   const play = (cue: Cue, from?: SoundPlace) => {
     if (!VISITOR_DEFAULTS.notificationSounds && (cue === "arrive" || cue === "leave" || cue === "chat")) return;
     if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
@@ -1091,20 +1128,40 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
         return null;
       }
     },
-    playForeign(sound, from) {
+    playForeign(sound, from, how) {
       if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
       // Beyond where the kit's own sounds have gone dull, these go on down to nothing: a dart landing a long way
       // off isn't heard at all.
       const far = from && Number.isFinite(from.distance) ? Math.max(0, from.distance) : 0;
-      const reach = far <= FOREIGN_SOUND.fades ? 1 : Math.max(0, 1 - (far - FOREIGN_SOUND.fades) / (FOREIGN_SOUND.gone - FOREIGN_SOUND.fades));
+      const reach = how?.gain !== undefined ? how.gain : far <= FOREIGN_SOUND.fades ? 1 : Math.max(0, 1 - (far - FOREIGN_SOUND.fades) / (FOREIGN_SOUND.gone - FOREIGN_SOUND.fades));
       if (reach <= 0) return;
       const src = ctx.createBufferSource();
       src.buffer = sound.buffer;
       const level = ctx.createGain();
       level.gain.value = sound.gain * reach;
       src.connect(level);
-      level.connect(from ? shaped(heardFrom(from)) : effects);
-      src.start();
+      const placed = from ? heardFrom(from) : null;
+      const shape = how && (from || how.cutoff) ? { gain: how.gain === undefined ? (placed?.gain ?? 1) : 1, cutoff: how.cutoff ?? placed?.cutoff ?? 20000, pan: placed?.pan ?? 0, rate: 1 } : placed;
+      const into = how?.crowd ? crowdIn() : effects;
+      level.connect(shape ? shaped(shape, into) : into);
+      if (how?.rate) src.playbackRate.value = how.rate;
+      const starts = ctx.currentTime + Math.max(0, how?.after ?? 0);
+      if (how?.crowd) {
+        const one = { src, level, loud: sound.gain * reach * (shape?.gain ?? 1), starts };
+        crowd.add(one);
+        src.onended = () => void crowd.delete(one);
+        // What is left of one: it dies away by half each quarter of a second, more or less.
+        const left = (x: typeof one): number => x.loud * Math.exp(-2.8 * Math.max(0, ctx.currentTime - x.starts));
+        while (crowd.size > CROWD) {
+          const least = [...crowd].reduce((a, b) => (left(b) < left(a) ? b : a));
+          crowd.delete(least);
+          // A new one quieter than all of them isn't begun at all.
+          if (least === one) return void level.disconnect();
+          least.level.gain.setTargetAtTime(0, ctx.currentTime, 0.004);
+          least.src.stop(ctx.currentTime + 0.03);
+        }
+      }
+      src.start(starts);
       foreignPlayed++;
     },
     get foreignPlayed() {

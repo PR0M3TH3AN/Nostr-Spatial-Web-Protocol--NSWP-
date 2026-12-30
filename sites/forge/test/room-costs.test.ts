@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Color, type Object3D } from "three";
 import { closeCheaper, closeRows, CloseRoom, CloseStop } from "../src/close-room-stop.js";
-import { thingsOpen } from "../src/things-choice.js";
 import { eveningCheaper } from "../src/room-atmosphere.js";
 import { atmosphereRows, AtmosphereStop } from "../src/room-atmosphere-stop.js";
 import { settingsTaken } from "../src/test-settings.js";
@@ -626,7 +625,7 @@ function opened() {
   const monitor = { active: false, toggle() { monitor.active = !monitor.active; } };
   const kit = { monitor, note() {}, controls: { add: (...all: Row[]) => void rows.push(...all), say: vi.fn(), signal: vi.fn(), theme: { motion: true } }, editorXR: () => ({ getSession: () => session, getCamera: () => ({ cameras: [{ viewport: { z: 1680, w: 1760 } }] }) }) };
   const blockout = { planting: { lowPoly: false, middleLOD: true }, atmosphere: { shadowsHere: undefined as boolean | undefined, invalidate() {} },
-    coatings: { fine: { things: thingsOpen(), thingsHeld: false, state: "drawn", told: { state: "drawn", why: "", tries: 1 } },
+    coatings: { fine: { things: true, state: "drawn", told: { state: "drawn", why: "", tries: 1 } },
       shade: { programs: { declined: new Set(), shown: { paint: true } }, contacts: { amount: { value: 1 } }, rooms: { enabled: true, bounce: true, baked: false, sharp: false, flicker: "", mask: { ready: true, lighted: true }, place: { ready: true } } } } };
   const forge = { ready: true, inXR: true, handButtons: { setting: "look" }, group: { visible: true, userData: {} as Record<string, unknown>, traverse() {} }, frameBudget: { hold() {}, release() {} }, blockout };
   let close: ReturnType<typeof closeRows> | undefined;
@@ -648,7 +647,7 @@ function opened() {
       Object.assign(blockout.planting, { lowPoly: true, middleLOD: false }); blockout.atmosphere.shadowsHere = true; forge.handButtons.setting = "always"; monitor.active = true;
       Object.assign(blockout.coatings.shade.rooms, { enabled: false, bounce: false, baked: true, sharp: true, flicker: "am" });
     },
-    own: () => JSON.stringify([mood.on, mood.setup, close!.on, close!.setup, blockout.coatings.fine.things, blockout.coatings.fine.thingsHeld, blockout.planting, blockout.atmosphere.shadowsHere, { ...blockout.coatings.shade.rooms }, forge.handButtons, monitor.active]),
+    own: () => JSON.stringify([mood.on, mood.setup, close!.on, close!.setup, blockout.coatings.fine.things, blockout.planting, blockout.atmosphere.shadowsHere, { ...blockout.coatings.shade.rooms }, forge.handButtons, monitor.active]),
   };
 }
 

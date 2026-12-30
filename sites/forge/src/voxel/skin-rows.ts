@@ -1,7 +1,9 @@
 import { walls, type Host } from "./openings.js";
 import { basis, isFlat, onFace, patternAt, pieceBasis, skinOf, worldBasis, type Basis, type Flat, type Side, type Skin } from "./skins.js";
 import { toPlan } from "./frame.js";
-import type { Part } from "./architecture.js";
+import { architecture, isBox, type BoxPart, type ShapePart } from "./architecture.js";
+import { frontOf } from "./face-cuts.js";
+import type { Side as ShapeSide } from "./shapes.js";
 import { distance, isStrip, knots, rail, solids, worldPoint, type Point, type Solid } from "./sketch.js";
 import type { Block } from "./studio.js";
 
@@ -49,6 +51,8 @@ const sixWays = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, -1, 0], [0, 0,
 /** Trim and roofs of a traced piece, and the stone under a finished house, stay as they are. */
 const ownPart = (b: Block, { role }: Solid) => role !== "trim" && role !== "band" && role !== "roof" && !(b.profile && (role === "foundation" || role === "step"));
 
+const facingOut = (b: Block, on: Host, nx: number, nz: number) => { const { out } = basis(b, on); return nx * out[0] + nz * out[1]; };
+
 /** One room's faces. Boxes are measured in the building's own plan, traced walls in the world, as each is drawn. */
 export class RoomSkins {
   private readonly made = new Map<string, number>();
@@ -76,14 +80,43 @@ export class RoomSkins {
       return this.rows.add(k, plus(sum(f, f.right[0], 0, f.right[1]), deep, along), plus(sum(f, ...f.up), deep, up));
     });
   }
+  /** The row of a material that lies in its own two directions: sums of X, Y, Z in mm and 1. */
+  private laid(key: string, k: Omit<Skin, "on"> | undefined, right: readonly number[], up: readonly number[]) {
+    const metres = (s: readonly number[]): Sum => [s[0]! * 1000, s[1]! * 1000, s[2]! * 1000, s[3]!];
+    return k ? this.once([key, right, up].join("|"), () => this.rows.add({ ...k, on: "floor" }, metres(right), metres(up))) : 0;
+  }
+  private ofCut(cut: number | undefined, on: "front" | "sides") {
+    const k = cut === undefined ? undefined : this.b.cuts![cut]!.skins?.find((s) => s.on === on);
+    return k && (({ on: _, ...rest }) => rest)(k);
+  }
+  /**
+   * The row of a flat side of a shape. An edge is measured into the wall and along the curve, as it is drawn (`lay`). It shows the
+   * cut's own material, or what the inside of a doorway shows.
+   */
+  shape(p: ShapePart, f: ShapeSide) {
+    const { b } = this, { cut } = p, [nx, ny, nz] = f.normal;
+    if (f.on === "edge") {
+      const own = this.ofCut(cut, "sides");
+      if (own || p.detail || p.accent) return this.laid("cut" + cut, own, [1, 0, 0, 0], [0, 1, 0, 0]);
+      const wall = isFlat(p.on) ? undefined : skinOf(b, p.on, "out");
+      if (wall) return this.laid("edge" + p.on, { ...wall, side: undefined }, [1, 0, 0, 0], [0, 1, 0, 0]);
+      return this.laid("edge", b.look && { finish: b.finish, ...b.look, ...(b.tint !== undefined ? { tint: b.tint } : {}) }, [1, 0, 0, 0], [0, 1, 0, 0]);
+    }
+    if (p.accent && cut !== undefined) { const { right, up } = frontOf(b, b.cuts![cut]!); return this.laid("front" + cut, this.ofCut(cut, "front"), right, up); }
+    if (p.detail) return 0;
+    const out = isFlat(p.on) ? 0 : facingOut(b, p.on, nx, nz);
+    const row = isFlat(p.on) ? ((p.on === "floor") === ny > 0 ? this.face(p.on) : 0) : this.face(p.on, out > 0 ? "out" : "in");
+    return row || (b.look ? this.whole([Math.round(nx), Math.round(ny), Math.round(nz)]) : 0);
+  }
   private once(key: string, make: () => number) {
     let n = this.made.get(key);
     if (n === undefined) this.made.set(key, (n = make()));
     return n;
   }
   /** The six faces of one box of a rectangular room, +X +Y +Z and then -X -Y -Z. */
-  box(p: Part, out: number[]) {
+  box(p: BoxPart, out: number[]) {
     this.faces(p, out);
+    for (const { cut, side, skin, right, up } of p.shown ?? []) out[side] = this.laid("cut" + cut + skin, this.ofCut(cut, skin), right, up);
     // Trim, doors and the finished steps of a stair keep what they are made of.
     return this.b.look && !p.detail && !p.accent && !p.glow && p.slide === undefined && !p.fitting && !p.banister && !p.nosing ? this.rest(out) : out;
   }
@@ -125,7 +158,7 @@ export class RoomSkins {
     }
     return at;
   }
-  private faces(p: Part, out: number[]) {
+  private faces(p: BoxPart, out: number[]) {
     const b = this.b, t = b.thickness;
     out.fill(0);
     if (p.detail) return out;
@@ -190,7 +223,7 @@ export class RoomSkins {
 }
 
 /** At most so many rows, without working anything out. A test holds it against the real number. */
-export const rowsAtMost = (b: Block) => 10 * (b.skins?.length ?? 0) + (!b.look ? 0 : !b.sketch || b.type === "floor" ? 12 : (b.type === "wall" ? 16 : 8) * b.sketch.points.length + 16);
+export const rowsAtMost = (b: Block) => 10 * (b.skins?.length ?? 0) + (b.cuts?.reduce((n, c) => n + (c.skins ? 4 + 2 * ("points" in c ? c.points.length : 4) : 0), 2) ?? 0) + (b.openings || b.doorTop ? 10 : 0) + (!b.look ? 0 : !b.sketch || b.type === "floor" ? 12 : (b.type === "wall" ? 16 : 8) * b.sketch.points.length + 16);
 /** Every row a piece can ask for, however much of it is shown. */
 export function askRows(b: Block, rows: Rows) {
   const dress = new RoomSkins(b, rows);
@@ -200,6 +233,8 @@ export function askRows(b: Block, rows: Rows) {
       if (!isFlat(on) && side === "out") for (const way of [-1, 1]) { dress.reveal(on, way); dress.reveal(on, 0, way); }
     }
     for (const way of sixWays) dress.whole(way);
+    if (b.doorTop || b.cuts || b.openings?.some((o) => o.top))
+      for (const p of architecture(b)) if (isBox(p)) dress.box(p, [0, 0, 0, 0, 0, 0]); else for (const f of p.shape.sides) dress.shape(p, f);
     return;
   }
   const list = solids(b), strip = isStrip(b);

@@ -31,6 +31,10 @@ export interface PictureOptions {
   quality?: number;
 }
 
+const photoEyes = new WeakSet<THREE.Camera>();
+/** Whether this draws a picture somebody takes with the camera: seen as they see the world, though it goes into a file and not on the screen. */
+export const isPhoto = (camera: THREE.Camera): boolean => photoEyes.has(camera);
+
 /**
  * Draw the scene once from `camera`, read the pixels back, and leave the renderer exactly as it was: all before
  * this returns, with nothing waited for. Making the file from them (`toJpeg`) can take a slow device seconds, and
@@ -46,6 +50,7 @@ function draw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.P
   const target = new THREE.WebGLRenderTarget(width, height, { samples: 4 });
   target.texture.colorSpace = THREE.SRGBColorSpace;
   const eye = new THREE.PerspectiveCamera(camera.fov, width / height, camera.near, camera.far);
+  photoEyes.add(eye);
   camera.updateWorldMatrix(true, false);
   camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale);
   eye.updateMatrixWorld(true);

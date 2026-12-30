@@ -3,6 +3,7 @@ import {checkRegions,largeLimits} from "./regional-budget.js";
 import { track, lift, type Track } from "./timeline.js";
 import { designs, type Decal } from "./decal-data.js";
 import { cleanTitle, maxLayers, maxOwn, oldShapes, readEffectExtras, readExtras, shapes, type EffectExtras, type LayerExtras } from "./effect-fields.js";
+import { usual, type Heights } from "./heights.js";
 
 // Values are integer millimetres, degrees or percentages. Nothing in a kit runs code.
 export const surfaces = ["Concrete", "Plaster", "Metal", "Earth", "Water", "Timber", "Glass"] as const;
@@ -289,7 +290,7 @@ export function decorative(studio:Studio,site:Site) {
   if(style?.light || style?.haze || style?.burns)return false;
   return (style?.stain??defaults.stain)==="None" && (style?.sound??defaults.sound)==="Silent";
 }
-export function sites(list?: Site[], half = 160000, studio?:Studio) {
+export function sites(list?: Site[], half = 160000, studio?:Studio, at: Heights = usual) {
   const horizontal = (v: number) => n(v, -half, half);
   if (list === undefined) return;
   const limit=half===320000?largeLimits.loops:24;
@@ -380,7 +381,7 @@ export function sites(list?: Site[], half = 160000, studio?:Studio) {
         : {}),
       kind: pick(types, p.kind),
       x: horizontal(p.x),
-      y: n(p.y, -8000, 24000),
+      y: n(p.y, at.low, at.high),
       z: horizontal(p.z),
       yaw: n(p.yaw, 0, 359),
       w: n(p.w, 100, 32000),

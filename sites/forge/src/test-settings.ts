@@ -17,13 +17,16 @@ type Kit = Pick<WorldKit, "monitor" | "controls" | "editorXR"> & { comfort?: Wor
 type Listed = { name: string; s: Switch };
 /** All that a row can change about the picture, with the words for it when it isn't as the tests want it. */
 function list(kit: Kit, f: Forge, middle = true): Listed[] {
-  const b = f.blockout as Forge["blockout"] | undefined, rooms = b?.coatings?.shade?.rooms, { monitor } = kit, { handButtons } = f;
+  const b = f.blockout as Forge["blockout"] | undefined, rooms = b?.coatings?.shade?.rooms, probes = b?.coatings?.shade?.probes, { monitor } = kit, { handButtons } = f;
   return [
     ...(b?.planting ? [{ name: "low-poly trees", s: of(b.planting, "lowPoly", false) }, { name: "mid-range plants " + (middle ? "off" : "on"), s: of(b.planting, "middleLOD", middle) }] : []),
     ...(f.bakedGround === undefined ? [] : [{ name: "baked ground", s: of(f, "bakedGround", false) }]),
     // A place whose lamps stand in a finished picture would be dark without it.
-    ...(rooms && !b?.placeLit ? [{ name: "light that fills rooms", s: of(rooms, "enabled", false) }, { name: "bounced light", s: of(rooms, "bounce", false) }, { name: "live reflections", s: of(rooms, "reflections", false) }] : []),
+    ...(rooms && !b?.placeLit ? [{ name: "light that fills rooms", s: of(rooms, "enabled", true) }, { name: "live reflections", s: of(rooms, "reflections", false) }] : []),
+    ...(probes ? [{ name: "bounced light", s: { now: () => probes.asked, set: (to: unknown) => { probes.here = !!to; }, opens: true } }] : []),
     ...(handButtons ? [{ name: "button names", s: of(handButtons, "setting", "off") }] : []),
+    // As this device opens: with trees and shore, and a phone that was too slow for them with the sky alone.
+    ...(f.reflections ? [{ name: "reflections in water", s: f.reflections.lent() }] : []),
     // It hangs in front of the eyes, and only in VR.
     ...(monitor ? [{ name: "", s: { now: () => monitor.active, set: (to: unknown) => { if (monitor.active !== to && (!to || f.inXR)) monitor.toggle(); }, opens: false } }] : []),
   ];
@@ -56,6 +59,8 @@ export function testSettings(kit: Kit, f: Forge, o: { detail?: boolean; middle?:
     same, narrows,
     /** What a result says of it. After the end: what it was then. */
     get word() { return over ? last : word(); },
+    /** What the water shows while the test runs, or nothing where the page has no such setting. */
+    water: f.reflections?.shows,
     /** The sun's shadows on or off, for the test that measures them. */
     sun: (on: boolean) => sun?.show(on),
     /** On another map, or back in the headset: all of it once more. What somebody switched meanwhile is their choice for afterwards. */

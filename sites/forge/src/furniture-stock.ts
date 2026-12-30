@@ -8,7 +8,7 @@ export const sides = [-1, 1];
 // Stock dimensions and centres in millimetres, floor at zero, front towards +Z.
 // One Studio change per model. No render geometry or preview-only details.
 export function make(build: (stock: ReturnType<typeof tools>) => void) {
-  const draft = new Draft();
+  const draft = new Draft(true);
   draft.change(m => {
     m.parts = [];
     m.next = 1;

@@ -21,11 +21,14 @@ export function desk(boxes:T.Box3[]=[],side:64|640=64){
   const f=Object.assign(Object.create(Forge.prototype),{camera,group,view,blockout,pointed:new T.Ray(),gizmo:new TransformHandles(),
     ray:new T.Raycaster(),kit:{controls:{add(){},run(){}}},renderer:{domElement:canvas,xr:{isPresenting:false}},
     recipe:()=>r,inputBox:new T.Box3(new V(-side/2,-8,-side/2),new V(side/2,24,side/2)),
-    mode:"off",elevation:{cancel(){}},fx:{current:{kind:"Emitter"},selected:-1},pen:{cancel(){}},building:null,brush:{visible:false},note(){},zoomed(){}});
+    kept:[],entering:0,worlds:0,others:0,mode:"off",elevation:{cancel(){}},fx:{current:{kind:"Emitter"},selected:-1},pen:{cancel(){}},building:null,brush:{visible:false},note(){},zoomed(){}});
   const listens:Record<string,Function[]>={};
   vi.stubGlobal("document",{createElement:()=>({getContext:()=>null}),addEventListener(){},querySelector:()=>null});
   vi.stubGlobal("HTMLElement",class {});
-  vi.stubGlobal("addEventListener",(key:string,run:Function)=>(listens[key]??=[]).push(run));
+  const listen=(key:string,run:Function)=>(listens[key]??=[]).push(run);
+  vi.stubGlobal("addEventListener",listen);
+  // In a page both are the same: what listens at the window hears the same events.
+  vi.stubGlobal("window",{addEventListener:listen,removeEventListener(){}});
   f.listenDesk();
   const send=(type:string,opts={})=>{
     const e={type,target:canvas,composedPath:()=>[canvas],clientX:500,clientY:500,button:0,pointerId:1,

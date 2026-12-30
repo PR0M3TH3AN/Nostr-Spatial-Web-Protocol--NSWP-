@@ -1,16 +1,17 @@
 import { roomBounce, roomBoxes } from "./room-bounce.js";
-import type { Solve } from "./probe-grid.js";
-import { solve } from "./probe-solve.js";
+import type { ProbeJob } from "./probe-field.js";
+import { ProbeSolver } from "./probe-solve.js";
 import type { RoomJob } from "./room-depth.js";
 import { RoomRaster } from "./room-raster.js";
 import { bakeMask, type MaskJob } from "./room-mask-bake.js";
 import { composeLight, type LitJob } from "./room-lit-bake.js";
 import type { ShareKeep } from "./room-share-bake.js";
 
+let probes: ProbeSolver | undefined;
 let roomRaster: RoomRaster | undefined;
 let roomShapes: ReturnType<typeof roomBoxes> = [];
 let shares: ShareKeep | undefined;
-self.onmessage = ({data}:MessageEvent<Solve | RoomJob | MaskJob | LitJob>) => {
+self.onmessage = ({data}:MessageEvent<ProbeJob | RoomJob | MaskJob | LitJob>) => {
   if ("lit" in data) {
     if (!shares) throw Error("Nothing was baked to light.");
     const result = composeLight(shares, data);
@@ -30,6 +31,6 @@ self.onmessage = ({data}:MessageEvent<Solve | RoomJob | MaskJob | LitJob>) => {
     self.postMessage({...result,bounce},{transfer:bounce?[result.pixels.buffer,bounce.buffer]:[result.pixels.buffer]});
     return;
   }
-  const result=solve(data);
+  const result=(probes ??= new ProbeSolver()).solve(data);
   self.postMessage(result,{transfer:[result.data.buffer]});
 };

@@ -163,7 +163,9 @@ async function profile(mode) {
         await page.waitForFunction(b=>window.__nswpTest.state.forge.brushCore===b.brushCore+5,brush);
         assert.equal((await state()).radiusM,brush.radiusM+.25);
         await page.keyboard.press("e");
-        await panel.getByRole("slider",{name:"Depth"}).waitFor();
+        // Digging starts with the round volume brush, which has a radius and no depth of its own.
+        await page.waitForFunction(()=>window.__nswpTest.state.forge.mode==="dig");
+        await panel.getByRole("slider",{name:"Radius"}).waitFor();
         await page.keyboard.press("v");
         await page.waitForFunction(()=>window.__nswpTest.state.forge.tool==="select");
         await page.keyboard.press("h");

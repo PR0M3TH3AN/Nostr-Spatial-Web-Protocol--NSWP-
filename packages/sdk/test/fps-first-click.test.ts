@@ -19,6 +19,8 @@ let kept: Map<string, string>;
 let said: string[];
 let menuKey: string | null;
 let presence: string;
+let dot: { style: Record<string, string> };
+let dotWanted: (() => boolean) | undefined;
 let inHeadset: boolean;
 let make: () => void;
 let fps: import("../src/fps.js").Fps;
@@ -41,12 +43,13 @@ beforeEach(async () => {
   said = [];
   menuKey = "m";
   presence = "full";
+  dotWanted = undefined;
   inHeadset = false;
   doc = Object.assign(new EventTarget(), {
     pointerLockElement: null as unknown,
     activeElement: null as unknown,
     exitPointerLock: () => lockChange(null),
-    createElement: () => ({ style: {}, setAttribute() {}, remove() {} }),
+    createElement: () => (dot = { style: {}, setAttribute() {}, remove() {} }),
     body: { append() {} },
   });
   dom = Object.assign(new EventTarget(), { style: {} as Record<string, string>, requestPointerLock: () => void asked++ });
@@ -71,6 +74,7 @@ beforeEach(async () => {
     canStand: () => true,
     presenting: () => inHeadset,
     onUse: () => onUse(),
+    middleDot: dotWanted && (() => dotWanted!()),
   }));
   make();
 });
@@ -218,5 +222,44 @@ describe("the first time the mouse is really taken", () => {
     inHeadset = true;
     lockChange(dom);
     expect(said).toEqual([]);
+  });
+});
+
+describe("the white dot in the middle of the view", () => {
+  const shows = () => (fps.update(0.016), dot.style.display);
+
+  it("goes and comes back from one picture to the next as the world says, and is always there for one that says nothing", async () => {
+    expect([shows(), shows()]).toEqual(["block", "block"]);
+    const { middleDotWanted } = await import("../src/middle-dot.js");
+    const now = { sighted: false, laserDot: false, uses: false };
+    dotWanted = () => middleDotWanted({ ...now, uses: () => now.uses });
+    fps.dispose();
+    make();
+    expect(shows()).toBe("block");
+    // Through the sight of what they hold.
+    now.sighted = true;
+    expect(shows()).toBe("none");
+    now.sighted = false;
+    expect(shows()).toBe("block");
+    // The laser's own dot, and that dot gone behind an edge or off into the sky.
+    now.laserDot = true;
+    expect(shows()).toBe("none");
+    now.laserDot = false;
+    expect(shows()).toBe("block");
+    // Something a press would use, under either.
+    Object.assign(now, { sighted: true, laserDot: true });
+    expect(shows()).toBe("none");
+    now.uses = true;
+    expect(shows()).toBe("block");
+    // Never over an open menu.
+    hud.open = true;
+    expect(shows()).toBe("none");
+  });
+
+  it("asks what a press would use only when the dot would go: that is a look into the world", async () => {
+    const { middleDotWanted } = await import("../src/middle-dot.js");
+    const uses = vi.fn(() => true);
+    expect(middleDotWanted({ sighted: false, laserDot: false, uses })).toBe(true);
+    expect(uses).not.toHaveBeenCalled();
   });
 });

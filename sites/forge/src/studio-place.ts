@@ -2,6 +2,7 @@
 // copy keeps its place, size, turn, timeline and physics.
 import { removeFixture } from "./fx-tools.js";
 import { type Site } from "./fx-data.js";
+import { onTallMaps } from "./heights.js";
 import { assetId, checkPlacement, checkVersions, readAssets, studioStamps, type Asset } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import type { Studio } from "./voxel/studio.js";
@@ -14,7 +15,7 @@ export function replaceModel(world: Studio, hash: string, model: Model): Studio 
   const twin = list.find(a => a.hash === now), shift = twin?.poses.length ?? 0;
   const poses = [...(twin?.poses ?? []), ...old.poses];
   const models = readAssets(list.flatMap((a): Asset[] =>
-    a === twin ? [] : a === old ? [{ hash: now, model, poses }] : [a]), 320000);
+    a === twin ? [] : a === old ? [{ hash: now, model, poses }] : [a]), 320000, false, onTallMaps);
   checkVersions(list.map(a => a.hash), models);
   const next: Studio = { ...world, models };
 

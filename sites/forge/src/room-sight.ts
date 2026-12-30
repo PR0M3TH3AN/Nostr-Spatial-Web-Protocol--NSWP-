@@ -2,6 +2,7 @@
 // is found out once, from the walls themselves. When in doubt it says yes: a door counts as open.
 import * as T from "three";
 import type { Blockout } from "./blockout.js";
+import { touches } from "./voxel/shapes.js";
 
 type Axis = "x" | "y" | "z";
 /** A hole in one side of the room, as a rectangle with some room to spare. */
@@ -12,7 +13,9 @@ const step = .1, behind = .06;
 export function roomOpenings(inside: T.Box3, { parts, plans }: Blockout["roomGeometry"]): Opening[] {
   const near = inside.clone().expandByScalar(behind + .02), at = new T.Box3(), p = new T.Vector3(), out: Opening[] = [];
   const walls = parts.filter((w) => !w.sliding && at.copy(w.box).applyMatrix4(plans[w.index]!.matrix).intersectsBox(near)).map((w) => ({ box: w.box, into: plans[w.index]!.matrix.clone().invert() }));
-  const solid = (q: T.Vector3) => walls.some((w) => w.box.containsPoint(p.copy(q).applyMatrix4(w.into)));
+  const shapes = plans.flatMap(({ shapes = [], inverse }) => shapes.map(({ shape }) => ({ shape, into: inverse })));
+  const solid = (q: T.Vector3) => walls.some((w) => w.box.containsPoint(p.copy(q).applyMatrix4(w.into))) ||
+    shapes.some(({ shape, into }) => { p.copy(q).applyMatrix4(into); return touches(shape, [p.x, p.y, p.z], 0); });
   for (const axis of ["x", "y", "z"] as const) for (const far of [false, true]) {
     const [u, v] = (["x", "y", "z"] as const).filter((a) => a !== axis) as [Axis, Axis], plane = far ? inside.max[axis] + behind : inside.min[axis] - behind;
     const nu = Math.ceil((inside.max[u] - inside.min[u]) / step), nv = Math.ceil((inside.max[v] - inside.min[v]) / step), q = new T.Vector3();

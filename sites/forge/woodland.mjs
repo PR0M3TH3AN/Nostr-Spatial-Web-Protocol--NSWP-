@@ -89,9 +89,11 @@ export function woodland() {
       sounds: { air: "Breeze", rustle: "Needles", creak: "Timber" },
       fill: 115,
       sun: 195,
-      azimuth: 45,
+      // Damp air under the trees. The sun comes over the open pond, so that it reaches the fall and the near shore.
+      azimuth: 80,
       elevation: 50,
       sky: 0xb7d8e7,
+      atmosphere: { minutes: 860, clouds: 40, scale: 60, speed: 24, haze: 26, shadows: true },
       surface: "natural",
       paint: {
         gray: 0xebe0bb,

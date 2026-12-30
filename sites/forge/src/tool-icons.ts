@@ -63,6 +63,8 @@ export const toolPaths = {
   Move: "M9 9h6v6H9zM12 9V2m-2.5 2.5L12 2l2.5 2.5M12 15v7m-2.5-2.5L12 22l2.5-2.5M9 12H2m2.5-2.5L2 12l2.5 2.5M15 12h7m-2.5-2.5L22 12l-2.5 2.5",
   // A box growing out of its corner, and a ring with two arrow heads.
   Scale: "M4 12v8h8v-8zM4 12V4h16v16h-8M10 14l6-6M12 8h4v4",
+  // Two sheets, one behind the other.
+  Copy: "M9 9h11v11H9zM15 9V4H4v11h5",
   Rotate: "M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3M18 2v5h-5M6 22v-5h5",
   Particles: "M12 21c-4 0-6-2.6-6-5.5 0-4 4-5.5 4.5-9.5 3.5 2 7.5 5.5 7.5 9.5 0 3-2 5.5-6 5.5M4 6h.1M7 3h.1M18 3h.1M21 8h.1",
   Done: "M4 12.5l5.5 5.5L20 6.5",

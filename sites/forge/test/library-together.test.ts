@@ -1,75 +1,16 @@
-// Two real Forges in one co-op session, over a line that carries each word to the other: what one of them places stands at the other.
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+// Two Forges in one co-op session (two-forges.ts): what one of them places stands at the other.
+import { expect, it, vi } from "vitest";
 import * as T from "three";
 import { room } from "nswp-sdk";
-import { readValueWord } from "../../../packages/sdk/src/room-values.js";
-import type { WorldKit } from "../../shared/world.js";
-import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
 import type { Model } from "../src/studio-model.js";
 import { bursts } from "../src/fx-data.js";
 
-vi.hoisted(() => { vi.stubGlobal("__forgeLibrary", true); vi.stubGlobal("__treeGenWrite", true); });
-const { Forge } = await import("../src/forge.js"), { Coop, SAYS } = await import("../src/coop.js"), { pieces } = await import("../src/library-models.js");
-const { normalize } = await import("../src/voxel/recipe.js"), { assetId } = await import("../src/studio-assets.js"), { memory } = await import("./device-memory.js");
-const { blank } = await import("../src/studio-tree.js");
-
-const me = "a".repeat(64), friend = "b".repeat(64);
-class FlatGround {
-  onmessage!: (event: { data: MeshAnswer }) => void;
-  postMessage({ job, keys }: MeshJob) {
-    for (const key of keys ?? []) queueMicrotask(() => this.onmessage({ data: { job, key, fieldMs: 0, meshMs: 0, digest: null, mesh: null } }));
-  }
-}
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-  vi.stubGlobal("__forgeLibrary", true);
-  vi.stubGlobal("Worker", FlatGround);
-  vi.stubGlobal("document", { hidden: false, baseURI: "https://forge.test/", createElement: () => ({ dataset: {}, getContext: () => new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true }) }) });
-  vi.stubGlobal("Image", class {});
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  vi.stubGlobal("localStorage", memory().store);
-  vi.stubGlobal("location", new URL("https://forge.test/"));
-  vi.stubGlobal("addEventListener", () => {});
-});
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
-
-type Line = { on: Map<string, (...a: unknown[]) => void>; self: string };
-/** `old`: what the page of this one says that it reads, where that isn't all. */
-async function page(self: string, lines: Line[], old?: () => number[] | undefined) {
-  const rows = new Map<string, { act(v?: string): unknown }>(), said: string[] = [];
-  const kit = { scene: new T.Scene(), head: new T.Vector3(), editView: (fn: () => void) => fn(), sign: () => new T.Sprite(), sound() {}, note() {}, warn: (m: string) => said.push(m),
-    controls: { say: (m: string) => said.push(m), add: (...i: { id: string; act(): unknown }[]) => i.forEach((x) => rows.set(x.id, x)), signal() {}, means: () => ({ done() {} }) } } as unknown as WorldKit;
-  const f = new Forge(kit, normalize({ seed: 7, terrain: { heightMm: 0 } } as never));
-  await f.build();
-  await vi.waitFor(() => expect(f.root).toBeTruthy());
-  Object.defineProperty(f.view, "active", { value: true, configurable: true });
-  f.team = new Coop(kit, f);
-  const line: Line = { on: new Map(), self };
-  const join = async () => {
-    lines.push(line);
-    return { self: { pubkey: self }, get members() { return lines.filter((l) => l !== line).map((l) => ({ pubkey: l.self, name: l.self === me ? "Ada" : "Ben" })); },
-      on: (k: string, fn: never) => line.on.set(k, fn), sendPose() {}, block() {}, leave() {},
-      tellValue(word: string, to: string) {
-        const v = readValueWord(word)!, value = structuredClone(v.value) as { reads?: number[]; behind?: string[] }, says = old?.();
-        if (old && value && "reads" in value) { delete value.behind; if (says) value.reads = says; else delete value.reads; }
-        queueMicrotask(() => lines.find((l) => l.self === to)?.on.get("value")?.({ pubkey: self }, v.name, value));
-      } };
-  };
-  return { f, said, join, act: (id: string, v?: string) => rows.get(id)!.act(v),
-    put(model: Model, scale = 100, x = 0) { f.placeModel(model, 0, scale); f.begin(new T.Vector3(x, 4, 0), "mouse"); f.placing = undefined; },
-    kinds: () => (f.blockout.state.models ?? []).map((a) => a.hash) };
-}
-async function together(old?: () => number[] | undefined, hostIsOld = false) {
-  const lines: Line[] = [], a = await page(me, lines, hostIsOld ? old : undefined), b = await page(friend, lines, hostIsOld ? undefined : old), join = vi.spyOn(room, "join");
-  const beat = async (n = 3) => { for (let i = 0; i < n; i++) { vi.advanceTimersByTime(1500); for (let k = 0; k < 15; k++) await new Promise((r) => setTimeout(r, 1)); } };
-  join.mockImplementation(a.join as never); await a.act("team-host"); await beat(1);
-  const session = join.mock.calls[0]![0]!.name!.slice(6);
-  join.mockImplementation(b.join as never); await b.act("team-connect", "https://forge.test/#forge-invite=" + session + "." + me); await beat(1);
-  await a.act("team-allow-0"); await beat();
-  expect([a.f.team!.blocked, b.f.team!.blocked]).toEqual([false, false]);
-  a.said.length = b.said.length = 0;
-  return { a, b, beat };
-}
+vi.hoisted(() => { vi.stubGlobal("__forgeLibrary", true); vi.stubGlobal("__treeGenWrite", true); vi.stubGlobal("__forgeCast", true); });
+vi.mock("../src/character-level-render.js", () => ({ ChrLevelRender: class {
+  browse() {} leaveShelf() {} clear() {} request() {} update() {} thumbnail() {} blocked() {} stats() {} ready() { return true; } pins() { return []; } at() {}
+} }));
+const { friend, me, page, together } = await import("./two-forges.js"), { SAYS } = await import("../src/coop.js"), { pieces } = await import("../src/library-models.js");
+const { assetId } = await import("../src/studio-assets.js"), { blank } = await import("../src/studio-tree.js");
 
 it("places each of the ready pieces at both, whoever of the two puts it down", async () => {
   const { a, b, beat } = await together(), hashes: string[] = [];
@@ -183,4 +124,40 @@ it("lets nobody in who can't read the larger models that came in since", async (
   join.mockImplementation(b.join as never); await b.act("team-connect", "https://forge.test/#forge-invite=" + session + "." + me); await beat();
   await a.act("team-allow-0"); await beat();
   expect(a.said.at(-1)).toBe("Ben · bbbbbb needs to reload first.");
+});
+
+it("two people place characters, change them and take them away, and each sees the same", async () => {
+  const { a, b, beat } = await together(), { ChrLevel } = await import("../src/character-level.js");
+  const tools = [a, b].map(({ f }) => {
+    const rows = new Map<string, { act(v?: string): unknown }>(), cast = f.cast = new ChrLevel(f.kit, f);
+    cast.actions((r) => rows.set(r.id, r));
+    const done = async (work: unknown) => { let over = false; void Promise.resolve(work).then(() => { over = true; }); for (let i = 0; i < 12 && !over; i++) await beat(1); expect(over).toBe(true); await beat(2); };
+    return { cast, done, act: (id: string, v?: string) => done(rows.get("fg-cast-" + id)!.act(v)),
+      async put(who: "dog" | "mara", x: number) {
+        expect(cast.chooseCard(who)).toBe(true);
+        await vi.waitFor(() => expect(cast.stats().ready).toBe(true));
+        expect(cast.begin(new T.Vector3(x, 4, -4))).toBe(true);
+        cast.extend(new T.Vector3(x + 3, 4, -4)); await done(cast.end());
+      } };
+  });
+  const [host, guest] = tools as [typeof tools[0], typeof tools[0]], said = () => [a.said.splice(0), b.said.splice(0)].flat(), there = () => {
+    const [x, y] = [a, b].map((p) => (p.f.recipe().studio!.cast ?? []).map((c) => [c.who, c.x, c.turn, c.size, c.mode]));
+    expect(y).toEqual(x); return x;
+  };
+  await host.put("dog", -6);
+  expect(there()).toEqual([["dog", -6000, 90, 100, "roam"]]);
+  await guest.put("mara", 6);
+  expect(there()).toEqual([["dog", -6000, 90, 100, "roam"], ["mara", 6000, 90, 100, "stay"]]);
+  // Whoever put it down has it chosen, and the other one goes on with their own.
+  expect([host, guest].map((t) => t.cast.stats().characters.find((c) => c.id === t.cast.stats().selected)?.who)).toEqual(["dog", "mara"]);
+  await guest.act("size", "20"); await guest.act("mode-roam"); await host.act("mode-stay");
+  expect(there()).toEqual([["dog", -6000, 90, 100, "stay"], ["mara", 6000, 90, 150, "roam"]]);
+  // It follows only the one who asked it to.
+  await guest.act("mode-follow");
+  const mara = a.f.recipe().studio!.cast![1]!.id;
+  expect([host.cast.followed(mara), guest.cast.followed(mara)]).toEqual([false, true]);
+  expect(said()).toEqual([]);
+  await host.act("remove");
+  expect(there()).toEqual([["mara", 6000, 90, 150, "follow"]]);
+  expect(a.f.root).toBe(b.f.root);
 });

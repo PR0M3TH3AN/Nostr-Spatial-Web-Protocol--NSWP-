@@ -30,6 +30,8 @@ export interface PadButtons {
   fire: string;
   reload: string;
   crouch: string;
+  /** What is on of the held thing's lamp and laser ("Light: on", "Laser: off"), where it has one. */
+  light?: string;
 }
 
 export interface TouchPad {
@@ -40,7 +42,7 @@ export interface TouchPad {
   /** Whether it is showing. */
   readonly up: boolean;
   /** What is showing, for tests and for keeping a held thing clear of it: each part's words and box. */
-  info(): { up: boolean; upright: boolean; parts: { part: "stick" | "fire" | "reload" | "crouch"; label: string; x: number; y: number; w: number; h: number }[] };
+  info(): { up: boolean; upright: boolean; parts: { part: "stick" | "fire" | "reload" | "crouch" | "light"; label: string; x: number; y: number; w: number; h: number }[] };
   dispose(): void;
 }
 
@@ -56,13 +58,13 @@ const CSS = `
   button.down { background: rgba(var(--accent-rgb), 0.45); }
   button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   .fire { width: ${PAD_SIZES.fire}px; height: ${PAD_SIZES.fire}px; background: rgba(var(--accent-rgb), 0.28); }
-  .reload, .crouch { width: ${PAD_SIZES.small}px; height: ${PAD_SIZES.small}px; font-size: 12px; }
+  .reload, .crouch, .light { width: ${PAD_SIZES.small}px; height: ${PAD_SIZES.small}px; font-size: 12px; line-height: 1.15; }
   .sight { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
     border: 2px solid var(--ink); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45); box-sizing: border-box; pointer-events: none; }
   [hidden] { display: none !important; }
 `;
 
-export function createTouchPad(o: { fire(down: boolean): void; reload(): void; crouch(down: boolean): void }): TouchPad {
+export function createTouchPad(o: { fire(down: boolean): void; reload(): void; crouch(down: boolean): void; light?(): void }): TouchPad {
   const empty: TouchPad = { show() {}, stick: { x: 0, y: 0, run: false }, up: false, info: () => ({ up: false, upright: true, parts: [] }), dispose() {} };
   if (typeof document === "undefined" || typeof document.createElement !== "function") return empty;
   const host = document.createElement("div");
@@ -81,7 +83,7 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
     root.appendChild(style);
   }
   const parts = document.createElement("div");
-  parts.innerHTML = `<div class="sight" part="sight"></div><div class="stick" part="stick" role="slider" aria-label="Walk"><div class="knob"></div></div><button class="fire" type="button"></button><button class="reload" type="button"></button><button class="crouch" type="button"></button>`;
+  parts.innerHTML = `<div class="sight" part="sight"></div><div class="stick" part="stick" role="slider" aria-label="Walk"><div class="knob"></div></div><button class="fire" type="button"></button><button class="reload" type="button"></button><button class="crouch" type="button"></button><button class="light" type="button" hidden></button>`;
   root.append(...parts.childNodes);
   const sightEl = root.querySelector(".sight") as HTMLElement;
   const stickEl = root.querySelector(".stick") as HTMLElement;
@@ -89,6 +91,7 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
   const fire = root.querySelector(".fire") as HTMLButtonElement;
   const reload = root.querySelector(".reload") as HTMLButtonElement;
   const crouch = root.querySelector(".crouch") as HTMLButtonElement;
+  const light = root.querySelector(".light") as HTMLButtonElement;
 
   const stick = { x: 0, y: 0, run: false };
   let touching: number | null = null;
@@ -156,6 +159,7 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
   press(fire, () => o.fire(true), () => o.fire(false));
   press(reload, () => o.reload());
   press(crouch, () => o.crouch(true), () => o.crouch(false));
+  press(light, () => o.light?.());
 
   /** Round the corner: upright, Reload above Fire and Crouch below it; on its side, up the right edge. */
   const layOut = () => {
@@ -171,10 +175,12 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
       at(crouch, inset, 0);
       at(fire, 0, S + G);
       at(reload, inset, S + G + F + G);
+      at(light, F + G, S + G + inset);
     } else {
       at(crouch, inset, 0);
       at(reload, inset, S + G);
       at(fire, 0, 2 * (S + G));
+      at(light, F + G, 2 * (S + G) + inset);
     }
     return upright;
   };
@@ -217,6 +223,7 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
       label(fire, buttons.fire);
       label(reload, buttons.reload);
       label(crouch, buttons.crouch);
+      label(light, buttons.light ?? "");
       // The sight shows where Fire goes; with nothing to fire there is nothing to aim.
       sightEl.hidden = !buttons.fire;
       layOut();
@@ -231,14 +238,14 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
     },
     info() {
       if (!shown) return { up: false, upright: innerHeight >= innerWidth, parts: [] };
-      const box = (part: "stick" | "fire" | "reload" | "crouch", el: HTMLElement) => {
+      const box = (part: "stick" | "fire" | "reload" | "crouch" | "light", el: HTMLElement) => {
         const r = el.getBoundingClientRect();
         return { part, label: el.textContent ?? "", x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
       };
       return {
         up: true,
         upright: innerHeight >= innerWidth,
-        parts: [box("stick", stickEl), ...([["fire", fire], ["reload", reload], ["crouch", crouch]] as const).filter(([, b]) => !b.hidden).map(([p, b]) => box(p, b))],
+        parts: [box("stick", stickEl), ...([["fire", fire], ["reload", reload], ["crouch", crouch], ["light", light]] as const).filter(([, b]) => !b.hidden).map(([p, b]) => box(p, b))],
       };
     },
     dispose() {

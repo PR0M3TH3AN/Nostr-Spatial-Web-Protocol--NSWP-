@@ -1,6 +1,6 @@
 import type { Answer, Page, Schema } from "./workshop.js";
 import type { Author } from "./workshop-names.js";
-import { studio } from "./voxel/studio.js";
+import { studio, type Studio } from "./voxel/studio.js";
 import { entrance } from "./entities.js";
 import { chrBehavior, chrLevelCards, chrPeople, chrLimit, chrRadius, chrRead, chrWrites,
   type ChrAnchor, type ChrBehavior, type ChrPerson } from "./character-level-data.js";
@@ -83,6 +83,8 @@ export function chrList(page:Page):Answer {
   return { ok:true, cards:chrLevelCards, available:chrLimit-cast.length, characters:cast.map(a=>chrShow(a,visit)) };
 }
 
+const chrMoved="The world changed. Choose the character again.";
+
 function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
   const recipe=page.recipe(), source=recipe.studio??studio(), home=entrance(source.entities);
   const list=[...source.cast??[]], ids:number[]=[], following=new Set(visit.following);
@@ -94,17 +96,17 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
     made.add(id);
     return id;
   };
-  if(!chrWrites) throw Error("Open the Forge with character editing to make changes.");
+  if(!chrWrites) throw Error("This Forge doesn’t place characters.");
   if(!steps.length||steps.length>24) throw Error("Give 1 to 24 changes.");
   for (const step of steps) {
     const place=step.do==="place";
     const index=list.findIndex(v=>visit.handle(v.id)===step.character);
     const old=list[index];
     if(place){
-      if(list.length>=chrLimit) throw Error("This level has 12 characters. Remove one first.");
+      if(list.length>=chrLimit) throw Error("This world has 12 characters. Remove one first.");
       if(!step.who||step.x===undefined||step.z===undefined||step.character!==undefined)
         throw Error("Choose a character and give x and z.");
-    } else if(!old || step.who!==undefined) throw Error("Choose a character already in this level.");
+    } else if(!old || step.who!==undefined) throw Error("Choose a character already in this world.");
     if(step.do==="remove"){
       if(Object.keys(step).length!==2) throw Error("Give just the character number to remove.");
       following.delete(old.id);
@@ -162,7 +164,7 @@ export async function chrApply(page:Page, steps:ChrEdit[], preview=false, by?:Au
     const invited=before.size!==following.size||[...before].some(id=>!following.has(id));
     if(!preview && (changed||invited)) {
       const stop=()=>recipe===page.recipe()&&visit===chrSession(page)&&before===visit.following
-        ?undefined:"The level changed. Choose the character again.";
+        ?undefined:chrMoved;
       const local=(redo:boolean)=>{
         if(visit!==chrSession(page))return;
         visit.following=redo?following:before;
@@ -171,12 +173,33 @@ export async function chrApply(page:Page, steps:ChrEdit[], preview=false, by?:Au
       const reason=await page.take(changed?value:recipe.studio!,by,stop,invited?local:undefined);
       if(reason)return {ok:false,error:reason};
       if(visit!==chrSession(page)||!chrSame(page.recipe().studio?.cast,value.cast)||invited&&visit.following!==following)
-        return {ok:false,error:"The level changed. Choose the character again."};
+        return {ok:false,error:chrMoved};
       visit.reserve(original??[]);
       for(const id of made)visit.reserved.add(id);
     }
     return {ok:true,ids,preview,available:chrLimit-(value.cast?.length??0),
       characters:value.cast?.map(a=>chrShow(a,visit,following))??[]};
+  } catch(e){return {ok:false,error:(e as Error).message};}
+}
+
+/**
+ * The same while people build together: `send` gives the world to everybody, and is done once the host has answered. What the others
+ * did meanwhile stays. No words where it isn't in: whoever sent it has said why. Who follows whom is for this visit alone.
+ */
+export async function chrShare(page:Page, steps:ChrEdit[], send:(value:Studio)=>Promise<unknown>):Promise<Answer> {
+  try {
+    const visit=chrSession(page), was=page.recipe().studio?.cast, {value,ids,following,made}=chrPlan(page,steps,visit);
+    if(!chrSame(was,value.cast)){
+      await send(value);
+      const now=page.recipe().studio?.cast??[], find=(list:readonly ChrAnchor[]|undefined,id:number)=>list?.find(a=>visit.handle(a.id)===id);
+      if(visit!==chrSession(page)||ids.some(id=>!chrSame([find(now,id)!],[find(value.cast,id)!]))||
+        was?.some(a=>!value.cast?.some(b=>b.id===a.id)&&now.some(b=>b.id===a.id)))return {ok:false};
+      visit.reserve(was??[]);
+      for(const id of made)visit.reserved.add(id);
+    }
+    visit.following=following;
+    visit.refresh?.();
+    return {ok:true,ids};
   } catch(e){return {ok:false,error:(e as Error).message};}
 }
 

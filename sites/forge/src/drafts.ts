@@ -34,7 +34,7 @@ function hash(text: string, seed = 0) {
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
   return 4294967296 * (2097151 & b) + (a >>> 0);
 }
-const placedIn = ["blocks", "plants", "entities", "effects", "signs", "marks", "models", "zones", "lights"];
+const placedIn = ["blocks", "plants", "entities", "effects", "signs", "marks", "models", "zones", "lights", "vans"];
 
 /** Read without checking it: a world from a newer Forge must be found too. Nothing drawn yet gives null. */
 export function stateOf(root: string, text: string, reads: number): State | null {

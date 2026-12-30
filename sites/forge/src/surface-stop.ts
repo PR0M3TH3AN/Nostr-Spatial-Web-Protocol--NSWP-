@@ -3,6 +3,7 @@ import { surfaceTile } from "./finishes.js";
 import { FineWalls, panelDetail } from "./surface-detail.js";
 import { presets } from "./surface-coats.js";
 import { millerSkin } from "./surface-fabric.js";
+import { nearFade } from "./near-reach.js";
 import { handGeometry } from "./surface-samples.js";
 import { falloffTable, thinBack, thinPass, thinProfiles } from "./surface-thin.js";
 
@@ -167,7 +168,7 @@ function hands(range:Range){
         light.direction=normalize(lamp);
         light.color=vec3(1.,.92,.85)/dot(lamp,lamp);
         colour+=skin*light.color*max(dot(n,light.direction),0.)*RECIPROCAL_PI;
-        float weight=(1.-smoothstep(.65,thinRange.x,length(eye)))*thinRange.y;
+        float weight=${nearFade("thinRange","length(eye)")};
         if(sampleId==1 && weight>0.){
           ${thinBack(profile)}
           ${thinPass(profile)}
@@ -185,7 +186,7 @@ function hands(range:Range){
 
 // Local tour only. Place the origin on the floor, with +Z towards the
 // visitor. Borrow the builder's sheet if present. Explicit null is basic.
-export function createSurfaceStop(source:FineWalls|"standalone"|null="standalone",pressure=0){
+export function createSurfaceStop(source:FineWalls|"standalone"|null="standalone"){
   const owned=source==="standalone";
   const fine=source==="standalone" ? new FineWalls() : source;
   const group=new T.Group();
@@ -199,29 +200,21 @@ export function createSurfaceStop(source:FineWalls|"standalone"|null="standalone
   group.add(board,wall,hand);
   wall.count=3;
   let started=false,disposed=false;
-  function update(pressure=0){
+  function update(){
     if(disposed)return;
-    const load=Number.isFinite(pressure) ? T.MathUtils.clamp(pressure,0,1) : 1;
-    if(owned && fine?.preparing && load>=1){
-      fine.set(false);
-      started=false;
-    }
-    if(owned && fine && !started && load<.65){
+    if(owned && fine && !started){
       started=true;
       fine.set(true);
     }
-    const budget=fine?.uniforms.fineRange.value;
-    const gain=Math.min(1-load,budget?.y??0);
-    range.value.set(Math.min(2.6-load*1.6,budget?.x??2.6),gain);
-    // Admission follows pressure. The shared sheet can still be fading in.
-    const show=gain>0 && (wall.count===6 || load<.65);
-    const sheet=show && fine?.on ? fine.uniforms.fineSheet.value : null;
+    const reach=fine?.uniforms.fineRange.value;
+    range.value.set(reach?.x??3,reach?.y??0);
+    const sheet=fine?.on ? fine.uniforms.fineSheet.value : null;
     wall.material.uniforms.fineSheet.value=sheet;
     wall.count=sheet ? 6 : 3;
     hand.count=sheet ? 2 : 1;
     board.geometry.setDrawRange(0,sheet ? 24 : 12);
   }
-  update(pressure);
+  update();
   return {
     group,update,
     get comparing(){return !disposed && hand.count===2;},

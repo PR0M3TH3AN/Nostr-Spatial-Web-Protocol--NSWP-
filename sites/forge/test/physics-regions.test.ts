@@ -6,17 +6,18 @@ import { Blockout, groundMaterial } from "../src/blockout.js";
 import { Workshop } from "../src/fx.js";
 import { Stickers } from "../src/decals.js";
 import { site, sites, type Site } from "../src/fx-data.js";
+import { onTallMaps } from "../src/heights.js";
 import { studio, layout } from "../src/voxel/studio.js";
 import type { WorldKit } from "../../shared/world.js";
 
-function spawn(halfExtent:number, x:number, fracture=0) {
-  const list = sites([{...site("Crate"), x, z:-x, y:4400, fracture, channel:1}],halfExtent)!;
+function spawn(halfExtent:number, x:number, fracture=0, ground=4000, maxHeightM=24) {
+  const list = sites([{...site("Crate"), x, z:-x, y:ground+400, fracture, channel:1}],halfExtent,undefined,onTallMaps)!;
   const target = new T.Object3D();
-  target.position.set(x*.001,4.4,-x*.001);
+  target.position.set(x*.001,ground/1000+.4,-x*.001);
   target.scale.setScalar(.7);
   const fx = {list, fixtures:new Map([[0,target]]), hit:vi.fn(), heatAt:vi.fn(()=>false)};
   const sim = new Dynamics(fx as unknown as Workshop, {
-    halfExtent, fixedShapes(){}, soil:()=>4000,
+    halfExtent, maxHeightM, fixedShapes(){}, soil:()=>ground,
   } as unknown as Blockout);
   return {sim,fx,target};
 }
@@ -36,8 +37,8 @@ it.each([[32000,30000],[160000,145000],[320000,291000]])("keeps crates, remote g
     const state={...packet,frames:[frame], grip:[0,x,4200,-x]};
     expect(validPacket(state,1,half)).toBe(true);
     if(half>32000)expect(validPacket(state,1)).toBe(false);
-    expect(validPacket({...state,grip:[0,x,41000,-x]},1,half)).toBe(false);
-    for(const [i,v] of [[0,half+4001],[2,-half-4001],[1,100001],[7,100001],[9,-100001]]) {
+    expect(validPacket({...state,grip:[0,x,half>32000?420000:41000,-x]},1,half)).toBe(false);
+    for(const [i,v] of [[0,half+4001],[2,-half-4001],[1,half>32000?415001:100001],[7,100001],[9,-100001]]) {
       const invalid=frame[0].slice();
       invalid[i]=v;
       expect(validPacket({...state,frames:[[invalid]]},1,half)).toBe(false);
@@ -51,6 +52,27 @@ it.each([[32000,30000],[160000,145000],[320000,291000]])("keeps crates, remote g
     expect(validPacket(broken,1,half)).toBe(true);
     boards[0][2]=half+4001;
     expect(validPacket(broken,1,half)).toBe(false);
+  }finally{sim.dispose();}
+});
+
+it.each([200000,-60000])("keeps a crate and its planks where the ground of a tall map is at %i mm",async ground=>{
+  await ready;
+  const {sim}=spawn(160000,30000,5,ground,384);
+  try{
+    step(sim,60);
+    const frame=sim.capture();
+    // It rests on the ground, whole.
+    expect(frame[0][1]).toBeGreaterThan(ground+300);expect(frame[0][1]).toBeLessThan(ground+400);
+    expect(validPacket({...packet,frames:[frame],grip:[0,30000,ground+1000,-30000]},1,160000)).toBe(true);
+    sim.impulse(0,new T.Vector3(6,0,0));
+    step(sim,20);
+    const boards=sim.fragments.capture();
+    expect(boards).toHaveLength(4);
+    expect(boards.every(row=>Math.abs(row[3]-ground)<2000)).toBe(true);
+    expect(validPacket({...packet,frames:[sim.capture()],boards:[boards]},1,160000)).toBe(true);
+    // Another page puts them in the same place.
+    sim.fragments.restore(boards,1);
+    expect(sim.fragments.capture().map(row=>row[3])).toEqual(boards.map(row=>row[3]));
   }finally{sim.dispose();}
 });
 

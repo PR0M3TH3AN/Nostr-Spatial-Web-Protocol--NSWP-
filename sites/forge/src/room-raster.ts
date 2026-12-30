@@ -95,6 +95,8 @@ function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number],
     const w=boxes[i+3],h=boxes[i+4],d=boxes[i+5],c=boxes[i+6],s=boxes[i+7];
     const ox=c*x-s*z, oz=s*x+c*z;
     if(Math.abs(ox)>w+range||Math.abs(y)>h+range||Math.abs(oz)>d+range)continue;
+    // The glass a bulb sits in doesn't stand in its way, as in every tracer.
+    if(Math.abs(ox)<w&&Math.abs(y)<h&&Math.abs(oz)<d)continue;
     const p=[-x,-y,-z],r=[Math.abs(c)*w+Math.abs(s)*d,h,Math.abs(s)*w+Math.abs(c)*d];
     for(let f=0;f<6;f++){
       const axis=f>>1, a=(axis+1)%3,b=(axis+2)%3,sign=f%2?-1:1;

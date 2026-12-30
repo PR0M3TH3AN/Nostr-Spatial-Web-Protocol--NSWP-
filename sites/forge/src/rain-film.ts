@@ -1,3 +1,4 @@
+import {mirrorOn,rainInputs,rainMirrorPars,rainMirrorLight} from "./mirror-light.js";
 import * as T from "three";
 
 // A 32 m patch in recipe space, snapped to whole cells so moving either
@@ -219,7 +220,9 @@ class Catchment {
 }
 
 export class RainFilm {
+  readonly mirror=mirrorOn?rainInputs():undefined;
   readonly uniforms = {
+    ...this.mirror,
     rainMap: { value: null as T.Texture|null }, rainPatch: { value: new T.Vector4() },
     rainSky: { value: new T.Color() }, rainSun: { value: new T.Vector3() },
   };
@@ -229,6 +232,8 @@ export class RainFilm {
   private wet=0;
   private failed=false;
   get enabled(){return !!this.uniforms.rainMap.value;}
+  /** How wet what stands in the rain is by now, 0 to 1. */
+  get damp(){return this.enabled?this.wet:0;}
   constructor(private model:T.Group){}
   // Keep the actual world's wetness separate from the comparison stop.
   private held?:{map?:Catchment;seconds:number;remaining:number;wet:number;patch:T.Vector4};
@@ -282,16 +287,7 @@ export class RainFilm {
   }
 }
 
-// View ray and surface point are in recipe metres. Compute the geometric
-// normal before any divergent branch so even displaced or instanced meshes
-// shed water downhill, independently of UV seams and painted bump maps.
-export const wetGLSL = heights + `
-uniform mat4 airFromWorld;
-uniform sampler2D rainMap;
-uniform vec4 rainPatch; // centre x,z, motion clock, enabled + rain rate
-uniform vec3 rainSky,rainSun;
-vec3 wetLamps(vec3 ray,vec3 reflected,float still);
-float rainHash(vec2 p){
+export const rainRingsGLSL = `float rainHash(vec2 p){
   vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   q+=dot(q,q.yzx+33.33);
   return fract((q.x+q.y)*q.z);
@@ -317,7 +313,18 @@ vec3 rainRings(vec2 at,float time,float rate,float salt){
   float ring=lands*(1.-age)*(1.-age)*(1.-smoothstep(.3,1.5,abs(band)));
   return vec3(q/max(.01,r)*band,1.)*ring;
 }
-vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
+`;
+
+// View ray and surface point are in recipe metres. Compute the geometric
+// normal before any divergent branch so even displaced or instanced meshes
+// shed water downhill, independently of UV seams and painted bump maps.
+export const wetGLSL = heights + rainMirrorPars + `
+uniform mat4 airFromWorld;
+uniform sampler2D rainMap;
+uniform vec4 rainPatch; // centre x,z, motion clock, enabled + rain rate
+uniform vec3 rainSky,rainSun;
+vec3 wetLamps(vec3 ray,vec3 reflected,float still);
+${rainRingsGLSL}vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
   if(rainPatch.w<.5)return base;
   vec3 dx=dFdx(ray),dy=dFdy(ray);
   vec3 n=normalize(cross(dx,dy));
@@ -413,7 +420,7 @@ vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
   float up=reflected.y;
   float cloud=rainNoise(reflected.xz/max(.12,up)*1.7+time*.02);
   vec3 sky=rainSky*(mix(.24,.92,smoothstep(.02,.3,up))*mix(1.,.55+.6*cloud,smoothstep(.1,.45,up))+.6*glint+bead*.35);
-  vec3 damp=base*mix(.5,.74,smoothness)*(1.-.3*pool);
+  ${rainMirrorLight}vec3 damp=base*mix(.5,.74,smoothness)*(1.-.3*pool);
   damp=mix(damp,damp*vec3(.68,.48,.31),mud*.87);
   // Bare wet earth only glitters, grain by grain. Still water carries the whole lamp.
   float grain=mix(.25+1.1*rainNoise(p.xz*34.)*rainNoise(p.zx*11.),1.,shine);
