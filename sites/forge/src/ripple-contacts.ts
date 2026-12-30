@@ -64,7 +64,7 @@ export class RippleContacts {
       if(dips||lifts||steps)track.ring=track.last;
       track.mark=track.last;
       track.moved=false;
-      const much=heft(mass),radius=Math.min(.5,Math.max(.14,.05+width*.45));
+      const much=heft(mass),radius=Math.min(.5,Math.max(.14,.05+width*.45)),narrow=Math.min(.3,Math.max(.11,.04+width*.25));
       if(dips){
         // It presses the water down. A slap does so harder and wider than a tap.
         const fall=Math.max(down,speed*.5);
@@ -78,15 +78,18 @@ export class RippleContacts {
       }else{
         if(heaves)emit(x,z,radius,-.02*much*down);
         if(steps){
-          // Each step throws a ring of its own. The wake between them stays low.
-          emit(x,z,radius,Math.min(.08,much*much*.045*Math.min(1.3,Math.sqrt(lateral))));
+          // Each step throws a ring of its own, narrow, with a hollow behind it: many fine crests
+          // in the trail instead of one broad band. The wake between them stays low.
+          const push=.033*Math.min(1.3,Math.sqrt(lateral)),back=1.3*narrow/(Math.hypot(dx,dz)||1);
+          emit(x,z,narrow,push);
+          emit(x-dx*back,z-dz*back,narrow,-.8*push);
           touched?.(id,x,z,h,"along",Math.min(1,lateral/4));
         }else if(trails){
           // Heaped up ahead and hollow behind. From a metre a second on, as fast
           // as the rings themselves, the heaps add up to a bow wave with two arms.
-          const wake=Math.min(.02,much*(.004+.006*lateral)),ahead=radius/Math.hypot(dx,dz);
-          emit(x+dx*ahead,z+dz*ahead,radius*.9,wake);
-          emit(x-dx*ahead,z-dz*ahead,radius*.9,-.8*wake);
+          const wake=.35*Math.min(.02,much*(.004+.006*lateral)),ahead=narrow/Math.hypot(dx,dz);
+          emit(x+dx*ahead,z+dz*ahead,narrow*.9,wake);
+          emit(x-dx*ahead,z-dz*ahead,narrow*.9,-.8*wake);
         }
       }
     }

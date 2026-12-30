@@ -356,9 +356,8 @@ export class Water {
         // and a hollow scatters it. Under a roof it is the room's light, not the sky's.
         if(!submerged){
           float lit=ringShade(rings,v,(sunlight.w<0.?vec2(0.):sunlight.xz)+toward,length(fwidth(p.xz)));
-          vec3 glow=(waterRoom.x>-1e8?light*.5:skyTint)+lampLit*.6;
-          c=ringLight(c,glow,lit);
-          mirror=max(mirror,abs(lit));
+          c=ringLight(c,mirror<=0.&&waterRoom.x>-1e8?light*.5:sky,lit);
+          mirror=max(mirror,max(ringShine(lit),-lit));
         }`:""}
         float crest=smoothstep(.72,.94,1.-abs(a.r+b.g-1.)*4.);
         float lace=.5*a.r+.3*b.g+.2*b.r;

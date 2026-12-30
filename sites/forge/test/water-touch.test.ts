@@ -47,7 +47,7 @@ it("0 is no mirror, 100 is real water's and never more, and rough water has less
 it("the bank's picture follows the same angle as the sky's",()=>{
   // Nothing after the first line may give the mirror another strength, or a bank stands in the water looked at from above.
   const after=shader.slice(shader.indexOf("float mirror="));
-  expect(after.match(/\bmirror\s*[*+-]?=(?!=)[^;]*;/g)).toEqual(["mirror=submerged?0.:(1.-cascade)*surface.w*waterShine(abs(dot(v,facet)))*(1.-.46*surface.y*surface.y);","mirror*=edge;","mirror=max(mirror,abs(lit));"]);
+  expect(after.match(/\bmirror\s*[*+-]?=(?!=)[^;]*;/g)).toEqual(["mirror=submerged?0.:(1.-cascade)*surface.w*waterShine(abs(dot(v,facet)))*(1.-.46*surface.y*surface.y);","mirror*=edge;","mirror=max(mirror,max(ringShine(lit),-lit));"]);
   expect(seaFragment.slice(seaFragment.indexOf("float mirror=")).match(/\bmirror\s*[*+-]?=(?!=)[^;]*;/g)).toHaveLength(3);
 });
 
@@ -110,6 +110,11 @@ it("in dull light, without sun or lamp, a ring two metres off is seen from strai
     expect(shade([0,0,0,0],down,dull,.003)).toBe(0);expect(shade([.03,0,0,1],down,dull,.2)).toBe(0);
     // Never a white band: at most half as bright again and half as dark, and a steep ring no brighter than that.
     expect(shade([0,-.6,0,2],aslant,dull,.003)).toBeLessThanOrEqual(.5);
+    const shine=shaderFunction(text,"ringShine"),light=shaderFunction(text,"ringLight",{ringShine:shine}) as (...a:unknown[])=>number[];
+    const teal=[.05,.2,.22],white=[1,1,1],most=light(teal,white,.5);
+    most.forEach((v,i)=>expect((v-teal[i]!)/(1-teal[i]!)).toBeLessThanOrEqual(.3501));
+    // At night it is still the bright side, and the dark side stays dark.
+    expect(light(teal,[0,0,0],.5)[1]).toBeGreaterThan(teal[1]!);expect(light(teal,white,-.5)[1]).toBeLessThan(.4*teal[1]!+.001);
     expect(text).toContain("ringLight(");
     expect(text).toContain("lampsOnWater(p,r,");
   }
@@ -167,13 +172,15 @@ it("a hand lifted out draws the water up, and that is another touch than going i
 it("legs and a drawn hand heap the water up ahead of them and leave a hollow behind",()=>{
   for(const [speed,body] of [[1.2,legs],[1.2,[.11,.15,1]]] as [number,number[]][]){
     const {hits}=moves(s=>[speed*s,-.08,0],1,body);
-    const bow=hits.filter((h,i)=>h.w>0&&hits[i+1]?.t===h.t&&hits[i+1]!.w<0);
+    const bow=hits.filter((h,i)=>h.w>0&&h.w<.03&&hits[i+1]?.t===h.t&&hits[i+1]!.w<0);
     expect(bow.length).toBeGreaterThan(8);
     for(const h of bow){expect(h.x).toBeGreaterThan(speed*h.t/60+.05);expect(hits[hits.indexOf(h)+1]!.x).toBeLessThan(speed*h.t/60-.05);}
   }
   // Its rings: one every step, the legs' higher than the hand's.
   const ring=(body:number[])=>Math.max(...moves(s=>[1.2*s,-.08,0],1,body).hits.map(h=>h.w));
-  expect(ring(legs)).toBeGreaterThan(.065);expect(ring([.11,.15,1])).toBeGreaterThan(.04);
+  for(const body of [legs,[.11,.15,1]]){expect(ring(body)).toBeGreaterThan(.03);expect(ring(body)).toBeLessThan(.045);}
+  // Narrow, so that there are many fine crests behind and no broad band.
+  for(const h of moves(s=>[1.2*s,-.08,0],1,legs).hits.slice(2))expect(h.r).toBeLessThan(.13);
 });
 it("what is dropped stirs the water by its size and speed, and what floats while it rises and sinks",()=>{
   const drop=(size:number,mass:number,speed:number)=>moves(s=>[0,.5-speed*s,0],.5/speed+.05,[size,size,mass]).hits[0]!;
@@ -201,8 +208,8 @@ function ringAt(w:number,r:number,distance:number){
 }
 it("a step's ring can be followed for two metres, and before the water sleeps it dies down",()=>{
   const step=moves(s=>[1.2*s,-.4,0],1,legs).hits.reduce((a,b)=>b.w>a.w?b:a);
-  // 1.5 mm in a wave this short is a slope of about one in fifty, three times as much as before.
-  expect(ringAt(step.w,step.r,2)).toBeGreaterThan(.0015);
+  // Fine crests are low by then, .4 mm, which along the water still bends what is mirrored.
+  expect(ringAt(step.w,step.r,2)).toBeGreaterThan(.0003);
   const tap=down(.5).hits[0]!;
   expect(ringAt(tap.w,tap.r,1)).toBeGreaterThan(.0018);
   const clock=new RippleClock();clock.wake();

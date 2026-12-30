@@ -159,9 +159,8 @@ export const seaFragment = `
           color+=lampGlint;
           glint=max(glint,max(lampGlint.r,max(lampGlint.g,lampGlint.b)));${rippleBuild?`
           float lit=ringShade(rings,v,(sunlight.w<0.?vec2(0.):sunlight.xz)+toward,pixels);
-          vec3 glowing=(waterRoom.x>-1e8?light*.5:skyTint)+lampLit*.6;
-          color=ringLight(color,glowing,lit);
-          mirror=max(mirror,abs(lit));`:""}
+          color=ringLight(color,mirror<=0.&&waterRoom.x>-1e8?light*.5:sky,lit);
+          mirror=max(mirror,max(ringShine(lit),-lit));`:""}
         }
         // Foam is a web of bubbles: thick where the wave falls over, torn into threads as it gets old.
         vec4 d0=texture2D(grain,at*.29+slope*.05+vec2(.011,-.017)*clockS);
