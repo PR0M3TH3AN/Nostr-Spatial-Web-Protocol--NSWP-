@@ -18,7 +18,11 @@
  * turned palm up, near and in view, held a moment, whose forearm the arch and the world's tile go on, or "" (arm-up.ts,
  * the same test as the kit's own worlds). `armDropped` is true the frame it went: a menu opened there is put away. A
  * pad with `pointing: true` has its ray on the menu, the arch or the world's tile: that hand, and one that pressed, for
- * a second after (`ARM_UP.heldAfter`), doesn't take the menu to its own arm. Such
+ * a second after (`ARM_UP.heldAfter`), doesn't take the menu to its own arm. A pad may also say its `ray` (`{ at, toward }`:
+ * where it starts and the way it goes) and `holds: true` while that hand holds something of the world's (what the kit put
+ * in a hand it knows): then a hand that reaches for the other's wrist finds the arch there, however that arm is turned
+ * (engine script 34; `createPointedArm`), `armPointed` says so, and the menu opened there stays while that arm is near and
+ * in view. Such
  * an engine opens the menu from the arch, never from a button: `menu` is then the world's. One that gives no grips is
  * answered without `arm`, and opens the menu on `menu` (B or Y) as it always has.
  *
@@ -31,7 +35,8 @@ import { keepComfort, type ComfortKeeper } from "./comfort-controls.js";
 import { createStepPace, type StepPace } from "./stroll.js";
 import type { Controls } from "./ui/model.js";
 import { hypot, hypot3 } from "@nswp/core";
-import { armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace, type Vec3 } from "./arm-up.js";
+import { ARM_POINT, armPlace, createArmKeeper, createHandsInUse, createPointedArm, FIND_ARM_LINE, FOUND_ARM, palmUpNow, type ArmHand, type ArmKept, type ArmPlace, type PointingArmHand, type Vec3 } from "./arm-up.js";
+import { handHolds } from "./hand-holds.js";
 
 let keeper: ComfortKeeper | null = null;
 let loco = new Locomotion();
@@ -47,6 +52,11 @@ let armBar: number | undefined;
 /** Said by the engine's console (engine-console.ts) each time it answers. */
 export const sayArmBar = (wide: number | undefined): void => void (armBar = wide);
 let saidArm = false;
+/** The arm the other hand reaches for, however it is turned (`createPointedArm`), where the engine gives rays. */
+const reach = createPointedArm();
+/** The rig the kit's own held thing hangs on in an engine's world, said by engine-presence.ts: whose hand it is in. */
+let heldRig: object | null = null;
+export const sayHeldRig = (rig: object): void => void (heldRig = rig);
 let handsControls: Controls | undefined;
 
 /**
@@ -87,6 +97,7 @@ export function handsPresenting(on: boolean): void {
   loco = new Locomotion();
   armKeeper = createArmKeeper();
   handsInUse.reset();
+  reach.reset();
   armSeen = undefined;
 }
 
@@ -110,12 +121,22 @@ function readPads(input: unknown): HeldPad[] {
 
 const vec = (v: unknown): Vec3 | null => (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number" && Number.isFinite(n)) ? [v[0], v[1], v[2]] : null);
 
+/** Where a pad's ray starts and the way it goes, made unit, or null where the engine gave none. */
+function readRay(input: unknown): PointingArmHand["ray"] {
+  const r = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  const at = vec(r.at);
+  const toward = vec(r.toward);
+  const n = toward ? hypot3(toward[0], toward[1], toward[2]) : 0;
+  return at && toward && n > 0.5 ? { at, toward: [toward[0] / n, toward[1] / n, toward[2] / n] } : null;
+}
+
 /**
  * Each pad's grip, where the engine gave one: its side, where it is, the way its palm faces, whether it is busy, and
- * whether its ray is on the menu (`pointing`); and its own z axis (`along`), where given, for `armPlace`.
+ * whether its ray is on the menu (`pointing`); its own z axis (`along`), where given, for `armPlace`; and where it points
+ * (`ray`) and whether it holds something of the world's (`holds`), where given, for `createPointedArm`.
  */
-function readGrips(input: unknown): (ArmHand & { z: Vec3 | null; pointing: boolean })[] {
-  const out: (ArmHand & { z: Vec3 | null; pointing: boolean })[] = [];
+function readGrips(input: unknown): (PointingArmHand & { pointing: boolean })[] {
+  const out: (PointingArmHand & { pointing: boolean })[] = [];
   for (const raw of Array.isArray(input) ? input.slice(0, 4) : []) {
     if (!raw || typeof raw !== "object") continue;
     const p = raw as Record<string, unknown>;
@@ -128,7 +149,8 @@ function readGrips(input: unknown): (ArmHand & { z: Vec3 | null; pointing: boole
     const busy = num(p.trigger, 0, 1) > 0.5 || num(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
     const along = vec(g.along);
     const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
-    out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null, pointing: p.pointing === true });
+    out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null, pointing: p.pointing === true,
+      ray: readRay(p.ray), holds: p.holds === true || (!!heldRig && handHolds(heldRig, p.hand)), pressing: busy || (Array.isArray(p.stick) && p.stick.some((n) => Math.abs(num(n, -1, 1)) > ARM_POINT.stick)) });
   }
   return out;
 }
@@ -148,6 +170,8 @@ export interface HandsAnswer extends Intent {
   stepping: boolean;
   /** Given grips: the hand whose forearm the arch is on, or "". Absent where no grip was given. */
   arm?: "left" | "right" | "";
+  /** Given a `ray` with the grips (engine script 34): the other hand reaches for that arm now. Show it the way to the arch. */
+  armPointed?: boolean;
   /** Given grips: the arch went this frame, and a menu opened on that arm is put away. */
   armDropped?: boolean;
   /**
@@ -193,7 +217,13 @@ export function hands(input: string): string {
   const head = h && typeof h === "object" ? vec(h.at) : null;
   const facing = h && typeof h === "object" ? vec(h.facing) : null;
   if (grips.length && head && facing) {
-    const step = armKeeper.frame(num(o.dt, 0, 0.25), palmUpNow(grips, head, facing, armKeeper.arm));
+    const reached = reach.frame(num(o.dt, 0, 0.25), grips, head, facing, armKeeper.arm, armBar === undefined ? "away" : armKeeper.arm ? "arm" : "front");
+    if (reached.by) {
+      handsInUse.use(reached.by);
+      for (const g of grips) if (g.side === reached.by) g.busy = true;
+    }
+    const step = armKeeper.frame(num(o.dt, 0, 0.25), reached.arm || palmUpNow(grips, head, facing, armKeeper.arm), !!reached.arm);
+    if (grips.some((g) => g.ray)) answer.armPointed = !!reached.by && reached.arm === step.arm;
     answer.arm = step.arm;
     answer.armDropped = step.dropped;
     const g = step.arm ? grips.find((x) => x.side === step.arm) : undefined;
@@ -227,6 +257,8 @@ export function resetHands(now?: () => number): void {
   loco = new Locomotion();
   armKeeper = createArmKeeper();
   handsInUse = createHandsInUse();
+  reach.reset();
+  heldRig = null;
   armSeen = undefined;
   saidArm = false;
   pace = createStepPace(now ? { now } : {});

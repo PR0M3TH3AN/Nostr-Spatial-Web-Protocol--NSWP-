@@ -268,3 +268,15 @@
   (2026-12-11); a field being written in, which goes home to the arm afterwards; "Menu on your arm: off"; and a world with its own HUD that calls the menu.
 - **Later:** BitBrowser's window on the forearm (BitBrowser's part); "Leave it here", a button beside Close; the same standing still in an engine's world,
   where the engine places the menu.
+
+## The arch comes to a hand that reaches for it (the owner, 2026-12-30)
+
+- **Asked:** "in any bitportal world, if one arm gets close enough to activate the pointer for the other arms wrist arch, the arch should appear on
+  the wrist. Regardless of if it was turned correctly to activate the button."
+- **The rule** is `createPointedArm` in `arm-up.ts`, asked before the turned wrist: within 45 cm of the arch's place and 15° of its edge, for a tenth of a
+  second. What is opened there stays while the arm is near and in view. Neither hand may hold something, and none that presses or pushes its stick begins it.
+- **What a hand holds** is said by the kit's own presence and grabs (`hand-holds.ts`), so no page has to be changed for it.
+- **In another engine's world** the pads say where they point (`ray`) and, for a thing of the world's own, `holds` (engine script 34). An older world is
+  answered as before.
+- **Trial:** `trials/arch-to-a-pointing-hand.mjs`. Quest check 177.
+- **Not tried yet:** on a headset, where the 45 cm and the 15° have to prove right; and in a Godot world.

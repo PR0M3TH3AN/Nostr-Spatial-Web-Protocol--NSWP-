@@ -6,6 +6,7 @@
  * Everything here that isn't drawing is the same for a world made with another engine: `drawn()` gives such a
  * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
  */
+import { tellHolds } from "./hand-holds.js";
 import { heardPad } from "./hands-off.js";
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import { letPinchGo, takePinch } from "./pinch-taken.js";
@@ -1295,6 +1296,12 @@ export function createPresence(d: PresenceOptions): Presence {
       swapTo(side);
     }
   };
+  // The arch comes to no wrist from the hand that holds it, nor to that hand's (hand-holds.ts, console.ts).
+  tellHolds(d.rig, (side) => {
+    if (!mine && !own) return false;
+    const on = [...(d.renderer.xr.getSession()?.inputSources ?? [])][hand()]?.handedness;
+    return side === (on === "left" || on === "right" ? on : heldSide);
+  });
   /** The item into the other hand: in a headset the thing moves at the next frame's placing, at a desk the view's side. */
   const swapTo = (side: "left" | "right"): void => {
     if (side === heldSide) return;

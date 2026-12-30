@@ -6254,11 +6254,11 @@ var NSWP = (() => {
   function cleanPlayerSize(input) {
     if (!input || typeof input !== "object" || Array.isArray(input))
       return null;
-    const { eye, reach, sitting } = input;
+    const { eye, reach: reach2, sitting } = input;
     const within4 = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
-    if (!within4(eye, SIZE_LIMITS.eye) || !within4(reach, SIZE_LIMITS.reach))
+    if (!within4(eye, SIZE_LIMITS.eye) || !within4(reach2, SIZE_LIMITS.reach))
       return null;
-    return { eye: Math.round(eye * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: sitting === true };
+    return { eye: Math.round(eye * 100) / 100, reach: Math.round(reach2 * 100) / 100, sitting: sitting === true };
   }
   function buildSize(size) {
     const s = size ? cleanPlayerSize(size) : null;
@@ -11954,7 +11954,7 @@ postMessage({ t: "started" });
     /** A press shorter than this is a tap, and may be the held thing's; one held longer is the visitor walking, choosing someone or going through a door. */
     tapMs: 320
   };
-  var near = (far, reach) => typeof far === "number" && Number.isFinite(far) && far >= 0 && far <= reach;
+  var near = (far, reach2) => typeof far === "number" && Number.isFinite(far) && far >= 0 && far <= reach2;
   var isDoor = (d) => !!d && typeof d === "object" && Number.isInteger(d.door) && d.door >= 0 && typeof d.far === "number";
   function pressOf(way, hit) {
     const h = hit && typeof hit === "object" ? hit : {};
@@ -25096,12 +25096,12 @@ ${e.o.says}`;
       playForeign(sound2, from) {
         if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
         const far = from && Number.isFinite(from.distance) ? Math.max(0, from.distance) : 0;
-        const reach = far <= FOREIGN_SOUND.fades ? 1 : Math.max(0, 1 - (far - FOREIGN_SOUND.fades) / (FOREIGN_SOUND.gone - FOREIGN_SOUND.fades));
-        if (reach <= 0) return;
+        const reach2 = far <= FOREIGN_SOUND.fades ? 1 : Math.max(0, 1 - (far - FOREIGN_SOUND.fades) / (FOREIGN_SOUND.gone - FOREIGN_SOUND.fades));
+        if (reach2 <= 0) return;
         const src = ctx.createBufferSource();
         src.buffer = sound2.buffer;
         const level2 = ctx.createGain();
-        level2.gain.value = sound2.gain * reach;
+        level2.gain.value = sound2.gain * reach2;
         src.connect(level2);
         level2.connect(from ? shaped2(heardFrom(from)) : effects);
         src.start();
@@ -26262,6 +26262,73 @@ ${e.o.says}`;
     }
     return now;
   }
+  var ARM_POINT = { near: 0.45, off: 15, afterS: 0.1, stick: 0.5, keep: { near: 0.6, off: 25 } };
+  function createPointedArm() {
+    let mine = "";
+    let stays = false;
+    let next = "";
+    let nextFor = 0;
+    const seen2 = {};
+    const none = { arm: "", by: "" };
+    const inSight = (h, head, facing, t) => {
+      const to = armSub(h.at, head);
+      const far = hypot3(to[0], to[1], to[2]);
+      return far > 0 && far < t.far && armDot(to, facing) / far > t.inView;
+    };
+    const pointedAt = (hands2, head, facing, arm) => {
+      let best = null;
+      let least = Infinity;
+      for (const h of hands2) {
+        const by = hands2.find((x) => x.side !== h.side);
+        const kept3 = h.side === arm;
+        if (!by?.ray || h.holds || by.holds || !kept3 && (h.pressing || by.pressing)) continue;
+        if (arm && !kept3) continue;
+        if (!inSight(h, head, facing, kept3 ? ARM_UP.keep : ARM_UP)) continue;
+        const t = kept3 ? ARM_POINT.keep : ARM_POINT;
+        const place = h.z ? armPlace({ at: h.at, palm: h.palm, z: h.z }, h.side, head, seen2[h.side]) : null;
+        if (place) seen2[h.side] = { seen: place.seen, edge: place.edge };
+        const at = place?.tiles ?? h.at;
+        const hand = armSub(at, by.at);
+        if (hypot3(hand[0], hand[1], hand[2]) > t.near) continue;
+        const way = armSub(at, by.ray.at);
+        const far = hypot3(way[0], way[1], way[2]);
+        if (far < 1e-6) continue;
+        const off = (Math.acos(Math.min(1, Math.max(-1, armDot(way, by.ray.toward) / far))) - Math.atan(ARM_TILE.press / 2 / far)) * 180 / Math.PI;
+        if (off > t.off || off >= least) continue;
+        least = off;
+        best = { arm: h.side, by: by.side };
+      }
+      return best;
+    };
+    return {
+      frame(dt, hands2, head, facing, arm, menu2) {
+        if (mine !== arm) mine = "";
+        if (menu2 === "front") return mine = "", stays = false, next = "", none;
+        if (menu2 === "arm") {
+          if (mine) stays = true;
+          const h2 = stays ? hands2.find((x) => x.side === mine) : void 0;
+          return h2 && inSight(h2, head, facing, ARM_UP.keep) ? { arm: h2.side, by: "" } : none;
+        }
+        stays = false;
+        const now = pointedAt(hands2, head, facing, arm);
+        if (!now || now.arm !== next) nextFor = 0;
+        next = now?.arm ?? "";
+        if (!now) return none;
+        const h = hands2.find((x) => x.side === now.arm);
+        const usual = palmUpNow([{ ...h, busy: false }], head, facing, arm) === now.arm;
+        if (arm) return mine = usual ? "" : arm, now;
+        if ((nextFor += dt) < ARM_POINT.afterS) return none;
+        mine = usual ? "" : now.arm;
+        return now;
+      },
+      reset() {
+        mine = next = "";
+        stays = false;
+        nextFor = 0;
+        seen2.left = seen2.right = void 0;
+      }
+    };
+  }
   function createHandsInUse() {
     let clock = 0;
     const until = { left: -1, right: -1 };
@@ -26290,14 +26357,14 @@ ${e.o.says}`;
       get arm() {
         return arm;
       },
-      frame(dt, nowUp) {
+      frame(dt, nowUp, atOnce = false) {
         if (nowUp && nowUp === upHand) upFor += dt;
         else upFor = nowUp ? dt : 0;
         upHand = nowUp;
         if (nowUp) downFor = 0;
         else downFor += dt;
         let dropped = false;
-        if (!arm && nowUp && upFor > ARM_UP.showAfter) arm = nowUp;
+        if (!arm && nowUp && (atOnce || upFor > ARM_UP.showAfter)) arm = nowUp;
         else if (arm && nowUp && nowUp !== arm && upFor > ARM_UP.showAfter) arm = nowUp;
         else if (arm && !nowUp && downFor > ARM_UP.hideAfter) {
           arm = "";
@@ -26322,6 +26389,16 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/hand-holds.ts
+  var holdsOf = /* @__PURE__ */ new WeakMap();
+  function tellHolds(rig, holds2) {
+    holdsOf.set(rig, [...holdsOf.get(rig) ?? [], holds2]);
+    return () => void holdsOf.set(rig, (holdsOf.get(rig) ?? []).filter((x) => x !== holds2));
+  }
+  function handHolds(rig, side) {
+    return (holdsOf.get(rig) ?? []).some((holds2) => holds2(side));
+  }
+
   // packages/sdk/src/engine-hands.ts
   var keeper = null;
   var loco = new Locomotion();
@@ -26333,6 +26410,9 @@ ${e.o.says}`;
   var armBar;
   var sayArmBar = (wide) => void (armBar = wide);
   var saidArm = false;
+  var reach = createPointedArm();
+  var heldRig = null;
+  var sayHeldRig = (rig) => void (heldRig = rig);
   var handsControls;
   function meetHands(controls2, arrivedIntense = false) {
     keeper?.dispose();
@@ -26358,6 +26438,7 @@ ${e.o.says}`;
     loco = new Locomotion();
     armKeeper = createArmKeeper();
     handsInUse.reset();
+    reach.reset();
     armSeen = void 0;
   }
   var num3 = (v2, least, most) => typeof v2 === "number" && Number.isFinite(v2) ? Math.min(most, Math.max(least, v2)) : 0;
@@ -26376,6 +26457,13 @@ ${e.o.says}`;
     return out;
   }
   var vec = (v2) => Array.isArray(v2) && v2.length === 3 && v2.every((n) => typeof n === "number" && Number.isFinite(n)) ? [v2[0], v2[1], v2[2]] : null;
+  function readRay(input) {
+    const r = input && typeof input === "object" ? input : {};
+    const at = vec(r.at);
+    const toward = vec(r.toward);
+    const n = toward ? hypot3(toward[0], toward[1], toward[2]) : 0;
+    return at && toward && n > 0.5 ? { at, toward: [toward[0] / n, toward[1] / n, toward[2] / n] } : null;
+  }
   function readGrips(input) {
     const out = [];
     for (const raw of Array.isArray(input) ? input.slice(0, 4) : []) {
@@ -26390,7 +26478,17 @@ ${e.o.says}`;
       const busy = num3(p.trigger, 0, 1) > 0.5 || num3(p.squeeze, 0, 1) > 0.5 || p.primary === true || p.secondary === true || p.press === true;
       const along = vec(g.along);
       const zn = along ? hypot3(along[0], along[1], along[2]) : 0;
-      out.push({ side: p.hand, at, palm: [palm[0] / n, palm[1] / n, palm[2] / n], busy, z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null, pointing: p.pointing === true });
+      out.push({
+        side: p.hand,
+        at,
+        palm: [palm[0] / n, palm[1] / n, palm[2] / n],
+        busy,
+        z: along && zn > 0.5 ? [along[0] / zn, along[1] / zn, along[2] / zn] : null,
+        pointing: p.pointing === true,
+        ray: readRay(p.ray),
+        holds: p.holds === true || !!heldRig && handHolds(heldRig, p.hand),
+        pressing: busy || Array.isArray(p.stick) && p.stick.some((n2) => Math.abs(num3(n2, -1, 1)) > ARM_POINT.stick)
+      });
     }
     return out;
   }
@@ -26417,7 +26515,13 @@ ${e.o.says}`;
     const head = h && typeof h === "object" ? vec(h.at) : null;
     const facing = h && typeof h === "object" ? vec(h.facing) : null;
     if (grips.length && head && facing) {
-      const step = armKeeper.frame(num3(o.dt, 0, 0.25), palmUpNow(grips, head, facing, armKeeper.arm));
+      const reached = reach.frame(num3(o.dt, 0, 0.25), grips, head, facing, armKeeper.arm, armBar === void 0 ? "away" : armKeeper.arm ? "arm" : "front");
+      if (reached.by) {
+        handsInUse.use(reached.by);
+        for (const g2 of grips) if (g2.side === reached.by) g2.busy = true;
+      }
+      const step = armKeeper.frame(num3(o.dt, 0, 0.25), reached.arm || palmUpNow(grips, head, facing, armKeeper.arm), !!reached.arm);
+      if (grips.some((g2) => g2.ray)) answer.armPointed = !!reached.by && reached.arm === step.arm;
       answer.arm = step.arm;
       answer.armDropped = step.dropped;
       const g = step.arm ? grips.find((x) => x.side === step.arm) : void 0;
@@ -64445,15 +64549,15 @@ else diffuseColor.rgb = pGlow * 0.3;`
     return t * t * (3 - 2 * t);
   };
   function twoBone(root, end, upper, lower, bendsToward) {
-    const reach = upper + lower - 1e-4;
+    const reach2 = upper + lower - 1e-4;
     const least = Math.abs(upper - lower) + 1e-4;
     let to = vSub(end, root);
     const far = vLen(to);
     let short = 0;
     let d = far;
-    if (far > reach) {
-      short = far - reach;
-      d = reach;
+    if (far > reach2) {
+      short = far - reach2;
+      d = reach2;
     } else if (far < least) d = least;
     to = far > 1e-6 ? vMul(to, d / far) : { x: 0, y: -d, z: 0 };
     const at = vAdd(root, to);
@@ -64590,8 +64694,8 @@ else diffuseColor.rgb = pGlow * 0.3;`
     /** Each arm swings against the leg on its own side: forward as that foot is behind, back as it is ahead. */
     swingArms(moving2, speed, duty, dt) {
       if (dt <= 0) return;
-      const reach = Math.max(0, Math.min(0.7, moving2 ? 0.2 + 0.12 * speed : 0));
-      this.armReach += (reach - this.armReach) * walkClamp(dt / 0.25, 0, 1);
+      const reach2 = Math.max(0, Math.min(0.7, moving2 ? 0.2 + 0.12 * speed : 0));
+      this.armReach += (reach2 - this.armReach) * walkClamp(dt / 0.25, 0, 1);
       this.legs.forEach((leg, i) => {
         const local2 = (this.phase + leg.offset) % 1;
         const want2 = -this.armReach * Math.cos(2 * Math.PI * (local2 - (duty - 0.5) / 2));
@@ -65038,8 +65142,8 @@ if (fuv.x <= 1.0) {
     const legsEye = file.eyes + ((thigh - 1) * file.legs.thigh + (shin - 1) * file.legs.shin) * WALK_STANDING;
     const body = Math.min(DOCENT_BODY_SCALE[1], Math.max(DOCENT_BODY_SCALE[0], eye / legsEye));
     const built = file.arms.upper + file.arms.fore;
-    const reach = Number.isFinite(size.reach) && size.reach > 0 ? size.reach : built * body;
-    const [upperArm, forearm] = share(reach / body - built, file.arms.upper, file.ranges.upper_arm, file.arms.fore, file.ranges.forearm);
+    const reach2 = Number.isFinite(size.reach) && size.reach > 0 ? size.reach : built * body;
+    const [upperArm, forearm] = share(reach2 / body - built, file.arms.upper, file.ranges.upper_arm, file.arms.fore, file.ranges.forearm);
     return { legs: { thigh, shin }, upperArm, forearm, body, eye: legsEye * body, reach: (upperArm * file.arms.upper + forearm * file.arms.fore) * body };
   }
   var docentLoader = null;
@@ -65656,8 +65760,8 @@ if (fuv.x <= 1.0) {
         const carrying = grip && inPalm && !tracked.visible && (m.side === by || !trackedOf(by).visible && level2 < 2) ? { grip, inPalm } : null;
         if (carrying && !(m.side === by && hangsAtSide(carrying.inPalm.how))) {
           const palmTo = carriedGrip(m.side, carrying.grip, carrying.inPalm, shoulder, b, model2, scale, heldSocket);
-          const reach = b.palms[m.side];
-          const to = palmTo.at.clone().addScaledVector(palmTo.fingers, -reach.along).addScaledVector(palmTo.palm, -reach.out);
+          const reach2 = b.palms[m.side];
+          const to = palmTo.at.clone().addScaledVector(palmTo.fingers, -reach2.along).addScaledVector(palmTo.palm, -reach2.out);
           const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: m.side * 0.3, y: -1, z: -0.3 });
           elbow = docVec(solved.mid);
           hand = docVec(solved.end);
@@ -65667,8 +65771,8 @@ if (fuv.x <= 1.0) {
           const fingers = new Vector3(0, -1, 0).applyQuaternion(toModel);
           const palm = new Vector3(m.side, 0, 0).applyQuaternion(toModel);
           gripped = { fingers, palm };
-          const reach = b.palms[m.side];
-          const to = model2.worldToLocal(group.localToWorld(tracked.position.clone())).addScaledVector(fingers, -reach.along).addScaledVector(palm, -reach.out);
+          const reach2 = b.palms[m.side];
+          const to = model2.worldToLocal(group.localToWorld(tracked.position.clone())).addScaledVector(fingers, -reach2.along).addScaledVector(palm, -reach2.out);
           const elbowAt = to.clone().addScaledVector(fingers, -b.arms.fore).sub(shoulder);
           const solved = twoBone(shoulder, to, b.arms.upper, b.arms.fore, { x: elbowAt.x + m.side * 0.035, y: Math.min(elbowAt.y, 0) - 0.05, z: elbowAt.z - 0.02 });
           elbow = docVec(solved.mid);
@@ -68079,8 +68183,8 @@ void main() {
         }
       }
       const me = o.me();
-      const reach = length + PERSON_SHAPE.radius;
-      const beyond = (x, z) => (x - a.x) ** 2 + (z - a.z) ** 2 > reach * reach;
+      const reach2 = length + PERSON_SHAPE.radius;
+      const beyond = (x, z) => (x - a.x) ** 2 + (z - a.z) ** 2 > reach2 * reach2;
       if (me && thing.by !== me && !muted(thing.by)) {
         const mine = self2();
         const t = meetsPerson(a.toArray(), b.toArray(), mine.feet.toArray(), mine.height, PERSON_SHAPE.radius);
@@ -69040,9 +69144,9 @@ void main() {
       const standing = eyes.at(R.eyeAt);
       if (standing === null) return null;
       const read6 = reaches.count >= R.perSecond * 3 ? reaches.at(R.reachAt) : null;
-      const reach = Math.max(R.proportion * standing, read6 ?? 0);
+      const reach2 = Math.max(R.proportion * standing, read6 ?? 0);
       if (read6 !== null && read6 > R.seated * standing) return { eye: Math.round(read6 / R.proportion * 100) / 100, reach: Math.round(read6 * 100) / 100, sitting: true };
-      return { eye: Math.round(standing * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: false };
+      return { eye: Math.round(standing * 100) / 100, reach: Math.round(reach2 * 100) / 100, sitting: false };
     };
     return {
       sample(eye, head, turn2, hands2, dt) {
@@ -69752,6 +69856,11 @@ void main() {
         swapTo(side);
       }
     };
+    tellHolds(d.rig, (side) => {
+      if (!mine && !own3) return false;
+      const on4 = [...d.renderer.xr.getSession()?.inputSources ?? []][hand()]?.handedness;
+      return side === (on4 === "left" || on4 === "right" ? on4 : heldSide);
+    });
     const swapTo = (side) => {
       if (side === heldSide) return;
       heldSide = side;
@@ -71425,6 +71534,7 @@ void main() {
       marker: () => new Group(),
       clips: () => []
     };
+    sayHeldRig(world2.rig);
     presence = createPresence({
       // Paid things others hold or wear: drawn only beside a proof that checks out, the same as in the Three.js kit
       // (paid-shown.ts). The engine is handed a thing on someone, or nothing; it never sees a proof.
@@ -83106,7 +83216,7 @@ ${who2}`;
   var round2 = (v2) => Math.round(v2 * 1e3) / 1e3;
 
   // packages/sdk/src/engine.ts
-  var VERSION = 33;
+  var VERSION = 34;
   var KIT = KIT_VERSION;
   var read5 = (text2) => {
     try {

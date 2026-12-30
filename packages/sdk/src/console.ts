@@ -53,7 +53,8 @@ import { VR_ASKS_TAB } from "./ui/row-now.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
-import { ARM_MENU, ARM_TILE, ARM_UP, armGripFromWrist, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, ON_THE_WRIST, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
+import { ARM_MENU, ARM_POINT, ARM_TILE, ARM_UP, armGripFromWrist, armPlace, createArmKeeper, createHandsInUse, createPointedArm, FIND_ARM_LINE, FOREARM, FOUND_ARM, ON_THE_WRIST, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace, type PointingArmHand } from "./arm-up.js";
+import { handHolds } from "./hand-holds.js";
 import { noteHit } from "./press-pointer.js";
 import type { PressBoard } from "./press-boxes.js";
 import { createArmHint } from "./arm-hint.js";
@@ -282,6 +283,9 @@ export function createConsole(
   const armKeeper = createArmKeeper();
   /** The hands pressing, or pointing at the arch, the world's tile or the menu, and for a moment after: neither takes the arm. */
   const inUse = createHandsInUse();
+  /** The arm the other hand reaches for (arm-up.ts `createPointedArm`): and whether one does now, for the way to the arch. */
+  const reach = createPointedArm();
+  let pointedArm: "left" | "right" | "" = "";
   /** What a ray rests on while the menu is put away: the arch or the world's tile. */
   let aimedTile: "open" | "world" | null = null;
   const tileMiddle = new THREE.Vector3();
@@ -345,14 +349,19 @@ export function createConsole(
     }) as never);
     grip.addEventListener("disconnected", (() => {
       if (still?.by === info.hand) still = null;
+      if (info.hand) pulled[info.hand] = false;
       info.hand = "";
       info.wrist = null;
       info.held = grip;
       bare.visible = false;
     }) as never);
     // The pull of a trigger on the menu, and its release, which is told after the press itself: the menu stands still between.
-    grip.addEventListener("selectstart", (() => holdStill(info.hand)) as never);
+    grip.addEventListener("selectstart", (() => {
+      if (info.hand) pulled[info.hand] = true;
+      holdStill(info.hand);
+    }) as never);
     grip.addEventListener("selectend", (() => {
+      if (info.hand) pulled[info.hand] = false;
       if (still?.by === info.hand) still = null;
     }) as never);
     opts.rig.add(grip, bare);
@@ -442,6 +451,29 @@ export function createConsole(
   const palmOf = (grip: THREE.Object3D, side: "left" | "right", out: THREE.Vector3) => {
     grip.getWorldQuaternion(turned);
     return out.set(side === "left" ? 1 : -1, 0, 0).applyQuaternion(turned);
+  };
+  /** The triggers and pinches down now: a bare hand has no buttons in some headsets. */
+  const pulled = { left: false, right: false };
+  const rayTurn = new THREE.Quaternion();
+  /** A hand as the rule for the other one's reach needs it (`createPointedArm`): where it points, and what it is busy with. */
+  const reaching = (h: ArmHand, i: number): PointingArmHand => {
+    const session = opts.renderer.xr.getSession();
+    const pad = [...(session?.inputSources ?? [])].find((s) => s.handedness === h.side)?.gamepad;
+    const ray = opts.renderer.xr.getController?.(i);
+    let points: PointingArmHand["ray"] = null;
+    if (ray?.visible) {
+      ray.getWorldPosition(rayGrip);
+      gripZ.set(0, 0, -1).applyQuaternion(ray.getWorldQuaternion(rayTurn));
+      points = { at: [rayGrip.x, rayGrip.y, rayGrip.z], toward: [gripZ.x, gripZ.y, gripZ.z] };
+    }
+    gripZ.set(0, 0, 1).applyQuaternion(grips[i]!.held.getWorldQuaternion(rayTurn));
+    return {
+      ...h,
+      z: [gripZ.x, gripZ.y, gripZ.z],
+      ray: points,
+      holds: handHolds(opts.rig, h.side) || !!opts.busy?.(h.side),
+      pressing: pulled[h.side] || !!pad?.buttons.some((b) => b.pressed) || !!pad?.axes?.some((a) => Math.abs(a) > ARM_POINT.stick),
+    };
   };
   /**
    * A hand pressing anything, or busy with something of the world's, doesn't bring the arch up. Nor does one that
@@ -795,7 +827,8 @@ export function createConsole(
       const tiles = ([["world", worldTile], ["open", arch]] as const).filter(([, tile]) => tile.mesh.visible);
       return [
         ...(line ? [line] : []),
-        ...tiles.map(([id, tile]) => ({ surface: tile.pad, width: 1, height: 1, boxes: [{ id, x: 0, y: 0, w: 1, h: 1 }], menu: false })),
+        // A hand that reaches for the wrist is shown the way to the arch there, as to an open menu.
+        ...tiles.map(([id, tile]) => ({ surface: tile.pad, width: 1, height: 1, boxes: [{ id, x: 0, y: 0, w: 1, h: 1 }], menu: !!arm && pointedArm === arm, ...(arm && { worn: arm }) })),
         ...(open && placed && !armDown ? sm.boards(mount === "wrist" && arm ? arm : undefined) : []),
       ];
     },
@@ -850,7 +883,10 @@ export function createConsole(
       // Nothing tracked for the first seconds after a crossing is a Quest's hands still on their way, not a visitor
       // without hands (the owner's Quest, 2026-12-16: the menu opened then came up full size, 1 m ahead, and stayed).
       armVisitor = armsOn && (handsCame || presentFor < ARM_MENU.waitS);
+      const pinned = armsOn && open && opts.keepWrist?.(sm.section);
       let nowUp: "left" | "right" | "" = "";
+      let atOnce = false;
+      pointedArm = "";
       if (armsOn) {
         // The menu open in front of the eyes, and a bare hand pointing: it shows its back, as a watch looked at does, and took the
         // menu to its own wrist, where it can't press it. There a bare hand takes it with its palm turned up, and no other way.
@@ -862,16 +898,25 @@ export function createConsole(
           const points = inFrontOfThem && !!g.wrist && palm.y <= ARM_UP.up;
           return { side, at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], busy: handBusy(side) || points };
         });
-        nowUp = palmUpNow(seen, [head.x, head.y, head.z], [facing.x, facing.y, facing.z], arm);
+        const [eyes, ahead] = [[head.x, head.y, head.z], [facing.x, facing.y, facing.z]] as const;
+        // The other hand reaches for a wrist: the arch is there, however that arm is turned, and what is opened there stays.
+        const menu = !open || armDown ? "away" : mount === "wrist" && !pinned ? "arm" : "front";
+        const reached = reach.frame(dt, seen.map((h, i) => reaching(h, grips.indexOf(tracked[i]!))), eyes, ahead, arm, menu);
+        // The hand that reaches is using the menu: its own wrist, its back to the eyes, never takes it.
+        if (reached.by) {
+          inUse.use(reached.by);
+          pointedArm = reached.arm;
+        }
+        atOnce = !!reached.arm;
+        nowUp = reached.arm || palmUpNow(seen, eyes, ahead, arm);
       }
       // A persistent workspace can open before the first palm-up gesture.
       // Use the existing arm if possible, otherwise prefer the left hand.
-      const pinned = armsOn && open && opts.keepWrist?.(sm.section);
       if (pinned) {
         const grip = tracked.find(g => g.hand === arm) ?? tracked.find(g => g.hand === "left") ?? tracked[0];
         if (grip) nowUp = grip.hand as "left" | "right";
       }
-      const step = armKeeper.frame(dt, nowUp);
+      const step = armKeeper.frame(dt, nowUp, atOnce);
       arm = step.arm;
       // Such a workspace never stands in the air first, for the moment a wrist turned up is waited for.
       if (pinned && nowUp && !arm) {

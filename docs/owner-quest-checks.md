@@ -3232,6 +3232,17 @@ The ten lines stay in **Travel** and are sent by themselves while **Share test r
 
 **Say:** whether the broken wall has real depth when you move your head, and whether anything stuttered or flickered that shouldn't.
 
+## 177. The arch comes when you reach for it (three minutes; once a kit release has it)
+
+You asked on 30 December: when one hand comes close enough to point at the other wrist, the arch should be there, however that arm is turned. In any world:
+
+1. Hold your left arm in front of you any way you like, not turned to your eyes. Bring the right hand near and point at the wrist.
+   - **Right:** the arch is there at once, with the line leading to it. **Wrong:** you have to turn the arm first, or come so close that the hands touch.
+2. Press it, and take the right hand away. **Right:** the menu stays on the arm until you lower it or close it.
+3. Do the same with the arms the other way round, and once with bare hands.
+4. Take something in one hand, and lay the other hand on it, as on a rifle. **Right:** no arch comes.
+5. For a few minutes, do what you usually do. **Say** whether the arch ever came when you didn't want it, and what your hands were doing then.
+
 ## 176. Writing in the menu on your wrist (four minutes; once a kit release has it)
 
 **Why:** you said that the keyboard belongs into the menu on the wrist, "and not some large panel in front of me" (2026-12-30). It is

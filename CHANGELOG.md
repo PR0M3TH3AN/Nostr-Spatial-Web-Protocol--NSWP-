@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The arch comes to a wrist you reach for** (`arm-up.ts`, `console.ts`, `hand-holds.ts`, `engine-hands.ts`). In a headset, one hand near the other's wrist and pointing at it finds
+  the arch there, however that arm is turned, and the menu opened there stays while the arm is near and in view. It doesn't come from or to a hand that holds something, nor
+  from one that is pressing or walking. Turning the wrist up brings it as before. Nothing to do for a world of the kit's; a world of another engine gives each pad its `ray`,
+  and `holds` for a thing of its own (engine script 34; the Godot add-on gives the `ray` itself). docs/controls-kit.md has the distances.
 - **In a headset you write in the menu where it is: on your wrist** (`console.ts`, `console-sheet.ts`, `keyboard.ts`). The keys are the lower part of the menu's own sheet, and the
   sheet stays on the arm; it no longer comes out in front of you for it. The other hand types, and while its trigger is held the menu stands still under a trembling arm. Let the arm
   hang in the middle of a word and nothing is lost: raise it, and it goes on in the same place. A field in the world, such as a search on a wall, still has its keyboard standing in front of you.
