@@ -41,6 +41,8 @@ export type Stand = {
   tint?:readonly [number,number,number];
   /** Triangles at most, whole. */
   limit:number;
+  /** Its recipe where the usual thrift (20 limbs) would leave a conifer a pole with tufts: limbs, forks on each, where the lowest starts, how far they hang. */
+  recipe?:{readonly branches?:number;readonly forks?:number;readonly start?:number;readonly droop?:number;readonly lift?:number;readonly density?:number};
 };
 export type Request = {key:string;kind:Slot;form?:Growth;compact?:boolean;preview?:true;stand?:Stand;
   /** The file of its shape as the build grew it. Without it, or where it doesn't come, it is grown here. */
@@ -137,7 +139,7 @@ function growWood({kind, form,compact,stand}:Request) {
       .filter(([,v])=>v!==undefined).map(([k,v])=>[k,v!/100])),
     ...(f.bare?{autumn:Math.max((f.autumn??0)/100,Math.min(1,f.bare/70))}:{}),
     ...(f.cut?{cutHeight:f.cut}:{}),
-    ...(stand?{leafSize:base.leafSize*(f.blade??100)/100*(stand.leaf??1),curveRes:.25,ringRes:.35}:{}),
+    ...(stand?{leafSize:base.leafSize*(f.blade??100)/100*(stand.leaf??1),curveRes:.25,ringRes:.35,...stand.recipe}:{}),
     // Twigs as pictures: a tree has too many leaves to draw each, and fewer would have to be larger (leaf-size.ts). Plants that sit on its
     // branches need the whole leaf picture for themselves.
     ...(!low&&!f.epiphytes&&!winterCrown(f)?{branchCards:"crossed"}:{})});

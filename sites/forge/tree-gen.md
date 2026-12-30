@@ -91,6 +91,8 @@ Omit the commit to reproduce the current pin. Check the vendor manifest, third-p
 
 `src/old-plants.ts` holds the table: for oak, pine, fern and sword fern two to four designs each. `Planting` puts them on an instance as it is placed (`dress`), so a recipe, its garden and its slots are never touched. Long grass is the meadow of `src/grass.ts`, taller. `lookOf` gives nothing for palms and other tropical plants, and for an oak in Classic, Low-poly or Painterly.
 
+A stand-in may have a recipe of its own (`Stand.recipe`). The usual thrift is 20 limbs a tree. A conifer has twice as many with fewer forks on each, or it is a pole with tufts; the triangles stay the same.
+
 - **Choice:** by the number a place gives its leaves' shade (`pickOf`), which comes of the place where the plant first stood. A neighbor changes nothing, and every device chooses the same.
 - **Lighter than a design a maker picks** (`Stand`): 4,700 triangles for a tree and 900 for a fern at most, pictures from 23 m on.
 - **Ready-made:** the build grows each design once (`stands` in `tree-start.mjs`) and writes `plant-<name>-<hash>.bin`, plus `plants-start-<hash>.bin` with all far pictures. The worker only stretches, leans and tints them. Roots, thin foliage and a season need the plant grown on the device, and until then its plain picture stands there.
