@@ -11,7 +11,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { WaterFX } from "./environment.js";
 import type { Paint, WaterStyle } from "./catalog.js";
 import { waterHeight, type Landscape } from "./landscape.js";
-import { currentOf, drawnWater, isMixed, isRiver, oceanRing, openSea, partAt, partsOf, stillOf, waterGeometry } from "./water-geometry.js";
+import { currentOf, drawnWater, isMixed, isRiver, oceanRing, openSea, partAt, partsOf, stillOf, waterGeometry, waterGeometrySteps } from "./water-geometry.js";
 import { waterWays, type OwnBodies, type SeaLakes } from "./own-bodies.js";
 import type { OwnWater } from "./own-waters.js";
 import { isDry, stillThere, waterHit, whichWater, type ChosenWater } from "./water-choice.js";
@@ -533,6 +533,12 @@ export class Water {
   }
   // Reuse unchanged water geometry while switching the sampled level field.
   usePlan(plan:Landscape){ this.plan=plan; }
+  /** Build only the replacement buffers here. The current water stays live until rebuild. */
+  *strokeSurface(plan:Landscape){
+    if(!plan.wet)return;
+    const ways=waterWays({paint:this.paint,waters:this.waters},plan,this.coast.reach.lakes);
+    return yield* waterGeometrySteps(plan,!!ways.swell,!!ways.rolls,this.mesh.geometry,ways.own);
+  }
   rebuild(plan: Landscape | undefined, style: WaterStyle, prepared?:T.BufferGeometry, oceanMm?:number) {
     const ocean = !!plan?.wet && oceanMm !== undefined;
     this.base.uniforms.ocean.value = this.horizon.visible = ocean;

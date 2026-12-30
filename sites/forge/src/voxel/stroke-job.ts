@@ -19,6 +19,30 @@ export type StrokeRequest = {
   prior?: Set<string>;
 };
 
+/** Complete columns under the tip and at the closest point of the recut.
+ * A changed tiling needs the whole swap to retire the old layers safely. */
+export function channelFirst(plan:ReturnType<typeof streamedPlan>,tip:Stroke,cuts:ReturnType<typeof changedChannels>){
+  if(plan.removed.length || !tip.profile || !cuts.length)return [];
+  const [x,,z]=tip.pointsMm.at(-1)!;
+  let best=Infinity,u=x,v=z;
+  for(const mark of cuts)for(let i=0;i<mark.points.length;i++){
+    const [a,b]=mark.points[i]!,[c,d]=mark.points[i-1]??[a,b];
+    const dx=c-a,dz=d-b;
+    const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));
+    const px=a+t*dx,pz=b+t*dz,dist=(x-px)**2+(z-pz)**2;
+    if(dist<best){best=dist;u=px;v=pz;}
+  }
+  const hand:string[]=[],bed:string[]=[];
+  for(const key of plan.keys){
+    const tile=plan.tiles.get(key)!;
+    const inside=(a:number,b:number)=>a>=tile.x*1000 && a<(tile.x+tile.span)*1000 &&
+      b>=tile.z*1000 && b<(tile.z+tile.span)*1000;
+    if(inside(x,z))hand.push(key);
+    else if(inside(u,v))bed.push(key);
+  }
+  return hand.concat(bed);
+}
+
 export async function prepareStroke(input: Recipe, request: StrokeRequest) {
   const stamps = request.profile ? [performance.timeOrigin + performance.now()] : undefined;
   const { frame, from, removed, focus, prior } = request;
@@ -64,6 +88,7 @@ export async function prepareStroke(input: Recipe, request: StrokeRequest) {
   const blocks = plan && !cuts.length ? plan.keys.filter((key) => solidAlone(r, plan.tiles.get(key)!)) : [];
   const hash = await sha256Hex(bytes);
   stamps?.push(performance.timeOrigin + performance.now());
-  return { text, hash, stamps, keys, plan, hills, blocks, recut: !!cuts.length, work };
+  const first=plan && cuts.length && !removed.length && changed.length===1 ? channelFirst(plan,changed[0]!,cuts) : undefined;
+  return { text, hash, stamps, keys, plan, first, hills, blocks, recut: !!cuts.length, work };
 }
 export type PreparedStroke = Awaited<ReturnType<typeof prepareStroke>>;

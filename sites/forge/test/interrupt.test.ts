@@ -206,3 +206,37 @@ it.each(["undo second","keep both","undo first","cancel second","early","after s
   expect(root).toBe(await stateRoot(f.recipe()))
   expect(await stateRoot(JSON.parse(raw.get("forge:"+root)!))).toBe(root)
 },60000)
+
+it("draws the hand and river before the distant answers, then lands each piece once",async()=>{
+  const r=newRecipe(7,320);
+  r.terrain.heightMm=0;
+  r.terrain.baseMm=4000;
+  r.studio={...studio(),marks:[{kind:"river",after:0,radius:1300,
+    points:[[2000,-12000,4250],[2000,12000,3800]]}]};
+  const {f,g,raw}=await forge(r);
+  f.view.active=true;
+  f.setMode("add");
+  f.volume=false;
+  f.radiusM=5;
+  const run=g.jobs.run,asks:string[][]=[];
+  let early=false;
+  g.jobs.run=async(...args:unknown[])=>{
+    const keys=args[1] as string[];
+    asks.push(keys);
+    if(asks.length===2){
+      await new Promise(done=>setTimeout(done,0));
+      g.strokeClock.frame(performance.now());
+      const end=g.strokeClock.ends.at(-1);
+      early=!!end?.channelShown && !end.shown && asks[0]!.every(key=>g.previews.has(key));
+    }
+    return run(...args);
+  };
+  expect(f.begin(new THREE.Vector3(2,4,2),"mouse")).toBe(true);
+  await f.end();
+  expect(early).toBe(true);
+  expect(asks).toHaveLength(2);
+  expect(new Set(asks.flat()).size).toBe(asks.flat().length);
+  expect(g.previews.size).toBe(0);
+  expect(f.strokes).toBe(1);
+  expect(raw.get("forge:last")).toBe(await stateRoot(f.recipe()));
+});

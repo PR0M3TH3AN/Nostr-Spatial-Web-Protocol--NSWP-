@@ -246,6 +246,13 @@ function copy(to: Float32Array, start: number, from: ArrayLike<number>, at: numb
  * With `own`, waters with settings of their own are groups of their own in it.
  */
 export function waterGeometry(plan: Landscape, swell = false, rolls = false, last?: T.BufferGeometry, own?: OwnBodies) {
+  const work=waterGeometrySteps(plan,swell,rolls,last,own);
+  let step=work.next();
+  while(!step.done)step=work.next();
+  return step.value;
+}
+
+export function* waterGeometrySteps(plan:Landscape,swell:boolean,rolls:boolean,last?:T.BufferGeometry,own?:OwnBodies):Generator<void,T.BufferGeometry>{
   const half=plan.half/1000;
   let positions: number[] = [], flows: number[] = [], lists = new Map<number, number[]>(),
     designs: number[] = [], channels: number[] = [], edges:number[]=[], sides:number[]=[], impacts:number[]=[];
@@ -290,7 +297,7 @@ export function waterGeometry(plan: Landscape, swell = false, rolls = false, las
       for (const [part,{ at, count }] of old.runs) { piece.runs.set(part,{ at:0, count }); runs.set(part,{ index:last!.index!.array, at }); }
       if (runs.size) parts.push({ piece, from:was!, vertex:old.vertex, runs });
     } else {
-      append(page,plan.side);
+      yield* append(page,plan.side);
       piece.vertices=positions.length/3;
       for (const [part,index] of lists) { piece.runs.set(part,{ at:0, count:index.length }); runs.set(part,{ index, at:0 }); }
       if (runs.size) parts.push({ piece, from:{ position:positions, current:flows, shore:edges, impact:impacts, lateral:sides, design:designs, channel:channels }, vertex:0, runs });
@@ -305,7 +312,7 @@ export function waterGeometry(plan: Landscape, swell = false, rolls = false, las
     if (!list) lists.set(part,list=[]);
     list.push(...corners);
   }
-  function append(plan:ChannelPage,world:number){
+  function* append(plan:ChannelPage,world:number){
   if (beside) {
     let any=false;
     for (let z=plan.z>>2;z<(plan.z+plan.width)>>2&&!any;z++) for (let x=plan.x>>2;x<(plan.x+plan.width)>>2;x++) any ||= !!beside[x+z*(world>>2)];
@@ -383,7 +390,8 @@ export function waterGeometry(plan: Landscape, swell = false, rolls = false, las
     return;
   }
   const corners = new Uint32Array((plan.width+1)**2);
-  for (let j = begin; j < limit; j++)
+  for (let j = begin; j < limit; j++) {
+    if((j-begin)%16===0)yield;
     for (let i = begin; i < limit;) {
       const a = i + j * N;
       if (h[a] === DRY || beside && !drawnBeside(plan,world,beside,i,j)) {
@@ -397,6 +405,8 @@ export function waterGeometry(plan: Landscape, swell = false, rolls = false, las
       i = end;
     }
   }
+  }
+  yield;
   const g = new T.BufferGeometry();
   for (const [name,size] of Object.entries(sizes) as [Attribute, number][]) {
     const to=new Float32Array(vertices*size);

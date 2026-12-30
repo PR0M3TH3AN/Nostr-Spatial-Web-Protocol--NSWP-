@@ -841,9 +841,9 @@ export class Planting {
     this.redraw(moved);
   }
   /** Puts them on their new ground, and says whether a tree was among them. */
-  private raise(heights:ReadonlyMap<number,number>,keys:Set<string>){
+  private raise(heights:ReadonlyMap<number,number>,keys:Set<string>,instances=this.instances){
     let tree=false;
-    for(const p of this.going.length?[...this.instances,...this.going]:this.instances){
+    for(const p of this.going.length?[...instances,...this.going]:instances){
       const m=p.matrix.elements;
       const key=Math.round(m[12]*1000)*1048576+Math.round(m[14]*1000), y=heights.get(key);
       if(y===undefined)continue;
@@ -883,14 +883,24 @@ export class Planting {
    */
   swap(old:readonly Plant[],now:readonly Plant[],gone:ReadonlySet<Plant>,came:ReadonlySet<Plant>,heights:ReadonlyMap<number,number>,ground:Ground,paint:Paint,
     clear:(x:number,y:number,z:number,head:number)=>boolean,maxHeightM:number,widthM:number){
+    const work=this.swapSteps(old,now,gone,came,heights,ground,paint,clear,maxHeightM,widthM);
+    let step=work.next();
+    while(!step.done)step=work.next();
+    return step.value;
+  }
+  /** Prepare private indices while the old list is still drawn. Publish them together. */
+  *swapSteps(old:readonly Plant[],now:readonly Plant[],gone:ReadonlySet<Plant>,came:ReadonlySet<Plant>,heights:ReadonlyMap<number,number>,ground:Ground,paint:Paint,
+    clear:(x:number,y:number,z:number,head:number)=>boolean,maxHeightM:number,widthM:number,beforeInstall?:()=>void):Generator<void,boolean>{
     if(this.instances.length!==old.length||now.length!==old.length-gone.size+came.size)return false;
     const {rows,designs}=prepareRoots(now.filter(p=>came.has(p)),ground,clear,paint,maxHeightM);
     if(rows.length!==came.size*rootStride)return false;
+    yield;
     const next:Instance[]=[],keys=new Set<string>(),out:Instance[]=[],here={open:1,height:0};
     let i=0,row=0;
     // Those that stay keep their order, so the next one that isn't gone is the next one that stays.
     const leave=()=>{for(;i<old.length&&gone.has(old[i]);i++)out.push(this.instances[i]);};
     for(const p of now){
+      if(next.length%512===0)yield;
       if(!came.has(p)){leave();next.push(this.instances[i++]);continue;}
       const instance=blank(designs[rows[row]]);
       this.place(instance,rows,row,designs,paint);
@@ -902,18 +912,34 @@ export class Planting {
     leave();
     const trunks=next.filter(p=>p.trunk),dense=trunks.length>160,cover=next.length-trunks.length>512;
     if(dense!==this.dense||cover!==!!this.coverFade.value)return false;
-    this.restore();
     for(const p of out)keys.add(p.key);
-    this.instances=next;this.pool=next.slice();this.trunks=trunks;
-    this.trunkCells=new Map();this.coverCells=new Map();
-    if(dense)for(const _ of this.indexTrunks(trunks,this.trunkCells));
-    if(cover)for(const _ of this.indexCover(next,this.coverCells));
+    const trunkCells:typeof this.trunkCells=new Map(),coverCells:typeof this.coverCells=new Map();
+    if(dense)yield* this.indexTrunks(trunks,trunkCells);
+    if(cover)yield* this.indexCover(next,coverCells);
     const kinds=new Map<string,{key:string;kind:Plant["kind"];form?:Growth;count:number}>();
-    for(const {key,kind,form} of next){const d=kinds.get(key);if(d)d.count++;else kinds.set(key,{key,kind,form,count:1});}
+    // Only y moves during a preview. Collect the rows that will need to move
+    // now, so the live swap need not scan every blade and trunk again.
+    const moving:Instance[]=[],arrivals:Instance[]=[];
+    let scanned=0;
+    for(const p of next){
+      const {key,kind,form,matrix}=p;
+      const m=matrix.elements;
+      if(heights.has(Math.round(m[12]*1000)*1048576+Math.round(m[14]*1000)))moving.push(p);
+      if(p.fresh===undefined && p.trunk)arrivals.push(p);
+      if(++scanned%1024===0)yield;
+      const d=kinds.get(key);
+      if(d)d.count++;else kinds.set(key,{key,kind,form,count:1});
+    }
+    const pool=next.slice();
+    yield;
+    beforeInstall?.();
+    this.restore();
+    this.instances=next;this.pool=pool;this.trunks=trunks;
+    this.trunkCells=trunkCells;this.coverCells=coverCells;
     this.count([...kinds.values()]);
-    this.part(out,next,keys,heights);
-    this.raise(heights,keys);
-    if(widthM&&[...out,...next].some(p=>p.trunk))this.shading=this.darken(widthM);
+    this.part(out,arrivals,keys,heights);
+    this.raise(heights,keys,moving);
+    if(widthM&&(trunks.length||out.some(p=>p.trunk)))this.shading=this.darken(widthM);
     if (this.grass.on) this.refreshGrass();
     this.redraw(keys);
     return true;

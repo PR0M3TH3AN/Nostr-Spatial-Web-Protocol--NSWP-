@@ -4444,8 +4444,8 @@ export class Forge {
   /** Nobody waits for the end of this change: no further stroke, Undo or Redo stands behind it. */
   private get mayWait() { return !!this.renderer && !this.stream && !this.commitQueued && this.requested === this.strokes; }
   /** Lets one picture be drawn, so that a finished stroke doesn't hold it up with all it changes at once. */
-  private async betweenPictures(): Promise<void> {
-    if (!this.mayWait) return;
+  private async betweenPictures(slicing=false): Promise<void> {
+    if (!slicing && !this.mayWait) return;
     await new Promise<void>((go) => {
       // No picture comes while the page is out of sight.
       const late = setTimeout(go, 100);
@@ -4559,7 +4559,7 @@ export class Forge {
     const start = performance.now();
     if (kind !== "commit") this.ending = null;
     let preparedAt = start, meshedAt = start, kept = 0, made: MeshAnswer[] = [], opened: Opened | undefined;
-    const previous=this.recipe(),there=this.displayed.others;
+    const previous=this.recipe(),there=this.displayed.others,ending=this.ending;
     const wide=r.boundsMm[3]>=160000;
     const remapping=kind==="load" && resizing && r.boundsMm[3]===previous.boundsMm[3];
     const startAt=kind==="load"&&this.stream?entrance(r.studio?.entities):undefined;
@@ -4662,7 +4662,24 @@ export class Forge {
       if(kept)this.stats.kept+=kept;
       const making=plan && kept ? plan.keys.filter(key=>!this.finished.has(key)) : plan?.keys;
       const volumeCommit = kind === "commit" && strokeFrom !== undefined && r.edits.slice(strokeFrom).some(s => !s.profile);
-      const mesh = () => this.jobs.run(r, making ?? keys, false, undefined, repaint, false, plan?.tiles, volumeCommit);
+      const mesh = () => {
+        const run=(pieces:string[])=>this.jobs.run(r,pieces,false,undefined,repaint,false,plan?.tiles,volumeCommit);
+        const first=prepared?.first;
+        if(!ending || !retainGrid || !first?.length || !making || making.length<=first.length)return run(making??keys);
+        // Both batches start now. Their exact answers are meshed once and committed together.
+        const near=new Set(first);
+        const early=run(first).then(answers=>{
+          if(!this.stroke && this.ending===ending && this.mayShow(ending) && this.recipe()===previous &&
+              this.displayed.others===there && !this.commitQueued && this.requested===r.edits.length-(there?.length??0)){
+            this.ending=null; // an older brush preview may still be on its way
+            this.draw(answers,true,true);
+            this.liftOn(first,this.atRest);
+            this.strokeClock.channel(r.edits.at(-1)!.id,answers.length);
+          }
+          return answers;
+        });
+        return Promise.all([early,run(making.filter(k=>!near.has(k)))]).then(([a,b])=>a.concat(b));
+      };
       let batch = crossing ? Promise.resolve(crossing.answers) : interfaceOnly || !ground ? Promise.resolve([]) : mesh();
       if (!this.built && kind === "load") {
         batch = batch.catch(error => {
@@ -4955,11 +4972,14 @@ export class Forge {
       // Undo and Redo have no lifted preview to stand in for the new ground.
       if(kind!=="commit")this.blockout.planting.restore();
       // Asked once more: land that arrived meanwhile makes it unsure again.
-      let step=this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights,touched&&this.blockout.touchedBy(r),this.mayWait,kind==="commit"?()=>this.blockout.planting.restore():undefined);
+      // A second line can queue during a slice. Keep giving it frames too.
+      const slicing=kind==="commit" && !!this.renderer && !this.stream;
+      let step=this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights,touched&&this.blockout.touchedBy(r),
+        slicing || this.mayWait,kind==="commit"?()=>this.blockout.planting.restore():undefined,this.inXR?20:8);
       while(step){
         // The plants under a stroke that is being drawn meanwhile stand on what it shows, in this picture too.
         if(this.stroke && this.previews.size && !this.lost)this.liftPreviewed();
-        await this.betweenPictures();
+        await this.betweenPictures(slicing);
         step=step() || undefined;
       }
     }else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
