@@ -14,12 +14,13 @@
 // In a made-up Quest 3 (iwer), the Gallery from this checkout's build: the plate over the menu's corner, floating and on
 // the arm; the same words as the flat one; a ray through it presses nothing and is stopped by nothing.
 //
+// Drawn in software, so it runs the same with a graphics card and without: it measures no times.
 // Pictures go to SHOTS/menu-clock. Nothing is fetched.
 //
 //   npm run build && npm run trial -- trials/menu-clock.mjs            [ONLY=flat | ONLY=vr]
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, SHOTS, fulfill, openArmMenu, siteRules } from "./lib.mjs";
+import { SEALED, SOFTWARE, ROOT as NSWP, SHOTS, fulfill, openArmMenu, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${NSWP}/node_modules/esbuild/lib/main.js`);
 
@@ -180,7 +181,7 @@ async function vr() {
   if (!existsSync(join(DIST, "index.html"))) throw new Error("Build the sites first: npm run build");
   const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".webp": "image/webp", ".glb": "model/gltf-binary", ".wasm": "application/wasm", ".mp3": "audio/mpeg", ".ogg": "audio/ogg" };
   const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
-  const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+  const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...SOFTWARE] });
   try {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 }, locale: "en-US" });
     await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
