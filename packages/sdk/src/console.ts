@@ -108,7 +108,7 @@ export interface XrConsole {
   /** What the kit is saying in the headset just now, low in view (said-line.ts), or "". For tests. */
   readonly saying: string;
   /** What it shows right now, in words. For tests. */
-  describe(): { showing: boolean; open: boolean; mount: "wrist" | "floating"; scale: number; section: string; sections: string[]; buttons: string[]; lines: string[]; linesPage: { page: number; pages: number }; note: string; card: string; arm: "left" | "right" | ""; menu: "world" | "kit" };
+  describe(): { showing: boolean; open: boolean; mount: "wrist" | "floating"; scale: number; section: string; sections: string[]; buttons: string[]; lines: string[]; linesPage: { page: number; pages: number }; note: string; card: string; clock: string; arm: "left" | "right" | ""; menu: "world" | "kit" };
   /** Press the thing with these words: a button, a section, "Menu" (the arch), the world's tile by its name, or "Close". For tests. */
   pressLabelled(label: string): boolean;
   /**
@@ -286,6 +286,8 @@ export function createConsole(
   /** The arm the other hand reaches for (arm-up.ts `createPointedArm`): and whether one does now, for the way to the arch. */
   const reach = createPointedArm();
   let pointedArm: "left" | "right" | "" = "";
+  /** That arm got the arch by being reached for: any of its four sides may carry it (`armPlace`, `allRound`). */
+  let armRound = false;
   /** What a ray rests on while the menu is put away: the arch or the world's tile. */
   let aimedTile: "open" | "world" | null = null;
   const tileMiddle = new THREE.Vector3();
@@ -438,8 +440,8 @@ export function createConsole(
     palmOf(grip, side, palm);
     gripZ.set(0, 0, 1).applyQuaternion(turned);
     if (armSeenOn !== side) armSeen = undefined;
-    const place = armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head.x, head.y, head.z], armSeen, open ? armBar() : undefined);
-    armSeen = { seen: place.seen, edge: place.edge, aside: place.aside };
+    const place = armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head.x, head.y, head.z], armSeen, open ? armBar() : undefined, armRound);
+    armSeen = { seen: place.seen, edge: place.edge, aside: place.aside, sideways: place.sideways };
     armSeenOn = side;
     return place;
   };
@@ -908,6 +910,7 @@ export function createConsole(
           pointedArm = reached.arm;
         }
         atOnce = !!reached.arm;
+        armRound = reached.round;
         nowUp = reached.arm || palmUpNow(seen, eyes, ahead, arm);
       }
       // A persistent workspace can open before the first palm-up gesture.
@@ -1114,7 +1117,7 @@ export function createConsole(
       const said = sm.describe();
       const w = controls.view().world;
       const tiles = [...(arch.mesh.visible ? [backToGame() && w ? `Back to ${w.name}` : "Menu"] : []), ...(worldTile.mesh.visible && w ? [w.name] : [])];
-      return { showing: group.visible, open, mount, scale: group.scale.x, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? [...said.buttons, ...tiles] : tiles, lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "", arm, menu: controls.menuOf };
+      return { showing: group.visible, open, mount, scale: group.scale.x, section: open ? said.section : "", sections: open ? said.sections : [], buttons: open ? [...said.buttons, ...tiles] : tiles, lines: open ? said.lines : [], linesPage: { page: open ? 1 : 0, pages: open ? 1 : 0 }, note: open ? said.note : "", card: open ? said.card : "", clock: open ? said.clock : "", arm, menu: controls.menuOf };
     },
     pressLabelled(label) {
       const named = tileNamed(label, tilesNow());

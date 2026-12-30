@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ARM_POINT, ARM_UP, armPlace, createPointedArm, type PointingArmHand, type Vec3 } from "../src/arm-up.js";
+import { ARM_POINT, ARM_UP, armPlace, createPointedArm, FOREARM, type PointingArmHand, type Vec3 } from "../src/arm-up.js";
 import { createConsole } from "../src/console.js";
 import { hands as engineHands, handsPresenting, resetHands, sayArmBar } from "../src/engine-hands.js";
 import { tellHolds } from "../src/hand-holds.js";
@@ -26,7 +26,7 @@ const held = (side: Side, at: Vec3, turn: THREE.Quaternion, o: Partial<PointingA
   ray: { at, toward: three(new THREE.Vector3(0, 0, -1).applyQuaternion(turn)) },
   ...o,
 });
-const arch = (h: PointingArmHand) => armPlace({ at: h.at, palm: h.palm, z: h.z! }, h.side, EYES).tiles;
+const arch = (h: PointingArmHand) => armPlace({ at: h.at, palm: h.palm, z: h.z! }, h.side, EYES, undefined, undefined, true).tiles;
 /** The other hand, `far` from the arch of this arm, its ray `off` degrees beside it. */
 const reaching = (arm: PointingArmHand, far = 0.25, off = 0, o: Partial<PointingArmHand> = {}): PointingArmHand => {
   const at = new THREE.Vector3(...arch(arm));
@@ -36,6 +36,11 @@ const reaching = (arm: PointingArmHand, far = 0.25, off = 0, o: Partial<Pointing
   return held(arm.side === "left" ? "right" : "left", three(from), new THREE.Quaternion(), { ray: { at: three(from), toward: three(toward) }, ...o });
 };
 const rolled = (degrees: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (degrees * Math.PI) / 180);
+/** The left forearm across the body, as one holds it to be pointed at, rolled about itself: it lies 45° from the grip's own z. */
+const across = (degrees: number) => {
+  const e = new THREE.Vector3(0, FOREARM.elbow.y, FOREARM.elbow.z).normalize();
+  return new THREE.Quaternion().setFromUnitVectors(e, new THREE.Vector3(-0.94, -0.1, 0.33).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(e, (degrees * Math.PI) / 180));
+};
 const LEFT_AT: Vec3 = [-0.06, 1.3, -0.35];
 /** Four ways round, none of them the wrist turned up by the usual rule's say-so alone. */
 const ROLLS = [0, 90, 180, 270];
@@ -56,7 +61,7 @@ describe("a hand that reaches for the other's wrist", () => {
           const front = held(other, [x, 1.38, -0.2 - along], rolled(roll));
           // The free hand's own ray turned right at the holding one's arch, and the holding one's along the barrel, at the free one's.
           const at = (from: PointingArmHand, to: PointingArmHand) => ({ ...from, ray: { at: from.at, toward: three(new THREE.Vector3(...arch(to)).sub(new THREE.Vector3(...from.at)).normalize()) } });
-          expect(steps(createPointedArm(), [at(back, front), at(front, back)]), `${main} ${along} ${roll}`).toEqual({ arm: "", by: "" });
+          expect(steps(createPointedArm(), [at(back, front), at(front, back)]), `${main} ${along} ${roll}`).toMatchObject({ arm: "", by: "" });
           // The very same hands with nothing in them do: it is the rifle that is seen, and not the place they are in.
           expect(steps(createPointedArm(), [{ ...at(back, front), holds: false }, at(front, back)]).arm).not.toBe("");
         }
@@ -69,8 +74,34 @@ describe("a hand that reaches for the other's wrist", () => {
         const p = createPointedArm();
         const both = [arm, reaching(arm)];
         expect(p.frame(DT, both, EYES, AHEAD, "", "away").arm, "not in passing").toBe("");
-        expect(steps(p, both, "", "away", ARM_POINT.afterS + 2 * DT), `${side} ${roll}`).toEqual({ arm: side, by: side === "left" ? "right" : "left" });
+        expect(steps(p, both, "", "away", ARM_POINT.afterS + 2 * DT), `${side} ${roll}`).toMatchObject({ arm: side, by: side === "left" ? "right" : "left" });
       }
+  });
+
+  it("lies on a side of that forearm the eyes can see, however it is turned, and doesn't flicker between two", () => {
+    // Rolled all the way round and back again.
+    const faces = (degrees: number, all: boolean, was?: ReturnType<typeof armPlace>) => {
+      const h = held("left", [0.1, 1.25, -0.35], across(degrees));
+      const p = armPlace({ at: h.at, palm: h.palm, z: h.z! }, "left", EYES, was, undefined, all);
+      const to = new THREE.Vector3(...EYES).sub(new THREE.Vector3(...p.wrist)).normalize();
+      return { p, seen: to.dot(new THREE.Vector3(...p.top)) };
+    };
+    let least = 1;
+    let two = 1;
+    let turns = 0;
+    let was: ReturnType<typeof armPlace> | undefined;
+    for (let d = 0; d <= 720; d += 5) {
+      const now = faces(d <= 360 ? d : 720 - d, true, was);
+      least = Math.min(least, now.seen);
+      two = Math.min(two, faces(d <= 360 ? d : 720 - d, false).seen);
+      if (was && was.top.reduce((n, v, i) => n + v * now.p.top[i]!, 0) < 0.5) turns++;
+      was = now.p;
+      // Flat on that side, its words level to the forearm, as on the broad ones.
+      expect(Math.abs(new THREE.Vector3(...now.p.arch.face).dot(new THREE.Vector3(...now.p.elbow)))).toBeLessThan(1e-6);
+    }
+    expect(least, "never near edge-on").toBeGreaterThan(0.5);
+    expect(two, "the two broad sides alone are, with the thumb up").toBeLessThan(0.1);
+    expect(turns, "four sides, there and back").toBe(8);
   });
 
   it("not from farther off, nor pointing past it, nor at an arm out of sight; and once there it is held on to more loosely", () => {
@@ -158,7 +189,8 @@ describe("in the kit's own worlds", () => {
     };
     const down = held("right", [0.3, 0.9, -0.1], rolled(0));
     let arm = held("left", LEFT_AT, rolled(0));
-    const turn = (degrees: number, at = LEFT_AT) => put(0, (arm = held("left", at, rolled(degrees))), rolled(degrees));
+    const hold = (at: Vec3, turned: THREE.Quaternion) => put(0, (arm = held("left", at, turned)), turned);
+    const turn = (degrees: number, at = LEFT_AT) => hold(at, rolled(degrees));
     const reach = (far = 0.25, off = 0) => put(1, reaching(arm, far, off), rolled(0));
     const rest = () => put(1, down, rolled(0));
     turn(0);
@@ -183,7 +215,19 @@ describe("in the kit's own worlds", () => {
       menus.drop(1);
     };
     frames(0.1);
-    return { rig, controls, con, turn, reach, rest, frames, trigger, arch: () => con.boards().some((b) => b.boxes[0]?.id === "open"), says: () => says };
+    /** The right hand beside the eyes, as one holds it, its ray on the arch as it stands. */
+    const aimAtArch = () => {
+      const pad = con.boards().find((b) => b.boxes[0]?.id === "open")!.surface;
+      const from = new THREE.Vector3(0.2, 1.4, -0.1);
+      put(1, held("right", three(from), rolled(0), { ray: { at: three(from), toward: three(pad.getWorldPosition(new THREE.Vector3()).sub(from).normalize()) } }), rolled(0));
+    };
+    /** How squarely the eyes see what lies on the arm, 1 to 0: its menu, or its arch. */
+    const seen = () => {
+      const on = con.boards().find((b) => (con.open ? b.menu : b.boxes[0]?.id === "open"))!.surface;
+      const face = new THREE.Vector3(0, 0, 1).applyQuaternion(on.getWorldQuaternion(new THREE.Quaternion()));
+      return face.dot(new THREE.Vector3(...EYES).sub(on.getWorldPosition(new THREE.Vector3())).normalize());
+    };
+    return { hold, aimAtArch, seen, rig, controls, con, turn, reach, rest, frames, trigger, arch: () => con.boards().some((b) => b.boxes[0]?.id === "open"), says: () => says };
   }
 
   it("the arch is there for the hand, whichever way that wrist is turned; pressed, the menu stays with the hand gone", () => {
@@ -205,6 +249,25 @@ describe("in the kit's own worlds", () => {
       r.turn(roll, [-0.25, 0.75, 0.1]);
       r.frames(ARM_UP.hideAfter + 0.2);
       expect(r.con.open, "the arm down").toBe(false);
+    }
+  });
+
+  it("pressed from beside the eyes, the trigger is the arch's, and both arch and menu can be seen", () => {
+    for (let roll = 0; roll < 360; roll += 30) {
+      const r = room();
+      r.hold([0.1, 1.25, -0.35], across(roll));
+      r.reach();
+      r.frames(0.2);
+      r.aimAtArch();
+      r.frames(0.1);
+      expect(r.says(), `the ray is on it, turned ${roll}`).toBe("button");
+      expect(r.seen(), `the arch, turned ${roll}`).toBeGreaterThan(0.45);
+      r.trigger(true);
+      r.frames(0.1);
+      r.trigger(false);
+      r.frames(0.1);
+      expect(r.con.open, `turned ${roll}`).toBe(true);
+      expect(r.seen(), `the menu, turned ${roll}`).toBeGreaterThan(0.4);
     }
   });
 

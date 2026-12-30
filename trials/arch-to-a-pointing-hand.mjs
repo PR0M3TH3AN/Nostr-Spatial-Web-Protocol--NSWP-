@@ -1,8 +1,9 @@
 // The arch comes to a wrist the other hand reaches for (the owner, 2026-12-30: "if one arm gets close enough to activate the
 // pointer for the other arms wrist arch, the arch should appear on the wrist. Regardless of if it was turned correctly";
 // docs/backlog/arch-comes-to-a-pointing-hand.md). In the Grove as built, in a made-up Quest 3 (iwer):
-//   A. The left forearm turned four ways round: the right hand comes near and points at it, and the arch is there; pressed,
+//   A. The left forearm, held across the body, turned four ways round: the right hand comes near and points at it, and the arch is there; pressed,
 //      the menu opens on that arm; the hand gone for three seconds, it is still there; the arm down, it is put away.
+//      The arch and the menu are on a side of the arm the eyes can see each time, and the press moves nobody.
 //   B. From farther off, pointing past that wrist: nothing comes.
 //   C. A block held in the right hand as a rifle is (`presence.holdOwn`), the left hand under its front, each pointing at the
 //      other's wrist: nothing comes. The block let go, with the same two hands: the arch is there.
@@ -71,10 +72,15 @@ try {
   // Look a little down, as at one's own hands.
   await ev(() => window.__xr.quaternion.set(-Math.sin(0.22), 0, 0, Math.cos(0.22)));
 
-  /** A hand or controller from the eyes (right, up, ahead, in metres): rolled so many degrees about its own ray, or toward a place in the room. */
-  const place = (side, from, { roll = 0, toward = null } = {}) =>
-    ev(
-      ({ side, from, roll, toward }) => {
+  /** Where the eyes were last seen: a press that goes past the menu steps the visitor somewhere else. */
+  let eyes = [0, 0, 0];
+  /**
+   * A hand or controller from the eyes (right, up, ahead, in metres): pointing ahead, or `yaw` degrees to the right of it, rolled
+   * so many degrees about its own ray; or toward a place in the room.
+   */
+  const place = async (side, from, { roll = 0, yaw = 0, toward = null } = {}) => {
+    eyes = await ev(
+      ({ side, from, roll, yaw, toward }) => {
         let top = window.__nswpTest.console.group;
         while (top.parent) top = top.parent;
         let cam = null;
@@ -90,30 +96,47 @@ try {
           const w = 1 - d.z;
           const n = Math.hypot(d.y, -d.x, w) || 1;
           x.quaternion.set(d.y / n, -d.x / n, 0, w / n);
-        } else x.quaternion.set(0, 0, Math.sin((roll * Math.PI) / 360), Math.cos((roll * Math.PI) / 360));
+        } else {
+          const [ys, yc] = [Math.sin((-yaw * Math.PI) / 360), Math.cos((yaw * Math.PI) / 360)];
+          const [rs, rc] = [Math.sin((roll * Math.PI) / 360), Math.cos((roll * Math.PI) / 360)];
+          x.quaternion.set(ys * rs, ys * rc, yc * rs, yc * rc);
+        }
         return [eyes.x, eyes.y, eyes.z];
       },
-      { side, from, roll, toward },
+      { side, from, roll, yaw, toward },
     );
+  };
   const seen = () =>
     ev(() => {
       const c = window.__nswpTest.console;
       const d = c.describe();
       const pad = c.boards().find((b) => b.boxes[0]?.id === "open")?.surface;
       const p = pad?.getWorldPosition(pad.position.clone());
-      return { open: d.open, mount: d.mount, arch: !!pad, at: p ? [p.x, p.y, p.z] : null };
+      // How squarely the eyes see what lies on the arm (1 to 0): the open menu, or the arch.
+      let top = c.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => void (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top && (cam = o)));
+      const on = d.open ? c.group : pad;
+      const eye = cam.getWorldPosition(cam.position.clone());
+      const squarely = on ? on.getWorldDirection(eye.clone()).dot(eye.clone().sub(on.getWorldPosition(eye.clone())).normalize()) : 0;
+      return { open: d.open, mount: d.mount, arch: !!pad, at: p ? [p.x, p.y, p.z] : null, squarely: +squarely.toFixed(2), eyes: [eye.x, eye.y, eye.z] };
     });
   const shot = async (name) => {
     await page.waitForTimeout(500);
     await page.screenshot({ path: join(shots, `${name}.png`) });
   };
-  const LEFT = [-0.07, -0.24, 0.42];
-  const RIGHT = [0.13, -0.16, 0.24];
-  const eyes = await place("left", [-0.3, -0.8, 0.05]);
+  // The left forearm across the body, as one holds it to be pointed at; the right hand beside the eyes.
+  const LEFT = [0.1, -0.34, 0.4];
+  const YAW = 70;
+  const RIGHT = [0.22, -0.18, 0.12];
+  await place("left", [-0.3, -0.8, 0.05]);
   /** About where the arch of an arm held at `from` is: the forearm runs back along the controller's own ray. */
-  const wristOf = (from, back = 0.13) => [eyes[0] + from[0], eyes[1] + from[1], eyes[2] - from[2] + back];
+  const wristOf = (from, yaw = YAW, back = 0.13) => [eyes[0] + from[0] - Math.sin((yaw * Math.PI) / 180) * back, eyes[1] + from[1], eyes[2] - from[2] + Math.cos((yaw * Math.PI) / 180) * back];
   const rest = () => place("right", [0.35, -0.75, 0.05]);
   const reach = (from = RIGHT, at = wristOf(LEFT)) => place("right", from, { toward: at });
+  /** How far a press moved the visitor: nothing, or it went past the menu to the floor. */
+  const moved = (a, b) => Math.hypot(a.eyes[0] - b.eyes[0], a.eyes[2] - b.eyes[2]);
   const pull = (on) => ev((v) => (window.__xr.primaryInputMode === "hand" ? window.__xr.hands.right.updatePinchValue(v) : window.__xr.controllers.right.updateButtonValue("trigger", v)), on ? 1 : 0);
   /** Point right at the arch and press it. */
   const pressArch = async () => {
@@ -136,18 +159,24 @@ try {
 
   // ---- A. Four ways round.
   let unturned = null;
-  for (const roll of [0, 90, 180, 270]) {
-    await place("left", LEFT, { roll });
+  let count = 0;
+  // Four that a turned wrist brings nothing in by itself, and one that it does.
+  for (const roll of [0, 150, 300, 330, 90]) {
+    await place("left", LEFT, { roll, yaw: YAW });
     await page.waitForTimeout(1500);
     const before = (await seen()).arch;
-    if (!before) unturned ??= roll;
+    if (!before) (unturned ??= roll), count++;
     console.log(`turned ${roll}: ${before ? "the wrist alone brings the arch" : "the wrist alone brings nothing"}`);
     await reach();
     check(`turned ${roll}: the arch is there for the hand`, !!(await until(async () => (await seen()).arch, 5000)), await seen());
+    const there = await seen();
+    // One that a turned wrist brought by itself lies as it always has: on one of the two broad sides.
+    check(`turned ${roll}: and the eyes can see it`, before || there.squarely > 0.45, there);
     await shot(`turned-${roll}-1-reached-for`);
     const opened = await pressArch();
     const s = await seen();
     check(`turned ${roll}: pressed, the menu is on that arm`, opened && s.mount === "wrist", s);
+    check(`turned ${roll}: the menu can be seen too, and nobody was moved`, (before || s.squarely > 0.4) && moved(there, s) < 0.05, { there, s });
     await shot(`turned-${roll}-2-pressed`);
     await rest();
     await page.waitForTimeout(3000);
@@ -155,12 +184,12 @@ try {
     await shot(`turned-${roll}-3-hand-gone`);
     check(`turned ${roll}: the arm down, it is put away`, await armDown(), await seen());
   }
-  check("at least one of the four brought nothing by itself, or this proves nothing", unturned !== null, unturned);
+  check("four of them brought nothing by themselves, or this proves less than it says", count === 4, count);
   const roll = unturned ?? 0;
 
   // ---- B. Past the wrist, from farther off.
-  await place("left", LEFT, { roll });
-  await reach([0.42, -0.1, 0.02]);
+  await place("left", LEFT, { roll, yaw: YAW });
+  await reach([0.42, -0.1, 0.02], [eyes[0] - 0.6, eyes[1] - 0.2, eyes[2] - 2]);
   await page.waitForTimeout(1500);
   check("pointing past the wrist from farther off, nothing comes", !(await seen()).arch, await seen());
   await shot("past-the-wrist");
@@ -168,11 +197,12 @@ try {
 
   // ---- C. Two hands on a held thing.
   await ev(() => window.__nswpTest.holdOwn(true));
-  const REAR = [0.08, -0.22, 0.24];
-  const FRONT = [0.02, -0.24, 0.46];
+  // As on a rifle: the right hand behind, the left one under the front, its palm to the side, both pointing ahead.
+  const REAR = [0.1, -0.22, 0.2];
+  const FRONT = [0.06, -0.24, 0.5];
   const onIt = async () => {
-    await place("right", REAR, { toward: wristOf(FRONT) });
-    await place("left", FRONT, { roll });
+    await place("left", FRONT);
+    await place("right", REAR, { toward: wristOf(FRONT, 0) });
   };
   await onIt();
   check("the block is in the right hand", !!(await until(() => ev(() => window.__nswpTest.ownThing()?.inPalm && window.__nswpTest.ownThing().side === "right"), 10000)));
@@ -195,9 +225,9 @@ try {
   await page.waitForTimeout(1500);
   await armDown();
   let bareRoll = null;
-  for (const r of [0, 90, 180, 270]) {
+  for (const r of [0, 60, 150, 210, 300, 330]) {
     await rest();
-    await place("left", LEFT, { roll: r });
+    await place("left", LEFT, { roll: r, yaw: YAW });
     await page.waitForTimeout(1500);
     if ((await seen()).arch) {
       await armDown();
@@ -210,10 +240,13 @@ try {
   await reach();
   check("bare hands: the arch is there for the hand", !!(await until(async () => (await seen()).arch, 5000)), await seen());
   await shot("bare-1-reached-for");
+  const bareThere = await seen();
+  check("bare hands: and the eyes can see it", bareThere.squarely > 0.45, bareThere);
   check("bare hands: a pinch on it opens the menu on that arm", (await pressArch()) && (await seen()).mount === "wrist", await seen());
   await rest();
   await page.waitForTimeout(3000);
   check("bare hands: the hand gone, it is still there", (await seen()).open, await seen());
+  check("bare hands: nobody was moved", moved(bareThere, await seen()) < 0.05, { bareThere, now: await seen() });
   await shot("bare-2-hand-gone");
   check("no page errors", errors.length === 0, errors);
 } finally {

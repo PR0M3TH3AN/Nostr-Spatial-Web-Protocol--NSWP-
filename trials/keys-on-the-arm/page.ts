@@ -111,10 +111,12 @@ const pads = [0, 1].map((i) => {
   const grip = renderer.xr.getControllerGrip(i);
   const skin = new THREE.MeshStandardMaterial({ color: 0x8fb4e8, roughness: 0.7 });
   const hand = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.06, 6, 14), skin);
-  hand.rotation.x = Math.PI / 2;
+  // The forearm goes back along the controller's ray, as the kit takes it (arm-up.ts FOREARM.elbow), in the grip's own space.
+  const back = new THREE.Vector3(0, Math.SQRT1_2, Math.SQRT1_2);
+  hand.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), back);
   const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.24, 6, 14), skin);
-  arm.rotation.x = Math.PI / 2;
-  arm.position.z = 0.2;
+  arm.quaternion.copy(hand.quaternion);
+  arm.position.copy(back).multiplyScalar(0.2);
   grip.add(hand, arm);
   rig.add(grip);
   return pad;
@@ -128,12 +130,15 @@ const ray = (i: number) => {
 const clock = new THREE.Clock();
 let t = 0;
 let shake = 0;
+let shaken = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.05, clock.getDelta());
   t += dt;
-  // The arm that wears the menu trembles, a centimetre either way, nine times a second.
+  // The arm that wears the menu trembles about where it is held, nine times a second.
   const left = (window as any).__xr?.controllers?.left;
-  if (left && shake) left.position.x += Math.sin(t * 56) * shake;
+  const off = Math.sin(t * 56) * shake;
+  if (left) left.position.x += off - shaken;
+  shaken = off;
   keyboard.update(t);
   con.update(dt, camera, renderer.xr.isPresenting);
   const hands = [0, 1].filter((i) => sides[i] && pads[i]!.visible).map((i) => ({ hand: i, side: sides[i] as "left" | "right", down: false }));

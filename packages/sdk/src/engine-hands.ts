@@ -228,8 +228,8 @@ export function hands(input: string): string {
     answer.armDropped = step.dropped;
     const g = step.arm ? grips.find((x) => x.side === step.arm) : undefined;
     if (g?.z) {
-      const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : undefined, armBar);
-      armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge, aside: place.aside } };
+      const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : undefined, armBar, reached.round);
+      armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge, aside: place.aside, sideways: place.sideways } };
       answer.armPlace = place;
     } else armSeen = undefined;
     tellOfArm();

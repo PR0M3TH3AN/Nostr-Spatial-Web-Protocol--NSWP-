@@ -33,6 +33,8 @@ export const worldEvents = {
       width: 8192,
       height: 8192,
       samples: 16,
+      // How finely the headset's picture tells near from far, in bits (24 as a rule).
+      depth: 32,
       hz: 500,
     },
     headset: { state: ["started", "hidden", "visible", "ended"] },

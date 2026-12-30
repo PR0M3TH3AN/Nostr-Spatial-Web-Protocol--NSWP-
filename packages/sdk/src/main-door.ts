@@ -173,7 +173,7 @@ export function mainDoorMaterial(detail: MainDoorDetail = "full"): THREE.ShaderM
         vec3 mid = vec3(0.0, uH * 0.5, 0.0);
         vP = position - mid;
         vEye = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz - mid;
-        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position = projectionMatrix * (viewMatrix * w);
       }`,
     fragmentShader: `${alloyBody}
       ${hyperBody}

@@ -274,7 +274,9 @@
 - **Asked:** "in any bitportal world, if one arm gets close enough to activate the pointer for the other arms wrist arch, the arch should appear on
   the wrist. Regardless of if it was turned correctly to activate the button."
 - **The rule** is `createPointedArm` in `arm-up.ts`, asked before the turned wrist: within 45 cm of the arch's place and 15° of its edge, for a tenth of a
-  second. What is opened there stays while the arm is near and in view. Neither hand may hold something, and none that presses or pushes its stick begins it.
+  second. What is opened there stays while the arm is near and in view. What came like this may lie
+  on any of the forearm's four sides, flat on it: the two broad ones both stand edge-on to the eyes with the thumb up, so the arch was there and couldn't be seen (found by the trial's
+  pictures). Neither hand may hold something, and none that presses or pushes its stick begins it.
 - **What a hand holds** is said by the kit's own presence and grabs (`hand-holds.ts`), so no page has to be changed for it.
 - **In another engine's world** the pads say where they point (`ray`) and, for a thing of the world's own, `holds` (engine script 34). An older world is
   answered as before.

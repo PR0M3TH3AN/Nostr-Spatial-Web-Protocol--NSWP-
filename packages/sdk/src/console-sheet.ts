@@ -9,7 +9,8 @@
  */
 import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
-import { barPresses, boxAt, caretAt, chatAt, keyRound, chatPresses, chatSides, createMenuDrawing, ASKED_BOX, drawAsk, drawBar, drawChat, drawSheet, headsetBar, kindLaid, layChat, sheetPresses, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout, type Writing } from "./menu-drawing.js";
+import { createClock, type ClockSays } from "./ui/clock.js";
+import { barPresses, boxAt, caretAt, chatAt, keyRound, chatPresses, chatSides, createMenuDrawing, ASKED_BOX, drawAsk, drawBar, drawChat, drawClock, drawSheet, headsetBar, kindLaid, layChat, layClock, sheetPresses, sliderTrack, type ChatLayout, type ClockLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout, type Writing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
 import { readersOf } from "./ui/chat-box.js";
 import type { Controls } from "./ui/model.js";
@@ -99,7 +100,7 @@ export interface SheetMenu {
    */
   away(): void;
   /** For tests: the tabs, and the pressable things of the open tab, by their words. */
-  describe(): { sections: string[]; buttons: string[]; lines: string[]; note: string; card: string; section: string };
+  describe(): { sections: string[]; buttons: string[]; lines: string[]; note: string; card: string; clock: string; section: string };
   /** For tests: press the thing with these words. */
   pressLabelled(label: string): boolean;
   /**
@@ -169,7 +170,15 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   piece.visible = false;
   chat.visible = false;
   chat.rotation.y = -CHAT_TURN;
-  root.add(sheet, bar, piece, chat);
+  // The clock over the sheet's top right corner (ui/clock.ts). Read, never pressed: a ray goes through it.
+  const clock = plane("clock", order);
+  clock.raycast = () => {};
+  const clockG = document.createElement("canvas").getContext("2d")!;
+  const clockNow = createClock();
+  let clockLayout: ClockLayout | null = null;
+  let clockSaid: ClockSays | null = null;
+  let clockDrawn = "";
+  root.add(sheet, bar, piece, chat, clock);
   const chatCanvas = document.createElement("canvas");
   const chatG = chatCanvas.getContext("2d")!;
   const measureG = document.createElement("canvas").getContext("2d")!;
@@ -213,11 +222,41 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       chat.scale.set(cw, ch, 1);
       chat.position.set((L.width * per) / 2 + CHAT_GAP + (cw / 2) * Math.cos(CHAT_TURN), TOP - ch / 2, (cw / 2) * Math.sin(CHAT_TURN));
     }
+    if (clockLayout) {
+      const [cw, ch] = [clockLayout.width * per, clockLayout.height * per];
+      // The sheet's own corner, or on a world's workspace that of the panel along its top.
+      const top = Math.min(...(L.workspacePanels ?? []).map((p) => p.y));
+      const right = L.workspacePanels?.length ? Math.max(...L.workspacePanels.filter((p) => p.y <= top + 1).map((p) => p.x + p.w)) : L.width;
+      const over = L.workspacePanels?.length ? top : 0;
+      clock.scale.set(cw, ch, 1);
+      clock.position.set((right - L.width / 2) * per - cw / 2, sheet.position.y + h / 2 + (LOOK.clock.gap - over) * per + ch / 2, 0);
+    }
     const B = d.barLayout;
     if (B && mount === "floating") {
       const bh = B.height * per;
       bar.scale.set(B.width * per, bh, 1);
       bar.position.set(0, TOP - h - BAR_GAP - (bh / 2) * Math.cos(BAR_TILT), 0.03 + (bh / 2) * Math.sin(BAR_TILT));
+    }
+  };
+
+  /** The clock as it is now: drawn when its minute, or the menu's colours, have changed, and looked at no more than the menu is. */
+  const tendClock = (repainted: boolean) => {
+    // Away while the sheet is a keyboard's; a panel that is written in keeps its size, and the clock over it.
+    clock.visible = !writing || writing.on === "panel";
+    const says = clockNow();
+    if (says === clockSaid && !repainted) return;
+    clockSaid = says;
+    const view = controls.view();
+    const t = view.theme;
+    const as = JSON.stringify([says, t.accent, t.ink, t.glass, t.scale, view.looks]);
+    if (as !== clockDrawn) {
+      clockDrawn = as;
+      clockLayout = layClock(view, says, measure);
+      clockG.canvas.width = Math.ceil(clockLayout.width * SCALE);
+      clockG.canvas.height = Math.ceil(clockLayout.height * SCALE);
+      drawClock(clockG, view, clockLayout, { scale: SCALE, glass: 0.95 });
+      paintOn(clock, clockG.canvas);
+      place();
     }
   };
 
@@ -295,6 +334,8 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   /** How tall the chat's field is with these words: a line more, and the panel is laid out anew. */
   const chatFieldTall = (w: Writing) => (chatSide ? (layChat(controls.view(), chatSide, { measure, height: chatTall(), width: KEY_SHEET.width, writing: w }).writing?.field.h ?? 0) : 0);
 
+  /** So many lines of what is written in a page's own panel, and it scrolls from there: a row of the menu's shows four. */
+  const PANEL_LINES = 3;
   /** One of the menu's fields, for the keyboard to be drawn under (key-sheet.ts). */
   const keySheet = (on: "sheet" | "chat" | "panel"): KeySheet => ({
     get waits() {
@@ -304,7 +345,9 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       const on = opts.worn?.();
       return on === "left" || on === "right" ? on : undefined;
     },
-    write(w, end) {
+    write(typed, end) {
+      // A page's own panel shows less of the words, so that more of what is answered stays over them.
+      const w = typed && on === "panel" ? { ...typed, most: PANEL_LINES } : typed;
       // Out of sight with its arm, it is written on all the same: as they are, the words are there when it comes up.
       if (w && writing && opts.waits?.()) return void (writing.w = w);
       if (w && !(root.visible && opts.shown())) return;
@@ -543,6 +586,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         typedAs = {};
         place();
       }
+      tendClock(repainted);
       if (writing && writing.on !== "chat" && !repainted) typeIn(sheet, d.sheetLayout, writing.w);
       paintChat();
       // On a world's workspace the row is lit in its own drawing; the bar under it is the kit's.
@@ -741,6 +785,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         lines: current?.items.filter((i) => i.kind === "line").map((i) => i.label) ?? [],
         note: current?.note ?? "",
         card: current?.card?.title ?? "",
+        clock: clock.visible && clockSaid ? `${clockSaid.day} ${clockSaid.time}` : "",
       };
     },
     whereIs(label) {
@@ -752,6 +797,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       let box: MenuBox | null = null;
       let on: THREE.Mesh = sheet;
       let size = { w: L.width, h: L.height };
+      if (label === "clock") {
+        root.updateMatrixWorld(true);
+        return clock.visible ? (clock.getWorldPosition(new THREE.Vector3()).toArray() as [number, number, number]) : null;
+      }
       if (label.startsWith("chat:")) {
         // The chat panel's own: "chat:write", "chat:close", "chat:tab:<side>", "chat:link:<n>" (the nth link drawn).
         if (!chat.visible || !chatLayout) return null;
