@@ -6,8 +6,8 @@
  * off".
  *
  * Carried with the kit and served by the world itself, beside the kit's sounds (`hands/kit/`), never fetched from
- * anyone else while someone plays. Fetched once, on the first controller that is a Quest's, so a visitor on a flat
- * screen fetches none of it.
+ * anyone else while someone plays. Fetched once: on the first controller that is a Quest's, or before it where somebody is
+ * known to wear a headset (`fetchHeldHands`), so a visitor on a flat screen fetches none of it.
  *
  * The hand's clips are moved as the artist named them: `hold`, `index-rest`/`index-pulled` by the trigger,
  * `fingers-open`/`fingers-squeezed` by the grip, and one of `thumb-lower`, `-upper`, `-stick`, `-rest` or `-up` by
@@ -149,10 +149,44 @@ function thumbPoses(clips: readonly THREE.AnimationClip[]): { poses: ThumbPoses;
 type Loaded = { scene: THREE.Group; animations: THREE.AnimationClip[] };
 // The kit's own loader, already in every world's script for items and own models: the hands add none of their own.
 let loader: GLTFLoader | null = null;
-const loadGlb = (url: string): Promise<Loaded> => (loader ??= new GLTFLoader()).loadAsync(url) as unknown as Promise<Loaded>;
+const handBytes = new Map<string, Promise<ArrayBuffer | null>>();
+const loadGlb = async (url: string): Promise<Loaded> => {
+  const early = await handBytes.get(url);
+  handBytes.delete(url);
+  loader ??= new GLTFLoader();
+  return (await (early ? loader.parseAsync(early, "") : loader.loadAsync(url))) as unknown as Loaded;
+};
+
+/** What each hand is made of, in the world's `at`. */
+const handFiles = (at: string, side: HeldSide): [string, string] => {
+  const base = at.endsWith("/") ? at : `${at}/`;
+  return [`${base}controller-${side}.glb`, `${base}hand-${side}.glb`];
+};
+
+/**
+ * How long a controller whose hand is still under way is drawn as nothing, in ms: past it the kit's own drawing is
+ * shown until the hand is there. With the time a hand's programs may take (`WARM.handsWithinMs`), nobody holds
+ * nothing for more than a second.
+ */
+export const HAND_WAIT_MS = 1000 - WARM.handsWithinMs;
+
+/**
+ * Fetch the files of both hands ahead, for somebody who wears a headset but whose controllers haven't been told of yet.
+ * The bytes alone, after everything the world itself is waiting for: nothing is made of them before `heldHand` asks, so
+ * no picture is held up by them. One that fails is asked for again then.
+ */
+export function fetchHeldHands(at: string): void {
+  if (typeof fetch !== "function") return;
+  for (const side of ["left", "right"] as const) {
+    if (made.has(heldKey(at, side))) continue;
+    for (const url of handFiles(at, side))
+      if (!handBytes.has(url)) handBytes.set(url, fetch(url, { priority: "low" }).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+  }
+}
 
 /** The two sides, as they come: each fetched once, for every world on this page. Null where it couldn't be. */
 const made = new Map<string, Promise<HeldModel | null>>();
+const heldKey = (at: string, side: HeldSide): string => `${at.endsWith("/") ? at : `${at}/`}|${side}`;
 
 /**
  * The held hand and controller for `side`, from the world's `at` (where it serves the kit's hand files, for example
@@ -160,11 +194,11 @@ const made = new Map<string, Promise<HeldModel | null>>();
  * aimed at). Null where the files couldn't be had: the kit's own drawing is kept then.
  */
 export function heldHand(at: string, side: HeldSide, finish: (root: THREE.Object3D) => void): Promise<HeldModel | null> {
-  const base = at.endsWith("/") ? at : `${at}/`;
-  const key = `${base}|${side}`;
+  const key = heldKey(at, side);
   let got = made.get(key);
   if (!got) {
-    got = Promise.all([loadGlb(`${base}controller-${side}.glb`), loadGlb(`${base}hand-${side}.glb`)])
+    const [ctlAt, handAt] = handFiles(at, side);
+    got = Promise.all([loadGlb(ctlAt), loadGlb(handAt)])
       .then(([ctl, hand]) => buildHeldHand(ctl, hand, side, finish))
       .catch(() => null);
     made.set(key, got);
