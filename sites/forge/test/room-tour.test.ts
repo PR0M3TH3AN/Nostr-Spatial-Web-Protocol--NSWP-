@@ -95,6 +95,19 @@ it("coalesces moving lamp poses and installs the final position",async()=>{
   r.preview(b,false);
 });
 
+it("knows whether it can follow a lamp while somebody edits, and not where walls have changed",async()=>{
+  const {b,frame,r,eye}=await tour();
+  expect(r.stands(b)).toBe(true);
+  b.roomLamps[0].position.x=.04;
+  expect(r.stands(b)).toBe(true);
+  const next=structuredClone(b.state);next.blocks[0].x+=100;
+  b.apply(next);
+  expect(r.stands(b)).toBe(false);
+  eye.x=.01;for(let i=0;i<20;i++)frame();
+  expect(r.stands(b)).toBe(true);
+  r.preview(b,false);
+});
+
 it("shows every shadow of a lamp that moves, however late its worker answers",async()=>{
   const {b,frame,r,replies}=await tour();
   replies.defer=true;

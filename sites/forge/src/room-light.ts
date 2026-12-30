@@ -1035,6 +1035,9 @@ export class RoomLight {
     }
   }
 
+  /** Whether its shadows are of the walls that stand now, so that following a lamp takes no look at the building. */
+  stands(b:Blockout){return !!this.live && !this.gathering && this.revision===b.structureRevision;}
+
   // A changed layout is copied in small slices. No scene walk, recipe
   // cloning, worker creation or texture allocation on the opening path.
   render(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {

@@ -303,7 +303,7 @@ try {
           // The lamps as they were built, without the evening: what a live room is compared with.
           if (way.mood) { const p = rooms.place; p.show(way.mood); p.show = () => true; await window.__one.wait(1500); }
           if ("bounce" in way) { probes.here = way.probes; rooms.enabled = way.shadows !== false; rooms.bounce = way.bounce; if (rooms.running) rooms.warm(f.blockout); await window.__one.wait(6000); }
-          return { ...await window.__one.shot(), state: { mode: probes.uniforms.fgProbeEye.value.w, roomOn: rooms.uniforms.fgRoomOn.value, roomField: rooms.uniforms.fgRoomIndirect.value, fade: rooms.uniforms.fgRoomFade.value } }; }, way);
+          return { ...await window.__one.shot(), state: { mode: probes.uniforms?.fgProbeEye?.value.w, roomOn: rooms.uniforms.fgRoomOn.value, roomField: rooms.uniforms.fgRoomIndirect.value, fade: rooms.uniforms.fgRoomFade.value } }; }, way);
         const file = [path, name, view].filter(Boolean).join("-"); writeFileSync(join(out, file + ".png"), Buffer.from(png, "base64"));
         report[path][file] = { light, state }; console.log(file, JSON.stringify(report[path][file]));
       }
