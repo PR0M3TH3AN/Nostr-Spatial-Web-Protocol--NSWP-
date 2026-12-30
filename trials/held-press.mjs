@@ -7,14 +7,16 @@
 //   E. the same, and the same key now means the opposite: not pressed;
 //   F. the same, and only the count in its words has changed: pressed, once;
 //   G. two fingers on a phone, the second elsewhere while the first one's key has changed: not pressed;
-//   H. Space held on a key that comes to mean the opposite: not pressed;
+//   H. Space held on a row of the open menu that comes to mean the opposite: not pressed. (On the bar, with the menu
+//      away, Space is a jump: packages/sdk/src/jump.ts);
+//   J. Escape held down: it closes the menu once, and nothing of it reaches the world;
 //   I. a headset's trigger held on a row that comes to mean the opposite: not pressed; and one whose count changed: pressed.
 // Each also has its plain press first, which must work, or the case would prove nothing.
 //
 // What is real: this checkout's build of the Gallery under its own content rules, its kit, a real Chrome with its own
 // mouse, touch and keys. Made up: the headset (iwer). Sealed: nothing but this machine's own address resolves.
 // Drawn without a graphics card, or with one: GPU=1.
-// On the kit up to 0.187, A, B, C, D, E, G, H and the first of I are expected red: SHOWS=1 then ends with 0 all the same.
+// On the kit up to 0.187, A, B, C, D (a finger), E, the first of I and J are red: SHOWS=1 then ends with 0 all the same.
 //
 //   node scripts/build-sites.mjs gallery && npm run trial -- trials/held-press.mjs
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -248,22 +250,41 @@ try {
       done = await v.did();
       check("desk: C. Enter held down on the key presses it once", has && done.length === 1, { has, done });
       await v.gone("try-five");
-      await v.key("try-six", "Join them");
-      await v.shown("Join them");
-      const hasToo = await focus();
+      const row = () =>
+        v.ev(() => {
+          const root = document.querySelector("nswp-hud").shadowRoot;
+          const b = root.querySelector('.sheet [data-row="try-six"]');
+          b?.focus();
+          return !!b && root.activeElement === b;
+        });
+      await v.key("try-six", "Join them", false);
+      await v.ev(() => window.__nswpTest.hud.setOpen(true, "trial"));
+      const hasToo = !!(await v.until(row, 8000));
       await v.page.keyboard.press(" ");
       await v.wait(300);
       const plain = await v.did();
-      await focus();
+      const again = await row();
       await v.page.keyboard.down(" ");
       await v.wait(200);
-      await v.key("try-six", "Leave now");
+      await v.key("try-six", "Leave now", false);
       await v.wait(HELD_MS);
       await v.page.keyboard.up(" ");
       await v.wait(400);
       done = await v.did();
-      check("desk: H. Space presses the key it is on", hasToo && plain.join() === "Join them", { hasToo, plain });
-      check("desk: H. Space held while the key came to mean the opposite: not pressed", done.length === 0, done);
+      check("desk: H. Space presses the row it is on", hasToo && plain.join() === "Join them", { hasToo, plain });
+      check("desk: H. Space held while the row came to mean the opposite: not pressed", again && done.length === 0, { again, done });
+
+      // ---- J
+      await v.ev(() => {
+        window.__menu.splice(0);
+        window.__escapes = 0;
+        addEventListener("keydown", (e) => e.key === "Escape" && window.__escapes++);
+      });
+      for (let i = 0; i < 9; i++) await v.page.keyboard.down("Escape"), await v.wait(40);
+      await v.page.keyboard.up("Escape");
+      await v.wait(300);
+      const closed = await v.ev(() => ({ menu: window.__menu.splice(0), world: window.__escapes }));
+      check("desk: J. Escape held down closes the menu once, and the world hears none of it", closed.menu.join() === "menuClose" && closed.world === 0, closed);
     }
     await v.ctx.close();
   }

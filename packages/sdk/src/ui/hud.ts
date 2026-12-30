@@ -28,6 +28,7 @@ import { VR_ASKS_TAB, createListHold, type RowNowView } from "./row-now.js";
 import { createChatBox, readersOf } from "./chat-box.js";
 import { signerKeyNow } from "./identity.js";
 import { keysKept } from "./bar-keys.js";
+import { keepPresses } from "./same-press.js";
 import { createBarStays, createNearing, createVrMay } from "./bar-stays.js";
 import { headsetBrowser } from "../headset-browser.js";
 import { ICONS, type IconName } from "./icons.js";
@@ -709,6 +710,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const chatOnly = opts.only === "chat";
   if (chatOnly) host.classList.add("chat-only");
   const root = host.attachShadow({ mode: "open" });
+  // Before every listener of the menu's own: what is no press reaches none of them.
+  const stopPresses = keepPresses(root);
   // A constructed stylesheet, not a <style> element: a site with a strict
   // content security policy forbids inline styles, and this isn't one.
   let style: HTMLStyleElement | "" = "";
@@ -967,6 +970,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (!item && !pin) return;
     setAttr(b, "class", item ? `key ${item.tone}${item.kept ? " kept" : ""}${item.faint ? " faint" : ""}${item.world ? " world" : ""}` : "key pin normal");
     setAttr(b, "aria-label", item ? (item.world ? `${item.label}, from ${item.world}` : item.label) : `${pin!.label}: a tab you keep on your bar`);
+    // What a press on it is (ui/same-press.ts): its row, and its words without whose it is.
+    setAttr(b, "data-press", item ? item.id : `pin ${pin!.id}`);
+    setAttr(b, "data-means", item ? item.label : pin!.label);
     setAttr(b, "aria-pressed", item ? (item.on === null ? null : String(item.on)) : String(!!s.on));
     if (b.style.getPropertyValue("--i") !== String(s.at)) b.style.setProperty("--i", String(s.at));
     setText(b.querySelector(".name"), item ? item.short : pin!.label);
@@ -2442,7 +2448,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       ...view.sections.map((s) => {
         // One stop for the Tab key, on the tab that is up: left and right go along the rest (below).
         // Pressed through the row's one listener (below), by its `data-tab`: none of its own to make each time.
-        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
+        return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "data-press": `tab ${s.id}`, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
       }),
     );
     // The section that is up is brought into sight when it is chosen or the menu comes up, and where the strip was laid
@@ -2459,7 +2465,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     });
     const current = view.sections.find((s) => s.id === section);
     const drawSwatch = (item: UiItemView) => {
-      const b = el("button", { class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
+      const b = el("button", { "data-press": item.id, "data-means": item.label, class: `swatch${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) }, el("i"), el("u"), item.label);
       b.style.setProperty("--c", item.color);
       b.addEventListener("click", () => press(item));
       return b;
@@ -2476,7 +2482,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       }
       const b = el(
         "button",
-        { class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
+        { "data-press": item.id, "data-means": item.label, class: `tile${item.faint ? " faint" : ""}${item.world ? " world" : ""}`, type: "button", "aria-label": item.world ? `${item.label}, from ${item.world}` : item.label, "aria-pressed": String(item.on === true) },
         shown,
         el("span", {}, item.label),
         ...(item.mark ? [el("i", { class: "corner-mark", "aria-hidden": "true" }, icon(item.mark))] : []),
@@ -2497,7 +2503,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       const b = el(
         "button",
         // A world's row says whose it is to someone who can't see its look.
-        { "data-row": item.id, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...(item.waits ? { "aria-disabled": "true" } : {}), ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
+        { "data-row": item.id, "data-press": item.id, "data-means": item.label, class: `row ${item.tone}${item.waits ? " waits" : ""}${item.world ? " world" : ""}`, type: "button", ...(item.waits ? { "aria-disabled": "true" } : {}), ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
         icon(item.icon),
         el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
         item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
@@ -2861,6 +2867,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const pin = view.pins.find((p) => p.key && p.key === key);
     if (pin) openPin(pin.id);
   };
+  /** The Escape that is down did something here: what a keyboard repeats of it is ours too, and does nothing more. */
+  let escapeOurs = false;
   const onKey = (e: KeyboardEvent) => {
     if (host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0] as HTMLElement | undefined;
@@ -2870,16 +2878,19 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       return choose();
     }
     clearChoice();
+    // A key held down is one press, however often a keyboard repeats it.
+    if (e.repeat) return;
     // Escape: in fullscreen, where the page holds the key, the first opens the menu and the next leaves fullscreen
     // (ui/fullscreen.ts, `escapeDoes`). Otherwise it closes an open menu whatever the world has done with the other
     // keys: a way out of our own sheet is ours to keep.
     if (e.key === "Escape" && !chatOnly && up && !open) {
       e.preventDefault();
+      escapeOurs = true;
       return stepOut();
     }
     if (e.key === "Escape" && !chatOnly) {
       const does = escapeDoes({ menuOpen: open, held: escapeHeld() });
-      if (does !== "nothing") e.preventDefault();
+      if (does !== "nothing") e.preventDefault(), (escapeOurs = true);
       if (does === "close-menu") return setOpen(false);
       if (does === "open-menu") return setOpen(true);
       if (does === "leave-fullscreen") return void leaveFullscreen();
@@ -2887,7 +2898,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const view = controls.view();
     if (!chatOnly && view.keys.menu && e.key.toLowerCase() === view.keys.menu && view.presence !== "hidden") return setOpen(!open);
     // Enter, or the chat key, opens the chat to write in. Enter on a button is that button's, and is left alone.
-    if (view.keys.chat && view.chat.ready && view.presence !== "hidden" && !open && !e.repeat && (e.key.toLowerCase() === view.keys.chat || (e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A"))) {
+    if (view.keys.chat && view.chat.ready && view.presence !== "hidden" && !open && (e.key.toLowerCase() === view.keys.chat || (e.key === "Enter" && at?.tagName !== "BUTTON" && at?.tagName !== "A"))) {
       // Or the letter that opened it would be the first thing written.
       e.preventDefault();
       return setChatOpen(true);
@@ -2904,12 +2915,19 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // (its back or pause) doesn't act on the same press under it (docs/world-owned-interface.md: "Consume dismissal").
   // Only while the sheet is open and the key isn't being written into a field; everything else is as onKey says.
   const onEscapeFirst = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || !open || chatOnly || host.hidden || !plainPress(e)) return;
+    if (e.key !== "Escape") return;
+    if (e.repeat) {
+      if (escapeOurs) e.preventDefault(), e.stopImmediatePropagation();
+      return;
+    }
+    escapeOurs = false;
+    if (!open || chatOnly || host.hidden || !plainPress(e)) return;
     const at = e.composedPath()[0] as HTMLElement | undefined;
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
     if (escapeDoes({ menuOpen: open, held: escapeHeld() }) !== "close-menu") return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    escapeOurs = true;
     setOpen(false);
   };
   addEventListener("keydown", onEscapeFirst, true);
@@ -3183,6 +3201,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       framed = undefined;
       queued = false;
       stopAsking();
+      stopPresses();
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);
       topWatch?.disconnect();

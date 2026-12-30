@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A press means the key it began on** (`packages/sdk/src/ui/same-press.ts`, `ui/hud.ts`, `menu-aim.ts`). It counts where it goes down and comes up on the same key of the menu
+  or the bar, and that key still means the same. A key held down, the menu's own, a number, Enter or Escape, is one press, however often a keyboard repeats it. A mouse, a finger, Space
+  or a headset's trigger held while another key has come there, or while the same one has come to say something else, presses nothing. A count that changed in its words, as in "Chat: 2 new",
+  is the same key; a sum isn't. Nothing to do for a world. A client's own bar drawn by the kit has it too.
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
   of plants go in for everyone, and whoever has to reload first is named.
