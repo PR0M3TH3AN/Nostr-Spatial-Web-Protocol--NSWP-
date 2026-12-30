@@ -286,12 +286,18 @@ it("moves adjoining faces and edges once per corner and keeps drags and merges a
     expect(row.hidden?.()).toBeFalsy();
     row.act();
   };
+  /** "Move by": the row's own value counts from its lowest, −100 mm. */
+  const moveBy = (mm: number) => {
+    const row = actions.get("fg-studio-mesh-offset")!;
+    expect(row.hidden?.()).toBeFalsy();
+    row.act(String(mm + 100));
+  };
   const select = (id: number, add: boolean) => e.select(mesh, { faceIndex: id * 2 } as T.Intersection, add);
   press("Face");
   select(0, false);
   select(4, true);
   e.draw(mesh);
-  press("plus");
+  moveBy(15);
   const edit = d.part.edits![0];
   expect(edit[0]).toBe("Move");
   expect(new Set(edit.slice(4))).toEqual(new Set([0, 1, 2, 3, 5, 6]));
@@ -305,7 +311,7 @@ it("moves adjoining faces and edges once per corner and keeps drags and merges a
   press("multi");
   press("next");
   press("multi");
-  press("plus");
+  moveBy(15);
   expect(d.part.edits![0].slice(4)).toHaveLength(3);
   d.history();
   e.draw(mesh);
