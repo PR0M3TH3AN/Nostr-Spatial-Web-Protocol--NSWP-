@@ -16,3 +16,8 @@ export const x10 = [
   { id:"mountain", name:"Mountain from the road", x:12,y:-.473,z:50,yaw:face(-12,-52), parts:["plants","land"] },
 ] as const satisfies readonly CostSpot[];
 export type X10Map = `x10-${typeof x10[number]["id"]}`;
+/** Only in a build made with --x10-speed-tour: until BitPulse knows the nine spots and the new parts, it turns them away. */
+declare const __x10SpeedTour: boolean;
+export const tellsTour = typeof __x10SpeedTour !== "undefined" && __x10SpeedTour;
+/** What the guard room's own tests call it. Before X10 it was another room, and its figures don't mix with these. */
+export const guardMap = tellsTour ? "x10-desk" as const : "guard" as const;

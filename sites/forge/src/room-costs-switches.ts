@@ -2,7 +2,7 @@
 // Shapes are hidden by their layers, which changes no shader and nothing about the rest. The effects go through their own
 // stops, as their rows do. What stands for good in one draw with the room itself (the bunker's other rooms) can't go alone.
 import { Box3, Color, InstancedMesh, Matrix4, Object3D, Vector3, type Scene } from "three";
-import type { CostSpot } from "./x10-spots.js";
+import { guardMap, type CostSpot } from "./x10-spots.js";
 import type { Forge } from "./forge.js";
 import { closeNone, type CloseSetup, type CloseStop } from "./close-room-stop.js";
 import type { Setup } from "./room-atmosphere.js";
@@ -14,7 +14,7 @@ import { TerrainMesh } from "./visibility.js";
 
 /** What a tour stop gives to be measured. Another stop brings its own. */
 export interface CostRoom {
-  /** The stop's own id, as BitPulse knows it. */ map: "guard" | "cabin" | "lantern";
+  /** The stop's own id, as BitPulse knows it. */ map: "guard" | "x10-desk" | "cabin" | "lantern";
   /** The parts that stand here now and can be taken away. */ parts(): Part[];
   /** Takes one part away, and puts back all that was away before. */ away(what: Away): void;
   /** Nothing is on its way any more. Cheap enough for every frame. */ ready(): boolean;
@@ -48,7 +48,7 @@ export function insideOnly(root: Object3D, room = INSIDE) {
 }
 
 export class GuardCosts implements CostRoom {
-  readonly map = "guard" as const;
+  readonly map = guardMap;
   private now: Away = "full";
   private readonly masks = new Map<Object3D, number>();
   private shade: number | undefined;

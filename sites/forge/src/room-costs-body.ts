@@ -1,6 +1,7 @@
 // What "What this room costs" sends to BitPulse: a piece after every four parts, so that a crash loses little. Figures and
 // fixed names only, never where somebody stood or looked.
-import { x10, type X10Map } from "./x10-spots.js";
+import { tellsTour, x10, type X10Map } from "./x10-spots.js";
+export { tellsTour };
 import { runningBuild } from "nswp-sdk/three";
 import type { Load } from "./headset-load.js";
 import type { Ran } from "./ran.js";
@@ -11,8 +12,6 @@ import type { Taken } from "./room-opening.js";
 import { settingsTaken } from "./test-settings.js";
 
 /** Only in a build made with --cost-changes: until BitPulse knows `changed`, it turns away a piece that has it. */
-declare const __x10SpeedTour: boolean;
-export const tellsTour = typeof __x10SpeedTour !== "undefined" && __x10SpeedTour;
 declare const __costChanges: boolean;
 export const tellsChanges = typeof __costChanges !== "undefined" && __costChanges;
 
@@ -38,7 +37,7 @@ export function roomCosts(head: RunHead, first: number, turns: readonly CostTurn
   if (head.changed?.some(extra)) return;
   if (head.map.startsWith("x10-")) {
     const spot = x10.find(s => "x10-" + s.id === head.map);
-    if (!tour || !spot || turns.some(t => t.name !== "full" && !spot.parts.some(p => p === t.name))) return;
+    if (!tour || !spot || turns.some(t => t.name !== "full" && !spot.parts.some(p => p === t.name) && (spot.id !== "desk" || extra(t.name)))) return;
   } else if (turns.some(t => extra(t.name))) return;
   if (!build || !/^[0-9a-f]{32}$/.test(build) || !turns.length || turns.length > 10 || head.planned > 48 || first + turns.length > head.planned) return;
   if (turns.some((t) => t.frames < 1 || t.frames > 5000 || t.seconds < 1 || t.seconds > 20 || t.longestMs > 5000)) return;

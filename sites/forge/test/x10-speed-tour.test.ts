@@ -137,3 +137,17 @@ it("continues at the interrupted spot, skips a room with no light and counts no 
   expect(s.sent).toEqual([]);
   s.restored();
 });
+
+it("calls the spot with the most graphics work the slowest where the display holds several at one rate", () => {
+  const s = stage(), spot = (id: string) => x10.find(q => q.id === id)!;
+  s.tour.list.push({ spot: spot("control"), line: "", fps: 30.1, gpu: 7.7, turns: [] }, { spot: spot("mountain"), line: "", fps: 30.2, gpu: 11.6, turns: [] }, { spot: spot("lab"), line: "", fps: 36, gpu: 20, turns: [] });
+  expect(s.tour.slowest).toBe("The slowest spot was Mountain from the road.");
+});
+
+it("sends the guard room's own tests under X10's name, never under the old room's", async () => {
+  const { guardMap } = await import("../src/x10-spots.js"), { roomCosts } = await import("../src/room-costs-body.js");
+  expect(guardMap).toBe("x10-desk");
+  const turn = (name: string) => ({ name, frames: 360, seconds: 5, longestMs: 20, gpuMs: 12, MHz: 500, readings: 5, cpuMs: 6, draws: 100, triangles: 1e5, programs: 40 }) as never;
+  const head = { run: "a".repeat(32), planned: 3, map: guardMap, whole: true, lamps: "finished", picture: { width: 1680, height: 1760, samples: 4, route: "projection", backend: null }, overlap: false, ran: {}, session: "xr", hz: 72 } as never;
+  expect(roomCosts(head, 0, [turn("full"), turn("window-light"), turn("full")])?.map).toBe("x10-desk");
+});

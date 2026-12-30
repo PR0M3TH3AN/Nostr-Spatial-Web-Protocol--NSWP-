@@ -40,7 +40,9 @@ export class X10Tour {
   done?: Promise<void>;
   get spot() { return this.spots[this.index]; }
   get slowest() {
-    const slow = this.list.filter(r => r.fps !== undefined).sort((a,b) => a.fps! - b.fps! || (b.gpu ?? 0) - (a.gpu ?? 0))[0];
+    // A display holds many spots at one rate. Among those within 3 % of the lowest, the one with the most graphics work is the slowest.
+    const known = this.list.filter(r => r.fps !== undefined), low = Math.min(...known.map(r => r.fps!)) * 1.03;
+    const slow = known.filter(r => r.fps! <= low).sort((a,b) => (b.gpu ?? 0) - (a.gpu ?? 0) || a.fps! - b.fps!)[0];
     return slow ? "The slowest spot was " + slow.spot.name + "." : "No spot could be measured.";
   }
   start(resume = this.paused) {
