@@ -46,6 +46,17 @@ it("goes back to the sky on a phone that is too slow for it, remembers that, and
   expect([desk.shows, kept.size]).toEqual(["shore", 0]);
 });
 
+it("says so where trees and shore can't be drawn, keeps what was chosen, and tries again on a press", () => {
+  const w = at({ xr: true });
+  w.broken = true;
+  expect([w.shows, w.shore, w.row().on(), kept.size]).toEqual(["sky", false, false, 0]);
+  expect(w.row().label()).toBe("Reflections in water: Sky only · Trees and shore didn't work. Press to try again");
+  w.row().act();
+  expect([w.shows, w.broken, w.row().label()]).toEqual(["shore", false, "Reflections in water: Trees and shore · This device"]);
+  // On a new page nothing is held against it.
+  expect(at({ xr: true }).shows).toBe("shore");
+});
+
 it("is only lent to a test: as the device opens, nothing written, and the choice is back", () => {
   kept.set("forge.waterReflectionsVR", "0");
   const w = at({ xr: true }), s = w.lent();

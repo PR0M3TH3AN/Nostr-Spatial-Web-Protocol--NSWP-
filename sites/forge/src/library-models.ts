@@ -4,7 +4,8 @@ import { largeLimits, regionIndex } from "./regional-budget.js";
 import { assetId, modelBudget, modelTriangles, type Asset } from "./studio-assets.js";
 import { lantern, type Model } from "./studio-model.js";
 import { nameOf } from "./studio-names.js";
-import { onShelf, writeVersions } from "./studio-limits.js";
+import { loadShelved } from "./shelf-models.js";
+import { inWords, onShelf, writeVersions } from "./studio-limits.js";
 
 /** Ready pieces for the Library, all in the page itself. `scale` in percent: as large as the real thing. */
 export type Piece = { id: string; title: string; tags: string; scale: number; picture: string; load(): Model | Promise<Model> };
@@ -26,17 +27,12 @@ const small: Piece[] = ([
  */
 const shelved = (): Piece[] => onShelf.map(({ id, hash, title, tags }) => ({
   id, title, tags, scale: 100, picture: id,
-  async load() {
-    const answer = await fetch(new URL("./shelf/" + id + ".json", document.baseURI), { credentials: "omit", signal: AbortSignal.timeout(8000) });
-    if (!answer.ok) throw Error("This piece couldn't be opened. Try again.");
-    const model = await answer.json() as Model;
-    if (assetId(model) !== hash) throw Error("This piece couldn't be opened. Reload the page and try again.");
-    return model;
-  },
+  load: () => loadShelved(hash),
 }));
 
-// With the real furniture there, the plain table, seat, fireplace, counter and lantern would be second-best twins.
-export const pieces = (): Piece[] => onShelf.length ? [...shelved(), ...small.filter((p) => p.id === "rock" || p.id === "hearth")] : small;
+// With the real furniture there, the plain ones would be second-best twins. The fireplace and the rock have no better one yet, and wait
+// until they look like the rest.
+export const pieces = (): Piece[] => onShelf.length ? shelved() : small;
 
 /** What a placed model is called: the name it got in the Studio, or the one it has in the Library. */
 export const titleOf = (model: Model) => nameOf(model) || small.find((p) => assetId(p.load() as Model) === assetId(model))?.title || "Model";
@@ -50,7 +46,7 @@ export function noRoom(models: readonly Asset[] | undefined, model: Model, half 
   if (poses.length >= most) return "This level holds " + most + " models already. Remove one first.";
   if (own && own.poses.length >= 64) return "This level holds 64 of this model already. Choose another one, or remove one of them first.";
   if (all.length >= writeVersions && !own)
-    return "This level holds eight different models already. Use one of those again, or remove all copies of one.";
+    return "This level holds " + inWords(writeVersions) + " different models already. Use one of those again, or remove all copies of one.";
   if (at && poses.length >= 64 && poses.filter((p) => regionIndex(p.x, p.z) === regionIndex(at.x, at.z)).length >= 64)
     return "There are 64 models around here already. Place this one farther away, or remove one first.";
   if (all.reduce((n, a) => n + modelTriangles(a.model) * a.poses.length, modelTriangles(model)) > modelBudget)

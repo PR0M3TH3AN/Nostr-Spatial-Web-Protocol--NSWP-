@@ -687,6 +687,11 @@ pages, and a world takes them only from the page directly above it.
   client has of it stands. After a load at which the client let go of it, it
   has nothing to keep, takes the word as a first `here`, and the description
   that follows brings all of it back.
+- that is about the console alone. **A client must not take `again: true` for
+  an arrival or a reload**: the page was there already and only says where it
+  is. What the client remembers of the visit stays as it was, such as whether
+  the visitor's microphone was on or which room they had joined. It tells a
+  new page by a load of the frame and by a `here` without `again`.
 - the client, in answer: `{ nswp: "menu", has: true, v: 1, settings }`,
   and, in this first word only, `room: { joined: true, mic: true }` where
   its own record says the visitor came with their microphone on ("Staying

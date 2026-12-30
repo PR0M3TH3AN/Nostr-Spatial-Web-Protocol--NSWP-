@@ -1,9 +1,11 @@
 // Two real browsers editing one world, one of them on a page from before this one: water high up and effects of one's own wait, in plain words,
 // a level with characters lets no such page in,
 // and nothing of anybody's is lost.
-//   node --import tsx trials/forge-coop-reload.mjs <a folder with an older Forge's sites/forge/dist> [pictures folder] [water] [effects] [models] [late-models] [characters] [presses]
+//   node --import tsx trials/forge-coop-reload.mjs <a folder with an older Forge's sites/forge/dist> [pictures folder] [water] [effects] [models] [late-models] [characters] [furniture] [furniture-older] [furniture-both] [presses]
 // The older one is release 65 or before for the water (it reads neither 49 nor 48), release 70 or before for the effects, and release 72 or before for the models, where this
-// build has the Library (--library), and for the characters.
+// build has the Library (--library), and for the characters. "furniture" wants this build with --library-furniture beside one that only has --library
+// (it reads our furniture and has none on its shelf); "furniture-older" the same build beside release 72 or before, and
+// "furniture-both" two pages of it (the older folder isn't used).
 // Sealed: the discovery relay is a stand-in inside this file, the two pages talk over local WebRTC, and every other host is refused.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
@@ -188,7 +190,8 @@ try {
     return panel;
   };
   const put = async (v, name, x, y) => {
-    await (await shelf(v)).getByRole("button", { name, exact: true }).first().click({ timeout: 8000 });
+    const panel = await shelf(v); await panel.getByRole("searchbox").fill(name); await v.page.waitForTimeout(300);
+    await panel.getByRole("button", { name, exact: true }).first().click({ timeout: 8000 });
     await until(() => v.ev(() => !!window.__forge.theForge().placing)); await v.page.mouse.move(x, y); await v.page.waitForTimeout(300); await v.page.mouse.click(x, y); await v.page.waitForTimeout(600);
   };
   if (PARTS.includes("models")) {
@@ -206,6 +209,126 @@ try {
   await h.pic("8-models-host"); await k.pic("8-models-friend");
   check("models: no page errors", !v5.some((v) => v.errors.length), v5.flatMap((v) => v.errors));
   await k.ctx.close(); await h.ctx.close();
+  }
+  const places = (v) => v.ev(() => (window.__forge.recipe().studio?.models ?? []).flatMap((m) => m.poses.map((p) => [m.hash.slice(0, 8), p.x, p.y, p.z, p.yaw, p.scale])));
+  /** Where a spot of the level is on their screen. */
+  const spot = (v, at) => v.ev((p) => { const f = window.__forge.theForge(), c = f.editorCamera ?? f.camera, r = f.renderer.domElement.getBoundingClientRect(), q = f.group.localToWorld(c.position.clone().set(...p)).project(c); return [r.left + (q.x + 1) * r.width / 2, r.top + (1 - q.y) * r.height / 2]; }, at);
+  if (PARTS.includes("furniture")) {
+  // Our furniture (format 35), and somebody on the release before, which reads it and has none on its own shelf.
+  const h = await person("Host", NOW, "/?recipe=/flat.json"), k = await person("Friend on the release before", OLDER, "/?recipe=/flat.json");
+  v5 = [h, k];
+  await shelf(k);
+  const theirs = await k.ev(() => window.__forge.theForge().library.page.items.filter((c) => c.piece).map((c) => c.title)); await k.page.keyboard.press("Escape");
+  check("the friend's own shelf has none of it", !theirs.includes("Village well") && theirs.length === 6, theirs);
+  await together(h, k); await until(async () => /Revision 0/.test((await k.state()).team));
+  for (const [i, name] of ["Spindle chair", "Garden gate", "Long bench"].entries()) {
+    await put(h, name, 560 + 90 * i, 430);
+    check("the host puts down " + name + ", and both have it", await until(async () => (await count(h)).length === i + 1 && (await count(k)).length === i + 1) && await same(h, k), [await count(h), await count(k), await h.ev(() => window.__forge.theForge().refused)]);
+  }
+  check("nobody has to reload", !(await h.ev((l) => new RegExp(l).test(document.body.innerText), LINE.source)));
+  check("the level is of format 35 at both", await h.format() === 35 && await k.format() === 35, [await h.format(), await k.format()]);
+  await put(k, "River rock", 700, 500);
+  check("the friend's rock goes to both", await until(async () => (await count(h)).length === 4 && (await count(k)).length === 4) && await same(h, k), [await count(h), await count(k)]);
+  await k.page.keyboard.press("Escape"); await k.hill(860, 470);
+  check("and a hill of theirs", await until(async () => (await h.state()).strokes === 1 && (await k.state()).strokes === 1) && await same(h, k), [(await h.state()).strokes, (await k.state()).strokes]);
+  // The friend takes a piece they could not have put down themselves, and turns it, sizes it and takes it away.
+  const bench = (await places(k))[2], settled = () => until(() => k.ev(() => { const f = window.__forge.theForge(); return f.ready && !f.pending && !f.transitioning && !f.refining && !f.team?.blocked; }));
+  await settled(); await pressTool(k.page.getByLabel("Forge workspace"), "Select"); await k.page.waitForTimeout(400);
+  await k.page.mouse.click(...await spot(k, [bench[1] / 1000, bench[2] / 1000 + .4, bench[3] / 1000])); await k.page.waitForTimeout(500);
+  check("the friend chooses the bench", await k.ev((h8) => window.__forge.theForge().blockout.copy?.hash.startsWith(h8), bench[0]), await k.ev(() => window.__forge.theForge().blockout.copy ?? null)); await k.pic("14-furniture-friend");
+  const turned = await k.ev(async () => { const f = window.__forge.theForge(), s = structuredClone(f.blockout.state), p = s.models[2].poses[0]; p.x += 1000; p.yaw = (p.yaw + 45) % 360; p.scale = 125; await f.change(s); return true; });
+  check("moved, turned and larger, it is so at both", turned && await until(async () => (await places(h))[2][5] === 125) && await same(h, k), [bench, (await places(h))[2]]);
+  await h.pic("15-furniture-host");
+  const all = await places(h);
+  await settled(); await k.page.mouse.click(...await spot(k, [all[2][1] / 1000, all[2][2] / 1000 + .4, all[2][3] / 1000])); await k.page.waitForTimeout(500);
+  await k.page.keyboard.press("Delete");
+  check("the friend deletes it for both", await until(async () => (await count(h)).length === 3 && (await count(k)).length === 3) && await same(h, k), [await count(h), await count(k)]);
+  // Most pieces are too large for one change: a page with the same shelf is only told which one, and the friend has none.
+  await put(h, "Village well", 640, 330);
+  check("a large piece waits, and the friend is asked to reload", await h.says(LINE)); await h.pic("16-well-waits"); await h.page.waitForTimeout(3000);
+  check("the friend has no error, and the well isn't in yet", !k.errors.length && (await count(h)).length === 3 && /Revision/.test((await k.state()).team), [k.errors, await count(h), (await k.state()).team]);
+  await k.page.close({ runBeforeUnload: true }); await until(() => k.page.isClosed());
+  check("it goes in once that page is gone", await until(async () => (await count(h)).length === 4), await count(h));
+  // By its address, alone.
+  shared = await h.ev(() => JSON.stringify(window.__forge.recipe())); const all2 = JSON.stringify(await places(h));
+  await k.open("/?recipe=/shared.json");
+  check("the release before opens the level by its address, whole", JSON.stringify(await places(k)) === all2 && await k.format() === 35, [await count(k), await k.format()]); await k.pic("16-furniture-by-address");
+  check("furniture: no page errors", !v5.some((v) => v.errors.length), v5.flatMap((v) => v.errors));
+  await k.ctx.close(); await h.ctx.close();
+  }
+  if (PARTS.includes("furniture-both")) {
+  // Two pages with the same shelf: the eight largest pieces, whoever puts them down.
+  const h = await person("Host", NOW, "/?recipe=/flat.json"), k = await person("Friend", NOW, "/?recipe=/flat.json"); v5 = [h, k];
+  // The friend's connection is gone for the first two tries.
+  let missed = 0; await k.ctx.route("**/shelf/*.json", (route) => missed++ < 2 ? route.abort() : route.fallback());
+  await together(h, k); await until(async () => /Revision 0/.test((await k.state()).team));
+  for (const [i, name] of ["Steel bunk", "Roofed woodpile", "Village well", "Market stall", "Club armchair", "Sack of grain", "Oak bed", "Handcart"].entries()) {
+    const who = i % 2 ? k : h; await put(who, name, 500 + 60 * i, 420 + 40 * (i % 3));
+    check(who.name + " puts down " + name + ", and both have it", await until(async () => (await count(h)).length === i + 1 && (await count(k)).length === i + 1) && await same(h, k), [await count(h), await count(k), await who.ev(() => window.__forge.theForge().refused)]);
+  }
+  check("also where the first tries to read a piece failed", missed > 2, missed);
+  await h.pic("21-largest-host"); await k.pic("21-largest-friend");
+  // Undo in co-op takes back strokes only, so what is taken away here is put down again.
+  const s1 = await places(k), was = await k.ev(() => structuredClone(window.__forge.theForge().blockout.state.models)); await k.ev(async () => { const f = window.__forge.theForge(), s = structuredClone(f.blockout.state); s.models.splice(2, 1); await f.change(s); });
+  check("the friend takes the well away for both", await until(async () => (await count(h)).length === 7) && await same(h, k), await count(h));
+  await until(() => k.ev(() => { const f = window.__forge.theForge(); return f.ready && !f.pending && !f.team.blocked; }));
+  await k.ev((models) => window.__forge.theForge().change({ ...window.__forge.theForge().blockout.state, models }), was);
+  check("and puts it back for both", await until(async () => JSON.stringify(await places(h)) === JSON.stringify(s1)) && await same(h, k), await count(h));
+  check("largest pieces: no page errors", !v5.some((v) => v.errors.length), v5.flatMap((v) => v.errors));
+  await k.ctx.close(); await h.ctx.close();
+  }
+  if (PARTS.includes("furniture-older")) {
+  // The same, with somebody on a page that can't read it at all.
+  const m = await person("Host", NOW, "/?recipe=/flat.json"), o = await person("Older friend", OLDER, "/?recipe=/flat.json"); v5 = [m, o];
+  await together(m, o); await until(async () => /Revision 0/.test((await o.state()).team));
+  await put(m, "Village well", 640, 430);
+  check("the well waits, and who has to reload is said", await m.says(LINE)); await m.pic("17-furniture-waits");
+  await m.page.waitForTimeout(3000);
+  check("nobody has it yet, and the older page has no error", !(await count(m)).length && !(await count(o)).length && !o.errors.length, [await count(m), await count(o), o.errors]);
+  await o.hill(820, 470);
+  check("their hill goes to both", await until(async () => (await m.state()).strokes === 1 && (await o.state()).strokes === 1) && await same(m, o), [(await m.state()).strokes, (await o.state()).strokes]);
+  await o.team(); await o.act("team-leave");
+  check("it goes in once they have left", await until(async () => (await count(m)).length === 1), await count(m));
+  shared = await m.ev(() => JSON.stringify(window.__forge.recipe()));
+  const look = await o.ctx.newPage(), wrong = []; look.on("pageerror", (e) => wrong.push(String(e).slice(0, 200))); await look.goto(WORLD + "/?recipe=/shared.json", { timeout: 120000 });
+  // Release 72 knows the number 35 without the larger parts, so it says that it can't open this, and not why. In co-op it is told.
+  const why = await until(() => look.evaluate(() => window.__forge.theForge().refused.why), 40000);
+  check("the level by its address: the older page refuses it in words, and shows a landscape of its own", /^Couldn't verify the world\. Showing a temporary landscape\./.test(why ?? "") && !wrong.length && !(await look.evaluate(() => window.__forge.recipe().studio?.models)), [why, wrong]);
+  if (SHOTS) await look.screenshot({ path: join(SHOTS, "coop-18-older-opens-furniture.png") });
+  await look.close();
+  // More than eight different models, all small enough for the older page: it refuses the whole level, and never opens it without some.
+  const kinds = await person("Nine kinds", NOW, "/?recipe=/flat.json"); v5.push(kinds);
+  await kinds.ev(async () => {
+    const f = window.__forge.theForge();
+    for (let i = 0; i < 9; i++) {
+      f.placeModel({ version: 1, next: 2, parts: [{ id: 1, name: "Block", shape: "Box", finish: "Brass", x: 0, y: 50, z: 0, width: 100 + 10 * i, height: 100, depth: 100, yaw: 0 }] }, 0, 100, false, true);
+      f.begin(f.camera.position.clone().set(i, f.workshopPage().ground(i, 4), 4), "mouse");
+      for (const end = Date.now() + 5000; f.blockout.state.models?.length !== i + 1 && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+    }
+  });
+  const nine = await kinds.ev(() => window.__forge.recipe());
+  check("nine different small models go into a level here", nine.studio.models?.length === 9 && nine.format === 35, [nine.studio.models?.length, nine.format]);
+  // As it is, and with a number the older page does read: then its own count refuses it.
+  for (const [name, level] of [["as it is", nine], ["with a number it reads", { ...nine, format: 34 }]]) {
+    shared = JSON.stringify(level);
+    const there = await o.ctx.newPage(); await there.goto(WORLD + "/?recipe=/shared.json", { timeout: 120000 });
+    const said = await until(() => there.evaluate(() => window.__forge.theForge().refused.why), 40000);
+    check("nine kinds " + name + ": the older page refuses the level and opens none of it", /^Couldn't verify the world\./.test(said ?? "") && !(await there.evaluate(() => window.__forge.recipe().studio?.models)), said);
+    await there.close();
+  }
+  await kinds.ctx.close(); v5.pop();
+  // The host's own level, kept on this device, met by an older page and then by this one again.
+  const whole = JSON.stringify(await places(m)); await m.team(); await m.act("team-leave"); await m.page.waitForTimeout(2500);
+  await m.page.close({ runBeforeUnload: true }); await until(() => m.page.isClosed()); m.dist = OLDER;
+  const old = await m.ctx.newPage(); await old.goto(WORLD + "/", { timeout: 120000 }); await old.waitForTimeout(12000);
+  check("an older page on the same device leaves the level alone", !(await old.evaluate(() => window.__forge.recipe().studio?.models)));
+  if (SHOTS) await old.screenshot({ path: join(SHOTS, "coop-19-older-same-device.png") });
+  await old.close({ runBeforeUnload: true }); await until(() => old.isClosed()); m.dist = NOW; await m.open("/");
+  const goOn = m.page.getByRole("button", { name: /^Go on with/ }).first();
+  check("back on this page, the level is offered", await until(() => goOn.isVisible())); await goOn.click();
+  check("and whole", await until(async () => JSON.stringify(await places(m)) === whole), [await places(m), whole]);
+  check("older friend: no page errors", !v5.some((v) => v.errors.length), v5.flatMap((v) => v.errors));
+  await o.ctx.close(); await m.ctx.close();
   }
   if (PARTS.includes("late-models")) {
   // 6. With somebody on the page from before: they are named, and nothing is lost.

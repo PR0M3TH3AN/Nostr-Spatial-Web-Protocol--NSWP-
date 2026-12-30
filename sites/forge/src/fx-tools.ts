@@ -8,6 +8,8 @@ import { original } from "./catalog.js";
 import { nearest, styleOf } from "./effect-style.js";
 import { oldShapes } from "./effect-fields.js";
 import { particleEditor } from "./particle-switch.js";
+import { usual, type Heights } from "./heights.js";
+import { heightsFor } from "./new-kinds.js";
 import { offered, type Decal } from "./decal-data.js";
 import { readStamp } from "./appearance-tools.js";
 import { encodeMap } from "./packed-maps.js";
@@ -131,6 +133,14 @@ export function effectTools(
     add({ id: "fg-fx-" + id, label, act, on, hidden: () => !shown(id, key) || !show() });
   };
   const edge = () => b.halfExtent;
+  /** High up, the slider goes from 8 m under the ground there to 24 m over it, as it does on low ground. */
+  const heights = (): Heights => {
+    const all = heightsFor(b.maxHeightM > 24, b.state);
+    // On a crate, a gate or a lift Y counts from there, not from the ground.
+    if (all === usual || cur().support) return usual;
+    const { x, y, z } = cur(), soil = b.soil?.(x, z), ground = soil !== undefined && Number.isFinite(soil) ? Math.round(soil / 1000) * 1000 : 0;
+    return { low: Math.max(all.low, Math.min(y, ground + usual.low)), high: Math.min(all.high, Math.max(y, ground + usual.high)) };
+  };
   const reach = () => 2 * edge();
   const slider = (
     id: string,
@@ -360,8 +370,8 @@ export function effectTools(
       () => (cur().support || cur().studioFace ? "Local " : "Start ") + axis.toUpperCase(),
       () => cur()[axis],
       (v) => edit({ [axis]: v }),
-      axis === "y" ? -8000 : () => -edge(),
-      axis === "y" ? 24000 : edge,
+      axis === "y" ? () => heights().low : () => -edge(),
+      axis === "y" ? () => heights().high : edge,
       " mm",
       () => {
         if (cur().studioFace || cur().studioBody) return false; // Repaint on the actual surface, including curves.

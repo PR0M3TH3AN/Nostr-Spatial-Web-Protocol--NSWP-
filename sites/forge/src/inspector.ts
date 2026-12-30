@@ -528,6 +528,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           b.style.cssText = "display:inline-block;width:32%;margin:2px .6%;padding-inline:2px;text-align:center";
         if (row.on !== null) b.setAttribute("aria-pressed", String(row.on));
         if (riverChoice(row.id)) b.style.cssText="display:inline-block;width:31%;padding:5px 1px;text-align:center;margin:2px 1%;font-size:12px";
+        if(row.id.startsWith("fg-far-tile-"))b.style.cssText="display:inline-flex;flex-direction:column;width:31%;margin:2px 1%;padding:5px;vertical-align:top;overflow-wrap:anywhere";
         if(row.id.startsWith("fg-day-preset-"))b.style.cssText="display:inline-block;width:24%;margin:2px .5%;padding:5px 1px;text-align:center;font-size:12px";
         if(/^fg-day-(weather|orbit-body)-/.test(row.id))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%";
         if(row.id.startsWith("fg-cast-mode-"))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%;font-size:12px";
@@ -682,7 +683,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   addEventListener(
     "keydown",
     (e) => {
-      if (host.hidden || e.code !== "Escape" || e.defaultPrevented || drawsPieces(f) && !fields.busy()) return;
+      if (host.hidden || e.code !== "Escape" || e.defaultPrevented || (drawsPieces(f) || f.placing) && !fields.busy()) return; // It puts away what is in hand first.
       if (fields.busy()) {
         e.stopPropagation();
         e.preventDefault();
