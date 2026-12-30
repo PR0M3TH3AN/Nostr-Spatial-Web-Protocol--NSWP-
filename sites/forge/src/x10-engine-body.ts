@@ -21,6 +21,10 @@ function counters(r: Reading) {
   return {pictures:null, targetReturns:null, flushBetween:null, depthBeforeBreak:null, splitPictures:null};
 }
 
+// What the driver can report while the picture still got the asked strength (BitBrowser's docs/gpu-time.md, foveationWhy).
+// These it can't: an eye's points or the least detail failed, a point left at full detail, it holds nothing or can't say,
+// the GL doesn't offer it, or it never reached the picture.
+const untaken = 64 | 128 | 256 | 512 | 1024 | 16384 | 32768;
 /** Preserve a negative answer without crediting the previous strength or exposing a saved preference. */
 export function engineStep(i: number, reply: Reading, turn: CostTurn<string>, requested: boolean) {
   const r: Reading = requested ? reply : {}, level = levels[i]!, copyTrial = copyAt(i);
@@ -30,15 +34,17 @@ export function engineStep(i: number, reply: Reading, turn: CostTurn<string>, re
     foveationDriver: whole(r.foveationDriver,5), foveationWhy: whole(r.foveationWhy,65535),
     foveationTest: whole(r.foveationTest,100), pointTest: whole(r.pointTest,400,1),
   };
-  const accepted = requested && r.copyTrial === copyTrial && drawing.foveation === level &&
-    (level ? drawing.foveationDriver === level && drawing.foveationWhy === 0 :
+  // A step without its numbers isn't confirmed: it would hold back the two or three around it.
+  const counted = requested && fitsTurn(turn) ? [...figuresOf(turn,true), whole(r.interrupted,60000)] as const : null;
+  const accepted = counted !== null && r.copyTrial === copyTrial && drawing.foveation === level &&
+    (level ? drawing.foveationDriver === level && drawing.foveationWhy !== null && (drawing.foveationWhy & untaken) === 0 :
       (r.foveationDriver === null || r.foveationDriver === 0) && (r.foveationWhy === null || r.foveationWhy === 0));
   return {
     level, copyTrial, accepted,
     picture: [height === null ? null : width, width === null ? null : height, r.samples===1 || r.samples===2 || r.samples===4 ? r.samples : null,
       r.route==="base" || r.route==="projection" ? r.route : null, r.resolve==="inPlace" || r.resolve==="copy" ? r.resolve : null, null] as const,
     drawing, stale:whole(r.stale,4000),
-    counted: requested && fitsTurn(turn) ? [...figuresOf(turn,true), whole(r.interrupted,60000)] as const : null,
+    counted,
     ...counters(r),
   };
 }

@@ -24,9 +24,12 @@ describe("X10 new engine", () => {
   });
   it("requires driver confirmation, keeps refusals and excludes invalid counters", () => {
     expect(engineStep(2,reply(4),turn,true).accepted).toBe(true);
-    for(const bad of [{foveationDriver:null},{foveationWhy:8},{foveation:"refused"},{foveationDriver:3},{copyTrial:true}])
+    for(const bad of [{foveationDriver:null},{foveationWhy:null},{foveationWhy:64},{foveationWhy:256+2048},{foveationWhy:1024},{foveationWhy:32768},{foveation:"refused"},{foveationDriver:3},{copyTrial:true}])
       expect(engineStep(2,{...reply(4),...bad},turn,true).accepted).toBe(false);
     expect(engineStep(3,{...reply(5),splitPictures:2},turn,true)).toMatchObject({pictures:null,targetReturns:null});
+    // No scaled tiles, or no answer to a question beforehand: the driver took the strength all the same.
+    for(const foveationWhy of [2,4,8,16+4,32+2048])
+      expect(engineStep(2,{...reply(4),foveationWhy},turn,true).accepted).toBe(true);
     expect(engineStep(10,reply(),turn,true).accepted).toBe(false);
     expect(engineStep(3,reply(5),turn,false).accepted).toBe(false);
   });
@@ -44,6 +47,11 @@ describe("X10 new engine", () => {
     expect(enginePiece(head,0,steps.slice(0,2))).toBeUndefined();
     expect(enginePiece({...head,backendPath:"angle-vulkan"},13,[],"none")).toBeUndefined();
     expect(enginePiece(head,13,[],"other" as "none")).toBeUndefined();
+  });
+  it("keeps the piece when one step has no numbers to give", () => {
+    const steps=[0,3,4].map((level,i)=>engineStep(i,reply(level),i===1?{...turn,longestMs:9000}:turn,true));
+    expect(steps[1]).toMatchObject({accepted:false,counted:null});
+    expect(enginePiece(head,0,steps)?.steps.map(s=>s.accepted)).toEqual([true,false,true]);
   });
   it("excludes copy transition seconds and refuses a clock change in the kept readings", () => {
     const readings=Array.from({length:19},(_,i)=>({gpuMs:i<2||i===18?5000:3000+i,gpuMHz:640}));
