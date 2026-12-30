@@ -256,7 +256,7 @@ export function createHeldLight({ scene, lamps, fine = false }: HeldLightOptions
     if (soon) programs.step(renderer, camera, "own");
     else if (!lamps.lamps.length) programs.rest();
     // This visitor's first: another's may come and go.
-    else if (main) programs.step(renderer, camera, own && !programs.has("own") ? "own" : [...(theirs.length ? ["all" as const] : []), ...(own ? ["own" as const] : []), ...(mine.visible ? ["off" as const] : [])]);
+    else if (main) programs.step(renderer, camera, [...(own ? ["own" as const] : []), ...(theirs.length && !(own && !programs.has("own")) ? ["all" as const] : []), ...(mine.visible ? ["off" as const] : [])]);
     lamps.ready = programs.has("own");
     const lit = theirs.filter((l) => l.on);
     const kind: Kind | null = lit.length && programs.has("all") ? "all" : own?.on && programs.has("own") ? "own" : null;

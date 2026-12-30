@@ -152,11 +152,12 @@ export class Flashlight {
     // One lies near, for the taking: its light is made before it is in hand, and then nothing more until it is.
     if (!lamps.length && allowed && main && !this.prepared && held?.nearby(across.setFromMatrixPosition(camera.matrixWorld))) this.programs.step(renderer, camera, "own");
     else if (lamps.length && main) {
-      const kinds: Kind[] = theirs.length ? ["all"] : [];
-      if (mine) kinds.push("own");
+      // This visitor's first: another's may come and go.
+      const kinds: Kind[] = mine ? ["own"] : [];
+      if (theirs.length && !(mine && !this.programs.has("own"))) kinds.push("all");
       // From the last picture: while one shines, what comes into the world is made ready for when none does.
       if (this.own.visible) kinds.push("off");
-      this.programs.step(renderer, camera, mine && !this.programs.has("own") ? "own" : kinds);
+      this.programs.step(renderer, camera, kinds);
     }
     else if (!lamps.length) { this.programs.rest(); if (!this.widened) this.free(); }
     if (held) held.ready = this.prepared;
