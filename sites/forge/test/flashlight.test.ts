@@ -141,6 +141,14 @@ it("lets everything solid throw a shadow in its light, whatever the sun leaves o
   // Plants and flowers with the program that leans them, a blanket from below too.
   for (const [name, m] of Object.entries(kinds.throws)) if (/^forge-(oak|.*fern|elephantear|bamboo|banana|cover-)/.test(name)) expect([name, !!m.customDepthMaterial]).toEqual([name, true]);
   expect((kinds.throws["a blanket with one side"]!.material as T.Material).shadowSide).toBe(T.DoubleSide);
+  // Three puts its own parts only where one is asked for at the start of a line: anywhere else the chip refuses the program, and there is no shadow.
+  const own = Object.entries(kinds.throws).filter(([, m]) => m.customDepthMaterial);
+  expect(own.map(([name]) => name)).toEqual(expect.arrayContaining(["forge-oak", "forge-cover-flowers", "forge-cover-clover"]));
+  for (const [name, m] of own) {
+    const shader = { ...T.ShaderLib.depth, uniforms: {} } as unknown as T.WebGLProgramParametersWithUniforms;
+    m.customDepthMaterial!.onBeforeCompile(shader, r.renderer);
+    for (const text of [shader.vertexShader, shader.fragmentShader]) expect([name, text.split("\n").filter(line => /\S.*#/.test(line.replace(/\/\/.*$/, "")))]).toEqual([name, []]);
+  }
   r.light.undo(r.renderer);
   expect(casting(kinds.throws)).toEqual(before); expect(casting(kinds.not)).toEqual([]);
   expect(Object.values(kinds.throws).filter(m => m.customDepthMaterial || [m.material].flat().some(x => x.shadowSide !== null))).toEqual([]);

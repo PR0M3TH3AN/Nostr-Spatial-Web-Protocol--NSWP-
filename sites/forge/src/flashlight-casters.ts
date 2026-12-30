@@ -65,7 +65,8 @@ export function sprigDepth(material: T.Material, kind: string, wind: Wind, shape
     Object.assign(shader.uniforms, { forgeWind: wind.vector, forgeWindClock: wind.clock });
     const pars = cut ? "varying vec3 cloverUV;\n" : "";
     shader.vertexShader = windGLSL + pars + "attribute vec2 forgeFlex;\n" + shader.vertexShader.replace("#include <begin_vertex>",
-      `float part=forgeFlex.y,variety=instanceColor.r;${cut ? "cloverUV=vec3(uv,part==1.?1.:0.);" : ""}${shape}`);
+      `float part=forgeFlex.y,variety=instanceColor.r;${cut ? "cloverUV=vec3(uv,part==1.?1.:0.);" : ""}
+        ${shape}`);
     if (cut) shader.fragmentShader = pars + shader.fragmentShader.replace("#include <map_fragment>", cut);
   });
 }
