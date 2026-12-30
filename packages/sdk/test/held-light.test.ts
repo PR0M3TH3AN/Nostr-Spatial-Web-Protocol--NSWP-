@@ -173,6 +173,14 @@ it("has the depths of each kind of thing drawn beforehand, with the lights as th
   crates.setColorAt(0, new THREE.Color());
   for (let i = 0; i < 80; i++) ready.step(renderer, new THREE.PerspectiveCamera(), "own");
   expect(made.size).toBe(2);
+  // With depths of its own in this light, a thing has them drawn, and its usual ones for the sun beside it.
+  const by: unknown[] = [], tree = new THREE.Mesh(box, leaves), own = new THREE.MeshDepthMaterial();
+  tree.castShadow = true;
+  scene.children = [sun, lamp, tree];
+  const asked = { ...renderer, render: (stage: THREE.Scene) => void by.push(...stage.children.filter((o) => (o as THREE.Mesh).isMesh).map((o) => o.customDepthMaterial)) } as unknown as THREE.WebGLRenderer;
+  const both = createLitReady<"own">(scene, (_, run) => run(), () => [], () => own);
+  for (let i = 0; i < 40; i++) both.step(asked, new THREE.PerspectiveCamera(), "own");
+  expect(new Set(by)).toEqual(new Set([own, undefined]));
 });
 
 it("draws with every program before it is ready, and again in a later picture: a browser ends its work on one only then", () => {

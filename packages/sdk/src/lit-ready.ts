@@ -89,10 +89,10 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
    * first the lights as they are, then twice as they will be: the first picture of the new light, and every one after.
    * And once more with both its sides, which is how a thing is drawn that throws its shadow in this light alone (`castingBodies`).
    */
-  const rehearse = (renderer: THREE.WebGLRenderer, mesh: Drawn, plain: THREE.Light[]): void => {
+  const rehearse = (renderer: THREE.WebGLRenderer, mesh: Drawn, plain: THREE.Light[], own?: THREE.Material | null): void => {
     const layers = new THREE.Layers();
     layers.set(30);
-    const none = { value: quiet }, own = depth?.(mesh);
+    const none = { value: quiet };
     const proxy = Object.create(mesh, {
       ...(own && { customDepthMaterial: { value: own } }),
       children: { value: [] }, castShadow: { value: true }, visible: { value: true }, frustumCulled: { value: false }, layers: { value: layers },
@@ -188,7 +188,7 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     const drawn = deep.get(kind) ?? new Set<string>();
     deep.set(kind, drawn);
     const list = new Map<string, Drawn>();
-    const depths = new Map<string, Drawn>();
+    const depths = new Map<string, [Drawn, (THREE.Material | null)?]>();
     for (const root of unseen())
       root.traverse((o) => {
         const m = o as Drawn;
@@ -200,8 +200,12 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       for (const material of materialsOf(m)) {
         // Also what is solid and unlit: a world may let a sign's face throw one (`castingBodies`).
         if (m.castShadow || isLit(material) || (!material.transparent && material.depthWrite && material.colorWrite)) {
-          const way = depthOf(m, material, depth?.(m));
-          if (!drawn.has(way)) depths.set(way, m);
+          // What has depths of its own in this light throws its usual shadow in the others beside it.
+          const own = depth?.(m);
+          for (const by of own && m.castShadow ? [own, null] : [own]) {
+            const way = depthOf(m, material, by);
+            if (!drawn.has(way)) depths.set(way, [m, by]);
+          }
         }
         if (!isLit(material)) continue;
         const way = [!!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, m.receiveShadow, Object.keys(m.geometry.attributes)].join();
@@ -210,12 +214,12 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
         if (program && !made.has(program)) list.set(material.uuid + way, m);
       }
     });
-    for (const [way, mesh] of depths) {
+    for (const [way, [mesh, own]] of depths) {
       // As they are now: while the light shines, one of them may throw a shadow that throws none yet.
       const plain = shining().map((l) => (l.castShadow ? double(l) : (Object.create(l, { castShadow: { value: false } }) as THREE.Light)));
       drawn.add(way);
       lit(kind, () => {
-        try { rehearse(renderer, mesh, plain); } catch { /* made with the first light then, as without this */ }
+        try { rehearse(renderer, mesh, plain, own); } catch { /* made with the first light then, as without this */ }
       });
       yield;
     }
