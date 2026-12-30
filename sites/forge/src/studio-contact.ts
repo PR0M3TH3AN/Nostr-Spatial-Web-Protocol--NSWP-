@@ -56,6 +56,13 @@ function batch(capacity: number) {
 export class Contacts {
   private draw?: ReturnType<typeof batch>;
   get active() { return !!this.draw; }
+  // At picture range these flat marks are subpixel. Keep the shared
+  // contact pass until the last visible prop fades, including on return.
+  fade(amount: number) {
+    if (!this.draw) return;
+    this.draw.material.opacity = .32 * (1 - amount);
+    this.draw.visible = !!this.draw.count && amount < 1;
+  }
   private contacts: { foot: T.Matrix4; copy: Rest; on?: Rest }[] = [];
   update(parent: T.Group, objects: Support[], ground: Ground) {
     this.contacts.length = 0;
@@ -119,7 +126,7 @@ export class Contacts {
     draw.count = 0;
     for (const {copy,on,foot} of this.contacts)
       if (!copy.hidden && !copy.body && !on?.hidden && !on?.body) draw.setMatrixAt(draw.count++,foot);
-    draw.visible = !!draw.count;
+    draw.visible = !!draw.count && draw.material.opacity > 0;
     draw.instanceMatrix.needsUpdate = true;
     draw.computeBoundingSphere();
   }

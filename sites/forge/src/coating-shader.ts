@@ -1,4 +1,5 @@
-import {roomDisplay} from "./studio-limits.js";
+import {mirrorThings} from "./mirror-light.js";
+import {closeUp} from "./studio-limits.js";
 import {Shade} from "./shade.js";
 import {applyNormal,PackedMaps} from "./packed-maps.js";
 import {LocalReflection,reflectionGLSL,roomGroundGLSL} from "./local-reflection.js";
@@ -11,8 +12,6 @@ import { MaterialAtlas } from "./material-atlas.js";
 import { pixelWork } from "./pixel-work.js";
 import { without } from "./light-programs.js";
 
-// The preview is compiled into --fittings only. No world or URL can enable it.
-declare const __roomFittings: boolean;
 
 /** Where the tile's three sizes stand in the table with their neighbours: column and row. */
 const tileRows = [[0, 21], [0, 37], [8, 37]] as const;
@@ -22,7 +21,7 @@ const cornerRows = (receiver: string) => pixelWork.finishRows && receiver !== "g
 // Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
-  readonly fine = roomDisplay || typeof __roomFittings !== "undefined" && __roomFittings ? new FineWalls() : undefined;
+  readonly fine = closeUp() ? new FineWalls() : undefined;
   // At .24 repeats per metre the cabin's 128 px grain has a 32.55 mm
   // pitch. Differentiating that bilinear height gives rectangular facets.
   // Retire this coarse grain up close, keeping all authored layer normals.
@@ -136,7 +135,7 @@ export class CoatingShader {
     Object.assign(shader.uniforms,this.reflection.uniforms,{gateFinish:{value:this.light[slots.indexOf("orange")]}});
     shader.fragmentShader=reflectionGLSL+"uniform vec4 gateFinish;\n"+shader.fragmentShader.replace(
       "#include <opaque_fragment>", `
-        if(roomAuto && gateFinish.z>0.){
+        if(${mirrorThings?"(roomAuto||roomReady||bankOpen)":"roomAuto"} && gateFinish.z>0.){
           float rim=1.-abs(dot(normalize(vViewPosition),normal));
           vec3 env=localReflection(vViewPosition,normal,gateFinish.x,outgoingLight);
           float gain=gateFinish.z*openness*(.32+.56*rim*rim)*(1.-.78*gateFinish.x);
@@ -156,8 +155,8 @@ export class CoatingShader {
       }
       ${at}`);
   }
-  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, receiver: "ground" | "building" | "traced" = "ground") {
-    this.shade.bind(shader, undefined, receiver);
+  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, receiver: "ground" | "building" | "traced" = "ground", laid = false) {
+    this.shade.bind(shader, undefined, laid ? "laid" : receiver);
     Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
       coatReady: { value: this.atlas.ready },
@@ -238,7 +237,7 @@ export class CoatingShader {
      if(finishLight.w>.5){
        vec3 v=normalize(vViewPosition);
        float rim=pow(clamp(1.-abs(dot(v,normal)),0.,1.),3.);
-       ${preview ? "if(finishLight.z>0.)" : ""}outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky,outgoingLight)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
+       ${preview||mirrorThings ? "if(finishLight.z>0.)" : ""}outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky,outgoingLight)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
        #if NUM_DIR_LIGHTS > 0
        vec3 halfV=normalize(v+directionalLights[0].direction);
        float shine=pow(max(dot(halfV,normal),0.),mix(136.,6.,finishLight.x));

@@ -40,7 +40,8 @@ export interface Opening {
 const madeLater = (): Opening => ({ recipe: newRecipe(1), from: "recovery", refused: newerWords(1) + " Showing a temporary landscape." });
 
 /** Both explicit and last-used roots must match. A recovery view must not replace the last good save. */
-export async function opening(location: URL): Promise<Opening> {
+export async function opening(location: URL, signal?: AbortSignal): Promise<Opening> {
+  signal?.throwIfAborted();
   try {
     const q = location.searchParams;
     let root = q.get("root");
@@ -62,9 +63,10 @@ export async function opening(location: URL): Promise<Opening> {
       if (file !== null) {
         const url = new URL(file, location);
         if (url.origin !== location.origin) throw Error("Different site");
-        const response = await fetch(url, { redirect: "error" });
+        const response = await fetch(url, { redirect: "error", ...(signal ? {signal} : {}) });
         if (!response.ok) throw Error("Missing recipe");
         const bytes = await response.arrayBuffer();
+        signal?.throwIfAborted();
         if (bytes.byteLength > MAX_BYTES) throw Error("Too large");
         const sent = JSON.parse(new TextDecoder().decode(bytes));
         if (needsNewer(sent)) return madeLater();
@@ -90,6 +92,7 @@ export async function opening(location: URL): Promise<Opening> {
     if ((await stateRoot(recipe)) !== root) throw Error("Hash mismatch");
     return { recipe, from: q.has("root") ? "root" : "last" };
   } catch {
+    signal?.throwIfAborted();
     return {
       recipe: newRecipe(1),
       from: "recovery",

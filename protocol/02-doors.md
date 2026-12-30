@@ -687,6 +687,11 @@ pages, and a world takes them only from the page directly above it.
   client has of it stands. After a load at which the client let go of it, it
   has nothing to keep, takes the word as a first `here`, and the description
   that follows brings all of it back.
+- that is about the console alone. **A client must not take `again: true` for
+  an arrival or a reload**: the page was there already and only says where it
+  is. What the client remembers of the visit stays as it was, such as whether
+  the visitor's microphone was on or which room they had joined. It tells a
+  new page by a load of the frame and by a `here` without `again`.
 - the client, in answer: `{ nswp: "menu", has: true, v: 1, settings }`,
   and, in this first word only, `room: { joined: true, mic: true }` where
   its own record says the visitor came with their microphone on ("Staying
@@ -829,6 +834,11 @@ Plain data. Nothing in it is run, and every word is shown as text.
   is being played, when the row and the world's name step aside and the
   mark sits in `corner`; and `keys: false` while the world has taken every
   key.
+- `mouse: true` while the world's page holds the mouse (pointer lock), left
+  out otherwise. The client's page can't see that for itself, and there is
+  then no pointer to press its menu's button with, or to rest on it for a
+  hint: a client shows on the button which key brings its menu up, its own
+  key and never one the world names.
 - `state`: the things every place has and only the world can run.
   `room` (`has`, `joined`, `mic`, `count`), `headset` (`supported`,
   `presenting`), `named` (whether this world has the visitor's name),

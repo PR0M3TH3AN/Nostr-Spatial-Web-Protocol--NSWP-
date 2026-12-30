@@ -1,3 +1,4 @@
+import { precision, precisionWords, Travel } from "./ux-precision.js";
 import * as T from "three";
 import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {viewCentre} from "./editor-eye.js";
@@ -15,6 +16,8 @@ export type Subject={
   axes:string;
   step:number;
   angle:number;
+  /** Scenery uses a screen-facing height grip and the yaw ring together. */
+  heightDot?:boolean;
   commit:(op:Operation,value:number)=>void;
   preview?:(op:Operation,value:number)=>void;
   restore?:()=>void;
@@ -75,6 +78,7 @@ function makeHandles(){
 
 export class TransformHandles {
   readonly root=new T.Group();
+  private dot?:T.BufferAttribute | T.InterleavedBufferAttribute;
   private art?:ReturnType<typeof makeHandles>;
   private reading?:T.Sprite;
   private label?:CanvasRenderingContext2D;
@@ -96,6 +100,10 @@ export class TransformHandles {
   private readonly along=new T.Vector3();
   /** How plainly each arrow is to be seen: 0 where one looks along it. */
   private readonly clear={x:1,y:1,z:1};
+  /** Radius reserved for the grips and their hit targets, in parent units. */
+  get clearance(){return this.visible?this.span*1.55:0;}
+  /** Position in arrow lengths from the center. */
+  get corner(){return this.directions.size.clone().multiplyScalar(.84);}
   private readonly directions={x:new T.Vector3(),y:new T.Vector3(),z:new T.Vector3(),size:new T.Vector3()};
   private readonly last=new T.Vector3(Infinity,0,0);
   private readonly lastUp=new T.Vector3();
@@ -107,6 +115,7 @@ export class TransformHandles {
   private value=0;
   private previous=0;
   private sweep=0;
+  private travel?:Travel;
   hint="";
   /** Grips of one tool only. Undefined shows every grip at once, as a headset does until one is chosen there. */
   private only?:TransformTool;
@@ -124,6 +133,7 @@ export class TransformHandles {
   private get grips(){
     const s=this.subject;
     if(!s)return "";
+    if (s.heightDot) return s.axes;
     const tool=this.usable;
     return tool?gripsFor(s.axes,tool):s.axes;
   }
@@ -182,13 +192,15 @@ export class TransformHandles {
       if(subject.basis)dir.applyAxisAngle(unit,subject.basis);
       this.clear[axis]=T.MathUtils.smoothstep(Math.sqrt(Math.max(0,1-dir.dot(this.normal)**2)),...endOn);
     }
-    // The scale cube belongs to no axis: it stands in a free corner of the screen.
+    // The scale cube belongs to no axis: it stands in a free corner of the screen. So does the height dot, straight up where that is free.
     const grips=this.grips,cube=this.directions.size;
     let free=-1;
-    for(const [x,y] of [[1,1],[-1,1],[1,-1],[-1,-1]]){
+    // From above, up and down is what the screen shows as such.
+    if(subject.heightDot){this.directions.y.copy(this.up);this.clear.y=1;}
+    for(const [x,y] of [...(subject.heightDot?[[0,Math.SQRT2]]:[]),[1,1],[-1,1],[1,-1],[-1,-1]]){
       const at=this.a.copy(this.right).multiplyScalar(x).addScaledVector(this.up,y).multiplyScalar(Math.SQRT1_2*.84);
       let room=1;
-      for(const axis of axes)if(allows(grips,axis)&&this.clear[axis]){
+      for(const axis of axes)if(allows(grips,axis)&&this.clear[axis]&&!(axis==="y"&&subject.heightDot)){
         // As the arrow lies on the screen.
         const tip=this.b.copy(this.directions[axis]).addScaledVector(this.normal,-this.directions[axis].dot(this.normal));
         const t=T.MathUtils.clamp(at.dot(tip)/tip.lengthSq(),0,1);
@@ -197,6 +209,7 @@ export class TransformHandles {
       if(room>free+.05){free=room;cube.copy(at).normalize();}
       if(free>.4)break;
     }
+    if(subject.heightDot)this.dot ??= new T.SphereGeometry(.145,6,4).toNonIndexed().attributes.position;
     const {mesh,base,spans}=this.art;
     const pos=mesh.geometry.attributes.position;
     for(const [op,[from,end]] of spans){
@@ -206,6 +219,10 @@ export class TransformHandles {
       for(let i=from;i<end;i++){
         const a=this.a.fromBufferAttribute(base,i);
         if(!enabled)a.setScalar(0);
+        else if(op==="y" && subject.heightDot){
+          if(i-from<this.dot!.count)a.fromBufferAttribute(this.dot!,i-from).addScaledVector(this.directions.size,.84);
+          else a.setScalar(0);
+        }
         else if(op==="size")a.addScaledVector(this.directions.size,.84);
         else a.applyQuaternion(this.q);
         pos.setXYZ(i,a.x,a.y,a.z);
@@ -248,13 +265,14 @@ export class TransformHandles {
       return d<reach;
     };
     for(const axis of axes){
-      if(!allows(grips,axis)||this.clear[axis]<.5)continue;
+      if(!allows(grips,axis)||this.clear[axis]<.5||(axis==="y"&&target.heightDot))continue;
       const dir=this.directions[axis];
       near(axis,this.a.copy(center).addScaledVector(dir,grab[0]*span),this.b.copy(center).addScaledVector(dir,grab[1]*span),beside);
     }
-    if(allows(grips,"size")){
+    const corner=target.heightDot?"y":"size";
+    if(allows(grips,corner)){
       this.a.copy(center).addScaledVector(this.directions.size,.84*span);
-      near("size",this.a,this.a,.18);
+      near(corner,this.a,this.a,.18);
     }
     if(allows(grips,"turn")){
       // From the side one ray meets the ring twice. The half in front is the bright one, so it is the one that is meant.
@@ -272,6 +290,7 @@ export class TransformHandles {
     if(down){
       this.active=hit;this.owner=id;
       this.value=neutral(hit);this.sweep=0;
+      this.travel=precision.enabled?(hit==="size"?new Travel(-95,900):new Travel()):undefined;
       this.edge=false;
       if(hit==="turn"){
         this.plane.setFromNormalAndCoplanarPoint(unit,center);
@@ -285,7 +304,7 @@ export class TransformHandles {
         this.plane.setFromNormalAndCoplanarPoint(this.normal,this.start);
       }else this.follow(this.directions[hit]);
       this.previous=this.edge?0:this.bearing();
-      this.guide!.visible=true;
+      this.guide!.visible=!target.heightDot;
       this.preview();
     }
     return true;
@@ -313,10 +332,12 @@ export class TransformHandles {
         this.sweep+=Math.atan2(Math.sin(d),Math.cos(d));this.previous=angle;
       }
       const step=fine?1:s.angle;
-      value=Math.round(this.sweep*180/Math.PI/step)*step%360;
+      const degrees=this.sweep*180/Math.PI;
+      value=(this.travel?this.travel.step(degrees,fine,s.angle):Math.round(degrees/step)*step)%360;
     }else{
       const projected=delta.dot(this.along);
-      if(op==="size")value=T.MathUtils.clamp(Math.round((1+projected/this.span)*(fine?100:20))/(fine?100:20),.05,10);
+      if(this.travel)value=op==="size"?(100+this.travel.step(projected/this.span*100,fine,5))/100:this.travel.step(projected*1000,fine,s.step);
+      else if(op==="size")value=T.MathUtils.clamp(Math.round((1+projected/this.span)*(fine?100:20))/(fine?100:20),.05,10);
       else{
         const step=fine?1:s.step;
         value=Math.round(projected*1000/step)*step;
@@ -363,6 +384,9 @@ export class TransformHandles {
     g.scale.copy(s.extent).multiplyScalar(op==="size"?v:1);
     g.rotation.y=s.yaw+(op==="turn"?v*Math.PI/180:0);
     this.hint=op==="turn"?"Turn "+v+"°":op==="size"?"Scale "+Math.round(v*100)+"%":op.toUpperCase()+" "+v/1000+" m";
+    if(this.travel)this.hint=op==="turn"?"Turn "+precisionWords(v,"°"):
+      op==="size"?"Scale "+precisionWords(Math.round(v*100),"%")+(v===.05?" min":v===10?" max":""):
+      op.toUpperCase()+" "+precisionWords(v," mm");
     this.readout();
     s.preview?.(op,v);
   }

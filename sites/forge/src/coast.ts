@@ -22,6 +22,8 @@ type Bed = (x: number, z: number, ceiling: number) => number;
 export type Land = (columns: number[]) => ShoreGround;
 /** A whole shore as a worker worked it out, for one plan and a sea that rolls or lies still. */
 export type ReadyShore = ReturnType<Coast["pack"]>;
+/** A point and those beside it, itself first. */
+const around = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
 type Rect = { x0: number; z0: number; x1: number; z1: number };
 const none = (): Rect => ({ x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity });
 function reach(r: Rect, x: number, z: number) {
@@ -241,6 +243,42 @@ export class Coast {
     if (y === DRY) return -2000;
     const h = this.ground[k];
     return h === -Infinity ? 8000 : y - h;
+  }
+  /** Goes up whenever a depth, or what is closed in, may be another. */
+  get revision() { return this.texture.version + this.reach.texture.version; }
+  /** For each point at the sea's level: 1 for the open sea, 2 for closed in, 0 while nobody asked. */
+  private bodies = new Uint8Array(0);
+  private bodiesAt = -1;
+  /** Whether water at the sea's level is closed in by land here. On the bank, the water beside it tells. */
+  closed(x: number, z: number) {
+    const { side, levels } = this, sea = this.plan?.sea;
+    for (const [i, j] of around) {
+      const u = x + i, v = z + j, k = u + v * side;
+      if (u < 0 || v < 0 || u >= side || v >= side || levels[k] !== sea || !(this.depth(k) > 0)) continue;
+      // A rolling sea knows it already, and the waves go by that.
+      return this.rolls ? !this.reach.waves(k) : this.body(k) === 2;
+    }
+    return false;
+  }
+  private body(start: number) {
+    const { side, levels } = this, sea = this.plan?.sea, last = side * side;
+    if (this.bodiesAt !== this.revision || this.bodies.length !== last) { this.bodies = new Uint8Array(last); this.bodiesAt = this.revision; }
+    const { bodies } = this;
+    if (bodies[start]) return bodies[start];
+    // Follow this water only until it meets the map's edge.
+    const all = [start], todo = [start];
+    let open = false;
+    bodies[start] = 2;
+    while (todo.length && !open) {
+      const k = todo.pop()!, x = k % side;
+      open = !x || x === side - 1 || k < side || k >= last - side;
+      if (!open) for (const o of [k - 1, k + 1, k - side, k + side]) {
+        if (bodies[o] === 1) open = true;
+        else if (!bodies[o] && levels[o] === sea && this.depth(o) > 0) { bodies[o] = 2; all.push(o); todo.push(o); }
+      }
+    }
+    if (open) for (const k of all) bodies[k] = 1;
+    return bodies[start];
   }
   /**
    * A puddle has no surf. Water smaller than this, or shallower, would be nothing but shore, and so nothing but foam: it is

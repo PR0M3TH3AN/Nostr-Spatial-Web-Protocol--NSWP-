@@ -105,3 +105,18 @@ it("gives every landscape, setting and step an independent ray target",()=>{
   for(let i=0;i<5;i++){act("fg-shape-"+i);draw();}
   maker.close();
 });
+
+it("keeps Start and Stop large on the dedicated Speed tests sheet",()=>{
+  const ctx=new Proxy({measureText:(s:string)=>({width:s.length*10})},
+    {get:(obj,k)=>Reflect.get(obj,k)??(()=>{})}) as unknown as CanvasRenderingContext2D;
+  const draw=(...ids:string[])=>worldsSheet("test").draw(ctx,{id:"forge-speed",
+    items:ids.map(id=>({id,label:id,kind:"button",tone:id.startsWith("fg-speed-")?"primary":"normal"}))
+  } as UiSectionView,null,0,b=>({left:b.x,wide:b.w}));
+  for(const id of ["fg-speed-start","fg-speed-stop"]){
+    const {rows,viewport}=draw(id,"fg-speed-back");
+    expect(rows[0].id).toBe("act:"+id);
+    expect(rows[0].h).toBeGreaterThan(75);
+    expect(rows[0].y+rows[0].h).toBeLessThan(rows[1].y);
+    expect(rows[1].y+rows[1].h).toBeLessThan(viewport.y+viewport.h);
+  }
+});

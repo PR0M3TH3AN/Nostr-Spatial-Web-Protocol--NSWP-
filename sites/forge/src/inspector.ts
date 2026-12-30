@@ -1,11 +1,14 @@
 import { grip } from "./story-grip.js";
+import { keepWorldTarget, worldTransform } from "./ux-precision.js";
 import { buildEnabled, drawsPieces } from "./build-mode.js";
+import { uxFixes } from "./ux-fixes.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import { panelLayout } from "./panel-layout.js";
 import { notesAbove } from "./full-panel.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
 import { studioPanel, studioGroups, studioButton, studioStyle, studioJump } from "./studio-panel.js";
 import { buildPanel, buildStyle } from "./build-panel.js";
+import { keepsKeys } from "./list-keys.js";
 import { piecePanel, pieceStyle } from "./piece-panel.js";
 import { foldHeadings } from "./full-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
@@ -74,7 +77,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
  canvas{height:36px;width:36px;vertical-align:middle;margin-right:12px;border-radius:8px}
  :host([data-layers]) main>button[data-id=fg-mat-preview]{display:flex;align-items:center;background:#171717}
  :host([data-layers]) main>button[data-id^=fg-mat-l-pick-]{font-size:12px;line-height:1.25}
- @media(max-width:780px) and (min-height:501px){:host([data-layout]){top:179px}}
+ @media(max-width:${uxFixes.open?940:780}px) and (min-height:501px){:host([data-layout]){top:179px}}
  @media(max-height:500px){:host([data-layout]){right:8px;top:6px;left:auto;bottom:8px;width:min(42vw,344px)}}
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
  @media ${wide.media}{
@@ -173,8 +176,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden){restoreSky();stopVoice();f.pen.reviews.cancelSend();}});
   window.addEventListener("pagehide",stopVoice);
-  const fields = studioPanel(main, (id,value) => c.run(id,value), update);
+  const fields = studioPanel(main, (id,value) => c.run(id,value), update, (words) => c.say(words));
   function dismiss() {
+    if (uxFixes.open) f.previewEntrance(false);
     fields.stop();
     f.commentsBack = false;
     restoreSky();
@@ -191,7 +195,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
     if(studio)f.closeStudio();
   }
-  close.onclick = dismiss;
+  // While a plant is shaped, Done goes back to the brush with that plant in hand.
+  close.onclick = () => { if (host.dataset.plants && f.plantMenu?.leave()) update(); else dismiss(); };
   const text = (s: string) => {
     const p = document.createElement("p");
     p.textContent = s;
@@ -284,7 +289,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     host.toggleAttribute("data-catalog",browsing);
     const samePanel = previous === panel;
     previous = panel;
-    const key = (root.activeElement as HTMLElement | null)?.dataset.id;
+    const key = keepsKeys(root.activeElement);
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
     const saying = new Map([...main.querySelectorAll<HTMLInputElement>("input[data-about]")].map((i) => [i.dataset.about! + i.defaultValue, i.value]));
     const field = nameField(), typed = field && field.value !== field.defaultValue ? field.value : undefined;
@@ -356,14 +361,14 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       // The brush profile editor under the curve row already has these four.
       if (compact && f.panel === "terrain" && /^fg-tune-(core|height|noise|scale)$/.test(id)) continue;
       if (!plants && browsing && /^fg-(?:plant-(?:climate|wind-|season-|group-|pick|studio)|range-plant|size-terrain)/.test(id)) continue;
-      if (isExactRow(id) || id.startsWith("fg-grip-")) continue;
+      if (isExactRow(id, item, parent => rows.find(row => row.id === parent)) || id.startsWith("fg-grip-")) continue;
       // Its own button stands beside Undo on every screen.
       if (id === "forge-delete" || /^fg-(build|lighting)-delete$/.test(id)) continue;
       if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-newer|fg-continue.*|fg-blank)$/.test(id)) continue;
       if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant" && current!=="land") continue;
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
-      if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
+      if (compact && ((!f.editing && !(uxFixes.open && f.panel==="entities")) || id === "forge-signs" || id === "fg-surface")) continue;
       if (compact && !focus && f.panel === "lighting" && palettes.Sky.test(id)) continue;
       const title = id.startsWith("fg-cast-pick-") ? "In this world" : id.startsWith("fg-cast-")||id.startsWith("fg-skin-") ? "" : focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : !compact ? "" :
         /^fg-(angle|size-[wdh]|size$)/.test(id) ? "Transform" :
@@ -395,6 +400,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       }
       for (const row of items) {
         if (studio && fields.draw(row,sameTarget)) continue;
+        if (!studio && worldTransform(row.id) && fields.draw(row,keepWorldTarget(f))) continue;
         // It stands in the line that every panel has.
         if (row.id === "fg-agent-stop") continue;
         if (f.panel==="comments" && !/^(fg-comment-|fg-agent-|fg-release$|forge-view$)/.test(row.id)) continue;
@@ -453,7 +459,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             });
             control.onblur = control.onpointercancel = restoreSky;
           }
-          control.addEventListener("input",()=>{if(live)c.run(row.id,control.value)});
+          control.addEventListener("input",()=>{if(live)c.run(row.id,control.value);else f.plantMenu?.trying(row.id,control.valueAsNumber);});
           control.onchange=()=>{if(!live)c.run(row.id,control.value);update()};
           // While a number is being typed the panel stands still. It is drawn again once that is done.
           box.el.addEventListener("focusout",()=>queueMicrotask(update));
@@ -556,6 +562,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           b.style.cssText = "display:inline-block;width:32%;margin:2px .6%;padding-inline:2px;text-align:center";
         if (row.on !== null) b.setAttribute("aria-pressed", String(row.on));
         if (riverChoice(row.id)) b.style.cssText="display:inline-block;width:31%;padding:5px 1px;text-align:center;margin:2px 1%;font-size:12px";
+        if(row.id.startsWith("fg-far-tile-"))b.style.cssText="display:inline-flex;flex-direction:column;width:31%;margin:2px 1%;padding:5px;vertical-align:top;overflow-wrap:anywhere";
         if(row.id.startsWith("fg-day-preset-"))b.style.cssText="display:inline-block;width:24%;margin:2px .5%;padding:5px 1px;text-align:center;font-size:12px";
         if(/^fg-day-(weather|orbit-body)-/.test(row.id))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%";
         if(/^fg-cast-say-(voice|by|to)-/.test(row.id))b.style.cssText="display:inline-flex;justify-content:center;width:48%;padding-inline:4px;margin:2px 1%;font-size:12px";
@@ -655,7 +662,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             const name=main.querySelector<HTMLInputElement>('input[data-id="fg-plant-mix-name"]');
             if(name)c.run("fg-plant-mix-name",name.value);
           }
-          if (c.run(row.id) && ["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
+          if (c.run(row.id) && ((uxFixes.open && !wide.matches && row.id==="fg-spawn") || ["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id)))
             dismiss();
         };
         if(focus==="Heightmap" && /^fg-elevation-(discard|apply)$/.test(row.id)){
@@ -692,8 +699,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   const held = heldPress(host, window, () => update());
   function update() {
-    if (held() || (fields.busy() && !host.hidden && previous === panelKey())) return;
     if(!host.hidden && dirty && draggingElevation(main)){dirty=false;return;}
+    if (held() || (fields.busy() && !host.hidden && previous === panelKey())) return;
     if (
       !host.hidden &&
       dirty &&
@@ -716,7 +723,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   addEventListener(
     "keydown",
     (e) => {
-      if (host.hidden || e.code !== "Escape" || e.defaultPrevented || drawsPieces(f) && !fields.busy()) return;
+      if (host.hidden || e.code !== "Escape" || e.defaultPrevented || (drawsPieces(f) || f.placing) && !fields.busy()) return; // It puts away what is in hand first.
       if (fields.busy()) {
         e.stopPropagation();
         e.preventDefault();
@@ -747,7 +754,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       render();
     },
     update(covered: boolean) {
-      if (contextual && !host.hidden && !f.editing) dismiss();
+      if (contextual && !host.hidden && !f.editing && !(uxFixes.open && f.panel==="entities" && f.browsingEntities)) dismiss();
       if (covered && !host.hidden) { fields.stop(); f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-expanded"); document.querySelector("nswp-hud")?.removeAttribute("data-forge-building"); f.pen.reviews.cancelSend(); }
       if (f.commentsBack && !covered && host.hidden) {
         f.commentsBack = false;

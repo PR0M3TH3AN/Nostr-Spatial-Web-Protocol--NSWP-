@@ -2,7 +2,7 @@ import { prepareRoots } from "../src/prepared-roots.js";
 import { it, expect } from "vitest";
 import * as T from "three";
 import { detailAt, terrainDetail } from "../src/detail.js";
-import { EditorEye } from "../src/editor-eye.js";
+import { EditorEye, toMiddle } from "../src/editor-eye.js";
 import { activeFocus } from "../src/voxel/residency.js";
 import { ViewInstances, Visibility, TerrainMesh, worldBounds } from "../src/visibility.js";
 import { Planting } from "../src/planting.js";
@@ -15,6 +15,15 @@ function eye(x: number) {
   c.updateMatrixWorld();
   return c;
 }
+it("chooses for the middle between the eyes, though the headset's camera stands in the left one", () => {
+  const out = new T.Vector3(), headset = new T.ArrayCamera([eye(2 - .032), eye(2 + .032)]);
+  headset.matrixWorld.copy(headset.cameras[0]!.matrixWorld);
+  expect(toMiddle(headset, out).toArray()).toEqual([expect.closeTo(.032, 6), 0, 0]);
+  // It already is the middle one, or there is only one.
+  headset.matrixWorld.makeTranslation(2, 0, 0);
+  expect(toMiddle(headset, out).length()).toBeCloseTo(0, 6);
+  expect(toMiddle(eye(3), out).length()).toBe(0);
+});
 it("keeps both eye edges, full shadow count, tint and fade through swaps without repeated uploads", () => {
   const g = new T.Group(), geo = new T.BoxGeometry(.1, .1, .1);
   const fade = new T.InstancedBufferAttribute(new Float32Array([1, 2, 3]), 1);

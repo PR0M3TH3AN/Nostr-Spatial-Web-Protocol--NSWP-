@@ -1,10 +1,14 @@
 // First, so that it hears each key before anything else does.
 import "./library-keys.js";
+import { precision } from "./ux-precision.js";
+import {mirrorPage} from "./mirror-light.js";
 import { touchpadRow } from "./touchpad.js";
 import { desktop } from "./panel-layout.js";
 import {buildEnabled,buildMode} from "./build-mode.js";
 import {chrDoor} from "./character-door.js";
+import { installRecoveryNotice, showStartupHelp, uxFixes } from "./ux-fixes.js";
 import { markBeside } from "./press-beside.js";
+import { speedAt } from "./speed-flag.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
 import { waterHeight } from "./landscape.js";
@@ -25,6 +29,7 @@ import { waterHeight } from "./landscape.js";
  */
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
+import { pageAddress, rifleToTry as toTry } from "./address.js";
 import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
 import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
@@ -65,18 +70,23 @@ const level = doorAt(location.pathname);
 /** The acting try alone, at the address it was built for (`--acting-try=<address>`): this one room, and the way back. Every other build has "". */
 declare const __actingAt: string;
 const alone = typeof __actingAt !== "undefined" && !!__actingAt && location.origin + location.pathname === __actingAt;
-const route = tourAt(alone ? { pathname: "/", search: "?tour=acting" } : location);
+const page = alone ? { pathname: "/", search: "?tour=acting" } : pageAddress()!;
+const route = tourAt(page);
+const speedPage = speedAt(page);
 const stop = typeof route === "object" ? route : undefined;
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
-const testMap=testMapAt(location);
+const testMap=testMapAt(page);
 const stress640=testMap==="bellwater640", palmBay=testMap==="palmbay640-2";
-const stress=stress640 || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
-const highlands = stress || palmBay || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
+const stress=stress640 || page.pathname==="/" && new URLSearchParams(page.search).get("example")==="stress";
+const highlands = stress || palmBay || page.pathname==="/" && new URLSearchParams(page.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
-const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
+const pump = page.pathname === "/" && new URLSearchParams(page.search).get("example") === "pump-dusk";
+declare const __forgeFar:boolean;
 declare const __chrExample:boolean;
-const chrVisit=typeof __chrExample!=="undefined" && __chrExample && location.pathname==="/" && new URLSearchParams(location.search).get("example")==="characters";
+const chrVisit=typeof __chrExample!=="undefined" && __chrExample && page.pathname==="/" && new URLSearchParams(page.search).get("example")==="characters";
 const visiting=!!level || highlands || pump || chrVisit || !!stop;
+// The trial stand for reflections on water, only in a build that has them.
+const mirrorDemo=!visiting&&!route&&(mirrorPage==="1"||mirrorPage==="today");
 declare const __paintedModels: boolean;
 // Only the opt-in trial can deep-link to the bundled example.
 const tidekeeper = typeof __paintedModels !== "undefined" && __paintedModels &&
@@ -87,7 +97,7 @@ if (!visiting) addEventListener("keydown", e => {
   if (e.target instanceof Element && e.target.closest("#forge-welcome")) e.stopImmediatePropagation();
 }, true);
 resumeFullscreen(undefined, "manual");
-const phoneNotice = visiting || route ? undefined : mobileWelcome();
+const phoneNotice = visiting || route || speedPage || mirrorDemo ? undefined : mobileWelcome();
 let firstVisit = phoneNotice;
 let forge: Forge | null = null;
 /** The test this page was opened for. Read once, so a page opened again starts nothing. */
@@ -95,7 +105,8 @@ const came = arrive();
 // Keep the signer frame stable while editing, walking or in XR.
 configure({ signerRetry: "in-place" });
 const label = mapLabel(() => short(runningBuild()));
-void startWorld({
+if (uxFixes.open && !window.WebGL2RenderingContext) showStartupHelp("WebGL 2 unavailable");
+else void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level && !stop,
   roomPresence: !!level || pump,
@@ -209,8 +220,8 @@ void startWorld({
           on: () => f.digging,
           act: () => (f.digging ? f.setMode("off") : f.useDig()),
         },
-        { id: "forge-undo", section, icon: "rewind", label: "Undo", act: () => void f.undo() },
-        { id: "forge-redo", section, icon: "forward", label: "Redo", act: () => void f.redo() },
+        { id: "forge-undo", section, icon: "rewind", label: () => f.historyHint(), act: () => void f.undo() },
+        { id: "forge-redo", section, icon: "forward", label: () => f.historyHint(true), act: () => void f.redo() },
         {
           id: "forge-view",
           section,
@@ -295,13 +306,14 @@ void startWorld({
       })
       : source
       ? readLevel(source,visiting).then(({ recipe,stream }) => ({ recipe,stream, from: "recipe" as const, refused: undefined }))
+      : mirrorDemo ? import("./mirror-scene.js").then(m=>({recipe:m.mirrorScene(),from:"recipe" as const}))
       : opening(resumeRoot ? new URL("/?root=" + encodeURIComponent(resumeRoot), location.origin) : new URL(location.href));
     let loading = true;
     let tabletop = false;
     let failed = false;
     let offeredRetry = false;
     let openExample = tidekeeper, waitForStudio = false;
-    let showDirectory = route === "worlds";
+    let showDirectory = route === "worlds" || speedPage;
     let stage = "world data";
     let characters: ReturnType<typeof chrDoor> | undefined;
     // It loads at once, and goes on when the main door, the menu and the hands stand: a start behind the stars pauses.
@@ -317,6 +329,10 @@ void startWorld({
           const { Landforms } = await import("./voxel/mountain-tool.js");
           forge.landforms = new Landforms(forge,()=>kit.controls.add());
         }
+        if(mirrorDemo){
+          forge.prefix="forge:mirror:"+mirrorPage+":";
+          (await import("./mirror-scene.js")).materialStand(forge.group,forge.fx.probe,forge.blockout.water.sky);
+        }
         forge.published = visiting;
         // Switchyard is a measured test course, and says so. Its lines are part of how it looks.
         forge.blockout.measured = level?.slug === "switchyard";
@@ -327,6 +343,12 @@ void startWorld({
         }
         forge.mapNamed=label?.open;
         kit.controls.add(...deviceInputRows(forge,visiting,()=>kit.controls.add()));
+        const display=forge;
+        if(typeof __forgeFar!=="undefined" && __forgeFar)kit.controls.add({
+          id:"fg-access-far", section:visiting?"travel":"world-settings",
+          label:"Distant models as pictures · This visit", on:()=>display.farPictures,
+          act(){display.farPictures=!display.farPictures;},
+        });
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
         try { trees.lowPoly = localStorage.getItem(preference) === "1"; } catch { /* session only */ }
@@ -355,12 +377,24 @@ void startWorld({
         try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
         kit.controls.add({
           id: "fg-access-sun-shadows", section: visiting ? "travel" : "world-settings",
-          label: "Sun shadows · This device", on: () => air.shadowsOn(),
+          label: "Sun shadows · This device", on: () => air.shadowsShown(),
           act() {
-            air.shadowsHere = !air.shadowsOn();
+            air.shadowsHere = !air.shadowsShown();
             try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
           },
         });
+        // Light that comes back from walls and lamps. On everywhere, and whoever has a slow phone can leave it out.
+        const { probes } = forge.blockout.coatings.shade, back = "forge.bouncedLight";
+        try { if (localStorage.getItem(back) === "0") probes.here = false; } catch { /* session only */ }
+        kit.controls.add({
+          id: "fg-access-bounced-light", section: visiting ? "travel" : "world-settings",
+          label: "Bounced light · This device", on: () => probes.asked,
+          act() {
+            probes.here = !probes.asked;
+            try { localStorage.setItem(back, probes.here ? "1" : "0"); } catch { /* session only */ }
+          },
+        });
+        if (forge.reflections) kit.controls.add({ ...forge.reflections.row(), section: visiting ? "travel" : "world-settings" });
         kit.controls.add(roomLightRow(forge.blockout, visiting ? "travel" : "world-settings"));
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
@@ -374,7 +408,7 @@ void startWorld({
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
         stage = "terrain";
-        if (!(await forge.build(!stop && !source && o.from !== "recovery" && o.from !== "new",highlands,() => scene?.dress?.(kit, forge!)))) {
+        if (!(await forge.build(!mirrorDemo && !stop && !source && o.from !== "recovery" && o.from !== "new",highlands,() => scene?.dress?.(kit, forge!)))) {
           if (forge.terrainUnavailable) stage = "terrain worker";
           throw Error("Initial terrain unavailable");
         }
@@ -425,7 +459,8 @@ void startWorld({
           forge.inspectEntrance();
           authoring(kit, forge, rows(forge));
           forge.team = new Coop(kit, forge);
-          const linkedWorld = myWorlds(kit, forge, source, o.from === "new" && route !== "worlds");
+          const linkedWorld = myWorlds(kit, forge, source, o.from === "new" && route !== "worlds" && !speedPage);
+          if (o.from==="recovery" && o.refused) installRecoveryNotice(forge,o.refused);
           if (typeof __forgeErrorSharing !== "undefined" && __forgeErrorSharing) {
             try {
               const { installErrorSharing } = await import("./issue-controls.js");
@@ -462,7 +497,11 @@ void startWorld({
           sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
         }
         const sceneRows=stop ? undefined : sceneBenchmark(kit,forge,visiting);
-        if (sceneRows && !testMap) {
+        if (speedPage && sceneRows) {
+          const current=forge;
+          sceneRows("forge-speed","fg-speed-here",()=>!current.speedExtras?.());
+        }
+        if (sceneRows && !testMap && (!speedPage || visiting)) {
           const current = forge;
           // Use the normal My Worlds path for editable scenes. It preserves
           // drafts and verifies streaming overlays before leaving the map.
@@ -576,6 +615,7 @@ void startWorld({
       shortcuts: () => !forge?.playing,
       leftFree: () => !forge?.pressMeant,
       stickBusy: () => !!forge?.turnsModel,
+      xrNumber: precision.enabled ? (id,slot)=>forge?.beginNumber(id,slot) : undefined,
       xrEditor: () => stop?.id==="landforms" ? "tool" : visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
       editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge?.hasView),
@@ -595,7 +635,8 @@ void startWorld({
         if (!forge) return;
         if (showDirectory && !loading && !kit.crossingActive?.() && !kit.editingBlocked?.(true)) {
           showDirectory = false;
-          if (forge.inXR) kit.controls.signal("show:my-worlds");
+          if (speedPage) forge.speedCommand?.("open");
+          else if (forge.inXR) kit.controls.signal("show:my-worlds");
           else forge.openWorlds?.();
         }
         if(sharing?.busy){
@@ -629,7 +670,7 @@ void startWorld({
         }
         if(typeof __chrExample!=="undefined" && __chrExample) forge.chrUpdate?.(dt);
         refreshTools?.();
-        forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
+        forge.skybox.show(forge.view.active,forge.far?.moving);
         if (!visiting) forge.headsetFrame(dt);
         forge.buttonNames(dt);
         forge.follow(kit.head, dt);
@@ -655,6 +696,7 @@ void startWorld({
         b.weather.update(kit,dt,storm??(active?climate:undefined),b,forge.view.active||b.water.submerged,forge.groundOffset,storm?b.atmosphere.skyPreview?.streaks:undefined,forge.busyDrawing);
         b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged,
           b.weather.fog,b.weather.tint,!!active,b.wind.vector.value);
+        b.water.bedLight?.frame(b,forge.localEye);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.
         tests?.(performance.now());
@@ -665,9 +707,9 @@ void startWorld({
       canStand: (x, z) => forge?.canStand(x, z) ?? !visiting,
     };
   },
-});
+}).catch(showStartupHelp);
 
 // startWorld has now configured the trusted signer. Start the account check
 // while the terrain loads, before the first toolbar frame.
 if (!visiting) keepWorlds(() => !!forge?.keptHere, () => !!forge?.inXR);
-if (!visiting && !route && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);
+if (!visiting && !mirrorDemo && !route && !speedPage && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);

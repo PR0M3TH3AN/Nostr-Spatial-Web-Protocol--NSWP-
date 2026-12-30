@@ -4,6 +4,9 @@ import { buildEnabled,buildMode } from "./build-mode.js";
 import { drawInBuild } from "./build-tools.js";
 import { buildChoices,replaces,decalChoices } from "./build-choices.js";
 import { anchorTransform } from "./build-anchor.js";
+
+import { firstStroke, uxFixes } from "./ux-fixes.js";
+import { connectPlans } from "./agent-plan-controls.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {gripsFor,transformTools} from "./transform-handles.js";
 import {gripsNow,toolNames} from "./transform-toolbar.js";
@@ -21,9 +24,10 @@ import { AgentGuest } from "./agent-guest.js";
 import { Builder } from "./builder.js";
 import { near } from "./device.js";
 import { whole } from "./day-names.js";
-import { dots, PRESSES, type Press } from "./standing.js";
+import { dots, PRESSES, pressWords, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { highWater,newKinds,roomFittings } from "./new-kinds.js";
+import { onTallMaps } from "./heights.js";
 import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
@@ -41,6 +45,8 @@ import { hudTools } from "./hud-tools.js";
 import { skinTools } from "./skin-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
+import { chosenModel, copyScope, editChosen } from "./model-choice.js";
+import type { Asset } from "./studio-assets.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
@@ -62,6 +68,7 @@ import { connection, extendRoom, toggleConnection } from "./voxel/architecture.j
 import { resize } from "./voxel/joints.js";
 import { boxOfPath, each, isPath, piecesOf, refit, widen } from "./voxel/long-path.js";
 import { sharedWords } from "./material-links.js";
+import { duplicateRow } from "./duplicate-chosen.js";
 import { brushName, chosen, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import { hasLayers } from "./terrain-rules.js";
@@ -86,14 +93,14 @@ declare const __terrainMaterials:boolean;
 export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   if (typeof __forgeLayers!=="undefined" && __forgeLayers && new URLSearchParams(location.search).get("layers")==="1"){
     const undo=basics.find(a=>a.id==="forge-undo"), prior=undo?.act;
-    if(undo&&prior)undo.act=()=>{if(!f.wrist.groundUndo?.(true))return prior();};
+    if(undo&&prior)undo.act=()=>{if(!f.wrist.groundUndo?.(true))return prior();if(uxFixes.open)kit.controls.say("Undid ground layer");};
     installLayers(kit,f);
   }
   const b = f.blockout,
     c = kit.controls;
   const change = async (apply: (s: Studio) => void) => {
     try {
-      const s = structuredClone(b.state);
+      const s = f.localPlan ? f.localPlan.copy(b.state) : structuredClone(b.state);
       apply(s);
       await f.change(s);
     } catch (e) {
@@ -113,6 +120,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Invite builders to edit the same revision." :
       f.panel==="entities" && f.cast?.active ? f.cast.hint :
+      uxFixes.open && f.panel==="entities" && !b.tool ? "Choose what to place. Place start moves the entrance." :
       f.panel==="entities" ? b.tool==="effect"?"Drag to paint or tap to place. Select a placed effect to move it.":b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
       f.panel==="nature" ? "Draw around a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
@@ -140,7 +148,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     { id: "fg-kept-more", kind: "line", section: "forge", label: () => kept()?.more ?? "", hidden: () => !kept()?.presses.length || !kept()!.more, act() {} },
     ...[0, 1].map((n): UiAction => ({ id: "fg-kept-side-" + n, kind: "tile", section: "forge", hidden: () => !kept()?.two, picture: () => kept()?.two?.[n]?.picture() ?? null,
       label: () => { const side = kept()?.two?.[n]; return side ? side.label + " · " + side.small : ""; }, act: () => { if (n) void f.keeping?.press("see-other"); } })),
-    ...(Object.keys(PRESSES) as Press[]).map((p): UiAction => ({ id: "fg-kept-" + p, section: "forge", tone: () => (kept()?.two && kept()!.presses[0] === p ? "primary" : "normal"), icon: p === "sign-in" ? "key" : p === "save" ? "save" : "folder", label: PRESSES[p],
+    ...(Object.keys(PRESSES) as Press[]).map((p): UiAction => ({ id: "fg-kept-" + p, section: "forge", tone: () => (kept()?.two && kept()!.presses[0] === p ? "primary" : "normal"), icon: p === "sign-in" ? "key" : p === "save" ? "save" : p === "take-back" ? "rewind" : "folder", label: () => pressWords(p, kept()),
       hidden: () => !kept()?.presses.includes(p), act: () => void f.keeping?.press(p) })),
     { id: "fg-newer", kind: "line", section: "forge", label: () => f.startOffer?.now().said ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.now().said, act() {} },
     { id: "fg-continue", label: () => f.startOffer?.now().go ?? "", picture: () => (f.startOffer?.now().named && f.startOffer.picture()) || null, section: "forge", icon: "rewind",
@@ -151,9 +159,16 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
+  if (uxFixes.open) actions.push(
+    {id:"fg-first-stroke",section:"forge",kind:"line",label:()=>firstStroke.words(kept()?.line),hidden:()=>!f.inXR||!firstStroke.active,act(){}},
+    {id:"fg-first-close",section:"forge",label:"Got it",hidden:()=>!f.inXR||!firstStroke.active,act(){firstStroke.dismiss();c.add();}},
+  );
   // Which widgets stand on the chosen thing. At a desk the small toolbar beside the axes has the same three (transform-toolbar.ts).
   for(const tool of transformTools)actions.push({id:"fg-grip-"+tool,section:"forge",icon:tool==="move"?"pin":tool==="scale"?"size":"repeat",label:toolNames[tool],
     hidden:()=>!f.inXR||f.playing||!gripsFor(gripsNow(f)??"",tool),on:()=>f.gripTool===tool,act:()=>f.setTransformTool(tool)});
+  // At a desk the button stands where the widgets' toolbar is.
+  actions.push({ id: "fg-model-edit", section: "forge", icon: "raise", tone: "primary", label: () => "Edit copy · " + (chosenModel(f)?.name ?? "") + " · " + copyScope(f),
+    hidden: () => !f.inXR || f.playing || !chosenModel(f), act: () => void editChosen(f) });
   if(storeEnabled) actions.push({
     id:"fg-tab-store", section:"forge", label:"Store", icon:"bag",
     async act(){
@@ -176,21 +191,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       icon: panel === "terrain" ? "raise" : panel === "build" ? "room" : "look",
       on: () => f.panel === panel,
       act() {
-        if (panel === "studio") {
-          if (!f.ready) return f.refuse("Finish editing the ground first.");
-          if (buildEnabled) buildMode(f).remember();
-          const back = fromFoot(f);
-          const enter = () => {
-            if (back) f.afterStudio = back;
-            f.setMode("off");
-            f.panel = panel;
-            if (!f.bench) void openStudio();
-            c.add();
-          };
-          // On foot the view fades first, so the map is there only some frames later.
-          if (f.view.active) enter(); else f.toggleView(true, undefined, false, enter);
-          return;
+        if (uxFixes.open && panel === "entities") {
+          f.setMode("off"); f.panel=panel; f.previewEntrance(true); return;
         }
+        if (panel === "studio") return intoStudio();
         if (panel === "comments") {
           if (f.pen.enabled) return;
           f.panel = panel;
@@ -403,7 +407,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           if(buildEnabled&&b.building){armFrame(f,key,change,focusWall);c.add();return;}
           const pick=b.pick;
           b.fitOpening=(on,at)=>{
-            if(!pick||pick!==b.pick||on===undefined)return f.refuse("Point at a wall of this room.");
+            if(!pick||pick!==b.pick||on===undefined)return f.refuse("Point at a wall of this room.", uxFixes.open?{operation:"create"}:undefined);
             const p=b.selectedBlock!,opening=pointedOpening(p,on,at,key==="passage");
             const n=p.openings?.filter(o=>o.wall===on).length??0;
             void change(s=>{(s.blocks[pick.index].openings??=[]).push(opening);}).then(()=>{
@@ -685,7 +689,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       const p = b.selectedBlock;
       if (!p) return "";
       const long = isPath(p), {w, d} = long ? boxOfPath(b.state.blocks, piecesOf(b.state.blocks, b.pick!.index)) : p;
-      return (long ? "path" : p.type) + " · " + [w, d, p.h].map(metres).join(" × ") + " · " + (p.look?.pattern??p.cladding??p.finish);
+      return "This " + (long ? "path" : p.type) + " · " + [w, d, p.h].map(metres).join(" × ") + " · " + (p.look?.pattern??p.cladding??p.finish);
     },
     act() {},
   });
@@ -881,6 +885,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       key==="heading"?359:100,0,v=>v+(key==="heading"?"°":"%"));
   const firstPlant=actions.length;
   const plantMenu=treeTools(f,add,environment.slider,change,plant,()=>c.add(),()=>{c.run("forge-delete");},words=>c.say(words));
+  f.plantMenu=plantMenu;
   const libraryRows=new Set(actions.slice(firstPlant));
   for(const kind of [...species.filter(k=>!isSlot(k)),"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
@@ -1048,6 +1053,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     act() { b.fallsSeed = b.fallsSeed % 65535 + 1; },
   });
   const applyRiver = async (action: "update" | "delete-layer" | "remove" | "reset" | number) => {
+    if (f.soon(() => applyRiver(action))) return;
     if (!f.ready) return f.refuse("Finish the current edit first.");
     try {
       await f.change(action === "update" ? b.updateRiver() : action === "delete-layer" ? b.removeLayer() : b.editRock(action));
@@ -1065,7 +1071,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({
     id: "fg-water-mend", label: "Mend rivers and lakes", hidden: () => !f.canMendWater,
-    act: async () => { await f.mendWater(); },
+    act: async () => { if (!f.soon(() => f.mendWater())) await f.mendWater(); },
   });
   environment.slider("fg-water-scale","Rock size",()=>!selectedRock(),
     ()=>b.pickedRock?.scale??100,applyRiver,300,25);
@@ -1089,7 +1095,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     section=sectionName;
     environment.slider("fg-size-"+sectionName,"Plant size",()=>b.pickPlant||!!b.selectedPlant||b.tool==="plant"&&b.seed==="erase"||b.tool!=="plant" && !(b.tool==="land"&&b.layer==="forest"),
       ()=>b.plantScale,async n=>{b.plantScale=n;c.add();},250,20,
-      n=>b.tool==="plant"&&b.seed!=="erase"&&!isLow(b.seed)?n+"% · "+Math.round(flora[b.seed].height*realScale(b.seed,n)/100)+" m":n+"%");
+      n=>b.tool==="plant"&&b.seed!=="erase"&&!isLow(b.seed)?n+"% · "+Math.round(flora[b.seed].height*realScale(b.seed,n)*(b.state.paint?.garden?.[b.seed]?.height??100)/1e4)+" m":n+"%");
   }
   section="nature";
   land("road","Roads");land("unroad","Erase road");
@@ -1161,6 +1167,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   skyEffectControls(f).forEach(add);
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
+  if (f.far) f.far.controls(f,add,()=>c.add());
+  else {
   const absent = () => !b.state.backdrop;
   add({ id: "fg-sky-help", kind: "line", hidden: () => !absent(), label: "3D skybox · Pick a save in My Worlds", act() {} });
   // The same values as the buttons these replace: even scales from 4× to 12×, turns in 15° steps.
@@ -1180,6 +1188,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({ id: "fg-sky-clear", icon: "close", hidden: absent, label: "Remove skybox",
     act: () => change(s => { delete s.backdrop; }) });
+  }
   function lamp(k: "power" | "range" | "color", name: string, values: number[], fmt: (n: number) => string) {
     add({
       id: "fg-light-" + k,
@@ -1247,7 +1256,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const update=(patch:Partial<Sign>)=>{
     if(!panels.selected){
       const next={...panels.draft,...patch};
-      try{signs([{...next,id:"000000000000"}]);panels.draft=next;c.add();}
+      try{signs([{...next,id:"000000000000"}],onTallMaps);panels.draft=next;c.add();}
       catch(e){f.refuse((e as Error).message);}
       return;
     }
@@ -1310,7 +1319,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   control({id:"fg-sign-delete",icon:"close",tone:"warn",hidden:()=>!panels.selected,label:"Delete selected sign",act:()=>change(s=>{s.signs=s.signs?.filter(p=>p.id!==panels.selected);})});
 
   const inactive=()=>b.tool!=="spawn";
-  add({id:"fg-spawn", icon:"step", label:"Player spawn", on:()=>!inactive(),
+  add({id:"fg-spawn", icon:"step", label:uxFixes.open?"Place start":"Player spawn", on:()=>!inactive(),
     act:()=>{f.panel="entities"; f.setMode("off",inactive()?"spawn":null);}});
   add({id:"fg-arrival-status",kind:"line",hidden:inactive,
     label:()=> "Main entrance · "+(f.arrival?.message??"Checking…"), act(){}});
@@ -1354,6 +1363,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     saves: () => f.saveState(), save: () => f.saveNow(), say: (words) => c.say(words), refresh: () => c.add(),
     heard: (comment, name) => f.pen.straight.arrived(comment, name),
   });
+  connectPlans(f,c,()=>{
+    if(!f.guest?.welcome)return;
+    f.wrist.tools();
+    c.run("fg-tab-comments");
+    f.pen.another();
+  });
   f.guest.rows((row) => actions.push(f.wrist.agent(row)));
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
     () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
@@ -1363,18 +1378,40 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   hudTools(f, kit, add, change);
   section = "studio";
   add({ id: "fg-studio-loading", kind: "line", label: "Opening Studio…", hidden: () => !!f.bench, act() {} });
-  async function openStudio() {
+  // With a model of the world, that one is on the stand once the Studio is there.
+  function intoStudio(asset?: Asset) {
+    if (!f.ready) return f.refuse("Finish editing the ground first.");
+    if (buildEnabled) buildMode(f).remember();
+    const back = fromFoot(f);
+    const enter = () => {
+      if (back) f.afterStudio = back;
+      f.setMode("off");
+      f.panel = "studio";
+      if (!f.bench) void openStudio(asset);
+      else if (asset) f.bench.editCopy(asset);
+      c.add();
+    };
+    // On foot the view fades first, so the map is there only some frames later.
+    if (f.view.active) enter(); else f.toggleView(true, undefined, false, enter);
+  }
+  f.editModel = (asset) => {
+    if (f.transitioning || f.busyDrawing) return;
+    intoStudio(asset);
+    if (f.inXR) f.wrist.open();
+  };
+  async function openStudio(asset?: Asset) {
     try {
       const Workbench = typeof __paintedModels !== "undefined" && __paintedModels
         ? (await import("./painted-model-bench.js")).PaintedBench
         : (await import("./studio-bench.js")).Workbench;
-      if (f.bench) return;
+      if (f.bench) { if (asset) f.bench.editCopy(asset); return; }
       const bench = new Workbench(f, kit);
       const controls: UiAction[] = [];
       bench.actions(row => controls.push({
         ...row, section: "forge", hidden: () => f.panel !== "studio" || !!row.hidden?.(),
       }));
       f.bench = bench;
+      if (asset) bench.editCopy(asset);
       // The Studio's own panels at a desk, before its first frame.
       // Without them the sheet still has every row.
       try {
@@ -1405,7 +1442,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     } catch { f.warning("Couldn’t open the Library. Try again."); }
   }});
   const rows = [...actions, ...basics];
-  rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
+  rows.push(deleteRow(f, rows, change, (words) => f.editFeedback && !f.inXR ? f.editFeedback.display(words) : c.say(words)));
+  if (libraryEnabled) rows.push(duplicateRow(f, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
   // My Worlds adds its own rows after this one.
   c.add(...f.wrist.stops().filter((a) => a.section !== "forge"));

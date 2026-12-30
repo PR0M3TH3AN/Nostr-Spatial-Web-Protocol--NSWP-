@@ -1,4 +1,4 @@
-// What the characters of a world say, and when (world format 54). Every build reads, keeps and plays it. A scene names a character by the
+// What the characters of a world say, and when (world format 58). Every build reads, keeps and plays it. A scene names a character by the
 // number it was placed under (character-level-data.ts). Nothing in here keeps a world from opening: a scene that isn't one, or whose
 // character has gone, is kept as it came and stays silent. Whoever writes one makes it whole (`sceneOf`).
 import { speechVoice, type SpeechVoice } from "nswp-sdk/three";

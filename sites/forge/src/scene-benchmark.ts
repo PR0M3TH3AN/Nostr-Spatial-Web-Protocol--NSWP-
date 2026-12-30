@@ -1,3 +1,5 @@
+import { pageAddress } from "./address.js";
+import { scenes, singleTests, type Measurement } from "./speed-drivers.js";
 import { weatherStop } from "./weather-stop.js";
 import { skySpeed } from "./sky-speed.js";
 import { fernRoot, fernRun } from "./fern.js";
@@ -99,17 +101,18 @@ function fernGrass(b:Forge["blockout"]) {
 }
 
 export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
-  const c=kit.controls, sky=skySpeed(kit,f);
+  const c=kit.controls, sky=skySpeed(kit,f), scenery=f.far && skySpeed(kit,f,true);
   const share=new SpeedShare(kit,f), off=()=>!!f.sceneFrame;
   watchVR(kit.editorXR?.());
   let status="", verdict="", identity="", drawing="", chip="", paced="", visit="", local="", result:Readout|undefined, load:Measured["load"]=null;
   let lastRecipe:WeakRef<ReturnType<Forge['recipe']>>|undefined;
-  let stop:()=>void;
+  let stop:(()=>void)|undefined;
+  let complete: ((result?: Measurement) => void) | undefined;
   const fern=()=>f.performanceSample?.test==="fern-falls" && f.root===fernRoot;
   const toggle=(tier?:boolean,grass=false)=>{
-    if (sky.active) return;
-    if (f.sceneFrame) { stop(); return; }
-    if (!f.ready || f.benchmarkFrame || !f.group.visible || document.hidden) {
+    if (sky.active || scenery?.active) return;
+    if (f.sceneFrame) { stop?.(); return; }
+    if (!f.ready || f.benchmarkFrame || !f.group.visible || (complete ? f.unseen : document.hidden)) {
       c.say("Finish loading or stop the other test first.");
       return;
     }
@@ -156,6 +159,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     // The 3 s of settling hold until the headset has answered.
     void settings.rate().finally(()=>{asking=false;});
     const cancel=()=>finish("Run interrupted");
+    const hidden=()=>{ if (!complete || f.unseen) cancel(); };
     function finish(message:string, done?:Readout, more?:Measured) {
       if (over) return;
       over=true;
@@ -165,8 +169,8 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       trial?.release();
       const narrowed=settings.narrows();
       void settings.release();
-      stop=()=>{};
-      document.removeEventListener("visibilitychange",cancel);
+      stop=undefined;
+      document.removeEventListener("visibilitychange",hidden);
       session?.removeEventListener("end",cancel);
       session?.removeEventListener("visibilitychange",cancel);
       // Three wrist lines: the answer, what ran and how fast, then the counts and where it
@@ -194,9 +198,13 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
         :settingsTaken.send?"":"This test's results aren't sent at the moment. You can save this one as a file.";
       if(done && narrowed)local=["Your view narrows while you walk. The test left that on.",local].filter(Boolean).join(" ");
       c.add();
-      c.say(verdict || status);
+      if (complete) {
+        const send = complete;
+        complete = undefined;
+        void share.receipt().then(result => send(done ? { answer: trial ? verdict + " · " + status : status, result } : undefined), () => send());
+      } else c.say(verdict || status);
     }
-    document.addEventListener("visibilitychange",cancel);
+    document.addEventListener("visibilitychange",hidden);
     session?.addEventListener("end",cancel);
     session?.addEventListener("visibilitychange",cancel);
     stop=()=>finish("Run discarded");
@@ -216,11 +224,13 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
         const row=run.frame(now,calls,triangles,work,gpu,f.settling || asking || growing);
         if (!measuring && run.measuring) {
           measuring=true;
+          f.testClock.takeMirrored();
           hz=rate();
           log.start("map");
           drawn.start(measuredS);
         }
         if (!row) return;
+        const mirrored=f.testClock.takeMirrored() ?? undefined;
         log.end("map");
         // Views actually rendered on the last frame (the kit's XR camera holds one per view).
         const eyes=xr?xrManager?.getCamera?.()?.cameras?.length||2:1;
@@ -243,7 +253,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
           const { rows, more }=drawn.finish(first?[first.row,{...row,name:"Grass off"}]:[row]);
           const known=knownRate(hz,gaps,identity0.session);
           rows.forEach((r,i)=>{r.refreshes=refreshCounts(gaps[i],known.hz);});
-          const readout:Readout={...identity0,settings:settings.word,...known,eyes,rows};
+          const readout:Readout={...identity0,settings:settings.word,water:settings.water,mirrored,...known,eyes,rows};
           log.result(readout);
           finish(mode,readout,more);
         }).catch(cancel);
@@ -252,15 +262,26 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     f.sceneFrame=frame;
     c.add();
     kit.closeEditor?.();
-    c.say(trial?"Hold the same view. Grass on, then bare ground. Each takes 3 s to settle and 30 s to measure.":"BitPulse · Walk or look around: 3 s to settle, then 30 s measured.");
+    if (!complete) c.say(trial?"Hold the same view. Grass on, then bare ground. Each takes 3 s to settle and 30 s to measure.":"BitPulse · Walk or look around: 3 s to settle, then 30 s measured.");
   };
+  if (f.speedCommand && !visiting) {
+    singleTests.set(f,()=>sky.active ? sky.cancel : scenery?.active ? scenery.cancel : complete ? undefined : stop);
+    scenes.set(f,(signal,key) => new Promise(resolve => {
+      if (signal.aborted || f.sceneFrame || complete) return resolve(undefined);
+      const cancel = () => stop?.();
+      complete = value => { signal.removeEventListener("abort",cancel); resolve(value); };
+      signal.addEventListener("abort",cancel,{once:true});
+      toggle(key === "detail" ? false : undefined, key === "grass");
+      if (!f.sceneFrame) { complete?.(); complete = undefined; }
+    }));
+  }
   const rows=(section:string,id:string,hidden:()=>boolean)=>{
     const shown=()=>!hidden() && lastRecipe?.deref()===f.recipe();
     c.add({
-      id,section,hidden:()=>hidden() || sky.active,
+      id,section,hidden:()=>hidden() || sky.active || !!scenery?.active,
       label:()=>f.sceneFrame?"Stop speed test":fern()?"Fern Falls · Mid-range LOD on · 30 s":"Speed test · this map · 30 s",
       act:()=>toggle(),
-    },...sky.rows(section,id,hidden),{
+    },...sky.rows(section,id,hidden),...(scenery?.rows(section,id,hidden) ?? []),{
       id:id+"-off",section,hidden:()=>hidden() || off() || !fern(),
       label:"Fern Falls · Mid-range LOD off · 30 s",act:()=>toggle(false),
     },{
@@ -290,9 +311,9 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     });
   };
   const section = visiting ? "travel" : "world-settings";
-  rows(section,"fg-access-test-map",()=>false);
+  if (!f.speedCommand || visiting) rows(section,"fg-access-test-map",()=>false);
   // Play-only examples live on /. Leave the visibility of published game levels to their authors.
-  if (!visiting || location.pathname === "/") c.add(...weatherStop(kit, f, section));
-  if(!visiting) rows("my-worlds","fg-fern-test",()=>!fern());
+  if (!visiting || pageAddress()?.pathname === "/") c.add(...weatherStop(kit, f, section));
+  if(!visiting && !f.speedCommand) rows("my-worlds","fg-fern-test",()=>!fern());
   return rows;
 }

@@ -6,7 +6,8 @@
  * maker changes in it afterwards still finds it. Order: a new line stands behind the line it was put behind, the earlier maker's
  * first; whoever moved lines has the order they made.
  */
-import { fitsScene, sceneLimit, sceneOf, peopleLimit, personOf, type Kept, type Line, type Scene, type Person } from "./story-data.js";
+import type { ChrAnchor } from "./character-level-data.js";
+import { fitsScene, namedHere, sceneLimit, sceneOf, peopleLimit, personOf, type Kept, type Line, type Scene, type Person } from "./story-data.js";
 import { text } from "./workshop-names.js";
 
 type Named = { id: number };
@@ -123,4 +124,53 @@ export function joinPeople(was: List = [], is: List = [], now: List = []): Kept[
     return other && person(p) && !alike(other, p) ? { ...other, ...p } : p;
   }).slice(0, Math.max(peopleLimit, now.length));
   return out?.length ? out : undefined;
+}
+
+type Story = { cast?: readonly ChrAnchor[]; scenes?: Kept[]; people?: Kept[] };
+type Clash = "gone" | "changed" | "stood" | "other" | undefined;
+/** Both changed it, and not to the same. */
+const clash = (was: unknown, mine: unknown, now: unknown) => !alike(was, mine) && !alike(was, now) && !alike(mine, now);
+function clashing<T extends Named>(was: readonly T[], mine: readonly T[], now: readonly T[], both: (from: T, to: T, here: T) => Clash): Clash {
+  const after = byId(mine), there = byId(now);
+  for (const from of was) {
+    const to = after.get(from.id), here = there.get(from.id);
+    if (alike(from, to) || !to && !here) continue;
+    if (!here) return "gone";
+    const why = to ? both(from, to, here) : alike(from, here) ? undefined : "changed";
+    if (why) return why;
+  }
+  return;
+}
+function sceneClash(from: Scene, to: Scene, here: Scene): Clash {
+  const [a, b, c] = [from, to, here].map(sceneOf);
+  if (!a || !b || !c) return alike(from, here) ? undefined : "changed";
+  if (clash(a.at, b.at, c.at) || clash([a.when, a.channel ?? 0], [b.when, b.channel ?? 0], [c.when, c.channel ?? 0])) return "changed";
+  const why = clashing(a.lines, b.lines, c.lines, (l, m, n) => (clash(l.text, m.text, n.text) || clash([l.by, l.to ?? 0], [m.by, m.to ?? 0], [n.by, n.to ?? 0]) ? "changed" : undefined));
+  if (why) return why;
+  const all = [a, b, c].map((s) => new Set(s.lines.map((l) => l.id))), order = (s: Scene) => s.lines.map((l) => l.id).filter((id) => all.every((ids) => ids.has(id)));
+  if (clash(order(a), order(b), order(c))) return "changed";
+  // Longer than a scene can be, with what the other one wrote in it.
+  const lines = sceneOf(joinScenes([a], [b], [c])?.[0] ?? {})?.lines ?? [], old = byId(a.lines);
+  return b.lines.every((l) => old.get(l.id)?.text === l.text || lines.some((n) => n.text === l.text && (n.id === l.id || n.by === l.by))) ? undefined : "other";
+}
+/**
+ * Why `mine`, made from `was`, can't go into `now` as it was meant, while people build together: nobody's words are lost there without
+ * a line that says so. Two who write in two scenes, or two lines of one, are in nobody's way.
+ */
+export function storyClash(was: Story, mine: Story, now: Story): Clash {
+  const why = clashing((was.scenes ?? []) as Scene[], (mine.scenes ?? []) as Scene[], (now.scenes ?? []) as Scene[], sceneClash);
+  if (why) return why;
+  const [a, b, c] = [was, mine, now].map((s) => byId((s.people ?? []) as Person[]));
+  for (const id of new Set([...a.keys(), ...b.keys()])) for (const k of ["name", "voice"] as const) if (clash(a.get(id)?.[k], b.get(id)?.[k], c.get(id)?.[k])) return "changed";
+  // Somebody who was taken away has nothing to say any more, whoever of the two did that.
+  const ids = (s: Story) => new Set((s.cast ?? []).map((v) => v.id)), [had, kept, here] = [was, mine, now].map(ids);
+  const fresh = (s: Story) => { const old = [...(was.scenes ?? []), ...(was.people ?? [])], named = (list?: Kept[]) => (list ?? []).filter((v) => !old.some((o) => alike(o, v))); return namedHere({ scenes: named(s.scenes), people: named(s.people) }); };
+  const named = fresh(mine), theirs = fresh(now);
+  for (const id of had) {
+    if (!here.has(id) && named.has(id)) return "stood";
+    if (!kept.has(id) && theirs.has(id)) return "changed";
+  }
+  // A world has room for so many.
+  const words = (s: Kept) => text({ ...s, id: 0 }), old = byId((was.scenes ?? []) as Scene[]), scenes = new Set(joinScenes(was.scenes, mine.scenes, now.scenes)?.map(words)), people = byId((joinPeople(was.people, mine.people, now.people) ?? []) as Person[]);
+  return (mine.scenes ?? []).some((s) => !old.has((s as Scene).id) && !scenes.has(words(s))) || [...b].some(([id, p]) => !alike(a.get(id), p) && !people.has(id)) ? "other" : undefined;
 }

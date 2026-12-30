@@ -1,8 +1,11 @@
+import { precision, precisionWords } from "./ux-precision.js";
+import type { StudioSlider } from "./studio-controls.js";
 import { libraryEnabled } from "./library-switch.js";
 import { chrWrites } from "./character-level-data.js";
 import {buildEnabled,buildMode} from "./build-mode.js";
 import {armBar,armMenu,armRack,armRecent} from "./build-arm.js";
 import {projection} from "./build-tools.js";
+import { uxFixes } from "./ux-fixes.js";
 import { storeEnabled } from "./store-switch.js";
 import {shapeGuide} from "./shape-guide.js";
 import { roomPlan,drawPlan } from "./room-plan.js";
@@ -209,7 +212,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           if(typeof __forgePreview!=="undefined"&&__forgePreview&&(key==="Team"||key==="Comments"))continue;
           const w = lengths[key];
           if (!w || (name === "View" && key !== "View" && !f.view.active)) continue;
-          const label = key === "View" ? (f.view.active ? "Ground" : "Overview") :
+          const label = uxFixes.open && (key==="Undo"||key==="Redo") ? items.get("arm-"+key.toLowerCase())?.label ?? key : key === "View" ? (f.view.active ? "Ground" : "Overview") :
             key === "Preview" && f.previewMode.mode !== "game" ? (f.previewMode.mode === "wire" ? "LOD" : "Neutral") : key;
           const on =
             key === "XYZ"
@@ -293,7 +296,12 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         panel(297, top, grips.length * 104 + 10, 51);
         grips.forEach((t, i) => button("act:fg-grip-" + t, toolNames[t], 303 + i * 104, top + 6, 102, 39, !!items.get("fg-grip-" + t)!.on, toolIcons[t]));
       }
-      if (deleting && !previewOpen) {
+      const history = uxFixes.open && (hot==="act:arm-undo" || hot==="act:arm-redo") ? items.get(hot.slice(4))?.label : undefined;
+      if (history && !previewOpen) {
+        const top=offsetY+(options.length?128:69)+(grips.length?59:0);
+        panel(297,top,326,44);
+        text(history,310,top+22,16,ink,600,300);
+      } else if (deleting && !previewOpen) {
         const top = offsetY+(options.length ? 128 : 69) + (grips.length ? 59 : 0);
         font(16, 600);
         panel(297, top, Math.min(326, g.measureText(deleting).width + 58), 44);
@@ -356,7 +364,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         /^(fg-(build-(wall|room|floor|path|select)|lighting-(light|select)|smooth|erode|sign|zones|spawn)|forge-(add|dig))$/;
       for (const i of ordinary) {
         const k = i.id;
-        if (skip.test(k) || isExactRow(k)) continue;
+        if (skip.test(k) || isExactRow(k, i, id => items.get(id))) continue;
         if(build&&/^fg-(entrance|preset|snap)$/.test(k))continue;
         if(build&&k.startsWith("fg-new-card-")){add("New brush",i);continue;}
         // It stands in the line under the title.
@@ -367,6 +375,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           continue;
         }
         // Where this world is kept: on the first page, and on every one while something has to be done.
+        if (uxFixes.open && k.startsWith("fg-first-")) { add("Start creating",i); continue; }
         if (k.startsWith("fg-kept")) {
           if (root || items.get("fg-kept")?.tone === "warn") add("This world", i);
           continue;
@@ -396,7 +405,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           add(library&&k==="fg-plant-select"?"Settings":"Plants",i);continue;
         }
         if (focus && focus in palettes && !palettes[focus as Focus].test(k)) continue;
-        if (basic.test(k) && !page) continue;
+        if (basic.test(k) && !page && !(uxFixes.open && k === "fg-spawn")) continue;
         if (!page && f.panel === "build" && /^(fg-wrist-(brush|guides))$/.test(k)) continue;
         if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
@@ -532,8 +541,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             rows.push({id:"act:"+item.id,x:x+12+edge.mid.x-19,y:diagram.y+edge.mid.y-19,w:38,h:38});
             continue;
           }
-          const faceChoice = item.id.startsWith("fg-cast-character-")?"character":item.id.startsWith("fg-cast-mode-")?"mode":build&&item.picture&&/^fg-room-wall-(window|passage|pair)$/.test(item.id)?"opening":/^(fg-room-card-|fg-decal-card-|fg-new-card-)/.test(item.id)?"card":name.startsWith("Stairs ")?"draw":name==="Build"&&item.id.startsWith("fg-wrist-")?"build":item.id.startsWith("fg-fitting-")&&item.picture?"fitting":/^fg-skin-(face|side|draw|look|stay|pattern|use)-/.exec(item.id)?.[1];
-          if (faceChoice || riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
+          const faceChoice = item.id.startsWith("fg-far-tile-")?"scenery":item.id.startsWith("fg-cast-character-")?"character":item.id.startsWith("fg-cast-mode-")?"mode":build&&item.picture&&/^fg-room-wall-(window|passage|pair)$/.test(item.id)?"opening":/^(fg-room-card-|fg-decal-card-|fg-new-card-)/.test(item.id)?"card":name.startsWith("Stairs ")?"draw":name==="Build"&&item.id.startsWith("fg-wrist-")?"build":item.id.startsWith("fg-fitting-")&&item.picture?"fitting":/^fg-skin-(face|side|draw|look|stay|pattern|use)-/.exec(item.id)?.[1];
+          if (faceChoice || item.id.startsWith("fg-studio-import-axis-") || riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
             // Give each choice its own ray target, matching the desktop rows.
             const columns = faceChoice==="draw"||faceChoice==="stay"?2:item.id.startsWith("fg-day-preset-") || faceChoice === "fitting" || faceChoice === "look" || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;
             const height = faceChoice && item.picture ? 84 : 41;
@@ -552,7 +561,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             continue;
           }
           // A slider whose value can be typed has a box after its track that opens the number keys, a ray target of its own.
-          const exact = !!item.slider && items.has(item.id + EXACT_ROW);
+          const exact = !!item.slider && items.get(item.id + EXACT_ROW)?.kind === "field";
           const side = exact ? 50 : 0;
           const lines = wrap(item.label, w - (item.picture ? 76 : 48) - side);
           const h = library&&item.id==="fg-plant-preview"?240:item.id==="fg-elevation-graph" || item.id==="fg-ground-chart" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19 + (item.detail ? 17 : 0);
@@ -627,7 +636,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           text(i.label,bx+bw/2,by+h-16,15,color,600,bw-10,true);
           continue;
         }
-        if (/^fg-cast-(character|mode)-/.test(i.id)||(picture&&(build&&i.id.startsWith("fg-room-wall-")||/^(fg-fitting-|fg-room-card-|fg-decal-card-)/.test(i.id)))||/^fg-skin-(face|side|draw|look|stay|pattern|use)-/.test(i.id)) {
+        if (i.id.startsWith("fg-far-tile-")||/^fg-cast-(character|mode)-/.test(i.id)||(picture&&(build&&i.id.startsWith("fg-room-wall-")||/^(fg-fitting-|fg-room-card-|fg-decal-card-)/.test(i.id)))||/^fg-skin-(face|side|draw|look|stay|pattern|use)-/.test(i.id)) {
           if (picture) g.drawImage(picture, bx + (bw - 56) / 2, by + 4, 56, 56);
           text(i.label, bx + bw / 2, by + (picture ? h - 12 : h / 2), 13, color, 600, bw - 6, true);
           continue;
@@ -643,13 +652,16 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         }
         const swatch=i.kind==="swatch"&&i.color&&by+8>=start+scroll&&by+h-8<=start+scroll+viewport.h;
         if(swatch)rect(bx+9,by+h/2-9,24,18,3,i.color!,muted);
-        if (isExactRow(i.id)) {
+        if (isExactRow(i.id, i, id => items.get(id))) {
           text("123", bx + bw / 2, by + h / 2, 14, color, 600, bw, true);
           continue;
         }
         const dx = picture||swatch ? 43 : 12;
         const lines = labels.get(box)!;
-        const value = i.slider?.text?.() ?? "";
+        const number=precision.enabled ? (i.slider as StudioSlider|undefined)?.studio : undefined;
+        const value = number && !number.choices && i.slider
+          ? precisionWords(number.pending ?? i.slider.value()+number.min,number.unit)
+          : i.slider?.text?.() ?? "";
         const inset = i.slider ? Math.max(65, g.measureText(value).width + 26) : 0;
         lines.forEach((line, j) =>
           text(
@@ -663,7 +675,11 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           ),
         );
         if (i.detail) text(i.detail, bx + dx, by + h - 14, 13, on ? "#444" : muted, 500, bw - dx - 10);
-        if (i.slider) {
+        if (number && !number.choices && i.slider) {
+          const n=number.pending ?? i.slider.value()+number.min;
+          const limit=n===number.min?" · min":n===number.min+i.slider.max()?" · max":"";
+          text("↔  "+value+limit,bx+dx,by+h-16,15,ink,600,bw-dx-8);
+        } else if (i.slider) {
           const t = track(box, value);
           const p = Math.max(0, Math.min(1, i.slider.value() / Math.max(1, i.slider.max())));
           const yy = by + h - 16;

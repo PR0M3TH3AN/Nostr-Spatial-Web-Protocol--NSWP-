@@ -71,6 +71,21 @@ it("a click at a desk cuts as it is pressed",async()=>{
   await vi.waitFor(()=>expect(cuts()).toEqual([1,1]));
 });
 
+it("Undo right after a doorway leaves the frame in hand, and Delete nothing to take",async()=>{
+  const p=await framed(),{f,b,send,cuts,settled}=p,del=p.row("forge-delete"),name=()=>(del.label as ()=>string)();
+  send("pointerdown",wall);
+  await vi.waitFor(()=>expect(b.wallTarget?.cut).toBe(0));await settled();
+  expect([cuts(),name()]).toEqual([[1,1],"Delete passage"]);
+  await f.undo();await settled();
+  const left=b.state;
+  expect([cuts(),b.fitOpening?.id,b.pick,b.tool,name()]).toEqual([[0,0],"passage",{index:0,light:false},"select","Delete what is chosen"]);
+  await del.act();await settled();
+  expect(b.state).toBe(left);
+  // The next press cuts again.
+  send("pointermove",wall);send("pointerdown",wall);
+  await vi.waitFor(()=>expect(cuts()).toEqual([1,1]));await settled();
+  await vi.waitFor(()=>expect(name()).toBe("Delete passage"));
+});
 it("a frame in hand goes to the room one presses",async()=>{
   const {f,b,send,cuts}=await framed(1);
   const refuse=vi.spyOn(f,"refuse");
@@ -129,7 +144,7 @@ it("says it after the entrance leaves the next room's opening, and names Undo on
   await row("fg-room-wall-entrance").act();
   expect(said).toHaveBeenCalledWith(apart+undo);
   await f.undo();said.mockClear();
-  const team={active:true,blocked:false,propose:vi.fn(()=>{team.blocked=true;})};
+  const team={active:true,blocked:false,propose:vi.fn(()=>team.blocked=true)};
   Object.assign(f,{team});
   b.pick={index:0,light:false};
   selection(f)!.commit("z",400);

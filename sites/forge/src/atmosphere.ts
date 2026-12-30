@@ -11,7 +11,7 @@ import { castsShadows, resolveSky } from "./solar.js";
 import type { SkyEffect } from "./sky-air.js";
 import type { CloudShadows } from "./sky-shadows.js";
 import type { WoodShade } from "./wood-shade.js";
-import { onShadowPoints, shadowReach } from "./shadow-edge.js";
+import { onShadowPoints, shadeLayer, shadowReach } from "./shadow-edge.js";
 export { daylight } from "./solar.js";
 
 export class Atmosphere {
@@ -159,7 +159,9 @@ export class Atmosphere {
     const s = sun.shadow;
     Object.assign(s.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 0.2, far: 195 });
     s.camera.updateProjectionMatrix();
-    s.mapSize.set(1024, 1024);
+    s.camera.layers.enable(shadeLayer);
+    // A flat beam on a wall is as thin as one point of the small map: its shadow comes out ragged there, and whole in the large one.
+    const points = this.computer ? 2048 : 1024; s.mapSize.set(points, points);
     s.bias = -0.00032;
     s.normalBias = 0.065;
     s.intensity = 0.74;
@@ -196,6 +198,9 @@ export class Atmosphere {
       this.fill.intensity = this.fullFill = s.fill / 100;
       this.aim.setFromSphericalCoords(90, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
       this.place();
+      this.sun.shadow.intensity = .74; this.sun.shadow.radius = 1;
+      this.requested = castsShadows(s) && this.sun.intensity > 0 && this.aim.y > 0;
+      this.invalidate();
       u.sunDir.value.copy(this.aim).normalize();
       u.horizon.value.copy(this.airColor);
       u.zenith.value.copy(this.airColor);
@@ -382,6 +387,16 @@ export class Atmosphere {
   invalidate() {
     this.sun.shadow.needsUpdate = true;
   }
+  /** The middle of what the sun's shadow covers. */
+  get shadeAt(): Readonly<T.Vector3> { return this.stood; }
+  private stirred = -Infinity;
+  /** Something solid has moved, which may be so in every picture. A computer draws the shadow along with it, anything else ten times a second. */
+  stirs(now = performance.now()) {
+    if (!this.computer && now - this.stirred < 100) return false;
+    this.stirred = now;
+    this.invalidate();
+    return true;
+  }
   update(dt: number, motion: boolean, overview: boolean, submerged: boolean, fog=0,tint=0x8797af,
     active=this.weatherActive, wind?:T.Vector4) {
     const d = this.state?.atmosphere;
@@ -445,6 +460,10 @@ export class Atmosphere {
       this.light.lerp(air.mean,.49*weight);
     }
   }
+  /** The one air of a rainy, foggy or misty world as it stands now, for the picture that the water shows. */
+  get airNow() { return this.air?.enabled ? this.air.uniforms : undefined; }
+  /** The haze of any other. */
+  get hazeNow() { return this.scene.fog === this.haze ? this.haze : undefined; }
   reading() {
     const u = this.uniforms;
     return {
@@ -476,16 +495,8 @@ export class Atmosphere {
   shadowsHere?:boolean;
   /** Decided once, when the page opens. Asked again on the way into a headset, every lit material would be built anew there. */
   computer = onComputer();
-  /**
-   * Whether this visitor sees them. Without a choice of their own: on a computer yes, on a headset or a phone not yet
-   * (docs/backlog/forge-lights.md). A soft or airless world whose builder switched them on in the days before keeps them
-   * everywhere.
-   */
-  shadowsShown() {
-    return this.shadowsHere ?? (this.computer || !this.state?.atmosphere || this.state.light === "soft" || !!this.state.atmosphere.space);
-  }
-  /** What the switch says: in a world that casts no shadows, what this device would do in one that does. */
-  shadowsOn() { return this.requested ? this.shadowsShown() : this.shadowsHere ?? this.computer; }
+  /** Whether this visitor sees them: on every device, unless they chose otherwise. */
+  shadowsShown() { return this.shadowsHere ?? true; }
   /**
    * For a speed test: every run draws the shadows this kind of device starts with, whatever its person chose, so that two
    * runs compare. `same` is false once somebody presses the switch meanwhile. Released, their choice stands again.

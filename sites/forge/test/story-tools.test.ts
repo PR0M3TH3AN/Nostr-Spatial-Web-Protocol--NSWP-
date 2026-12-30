@@ -48,6 +48,12 @@ it("writes the four lines by pressing, tries them, and Undo takes each back", as
   m.t.undo();
   expect(recipeText(m.t.page.recipe())).toBe(m.before);
 });
+it("somebody who says nothing can have a name", async () => {
+  const m = maker(); m.choose(MARLOW);
+  expect(m.labels()).toEqual(expect.arrayContaining(["Say something", "Name"])); expect(m.labels()).not.toContain("Voice"); expect(m.holds("Name")).toBe("Tobin");
+  await m.press("Name", "Marlow"); expect([m.holds("Name"), m.t.page.recipe().studio!.people]).toEqual(["Marlow", [{ id: MARLOW, name: "Marlow" }]]);
+  await m.press("Name", "Tobin"); expect(recipeText(m.t.page.recipe())).toBe(m.before);
+});
 async function toRow(m: ReturnType<typeof maker>, name: string) {
   const all: any[] = []; m.c.actions((a) => all.push(a));
   const r = all.filter((a) => a.id.startsWith("fg-cast-say-to-") && !a.hidden()).find((a) => typeof a.label === "function" && a.label() === name); expect(r, "to " + name).toBeTruthy(); await r.act();

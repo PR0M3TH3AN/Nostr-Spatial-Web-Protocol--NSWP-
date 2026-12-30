@@ -210,8 +210,7 @@ export async function chrShare(page:Page, steps:ChrEdit[], send:(value:Studio)=>
     }
     visit.following=following;
     visit.refresh?.();
-    // The co-op has an Undo for strokes alone.
-    return {ok:true,ids,...(also?{also:also+" Undo can’t bring them back while you build together."}:{})};
+    return {ok:true,ids,...(also?{also:also+" Undo brings them back."}:{})};
   } catch(e){return {ok:false,error:(e as Error).message};}
 }
 

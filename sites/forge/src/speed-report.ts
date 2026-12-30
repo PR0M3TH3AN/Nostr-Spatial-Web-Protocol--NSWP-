@@ -1,3 +1,4 @@
+import { speedPath, speedTests } from "./speed-flag.js";
 import { isTestMap } from "./test-maps.js";
 import { runningBuild } from "nswp-sdk/three";
 import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
@@ -443,7 +444,11 @@ export type StepsReport = NonNullable<ReturnType<typeof stepsReport>>;
 export function speedAllowed(forge: Forge, sample?: Sample) {
   if (!sample || sample !== forge.performanceSample || !forge.ready || forge.busyDrawing || forge.hydrating ||
     forge.team?.active || forge.bench?.active || forge.stream?.editing || !atHome() || unseen()) return false;
-  const href = emulatedXR() ? location.href.replace(/[?&]xr=emulate$/, "") : location.href;
+  let href = emulatedXR() ? location.href.replace(/[?&]xr=emulate$/, "") : location.href;
+  // The dedicated route opens these built-in samples in place. Keep the
+  // exact production origin and never treat an arbitrary editor link as one.
+  if (speedTests && forge.speedCommand && !forge.published && href === "https://forge.bitblocks.network" + speedPath &&
+      ["fern-falls","bellwater640","palmbay640-2"].includes(sample.test)) href = "https://forge.bitblocks.network/";
   if (sample.test === "fern-falls") return !forge.published && href === "https://forge.bitblocks.network/";
   return publicSampleUrl(href, sample.test, forge.published, speedMaps);
 }
@@ -451,6 +456,8 @@ export function speedAllowed(forge: Forge, sample?: Sample) {
 export class SpeedShare {
   private run?: { readout: Pick<Readout, "session">; when: Date };
   private result?: Result;
+  private delivery?: Promise<unknown>;
+  async receipt() { await this.delivery; return this.result; }
   constructor(private readonly kit: WorldKit, private readonly forge: Forge) {}
   /** A test ran to its end. Its result goes at once. `orders`: the drawing-order test's steps, null where they say nothing. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
   offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null, sizes?: SizePart[], costs?: CostPart[], shadows?: ShadowPart[]) {
@@ -468,7 +475,7 @@ export class SpeedShare {
   }
   private send(lead = "") {
     const { result } = this, c = this.kit.controls;
-    if (result && canSend(result)) void send(result, () => c.add()).then(() => { if (this.result === result) c.say(lead + status(result)); });
+    if (result && canSend(result)) this.delivery = send(result, () => c.add()).then(() => { if (this.result === result) c.say(lead + status(result)); });
   }
   /** Off the page. What wasn't sent stays in this browser, and what is on its way goes on. */
   clear() {

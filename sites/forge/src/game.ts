@@ -137,6 +137,7 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door, tour = fals
   };
   let stations: NonNullable<typeof b.state.signs> = [],
     session = -1,
+    playSession = -1,
     near = false;
   const stationList = () => stations;
   const readings = new Map<GameRole, ReturnType<typeof gauge>>();
@@ -610,21 +611,23 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door, tour = fals
     const running = active && !!(s.dive || next || f.fx.hazards || s.rules);
     if (!running && !next && !hud && !actor) return;
     const position = kit.gamePosition?.() ?? kit.head;
-    if (playing !== running || session !== f.gameSession) {
-      if (session !== f.gameSession || !running) radio.reset();
+    const replay = playSession !== f.displays.playSession;
+    if (playing !== running || session !== f.gameSession || replay) {
+      if (session !== f.gameSession || !running || replay) radio.reset();
       else radio.stop();
       npc?.dispose();
       npc = undefined;
       filledHere = false;
       ranger = new RangerRadio();
       session = f.gameSession;
+      playSession = f.displays.playSession;
       goals?.dispose();
       goals = undefined;
-      const root = f.root, visit = session;
+      const root = f.root, visit = session, attempt = playSession;
       if (running && root && (!level || level.root === root) && s.rules?.some(r => r.when === "objective")) {
         const outputs = s.rules.reduce((bits, r) => r.when === "objective" ? bits | (1 << (r.channel - 1)) : bits, 0);
         goals = goalBook(goalScope(root, level), outputs,
-          () => f.root === root && f.gameSession === visit ? runRoom() : undefined, () => c.add());
+          () => f.root === root && f.gameSession === visit && f.displays.playSession === attempt ? runRoom() : undefined, () => c.add());
       }
       actor = running ? new Expedition() : undefined;
       x = position.x;
@@ -642,7 +645,7 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door, tour = fals
           radio,
           ranger,
           () =>
-            session === f.gameSession &&
+            visit === f.gameSession && attempt === f.displays.playSession &&
             f.playing &&
             !f.transitioning &&
             !b.water.submerged &&
@@ -653,7 +656,7 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door, tour = fals
       near = false;
       current = "";
     }
-    if (playing !== running || layout !== next || preview !== drawPreview) {
+    if (playing !== running || layout !== next || preview !== drawPreview || replay) {
       if (playing && running) stations = s.signs?.filter((p) => p.action === "start" && p.channel === s.dive) ?? [];
       chartKey = "";
       hud?.destroy();

@@ -112,7 +112,8 @@ export class StoryTools {
       const s = scene(), what = when === "signal" && s?.when === "signal" ? triggers(this.studio).find((t) => t.channel === s.channel)?.title : undefined;
       return whens[when] + (what ? " · " + what : ""); }, on: () => scene()?.when === when,
       act: async () => { if (when === "signal") this.go({ page: "events" }); else if (scene()?.when !== when) await this.apply({ do: "when", scene: scene()!.id, when }); } });
-    row("name", () => writes() && !!scene(), { kind: "field", label: "Name", holds: here, does: "Rename", about: () => "name " + c()?.id,
+    // Also one who says nothing: a guard has a name, too.
+    row("name", writes, { kind: "field", label: "Name", holds: here, does: "Rename", about: () => "name " + c()?.id,
       act: async (v) => { await this.apply({ do: "name", character: this.handle(c()!.id), name: v?.trim() === chrLevelCards.find((x) => x.who === c()!.who)!.title ? "" : (v ?? "") }); } });
     row("voice", () => writes() && !!scene(), { kind: "line", label: "Voice", act() {} });
     for (const v of Object.keys(voices) as VoiceName[]) row("voice-" + v, () => writes() && !!scene(), { label: voices[v].title, on: () => voiceName(this.person(c()?.id)?.voice) === v,

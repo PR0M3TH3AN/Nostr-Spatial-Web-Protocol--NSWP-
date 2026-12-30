@@ -1,6 +1,7 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { Circuits } from "./circuits.js";
 import type { Studio } from "./voxel/studio.js";
+import { sameAgain } from "./held-choice.js";
 import { areaEvent, describe, events, limit, receivers, traceLabel, type PlayEvent, type PlayRule } from "./play-rules.js";
 
 // This subpage is made of normal Forge actions. Both the wrist and desktop
@@ -163,5 +164,16 @@ export function ruleTools(
     selected = -1;
     refresh();
   }, editing);
-  return { open: () => opened, reset };
+  /** The open card is a place in the list. Other people's edits, Undo and Redo can move its rule there, or take it away. */
+  const follow = (own: boolean) => {
+    const was = list(), at = selected;
+    return () => {
+      if (at < 0) return;
+      selected = sameAgain(was, list(), at, own);
+      // Another event was being chosen for it. Now that would make a new rule.
+      if (selected < 0) picking = false;
+      if (selected !== at) refresh();
+    };
+  };
+  return { open: () => opened, reset, follow };
 }

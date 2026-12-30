@@ -4,7 +4,9 @@ import { nearest } from "./effect-style.js";
 import { bursts, type Burst, type OwnEffect, type Site, type Recipe as EffectRecipe } from "./fx-data.js";
 import { assetId, type Asset } from "./studio-assets.js";
 import { lantern, type Model } from "./studio-model.js";
+import { fromShelf, keepShelved, loadShelved, SHELVED, shelfHas } from "./shelf-models.js";
 import { checked, MAX_BYTES, sculptWork } from "./library.js";
+import { joinPeople, joinScenes, storyClash } from "./story-join.js";
 import { canonical } from "./voxel/canonical.js";
 import { nextStrokeId } from "./voxel/basins.js";
 import { chunksAround, strokeBox } from "./voxel/field.js";
@@ -14,6 +16,7 @@ import { studio, type Studio } from "./voxel/studio.js";
 
 const fields = [
   "models",
+  "vans",
   "entities",
   "signs",
   "effects", "decals",
@@ -64,12 +67,15 @@ export type RecordOfEdit = { seq: number; by: string; request: number; edit: Edi
 // Keep the co-op envelope unchanged. Refer to a known version by hash and
 // send edited parts as tuples only on the first use of that content hash.
 const originalLamp = assetId(lantern());
-function packModel(a: Asset, before: Studio) {
-  const known = a.hash === originalLamp || before.models?.some((m) => m.hash === a.hash);
+/** `whole`: also a piece of the shelf with all its parts, for a page that hasn't got it. */
+function packModel(a: Asset, before: Studio, whole = false) {
+  const known = a.hash === originalLamp || before.models?.some((m) => m.hash === a.hash), shelf = !known && !whole && shelfHas(a.hash);
+  if (shelf) keepShelved(a.hash, a.model);
   return {
     hash: a.hash,
     poses: a.poses,
-    ...(known
+    ...(shelf ? { shelf } : {}),
+    ...(known || shelf
       ? {}
       : {
           next: a.model.next,
@@ -99,7 +105,7 @@ function unpackModel(raw: unknown, before: Studio): Asset {
       }
     : a.hash === originalLamp
       ? lantern()
-      : before.models?.find((m) => m.hash === a.hash)?.model;
+      : before.models?.find((m) => m.hash === a.hash)?.model ?? (a.shelf ? fromShelf(a.hash) : undefined);
   if (!model) throw Error("Missing model version");
   return { hash: a.hash, poses: a.poses, model };
 }
@@ -168,6 +174,15 @@ function applyEffect(s: Studio, p: EffectPatch) {
   s.paint = { ...paint, effects };
 }
 
+/** What one list has instead of the other: from where, how many go, and what comes there. */
+function spliced(x: readonly unknown[], y: readonly unknown[]): [number, number, unknown[]] {
+  let head = 0,
+    tail = 0;
+  const n = Math.min(x.length, y.length);
+  while (head < n && equal(x[head], y[head])) head++;
+  while (tail < n - head && equal(x[x.length - tail - 1], y[y.length - tail - 1])) tail++;
+  return [head, x.length - head - tail, y.slice(head, y.length - tail)];
+}
 export function difference(before: Studio, after: Studio): Edit {
   if (!equal(before.visitors, after.visitors)) throw Error("End co-op before changing visitor settings.");
   if (!equal(before.backdrop, after.backdrop)) throw Error("End co-op before changing the skybox.");
@@ -190,16 +205,11 @@ export function difference(before: Studio, after: Studio): Edit {
       const x = a ?? [],
         y = b ?? [];
       if (!Array.isArray(x) || !Array.isArray(y)) throw Error("Invalid list.");
-      let head = 0,
-        tail = 0;
-      const n = Math.min(x.length, y.length);
-      while (head < n && equal(x[head], y[head])) head++;
-      while (tail < n - head && equal(x[x.length - tail - 1], y[y.length - tail - 1])) tail++;
-      const added = y.slice(head, y.length - tail);
+      const [head, gone, added] = spliced(x, y);
       patch.push([
         field,
         head,
-        x.length - head - tail,
+        gone,
         field === "models" ? (added as Asset[]).map((a) => packModel(a, before)) : added,
       ]);
     } else patch.push([field, b ?? null]);
@@ -214,8 +224,25 @@ export const newWords = (edit: Edit) => "patch" in edit && edit.patch.some((p) =
  * color, or with parts that are drawn, joined or painted. A page that doesn't know them would build another model from it.
  */
 export const COATED = 1001;
+type Sent = ReturnType<typeof packModel>;
+/** The pieces of the shelf that this edit only names. */
+const shelved = (edit: Edit) => ("patch" in edit ? edit.patch : []).flatMap((p) =>
+  p[0] === "models" && p.length === 4 && Array.isArray(p[3]) ? (p[3] as Sent[]).filter((m) => m?.shelf) : []);
+/** Those of them that this page hasn't read yet. */
+export const unreadPieces = (edit: Edit) => shelved(edit).some((m) => !fromShelf(m.hash));
+/** They are read from this page's own address before such an edit is applied. */
+export const readShelved = async (edit: Edit) => { for (const m of shelved(edit)) await loadShelved(m.hash); };
+/** The same edit with all the parts in it, for a page without this shelf. Only the smaller pieces fit into one change. */
+export function wholePieces(edit: Edit): Edit {
+  if (!("patch" in edit) || !shelved(edit).length) return edit;
+  const whole = { patch: edit.patch.map((p) => p[0] === "models" && p.length === 4 ? [p[0], p[1], p[2], (p[3] as Sent[]).map((m) => {
+    const model = m.shelf && fromShelf(m.hash);
+    return model ? packModel({ hash: m.hash, poses: m.poses, model }, studio(), true) : m;
+  })] as Patch : p) };
+  return fits(whole) ? whole : edit;
+}
 /** The new words in this edit, as the numbers a page says it reads. */
-export const wordsIn = (edit: Edit): number[] => [...(newWords(edit) ? [48] : []), ...("patch" in edit && edit.patch.some((p) =>
+export const wordsIn = (edit: Edit): number[] => [...(newWords(edit) ? [48] : []), ...(shelved(edit).length ? [SHELVED ?? 0] : []), ...("patch" in edit && edit.patch.some((p) =>
   p[0] === "models" && p.length === 4 && (p[3] as ReturnType<typeof packModel>[]).some((m) => m?.glaze || m?.parts?.some((row) => row.length > 12))) ? [COATED] : [])];
 /** The same change to the effects, said as every page knows it: the whole paint, and the whole list of what is placed. */
 export function plainWords(edit: Edit, now: Studio = studio()): Edit {
@@ -262,6 +289,16 @@ export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio(
         numbers.set(id, to);
         return to;
       }) ?? null]);
+      continue;
+    }
+    if (p[0] === "scenes" || p[0] === "people") {
+      // Line by line and name by name, as everywhere else where two wrote at the same time.
+      const mine = (field: "cast" | "scenes" | "people") => { const list = [...(was[field] ?? [])] as unknown[], q = edit.patch.find((q) => q[0] === field); if (q?.length === 4) list.splice(q[1], q[2], ...q[3]); return list as never; };
+      if (storyClash(was, { cast: mine("cast"), scenes: mine("scenes"), people: mine("people") }, now)) return;
+      const next = (p[0] === "scenes" ? joinScenes : joinPeople)(was[p[0]], mine(p[0]), now[p[0]]) ?? [];
+      const [at, gone, added] = spliced(now[p[0]] ?? [], next);
+      // Somebody else did the same already.
+      if (gone || added.length) patch.push([p[0], at, gone, added]);
       continue;
     }
     const [field, at, gone, added] = p, a = (was[field] ?? []) as unknown[], b = (now[field] ?? []) as unknown[];
@@ -319,7 +356,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         applyEffect(next, p);
         continue;
       }
-      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints", "cast", "people", "scenes"].includes(field)) {
+      if (["models", "vans", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints", "cast", "people", "scenes"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -336,7 +373,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         list.splice(p[1], p[2], ...((field === "models" ? p[3].map((row) => unpackModel(row, next)) : p[3]) as typeof list));
         if (
           !list.length &&
-          (field === "rules" || field === "models" ||
+          (field === "rules" || field === "models" || field === "vans" ||
             field === "effects" || field === "decals" ||
             field === "zones" ||
             field === "signs" ||
@@ -395,7 +432,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
   return result;
 }
 
-function separate(a: Stroke, b: Stroke) {
+export function separate(a: Stroke, b: Stroke) {
   const x = strokeBox(a),
     y = strokeBox(b);
   // A landscape lift carries fine edits at any height through its X/Z footprint.

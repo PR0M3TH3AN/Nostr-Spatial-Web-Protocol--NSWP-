@@ -2,9 +2,45 @@
 
 ## Next
 
-- **Worlds with characters open here.** People, a dog and other animals that somebody puts into a level with the coming Forge stand and walk in this one, too, and stay in the world when you change it, copy it or send it. The tool to place your own comes with the next version.
+- **Trees and plants no longer change in front of you.** A tree takes on more detail little by little as you walk up to it, and gives it back the same way as you walk away. Stand still and it stays as it is. Far trees are also as tall as the near ones now.
+- **Worlds with a survey van open here.** The van itself comes to the Library in the next update.
+- **The same light in every world.** Lamps stop at walls and furniture and throw soft shadows, the light comes back from walls and floors, and the sun throws shadows: in every world and every new one, on a computer, a phone and in a headset. Models, furniture, people and what they hold are lit by the room they are in, as its walls are. If a device is too slow for it, **Light that fills rooms · This visit**, **Bounced light · This device** and **Sun shadows · This device** in the settings leave it out. A world whose maker chose the bare light keeps it, and nothing in your worlds is changed.
+- **The Library now has 42 pieces of furniture.** Chairs, tables, beds, lamps, barrels, a stove, a well, a market stall and more, each as large as the real thing. Press one, put it down, then move it, turn it, make it larger or duplicate it, on a computer, a phone or in a headset.
+- **A world now holds 32 different models instead of eight.** You can put each of them down many times. If a friend you build with needs to reload before a piece can go in, a line says so, and it waits for them.
+- **Furniture and everything built in Studio throws a shadow in the sun,** as people, trees and walls do. What moves takes its shadow along.
+- **The sun's shadow lies cleaner on walls and roofs.** A wall turned from the sun is evenly in the shade, and the shadow meets the ground at its foot. Beams, sills and eaves throw a whole one; at noon its edge under eaves can still look a little jagged.
+- **A lamp's light and its shadow move together.** Move a lamp and both go along. Undo it, and both glide back. Nothing in the room goes dark on the way.
+- **A wall beside a lamp keeps its colour.** Strong light no longer washes it out.
+- **Cellars and bunkers are as light as other rooms.** Light comes back from their walls too, though they lie under the land.
+- **Studio: what you choose is what changes, and the first press works.**
+  - A finish, or a coat of enamel, goes on everything you have chosen: several parts, a group or the whole model. The panel says on how many, and "Mixed" where they differ. One Undo takes it back.
+  - With a face, an edge or a point picked, the panel says that the finish is for the whole part.
+  - Bevel, Extrude and Inset show their distance before you press them, and it starts small enough for thin parts.
+  - A size past the limit becomes the limit, and a note says so: "600 is the most". A press on empty space lets go of the part, a press on the list right after typing counts, and a new ring looks like a ring.
+  - **Add fire or sparks** is the new name of "Paint particles on parts".
+- **Edit a model from where it stands.** Press it with Select, then **Edit copy**, or double-click it. It opens in the Studio, and the one in the world stays as it is. A model of one part that has no name goes by that part's name.
+- **Decals no longer land behind a model.** They don't stick to models yet, and the Forge says so.
+- **Lists give the keyboard back.** Once you have chosen something with the mouse, Ctrl+Z, the tools' keys and Build's 1 to 4 work at once. A list worked with the keyboard keeps its arrows.
+- **Building together: every press counts.** A press right after somebody else's change used to be lost with "Waiting for co-op to sync." Now you go on building while the changes travel. What the others don't have yet stands there pale, and goes in by itself, in the order you made it. If something you pressed on is gone meanwhile, one line says so.
+- **Building together: a line you draw while a friend's change arrives no longer ends co-op.** The change waits until your hand is free.
+- **Building together: what still waits is kept.** Close the page or lose the host, and it goes into your own copy. Undo takes back the last of what waits first.
+- **Shaping a plant shows what you do.** The picture now changes while you hold a slider, turns with Rotation, and is never blank in between. A taller plant is drawn taller, next to a person of 1.8 m.
+- **A variation is a plant of its own.** It has its own name ("Silver Birch 2") and stands on the shelf, also before you have planted it. "Plant Silver Birch 2" and Done both take you straight to planting it. One you don't want can be removed. Before, a variation you hadn't planted yet could not be found again.
+- **A slider stays in your hand.** In every panel of the Forge, a drag could stop after its first step, because the panel was drawn anew under it.
+- **"Plant size" says the plant's real height,** with the height you gave its design.
+- **Studio: Undo and Redo keep the parts you have chosen.** They jumped back to the part that was chosen when the step was made. Now yours stay chosen as long as they are there.
+- **In a headset, B and Y undo without a tool in your hand too,** also in Studio, and the word "Undo" stands beside the button whenever it does. If what went is out of your sight, a line says what it was. A thing you hold that has its own use for that button keeps it.
+- **Worlds with characters open here.** People, a dog and other animals that somebody puts into a world with the coming Forge stand and walk in this one, too, and stay in the world when you change it, copy it or send it. The tool to place your own comes with the next version.
+- **Still water shows the trees and the shore around it.** Ponds, lakes, rivers and the sea reflect what stands there, in its own light and as deep in the haze, and it moves with you. **Reflections in water** in the settings switches between "Trees and shore" and "Sky only", for this device alone: nothing in a world changes. Every device opens with trees and shore, a headset too; a phone that is too slow for them goes back to the sky by itself.
+- **Speed tests count the reflections in water.** The trees and the shore in a pond are now part of the draws, the triangles and the graphics time of a test, and its result says in how many pictures they were there. Numbers from places with water are higher than before for that reason.
+- **Water moves where you wade, and rain draws rings on it.** Rings run out from your legs, from a hand you dip in, from other people and from things that fall in. They bend the trees in the water and turn back at a bank or a wall. In rain, small rings open all over ponds, lakes and rivers, but not under a roof. In sunshine, a soft net of light moves over the bed of clear, shallow water. You see all of it with "Sky only", too, and nothing in a world changes.
+- **The sky lights the ground from above, on hills as well.** On ground more than about a meter high, the light of the sky used to come from below: meadows and paths were too dark there, and the undersides of trees and rocks too bright. Now it comes from straight above everywhere, on foot, at the table and in a headset. Rooms at ground level look as they did, and nothing in your worlds is changed.
+- Leaves and needles take the light of the sky more softly, so a tree's crown no longer breaks up into dark and bright streaks.
 - **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
 - **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.
+- **Undo and Redo keep what you have chosen.** When one of them brought back or took away an earlier room, light, effect, model, river rock, opening or drawn shape, the next one was chosen in its place, and Delete removed that one. Now yours stays chosen. If yours is what goes, Delete has nothing to take until you choose something again. A tool in hand stays there.
+- **An open rule of the game stays the open one.** When Undo, Redo or somebody else's edit brought back or took away an earlier rule, the card showed the next one, and **Delete rule** took that. The same goes for a row of the game's menu and a reply in a conversation. If yours is what goes, none is open.
+- **Take back what another device or an agent did:** in a very large world, looking for what can still go back no longer holds the picture. Once it is part of a saved version, the line says so at once and offers the earlier versions.
 - **The sculpting test and "Watch a house go up" say how the picture was drawn.** As the speed tests do: how wide and high for each eye, and how its edges were smoothed. So a result is compared only with others drawn the same way.
 - **Studio puts you back where you stood.** Open it on foot, and you are back in the same spot, looking the same way, whichever way you leave it. What you had selected or in hand is still there.
 - **Notes stay above what stands at the lower edge.** They no longer lie on the line about your account.
@@ -66,7 +102,7 @@
 - **Tests that time the graphics start again in BitBrowser.** Drawing order, What costs what, Sun shadows and the smaller-picture test could stop at once with "This browser can't time graphics", though it can. If the times are only missing for a moment, the test now says that instead.
 - **Dev Worlds, with a door to everything we have made.** **My Worlds → Dev Worlds** opens one list of all our worlds, rooms, models, landscapes, games and tests, by hall, with **Find a door**. **Walk through the halls** on top opens the same as a place: a round room with five green halls, and a door for every entry of the list. It works in VR without leaving it.
   - Every place it leads to in the Forge has **Back to Dev Worlds**, which puts you beside the door you took. **Back to Forge** is still there and opens the world you had open.
-  - That now holds for a large streamed level too, with what you built on it. Before, you came back to an empty map.
+  - That now holds for a large streamed world too, with what you built on it. Before, you came back to an empty map.
   - The Forge leaves only once it can open exactly this again. If it can't, it stays and says why. What you left waits on this device exactly as it was on screen, until it is open again and kept. **My Worlds** shows **Open what you left again** for each one that never came back, up to five. At five, and for one that can't be opened, **Remove** stands beside it and asks once.
   - Once it is back, a copy of it stays for up to seven days, out of sight. If something else takes its place on this device, My Worlds offers it again by itself. What is on your screen is kept first, before one that waits is opened over it.
   - If another tab built on the same landscape meanwhile, both are kept: yours comes back as a copy.
@@ -113,6 +149,7 @@
   - The line beside the world's name says **All saved** only when nothing waits. Otherwise it says up to when it is saved, or what is needed to go on.
   - What two devices built meanwhile is put together, and **Undo** takes that back.
   - What the other device shaped or built shows in the open world by itself, a little in each picture. Your own **Undo** still takes back only what you did.
+  - One press takes back what your other device or an agent did, all of it in one step, and your **Undo** brings it back. What was changed or built on since stays, and the button says how much. Once it can't go by itself any more, **Earlier versions** stands there instead.
   - In a headset, ground never changes under your feet or within their reach while you stand there. Only that spot waits. It shows once you stand somewhere else, or at a press on **Show it**, and then the picture goes dark for a moment and you stand on top.
   - While you try a world, the game you are in goes on when the other device changes the ground. Crates there come up with it.
   - A mountain stays for as long as something stands high up on it, and the Forge says so when you press **Undo**.

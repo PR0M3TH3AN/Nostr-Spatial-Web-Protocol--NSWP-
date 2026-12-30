@@ -1,5 +1,7 @@
+import { precision, precisionWords } from "./ux-precision.js";
 import type { UiItemView } from "nswp-sdk/ui";
-import { numberGesture, scrubNumber, studioSlider } from "./studio-controls.js";
+import { letGo } from "./list-keys.js";
+import { MIXED, numberGesture, scrubNumber, studioSlider } from "./studio-controls.js";
 
 // Keep the selection above long tool lists, also on a narrow sheet. The
 // anchor uses the outline colour on the stand; cyan is the mesh highlight.
@@ -25,6 +27,13 @@ export const studioStyle = `
 .studio-choice select{background:#323232;color:inherit;border:1px solid #555;text-align:left;color-scheme:dark}
 .studio-choice select:focus-visible{outline:2px solid white}
 .studio-number{flex-wrap:wrap}
+.studio-readout{display:grid;align-items:center;cursor:ew-resize}
+.studio-readout>span,.studio-readout>input[type=number]{grid-area:1/1}
+.studio-number .studio-readout input[type=number]{width:10ch;cursor:ew-resize;touch-action:pan-y}
+.studio-readout span{pointer-events:none;text-align:right;padding:0 5px;white-space:nowrap;font-size:13px}
+.studio-readout:not(:focus-within) input,.studio-number[data-drag] .studio-readout input{color:transparent;caret-color:transparent}
+.studio-number:not([data-drag]) .studio-readout:focus-within span{visibility:hidden}
+.studio-number:not([data-drag]) .studio-readout:focus-within input{cursor:text}
 .studio-number label{flex:1;min-width:36px;margin:0;padding:7px 2px;color:#eee;cursor:ew-resize;user-select:none;touch-action:pan-y}
 .studio-number label::after{content:" ↔";color:#aaa}
 .studio-number input[type=number]{width:7ch;padding-inline:2px;text-align:right;appearance:textfield;touch-action:pan-y;font-variant-numeric:tabular-nums}
@@ -102,17 +111,21 @@ export function studioButton(button: HTMLButtonElement, row: UiItemView) {
 // Keep the destination list in the fixed header, outside the scrolling tools.
 // Only offer groups visible for the current mode. Tab continues from the heading.
 export function studioJump(main: HTMLElement, before: HTMLElement) {
-  const select = document.createElement("select");
+  const select = letGo(document.createElement("select"));
   select.className = "studio-jump";
   select.setAttribute("aria-label","Jump to Studio section");
   select.hidden = true;
   before.before(select);
+  let mouse = false;
+  select.addEventListener("pointerdown", () => { mouse = true; });
+  select.addEventListener("keydown", () => { mouse = false; });
   select.onchange = () => {
     const index = select.selectedIndex - 2;
     select.selectedIndex = 0;
     if (index < 0) {
       main.scrollTop = 0;
-      main.querySelector<HTMLElement>("button:not([hidden]),select,input")?.focus({preventScroll:true});
+      // Only the keyboard goes on from there. After a press with the mouse the keys belong to the tools.
+      if (!mouse) main.querySelector<HTMLElement>("button:not([hidden]),select,input")?.focus({preventScroll:true});
       return;
     }
     const heading = main.querySelectorAll("h3")[index];
@@ -153,11 +166,17 @@ function choice(row: UiItemView, choices: readonly string[], segments: boolean, 
       box.append(b);
     });
   } else {
-    const select = document.createElement("select");
+    const select = letGo(document.createElement("select"));
     select.dataset.id = row.id;
     select.setAttribute("aria-label", row.label);
     choices.forEach((text,i) => select.add(new Option(text, String(i))));
-    select.selectedIndex = selected;
+    if (!choices[selected]) {
+      // The parts differ: the list says so, and any finish can be chosen.
+      const mixed = new Option(MIXED, "");
+      mixed.disabled = mixed.hidden = true;
+      select.prepend(mixed);
+    }
+    select.selectedIndex = Math.max(0, selected);
     select.onchange = () => run(row.id, select.value);
     box.append(select);
   }
@@ -166,7 +185,7 @@ function choice(row: UiItemView, choices: readonly string[], segments: boolean, 
 
 // The main sheet is redrawn by control notifications. Keep a held field
 // alive, and discard its preview if the sheet closes or the target changes.
-export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
+export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, say: (words: string) => void = () => {}) {
   let cancel: (() => void) | undefined;
   const stop = () => { cancel?.(); };
   window.addEventListener("blur", stop);
@@ -200,7 +219,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
     const box = document.createElement("div"), label = document.createElement("label"),
       input = document.createElement("input"), unit = document.createElement("small");
     const gesture = numberGesture(slider, raw => run(row.id,raw));
-    const {min,max} = gesture;
+    const {min,max,value:before} = gesture;
     const clay = row.id === "fg-studio-mesh-bench-size";
     const title = clay ? "Brush radius (% of longest side)" : row.label + (spec.unit ? " ("+spec.unit.trim()+")" : "");
     const axis = /^Position ([XYZ])$/.exec(row.label)?.[1];
@@ -218,11 +237,27 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
     input.value = String(gesture.value);
     input.setAttribute("aria-label",title);
     input.title = min+" to "+max+spec.unit + (spec.relative ? " per edit" : "");
-    box.append(label,input,unit);
+    const formatted=precision.enabled && /^(mm|°|%)$/.test(spec.unit.trim());
+    const display=formatted?document.createElement("span"):null;
+    const describe=()=>{
+      const n=gesture.value;
+      if(display){
+        display.textContent=precisionWords(n,spec.unit);
+        input.title=n===min?"Minimum":n===max?"Maximum":"Drag or tap to type";
+        unit.textContent=n===min?"min":n===max?"max":"";
+      }
+    };
+    if(display){
+      const cell=document.createElement("span");
+      cell.className="studio-readout";
+      display.setAttribute("aria-hidden","true");
+      cell.append(input,display);
+      box.append(label,cell,unit);
+    }else box.append(label,input,unit);
 
     // Long distances use relative scrubbing. Short bounded properties also
     // get an absolute track for jumping to a location with one tap.
-    const range = !spec.relative && !row.id.startsWith("fg-studio-adjust-") ? document.createElement("input") : null;
+    const range = !(precision.enabled && (axis || spec.unit.trim()==="mm")) && !spec.relative && !row.id.startsWith("fg-studio-adjust-") ? document.createElement("input") : null;
     let pointer: number | undefined, origin = 0;
     let scrub: ReturnType<typeof scrubNumber> | undefined;
     let frame = 0, previewed = false;
@@ -230,6 +265,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
     const show = () => {
       input.value = String(gesture.value);
       input.removeAttribute("aria-invalid");
+      describe();
       if (range) {
         range.value = input.value;
         range.setAttribute("aria-valuetext",input.value+spec.unit);
@@ -276,7 +312,8 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
     };
     // Native number entry (including spinner/keyboard repeats) stays pending
     // until submission or blur. Never convert a blank field to zero.
-    input.onfocus = begin;
+    describe();
+    input.onfocus = () => { begin(); if(display)unit.textContent=spec.unit; };
     input.oninput = () => {
       begin();
       const valid = input.validity.valid && Number.isSafeInteger(input.valueAsNumber);
@@ -286,22 +323,35 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
         if (range) range.value = input.value;
       }
     };
+    /** Takes what was typed. Past a limit it takes the limit and says so, for the old number back would look like a refusal. */
+    const typed = (keepFocus = false) => {
+      const n = input.valueAsNumber, none = !input.value || !Number.isFinite(n) || n === before;
+      if (!none) {
+        gesture.move(n);
+        if (n > max) say(max + " is the most");
+        else if (n < min) say(min + " is the least");
+      }
+      finish(none, keepFocus);
+    };
     input.onblur = () => {
-      if (cancel === abort && pointer === undefined) finish(!input.validity.valid || !input.value);
+      if (cancel === abort && pointer === undefined) typed();
     };
     input.onkeydown = e => {
+      if (precision.enabled && e.key === "Escape"){e.stopPropagation();abort();return;}
       if (e.key === "Enter") {
         e.preventDefault();
-        if (!input.reportValidity()) return;
-        finish();
+        if (!input.value && !input.reportValidity()) return;
+        typed();
       }
     };
     input.onkeyup = e => {
-      if (e.key === "ArrowUp" || e.key === "ArrowDown") finish(!input.validity.valid, true);
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") typed(true);
     };
     for (const target of [label,input]) {
       target.onpointerdown = e => {
         if (!e.isPrimary || e.button !== 0 || pointer !== undefined) return;
+        if (display && target===input && cancel===abort && pointer===undefined)return;
+        if(display)e.preventDefault();
         if (cancel !== abort) leaveField();
         begin();
         pointer = e.pointerId;
@@ -311,7 +361,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
       };
       target.onpointermove = e => {
         if (pointer !== e.pointerId || !scrub) return;
-        if (Math.abs(e.clientX - origin) < 3 && !box.hasAttribute("data-drag")) return;
+        if (Math.abs(e.clientX - origin) < (display ? 1 : 3) && !box.hasAttribute("data-drag")) return;
         box.setAttribute("data-drag","");
         move(scrub(e.clientX,e.shiftKey));
       };
@@ -319,7 +369,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
         if (pointer !== e.pointerId) return;
         pointer = undefined;
         if (box.hasAttribute("data-drag")) finish();
-        else input.focus();
+        else {input.focus();if(display)input.select();}
       };
       target.onlostpointercapture = target.onpointercancel = e => {
         if (pointer === e.pointerId) abort();
@@ -332,7 +382,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
       reset.type = "button";
       reset.dataset.id = row.id+"-reset";
       reset.textContent = "↺";
-      reset.title = "Reset "+row.label+" to "+n+spec.unit;
+      reset.title = "Reset "+row.label+" to "+(display?precisionWords(n,spec.unit):n+spec.unit);
       reset.setAttribute("aria-label",reset.title);
       // A reset replaces unfinished typing. Do not commit it on blur first.
       reset.onpointerdown = e => { if (e.isPrimary && e.button === 0 && cancel === abort) abort(); };

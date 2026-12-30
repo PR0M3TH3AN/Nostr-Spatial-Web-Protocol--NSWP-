@@ -1,6 +1,8 @@
+import { precision } from "./ux-precision.js";
 import {buildEnabled} from "./build-mode.js";
 import {drawInBuild} from "./build-tools.js";
 import {buildArmActions} from "./build-arm.js";
+import { firstStroke, uxFixes } from "./ux-fixes.js";
 import { armWorkspace, type ArmTool } from "./arm-workspace.js";
 import { previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { railGroups, toolLabels, topGroups } from "./workspace.js";
@@ -8,6 +10,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import { onlyFace, chosen } from "./delete-chosen.js";
 import { illustrated, priority } from "./wrist-art.js";
 import { particlePages } from "./particle-tool.js";
+import { MIXED } from "./studio-controls.js";
 import type { Forge } from "./forge.js";
 
 // The inspector and wrist run the same registered actions. Assign rows to pages
@@ -22,15 +25,17 @@ type Page = {
 };
 
 declare const __paintedModels:boolean;
+/** What is chosen, and for how many parts. */
+const finishNow=(d?:{finish:string;members:{length:number}})=>d&&(d.finish||MIXED)+(d.members.length>1?" · "+d.members.length+" parts":"");
 const pages: Page[] = [
   ...((typeof __paintedModels!=="undefined" && __paintedModels) ? [
-    {panel:"studio",key:"import-shape",label:"Shape a piece",rows:/^fg-studio-import-(point|axis|step|move-|scale-)/},
+    {panel:"studio",key:"import-shape",label:"Shape a piece",rows:/^fg-studio-import-(point|axis|step|move-|scale-|offset|stretch)/},
     {panel:"studio",key:"import-finish",label:"Paint & finish",rows:/^fg-studio-import-(paint|color-|size|iron|brass|porcelain)/},
     {panel:"studio",key:"import-save",label:"Save & share",rows:/^fg-studio-import-(name|private|publish|review|cancel|download)/},
   ] as Page[] : []),
   {panel:"terrain",key:"heightmap",label:"Heightmap",rows:/^fg-elevation-/},
   {panel:"studio",key:"shape",label:"Shape",now:f=>f.bench?.nextShape,rows:/^fg-studio-shape-\d+$/},
-  {panel:"studio",key:"finish",label:"Finish",now:f=>f.bench?.draft?.part.finish,rows:/^fg-studio-finish-\d+$/},
+  {panel:"studio",key:"finish",label:"Finish",now:f=>finishNow(f.bench?.draft),rows:/^fg-studio-finish-\d+$/},
   {panel:"studio",key:"groups",label:"Groups",rows:/^fg-studio-group-/},
   {panel:"studio",key:"solid",label:"Solids",rows:/^fg-studio-solid-/},
   {panel:"studio",key:"studio-surface",label:"Materials & FX",rows:/^fg-studio-surface-/},
@@ -62,7 +67,7 @@ const pages: Page[] = [
     rows: /^fg-(size-nature|land-(forest|grow|shrink|clear))/,
   },
   { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(road-.+|outcrop-.+|land-(road|unroad|grass|soil|rock|outcrop|sand|mineral|restore)|softness|accent)$/ },
-  { panel: "lighting", key: "sky", label: "Sky & lighting", rows: /^fg-(day-|sky$)/ },
+  { panel: "lighting", key: "sky", label: "Sky & lighting", rows: /^fg-(far-|day-|sky$)/ },
   { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
   ...particlePages,
   { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw|pad-.+)$/ },
@@ -186,6 +191,7 @@ export class Wrist {
       }
       if (name === "Characters") { f.panel = "entities"; return invoke("fg-cast-open"); }
       if (name === "Light") { f.panel = "lighting"; return invoke("fg-lighting-light"); }
+      if (uxFixes.open && name === "Entities") { category("entities"); f.previewEntrance(true); return; }
       if (name === "Entities" || name === "Signs" || name === "Volumes") {
         f.panel = "entities";
         return invoke(({Entities:"fg-spawn",Signs:"fg-sign",Volumes:"fg-zones"})[name]);
@@ -196,7 +202,7 @@ export class Wrist {
     const keys:ArmTool[] = [...topGroups,...railGroups].flatMap(([,keys]) => [...keys]);
     const actions: UiAction[] = keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
       id:"arm-"+name.toLowerCase(), section:"forge",
-      label:toolLabels[name]??name,
+      label: uxFixes.open && (name==="Undo" || name==="Redo") ? ()=>f.historyHint(name==="Redo") : toolLabels[name]??name,
       // Delete takes only a press on the button itself, every other tool one just beside it too.
       careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
@@ -260,6 +266,7 @@ export class Wrist {
 
   home() {
     this.f.library?.close();
+    if (uxFixes.open) this.f.previewEntrance(false);
     if(this.f.store?.active)this.f.store.close();
     this.asked = false;
     if(this.f.elevation?.open)this.f.elevation.close();
@@ -295,6 +302,8 @@ export class Wrist {
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
     if (this.f.panel === "terrain" && !this.page)
       return this.f.landforms?.hint ?? (this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Trigger to sculpt · Radius on wrist · B or Y undo");
+    if(precision.enabled && this.f.panel==="studio" && ["import-shape","part","mesh"].includes(this.page?.key??""))
+      return "Drag a number · Hold grip for fine steps · Tap to type";
     if(this.f.panel==="studio" && this.f.bench?.importedHistory)return this.f.bench.importedHistory.editHint;
     if(this.f.panel==="studio" && (!this.page || this.page.key==="mesh" || this.page.key==="part"))return this.f.bench?.edit.editing ? "Trigger to drag · A/X adds · Grip for precision" : "Grip to move · Two grips to scale and turn";
     if (this.page) return this.page.label;
@@ -326,6 +335,7 @@ export class Wrist {
   tools() { this.passed = this.f.guest?.standing ?? ""; this.asked = false; this.home(); }
   /** The wrist is being opened. */
   opens() {
+    if(uxFixes.open && !this.f.worked && !this.f.exploring && !this.f.playing && !this.f.hasWorlds?.())firstStroke.start();
     const { guest, pen } = this.f;
     // A comment they are at stays: there Stop stands above it.
     this.asked = !!guest?.standing && (guest.building || guest.standing !== this.passed) && !pen.finishing && !pen.choosing && !(this.f.panel === "comments" && pen.sendable);
@@ -420,14 +430,16 @@ export class Wrist {
   private show(id: string, page?: Page) {
     if(id==="fg-plant-open")return false;
     const f = this.f;
+    if (id==="fg-agent-plan-stop")return true;
     if (this.stopFirst) return id.startsWith("fg-agent-");
     if (f.exploring) return id === "fg-explore" || id.startsWith("fg-agent-");
     if (id === "fg-explore")
       return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo || !!this.groundUndo?.(false) : f.canRedo);
-    if (id === "forge-delete" || id.startsWith("fg-grip-")) return !this.focused;
+    if (["forge-delete", "forge-duplicate", "fg-model-edit"].includes(id) || id.startsWith("fg-grip-")) return !this.focused;
     // Where this world is kept: on the first page, and wherever they are once something has to be done.
+    if (id.startsWith("fg-first-")) return this.root && !this.stopFirst;
     if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (
@@ -496,7 +508,7 @@ export class Wrist {
         act: (value, file) => {
           if (this.f.inXR) {
             if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|ground-(back|change|add|pick-)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-(nav-|back|custom|change|family-|shape-|mix-|section-|result-|wood-|group-|library-|page-|filter-|catalog|result-|groves)|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
-            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-day-air-")&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-fitting-")&&!a.id.startsWith("fg-decal-card-")&&!a.id.startsWith("fg-room-card-")&&!a.id.startsWith("fg-room-wall-")&&!a.id.startsWith("fg-skin-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-ground-")&&!a.id.startsWith("fg-studio-surface-"))) {
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-far-")&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-day-air-")&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-fitting-")&&!a.id.startsWith("fg-decal-card-")&&!a.id.startsWith("fg-room-card-")&&!a.id.startsWith("fg-room-wall-")&&!a.id.startsWith("fg-skin-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-ground-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();
             }

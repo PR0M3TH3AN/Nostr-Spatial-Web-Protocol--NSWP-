@@ -1,4 +1,4 @@
-// A world with a scene (world format 54), played at a desk, on a phone and in a made-up headset: two characters talk as somebody comes
+// A world with a scene (world format 58), played at a desk, on a phone and in a made-up headset: two characters talk as somebody comes
 // near, turned to each other, each line on time and always in view, and a press plays it again.
 //
 //   node --import tsx trials/forge-story.mjs [dist] [out] [desk|phone|headset]
@@ -22,7 +22,7 @@ const report = {}, check = (name, ok, got) => { if (!ok) bad++; console.log((ok 
 // Somebody of a person's height on the floor between them, so a picture shows how large everything is.
 const person = { id: 9, who: "villager", x: 0, y: 0, z: -400, turn: 0, size: 100, mode: "stay", ring: 3000 };
 const world = recipeText(normalize({ seed: 7, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), cast: [...cast.map((a) => ({ ...a, z: 1000 })), person], scenes: [lab], people } }));
-check("the world asks for format 54", JSON.parse(world).format === 54, JSON.parse(world).format);
+check("the world asks for format 58", JSON.parse(world).format === 58, JSON.parse(world).format);
 const ways = { desk: { viewport: { width: 1280, height: 800 } }, phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, headset: { viewport: { width: 1280, height: 860 } } };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
 try {

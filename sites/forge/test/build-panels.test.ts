@@ -23,7 +23,7 @@ class Node {
   replaceWith(n: Node) { const all = this.parentNode!.kids; n.parentNode = this.parentNode; all[all.indexOf(this)] = n; this.parentNode = undefined; }
   setAttribute(k: string, v: string) { this.attrs.set(k, v); } getAttribute(k: string) { return this.attrs.get(k) ?? null; }
   toggleAttribute(k: string, on: boolean) { if (on) this.attrs.set(k, ""); else this.attrs.delete(k); } hasAttribute(k: string) { return this.attrs.has(k); }
-  attachShadow() { return this; } blur() {}
+  attachShadow() { return this; } blur() {} addEventListener() {}
   all(): Node[] { return this.kids.flatMap((k) => [k, ...k.all()]); }
   querySelectorAll(tag: string) { return this.all().filter((k) => k.tag === tag); }
   by(id: string) { return this.all().find((k) => k.dataset.id === id); }

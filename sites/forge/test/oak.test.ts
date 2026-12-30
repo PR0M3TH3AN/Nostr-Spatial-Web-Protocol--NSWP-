@@ -3,6 +3,7 @@ import { Group, MeshLambertMaterial } from "three";
 import { collections, decodeKit, encodeKit, original } from "../src/catalog.js";
 import { growth, oakStyles } from "../src/growth.js";
 import { oakAtlas, skeleton } from "../src/oak.js";
+import { pictures } from "../src/plant-card-worker.js";
 import { Planting, template, treeBudget, treeCount } from "../src/planting.js";
 import { Wind } from "../src/wind.js";
 import { checked } from "../src/library.js";
@@ -90,9 +91,9 @@ it("caps near detail for a full forest, switches with table scale and reuses mes
   const tier = (d: number) => Array.from(batch.batches).filter(([key, m]) => key.endsWith("@" + d) && m.visible);
   const count = (d: number) => tier(d).reduce((n, [, m]) => n + m.count, 0);
   const close = tier(2).map(([, m]) => m);
-  // As many whole oaks as the triangles allow, and no simplified shape between them and the far ones.
+  // About as many whole oaks as the triangles allow, those that are giving way counted in, and no simplified shape between them and the far ones.
   const whole = Math.floor(treeBudget / Math.max(...close.map((m) => m.geometry.index!.count / 3)));
-  expect(count(2)).toBeGreaterThanOrEqual(whole); expect(whole).toBeGreaterThan(5); expect(count(2)).toBeLessThan(treeCount);
+  expect(count(2)).toBeGreaterThanOrEqual(whole - 1); expect(whole).toBeGreaterThan(5); expect(count(2)).toBeLessThan(treeCount);
   expect(close.reduce((n, m) => n + (m.count * m.geometry.index!.count) / 3, 0)).toBeLessThanOrEqual(treeBudget);
   expect(count(1)).toBe(0);
   expect(count(0)).toBe(MAX_TREES - count(2));
@@ -109,6 +110,9 @@ it("caps near detail for a full forest, switches with table scale and reuses mes
   batch.apply([], undefined, original, () => true);
   expect(batch.batches.size).toBe(0);
 });
+/** As once the worker has sent this tree's picture. */
+const taken = new Map<string, ReturnType<typeof pictures>>();
+const photographed = (b: Planting, kind: "oak" | "pine") => b.cards.add([...b.batches.values()].find((m) => m.name === "forge-" + kind)!.userData.formKey as string, taken.get(kind) ?? taken.set(kind, pictures({ kind }, 16)).get(kind)!);
 it("avoids repeated threshold swaps and preserves temporary terrain heights while the head moves", () => {
   const b = new Planting(new Group(), new Wind());
   b.apply(
@@ -117,29 +121,35 @@ it("avoids repeated threshold swaps and preserves temporary terrain heights whil
     original,
     () => true,
   );
+  photographed(b, "oak");
   const visible = () => [...b.batches].find(([, m]) => m.visible)!;
-  b.viewer(0, 13.5, false);
+  b.viewer(0, 13.2, false);
   expect(visible()[0]).toMatch(/@2$/);
   b.preview(new Set([0]), () => 1400);
   b.viewer(0, 35, false);
   expect(visible()[1].instanceMatrix.array[13]).toBeCloseTo(1.4);
   b.restore();
   b.viewer(0, 35, false);
-  expect(visible()[0]).toMatch(/@0$/);
+  expect(visible()[0]).toMatch(/@card$/);
   expect(visible()[1].instanceMatrix.array[13]).toBe(0);
-  // It comes back whole a little nearer than it left.
-  b.viewer(0, 13.2, false);
-  expect(visible()[0]).toMatch(/@0$/);
-  b.viewer(0, 11, false);
-  expect(visible()[0]).toMatch(/@2$/);
-  b.viewer(0, 13.2, false);
-  expect(visible()[0]).toMatch(/@2$/);
+  // At one place it looks the same, whichever way one came.
+  for (const from of [35, 8]) {
+    b.viewer(0, from, false);
+    b.viewer(0, 13, false);
+    expect(visible()[0]).toMatch(/@2$/);
+    b.viewer(0, from, false);
+    b.viewer(0, 14.5, false);
+    expect(visible()[0]).toMatch(/@card$/);
+  }
 });
 it("keeps an evergreen whole further away than an oak", () => {
-  const whole = (kind: "oak" | "pine", away: number) => {
+  const whole = (kind: "oak" | "pine", away: number, waits = false) => {
     const b = new Planting(new Group(), new Wind()); b.apply([{ kind, x: 0, z: 0, form: { style: 3, fixed: 1 } }], () => 0, original, () => true);
+    if (!waits) photographed(b, kind);
     b.viewer(0, 40, false); b.viewer(0, away, false);
     return [...b.batches].some(([key, m]) => m.visible && m.count > 0 && !/@(0|card)$/.test(key));
   };
-  expect([whole("oak", 11), whole("oak", 13), whole("pine", 11), whole("pine", 13), whole("pine", 25)]).toEqual([true, false, true, true, false]);
-});
+  expect([whole("oak", 11), whole("oak", 15), whole("pine", 11), whole("pine", 15), whole("pine", 25)]).toEqual([true, false, true, true, false]);
+  // While its picture is on its way a tree keeps its full shape, however far one goes.
+  expect([whole("oak", 25, true), whole("pine", 60, true)]).toEqual([true, true]);
+}, 30000);

@@ -15,11 +15,11 @@ export const rooms=()=>layout({...studio(),blocks:[room(0),room(6000,1000)]});
 
 export async function buildPage(recipe:Recipe={...newRecipe(7),studio:rooms()}){
   const canvas={setPointerCapture(){},getBoundingClientRect:()=>({left:0,top:0,width:800,height:800})};
-  const events=new EventTarget();
+  const events=new EventTarget(),page=new EventTarget();
   const pen:object=new Proxy({},{get:(_,k)=>k==="measureText"?()=>({width:10}):()=>pen});
   const stub=(o:object={}):any=>new Proxy(o,{get:(t:any,k)=>k in t?t[k]:k==="then"?undefined:()=>undefined});
   const el=():any=>stub({dataset:{},style:{},querySelector:el,attachShadow:el,getContext:()=>pen});
-  vi.stubGlobal("document",stub({baseURI:"https://forge.test/",createElement:el,body:el(),elementFromPoint:()=>canvas}));
+  vi.stubGlobal("document",stub({hidden:false,addEventListener:page.addEventListener.bind(page),baseURI:"https://forge.test/",createElement:el,body:el(),elementFromPoint:()=>canvas}));
   vi.stubGlobal("window",stub());
   vi.stubGlobal("HTMLElement",class{});
   vi.stubGlobal("location",new URL("https://forge.test/"));
@@ -45,9 +45,9 @@ export async function buildPage(recipe:Recipe={...newRecipe(7),studio:rooms()}){
     camera.position.copy(f.group.localToWorld(new T.Vector3(...from)));
     camera.lookAt(f.group.localToWorld(new T.Vector3(...to)));camera.updateMatrixWorld(true);
   };
-  const send=(type:string,at:number[],pointerType="mouse",pointerId=1,by=0,target:object=canvas)=>{
+  const send=(type:string,at:number[],pointerType="mouse",pointerId=1,by=0,target:object=canvas,shiftKey=false)=>{
     const p=f.group.localToWorld(new T.Vector3(...at)).project(camera);
-    const e=Object.assign(new Event(type),{pointerType,pointerId,isPrimary:pointerId!==2,button:0,buttons:Number(type!=="pointerup"),
+    const e=Object.assign(new Event(type),{pointerType,pointerId,shiftKey,isPrimary:pointerId!==2,button:0,buttons:Number(type!=="pointerup"),
       clientX:400*(1+p.x)+by,clientY:400*(1-p.y)});
     Object.defineProperty(e,"target",{value:target});
     events.dispatchEvent(e);
@@ -55,5 +55,5 @@ export async function buildPage(recipe:Recipe={...newRecipe(7),studio:rooms()}){
   const key=(code:string)=>events.dispatchEvent(Object.assign(new Event("keydown",{cancelable:true}),{code,key:code}));
   const cuts=()=>f.blockout.state.blocks.map(b=>b.openings?.length??0);
   const settled=()=>vi.waitFor(()=>expect(f.ready).toBe(true));
-  return {f,b:f.blockout,controls,said,added,sections,row,look,send,key,cuts,settled};
+  return {f,b:f.blockout,controls,said,added,sections,row,look,send,key,cuts,settled,page};
 }

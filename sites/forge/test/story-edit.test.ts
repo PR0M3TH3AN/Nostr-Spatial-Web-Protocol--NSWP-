@@ -111,3 +111,7 @@ it("a scene has a number from the whole range, and its lines short ones, so that
   try { await p.job({ do: "write", character: SEVEN, text: "Hello." }); } finally { by.mockRestore(); }
   expect([p.scenes()[0]!.id, p.scenes()[0]!.lines[0]!.id]).toEqual([2147483647, 999999]);
 });
+it("an agent finds the two commands at the end of the list, behind all that were there before", async () => {
+  const { commands } = await import("../src/workshop.js"), names = commands.map((c) => c.name);
+  expect(names.slice(-2)).toEqual(["scenes", "scene"]); expect(new Set(names).size).toBe(names.length);
+});

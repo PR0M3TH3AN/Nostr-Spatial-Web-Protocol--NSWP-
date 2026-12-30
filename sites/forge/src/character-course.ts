@@ -66,6 +66,8 @@ export function chrDressed(d: ChrDraft, f = d.figure ?? (d.example ? figure(d.ex
 export class ChrActor {
   ground: ChrGround = chrGround;
   readonly pose;
+  // A command can land between distant pose samples.
+  gesturePending = false;
   readonly root = { x: 0, y: 0, z: 0, yaw: 0 };
   readonly input: ChrIntent = {};
   readonly speed;

@@ -81,6 +81,16 @@ export function readLook(b: Block): Look | undefined {
   return { ...own(k, b.cladding), ...placing(k) } as Look;
 }
 
+/** Checks a material without the face it is for. */
+export function readCoat(k: Omit<Skin, "on" | "side">): Omit<Skin, "on" | "side"> {
+  if (Object.keys(k).some((key) => key === "on" || key === "side" || !known.includes(key))) throw Error("Invalid wall material.");
+  if (!wallSlots.includes(k.finish)) throw Error("Unknown material.");
+  if (k.cladding !== undefined && !patternsOnWalls.includes(k.cladding)) throw Error("Unknown cladding.");
+  return {
+    finish: k.finish, ...(k.cladding ? { cladding: k.cladding } : {}),
+    ...(k.tint !== undefined ? { tint: whole(k.tint, 0, 0xffffff) } : {}), ...own(k, k.cladding), ...placing(k, !!k.pattern),
+  };
+}
 /** Checks the list and puts it in one order: the walls as they stand around the room, outside before inside, floor, ceiling. */
 export function readSkins(b: Block): Skin[] | undefined {
   const list = b.skins;
@@ -92,15 +102,11 @@ export function readSkins(b: Block): Skin[] | undefined {
     const wall = all.indexOf(k.on as Host);
     if (isFlat(k.on) ? k.side !== undefined : wall < 0 || (k.side !== "in" && k.side !== "out")) throw Error("Unknown wall.");
     if (!isFlat(k.on) && b.gone?.includes(k.on)) throw Error("A wall that is gone has no material.");
-    if (!wallSlots.includes(k.finish)) throw Error("Unknown material.");
-    if (k.cladding !== undefined && !patternsOnWalls.includes(k.cladding)) throw Error("Unknown cladding.");
     const at = k.on === "floor" ? 2 * all.length : k.on === "ceiling" ? 2 * all.length + 1 : 2 * wall + Number(k.side === "in");
     if (seen.has(at)) throw Error("One material per face.");
     seen.add(at);
-    out[at] = {
-      on: k.on, ...(k.side ? { side: k.side } : {}), finish: k.finish, ...(k.cladding ? { cladding: k.cladding } : {}),
-      ...(k.tint !== undefined ? { tint: whole(k.tint, 0, 0xffffff) } : {}), ...own(k, k.cladding), ...placing(k, !!k.pattern),
-    };
+    const { on, side, ...rest } = k;
+    out[at] = { on, ...(side ? { side } : {}), ...readCoat(rest) };
   }
   return out.filter(Boolean);
 }

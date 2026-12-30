@@ -3,6 +3,7 @@
 // and an agent run too (studio-bench.ts). It draws nothing itself.
 import type { UiItemView } from "nswp-sdk/ui";
 import type { Draft } from "./studio-model.js";
+import { furniture } from "./studio-limits.js";
 import { chosenKey, rows, type Row } from "./studio-tree.js";
 
 export type Tool = { id: string; label: string; icon: string; key?: string; item?: UiItemView; why?: string };
@@ -37,7 +38,8 @@ const face = "Pick one face first.", edge = "Pick one edge first.", points = "Pi
 const mesh: Plan[] = [
   ["mesh-Extrude", "Extrude", "extrude", face, "E"], ["mesh-Inset", "Inset", "inset", face, "I"], ["mesh-Bevel", "Bevel", "bevel", face, "B"],
   ["mesh-cut", "Loop cut", "cut", edge, "K"], ["mesh-merge", "Merge", "merge", points, "Shift M"], ["mesh-last", "Merge at last", "mergelast", points],
-  ["mesh-chamfer", "Bevel all edges", "bevelall", "Only a box without other changes."],
+  // Only in a build that has it: a tool that can never light up isn't shown.
+  ...(furniture ? [["mesh-chamfer", "Bevel all edges", "bevelall", "Only a box without other changes."] as Plan] : []),
   ["mesh-flip", "Flip", "flip", face, "N"], ["mesh-delete", "Delete face", "delete", face, "X"],
   ["mesh-reset", "Reset mesh", "reset", "Nothing was changed yet."],
 ];
@@ -54,11 +56,12 @@ export const pressed: [press: string, ids: string[]][] = [...objects, ...mesh].r
 // steps a move, a turn or a size. The wrist keeps them.
 const elsewhere = /^(new|new-.+|copy|delete|add|shape|finish|grid|version|prev|next|selected|pick-part|pick-shape|title|ruler|zoom|orbit|recenter|look-.+|adjust-uniform|file-.+|world-save|place|save|load|sync|open|export|public|cancel|yaw-snap|move|group-.+|solid-(tool|info|Union|Subtract|Intersect)|mesh-(box|plane|Object|Face|Edge|Vertex|next|multi|single|merge|last|axis|plus|minus|snap|direction|offset|chamfer|reset|Extrude|Inset|Bevel|cut|flip|delete))$/;
 const folds: [key: string, title: string, rows: RegExp][] = [
-  // Only while a tool's distance can still be changed. Moving, turning and scaling have their widgets on the model.
+  ["selection", "Selection", /^mesh-select-(status|separate)$/],
+  // How far the next tool goes, and then how far the one just used went. Moving, turning and scaling have their widgets on the model.
   ["tool", "Tool", /^mesh-(tool|step)$/],
   ["solid", "Combined shape", /^solid-/],
   ["name", "Name", /^(name|rename)$/],
-  ["transform", "Transform", /^(adjust-|pick-grid$|mesh-(at-|grid$))/],
+  ["transform", "Transform", /^(adjust-|pick-grid$|mesh-(at-|grid$|turn$|scale$))/],
   ["finish", "Finish", /^(pick-finish|surface-)/],
   ["repeat", "Repeat", /^group-repeat-/],
   ["grip", "Hold in the hand", /^(held|handle|grip)$/],
@@ -90,6 +93,9 @@ export function layout(items: readonly UiItemView[], d: Draft, size: string): La
   const usable = !!state("Object"), editing = usable && !state("Object")!.on;
   const list = rows(d.model, d.name), chosen = chosenKey(d);
   const members = d.members, row = list.find(r => r.key === chosen);
+  // The tool just used, else the tools that wait for a distance.
+  const distance = now.get(id("mesh-tool"))?.label.split(" · ")[0] ??
+    (["Extrude", "Inset", "Bevel"].filter(k => state(k)).join(", ") || (state("chamfer") ? "Bevel all edges" : undefined));
   const many = d.selection.extra.length > 0 && members.length > 1;
   return {
     modes: modes.map(([key, label], i) => ({ id: id("mesh-" + key), label, key: String(i + 1),
@@ -103,7 +109,10 @@ export function layout(items: readonly UiItemView[], d: Draft, size: string): La
         [item("place"), item("world-save")],
         [item("export"), item("public"), item("cancel")],
       ].map(part => part.filter(has)).filter(part => part.length) },
-      { title: "View", parts: [[item("look-front"), item("look-right"), item("look-top"), item("recenter", "", "Fit the model")]].map(p => p.filter(has)) },
+      { title: "View", parts: [[item("look-front"), item("look-right"), item("look-top"), item("recenter", "", "Fit the model"),item("mesh-select-wire"),item("mesh-select-through")]].map(p => p.filter(has)) },
+      ...(state("select-box") ? [{ title:"Select", parts:[
+        ["box","loop","ring"],["grow","shrink","linked"],["all","none","invert"],["hide","show","lock","unlock"]
+      ].map(group=>group.map(k=>item("mesh-select-"+k)).filter(has)).filter(g=>g.length) }] : []),
     ],
     tree: list, chosen, picked: new Set(members.map(p => p.id)),
     title: editing ? modes.find(([m]) => state(m)?.on)![1] + " of " + (row?.label ?? "") : many ? members.length + " parts" : row?.kind === "part" ? row.part!.name : row?.label ?? "", size,
@@ -112,18 +121,23 @@ export function layout(items: readonly UiItemView[], d: Draft, size: string): La
         const k = i.id.slice(10);
         if (!i.id.startsWith("fg-studio-") || !match.test(k) || /-step-(down|up)$/.test(k)) return false;
         // Faces and points have their own few settings, and a place in the world belongs to the whole model.
-        if (editing && !["tool", "transform", "finish", "more"].includes(key)) return false;
+        if (editing && !["selection", "tool", "transform", "finish", "more"].includes(key)) return false;
         // The place and size of the whole part wait in the object mode.
         if (editing && k.startsWith("adjust-")) return false;
-        if (key === "tool" && !now.has(id("mesh-tool"))) return false;
+        if (key === "tool" && !distance) return false;
         if (key === "world" || key === "share") { if (row?.kind !== "model") return false; }
         // The name of the model belongs to the model, the name of a part to the part.
         if (key === "name") return k === (row?.kind === "model" ? "name" : "rename") && !many;
         if (key === "repeat") return true;
-        return !elsewhere.test(k);
+        return !elsewhere.test(k) && (!k.startsWith("mesh-select-") || key==="selection");
       });
       if (!inside.length) return [];
-      return [{ key, title: key === "tool" ? now.get(id("mesh-tool"))!.label.split(" · ")[0] : title, items: inside, ...(key === "tool" ? { open: true } : {}) }];
+      if (key === "finish") {
+        // For how many parts stands in the title. The list under it needs no second one.
+        const list = now.get(id("pick-finish"));
+        return [{ key, title: list?.label ?? title, items: inside.map(i => i === list ? { ...i, label: title } : i) }];
+      }
+      return [{ key, title: key === "tool" ? distance! : title, items: inside, ...(key === "tool" || key === "selection" ? { open: true } : {}) }];
     }),
   };
 }

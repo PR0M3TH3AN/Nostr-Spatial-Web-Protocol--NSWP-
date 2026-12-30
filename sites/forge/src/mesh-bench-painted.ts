@@ -56,7 +56,7 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
       get editHint() { return current() ? bench.editHint : ""; },
       get canUndo() { return current() && bench.canUndo; },
       get canRedo() { return current() && bench.canRedo; },
-      stepHistory: redo => { if (current()) this.stepHistory(redo); },
+      stepHistory: (redo, accepted) => { if (current()) this.stepHistory(redo, accepted); },
     };
     return route;
   }
@@ -69,10 +69,11 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
   private get idle() { return this.displayed === this.model && !this.saving && !this.gestureActive; }
   get canUndo() { return this.idle && !!this.model?.canUndo; }
   get canRedo() { return this.idle && !!this.model?.canRedo; }
-  stepHistory(redo: boolean) {
+  stepHistory(redo: boolean, accepted?: () => void) {
     if (!this.active || !(redo ? this.canRedo : this.canUndo)) return;
     this.model!.history(redo);
     this.changed();
+    accepted?.();
   }
 
   override frame() {
@@ -135,12 +136,12 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
   }
 
   // Preserve the existing Forge pointer/trigger route for both kinds of drag.
-  dragPaint(ray: T.Raycaster) {
+  dragPaint(ray: T.Raycaster, fine=false) {
     const s = this.stroke;
     if (!s) return;
     if (s.model !== this.model || !this.accepts(s.id)) return this.cancelGesture();
     try {
-      if (s.pull) s.pull.move(ray.ray);
+      if (s.pull) s.pull.move(ray.ray,fine);
       else s.model.dragStroke(ray);
     } catch (error) {
       this.cancelGesture();

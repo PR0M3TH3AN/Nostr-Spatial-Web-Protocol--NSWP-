@@ -1,5 +1,5 @@
 import {models,designHeight,isSlot,trees,plants,idOf} from "./tree-design.js";
-import {species,flora,type Species} from "./flora.js";
+import {species,flora,isLow,type Species} from "./flora.js";
 import type {Studio} from "./voxel/studio.js";
 import type {Garden,Growth} from "./growth.js";
 import type {Sow} from "./sown.js";
@@ -40,18 +40,31 @@ export function usedPlants(s:Studio,extra?:Sow){
   for(const [k] of extra?.plants??[])taken.add(k);
   return taken;
 }
+/** A design somebody shaped, and not one just taken from the shelf. */
+export const ownDesign=(form?:Growth)=>!!form&&(Object.keys(form).some(k=>k!=="model"&&k!=="height"&&form[k as keyof Growth]!==undefined)||
+  form.height!==undefined&&form.model!==undefined&&form.height!==designHeight(form.model));
+/** Two designs of the same plant are told apart by a number: "Silver Birch" and "Silver Birch 2". */
+export function named(kind:Species,garden:Garden={},form=garden[kind]){
+  const {name}=existing(kind,form);
+  if(!isSlot(kind)||form!==garden[kind])return name;
+  const model=idOf(kind,form),pool:readonly string[]=isLow(kind)?plants:trees;
+  const before=pool.slice(0,pool.indexOf(kind)).filter(k=>garden[k as Species]&&idOf(k,garden[k as Species])===model).length;
+  return before?name+" "+(before+1):name;
+}
 export function available(s:Studio,extra?:Sow){
   const next={...s.paint?.garden};
   const taken=usedPlants(s,extra);
   // Implicit designs are also references. Never overwrite one with a new model.
   for(const k of taken)if(isSlot(k))next[k]??={};
+  // Neither is one somebody shaped, planted or not.
+  for(const k of Object.keys(next) as Species[])if(isSlot(k)&&ownDesign(next[k]))taken.add(k);
   return {next,taken};
 }
 export function reserve(p:Choice,next:Garden,taken:Set<Species>){
   if(p.kind){taken.add(p.kind);return p.kind;}
   const model=p.model!,pool=p.family==="tree"?trees:plants;
   const key=pool.find(k=>next[k]&&idOf(k,next[k])===model)??pool.find(k=>!next[k])??pool.find(k=>!taken.has(k));
-  if(!key)throw Error("Every plant design is in use. Reuse one from In this world or remove a planting.");
+  if(!key)throw Error("Every plant design is in use. Reuse one from In this world, or remove a planting or a variation.");
   if(!next[key]||idOf(key,next[key])!==model)next[key]={model,height:designHeight(model)};
   taken.add(key);
   return key;

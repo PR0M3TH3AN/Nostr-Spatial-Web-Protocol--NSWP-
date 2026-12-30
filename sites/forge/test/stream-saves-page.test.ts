@@ -13,6 +13,7 @@ vi.stubGlobal("indexedDB", large.indexedDB);
 const { newRecipe, normalize, recipeText, stateRoot } = await import("../src/voxel/recipe.js"), { readShelf } = await import("../src/library.js");
 type Recipe = ReturnType<typeof newRecipe>;
 type Page = Awaited<ReturnType<typeof open>>;
+type Studio = NonNullable<Recipe["studio"]>;
 
 const empty = newRecipe(1), mine = "forge:user:" + pubkey + ":";
 /** The ground with these strokes. Each number is one of its own. */
@@ -344,14 +345,36 @@ test("in a headset the other device's strokes wait for a press, also after drawi
 }, 60_000);
 
 /** Another device of theirs puts a lamp there: a record beside the version, as it saves by itself. Nothing of it is on this device. */
-async function theirLamp(x: number) {
+const theirLamp = (x: number) => theirs((s) => ({ ...s, lights: [...s.lights, { x, y: 6000, z: 0, color: 0xffffff, power: 40, range: 5000 } as unknown as Studio["lights"][number]] }));
+/** `first`: it comes before all that was done since the version. */
+async function theirs(does: (s: Studio) => Studio, first = false) {
   const { world } = rows()[0]!, { Files } = await import("../src/stream-own.js"), { Lasting } = await import("../src/stream-state.js"), { packEdits, readEdits } = await import("../src/stream-edits.js"), { studio } = await import("../src/voxel/studio.js");
   const its = new Files(() => folder.own), was = await its.open((await its.newest(world))!), names = await Lasting.open(was.recipe, was.made, { name: "Ada", kind: "person" }, true);
-  const s = was.recipe.studio ?? studio(), lamp = { x, y: 6000, z: 0, color: 0xffffff, power: 40, range: 5000 } as unknown as (typeof s)["lights"][number];
-  const edit = names.change(normalize({ ...was.recipe, studio: { ...s, lights: [...s.lights, lamp] } }), names.on)!, slot = "fg-e-" + world, had = account.read(slot);
+  const made = names.change(normalize({ ...was.recipe, studio: does(was.recipe.studio ?? studio()) }), names.on)!, edit = first ? { ...made, t: 0 } : made, slot = "fg-e-" + world, had = account.read(slot);
   account.write(slot, await packEdits(names.on, [...(had ? (await readEdits(had)).edits : []), edit]));
 }
 const lamps = (page: Page) => ((page.f.recipe() as Recipe).studio?.lights ?? []).map((l) => l.x);
+test("both make the last effect there is room for: whose found none is told so, once", async () => {
+  const { original } = await import("../src/catalog.js"), { empty: look } = await import("../src/effect-editor.js"), { studio } = await import("../src/voxel/studio.js");
+  const many = (last?: string) => [...Array.from({ length: 23 }, (_, i) => "E" + i), ...(last ? [last] : [])].map((name, i) => ({ ...look, id: i + 1, name })), painted = (s: Studio, last?: string) => ({ ...s, paint: { ...original, effects: { own: many(last) } } }) as Studio;
+  const page = await visit(), about = () => page.said.filter((s) => /no room/.test(s));
+  await draw(page, normalize({ ...hills(1), studio: painted(studio()) }));
+  await all(page);
+  let landed = 0;
+  page.f.takeIn = async (next: Recipe, swap: () => unknown) => { if (!swap()) return "The world changed meanwhile."; await draw(page, next); landed++; };
+  await theirs((s) => painted(s, "Theirs"), true);
+  await draw(page, normalize({ ...hills(1), studio: painted(studio(), "Embers") }));
+  expect(await page.until(() => landed === 1), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
+  expect(page.f.recipe().studio.paint.effects.own.map((e: { name: string }) => e.name).slice(22)).toEqual(["E22", "Theirs"]);
+  expect(await page.until(() => about().length > 0)).toBe(true);
+  expect(about()).toEqual(['A world holds 24 effects of its own, and your other device had made one, too. There was no room for "Embers": where you placed it, the ready-made one nearest to it plays.']);
+  await all(page);
+  await theirLamp(3000);
+  await draw(page, normalize({ ...page.f.recipe(), edits: hills(1, 2).edits }));
+  expect(await page.until(() => landed === 2), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
+  expect(about()).toHaveLength(1);
+}, 60_000);
+
 test("what another device placed lands in the open world: nothing opens again, nothing waits for a press, and it isn't sent back", async () => {
   const page = await visit();
   await draw(page, hills(1));
@@ -372,6 +395,11 @@ test("what another device placed lands in the open world: nothing opens again, n
   expect(await page.until(() => landed === 1), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
   await all(page);
   expect([lamps(page), spots(page.f.recipe()), opened.mock.calls.length, said(page).presses.includes("show-newer")]).toEqual([[3000], [1, 2], 0, false]);
+  // The line says whose it is, and one press takes it back.
+  await page.until(() => said(page).presses.includes("take-back"));
+  expect(said(page)).toMatchObject({ since: "New from your other device", called: { "take-back": "Take back what your other device did" } });
+  expect(said(page).presses).toContain("take-back");
+  expect(said(page).more).toContain("Take back 1 change by your other device.");
   // It came from there: this device has nothing of its own to send for it.
   const sent = records().length + versions().length + folder.puts.length;
   await page.until(() => false, 600);
@@ -387,6 +415,86 @@ test("what another device placed lands in the open world: nothing opens again, n
   await other.openWorld(name);
   expect(await other.until(() => lamps(other).length === 2), JSON.stringify([lamps(other), other.said])).toBe(true);
   expect(spots(other.f.recipe())).toEqual([1, 2, 3]);
+}, 60_000);
+
+test("one press takes back what another device did: gone everywhere, and not offered in a game or once it is gone", async () => {
+  const page = await visit();
+  await draw(page, hills(1));
+  await all(page);
+  const name = named();
+  page.f.inXR = true;
+  const opened = vi.spyOn(page.f, "load");
+  let landed = 0, refuse = false;
+  // The Forge's own part (arrive.test.ts): it stands, and is written like any drawing.
+  page.f.takeIn = async (next: Recipe, swap: () => unknown) => {
+    if (refuse) return "The person is in the middle of a change.";
+    if (!swap()) return "The world changed meanwhile.";
+    await draw(page, next);
+    landed++;
+  };
+  await theirLamp(3000);
+  await draw(page, hills(1, 2));
+  expect(await page.until(() => landed === 1), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
+  await all(page);
+  expect([lamps(page), spots(page.f.recipe()), opened.mock.calls.length, said(page).presses.includes("show-newer")]).toEqual([[3000], [1, 2], 0, false]);
+  // The line says whose it is, and one press takes it back.
+  await page.until(() => said(page).presses.includes("take-back"));
+  expect(said(page)).toMatchObject({ since: "New from your other device", called: { "take-back": "Take back what your other device did" } });
+  expect(said(page).presses).toContain("take-back");
+  expect(said(page).more).toContain("Take back 1 change by your other device.");
+  page.f.playing = true;
+  expect(said(page).presses).not.toContain("take-back");
+  page.f.playing = false;
+  page.f.putBack = (studio: object) => draw(page, normalize({ ...page.f.recipe(), studio } as never));
+  page.f.keeping.press("take-back");
+  expect(await page.until(() => lamps(page).length === 0), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
+  await page.until(() => page.said.some((w: string) => w.startsWith("Taken back")));
+  expect(page.said).toContain("Taken back what your other device did. Undo brings it back.");
+  expect([said(page).presses.filter((p) => p === "take-back" || p === "older"), said(page).since]).toEqual([[], undefined]);
+  await all(page);
+  const other = await elsewhere();
+  await other.openWorld(name);
+  expect(await other.until(() => spots(other.f.recipe()).length === 2), JSON.stringify(other.said)).toBe(true);
+  expect(lamps(other)).toEqual([]);
+}, 60_000);
+
+test("saved as a version with the world open: the earlier versions take the place of taking it back, at once and in the same world", async () => {
+  const page = await visit();
+  await draw(page, hills(1));
+  await all(page);
+  page.f.inXR = true;
+  page.f.takeIn = async (next: Recipe, swap: () => unknown) => { if (!swap()) return "The world changed meanwhile."; await draw(page, next); };
+  // A computer so slow that only one piece fits between two pictures: the answer comes all the same.
+  let slow = 0;
+  const now = performance.now.bind(performance), clock = vi.spyOn(performance, "now").mockImplementation(() => now() + (slow += 50));
+  await theirLamp(3000);
+  await draw(page, hills(1, 2));
+  expect(await page.until(() => lamps(page).length === 1), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
+  expect(await page.until(() => said(page).presses.includes("take-back")), JSON.stringify([said(page), page.said])).toBe(true);
+  clock.mockRestore();
+  const world = page.f.world(), before = rows().length;
+  await page.f.keeping.press("save");
+  expect(await page.until(() => rows().length > before), JSON.stringify([said(page), page.said])).toBe(true);
+  expect(page.f.world()).toBe(world);
+  expect(await page.until(() => said(page).presses.includes("older"), 3000), JSON.stringify([said(page), page.said])).toBe(true);
+  expect(said(page).presses).not.toContain("take-back");
+  expect(said(page).more).toContain("What your other device did is part of a saved version now. Earlier versions have the world as it was.");
+}, 60_000);
+
+test("a version is made before the device wrote down what an agent just built: it is the agent's in it", async () => {
+  const page = await visit(), f = page.f;
+  await draw(page, hills(1));
+  await all(page);
+  const { studio } = await import("../src/voxel/studio.js"), { Library } = await import("../src/library.js"), { device } = await import("../src/device.js"), { Lasting } = await import("../src/stream-state.js");
+  const built = normalize({ ...f.recipe(), studio: { ...studio(), lights: [{ x: 3000, y: 6000, z: 0, color: 0xffffff, power: 40, range: 5000 }] } } as never), beside = f.beside;
+  await page.draw(built);
+  // Forge.tellBuilt: what stands already, told once.
+  let told = 0;
+  f.tellBuilt = () => { if (!told++) beside(built, { name: "Claude", kind: "agent" }); };
+  await f.keeping.press("save");
+  expect(await page.until(() => rows()[0]?.root === page.root()), JSON.stringify([said(page), page.said])).toBe(true);
+  const { recipe, made } = (await new Library(device, pubkey).get(rows()[0]!))!, l = await Lasting.open(recipe, made, { name: "Ada", kind: "person" });
+  expect(l.names.authors.get(l.names.of(recipe.studio!.lights[0]!)!.split("-")[0]!)).toEqual({ name: "Claude", kind: "agent" });
 }, 60_000);
 
 test("ground another device changed under somebody in a headset: it counts at once, and one line with one press says that it waits there", async () => {

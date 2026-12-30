@@ -3,6 +3,7 @@
 // extrudes a face here and never digs a hole in the ground behind it.
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+import { forField } from "./list-keys.js";
 import { desktop } from "./panel-layout.js";
 import { modes, ONLY_BOXES, pressed } from "./studio-layout.js";
 
@@ -34,10 +35,15 @@ export function studioKeys(kit: WorldKit, f: Forge) {
     if (!f.studioShell || !f.bench?.active || f.inXR || f.playing || f.transitioning || kit.editorCovered?.() || e.isComposing) return;
     // The kit refuses the browser Ctrl with a game key, so that it can't close the page (keep-open.ts). Nobody has used it yet.
     if (e.defaultPrevented && !e.ctrlKey && !e.metaKey) return;
-    const at = e.composedPath()[0];
-    if (at instanceof HTMLElement && (at.isContentEditable || at.matches("textarea,input,select"))) return;
+    if (forField(e)) return;
     // An import or the clay trial has tools of its own.
     if (f.bench.importedHistory) return;
+    if (e.code === "Escape" && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+        !f.handles?.dragging && f.bench.escape()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     const does = studioKey(e);
     if (!does) {
       // A plain letter that means nothing here must not reach the world's tools.

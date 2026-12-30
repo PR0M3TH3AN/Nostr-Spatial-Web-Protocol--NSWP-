@@ -76,8 +76,8 @@ menus.hide();
 
 **Letting go presses only what was there at the pull.** After `down`, `up` also answers true where the hand is now on a menu, a page of it,
 a row or a panel that came up while the trigger was held: that release presses nothing, and the next pull counts. A row whose words changed is the
-same row. The kit's console says which page is up by itself. A menu or a panel of your own with several pages says it with `onPage`, any text that differs from page
-to page. Hand over the same object for a panel each time: a new one counts as a panel that has just come. A menu just opened takes no ray before its first `update`.
+same row. The kit's console says which page is up by itself, a door's card which place and which buttons, and a conversation which step it is at.
+A menu or a panel of your own with several pages says it with `onPage`, any text that differs from page to page. Hand over the same object for a panel each time: a new one counts as a panel that has just come. A menu just opened takes no ray before its first `update`.
 
 `world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
 line hangs low in view, in front of the room, so More gives way to a door, a button or a thing behind it: say those with `what`,
@@ -202,7 +202,11 @@ before deciding. A world that is one visitor's alone says
 `addRoomControls(controls, presence, { arrive: "asked" })`: then nobody joins
 until they press Join. A visitor holding an invitation to a private room is
 asked about it, as before, and one who pressed Leave in this tab stays out of
-the room there, a refresh included.
+the room there, a refresh included. In a private room, or with an invitation to
+one, the Room tab has "Join everyone here" (`room-everyone`) beside Join: the
+open room from then on, the private one out of the address, their microphone
+off. Leave alone keeps the invitation. A row of your own with that id takes its
+place.
 
 **Signing in or out while in the room** changes who the room sees, so the
 room is left and joined again as whoever signs for them now: the same room,
@@ -478,8 +482,11 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   see-through hand round a see-through controller's handle, as the owner posed
   it, whose fingers follow the trigger, grip and thumb; a thing
   held is put on the hand's palm by its own grip, so its grip is where the
-  real handle is. About 620 KB, fetched on the first Quest
-  controller only, from your own site. Left out, or for any other
+  real handle is. About 620 KB, from your own site, fetched only for
+  somebody in a headset: as they are carried in, once your place stands still
+  in a headset's own browser, or else on the first Quest controller. Until
+  the hands are there nothing is drawn, for a second at most, then the kit's
+  own drawing. Left out, or for any other
   controller, the kit's own drawing is kept. The files' licence and where they
   come from go with them (`LICENSE-webxr-input-profiles.md`, `PROVENANCE.md`).
   The thumb touches and presses each control, and rides the stick
@@ -927,6 +934,20 @@ scene.add(hall.group);
   `gate.setGlow(colour)`. Every door's light is drawn at 1.8 × its strength
   before 2026-12-07 (`DOOR_GLOW_STRENGTH`, the owner's "Make it stronger"),
   whatever its colour.
+- **Names on far doors** (`farNames`, on unless `false`; `FAR_NAMES` in
+  far-names.ts): a sign's letters are 12 cm tall, a few pixels from across a
+  hall. So from 6 m on, the nearest doors show their name alone in the sign's
+  place, its letters 1.55° in the view however far off they are: about 11 px
+  on an upright phone. Walking up, they shrink to the sign's own size, and the
+  sign with its address is back before a press can go through the door. A name
+  has the room to its neighbours: two lines at most, then letters a fifth
+  smaller, then without its "The", then cut with "…". A door with no room for
+  one keeps its sign; a far sign a name would run into is left out meanwhile.
+  At most three names stand within 45° of each other. It goes by where the
+  visitor stands, never by where they look, and all halls in a scene are
+  reckoned together. The names are labels in the shared atlas: no draw more.
+  `gate.setFarName` is what a hall tells its doorways; the door to the main
+  place keeps its sign.
 - **On a window of water only** (`surface: "water"`), **finer, stronger water over a soft picture** (`PORTAL_SOFT_WATER`): small
   crossing ripples that bend what is seen along their slope, and light
   gathered into thin lines curving round uneven cells, as at the bottom of a
@@ -1998,7 +2019,10 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
   A save that BitRelay hasn't said it has is remembered on the device, by
   its id. Where the visitor left halfway, the next visit finds it on their
   other relays and hands it over, some fifteen seconds after the world has
-  loaded, and says nothing about it. A page that tells people where a save
+  loaded, and says nothing about it. A page that stays open does the same
+  while something is owed: BitRelay is asked again about five minutes after a
+  save it didn't answer, then less and less often, down to every half hour,
+  and a few seconds after the page is back in sight or online. A page that tells people where a save
   is can ask `savesOwed(theirKey)`: the ids of those BitRelay still lacks.
   What was saved before the kit noted this stands in no such note. A page with
   a library of its own can give those records' ids, the ones that matter most
@@ -2900,7 +2924,7 @@ controls.setPlaying(false);     // the round is over: the bar is back at once
 
 **A game with its own menu** follows [the game standard](world-owned-interface.md) on top of that. Keep the Arch clear. The menu key and two-finger hold summon the game's UI (its `worldMenu`, with `press` for a menu the game draws itself). Only activating the Arch opens the visitor interface, and the Arch is a toggle: while that is up, the game's mark is in the Arch's spot and goes back to the game ("The Arch is a toggle" in the game standard): `worldMenu({ name, icon, press, toggle: true })` ("The world's tile"). The kit's own renderer can expand on hover and show a full bar, so check both behaviours when adapting it for a game.
 
-The menu's button is the mark in every form: a lit doorway in a glass tile, in the world's colours, with no words. Its name, "Menu", is read aloud, and its key opens it; with a mouse, a hint says both on hover. `markSvg()` (from `nswp-sdk/ui`) gives the same mark as a picture, from the same numbers, for a page's or an app's icon: `markSvg({ accent: "#4fd08b" })` in a place's own colour, `markSvg({ tile: false })` for the doorway alone. The kit's own pictures of it are in `packages/sdk/assets/mark/` (`mark.svg`, `mark-tile.svg`, and the tile at 180, 192 and 512, and 512 maskable), made by `sh scripts/heavy.sh npx tsx scripts/make-mark.mjs`; `--accent '#rrggbb' --out <dir>` makes a set in another colour. Each reference site's page has the mark as its icon, in its own accent, and the tile for a phone's home screen.
+The menu's button is the mark in every form: a lit doorway in a glass tile, in the world's colours, with no words. Its name, "Menu", is read aloud, and its key opens it; with a mouse, a hint says both on hover. While the page holds the mouse (moving the intense way at a desk) nothing can be hovered, so the key stands on the button's corner, as the bar's keys have theirs: M, the key you gave the menu with `setKeys`, or Esc where the menu has none; on the mark in the corner it is ~. It goes as soon as the pointer is free, and a world in a client's frame has it on the client's button. Nothing to do for a world. `markSvg()` (from `nswp-sdk/ui`) gives the same mark as a picture, from the same numbers, for a page's or an app's icon: `markSvg({ accent: "#4fd08b" })` in a place's own colour, `markSvg({ tile: false })` for the doorway alone. The kit's own pictures of it are in `packages/sdk/assets/mark/` (`mark.svg`, `mark-tile.svg`, and the tile at 180, 192 and 512, and 512 maskable), made by `sh scripts/heavy.sh npx tsx scripts/make-mark.mjs`; `--accent '#rrggbb' --out <dir>` makes a set in another colour. Each reference site's page has the mark as its icon, in its own accent, and the tile for a phone's home screen.
 
 - **The summons.** At every level, and whatever the world has done with the
   keys, the visitor can bring the controls up with the one gesture that is

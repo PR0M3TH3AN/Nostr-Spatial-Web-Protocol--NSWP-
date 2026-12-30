@@ -573,3 +573,74 @@ it("swims wherever the map or a jump of the page puts them into deep water, and 
   expect(w.body.tall).toBeCloseTo(0.75, 2);
   expect(w.body.airborne).toBe(false);
 });
+
+it.each([1 / 60, 0.1])("falls the whole height of a tall map while building, onto its floor or a lake's bed, and rests there, with frames of %f s", async (dt) => {
+  const boundsMm = [-32000, -128000, -32000, 32000, 384000, 32000] as const, deep = { ...pool(3) };
+  // Onto plain ground, onto the very floor of the map where everything is dug away, and through the water of the pond.
+  const holed = { ...newRecipe(4), terrain: { heightMm: 0 }, edits: [{ id: 1, op: "dig", radiusMm: 16000, pointsMm: [[0, 4000, 0], [0, -126000, 0]] }] };
+  for (const [recipe, x, z, floor] of [[deep, 9, 9, 0], [holed, 0, 0, null], [deep, 0, 0, -3]] as const) {
+    const w = await walker(9, 9, true, normalize({ ...recipe, boundsMm } as never));
+    w.f.exploring = false;
+    expect(w.f.playing).toBe(false);
+    w.put(x, z, 376);
+    let low = Infinity, landed = 0, was = false;
+    for (let t = 0; t < 20; t += dt) {
+      w.go(dt, { dt });
+      low = Math.min(low, w.f.feet);
+      if (was && !w.body.airborne) landed++;
+      was = w.body.airborne;
+    }
+    const rests = w.f.feet;
+    // Down once, never under the floor there is, and then they stand: nothing takes them up or lets them go again.
+    expect([landed, w.body.airborne, w.f.respawns]).toEqual([1, false, 0]);
+    expect(low).toBeGreaterThanOrEqual(-128);
+    expect(low).toBeCloseTo(rests, 2);
+    if (floor === null) expect(rests).toBeLessThan(-100);
+    else expect(rests - COURSE_GROUND).toBeCloseTo(floor, 1);
+    expect(w.go(3, { dt }).up).toBeCloseTo(rests - COURSE_GROUND, 3);
+    // And they can walk.
+    expect(w.f.canStand(w.head.x + 0.1, w.head.z)).toBe(true);
+  }
+}, 60_000);
+
+it("eases them down when their own stroke takes away the ground under them, however deep, and never drops them", async () => {
+  const dug = { id: 1, op: "dig" as const, radiusMm: 5000, pointsMm: [[0, 4000, 6000]] as [number, number, number][] };
+  const w = await walker(0, 6);
+  w.f.exploring = false;
+  const inner = w.f as unknown as { stroke: unknown; replace(r: object, history: unknown[], keys: string[], kind: string): Promise<boolean> };
+  // While the button is down they stand, whatever is under them.
+  inner.stroke = { s: dug };
+  expect(w.go(1).up).toBe(0);
+  inner.stroke = null;
+  expect(await inner.replace(normalize({ ...w.f.recipe(), edits: [dug] }), [dug], [], "commit")).toBe(true);
+  expect(w.f.feet).toBeCloseTo(COURSE_GROUND, 2);
+  let fell = false, before = w.f.feet;
+  for (let i = 0; i < 180; i++) {
+    w.go(1 / 60);
+    fell ||= w.body.airborne;
+    expect(w.f.feet).toBeLessThanOrEqual(before + 1e-9);
+    before = w.f.feet;
+  }
+  expect(fell).toBe(false);
+  expect(w.f.feet).toBeCloseTo(w.f.groundBelow(w.f.recipe(), 0, 6, 20)!, 2);
+  expect(w.f.feet).toBeLessThan(COURSE_GROUND - 4);
+}, 60_000);
+
+it("a published visitor falls to the bottom of a dug-out world and cannot walk off the map",async()=>{
+  const hole = normalize({ ...newRecipe(4), terrain: {heightMm:0}, edits: [
+    {id:1,op:"dig",radiusMm:6000,pointsMm:[[0,4000,0],[0,-8000,0]]},
+  ] });
+  const w=await walker(10,10,true,hole);
+  w.f.published=true;
+  w.f.exploring=false;
+  expect(w.f.playing).toBe(true);
+  expect(w.f.canStand(33,0)).toBe(false);
+  w.put(0,0,6);
+  w.go(4);
+  expect(w.body.airborne).toBe(false);
+  expect(w.f.feet).toBeGreaterThanOrEqual(-8);
+  expect(w.f.feet).toBeLessThan(-6);
+  const landed=w.f.feet;
+  w.go(1);
+  expect(w.f.feet).toBeCloseTo(landed,2);
+});

@@ -1,5 +1,6 @@
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { gripsFor, transformTools, type Operation, type Subject, type TransformTool } from "./transform-handles.js";
+import { chosenModel, copyScope, editChosen } from "./model-choice.js";
 import type { Forge } from "./forge.js";
 
 // The owner, 27 December 2026: no menu buttons that step a move, a turn or a size. Widgets in the scene, chosen on a small toolbar
@@ -10,61 +11,87 @@ export const toolIcons = { move: "Move", scale: "Scale", rotate: "Rotate" } as c
 /** Letters that work while something is chosen. */
 export const toolKeys: Record<string, TransformTool> = { KeyM: "move", KeyS: "scale", KeyR: "rotate" };
 
+/** Shift and this letter, as in the Studio. */
+export const duplicateKey = "KeyD";
+
 /** A piece just drawn is chosen too, though its drawing tool is still in hand. */
 export const drawnPiece = (f: Pick<Forge, "blockout">) =>
   ["wall", "room", "floor", "path"].includes(f.blockout.tool ?? "") && !f.blockout.drawing && !!f.blockout.selectedBlock;
 /** The grips the chosen thing has, or undefined where nothing is chosen. */
-export const gripsNow = (f: Pick<Forge, "blockout" | "handles">) => f.handles.source?.axes ?? (drawnPiece(f) ? "xyzrs" : undefined);
+export const gripsNow = (f: Pick<Forge, "blockout" | "handles">) => f.handles.source?.heightDot ? undefined : f.handles.source?.axes ?? (drawnPiece(f) ? "xyzrs" : undefined);
 
 export const transformStyle = (wide: string) => `
     .grips{position:fixed;z-index:1;display:flex;gap:3px;padding:4px;box-sizing:border-box;pointer-events:auto;
-      border:1px solid var(--line);background:var(--panel);border-radius:10px;box-shadow:0 3px 10px #0003;right:84px;bottom:20px}
-    .grips button{width:52px;min-width:52px;height:48px;min-height:48px;padding:0;justify-content:center;border-radius:7px}
+      border:1px solid var(--line);background:var(--panel);border-radius:10px;box-shadow:0 3px 10px #0003;right:84px;bottom:20px;max-width:calc(100vw - 92px)}
+    .grips button{width:52px;min-width:46px;height:48px;min-height:48px;padding:0;justify-content:center;border-radius:7px}
+    .grips button{flex:0 1 52px}
     .grips button svg{width:21px;height:21px}
+    .grips button[hidden]{display:none}
     :host([data-explore]) .grips,:host([data-expanded]) .grips{display:none}
     @media ${wide}{
       .grips{right:calc(var(--edge) + 6px);bottom:18px}
       :host([data-axes]) .grips{right:calc(var(--edge) + 104px)}
-      .grips button{width:auto;min-width:0;height:36px;min-height:36px;padding:0 9px 0 7px}
+      .grips button{flex:none;width:auto;min-width:0;height:36px;min-height:36px;padding:0 9px 0 7px}
       .grips button svg{width:19px;height:19px}
       /* The hint in the middle ends before them. */
       :host([data-grips]) output{max-width:max(218px,calc(100vw - 760px))}
     }
+    /* With a model chosen they are five, and there is no room for the hint in the middle. It starts beside the tools. */
+    @media ${wide} and (max-width:1640px){
+      :host([data-grips=model]) output{left:186px;transform:none;max-width:max(218px,calc(100vw - 770px))}
+    }
     @media ${wide} and (max-width:1240px){:host([data-grips]) output strong{border:0;padding:0}}`;
 
-/** Move, scale, rotate, just left of the axes. It is there only while something is chosen. */
-export function transformToolbar(f: Forge) {
+/** Move, scale, rotate, just left of the axes, and Duplicate where a model is chosen. It is there only while something is chosen. */
+export function transformToolbar(f: Forge, twice?: { hidden(): boolean; act(): void }) {
   const box = document.createElement("div");
   box.className = "grips";
   box.hidden = true;
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "Move, scale or rotate");
-  const buttons = transformTools.map((tool) => {
+  const make = (name: string, key: string, path: string, act: () => void) => {
     const el = document.createElement("button"), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"),
-      shape = document.createElementNS("http://www.w3.org/2000/svg", "path"), [key] = Object.entries(toolKeys).find(([, t]) => t === tool)!;
+      shape = document.createElementNS("http://www.w3.org/2000/svg", "path");
     el.type = "button";
-    el.dataset.grip = tool;
-    el.title = toolNames[tool] + " (" + key.slice(-1) + ")";
-    el.setAttribute("aria-label", toolNames[tool]);
-    el.setAttribute("aria-keyshortcuts", key.slice(-1));
+    el.title = name + " (" + key + ")";
+    el.setAttribute("aria-label", name);
+    el.setAttribute("aria-keyshortcuts", key.replace(" ", "+"));
     for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", stroke: "currentColor", "stroke-width": String(toolStroke), "stroke-linejoin": "round", "stroke-linecap": "round", fill: "none", "aria-hidden": "true" })) svg.setAttribute(k, v);
-    shape.setAttribute("d", toolPaths[toolIcons[tool]]);
+    shape.setAttribute("d", path);
     svg.append(shape);
-    el.append(svg, toolNames[tool]);
+    el.append(svg, name);
     el.onclick = () => {
       el.blur();
-      if (!f.transitioning) f.setTransformTool(tool);
+      if (!f.transitioning) act();
     };
     box.append(el);
     return el;
+  };
+  const buttons = transformTools.map((tool) => {
+    const [key] = Object.entries(toolKeys).find(([, t]) => t === tool)!, el = make(toolNames[tool], key.slice(-1), toolPaths[toolIcons[tool]], () => f.setTransformTool(tool));
+    el.dataset.grip = tool;
+    return el;
   });
+  const again = twice && make("Duplicate", "Shift D", toolPaths.Copy, twice.act);
+  if (again) again.hidden = true;
+  // A model of the world has its way to the Studio beside them.
+  const edit = make("Edit copy", "double-click", toolPaths.Studio, () => { editChosen(f); });
+  edit.dataset.grip = "edit";
+  edit.removeAttribute("aria-keyshortcuts");
+  edit.hidden = true;
   return {
     box,
+    /** A model is chosen: Duplicate and "Edit copy" stand beside the three. */
+    get model() { return !edit.hidden; },
     update(shown: boolean) {
-      const axes = shown ? gripsNow(f) : undefined;
+      const axes = shown ? gripsNow(f) : undefined, model = axes && chosenModel(f)?.name;
       if (box.hidden !== !axes) box.hidden = !axes;
+      if (edit.hidden !== !model) edit.hidden = !model;
+      const title = model ? "Edit a copy of " + model + " in the Studio (double-click) · " + copyScope(f) : "";
+      if (edit.title !== title) edit.title = title;
       if (!axes) return;
       // With a drawing tool in hand none is pressed: the next drag still draws.
+      if (again && again.hidden !== twice!.hidden()) again.hidden = !again.hidden;
       const on = f.handles.source ? f.handles.usable : undefined;
       transformTools.forEach((tool, i) => {
         const el = buttons[i]!, pressed = String(on === tool), off = !gripsFor(axes, tool);

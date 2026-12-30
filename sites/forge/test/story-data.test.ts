@@ -1,6 +1,6 @@
-// World format 54: what characters say, and when. Read and kept by every build, and by those who build along. Nothing writes it yet.
+// World format 58: what characters say, and when. Read and kept by every build, and by those who build along. Nothing writes it yet.
 import { fitsInSave } from "@nswp/core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { applyEdit, difference, editBytes, rebase } from "../src/collaboration.js";
 import { opening } from "../src/opening.js";
 import { fileOf, fromFile, type Document } from "../src/library.js";
@@ -20,18 +20,29 @@ const story = { cast, scenes: [lab], people };
 const world = (more: Partial<Studio> = story, side = 32000) => normalize({ seed: 26, ...(side > 32000 ? { boundsMm: [-side, -8000, -side, side, 24000, side] } : {}), studio: { ...studio(), ...more } } as Recipe);
 const said = (r: Recipe) => [r.studio!.scenes, r.studio!.people];
 
-it("says 54 only for a world in which somebody speaks, and changes no word of another", () => {
+it("says 58 only for a world in which somebody speaks, and changes no word of another", () => {
   const plain = world({}), silent = world({ cast });
-  expect([plain.format, silent.format, world().format]).toEqual([undefined, 50, 54]);
+  expect([plain.format, silent.format, world().format]).toEqual([undefined, 50, 58]);
   for (const r of [plain, silent]) expect(recipeText(r)).not.toMatch(/scenes|people/);
   expect(recipeText(normalize({ ...world(), format: undefined, studio: silent.studio }))).toBe(recipeText(silent));
   expect(recipeText(JSON.parse(recipeText(world())))).toBe(recipeText(world()));
-  expect(formatNeeded({ ...studio(), backdrop: { source: world() } as never })).toBe(54);
-  expect([asBackdrop(world()).source.format, READS.includes(54)]).toEqual([undefined, true]);
+  expect(formatNeeded({ ...studio(), backdrop: { source: world() } as never })).toBe(58);
+  expect([asBackdrop(world()).source.format, READS.includes(58)]).toEqual([undefined, true]);
 });
-it("doesn't open what is kept for others: 51 to 53", () => {
-  expect([50, 51, 52, 53, 54, 55].map((format) => needsNewer({ format }))).toEqual([false, true, true, true, false, true]);
-  expect(READS.filter((f) => f > 50)).toEqual([54]);
+it("numbers that were passed over stay closed, and those of others are not taken for it", () => {
+  expect([50, 53, 54, 55, 56, 57, 58, 59, 60].map((format) => needsNewer({ format }))).toEqual([false, false, true, true, true, true, false, true, true]);
+  expect(READS.filter((f) => f > 53)).toEqual([58]);
+  for (const format of [54, 55, 57]) expect(() => normalize({ ...world(), format })).toThrow(/needs a newer Forge/);
+});
+it("a world with a scene and a survey van says 58, and a Forge without vans asks for a newer one", async () => {
+  const vans = [{ x: 0, y: 0, z: 0, yaw: 0 }], both = { seed: 26, studio: { ...studio(), ...story, vans } };
+  expect(() => normalize({ ...both, format: 58 })).toThrow(/newer Forge/);
+  vi.resetModules(); vi.stubGlobal("__readSurveyVan", true);
+  try {
+    const now = await import("../src/voxel/recipe.js"), r = now.normalize(both);
+    expect([r.format, r.studio!.vans, r.studio!.scenes, now.READS.filter((f) => f > 53)]).toEqual([58, vans, [lab], [56, 58]]);
+    expect(now.recipeText(JSON.parse(now.recipeText(r)))).toBe(now.recipeText(r));
+  } finally { vi.unstubAllGlobals(); vi.resetModules(); }
 });
 const plays = (s: Partial<Studio>) => playable(s as Studio).map((v) => v.id);
 it("whatever comes from outside, the world opens, keeps it as it came, and only whole scenes play", () => {
@@ -45,7 +56,7 @@ it("whatever comes from outside, the world opens, keeps it as it came, and only 
   const good: Scene = { ...lab, id: 2 };
   for (const v of wrong) {
     const r = world({ ...story, scenes: [v, good] });
-    expect([r.format, r.studio!.scenes, plays(r.studio!)], JSON.stringify(v).slice(0, 90)).toEqual([54, [v, good], [2]]);
+    expect([r.format, r.studio!.scenes, plays(r.studio!)], JSON.stringify(v).slice(0, 90)).toEqual([58, [v, good], [2]]);
     expect(recipeText(normalize(JSON.parse(recipeText(r))))).toBe(recipeText(r));
   }
   for (const v of ["a lot", {}, [], [null, 3], [{ ...lab, id: 1.5 }]]) expect(world({ cast, scenes: v as never })).toEqual(world({ cast }));
@@ -107,7 +118,7 @@ it("opens it, keeps every line when something else is changed and undone, and op
   const r = world({ ...story, scenes: [sounds] }), { f } = await forge(JSON.parse(recipeText(r)));
   await f.change({ ...f.blockout.state, fill: 33 });
   const kept = (await opening(new URL("https://forge.test/?resume=1"))).recipe;
-  expect([kept.format, kept.studio!.fill, ...said(kept)]).toEqual([54, 33, [sounds], people]);
+  expect([kept.format, kept.studio!.fill, ...said(kept)]).toEqual([58, 33, [sounds], people]);
   await f.undo();
   expect(recipeText(f.recipe())).toBe(recipeText(r));
 });
