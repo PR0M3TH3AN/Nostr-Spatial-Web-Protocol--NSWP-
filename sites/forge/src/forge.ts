@@ -4645,8 +4645,8 @@ export class Forge {
       });
       return false;
     }
-    // The game that is running goes on, and what stands there comes along.
-    if(prepared && this.playing && this.playedOn!==undefined){
+    // The game that is running goes on, and what stands there comes along: also where a river's bed or a building cut the ground.
+    if((prepared||recut) && kind!=="load" && keys.length && this.playing && this.playedOn!==undefined){
       const half=r.boundsMm[3],n=2*half/COLUMN;
       this.mechanics.ground([...chunkColumns(keys,half)].map(c=>{const x=c%n*COLUMN-half,z=Math.floor(c/n)*COLUMN-half;return [x,z,x+COLUMN,z+COLUMN];}));
     }

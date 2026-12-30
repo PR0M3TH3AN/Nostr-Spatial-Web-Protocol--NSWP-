@@ -478,6 +478,25 @@ it("somebody who tries the world goes on in the same game when others' ground co
   expect([games.length, ground.mock.calls.length, tick.mock.calls.length, within(AWAY)]).toEqual([1, 2, 3, true]);
 }, 60_000);
 
+it.each([["arrives", false], ["is taken away again", true]] as const)("a river that %s while somebody tries the world: crates stand on the ground as it is then", async (_, goes) => {
+  const { f, inside, elsewhere, takes, all } = await pair(), start = f.recipe().studio!;
+  const { mechanics } = inside as unknown as { mechanics: { tick(...a: unknown[]): void; ground(boxes: number[][]): void } }, games = new Set<unknown>();
+  vi.spyOn(mechanics, "tick").mockImplementation((...a) => { games.add(a[2]); });
+  const at = AWAY.map((v) => v * 1000) as [number, number];
+  const cut = async () => { elsewhere({ studio: { ...start, marks: [river(...AWAY)] as unknown as Marks } }); expect(await takes()).toBeUndefined(); };
+  if (goes) await cut();
+  const told: boolean[] = [], drawn = vi.spyOn(f as unknown as { draw(): void }, "draw");
+  const ground = vi.spyOn(mechanics, "ground").mockImplementation((boxes) => void told.push(boxes.some(([a, b, c, d]) => a <= at[0] && c >= at[0] && b <= at[1] && d >= at[1])));
+  Object.assign(f, { exploring: true });
+  const turn = () => (inside as unknown as { updateEffects(dt: number): void }).updateEffects(0.01);
+  turn();
+  if (goes) { elsewhere({ studio: { ...start, marks: [] as unknown as Marks } }); expect(await takes()).toBeUndefined(); }
+  else await cut();
+  turn(); all();
+  // Told once, of that spot, when the new ground is on screen: that is what they are laid on.
+  expect([told, drawn.mock.invocationCallOrder.at(-1)! < (ground.mock.invocationCallOrder[0] ?? 0), f.blockout.water.waterLevel(...at), games.size]).toEqual([[true], true, goes ? -Infinity : 4000, 1]);
+}, 60_000);
+
 it("nor does the game begin again in the pictures between the ground that counts and the ground on screen", async () => {
   const { f, inside, draws, takes, all } = await pair({ headset: true }), games = new Set<unknown>();
   const { mechanics } = inside as unknown as { mechanics: { tick(...a: unknown[]): void; ground(): void } };
