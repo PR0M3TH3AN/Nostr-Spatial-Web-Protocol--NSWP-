@@ -183,7 +183,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     expect(key).toMatch(/-fine$/);
     expect(f.match(/uniform highp sampler2DArray fineSheet/g)).toHaveLength(1);
     expect(f.match(/textureGrad\(fineSheet/g)).toHaveLength(1);
-    expect(f).toContain("smoothstep(.65,fineRange.x,fineDistance)");
+    expect(f).toContain("smoothstep(1.6,fineRange.x,fineDistance)");
     expect(f.indexOf("dFdx(sheetUV)")).toBeLessThan(f.indexOf("discard;"));
     expect(f).toContain("fineSlope = micro.rg");
     expect(f).toContain("if(boards && k.x<.5)detail*=1.-fineClose;");

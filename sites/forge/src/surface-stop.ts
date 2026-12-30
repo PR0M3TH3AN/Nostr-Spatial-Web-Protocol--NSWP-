@@ -3,6 +3,7 @@ import { surfaceTile } from "./finishes.js";
 import { FineWalls, panelDetail } from "./surface-detail.js";
 import { presets } from "./surface-coats.js";
 import { millerSkin } from "./surface-fabric.js";
+import { nearFade } from "./near-reach.js";
 import { handGeometry } from "./surface-samples.js";
 import { falloffTable, thinBack, thinPass, thinProfiles } from "./surface-thin.js";
 
@@ -167,7 +168,7 @@ function hands(range:Range){
         light.direction=normalize(lamp);
         light.color=vec3(1.,.92,.85)/dot(lamp,lamp);
         colour+=skin*light.color*max(dot(n,light.direction),0.)*RECIPROCAL_PI;
-        float weight=(1.-smoothstep(.65,thinRange.x,length(eye)))*thinRange.y;
+        float weight=${nearFade("thinRange","length(eye)")};
         if(sampleId==1 && weight>0.){
           ${thinBack(profile)}
           ${thinPass(profile)}

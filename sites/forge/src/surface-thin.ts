@@ -1,3 +1,4 @@
+import { nearFade } from "./near-reach.js";
 import * as T from "three";
 
 // Millimetres of material at each vertex. The curve is shared by every
@@ -62,7 +63,7 @@ export function thinLight(shader:T.WebGLProgramParametersWithUniforms, table:T.D
     #define RE_Direct throughDirect
   `).replace("#include <lights_fragment_end>",`
     #include <lights_fragment_end>
-    float nearLight=(1.-smoothstep(.65,thinRange.x,length(vViewPosition)))*thinRange.y;
+    float nearLight=${nearFade("thinRange","length(vViewPosition)")};
     if(nearLight>0.){
       ${thinPass(profile)}
       reflectedLight.directDiffuse+=lightBehind*thinTint*(RECIPROCAL_PI*pass*nearLight);

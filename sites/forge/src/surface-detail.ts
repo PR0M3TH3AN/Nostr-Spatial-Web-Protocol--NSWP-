@@ -1,5 +1,6 @@
 import * as T from "three";
 import { figureDetail } from "./surface-figure.js";
+import { nearFade, reachNext, reachUnder } from "./near-reach.js";
 import { plasterGLSL } from "./surface-plaster.js";
 import { CloseUp } from "./surface-close.js";
 import { pixelWork } from "./pixel-work.js";
@@ -93,6 +94,7 @@ export class FineWalls {
   private unseen=new Set<T.Material>();
   private seen=false;
   private ready?:()=>boolean;
+  private pressure=()=>0;
   private manual=false;
   private failed=false;
   private lastFrame=-1;
@@ -104,8 +106,8 @@ export class FineWalls {
   private lastTime=0;
   private afterDraw=0;
   private readonly kinds = new Float32Array(slots.length).fill(1);
-  /** Metres it reaches and how strong it is there: the same on every device, however late its pictures are. */
-  private readonly budget = new T.Vector2(3, 1);
+  /** Metres it reaches, and how strong it is near by: that is never less, however late the pictures are (near-reach.ts). */
+  private readonly budget = new T.Vector2(reachUnder(0), 1);
   readonly uniforms = {
     fineSheet: { value: null as T.DataArrayTexture | null },
     fineRange: { value: this.budget },
@@ -163,10 +165,11 @@ export class FineWalls {
     return part;
   }
 
-  /** From then on it comes by itself once the world is ready, and stays: a late picture is no reason to draw a wall another way (Decision
-   *  525). How late they are is Forge's frameBudget, for the figures only. */
-  automatic(ready:()=>boolean) {
+  /** From then on it comes by itself once the world is ready, and stays. `pressure`: how late a headset's pictures are, which only brings its
+   *  far end nearer (Decisions 525 and 548). */
+  automatic(ready:()=>boolean,pressure=()=>0) {
     this.ready=ready;
+    this.pressure=pressure;
     this.manual=this.failed=false;
   }
 
@@ -220,6 +223,8 @@ export class FineWalls {
       this.afterDraw--;
       if(!this.firstDrawMs && this.on)this.firstDrawMs=now-this.started;
     }
+    // A test's own on and off always measures the whole of it.
+    this.budget.x=reachNext(this.budget.x,xr && !this.manual ? this.pressure() : 0,now-this.lastTime);
     this.lastTime=now;
     this.coats.budget(xr);
     if(this.manual || this.failed)return;
@@ -361,7 +366,7 @@ const finePars = `
 // Use the pattern's coordinates for joints, real metres for the sheet.
 const fineBase = `
   float fineDistance = length(vViewPosition);
-  float fineWeight = (1.-smoothstep(.65,fineRange.x,fineDistance))*fineRange.y;
+  float fineWeight = ${nearFade("fineRange","fineDistance")};
   float fineClose = (1.-smoothstep(.85,min(2.,fineRange.x),fineDistance))*fineRange.y;
   #ifdef FG_OVERLAY
     if(targetWall){fineWeight=0.;fineClose=0.;}
