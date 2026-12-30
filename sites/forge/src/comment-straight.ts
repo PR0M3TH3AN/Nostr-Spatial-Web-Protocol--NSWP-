@@ -4,7 +4,7 @@
 //
 // Nothing here sends by itself: `press` and `leave` run from a press alone.
 import { COMMENT_NOT_GONE, isCommentSession, SESSION_KINDS, type CommentBuild, type CommentStanding } from "@nswp/core";
-import { COMMENT_CHOICE_SAYS as SAYS, commentWent, createCommentChoice, type CommentChoice, type CommentResult, type CommentWent } from "nswp-sdk/comments";
+import { COMMENT_CHOICE_SAYS as SAYS, commentNotYes, commentWent, createCommentChoice, type CommentChoice, type CommentResult, type CommentWent } from "nswp-sdk/comments";
 import { outOfVr, worldSigner } from "nswp-sdk/three";
 import type { Controls, UiAction } from "nswp-sdk/ui";
 import { COMMENT_CHOICE, commentStandingSaid } from "../../../packages/sdk/src/comment-choice.js";
@@ -404,7 +404,7 @@ export class Straight {
   private async askThem(c: Comment) {
     const yes = await this.way.allow(this.controls, () => this.choice.allow());
     this.turn();
-    this.tell(c.id, yes ? this.bare() : SAYS.notYes);
+    this.tell(c.id, yes ? this.bare() : commentNotYes());
   }
   private bare() { return this.choice.noComputer ? this.choice.nobody : ""; }
   private async lookNow(c?: Comment) {

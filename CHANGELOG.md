@@ -32,6 +32,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   world; a row of your own with that id takes its place.
 - **What you hold never covers a card or a key.** While a thing in your hand is in front of a panel or the keyboard, it turns faint and you read through it. It
   stays in your hand and works as before. In every world, at a desk, on a phone and in VR.
+- **A comment's card says when they were asked a moment ago** (`commentNotYes()` in `nswp-sdk/comments`). A sign-in address puts only so many questions a
+  minute to a person. Somebody who closed the question twice and pressed Send again got none, and read "Press again to be asked.", which did nothing
+  either. Now the card says "You were asked a moment ago, so nothing went. Try again in a minute." Nothing to do for a world; the Forge's own panel has it too.
 - **A save BitRelay didn't answer goes there by itself, in a page that stays open too** (`packages/sdk/src/relay-room.ts`). Your other relays have it at once, as before, and until now
   BitRelay got it at the next visit. While something is still owed, it is asked again after about five minutes, then less and less often, down to every half hour, and a few seconds after
   the page is back in sight or online. Never while a save is on its way, never twice from two tabs, and nothing is said about it. A world needs to do nothing for it.
