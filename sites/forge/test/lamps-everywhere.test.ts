@@ -81,7 +81,7 @@ it("prepares the same shade for it where a level is landed in the background", (
   worker.sources.forEach((q, i) => { const p = page.sources[i]!; expect(q.p.distanceTo(p.p)).toBeLessThan(1e-4); expect(q.half.distanceTo(p.half)).toBeLessThan(1e-6); expect(q.cos).toBeCloseTo(p.cos); expect(q.sin).toBeCloseTo(p.sin); });
 });
 
-it("gives a lamp out in the open the shadow of a bench, without a wall anywhere", async () => {
+it("draws a bench into the shadows of a lamp out in the open, without a wall anywhere", async () => {
   const models = new PlacedModels(new T.Group());
   models.apply(putModel(undefined, { version: 1, next: 2, parts: [{ id: 1, shape: "Box", finish: "Iron", name: "Bench", x: 0, y: 200, z: 0, width: 1200, height: 400, depth: 400, yaw: 0 }] }, { x: 0, y: 4000, z: 0, scale: 100, yaw: 0 }), () => 4);
   const open = { ...cottage(), blocks: [], lights: [{ x: 0, y: 6000, z: 0, power: 20, range: 6000, color: 0xffffff }] }, w = world(open, models);
