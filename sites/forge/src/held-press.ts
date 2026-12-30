@@ -21,3 +21,15 @@ export function heldPress(panel: EventTarget, page: EventTarget, redraw: () => v
   page.addEventListener("blur", (e) => { if (e.target === page) letGo(); }, true);
   return () => held;
 }
+
+/** A finger's click goes to whatever is under it by then, such as a sheet that its own tap opened. One that began on the canvas presses nothing else. */
+export function tapStays(page: EventTarget, canvas: () => EventTarget | undefined) {
+  let began = false;
+  page.addEventListener("pointerdown", (e) => { began = (e as PointerEvent).pointerType === "touch" && e.target === canvas(); }, true);
+  page.addEventListener("click", (e) => {
+    const own = began;
+    began = false;
+    // A keyboard's or a screen reader's click has no detail, and no finger.
+    if (own && (e as MouseEvent).detail && e.target !== canvas()) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+}
