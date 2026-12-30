@@ -38,7 +38,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { GRAPHICS, SEALED, SOFTWARE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
-import { wristWay, goTo, onGrid, reveal, pressTool, openPart, roomPage, transform } from "./forge-tools.mjs";
+import { wristWay, goTo, onGrid, reveal, pressTool, takeEntrance, openPart, roomPage, transform } from "./forge-tools.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const LARGE=process.argv.includes("--stress640");
@@ -2617,6 +2617,7 @@ async function loadedMapTrial(file) {
       if(explore)await page.getByLabel("Forge workspace").locator('[data-tool="Explore"]').click({timeout:10000});
       else {
         await pressTool(page.getByLabel("Forge workspace"),"Entities",{timeout:10000});
+        await takeEntrance(page);
         await page.getByLabel("Forge inspector").getByRole("button",{name:"Test arrival",exact:true}).click({timeout:10000});
       }
       if(!await until(async()=>{const f=await forge();return f.ready && f.exploring && !f.overview;},45000))
@@ -4053,6 +4054,9 @@ async function worldTrials() {
     await click("Entities");
     const at=()=>m.ev(()=>window.__forge.recipe().studio?.entities?.[0]);
     check("spawn: inspect without an edit",(await m.forge()).root===base.root && (await m.forge()).entrance==="8/8 clear",await m.forge());
+    await takeEntrance(m.page);
+    await m.frames(4);
+    check("spawn: in hand without an edit",(await m.forge()).tool==="spawn" && (await m.forge()).root===base.root,await m.forge());
     await drag(m.page,[690,250],[602,330],4);
     await m.settled(0);
     const placed=await at(), original=(await m.forge()).root;
@@ -4588,8 +4592,11 @@ async function worldTrials() {
     );
     await tap("Entities");
     await m.frames(3);
-    // On phones the properties sheet covers the canvas until Done.
-    await m.page.getByLabel("Forge inspector").getByRole("button",{name:"Close",exact:true}).tap({timeout:3500});
+    await takeEntrance(m.page,true);
+    await m.frames(3);
+    // On phones the properties sheet covers the canvas until Done. "Place start" puts it away by itself.
+    const done=m.page.getByLabel("Forge inspector").getByRole("button",{name:"Close",exact:true});
+    if(await done.isVisible())await done.tap({timeout:3500});
     await m.frames(3);
     await m.page.touchscreen.tap(197,402);
     await m.frames(5);
@@ -5271,9 +5278,10 @@ async function worldTrials() {
     });
     await frames(4);
     for (const [name, tool] of [["Forge"], ["Build"], ["Room","room"], ["Wall","wall"], ["Floor","floor"], ["Select","select"], ["Path","path"],
-      ["‹ Tools"], ["Lighting"], ["Place light","light"], ["‹ Tools"], ["Entities"], ["Player spawn","spawn"],
+      ["‹ Tools"], ["Lighting"], ["Place light","light"], ["‹ Tools"], ["Entities"], ["Place start","spawn"],
       ["‹ Tools"], ["Kits"], ["‹ Tools"], ["Terrain"], ["Dig","dig"], ["Add ground","add"], ["‹ Tools"], ["My Worlds"]]) {
-      const pressed = await ev(n => window.__nswpTest.console.pressLabelled(n), name);
+      // "Place start" was called "Player spawn" while "Entities" took the entrance in hand itself.
+      const pressed = await ev(n => window.__nswpTest.console.pressLabelled(n) || n === "Place start" && window.__nswpTest.console.pressLabelled("Player spawn"), name);
       await frames(3);
       if (tool) {
         const closed = await consoleState();

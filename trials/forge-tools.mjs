@@ -52,6 +52,19 @@ export async function pressTool(dock, name, options = { timeout: 5000 }) {
   await dock.locator('[data-tool="' + name + '"]:visible, .bm.rack [data-build="' + name + '"]:visible').first().click(options);
 }
 
+/** After "Entities", which only opens the list: takes the entrance in hand by "Place start". An older Forge has it in hand already. */
+export async function takeEntrance(page, phone = false) {
+  // A few pictures first: pressed while the entrance is in hand, the row would put it away.
+  const inHand = await page.evaluate(async () => {
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+    return window.__nswpTest.state.forge?.tool === "spawn";
+  });
+  if (inHand) return;
+  const row = page.getByLabel("Forge inspector", { exact: true }).locator('[data-id="fg-spawn"]');
+  await (phone ? row.tap({ timeout: 5000 }) : row.click({ timeout: 5000 }));
+  await page.waitForFunction(() => window.__nswpTest.state.forge?.tool === "spawn", null, { timeout: 5000 });
+}
+
 /** The same on the wrist: the labels to press for a tool, one after the other. */
 export async function wristWay(page, name) {
   const has = (label) => page.evaluate((label) => !!window.__nswpTest.console.sheet.whereIs(label), label);
