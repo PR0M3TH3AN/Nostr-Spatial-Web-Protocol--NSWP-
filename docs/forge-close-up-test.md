@@ -6,7 +6,8 @@ says nothing about speed. For whoever takes it over: [the handover](forge-close-
 
 ## What there is
 
-In the tour's guard room only (`?tour=guard`), under **Menu → BitPortal → Travel → Close-up detail**. Off when one arrives. It lies on the
+In the tour's guard room only (`?tour=guard`), under **Menu → BitPortal → Travel → Close-up detail**. On when one arrives, in the cheaper kind in a
+headset's browser. `?tour=guard&extras=off` opens the room without it and without the evening. It lies on the
 finished light as it was built, and on the evening when **Evening atmosphere** is on; it switches neither.
 
 | Row | What it does | Less of it |
@@ -25,8 +26,14 @@ on top of it, and then it opens the room to walk in. Stopped, it goes on where i
 ## How it is drawn
 
 - **No texture slot more.** The walls' shader is at the limit of 16. The new pictures are six more slices in the array that the fine layer uses
-  already (`close-tiles.ts`), made by the device beside the page: 1.5 MB, 2 MB with the smaller copies. A world that doesn't ask for
-  them neither makes nor loads them, and its walls keep exactly the shader they had.
+  already (`close-tiles.ts`): 1.5 MB, 2 MB with the smaller copies. A world that doesn't ask for them neither makes nor loads them, and its
+  walls keep exactly the shader they had.
+- **They come as a file.** The build makes all ten and puts them beside the page, `walls/sheets-….bin`, 2 MB, kept by the browser for good
+  (`wall-sheets.ts`). If it doesn't come, the device makes them after a pause, and then it is tried once more without preparing the shaders
+  beside the picture. Each way has a time limit. The rows say **On** only of what is drawn, else **Coming** or **Couldn't be made here**, with a row
+  to try again. A test reads the same in `window.__nswpTest.state["forge-fine"]`: `state` is drawn, coming, failed or off, `why` is not-fetched,
+  not-made, too-late or refused (the graphics chip turned the shader down), `tries` is a count. BitPulse isn't told: it would need a new field.
+  `trials/forge-guard-close.mjs` stands at three walls in a made-up headset and fails if the layer isn't in the picture.
 - **Depth without searching** (`surface-close.ts`). Parallax occlusion mapping steps through a height picture, 8 to 32 reads for each pixel. The
   holes here are plain solids, a cone or half a ball, so where the eye's ray meets them is one square root and no read. It can't swim or show
   layers. Brick joints take five short steps of arithmetic, only where the ray goes in over a joint.
@@ -80,6 +87,7 @@ and at a slant that shows. So here everything wider than about 3 cm is a shape, 
 - **Ground, mud, snow and sand.** Their relief is a picture, not a solid, so they do need the stepped kind, and the ground's shader has almost no free slot.
   Plan: one array of height and slope for all four, in the slot of a layer picture that the near ground doesn't need, with 4 to 8 steps, only
   within about 2.5 m, and flat on a headset that is over its budget.
-- **The budget rule:** the cheaper versions exist, but nothing switches to them by itself. The walls' part does go when the fine layer is shed.
+- **The budget rule:** the cheaper versions exist, but nothing switches to them by itself. While **Close-up detail** is on, a slow headset keeps all of it. Before,
+  its walls lost their part about two and a half seconds after VR began, with the switch still on.
 - **Placing it:** a builder can't yet. The guard room's list is in `close-room.ts`.
 - `overDamage` changes the shader of the evening's light patches from outside, so that they also fall on tiles and lids. A line in `light-pool.ts` would be cleaner.

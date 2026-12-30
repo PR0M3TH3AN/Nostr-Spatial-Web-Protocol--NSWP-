@@ -1,21 +1,34 @@
-// Which walls carry the light that fills rooms and the probe view in their programs. Most worlds have both off, and a headset would pay for
-// the longer programs and their textures all the same. A define on the material decides: three.js makes it part of a program's name, and
+// What the walls' programs carry. The light that fills rooms and the probe view: most worlds have both off, and a headset would pay for the
+// longer programs and their textures all the same. And what a place has no use for goes out of them: mirrors, a finish's own pictures, planning lines. A define on the material decides: three.js makes it part of a program's name, and
 // the material's own change to the shader reads it back, so a program and its name can never say different things.
 import * as T from "three";
-import { SurfacePreparation, type Drawn } from "./surface-prepare.js";
+import { Refused, SurfacePreparation, type Drawn } from "./surface-prepare.js";
 
-const names = { rooms: "FG_ROOMS", probes: "FG_PROBES" } as const;
+const names = {
+  rooms: "FG_ROOMS", probes: "FG_PROBES",
+  // These take something out, so that a material which doesn't ask has all of it.
+  noMirrors: "FG_NO_MIRRORS", noMaps: "FG_NO_MAPS", noLines: "FG_NO_LINES", /** Holes from a finish's own picture. */ cut: "FG_OPACITY", /** The close-up detail's cheaper kind and no other. */ cheapClose: "FG_CHEAP_CLOSE",
+  /** What things show from close by (surface-things.ts): paint, metal, wood and cloth have a program each. */ paint: "FG_THING_PAINT", metal: "FG_THING_METAL", wood: "FG_THING_WOOD", cloth: "FG_THING_CLOTH",
+} as const;
 export type LightPart = keyof typeof names;
-type Parts = Record<LightPart, boolean>;
+type Parts = Record<"rooms" | "probes", boolean> & Partial<Record<LightPart, boolean>>;
 type Defined = { defines?: Record<string, unknown> };
 export const carries = (shader: Defined, part: LightPart) => shader.defines?.[names[part]] !== undefined;
-const every: readonly LightPart[] = ["rooms", "probes"];
-const same = (a: Parts, b: Parts) => every.every((part) => a[part] === b[part]);
+const every = Object.keys(names) as LightPart[];
+/** Those that make a program longer by not being there. */
+const lean: ReadonlySet<LightPart> = new Set<LightPart>(["noMirrors", "noMaps", "noLines", "cheapClose"]);
+/** Whether a program with these parts has what this one is about. */
+const has = (p: Parts, part: LightPart) => !!p[part] !== lean.has(part);
+const same = (a: Parts, b: Parts) => every.every((part) => !a[part] === !b[part]);
+/** For a shader: `inside` as a constant where a program goes without the part, and else what it was. */
+export const without = (part: LightPart, inside: string, else_: string) => `#ifdef ${names[part]}\n${inside}\n#else\n${else_}\n#endif\n`;
 
 /** The materials as they are drawn, each with the defines it is to have: its own hooks run as if it were itself. */
 class Copies extends SurfacePreparation {
   constructor(drawn: Drawn, private readonly list: [T.Material, T.Object3D][], private readonly give: (copy: T.Material, live: T.Material) => void) { super(); this.view = drawn; }
   protected override drawn() { return this.list; }
+  /** The walls stand as they are meanwhile. A chip that takes its time gets it: to give up would make the program within a picture, and that picture would take as long. */
+  protected override get patience() { return { still: Infinity, whole: Infinity }; }
   protected override dress(copy: T.Material, live: T.Material) {
     copy.customProgramCacheKey = () => live.customProgramCacheKey();
     copy.onBeforeCompile = (shader, renderer) => live.onBeforeCompile(shader, renderer);
@@ -31,8 +44,34 @@ export class LightPrograms {
   /** Whether a program was made already. Before that a change costs nothing. */
   private made = false;
   private making?: Parts;
-  constructor(private readonly wanted: () => Parts) {}
+  /** What this chip turned down, and which parts were new in it. */
+  private readonly refused: { want: Parts; gained: readonly LightPart[] }[] = [];
+  /** Hears which parts were asked for that this chip can't draw, so that whatever switched them on shows that they are off. */
+  readonly declined = new Set<(parts: readonly LightPart[]) => void>();
+  private told = "";
+  /** Not before, ms: the graphics were interrupted. */
+  private again = 0;
+  constructor(private readonly asked: () => Parts) {}
   get preparing() { return !!this.making; }
+  /** Whether the walls are drawn with what was asked for, and nothing is on its way. Never where this chip can't. */
+  get settled() { return !this.making && same(this.asks(), this.shown); }
+  /** What was asked for, without what this chip has turned down: not by itself, and not with more besides. */
+  private wanted(): Parts {
+    const want = { ...this.asks() };
+    for (const { want: no, gained } of this.refused) {
+      if (every.some((part) => has(no, part) && !has(want, part))) continue;
+      // Shorter than what is drawn, and refused all the same: what is drawn stays.
+      if (!gained.length && same(no, want)) return this.shown;
+      for (const part of gained) want[part] = lean.has(part);
+    }
+    return want;
+  }
+  private asks(): Parts {
+    const want = this.asked();
+    // Whoever builds walks through a world and goes on building, again and again. Once drawn, the lines stay in the programs.
+    if (want.noLines && this.made && !this.shown.noLines) want.noLines = false;
+    return want;
+  }
 
   /** A material whose shader asks `carries`, and what it may carry. Before its first picture. */
   own<M extends T.Material>(m: M, ...parts: LightPart[]): M {
@@ -49,11 +88,13 @@ export class LightPrograms {
   }
   compiled() { this.made = true; }
 
+  /** Whether a material's program is another one with these parts. */
+  private differs(m: T.Material, want: Parts) { return !!this.parts.get(m)?.some((part) => carries(m as Defined, part) !== !!want[part]); }
   private give(m: T.Material, want: Parts, of = m) {
     const defines: Record<string, unknown> = { ...of.defines };
     let changed = m !== of;
     for (const part of this.parts.get(of) ?? []) {
-      if (carries({ defines }, part) === want[part]) continue;
+      if (carries({ defines }, part) === !!want[part]) continue;
       changed = true;
       if (want[part]) defines[names[part]] = 1; else delete defines[names[part]];
     }
@@ -64,6 +105,8 @@ export class LightPrograms {
     this.shown = { ...want };
     for (const user of this.users) { const m = user.deref(); if (m && this.give(m, want)) m.needsUpdate = true; }
   }
+  /** At once and in the picture: as if nothing had been drawn yet: for a trial that holds programs against each other. */
+  now() { this.making = undefined; this.made = false; this.show(this.wanted()); }
   /** Nothing drawn yet: the first programs are the right ones already. */
   touch() { if (!this.made && !same(this.wanted(), this.shown)) this.show(this.wanted()); }
 
@@ -73,28 +116,42 @@ export class LightPrograms {
    */
   follow(drawn: Drawn, quiet: boolean) {
     const want = this.wanted();
+    this.tell(want);
     if (this.making) {
       // Changed again meanwhile: nobody gets what was coming, nor does what arrived during it.
       if (!same(want, this.making)) { this.making = undefined; this.show(this.shown); }
       return;
     }
-    if (same(want, this.shown)) return;
-    const list = this.drawnNow(drawn);
+    if (same(want, this.shown) || performance.now() < this.again) return;
+    const list = this.drawnNow(drawn, want);
     if (!list.length) return this.show(want);
     if (!quiet) return;
     const mine = (this.making = want), publish = () => { this.making = undefined; this.show(want); };
     new Copies(drawn, list, (copy, live) => this.give(copy, want, live)).stage(null, () => this.making === mine, publish)
-      // Then they are made with the next picture, as three.js makes any other.
-      .catch(() => { if (this.making === mine) publish(); });
+      .catch((e: unknown) => {
+        if (this.making !== mine) return;
+        // What is drawn stays. Shown all the same, the walls would be gone.
+        this.making = undefined;
+        if (e instanceof Refused) this.refused.push({ want: { ...want }, gained: every.filter((part) => has(want, part) && !has(this.shown, part)) });
+        else this.again = performance.now() + 5000;
+        this.show(this.shown);
+      });
   }
-  private drawnNow({ renderer, scene }: Drawn) {
+  /** Each time something is asked for that can't be. */
+  private tell(want: Parts) {
+    const asks = this.asks(), parts = every.filter((part) => has(asks, part) && !has(want, part)), now = parts.join();
+    if (now === this.told) return;
+    this.told = now;
+    if (parts.length) for (const heard of this.declined) heard(parts);
+  }
+  private drawnNow({ renderer, scene }: Drawn, want: Parts) {
     const seen = new Set<string>(), list: [T.Material, T.Object3D][] = [];
     // Whatever had a picture once, also behind the visitor just now.
     scene.traverse((o) => {
       const mesh = o as T.Mesh<T.BufferGeometry, T.Material | T.Material[]> & Partial<T.InstancedMesh & T.SkinnedMesh>;
       if (!mesh.isMesh) return;
       for (const m of [mesh.material].flat()) {
-        if (!this.parts.has(m) || !(renderer.properties.get(m) as { currentProgram?: object }).currentProgram) continue;
+        if (!this.differs(m, want) || !(renderer.properties.get(m) as { currentProgram?: object }).currentProgram) continue;
         // One material can need several programs, by what draws it.
         const kind = [m.id, mesh.isInstancedMesh, !!mesh.instanceColor, mesh.isSkinnedMesh, mesh.receiveShadow, Object.keys(mesh.geometry.attributes), Object.keys(mesh.geometry.morphAttributes)].join();
         if (seen.has(kind)) continue;

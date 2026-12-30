@@ -6,6 +6,7 @@
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
+import { readFurniture } from "../studio-limits.js";
 import { isIdentity, readCurve, readRegions } from "./elevation-curve.js";
 import { readErosion } from "./erosion-layer.js";
 import { regions } from "./regions.js";
@@ -17,10 +18,12 @@ export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeB
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
 import { needsStudio35 } from "../studio-assets.js";
+import { editedEffects } from "../fx-data.js";
 import { isSlot } from "../tree-slots.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
 import { since22 } from "../decal-data.js";
 import { canonical, sha256Hex } from "./canonical.js";
+import { tallWater } from "./hydrology.js";
 
 export { SCHEMA } from "./strokes.js";
 /**
@@ -66,16 +69,42 @@ export { SCHEMA } from "./strokes.js";
  *  36: ground materials by slope and height (`layers` in the paint and in a painted area).
  *  46: strokes as coarse as the ground was drawn (strokes.ts `coarse`): a lift for narrower brushes and for Erode, 2026-12-28.
  *      Read, kept and drawn; no tool here makes one yet. A Smooth that coarse isn't among them: it gets a number of its own.
+ *  47: a pattern of its own on one piece (`look`) or on one face of a room (`pattern`, `joint` on a skin), 2026-12-28. Read, kept and
+ *      drawn; no tool here makes one yet.
+ *  49: water at any height of a tall map (-128 to 384 m), and ponds that open into the water they touch and slope up into
+ *      a hillside (`joins: 2` on a pond or a river, `bank` on a pond), 2026-12-29. Read since the release
+ *      before the one that writes it (`highWater` and `openBanks` in new-kinds.ts).
+ *  48: a world's own effects (`effects.own`, `own` on a placement), effects of more than one layer, and the settings that used
+ *      to be fixed in the fire (effect-fields.ts), 2026-12-29. Always read, kept and drawn; the particle editor makes
+ *      them. It came out after 49, so every Forge that reads 48 reads 49 too, and one that reads 49 may not read 48.
+ *      A world that needs both therefore says 48.
+ *  50: characters that stand or walk in a level (`cast`), 2026-12-29. Always read, kept and drawn; only a build with
+ *      `--cast` places them yet. Every Forge that reads 50 reads all below it, so a world that needs 48 or 49 too says 50.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
-// of them holds something this editor doesn't know. New features go on from 47, so that saying 46 never hides one of them.
-export const FORMAT = 46;
+// of them holds something this editor doesn't know. New features go on from 51, so that saying 46 never hides one of them.
+export const FORMAT = 50;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > FORMAT;
+/**
+ * The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take.
+ * 35 is among them where the Library is: a page without it knows the number, but not models up to 4 m or more than eight kinds.
+ */
+export const READS = [...(readFurniture ? [35] : []), ...Array.from({ length: FORMAT - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format))];
+/** Whether the models of a world need 35, also where something else in it makes its format a later one. */
+export const wideModels = (studio?: Studio) => !!studio?.models && (studio.models.length > 8 || studio.models.some(needsStudio35));
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  const inside=studio?.backdrop?.source.format??0;
+  // 50 is read only by a Forge that reads everything below it, so it comes first.
+  if(studio?.cast?.length || inside===50)return 50;
+  if(inside===48 || editedEffects(studio?.paint?.effects) || studio?.effects?.some(e=>e.own!==undefined))return 48;
+  if(studio?.marks?.some(m=>m.joins===2 || tallWater(m)) || studio?.sea!==undefined && (studio.sea>24000 || studio.sea< -8000))return 49;
+  // A miniature is a world of its own. From 47 on what it needs is said outside too, so that an older Forge says so before it opens it.
+  const own=studio?.blocks.some(b=>b.look||b.skins?.some(k=>k.pattern)) ? 47 : 0;
+  if(own || inside>=47)return Math.max(own,inside);
   if(edits?.some(coarse))return 46;
   if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
-  if(studio?.models?.some(needsStudio35))return 35;
+  if(wideModels(studio))return 35;
   if(studio?.blocks.some(b=>b.floors))return 34;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
   if(studio?.blocks.some(b=>b.cuts))return 32;
@@ -251,8 +280,9 @@ export function normalize(input: unknown): Recipe {
   const tall = boundsMm[1]===-128000 && boundsMm[4]===384000 && (generated || edits.some(s=>s.profile?.pitchMm));
   const studio = r.studio === undefined ? undefined : layout(r.studio,
     boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000, tall);
-  if(studio?.marks?.some(m=>m.facing && m.points.some(p=>p[2]<boundsMm[1] || p[2]>boundsMm[4])))
-    throw Error("Paint must stay within the landscape's height range.");
+  if(studio?.marks?.some(m=>(m.facing || tallWater(m)) && m.points.some(p=>p[2]<boundsMm[1] || p[2]>boundsMm[4])))
+    throw Error("Paint and water must stay within the landscape's height range.");
+  if(studio?.sea!==undefined && (studio.sea<boundsMm[1] || studio.sea>boundsMm[4]))throw Error("The sea must stay within the landscape's height range.");
   const format = formatNeeded(studio, edits, terrain, boundsMm[3]);
   return { schema: SCHEMA, ...(format ? { format } : {}), seed, ...(district?{district}:{}), units: "mm", boundsMm, grid, terrain, edits, ...(studio ? { studio } : {}) };
 }

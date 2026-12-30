@@ -56,5 +56,16 @@ const titles = new Map([
   ["e7ce34dcf7c2ecdf32c2b9ac91464f58a9f9f18e9f0e474dc37cc660d7451610", "Oak bucket"],
   ["f4c2b56567cd796e511980c648aff779552fa565f6f6317f7c3366c658557f50", "Wooden ladder"],
   ["1c288074f16e9190b05f16713ea5f5b3b19cde1ec3641ce850da2e7bd38d3863", "Roofed woodpile"],
+  // No two faces in one plane, so that nothing flickers
+  ["4648c02ae7f7df9e5339b08f6048d3f692560dc23e6d8780ee81e15dd8b23164", "Locker 11"],
+  ["1de55f2a8ecb315020f9682c1e03a675650491f0169fcdd5ef28978db63f4d34", "Oak bed"],
+  ["ebc3de260550b1789d48c038be670af655cedb519079219a7d9ee94cd18ee1ad", "Bookshelf"],
+  ["baf86d842efca78c55626a9904c03e862492fc9dd8df5e5fef711118143d9199", "Steel bunk"],
+  ["c6e79885ecb168ddc0e2ce66072f86452252ee84d26307893b3e44aeec7bf1d6", "Field radio"],
+  ["1fbc8e6b438b9df7805549e844695e80b41f56708d2d022ccfc5f2e84dc9943d", "Framed picture"],
+  ["907b31837c056732d05af2ec388967d75a052133b2a9fd471cd2e8f9816171e1", "Village signpost"],
+  ["d84e5e28b3e3aa16dc8d84b93b8e67e0d833c3b6da0cf3db89c138356c9ad5a3", "Market stall"],
+  // Its logbook is bound in cloth
+  ["1b4fb0d4dc1e087624c4c827341d3a3651a889f1f2bd8eb698c2e6f97caea62a", "Steel desk"],
 ]);
 export const furnitureTitle = (hash: string) => titles.get(hash);

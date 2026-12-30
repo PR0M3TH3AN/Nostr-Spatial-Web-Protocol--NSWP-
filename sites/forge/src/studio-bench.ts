@@ -1,8 +1,10 @@
+import { zoomed, type Steer } from "./view-steer.js";
 import { studioChoice, studioNumber } from "./studio-controls.js";
 import { StudioWrist } from "./studio-wrist.js";
 import { repeatEnabled, RepeatTool } from "./studio-repeat.js";
 import { sliderStep } from "./slider-steps.js";
 import { assetId } from "./studio-assets.js";
+import { readVersions } from "./studio-limits.js";
 import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
 import { MODEL_BUDGET } from "@nswp/core";
 import { PartTransform } from "./studio-transform.js";
@@ -25,6 +27,7 @@ import { modelFileName, modelEnding, readModel, writeModel } from "./studio-file
 import { replaceModel } from "./studio-place.js";
 import { cleanName, keepName, nameOf, NAME_FIRST } from "./studio-names.js";
 import { clock } from "./standing.js";
+import { publishes } from "./saving-test.js";
 import type { UiAction } from "nswp-sdk/ui";
 
 class Turntable {
@@ -75,6 +78,10 @@ export class Workbench {
   private readonly wrist = new StudioWrist(this.draft, () => this.kit.controls.add());
   private readonly repeat = repeatEnabled() ? new RepeatTool(this.draft) : undefined;
   private readonly original = this.draft.model;
+  get gestureActive(){return !!this.drag;}
+  get holdingTool(){
+    return this.gestureActive || this.edit.dragging || this.transform.active || !!this.mesh?.holding;
+  }
   get safeToRefresh() {
     return !this.mesh?.dirty && !this.saving && !this.edit.dragging && !this.transform.active &&
       (this.draft.model === this.original || this.inBrowser || this.inAccount);
@@ -520,6 +527,26 @@ export class Workbench {
       this.kit.controls.add();
     }
   }
+  private turned = 0;
+  /** From the buttons in the corner and a touchpad: as a drag of the mouse does it. */
+  steer(kind: Steer, dx: number, dy: number) {
+    if (this.mesh) return this.mesh.steer(kind, dx, dy);
+    if (this.transform.active || this.edit.dragging || this.drag) return;
+    if (kind === "zoom") this.zoom = T.MathUtils.clamp(this.zoom * zoomed(dx, dy), .2, 5);
+    else if (kind === "move") {
+      const unit = 1 / (Math.max(1, Math.min(window.innerWidth, window.innerHeight)) * 1.9);
+      this.offset.x += dx * unit;
+      this.offset.y -= dy * unit;
+    } else {
+      // Whole degrees: what is left over goes to the next step.
+      const all = this.turned + dx * .5, whole = Math.trunc(all);
+      this.turned = all - whole;
+      this.yaw = ((this.yaw + whole) % 360 + 360) % 360;
+      this.pitch = T.MathUtils.clamp(this.pitch + dy * .008, -Math.PI / 2 - lean, Math.PI / 2 - lean);
+    }
+    this.pose();
+    this.kit.controls.add();
+  }
   wheel(delta: number) {
     if (this.mesh) return this.mesh.wheel(delta);
     if(this.transform.active||this.edit.dragging)return;
@@ -726,7 +753,8 @@ export class Workbench {
       () => !asset(),
     );
     add(studioNumber({id:"fg-studio-pick-version",label:"Model",hidden:()=>wrist() || !stored().length},
-      0, 7, "", () => version % Math.max(1, stored().length), i => { version = i; c.add(); },
+      0, readVersions - 1, "", () => version % Math.max(1, stored().length),
+      i => { if (i < stored().length) { version = i; c.add(); } },
       {choices:()=>stored().map((a,i)=>(nameOf(a.model)||"Model "+(i+1))+" · "+a.poses.length+(a.poses.length===1?" copy":" copies"))}));
     // A model file of its own. The same saved form as the private draft on the account.
     add({id:"fg-studio-file-save",label:"Download model file",hidden:wrist,act:()=>{
@@ -954,6 +982,7 @@ export class Workbench {
             if(this.active&&model===d.model&&name===d.name&&account(signer)===who)this.review={model,name,who,made};
           }else{
             if(who!==review.who||model!==review.model||name!==review.name)throw Error("Account or model changed. Review the item again.");
+            publishes();
             const result=await publishItem(signer,review.made);
             if(!result.ok)throw Error(result.words);
             keepName(model,name);

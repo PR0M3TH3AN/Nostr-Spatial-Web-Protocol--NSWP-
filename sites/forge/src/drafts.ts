@@ -1,3 +1,5 @@
+import { needsNewer } from "./voxel/recipe.js";
+
 /**
  * Drawings kept on this device that no list shows. Forge keeps a state for every stroke, each under its own hash, so
  * one drawing is many states. A state led up to another when its strokes and things are the beginning of the other's.
@@ -60,7 +62,7 @@ export function stateOf(root: string, text: string, reads: number): State | null
     } else settings[k] = v;
   if (!Object.keys(lists).length) return null;
   return { root, lists, settings: hash(JSON.stringify(settings)), ground: hash(JSON.stringify([r.terrain, r.boundsMm])), base: JSON.stringify([r.seed, r.boundsMm[0], r.boundsMm[3], r.district ?? null]),
-    strokes: r.edits.length, placed, seed: Number(r.seed) || 0, side: Math.round((r.boundsMm[3] - r.boundsMm[0]) / 1000) || 0, newer: r.format > reads };
+    strokes: r.edits.length, placed, seed: Number(r.seed) || 0, side: Math.round((r.boundsMm[3] - r.boundsMm[0]) / 1000) || 0, newer: r.format > reads || needsNewer(r) };
 }
 /** What a version holds, wherever it is described. Of one made of placed things alone nobody hears "0 strokes". */
 export function madeOf(strokes: number, placed: number): string[] {

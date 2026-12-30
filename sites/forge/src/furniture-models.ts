@@ -155,11 +155,11 @@ export function desk() {
       for (const s of sides) box("Pull post", "Steel", 2, 402 + s * 68, y + h / 2 - 82, 345, 16, 18, 40);
       box("Pull", "Steel", 5, 402, y + h / 2 - 82, 368, 152, 20, 18);
     }
-    // A shift log left at the far corner.
+    // A shift log left at the far corner, bound in cloth.
     group();
-    box("Log cover", "Iron", 2, -416, 763, -112, 230, 6, 296).yaw = 351;
+    box("Log cover", "Cloth", 2, -416, 763, -112, 230, 6, 296).yaw = 351;
     box("Pages", "Plaster", 2, -416, 775, -112, 220, 18, 284).yaw = 351;
-    box("Log cover", "Iron", 2, -416, 787, -112, 230, 6, 296).yaw = 351;
+    box("Log cover", "Cloth", 2, -416, 787, -112, 230, 6, 296).yaw = 351;
     box("Log label", "Plaster", 0, -409, 791, -154, 108, 2, 50).yaw = 351;
   });
 }
@@ -196,7 +196,7 @@ export function locker() {
     group();
     box("Latch surround", "Steel", 4, 140, 1008, 274, 86, 270, 16);
     box("Latch recess", "Iron", 3, 140, 1008, 283, 68, 248, 8);
-    for (const y of [946, 1098]) box("Pull return", "Steel", 3, 140, y, 308, 24, 22, 50);
+    for (const y of [946, 1098]) box("Pull return", "Steel", 3, 140, y, 308, 20, 22, 50);
     box("Pull", "Steel", 6, 140, 1022, 334, 24, 172, 24);
     box("Lock", "Steel", 4, 140, 908, 291, 32, 32, 12);
     box("Key slot", "Iron", 0, 140, 908, 298, 4, 16, 3);
@@ -255,7 +255,7 @@ function bedding({box,group}: ReturnType<typeof tools>, base: number, tucked = f
   blanket(box("Wool blanket", "Cloth", 0, 202, base+84, 0, 1540, 200, depth),
     box("Woven border", "Linen", 0, 202, base+84, 0, 1540, 200, depth));
   // The double hem rolls over both sides with a softer curl at the near corner.
-  const cuff=box("Turned fold", "Cloth", 0, -465, base+153, 0, 224, 160, tucked ? 868 : 1010);
+  const cuff=box("Turned fold", "Cloth", 0, -471, base+153, 0, 224, 160, tucked ? 868 : 1010);
   sewn(cuff,7,11,(i,j,outer)=>{
     const x=[-500,-458,-292,52,314,465,500][i];
     const z=[-500,-493,-453,-334,-218,0,185,348,451,493,500][j];
@@ -312,7 +312,7 @@ export function bookshelf() {
       const x = 190+i*20, y = 743+i*51;
       box("Pages","Linen",2,x,y+26,7,234,42,171);
       for (const dy of [3,48]) box("Cover","Cloth",2,x,y+dy,7,242,6,178);
-      box("Binding","Cloth",3,x-118,y+25,7,9,50,177);
+      box("Binding","Cloth",3,x-119,y+25,7,9,50,177);
     }
     group();
     round("Mug foot","Linen",99,1067,33,78,8);
@@ -372,7 +372,7 @@ export function bunk() {
     for (const x of [548,884]) box("Ladder stile","Steel",4,x,925,491,32,1360,36);
     for (let i=0;i<5;i++) box("Tread","Steel",4,716,276+264*i,491,310,29,35);
     for (const x of [-840,385]) box("Guard post","Steel",4,x,1420,465,29,380,30);
-    for (const y of [1510,1590]) box("Guard rail","Steel",3,-235,y,465,1270,25,30);
+    for (const y of [1510,1590]) box("Guard rail","Steel",3,-235,y,465,1270,25,26);
   });
 }
 
@@ -404,7 +404,7 @@ export function radio() {
     }
     group();
     for (const x of [-103,103]) box("Handle post","Steel",3,x,284,0,13,72,19);
-    box("Carry handle","Iron",5,0,316,0,218,19,24);
+    box("Carry handle","Iron",5,0,316,0,222,19,24);
   });
 }
 
@@ -491,7 +491,7 @@ function picture() {
     // An original print of a low sun between two ridges over the lake.
     box("Sky","Cloth",0,0,263,6,572,348,4);
     box("Ochre sun","Oak",0,89,329,9,152,152,4).edits = [facing(28,[[-500,500],[500,500],[500,4]])];
-    box("Water","Walnut",0,0,167,9,572,156,4);
+    box("Water","Walnut",0,0,167,9,570,154,4);
     rake(box("Far ridge","Linen",0,-136,278,11,170,114,4),73,0);
     rake(box("Near ridge","Walnut",0,-201,264,14,148,92,4),106,0);
     rake(box("Headland","Linen",0,204,238,14,129,69,4),-82,0);

@@ -1,10 +1,13 @@
+import { buildEnabled } from "./build-mode.js";
 // One Delete for whatever is chosen: a button beside Undo, flat and on the wrist, and the Delete key. Each kind of thing keeps its own
 // removal, so there is one way to take it out and one step for Undo.
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import { corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
+import { removeCopy } from "./remove-copy.js";
 import { removeBrush } from "./voxel/joints.js";
+import { piecesOf } from "./voxel/frame.js";
 import { chosenCut, hosts, readGone, type Host } from "./voxel/openings.js";
 import { dropSkins } from "./voxel/skins.js";
 import { contains, knots, nearest } from "./voxel/sketch.js";
@@ -35,9 +38,10 @@ function hangsOn(b: Block, p: Place, wall?: Host) {
 
 /** Takes a piece out, with the signs and decals on it. One that also touches a piece that stays, stays with it. */
 export function deletePiece(s: Studio, index: number) {
-  const gone = s.blocks[index];
-  removeBrush(s, index);
-  unhang(s, (p) => hangsOn(gone, p));
+  // A long path goes as one, with all its pieces.
+  const line = piecesOf(s.blocks, index).sort((a, b) => b - a), gone = line.map((i) => s.blocks[i]);
+  for (const i of line) removeBrush(s, i);
+  unhang(s, (p) => gone.some((b) => hangsOn(b, p)));
 }
 function unhang(s: Studio, hung: (p: Place) => boolean) {
   const stays = (p: Place) => !!p.soil || !hung(p) || s.blocks.some((b) => hangsOn(b, p));
@@ -63,23 +67,39 @@ export function restoreWall(s: Studio, index: number, wall: Host) {
 /** What is chosen now: its plain name, and the row that takes it out. */
 export function chosen(f: Forge): { name: string; row?: string } | undefined {
   const b = f.blockout;
-  if (f.playing || f.exploring || f.panel === "studio" || f.panel === "comments" || f.panel === "hud") return;
+  // With a model in hand a press on Delete would take what is behind it.
+  if (f.playing || f.exploring || f.placing || f.panel === "studio" || f.panel === "comments" || f.panel === "hud") return;
+  if (f.cast?.active) return f.cast.chosen && { ...f.cast.chosen, row: "fg-cast-remove" };
   if (b.tool === "zone") return b.state.zones?.some((z) => z.id === b.zoneSelection) ? { name: "volume", row: "fg-zone-delete" } : undefined;
   if (b.tool === "sign") return f.displays.selected ? { name: "sign", row: "fg-sign-delete" } : undefined;
   if (b.tool === "effect") return f.fx.selected >= 0 ? { name: f.fx.current.studioBody ? "physics" : f.fx.current.kind.toLowerCase(), row: "fg-fx-remove" } : undefined;
   if (b.tool === "land") return b.pickedRock ? { name: "rock", row: "fg-water-remove" } : undefined;
   if (b.tool === "plant") return b.selectedPlant ? { name: isSlot(b.selectedPlant.kind) ? treeName(b.selectedPlant.kind, b.selectedPlant.form) : b.selectedPlant.kind } : undefined;
+  if (b.selectedCopy) return { name: "model" };
   if (b.selectedLight) return { name: "light", row: "fg-lighting-delete" };
   const piece = b.selectedBlock;
   if (!piece) return;
   if(b.penFace?.selected)return {name:"shape",row:"fg-skin-draw-delete"};
+  // What was chosen in it went with an Undo: that never makes it the wall or the room.
+  if(b.nothingLeft)return;
   // An opening chosen in the list has its own frame around it, so that is what goes. A wall that was pointed at goes as a whole.
   const at = b.tool === "select" && b.wallTarget?.index === b.pick?.index ? b.wallTarget : undefined;
+  if(buildEnabled && piece.type==="room"){
+    // A material face or unfinished outline is never a whole-room Delete.
+    if(b.penFace?.editing || b.chosenFace || (!at && b.building && b.handles.focus==="Face"))return;
+    if(at && at.cut>=0 && !piece.openings?.filter(o=>o.wall===at.wall)[at.cut])return;
+  }
   if (at && piece.gone?.includes(at.wall)) return;
   const cut = at && chosenCut(piece.openings?.filter((o) => o.wall === at.wall), at.cut);
   // Never the whole room for one wall of it.
   if (at && !cut) return { name: "wall", row: "fg-room-wall-delete" };
   return cut ? { name: cut.sill ? "window" : "passage", row: "fg-room-wall-remove" } : { name: brushName(piece), row: "fg-build-delete" };
+}
+
+/** A wall's face is chosen, and that is never a whole-room Delete. The press says so. */
+export function onlyFace(f: Forge) {
+  const b = f.blockout;
+  return buildEnabled && b.building && f.panel === "build" && b.selectedBlock?.type === "room" && !b.penFace?.editing && !chosen(f);
 }
 
 /** What a press on the wrist's bin takes now, in words beside it: the bin itself has none. */
@@ -92,14 +112,21 @@ export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio)
   return {
     id: "forge-delete", section: "forge", icon: "close", tone: "warn", careful: true,
     label: () => "Delete " + (chosen(f)?.name ?? "what is chosen"),
-    hidden: () => !chosen(f),
+    hidden: () => !chosen(f) && !onlyFace(f),
     async act() {
       const it = chosen(f), b = f.blockout, before = b.state;
+      if (!it && onlyFace(f)) say("Choose the whole room to delete it.");
       if (!it || f.transitioning || f.busyDrawing) return;
       if (it.row) await rows.find((r) => r.id === it.row)?.act();
       else {
-        const spot = b.specimen;
+        const spot = b.specimen, copy = b.selectedCopy && b.copy;
         await change((s) => {
+          if (copy) {
+            const { models, effects } = removeCopy(s, copy.hash, copy.copy);
+            if (models) s.models = models; else delete s.models;
+            if (effects) s.effects = effects; else delete s.effects;
+            return;
+          }
           const p=s.plants?.find(q=>q.form&&specimenKey(q)===spot);
           if(!p)return;
           if(p.detached){
@@ -112,6 +139,7 @@ export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio)
           s.plants=s.plants!.filter(q=>q!==p);
         });
       }
+      if (it.name === "model" && b.state !== before) b.copy = undefined;
       if (b.state !== before) say(it.name[0].toUpperCase() + it.name.slice(1) + " deleted · Undo brings it back");
     },
   };

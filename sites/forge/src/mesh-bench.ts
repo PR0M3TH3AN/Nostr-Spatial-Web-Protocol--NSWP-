@@ -1,3 +1,4 @@
+import { zoomed, type Steer } from "./view-steer.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -57,6 +58,7 @@ export class MeshBench implements BenchHistory {
   get editHint() {
     return this.xr ? "Grip to pull · Two grips to lift, turn and size" : "Drag to shape · Right drag to turn · Scroll to size";
   }
+  get holding(){return this.hands.holding || !!this.pointer || this.held!==undefined || !!this.lift;}
   private get idle() {
     return this.hands.ready && !this.hands.holding && !this.pointer && this.held === undefined && !this.lift;
   }
@@ -173,20 +175,13 @@ export class MeshBench implements BenchHistory {
 
   move(e: PointerEvent) {
     if (this.xr) return;
-    const p = this.pointer, stage = this.view.stage;
+    const p = this.pointer;
     if (p && e.pointerId !== p.id) return;
     if (p?.rotate || p?.pan) {
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       p.x = e.clientX;
       p.y = e.clientY;
-      if (p.rotate) {
-        stage.rotation.y += dx * .01;
-        stage.rotation.x = T.MathUtils.clamp(stage.rotation.x + dy * .01, -Math.PI / 2, Math.PI / 2);
-      } else {
-        const unit = .55 / Math.min(window.innerWidth, window.innerHeight);
-        stage.position.x += dx * unit;
-        stage.position.y -= dy * unit;
-      }
+      this.slide(p.rotate, dx, dy);
       return;
     }
     const draw = this.kit.drawnWith;
@@ -204,6 +199,25 @@ export class MeshBench implements BenchHistory {
     this.pointer = undefined;
     if (cancel || this.kit.editorCovered?.()) this.hands.cancel();
     else this.hands.release();
+  }
+
+  /** From the buttons in the corner and a touchpad: as a drag of the mouse does it. */
+  steer(kind: Steer, dx: number, dy: number) {
+    if (this.pointer || this.xr || this.hands.holding) return;
+    const { stage } = this.view;
+    if (kind === "zoom") stage.scale.setScalar(T.MathUtils.clamp(stage.scale.x * zoomed(dx, dy), .2, 5));
+    else this.slide(kind === "turn", dx, dy);
+  }
+  private slide(rotate: boolean, dx: number, dy: number) {
+    const { stage } = this.view;
+    if (rotate) {
+      stage.rotation.y += dx * .01;
+      stage.rotation.x = T.MathUtils.clamp(stage.rotation.x + dy * .01, -Math.PI / 2, Math.PI / 2);
+    } else {
+      const unit = .55 / Math.min(window.innerWidth, window.innerHeight);
+      stage.position.x += dx * unit;
+      stage.position.y -= dy * unit;
+    }
   }
 
   wheel(delta: number) {

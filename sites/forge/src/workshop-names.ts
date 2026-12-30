@@ -88,6 +88,7 @@ export class Names {
   followAll(before: Recipe, after: Recipe, tag: string) {
     for (const sort of allSorts) this.match(listOf(before, sort), listOf(after, sort), tag);
   }
+  followStrokes(before: Recipe, after: Recipe, tag: string) { this.match(listOf(before, "stroke"), listOf(after, "stroke"), tag); }
   /** A name it had on an earlier page. */
   call(piece: object, name: string) { this.give(piece, name); }
   private give(piece: object, name: string) { this.names.set(piece, name); }
@@ -97,23 +98,23 @@ export class Names {
     this.former.clear();
     for (const { piece } of items(s, this.active)) this.give(piece, this.next(tag));
   }
-  /** `to` came from `before` by a command: these names, in this order. `touched` are those it made, changed or removed. */
-  carry(before: Studio, order: string[], touched: ReadonlySet<string>, to: Studio) {
-    this.leave(items(before, this.active).filter((i) => touched.has(this.of(i.piece)!)));
+  /** Apply a command's exact order. Only its history snapshot keeps retired names. */
+  carry(order: string[], to: Studio) {
     items(to, this.active).forEach((i, n) => this.give(i.piece, order[n]));
   }
   /** A change made elsewhere: by hand, Undo, Redo. What is new in it belongs to `tag`. */
   follow(before: Studio, after: Studio, tag: string) {
-    for (const sort of this.active) this.match(list(before, sort), list(after, sort), tag);
+    for (const sort of this.active) this.match(list(before, sort), list(after, sort), tag, false);
   }
 
-  private leave(gone: Item[]) {
+  /** These went away or are changed now. Brought back as they were, they are the same pieces again. */
+  leave(gone: Item[]) {
     for (const { content, piece } of gone) {
       const key = text(content), name = this.of(piece)!;
       this.former.set(key, [...(this.former.get(key) ?? []).filter((n) => n !== name), name]);
     }
   }
-  private match(a: Item[], b: Item[], tag: string) {
+  private match(a: Item[], b: Item[], tag: string, remember = true) {
     let head = 0, tail = 0;
     const n = Math.min(a.length, b.length), pass = (from: Item, to: Item) => this.give(to.piece, this.of(from.piece)!);
     while (head < n && same(a[head].content, b[head].content)) pass(a[head], b[head++]);
@@ -127,17 +128,20 @@ export class Names {
     // 1. The same content at another place in the list.
     news = news.filter((i) => { const from = olds.get(text(i.content))?.shift(); if (from) pass(from, i); return !from; });
     let left = [...olds.values()].flat();
-    this.leave(left);
-    // 2. Content that was here before, as after Undo: the name it had then, unless another piece has it now.
-    const fresh = new Set(news), used = new Set(news.length ? b.filter((i) => !fresh.has(i)).map((i) => this.of(i.piece)) : []);
-    news = news.filter((i) => {
-      const name = this.former.get(text(i.content))?.filter((f) => !used.has(f)).at(-1);
-      if (!name) return true;
-      this.give(i.piece, name);
-      used.add(name);
-      left = left.filter((o) => this.of(o.piece) !== name);
-      return false;
-    });
+    // Only the persistent stream table needs to look back by content.
+    // Command history explicitly supplies the snapshot instead.
+    if (remember) {
+      this.leave(left);
+      const fresh = new Set(news), used = new Set(news.length ? b.filter(i => !fresh.has(i)).map(i => this.of(i.piece)) : []);
+      news = news.filter(i => {
+        const name = this.former.get(text(i.content))?.filter(f => !used.has(f)).at(-1);
+        if (!name) return true;
+        this.give(i.piece, name);
+        used.add(name);
+        left = left.filter(o => this.of(o.piece) !== name);
+        return false;
+      });
+    }
     // 3. A changed piece: at the same place in a list that kept its length, or by far the most alike.
     const old = new Set(left), place = a.length === b.length ? new Map(b.map((i, at) => [i, a[at]])) : undefined;
     const few = left.length * news.length <= 10_000;

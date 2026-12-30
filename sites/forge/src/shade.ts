@@ -5,9 +5,10 @@ import { forgeLighting } from "./light-lod.js";
 import { RoomLight, roomLightChunk, roomLightPars, roomShares } from "./room-light.js";
 import { Contacts } from "./contact.js";
 import { inWood, WoodShade, woodPars, woodVertex } from "./wood-shade.js";
-import { LightPrograms, carries } from "./light-programs.js";
+import { LightPrograms, carries, type LightPart } from "./light-programs.js";
 import * as T from "three";
 import {contains,type Point} from "./voxel/sketch.js";
+import { pixelWork } from "./pixel-work.js";
 
 // R and G encode floor and ceiling in recipe metres. B is roof coverage and
 // A is soft canopy density. Cap spacing at 1.25 m on larger maps, up
@@ -17,26 +18,34 @@ import {contains,type Point} from "./voxel/sketch.js";
 const half=T.DataUtils.toHalfFloat;
 const opacity=Uint16Array.from({length:256},(_,i)=>half(i/255));
 const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 255) / 32)));
+/** What a closed room keeps of the sky's light by itself, and what it gets while the light that was to fill it is missing. */
+const dark=.041, plainly=.8;
 export class Shade {
   readonly probes=new LightingProbes();
   readonly rooms = new RoomLight();
-  readonly programs = new LightPrograms(()=>({rooms:this.rooms.needed,probes:this.probes.asked}));
+  readonly programs = new LightPrograms(()=>({rooms:this.rooms.needed,probes:this.probes.asked,...this.unused(),...(this.things() && {paint:true,metal:true,wood:true,cloth:true})}));
+  /** Whether painted and metal things are to show their fine detail (things-choice.ts). */
+  things:()=>boolean=()=>false;
+  /** What the walls can go without just now. Whoever knows says so (coating-shader.ts). */
+  unused:()=>Partial<Record<LightPart,boolean>>=()=>({});
   readonly contacts = new Contacts();
   readonly wood = new WoodShade();
   private side=256;
   private data = new Uint8Array(this.side * this.side * 4);
   private field = {value:new T.DataTexture(this.data, this.side, this.side)};
-  private amount = new T.Vector2(0.92, 0.68);
+  /** Indoors, under trees, and how much of the sky's light a closed room keeps. */
+  private amount = new T.Vector3(0.92, 0.68, dark);
   private any = { value: false };
   constructor() {
     this.field.value.magFilter = this.field.value.minFilter = T.LinearFilter;
     this.field.value.needsUpdate = true;
     this.rooms.carried = () => this.programs.shown.rooms;
+    this.rooms.plain = (share) => { this.amount.z = dark + (plainly - dark) * share; };
     this.rooms.switched = () => this.programs.touch();
   }
   set(s?: { indoor: number; trees: number; contact?: number }) {
     this.contacts.set((s?.contact ?? 85) / 100);
-    this.amount.set((s?.indoor ?? 92) / 100, (s?.trees ?? 68) / 100);
+    this.amount.set((s?.indoor ?? 92) / 100, (s?.trees ?? 68) / 100, this.amount.z);
     this.wood.amount(s?.trees);
   }
   private width={value:64};
@@ -117,11 +126,12 @@ export class Shade {
     if(!carries(shader,"rooms"))return;
     this.captureDepth(shader);
     const vary = "varying vec3 fgRoomP,fgRoomN; varying float fgCeiling;\n";
-    shader.vertexShader = vary + roomShares + shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+    const lamps = pixelWork.lampRows ? "\n#define FG_LAMPS\n" : "";
+    shader.vertexShader = vary + lamps + roomShares + shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
       fgRoomP=(instanceMatrix*vec4(position,1.)).xyz;
       fgRoomN=normalize(mat3(instanceMatrix)*normal);
       fgCeiling=step(normal.y,-.99);${roomShares?"\n      fgSharePlane(fgRoomP,fgRoomN);":""}`);
-    shader.fragmentShader = vary + roomLightPars + "uniform vec2 roomShade;\n" + roomRadiancePars + shader.fragmentShader
+    shader.fragmentShader = vary + lamps + roomLightPars + "uniform vec3 roomShade;\n" + roomRadiancePars + shader.fragmentShader
       .replace("#include <lights_fragment_begin>",roomLightChunk(forgeLighting))
       .replace("#include <aomap_fragment>",`
         if((fgRoomOn||fgRoomIndirect) && fgCeiling>.5){
@@ -170,6 +180,8 @@ export class Shade {
     const rooms = receiver !== "ground" && carries(shader,"rooms"), probes = receiver !== "loose" && carries(shader,"probes");
     const active = receiver==="loose" ? "(fgRoomOn||fgRoomIndirect)&&" : "";
     if (rooms) this.captureDepth(shader);
+    // Furniture has as many corners as pixels: there it is read as before.
+    const lamps = receiver !== "loose" && pixelWork.lampRows ? "\n#define FG_LAMPS\n" : "";
     if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
     this.hand(shader);
     shader.vertexShader =
@@ -183,7 +195,7 @@ export class Shade {
          return normalize(axes*(n/max(d,vec3(.00000001))));
        }
       ` +
-      (rooms ? roomShares : "") +
+      (rooms ? lamps + roomShares : "") +
       (receiver==="loose" ? "uniform mat4 fgRoomInverse; uniform bool fgRoomOn,fgRoomIndirect;\n" : "") +
       shader.vertexShader.replace(
         receiver==="loose" ? "#include <project_vertex>" : "#include <begin_vertex>",
@@ -233,8 +245,8 @@ export class Shade {
     if (rooms) lighting = lighting
       .replace("directLight.color *= sunHere;", "directLight.color *= mix(sunHere,1.,fgRoomBeam);")
       .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
-    shader.fragmentShader = (probes ? probeUniforms : "") + woodPars + (rooms ? roomLightPars : "") +
-      "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn,roomTall;\n" +
+    shader.fragmentShader = (probes ? probeUniforms : "") + woodPars + (rooms ? lamps + roomLightPars : "") +
+      "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec3 roomShade;uniform bool roomOn,roomTall;\n" +
       (rooms ? roomRadiancePars : "") + shader.fragmentShader
         .replace(
           "#include <lights_fragment_begin>",
@@ -249,7 +261,13 @@ export class Shade {
          }
        }
        ${rooms ? "float fgRoomCanopy=1.,fgRoomBeam=0.;" : ""}
-       if(${active}roomOn){
+       ${rooms && pixelWork.fieldSkip ? `#ifdef FG_PLACE
+       // Finished ahead of time, a room says itself that it is one, and how much of the sun is left in it.
+       bool fgAsk=!(fgRoomOn && fgPlaceK>=0 && fgRoomFade>=1.);
+       #else
+       const bool fgAsk=true;
+       #endif` : "const bool fgAsk=true;"}
+       if(${active}roomOn && fgAsk){
          vec4 field=texture2D(roomField,roomP.xz/roomWidth+.5);
          vec2 story;
          // Blend premultiplied heights only among covered texels. Empty
@@ -263,7 +281,7 @@ export class Shade {
          float skyAccess=1.-inside*roomShade.x;
          ${rooms ? "fgRoomCanopy=1.-field.a*roomShade.y;" : ""}
          daylight=skyAccess*skyAccess*(1.-field.a*roomShade.y);
-         bounce=mix(.041,1.,daylight)*(1.-field.a*roomShade.y*.15);
+         bounce=mix(roomShade.z,1.,daylight)*(1.-field.a*roomShade.y*.15);
        }
        ${rooms ? `
        // Undo the two normal offsets on a box. A traced wall already

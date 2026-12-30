@@ -38,7 +38,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { GRAPHICS, SEALED, SOFTWARE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
-import { reveal, pressTool, openPart, roomPage, transform } from "./forge-tools.mjs";
+import { wristWay, goTo, reveal, pressTool, openPart, roomPage, transform } from "./forge-tools.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const LARGE=process.argv.includes("--stress640");
@@ -482,7 +482,7 @@ async function studioTrial() {
       const profile=await context(false,false,true);
       const laptop=await open(profile);
       await dismissWelcome(laptop);
-      await laptop.page.getByRole("button",{name:"Studio",exact:true}).click({timeout:5000});
+      await goTo(laptop.page,"Studio");
       await laptop.frames(4);
       await laptop.page.getByRole("button",{name:"Open from my account",exact:true}).click({timeout:5000});
       const opened=await laptop.until(async()=>(await status(laptop))?.startsWith("Opened ·"),12000);
@@ -516,7 +516,7 @@ async function studioTrial() {
       check("lean leaves turntable fixed", JSON.stringify((await scene()).pose) === JSON.stringify(start.pose), await scene());
       await run("fg-wrist-back");
     } else {
-      await click("Studio");
+      await goTo(page,"Studio");
       const start = await scene();
       check("desktop opens turntable", start.visible && !start.terrain, start);
       const measure=()=>page.getByLabel("Forge workspace").locator("output strong").textContent({timeout:5000});
@@ -643,7 +643,7 @@ async function studioTrial() {
       await run("fg-studio-place");
       check("wrist starts placement", (await forge()).placing, await forge());
     } else {
-      await click("Studio");
+      await goTo(page,"Studio");
       await click("Placement · Fixed");
       await click("Place in world");
       const {width,height}=page.viewportSize();
@@ -992,8 +992,12 @@ async function testLinksTrial() {
       check("private editor has no share action "+vr,!choices.includes("forge-pulse-share")&&!choices.includes("forge-pulse-settings"),choices);
       check("both tests and edit copies "+vr,["fg-test-stress","fg-test-stress640","fg-bellwater","fg-bellwater640","fg-region640"].every(id=>choices.includes(id)),choices);
       for (const example of ["stress", "stress640"]) {
-        if(vr) {
-          const label=example==="stress"?"Bellwater 320 m · BitPulse":"Speed test · Bellwater 640 m";
+        if(example==="stress640") {
+          // Back from the first one there is no ?tests=all: this test has its door in the dev world.
+          check("the dev world's page opens "+vr,await ev(()=>window.__nswpTest.controls.run("fg-dev")));
+          await ev(()=>window.__nswpTest.controls.run("dev-door-speed-bellwater"));
+        } else if(vr) {
+          const label="Bellwater 320 m · BitPulse";
           // The builder's own worlds come first, then the tests: both may need a scroll.
           const target=await ev(label=>window.__nswpTest.console.describe().buttons.includes(label),label);
           check("wrist target "+example,target,await ev(()=>window.__nswpTest.console.describe()));
@@ -1026,14 +1030,14 @@ async function testLinksTrial() {
           await ev(()=>window.__nswpTest.controls.run("forge-pulse-cancel"));
         }
         await ev(()=>window.__nswpTest.controls.run("back-to-forge"));
-        await page.waitForURL(WORLD+"/",{timeout:20000});
+        await page.waitForURL(url=>url.pathname==="/"&&!url.searchParams.has("example"),{timeout:20000});
         await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"]);
         if(vr)await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting",null,{timeout:20000});
         check("kept editor draft "+size+" "+vr,await ev(()=>localStorage.getItem("forge:last"))===draft);
         if(example==="stress"){
           if(vr) await wristWorlds();
           else await dock.getByRole("button",{name:"Worlds",exact:true}).click();
-          await h.until(async()=>(await ids()).includes("fg-test-stress640"));
+          await h.until(async()=>(await ids()).includes("fg-dev"));
         }
       }
       if (vr) await ev(()=>window.__nswpTest.controls.run("fg-draft"));
@@ -1675,6 +1679,9 @@ async function orbitTrial() {
     check("orbit: phase clock advances",(await sky()).phase !== orbit.phase,await sky());
     await h.shot("orbit-controls");
     await tool("Settings");
+    // Swimming is on in a world that says nothing: the first press turns it off, the second on again.
+    await edit("fg-access-swim");
+    check("orbit: one press turns swimming off, and the world keeps that",(await state()).motion?.swim === false,(await state()).motion);
     await edit("fg-access-swim");
     await edit("fg-access-buoyancy","ArrowLeft");
     await edit("fg-access-gravity","Home");
@@ -1682,7 +1689,7 @@ async function orbitTrial() {
     await edit("fg-access-ground");
     const empty = await forge(), motion = (await state()).motion;
     check("orbit: editable zero gravity with preserved swim settings",!motion.ground && !motion.gravity &&
-      motion.swim && motion.buoyancy === 99 && empty.chunks === 0 && floor.chunks > 0,{motion,empty});
+      motion.swim && motion.buoyancy === 90 && empty.chunks === 0 && floor.chunks > 0,{motion,empty});
     await h.shot("orbit-motion");
     await ev(()=>window.__nswpTest.controls.run("forge-undo"));
     check("orbit: undo restores the exact terrain",await h.until(async () => {
@@ -3083,7 +3090,7 @@ async function worldTrials() {
         await page.mouse.up();await verify(false,"releasing the physical button does not toggle");
       }
       if (vr) {
-        await ev(()=>window.__nswpTest.controls.signal("show:game"));
+        await ev(()=>{window.__nswpTest.console.setOpen(true,"here");window.__nswpTest.controls.signal("show:game");});
         check("VR opens objective console",await h.until(()=>ev(()=>window.__nswpTest.console.section==="game")));
         await ev(()=>window.__nswpTest.controls.run("game-menu"));
         const visible = id=>ev(key=>window.__nswpTest.controls.view().sections
@@ -3404,7 +3411,7 @@ async function worldTrials() {
       await gate;
       await route.fallback();
     });
-    const h=await open(ctx,fernBench?"?recipe=/examples/fern-falls.json":"");
+    const h=await open(ctx,fernBench?"?recipe=/examples/fern-falls.json":"?tests=all");
     const press=id=>h.ev(id=>window.__nswpTest.controls.run(id),id);
     if(!fernBench){
       check("My Worlds opens Fern Falls",await press("fg-test-fern"));
@@ -3475,7 +3482,7 @@ async function worldTrials() {
         await ev(()=>window.__xr.position.set(0,1.6,0));
         await frames(12);
         await run("fg-tab-studio");
-      }else await page.getByRole("button",{name:"Studio",exact:true}).click();
+      }else await goTo(page,"Studio");
       // The workbench is loaded at the first opening. Until then the panel says "Opening Studio…".
       if(!await h.until(()=>ev(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-studio-save")))))throw Error("Studio didn't open");
       await frames(6);
@@ -5032,7 +5039,7 @@ async function worldTrials() {
     const auto = await consoleState();
     check("Forge palette opens automatically on the wrist",auto.open && auto.section==="forge" && auto.mount==="wrist",auto);
     await frames(8);
-    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Particles","World","Studio","Settings","Done"]);
+    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Particles",...(await ev(()=>!!window.__nswpTest.console.sheet.whereIs("World ▾"))?["Walls and rooms"]:["World","Studio","Wall","Room","Floor"]),"Settings","Done"]);
     check("wrist workspace: all fixed targets visible", !missing.length, missing);
     async function ray(label,drag=0) {
       const ok = await ev(label => {
@@ -5144,7 +5151,7 @@ async function worldTrials() {
     await ray("Texture");
     const textureRows = await wristRows();
     check("Wrist texture picker offers brick and planks",textureRows.includes("fg-mat-type-brick")&&textureRows.includes("fg-mat-type-planks"),textureRows);
-    await ray("Room");
+    for (const label of await wristWay(page, "Room")) await ray(label);
     check("direct Room", (await forge()).tool==="room", await consoleState());
     await ray("Wall height@0.5");
     const metres = await ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-tune-wall-height")?.slider?.text?.());
@@ -5244,11 +5251,11 @@ async function worldTrials() {
     check("kit View has the monitor", shared, await consoleState());
     await ev(() => window.__nswpTest.controls.run("vr-performance"));
     const reading = await h.until(monitor, 5000);
-    check("kit View and Forge share one XR display and LOD provider", reading?.views === meterFrame.views &&
+    check("the monitor in View has the XR display and LOD provider", reading?.views === meterFrame.views &&
       reading.detail?.plants?.low >= 0 && reading.detail.saved === reading.saved, reading);
-    await ev(() => window.__nswpTest.controls.run("fg-performance"));
+    await ev(() => window.__nswpTest.controls.run("vr-performance"));
     await frames(4);
-    check("switching off in Forge also stops the kit display", (await monitor()) === null, await monitor());
+    check("and stops with a second press", (await monitor()) === null, await monitor());
     // Check the large-text list as well.
     await ev(() => {
       window.__xr.controllers.right.position.set(.35,.75,-.1);

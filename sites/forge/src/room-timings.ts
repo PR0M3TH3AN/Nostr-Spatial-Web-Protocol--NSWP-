@@ -4,14 +4,16 @@ import { runningBuild } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { canSend, keep, kept, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
+import { canSend, keep, kept, ranAs, send, status, wasTried, type Result } from "./outbox.js";
 import type { Load } from "./headset-load.js";
 import type { Ran } from "./ran.js";
 import { goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
-import { drawnNow, pictureNow, type Drawn } from "./speed-report.js";
+import { drawnNow, pictureNow, rateBefore, type Drawn } from "./speed-report.js";
 import { vrOf } from "./added-load.js";
+import type { RoomOpening, Taken } from "./room-opening.js";
+import { settingsTaken } from "./test-settings.js";
 import type { LampLight } from "./room-shadow-test.js";
 
 export type RoomTest = "room-parts" | "room-effects";
@@ -35,7 +37,7 @@ export type Timekeeper = { begin(): void; look(): void; halt(): void; end(turns:
 type Around = { other: string; lamps: LampLight; picture: string };
 
 const TURNS = 20, LINES = 10;
-/** Whether a set of choices is as it comes. */
+/** Whether a set of choices is as it comes: as the room opens on this device, the cheaper kinds on a headset. */
 export const besideOf = <S extends object>(on: boolean, now: S, comes: Readonly<S>): Beside =>
   !on ? "off" : (Object.keys(comes) as (keyof S)[]).every((k) => now[k] === comes[k]) ? "whole" : "changed";
 
@@ -46,7 +48,7 @@ function rowOf(t: TimedTurn, tells: boolean) {
   return [t.frames, hundredths(t.seconds), hundredths(t.longestMs), gpu ? hundredths(t.gpuMs!) : null, MHz >= 1 && MHz <= 2000 ? MHz : null, gpu ? Math.min(10, Math.max(0, Math.round(t.readings))) : 0] as const;
 }
 /** What is sent: figures in the order the turns ran, never where somebody stood or looked. */
-export function roomReport(o: { test: RoomTest; beside: Beside; lamps: LampLight; picture: Drawn; ran: Ran; session: "xr" | "xr-emulated"; hz: number | null; turns: readonly TimedTurn[] }, build = runningBuild()) {
+export function roomReport(o: { test: RoomTest; beside: Beside; lamps: LampLight; picture: Drawn; ran: Ran; session: "xr" | "xr-emulated"; hz: number | null; hzSource?: "session" | "declared"; settings?: Taken; turns: readonly TimedTurn[] }, build = runningBuild()) {
   if (!build || !/^[0-9a-f]{32}$/.test(build) || o.turns.length !== TURNS || o.turns.some((t) => !t.frames)) return;
   const told = o.turns.map((t) => t.overlap).filter((v) => typeof v === "boolean"), overlap = told.length && told.every((v) => v === told[0]) ? told[0]! : null;
   const hz = o.hz !== null && Number.isFinite(o.hz) && o.hz > 0 && o.hz <= 500 ? Math.round(o.hz) : null;
@@ -64,7 +66,8 @@ export function roomReport(o: { test: RoomTest; beside: Beside; lamps: LampLight
     build,
     map: "guard" as const,
     hz,
-    refreshSource: hz === null ? null : ("session" as const),
+    refreshSource: hz === null ? null : o.hzSource ?? ("session" as const),
+    ...(settingsTaken.send && o.settings && { settings: o.settings }),
     beside: o.beside,
     lamps: o.lamps,
     picture: [o.picture.width, o.picture.height, o.picture.samples, o.picture.route, o.picture.resolve ?? null, overlap] as const,
@@ -76,7 +79,7 @@ export type RoomReport = NonNullable<ReturnType<typeof roomReport>>;
 
 const KEY = "forge:room-timings";
 /** The last run on this device. `nonce`: its report's, where it made one. */
-type Last = { at: number; beside: Beside; lines: string[]; nonce?: string; sent?: true; /** Why it isn't sent, where something changed on the way. */ why?: string };
+type Last = { at: number; beside: Beside; /** In its cheaper kind, whoever chose that. */ cheaper?: true; lines: string[]; nonce?: string; sent?: true; /** Why it isn't sent, where something changed on the way. */ why?: string };
 type All = Partial<Record<RoomTest, Last>>;
 function readAll(): All {
   try {
@@ -93,7 +96,9 @@ export class RoomTiming implements Timekeeper {
   private last: Last | undefined;
   private result: Result | undefined;
   private beside: Beside = "off";
+  private cheaper = false;
   private inXR = false;
+  private settings: Taken | undefined;
   private around: Around | undefined;
   private picture: Drawn | undefined;
   /** What changed on the way, in words. One run says something only of one state of the room. */
@@ -101,16 +106,20 @@ export class RoomTiming implements Timekeeper {
   private session: { removeEventListener(what: string, then: () => void): void } | null = null;
   /** `other`: the name of the other one of the two, how it stands now, and its choices in one word. `lamps`: the shadows drawn now. */
   constructor(private readonly kit: WorldKit, private readonly forge: Pick<Forge, "inXR">, private readonly test: RoomTest,
-    private readonly other: { name: string; now(): Beside; choices(): string }, private readonly lamps: () => LampLight) {
+    private readonly other: { name: string; now(): Beside; cheaper?(): boolean; choices(): string }, private readonly lamps: () => LampLight,
+    /** Both of the two, and all else that a row can change, as the room opens while it is timed. */ private readonly opening?: Pick<RoomOpening, "lend" | "stands" | "word">) {
     this.last = readLast(test);
     this.result = kept().find((r) => r.body.nonce === this.last?.nonce);
   }
   begin() {
+    this.halt();
+    this.opening?.lend(true);
+    this.settings = this.opening?.word;
     this.beside = this.other.now();
+    this.cheaper = this.beside !== "off" && !!this.other.cheaper?.();
     this.inXR = this.forge.inXR;
     this.why = "";
     this.around = undefined;
-    this.halt();
     const xr = this.kit.editorXR?.(), picture = (this.picture = drawnNow(xr));
     void pictureNow(xr).then((said) => { if (this.picture === picture) this.picture = said; });
     const session = xr?.getSession();
@@ -122,6 +131,8 @@ export class RoomTiming implements Timekeeper {
   /** Taken off, or the headset's own menu in front of it: it draws nothing then, or less. */
   private readonly away = () => { this.why ||= "The headset was taken off or showed its own menu"; };
   look() {
+    if (this.opening?.stands() === false) this.why ||= "Something in the menu was switched";
+    if (this.opening?.word === "partly") this.settings = "partly";
     const { width, height, route } = drawnNow(this.kit.editorXR?.());
     const now: Around = { other: this.other.choices(), lamps: this.lamps(), picture: [width, height, route].join() }, was = (this.around ??= now);
     if (was.other !== now.other) this.why ||= this.other.name + " changed";
@@ -132,15 +143,16 @@ export class RoomTiming implements Timekeeper {
     this.session?.removeEventListener("visibilitychange", this.away);
     this.session?.removeEventListener("end", this.away);
     this.session = null;
+    this.opening?.lend(false);
   }
   end(turns: readonly TimedTurn[], lines: readonly string[]) {
     const session = sessionOf(true) as "xr" | "xr-emulated";
     // Half in a headset and half on a screen says nothing of either.
     if (this.inXR && !this.forge.inXR) this.why ||= "VR was left";
     const why = this.inXR ? this.why : "";
-    const body = this.inXR && !why && this.around ? roomReport({ test: this.test, beside: this.beside, lamps: this.around.lamps, picture: this.picture!, ran: ranAs(session), session, hz: this.kit.editorXR?.()?.getSession()?.frameRate || null, turns }) : undefined;
-    this.result = body && { own: true, body, load: null, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" };
-    this.last = { at: Date.now(), beside: this.beside, lines: [...lines], ...(body && { nonce: body.nonce }), ...(why && { why }) };
+    const body = this.inXR && !why && this.around ? roomReport({ test: this.test, beside: this.beside, lamps: this.around.lamps, picture: this.picture!, ran: ranAs(session), session, ...rateBefore(this.kit.editorXR?.(), session), settings: this.settings, turns }) : undefined;
+    this.result = body && { own: true, body, load: null, state: sharing.on ? "unconfirmed" : "off" };
+    this.last = { at: Date.now(), beside: this.beside, ...(this.cheaper && { cheaper: true as const }), lines: [...lines], ...(body && { nonce: body.nonce }), ...(why && { why }) };
     this.write();
     if (this.result) keep(this.result);
     this.kit.controls.add();
@@ -169,8 +181,8 @@ export class RoomTiming implements Timekeeper {
   }
   /** When it was, and how the other one stood: what the lines are read by. */
   private head() {
-    const { at, beside } = this.last!;
-    return "Timed at " + clock(at) + " · " + this.other.name + (beside === "off" ? " off" : beside === "whole" ? " on" : " on, with your own choices");
+    const { at, beside, cheaper } = this.last!;
+    return "Timed at " + clock(at) + " · " + this.other.name + (beside === "off" ? " off" : cheaper ? " on, the cheaper kind" : beside === "whole" ? " on" : " on, with your own choices");
   }
   /** Above the button that starts it: where the result goes, and the one switch. */
   before(id: string, section: string, hidden: () => boolean): UiAction[] {
@@ -187,8 +199,7 @@ export class RoomTiming implements Timekeeper {
       line("-when", () => (this.last ? this.head() : "")),
       ...Array.from({ length: LINES }, (_, i) => line("-line-" + i, () => this.last?.lines[i] ?? "")),
       line("-status", () => this.status(), () => none() || !this.status()),
-      ...questButtons(id, section, () => none() || this.result?.state !== "asks", (quest) => { named(this.result!, quest); this.kit.controls.add(); if (sharing.on) void this.deliver(); }),
-      { id: id + "-send", section, label: () => (this.result?.state === "off" ? "Send this one" : "Send again"), hidden: () => none() || !this.result || !canSend(this.result), act: () => void this.deliver() },
+      { id: id + "-send", section, label: () => (this.result && !wasTried(this.result) ? "Send this one" : "Send again"), hidden: () => none() || !this.result || !canSend(this.result), act: () => void this.deliver() },
     ];
   }
 }

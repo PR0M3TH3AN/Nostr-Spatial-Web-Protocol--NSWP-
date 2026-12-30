@@ -671,6 +671,27 @@ pages, and a world takes them only from the page directly above it.
   from the page the console is drawn for, on the same origin, with no load
   of the frame since; otherwise, and by a client that doesn't know the
   word, it is taken as a new page's `here`.
+- the client, after a load of the frame at which it let go of the console it
+  drew: `{ nswp: "here", ask: true }`, to whichever page is there. Nothing
+  tells it which page a `here` came from, so where one page loaded without a
+  word, the next one's `here` can be taken for that load, and its own load
+  then drops it. A page that has said its `here` answers with it again
+  (`again: true`), says its colours again, and describes itself whole as if
+  for the first time. A page that hasn't said it yet doesn't answer: its own
+  is still to come. A page answers once in its life, and only after its own
+  load: it loads once, so more questions change nothing. The question holds
+  nothing of the visitor, and a page takes it only from the page directly
+  above it.
+- so `again: true` has one meaning in both: "the page that is up says where
+  it is". With no load of the frame since the page's last `here`, what the
+  client has of it stands. After a load at which the client let go of it, it
+  has nothing to keep, takes the word as a first `here`, and the description
+  that follows brings all of it back.
+- that is about the console alone. **A client must not take `again: true` for
+  an arrival or a reload**: the page was there already and only says where it
+  is. What the client remembers of the visit stays as it was, such as whether
+  the visitor's microphone was on or which room they had joined. It tells a
+  new page by a load of the frame and by a `here` without `again`.
 - the client, in answer: `{ nswp: "menu", has: true, v: 1, settings }`,
   and, in this first word only, `room: { joined: true, mic: true }` where
   its own record says the visitor came with their microphone on ("Staying

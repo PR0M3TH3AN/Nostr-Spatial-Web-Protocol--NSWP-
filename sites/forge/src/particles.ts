@@ -1,11 +1,24 @@
 import type { Motion } from "./timeline.js";
 import * as T from "three";
 import { spriteFootprint } from "./sprite-footprint.js";
-import { maxRate, preset, type Burst, type Effects, type Response } from "./fx-data.js";
+import { maxRate, type Burst, type Effects, type Response } from "./fx-data.js";
+import { looks } from "./effect-fields.js";
+import { flame as fireLook, fromBefore, inkOf, styleOf, type FullLayer } from "./effect-style.js";
+import { looksGLSL } from "./effect-looks.js";
 import type { WorldKit } from "../../shared/world.js";
 
 export const capacity = 3072;
+const styleRows = 256;
+/** Whether the shader has to know which way each particle of this layer is turned. */
+const turns = (f: FullLayer) => !!(f.tumble || f.spin || f.trail);
 const up = new T.Vector3(0, 1, 0);
+/**
+ * Whether this layer looks like the ones the engine always had: a flame, or a soft round dot. Those are drawn by a smaller
+ * shader. The one that can draw every look costs a close fire about two thirds more on a laptop chip.
+ */
+const plain = (f: FullLayer) => !turns(f) && (f.look === "Flame"
+  ? f.ragged === 100 && (["glow", "wide", "tall", "sway", "heart", "heartTint"] as const).every((k) => f[k] === fireLook[k])
+  : f.look === "Soft" && !f.glow && !f.heart && f.wide === 100 && f.tall === 100);
 
 // Birth rate falls continuously, leaving a few tongues even on a small fire.
 // Compensate the lost area, with a limit to protect the authored silhouette.
@@ -22,12 +35,27 @@ export function particleFade(distanceSq: number) {
 export function particleScale(fraction: number) {
   return Math.min(2.5, 1 / Math.sqrt(fraction));
 }
-const base = Object.fromEntries(
-  (["Fire", "Chips", "Dust", "Sparks", "Dirt", "Splash", "Smoke", "Embers", "Steam", "Shards"] as Burst[]).map((k) => [
-    k,
-    preset(k),
-  ]),
-);
+
+/** How far a sprite reaches past its size, and how much of the view it covers, against a round one. */
+type Bulk = { reach: number; cover: number; trail?: number; wide?: number; before?: boolean };
+const bulks = new WeakMap<FullLayer, Bulk>();
+export function bulkOf(f: FullLayer): Bulk {
+  let bulk = bulks.get(f);
+  if (!bulk) {
+    const wide = f.wide / 100, tall = f.tall / 100;
+    // Flame shear does not change area. Include maximum vertical sway,
+    // even on a short, wide custom flame. The octagon covers 82.85%.
+    const sway = f.sway / 100;
+    bulk = f.look === "Flame"
+      ? { reach: Math.hypot(.5*wide+.38*sway, .82*tall+.35*sway), cover: Math.max(3.9 * (wide / 1.51) * (tall / 2.16), .829*wide*(tall+.7*sway)) }
+      : { reach: 0.72 * Math.max(wide, tall, 1), cover: wide * tall, trail: f.trail / 1000, wide };
+    // An older world's thick smoke or crowded fire is thinned as it always was, and by nothing more.
+    if (fromBefore(f) && plain(f)) bulk.before = true;
+    bulks.set(f, bulk);
+  }
+  return bulk;
+}
+
 // Tileable procedural turbulence, shared across all emitters and eyes.
 let wisps: T.DataTexture | undefined;
 function turbulence() {
@@ -71,25 +99,38 @@ class Eye {
   private clip = new T.Matrix4();
   private transform = new T.Matrix4();
   private volume = new T.Frustum();
-  private sphere = new T.Sphere();
+  private readonly different: T.Plane[] = [];
   private magnification = 1;
-  set(camera: T.Camera, model: T.Matrix4) {
+  set(camera: T.Camera, model: T.Matrix4, first?: Eye) {
     this.transform.multiplyMatrices(camera.matrixWorldInverse, model);
     this.clip.multiplyMatrices(camera.projectionMatrix, this.transform);
     this.volume.setFromProjectionMatrix(this.clip, camera.coordinateSystem, camera.reversedDepth);
+    // Recheck every plane unless it passed for this very sphere in the
+    // other eye. Off-axis projections can differ on all six planes.
+    this.different.length = 0;
+    if (first) for (let i = 0; i < 6; i++) {
+      const plane = this.volume.planes[i];
+      if (!plane.equals(first.volume.planes[i])) this.different.push(plane);
+    }
     const projection = camera.projectionMatrix.elements;
     this.magnification = Math.abs(projection[0] * projection[5]);
   }
   // Conservative billboard bounds and a little head-turn margin. Return
   // projected area in NDC (four units for a whole screen), or -1 offscreen.
-  area(p: T.Vector3, width: number, fire: boolean) {
-    this.sphere.center.copy(p);
-    this.sphere.radius = width * (fire ? 2.5 : 0.72) + 0.15;
-    if (!this.volume.intersectsSphere(this.sphere)) return -1;
+  area(p: T.Vector3, width: number, bulk: Bulk, v: T.Vector3, passed: boolean) {
     const m = this.transform.elements;
-    const depth = Math.max(0.001, -(m[2]*p.x + m[6]*p.y + m[10]*p.z + m[14]));
+    // Same eye-space motion used by the vertex shader. The trail extends
+    // past the diameter cap and can cross the frustum with its center outside.
+    const extra = bulk.trail ? bulk.trail * Math.hypot(
+      m[0]*v.x + m[4]*v.y + m[8]*v.z, m[1]*v.x + m[5]*v.y + m[9]*v.z) : 0;
+    const radius = width * bulk.reach + (extra ? .5*extra/this.scale : 0) + 0.15;
+    // Each eye sees a trail at its own length, so its sphere isn't the one that passed.
+    const planes = passed && !extra ? this.different : this.volume.planes;
+    for (let i = 0; i < planes.length; i++) if (planes[i].distanceToPoint(p) < -radius) return -1;
+    const depth = -(m[2]*p.x + m[6]*p.y + m[10]*p.z + m[14]);
+    if (depth <= 0) return -1;
     const size = Math.min(0.24, width * this.scale / depth);
-    return size * size * this.magnification * (fire ? 3.9 : 1);
+    return size * this.magnification * (size * bulk.cover + (extra ? extra * bulk.wide! / depth : 0));
   }
   scale = 1;
 }
@@ -99,14 +140,13 @@ function particle() {
     p: new T.Vector3(),
     core: new T.Vector3(),
     v: new T.Vector3(),
-    from: new T.Color(),
-    to: new T.Color(),
+    floor: 0,
     age: 0,
     ttl: 0,
-    style: base.Fire as Pick<typeof base.Fire, "drag" | "gravity" | "wind" | "opacity" | "start" | "end">,
+    style: undefined as unknown as FullLayer,
     hard: 0,
     priority: 0,
-    width: 0,
+    width: 0, cost: 0,
     scale: 1,
     fade: 1,
   };
@@ -130,13 +170,42 @@ export class Particles {
     for (let i = 0; i < Math.min(2, cameras?.length ?? 1); i++) {
       const eye = this.eyes[this.eyeCount++];
       eye.scale = scale;
-      eye.set(cameras?.[i] ?? camera, this.mesh.matrixWorld);
+      eye.set(cameras?.[i] ?? camera, this.mesh.matrixWorld, i ? this.eyes[0] : undefined);
     }
   }
   get live() { return this.active; }
+  // Shared by all layers, impact bursts and strokes until the next simulation step.
+  private born = 0;
+  get room() { return capacity - this.born; }
   private pos = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);
   private rgba = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage);
   private radius = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(T.DynamicDrawUsage);
+  // Its layer's row in the table of looks, and a random number of its own.
+  private kin = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(T.DynamicDrawUsage);
+  // Which way it flies, and how far it has turned. Sent only while something on screen turns or leaves a trail.
+  private motion = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage);
+  private styles = new T.DataTexture(new Float32Array(4 * 4 * styleRows), 4, styleRows, T.RGBAFormat, T.FloatType);
+  private rows = new Map<FullLayer, number>();
+  private nextRow = 0;
+  /** The row that tells the shader how this layer looks. The oldest one makes room when all are taken. */
+  private row(f: FullLayer) {
+    const old = this.rows.get(f);
+    if (old !== undefined) return old;
+    const at = this.nextRow++ % styleRows;
+    for (const [other, row] of this.rows) if (row === at) this.rows.delete(other);
+    this.rows.set(f, at);
+    const heart = f.heartTint, k = f.heart / 25500;
+    (this.styles.image.data as Float32Array).set([
+      looks.indexOf(f.look), (100 - f.glow) / 100, f.ragged / 100, Number(turns(f)),
+      f.wide / 100, f.tall / 100, f.sway / 100, f.trail / 1000,
+      (heart >> 16) * k, ((heart >> 8) & 255) * k, (heart & 255) * k, 0,
+      0, 0, 0, 0,
+    ], at * 16);
+    this.styles.needsUpdate = true;
+    return at;
+  }
+  /** How much of one eye's view its see-through layers would fill if none were left out: 1 is the whole view, once. */
+  filling = 0;
   private time = 0;
   private cursor = 0;
   private seed = 1;
@@ -147,8 +216,19 @@ export class Particles {
   private readonly geometry = new T.InstancedBufferGeometry();
   readonly mesh: T.Mesh;
   count = 0;
+  /** The shader for every look is taken as soon as one layer needs it, and kept until everything is cleared. */
+  private every = false;
+  private looks?: T.ShaderMaterial;
+  /** Says which layers are about to play, so a shader isn't made in the middle of a walk. */
+  expect(layers: readonly FullLayer[]) {
+    if (this.every || layers.every(plain)) return;
+    this.every = true;
+    this.mesh.material = this.looks ??= this.material(true);
+  }
   reset() {
-    this.geometry.instanceCount = this.active = this.count = this.cursor = this.time = 0;
+    this.every = false;
+    this.mesh.material = this.dots;
+    this.geometry.instanceCount = this.active = this.born = this.count = this.cursor = this.time = 0;
     this.mesh.visible = false;
   }
   constructor() {
@@ -157,9 +237,20 @@ export class Particles {
     g.setAttribute("centerFX", this.pos);
     g.setAttribute("pigment", this.rgba);
     g.setAttribute("diameter", this.radius);
+    g.setAttribute("kin", this.kin);
+    g.setAttribute("motion", this.motion);
     g.instanceCount = 0;
-    const mat = new T.ShaderMaterial({
-      uniforms: { wisps: { value: turbulence() } },
+    this.dots = this.material(false);
+    this.mesh = new T.Mesh(g, this.dots);
+    this.mesh.name = "forge-particles";
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+  private readonly dots: T.ShaderMaterial;
+  private material(every: boolean) {
+    return new T.ShaderMaterial({
+      ...(every ? { defines: { EVERY_LOOK: "" } } : {}),
+      uniforms: { wisps: { value: turbulence() }, ...(every ? { styles: { value: this.styles } } : {}) },
       premultipliedAlpha: true,
       vertexShader: `
     attribute vec3 centerFX;
@@ -167,26 +258,74 @@ export class Particles {
     attribute vec2 diameter;
     varying vec4 col;
     varying vec3 sprite;
+    #ifdef EVERY_LOOK
+    uniform highp sampler2D styles;
+    attribute vec4 motion;
+    attribute vec2 kin;
+    flat varying vec4 look;
+    flat varying vec3 heart;
+    #endif
     void main(){
       vec4 p=modelViewMatrix*vec4(centerFX,1.);
       float scale=length(modelViewMatrix[0].xyz);
       float size=min(diameter.x*scale,max(0.,-p.z)*.24);
+      #ifdef EVERY_LOOK
+      int row=int(kin.x+.5);
+      look=texelFetch(styles,ivec2(0,row),0);
+      vec4 build=texelFetch(styles,ivec2(1,row),0);
+      heart=texelFetch(styles,ivec2(2,row),0).rgb;
+      #else
+      // What a flame has where nobody changed it.
+      const vec4 build=vec4(1.51,2.16,1.,0.);
+      #endif
       if(diameter.y<0.){
         float phase=diameter.y*6.+centerFX.y*5.;
         // Lift the billboard's core off the floor. Vary silhouettes in the
         // vertex stage so a dense patch doesn't repeat a single sprite.
-        p.y+=size*(.67+position.y*(2.16+.7*sin(phase)));
+        p.y+=size*(.67*(build.y/2.16)+position.y*(build.y+.7*build.z*sin(phase)));
         // Apply the original top-edge shear linearly at every new vertex.
-        p.x+=size*(position.x*1.51+.38*sin(phase+1.3)*(position.y+.5));
-      }else p.xy+=position.xy*size;
+        p.x+=size*(position.x*build.x+.38*build.z*sin(phase+1.3)*(position.y+.5));
+      }else{
+        #ifdef EVERY_LOOK
+        vec2 half_=position.xy*build.xy*size;
+        if(look.w>.5){
+          float c=cos(motion.w),s=sin(motion.w);
+          // A leaf or a scrap of paper shows its edge as it tumbles.
+          if(look.x>5.5&&look.x<7.5)half_.x*=mix(.2,1.,abs(cos(motion.w*1.7+kin.y*6.)));
+          vec2 up=vec2(0.,1.);
+          if(build.w>0.){
+            vec2 way=(mat3(modelViewMatrix)*motion.xyz).xy;
+            float speed=length(way);
+            if(speed>.0001)up=way/speed;
+            half_.y+=position.y*speed*build.w;
+          }else up=vec2(-s,c);
+          half_=vec2(up.y,-up.x)*half_.x+up*half_.y;
+        }
+        p.xy+=half_;
+        #else
+        p.xy+=position.xy*size;
+        #endif
+      }
       col=vec4(pigment.rgb,pigment.a*smoothstep(.05,.35,-p.z));
       sprite=vec3(position.xy*2.,diameter.y<0.?diameter.y*6.-centerFX.y*4.:diameter.y);
+      #ifdef EVERY_LOOK
+      look.w=kin.y;
+      #endif
       gl_Position=projectionMatrix*p;
     }`,
       fragmentShader: `
     varying vec4 col;
     varying vec3 sprite;
     uniform sampler2D wisps;
+    #ifdef EVERY_LOOK
+    // Which look, how much it covers, how ragged it is, and its own random number.
+    flat varying vec4 look;
+    flat varying vec3 heart;
+    ${every ? looksGLSL : ""}
+    #else
+    const vec4 look=vec4(0.,.72,1.,0.);
+    const vec3 heart=vec3(.5,.66,.095);
+    #endif
     void main(){
       float r=dot(sprite.xy,sprite.xy);
       // Both masks are zero outside the unit disc. Return transparent
@@ -197,73 +336,108 @@ export class Particles {
       if(r>=1.){ gl_FragColor=vec4(0.); return; }
       if(sprite.z<0.){
        float h=sprite.y*.5+.5;
-       float billow=textureGrad(wisps,uv,dx,dy).r-.5;
+       float billow=(textureGrad(wisps,uv,dx,dy).r-.5)*look.z;
        float x=sprite.x+.4*billow+.17*h*sin(8.*h+sprite.z);
        float heat=1.-x*x*(1.1+1.9*h)-sprite.y*sprite.y+billow*.76;
        float alpha=smoothstep(-.22,.96,heat)*col.a*(1.-smoothstep(.49,1.,r));
        if(alpha==0.){ gl_FragColor=vec4(0.); return; }
        float core=smoothstep(.28,1.2,heat)*col.a;
-       gl_FragColor=vec4(col.rgb*(.63+.68*core)+vec3(.5,.66,.095)*core*core,alpha*.59);
+       gl_FragColor=vec4(col.rgb*(.63+.68*core)+heart*core*core,alpha*.59);
       }else
+      #ifdef EVERY_LOOK
+      if(look.x<.5){
+       float middle=(1.-r)*(1.-r);
+       gl_FragColor=vec4(col.rgb+heart*middle,(1.-smoothstep(sprite.z,.99,r))*col.a);
+      }else{
+       vec4 drawn=drawLook(sprite.xy,r,sprite.z,dx,dy);
+       if(drawn.a<=0.){ gl_FragColor=vec4(0.); return; }
+       gl_FragColor=vec4(drawn.rgb+heart*(1.-r)*(1.-r),drawn.a*col.a);
+      }
+      #else
       gl_FragColor=vec4(col.rgb,(1.-smoothstep(sprite.z,.99,r))*col.a);
+      #endif
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       // Hot gas emits more than it occludes. Light builds up where
       // tongues overlap. Other particles keep normal alpha blending.
       gl_FragColor.rgb*=gl_FragColor.a;
-      if(sprite.z<0.)gl_FragColor.a*=.72;
+      #ifndef EVERY_LOOK
+      if(sprite.z<0.)
+      #endif
+      gl_FragColor.a*=look.y;
     }`,
       transparent: true,
       depthWrite: false,
     });
-    this.mesh = new T.Mesh(g, mat);
-    this.mesh.name = "forge-particles";
-    this.mesh.frustumCulled = false;
-    this.mesh.visible = false;
+  }
+  dispose() {
+    this.geometry.dispose();
+    this.dots.dispose();
+    this.looks?.dispose();
+    this.styles.dispose();
   }
   emit(kit: Effects, key: Burst, origin: T.Vector3, normal = up, amount = 1, seed = 1, core = origin, scale = 1, fade = 1) {
-    const f = kit.recipes?.[key] ?? base[key];
+    this.add(styleOf(kit, key).layers[0], origin, normal, amount, seed, core, scale, fade);
+  }
+  /** Brings `amount` particles of one layer into the world. Everything they do from here on is in the layer's settings. `turn`: about the upright line, in radians. */
+  add(f: FullLayer, origin: T.Vector3, normal = up, amount = 1, seed = 1, core = origin, scale = 1, fade = 1, turn = 0) {
+    const count = Math.min(Math.ceil(amount), maxRate, this.room);
+    if (!(count > 0)) return;
+    this.born += count;
+    if (!this.every && !plain(f)) this.expect([f]);
     this.q.setFromUnitVectors(up, normal);
+    if (turn) this.q.multiply(this.tilt.setFromAxisAngle(up, turn));
     this.seed = Math.imul(f.seed + seed, 2654435761) >>> 0;
-    for (let j = 0; j < Math.min(amount, maxRate); j++) {
+    const flame = f.look === "Flame", area = f.area / 1000, lift = f.lift / 1000, high = f.high / 1000;
+    // At 100% these are the spreads that every effect had before they could be set.
+    const lives = f.varyLife / 100, speeds = f.varySpeed / 100, cool = f.cool / 100;
+    for (let j = 0; j < count; j++) {
       const index = this.active < capacity ? this.active++ : this.cursor++ % capacity;
       const slot = this.slots[index] ??= particle();
       // Stable across frames and independent of simulation random numbers.
       slot.priority = (Math.imul(this.seed ^ (this.seed >>> 16), 2654435761) >>> 0) / 4294967296;
       slot.style = f;
-      slot.scale = scale;
+      slot.scale = f.varySize ? scale * (1 + (f.varySize / 100) * (((slot.priority * 7919) % 1) * 1.6 - 0.8)) : scale;
       slot.fade = fade;
-      slot.age = 0;
-      slot.ttl = f.life * 0.001 * (0.65 + this.random() * 0.55);
+      slot.age = -f.delay * 0.001;
+      slot.ttl = f.life * 0.001 * (0.65 * lives + (1 - lives) + this.random() * 0.55 * lives);
       const a = this.random() * 6.283,
-        r = Math.sqrt(this.random()),
+        r = f.shape === "Ring" ? 1 : Math.sqrt(this.random()),
         x = Math.sin(a) * r,
         z = Math.cos(a) * r;
       slot.p.set(0, 0, 0);
-      if (f.shape === "Disc") slot.p.set(x, 0, z).multiplyScalar(0.35);
-      if (f.shape === "Box") slot.p.set(this.random() - 0.5, this.random() * 0.25, this.random() - 0.5);
-      if (key === "Fire") {
-        slot.core.copy(core);
-        if (f.shape === "Cone") slot.p.set(x * 0.19, 0, z * 0.19);
-        slot.p.y += 0.035;
-      }
+      let rise = 0;
+      if (f.shape === "Ball") {
+        // Evenly in every direction.
+        rise = this.random() * 2 - 1;
+        const flat = Math.sqrt(1 - rise * rise);
+        slot.p.set(Math.sin(a) * flat, rise, Math.cos(a) * flat);
+        slot.v.copy(slot.p);
+        slot.p.multiplyScalar(area * Math.cbrt(this.random()));
+      } else if (f.shape === "Box") slot.p.set((this.random() - 0.5) * area, this.random() * high, (this.random() - 0.5) * area);
+      else if (area) slot.p.set(x, 0, z).multiplyScalar(area);
+      if (high && f.shape !== "Box" && f.shape !== "Ball") slot.p.y += ((slot.priority * 104729) % 1) * high;
+      if (lift) slot.p.y += lift;
+      slot.core.copy(core);
+      slot.floor = origin.y;
       slot.p.applyQuaternion(this.q).add(origin);
       const spread = f.spread * 0.01;
-      slot.v
-        .set(x * spread, f.shape === "Cone" ? 1 - r * spread * 0.7 : this.random(), z * spread)
-        .multiplyScalar(f.speed * 0.001 * (0.45 + this.random()))
-        .applyQuaternion(this.q);
-      if (key === "Fire") {
+      if (f.shape !== "Ball") slot.v.set(x * spread, f.shape === "Cone" ? 1 - r * spread * 0.7 : this.random(), z * spread);
+      if (f.aim) slot.v.applyQuaternion(this.aim(f));
+      slot.v.multiplyScalar(f.speed * 0.001 * (0.45 * speeds + (1 - speeds) + this.random() * speeds)).applyQuaternion(this.q);
+      if (cool) {
         // Cooler edges burn out sooner than the buoyant centre.
         const edge = Math.min(1, slot.p.distanceTo(core) * 1.38);
-        slot.v.multiplyScalar(1.22 - 0.7 * edge);
-        slot.ttl *= 1.08 - 0.36 * edge;
+        slot.v.multiplyScalar(1 + cool * (0.22 - 0.7 * edge));
+        slot.ttl *= 1 + cool * (0.08 - 0.36 * edge);
       }
-      slot.from.set(f.tint);
-      slot.to.set(f.fade);
-      slot.hard =
-        key === "Fire" ? -1 - this.random() : key === "Chips" || key === "Shards" || key === "Sparks" ? 0.68 : 0;
+      slot.hard = flame ? -1 - this.random() : f.edge / 100;
     }
+  }
+  private tilt = new T.Quaternion();
+  private bend = new T.Euler();
+  private aim(f: FullLayer) {
+    return this.tilt.setFromEuler(this.bend.set((f.aim * Math.PI) / 180, (f.bearing * Math.PI) / 180, 0, "YXZ"));
   }
   tick(
     dt: number,
@@ -273,25 +447,49 @@ export class Particles {
     gusts?: Motion[],
     signal?: (c: number) => boolean,
   ) {
+    this.born = 0;
     this.time += dt;
-    let eligible = 0, area = 0, alive = 0;
+    let eligible = 0, area = 0, alive = 0, turning = false;
     for (let i = 0; i < this.active; i++) {
       const s = this.slots[i];
       if ((s.age += dt) >= s.ttl) {
         s.ttl = 0;
         continue;
       }
-      const t = s.age / s.ttl,
-        f = s.style;
+      const f = s.style;
+      // Waiting for its turn, unseen and unmoved.
+      if (s.age < 0) {
+        if (alive !== i) {
+          this.slots[i] = this.slots[alive];
+          this.slots[alive] = s;
+        }
+        alive++;
+        continue;
+      }
+      const t = s.age / s.ttl;
       s.v.multiplyScalar(Math.max(0, 1 - f.drag * dt * 0.03));
       s.v.y += f.gravity * dt;
       s.p.addScaledVector(s.v, dt);
-      if (s.hard < 0 && dt > 0) {
+      if (f.pull && dt > 0) {
         // Entrained flow across the plume, then apply external wind and masks.
-        const wave = this.time * 6 - s.p.y * 4 + s.core.x;
-        const pull = Math.min(1, dt * (2.8 + 4 * t));
-        s.p.x += (s.core.x + 0.2 * Math.sin(wave) - s.p.x) * pull;
-        s.p.z += (s.core.z + 0.11 * Math.cos(wave * 1.27) - s.p.z) * pull;
+        const wave = (this.time * f.weavePace) / 10 - s.p.y * 4 + s.core.x, weave = f.weave / 1000;
+        const pull = Math.min(1, dt * (2.8 + 4 * t) * (f.pull / 100));
+        s.p.x += (s.core.x + weave * Math.sin(wave) - s.p.x) * pull;
+        s.p.z += (s.core.z + 0.55 * weave * Math.cos(wave * 1.27) - s.p.z) * pull;
+      }
+      if (f.swirl) {
+        // Around the upright line through the middle of the effect.
+        const angle = (f.swirl * dt * Math.PI) / 180, c = Math.cos(angle), n = Math.sin(angle);
+        const dx = s.p.x - s.core.x, dz = s.p.z - s.core.z;
+        s.p.x = s.core.x + dx * c + dz * n;
+        s.p.z = s.core.z + dz * c - dx * n;
+      }
+      if (f.wander) {
+        // Each its own way: three slow waves, out of step with every other particle's.
+        const own = s.priority * 97, clock = this.time + own, k = (f.wander / 100) * dt;
+        s.p.x += k * Math.sin(clock * 1.7 + own);
+        s.p.y += k * 0.5 * Math.sin(clock * 2.3 + own * 1.9);
+        s.p.z += k * Math.cos(clock * 1.3 + own * 2.7);
       }
       s.p.x += windX * f.wind * 0.01 * dt;
       s.p.z += windZ * f.wind * 0.01 * dt;
@@ -303,6 +501,15 @@ export class Particles {
             s.p.x += strength * Math.cos(angle);
             s.p.z += strength * Math.sin(angle);
           }
+      if (f.floor !== "None" && s.p.y < s.floor) {
+        if (f.floor === "Vanish") {
+          s.ttl = 0;
+          continue;
+        }
+        s.p.y = s.floor;
+        if (f.floor === "Stop") s.v.set(0, 0, 0);
+        else s.v.set(s.v.x * 0.8, Math.abs(s.v.y) * (f.bounce / 100), s.v.z * 0.8);
+      }
       if (accept && !accept(s.p)) {
         s.ttl = 0;
         continue;
@@ -312,10 +519,13 @@ export class Particles {
         this.slots[alive] = s;
       }
       s.width = (f.start + (f.end - f.start) * t) * 0.001 * s.scale;
+      if (f.swell) s.width *= 1 + (f.swell / 100) * Math.sin(Math.PI * t);
+      const bulk = bulkOf(f);
       let cost = this.eyeCount ? -1 : 0;
       for (let j = 0; j < this.eyeCount; j++)
-        cost = Math.max(cost, this.eyes[j].area(s.p, s.width, s.hard < 0));
+        cost = Math.max(cost, this.eyes[j].area(s.p, s.width, bulk, s.v, cost >= 0));
       if (cost >= 0) {
+        s.cost = cost;
         area += cost;
         this.candidates[eligible++] = alive;
       }
@@ -327,34 +537,52 @@ export class Particles {
     // Preserve sparse emitters. Under sustained pressure reduce the
     // close-fill ceiling and thin only dense batches. Feather the stable
     // selection boundary so individual sparks do not switch on en masse.
+    this.filling = area / 4;
     const load = T.MathUtils.clamp(this.pressure,0,1);
     const limit = 4 - 1.5 * load;
     const fill = area > limit ? limit / area : 1;
     const fraction = Math.min(fill, 1 - .3 * load * T.MathUtils.smoothstep(eligible,128,600));
     const band = Math.min(.1, 1 - fraction);
     const compensation = 1 + .3 * Math.min(load, 1 - fraction);
-    let n = 0;
+    // A probability alone cannot cap fill. Many identical emitters can
+    // have the same priority, so charge actual selected geometry as well.
+    let n = 0, remaining = limit;
     for (let j = 0; j < eligible; j++) {
       const s = this.slots[this.candidates[j]];
-      if (s.priority >= fraction * (1 + band)) continue;
+      if (s.priority >= fraction * (1 + band) || s.cost > remaining && !bulkOf(s.style).before) continue;
+      remaining -= s.cost;
       const weight = band && s.priority > fraction * (1 - band) ?
         (fraction * (1 + band) - s.priority) / (2 * band * fraction) : 1;
-      const t = s.age / s.ttl, f = s.style;
+      const t = s.age / s.ttl, f = s.style, { from, mid, to } = inkOf(f);
+      // How far along its colors it is, and how far into fading away.
+      const at = f.midAt / 100, first = mid && t < at ? from : mid ?? from, last = mid && t < at ? mid : to;
+      const u = mid ? (t < at ? t / at : (t - at) / (1 - at)) : t;
+      const out = f.fadeOut === 100 ? t : Math.max(0, (t - 1 + f.fadeOut / 100) / (f.fadeOut / 100));
+      let shown = f.opacity * 0.01 * (1 - out * out) * s.fade * weight * compensation;
+      if (f.fadeIn && t < f.fadeIn / 100) shown *= t / (f.fadeIn / 100);
+      if (f.twinkle) shown *= 1 - (f.twinkle / 100) * (0.5 + 0.5 * Math.sin(this.time * (5 + 6 * s.priority) + s.priority * 97));
       this.pos.setXYZ(n, s.p.x, s.p.y, s.p.z);
       this.rgba.setXYZW(
         n,
-        s.from.r * (1 - t) + s.to.r * t,
-        s.from.g * (1 - t) + s.to.g * t,
-        s.from.b * (1 - t) + s.to.b * t,
-        Math.min(1, f.opacity * 0.01 * (1 - t * t) * s.fade * weight * compensation),
+        first.r * (1 - u) + last.r * u,
+        first.g * (1 - u) + last.g * u,
+        first.b * (1 - u) + last.b * u,
+        Math.min(1, shown),
       );
       this.radius.setXY(n, s.width, s.hard);
+      // Kept for the small shader too: the big one may be taken between two frames.
+      this.kin.setXY(n, this.row(f), s.priority);
+      if (turns(f)) {
+        turning = true;
+        this.motion.setXYZW(n, s.v.x, s.v.y, s.v.z,
+          (f.tumble ? s.priority * 40 : 0) + ((f.spin * s.age * Math.PI) / 180) * (s.priority > 0.5 ? 1 : -1));
+      }
       n++;
     }
     this.mesh.visible = n > 0;
     this.count = this.geometry.instanceCount = n;
     if (n)
-      for (const a of [this.pos, this.rgba, this.radius]) {
+      for (const a of turning ? [this.pos, this.rgba, this.radius, this.kin, this.motion] : [this.pos, this.rgba, this.radius, this.kin]) {
         a.clearUpdateRanges();
         a.addUpdateRange(0, a.itemSize * n);
         a.needsUpdate = true;

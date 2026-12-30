@@ -230,7 +230,7 @@ try {
   check("and the session goes on: nothing left VR", await presenting(), await page.evaluate(() => window.__nswpTest.state.xr));
   // The menu was away: the question waits at the wrist until it is opened (ui/vr-way.ts), and doesn't come up by itself.
   check("the menu isn't put before their face for it", (await page.evaluate(() => window.__nswpTest.console.open)) === false);
-  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
   await page.waitForTimeout(1200);
   const placed = await page.evaluate(() => window.__nswpTest.console?.sheet?.whereIs("Save it") ?? null);
   check("the press that says yes is drawn in the headset's menu", Array.isArray(placed), placed);
@@ -242,7 +242,7 @@ try {
   asked.length = 0;
   await page.evaluate(() => { window.__allowed2 = window.__nswpTest.signer().saveFile({ name: "allow.txt", type: "text/plain", bytes: new Uint8Array([1]), private: true }); });
   await until(async () => (await asksTab())?.card?.title === "Allow The Museum?", 5000);
-  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
   await page.waitForTimeout(1200);
   const both = await page.evaluate(() => [window.__nswpTest.console?.sheet?.whereIs("Allow") ?? null, window.__nswpTest.console?.sheet?.whereIs("Not now") ?? null]);
   check("in the headset, an Allow's Allow and Not now are in the menu", both.every(Array.isArray), both);

@@ -91,7 +91,7 @@ export function toolWord(f: Forge): string {
   if (f.elevation.paintingRegion) return "Paint";
   if (f.pen.enabled) return "Draw";
   const tool = b.tool ?? f.mode;
-  if (tool === "select") return b.selectedBlock || b.selectedLight ? "Move" : "Select";
+  if (tool === "select") return b.selectedBlock || b.selectedLight || b.selectedCopy ? "Move" : "Select";
   if (tool === "effect") return f.fx.testing ? "Test" : f.fx.current.kind === "Paint" ? "Paint" : "Place";
   if (tool === "plant") return b.pickPlant ? "Choose plant" : b.seed === "erase" ? "Erase plants" : "Plant";
   if (tool === "land") return b.roadActive ? "Draw road" : b.layer === "river" ? (b.riverMode === "rock" ? "Move rock" : "Draw river") : b.layer === "forest" ? "Plant forest" : "Paint";

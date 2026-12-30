@@ -57,6 +57,7 @@ function setup(frameRate?: number, every = 14, href = "https://forge.bitblocks.n
     startTest: undefined as undefined | ((order: boolean, size?: never) => boolean),
     blockout: { planting: { lowPoly: false }, atmosphere: { shadowsHere: undefined as boolean | undefined, holdStart: Atmosphere.prototype.holdStart } },
     published: true,
+    inXR: true,
     ready: true,
     widenDetail: vi.fn(),
     stream: { bundled: true, pressure: new StreamPressure() },
@@ -309,7 +310,7 @@ it("releases the hold when a local run is stopped", async () => {
 });
 
 /** A BitBrowser whose graphics take 10 ms, and `cost` hundredths of a millisecond more for each loop of the added load. */
-function stepped(o: { gpu?: boolean; vr?: object | null; cost?: () => number } = {}) {
+function stepped(o: { gpu?: boolean; silent?: number; vr?: object | null; cost?: () => number } = {}) {
   vi.spyOn(loadTest, "offered").mockReturnValue(true);
   const run = setup(72), calls: string[] = [], ground = new TerrainMesh(new BufferGeometry());
   run.kit.scene.add(ground);
@@ -328,9 +329,12 @@ function stepped(o: { gpu?: boolean; vr?: object | null; cost?: () => number } =
     if (what === "step") return { frameParts: { frames: 360, frameMs: pair(1390), pageMs: pair(600), commandsMs: pair(300), copyMs: pair(20), askMs: pair(10), waitMs: pair(200), more: 1 } };
     return { load: { seconds: 90 }, vr: o.vr === undefined ? vr : o.vr };
   };
+  let silent = o.silent ?? 0;
   const gpuTime = (s: number) => {
     if (open) return Promise.resolve(null);
     open = true;
+    // As BitBrowser: two whole one-second readings have to fit, and now and then none comes at all.
+    if (s < 3 || silent-- > 0) return new Promise((done) => setTimeout(() => { open = false; done(null); }, s * 1000 + 400));
     // Ground last saves 2 ms.
     const gpuMs = 1000 + Math.round(loops() * (o.cost?.() ?? 1)) - 200 * ground.renderOrder;
     return new Promise((done) => setTimeout(() => { open = false; done({ gpuMs, gpuMHz: 492, gpuPct: 87, stale: 3, seconds: s - 1, route: "base", width: 1680, height: 1760, samples: 4 }); }, s * 1000 + 400));
@@ -405,7 +409,7 @@ it("compares three drawing orders by itself, with one reading of the headset, an
   vi.spyOn(w.forge.testClock.gpu, "take").mockImplementation(() => { seen.push(w.ground.renderOrder + "" + far.renderOrder); return take(); });
   w.forge.displays.comparison!(true);
   expect(said(w.item("-about-0") as never)).toMatch(/^Two places, each drawn in three orders, twice\. About 2 minutes/);
-  expect(said(w.item("-about-2") as never)).toMatch(/^When a test ends, its result goes to BitPulse by itself/);
+  expect(said(w.item("-about-2") as never)).toMatch(/^A test's result goes to BitPulse by itself/);
   w.press("-start");
   await vi.advanceTimersByTimeAsync(125000);
   expect([w.running(), w.showing()]).toEqual([false, true]);
@@ -429,6 +433,18 @@ it("says why there is no answer about the drawing order: no graphics time, or st
   await vi.advanceTimersByTimeAsync(10000);
   expect([none.running(), said(none.item("-status") as never)]).toEqual([false, "Drawing order stopped · discarded · This browser can't time graphics. Use BitBrowser"]);
   expect(none.forge.benchmarkLanding).not.toHaveBeenCalled();
+  // The browser can, but nothing comes: a panel was up, say. That is another sentence, and one missing answer alone stops nothing.
+  const quiet = stepped({ silent: 2 });
+  quiet.forge.displays.comparison!(true);
+  quiet.press("-start");
+  await vi.advanceTimersByTimeAsync(12000);
+  expect([quiet.running(), said(quiet.item("-status") as never)]).toEqual([false, "Drawing order stopped · discarded · No graphics times came. Close other panels, then start again"]);
+  const once = stepped({ silent: 1 });
+  once.forge.displays.comparison!(true);
+  once.press("-start");
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(once.running()).toBe(true);
+  once.press();
   const cut = stepped();
   cut.forge.displays.comparison!(true);
   cut.press("-start");
@@ -539,14 +555,12 @@ it("measures three pictures on three pages, hands each on, and answers on the la
   const last = sized(parts, { width: 1680 });
   expect(last.begin()).toBe(true);
   await vi.advanceTimersByTimeAsync(45000);
-  expect([last.running(), last.showing(), last.reload.mock.calls.length, post.mock.calls.length, last.next()]).toEqual([false, true, 0, 0, null]);
-  // Nobody has said which Quest this is: the result waits for that one press.
-  Object.values(last.entries).find((e) => e.id.includes("-share-") && (e as unknown as { label: string }).label === "Quest 3S")!.act();
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(post).toHaveBeenCalledTimes(1);
+  // Nobody has said which Quest this is, and nobody is asked: the one result has gone.
+  expect([last.running(), last.showing(), last.reload.mock.calls.length, post.mock.calls.length, last.next()]).toEqual([false, true, 0, 1, null]);
+  expect(Object.values(last.entries).some((e) => (e as unknown as { label: string }).label === "Quest 3S")).toBe(false);
   const [to, how] = post.mock.calls[0], body = JSON.parse(how.body as string);
   expect(to).toMatch(/\/v1\/automatic$/);
-  expect(body).toMatchObject({ v: 9, test: "size", width: 1680, load: null });
+  expect(body).toMatchObject({ v: 9, test: "size", width: 1680, load: null, ran: { device: "quest_3s", deviceFrom: null } });
   expect([body.parts.length, body.sizeSteps.length]).toEqual([3, 9]);
   expect(said(last.item("-verdict") as never)).toBe("Not the pixels: 44% fewer of them take 0% less graphics work at the fires.");
   expect(said(last.item("-order-3") as never)).toBe("Pictures: 1680 × 1760, 1260 × 1320 and 1680 × 1760");

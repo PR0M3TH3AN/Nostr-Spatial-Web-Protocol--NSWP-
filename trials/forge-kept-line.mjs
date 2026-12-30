@@ -116,12 +116,12 @@ async function visit(device, account, browser) {
     if (xr) {
       await ev(() => window.__xr.position.set(0, 1.6, 0)); await ev(() => window.__nswpTest.controls.run("vr"));
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1500);
-      await ev(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:forge"); });
+      await ev(() => { window.__nswpTest.console.setOpen(true, "here"); window.__nswpTest.controls.signal("show:forge"); });
     }
     check(name("nothing built: a new world, and no state"), JSON.stringify([(await said())?.name, (await said())?.line]) === '["New world",""]', await said());
     if (!account) await picture("0-nothing-built");
     if (device === "desk" && !account) {
-      await dock.getByRole("button", { name: "Room", exact: true }).click(); await page.waitForTimeout(250);
+      await pressTool(dock, "Room"); await page.waitForTimeout(250);
       await page.mouse.move(560, 380); await page.mouse.down(); await page.mouse.move(660, 460, { steps: 6 }); await page.waitForTimeout(100); await page.mouse.up();
     } else await build(1);
     if (!account) {
@@ -248,7 +248,7 @@ async function second(device, browser) {
     if (xr) {
       await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1200);
-      await ev(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:forge"); });
+      await ev(() => { window.__nswpTest.console.setOpen(true, "here"); window.__nswpTest.controls.signal("show:forge"); });
     }
   };
   /** What the offer says now, line by line, as somebody reads it there. */
@@ -482,7 +482,7 @@ async function doubt(device, browser) {
     if (!xr) return;
     await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
     await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1200);
-    await ev(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:forge"); });
+    await ev(() => { window.__nswpTest.console.setOpen(true, "here"); window.__nswpTest.controls.signal("show:forge"); });
   };
   const again = async () => { await come(); await until(async () => { if ((await lights()) === strokes.length) return true; await ev(() => window.__nswpTest.controls.run("fg-continue")); await page.waitForTimeout(400); return false; }, Boolean, 30000); };
   const is = async (words, line, presses, ms = 40000) => { const got = await until(said, (s) => s?.line === line, ms); check(name(words), got?.line === line && got.presses.join() === presses && (await lights()) === strokes.length, [got, await lights()]); };

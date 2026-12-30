@@ -11,15 +11,17 @@ import { FireSurfaces } from "./fire-surfaces.js";
 import type { PlacedModels } from "./studio-instances.js";
 import * as T from "three";
 import type { Blockout } from "./blockout.js";
+import type { Studio } from "./voxel/studio.js";
+import { sameAgain } from "./held-choice.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Stickers } from "./decals.js";
-import { LocalReflection, reflectionGLSL } from "./local-reflection.js";
+import { LocalReflection } from "./local-reflection.js";
+import { shimmer } from "./effect-haze.js";
 import { Particles, playTone, birthFraction, particleFade, particleScale, particleRangeSq } from "./particles.js";
 import { finish, wheel, wheelMaterial } from "./glazing.js";
-import { defaults, glazing, lighting, site, preset, type Site, type Surface, type Effects } from "./fx-data.js";
-
-import { bursts, maxRate, type Burst } from "./fx-data.js";
-const fallbacks = Object.fromEntries(bursts.map((k) => [k, preset(k)])) as Record<Burst, ReturnType<typeof preset>>;
+import { defaults, glazing, lighting, site, type Site, type Surface, type Effects } from "./fx-data.js";
+import { styleOf, usualHaze, usualLight, type FullEffect } from "./effect-style.js";
+import { Births, flicker } from "./effect-births.js";
 const pos = (s: Site) => new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
 const up = new T.Vector3(0, 1, 0);
 export class Workshop {
@@ -117,7 +119,7 @@ export class Workshop {
     const wallAngle = wall ? (Math.round(Math.atan2(face.x, face.z) * 1800 / Math.PI) + 3600) % 3600 : undefined;
     const n = wallAngle === undefined ? up : wallNormal(wallAngle);
     this.stroke = {
-      ...this.current,
+      ...this.toPlace,
       wallAngle,
       support,
       studioFace,
@@ -154,7 +156,7 @@ export class Workshop {
     const axis = s.wallAngle === undefined ? 2 : 1;
     if (s.path!.length >= 80 || Math.hypot(p[0] - a[0], p[axis] - a[axis]) < Math.max(180, s.w * 0.18)) return;
     s.path!.push(p);
-    this.batch.emit(this.kit, s.burst, preview, up, 3, ++this.seq);
+    this.batch.add(styleOf(this.kit, s).layers[0], preview, up, 3, ++this.seq);
     this.root.visible = true;
   }
   private kit: Effects = {};
@@ -163,10 +165,13 @@ export class Workshop {
     id: number;
     site: Site;
     point: T.Vector3;
-    elapsed: number;
+    style: FullEffect;
+    births: Births;
     active: boolean;
+    /** It burns what touches it, and what it touches. */
     hot?: boolean;
-    rate: number;
+    /** It throws light. */
+    bright?: boolean;
     core: T.Vector3;
     graph?: ReturnType<typeof bakeStroke>;
     moving?: MovingPaint;
@@ -176,10 +181,50 @@ export class Workshop {
   }[] = [];
   private solids: T.Mesh[] = [];
   propSelection?:()=>number;
+  propMoved?:(index:number)=>void;
+  /** Takes a placed effect in hand with its own few settings, or none (-1) for a new one (fx-tools.ts). */
+  choose?: (index: number) => void;
+  /** Which placed effect a ray in the model's own meters meets: where it stands, or what rises from there. `end`: where the ray meets the world. */
+  pick(ray: T.Ray, end?: T.Vector3 | null) {
+    const far = end ? ray.origin.distanceTo(end) + 0.6 : Infinity, met = new T.Vector3();
+    let found = -1, best = 1;
+    for (const [i, s] of this.nodes.entries()) {
+      if (s.kind !== "Emitter" && s.kind !== "Paint") continue;
+      const from = this.paintOrigin(i) ?? pos(s), line = [from];
+      if (s.kind === "Emitter") {
+        const l = styleOf(this.kit, s).layers[0];
+        line.push(from.clone().setY(from.y + Math.min(1, l.lift / 1000 + (l.aim < 90 ? (l.speed * l.life) / 2e6 : 0))));
+      } else if (!s.support && !s.studioFace) for (const [a, b, c] of s.path ?? []) {
+        const n = s.wallAngle === undefined ? undefined : wallNormal(s.wallAngle);
+        line.push(from.clone().add(n ? new T.Vector3(a * n.z, b, -a * n.x).multiplyScalar(0.001) : new T.Vector3(a, b, c).multiplyScalar(0.001)));
+      }
+      const wide = s.kind === "Paint" ? T.MathUtils.clamp(s.w / 2000, 0.25, 0.6) : 0.25;
+      for (let k = 0; k < Math.max(1, line.length - 1); k++) {
+        const off = ray.distanceSqToSegment(line[k], line[Math.min(k + 1, line.length - 1)], met), away = met.distanceTo(ray.origin);
+        // From far off it is still some pixels wide. Where two stand in each other, the one that was pressed closer to its middle.
+        const miss = off / Math.max(wide, away * 0.012) ** 2;
+        if (away <= far && miss < best) { best = miss; found = i; }
+      }
+    }
+    return found;
+  }
   paintOrigin(index:number){
     return this.emitters.find(e=>e.id===index)?.point.clone();
   }
   poseIndex = -1;
+  /** As with a chosen piece (blockout.ts). */
+  holdChoice(own = false) {
+    const { selected, poseIndex } = this, was = this.b.state, prop = this.propSelection?.() ?? -1;
+    const copies = (s: Studio) => (s.models ?? []).flatMap((m) => m.poses.map((pose) => ({ hash: m.hash, pose })));
+    return () => {
+      const now = this.b.state;
+      this.selected = sameAgain(was.effects, now.effects, selected, own);
+      if (poseIndex < 0 && prop < 0) return;
+      const from = copies(was), to = copies(now);
+      this.poseIndex = sameAgain(from, to, poseIndex, own);
+      this.propMoved?.(sameAgain(from, to, prop, own));
+    };
+  }
   get pose() {
     let i = this.poseIndex;
     if (i < 0) return;
@@ -217,6 +262,11 @@ export class Workshop {
   get current() {
     return this.nodes[this.selected] ?? this.draft;
   }
+  /** What a tap or a stroke puts down. An effect of the maker's own that Undo or somebody else took away meanwhile leaves the built-in one nearest to it. */
+  private get toPlace() {
+    const { own, ...rest } = this.current;
+    return this.selected >= 0 || own === undefined || this.kit.own?.some((e) => e.id === own) ? this.current : rest;
+  }
   get list() {
     return this.nodes;
   }
@@ -240,7 +290,7 @@ export class Workshop {
     for (const m of this.motions) m.time = 0;
     this.batch.reset();
     for (const e of this.emitters) {
-      e.elapsed = 0;
+      e.births.reset();
       e.age = e.front = 0;
       e.active = false;
     }
@@ -302,7 +352,7 @@ export class Workshop {
       this.root.visible = true;
       return;
     }
-    const p = this.current;
+    const p = this.toPlace;
     if (p.studioBody) throw Error("Move the Studio copy under Timeline.");
     if (this.anchor && p.kind === "Cable" && this.selected >= 0) {
       this.anchor = false;
@@ -335,14 +385,15 @@ export class Workshop {
       reset,
     );
   }
-  apply(load: boolean, region = false) {
+  /** `moved`: where the ground can have changed since (mm), if somebody knows. */
+  apply(load: boolean, region = false, moved?: (x: number, z: number) => boolean) {
     const state = this.b.state;
     const previous = this.nodes;
     this.nodes = state.effects ?? [];
-    this.hazards = this.nodes.some(
-      (s) => s.burst === "Fire" && !!s.damage && (s.kind === "Paint" || (s.kind === "Emitter" && s.mode === "Loop")),
-    );
     this.kit = state.paint?.effects ?? {};
+    this.hazards = this.nodes.some(
+      (s) => !!s.damage && (s.kind === "Paint" || (s.kind === "Emitter" && s.mode === "Loop")) && styleOf(this.kit, s).burns,
+    );
     if (load) {
       this.poseIndex = -1;
       this.preview = undefined;
@@ -364,7 +415,7 @@ export class Workshop {
         const idx = previous.indexOf(m.site as Site);
         if (idx >= 0) m.site = this.nodes[idx];
       }
-      this.rebuildStrokes(region);
+      this.rebuildStrokes(region, moved ?? true);
       return;
     }
     this.gates = -1;
@@ -399,6 +450,7 @@ export class Workshop {
     this.solids = [];
     this.emitters = [];
     this.root.add(this.batch.mesh, this.marker);
+    for (const s of this.nodes) if (s.kind === "Emitter" || s.kind === "Paint") this.batch.expect(styleOf(this.kit, s).layers);
     const light = this.kit.light ?? lighting;
     const timber: T.Mesh<T.BufferGeometry, T.Material>[] = [],
       valves: T.Mesh<T.BufferGeometry, T.Material>[] = [];
@@ -484,19 +536,20 @@ export class Workshop {
         this.marker.add(bounds);
       } else if (s.kind === "Emitter" || s.kind === "Paint") {
         if (s.track) this.motions.push(new Motion(s, point));
+        const style = styleOf(this.kit, s);
         this.emitters.push({
           id,
           point,
           site: s,
+          style,
+          births: new Births(style),
           age: 0,
           core: new T.Vector3(),
           front: 0,
           active: false,
-          elapsed: 0,
-          rate: this.kit.recipes?.[s.burst]?.rate ?? preset(s.burst).rate,
         });
-        if (s.burst === "Fire" && !this.glow) {
-          this.glow = new T.PointLight(0xff812b, 0, 5.8);
+        if ((style.light || style.haze) && !this.glow) {
+          this.glow = new T.PointLight(usualLight.tint, 0, usualLight.reach / 10);
           this.glow.position.copy(point);
           this.glow.position.y += 0.45;
           this.root.add(this.glow);
@@ -593,38 +646,14 @@ export class Workshop {
   }
   // One narrow wisp refracts the room sample above the hottest flame. No framebuffer copy.
   private heat(point: T.Vector3) {
-    const m = new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      uniforms: { ...this.probe.uniforms, clock: this.time, shimmerGain: this.shimmerGain },
-      vertexShader: `varying vec3 eyeFX;varying vec2 st;
-    void main(){vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);
-    p.xy+=position.xy*length(modelViewMatrix[0].xyz);eyeFX=-p.xyz;st=uv;gl_Position=projectionMatrix*p;}`,
-      fragmentShader:
-        reflectionGLSL +
-        `
-    varying vec3 eyeFX;varying vec2 st;uniform float clock,shimmerGain;
-    void main(){
-     vec3 ray=-normalize(eyeFX);
-     ray.x+=.025*sin(32.*st.y-7.*clock+sin(st.x*12.));
-     vec3 c=vec3(.96,.69,.35);
-     vec3 bend=localReflection(-ray*length(eyeFX),vec3(0.),0.,c);
-     float mask=1.-smoothstep(.0,.25,dot(st-.5,st-.5));
-     gl_FragColor=vec4(bend,shimmerGain*mask*((roomReady||roomAuto)?.21:.03));
-     #include <tonemapping_fragment>
-     #include <colorspace_fragment>
-    }`,
-    });
-    m.forceSinglePass = true;
-    const plane = new T.Mesh(new T.PlaneGeometry(0.65, 1.25), m);
-    this.shimmer = plane;
-    plane.name = "forge-heat";
+    const plane = (this.shimmer = shimmer(this.probe, this.time, this.shimmerGain));
     plane.position.copy(point);
     plane.position.y += 1.02;
     this.root.add(plane);
   }
   private lit = -1;
+  /** The light and the shimmer of the effect that has them now. A burning crate burns as the world's own fire does. */
+  private look: Pick<FullEffect, "light" | "haze"> = {};
   private readonly fireEnvelope = new FireEnvelope();
   private readonly glowPoint = new T.Vector3();
   private readonly shimmerGain = { value: 0 };
@@ -689,9 +718,10 @@ export class Workshop {
     const feet = this.samplePosition.copy(eye);
     feet.y = Math.max(-this.model.position.y + 0.15, eye.y - 1.65);
     for (const e of this.emitters) {
-      if (!e.hot) continue;
+      if (!e.hot && !e.bright) continue;
       const p = e.front ? e.core : e.point;
-      consider(e.id, p, 0.7);
+      if (e.bright) consider(e.id, p, (e.style.light ?? usualLight).height / 100);
+      if (!e.hot) continue;
       const damage = e.site.damage ?? 0;
       if (!playing || overview || damage <= this.heatRate || (this.allowed && !this.allowed(feet))) continue;
       const touching = (a: T.Vector3) =>
@@ -730,11 +760,21 @@ export class Workshop {
   updateSpray(){
     if(this.sprayDelay && !--this.sprayDelay)this.rebuildSpray();
   }
-  rebuildStrokes(region=false) {
+  /** Where the spray asked for the ground when it was made (mm). Undefined: it isn't known. */
+  private sprayed?:number[];
+  /** Whether the spray falls where it fell: nothing moved where it asked, nor within three metres, where a model may stand. */
+  private spraysOn(moved:(x:number,z:number)=>boolean){
+    const at=this.sprayed;
+    if(!at||this.sprayDelay)return false;
+    for(let i=0;i<at.length;i+=2)for(const [x,z] of [[0,0],[3000,0],[-3000,0],[0,3000],[0,-3000]])if(moved(at[i]+x,at[i+1]+z))return false;
+    return true;
+  }
+  /** `later`: the spray may come in a picture of its own, and the one before stays until then; or not at all, where nothing under it moved. */
+  rebuildStrokes(region=false, later:boolean|((x:number,z:number)=>boolean)=false) {
     this.surfaces = undefined;
     for (const e of this.emitters) {
       if (e.site.kind !== "Paint") continue;
-      const follow = e.site.follow ?? e.site.burst === "Fire";
+      const follow = e.site.follow ?? e.style.burns;
       const mesh = e.site.support && this.fixtures.get(e.site.support - 1);
       const part = e.site.studioFace && this.models?.paintTarget(e.site.studioFace);
       e.moving = part ? MovingPaint.onPart(e.site, part) : mesh ? new MovingPaint(e.site, mesh) : undefined;
@@ -747,9 +787,10 @@ export class Workshop {
     this.gates = -1;
     // Keep collision and fire in the commit. Rebuild decorative spray on
     // a later frame, always from the latest committed banks and Studio poses.
-    this.sprayDelay=region ? 2 : 0;
+    if(!region && typeof later==="function" && this.spraysOn(later))return;
+    this.sprayDelay=region ? 2 : later ? this.sprayDelay || 2 : 0;
     if(region)this.b.water.spray.hide();
-    else this.rebuildSpray();
+    else if(!later)this.rebuildSpray();
   }
   private rebuildSpray(){
     // Only index fixed models near actual water queries. Include the
@@ -771,7 +812,9 @@ export class Workshop {
       return box.expandByScalar(.5);
     };
     let support=this.surfaces;
+    const asked:number[]=this.sprayed=[];
     this.b.water.spray.rebuild(this.b.plan, (x,z,ceiling) => {
+      asked.push(x,z);
       const surfaces = support ??= new FireSurfaces(this.b,this.models,bounds());
       return Math.max(1000*surfaces.support(x/1000,z/1000,ceiling/1000),this.b.water.crags.support(x,z,ceiling));
     },this.b.waterMarks,this.b.water.ribbons.paths);
@@ -939,6 +982,7 @@ export class Workshop {
           e.front = 0;
         }
     }
+    let demand = 0;
     for (const e of this.emitters) {
       const s = e.site,
         dist = overview || e.cells ? 0 : eye.distanceToSquared(e.point);
@@ -951,9 +995,9 @@ export class Workshop {
       }
       const enabled = !s.channel || signal(s.channel);
       if (!enabled) this.quenched.delete(e.id);
-      if (enabled && s.burst === "Fire" && e.moving &&
+      if (enabled && e.style.burns && e.moving &&
           this.b.water.waterLevel(e.point.x * 1000, e.point.z * 1000) > e.point.y * 1000) this.quenched.add(e.id);
-      if (enabled && s.burst === "Fire")
+      if (enabled && e.style.burns)
         for (const m of this.gusts) {
           if ((!m.site.channel || signal(m.site.channel)) && m.weight(e.point) > 0.55) this.quenched.add(e.id);
         }
@@ -961,20 +1005,21 @@ export class Workshop {
         (e.moving && !e.moving.mesh.visible) || (e.graph && !e.graph.length) ? "NO SURFACE" :
         this.quenched.has(e.id) ? "QUENCHED" :
         (e.cells && !e.cells.length) || (this.allowed && !this.allowed(e.point)) ? "MASKED" :
-        s.burst === "Fire" && this.b.water.waterLevel(e.point.x * 1000, e.point.z * 1000) > e.point.y * 1000 ? "UNDERWATER" : undefined;
+        e.style.burns && this.b.water.waterLevel(e.point.x * 1000, e.point.z * 1000) > e.point.y * 1000 ? "UNDERWATER" : undefined;
       if (playing && s.channel) this.issue(e.id, s, reason);
       const on = enabled && !reason &&
         (!this.solo || this.selected === e.id) &&
         (s.mode !== "Triggered" || !!s.channel);
-      e.hot = on && s.burst === "Fire" && (s.kind === "Paint" || s.mode === "Loop");
-      if (on && (dist < particleRangeSq || e.hot)) {
-        const loop = s.mode === "Loop" || s.kind === "Paint";
-        const style = this.kit.recipes?.[s.burst] ?? fallbacks[s.burst];
+      const loop = s.mode === "Loop" || s.kind === "Paint";
+      e.hot = on && e.style.burns && loop;
+      e.bright = on && !!(e.style.light || e.style.haze) && loop;
+      if (on && (dist < particleRangeSq || e.hot || e.bright)) {
+        const style = e.style;
         if (playing && !overview && (loop || !e.active))
           this.sound.listen(
             e.id,
-            style.sound ?? fallbacks[s.burst].sound,
-            (style.volume ?? 55) * 0.01 * Math.max(0, 1 - eye.distanceTo(e.point) / 12),
+            style.sound,
+            style.volume * 0.01 * Math.max(0, 1 - eye.distanceTo(e.point) / 12),
             loop,
           );
         e.age += dt;
@@ -984,7 +1029,7 @@ export class Workshop {
             e.core.lerp(cells[e.front].point, 1 / (e.front + 1));
             e.front++;
           }
-        const stain = style.stain ?? fallbacks[s.burst].stain;
+        const stain = style.stain;
         if (playing && !e.moving && stain && stain !== "None") {
           const marks = this.stains.get(e.id) ?? 0;
           const stride = cells ? Math.ceil(cells.length / 6) : 1;
@@ -995,7 +1040,7 @@ export class Workshop {
               soil = this.b.soil?.(x, z);
             const wall = s.wallAngle === undefined ? undefined : wallNormal(s.wallAngle);
             const floor = wall ? p.y : this.b.floor(p.x, p.z, p.y + 0.04, Number.isFinite(soil) ? soil! / 1000 : null);
-            if (floor !== null && p.y - floor < 0.24 && (!wall || (s.follow ?? s.burst === "Fire"))) {
+            if (floor !== null && p.y - floor < 0.24 && (!wall || (s.follow ?? style.burns))) {
               this.stickers.deposit(this.b, [
                 {
                   kind: stain,
@@ -1004,7 +1049,7 @@ export class Workshop {
                   z: z - Math.round((wall?.z ?? 0) * 30),
                   normal: wall ? [Math.round(wall.x * 1000), 0, Math.round(wall.z * 1000)] : [0, 1000, 0],
                   angle: (e.id * 89 + marks * 67) % 360,
-                  size: Math.min(2100, cells ? s.w : Math.max(420, style.start * 2)),
+                  size: Math.min(2100, cells ? s.w : Math.max(420, style.layers[0].start * 2)),
                   ...(!wall && Math.abs(soil! - floor * 1000) < 10 ? { soil: true as const } : {}),
                 },
               ]);
@@ -1021,45 +1066,38 @@ export class Workshop {
         }
         const density = !cells
           ? 1
-          : s.burst === "Fire"
+          : style.burns
             ? Math.min(1.86, 1.18 + e.front * 0.018)
             : Math.min(4, 0.24 + e.front * 0.042);
         // Ease the requested spawn rate into the distance instead of allocating
         // full-size plumes for a tabletop view or the far edge of the world.
-        const lod = overview ? 0.35 : birthFraction(distance, e.rate * density);
+        const rate = style.layers[0].rate;
+        const lod = overview ? 0.35 : birthFraction(distance, rate * density);
         const scale = particleScale(lod), fade = particleFade(distance);
-        e.elapsed += Math.min(0.1, dt) * e.rate * density * lod;
-        const count = loop ? Math.floor(e.elapsed) : e.active ? 0 : Math.ceil(e.rate * lod);
-        e.elapsed %= 1;
-        if (count && s.burst === "Fire") {
-          // Keep each tongue local on long strokes. Sample once per birth,
-          // independent of frame batching, even at low frame rates.
-          for (let j = 0; j < Math.min(count, maxRate); j++) {
-            const seq = ++this.seq;
-            // Consecutive multiplicative hashes modulo small cell counts
-            // can revisit a single strip. Select with the high bits instead.
-            const sample = (Math.imul(seq, 2654435761) >>> 0) / 4294967296;
-            const origin = cells?.[Math.floor(sample * e.front)]?.point ?? e.point;
-            const middle = cells && e.front ? e.core : e.point;
-            const core = origin.distanceToSquared(middle) < 0.85 ? middle : origin;
-            this.batch.emit(this.kit, s.burst, origin, up, 1, seq, core, scale, fade);
-            if (seq % 8 === 0) this.batch.emit(this.kit, "Embers", origin, up, 1, seq, origin, scale, fade);
-            if (seq % 16 === 0) this.batch.emit(this.kit, "Smoke", origin, up, 1, seq, origin, scale, fade);
-          }
-        } else if (count) {
-          const origin = cells
-            ? cells[(Math.imul(this.seq + 1, 2654435761) >>> 0) % Math.max(1, e.front)].point
-            : e.point;
-          this.batch.emit(this.kit, s.burst, origin, up, count, ++this.seq, origin, scale, fade);
-        }
+        this.seq = e.births.plan(Math.min(0.1, dt), {
+          loop, started: !e.active, amount: density * lod, lod, scale, fade, seq: this.seq,
+          point: e.point, cells, front: e.front, core: e.core,
+          // A built-in effect never had a direction, and an older world may say one that nobody saw.
+          turn: s.own ? s.yaw * Math.PI / 180 : 0,
+        });
+        demand += e.births.wanted;
       }
       if (!on) {
         this.sound.reset(e.id);
+        e.births.rest();
         e.age = e.front = 0;
       }
       // A trigger edge is consumed once, even if the listener is elsewhere.
       // Walking back into range must not replay an explosion or its sound.
       e.active = on;
+    }
+    // Divide this tick's remaining slots among emitters before constructing
+    // any particles. Even the last puff gets its share in a crowded scene.
+    if (demand) for (const { births } of this.emitters) {
+      if (!births.wanted) continue;
+      const quota = Math.round(Math.min(demand, this.batch.room) * births.wanted / demand);
+      demand -= births.wanted;
+      births.send(this.batch, quota);
     }
     if (this.glow) {
       if ((this.exposureClock -= dt) <= 0) {
@@ -1069,20 +1107,25 @@ export class Workshop {
       const gain = overview ? 1 : 1 - T.MathUtils.smoothstep(eye.distanceTo(this.lightAt), 18, 30);
       const envelope = this.fireEnvelope;
       envelope.follow(this.lit, gain, dt);
-      if (this.lit >= 0 && envelope.owner === this.lit) this.glowPoint.copy(this.lightAt);
-      this.shimmerGain.value = envelope.gain;
+      if (this.lit >= 0 && envelope.owner === this.lit) {
+        this.glowPoint.copy(this.lightAt);
+        this.look = this.emitters.find((e) => e.id === this.lit)?.style ?? styleOf(this.kit, "Fire");
+      }
+      const light = this.look.light ?? { ...usualLight, power: 0 }, haze = this.look.haze ?? { ...usualHaze, strength: 0 };
+      this.shimmerGain.value = envelope.gain * (haze.strength / 100);
       const fire = envelope.gain > 0;
       const t = this.time.value;
-      const flicker = 1 + 0.13 * Math.sin(12 * t) + 0.09 * Math.sin(23 * t) + 0.07 * Math.sin(4.7 * t);
-      this.glow.intensity = fire ? envelope.gain * 5.8 * flicker * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
+      this.glow.color.set(light.tint);
+      this.glow.intensity = fire ? envelope.gain * (light.power / 10) * flicker(light, t) * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
       if (fire) {
         this.glow.position.copy(this.glowPoint);
         this.glow.position.y += 0.08 * Math.sin(9 * t);
         this.shimmer!.position.copy(this.glowPoint);
-        this.shimmer!.position.y += 0.32;
+        this.shimmer!.position.y += 0.32 * (haze.size / 100);
       }
-      this.glow.distance = 5.8 * this.model.scale.x;
-      this.shimmer!.visible = fire;
+      this.glow.distance = (light.reach / 10) * this.model.scale.x;
+      this.shimmer!.scale.setScalar(haze.size / 100);
+      this.shimmer!.visible = fire && haze.strength > 0;
     }
     this.sound.finish();
     const wind = this.b.wind.vector.value;

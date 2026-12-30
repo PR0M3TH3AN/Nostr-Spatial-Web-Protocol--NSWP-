@@ -1,4 +1,4 @@
-import { railGroups } from "./workspace.js";
+import { railGroups, toolLabels } from "./workspace.js";
 import type { toolPaths } from "./tool-icons.js";
 
 // The tools at the left of a wide screen: one column, everything on one left edge, each group a dropdown. The owner, 27 December 2026:
@@ -6,7 +6,7 @@ import type { toolPaths } from "./tool-icons.js";
 
 type Key = keyof typeof toolPaths;
 /** Always in sight at the top, and at the foot. */
-export const pinnedTop = "Tools", pinnedFoot: readonly Key[] = ["Settings"];
+export const pinnedTop = "Tools", pinnedFoot: readonly Key[] = ["Particles", "Settings"];
 /** One row of the column, in CSS pixels. Rows, headings and the pinned tools are all as high. */
 export const ROW = 30, TIGHT_ROW = 26, FINGER_ROW = 44;
 
@@ -34,7 +34,7 @@ export function contents(keys: readonly string[]) {
 
 export const railStyle = `
       .rail{left:var(--edge);top:var(--below);width:var(--rail);max-height:calc(100dvh - var(--below) - var(--edge));padding:6px;
-        overflow-y:auto;scrollbar-width:thin;scrollbar-color:#666 transparent}
+        overflow-y:auto;scrollbar-width:thin;scrollbar-color:#555 transparent}
       .rail section{display:block}
       .rail section+section{margin-top:6px;padding-top:6px;border-top:1px solid #383838}
       .rail button{width:100%;min-height:${ROW}px;padding:0 10px;gap:10px;justify-content:flex-start;text-align:left;font-size:13px;font-weight:500;border-radius:6px}
@@ -68,7 +68,7 @@ export function toolRail(rail: HTMLElement, button: (key: Key) => HTMLElement, h
       // Shut, it says what is in it.
       const holds = document.createElement("small");
       holds.setAttribute("aria-hidden", "true");
-      holds.textContent = contents(own);
+      holds.textContent = contents(own.map((key) => toolLabels[key] ?? key));
       fold.append(name, holds);
       fold.onclick = () => { fold.blur(); toggle(name); };
       part.append(fold);
@@ -85,7 +85,7 @@ export function toolRail(rail: HTMLElement, button: (key: Key) => HTMLElement, h
   // Whoever hasn't chosen yet sees as much as fits, in the order things are usually made.
   let wanted = remembered() ?? names, chosen: string | undefined;
   const draw = () => {
-    const fingers = matchMedia("(pointer:coarse)").matches, fixed = 3 + names.length;
+    const fingers = matchMedia("(pointer:coarse)").matches, fixed = railGroups[0][1].length + pinnedFoot.length + names.length;
     // 13 px between two parts, and 14 px of frame around them all.
     const open = openGroups(wanted, sizes, Math.floor((high() - 14 - 13 * (names.length + 1)) / (fingers ? FINGER_ROW : ROW)) - fixed);
     // The newest group opens in any case. On a low screen the long ones then stand a little closer, so that Settings stays in sight.

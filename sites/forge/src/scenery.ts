@@ -4,7 +4,7 @@ import { adjustedStudio, candidateChunks, chunkField, fieldReader, hillsHeight }
 import { meshChunk } from "./voxel/mc.js";
 import { isStrip, knots, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { roofHeight, type Backdrop } from "./voxel/studio.js";
-import { type Recipe } from "./voxel/recipe.js";
+import { normalize, type Recipe } from "./voxel/recipe.js";
 import { Landscape, small, waterHeight } from "./landscape.js";
 import { waters, original, cliffAngle } from "./catalog.js";
 import { groundColor, hasLayers } from "./terrain-rules.js";
@@ -12,7 +12,9 @@ import { groundColor, hasLayers } from "./terrain-rules.js";
 // A self-contained, one-level snapshot. No links to accounts, parent skies or live saves.
 export function asBackdrop(recipe: Recipe): Backdrop {
   if(recipe.boundsMm[3]>32000) throw Error("Choose a 64 m world for the miniature skybox.");
-  const source = structuredClone(recipe);
+  // Nobody is seen in it. Its format is the one it needs without them.
+  const { cast, ...studio } = recipe.studio ?? {}, { format: _, ...rest } = recipe;
+  const source = cast ? normalize({ ...rest, studio }) : structuredClone(recipe);
   if (source.studio) {
     source.studio.lights = [];
     delete source.studio.entities;

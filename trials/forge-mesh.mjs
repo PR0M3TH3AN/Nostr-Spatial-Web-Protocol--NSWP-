@@ -2,6 +2,7 @@
 // node --import tsx trials/forge-mesh.mjs .shots/forge-cuts <out> desk|headset
 // Same-origin route only. Menu actions choose tools. All edits come from
 // mouse events or the simulated controller's pose and squeeze.
+import { goTo } from "./forge-tools.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -77,7 +78,7 @@ try {
     } else {
       const begin = page.getByRole("button", { name: "Start creating" });
       if (await begin.isVisible()) await begin.click();
-      await page.getByRole("button", { name: "Studio", exact: true }).click();
+      await goTo(page, "Studio");
     }
     await until(() => !!window.__forge.theForge().bench?.view);
     assert.equal(await ev(() => !!window.__forge.theForge().bench.mesh), on, "Use the --fittings trial build");

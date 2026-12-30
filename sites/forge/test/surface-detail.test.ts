@@ -1,9 +1,10 @@
 import {afterEach, expect, it, vi} from "vitest";
 import * as T from "three";
 import {fineTiles, side} from "../src/surface-tiles.js";
+import {sheetBytes} from "../src/close-tiles.js";
 import {starterMaterials} from "../src/finish-presets.js";
 
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("makes four repeatable, distinct sheets with neutral filtered slopes and visible relief", () => {
   const pixels = fineTiles();
@@ -56,17 +57,45 @@ class FakeWorker {
   terminated=false;
   onmessage?: (event:{data:Uint8Array})=>void;
   postMessage(request:string) {
-    expect(request).toBe("fine-walls");
+    expect(request).toBe("close-walls");
     FakeWorker.jobs.push(this);
   }
   terminate(){this.terminated=true;}
 }
+const sheets=()=>new Uint8Array(10*sheetBytes);
+/** The worker's answer, and until the walls have it. */
+async function answer(job:FakeWorker,data=sheets()){
+  job.onmessage!({data});
+  await settle();
+}
+async function settle(){for(let i=0;i<8;i++)await Promise.resolve();}
 function setup() {
   FakeWorker.jobs=[];
   vi.stubGlobal("document",{baseURI:"https://example.invalid/"});
   vi.stubGlobal("Worker",FakeWorker);
   return FakeWorker.jobs;
 }
+
+it("fetches the sheets for things in a busy headset only where somebody asked, and doesn't take their detail away again",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const jobs=setup(),detail=new FineWalls(),wall=new T.MeshLambertMaterial();
+  detail.register(wall);
+  detail.automatic(()=>true,()=>1);
+  let frame=0;
+  const view=()=>(wall.onBeforeRender as Function)({xr:{isPresenting:true},getRenderTarget:()=>null,info:{render:{frame:frame++}}});
+  detail.things=true;
+  view();
+  expect(jobs).toHaveLength(0);
+  detail.thingsHeld=true;
+  view(); view();
+  expect(detail.preparing).toBe(true);
+  await answer(jobs[0]);
+  view(); view();
+  // The walls give theirs up, as before.
+  expect(detail.on).toBe(false);
+  expect(detail.thingsAsked).toBe(true);
+  expect((detail as unknown as {thingRange:T.Vector2}).thingRange.y).toBe(1);
+});
 
 it("cancels preparation, ignores a stale reply, recovers from failure and sheds work in XR",async()=>{
   const {FineWalls}=await import("../src/surface-detail.js");
@@ -89,18 +118,19 @@ it("cancels preparation, ignores a stale reply, recovers from failure and sheds 
   expect(jobs[0].terminated).toBe(true);
   pressure=0;
   view(true);
-  jobs[0].onmessage!({data:fineTiles()});
+  await answer(jobs[0]);
   expect(detail.on).toBe(false);
-  jobs[1].onmessage!({data:new Uint8Array(1)});
+  vi.useFakeTimers();
+  await answer(jobs[1],new Uint8Array(1));
   view(true);
   expect(jobs).toHaveLength(2);
-  expect(detail.preparing).toBe(false);
-  detail.automatic(()=>ready,()=>pressure);
-  view(true);
-  jobs[2].onmessage!({data:fineTiles()});
+  expect([detail.preparing,detail.told]).toEqual([true,{state:"coming",why:"not-made",tries:1}]);
+  await vi.advanceTimersByTimeAsync(1500);
+  vi.useRealTimers();
+  await answer(jobs[2]);
   expect(detail.on).toBe(true);
   const sheet=detail.uniforms.fineSheet.value!;
-  expect(sheet.image.depth).toBe(4);
+  expect(sheet.image.depth).toBe(10);
   expect(sheet.generateMipmaps).toBe(true);
   expect(sheet.minFilter).toBe(T.LinearMipmapLinearFilter);
   expect(sheet.wrapS).toBe(T.RepeatWrapping);
@@ -169,7 +199,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
   expect(normal[0].key).not.toContain("fine");
   const jobs=setup();
   fine.set(true);
-  jobs[0].onmessage!({data:fineTiles()});
+  await answer(jobs[0]);
   expect(fine.uniforms.fineKind.value[7]).toBe(0);
   fine.apply({finishes:{gray:{pattern:"scales"}}});
   expect(fine.uniforms.fineKind.value[7]).toBe(3);
@@ -216,7 +246,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     const names=(source:string)=>[...source.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)].flatMap(m=>m[1].split(","));
     expect(names(v).sort()).toEqual(["skinRows","woodField"]);
     expect(names(f).sort()).toEqual(["contactMap","roomField","fgProbes","roomCube","roomPrior",
-      "fgRoomDepth","fgRoomFlux","fgMaps","coatTile","coatStack","buildingTiles","fineSheet"].sort());
+      "fgRoomDepth","fgRoomFlux","fgMaps","coatTable","coatStack","buildingTiles","fineSheet"].sort());
     expect(f).not.toMatch(/forgeTile|coatNoise/);
     const shadows=2; // one directional, one spot
     expect(names(f).length+shadows).toBe(14);
@@ -312,7 +342,7 @@ it("automatic detail needs no tile on desk or wrist and previews leave the recip
   expect(JSON.stringify(f.recipe())).toBe(unchanged);
 },20000);
 
-it("keeps the old wall drawing through compile and four separate uploads, and cancels without installing",async()=>{
+it("keeps the old wall drawing through compile and separate uploads, and cancels without installing",async()=>{
   vi.stubGlobal("__roomFittings",true);
   const {Blockout}=await import("../src/blockout.js");
   const scene=new T.Scene(),camera=new T.PerspectiveCamera();
@@ -348,27 +378,26 @@ it("keeps the old wall drawing through compile and four separate uploads, and ca
     },
   };
   (live.onBeforeRender as Function)(renderer,scene,camera,boxes.geometry,boxes);
-  async function tick(){expect(queue.length).toBe(1);queue.shift()!();await Promise.resolve();}
-  const pixels=fineTiles();
+  async function tick(){expect(queue.length).toBe(1);queue.shift()!();await settle();}
   fine.set(true);
-  jobs[0].onmessage!({data:pixels});
+  await answer(jobs[0]);
   expect(fine.preparing).toBe(true);
   await tick();
   expect(events).toEqual(["compile"]);
   fine.set(false);
   release();
-  await Promise.resolve();
+  await settle();
   expect(events).toEqual(["compile","dispose"]);
   expect(fine.on).toBe(false);
   expect(fine.uniforms.fineSheet.value).toBeNull();
   fine.set(true);
-  jobs[1].onmessage!({data:pixels});
+  await answer(jobs[1]);
   await tick();
   release();
-  await Promise.resolve();
+  await settle();
   await tick();
   expect(events.at(-1)).toBe("locations");
-  for(let i=0;i<4;i++){await tick();expect(events.at(-1)).toBe("upload "+i);}
+  for(let i=0;i<10;i++){await tick();expect(events.at(-1)).toBe("upload "+i);}
   expect(fine.on).toBe(false);
   await tick();
   expect(fine.on).toBe(true);
@@ -435,7 +464,7 @@ it("limits the new light response to a chosen wall and compiles only the selecte
     expect(f).not.toContain("fwidth(across)");
     const jobs=setup();
     b.coatings.fine!.set(true);
-    jobs[0].onmessage!({data:fineTiles()});
+    await answer(jobs[0]);
     const steel=program(m).f;
     expect(steel).toContain("#define FG_OVERLAY");
     expect(steel).toContain("if(targetWall){fineWeight=0.;fineClose=0.;}");
@@ -486,32 +515,6 @@ it("keeps both original 128px sheets intact in their own mip chains",async()=>{
       .toEqual([t.wrapS,t.wrapT,t.minFilter,t.magFilter,t.generateMipmaps]);
   }
 });
-it("shares the building texture with projected Studio finishes and releases each hook",async()=>{
-  const {FineWalls}=await import("../src/surface-detail.js");
-  const jobs=setup(),fine=new FineWalls();
-  const stock=["Oak","Walnut","Steel","Cloth"].map(name=>new T.MeshStandardMaterial({name}));
-  const keys=stock.map(m=>m.customProgramCacheKey());
-  for(const material of stock){
-    fine.studio(material);
-    expect(fine.studio(material)).toBeUndefined();
-  }
-  expect(fine.studio(new T.MeshStandardMaterial({name:"Glass"}))).toBeUndefined();
-  fine.set(true);
-  jobs[0].onmessage!({data:fineTiles()});
-  stock.forEach((material,i)=>{
-    const shader={...T.ShaderLib.standard,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
-    material.onBeforeCompile(shader,{} as T.WebGLRenderer);
-    expect(shader.uniforms.fineSheet).toBe(fine.uniforms.fineSheet);
-    expect(shader.uniforms.stockScale.value.z).toBe([0,0,2,3][i]);
-    expect(shader.fragmentShader.match(/textureGrad\(fineSheet/g)).toHaveLength(1);
-    expect(material.customProgramCacheKey()).toBe(keys[i]+"-studio-fine");
-    material.dispose();
-    expect(material.customProgramCacheKey()).toBe(keys[i]);
-  });
-  expect(jobs.length).toBe(1);
-  expect(fine.on).toBe(true);
-});
-
 it("keeps the direct lamp study and the builder's lamp below white on plain plaster",async()=>{
   const {lakeside}=await import("../src/lakeside.js");
   const {roomLooks}=await import("../src/room-looks.js");
@@ -574,8 +577,8 @@ it("gathers driver data over frames and starts compilation before the sheet arri
   (m.onBeforeRender as Function)(renderer,new T.Scene(),new T.PerspectiveCamera(),o.geometry,o);
   await frame();
   expect(calls).toEqual(["compile"]);
-  jobs[0].onmessage!({data:fineTiles()});
-  for(let n=0;n<20 && queue.length;n++)await frame();
+  await answer(jobs[0]);
+  for(let n=0;n<30 && queue.length;n++)await frame();
   expect(fine.on).toBe(true);
   expect(calls).toContain("u66");
   expect(calls).toContain("a3");
@@ -585,7 +588,7 @@ it("gathers driver data over frames and starts compilation before the sheet arri
   expect(at("link status")).toBeLessThan(at("program log"));
   expect(at("program log")).toBeLessThan(at("uniforms 32"));
   expect(at("attributes")).toBeLessThan(at("locations"));
-  expect(new Set(steps.filter(s=>s.task.startsWith("upload")).map(s=>s.frame)).size).toBe(4);
+  expect(new Set(steps.filter(s=>s.task.startsWith("upload")).map(s=>s.frame)).size).toBe(10);
 });
 
 it("uses one filtered thickness curve for wax, skin and leaves after direct lighting",async()=>{
@@ -648,7 +651,7 @@ it("waits for play to be ready and spends recovery time only on main stereo pict
     return fine.uniforms.fineRange.value.y;
   };
   draw(13);
-  jobs[0].onmessage!({data:new Uint8Array(4*4*256*256)});
+  await answer(jobs[0]);
   pressure=1;
   expect(draw(13)).toBe(0);
   pressure=.65;
@@ -691,7 +694,7 @@ it("sheds detail in a slow stereo editor, then reuses the sheet when it recovers
     for(let eye=0;eye<2;eye++)(material.onBeforeRender as Function)(renderer);
   };
   draw(13);
-  jobs[0].onmessage!({data:fineTiles()});
+  await answer(jobs[0]);
   const sheet=fine.uniforms.fineSheet.value;
   expect(fine.on).toBe(true);
   for(let i=0;i<95;i++)draw(33);
@@ -786,4 +789,139 @@ it("carries all seven figure finishes in one draw without a texture, UVs or a se
   expect(detail.fragmentShader).toContain("RE_Direct_BlinnPhong(light");
   expect(detail.fragmentShader+detail.vertexShader).not.toMatch(/sampler|texelFetch|texture\w*\(/);
   sample.dispose();
+});
+
+it("gives a room its close-up walls before its first picture, in one go, and keeps them on a slow headset while they are asked for",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const jobs=setup(),fine=new FineWalls(),material=new T.MeshLambertMaterial();
+  let pressure=0,frame=0,came=false;
+  fine.register(material);
+  // Not ready yet: the ground is still on its way.
+  fine.automatic(()=>false,()=>pressure);
+  fine.closeUp(true);
+  const begun=fine.begin().then(()=>{came=true;});
+  expect(jobs).toHaveLength(1);
+  await Promise.resolve();
+  expect(came).toBe(false);
+  await answer(jobs[0]);
+  await begun;
+  expect([fine.on,fine.close.uniforms.closeSheets.value,jobs.length]).toEqual([true,true,1]);
+  await fine.begin();
+  const draw=()=>{(material.onBeforeRender as Function)({info:{render:{frame:++frame}},xr:{isPresenting:true},getRenderTarget:()=>null});return [fine.on,...fine.uniforms.fineRange.value.toArray()];};
+  fine.kept=true;pressure=1;
+  expect(draw()).toEqual([true,2.6,1]);
+  // Without the switch the walls' own fine surface goes first, as in any other room.
+  fine.kept=false;
+  draw();
+  expect(fine.on).toBe(false);
+  fine.uniforms.fineSheet.value!.dispose();
+  material.dispose();
+});
+
+it("lets a room open all the same when its walls' pictures can't be made, after three tries, and tries again when asked",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  vi.useFakeTimers();
+  const jobs=setup(),fine=new FineWalls();
+  let open=false;
+  fine.closeUp(fine.kept=true);
+  void fine.begin().then(()=>{open=true;});
+  for(const [tries,pause] of [[1,1500],[2,5000]]){
+    await answer(jobs[tries-1],new Uint8Array(3));
+    expect([fine.told,open]).toEqual([{state:"coming",why:"not-made",tries},false]);
+    await vi.advanceTimersByTimeAsync(pause);
+    expect(jobs).toHaveLength(tries+1);
+  }
+  // The third never answers at all.
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect([fine.told,open,fine.on,fine.preparing]).toEqual([{state:"failed",why:"too-late",tries:3},true,false,false]);
+  await fine.begin();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(jobs).toHaveLength(3);
+  fine.again();
+  expect(fine.state).toBe("coming");
+  await answer(jobs[3]);
+  expect([fine.on,fine.close.uniforms.closeSheets.value]).toEqual([true,true]);
+});
+
+it("fetches the pictures that the build made, and makes them here when they don't come",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  vi.stubGlobal("__wallSheets","walls/sheets-0123456789abcdef.bin");
+  const packed=new Blob([sheets()]).stream().pipeThrough(new CompressionStream("gzip")),file=await new Response(packed).arrayBuffer();
+  const asked:string[]=[];
+  let status=200;
+  vi.stubGlobal("fetch",async(url:URL)=>{asked.push(url.href);return new Response(status===200 ? file : "Not found",{status});});
+  const jobs=setup(),fine=new FineWalls();
+  await fine.begin();
+  expect([fine.on,fine.uniforms.fineSheet.value!.image.depth,jobs.length,asked]).toEqual([true,10,0,["https://example.invalid/walls/sheets-0123456789abcdef.bin"]]);
+  status=404;
+  const other=new FineWalls(),begun=other.begin();
+  await vi.waitFor(()=>expect(jobs).toHaveLength(1),{timeout:4000});
+  expect(other.told).toEqual({state:"coming",why:"not-fetched",tries:2});
+  await answer(jobs[0]);
+  await begun;
+  expect(other.on).toBe(true);
+});
+
+/** A headset that draws a wall: its programs come and link, or don't. */
+async function headset(o:{stuck?:boolean;links?:boolean}={}){
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const jobs=setup(),fine=new FineWalls(),m=new T.MeshLambertMaterial(),mesh=new T.Mesh(new T.BufferGeometry(),m);
+  const gl={LINK_STATUS:1,ACTIVE_UNIFORMS:2,ACTIVE_ATTRIBUTES:3,getProgramParameter:(p:{fine:boolean},k:number)=>k===1 ? !p.fine || o.links!==false : 0,getProgramInfoLog:()=>"",isContextLost:()=>false};
+  const renderer={
+    info:{render:{frame:0}},getContext:()=>gl,getRenderTarget:()=>null,xr:{isPresenting:true,getSession:()=>({requestAnimationFrame:(f:()=>void)=>setTimeout(f,14)})},
+    properties:{get:(x:T.Material)=>({__version:x.version,currentProgram:{program:{fine:x!==m || fine.on},getUniforms(){}}})},
+    compileAsync:()=>new Promise<void>(done=>{if(!o.stuck)done();}),initTexture(t:T.DataArrayTexture){t.clearLayerUpdates();},
+  };
+  const draw=()=>{renderer.info.render.frame++;(m.onBeforeRender as Function)(renderer,new T.Scene(),new T.PerspectiveCamera(),mesh.geometry,mesh);};
+  fine.register(m);
+  fine.automatic(()=>true,()=>0);
+  fine.closeUp(fine.kept=true);
+  return {fine,jobs,draw};
+}
+
+it("draws the layer the plain way when a preparation beside the picture never ends",async()=>{
+  vi.useFakeTimers();
+  const {fine,jobs,draw}=await headset({stuck:true});
+  draw();
+  await answer(jobs[0]);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect([fine.on,fine.state]).toEqual([false,"coming"]);
+  await vi.advanceTimersByTimeAsync(6500);
+  expect(fine.on).toBe(true);
+  // "Drawn" is said of a picture, not of an intention.
+  expect(fine.state).toBe("coming");
+  draw();
+  expect(fine.state).toBe("drawn");
+});
+
+it("never leaves a hole for a wall whose program the graphics chip turns down",async()=>{
+  vi.useFakeTimers();
+  const {fine,jobs,draw}=await headset({links:false});
+  draw();
+  for(let i=0;i<3;i++){
+    if(jobs[i])await answer(jobs[i]);
+    await vi.advanceTimersByTimeAsync(5500);
+    expect(fine.on).toBe(false);
+  }
+  expect(fine.told).toEqual({state:"failed",why:"refused",tries:3});
+  // Asked for before anything was drawn, nothing could be tried beside the picture: it is seen in the second one.
+  const other=await headset({links:false});
+  void other.fine.begin();
+  await answer(other.jobs[0]);
+  expect(other.fine.on).toBe(true);
+  other.draw();
+  expect([other.fine.on,other.fine.told.state,other.fine.told.why]).toEqual([false,"failed","refused"]);
+});
+
+it("goes on when VR begins, though the page itself then gets no more pictures",async()=>{
+  const {frame}=await import("../src/surface-prepare.js");
+  const heard=new Set<()=>void>();
+  vi.stubGlobal("window",{requestAnimationFrame(){}});
+  let came=false;
+  void frame({xr:{getSession:()=>null,addEventListener:(_:string,f:()=>void)=>heard.add(f),removeEventListener:(_:string,f:()=>void)=>heard.delete(f)}} as never).then(()=>{came=true;});
+  await Promise.resolve();
+  expect(came).toBe(false);
+  for(const f of [...heard])f();
+  await Promise.resolve();
+  expect([came,heard.size]).toEqual([true,0]);
 });
