@@ -24,5 +24,12 @@
   "seconds": 87,
   "sendMB": 3.04,
   "chipMB": 44.32
+ },
+ "highlands-built": {
+  "rooms": 4,
+  "lamps": 4,
+  "seconds": 4,
+  "sendMB": 0.24,
+  "chipMB": 9.5
  }
 }

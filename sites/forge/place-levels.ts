@@ -9,7 +9,7 @@ import type { Recipe } from "./src/voxel/recipe.js";
 /** Those that may be without for now, and why. The only reasons: "being made", or a hard limit of the graphics chip, said out loud. A world without a room under a roof needs none and isn't here. */
 export const withoutLight: Readonly<Record<string, string>> = {
   ferry: "being made", bunker: "being made", "cabin-cuts": "being made", "pump-house": "being made", "pump-dusk": "being made", orchard: "being made",
-  weather: "being made", daylight: "being made", highlands: "being made", bellwater: "being made", bellwater640: "being made", "lantern-tarn": "being made",
+  weather: "being made", daylight: "being made", bellwater: "being made", bellwater640: "being made", "lantern-tarn": "being made",
 };
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url)), json = (path: string) => JSON.parse(readFileSync(here(path), "utf8")) as unknown;

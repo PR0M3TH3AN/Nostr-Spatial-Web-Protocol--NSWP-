@@ -15,6 +15,7 @@ const levels = {
   guard: { room: at([4.4, 7.2], [2.6, 5.4], 0), bunk: at([4.7, 7.3], [4.2, 4.9], 0, -4), locker: at([-2.2, 2.4], [-8, -3], 0), lower: at([-2.4, 2.2], [-8, -3], -3) },
   cabin: { lounge: at([-.4, -.7], [-3.6, -3.8]), study: at([1.6, -.8], [4, -3.8]), doorway: at([-2.6, -1.6], [3, -2.5]), bedroom: at([.3, -.8], [-3.6, -4], 3.1), cellar: at([.3, -.8], [-3.6, -4], -2.9), outside: at([-1, 6], [-.6, 0], 0, 0) },
   lantern: { taproom: at([2.8, 3.4], [-2, -2.5]), bar: at([1.6, -2], [-3, 2]), snug: at([5, 2.8], [9, -2]), guest: at([10.2, 3], [5, -2], 3.1), cellar: at([10.2, 3], [5, -2], -2.9), outside: at([-1.5, 10.5], [0, 4.5], 0, 0) },
+  highlands: { hall: at([9, -11], [4.5, -15], 4.5), tower: at([13, -12.6], [10.2, -15.6], 4.5), store: at([17, -8.6], [13, -11.6], 4.5), outside: at([4, -4], [6.4, -10.5], 4.5, 0) },
 };
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED("127.0.0.1"), ...GRAPHICS, "--mute-audio"] }), report = {};
