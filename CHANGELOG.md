@@ -17,6 +17,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
 - **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
+- **On a door's card and in a conversation too, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/chamber.ts`, `crossing-card.ts`, `talk.ts`). Another door's card, another page of it,
+  other buttons, or the next step of a talk that came while the trigger was held takes nothing from its release, however long it was held. The next pull
+  counts. A line, a switch or the countdown that changes meanwhile is the same card. Nothing to do for a world, nor for a client that hands its crossing to
+  `createMenuAim`.
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
 - **Forge: putting something down leaves the view where it was.**
