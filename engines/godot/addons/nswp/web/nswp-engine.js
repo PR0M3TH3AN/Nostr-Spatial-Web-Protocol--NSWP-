@@ -66118,6 +66118,19 @@ void main() {
   var STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 };
   var turnAt = -STARS_TURN.afterMs;
 
+  // packages/sdk/src/card-copy.ts
+  function copyInFrame(renderer, run2) {
+    let copied = false;
+    try {
+      run2((from, to, at) => {
+        copied = true;
+        renderer.copyTextureToTexture(from, to, null, at);
+      });
+    } finally {
+      if (copied) renderer.setRenderTarget?.(renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel());
+    }
+  }
+
   // packages/sdk/src/batch-put.ts
   function batchPut(a, o, v2) {
     const f = Math.fround(v2);
@@ -66636,15 +66649,17 @@ void main() {
       let last = null;
       for (const l of this.labels) if (l.dirty && l.slot) (last ?? (last = /* @__PURE__ */ new Map())).set(l.slot.page, l);
       if (!last) return;
-      for (const l of this.labels) {
-        if (!l.dirty || !l.slot) continue;
-        const { page, rect } = l.slot;
-        const scratch = this.paint(l);
-        page.texture.mipmapsAutoUpdate = last.get(page) === l;
-        renderer.copyTextureToTexture(scratch, page.texture, null, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
-        page.texture.mipmapsAutoUpdate = true;
-        l.dirty = false;
-      }
+      copyInFrame(renderer, (copy) => {
+        for (const l of this.labels) {
+          if (!l.dirty || !l.slot) continue;
+          const { page, rect } = l.slot;
+          const scratch = this.paint(l);
+          page.texture.mipmapsAutoUpdate = last.get(page) === l;
+          copy(scratch, page.texture, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
+          page.texture.mipmapsAutoUpdate = true;
+          l.dirty = false;
+        }
+      });
     }
     /** A label's rectangle, drawn on a canvas of its size: its canvas, and its edges drawn again into the gutter. */
     paint(label) {

@@ -155,7 +155,8 @@ function archMaskTexture(): THREE.Texture {
   g.beginPath();
   g.moveTo(0, canvas.height);
   g.lineTo(0, canvas.height - SPRING * k);
-  g.arc(canvas.width / 2, canvas.height - SPRING * k, canvas.width / 2, Math.PI, 0);
+  // A pixel wider than the opening, into the frame: read from a smaller copy of itself, the arch ended just short of it.
+  g.arc(canvas.width / 2, canvas.height - SPRING * k, canvas.width / 2 + 1, Math.PI, 0);
   g.lineTo(canvas.width, canvas.height);
   g.closePath();
   g.fillStyle = "#ffffff";

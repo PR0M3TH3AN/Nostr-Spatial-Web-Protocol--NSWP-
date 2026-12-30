@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { createPortalGate, type PortalGate } from "../../packages/sdk/src/home.js";
 import { doorVeilMaterial } from "../../packages/sdk/src/door-batch.js";
+import { PORTAL_HEIGHT, PORTAL_WIDTH } from "../../packages/sdk/src/gate-size.js";
 import { windowBatchesOf } from "../../packages/sdk/src/window-batch.js";
 import { setPortalPicture } from "../../packages/sdk/src/three.js";
 
@@ -117,21 +118,80 @@ w.__move = async (bits: 16 | 24, by: "shared" | "own") => {
   s.done();
   return { together, framesWithVeil: seen.filter((n) => n > 0).length, mostPixels: Math.max(...seen), hidden };
 };
+/**
+ * One door seen large, near and at 8 m, straight on and from the side: whether the place shows through between the picture
+ * and the frame. A plain sheet in the exact shape of the opening stands where the veil does and is taken away again: each
+ * pixel that changes was seen through a gap. `open`: the same with no picture there, so that this measure sees a gap.
+ */
+w.__rim = async (frame: "alloy" | "wire", spot: { away: number; side: number; at: number; fov: number }, shot = false) => {
+  const [RW, RH] = [960, 960];
+  const target = new THREE.WebGLRenderTarget(RW, RH, { samples: 4 });
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xffffff);
+  const gate = createPortalGate({ url: "https://rim.example/" }, { color: 0x20ff60, frame });
+  scene.add(gate.group);
+  const window = gate.showThrough(null);
+  setPortalPicture(window, picture(), { fade: 0, layer: "soft" });
+  const spring = PORTAL_HEIGHT - PORTAL_WIDTH / 2;
+  const arch = new THREE.Shape();
+  arch.moveTo(-PORTAL_WIDTH / 2, 0).lineTo(-PORTAL_WIDTH / 2, spring).absarc(0, spring, PORTAL_WIDTH / 2, Math.PI, 0, true).lineTo(PORTAL_WIDTH / 2, 0);
+  const sheet = new THREE.Mesh(new THREE.ShapeGeometry(arch, 256), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }));
+  scene.add(sheet);
+  const camera = new THREE.PerspectiveCamera(spot.fov, RW / RH, 0.05, 700);
+  const a = (spot.side * Math.PI) / 180;
+  camera.position.set(Math.sin(a) * spot.away, 1.6, Math.cos(a) * spot.away);
+  camera.lookAt(0, spot.at, 0);
+  const pixels = new Uint8Array(RW * RH * 4);
+  const draw = (withSheet: boolean) => {
+    sheet.visible = withSheet;
+    gate.update(1, 0.016);
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.readRenderTargetPixels(target, 0, 0, RW, RH, pixels);
+    renderer.setRenderTarget(null);
+    return pixels.slice();
+  };
+  const changed = (x: Uint8Array, y: Uint8Array) => {
+    let n = 0;
+    let most = 0;
+    for (let i = 0; i < x.length; i += 4) {
+      const d = Math.max(Math.abs(x[i]! - y[i]!), Math.abs(x[i + 1]! - y[i + 1]!), Math.abs(x[i + 2]! - y[i + 2]!));
+      if (d > 24) n++;
+      most = Math.max(most, d);
+    }
+    return { n, most };
+  };
+  for (let i = 0; i < 40 && shared(scene) < 1; i++) (draw(false), await settle());
+  const together = shared(scene);
+  const through = changed(draw(true), draw(false));
+  const seen = shot ? toPng(draw(false), RW, RH) : null;
+  // No picture and no veil: the opening is open.
+  window.visible = false;
+  doorVeilMaterial().visible = false;
+  const open = changed(draw(true), draw(false)).n;
+  doorVeilMaterial().visible = true;
+  gate.dispose();
+  target.dispose();
+  return { together, through: through.n, most: through.most, open, seen };
+};
+const toPng = (p: Uint8Array, wide: number, high: number): string => {
+  const c = document.createElement("canvas");
+  c.width = wide;
+  c.height = high;
+  const g = c.getContext("2d")!;
+  const img = g.createImageData(wide, high);
+  for (let y = 0; y < high; y++) for (let x = 0; x < wide * 4; x++) img.data[y * wide * 4 + x] = x % 4 === 3 ? 255 : p[(high - 1 - y) * wide * 4 + x]!;
+  g.putImageData(img, 0, 0);
+  return c.toDataURL("image/png");
+};
 /** The doors with their pictures, for a look. */
 w.__show = async () => {
   const s = setup(16);
   s.look(0, 0, 0);
   for (const g of s.gates) setPortalPicture(g.showThrough(null), picture(), { fade: 0, layer: "soft" });
   for (let i = 0; i < 40 && shared(s.scene) < 3; i++) (s.draw(), await settle());
-  const p = s.draw();
-  const c = document.createElement("canvas");
-  c.width = W;
-  c.height = H;
-  const g = c.getContext("2d")!;
-  const img = g.createImageData(W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W * 4; x++) img.data[y * W * 4 + x] = x % 4 === 3 ? 255 : p[(H - 1 - y) * W * 4 + x]!;
-  g.putImageData(img, 0, 0);
+  const seen = toPng(s.draw(), W, H);
   s.done();
-  return c.toDataURL("image/png");
+  return seen;
 };
 w.__ready = true;

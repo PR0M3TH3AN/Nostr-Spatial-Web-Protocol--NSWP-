@@ -3,8 +3,12 @@
  * what each instance is handed, their soft pictures as layers of one array, and each window's own material put out of
  * the drawing for that drawing only. The draw-budget trial counts it drawn, and BitPortal's Cyberspace was looked at.
  */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { copyInFrame } from "../src/card-copy.js";
 import { createPortalWindow, ripplePortal, setPortalPicture } from "../src/three.js";
 import { batchPortalWindows, windowBatchesOf, WINDOW_SOFT_LAYER } from "../src/window-batch.js";
 
@@ -218,5 +222,29 @@ describe("every portal window in a scene, one draw", () => {
     (a.material as THREE.Material).dispose();
     draw();
     expect(windowBatchesOf(scene)[0]!.count).toBe(1);
+  });
+});
+
+describe("a picture copied on the card inside a frame", () => {
+  it("is copied through copyInFrame everywhere in the kit, which binds again what was being drawn to", () => {
+    const src = fileURLToPath(new URL("../src/", import.meta.url));
+    const own = (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && /\.copyTextureToTexture\(/.test(readFileSync(join(src, f), "utf8")));
+    expect(own).toEqual(["card-copy.ts"]);
+    const did: string[] = [];
+    const target = {} as THREE.WebGLRenderTarget;
+    const r = {
+      copyTextureToTexture: () => void did.push("copy"),
+      getRenderTarget: () => target,
+      getActiveCubeFace: () => 3,
+      getActiveMipmapLevel: () => 1,
+      setRenderTarget: (...a: unknown[]) => void did.push(a[0] === target && a[1] === 3 && a[2] === 1 ? "bound" : "wrong"),
+    } as unknown as THREE.WebGLRenderer;
+    const t = new THREE.Texture();
+    copyInFrame(r, () => {});
+    expect(did).toEqual([]);
+    copyInFrame(r, (copy) => (copy(t, t, new THREE.Vector2()), copy(t, t, new THREE.Vector2())));
+    expect(did).toEqual(["copy", "copy", "bound"]);
+    expect(() => copyInFrame(r, (copy) => { copy(t, t, new THREE.Vector2()); throw new Error("lost"); })).toThrow("lost");
+    expect(did.at(-1)).toBe("bound");
   });
 });

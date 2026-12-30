@@ -3,7 +3,8 @@
 //   - a frame in which a door's picture is copied for the doors' shared draw is drawn whole, never left empty;
 //   - the veil behind a picture never comes through it, at 4, 10 and 20 m, 600 m out, whether the distance is kept in 16
 //     bits or 24, and whether the shared draw or the window itself draws the picture;
-//   - and with the picture hidden, the veil is there.
+//   - and with the picture hidden, the veil is there;
+//   - nothing shows between a picture and its frame, along the whole arch, near and at 8 m, straight on and from the side.
 //
 // What is real: the kit's doorways, three.js, Chrome's WebGL. Made up: the picture drawn into, in place of a headset's,
 // and the head's moves. It measures no times, so it draws in software. Nothing is fetched from anywhere but this script.
@@ -43,6 +44,10 @@ try {
   await page.goto(`${PAGE}/`);
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30_000 });
 
+  const shots = join(SHOTS, "door-pictures");
+  mkdirSync(shots, { recursive: true });
+  const save = (name, url) => writeFileSync(join(shots, name), Buffer.from(url.split(",")[1], "base64"));
+
   const come = await page.evaluate(() => window.__come());
   check("the three doors' pictures are drawn together", come.together === 3, come.together);
   check("no frame is empty as a door's picture comes", come.frames === 12 && come.empty.length === 0, come);
@@ -53,10 +58,20 @@ try {
       check(`${name}: no veil through a picture in 60 frames`, m.together === (by === "own" ? 0 : 3) && m.framesWithVeil === 0, m);
       check(`${name}: the veil is there with the picture hidden`, m.hidden > 500, m.hidden);
     }
-  const shots = join(SHOTS, "door-pictures");
-  mkdirSync(shots, { recursive: true });
-  writeFileSync(join(shots, "doors.png"), Buffer.from((await page.evaluate(() => window.__show())).split(",")[1], "base64"));
-  console.log(`picture: ${join(shots, "doors.png")}`);
+  // The door from its foot to its crown, its crown alone, and at 8 m: as a headset draws it (24 points a degree) and enlarged.
+  // The neon frame is open lines, seen through everywhere: only straight on does an edge of the picture mean anything there.
+  const SPOTS = { near: { away: 2.2, at: 1.05, fov: 56 }, crown: { away: 0.9, at: 1.75, fov: 60 }, far: { away: 8, at: 1.05, fov: 40 }, "far-large": { away: 8, at: 1.05, fov: 18 } };
+  for (const frame of ["alloy", "wire"])
+    for (const side of frame === "alloy" ? [0, 30, 60] : [0])
+      for (const [spot, o] of Object.entries(SPOTS)) {
+        const m = await page.evaluate(([f, s]) => window.__rim(f, s, true), [frame, { ...o, side }]);
+        const name = `${frame}-${spot}-${side}`;
+        if (m.seen) save(`rim-${name}.png`, m.seen);
+        delete m.seen;
+        check(`${name}: nothing shows between the picture and the frame`, m.together === 1 && m.through === 0 && m.open > 200, m);
+      }
+  save("doors.png", await page.evaluate(() => window.__show()));
+  console.log(`pictures: ${shots}`);
   check("nothing went wrong in the page", errors.length === 0, errors);
 } finally {
   await browser?.close();

@@ -11,11 +11,11 @@
  * material's `visible`) draws itself, as before. Nothing changes for a world.
  *
  * Its soft pictures are layers of one texture array, each copied on the graphics card from the picture three already
- * holds (`copyTextureToTexture`), once, the first time a shared draw shows it. That copy leaves three drawing to the
- * page's own canvas, so what was being drawn to is bound again after it (`sendLayers`).
+ * holds (`copyInFrame`), once, the first time a shared draw shows it.
  */
 import * as THREE from "three";
 import { batchPut3, batchPut4, batchPutMatrix } from "./batch-put.js";
+import { copyInFrame } from "./card-copy.js";
 import { onSceneFrame, onSceneFrameEnd } from "./scene-frame.js";
 import { isPortalWindow, PORTAL_WATER, portalWindowNow, whenWindowDrawn, windowFragment } from "./three.js";
 import { holdUntilWarm, WARM } from "./warm.js";
@@ -110,18 +110,15 @@ function sendLayers(renderer: THREE.WebGLRenderer, shown: Iterable<Layer>): void
       for (const l of layers.values()) l.sent = false;
     });
   }
-  let copied = false;
-  for (const l of shown) {
-    if (l.sent) continue;
-    // On the graphics card first, so the copy is the card's own (no image read again, whatever its orientation).
-    renderer.initTexture(l.texture);
-    renderer.copyTextureToTexture(l.texture, softs!, null, at3.set(0, 0, l.layer));
-    l.sent = copied = true;
-  }
-  // three's copy unbinds what is being drawn to (`WebGLRenderer.copyTextureToTexture`), and nothing binds it again
-  // before the scene is drawn. On a page that is its canvas either way; in a headset, or into a picture, everything in
-  // that frame went to the canvas instead, and the frame came out empty, once for each door's picture as it came.
-  if (copied) renderer.setRenderTarget(renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel());
+  copyInFrame(renderer, (copy) => {
+    for (const l of shown) {
+      if (l.sent) continue;
+      // On the graphics card first, so the copy is the card's own (no image read again, whatever its orientation).
+      renderer.initTexture(l.texture);
+      copy(l.texture, softs!, at3.set(0, 0, l.layer));
+      l.sent = true;
+    }
+  });
 }
 
 // ---- The shared draw: an instanced quad a window.
