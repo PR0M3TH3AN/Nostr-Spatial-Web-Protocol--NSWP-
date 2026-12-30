@@ -19,6 +19,7 @@
  *   before.
  */
 import * as THREE from "three";
+import { copyInFrame } from "./card-copy.js";
 import { batchPut4, batchPutMatrix } from "./batch-put.js";
 import { onSceneFrame } from "./scene-frame.js";
 
@@ -624,16 +625,18 @@ export class LabelAtlas {
     let last: Map<AtlasPage, AtlasLabel> | null = null;
     for (const l of this.labels) if (l.dirty && l.slot) (last ??= new Map()).set(l.slot.page, l);
     if (!last) return;
-    for (const l of this.labels) {
-      if (!l.dirty || !l.slot) continue;
-      const { page, rect } = l.slot;
-      const scratch = this.paint(l);
-      page.texture.mipmapsAutoUpdate = last.get(page) === l;
-      // The page is the right way up as a canvas would be (flipY): a rectangle's bottom row is counted from the bottom.
-      renderer.copyTextureToTexture(scratch, page.texture, null, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
-      page.texture.mipmapsAutoUpdate = true;
-      l.dirty = false;
-    }
+    copyInFrame(renderer, (copy) => {
+      for (const l of this.labels) {
+        if (!l.dirty || !l.slot) continue;
+        const { page, rect } = l.slot;
+        const scratch = this.paint(l);
+        page.texture.mipmapsAutoUpdate = last.get(page) === l;
+        // The page is the right way up as a canvas would be (flipY): a rectangle's bottom row is counted from the bottom.
+        copy(scratch, page.texture, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
+        page.texture.mipmapsAutoUpdate = true;
+        l.dirty = false;
+      }
+    });
   }
   /** A label's rectangle, drawn on a canvas of its size: its canvas, and its edges drawn again into the gutter. */
   private paint(label: AtlasLabel): THREE.CanvasTexture {

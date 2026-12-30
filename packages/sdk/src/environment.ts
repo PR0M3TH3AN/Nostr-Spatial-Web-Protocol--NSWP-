@@ -352,7 +352,7 @@ function createGround(glow: THREE.Color, ground: THREE.Color): THREE.Mesh {
     new THREE.PlaneGeometry(900, 900),
     new THREE.ShaderMaterial({
       uniforms: { uAccent: { value: glow }, uGround: { value: ground }, uTime: { value: 0 } },
-      vertexShader: "varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
+      vertexShader: "varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * (viewMatrix * w); }",
       fragmentShader: `uniform vec3 uAccent; uniform vec3 uGround; uniform float uTime; varying vec3 vWorld;
         ${SKY_GLSL}
         ${NOISE_GLSL}

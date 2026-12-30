@@ -12,6 +12,11 @@
  * - The shaders are the doorway's own, with its colour and aim read from the instance instead of a uniform; the
  *   clock is every doorway's (they were all handed the same one). The lights add, so their order never mattered;
  *   the veils are solid.
+ * - A veil a picture covers is not drawn (`covered`): the window stands 4 mm before it, too little where distance is kept
+ *   in 16 bits. It is there again in the first drawing the window isn't in.
+ * - Each point is brought before the eye first and projected then: `projectionMatrix * (viewMatrix * …)`. Without the
+ *   brackets the card multiplies the matrices first, and 600 m from the world's middle that loses more than those 4 mm:
+ *   the veil stood before the picture, a whole door at a time, and changed with every move of the head.
  * - Their frames too: every polished arch (alloy) one draw, every neon one (`frame: "wire"`) another, each in its
  *   doorway's colour and answering its aim, as its own material did.
  * - The main place's door is not here: its frame, hyperspace, light and sign are its own two draws (main-door.ts).
@@ -20,8 +25,9 @@ import * as THREE from "three";
 import { DOOR_GLOW_STRENGTH, PORTAL_HEIGHT, PORTAL_SPRING as SPRING, PORTAL_WIDTH } from "./gate-size.js";
 import { createAlloy } from "./alloy.js";
 import { batchPut, batchPut3, batchPutMatrix } from "./batch-put.js";
-import { onSceneFrame } from "./scene-frame.js";
+import { onSceneFrameLast } from "./scene-frame.js";
 import { holdUntilWarm, WARM } from "./warm.js";
+import { windowDrawnNow } from "./window-batch.js";
 
 /** A doorway drawn here: its opening and light meshes, their colours (read each frame) and how aimed at it is. */
 export interface BatchedDoor {
@@ -49,7 +55,7 @@ export const DRAWS_NOTHING = new THREE.MeshBasicMaterial({ visible: false });
 
 const VEIL_SHADER = {
   vertexShader: `attribute vec3 aColor; attribute float aAim; varying vec2 vUv; varying vec3 vColor; varying float vAim;
-    void main(){ vUv = uv; vColor = aColor; vAim = aAim; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    void main(){ vUv = uv; vColor = aColor; vAim = aAim; gl_Position = projectionMatrix * (modelViewMatrix * (instanceMatrix * vec4(position, 1.0))); }`,
   fragmentShader: `uniform float uTime; uniform vec2 uSize; uniform float uSpring; varying vec2 vUv; varying vec3 vColor; varying float vAim;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       // Distance to the nearest edge of a honeycomb, and which cell this is.
@@ -90,7 +96,7 @@ const VEIL_SHADER = {
 
 const GLOW_SHADER = {
   vertexShader: `attribute float floor; attribute vec3 aColor; attribute float aAim; varying vec2 vAt; varying float vFloor; varying vec3 vColor; varying float vAim;
-    void main(){ vAt = position.xy; vFloor = floor; vColor = aColor; vAim = aAim; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0); }`,
+    void main(){ vAt = position.xy; vFloor = floor; vColor = aColor; vAim = aAim; vec3 p = floor > 0.5 ? vec3(position.x, 0.014, position.y) : position; gl_Position = projectionMatrix * (modelViewMatrix * (instanceMatrix * vec4(p, 1.0))); }`,
   fragmentShader: `uniform float uSpring; uniform float uRadius; uniform float uStrength; varying vec2 vAt; varying float vFloor; varying vec3 vColor; varying float vAim;
       void main(){
         float a;
@@ -152,7 +158,7 @@ let wireMaterial: THREE.ShaderMaterial | null = null;
 export function doorWireMaterial(): THREE.ShaderMaterial {
   return (wireMaterial ??= new THREE.ShaderMaterial({
     name: "nswp door neon",
-    vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    vertexShader: `attribute vec3 aColor; varying vec3 vColor; void main(){ vColor = aColor; gl_Position = projectionMatrix * (modelViewMatrix * (instanceMatrix * vec4(position, 1.0))); }`,
     fragmentShader: `varying vec3 vColor; void main(){ gl_FragColor = vec4(vColor, 1.0);\n#include <colorspace_fragment>\n}`,
   }));
 }
@@ -279,8 +285,29 @@ function shownIn(mesh: THREE.Object3D, scene: THREE.Scene): boolean {
   return top === scene;
 }
 
+/** How far before its veil a window may stand and still be the one that covers it (home.ts `showThrough`: 4 mm). */
+const COVERS_WITHIN = 0.05;
+const eye = new THREE.Vector3();
+const at = new THREE.Vector3();
+const ahead = new THREE.Vector3();
+/**
+ * Whether what fills this doorway from where they look is a window drawn in this drawing, so that its veil isn't: one of
+ * the doorway's own (its opening's own shape, where `showThrough` puts it), seen from its front. From behind, the veil
+ * is the nearer of the two and is what they see, as it always was.
+ */
+function covered(veil: THREE.Mesh, scene: THREE.Scene, camera: THREE.Camera): boolean {
+  for (const w of veil.children as THREE.Mesh[]) {
+    if (w.geometry !== veil.geometry || !windowDrawnNow(w, scene)) continue;
+    const { position: p, quaternion: q, scale: s } = w;
+    if (p.x || p.y || p.z <= 0 || p.z > COVERS_WITHIN || Math.abs(q.w) < 1 || s.x !== 1 || s.y !== 1) continue;
+    ahead.setFromMatrixColumn(w.matrixWorld, 2);
+    if (eye.setFromMatrixPosition(camera.matrixWorld).sub(at.setFromMatrixPosition(w.matrixWorld)).dot(ahead) > 0) return true;
+  }
+  return false;
+}
+
 const drawn = KINDS.map(() => ({ meshes: [] as THREE.Mesh[], colors: [] as THREE.Color[], aims: [] as number[] }));
-function frame(scene: THREE.Scene): void {
+function frame(scene: THREE.Scene, camera: THREE.Camera): void {
   let own = scenes.get(scene);
   if (!own) {
     const root = new THREE.Group();
@@ -296,7 +323,7 @@ function frame(scene: THREE.Scene): void {
   for (const door of doors) {
     for (let k = 0; k < KINDS.length; k++) {
       const mesh = KINDS[k]!.mesh(door);
-      if (!mesh || !shownIn(mesh, scene)) continue;
+      if (!mesh || !shownIn(mesh, scene) || (mesh === door.veil && covered(mesh, scene, camera))) continue;
       const d = drawn[k]!;
       d.meshes.push(mesh);
       d.colors.push(KINDS[k]!.color(door));
@@ -305,7 +332,8 @@ function frame(scene: THREE.Scene): void {
   }
   for (let k = 0; k < KINDS.length; k++) own.batches[k]!.write(drawn[k]!.meshes, drawn[k]!.colors, drawn[k]!.aims);
 }
-const run = (_renderer: THREE.WebGLRenderer, scene: THREE.Scene) => frame(scene);
+// After the windows' shared draw has chosen what it draws: a veil goes by that.
+const run = (_renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => frame(scene, camera);
 
 /**
  * A doorway drawn by its scene's shared veil, light and frame from now on. `doorShapes` are the shapes every doorway
@@ -324,7 +352,7 @@ export function noticeDoor(door: BatchedDoor, t: number): void {
   shared.time.value = t;
   let root: THREE.Object3D = door.veil;
   while (root.parent) root = root.parent;
-  if ((root as THREE.Scene).isScene) onSceneFrame(root as THREE.Scene, run);
+  if ((root as THREE.Scene).isScene) onSceneFrameLast(root as THREE.Scene, run);
 }
 /** This scene's meshes (veils, lights, polished frames, neon frames), for tests and the draw-budget trial. */
 export function doorBatchesOf(scene: THREE.Scene): THREE.InstancedMesh[] {

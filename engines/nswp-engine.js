@@ -22883,8 +22883,8 @@ ${e.o.says}`;
       const read6 = readReceipt(event, { listing, buyer, now: sec() });
       return read6.ok && !takenBack.has(read6.receipt.fulfillment) ? { ...read6.receipt, event } : null;
     };
-    const lasts = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now();
-    const best = (all) => all.filter((r) => !!r && lasts(r)).sort((a, b) => a.expiresAt === null ? -1 : b.expiresAt === null ? 1 : b.expiresAt - a.expiresAt)[0] ?? null;
+    const lasts2 = (r) => r.expiresAt === null || r.expiresAt * 1e3 > now();
+    const best = (all) => all.filter((r) => !!r && lasts2(r)).sort((a, b) => a.expiresAt === null ? -1 : b.expiresAt === null ? 1 : b.expiresAt - a.expiresAt)[0] ?? null;
     const openUp = (r) => {
       held2 = r;
       clearTimeout(endTimer);
@@ -63502,7 +63502,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         vWorld = w.xyz;
         vNormal = normalize(mat3(m) * normal);
         vTone = tone; vGlow = glow; vFlow = flow;
-        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position = projectionMatrix * (viewMatrix * w);
       }`,
       fragmentShader: `
       uniform vec3 uAccent; uniform vec3 uGround; uniform float uTime; uniform float uAim; uniform float uGloss; uniform float uSpeed; uniform float uSheen; uniform float uReach; uniform float uOpacity;
@@ -65976,6 +65976,7 @@ if (fuv.x <= 1.0) {
   function onSceneFrame(scene, run2) {
     hookScene(scene, "onBeforeRender", hooked, run2);
   }
+  var lasts = /* @__PURE__ */ new WeakMap();
   function hookScene(scene, key, lists2, run2) {
     let runs = lists2.get(scene);
     if (!runs) {
@@ -66004,6 +66005,8 @@ if (fuv.x <= 1.0) {
           depth = 0;
         }
         for (const r of list) r(args[0], scene, args[2]);
+        const last = key === "onBeforeRender" ? lasts.get(scene) : void 0;
+        if (last) for (const r of last) r(args[0], scene, args[2]);
       };
       Object.defineProperty(scene, key, {
         configurable: true,
@@ -66019,7 +66022,7 @@ if (fuv.x <= 1.0) {
         }
       });
     }
-    if (!runs.includes(run2)) runs.push(run2);
+    if (run2 && !runs.includes(run2)) runs.push(run2);
   }
 
   // packages/sdk/src/hyperspace.ts
@@ -66114,6 +66117,19 @@ void main() {
   })();
   var STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 };
   var turnAt = -STARS_TURN.afterMs;
+
+  // packages/sdk/src/card-copy.ts
+  function copyInFrame(renderer, run2) {
+    let copied = false;
+    try {
+      run2((from, to, at) => {
+        copied = true;
+        renderer.copyTextureToTexture(from, to, null, at);
+      });
+    } finally {
+      if (copied) renderer.setRenderTarget?.(renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel());
+    }
+  }
 
   // packages/sdk/src/batch-put.ts
   function batchPut(a, o, v2) {
@@ -66633,15 +66649,17 @@ void main() {
       let last = null;
       for (const l of this.labels) if (l.dirty && l.slot) (last ?? (last = /* @__PURE__ */ new Map())).set(l.slot.page, l);
       if (!last) return;
-      for (const l of this.labels) {
-        if (!l.dirty || !l.slot) continue;
-        const { page, rect } = l.slot;
-        const scratch = this.paint(l);
-        page.texture.mipmapsAutoUpdate = last.get(page) === l;
-        renderer.copyTextureToTexture(scratch, page.texture, null, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
-        page.texture.mipmapsAutoUpdate = true;
-        l.dirty = false;
-      }
+      copyInFrame(renderer, (copy) => {
+        for (const l of this.labels) {
+          if (!l.dirty || !l.slot) continue;
+          const { page, rect } = l.slot;
+          const scratch = this.paint(l);
+          page.texture.mipmapsAutoUpdate = last.get(page) === l;
+          copy(scratch, page.texture, this.at.set(rect.x, page.texture.image.height - rect.y - rect.h));
+          page.texture.mipmapsAutoUpdate = true;
+          l.dirty = false;
+        }
+      });
     }
     /** A label's rectangle, drawn on a canvas of its size: its canvas, and its edges drawn again into the gutter. */
     paint(label) {

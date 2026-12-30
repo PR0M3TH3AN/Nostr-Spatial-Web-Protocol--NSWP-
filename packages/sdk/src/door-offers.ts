@@ -21,6 +21,7 @@ import { PORTAL_WIDTH } from "./gate-size.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { OFFER_ICONS } from "./offer-icons.js";
 import { textSprite } from "./three.js";
+import { copyInFrame } from "./card-copy.js";
 import { DRAWS_NOTHING } from "./door-batch.js";
 import { batchPut4, batchPutMatrix } from "./batch-put.js";
 import { skipWhileHidden } from "./hidden-skip.js";
@@ -208,7 +209,7 @@ function sendTiles(renderer: SheetRenderer, shown: Iterable<Tile>): void {
     scratch.minFilter = THREE.LinearFilter;
   }
   const pen = (scratch.image as HTMLCanvasElement).getContext("2d")!;
-  unsent.forEach((t, i) => {
+  copyInFrame(renderer, (copy) => unsent.forEach((t, i) => {
     pen.clearRect(0, 0, CELL, CELL);
     pen.drawImage(t.canvas, 0, 0);
     scratch!.needsUpdate = true;
@@ -217,10 +218,10 @@ function sendTiles(renderer: SheetRenderer, shown: Iterable<Tile>): void {
     const x = (t.cell % PER_ROW) * CELL;
     const y = Math.floor(t.cell / PER_ROW) * CELL;
     // The page is the right way up as a canvas would be (flipY): a cell's bottom row is counted from the bottom.
-    renderer.copyTextureToTexture(scratch!, t.page.texture, null, at.set(x, SHEET - y - CELL));
+    copy(scratch!, t.page.texture, at.set(x, SHEET - y - CELL));
     t.page.texture.mipmapsAutoUpdate = true;
     t.sent = true;
-  });
+  }));
 }
 
 // ---- Every door's tiles drawn together.
