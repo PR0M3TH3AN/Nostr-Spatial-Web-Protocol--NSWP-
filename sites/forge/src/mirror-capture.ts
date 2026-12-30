@@ -112,6 +112,9 @@ const floodedFragment=`
 uniform float waterLevel;
 uniform vec4 bankRoom;
 varying vec3 crossing;
+float wallCover(float gap,float pixel){
+  return smoothstep(0.,max(.000001,pixel),gap);
+}
 `;
 function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,flooded:boolean,room?:ReturnType<typeof roomShader>){
   const card=kind==="card",tree=kind==="tree",map=card||tree||kind==="leaf",land=kind==="land";
@@ -200,9 +203,10 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,flood
       ${stereo?"varying float insideEye;":""}
       ${land?landInk:""}
       void main(){
+        ${flooded?`vec2 inset=min(crossing.xy-bankRoom.xy*crossing.z,bankRoom.zw*crossing.z-crossing.xy);
+        float gap=min(inset.x,inset.y),wallFade=wallCover(gap,fwidth(gap));
+        if(gap<=0.)discard;`:""}
         if(height<clipLevel${stereo?"||insideEye<0.":""})discard;
-        ${flooded?`if(any(lessThan(crossing.xy,bankRoom.xy*crossing.z))||
-           any(greaterThan(crossing.xy,bankRoom.zw*crossing.z)))discard;`:""}
         vec3 c=radiance;
         ${tree?"vec4 diffuseColor=vec4(1.);"+leafFragment.replace("textureGrad(map,","textureGrad(picture,")+"vec4 tex=diffuseColor; if(tex.a<.4)discard;":map?"vec4 tex=texture2D(picture,vMapUv); if(tex.a<.4)discard;":""}
         #ifdef PLANT
@@ -217,6 +221,7 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,flood
         // can project over the entire horizon. Fade only the bottom of
         // terrain into the clear background, never a post or stone.
         ${land?"float cover=smoothstep(.003,.14,height-clipLevel); gl_FragColor=vec4(c*cover,cover);":"gl_FragColor=vec4(c,1.);"}
+        ${flooded?"gl_FragColor*=wallFade;":""}
       }`,
   });
 }

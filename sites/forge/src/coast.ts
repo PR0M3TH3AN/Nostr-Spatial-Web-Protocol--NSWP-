@@ -73,6 +73,11 @@ export class Coast {
   private untouched?: ReadonlySet<number>;
   private ready?: { plan: Landscape; ready: ReadyShore };
   private rolls = false;
+  // B and A belong to the swell when it rolls. Otherwise they are free
+  // for the roofs above a flood. Switching back measures the entire sea.
+  private shoreRevision = 0;
+  get stillShore() { return this.rolls ? undefined : this.shoreRevision; }
+  roofsChanged() { this.upload(); }
   private asked = false;
   /** The card has not taken the last whole picture yet, so a part of it would be all it gets. */
   private whole = true;
@@ -115,6 +120,7 @@ export class Coast {
     this.step = (half * 2) / this.side;
     const n = this.side ** 2, columns = ((half * 2) / COLUMN) ** 2;
     this.data = new Uint8Array(n * 4);
+    this.shoreRevision++;
     this.levels = new Int16Array(n).fill(DRY);
     this.ground = new Float32Array(n).fill(NaN);
     this.puddles = new Uint8Array(n);
@@ -166,6 +172,7 @@ export class Coast {
     this.resize(from.half);
     const { data, levels, ground, known, hollow, puddles, rolls, asked } = from;
     Object.assign(this, { data, levels, ground, known, hollow, puddles, rolls, asked, plan });
+    this.shoreRevision++;
     this.texture.image = { data, width: this.side, height: this.side };
     this.upload();
     if (from.reach) this.reach.take(from.reach, plan);
@@ -355,6 +362,7 @@ export class Coast {
     return r;
   }
   private measure(changed: Rect): Rect {
+    this.shoreRevision++;
     const { side } = this, metres = this.step / 1000, r = this.grown(changed, Math.ceil(37 / metres) + 4), w = this.grown(r, Math.ceil(FAR / metres) + 4);
     // One more point on every side, further from land than any other, so that no step has to ask where the map ends.
     const wide = w.x1 - w.x0 + 3, high = w.z1 - w.z0 + 3, depth = new Float32Array(wide * high).fill(NaN), away = new Float32Array(wide * high).fill(1000);

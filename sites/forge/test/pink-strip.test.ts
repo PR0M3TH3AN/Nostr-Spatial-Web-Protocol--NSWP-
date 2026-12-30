@@ -50,6 +50,11 @@ it("the left eye's bent ray at 195,590 cannot bring the distant hillside in unde
   expect(inside(far)).toBe(false);
   expect(inside(at)).toBe(true);
   expect(shader.fragmentShader).toContain("bankRoom.xy");
+  const edge=shaderFunction(shader.fragmentShader,"wallCover");
+  expect(edge(-.001,.01)).toBe(0);
+  expect(edge(.005,.01)).toBeCloseTo(.5);
+  expect(edge(.015,.01)).toBe(1);
+  expect(shader.fragmentShader).toContain("gl_FragColor*=wallFade");
   expect(bounds.toArray()).toEqual([5.3,-27.7,8.7,-24.3]);
   expect(water.waterRoom.value.toArray()).toEqual([5,-28,9,-24]);
 });

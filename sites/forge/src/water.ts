@@ -245,6 +245,23 @@ export class Water {
       uniform float coverage;
       uniform vec3 skyTint,cloudTint,ambientTint;
       uniform vec3 waterRoof;
+      // The roof belongs to the point on the water, even through a door.
+      // Read packed bits without bilinear filtering or edge clamping.
+      float waterCover(vec2 at,float level){
+        if(abs(level-waterRoof.x)>=.001||max(abs(at.x),abs(at.y))>=waterSpan*.5)return 0.;
+        vec2 cell=(at/waterSpan+.5)*float(textureSize(shoreMap,0).x);
+        vec2 mask=texelFetch(shoreMap,ivec2(cell),0).ba;
+        float row=mod(floor(cell.y*4.),4.);
+        float bits=floor((row<2.?mask.x:mask.y)*255.+.5);
+        float bit=mod(floor(cell.x*4.),4.)+4.*mod(row,2.);
+        return mod(floor(bits/exp2(bit)),2.);
+      }
+      // The viewer's lamps and reflection reach the inner wall, then fade
+      // through the thickness of the jamb to the common indoor light.
+      float roomShare(vec2 at,vec4 box,float wall){
+        vec2 gap=min(at-box.xy,box.zw-at);
+        return smoothstep(0.,max(.01,wall),min(gap.x,gap.y));
+      }
       vec3 waterAmbient(vec3 outside,bool roof){
         if(roof)return vec3(.097,.088,.078);
         return outside;
@@ -326,7 +343,8 @@ export class Water {
         float depth=max(0.,coast.x*8.-.25+lift);
         float path=depth/max(.28,abs(v.y));
         float absorb=1.-exp(-path*mix(3.8,.105,sqrt(optics.x)));
-        bool roof=waterRoof.y>waterRoof.x&&abs(p.y-lift-waterRoof.x)<.001&&lampRoom(p.xz);
+        bool roof=waterCover(p.xz,p.y-lift)>.5;
+        float localLight=roof?(waterRoof.y>waterRoof.x?roomShare(p.xz,waterRoom,waterRoof.z):0.):1.;
         vec3 sky=skyTint;
         float spec=0.;
         if(!roof&&sunlight.w>=0.){
@@ -352,6 +370,7 @@ export class Water {
         float mirror=submerged?0.:(1.-cascade)*surface.w*waterShine(abs(dot(v,facet)))*(1.-.46*surface.y*surface.y);
         vec3 lampLit,lampGlint;vec2 toward;
         lampsOnWater(p,r,mix(420.,60.,surface.y),lampLit,lampGlint,toward);
+        lampLit*=localLight;lampGlint*=localLight;toward*=localLight;
         vec3 light=ambientTint;
         light=waterAmbient(light,roof);
         light+=lampLit;
