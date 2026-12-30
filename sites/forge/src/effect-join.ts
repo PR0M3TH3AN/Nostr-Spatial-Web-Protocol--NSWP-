@@ -34,8 +34,6 @@ export function joinPaint(was: Paint | undefined, is: Paint | undefined, now: Pa
   for (const id of new Set([...before.keys(), ...after.keys()])) numbers.set(id, of(id, !before.has(id)));
   // Nobody else changed anything: theirs as it is.
   if (alike(was, now) && [...numbers].every(([a, b]) => a === b)) return is;
-  // It only says which effects it speaks of (`speaksOf`).
-  if (alike(was, is)) return now;
   const own = new Map(ownOf(now).map((e) => [e.id, e]));
   for (const [id, to] of numbers) {
     const a = before.get(id), b = after.get(id);
@@ -57,9 +55,11 @@ export function joinPaint(was: Paint | undefined, is: Paint | undefined, now: Pa
 type Step = { is: Paint | undefined; was: Paint | undefined };
 const plain = (e?: OwnEffect) => e && { ...e, id: 0 };
 /**
- * What an edit that places effects made since its version says of them: a step that changes nothing, with how they look. A later
- * version may have them under other numbers, and doesn't tell which was whose. `had`: the paint of the version the edit is on.
+ * What an edit that places effects made since its version says of them: how they look. A later version may have them under other
+ * numbers, and doesn't tell which was whose. It goes along as a change to a setting that no world has (`LOOKS`), which a Forge
+ * that doesn't know of it leaves alone. `had`: the paint of the version the edit is on.
  */
+export const LOOKS = "paint.looks";
 export function speaksOf(placed: readonly Content[], now: Paint | undefined, had: Paint | undefined): Paint | undefined {
   const before = new Set(ownOf(had).map((e) => e.id)), its = new Set(placed.map((v) => v.own)), own = ownOf(now).filter((e) => its.has(e.id) && !before.has(e.id));
   return own.length ? ({ effects: { own } } as unknown as Paint) : undefined;
@@ -87,7 +87,7 @@ export class Numbers {
    * An edit on an earlier version tells how the effects look that it speaks of: which ones they are here. What it says now goes
    * before what its author said earlier, since an effect may have another number on their page once they hear of somebody else's.
    */
-  private look(e: Edit, was: Paint | undefined, now: Paint | undefined) {
+  look(e: Edit, was: Paint | undefined, now: Paint | undefined) {
     if (!this.on || e.on === this.on || e.prev === undefined) return;
     const there = ownOf(now), ids = new Set(there.map((o) => o.id)), all = [...there, ...[...this.last.values()].filter((o) => !ids.has(o.id))];
     const calls = this.calls.get(e.by) ?? new Map<number, number>(), left = new Set(ownOf(was)), known = new Map([...left].map((o) => [o.id, this.known(e, o.id)])), found = new Map<number, number>();

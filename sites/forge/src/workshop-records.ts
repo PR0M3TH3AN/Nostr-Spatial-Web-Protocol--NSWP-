@@ -4,7 +4,7 @@
  * shown without opening an older version. How a whole world is read and written by names: stream-state.ts.
  */
 import { joinCast } from "./character-join.js";
-import { laterPaint, Numbers } from "./effect-join.js";
+import { laterPaint, LOOKS, Numbers } from "./effect-join.js";
 import { farScenery } from "./far-switch.js";
 import { numberOf } from "./lasting-table.js";
 import type { Asset } from "./studio-assets.js";
@@ -153,6 +153,7 @@ type Painted = Studio["paint"];
 const isPaint = ([, what, name]: RecordStep) => what === "rest" && name === "paint", paintIn = (lists: Lists) => lists.rest.get("paint")?.is as Painted;
 /** The paint before a step and after it. */
 const paints = (step: RecordStep) => { const is = step[3].is as Painted; return step[0] === "cut" ? { was: is, is: undefined } : { is, was: step[0] === "set" ? ((step[4] as Content).is as Painted) : undefined }; };
+const looksIn = ([, what, name, value]: RecordStep) => (what === "rest" && name === LOOKS ? (value.is as Painted) : undefined);
 const paintNow = (lists: Lists, is: Painted) => { if (is) lists.rest.set("paint", { is }); else lists.rest.delete("paint"); };
 /** Whom a step placed, changed or took away among the characters. */
 const isCast = ([, what, name]: RecordStep) => what === "rest" && name === "cast";
@@ -197,11 +198,13 @@ export function replay<S extends { lists: Lists; done: State["done"] }>(state: S
     numbers.next(r);
     if (tag === without) {
       // Its effects aren't there, and the others' have the numbers that they got beside them.
-      for (const step of r.steps) if (isPaint(step)) numbers.paint(r, paints(step), paintIn(lists));
+      for (const step of r.steps) if (isPaint(step)) numbers.paint(r, paints(step), paintIn(lists)); else numbers.look(r, looksIn(step), paintIn(lists));
       continue;
     }
     const here: RecordStep[] = [];
     for (const made of r.steps) {
+      const looks = looksIn(made);
+      if (looks) { numbers.look(r, looks, paintIn(lists)); continue; }
       if (isPaint(made)) {
         settle();
         const was = paintIn(lists), is = numbers.paint(r, paints(made), was);

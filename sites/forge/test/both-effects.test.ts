@@ -6,13 +6,14 @@ import { original } from "../src/catalog.js";
 import { rebase, type Edit } from "../src/collaboration.js";
 import { empty } from "../src/effect-editor.js";
 import { site, type OwnEffect, type Site } from "../src/fx-data.js";
-import { holds, type Made } from "../src/lasting-table.js";
+import { LOOKS } from "../src/effect-join.js";
+import { holds, namesIn, type Made } from "../src/lasting-table.js";
 import { inOrder } from "../src/stream-edits.js";
 import { newest } from "../src/stream-open.js";
-import { Lasting, withEdits } from "../src/stream-state.js";
+import { Lasting, readWorld, withEdits, writeWorld } from "../src/stream-state.js";
 import { normalize, recipeText, type Recipe } from "../src/voxel/recipe.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
-import type { EditRecord } from "../src/workshop-records.js";
+import { put, type EditRecord } from "../src/workshop-records.js";
 
 afterEach(() => { vi.restoreAllMocks(); });
 const W = "a".repeat(24), start = normalize({ seed: 7, terrain: { heightMm: 0 }, studio: studio() }), who = { name: "You", kind: "person" as const };
@@ -178,6 +179,23 @@ describe.each([1, 2, 3, 4])("both make number 1 (%s)", () => {
     expect(seen(got)).toEqual({ effects: ["Mine", "Theirs"], placed: { 1500: "Mine", 2000: "Mine", 5000: "Theirs", 6000: "Theirs" } });
     expect(Object.fromEntries(got.studio!.paint!.effects!.own!.map((e) => [e.name, e.rate]))).toEqual({ Mine: 40, Theirs: 50 });
   });
+  it("what goes along of its look is no change, and says nothing where the version has the effect", async () => {
+    const { all: [a], made, sent } = await devices(2);
+    a!.does(has([[1, "Mine"]], [[1000, 1]]));
+    a!.does(has([[1, "Mine"]], [[1000, 1], [2000, 1]]));
+    const [first, second] = sent[0]!, looks = (e: EditRecord) => e.steps.filter((s) => s[2] === LOOKS);
+    expect([looks(first!), looks(second!).map((s) => [s[0], (s[3].is as { effects: { own: OwnEffect[] } }).effects.own.map((e) => e.name), s[3]])]).toEqual([[], [["set", ["Mine"], looks(second!)[0]![4]]]]);
+    const got = (await newest({ recipe: start, made }, sent[0]!))!;
+    expect([...got.told.values()].flat().some((s) => s[2] === LOOKS)).toBe(false);
+    // Its maker took all of it back meanwhile: a world without any paint stays one. So it does where nobody reads the look.
+    const lone = readWorld(start, namesIn(made), {});
+    for (const step of looks(second!)) put(lone.lists, step);
+    expect(recipeText(writeWorld(lone).recipe)).toBe(recipeText(start));
+    const names = await Lasting.open(got.recipe, got.made, who, true), s = got.recipe.studio!;
+    const e = names.change(normalize({ ...got.recipe, studio: { ...s, effects: [...s.effects!, at(3000, 1)] } }), names.on)!;
+    expect(looks(e)).toEqual([]);
+  });
+
   it("a version saved by one of them before the other's edits came", async () => {
     const { all: [a, b], made, sent, anywhere } = await devices(2);
     b!.does(has([[1, "Theirs"]], [[5000, 1]]));
