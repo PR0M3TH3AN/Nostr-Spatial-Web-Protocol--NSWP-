@@ -12,8 +12,8 @@ export const parts = {
   marks: "Painted marks", "contact-shadows": "Contact shadows", furniture: "Furniture and the rifle, without their shadows", "small-pieces": "Pipes and other small pieces", outside: "Land, sky and plants",
   "close-up": "All close-up detail", evening: "All of the evening", nothing: "Everything drawn",
 } as const;
-if (typeof __x10Try !== "undefined" && __x10Try) Object.assign(parts,{plain:"Materials and lighting","side-pictures":"Other views"});
-export type Part = keyof typeof parts | "plain" | "side-pictures";
+if (typeof __x10Try !== "undefined" && __x10Try) Object.assign(parts,{plain:"Materials and lighting","side-pictures":"Other views","walls-once":"Visible walls"});
+export type Part = keyof typeof parts | "plain" | "side-pictures" | "walls-once";
 export type Away = Part | "full";
 /** One turn: what was away, and what the page counted. `gpuMs` and `MHz` only where a browser tells them. */
 export type CostTurn<N extends string = Away> = {

@@ -13,13 +13,13 @@ function setup(){
   const sky={clouds:{air:{sheet}},rain:{update:vi.fn()}};
   const rooms={sharpen:vi.fn()}, probes={render:vi.fn()}, water={ripples:{frame:vi.fn()}};
   const fx={roomCapture:vi.fn(),probe:{step:vi.fn()}},surroundings={step:vi.fn()};
-  const forge={group,renderer,fx,surroundings,blockout:{atmosphere:sky,water,coatings:{shade:{rooms,probes,contacts:{}}}}};
+  const forge={roomView:{wallsOnce:true},group,renderer,fx,surroundings,blockout:{atmosphere:sky,water,coatings:{shade:{rooms,probes,contacts:{}}}}};
   const room=new GuardCosts(forge as never,scene,{} as never,{} as never,{lend() {}} as never);
   room.spot=x10[2];
   const obj=new T.Mesh(new T.BoxGeometry(),new T.MeshPhongMaterial());
   group.add(obj);
   const draw=(camera=eye)=>(renderer as unknown as T.WebGLRenderer).renderBufferDirect(camera,scene,obj.geometry,obj.material,obj,null);
-  return {room,renderer,calls,draw,obj,eye,sheet,steps:()=>[rooms.sharpen,probes.render,fx.roomCapture,fx.probe.step,
+  return {room,view:forge.roomView,renderer,calls,draw,obj,eye,sheet,steps:()=>[rooms.sharpen,probes.render,fx.roomCapture,fx.probe.step,
     surroundings.step,water.ripples.frame,sky.rain.update,renderer.shadowMap.render]};
 }
 it("keeps the same eye submissions, grays only opaque meshes and restores the prior renderer",()=>{
@@ -59,8 +59,8 @@ it("restores already held passes if a later producer cannot be held",()=>{
 
 it("only accepts a complete v16 bare comparison for X10 control",async()=>{
   const {roomCosts}=await import("../src/room-costs-body.js");
-  const names=["full","plain","side-pictures","side-pictures","plain","full"] as const;
-  const head={planned:6,map:"x10-control",ran:{browser:"bitbrowser"},picture:{width:1680,height:1760}};
+  const names=["full","plain","side-pictures","walls-once","walls-once","side-pictures","plain","full"] as const;
+  const head={planned:8,map:"x10-control",ran:{browser:"bitbrowser"},picture:{width:1680,height:1760}};
   const turns=names.map(name=>({name,frames:120,seconds:6,longestMs:75,programs:33,draws:90,triangles:140000,readings:0,MHz:null,gpuMs:null,cpuMs:12}));
   const send=(map:string,sequence=turns)=>roomCosts({...head,map} as never,0,sequence,"a".repeat(32),true,true);
   expect(send(head.map)?.turns.map(row=>row[0])).toEqual(names);
@@ -72,6 +72,17 @@ it("only accepts a complete v16 bare comparison for X10 control",async()=>{
 
 it("finds both control-room passes in the real GuardCosts even without hideable layers",()=>{
   const {room}=setup();
-  room.spot={...x10[2],parts:["plain","side-pictures"]};
-  expect(room.parts()).toEqual(["plain","side-pictures"]);
+  room.spot={...x10[2],parts:["plain","side-pictures","walls-once"]};
+  expect(room.parts()).toEqual(["plain","side-pictures","walls-once"]);
+});
+
+it("compares the old full pass with visible walls only and restores play on exit",()=>{
+  const s=setup();
+  s.room.spot={...x10[2],parts:["plain","side-pictures","walls-once"]};
+  for(const turn of ["full","plain","side-pictures","walls-once","walls-once","side-pictures","plain","full"] as const){
+    s.room.away(turn);
+    expect(s.view.wallsOnce).toBe(turn==="walls-once");
+  }
+  s.room.lend(false);
+  expect(s.view.wallsOnce).toBe(true);
 });

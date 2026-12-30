@@ -25,7 +25,7 @@ test("reference raster counts a hidden box, half a box, leaf holes, glass and a 
   const w=32,h=32, ids=new Uint8Array(w*h*4), depth=new Float32Array(w*h).fill(1);
   const plane=pixels(w,h,true), list=[];
   function box(name,x,y,size,z,transparent=false,accept=()=>true){
-    const d={name,object:name,pass:"eyes",part:name,id:list.length+1,triangles:2,inView:2,reads:[],fragments:0,seen:0,cover:0,saturated:0};
+    const d={name,object:name,transparent,pass:"eyes",part:name,id:list.length+1,triangles:2,inView:2,reads:[],fragments:0,seen:0,cover:0,saturated:0};
     list.push(d);
     const rgba=new Uint8Array(size*size*4);
     for(let j=0;j<size;j++)for(let i=0;i<size;i++)if(accept(i,j)){
@@ -111,4 +111,16 @@ test("side tables, layer totals and a hidden object are kept separate from the t
   assert.equal(main.transparentSeen,3);
   assert.equal(main.wastedFragments,8);
   assert.equal(r.table.find(d=>d.part==="Panes").noPixelShare,null);
+});
+
+test("counts passes at draw time, separating depth-only passes from shaded fragments and final owners",()=>{
+  const p=pixels(2,1,false);
+  const draws=[true,false].map((depthOnly,i)=>{
+    const d={id:i+1,depthOnly,transparent:false,pass:"eyes",part:"Walls and floors",object:i,cover:0,fragments:0,seen:0,saturated:0,triangles:3,inView:3,reads:[]};
+    p.add(d,new Uint8Array([3,i?1:2,0,255,1,0,0,255]),[0,0,2,1]);
+    return d;
+  });
+  p.finish(new Uint8Array([2,0,0,0,0,0,0,0]),draws);
+  const r=report(draws,[]).table.find(t=>t.part==="Walls and floors");
+  assert.deepEqual([r.passed,r.shaded,r.seen],[3,1,1]);
 });

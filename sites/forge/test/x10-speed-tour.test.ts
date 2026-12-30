@@ -442,11 +442,11 @@ it("X10 only measures the bare control room, resumes after headset removal and c
   s.state.seen=true;
   await s.until(()=>!s.tour.running);
   s.restored();
-  const expected=["full","plain","side-pictures","side-pictures","plain","full"];
+  const expected=["full","plain","side-pictures","walls-once","walls-once","side-pictures","plain","full"];
   expect(s.costs.run!.turns.map(t=>t.name)).toEqual(expected);
   expect(s.costs.run!.turns.every(t=>t.seconds>=6)).toBe(true);
   expect(s.sent).toHaveLength(1);
-  expect(s.sent[0]).toMatchObject({map:"x10-control",planned:6,v:16});
+  expect(s.sent[0]).toMatchObject({map:"x10-control",planned:8,v:16});
   expect(s.sent[0].turns.map((t:any)=>t[0])).toEqual(expected);
   expect(s.tour.spots).toHaveLength(9);
 });

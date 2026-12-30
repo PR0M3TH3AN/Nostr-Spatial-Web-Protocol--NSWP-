@@ -1,5 +1,8 @@
 // From inside a closed room, the land, the woods, the sea and the sky are seen only through its openings. What no door, window, passage
 // or cut can show from where the visitor stands isn't sent to the graphics chip. Where that isn't certain, it is drawn as ever.
+import { WaterCells } from "./water-cells.js";
+import type { Recipe } from "./voxel/recipe.js";
+import { RoomWalls } from "./room-walls.js";
 import { waterWindows } from "./water-windows.js";
 import type { Bank } from "./mirror-capture.js";
 import { pageAddress } from "./address.js";
@@ -25,6 +28,7 @@ const depths = [.02, .05, .1, .15, .2, .25];
 const spare = .1, turn = .15;
 /** Rooms in a row that are looked through. What lies behind more of them is drawn. */
 const deep = 3;
+const identity=new T.Matrix4();
 /** Milliseconds a picture may spend on finding out what stands in a room. The rest is drawn, and its turn comes with the next. */
 const budget = .5;
 
@@ -212,6 +216,9 @@ export class RoomView {
   enabled = !drawsAll();
   /** How many things the last picture left out, and in which room the visitor stands. */
   readonly stats = { left: 0, room: -1, openings: 0 };
+  wallsOnce=true;
+  private readonly surface=new WaterCells();
+  private readonly batches=new RoomWalls();
   private rooms?: Rooms;
   private readonly hidden: T.Object3D[] = [];
   /** What the chip has had once. The first time something is sent as ever, so that a glance at the window doesn't bring all of it at once. */
@@ -228,12 +235,17 @@ export class RoomView {
   private passes?: T.WebGLRenderer["shadowMap"];
 
   /** Once per picture for the eyes, when all else is settled. `scene`: where the sky hangs; `model`: the world. */
-  begin(renderer: T.WebGLRenderer, scene: T.Object3D, model: T.Object3D, camera: T.Camera, b: Pick<Blockout, "roomGeometry" | "state" | "solidRoomWalls" | "groundCutaway">) {
+  begin(renderer: T.WebGLRenderer, scene: T.Object3D, model: T.Object3D, camera: T.Camera, b: Pick<Blockout, "roomGeometry" | "state" | "solidRoomWalls" | "groundCutaway"> & Partial<Pick<Blockout,"roomBatches"|"water">>, drawing?:Recipe) {
     this.end();
     this.stats.left = this.stats.openings = 0;
     this.stats.room = -1;
     this.enclosing = undefined;
-    if (!this.enabled || !b.solidRoomWalls || b.groundCutaway) return;
+    if (!this.enabled || b.groundCutaway) return;
+    if(this.wallsOnce && drawing && b.water?.stillSheet){
+      this.restoreBeforeShadows(renderer);
+      this.surface.begin(b.water.stillSheet,drawing,b.water.stillLift,model,camera,renderer);
+    }
+    if(!b.solidRoomWalls)return;
     const walls = b.roomGeometry;
     if (this.rooms?.walls.parts !== walls.parts || this.rooms.walls.plans !== walls.plans) this.rooms = new Rooms(walls, b.state.blocks);
     // One a picture, so that a step through a door doesn't stutter.
@@ -266,6 +278,36 @@ export class RoomView {
       else if (o instanceof ViewInstances) { if (o.frustumCulled && !this.shows(o, cell, seen)) leave(o); }
       else if (!open && sea.test(o.name) && !this.reaches(o, cell)) leave(o);
     }
+    if(this.wallsOnce){
+      const eyes=camera instanceof T.ArrayCamera?camera.cameras:[camera];
+      const batch=b.roomBatches;
+      // Both eyes must be safely inside the same envelope, and close
+      // enough for the shared opening margin used by regions().
+      this.into.copy(this.from).invert();
+      const safe=this.box.copy(cell.box).expandByScalar(-spare);
+      const at=new T.Vector3();
+      if(batch && eyes.every(e=>e instanceof T.PerspectiveCamera &&
+          e.near*this.into.getMaxScaleOnAxis()<=spare &&
+          safe.containsPoint(at.setFromMatrixPosition(e.matrixWorld).applyMatrix4(this.into)) &&
+          at.distanceTo(this.eye)<spare)){
+        const shows=(bounds:T.Box3)=>seen.some(r=>(!r.room||r.room.box.intersectsBox(bounds))&&!beyond(bounds,r.planes));
+        const take=(mesh:T.InstancedMesh)=>this.batches.take(mesh,plan.inverse,cell.box,shows);
+        batch.near.beforeCaps(take(batch.cap),take(batch.boxes),take(batch.near.mesh));
+      }
+      const water=b.water;
+      if(water?.stillLevel!==undefined&&!water.submerged){
+        const sheet=model.children.find(o=>o.visible&&o.name==="forge-water");
+        if(sheet instanceof T.Mesh && sheet.matrix.equals(identity)){
+          if(!sheet.geometry.boundingBox)sheet.geometry.computeBoundingBox();
+          const bounds=sheet.geometry.boundingBox;
+          if(bounds&&!bounds.isEmpty()){
+            this.rooms.may=1;
+            const window=waterWindows(this.rooms,cell,model,eyes,bounds,water.mirrorRise);
+            if(window&&!window.pieces.some(p=>p.length))leave(sheet);
+          }
+        }
+      }
+    }
     this.stats.left = this.hidden.length;
   }
   private last = -1;
@@ -281,6 +323,8 @@ export class RoomView {
     return waterWindows(rooms, cell, model, eyes, bank, b.water.mirrorRise);
   }
   end() {
+    this.surface.end();
+    this.batches.restore();
     for (const o of this.hidden) o.visible = true;
     this.hidden.length = 0;
   }

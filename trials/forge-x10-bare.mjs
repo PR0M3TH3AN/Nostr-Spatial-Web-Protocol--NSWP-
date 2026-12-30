@@ -27,7 +27,7 @@ function observe(){
       return old.apply(this,args);
     };
   }
-  function empty(){return {draws:0,triangles:0,gray:0,solid:[],sides:[],eyes:[0,0]};}
+  function empty(){return {compact:0,water:0,draws:0,triangles:0,gray:0,solid:[],sides:[],eyes:[0,0]};}
   let frame=empty();
   r.renderBufferDirect=function(c,s,g,m,o,...args){
     const eye=r.xr.enabled ? r.xr.getCamera().cameras.indexOf(c) : -1;
@@ -40,6 +40,8 @@ function observe(){
       if(t && !t.isXRRenderTarget)frame.sides.push([t.texture.name||o.name||"unnamed",draws,triangles]);
     }else if(s===scene){
       frame.eyes[eye]+=draws;
+      if(o.wallSource)frame.compact+=triangles;
+      if(o.name==="forge-water")frame.water+=triangles;
       frame.draws+=draws;frame.triangles+=triangles;
       if(o.isMesh && !m.transparent && m.colorWrite && !m.isShadowMaterial){
         frame.solid.push([eye,o.id,g.id,draws,triangles].join("/"));
@@ -58,7 +60,7 @@ function observe(){
       if(run?.phase==="count"){
         const spot=tour.spot;
         if(spot?.id!=="control"||Math.hypot(f.localEye.x-spot.x,f.localEye.z-spot.z)>.15)throw Error("Wrong measuring position");
-        frames.push({...frame,solid:frame.solid.sort(),held:held(),programs:r.info.programs.length,at:run.at,
+        frames.push({...frame,once:f.roomView.wallsOnce,solid:frame.solid.sort(),held:held(),programs:r.info.programs.length,at:run.at,
           name:run.order[run.at],away:costs.room.now,views:r.xr.getCamera().cameras.map(c=>c.viewport.toArray())});
       }
       frame=empty();
@@ -66,7 +68,7 @@ function observe(){
     return after.apply(this,args);
   };
   window.bareReport=()=>({before,after:pose(),frames,compiles,turns:costs.run?.turns,
-    restored:!f.sceneFrame&&!f.standingTest&&!tour.running&&!costs.room.picture&&f.frameBudget.holding===budget&&
+    restored:f.roomView.wallsOnce&&!f.sceneFrame&&!f.standingTest&&!tour.running&&!costs.room.picture&&f.frameBudget.holding===budget&&
       r.renderBufferDirect===observed&&!held().some(Boolean)});
   const controls=window.__nswpTest.controls,items=controls.view().sections.flatMap(s=>s.items);
   const label=id=>{const v=items.find(i=>i.id===id)?.label;return typeof v==="function"?v():v;};
@@ -79,7 +81,7 @@ const [dist,out,mode]=process.argv.slice(2);
 assert.ok(dist&&out&&mode==="headset"&&existsSync(resolve(dist,"x10/index.html"))&&existsSync(resolve(dist,"vercel.json")),
   "Expected <joined dist> <out> headset");
 mkdirSync(out,{recursive:true});
-const order=["full","plain","side-pictures","side-pictures","plain","full"],errors=[],pieces=[];
+const order=["full","plain","side-pictures","walls-once","walls-once","side-pictures","plain","full"],errors=[],pieces=[];
 const save=data=>writeFileSync(resolve(out,"bare.json"),JSON.stringify({errors,pieces,...data},null,2));
 const limit=setTimeout(()=>{errors.push("190 s deadline");save({});process.exit(2);},190000);
 const browser=await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
@@ -136,6 +138,10 @@ try{
     assert.ok(rows.length>0);
     for(const f of rows){
       assert.equal(f.away,name);
+      assert.equal(f.once,name==="walls-once");
+      assert.equal(f.compact>0,f.once);
+      assert.equal(f.water===0,f.once);
+      if(f.once)assert.ok(f.triangles<data.frames[0].triangles);
       assert.equal(f.name,name);
       assert.deepEqual(f.views,data.frames[0].views);
       assert.ok(f.solid.length&&f.eyes.every(n=>n>0));
@@ -151,7 +157,8 @@ try{
     }
     console.log(i+1,name,rows.length,"frames",rows[0].draws,"eye draws",rows[0].triangles,"triangles",rows[0].programs,"programs");
   }
-  assert.ok([...common.values()].includes(63),"No common solid draw list across all six turns");
+  assert.ok([...common.values()].includes(231),"Baseline solid lists differ");
+  assert.ok([...common.values()].includes(24),"Compact solid lists differ");
   assert.equal(pieces.length,1);
   assert.equal(pieces[0].map,"x10-control");
   assert.ok(pieces[0].synthetic);
