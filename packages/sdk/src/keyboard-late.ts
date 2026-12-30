@@ -34,9 +34,11 @@ export const KEYS_LATE = {
 } as const;
 
 let sayOnPage: ((line: string) => void) | null = null;
-/** The page's own line, for what the keyboard has to say before it is there to say it (console.ts). */
-export function setKeysSayOfPage(say: (line: string) => void): void {
+let takeBack: ((line: string) => void) | null = null;
+/** The page's own line, for what the keyboard has to say before it is there to say it, and the taking back of it (console.ts). */
+export function setKeysSayOfPage(say: (line: string) => void, unsay?: (line: string) => void): void {
   sayOnPage = say;
+  takeBack = unsay ?? null;
 }
 
 type Asked = { at: number; o: AskOptions; answer: (text: string | null) => void };
@@ -56,9 +58,16 @@ export function createKeyboard(o: KeyboardOptions, load: () => Promise<Pick<type
   let live: LiveOptions | null = null;
   let slow: ReturnType<typeof setTimeout> | undefined;
 
+  let announced = false;
+  /** Nobody waits any more: "loading" isn't said later, nor does it stand on under the keys. */
+  const hush = () => {
+    clearTimeout(slow);
+    if (announced) takeBack?.(KEYS_LATE.coming);
+    announced = false;
+  };
   /** What waited is over, with no keys put up for it. */
   const drop = () => {
-    clearTimeout(slow);
+    hush();
     const [was, put] = [asked, live];
     asked = live = null;
     was?.answer(null);
@@ -70,7 +79,7 @@ export function createKeyboard(o: KeyboardOptions, load: () => Promise<Pick<type
     load().then(
       ({ createKeys }) => {
         coming = false;
-        clearTimeout(slow);
+        hush();
         if (gone) return;
         keys = createKeys({ ...o, voice, group });
         const [was, put] = [asked, live];
@@ -94,7 +103,10 @@ export function createKeyboard(o: KeyboardOptions, load: () => Promise<Pick<type
   /** Somebody waits for them. */
   const want = () => {
     // Said only where it takes a moment.
-    slow = setTimeout(() => sayOnPage?.(KEYS_LATE.coming), KEYS_LATE.slowMs);
+    slow = setTimeout(() => {
+      announced = true;
+      sayOnPage?.(KEYS_LATE.coming);
+    }, KEYS_LATE.slowMs);
     come();
   };
 
