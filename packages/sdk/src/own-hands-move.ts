@@ -130,6 +130,8 @@ export const FEEL = {
   cloth: { share: 0.45, forward: 0.005, back: 0.002 },
   /** The first finger: to the trigger in `go` seconds, on it for `stay` after it was last drawn, and back in `leave`. */
   finger: { go: 0.03, stay: 0.45, leave: 0.28 },
+  /** A finger on a switch: it clicks as it is pressed, and comes off after: off by `off`, back by `back` (s), so far straighter. */
+  tap: { off: 0.09, back: 0.26, by: 0.35 },
   /** A step longer than this in one frame isn't a movement: it was put elsewhere (m). */
   jump: 0.2,
 } as const;
@@ -154,6 +156,12 @@ export function fingerOf(): { tend(drawn: number, wants: number, dt: number): nu
     },
   };
 }
+
+/** How far a finger is off a switch, so long after it pressed it. */
+export const tapped = (since: number): number => {
+  const { off, back, by } = FEEL.tap;
+  return since >= back ? 0 : by * (since < off ? eased(since / off) : 1 - eased((since - off) / (back - off)));
+};
 
 /** One arm: the palm on the item, and what follows it. All in the space the eye is in, but for `give`. */
 export interface Arm {

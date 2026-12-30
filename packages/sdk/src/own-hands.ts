@@ -16,8 +16,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { drawnOver } from "./held-over.js";
 import { takesItemLight } from "./item-light.js";
 import { ELBOWS, WORN } from "./own-hands-fits.js";
-import { along, armThatFollows, eased, FEEL, fingerOf, opened, partsOf, wayOf, type Parts, type Place } from "./own-hands-move.js";
-import { armOf, between, holdFor, jointsOf, loosened, mirrored, sleeveOf, through, wristOf, type HandLook, type HandPose, type ItemHold, type LookHold } from "./own-hands-pose.js";
+import { along, armThatFollows, eased, FEEL, fingerOf, opened, partsOf, tapped, wayOf, type Parts, type Place } from "./own-hands-move.js";
+import { armOf, between, holdFor, jointsOf, lifted, loosened, mirrored, sleeveOf, through, wristOf, type HandLook, type HandPose, type ItemHold, type LookHold } from "./own-hands-pose.js";
 import { handShade, placeShade, shadedByItem } from "./own-hands-shade.js";
 import { holdUntilWarm, WARM } from "./warm.js";
 
@@ -49,6 +49,12 @@ export interface OwnHands {
   wear(look: HandLook): Promise<void>;
   /** The first finger: along the guard (0), on the trigger (1), or between. */
   finger(k: number): void;
+  /** The front hand presses a switch on the fore-end: its thumb the light's, its first finger the laser's. */
+  tap(which: "lamp" | "laser"): void;
+  /** The first finger is on the trigger, or on its way there or back. */
+  readonly ready: boolean;
+  /** Whether it is one these hands are fitted to. */
+  fits(held: HeldByMe): boolean;
   /** Once a frame, after the item is in its place and its clips have played; null where nothing is held, or in a headset. */
   place(held: HeldByMe | null, dt?: number): void;
   dispose(): void;
@@ -211,6 +217,8 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
   };
   const arms = { right: armThatFollows(), left: armThatFollows() };
   const first = fingerOf();
+  /** How long ago each switch was pressed. */
+  const taps = { lamp: 9, laser: 9 };
 
   return {
     object,
@@ -224,6 +232,13 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
     finger(k) {
       trigger = Math.min(1, Math.max(0, k));
     },
+    tap(which) {
+      taps[which] = 0;
+    },
+    get ready() {
+      return first.k > 0;
+    },
+    fits: (held) => !!holdFor(held.size, held.grips),
     place(held, dt = 0) {
       const of = held ? `${held.size}|${held.grips.map((g) => g.at)}` : "";
       if (held && of !== item.of) item = { of, hold: holdFor(held.size, held.grips) };
@@ -248,6 +263,7 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
       placeShade(shade, hold.rods, own.multiplyMatrices(held.model.matrix, parts.body));
       const poses = hold.looks[hands.look];
       const k = first.tend(parts.drawn, trigger, dt);
+      const off = { thumb: tapped((taps.lamp += dt)), index: tapped((taps.laser += dt)) };
       const main = between(through(poses.grip, poses.over, poses.trigger, k), poses.pull, parts.drawn);
       const clip = held.model.userData.nswpReload as THREE.AnimationAction | undefined;
       const way = wayOf(hold.reload.legs, clip?.isRunning() ? clip.time : null);
@@ -273,7 +289,7 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
             const bow = (v: readonly number[]): number[] => at.set(-v[0]!, v[1]!, v[2]!).applyMatrix3(turned.setFromMatrix4(moved)).toArray();
             bends = loosened(bends.map((v, i) => v + (to.pose.bends[i]! - v) * s), way.leg.open * opened(way.k), way.leg.thumb);
             along(from.m, to.m, bow(way.leg.off), bow(way.leg.onto), way.k, wrist);
-          }
+          } else if (way.from === "fore" && (off.thumb || off.index)) bends = lifted(bends, off);
           // Back to where it would be at rest, for the give below.
           wrist.premultiply(own.copy(moved).invert());
         } else wristOf(main, wrist);

@@ -132,6 +132,10 @@ export const loosened = (bends: readonly number[], k: number, thumb = 0.6): numb
     return thumb >= 0 ? v * (1 - k * thumb) : v + (FOLDED[name]! - v) * k * -thumb;
   });
 
+/** A finger or the thumb lifted off what it lies on: its own bends a share straighter, and nothing else of the hand. */
+export const lifted = (bends: readonly number[], off: { thumb: number; index: number }): number[] =>
+  bends.map((v, i) => (BENDS[i]!.endsWith("side") || BENDS[i] === "thumb.roll" ? v : v * (1 - (BENDS[i]!.startsWith("thumb") ? off.thumb : BENDS[i]!.startsWith("index") ? off.index : 0))));
+
 /** From one pose of a hand to another by way of a third, in one curve: only what bends, for a hand that stays where it is. */
 export function through(a: HandPose, over: HandPose, b: HandPose, k: number): HandPose {
   if (k <= 0) return a;

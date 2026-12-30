@@ -178,6 +178,13 @@ async function run(name) {
       await film("five", async () => { for (let i = 0; i < 5; i++) { await press(); await wait(220); } }, 1500);
       const full = await film("reload", () => page.keyboard.press("r"), 3000);
       reloaded(full, name);
+      const aimed = await film("aim", async () => { await ev(() => window.__nswpTest.sight(true)); await wait(700); await press(); await wait(500); await ev(() => window.__nswpTest.sight(false)); }, 900);
+      check(aimed.most("left") < .05 && aimed.most("right") < .05, `${name}: both palms stay on it while they aim and fire`, [aimed.most("left"), aimed.most("right")]);
+      await film("lights", async () => { for (const k of ["f", "t", "t", "f"]) { await page.keyboard.press(k); await wait(450); } }, 300);
+      await stand(4.9, 7.2, 270, -8);
+      const ran = await film("run", async () => { await page.keyboard.down("ShiftLeft"); await page.keyboard.down("w"); await wait(900); await page.keyboard.up("w"); await page.keyboard.up("ShiftLeft"); }, 900);
+      check(ran.most("aim") > .02 && ran.seen.at(-1).aim < .0005, `${name}: it is carried low while they run, and is back where it was held`, [ran.most("aim"), ran.seen.at(-1).aim]);
+      await stand(4.9, 7.2, 16, -12);
     } else {
       // By their thumb, the phone upright and then on its side.
       const tap = async (words) => { const b = await page.getByRole("button", { name: words, exact: true }).first().boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
@@ -203,6 +210,11 @@ async function run(name) {
     console.log(`     ${name}: ${JSON.stringify(cost)}`);
     check(cost.calls > 0 && cost.calls <= 4 && cost.triangles <= 12000, `${name}: they add ${cost.calls} draws and ${cost.triangles} triangles, and only to the visitor's own view`);
     check(cost.placeMs95 < 1, `${name}: putting them in place takes ${cost.placeMs95.toFixed(3)} ms at the 95th percentile`);
+    // Put away and taken up again: last, for it is another copy of the rifle then.
+    const rifle = `${ITEM_KIND}:${maker}:rifle`;
+    await film("away-taken", async () => { await ev(() => window.__nswpTest.hold("")); await wait(900); await ev((item) => window.__nswpTest.hold(item), rifle); }, 1200);
+    const left = await ev(() => { const { camera, model } = window.__h; return { old: !!model.parent, held: camera.children.filter((o) => o.getObjectByName("trigger")).length }; });
+    check(!left.old && left.held === 1, `${name}: what was put away is gone, and one rifle is in hand again`, left);
   } catch (e) {
     check(false, `${name}: ${String(e).slice(0, 400)}`); await shot("0-stopped").catch(() => {});
   } finally {

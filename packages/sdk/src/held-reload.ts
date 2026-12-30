@@ -9,6 +9,11 @@
 import { type HeldViewShape } from "./held-view.js";
 
 type V3 = [number, number, number];
+/** Where an item is before the eye: its base, and its turn (x, y, z). */
+export interface HeldAt {
+  base: V3;
+  turn: V3;
+}
 /** Where a point of the item is put: shares of the view across and down, how far off (m), and the item's turn (x, y, z). */
 export interface Shown {
   point: V3;
@@ -67,7 +72,7 @@ export function baseFor(view: HeldViewShape, s: Shown): V3 {
  * Where the item is, so far into its reload (`t`, seconds), from where it is held (`base`, `turn`). `side`: a left hand's
  * is the same in a mirror. Before the reload and after `RELOAD_TIMES.back` it is just where it is held.
  */
-export function heldToReload(view: HeldViewShape, held: { base: V3; turn: V3 }, t: number, side: "left" | "right" = "right", way?: ReloadHold): { base: V3; turn: V3 } {
+export function heldToReload(view: HeldViewShape, held: HeldAt, t: number, side: "left" | "right" = "right", way?: ReloadHold): HeldAt {
   const up = gently(t, RELOAD_TIMES.up) * (1 - gently(t, RELOAD_TIMES.back));
   if (up <= 0) return held;
   const { magazine, handle, dip } = way ?? (view.aspect < 1 ? RELOAD_HOLD_UPRIGHT : RELOAD_HOLD);

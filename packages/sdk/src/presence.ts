@@ -23,7 +23,7 @@ import { createRoomSay } from "./room-say.js";
 import { createHeldTag } from "./held-tag.js";
 import { onSceneFrame } from "./scene-frame.js";
 import { atShoulder, clearParts, HELD_HOLD, HELD_HOLD_SHOULDER, heldCounter, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldCover, type HeldPart, type ViewHold } from "./held-view.js";
-import { heldToReload } from "./held-reload.js";
+import { createHeldCarry } from "./held-carry.js";
 import { drawnOver } from "./held-over.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
@@ -1380,8 +1380,9 @@ export function createPresence(d: PresenceOptions): Presence {
     lamps.set("", wasLit.get(item) ?? {});
     await play?.held(described, model);
   };
-  /** Their own hands on it, where the page's build has them (own-hands.ts). */
+  /** Their own hands on it, where the page's build has them (own-hands.ts), and how it is carried in them. */
   const ownHands = typeof __ownHands !== "undefined" && __ownHands ? (d.ownHands?.(d.camera) ?? null) : null;
+  const carry = typeof __ownHands !== "undefined" && __ownHands && ownHands ? createHeldCarry(d.camera, ownHands) : null;
   // ---- A world's own thing, held as a Bag item is (`holdOwn`; docs/backlog/worlds-own-held-things.md). In a headset
   // it is put in the holding hand's palm by its grip each frame, as `mineModel` is; at a desk and on a phone the world
   // draws it itself, on the side it is told.
@@ -1449,13 +1450,12 @@ export function createPresence(d: PresenceOptions): Presence {
       // The view fills the page: its size in the page's pixels, what covers it is said in.
       const view = { fov: fovBase ?? d.camera.fov, aspect: d.camera.aspect, width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
       // The kit's one place (`heldPlaceInView`), the same for an engine.
-      const placed = heldPlaceInView(view, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null, side: heldSide });
+      const kits = heldPlaceInView(view, described, { hold: d.heldHold?.() ?? null, covers: d.heldClearOf?.() ?? null, side: heldSide });
+      // As they carry it just now, where their own hands are drawn on it (held-carry.ts).
+      const placed = typeof __ownHands !== "undefined" && __ownHands && carry ? carry.place(view, kits, { item: described, model: mineModel, dt, side: heldSide, far: walked.far, stride: STRIDE, aims: sightWant, still: d.theme?.().motion === false }) : kits;
       const hold = placed.hold;
       const far = placed.depth;
-      // While it reloads it is held up to be seen (held-reload.ts), by its clip's time: the clip goes on by `dt` just after this.
-      const reload = typeof __ownHands !== "undefined" && __ownHands ? (mineModel.userData.nswpReload as THREE.AnimationAction | undefined) : undefined;
-      const at = reload?.isRunning() ? heldToReload(view, { base: placed.base, turn: hold.turn as [number, number, number] }, reload.time + dt * reload.getEffectiveTimeScale(), heldSide) : { base: placed.base, turn: hold.turn };
-      hip.set(...at.base);
+      hip.set(...placed.base);
       const aim = described?.aim ?? null;
       sightK += ((sightWant && aim ? 1 : 0) - sightK) * (dt > 0 ? Math.min(1, dt * 14) : 1);
       if (aim) {
@@ -1475,7 +1475,7 @@ export function createPresence(d: PresenceOptions): Presence {
       mineModel.position.x += bob.x * far;
       mineModel.position.y += bob.y * far;
       // Turned as it is held, a little toward the middle; straight while raised to the eye.
-      mineModel.rotation.set(at.turn[0] * (1 - sightK), at.turn[1] * (1 - sightK), at.turn[2] * (1 - sightK));
+      mineModel.rotation.set(hold.turn[0] * (1 - sightK), hold.turn[1] * (1 - sightK), hold.turn[2] * (1 - sightK));
     }
     if (now >= 0) {
       if (now !== inHand) endSight();
@@ -2609,6 +2609,7 @@ export function createPresence(d: PresenceOptions): Presence {
       };
       if (!item) {
         const had = !!mine;
+        if (typeof __ownHands !== "undefined" && __ownHands && carry && mineModel && hand() < 0) carry.putAway(mineModel, d.items?.known(mine) ?? null, heldSide);
         put();
         return { ok: true, said: had ? "Put away." : "You are holding nothing." };
       }
@@ -2627,6 +2628,7 @@ export function createPresence(d: PresenceOptions): Presence {
       mine = item;
       mineModel = model;
       mineSha = described.model.sha256;
+      if (typeof __ownHands !== "undefined" && __ownHands && carry) carry.take();
       placeMine();
       session?.setHolding(told(item));
       sayProofs();
@@ -2649,6 +2651,10 @@ export function createPresence(d: PresenceOptions): Presence {
       const is = lamps.lit("");
       if (is.lamp !== was.lamp) play?.clicked("switch");
       if (is.laser !== was.laser) play?.clicked("laser");
+      if (typeof __ownHands !== "undefined" && __ownHands && ownHands) {
+        if (is.lamp !== was.lamp) ownHands.tap("lamp");
+        if (is.laser !== was.laser) ownHands.tap("laser");
+      }
       wasLit.set(mine, is);
       sayLit();
       changed();
@@ -3153,9 +3159,9 @@ export function createPresence(d: PresenceOptions): Presence {
       lamps.update();
       play?.update(dt);
       // After the clips of what they hold have played: a hand on it is never a frame behind it.
-      if (typeof __ownHands !== "undefined" && __ownHands && ownHands) {
-        const held = mine && mineModel && hand() < 0 ? d.items?.known(mine) : null;
-        ownHands.place(held ? { model: mineModel!, size: held.size, grips: held.grips ?? [], side: heldSide } : null, dt);
+      if (typeof __ownHands !== "undefined" && __ownHands && carry) {
+        const on = !!mine && !!mineModel && hand() < 0;
+        carry.hands(on ? mineModel : null, on ? (d.items?.known(mine) ?? null) : null, { dt, side: heldSide, sight: sightK, headset: d.renderer.xr.isPresenting, still: d.theme?.().motion === false });
       }
     },
     drawn() {
