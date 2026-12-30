@@ -193,6 +193,8 @@ export class Lasting {
     this.at = r;
     this.follows++;
   }
+  /** The world as it stands after a change that no edit is written for: what is new in it is `by`'s, or the person's own. */
+  goes(r: Recipe, by?: Author) { this.follow(r, by ? this.tagOf(by) : this.tag); }
   private woven = new WeakSet<Studio>();
   /** Edits that are in what is shown: whatever is done from now on comes after them. */
   heard(edits: readonly EditRecord[]) {

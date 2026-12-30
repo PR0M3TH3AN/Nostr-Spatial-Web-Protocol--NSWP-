@@ -96,7 +96,8 @@ export class MeshEdit {
   private adding = false;
   private topology = "";
   private readonly marker = new T.Matrix4();
-  private amount = 15;
+  /** A distance somebody set, and on what. Everywhere else the tools start with one that fits. */
+  private own?: { on: string; mm: number };
   private axis = 1;
   private snap = 1;
   private grab?: Grab;
@@ -138,7 +139,7 @@ export class MeshEdit {
     return this.graph;
   }
   private capture() {
-    const {partKey,mode,adding,wireOn,through,separate,amount}=this;
+    const {partKey,mode,adding,wireOn,through,separate,own}=this;
     const before=this.grab?.before;
     const index=before?.index ?? this.index;
     const marked=[...this.d.selection.marked], extra=[...this.d.selection.extra];
@@ -147,7 +148,7 @@ export class MeshEdit {
       this.clearDrag();
       this.line=this.d.line; this.partKey=partKey; this.mode=mode; this.index=index; this.adding=adding;
       this.selected=new Set(selected); this.invisible=new Set(hidden); this.locked=new Set(locked);
-      this.wireOn=wireOn; this.through=through; this.separate=separate; this.amount=amount;
+      this.wireOn=wireOn; this.through=through; this.separate=separate; this.own=own;
       this.d.selection.depth=depth;
       this.d.selection.marked=marked;
       this.d.selection.extra=extra;
@@ -232,7 +233,6 @@ export class MeshEdit {
       this.region={...this.distanceTarget(),spec};
       this.used=undefined;
     }
-    this.amount=amount;
   }
   // The wrist, desk rows and Workshop all enter through the same checks.
   command(input:SelectCommand) {
@@ -280,7 +280,9 @@ export class MeshEdit {
         if (!this.selected.size) throw Error("Choose something first.");
         if (action==="extrude" || action==="inset") {
           if (this.locked.size || this.invisible.size) throw Error("Show and unlock the part before changing its faces.");
-          this.useFaces(action==="extrude"?"Extrude":"Inset",value??this.amount,input.each);
+          const kind=action==="extrude"?"Extrude":"Inset";
+          this.useFaces(kind,value??this.next(kind),input.each);
+          if (value!==undefined) this.own={on:this.picked,mm:value};
         } else if (action==="distance") {
           if (!this.tool || value===undefined || !Number.isInteger(value) || value<1 || value>100) throw Error("Choose a tool and a distance from 1 to 100 mm.");
           this.setDistance(value);
@@ -322,7 +324,8 @@ export class MeshEdit {
     return this.selected.size > 1 ? ["Move", ...delta, ...slots] : [this.mode as Mode, this.index, ...delta];
   }
   private enter(mode: Pick) {
-    if(mode!=="Object")this.d.selection.depth=9;
+    // Faces and points belong to one part, so whatever else was chosen is let go.
+    if(mode!=="Object"){this.d.selection.depth=9;this.d.selection.extra=[];}
     if (selecting) {
       this.armed=false;
       this.used=this.region=undefined;
@@ -371,6 +374,28 @@ export class MeshEdit {
     }
     return this.d.part.edits?.at(-1);
   }
+  /** The shortest edge that what is picked touches, in millimetres. */
+  private get thin() {
+    const data = this.data(), p = this.d.part, size = [p.width, p.height, p.depth], slots = new Set(this.group(data));
+    return Math.min(...elements(data, "Edge").filter((e) => e.some((i) => slots.has(i)))
+      .map(([a, b]) => Math.hypot(...data.points[a].map((n, k) => ((n - data.points[b][k]) * size[k]) / 1000))));
+  }
+  /** What a tool starts with: 15 mm, on something thin no more than a quarter of its thinnest side. */
+  private get fitting() {
+    return Math.max(1, Math.min(15, Math.floor(this.thin / 4)));
+  }
+  /** The distance of the tool just used, else what the next one will take. */
+  private get amount() {
+    const op = this.tool, own = this.own;
+    if (op) return Number(op[distances[op[0]]!]);
+    if (!this.editing) return own?.mm ?? 15;
+    return own && (own.on === this.picked || own.mm * 2 < this.thin) ? own.mm : this.fitting;
+  }
+  /** The same once more, or what still fits after the cut before it. */
+  private next(kind: "Extrude" | "Inset" | "Bevel" | "Chamfer") {
+    const mm = this.amount;
+    return kind !== "Extrude" && this.tool && mm * 2 >= this.thin ? this.fitting : mm;
+  }
   private use(op: Op) {
     this.apply(op);
     this.region=undefined;
@@ -388,7 +413,7 @@ export class MeshEdit {
       const edits=packed(reshapeRegion(spec));
       this.d.amend((_,p)=>{p.edits=edits;});
       this.region={...this.distanceTarget(this.region.operation),spec};
-      this.amount=amount;
+      this.own={on:this.picked,mm:amount};
       this.refresh();
       return;
     }
@@ -397,7 +422,7 @@ export class MeshEdit {
       this.used=this.distanceTarget(this.used!.operation);
       this.refresh();
     }
-    this.amount = amount;
+    this.own = { on: this.picked, mm: amount };
   }
   private hidden?: T.Mesh;
   private clearDrag() {
@@ -933,7 +958,7 @@ export class MeshEdit {
         try { this.setDistance(mm); }
         catch (error) { this.warn((error as Error).message); }
         notify();
-      },{reset:()=>15,target:()=>this.picked + "/" + this.distanceOperation}));
+      },{reset:()=>this.editing ? this.fitting : 15,target:()=>this.picked + "/" + this.distanceOperation}));
     add({
       id: "fg-studio-mesh-tool", kind: "line", hidden: () => wrist() || !this.tool,
       label: () => (toolNames[this.tool?.[0] ?? "Move"] ?? this.tool?.[0] ?? "") + " · Drag the face, or type a distance.",
@@ -995,7 +1020,7 @@ export class MeshEdit {
     );
     if (furniture) button(
       "chamfer", () => "Bevel all edges · " + this.amount + " mm",
-      () => this.use(["Chamfer", this.amount, d.part.width, d.part.height, d.part.depth]),
+      () => this.use(["Chamfer", this.next("Chamfer"), d.part.width, d.part.height, d.part.depth]),
       () => this.editing && clear() && d.part.shape === "Box" && !d.part.edits,
     );
     const face = () => this.editing && this.mode === "Face" && clear() && this.selected.size===1;
@@ -1004,8 +1029,8 @@ export class MeshEdit {
         kind,
         kind,
         () => {
-          if (selecting && kind!=="Bevel") return this.useFaces(kind,this.amount);
-          this.use([kind, this.index, this.amount, d.part.width, d.part.height, d.part.depth]);
+          if (selecting && kind!=="Bevel") return this.useFaces(kind,this.next(kind));
+          this.use([kind, this.index, this.next(kind), d.part.width, d.part.height, d.part.depth]);
         },
         () => selecting && kind!=="Bevel" ? this.editing && clear() && this.mode==="Face" && !!this.selected.size : face() && (kind !== "Bevel" || this.data().faces.length > 1),
       );

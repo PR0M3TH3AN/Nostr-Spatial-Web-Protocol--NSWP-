@@ -1,3 +1,4 @@
+import { lowHeight } from "./bare-controls.js";
 import { readSketch,type TreeSketch } from "./tree-sketch.js";
 import { readSurface,type TreeSurface } from "./tree-surface.js";
 import { controls, treeControls, isSlot, checkSlot } from "./tree-slots.js";
@@ -51,7 +52,8 @@ export function growth(form: Growth, kind: Plant["kind"] = "oak") {
       throw Error("Unknown plant control.");
     if (kind !== "oak" && !(k==="fixed" && isSlot(kind)) && ["classic", "style", "fixed", "forks", "droop", "crown"].includes(k))
       throw Error("Oak controls require an oak.");
-    const [lo, hi, base] = growthRanges[k],
+    const low = k === "height" && isSlot(kind) && !kind.startsWith("tree"),
+      [lo, hi, base] = low ? [...lowHeight, growthRanges.height[2]] : growthRanges[k],
       v = form[k]!;
     if (!Number.isSafeInteger(v) || v < lo || v > hi) throw Error("Invalid plant control.");
     if (v !== base) out[k] = v;

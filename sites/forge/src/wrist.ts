@@ -8,6 +8,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import { onlyFace, chosen } from "./delete-chosen.js";
 import { illustrated, priority } from "./wrist-art.js";
 import { particlePages } from "./particle-tool.js";
+import { MIXED } from "./studio-controls.js";
 import type { Forge } from "./forge.js";
 
 // The inspector and wrist run the same registered actions. Assign rows to pages
@@ -22,6 +23,8 @@ type Page = {
 };
 
 declare const __paintedModels:boolean;
+/** What is chosen, and for how many parts. */
+const finishNow=(d?:{finish:string;members:{length:number}})=>d&&(d.finish||MIXED)+(d.members.length>1?" · "+d.members.length+" parts":"");
 const pages: Page[] = [
   ...((typeof __paintedModels!=="undefined" && __paintedModels) ? [
     {panel:"studio",key:"import-shape",label:"Shape a piece",rows:/^fg-studio-import-(point|axis|step|move-|scale-)/},
@@ -30,7 +33,7 @@ const pages: Page[] = [
   ] as Page[] : []),
   {panel:"terrain",key:"heightmap",label:"Heightmap",rows:/^fg-elevation-/},
   {panel:"studio",key:"shape",label:"Shape",now:f=>f.bench?.nextShape,rows:/^fg-studio-shape-\d+$/},
-  {panel:"studio",key:"finish",label:"Finish",now:f=>f.bench?.draft?.part.finish,rows:/^fg-studio-finish-\d+$/},
+  {panel:"studio",key:"finish",label:"Finish",now:f=>finishNow(f.bench?.draft),rows:/^fg-studio-finish-\d+$/},
   {panel:"studio",key:"groups",label:"Groups",rows:/^fg-studio-group-/},
   {panel:"studio",key:"solid",label:"Solids",rows:/^fg-studio-solid-/},
   {panel:"studio",key:"studio-surface",label:"Materials & FX",rows:/^fg-studio-surface-/},
@@ -426,7 +429,7 @@ export class Wrist {
       return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo || !!this.groundUndo?.(false) : f.canRedo);
-    if (id === "forge-delete" || id === "forge-duplicate" || id.startsWith("fg-grip-")) return !this.focused;
+    if (["forge-delete", "forge-duplicate", "fg-model-edit"].includes(id) || id.startsWith("fg-grip-")) return !this.focused;
     // Where this world is kept: on the first page, and wherever they are once something has to be done.
     if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));

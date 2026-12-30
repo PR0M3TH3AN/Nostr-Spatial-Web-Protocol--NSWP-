@@ -1,5 +1,5 @@
 import {buffers,frame,clamp,type Skin} from "./vehicle-skin.js";
-export function unwrap(skins:Skin[],side:number){
+export function unwrap(skins:Skin[],side:number,margin=0){
   const pad=side>=1024?6:2;
   for(let density=side/3500;density>.001;density*=.96){
     let left=0,top=0,line=0;
@@ -10,7 +10,7 @@ export function unwrap(skins:Skin[],side:number){
       t.x=left+pad;t.y=top+pad;
       left+=t.w+pad*2;line=Math.max(line,t.h+pad*2);
     }
-    if(top+line<=side&&tiles.every(t=>t.x+t.w+pad<=side))return tiles.sort((a,b)=>a.i-b.i);
+    if(top+line<=side-margin&&tiles.every(t=>t.x+t.w+pad<=side))return tiles.sort((a,b)=>a.i-b.i);
   }
   throw Error("Too many separate pieces for one sheet");
 }

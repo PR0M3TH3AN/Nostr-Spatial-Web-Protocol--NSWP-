@@ -108,11 +108,12 @@ export class FacePen {
   constructor(){
     this.body.geometry.setAttribute("position",this.fill);
     this.body.visible=this.body.frustumCulled=false;
-    this.body.renderOrder=999;
+    this.body.renderOrder=29.1;
     this.mesh.add(this.body);
     this.mesh.geometry.setAttribute("position",this.attribute);
     this.mesh.visible=this.mesh.frustumCulled=false;
-    this.mesh.renderOrder=1000;
+    // Over the arrows, and behind the menu that a headset shows.
+    this.mesh.renderOrder=29.2;
   }
   // A released outline is still a drawing. Hold only its local geometry
   // between tools. The shared preview mesh stays with the live scene.
