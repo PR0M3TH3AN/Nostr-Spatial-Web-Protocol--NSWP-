@@ -237,7 +237,9 @@ export class PlaneMirror {
           u.bankPlaneVP.value[i].copy(this.vp[i]);
           u.bankPlaneEyes.value[i].setFromMatrixPosition(eyes[i].matrixWorld);
         }
-        ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,this.eyes.slice(0,this.count),bank,b,model,ground,this.measure!=="reference",windows));
+        const reflected=this.eyes.slice(0,this.count),cull=this.measure!=="reference";
+        const omit=cull?this.inside?.()?.mirrorObjects?.(reflected,b,level,recipe):undefined;
+        ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,reflected,bank,b,model,ground,cull,windows,omit));
         this.windows=windows;
         this.cached=bank;
         this.frames++;

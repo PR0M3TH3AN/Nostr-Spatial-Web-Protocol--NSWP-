@@ -1,5 +1,7 @@
 // From inside a closed room, the land, the woods, the sea and the sky are seen only through its openings. What no door, window, passage
 // or cut can show from where the visitor stands isn't sent to the graphics chip. Where that isn't certain, it is drawn as ever.
+import { TerrainCover } from "./terrain-cover.js";
+import { OutsideView } from "./outside-view.js";
 import { OutsideWater } from "./outside-water.js";
 import { WaterCells } from "./water-cells.js";
 import type { Recipe } from "./voxel/recipe.js";
@@ -17,7 +19,7 @@ type Axis = "x" | "y" | "z";
 const axes = ["x", "y", "z"] as const;
 type Walls = Blockout["roomGeometry"];
 /** A hole in one side of a room, as a rectangle. */
-export type Hole = { axis: Axis; far: boolean; min: T.Vector3; max: T.Vector3; /** The room behind it: undefined until asked for, null for the open. */ next?: Cell | null };
+export type Hole = { axis: Axis; far: boolean; min: T.Vector3; max: T.Vector3; /** The room behind it: undefined until asked for, null for the open. */ throat?: Hole; next?: Cell | null };
 /** A room as a box, a little way into its walls, and every hole in the box. Whoever looks out of it looks through one of them. */
 export type Cell = { box: T.Box3; /** Top of its floor. */ floor: number; holes: Hole[]; deck?: { at: number; gaps: Hole[] }; block: number };
 /** What can be seen through one opening: inside all of the planes and, where another closed room lies behind it, touching that room. */
@@ -118,6 +120,26 @@ export class Rooms {
       });
     };
     const holes = sides.flatMap(openings);
+    // A floor cut can lead to a narrower shaft before the next room.
+    // Require continuous solid sides down to the second cross section.
+    // A gap between storeys beyond that collar is not an open skylight.
+    for(const h of holes)if(h.axis==="y"&&!h.far){
+      const shaft=new T.Box3(h.min.clone(),h.max.clone());
+      // Test just inside the underside of the thinnest adjoining slab.
+      let bottom=-Infinity;
+      for(const s of solids)if(s.min.y<h.min.y-.02&&s.max.y>=h.min.y&&
+          s.max.x>=h.min.x&&s.min.x<=h.max.x&&s.max.z>=h.min.z&&s.min.z<=h.max.z)
+        bottom=Math.max(bottom,s.min.y);
+      if(!Number.isFinite(bottom))continue;
+      shaft.min.y=bottom+.006;
+      shaft.min.x-=.012;shaft.min.z-=.012;
+      shaft.max.x+=.012;shaft.max.z+=.012;
+      if((["x","z"] as const).every(a=>!cover(a,shaft.min[a],shaft).length&&!cover(a,shaft.max[a],shaft).length)){
+        const min=shaft.min,max=shaft.max;
+        max.y=min.y;
+        h.throat={axis:"y",far:false,min,max};
+      }
+    }
     // A cellar shares the room's envelope. Look through the actual stair cut
     // in the intervening slab, including any space beside a connecting door.
     const host = this.blocks[block]!;
@@ -138,10 +160,15 @@ export class Rooms {
     };
     const i = inside(last) ? last : plans.findIndex((_, i) => inside(i));
     if (i < 0) return;
+    return this.room(i);
+  }
+  room(i:number) {
     const known = this.cells.get(i);
     if (known || this.may < 1) return known;
+    const air = this.air(i);
+    if (!air) return;
     this.may--;
-    const cell = this.cell(i, i, this.air(i)!);
+    const cell = this.cell(i, i, air);
     this.cells.set(i, cell);
     return cell;
   }
@@ -166,9 +193,9 @@ export class Rooms {
 }
 
 /** The four sides of what is seen through a rectangle, and the rectangle's own plane. */
-function through(eye: T.Vector3, h: Hole): T.Vector4[] {
+function through(eye: T.Vector3, h: Hole, pad=spare): T.Vector4[] {
   const a = h.axis, at = h.min[a], s = h.far ? 1 : -1, reach = Math.max(.02, s * (at - eye[a])), out: T.Vector4[] = [], plane = (n: Record<Axis, number>, c: number) => out.push(new T.Vector4(n.x, n.y, n.z, c));
-  for (const u of axes) if (u !== a) for (const [edge, side] of [[h.max[u] + spare, 1], [h.min[u] - spare, -1]] as const) {
+  for (const u of axes) if (u !== a) for (const [edge, side] of [[h.max[u] + pad, 1], [h.min[u] - pad, -1]] as const) {
     const n = { x: 0, y: 0, z: 0 };
     n[a] = side * s * (edge - eye[u]); n[u] = -side * reach;
     plane(n, -n[a] * eye[a] - n[u] * eye[u]);
@@ -184,17 +211,20 @@ const beyond = ({ min, max }: T.Box3, planes: readonly T.Vector4[]) => {
 };
 
 /** All that the openings of a room show from one place, in the direction one looks. */
-export function regions(rooms: Rooms, cell: Cell, eye: T.Vector3, looksAt: (hole: T.Box3) => boolean) {
+export function regions(rooms: Rooms, cell: Cell, eye: T.Vector3, looksAt: (hole: T.Box3) => boolean, eyes?:readonly T.Vector3[]) {
   const out: Region[] = [], frame = cell.block, box = new T.Box3();
-  const walk = (from: Cell, planes: T.Vector4[], passed: number[]) => {
+  const walk = (from: Cell, planes: T.Vector4[], passed: number[], shaft?:Hole) => {
     for (const h of from.holes) {
       box.set(h.min, h.max);
+      if(shaft&&eyes&&eyes.length&&h.axis!=="y"&&
+          (h.max[h.axis]<shaft.min[h.axis]||h.min[h.axis]>shaft.max[h.axis])&&
+          eyes.every(e=>e.y>shaft.min.y+.5&&beyond(box,through(e,shaft,.01))))continue;
       if (beyond(box.expandByScalar(spare), planes)) continue;
       if (!looksAt(box.expandByScalar(turn * box.distanceToPoint(eye)))) continue;
       const next = rooms.behind(frame, h), all = [...planes, ...through(eye, h)];
       if (!next || passed.includes(next.block) || passed.length >= deep) { out.push({ planes: all }); continue; }
       out.push({ planes: all, room: next });
-      walk(next, all, [...passed, next.block]);
+      walk(next, all, [...passed, next.block],h.throat);
     }
   };
   walk(cell, [], [cell.block]);
@@ -219,11 +249,18 @@ export class RoomView {
   readonly stats = { left: 0, room: -1, openings: 0 };
   wallsOnce=true;
   fromOutside=true;
-  get preparing(){return this.wallsOnce&&(this.surface.preparing||this.fromOutside&&!this.enclosing&&this.outsideWater.preparing);}
+  get preparing(){
+    return this.wallsOnce&&this.surface.preparing ||
+      this.fromOutside&&!this.enclosing&&(this.outside?.preparing||this.wallsOnce&&this.outsideWater.preparing);
+  }
   private readonly outsideWater=new OutsideWater();
   private readonly surface=new WaterCells();
   private readonly batches=new RoomWalls();
   private rooms?: Rooms;
+  private outside?: OutsideView;
+  private readonly terrain=new TerrainCover();
+  private mirrorView?:OutsideView;
+  private readonly mirrorLand=new TerrainCover();
   private readonly hidden: T.Object3D[] = [];
   /** What the chip has had once. The first time something is sent as ever, so that a glance at the window doesn't bring all of it at once. */
   private readonly sent = new WeakMap<T.BufferGeometry, T.Material | T.Material[]>();
@@ -252,7 +289,11 @@ export class RoomView {
     }
     if(!b.solidRoomWalls)return;
     const walls = b.roomGeometry;
-    if (this.rooms?.walls.parts !== walls.parts || this.rooms.walls.plans !== walls.plans) this.rooms = new Rooms(walls, b.state.blocks);
+    if (this.rooms?.walls.parts !== walls.parts || this.rooms.walls.plans !== walls.plans) {
+      this.rooms = new Rooms(walls, b.state.blocks);
+      this.outside = new OutsideView(this.rooms);
+      this.mirrorView = new OutsideView(this.rooms);
+    }
     // One a picture, so that a step through a door doesn't stutter.
     this.rooms.may = 1;
     viewCentre(camera, this.eye);
@@ -260,6 +301,21 @@ export class RoomView {
     this.last = cell?.block ?? -1;
     this.enclosing = cell;
     if(!cell){
+      if(this.fromOutside&&this.outside){
+        const eyes=camera instanceof T.ArrayCamera?camera.cameras:[camera];
+        if(this.outside.begin(eyes,this.into)){
+          this.restoreBeforeShadows(renderer);
+          this.outside.pixels(renderer,eyes);
+          let land:boolean|undefined;
+          for(const o of model.children)if(o.visible){
+            if(o instanceof TerrainMesh){
+              land??=this.terrain.begin(drawing,this.eye);
+              if(!land||!this.terrain.omit(o))continue;
+            }else if(!(o instanceof ViewInstances)||!o.name.startsWith("forge-object-")||!this.outside.omit(o))continue;
+            o.visible=false;this.hidden.push(o);
+          }
+        }
+      }
       if(this.wallsOnce&&this.fromOutside&&drawing&&source&&!this.surface.preparing&&b.water?.stillSheet){
         const eyes=camera instanceof T.ArrayCamera?camera.cameras:[camera];
         const view=camera instanceof T.ArrayCamera?this.views.setFromArrayCamera(camera):
@@ -270,6 +326,7 @@ export class RoomView {
           this.hidden.push(sheet);sheet.visible=false;
         }
       }else if(this.fromOutside)this.outsideWater.prepare(undefined,undefined,undefined,0);
+      this.stats.left=this.hidden.length;
       return;
     }
     this.restoreBeforeShadows(renderer);
@@ -277,7 +334,9 @@ export class RoomView {
       : this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     this.eye.applyMatrix4(plan.inverse);
     this.from.multiplyMatrices(model.matrixWorld, plan.matrix);
-    const seen = regions(this.rooms, cell, this.eye, (h) => view.intersectsBox(this.box.copy(h).applyMatrix4(this.from))), open = seen.some((r) => !r.room);
+    const shaftEyes=this.fromOutside&&cell.holes.some(h=>h.throat)?
+      (camera instanceof T.ArrayCamera?camera.cameras:[camera]).map(e=>new T.Vector3().setFromMatrixPosition(e.matrixWorld).applyMatrix4(this.into).applyMatrix4(plan.inverse)):undefined;
+    const seen = regions(this.rooms, cell, this.eye, (h) => view.intersectsBox(this.box.copy(h).applyMatrix4(this.from)),shaftEyes), open = seen.some((r) => !r.room);
     this.stats.room = cell.block;
     this.stats.openings = seen.length;
     this.until = performance.now() + budget;
@@ -326,6 +385,24 @@ export class RoomView {
       }
     }
     this.stats.left = this.hidden.length;
+  }
+  // Reflected cameras already live in model coordinates. Only a wall
+  // entirely above the clip plane can occlude a reflected object.
+  mirrorObjects(eyes:T.Camera[],b:Blockout,level:number,drawing?:Recipe){
+    const rooms=this.rooms,view=this.mirrorView;
+    if(!this.enabled||!this.fromOutside||!rooms||!view||b.groundCutaway||!b.solidRoomWalls)return;
+    const walls=b.roomGeometry;
+    if(rooms.walls.parts!==walls.parts||rooms.walls.plans!==walls.plans)return;
+    rooms.may=1;
+    if(!view.begin(eyes,identity,level))return;
+    this.eye.setFromMatrixPosition(eyes[0]!.matrixWorld);
+    if(eyes.length>1)this.eye.lerp(this.box.min.setFromMatrixPosition(eyes[1]!.matrixWorld),.5);
+    let land:boolean|undefined;
+    return (m:T.Mesh,terrain:boolean)=>{
+      if(!terrain)return m instanceof ViewInstances&&view.omit(m);
+      land??=this.mirrorLand.begin(drawing,this.eye,level);
+      return land&&this.mirrorLand.omit(m);
+    };
   }
   private last = -1;
   private enclosing?: Cell;
@@ -379,7 +456,13 @@ export class RoomView {
   private shows(o: T.Mesh, cell: Cell, seen: readonly Region[]) {
     const known = this.look(o, cell), { box } = known;
     if (this.touches(o, known, cell)) return true;
-    for (const r of seen) if (!beyond(box, r.planes) && (!r.room || this.touches(o, known, r.room))) return true;
+    for (const r of seen) {
+      // Only the portion in that room could show through its entrance.
+      // A tall chunk beside a shaft may meet every plane with different
+      // corners, none of which are below the slab.
+      const part=this.fromOutside&&r.room&&!(o instanceof ViewInstances)?this.box.copy(box).intersect(r.room.box):box;
+      if(!part.isEmpty()&&!beyond(part,r.planes)&&(!r.room||this.touches(o,known,r.room)))return true;
+    }
     return false;
   }
   /** Whether any of it stands in a room, and not only around it or below its floor. */
