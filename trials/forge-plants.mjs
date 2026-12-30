@@ -57,6 +57,8 @@ try {
       return Date.now() - from;
     };
     const grown = await settle();
+    // A build that has the new plants but draws the old ones makes pictures that prove nothing.
+    if (await ev(() => window.__forge.theForge().blockout.planting.renewed === false)) errors.push(place + ": this build draws the old plants (no __plantStart)");
     // The views, from where the world's plants stand: the tree nearest to the arrival with the clearest way to it.
     const views = await ev(() => {
       const f = window.__forge.theForge(), b = f.blockout, at = f.localEye.clone(), list = b.visiblePlants;
@@ -199,7 +201,7 @@ try {
         await ev(() => window.__quiet(true));
         const file = [place, light, v[0], ...(xr ? ["headset"] : [])].join("-") + ".png";
         await page.screenshot({ path: join(out, file) });
-        const drawn = await ev(() => { const f = window.__forge.theForge(), r = f.renderer.info.render; return { calls: r.calls, triangles: r.triangles, designs: f.blockout.planting.generated.ready.size }; });
+        const drawn = await ev(() => { const f = window.__forge.theForge(), r = f.renderer.info.render; return { calls: r.calls, triangles: r.triangles, designs: f.blockout.planting.generated.ready.size, stands: f.blockout.planting.instances.filter((i) => i.plant).length }; });
         rows.push({ place, light, view: v[0], file, ...drawn });
       }
     }
