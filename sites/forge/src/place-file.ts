@@ -53,43 +53,53 @@ export function placeSource(s: Studio) {
   return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
 }
 
-/** Shelves, tallest first. */
+/** Shelves, tallest first, on pages of one size: as many and as high as leave the least of the picture empty. */
 export function shelve(items: readonly { w: number; h: number }[], side: number) {
-  const at: { x: number; y: number; layer: number }[] = [], layers: { y: number; shelves: { x: number; y: number; h: number }[] }[] = [];
-  for (const i of items.map((_, i) => i).sort((p, q) => items[q]!.h - items[p]!.h || items[q]!.w - items[p]!.w)) {
-    const { w, h } = items[i]!;
-    if (w > side || h > side) throw Error("A wall is too large for the picture.");
-    for (let layer = 0; ; layer++) {
-      const page = (layers[layer] ??= { y: 0, shelves: [] });
-      let shelf = page.shelves.find(s => s.h >= h && s.x + w <= side);
-      if (!shelf) { if (page.y + h > side) continue; page.shelves.push(shelf = { x: 0, y: page.y, h }); page.y += h; }
-      at[i] = { x: shelf.x, y: shelf.y, layer }; shelf.x += w;
-      break;
+  const order = items.map((_, i) => i).sort((p, q) => items[q]!.h - items[p]!.h || items[q]!.w - items[p]!.w), tallest = Math.max(1, ...items.map(s => s.h));
+  if (items.some(({ w, h }) => w > side || h > side)) throw Error("A wall is too large for the picture.");
+  let best: { at: { x: number; y: number; layer: number }[]; layers: number; top: number } | undefined;
+  for (let high = side; high >= Math.max(tallest, side / 2); high -= side / 32) {
+    const at: { x: number; y: number; layer: number }[] = [], layers: { y: number; shelves: { x: number; y: number; h: number }[] }[] = [];
+    for (const i of order) {
+      const { w, h } = items[i]!;
+      for (let layer = 0; ; layer++) {
+        const page = (layers[layer] ??= { y: 0, shelves: [] });
+        let shelf = page.shelves.find(s => s.h >= h && s.x + w <= side);
+        if (!shelf) { if (page.y + h > high) continue; page.shelves.push(shelf = { x: 0, y: page.y, h }); page.y += h; }
+        at[i] = { x: shelf.x, y: shelf.y, layer }; shelf.x += w;
+        break;
+      }
     }
+    const top = Math.max(1, ...layers.map(l => l.y));
+    if (!best || layers.length * top < best.layers * best.top) best = { at, layers: layers.length, top };
   }
-  return { at, layers: layers.length, top: layers.length === 1 ? layers[0]!.y : side };
+  return best!;
 }
 
-/** Pieces beside each other in a box, first in rows, then in levels. Of some shapes of box, the one with the least air in it. */
+/** Pieces beside and behind each other in a box. Of some shapes of box, the one with the least air in it. */
 export function pile(items: readonly RoomXYZ[]) {
-  const wide = Math.max(1, ...items.map(s => s[0])), high = Math.max(1, ...items.map(s => s[1])), order = items.map((_, i) => i).sort((p, q) => items[q]![2] - items[p]![2] || items[q]![1] - items[p]![1]);
-  let best: { at: RoomXYZ[]; size: RoomXYZ } | undefined;
-  for (const W of [wide, 1.3 * wide, 1.7 * wide, 2.2 * wide, 3 * wide]) for (const H of [high, 1.3 * high, 1.7 * high, 2.2 * high, 3 * high]) {
-    const at: RoomXYZ[] = [], levels: { z: number; d: number; rows: { x: number; y: number; h: number }[]; y: number }[] = [];
-    let z = 0;
+  const most = (k: number) => Math.max(1, ...items.map(s => s[k]!)), wide = most(0), high = most(1), order = items.map((_, i) => i).sort((p, q) => items[q]![2] - items[p]![2] || items[q]![0] * items[q]![1] - items[p]![0] * items[p]![1]);
+  let best: { at: RoomXYZ[]; size: RoomXYZ } | undefined, least = Infinity;
+  for (const across of [1, 1.3, 1.7, 2.2, 3]) for (const up of [1, 1.3, 1.7, 2.2, 3]) {
+    const W = Math.min(2048, Math.ceil(across * wide)), H = Math.min(2048, Math.ceil(up * high)), at: RoomXYZ[] = [], put: number[] = [], spots: RoomXYZ[] = [[0, 0, 0]];
+    let x1 = 1, y1 = 1, z1 = 1;
     for (const i of order) {
       const [w, h, d] = items[i]!;
       let spot: RoomXYZ | undefined;
-      for (const l of levels) {
-        if (l.d < d) continue;
-        const row = l.rows.find(r => r.h >= h && r.x + w <= W) ?? (l.y + h <= H ? (l.rows.push({ x: 0, y: l.y, h }), l.y += h, l.rows[l.rows.length - 1]!) : undefined);
-        if (row) { spot = [row.x, row.y, l.z]; row.x += w; break; }
+      // Each goes as far to the front as it can, into the corners that the others leave.
+      for (const s of spots) {
+        if (s[0] + w > W || s[1] + h > H || spot && (s[2] - spot[2] || s[1] - spot[1] || s[0] - spot[0]) >= 0) continue;
+        if (put.every(j => { const a = at[j]!, b = items[j]!; return s[0] >= a[0] + b[0] || a[0] >= s[0] + w || s[1] >= a[1] + b[1] || a[1] >= s[1] + h || s[2] >= a[2] + b[2] || a[2] >= s[2] + d; })) spot = s;
       }
-      if (!spot) { levels.push({ z, d, rows: [{ x: w, y: 0, h }], y: h }); spot = [0, 0, z]; z += d; }
-      at[i] = spot;
+      // Behind all of them there is always room.
+      spot ??= [0, 0, z1];
+      at[i] = spot; put.push(i);
+      spots.push([spot[0] + w, spot[1], spot[2]], [spot[0], spot[1] + h, spot[2]], [spot[0], spot[1], spot[2] + d]);
+      x1 = Math.max(x1, spot[0] + w); y1 = Math.max(y1, spot[1] + h); z1 = Math.max(z1, spot[2] + d);
+      if (x1 * y1 * z1 >= least) break;
     }
-    const size = [Math.ceil(Math.max(1, ...at.map((a, i) => a[0] + items[i]![0]))), Math.ceil(Math.max(1, ...at.map((a, i) => a[1] + items[i]![1]))), Math.max(1, z)] as RoomXYZ;
-    if (z <= 2048 && (!best || size[0] * size[1] * size[2] < best.size[0] * best.size[1] * best.size[2])) best = { at, size };
+    if (put.length < items.length || z1 > 2048 || x1 * y1 * z1 >= least) continue;
+    least = x1 * y1 * z1; best = { at, size: [x1, y1, z1] };
   }
   if (!best) throw Error("Too much furniture for one picture.");
   return best;
