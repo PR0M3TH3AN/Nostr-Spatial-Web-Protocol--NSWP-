@@ -37,8 +37,9 @@ export function stand<B extends Block>(b: B, q: Quaternion, c = middleOf(b)): B 
 /** Turns a shape about a line through its middle. `degrees` as three.js counts them. */
 export const turnShape = (b: Block, about: Vector3, degrees: number) => stand(b, new Quaternion().setFromAxisAngle(about, degrees * Math.PI / 180).multiply(standing(b)));
 
+type Size = Pick<Block, "w" | "h" | "d">;
 /** In how many pieces a new arch is made: none turns by more than 6° or is longer than 15 cm, as far as 64 go. */
-function roundSides(s: FreeShape, { w, h }: Pick<Block, "w" | "h">) {
+function archSides(s: FreeShape, { w, h }: Size) {
   const [wide, high] = s.open!, rise = s.rise ?? 0;
   if (s.crown === "flat" || !rise) return 2;
   const pieces = (half: number, up: number) => {
@@ -50,19 +51,25 @@ function roundSides(s: FreeShape, { w, h }: Pick<Block, "w" | "h">) {
   const n = Math.max(pieces(wide / 2, rise), s.fill ? 0 : pieces(w / 2, h - high + rise));
   return clamp(2 * Math.ceil(n / 2 - 1e-6), 4, 64);
 }
-/** An arch that is as round as it began stays so in another size. A number that somebody picked stays. */
+/** A new cylinder's corners stand no more than 3 mm off a true circle. By fours it meets all four sides of its box alike. */
+function cylinderSides({ w, d }: Size) {
+  const r = Math.max(w, d) / 2;
+  return clamp(4 * Math.ceil(Math.PI / Math.acos(r / (r + 3)) / 4), 24, 64);
+}
+const roundSides = (s: FreeShape, size: Size) => (s.kind === "arch" ? archSides(s, size) : s.kind === "cylinder" ? cylinderSides(size) : undefined);
+/** A curve that is as round as it began stays so in another size. A number that somebody picked stays. */
 export const asRound = (was: Block, now: Block): Block => {
   const a = was.shape, b = now.shape;
-  return a?.kind === "arch" && b?.kind === "arch" && a.sides === b.sides && a.sides === roundSides(a, was) ? { ...now, shape: { ...b, sides: roundSides(b, now) } } : now;
+  return a?.sides && b?.kind === a.kind && a.sides === b.sides && a.sides === roundSides(a, was) ? { ...now, shape: { ...b, sides: roundSides(b, now)! } } : now;
 };
 
 /** The numbers a new shape starts with, for a box of this size. */
-export function firstShape(kind: ShapeKind, { w, h }: Pick<Block, "w" | "h">): FreeShape {
-  if (kind === "cylinder") return { v: 1, kind, sides: 24 };
+export function firstShape(kind: ShapeKind, { w, h, d }: Size): FreeShape {
+  if (kind === "cylinder") return { v: 1, kind, sides: cylinderSides({ w, h, d }) };
   if (kind !== "arch") return { v: 1, kind };
   const wall = clamp(Math.round(Math.min(w, h) * .15 / 50) * 50, 100, 500), open: [number, number] = [Math.max(100, w - 2 * wall), Math.max(100, h - wall)];
   const s: FreeShape = { v: 1, kind, sides: 2, open, crown: "round", rise: clamp(whole(open[0] / 2), 50, open[1]), fill: true };
-  return { ...s, sides: roundSides(s, { w, h }) };
+  return { ...s, sides: archSides(s, { w, h, d }) };
 }
 /** A footprint that was drawn from `from` to `to` becomes a shape. An arch spans its long side, and a wedge rises the way it was drawn. */
 export function drawnShape(b: Block, kind: ShapeKind, from: readonly number[], to: readonly number[]): Block {

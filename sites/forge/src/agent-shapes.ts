@@ -36,7 +36,7 @@ export function shapeFrom(old: Block | undefined, set: Content, y: number, finis
   const kind = (set.shape ?? old?.shape?.kind) as ShapeKind, foreign = Object.entries({ sides: ["cylinder", "arch"], taper: ["cylinder"], column: ["cylinder"], opening: ["arch"], top: ["arch"], rise: ["arch"], filled: ["arch"] }).find(([k, of]) => has(k) && !of.includes(kind));
   if (foreign) throw Error(`A ${kind} has no ${foreign[0]}.`);
   if (has("layOn") && ["x", "y", "z", "lean"].some((k) => has(k) && old)) throw Error("Use layOn without x, y, z and lean.");
-  let b: Block = old ? sizeShape(old, { w, h, d }) : { type: "shape", x: Math.round(mm(set.x) - w / 2), y, z: Math.round(mm(set.z) - d / 2), w, d, h, thickness: 200, finish, shape: firstShape(kind, { w, h }) };
+  let b: Block = old ? sizeShape(old, { w, h, d }) : { type: "shape", x: Math.round(mm(set.x) - w / 2), y, z: Math.round(mm(set.z) - d / 2), w, d, h, thickness: 200, finish, shape: firstShape(kind, { w, h, d }) };
   let s: FreeShape = old && kind !== old.shape!.kind ? { ...firstShape(kind, b), ...(old.shape!.lean ? { lean: old.shape!.lean } : {}) } : { ...b.shape! };
   if (has("sides")) s.sides = set.sides as number;
   if (has("taper")) s.taper = set.taper as number;
