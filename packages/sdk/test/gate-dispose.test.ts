@@ -693,14 +693,29 @@ describe("every doorway's veil, light and frame drawn together, a draw for each 
       expect(draw().veils).toBe(0);
     });
 
-    it("is what they see from behind, as before, and the opening is pointed at whatever fills it", async () => {
-      const { gate, camera, draw, scene } = await setup();
+    it("isn't drawn from behind either, but behind a flat picture, which would stand mirrored there", async () => {
+      const { gate, camera, draw } = await setup();
+      const w = gate.showThrough(null);
+      // In front, behind, and right in the doorway's plane, where each eye may be on a side of its own.
+      for (const z of [4, -4, 0.002, 0]) {
+        camera.position.set(z ? 0 : 3, 1.6, z);
+        for (let i = 0; i < 4; i++) expect(draw().veils).toBe(0);
+      }
+      camera.position.set(0, 1.6, -4);
+      w.removeFromParent();
+      expect(draw().veils).toBe(1);
+      gate.showThrough(null, { picture: "flat" });
+      expect(draw().veils).toBe(1);
+      camera.position.z = 4;
+      expect(draw().veils).toBe(0);
+    });
+
+    it("leaves the opening pointed at, whatever fills it", async () => {
+      const { gate, draw, scene } = await setup();
       gate.showThrough(null);
       expect(draw().veils).toBe(0);
       const hits = () => new THREE.Raycaster(new THREE.Vector3(0, 1, 3), new THREE.Vector3(0, 0, -1)).intersectObject(gate.target, false).length;
       expect(hits()).toBe(1);
-      camera.position.z = -4;
-      expect(draw().veils).toBe(1);
       expect(scene.children).toContain(gate.group);
     });
   });

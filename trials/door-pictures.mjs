@@ -5,6 +5,7 @@
 //     bits or 24, and whether the shared draw or the window itself draws the picture;
 //   - and with the picture hidden, the veil is there;
 //   - nothing shows between a picture and its frame, along the whole arch, near and at 8 m, straight on and from the side;
+//   - from behind a door shows the other half of the same place, the right way round, and never its veil;
 //   - with both drawn, at 24 bits, the picture is the nearer in every frame, 600 m from the world's middle.
 //
 // What is real: the kit's doorways, three.js, Chrome's WebGL. Made up: the picture drawn into, in place of a headset's,
@@ -62,6 +63,15 @@ try {
   for (const by of ["shared", "own"]) {
     const m = await page.evaluate((how) => window.__move(24, how, true), by);
     check(`24 bits, 600 m out, both drawn, ${by === "own" ? "by the window itself" : "together"}: the picture is the nearer in every frame`, m.together === (by === "own" ? 0 : 3) && m.framesWithVeil === 0 && m.mostPixels > 0, m);
+  }
+  for (const by of ["shared", "own"]) {
+    const m = await page.evaluate((how) => window.__behind(how), by);
+    const name = `from behind, drawn ${by === "own" ? "by the window itself" : "together"}`;
+    save(`behind-${by}.png`, m.seen);
+    delete m.seen;
+    check(`${name}: the picture and never the veil, in 60 frames`, m.together === (by === "own" ? 0 : 1) && m.withVeil === 0 && m.hidden > 500, m);
+    check(`${name}: what lies that way, the right way round, and nothing of the front`, m.magenta.n > 500 && m.yellow.n > 500 && m.yellow.x > m.magenta.x + 5 && m.red.n === 0, m);
+    console.log(`       ${name}: ${m.draws} draws a frame`);
   }
   // The door from its foot to its crown, its crown alone, and at 8 m: as a headset draws it (24 points a degree) and enlarged.
   // The neon frame is open lines, seen through everywhere: only straight on does an edge of the picture mean anything there.

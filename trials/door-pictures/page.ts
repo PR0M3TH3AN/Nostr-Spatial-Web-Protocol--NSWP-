@@ -181,6 +181,64 @@ w.__rim = async (frame: "alloy" | "wire", spot: { away: number; side: number; at
   target.dispose();
   return { together, through: through.n, most: through.most, open, seen };
 };
+/** A place seen all round: red ahead of its door's front; behind it magenta, and yellow a little to the right of that. */
+const allRound = (): THREE.Texture => {
+  const t = picture();
+  const g = (t.image as HTMLCanvasElement).getContext("2d")!;
+  const paint = (colour: string, from: number, to: number) => ((g.fillStyle = colour), g.fillRect(from * 256, 0, (to - from) * 256, 128));
+  paint("#ff0000", 0, 1);
+  paint("#ff00ff", 0.7, 1);
+  paint("#ffdc00", 0, 0.3);
+  // A word to read, across the way straight out of the door's back: never mirrored.
+  g.fillStyle = "#000000";
+  g.font = "bold 11px sans-serif";
+  g.textAlign = "center";
+  for (const x of [0, 256]) g.fillText("BACK", x, 67);
+  t.needsUpdate = true;
+  return t;
+};
+/**
+ * A door seen from behind, 6.8 m off, as Cyberspace's nearer rows are from its start: in how many of sixty frames of a
+ * moving head its veil is seen, how much of each colour, on which side, and how many draws a frame takes.
+ */
+w.__behind = async (by: "shared" | "own") => {
+  const s = setup(24);
+  for (const g of s.gates) g.group.visible = false;
+  const gate = s.gates[0]!;
+  gate.group.visible = true;
+  gate.group.position.set(0, 0, FAR_OUT - 6.8);
+  gate.group.rotation.y = Math.PI;
+  const window = gate.showThrough(null);
+  setPortalPicture(window, allRound(), by === "own" ? { fade: 0 } : { fade: 0, layer: "soft" });
+  s.look(0, 0, 0);
+  for (let i = 0; i < 40 && (by === "own" ? i < 5 : shared(s.scene) < 1); i++) (s.draw(), await settle());
+  const together = shared(s.scene);
+  let withVeil = 0;
+  for (let i = 0; i < 60; i++) {
+    s.look(0.08 * Math.sin(i * 0.7), 0.03 * Math.sin(i * 1.1), 0.06 * Math.sin(i * 0.4));
+    if (s.veilSeen() > 0) withVeil++;
+  }
+  s.look(0, 0, 0);
+  const p = s.draw();
+  const draws = renderer.info.render.calls;
+  const of = (is: (r: number, g: number, b: number) => boolean) => {
+    let n = 0;
+    let x = 0;
+    for (let i = 0; i < p.length; i += 4) if (is(p[i]!, p[i + 1]!, p[i + 2]!)) (n++, (x += (i / 4) % W));
+    return { n, x: n ? Math.round(x / n) : null };
+  };
+  const magenta = of((r, g, b) => r > 120 && b > 120 && g < 70);
+  const yellow = of((r, g, b) => r > 120 && g > 90 && b < 70);
+  const red = of((r, g, b) => r > 120 && g < 50 && b < 50);
+  s.camera.fov = 26;
+  s.camera.updateProjectionMatrix();
+  const seen = toPng(s.draw(), W, H);
+  // With the picture hidden the veil fills the opening: that this measure sees one.
+  window.visible = false;
+  const hidden = s.veilSeen();
+  s.done();
+  return { together, withVeil, magenta, yellow, red, draws, hidden, seen };
+};
 const toPng = (p: Uint8Array, wide: number, high: number): string => {
   const c = document.createElement("canvas");
   c.width = wide;

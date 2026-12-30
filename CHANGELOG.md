@@ -9,6 +9,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   pointer to press the button with, and once the first line was gone nothing named the key. M now stands on its corner, as 1 to 4 do on the bar (the key you
   gave the menu, or Esc where it has none; ~ on the mark in the corner), and goes when the pointer is free. A world in a client's frame says that it holds
   the mouse (`mouse`, NSWP-02), and the client's button shows it. Nothing to do for a world.
+- **A door shows its picture from behind too** (`packages/sdk/src/door-batch.ts`). Seen from behind, a door showed its glowing veil and no picture, as if the
+  picture were missing. It now shows the other half of the same place, what lies the way you look, never the front mirrored. A door with a flat picture keeps
+  its veil there, as the picture would stand the wrong way round. Going through a door from behind is as it was. Nothing to do for a world.
 - **The pictures in doorways hold still in a headset** (`packages/sdk/src/window-batch.ts`, `door-batch.ts`). Far from the middle of a world (600 m in
   BitPortal's Cyberspace) the kit's own shaders worked out distances less exactly than the 4 mm between a picture and the glowing veil behind it: whole doors changed
   between the two as somebody moved their head. They are exact there now, for doors, frames and windows alike. Each time a door's small picture came to be drawn with
