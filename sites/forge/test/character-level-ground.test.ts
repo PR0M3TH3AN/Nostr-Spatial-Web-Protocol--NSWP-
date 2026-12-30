@@ -23,7 +23,7 @@ async function level(recipe:object){
   const view=new ChrLevelRender(f,()=>{},()=>{}),inside=view as any;
   for(const [w,d] of drafts)inside.drafts.set(w,d);
   const eye=new T.Vector3(0,1.6,0),follow=new Set<number>();
-  const tick=(n=1)=>{for(let i=0;i<n;i++)view.update(1/72,eye,follow,undefined,false);};
+  const tick=(n=1)=>{for(let i=0;i<n;i++)view.update(1/72,eye,follow,undefined);};
   /** Another version of the level, as an edit leaves it: nothing in it is the same object. */
   const edit=(change:(r:Recipe)=>void)=>{const r=structuredClone(f.recipe());change(r);page.displayed={...page.displayed,recipe:checked(r)};
     page.blockout.state=page.displayed.recipe.studio;};

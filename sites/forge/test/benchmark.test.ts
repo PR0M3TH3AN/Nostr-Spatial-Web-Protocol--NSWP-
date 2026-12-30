@@ -9,7 +9,7 @@ import { TerrainMesh } from "../src/visibility.js";
 import { StreamPressure } from "../src/stream-pressure.js";
 import { TestClock } from "../src/test-readout.js";
 
-vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "a".repeat(32) }));
+vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "a".repeat(32), deviceForms: () => ({ touch: false, mouse: true, main: "desk" }) }));
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 
 /** A finished test sends its result by itself: here to nobody. */

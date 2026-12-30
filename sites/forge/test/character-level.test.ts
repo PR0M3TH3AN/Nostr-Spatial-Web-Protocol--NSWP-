@@ -1,5 +1,5 @@
 import { expect,it,vi } from "vitest";
-import { Group, Vector3 } from "three";
+import { Group, PerspectiveCamera, Vector3 } from "three";
 import { chrLevelCards,chrPeople,chrRead,type ChrAnchor } from "../src/character-level-data.js";
 import { chrCircuit,chrContacts,chrGap,chrHome,chrLand,chrPath,chrRoam,chrTrack,chrTravel } from "../src/character-level-route.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -74,7 +74,7 @@ it("refuses invalid, unsafe and overfull edits atomically, without leaking a vis
   expect((await t.run("characters")).characters).toEqual(expect.arrayContaining([expect.objectContaining({character:3,mode:"stay"})]));
   for(const input of [[],[dog,dog],[{...dog,pose:1}],[{...dog,size:NaN}],[{...dog,mode:"constructor"}]])
     expect(()=>chrRead(input,32000)).toThrow();
-  for(const format of [26,37,45,53,8999])expect(()=>checked({...ground(),format})).toThrow(/newer Forge/);
+  for(const format of [26,37,45,54,8999])expect(()=>checked({...ground(),format})).toThrow(/newer Forge/);
 });
 
 it("takes a dry detour around a wall, stays within the ring and samples the same position on late join",()=>{
@@ -148,7 +148,7 @@ it("loads the nine real skins, shares copies, caps full poses, follows only loca
   expect(warnings).toEqual([]);
   expect(requests).toEqual(chrPeople);
   const eye={x:0,y:1.62,z:0},grant=new Set([1]);
-  const update=(following=grant)=>view.update(1/72,eye,following,undefined,false);
+  const update=(following=grant)=>view.update(1/72,eye,following,undefined);
   for(let i=0;i<300;i++)update();
   const stats=view.stats();
   expect(stats.members.filter(m=>m.tier===0)).toHaveLength(4);
@@ -178,7 +178,7 @@ it("uses the same actions from a hand, a pointer or the Workshop, with one save 
   const t=made(ground()),f=scene([]);
   f.recipe=t.page.recipe;
   let grips:Subject|undefined;
-  Object.assign(f,{setMode:()=>{},gameSession:1,ready:true,workshopPage:()=>t.page,openInspector:vi.fn(),editorCamera:{},handles:{dragging:false,show:(s?:Subject)=>{grips=s;}}});
+  Object.assign(f,{setMode:()=>{},gameSession:1,ready:true,workshopPage:()=>t.page,openInspector:vi.fn(),editorCamera:new PerspectiveCamera(),handles:{dragging:false,show:(s?:Subject)=>{grips=s;}}});
   Object.assign(f.blockout,{interval:500,free:false,terrain:()=>0});
   const actions=new Map<string,UiAction>(),say=vi.fn();
   const kit={controls:{say,add:()=>{}},head:new Vector3(0,1.6,0)} as unknown as WorldKit;
@@ -236,7 +236,7 @@ it("uses the same actions from a hand, a pointer or the Workshop, with one save 
   expect(tool.followed(1)).toBe(true);
   f.gameSession++;
   expect(tool.followed(1)).toBe(false);
-  expect(tool.hint).toBe("Dog · Drag it to move it.");
+  expect(tool.hint).toBe("Dog · Drag to move.");
   await act("back");await act("pick-0");await act("remove");
   expect(t.state().cast).toBeUndefined();
   expect(say).not.toHaveBeenCalled();
@@ -252,7 +252,7 @@ it("puts one down on a line through the middle of the map, a hair to its far sid
   Object.assign(f,{setMode:()=>{},gameSession:1,ready:true,workshopPage:()=>t.page,handles:{dragging:false,show(){}}});
   const tool=t.page.cast=new ChrLevel({controls:{say,add(){}},head:new Vector3(0,1.6,0)} as unknown as WorldKit,f);
   f.clearMap=vi.fn();
-  tool.chooseCard("character-moving-dog");
+  tool.chooseCard("dog");
   expect(f.clearMap).toHaveBeenCalledTimes(1); // a phone's panel lies over the ground
   await vi.waitFor(()=>{tool.update(.02);expect(tool.stats().ready).toBe(true);});
   expect(tool.begin(new Vector3(-2.147,0,-2.8e-7))).toBe(true);
@@ -281,7 +281,10 @@ it("takes a character with Select, and opens its tool with it in hand",async()=>
   tool.extend(new Vector3(-6,0,0));await tool.end();
   expect(t.state().cast![0]).toMatchObject({x:-6000,z:0});
   t.undo();expect(t.state().cast![0].x).toBe(-3000);
+  // Building together they can be taken, too. In somebody's published world they can't.
   f.team={active:true} as never;tool.close();
+  expect(tool.taken(over(-3))).toBe(true);
+  Object.assign(f,{published:{}});tool.close();
   expect(tool.taken(over(-3))).toBe(false);
 });
 

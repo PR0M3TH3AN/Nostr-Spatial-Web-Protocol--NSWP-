@@ -419,6 +419,8 @@ export interface Crossing {
   pick(raycaster: THREE.Raycaster): string | null;
   /** What of the card can be pressed now, and where, while it is up (menu-aim.ts). */
   boards(): PressBoard[];
+  /** Which card is up, and on which page (menu-aim.ts, `Aimable.onPage`): a pull begun on another presses nothing here. */
+  readonly onPage: string;
   aim(hit: string | null): void;
   /** Press what `pick` said: true where it did something. */
   press(hit: string): boolean;
@@ -1025,6 +1027,9 @@ export function createCrossing(o: CrossingOptions): Crossing {
       return target ? `card:${target}` : null;
     },
     boards: () => (cardMesh?.visible && laid && model.up ? [{ surface: cardMesh, width: laid.width, height: laid.height, boxes: cardPresses(laid, scroll).map((b) => ({ ...b, id: `card:${b.id}` })), menu: true }] : []),
+    get onPage() {
+      return model.onPage;
+    },
     aim(hit) {
       aimed = !!hit;
       const next = hit && hit !== "card:pane" ? hit.slice(5) : null;

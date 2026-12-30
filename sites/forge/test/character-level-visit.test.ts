@@ -106,7 +106,7 @@ it("R5: two visitors at the same time agree after the gate closes and neither wa
   f.fx=gate as any;
   const eye=new Vector3(8,1.6,6);
   const clock=vi.spyOn(Date,"now").mockReturnValue(1000000);
-  const tick=(r:ChrLevelRender)=>r.update(1/72,eye,new Set(),undefined,false);
+  const tick=(r:ChrLevelRender)=>r.update(1/72,eye,new Set(),undefined);
   async function arrive(){
     let done!:()=>void;
     const ready=new Promise<void>(resolve=>done=resolve);
@@ -175,7 +175,7 @@ it("R9: a transient failure does not hide the same figure in a later read-only v
   let offline=true;
   const calls=loader(()=>offline),warnings:string[]=[];
   const view=new ChrLevelRender(f as any,()=>{},e=>warnings.push(e));
-  const tick=()=>view.update(.02,eye,new Set(),undefined,false);
+  const tick=()=>view.update(.02,eye,new Set(),undefined);
   tick();
   await vi.waitFor(()=>expect(warnings.length).toBeGreaterThan(0));
   offline=false;
@@ -201,7 +201,7 @@ it("R10: leaving a level while its first model is pending skips unused queued re
     terminate(){}
   });
   const view=new ChrLevelRender(f as any,()=>{},e=>{throw Error(e);});
-  view.update(.02,eye,new Set(),undefined,false);
+  view.update(.02,eye,new Set(),undefined);
   expect(calls).toEqual(["villager"]);
   t.open(nextRecipe(8));f.gameSession++;
   if(view.occupied)view.clear(); // same guard as ChrLevel.update when the new world is empty
@@ -225,7 +225,7 @@ it("R11: one failed standing model does not suppress the six moving thumbnails",
     view.browse();await ready;
     expect(warnings.length).toBe(fail?1:0);
     expect(chrPeople.slice(0,6).every(who=>view.ready(who))).toBe(true);
-    for(let i=0;i<3;i++)view.update(.1,eye,new Set(),undefined,true,renderer as any);
+    for(let i=0;i<3;i++)view.update(.1,eye,new Set(),undefined,"moving",renderer as any);
     expect(renderer.xr.enabled).toBe(true);
     expect(chrPeople.slice(0,6).filter((_,i)=>view.thumbnail(i,true)).length,fail?"wolf failed":"all loaded").toBe(6);
   }
@@ -243,7 +243,7 @@ it("R12: unchanged character-free text, every build reads, only --cast writes, s
     expect(recipeText(ordinary)).toEqual(text);
     expect(chrLevelCommands.length).toBe(mode?2:0);
     expect(JSON.parse(recipeText(withDog)).studio.cast).toEqual([dormant]);
-    for(const format of [26,37,45,53,8999])expect(()=>recipeText({...ordinary,format})).toThrow(/newer Forge/);
+    for(const format of [26,37,45,54,8999])expect(()=>recipeText({...ordinary,format})).toThrow(/newer Forge/);
   }
 });
 
