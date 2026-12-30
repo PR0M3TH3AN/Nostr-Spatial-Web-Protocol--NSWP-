@@ -58,7 +58,7 @@ const PRESS_EXACT = `
   bitlogin-asks-* bitlogin-asks-yes bitlogin-asks-no bitlogin-asks-more bitlogin-asks-close bitlogin-asks-again bitlogin-own-page vr-way *-tip *-tip-* gate-buy gate-buy-* bag-buy your-look-hat-buy
   wallet-receive wallet-send wallet-take following-let following-key following-toggle following-write person-follow person-write
   messages-let messages-setup scores-post-* achievements-show feed *-ask-* camera-picture camera-selfie camera-clip camera-save
-  room-mic room-screen room-invite room-join sound-share juke-add juke-remove wavlake-whole panel-file
+  room-mic room-screen room-invite room-join room-everyone sound-share juke-add juke-remove wavlake-whole panel-file
   person-block person-mute person-mute-items person-music person-simple person-watch unblock-* guests-allow-* guests-block-* guests-copied
   bag-items bag-items-on bag-shows-bought bag-files-makers files-own-hosts people-models people-pictures room-chat-show room-arrive-unseen
   bag-*-* bag-kept-*-* bag-try-* bag-offer-*-* bag-tint-* bag-add bag-away bag-hold bag-keep bag-off bag-remove bag-take bag-wear

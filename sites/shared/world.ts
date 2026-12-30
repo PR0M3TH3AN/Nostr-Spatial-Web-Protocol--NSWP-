@@ -752,9 +752,10 @@ declare global {
        * For a trial on this machine only: things for sale, bought through a stand-in for the visitor's sign-in address
        * (`have`, `buy`), believing the selling service given (a sandbox's), never the kit's own list
        * (trials/selling-in-a-world.mjs). And where the cancelled list is read from (`cancelled`), as this page's own
-       * rules may not let it ask the sandbox itself (trials/proof-in-a-world.mjs).
+       * rules may not let it ask the sandbox itself (trials/proof-in-a-world.mjs). `open: false`: the stand-in answers,
+       * and this world sells nothing, as every world does while the kit's `SELLING_OPEN` is false.
        */
-      selling?: { signer: SellingSigner; issuers: ReceiptIssuer[]; cancelled?: CancelledSource };
+      selling?: { signer: SellingSigner; issuers: ReceiptIssuer[]; cancelled?: CancelledSource; open?: boolean };
       /** For a trial on this machine only, with `has`: the stand-in visitor's key, in place of "e" × 64. */
       me?: string;
       /**
@@ -3056,7 +3057,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     signer: () => trialSelling?.signer ?? (signedInHere() ? worldSigner() : null),
     me: visitor,
     ...(trialSelling ? {} : { who: signerWho }),
-    open: SELLING_OPEN || !!trialSelling,
+    open: SELLING_OPEN || (!!trialSelling && trialSelling.open !== false),
     cancelled: cancelledLists,
     ...(trialSelling?.issuers ? { issuers: trialSelling.issuers } : {}),
   });
