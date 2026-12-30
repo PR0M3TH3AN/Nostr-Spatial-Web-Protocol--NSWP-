@@ -63,11 +63,14 @@ export const stemTone = .4;
 /**
  * How the twigs lie on a quad. Side by side in rows, as a wallpaper, only the middle row would grow from the branch: the others hover, and the quad's
  * straight edge shows. So a quad wide enough is a shoot as it grows: a stem from the foot, a twig at its tip and twigs off to both sides, one behind the
- * other where there is room for two. No point is looked up twice, and every twig sits on the stem. A narrow quad is one shoot, twig after twig,
+ * other where there is room for two. On a large one (a tall tree's) the side shoots are uneven, shorter towards the tip and with sky between them, or its
+ * straight edges would show again from far off. No point is looked up twice, and every twig sits on the stem. A narrow quad is one shoot, twig after twig,
  * and a very long one (a willow's) hangs in strands.
  */
 const strands = (a: number, b: number) => a < 1.25 || b < 1 || b > 2.5 * a;
-export type Shoot = { /** From the middle, in widths of a twig. */ x: number; /** From the foot, in lengths of one. */ y: number; field: number; /** How many quarters wide, or how many strands. */ a: number; /** How many quarters long; 0 for strands. */ b: number };
+export type Shoot = { /** From the middle, in widths of a twig. */ x: number; /** From the foot, in lengths of one. */ y: number; field: number; /** How wide, as a step of `sizeOf`, or how many strands. */ a: number; /** How long, as such a step; 0 for strands. */ b: number };
+/** Up to 16 twigs in 31 steps, 57 in 63, fine at first. */
+const sizeOf = (step: number) => step * (step + 10) / 80, stepOf = (size: number) => Math.floor(Math.sqrt(25 + 80 * size) - 5 + 1e-4);
 /** One corner, as the shader unpacks it: where it is on the quad, in which field, and how large the quad is. */
 export function unpackLeaf(u: number, v: number, scale = 1): Shoot {
   if (u < 2) return { x: u, y: -.001 - v, field: -1, a: 0, b: 0 };
@@ -75,7 +78,7 @@ export function unpackLeaf(u: number, v: number, scale = 1): Shoot {
   const a = Math.min(60, Math.floor(code / 4) * scale / steps), b = Math.min(60, cv * scale / steps), plain = strands(a, b);
   return {
     x: (u - 2 * cu - .5) * Math.max(.2, a), y: Math.max(0, -.001 - v - 2 * cv) * (plain ? repeats(b) : b), field: code % 4,
-    a: plain ? Math.max(1, Math.min(31, Math.floor(a + .5))) : Math.floor(Math.min(a, 7.75) * 4), b: plain ? 0 : Math.floor(Math.min(b, 15.75) * 4),
+    a: plain ? Math.max(1, Math.min(31, Math.floor(a + .5))) : Math.min(31, stepOf(a)), b: plain ? 0 : Math.min(63, stepOf(b)),
   };
 }
 /** From there to a point of the leaf picture, 0 to 1. "stem": wood. Nothing: no leaf here. Every second twig is turned over, so that a row of them doesn't show. */
@@ -87,16 +90,17 @@ export function leafAt(x: number, y: number, { field, a, b }: Pick<Shoot, "field
     if (col < 0 || col >= a) return;
     s = x + a / 2 - col; t = y - row; odd = col + row;
   } else {
-    const half = sprayWidth * a / 4, n = Math.max(1, Math.floor(half / .76 + .1)), g = Math.max(.8, Math.min(1.2, half / (.8 * n), b / 4 / 1.43));
-    const sine = Math.min(.8, half / g / n), cosine = Math.sqrt(1 - sine * sine), gap = 2 * sprayWidth / sine, top = b / 4 / g - 1;
+    const half = sprayWidth * sizeOf(a), long = sizeOf(b), n = Math.max(1, Math.floor(half / .76 + .1)), g = Math.max(.8, Math.min(1.2, half / (.8 * n), long / 1.43));
+    const sine = Math.min(.8, half / g / n), cosine = Math.sqrt(1 - sine * sine), loose = Math.min(1.45, 1 + .13 * (n - 1)), gap = 2 * sprayWidth * loose / sine, top = long / g - 1;
     const px = x * 2 * sprayWidth / g, py = y / g, off = px < 0 && top > 1 ? .3 : 0, out = Math.abs(px);
     if (out < .012 && py < top + .1) return "stem";
     const down = (top - py + out * cosine / sine) / gap - off;
     if (down < 0) { s = px / (2 * sprayWidth) + .5; t = py - top; odd = 0; if (s < 0 || s > 1 || t < 0 || t > 1) return; }
     else {
       const k = Math.floor(down), foot = top - (k + .5 + off) * gap, along = out * sine + (py - foot) * cosine, j = Math.floor(along);
-      if (j < 0 || j >= n || j > k || foot < -.3) return;
-      s = k + .5 - down + .5; t = along - j; odd = k + j + (px < 0 ? 1 : 0);
+      const uneven = (k * .618 + field * .27 + (px < 0 ? .41 : 0)) % 1;
+      if (j < 0 || j >= Math.max(1, Math.round(n * (1 - .45 * uneven))) || j > k || foot < -.18) return;
+      s = (k + .5 - down) * loose + .5; if (s < 0 || s > 1) return; t = along - j; odd = k + j + (px < 0 ? 1 : 0);
     }
   }
   if (odd % 2) s = 1 - s;
@@ -122,7 +126,7 @@ export const leafVertex = `
       leafScale = length(instanceMatrix[1].xyz);
     #endif
     vec2 leafIn = vec2(uv.x - 2. * leafCode - .5, max(0., -.001 - uv.y - 2. * leafAlong));
-    vec2 leafMany = min(vec2(60.), vec2(floor((leafCode - 1.) * .25), leafAlong) * leafScale / ${steps}.), leafSize = floor(min(leafMany, vec2(7.75, 15.75)) * 4.);
+    vec2 leafMany = min(vec2(60.), vec2(floor((leafCode - 1.) * .25), leafAlong) * leafScale / ${steps}.), leafSize = min(floor(sqrt(25. + 80. * leafMany) - 4.9999), vec2(31., 63.));
     if (leafMany.x < 1.25 || leafMany.y < 1. || leafMany.y > 2.5 * leafMany.x) {
       float leafWhole = floor(leafMany.y + .5);
       leafSize = vec2(clamp(floor(leafMany.x + .5), 1., 31.), 0.);
@@ -152,8 +156,8 @@ export const leafFragment = `
         leafShown = step(0., cell.x) * step(cell.x, wide - .5);
         tile = at - cell; odd = cell.x + cell.y;
       } else {
-        float wing = ${sprayWidth} * .25 * wide, n = max(1., floor(wing / .76 + .1)), g = clamp(min(wing / (.8 * n), high * .25 / 1.43), .8, 1.2);
-        float sine = min(.8, wing / g / n), cosine = sqrt(1. - sine * sine), gap = ${2 * sprayWidth} / sine, top = high * .25 / g - 1.;
+        float wing = ${sprayWidth} * wide * (wide + 10.) / 80., span = high * (high + 10.) / 80., n = max(1., floor(wing / .76 + .1)), g = clamp(min(wing / (.8 * n), span / 1.43), .8, 1.2);
+        float sine = min(.8, wing / g / n), cosine = sqrt(1. - sine * sine), loose = min(1.45, 1. + .13 * (n - 1.)), gap = ${2 * sprayWidth} * loose / sine, top = span / g - 1.;
         at *= vec2(${2 * sprayWidth}, 1.) / g;
         float off = at.x < 0. && top > 1. ? .3 : 0., out1 = abs(at.x), down = (top - at.y + out1 * cosine / sine) / gap - off;
         leafStem = out1 < .012 && at.y < top + .1;
@@ -162,8 +166,10 @@ export const leafFragment = `
           leafShown = step(abs(tile.x - .5), .5) * step(abs(tile.y - .5), .5);
         } else {
           float k = floor(down), foot = top - (k + .5 + off) * gap, along = out1 * sine + (at.y - foot) * cosine, j = floor(along);
-          leafShown = step(0., j) * step(j, min(n - .5, k + .5)) * step(-.3, foot);
-          tile = vec2(k + 1. - down, along - j); odd = k + j + (at.x < 0. ? 1. : 0.);
+          float uneven = fract(k * .618 + field * .27 + (at.x < 0. ? .41 : 0.));
+          leafShown = step(0., j) * step(j, min(max(1., floor(n * (1. - .45 * uneven) + .5)) - .5, k + .5)) * step(-.18, foot);
+          tile = vec2((k + .5 - down) * loose + .5, along - j);
+          leafShown *= step(abs(tile.x - .5), .5); odd = k + j + (at.x < 0. ? 1. : 0.);
         }
       }
       if (mod(odd, 2.) > .5) tile.x = 1. - tile.x;
