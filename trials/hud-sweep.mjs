@@ -15,6 +15,8 @@
 //   overlap   desk and phone, as the visitor arrives: no nearer text sign (the welcome sign among them) over more
 //             than 15% of a further one, the bar or the tiles; no line said over the bar. Judged only where both
 //             are in view: each sign cut to the screen, and only one at least half on it;
+//   pointed   desk and phone: what is pointed at is named above the bar, and not while the menu is open: on a phone the
+//             words lay over the sheet's foot ("Sit on the bench" over "Keep this tab on your bar");
 //   bar       every key on the bar has its icon (a drawn path, or a kept picture), and it fits the screen.
 //
 // Every address a page asked for that wasn't there is named in its row ("missing"), with the console's error.
@@ -256,6 +258,18 @@ async function sweep(world, view) {
       row.you = youFaults.length ? youFaults.join("; ") : "ok";
       row.you_rows = rows;
       await shot("you");
+      // ---- pointed: words held up here, so that the world's own don't take their place meanwhile.
+      const named = async (open) => {
+        await ev((o) => window.__nswpTest.hud.setOpen(o, "you"), open);
+        await page.waitForTimeout(700);
+        return ev(() => {
+          const at = document.querySelector("nswp-hud")?.shadowRoot?.querySelector(".target");
+          return !!at && at.textContent === "Sit on the bench" && at.getClientRects().length > 0 && getComputedStyle(at).visibility !== "hidden";
+        });
+      };
+      await ev(() => { const c = window.__nswpTest.controls; c.setTarget("Sit on the bench"); c.setTarget = () => {}; });
+      const [closed, open, again] = [await named(false), await named(true), await named(false)];
+      row.pointed = closed && !open && again ? "ok" : `named with the menu away ${closed}, open ${open}, away again ${again}`;
       row.signs = signs.map((s) => `${s.text} @${s.far}m`);
     } else {
       // ---- headset: a real press on Enter VR.
@@ -338,7 +352,7 @@ try {
       const row = await Promise.race([sweep(world, view), new Promise((r) => setTimeout(() => r({ world, view, error: `over ${EACH_MS / 1000} s` }), EACH_MS))]);
       row.seconds = Math.round((Date.now() - t0) / 1000);
       table.push(row);
-      const bad = ["loads", "tiles", "arm", "you", "overlap", "bar", "console", "error"].filter((k) => k in row && !String(row[k]).startsWith("ok"));
+      const bad = ["loads", "tiles", "arm", "you", "pointed", "overlap", "bar", "console", "error"].filter((k) => k in row && !String(row[k]).startsWith("ok"));
       for (const k of bad) faults.push({ world, view, check: k, what: row[k], pictures: row.pictures });
       console.error(`hud-sweep: ${world} ${view}: ${bad.length ? `${bad.length} fault(s): ${bad.join(", ")}` : "all ok"} (${row.seconds} s)`);
     }
