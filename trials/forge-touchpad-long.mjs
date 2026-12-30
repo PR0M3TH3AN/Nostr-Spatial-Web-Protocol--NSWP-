@@ -2,7 +2,7 @@
 // Nothing may be drawn, placed or moved on the way, whatever tool is in hand, and a mouse has to do exactly what it did in an older Forge.
 // node --import tsx trials/forge-touchpad-long.mjs [reach] [tools] [edges] [mouse]     (after building Forge; mouse wants OLDER=<folder of an older build>)
 // DIST=<folder> another build, SHOTS=<folder> pictures. Each part takes about a minute. Sealed.
-import { goTo, reveal } from "./forge-tools.mjs";
+import { goTo, pressTool, reveal } from "./forge-tools.mjs";
 import { browser, check, errors, open, pose, shaders, turned, off, until, bad } from "./forge-touchpad-page.mjs";
 
 const parts = process.argv.slice(2), wanted = (p) => !parts.length || parts.includes(p), OLDER = process.env.OLDER;
@@ -152,7 +152,7 @@ try {
     const seen = () => d.ev(() => window.__seen.splice(0)), whole = await page1();
     await page.mouse.move(X, Y); let was = await pose(d); await pinch(X, Y, 1.6); await page.waitForTimeout(250); let now = await pose(d), told = await seen();
     check("the browser's own spread over the map: nearer, and the page stays", (now.size !== was.size || off(now, was) > .01) && turned(now, was) < 1e-3 && told.length > 0 && JSON.stringify(await page1()) === JSON.stringify(whole), told.slice(0, 3));
-    await page.locator("[data-tool=Nature]").first().click(); await d.settled();
+    await pressTool(page.getByLabel("Forge workspace", { exact: true }), "Nature"); await d.settled();
     const over = await d.ev(() => { for (const x of [150, 250, innerWidth - 150]) for (const y of [300, 400, 500]) if (document.elementFromPoint(x, y)?.tagName !== "CANVAS") return [x, y]; return null; });
     check("there is a panel to try it over", !!over, over);
     was = await pose(d); await seen(); await pinch(...over, 1.6); await page.waitForTimeout(250); now = await pose(d); told = await seen();
