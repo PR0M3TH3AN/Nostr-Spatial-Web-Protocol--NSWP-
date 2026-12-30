@@ -184,7 +184,7 @@ export class StoryShow {
     voice.say(s, s && play ? play.count(s.scene) : 0, s && story.scenes[s.scene]!.lines[s.index + 1]);
     if (s || !this.sounds) return;
     // The first voice of what has begun, then of what could begin: all within earshot, and the nearest wherever it is.
-    const away = (id: number) => { const p = this.where(id); return p ? Math.hypot(p.x - eye.x, p.z - eye.z) : Infinity; };
+    const away = (id: number) => { const p = this.where(id); return p ? Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) : Infinity; };
     const could = story.scenes.flatMap((x, i) => (story.waits(i) ? [{ x, far: -1 }] : play && !play.count(i) ? [{ x, far: away(x.at) }] : [])).sort((a, b) => a.far - b.far);
     const first = could.find(({ x: { lines: [l] }, far }, n) => (!n || far <= earshot) && !voice.asked(l!.by, l!.text))?.x.lines[0];
     if (first) voice.prepare(first.by, first.text);

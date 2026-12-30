@@ -217,10 +217,13 @@ export function roomQuestion(going: Entry[], full = !going.length, share = 0) {
 }
 const versions = (n: number) => (n === 1 ? "1 older version" : n.toLocaleString("en-US") + " older versions");
 /** Which ones those are, by their worlds, and what stays. */
-export function whichOnes(going: Entry[]) {
+export function whichOnes(going: Entry[], full = false) {
   const worlds = new Map<string, { name: string; n: number }>();
   for (const r of going) worlds.set(r.world, { name: worlds.get(r.world)?.name ?? r.name, n: (worlds.get(r.world)?.n ?? 0) + 1 });
   const all = [...worlds.values()].sort((a, b) => b.n - a.n), some = all.slice(0, 4), rest = all.slice(4);
   return (some.length ? some.map((w) => w.name + ": " + w.n).join(", ") + (rest.length ? ", and " + rest.reduce((n, w) => n + w.n, 0) + " in " + rest.length + " more" : "") + ". " : "") +
-    "Each world keeps its " + STAY.newest + " newest saves, the last save of each of " + STAY.days + " earlier days, and every version you named. Links to versions that go stop working.";
+    "Each world keeps its " + STAY.newest + " newest saves" +
+    (full ? " and every version you named. While full, the last saves of earlier days can go too."
+      : ", the last save of each of " + STAY.days + " earlier days, and every version you named.") +
+    " Links to versions that go stop working.";
 }

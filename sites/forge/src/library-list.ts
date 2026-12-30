@@ -168,7 +168,7 @@ export function suggest(state:Studio,rehearsal:boolean,query:string,skip:number)
       const {tint,...finish}=roomLooks[c.title as keyof typeof roomLooks];
       return {do:"change",piece:"ROOM",set:{surfaces:[{on:"+X",side:"in",...finish,color:"#"+tint.toString(16).padStart(6,"0")}]}};
     }
-    if(!rehearsal)return;
+    if(!rehearsal || c.cast)return;
     if(c.piece)return c.piece.picture.startsWith("own-")?{do:"use",asset:"library:"+c.piece.id,set:{...at,size:c.piece.scale}}:undefined;
     if(c.minutes!==undefined)return {do:"use",asset:"sky",set:{hour:c.minutes/60}};
     if(c.weather)return {do:"use",asset:"sky",set:{weather:c.weather}};

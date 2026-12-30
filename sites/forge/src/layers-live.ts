@@ -247,7 +247,7 @@ export function installLayers(kit:WorldKit,f:Forge){
     }
     return live.panel;
   }
-  f.wrist.groundUndo=press=>press?current().undo():current().canUndo;
+  f.wrist.groundUndo=press=>live.source===f.recipe() && (press?live.panel.undo():live.panel.canUndo);
   c.add(...live.panel.actions.map((row,i)=>({
     ...row,id:row.id.replace("fg-layers-","fg-access-layers-"),section:"world-settings",
     hidden:()=>f.playing||!!current().actions[i]!.hidden?.(),

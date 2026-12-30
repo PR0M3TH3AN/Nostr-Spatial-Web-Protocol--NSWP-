@@ -4357,7 +4357,14 @@ export class Forge {
     return this.landing ? this.landing.giveWay(async()=>{if(session===this.gameSession)await step();}) : step();
   }
   /** `say`: who hears what it took back, in place of the page. */
-  async undo(say?:(words:string)=>void): Promise<void> { return this.inTurn(()=>this.historyStep(false,say)); }
+  async undo(say?:(words:string)=>void): Promise<void> {
+    // A layer preview has its own Undo. Never let that press reach the saved world.
+    if (this.wrist?.groundUndo?.(false)) {
+      if (this.wrist.groundUndo(true)) (say ?? (words=>this.kit.controls.say(words)))("Undone: ground layer");
+      return;
+    }
+    return this.inTurn(()=>this.historyStep(false,say));
+  }
   async redo(): Promise<void> { return this.inTurn(()=>this.historyStep(true)); }
   /** The last step of what was built, also where Undo is for the pen just now. */
   async undoBuilt(): Promise<void> { return this.inTurn(()=>this.stepBack(true)); }
@@ -4522,6 +4529,7 @@ export class Forge {
   }
 
   get canUndo(): boolean {
+    if (this.wrist?.groundUndo?.(false)) return true;
     if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.canUndo;
     if(this.covers?.selected)return this.covers.canUndo;
     // What waits until they step aside can be let go, also where nothing else was built yet.

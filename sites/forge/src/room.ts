@@ -35,6 +35,12 @@ export const guessedBytes = (first: number, more: number, chars: number) =>
 
 /** What this device knows of how large the versions in the account are, by their save. */
 export type Sizes = Map<string, number>;
+
+/** A refresh may exchange two revisions without changing the count on the button. */
+export function roomOffer(rows: readonly Entry[], full: boolean, earlier: readonly Entry[] = []) {
+  const revisions = (list: readonly Entry[]) => list.map(r => r.event).sort();
+  return JSON.stringify([full, revisions(rows), revisions(earlier)]);
+}
 const short = (event: string) => event.slice(0, 12);
 export function readSizes(text: string | null): Sizes {
   try {
