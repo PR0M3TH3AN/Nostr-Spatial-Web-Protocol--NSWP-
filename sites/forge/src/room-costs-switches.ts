@@ -18,6 +18,7 @@ export interface CostRoom {
   /** The parts that stand here now and can be taken away. */ parts(): Part[];
   /** Takes one part away, and puts back all that was away before. */ away(what: Away): void;
   /** Nothing is on its way any more. Cheap enough for every frame. */ ready(): boolean;
+  /** Local explanation for a long wait. */ readonly waitingFor?: string;
   /** Everything stands as `away` left it, also what was built since. */ inPlace(): boolean;
   /** Whether all of it could be made here, and what is measured in one word. */ whole(): boolean; choices(): string;
   lamps(): LampLight;
@@ -160,18 +161,23 @@ export class GuardCosts implements CostRoom {
     // The soft shade in corners belongs to it: a sum in the walls' own shader that a number switches off.
     if (what === "contact-shadows") { this.shade = contacts.amount.value; contacts.amount.value = 0; }
   }
-  ready() {
+  ready() { return !this.waitingFor; }
+  get waitingFor(): string {
     const { close, mood } = this, wanted = close.held ?? (close.on ? close.setup : closeNone);
     // It failed on the way: its turn would show a whole wall, and call that free.
-    if ((this.lost || this.bare) && !this.without) return false;
+    if ((this.lost || this.bare) && !this.without) return "wall detail was unavailable";
     if (this.spot) {
       const { blockout: b, settling, surroundings } = this.forge, { shade, fine } = b.coatings;
-      if (!close.room || !shade.rooms.place.ready || shade.rooms.place.risen() < 1 || settling || b.settling ||
-          fine?.preparing || shade.programs.preparing || b.planting.changing) return false;
-      if (surroundings?.showing && (surroundings.busy ||
-          (this.spot.id === "flooded" && !surroundings.holdMirror && !surroundings.mirrorReady))) return false;
+      if (!close.room || !shade.rooms.place.ready || shade.rooms.place.risen() < 1) return "the room light wasn't ready";
+      if (settling || b.settling) return "land or walls were changing";
+      if (fine?.preparing || shade.programs.preparing) return "surface detail was loading";
+      if (b.planting.changing) return "plants were changing";
+      if (surroundings?.showing && surroundings.busy) return "an outdoor reflection was loading";
+      if (surroundings?.showing && this.spot.id === "flooded" && !surroundings.holdMirror && !surroundings.mirrorReady)
+        return "waiting for the water reflection";
     }
-    return (!close.room || close.room.ready(wanted)) && mood.inPlace;
+    if (close.room && !close.room.ready(wanted)) return "room detail or reflections weren't ready";
+    return mood.inPlace ? "" : "the lighting was changing";
   }
   inPlace() {
     if (this.mirror !== undefined && this.forge.blockout.water.reflectionAmount !== 0) return false;

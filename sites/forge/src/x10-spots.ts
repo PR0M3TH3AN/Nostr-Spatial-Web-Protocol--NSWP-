@@ -16,6 +16,11 @@ export const x10 = [
   { id:"mountain", name:"Mountain from the road", x:12,y:-.473,z:50,yaw:face(-12,-52), parts:["plants","land"] },
 ] as const satisfies readonly CostSpot[];
 export type X10Map = `x10-${typeof x10[number]["id"]}`;
+/** When a spot cannot finish its first pass, use its own timings first.
+ * Break ties in itinerary order except at the desk, where furniture led the first run. */
+export function shortOrder(spot: CostSpot): readonly Part[] {
+  return spot.id === "desk" ? ["furniture", "close-up", "evening", "contact-shadows"] : spot.parts;
+}
 /** Only in a build made with --x10-speed-tour: until BitPulse knows the nine spots and the new parts, it turns them away. */
 declare const __x10SpeedTour: boolean;
 export const tellsTour = typeof __x10SpeedTour !== "undefined" && __x10SpeedTour;

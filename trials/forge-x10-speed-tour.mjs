@@ -48,7 +48,7 @@ try {
     const items = window.__nswpTest.controls.view().sections.flatMap(s => s.items);
     const row = items.find(i => i.id === "fg-x10-speed");
     const value = v => typeof v === "function" ? v() : v;
-    if (!row || value(row.hidden) || value(row.label) !== "Speed test of all of X10 · about 8 minutes") throw Error("Missing Travel row");
+    if (!row || value(row.hidden) || value(row.label) !== "Speed test of all of X10 · about 8–12 minutes") throw Error("Missing Travel row");
     return t.spots;
   }, part);
   assert.deepEqual(selected.map(s=>s.id), part === "1" ? ["desk","corridor","control","lab"] : ["plant","flooded","yard","road","mountain"]);
@@ -71,6 +71,30 @@ try {
   });
   const before = await state();
   await ev(() => { if (!window.__nswpTest.controls.run("fg-x10-speed")) throw Error("Could not start from Travel"); });
+  if (vr && part === "1") {
+    // Keep the first finished reading and retry the interrupted second turn.
+    await page.waitForFunction(() => {
+      const { costs, x10Tour } = window.__forge.theForge().group.userData, run = costs.run;
+      if (run?.phase !== "count" || run.at !== 1) return false;
+      window.__beforePause = { run, spot: x10Tour.spot, first: run.turns[0] };
+      window.__xr.updateVisibilityState("hidden");
+      return true;
+    });
+    await page.waitForFunction(() => window.__beforePause.run.phase === "away", null, { polling: 100 });
+    await ev(() => { window.__off = true; });
+    await page.waitForTimeout(1100);
+    const message = await ev(() => {
+      const row = window.__nswpTest.controls.view().sections.flatMap(s => s.items).find(r => r.id === "fg-x10-speed");
+      return typeof row.label === "function" ? row.label() : row.label;
+    });
+    assert.match(message, /Paused: put the headset on/);
+    await ev(() => { window.__xr.updateVisibilityState("visible"); window.__on(); });
+    await page.waitForFunction(() => window.__beforePause.run.phase === "count");
+    assert.ok(await ev(() => {
+      const { costs, x10Tour } = window.__forge.theForge().group.userData, { run, spot, first } = window.__beforePause;
+      return x10Tour.spot === spot && costs.run === run && run.at === 1 && run.turns[0] === first;
+    }), "Same place, same turn and completed reading after putting the headset back on");
+  }
   const seen = new Set(), orders = new Map();
   for (;;) {
     const step = await ev(() => {
@@ -132,6 +156,32 @@ try {
       assert.deepEqual([...a.turns,...b.turns].map(t=>t[0]),orders.get(id));
     }
   } else assert.deepEqual(pieces,[]);
+  // On the sealed page only, keep invalidating the first stop's masks.
+  // The short pass must still finish through Travel with the room restored.
+  if (part === "1") {
+    const at = sent.length;
+    const changed = await ev(async () => {
+      const {x10Tour:t,costs} = window.__forge.theForge().group.userData;
+      const places = t.spots, room = costs.room, check = room.inPlace;
+      try {
+        t.spots = places.slice(0,1);
+        room.inPlace = () => false;
+        if (!window.__nswpTest.controls.run("fg-x10-speed") || !t.running) throw Error("Could not restart from Travel");
+        await t.done;
+        return t.list[0];
+      } finally {
+        room.inPlace = check;
+        t.spots = places;
+      }
+    });
+    assert.match(changed.line,/still changing/);
+    assert.deepEqual(changed.turns.map(t=>t.name),["full","furniture","close-up","full"]);
+    await page.waitForTimeout(350);
+    assert.deepEqual(await state(),before);
+    const short = sent.slice(at).filter(p=>p.v===16);
+    assert.deepEqual(short.map(p=>[p.map,p.first,p.planned,p.turns.length]),vr && process.env.X10_SEND!=="0" ? [["x10-desk",0,4,4]] : []);
+    await page.screenshot({path:prefix+"-still-changing.png", timeout:5000});
+  }
   assert.deepEqual(errors,[]);
   console.log("PASS", mode, part, report.map(r=>r.line), seen.size, "pictures");
 } finally { await browser.close(); }

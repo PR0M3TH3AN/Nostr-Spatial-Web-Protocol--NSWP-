@@ -1,6 +1,7 @@
 import { Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+import type { HeadsetClock } from "./room-costs.js";
 import type { CostSpot } from "./x10-spots.js";
 
 /** Move the rig once per visit. A visitor's own head is always free. */
@@ -47,9 +48,36 @@ export function visit(kit: WorldKit, forge: Forge) {
   dark.renderOrder = Number.MAX_SAFE_INTEGER;
   let clear: (() => void) | undefined;
   return {
-    move(spot?: CostSpot) {
+    move(spot?: CostSpot, clock?: HeadsetClock) {
       return new Promise<void>((resolve, reject) => {
         kit.scene.add(dark);
+        if (clock) {
+          // A wall timer can run on the chair or after XR has ended. Only
+          // relocate from a tracked picture, under cover of the dark view.
+          const start = clock.elapsed, timer = setInterval(() => clock.check(performance.now()), 500);
+          let moved = false;
+          clear = () => {
+            clearInterval(timer);
+            clock.page.listen();
+            dark.removeFromParent();
+            clear = undefined;
+            resolve();
+          };
+          clock.page.listen(now => {
+            try {
+              if (!clock.check(now, true)) {
+                if (clock.expired) clear?.();
+                return;
+              }
+              const ms = clock.elapsed - start;
+              if (!moved && ms >= 80) {
+                if (spot) place(spot); else home();
+                moved = true;
+              } else if (moved && ms >= 200) clear?.();
+            } catch (e) { reject(e); }
+          });
+          return;
+        }
         const move = setTimeout(() => {
           try { if (spot) place(spot); else home(); }
           catch (e) { reject(e); }
