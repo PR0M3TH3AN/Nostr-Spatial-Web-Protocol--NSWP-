@@ -46,8 +46,8 @@ export class FineWalls {
   readonly thinSample=thinSample;
   readonly figureSample=figureSample;
   figure(shader:T.WebGLProgramParametersWithUniforms) { figureDetail(shader,this.uniforms.fineRange); }
-  // Bend the peak of bright reflected light while retaining the pigment
-  // and lamp colour ratios. Keep the same response at every distance.
+  // Bend the peak of bright reflected light while retaining the pigment's
+  // colour. Keep the same response at every distance.
   lighting(shader:T.WebGLProgramParametersWithUniforms, fine:boolean) {
     Object.assign(shader.uniforms,this.uniforms,this.close.uniforms);
     shader.fragmentShader=`
@@ -55,16 +55,15 @@ export class FineWalls {
       uniform float plasterSlot[${slots.length}];
     ` + shader.fragmentShader.replace("#include <opaque_fragment>",`
       if(protectPlaster && styleId<1.5 && plasterSlot[max(0,coatSlot)]>.5){
-        vec3 lit=outgoingLight-totalEmissiveRadiance;
-        float peak=max(lit.r,max(lit.g,lit.b));
+        vec3 lit=max(outgoingLight-totalEmissiveRadiance,vec3(0.));
+        // The paint keeps its hue. The light on it is bent colour by colour: with one gain for all three, a warm lamp beside
+        // a bright wall took more green and blue away than it gave, and its glow was darker than the wall around it.
+        vec3 paint=max(diffuseColor.rgb,vec3(.004));
+        paint/=max(paint.r,max(paint.g,paint.b));
         // Apply the shoulder before the fine pigment so thread contrast
         // survives direct light. Retain headroom for the lightest fibres.
-        float pigment=${fine ? "finePigment" : "1."};
-        float high=max(0.,peak/pigment-.52);
-        if(high>0.){
-          float shoulder=.52+.38*high/(.38+high);
-          outgoingLight=totalEmissiveRadiance+lit*(min(.995,shoulder*pigment)/peak);
-        }
+        vec3 pigment=paint*${fine ? "finePigment" : "1."},light=lit/pigment,high=max(vec3(0.),light-.52);
+        outgoingLight=totalEmissiveRadiance+min(vec3(.995),(min(light,vec3(.52))+.38*high/(.38+high))*pigment);
       }
       #include <opaque_fragment>`);
   }
