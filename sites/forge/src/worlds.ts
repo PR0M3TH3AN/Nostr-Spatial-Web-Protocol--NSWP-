@@ -94,7 +94,7 @@ import { libraryNames, exampleRow } from "./worlds-library.js";
 import { newWorld } from "./new-world.js";
 import { needsNewer, newerWords, newRecipe, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { worldText } from "./lasting-table.js";
-import { madeOf, placedOf, scenesOf, type Draft } from "./drafts.js";
+import { madeOf, marksOf, placedOf, scenesOf, type Draft } from "./drafts.js";
 import { COMMENT_TOOL } from "../../../packages/sdk/src/comment-tool.js";
 import { BROUGHT, type Brought, bringOver, guestsLeft, readBrought, withBrought } from "./guest-worlds.js";
 import type { Author } from "./workshop-names.js";
@@ -373,7 +373,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     });
   }
   const whole = () => drafts.filter((d) => !d.small).length;
-  const draftWords = (d: Draft) => [...madeOf(d.strokes, d.placed, d.scenes), d.side + " m"].join(" · ");
+  const draftWords = (d: Draft) => [...madeOf(d.strokes, d.placed, d.marks, d.scenes), d.side + " m"].join(" · ");
   const goOn = (d: Draft) => load(async () => {
     const kept = JSON.parse(await device.body(localPrefix(who) + d.root) ?? "null");
     if (needsNewer(kept)) throw Error(newerWords(1));
@@ -1383,11 +1383,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** The rows whose file this device doesn't have any more, or not whole. */
   const lost = new Set<string>();
   /** What this device has of a version, at a glance: opening it checks the rest. "unread": its storage says nothing just now. */
-  /** How many things stand in the versions somebody has looked at, and how many scenes are in them, by root. */
-  const holds = new Map<string, [placed: number, scenes: number]>();
+  /** How many things stand in the versions somebody has looked at, and how many marks and scenes are in them, by root. */
+  const holds = new Map<string, [placed: number, marks: number, scenes: number]>();
+  const heldBy = (r: unknown): [number, number, number] => [placedOf(r), marksOf(r), scenesOf(r)];
   async function hereOf(row: Entry): Promise<"whole" | "newer" | "lost" | "unread"> {
     const lib = library();
-    const got = await lib.peek(row).then((kept) => (kept && holds.set(row.root, [placedOf((kept as { recipe?: unknown }).recipe ?? kept), scenesOf((kept as { recipe?: unknown }).recipe ?? kept)]), !kept) ? "lost" as const : needsNewer(kept) ? "newer" as const : "whole" as const, () => "unread" as const);
+    const got = await lib.peek(row).then((kept) => (kept && holds.set(row.root, heldBy((kept as { recipe?: unknown }).recipe ?? kept)), !kept) ? "lost" as const : needsNewer(kept) ? "newer" as const : "whole" as const, () => "unread" as const);
     if (lib.who === who && got === "lost") lost.add(row.root);
     return got;
   }
@@ -4523,7 +4524,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         ? [
             ...(removing ? [] : [placeWords(selected, !!history)]),
             (removing ? "Last changed " : "Saved ") + (removing ? when(changedAt(selected)) : dated(selected)),
-          ].filter((s) => s !== NOT_HERE).concat(removing ? [] : madeOf(selected.count, ...(holds.get(selected.root) ?? [0, 0] as const))).filter(Boolean).join(" · ")
+          ].filter((s) => s !== NOT_HERE).concat(removing ? [] : madeOf(selected.count, ...(holds.get(selected.root) ?? [0, 0, 0] as const))).filter(Boolean).join(" · ")
         : "",
     hidden: () => !selected || !!taking,
     act() {},

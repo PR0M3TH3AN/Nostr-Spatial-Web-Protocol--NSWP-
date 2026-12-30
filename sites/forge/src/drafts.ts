@@ -9,7 +9,7 @@ export interface Draft {
   root: string;
   /** What Delete takes: this end, and the states that led up to it on the same ground and to nothing else that is kept. */
   roots: string[];
-  strokes: number; placed: number; scenes: number; seed: number; side: number; newer: boolean;
+  strokes: number; placed: number; marks: number; scenes: number; seed: number; side: number; newer: boolean;
   /** A step beside a drawing that is shown or saved: an undone stroke, a thing before it was moved, another setting. */
   small: boolean;
   /** Something else that is kept was begun the same way. It stays when this one is deleted. */
@@ -20,7 +20,7 @@ type List = { n: number; all: { each: Uint32Array; chain: Float64Array } };
 /** What one kept state says of itself, small enough to remember for the visit: a state never changes. */
 export interface State {
   root: string; base: string; settings: number; ground: number; lists: Record<string, List>;
-  strokes: number; placed: number; scenes: number; seed: number; side: number; newer: boolean;
+  strokes: number; placed: number; marks: number; scenes: number; seed: number; side: number; newer: boolean;
 }
 /** 53 bits (cyrb53). */
 function hash(text: string, seed = 0) {
@@ -62,17 +62,20 @@ export function stateOf(root: string, text: string, reads: number): State | null
     } else settings[k] = v;
   if (!Object.keys(lists).length) return null;
   return { root, lists, settings: hash(JSON.stringify(settings)), ground: hash(JSON.stringify([r.terrain, r.boundsMm])), base: JSON.stringify([r.seed, r.boundsMm[0], r.boundsMm[3], r.district ?? null]),
-    strokes: r.edits.length, placed, scenes: scenesOf(r), seed: Number(r.seed) || 0, side: Math.round((r.boundsMm[3] - r.boundsMm[0]) / 1000) || 0, newer: r.format > reads || needsNewer(r) };
+    strokes: r.edits.length, placed, marks: marksOf(r), scenes: scenesOf(r), seed: Number(r.seed) || 0, side: Math.round((r.boundsMm[3] - r.boundsMm[0]) / 1000) || 0, newer: r.format > reads || needsNewer(r) };
 }
 /** What a version holds, wherever it is described. Of one made of placed things alone nobody hears "0 strokes". */
-export function madeOf(strokes: number, placed: number, scenes = 0): string[] {
+export function madeOf(strokes: number, placed: number, marks = 0, scenes = 0): string[] {
   const some = (n: number, what: string) => n + " " + what + (n === 1 ? "" : "s");
-  return [strokes ? some(strokes, "stroke") : "", placed ? some(placed, "thing") + " placed" : "", scenes ? some(scenes, "scene") : ""].filter(Boolean);
+  return [strokes ? some(strokes, "stroke") : "", placed ? some(placed, "thing") + " placed" : "", marks ? some(marks, "mark") : "", scenes ? some(scenes, "scene") : ""].filter(Boolean);
 }
 /** How many things stand in a drawing, besides its ground. */
 export const placedOf = (r: unknown) => placedIn.reduce((n, k) => { const list = (r as { studio?: Record<string, unknown> } | null)?.studio?.[k]; return n + (Array.isArray(list) ? list.length : 0); }, 0);
 /** In how many scenes somebody speaks. Who the speakers are belongs to the characters, which are counted already. */
-export const scenesOf = (r: unknown) => { const list = (r as { studio?: { scenes?: unknown } } | null)?.studio?.scenes; return Array.isArray(list) ? list.length : 0; };
+export const scenesOf = (r: unknown) => many(r, "scenes");
+/** Decals, in people's words: a crack, a scuff, ash. They lie on something and don't stand there themselves. */
+export const marksOf = (r: unknown) => many(r, "decals");
+function many(r: unknown, list: "scenes" | "decals") { const all = (r as { studio?: Record<string, unknown> } | null)?.studio?.[list]; return Array.isArray(all) ? all.length : 0; }
 /** Lets the states given to it one by one share their lists where one is the beginning of another. */
 export function sharing() {
   const held = new Map<string, List["all"][]>();
@@ -161,7 +164,7 @@ export function unsaved(states: State[], known: Set<string>, last?: string | nul
     for (const s of ends) {
       // On other ground the same first strokes may be another drawing: that one stays, and is a row of its own afterwards.
       const roots = family.filter((a) => !known.has(a.root) && a.ground === s.ground && ledTo(a, s) && !all.some((o) => o !== s && ledTo(a, o))).map((a) => a.root);
-      found.push({ s, draft: { root: s.root, roots: [s.root, ...roots], strokes: s.strokes, placed: s.placed, scenes: s.scenes, seed: s.seed, side: s.side, newer: s.newer,
+      found.push({ s, draft: { root: s.root, roots: [s.root, ...roots], strokes: s.strokes, placed: s.placed, marks: s.marks, scenes: s.scenes, seed: s.seed, side: s.side, newer: s.newer,
         small: small.has(s), kin: kin.has(s) } });
     }
   }

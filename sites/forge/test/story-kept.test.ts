@@ -1,7 +1,7 @@
 // World format 58 beside everything else a world holds: what characters say and who they are stays when the map gets another
 // size and when the world is kept for the account, and it is counted where somebody decides whether to keep a world.
 import { expect, it } from "vitest";
-import { madeOf, placedOf, scenesOf, sharing, stateOf, unsaved } from "../src/drafts.js";
+import { madeOf, marksOf, placedOf, scenesOf, sharing, stateOf, unsaved } from "../src/drafts.js";
 import { fileOf, fromPrivate, id, pack, PRIVATE_BYTES, privateFile, thumbnail, unpack, type Document } from "../src/library.js";
 import { resizedMap } from "../src/map-size.js";
 import { namesIn } from "../src/lasting-table.js";
@@ -43,9 +43,17 @@ it("a world of characters and what they say isn't described as if nothing were i
   const r = world(), text = recipeText(r), state = stateOf("a".repeat(64), text, FORMAT)!;
   expect([placedOf(r), scenesOf(r)]).toEqual([2, 1]);
   expect(state).toMatchObject({ strokes: 0, placed: 2, scenes: 1, newer: false });
-  expect(madeOf(0, 2, 1)).toEqual(["2 things placed", "1 scene"]);
-  expect([madeOf(3, 0, 2), madeOf(0, 4)]).toEqual([["3 strokes", "2 scenes"], ["4 things placed"]]);
+  expect(madeOf(0, 2, 0, 1)).toEqual(["2 things placed", "1 scene"]);
+  expect([madeOf(3, 0, 0, 2), madeOf(0, 4)]).toEqual([["3 strokes", "2 scenes"], ["4 things placed"]]);
   expect([scenesOf(null), scenesOf({ studio: { scenes: "all" } })]).toEqual([0, 0]);
+});
+
+it("marks on walls and floors have a count of their own, also where there is nothing else", () => {
+  const mark = (x: number) => ({ kind: "Crack" as const, x, y: 0, z: 0, angle: 0, size: 800, normal: [0, 1000, 0] as [number, number, number] }), r = world({ decals: [mark(0), mark(1000), mark(2000)] });
+  expect(r.studio!.decals).toHaveLength(3);
+  expect([placedOf(r), marksOf(r), marksOf(null)]).toEqual([0, 3, 0]);
+  expect(stateOf("a".repeat(64), recipeText(r), FORMAT)).toMatchObject({ strokes: 0, placed: 0, marks: 3, scenes: 0 });
+  expect([madeOf(0, 0, 3), madeOf(0, 0, 1), madeOf(2, 4, 3, 1)]).toEqual([["3 marks"], ["1 mark"], ["2 strokes", "4 things placed", "3 marks", "1 scene"]]);
 });
 
 it("a drawing on this device in which somebody was given words is one drawing, shown at its last word", () => {
