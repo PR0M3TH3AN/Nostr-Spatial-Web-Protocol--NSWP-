@@ -98,6 +98,8 @@ function tied(file: THREE.Object3D, left: boolean): Tied {
   mesh.bind(new THREE.Skeleton(bones, ties), new THREE.Matrix4());
   mesh.frustumCulled = false;
   mesh.castShadow = false;
+  // A held lamp has everything solid throw a shadow, whatever it says of itself, but for what is marked so.
+  mesh.userData.nswpNoLampShadow = true;
   mesh.receiveShadow = true;
   mesh.raycast = () => {};
   mesh.layers.set(OWN_HANDS_LAYER);

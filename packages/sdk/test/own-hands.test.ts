@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createOwnHands, OWN_HANDS_LAYER, type HeldByMe } from "../src/own-hands.js";
+import { itemLight } from "../src/item-light.js";
 import { BENDS, HOLDS } from "../src/own-hands-fits.js";
 import { between, CHAIN, HAND_LOOKS, holdFor, jointsOf, mirrored, wristOf } from "../src/own-hands-pose.js";
 
@@ -136,6 +137,7 @@ describe("the hands", () => {
     const other = new THREE.PerspectiveCamera();
     for (const m of all) {
       expect(m.castShadow).toBe(false);
+      expect(m.userData.nswpNoLampShadow).toBe(true);
       expect(m.layers.test(h.camera.layers)).toBe(true);
       expect(m.layers.test(other.layers)).toBe(false);
       expect(m.layers.isEnabled(OWN_HANDS_LAYER)).toBe(true);
@@ -144,6 +146,14 @@ describe("the hands", () => {
     const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0.1, -0.2, -0.4).normalize());
     ray.layers.enableAll();
     expect(ray.intersectObject(hands.object, true)).toHaveLength(0);
+  });
+  it("take the light of the place as the item in them does", async () => {
+    const h = held();
+    const hands = createOwnHands(h.camera, { at: "", load });
+    hands.place(h);
+    await settle();
+    itemLight();
+    for (const m of meshes(hands.object)) expect((m.material as THREE.Material).customProgramCacheKey()).toContain("nswp-item-light");
   });
   it("aren't there with nothing held, in a headset, or on what they were not fitted to, and then fetch nothing", async () => {
     const h = held();

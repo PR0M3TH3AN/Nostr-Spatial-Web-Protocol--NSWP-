@@ -90,6 +90,15 @@ async function run(name) {
     const was = await place();
     for (const look of ["work", "bulky", "bare"]) {
       await wear(look); await shot(`${look}-room`);
+      // How bright what is drawn of them is, by the room's own light: with none of it a glove is nearly black.
+      const bright = await ev(() => {
+        const { scene, camera, renderer } = window.__h, gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, layer = camera.layers.mask;
+        const draw = (mask) => { camera.layers.mask = mask; renderer.setRenderTarget(null); renderer.render(scene, camera); const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+        const a = draw(layer), b = draw(layer & ~(1 << 29)); camera.layers.mask = layer;
+        let n = 0, sum = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 6) { n++; sum += (a[i] + a[i + 1] + a[i + 2]) / 3; }
+        return { part: n / (w * h), mean: sum / n };
+      });
+      check(bright.part > .002 && bright.mean > 40, `${name}: the room lights the ${look} hands (${bright.mean.toFixed(0)} of 255, on ${(100 * bright.part).toFixed(1)}% of the picture)`, bright);
       const now = await place(), off = Math.hypot(...[0, 1, 2].map((i) => now[i] - was[i])) * 1000, turned = 2 * Math.acos(Math.min(1, Math.abs([3, 4, 5, 6].reduce((s, i) => s + now[i] * was[i], 0)))) * 180 / Math.PI;
       check(off <= .1 && turned <= .1, `${name}: with ${look} hands the rifle is where it was (${off.toFixed(4)} mm, ${turned.toFixed(4)}°)`);
       if (!phone) {
